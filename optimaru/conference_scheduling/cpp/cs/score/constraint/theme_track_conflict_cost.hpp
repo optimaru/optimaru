@@ -5,12 +5,8 @@
 
 namespace cs {
 
-// Soft, weight 10: themeTrackConflictCost — two overlapping talks on the same
-// theme track, weighed by shared themes times the overlap: an attendee
-// following a theme cannot split in two.
-// Raw cost (one global total) = the sum of shared theme tracks x overlapping
-// minutes for each pair of overlapping talks; 0 = no violation (no overlapping
-// talks share a theme track).
+// Two overlapping talks of the same theme track. Raw cost = shared themes x overlap minutes per
+// pair.
 struct ThemeTrackConflictCost final : BreakdownConstraint {
     static constexpr double kDefaultWeight = 10.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;

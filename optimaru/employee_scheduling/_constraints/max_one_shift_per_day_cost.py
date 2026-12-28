@@ -5,7 +5,7 @@ from ._common import _Scoped
 
 @dataclass(frozen=True)
 class MaxOneShiftPerDayCost(_Scoped):
-    """1 per PAIR of same-employee shifts starting on the same day. Default: hard, weight 1."""
+    """1 per pair of shifts of one employee that start on the same day. Default: hard, weight 1."""
 
     name = "max_one_shift_per_day_cost"
     label_en = "One shift per day"

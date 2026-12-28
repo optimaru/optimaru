@@ -1,8 +1,4 @@
-"""Starting a solve from an earlier solution.
-
-`test_initial_routes.py` covers `initial_route` itself; this is the step before
-it, turning a finished solution back into initial routes.
-"""
+"""Starting a solve from an earlier solution (`with_initial_solution`)."""
 
 import json
 import re
@@ -29,7 +25,7 @@ PLACES = {"v": 0, "w": 0, "ap": 100, "ad": 200, "bp": 300, "bd": 400, "cp": 500,
 STOPS = sorted(PLACES.keys() - {"v", "w"})
 NOT_GREEDY = {"v": ["cp", "ap", "cd", "ad"], "w": ["bp", "bd"]}
 
-# max_stops left at the JSON default would send both through the constraints path.
+# Without constraints and with a selection.
 PATHS = [pytest.param(lambda: None, id="default"), pytest.param(get_constraints, id="constraints")]
 
 
@@ -38,7 +34,7 @@ def stop(name: str) -> StopModel:
 
 
 def problem(timelimit: float = 0, *, routes=None, pinned: int = 0) -> PdpRequest:
-    """Everything sits on a line. A zero time limit runs construction and no search step."""
+    """Everything is on a line. A time limit of 0 runs only the construction."""
     routes = routes or {}
     vehicles = [
         VehicleModel(

@@ -5,13 +5,8 @@
 
 namespace cl {
 
-// Hard, weight 1: stopZoneCost -- an item reaches outside its stop's zone.
-// With problem.stopZones every container's length is cut into one band per
-// listed stop, door side first (the first ends at the door, each next one
-// where the one before it starts, the last reaches back to the closed end).
-// Raw cost per container = its placed items
-// whose unloadOrder has a zone and whose x-range is not inside that band. 0
-// without zones, and for the items of stops without one.
+// Items outside their stop's zone. Per container: its placed items whose unloadOrder has a zone
+// (problem.stopZones) and whose x-range is not inside it.
 struct StopZoneCost final : detail::PackedConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;

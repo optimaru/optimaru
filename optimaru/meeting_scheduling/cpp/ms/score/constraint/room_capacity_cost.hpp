@@ -5,9 +5,8 @@
 
 namespace ms {
 
-// Hard, weight 1: roomCapacityCost — a room too small for the meeting placed
-// in it. Raw cost per meeting = max(0, required + preferred attendees - room
-// capacity), in seats; 0 = every meeting fits its room.
+// A room too small for its meeting. Raw cost per meeting = max(0, required + preferred attendees -
+// room capacity).
 struct RoomCapacityCost final : PerAssignmentConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;

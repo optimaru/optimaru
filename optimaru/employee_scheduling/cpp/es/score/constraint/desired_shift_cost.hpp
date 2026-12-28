@@ -5,13 +5,8 @@
 
 namespace es {
 
-// Soft, weight 1, REWARD: desiredShiftCost, a location-specific work
-// preference. Unlike DesiredDayCost (any work on a desired date), it counts
-// only a shift whose (start day, location) is in the worker's `desiredShifts`
-// set — the requested LOCATION must match, not just the day (being given
-// another location earns nothing). Raw cost per employee = minus 1 per
-// satisfied preference: raw <= 0, and 0 = no wish is granted. A reward can
-// never be hard (reward = true, level_flippable = false).
+// Reward: minus 1 per shift whose (start day, location) is among the employee's desiredShifts.
+// Never hard.
 struct DesiredShiftCost final : GroupableAssignmentConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;

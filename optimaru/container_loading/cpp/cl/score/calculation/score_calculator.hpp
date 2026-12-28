@@ -7,12 +7,8 @@
 
 namespace cl {
 
-// The raw cost of every constraint on one solution, from one full recompute:
-// each member is named after its constraint's registry name
-// (cl/score/constraint/<subject>_cost.hpp) and holds that constraint's raw cost
-// summed over the containers (the three globals: over the groups). toScore()
-// applies the components' default weights and levels, so the three opt-in costs
-// (weight 0) are reported here and leave the score alone.
+// The raw cost of every constraint, summed over the containers (the three globals over the groups).
+// The three costs of weight 0 are here too.
 struct ConstraintTotals {
     std::int64_t unplacedItemCost = 0;     // hard: items of a list that found no place
     std::int64_t containerWeightCost = 0;  // hard: weight of a list above the container's limit
@@ -35,31 +31,21 @@ struct ConstraintTotals {
     Score toScore() const;
 };
 
-// The constraints as a full recompute, without the engine: every container's
-// list is decoded from scratch and every cost summed. It is what the default
-// assembly of cl/constraints.hpp is checked against in the tests, and what
-// scores the solution a solve returns.
-//
-// An item in no container's list contributes nothing: the engine scores
-// partially built solutions while it constructs one or rebuilds a ruin.
+// The full recompute: the final score of a default solve, and what the tests check the default
+// assembly against. Every list is decoded from scratch. An item in no list costs nothing: the
+// engine scores partial solutions while it constructs.
 class ScoreCalculator {
 public:
-    // Checks the problem and builds what the decoder and the costs read off
-    // it (the orientations in the order the decoder tries them, the groups
-    // numbered densely). Every solve and every scoring call runs it; it is
-    // idempotent. Throws std::invalid_argument naming what is wrong.
+    // Checks the problem and builds what the decoder and the costs read. Every solve and scoring
+    // call runs it; idempotent. Throws std::invalid_argument naming what is wrong.
     static void prepare(ContainerLoadingProblem& problem);
 
-    // Decodes every container and writes the derived fields: each item's
-    // container, sequence, position and placed size, each container's placed
-    // and unplaced items, loaded weight and volume, used length, the
-    // unloading pairs left, and its billed weight and shipping cost.
+    // Decodes every container and writes the derived fields of the items and containers.
     static void updateDerived(ContainerLoadingProblem& problem);
 
     static ConstraintTotals calculateTotals(ContainerLoadingProblem& problem);
 
-    // prepare + updateDerived + the score at the default weights; also stores
-    // it in problem.score.
+    // prepare + updateDerived + the score at the default weights, also stored in problem.score.
     static Score score(ContainerLoadingProblem& problem);
 };
 

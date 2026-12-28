@@ -1,10 +1,8 @@
 #ifndef ES_SCORE_CONSTRAINT_ASSIGNMENT_DELTA_GROUP_HPP
 #define ES_SCORE_CONSTRAINT_ASSIGNMENT_DELTA_GROUP_HPP
 
-// The compiled delta evaluator of the assignment family. It names every
-// member by type, so it has to come AFTER them — the family base they all
-// derive from lives in assignment_constraint.hpp instead, which is what the
-// members include.
+// The shared delta of the assignment constraints. It names each of them by type, so it is included
+// after them; their base is in assignment_constraint.hpp.
 
 #include "es/score/constraint/assignment_constraint.hpp"
 #include "es/score/constraint/desired_day_cost.hpp"
@@ -18,15 +16,13 @@
 
 namespace es {
 
-// Compiled marginal-cost evaluator for every groupable employee-assignment
-// constraint present in an assembly. Direct per-(employee, shift) terms are
-// loaded from their prepared tables; all pairwise terms share one walk over
-// the employee's other shifts. The core applies each raw delta through the
-// constraint's independent weight/level/exponent metadata afterwards.
+// One evaluator for all assignment constraints of an assembly: the terms per shift come from their
+// tables, the terms per pair from one walk over the employee's other shifts. Weight, level and
+// exponent are applied afterwards, per constraint.
 struct EmployeeAssignmentDeltaGroup final : optimaru::UnitConstraintDeltaGroup<EmployeeSchedule> {
     static constexpr std::size_t NONE = std::numeric_limits<std::size_t>::max();
-    // The most the table of shift pairs may take; above it every delta walks
-    // the pairs without it. es_plugin_test sets it to 0 to check that path.
+    // The most memory the table of shift pairs may take; above it every delta walks the pairs.
+    // es_plugin_test sets it to 0.
     static inline std::size_t pairCacheBudgetBytes = 64U * 1024U * 1024U;
 
     struct PairProjection {
@@ -73,10 +69,8 @@ struct EmployeeAssignmentDeltaGroup final : optimaru::UnitConstraintDeltaGroup<E
     }
 
     const std::vector<std::size_t>& indexes() const override { return indexes_; }
-    // Every member's delta is a whole number (a shift count, overlap or rest
-    // minutes), so the accumulated raw costs are exact: a member at a negative
-    // threshold (clip with offset < 0, discontinuous at 0) keeps this group,
-    // because a whole-number raw cannot drift off 0.
+    // Every delta is a whole number (shifts or minutes), so a raw cost cannot drift off 0, and a
+    // member with a negative threshold (clip, offset < 0) may stay in the group.
     bool has_integral_raw_deltas() const override { return true; }
 
     bool is_beneficial() const override {

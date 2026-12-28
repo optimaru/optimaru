@@ -5,8 +5,9 @@ from ._common import _Scoped
 
 @dataclass(frozen=True)
 class DesiredDayCost(_Scoped):
-    """Reward: minus the minutes on the employee's desired days, or minus 1 per such
-    shift with `per_day` (raw <= 0; never hard). Default: soft, weight 1."""
+    """Reward: minus the minutes worked on the employee's desired days, or minus 1 per such shift with `per_day`.
+    Never hard. Default: soft, weight 1.
+    """
 
     name = "desired_day_cost"
     label_en = "Desired day"

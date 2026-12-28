@@ -2,11 +2,10 @@ from ..._constraint import Constraint
 
 
 class PreferredAttendanceConflictCost(Constraint):
-    """Overlapping grains of a person **preferred in both**. Default: medium, weight 1.
+    """Overlapping grains of a person preferred in both meetings. Default: medium, weight 1.
 
-    Regrettable rather than impossible, so it sits at medium: below the hard constraints
-    and above every soft convenience term. The weight is in medium units; the domain
-    folds the medium level into the engine soft level as `medium * 1e6`."""
+    The weight is in medium units: one is 1e6 on the engine's soft level.
+    """
 
     name = "preferred_attendance_conflict_cost"
     label_en = "Preferred attendance conflict"

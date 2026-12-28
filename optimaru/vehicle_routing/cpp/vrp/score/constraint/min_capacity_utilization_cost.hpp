@@ -5,11 +5,8 @@
 
 namespace vrp {
 
-// Soft, weight 1: minCapacityUtilizationCost -- how far a used vehicle's load
-// falls short of Vehicle::minLoadRatio of its capacity. Raw cost per vehicle =
-// max(0, capacity * minLoadRatio - summed demand) in demand units, for a
-// vehicle with at least one visit and minLoadRatio > 0; 0 = loaded enough,
-// unused, or no ratio set (the pool list costs 0).
+// Load missing to the target minimum. Per used vehicle with minLoadRatio > 0: max(0, capacity *
+// minLoadRatio - summed demand), in demand units.
 struct MinCapacityUtilizationCost final : detail::PerVehicleConstraint {
     // Reads no more of a vehicle than lists_alike compares (domain.hpp).
     bool tells_alike_lists_apart() const override { return false; }
@@ -24,9 +21,7 @@ protected:
     bool costsNothingOn(const Vehicle& vehicle) const override { return vehicle.minLoadRatio <= 0; }
 
 public:
-    // A vehicle without the limit costs 0 whatever its route: a preview
-    // there needs no route written out. With the limit, cost() reads the
-    // written-out route.
+    // Costs nothing without the ratio; with it, cost() reads the written-out route.
     bool supports_piecewise_preview() const override { return true; }
     bool piecewise_cost(const VehicleRoutePlan& p, int u, const optimaru::ListPiece* /*pieces*/,
                         int /*count*/, double& out) const override {

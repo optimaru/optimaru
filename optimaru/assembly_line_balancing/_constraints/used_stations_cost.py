@@ -2,10 +2,7 @@ from ..._constraint import Constraint
 
 
 class UsedStationsCost(Constraint):
-    """The number of stations in use (the SALBP-1 objective). Default: soft, weight 1.
-
-    A step function of "is this station used", so moving one task cannot
-    cross it — that is why the domain carries a separate CloseStationMove."""
+    """The number of stations in use (the SALBP-1 objective). Default: soft, weight 1."""
 
     name = "used_stations_cost"
     label_en = "Stations used"

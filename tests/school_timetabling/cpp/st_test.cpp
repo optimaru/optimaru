@@ -1,13 +1,4 @@
-// School-timetabling unit tests (engine test/ style: check() + non-zero exit on
-// any failure):
-//   (a) every constraint verified in isolation against hand-computed scores
-//   (b) the constraint assembly == full recompute across a long random walk
-//       driven through the engine's Editor protocol (before/set/after), and
-//       every change and swap priced before it is made
-//   (c) a small instance solved under ScoreChecks::ScoreChecks::Full
-//   (d) pinned lessons keep their assignment through a solve
-//   (e) the two search strategies (best-improvement descent, destroy-repair as
-//       an ordinary move) under ScoreChecks::Full, alone and together
+// Unit tests of the quickstart model.
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -38,8 +29,8 @@ void checkScore(const std::string& label, const Score& actual, long expectedHard
     if (!ok) ++failures;
 }
 
-// Base problem: `days` x `periodsPerDay` timeslots (index = day * periodsPerDay
-// + period - 1) and `roomCount` rooms, no lessons yet.
+// `days` x `periodsPerDay` timeslots (index = day * periodsPerDay + period - 1) and `roomCount`
+// rooms, without lessons.
 Timetable makeBase(int days, int periodsPerDay, int roomCount) {
     Timetable t;
     for (int d = 0; d < days; ++d) {
@@ -62,21 +53,17 @@ void addLesson(Timetable& t, const std::string& subject, const std::string& teac
     t.lessons.push_back(lesson);
 }
 
-// -------------------------------------------------------------------------
-// (a) Each constraint in isolation, full recompute vs hand-computed scores.
-// Base grid: 2 days x 3 periods (slots 0..5; 0,1,2 = Mon periods 1-3), 3 rooms.
-// -------------------------------------------------------------------------
+// 2 days x 3 periods (slots 0..2 are Monday's) and 3 rooms.
 void verifyConstraints() {
     std::printf("== (a) Verifying each constraint in isolation ==\n");
 
-    // hard 1: roomConflictCost — same timeslot, same room, otherwise unrelated.
     {
         Timetable t = makeBase(2, 3, 3);
         addLesson(t, "Math", "TA", "G1", 0, 0);
         addLesson(t, "English", "TB", "G2", 0, 0);
         checkScore("roomConflictCost pair", ScoreCalculator::score(t), -1, 0);
     }
-    // hard 1: three lessons in one cell -> C(3,2) = 3 pairs.
+    // Three lessons in one cell: C(3, 2) = 3 pairs.
     {
         Timetable t = makeBase(2, 3, 3);
         addLesson(t, "Math", "TA", "G1", 0, 0);
@@ -84,9 +71,7 @@ void verifyConstraints() {
         addLesson(t, "Science", "TC", "G3", 0, 0);
         checkScore("roomConflictCost triple", ScoreCalculator::score(t), -3, 0);
     }
-    // hard 2: teacherConflictCost — same teacher, same timeslot, different
-    // rooms. The pair is also a different-room pair of one teacher:
-    // teacherRoomChangeCost -1.
+    // Different rooms, so teacherRoomChangeCost is -1 too.
     {
         Timetable t = makeBase(2, 3, 3);
         addLesson(t, "Math", "TA", "G1", 0, 0);
@@ -94,30 +79,26 @@ void verifyConstraints() {
         checkScore("teacherConflictCost (+teacherRoomChangeCost)", ScoreCalculator::score(t), -1,
                    -1);
     }
-    // hard 3: classConflictCost — same group, same timeslot, different
-    // teachers/rooms/subjects.
     {
         Timetable t = makeBase(2, 3, 3);
         addLesson(t, "Math", "TA", "G1", 0, 0);
         addLesson(t, "English", "TB", "G1", 0, 1);
         checkScore("classConflictCost", ScoreCalculator::score(t), -1, 0);
     }
-    // hard 4: teacherUnavailabilityCost — one lesson on a blocked timeslot.
     {
         Timetable t = makeBase(2, 3, 3);
         t.teacherUnavailable["TA"] = {0};
         addLesson(t, "Math", "TA", "G1", 0, 0);
         checkScore("teacherUnavailabilityCost hit", ScoreCalculator::score(t), -1, 0);
     }
-    // hard 4: the same lesson on an open timeslot costs nothing.
+    // On an open timeslot it costs nothing.
     {
         Timetable t = makeBase(2, 3, 3);
         t.teacherUnavailable["TA"] = {0};
         addLesson(t, "Math", "TA", "G1", 3, 0);
         checkScore("teacherUnavailabilityCost miss", ScoreCalculator::score(t), 0, 0);
     }
-    // soft 5: teacherRoomChangeCost — same teacher on different days, different
-    // rooms -> -1; same room -> 0.
+    // On different days: different rooms -1, one room 0.
     {
         Timetable t = makeBase(2, 3, 3);
         addLesson(t, "Math", "TA", "G1", 0, 0);
@@ -130,7 +111,7 @@ void verifyConstraints() {
         addLesson(t, "Korean", "TA", "G2", 3, 0);
         checkScore("teacherRoomChangeCost same", ScoreCalculator::score(t), 0, 0);
     }
-    // soft 5: rooms [A, A, B] -> C(3,2) - C(2,2) = 2 different-room pairs.
+    // Rooms A, A, B: C(3, 2) - C(2, 2) = 2 pairs in different rooms.
     {
         Timetable t = makeBase(2, 3, 3);
         addLesson(t, "Math", "TA", "G1", 0, 0);
@@ -138,40 +119,35 @@ void verifyConstraints() {
         addLesson(t, "English", "TA", "G3", 3, 1);
         checkScore("teacherRoomChangeCost [A,A,B]", ScoreCalculator::score(t), 0, -2);
     }
-    // soft 6: teacherTimeEfficiencyCost (a reward) — same teacher, same day,
-    // consecutive periods, same room -> +1 reward.
+    // A reward: consecutive periods in one room, +1.
     {
         Timetable t = makeBase(2, 3, 3);
         addLesson(t, "Math", "TA", "G1", 0, 0);
         addLesson(t, "Korean", "TA", "G2", 1, 0);
         checkScore("teacherTimeEfficiencyCost adjacent", ScoreCalculator::score(t), 0, +1);
     }
-    // soft 6: periods 1 and 3 are not consecutive -> no reward.
+    // Periods 1 and 3 are not consecutive.
     {
         Timetable t = makeBase(2, 3, 3);
         addLesson(t, "Math", "TA", "G1", 0, 0);
         addLesson(t, "Korean", "TA", "G2", 2, 0);
         checkScore("teacherTimeEfficiencyCost gap", ScoreCalculator::score(t), 0, 0);
     }
-    // soft 6: last period of Mon and first period of Tue are NOT consecutive
-    // even though their timeslot indices are adjacent.
+    // Neither are the last period of Monday and the first of Tuesday, though their indices are.
     {
         Timetable t = makeBase(2, 3, 3);
         addLesson(t, "Math", "TA", "G1", 2, 0);
         addLesson(t, "Korean", "TA", "G2", 3, 0);
         checkScore("teacherTimeEfficiencyCost day border", ScoreCalculator::score(t), 0, 0);
     }
-    // soft 7: classSubjectRepeatCost — same group+subject on consecutive
-    // periods (different teachers, to isolate) -> -1.
+    // Different teachers, so only classSubjectRepeatCost counts: -1.
     {
         Timetable t = makeBase(2, 3, 3);
         addLesson(t, "Math", "TA", "G1", 0, 0);
         addLesson(t, "Math", "TB", "G1", 1, 1);
         checkScore("classSubjectRepeatCost", ScoreCalculator::score(t), 0, -1);
     }
-    // soft 6 + 7 together: the usual same-teacher double period.
-    // classSubjectRepeatCost -1, teacherTimeEfficiencyCost +1,
-    // teacherRoomChangeCost 0 (same room) -> net 0.
+    // A double period of one teacher in one room: -1 + 1 + 0 = 0.
     {
         Timetable t = makeBase(2, 3, 3);
         addLesson(t, "Math", "TA", "G1", 0, 0);
@@ -179,17 +155,14 @@ void verifyConstraints() {
         checkScore("double period (teacherTimeEfficiencyCost + classSubjectRepeatCost)",
                    ScoreCalculator::score(t), 0, 0);
     }
-    // Unassigned lessons contribute nothing.
     {
         Timetable t = makeBase(2, 3, 3);
         t.teacherUnavailable["TA"] = {0};
         addLesson(t, "Math", "TA", "G1", 0, 0);
         addLesson(t, "English", "TA", "G1");  // unassigned
-        // Only the assigned lesson counts: teacherUnavailabilityCost -1,
-        // nothing else.
+        // Only the assigned lesson counts: teacherUnavailabilityCost -1.
         checkScore("unassigned contributes nothing", ScoreCalculator::score(t), -1, 0);
     }
-    // Pinned lessons are scored like any other lesson.
     {
         Timetable t = makeBase(2, 3, 3);
         addLesson(t, "Math", "TA", "G1", 0, 0);
@@ -200,9 +173,7 @@ void verifyConstraints() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// Random mid-size instance for the incremental cross-check and the solves.
-// -------------------------------------------------------------------------
+// A random instance for the incremental check and the solves.
 Timetable buildRandomInstance(int lessonCount, std::uint64_t seed) {
     Timetable t = makeBase(/*days*/ 3, /*periodsPerDay*/ 4, /*rooms*/ 3);
     const std::vector<std::string> teachers = {"TA", "TB", "TC", "TD"};
@@ -218,11 +189,8 @@ Timetable buildRandomInstance(int lessonCount, std::uint64_t seed) {
     return t;
 }
 
-// -------------------------------------------------------------------------
-// (b) The constraint assembly == full recompute across a random walk of change and
-// swap moves (including unassignments), driven through the Editor so
-// the before/set/after hook contract is exercised exactly like in the engine.
-// -------------------------------------------------------------------------
+// Random walk of changes and swaps through the Editor, unassigning too: incremental == full
+// recompute.
 void verifyIncremental() {
     std::printf("== (b) Verifying incremental scoring == full recompute ==\n");
     Timetable t = buildRandomInstance(/*lessonCount*/ 24, /*seed*/ 7);
@@ -250,8 +218,7 @@ void verifyIncremental() {
     const int steps = 3000;
     for (int step = 0; step < steps; ++step) {
         if (unit(rng) < 0.75) {
-            // ChangeMove; 10% of the time to unassigned (-1), like the
-            // construction heuristic's starting state.
+            // A change, 10% of the time to unassigned.
             const int lesson = static_cast<int>(rng() % lessonCount);
             const int value = (unit(rng) < 0.10) ? -1 : static_cast<int>(rng() % value_count);
             Score priced;
@@ -271,8 +238,7 @@ void verifyIncremental() {
             editor.assign(b, va);
             mispriced += served && (a == b || priced == editor.score()) ? 0 : 1;
         }
-        // Now and then a batch of three to five lessons, some of them to or
-        // from no place.
+        // Sometimes a batch of three to five lessons, some to or from no place.
         if (step % 5 == 0) {
             std::vector<optimaru::EntityChange> batch;
             const int size = 3 + static_cast<int>(rng() % 3);
@@ -287,7 +253,6 @@ void verifyIncremental() {
                 editor.assign(change.entity, change.value);
             mispriced += served && priced == editor.score() ? 0 : 1;
         }
-        // Full recompute on the same assignment.
         for (int i = 0; i < lessonCount; ++i) {
             shadow.lessons[i].slotRoom = t.lessons[i].slotRoom;
         }
@@ -305,11 +270,8 @@ void verifyIncremental() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (c) ScoreChecks::Full solve: the engine cross-checks the incremental score
-// against a full reset + recompute after every single move and throws
-// ScoreMismatchError on any divergence.
-// -------------------------------------------------------------------------
+// The engine checks every move's incremental score against a full recompute and throws
+// ScoreMismatchError when they differ.
 void verifyFullAssertSolve() {
     std::printf("== (c) FULL_ASSERT solve ==\n");
     Timetable t = buildRandomInstance(/*lessonCount*/ 18, /*seed*/ 11);
@@ -318,7 +280,7 @@ void verifyFullAssertSolve() {
     config.time_limit = std::chrono::seconds(2);
     config.seed = 3;
     config.score_checks = optimaru::ScoreChecks::Full;
-    // Kick early so the LNS ruin/recreate path also runs under ScoreChecks::Full.
+    // Kick early, so that ScoreChecks::Full covers ruin and recreate too.
     config.ruin_recreate_unimproved_step_trigger = 200;
     config.ruin_recreate_polish_steps = 100;
 
@@ -341,10 +303,7 @@ void verifyFullAssertSolve() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (d) Pinned lessons keep their assignment through a solve, and every lesson
-// ends up assigned.
-// -------------------------------------------------------------------------
+// Pinned lessons stay, and every lesson is assigned.
 void verifyPinnedSolve() {
     std::printf("== (d) Pinned lesson survives a solve ==\n");
     Timetable t = buildRandomInstance(/*lessonCount*/ 10, /*seed*/ 21);
@@ -368,16 +327,9 @@ void verifyPinnedSolve() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (e) The two local search strategies,
-// searches: best-improvement descent over a nearby lesson pair, and
-// destroy-and-repair as an ordinary acceptor-judged move (rather than only a
-// stagnation kick). Both mutate through multi-step sequences whose rollback
-// is where a bug would hide — a descent sweep restores each trial value
-// before committing the best one, and a rejected destroy-repair is rolled
-// back from a whole-solution snapshot. A pinned lesson is in the instance so
-// the pinned guards on both paths are exercised too.
-// -------------------------------------------------------------------------
+// The descent over a lesson pair and ruin and recreate as an ordinary move, alone and together,
+// with every score checked. Both undo steps: the descent restores each trial value, a rejected ruin
+// and recreate the whole solution. One lesson is pinned.
 void verifySearchStrategies() {
     std::printf("== (e) Descent + destroy-repair-as-move (FULL_ASSERT) ==\n");
     struct Case {

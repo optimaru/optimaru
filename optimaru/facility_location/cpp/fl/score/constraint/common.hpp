@@ -13,30 +13,10 @@
 
 namespace fl {
 
-// ---------------------------------------------------------------------------
-// Plugin-style constraint components (the school-timetabling pattern)
-// ---------------------------------------------------------------------------
-// The three facility-location constraints, one small component each on
-// the engine's DecomposedObjective, which every solve searches on. All three
-// are exact O(1) deltas and answer change and batch previews,
-// so the engine prices a consumer's new facility without making the change.
-//
-// Unit choice: the assignment shape's unit is the VALUE, i.e. one facility;
-// members are the consumers currently assigned to it. Every constraint is a
-// function of one facility and its consumers, so all three decompose per
-// unit and none of them needs a GlobalConstraint. "Facility serves at least
-// one consumer" — the condition gating both the capacity and the setup-cost
-// term — is `!members.empty()` here.
-//
-// The conventions every use case shares are described once: editing an
-// assembly by name in optimaru/score/constraint/constraint_assembly.hpp; kDefaultWeight /
-// kDefaultLevel, the registry names and the cost sign (positive = penalty, 0 =
-// no violation) in docs/adding-a-cost.md. The full recompute reads the same
-// kDefaultWeight constants, so the default assembly scores bit-for-bit like
-// ScoreCalculator::score.
-//
-// Every component requires ScoreCalculator::prepare(problem) to have run
-// (every solve and constraint_costs() call it).
+// What the three constraints share. A unit is a facility and its members are the consumers assigned
+// to it; a facility is in use when it has members. All three have an exact O(1) delta and answer
+// previews, so the engine prices a change without making it. Every component needs
+// ScoreCalculator::prepare(problem) to have run.
 
 using DecomposedCalculator = optimaru::DecomposedObjective<FacilityLocationProblem>;
 using ConstraintAssembly = optimaru::ConstraintAssembly<FacilityLocationProblem>;
@@ -55,7 +35,7 @@ inline void requirePrepared(const FacilityLocationProblem& problem) {
 
 }  // namespace detail
 
-// The demand every facility carries.
+// The demand on every facility.
 class FacilityLoads final : public optimaru::UnitLoads {
 public:
     static constexpr const char* kKey = "fl.loads";

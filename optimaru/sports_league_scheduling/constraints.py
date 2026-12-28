@@ -1,51 +1,26 @@
-"""Constraint assembly specs — an API for picking the cost function declaratively.
+"""Constraint specs: choose the cost function of a solve.
 
-A default solve (`sl.solve(schedule)`) enables all ten constraints at their default
-weights. This module is the alternative path next to it: pick constraints, change
-weights, change levels, shape the cost, and pass the list to
-`solve(schedule, constraints=...)`.
-
-A constraint list reads one way: one class call per constraint::
+Without ``constraints=``, `sl.solve(schedule)` scores every default constraint at its default weight. With a
+list, only the listed constraints are scored::
 
     import optimaru.sports_league_scheduling as sl
     from optimaru.sports_league_scheduling.constraints import (
         TeamConflictCost, WorkdayClassicMatchesCost, get_constraints,
     )
 
-    sl.solve(schedule, constraints=get_constraints())          # the defaults as-is
+    sl.solve(schedule, constraints=get_constraints())          # the defaults
     sl.solve(schedule, constraints=[                           # picked
         TeamConflictCost(), WorkdayClassicMatchesCost(weight=10_000),
     ])
 
-Only listed constraints are scored — leave one out and its term disappears from the
-score. (The module also carries ready-made default instances: ``team_conflict_cost``
-is ``TeamConflictCost()``, and so on.)
+Every spec takes ``weight``, ``level``, ``exponent``, ``offset`` and ``clip`` (see `optimaru._constraint`);
+`sl.constraint_info()` reports the defaults. The levels are hard and soft (no medium). StartToAwayHopCost,
+AwayToEndHopCost and WorkdayClassicMatchesCost have one cost per round, the others one total. The five travel
+costs (`*_hop_cost`) are in km. With an offset, ``clip=False`` is refused on hard; on soft it also shapes the
+empty rounds.
 
-Every spec takes five knobs:
-
-- ``weight``   linear multiplier on the constraint cost. ``None`` = the component
-               default (1 for every constraint but WorkdayClassicMatchesCost,
-               whose default is 1000). ``sl.constraint_info()`` reports the defaults.
-- ``level``    ``None`` = the default level, otherwise ``Level.HARD`` or
-               ``Level.SOFT`` (or the names ``"hard"`` and ``"soft"``). This use
-               case has no medium level: ``level="medium"`` raises ValueError.
-- ``exponent`` sign-preserving power shaping: ``weight * sign(c) * |c| **
-               exponent``. 2.0 = squared, so concentrated violations grow much
-               costlier. The three unit constraints (StartToAwayHopCost,
-               AwayToEndHopCost, WorkdayClassicMatchesCost) shape the cost of each
-               round; the seven global constraints shape their one total.
-- ``offset``   (keyword) shifts that shaping, at the same granularity; 0.0 = none.
-- ``clip``     (keyword) ``True`` (the default) counts only what lies beyond the
-               offset, ``max(0, c - offset) ** exponent``; ``False`` shapes
-               ``c - offset`` as it is, so a round below the offset — an empty one
-               (cost 0) included — lowers the penalty, and a global total below it
-               does too. With an offset it is refused on hard (``TeamConflictCost``
-               and the other three hard globals by default), because hard 0 must
-               mean no violation.
-
-The same constraint may be picked several times; each pick is scored on its own with
-its own knobs (its level included) and the picks add up. Every away-to-away kilometre costs 1, and the
-total beyond 1000 km costs 0.01 x its square on top::
+The same constraint may be picked several times, each with its own knobs, and the picks add up. Away-to-away
+travel at 1 per km, plus 0.01 times the square of the km beyond 1000::
 
     sl.solve(schedule, constraints=[
         *get_constraints(),
@@ -53,22 +28,12 @@ total beyond 1000 km costs 0.01 x its square on top::
     ])
 
 ``sl.constraint_costs(schedule, picks)`` keys the second pick ``"away_to_away_hop_cost#2"``.
-
-The five travel terms (`*_hop_cost`) are all in km, so adding them up makes sense.
-The 1'000 of `workday_classic_matches_cost` is set against those km — expensive enough
-that the search takes long detours to put a derby on a Saturday.
-
-Names (`name`) are the C++ component names in snake_case
-(``TeamConflictCost`` -> ``team_conflict_cost``). The core derives them mechanically,
-so there is no hand-maintained alias table — check them with `sl.list_constraints()`.
-Module-level instance names use the same snake_case, so they match the strings
-`list_constraints()` prints.
 """
 
 from .._constraint import Constraint, Level, Score, adopt_spec_classes, score_costs, select
 from .._constraint import Disruption as Disruption
 
-# The spec classes, one per file, in definition order: the order of the reference docs.
+# In definition order, the order of the reference docs.
 # isort: off
 from ._constraints.team_conflict_cost import TeamConflictCost
 from ._constraints.consecutive_home_matches_cost import ConsecutiveHomeMatchesCost
@@ -116,7 +81,6 @@ __all__ = [
 ]
 
 
-#: Ready-made default instances (``team_conflict_cost`` is ``TeamConflictCost()``).
 start_to_away_hop_cost = StartToAwayHopCost()
 away_to_end_hop_cost = AwayToEndHopCost()
 workday_classic_matches_cost = WorkdayClassicMatchesCost()
@@ -128,10 +92,10 @@ home_to_away_hop_cost = HomeToAwayHopCost()
 away_to_away_hop_cost = AwayToAwayHopCost()
 away_to_home_hop_cost = AwayToHomeHopCost()
 
-#: Not a default: pick it with a reference plan, ``DisruptionCost(reference=...)``.
+#: In no default set: it needs a reference plan.
 disruption_cost = DisruptionCost()
 
-# The default set, in list_constraints() order (unit constraints first, globals after).
+# The default set, in the order of `sl.list_constraints()`.
 _DEFAULTS = (
     start_to_away_hop_cost,
     away_to_end_hop_cost,
@@ -147,40 +111,27 @@ _DEFAULTS = (
 
 
 def get_constraints(constraints: list[Constraint] | None = None) -> list[Constraint]:
-    """Return the cost function. Without arguments, all ten default constraints.
+    """The cost function to solve with: the default constraints, or the list given.
 
-    When `constraints` is given, that list is used as-is — only the listed
-    constraints are scored::
+    A constraint named several times is scored once per pick. An empty list raises ValueError::
 
         get_constraints([TeamConflictCost(), WorkdayClassicMatchesCost(weight=10_000)])
-
-    Same contract as the C++ applyConstraints: an empty list (most likely a filter
-    that came out empty) raises ValueError; a constraint named several times is
-    scored once per pick, each with its own knobs.
     """
     return select(constraints, _DEFAULTS)
 
 
 def score(costs: dict, constraints: list[Constraint] | None = None) -> Score:
-    """Apply specs to raw constraint costs and produce a score — pure Python.
+    """Score raw constraint costs in Python, without a solver.
 
-    ``costs`` is what `sl.constraint_costs(schedule)` returns: per constraint, the
-    **raw** cost of each unit (before weight, exponent, offset and level rounding).
-    Fetch it once and rescore with different weights without re-solving::
+    ``costs`` is what `sl.constraint_costs(schedule)` returns. Fetch it once and rescore it with other weights::
 
         raw = sl.constraint_costs(schedule)
         score(raw)                     # default set
         score(raw, [TeamConflictCost(), WorkdayClassicMatchesCost(weight=10_000)])
         score(raw, [AwayToAwayHopCost(), AwayToAwayHopCost(exponent=2, offset=1000)])
 
-    No solver and no search are involved. The arithmetic matches the engine —
-    each unit contributes ``weight * shape(cost, exponent, offset, clip)`` and hard
-    contributions are **rounded per unit** before summing (the same order as the
-    engine's applyRaw; rounding the total afterwards gives different values).
-    ``weight=None`` / ``level=None`` read the entry's default weight and level. A
-    second pick of a constraint reads the same raw costs with its own knobs.
-
-    When ``constraints`` is given, only those constraints are scored — the same
-    semantics as `get_constraints`. Unknown names raise ValueError.
+    The result equals the engine's: each round or total contributes ``weight * shape(cost, exponent, offset,
+    clip)``, hard contributions rounded per unit. Only the listed constraints are scored (None = the defaults).
+    Unknown names raise ValueError.
     """
     return score_costs(costs, get_constraints(constraints))

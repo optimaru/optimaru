@@ -14,29 +14,14 @@
 
 namespace bs {
 
-// ---------------------------------------------------------------------------
-// The base of the three box-sizing moves
-// ---------------------------------------------------------------------------
-// Which sizes are in use is a step function of the assignment: a size stops
-// counting only when its LAST parcel leaves, and a size worth opening pays
-// off only once every parcel it serves cheaper has moved to it. A change move
-// does one parcel of that, is worse on its own, and is turned down. So the
-// search would keep the sizes the construction chose.
+// Base of the three moves on the set of sizes in use: CloseBoxMove takes one out, OpenBoxMove puts
+// one in, SwapBoxMove does both. A size stops counting only when its last parcel leaves, and a new
+// one pays off only once many parcels moved to it, so single-parcel moves hardly ever change the
+// set.
 //
-// The moves here decide on the set of sizes instead, and re-place the parcels
-// for it in the same step: CloseBoxMove takes one size out of the set,
-// OpenBoxMove puts one in, SwapBoxMove does both. The acceptor judges the
-// whole trade with one score.
-//
-// Given the set, where a parcel goes needs no search: its cheapest box is the
-// first box of the set, in the ranking's order (its group's order, with
-// shipping prices), that takes it (BoxRanking).
-// commit() therefore puts every parcel in its cheapest box of the planned set,
-// which also undoes what single-parcel moves left elsewhere.
-//
-// Cost per move: one pass over the parcels for the census, and one over the
-// groups of parcels that the same boxes take (BoxRanking::groups) for the
-// re-placement, each group looking down the planned set until a box takes it.
+// commit() puts every parcel in its cheapest box of the planned set (BoxRanking) in the same step,
+// which also undoes what single-parcel moves left elsewhere. Cost per move: one pass over the
+// parcels and one over their groups.
 class OpenSetMove : public optimaru::MoveOperator<BoxSizingProblem> {
 public:
     explicit OpenSetMove(std::shared_ptr<const BoxRanking> ranking)
@@ -51,13 +36,12 @@ public:
     }
 
 protected:
-    // Reads the current solution: the parcels per box, the sizes in use (a
-    // required one always is), and the plan, which starts as that set.
+    // Reads the current solution: the parcels per box, the sizes in use, and the plan, which starts
+    // as the sizes in use.
     void census(const BoxSizingProblem& problem) {
         const int boxCount = problem.boxCount();
         count_.assign(static_cast<std::size_t>(boxCount), 0);
-        // No range check: a solve has been through ScoreCalculator::prepare,
-        // which refuses a box outside -1..boxCount - 1.
+        // No range check: ScoreCalculator::prepare has refused boxes outside -1..boxCount - 1.
         for (const Parcel& parcel : problem.parcels) {
             if (parcel.box >= 0) ++count_[parcel.box];
         }
@@ -82,15 +66,13 @@ protected:
         return problem.maxBoxTypes && types_ >= *problem.maxBoxTypes;
     }
 
-    // Puts every parcel in its cheapest box of the planned set. `closing` is
-    // the size the plan takes out (-1 = none): a parcel of it that no planned
-    // size takes brings the cheapest other size that does into the plan. The
-    // move is not made (false, nothing written) when no other candidate takes
-    // such a parcel, and when the sizes brought in would put more sizes in
-    // the plan than maxBoxTypes allows and than are in use now: at the limit
-    // a swap that needs a second new size could only break it. A parcel
-    // elsewhere that no planned size takes stays where it is. False also when
-    // the plan moves nothing.
+    // Puts every parcel in its cheapest box of the planned set. `closing` is the size the plan
+    // takes out (-1 = none). When no planned size takes a parcel of it, the cheapest other size
+    // that does joins the plan.
+    //
+    // Returns false with nothing written when no other candidate takes such a parcel, or when the
+    // joined sizes put the plan above both maxBoxTypes and the number in use. Also false when
+    // nothing moves. A parcel elsewhere that no planned size takes stays where it is.
     bool commit(optimaru::OperatorContext<BoxSizingProblem>& ctx, std::vector<int>& entities,
                 int closing) {
         const BoxSizingProblem& problem = ctx.editor.solution();
@@ -120,10 +102,10 @@ protected:
         ctx.editor.begin_batch();
         for (std::size_t g = 0; g < ranking_->groups.size(); ++g) {
             const std::vector<int>& group = ranking_->groups[g];
-            // The boxes that take one parcel of a group take them all.
+            // What takes one parcel of a group takes them all.
             int to = -1;
             if (ranking_->perGroup) {
-                // The group's own order holds only the boxes that take it.
+                // Holds only the boxes that take the group.
                 for (int box : ranking_->groupOrder[g]) {
                     if (planned_[box]) {
                         to = box;
@@ -153,7 +135,7 @@ protected:
 
     std::shared_ptr<const BoxRanking> ranking_;
 
-    // Scratch, reused across moves (no per-move allocation).
+    // Scratch, reused across moves.
     std::vector<int> count_;     // parcels per box
     std::vector<char> planned_;  // per box: in the planned set
     std::vector<int> closable_;  // sizes in use that are not required

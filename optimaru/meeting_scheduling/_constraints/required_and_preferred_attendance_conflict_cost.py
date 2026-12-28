@@ -2,11 +2,11 @@ from ..._constraint import Constraint
 
 
 class RequiredAndPreferredAttendanceConflictCost(Constraint):
-    """Overlapping grains of a person required in one and preferred in the other. Default: medium, weight 1.
+    """Overlapping grains of a person required in one meeting and preferred in the other. Default: medium, weight
+    1.
 
-    Both directions count — which is why an edge carries separate forward/backward
-    weights and the component adds them. The weight is in medium units; the domain
-    folds the medium level into the engine soft level as `medium * 1e6`."""
+    The weight is in medium units: one is 1e6 on the engine's soft level.
+    """
 
     name = "required_and_preferred_attendance_conflict_cost"
     label_en = "Required and preferred attendance conflict"

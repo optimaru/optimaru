@@ -2,16 +2,14 @@ from ..._constraint import Constraint
 
 
 class ProfilePreferredRequestCost(Constraint):
-    """Stops of preferred requests on a vehicle whose profile does not prefer them. Default: soft, weight 300.
+    """Stops of requests that some vehicle's profile prefers (`TravelProfile.preferred_requests`), on a vehicle
+    whose profile does not; a whole request costs 2. Default: soft, weight 300.
 
-    `TravelProfile.preferred_requests` names the requests that should go to a vehicle on the
-    profile. A request some vehicle's profile prefers costs one unit per stop on a vehicle
-    whose profile does not prefer it, 2 for the whole request; an unassigned request is left
-    to `unassigned_requests_cost`. At weight 300 per stop against `travel_time_cost`'s 1 per
-    driving second, a vehicle that does not prefer a request takes it only when that saves
-    more than ten minutes of driving. A request whose vehicles drive on a profile with
-    preferred requests needs this constraint among its constraints (ValueError otherwise);
-    a profile no vehicle drives on prefers nothing. Engine-only (no CP-SAT plugin)."""
+    At weight 300 per stop, against 1 per driving second of `travel_time_cost`, another vehicle takes such a
+    request only when that saves more than ten minutes of driving. An unassigned request costs nothing here, and
+    a profile no vehicle drives on prefers nothing. A request with preferred requests needs this constraint
+    among its constraints (ValueError otherwise).
+    """
 
     name = "profile_preferred_request_cost"
     label_en = "Preferred requests"

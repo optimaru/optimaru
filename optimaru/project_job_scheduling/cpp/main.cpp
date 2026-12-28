@@ -1,10 +1,9 @@
-// Project-job-scheduling demo: builds the demo instance (2 projects, 7
-// resources — 1 global renewable + per project 1 renewable / 2 non-renewable
-// locals —, 24 jobs of which 20 STANDARD with 3 execution modes each, delays
-// 0..499), solves for N seconds and asserts the result is feasible
-// (hard == 0). The instance is derived from the Timefold Quickstarts
-// `project-job-scheduling` example's demo data (Apache-2.0; see the
-// repository NOTICE).
+// Demo: 2 projects, 7 resources (one global renewable; one renewable and two non-renewable per
+// project) and 24 jobs, 20 of them STANDARD with 3 execution modes, solved for N seconds. Fails
+// unless the result is feasible.
+//
+// Derived from the demo data of the Timefold Quickstarts `project-job-scheduling` example
+// (Apache-2.0; see the repository NOTICE).
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -26,8 +25,7 @@ int randInt(std::mt19937_64& rng, int minInclusive, int maxInclusive) {
 
 double unitDraw(std::mt19937_64& rng) { return optimaru::random_unit(rng); }
 
-// Draws from a cumulative distribution table: the index of the first
-// cumulative threshold >= a unit draw.
+// Draws an index from a table of cumulative probabilities.
 int drawIndex(std::mt19937_64& rng, const std::vector<double>& cumulative) {
     const double draw = unitDraw(rng);
     for (std::size_t i = 0; i < cumulative.size(); ++i) {
@@ -40,12 +38,10 @@ ProjectJobSchedule generateDemoData() {
     std::mt19937_64 rng(0);
     ProjectJobSchedule schedule;
 
-    // The two projects.
     schedule.projects.push_back({"0", 0, 10});
     schedule.projects.push_back({"1", 4, 19});
 
-    // Resources: one global renewable + per project one renewable local and
-    // two non-renewable locals.
+    // One global renewable resource; one renewable and two non-renewable per project.
     schedule.resources.push_back({"0", 16, true, -1});
     schedule.resources.push_back({"1", 13, true, 0});
     schedule.resources.push_back({"2", 44, false, 0});
@@ -54,15 +50,14 @@ ProjectJobSchedule generateDemoData() {
     schedule.resources.push_back({"5", 66, false, 1});
     schedule.resources.push_back({"6", 56, false, 1});
 
-    // Jobs: 12 per project — SOURCE, 10x STANDARD, SINK.
+    // 12 jobs per project: SOURCE, 10 STANDARD, SINK.
     const int jobsCountPerProject = 12;
     int modeCounter = 0;
     int requirementCounter = 0;
     std::vector<std::vector<int>> successorJobs;  // global job indices
     for (int p = 0; p < 2; ++p) {
         const int base = p * jobsCountPerProject;
-        // The project's resource pool the generator draws from:
-        // [global, local renewable, local non-renewable x2].
+        // What the project's jobs draw from: global, local renewable, two local non-renewable.
         const std::vector<int> pool = {0, 3 * p + 1, 3 * p + 2, 3 * p + 3};
         for (int i = 0; i < jobsCountPerProject; ++i) {
             Job job;
@@ -73,21 +68,20 @@ ProjectJobSchedule generateDemoData() {
                                                          : JobType::STANDARD;
             schedule.jobs.push_back(job);
         }
-        // Execution modes, in job order.
         for (int i = 0; i < jobsCountPerProject; ++i) {
             Job& job = schedule.jobs[base + i];
             if (job.jobType != JobType::STANDARD) {
                 job.executionModes.push_back({std::to_string(modeCounter++), 0, {}});
                 continue;
             }
-            // Three modes; the requirement count is drawn once per job.
+            // Drawn once per job, not per mode.
             const int requirementsSize = randInt(rng, 1, 3);
             for (int m = 0; m < 3; ++m) {
                 ExecutionMode mode;
                 mode.id = std::to_string(modeCounter++);
                 mode.duration = randInt(rng, 1, 5);
                 while (static_cast<int>(mode.resourceRequirements.size()) < requirementsSize) {
-                    // 40% global, 20% / 15% / 25% the project's locals.
+                    // 40% global, 20% / 15% / 25% the project's own.
                     const int resource = pool[drawIndex(rng, {0.4, 0.6, 0.75, 1.0})];
                     const bool duplicate = std::any_of(mode.resourceRequirements.begin(),
                                                        mode.resourceRequirements.end(),
@@ -102,9 +96,8 @@ ProjectJobSchedule generateDemoData() {
                 job.executionModes.push_back(mode);
             }
         }
-        // Successor jobs: the source feeds the first three STANDARD jobs;
-        // every other job feeds 1 (54%) / 2 (27%) / 3 (19%) later jobs;
-        // the last STANDARD job feeds the sink, the sink feeds nothing.
+        // The source feeds the first three STANDARD jobs, the last STANDARD job feeds the sink, and
+        // every other job feeds 1 (54%), 2 (27%) or 3 (19%) later ones.
         std::vector<std::vector<int>> perProject(jobsCountPerProject);
         perProject[0] = {base + 1, base + 2, base + 3};
         for (int i = 1; i < jobsCountPerProject; ++i) {
@@ -126,9 +119,7 @@ ProjectJobSchedule generateDemoData() {
     }
     (void)requirementCounter;
 
-    // Allocations: one per job; predecessors invert the successor lists;
-    // SOURCE/SINK allocations are preassigned (first mode, delay 0) and
-    // pinned via their job type.
+    // SOURCE and SINK allocations are set to (first mode, delay 0) and pinned by their type.
     const int jobCount = static_cast<int>(schedule.jobs.size());
     schedule.allocations.resize(jobCount);
     for (int a = 0; a < jobCount; ++a) {

@@ -16,18 +16,11 @@
 
 namespace st {
 
-// ---------------------------------------------------------------------------
-// LessonPairs: how many lesson pairs clash, follow each other, change rooms
-// ---------------------------------------------------------------------------
-// The shared context of the quickstart model's constraints. Every one of them
-// but the teachers' absences counts pairs of lessons, so what a lesson adds at
-// a place follows from the counts of the others around it, in constant time.
-// It hears each join and leave once and keeps the counts and the totals.
+// The shared context of the quickstart constraints. All but the teachers' absences count pairs of
+// lessons, so the change of one lesson follows in O(1) from the counts around it.
 //
-// A preview (preview_pass) works all the totals out once. Each moved lesson is
-// priced against the timetable as it stands; since the costs are sums over
-// pairs, two lessons that move together only need the pair they form put right
-// afterwards.
+// A preview (preview_pass) computes all totals once: each moved lesson against the timetable as it
+// is, then the pair two moved lessons form is corrected.
 class LessonPairs final : public optimaru::ResetOnceContext {
 public:
     static constexpr const char* kKey = "st.quickstart.lesson_pairs";
@@ -84,8 +77,7 @@ public:
     }
 
     bool hears_member_changes() const override { return true; }
-    // A lesson is counted at one place at a time, whichever of a move's join
-    // and leave arrives first.
+    // A lesson counts at one place at a time, whether its join or its leave arrives first.
     void on_member_changed(int place, int lesson, bool joined) override {
         const int counted = placeOf_[static_cast<std::size_t>(lesson)];
         if (joined) {
@@ -96,9 +88,9 @@ public:
         }
     }
 
-    // The current total of a term (its address stays the same).
+    // The total of a term. Its address stays the same.
     const std::int64_t& total(Term term) const { return totals_[term]; }
-    // The total once the moves are made (its address stays the same).
+    // The total once the moves are made. Its address stays the same.
     const std::int64_t& previewed(Term term) const { return previewed_[term]; }
     void preview_moves(const optimaru::EntityMove* moves, int count) override {
         if (preview_pass != 0 && pass_ == preview_pass) return;
@@ -138,8 +130,7 @@ private:
                 &teacherRoom_[rows.teacherRooms], teacherLessons_[rows.teacherId]};
     }
 
-    // Adds what `lesson`, which is not counted now, costs at `place`; `sign`
-    // -1 takes it off.
+    // Adds the cost of `lesson` at `place`, where it is not counted yet; `sign` -1 takes it off.
     void price(int lesson, int place, int sign, Totals& totals) const {
         const Counts at = countsOf(lesson);
         const Place& there = places_[static_cast<std::size_t>(place)];
@@ -162,8 +153,7 @@ private:
         totals[kTeacherConflict] += 1;
         totals[kClassConflict] += 1;
     }
-    // Adds the change when `lesson` goes from the place it is counted at to
-    // another: what it costs there beside the others, less what it costs now.
+    // Adds the change when `lesson` goes from its place to another.
     void priceChange(int lesson, int from, int to, Totals& totals) const {
         assert(from != to);
         const Counts at = countsOf(lesson);

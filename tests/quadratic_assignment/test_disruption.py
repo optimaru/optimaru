@@ -1,5 +1,3 @@
-"""Minimal-disruption replanning: `DisruptionCost` with a reference plan, and `disruption()`."""
-
 import pytest
 
 import optimaru.quadratic_assignment as qap
@@ -38,7 +36,7 @@ def test_the_report_counts_the_facilities_that_left_their_location(reference):
 
 @pytest.mark.parametrize("as_dict", [False, True])
 def test_a_heavy_disruption_cost_keeps_the_reference_locations_of_a_grown_problem(reference, as_dict):
-    # One facility and one location more: the reference leaves the new location empty.
+    # One facility and one location more; the reference leaves the new location empty.
     grown = _problem(7)
     given = reference.model_dump(mode="json") if as_dict else reference
     picks = [*get_constraints(), DisruptionCost(reference=given, weight=1000)]

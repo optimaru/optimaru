@@ -5,20 +5,12 @@
 
 namespace vrp {
 
-// Hard, weight 1000: profileForbiddenVisitCost -- a vehicle serves a visit
-// its profile may not serve (ProfileVisits::forbiddenVisitIndices): a
-// technician without the skill a job needs, a truck too large for a street.
+// Visits on a vehicle whose profile entry forbids them (ProfileVisits::forbiddenVisitIndices). Per
+// vehicle: the number of such visits.
 //
-// Raw cost per vehicle = the visits on its route that its entry forbids; 0 =
-// every vehicle serves only what it may (or nothing is forbidden). The
-// weight is far above a typical lateness or overload, and leaving the visit
-// unassigned costs only medium, so a visit that no vehicle may serve waits.
-//
-// Every solve scores it hard: the Python bindings add it at its defaults to a
-// selection that holds no hard instance of it at a weight above 0
-// (addAlwaysOnConstraints in constraints.hpp), and
-// the operators that place visits from the plan (the group operators) skip
-// a vehicle that forbids one of the visits they place.
+// Every solve from Python scores it hard (addAlwaysOnConstraints in constraints.hpp), and the group
+// operators never place a visit on a vehicle that forbids it. A visit that no vehicle may serve
+// stays unassigned, which costs only medium.
 struct ProfileForbiddenVisitCost final : detail::PerVehicleConstraint {
     // Reads no more of a vehicle than lists_alike compares (domain.hpp).
     bool tells_alike_lists_apart() const override { return false; }
@@ -50,8 +42,6 @@ struct ProfileForbiddenVisitCost final : detail::PerVehicleConstraint {
     }
 
 protected:
-    // A vehicle whose entry forbids nothing (or that has no entry) costs 0,
-    // and so does every vehicle of a plan whose profiles forbid nothing.
     bool costsNothingOn(const Vehicle& vehicle) const override {
         if (!table_.active()) return true;
         const int entry = vehicle.profileVisitsIndex;

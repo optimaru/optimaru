@@ -2,17 +2,16 @@ from ..._constraint import Disruption
 
 
 class DisruptionCost(Disruption):
-    """Operations whose search value differs from a reference plan's (minimal-disruption replanning).
-    Default: soft, weight 1; in no default set.
+    """Operations with another search value than in a reference plan (minimal-disruption replanning). Default:
+    soft, weight 1; in no default set.
 
-    The search value of an operation row is its machine option and its decode priority rank
-    (``rank * K + slot``), so an operation counts when it moves to another machine or another place in
-    the priority order. ``DisruptionCost(reference=earlier)`` with ``earlier`` a solved
-    `SemiconductorScheduleModel` (or its dict), matched by lot and operation id: its assignments become
-    search values as a warm start reads them (the machine option, and the rank of the start time among
-    the reference's operations); an operation it leaves out is new and never counts. A solve that warm
-    starts from the same plan (`with_initial_solution`) starts at zero. A compiled reference holds
-    search values only after a solve on it."""
+    The search value is the machine option and the priority rank (``rank * K + slot``), so an operation counts
+    when it moves to another machine or to another place in the priority order.
+    ``DisruptionCost(reference=earlier)`` takes a solved `SemiconductorScheduleModel` (or its dict), matched by
+    lot and operation id, and reads its assignments as a warm start does: the rank is that of the start time.
+    Operations it leaves out are new and never count. A solve that starts from the same plan
+    (`with_initial_solution`) starts at 0. A compiled reference must have been solved.
+    """
 
     description_en = (
         "Operations whose machine or decode priority differs from the reference plan (the priority of a reference "

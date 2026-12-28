@@ -1,22 +1,4 @@
-// fab_plugin_test — the plugin assembly (fab/constraints.hpp):
-//   (a) the default assembly == the full recompute bit-for-bit, in data
-//       mode and in search mode, on 300 random states
-//   (b) plugin incremental == full recompute, per constraint, on random
-//       Editor walks in which every constraint becomes non-zero
-//   (c) each component alone reports exactly its term
-//   (d) weight / level / exponent overrides match hand arithmetic
-//   (e) constraint_totals() explains exactly the reported score
-//   (f) solve(schedule, calculator) under ScoreChecks::Full
-//   (g) raw costs by hand through constraint_costs(): a positive and a zero
-//       case per constraint
-//   (h) the catalog: info() == the components' kDefaultWeight / kDefaultLevel
-//   (i) repeated components and the offset / clip knobs: a hand-calculated
-//       repeat, a repeat on its own level (hard next to the soft default),
-//       threshold and literal offsets by hand on the totals (a raw 0 counts
-//       in literal mode), the literal formula refused on hard at reset and
-//       kept on soft, incremental == a fresh recompute over random walks
-//       (every repeat reads the calculator's one shared schedule view) and
-//       ScoreChecks::Full solves with repeated, shifted components on both levels
+// Tests of the constraint components and the assembly (fab/constraints.hpp).
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -44,10 +26,10 @@ Score scoreWith(DecomposedCalculator& calculator, SemiconductorSchedule& schedul
     return calculator.score();
 }
 
-// Exact equality of both levels (the hand cases below are exact in binary).
+// Exact: the hand cases below are exact in binary.
 bool sameScore(const Score& a, const Score& b) { return a.hard == b.hard && a.soft == b.soft; }
 
-// Raw cost per constraint name from constraint_costs() (one entry per global).
+// The raw cost per constraint name.
 std::map<std::string, double> rawByName(SemiconductorSchedule& schedule) {
     DecomposedCalculator calculator;
     addDefaultConstraints(calculator);
@@ -63,7 +45,6 @@ void randomizeValues(SemiconductorSchedule& s, std::mt19937_64& rng) {
     for (OperationRow& row : s.rows) row.value = randomValue(s, rng, true);
 }
 
-// (a)
 void verifyAssemblyParity() {
     int mismatches = 0;
     DecomposedCalculator calculator;
@@ -71,11 +52,11 @@ void verifyAssemblyParity() {
     std::mt19937_64 rng(5);
     for (int round = 0; round < 300; ++round) {
         SemiconductorSchedule s = randomInstance(static_cast<std::uint64_t>(round) + 17);
-        // data mode
+        // Data mode.
         const Score data = scoreWith(calculator, s);
         SemiconductorSchedule copy = s;
         if (!(data == ScoreCalculator::score(copy))) ++mismatches;
-        // search mode, at a random state (seed or not)
+        // Search mode, at a random state (seed or not).
         s.warmStart = round % 2 == 0;
         beginSearch(s);
         if (round % 3 != 0) randomizeValues(s, rng);
@@ -85,7 +66,6 @@ void verifyAssemblyParity() {
           "(a) default assembly == full recompute on 300 random states (data + search mode)");
 }
 
-// (b)
 void verifyIncremental() {
     int mismatches = 0;
     TermHits hits;
@@ -114,7 +94,7 @@ void verifyIncremental() {
                     editor.assign(row, old);  // a rejected move
                 }
             }
-            // Every constraint's raw cost, then the score.
+            // Every raw cost, then the score.
             const Score score = editor.score();
             const RawTotals full = ScoreCalculator::searchStateRawCosts(s);
             if (!(rawOfAssembly(calculator) == full &&
@@ -132,7 +112,6 @@ void verifyIncremental() {
                 static_cast<long long>(hits.fewest()));
 }
 
-// (c)
 void verifyComponentsAlone() {
     int mismatches = 0;
     for (int round = 0; round < 40; ++round) {
@@ -153,7 +132,7 @@ void verifyComponentsAlone() {
     check(mismatches == 0, "(c) each component alone scores exactly its term");
 }
 
-// tests/semiconductor_scheduling/test_semiconductor_scheduling.py::_fab_problem with its
+// _fab_problem of tests/semiconductor_scheduling/test_semiconductor_scheduling.py, with its
 // assignments.
 SemiconductorSchedule fabProblem() {
     Builder b;
@@ -168,10 +147,9 @@ SemiconductorSchedule fabProblem() {
     return b.build();
 }
 
-// (d)
 void verifyOverrides() {
     SemiconductorSchedule s = fabProblem();
-    // hard 26, soft 135 at the defaults (fab_test).
+    // Hard 26, soft 135 at the defaults (fab_test).
     {
         DecomposedCalculator calculator;
         defaultConstraints().soft("machineCapacityCost").into(calculator);
@@ -210,7 +188,6 @@ void verifyOverrides() {
     }
 }
 
-// (e)
 void verifyTotals() {
     SemiconductorSchedule s = fabProblem();
     DecomposedCalculator calculator;
@@ -224,7 +201,6 @@ void verifyTotals() {
           "(e) constraintTotals() sum to the score");
 }
 
-// (f)
 void verifySolveFullAssert() {
     bool ok = true;
     try {
@@ -249,7 +225,6 @@ void verifySolveFullAssert() {
     check(ok, "(f) solve(schedule, calculator) under FULL_ASSERT; the score is the assembly's");
 }
 
-// (g) raw costs by hand, through constraint_costs().
 void verifyRawCostsByHand() {
     SemiconductorSchedule s = fabProblem();
     auto raw = rawByName(s);
@@ -291,7 +266,7 @@ void verifyRawCostsByHand() {
                   raw["machineEligibilityCost"] == 0,
           "(g) resource fixture: min queue 2, resource 2 and 3, pin 1, max cycle 2");
 
-    // A feasible schedule: every term but cycle time and makespan is 0.
+    // A feasible schedule: only cycle time and makespan are not 0.
     Builder z;
     z.machine("M1", "G1", 1, 1, {{20, 25}}).machine("M2", "G1").machine("F1", "G2", 2, 2);
     z.resource("R", 1, {{30, 35}});
@@ -318,7 +293,6 @@ void verifyRawCostsByHand() {
           "(g) nothing completed: cycle time, makespan, tardiness 0");
 }
 
-// (h)
 template <typename Component>
 bool rowIs(const optimaru::ConstraintInfo& row, const char* name, optimaru::Level level,
            double weight) {
@@ -359,7 +333,7 @@ void verifyCatalog() {
     for (int t = 0; t < kTermCount; ++t)
         registryOrder &= rows[static_cast<std::size_t>(t)].name == kTermNames[t];
     check(registryOrder, "(h) catalog order == Term order");
-    // Every constraint flips both ways.
+    // Every constraint can change its level.
     bool flips = true;
     try {
         defaultConstraints().soft("pinnedAssignmentsCost").hard("makespanCost");
@@ -369,12 +343,9 @@ void verifyCatalog() {
     check(flips, "(h) hard constraints demote, soft ones promote");
 }
 
-// (i) Repeated components and offsets. A repeat is a fresh copy of a
-// default component (another defaultConstraints(), the one name kept, its
-// knobs re-stated) appended with add_instances(), as the Python bindings build
-// it from a pick list. Every component is global: the offset shapes the
-// instance's total. The copies share the calculator's one "fab.schedule"
-// view, which resets once per calculator reset and decodes once per score.
+// A fresh copy of one default component, to append with add_instances(), as the Python bindings do
+// for a pick list. Every component is global: the offset shapes the copy's total. The copies share
+// the calculator's one ScheduleView.
 ConstraintAssembly copyOf(const std::string& name) {
     ConstraintAssembly copy = defaultConstraints();
     copy.only({name});
@@ -387,11 +358,9 @@ Score scoreOf(ConstraintAssembly assembly, SemiconductorSchedule s) {
     return scoreWith(calculator, s);
 }
 
-// Every constraint stays in; hard and soft totals repeated or shifted in
-// both modes, a fractional hard weight on a threshold offset, a soft one made
-// hard and back. Hard refuses the literal formula with an offset, so the
-// literal copies of hard defaults sit on soft, next to a hard threshold copy
-// with the same knobs.
+// The defaults with hard and soft totals repeated or shifted, a fractional hard weight on a
+// threshold, and a soft one made hard and back. Literal copies of the hard constraints are soft:
+// hard refuses the literal formula with an offset.
 ConstraintAssembly repeatedAssembly() {
     ConstraintAssembly assembly = defaultConstraints();
     assembly.offset("makespanCost", 5.0).clip("makespanCost", false);
@@ -428,8 +397,8 @@ ConstraintAssembly repeatedAssembly() {
 }
 
 void verifyRepeatsAndOffsets() {
-    // fabProblem(): makespan 17, cycle time 46, machine capacity 2, family
-    // conflict 8, max queue time 3, no pins (pinnedAssignmentsCost 0).
+    // fabProblem(): makespan 17, cycle time 46, machine capacity 2, family conflict 8, max queue
+    // time 3, pinnedAssignmentsCost 0.
     const SemiconductorSchedule s = fabProblem();
     {
         ConstraintAssembly assembly = copyOf("makespanCost");
@@ -452,8 +421,7 @@ void verifyRepeatsAndOffsets() {
         check(scoreOf(std::move(twice), s).hard == -4, "(i) identical picks count twice: 2 x 2");
     }
     {
-        // Each instance on its own level: the soft makespan 17 next to a hard
-        // repeat, 2 x (17 - 15) beyond its offset.
+        // Each copy on its own level: makespan 17 on soft, 2 x (17 - 15) on hard.
         ConstraintAssembly assembly = copyOf("makespanCost");
         assembly.add_instances(std::move(copyOf("makespanCost")
                                                  .hard("makespanCost")
@@ -477,8 +445,7 @@ void verifyRepeatsAndOffsets() {
                   s)
                           .soft == 3.0,
           "(i) literal offset 20 on 17: 17 - 20 = -3, +3 soft");
-    // The hard defaults refuse the literal formula with an offset, so its
-    // numbers on them are checked on soft (not rounded).
+    // On soft: hard refuses the literal formula with an offset.
     check(sameScore(scoreOf(copyOf("pinnedAssignmentsCost")
                                     .soft("pinnedAssignmentsCost")
                                     .offset("pinnedAssignmentsCost", 2.0)
@@ -531,11 +498,9 @@ void verifyRepeatsAndOffsets() {
               "(i) constraintCosts() reports the offset and clip, the raw total unshaped");
     }
     {
-        // On hard the literal formula with an offset is refused at reset,
-        // whichever sign and setter order, for a hard default and for the
-        // soft makespan moved to hard: +2 on the machine capacity total 2
-        // would score it as 0 (and +8 would turn the family conflicts' 8 into
-        // a hard 0), -1 would charge a total without a violation.
+        // On hard the literal formula with an offset is refused at reset, for either sign and any
+        // setter order: +2 would score the machine capacity total of 2 as 0, -1 would charge a
+        // total without a violation.
         auto refusal = [](const std::string& name) {
             return "Constraint '" + name +
                    "' cannot use clip=false with a non-zero offset on a level that counts "

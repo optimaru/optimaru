@@ -13,71 +13,53 @@
 
 namespace pjs {
 
-// Rebuilds the whole schedule from an order of its allocations: the serial
-// schedule generation scheme of resource-constrained project scheduling.
+// Changes the order of the schedule and places every allocation again in that order, each as early
+// as its predecessors and the renewable resources allow (the serial schedule generation scheme).
 //
-// The built-in moves change one delay (or one mode) at a time. A delay counts
-// from the end of the predecessors, so one change shifts every successor, and
-// a schedule in which each allocation already starts as early as it can has
-// almost no single change that keeps the resources within capacity and ends
-// earlier: the search stalls a few percent above what the instance allows.
-//
-// This move works on the order instead. It reads the start dates of the
-// working schedule, changes the order they give, and places the allocations
-// again in that order, each as early as its predecessors and the renewable
-// resources allow. The changes of order, one per move:
+// The built-in moves change one delay or mode. A delay counts from the end of the predecessors, so
+// one change shifts every successor, and once every allocation starts as early as it can almost no
+// single change helps. The order of the start dates can still be improved. One change of it per
+// move:
 //   - one allocation moves next to another, or the two trade places: mostly
 //     a few places apart (kReach), now and then anywhere (kFarOdds);
-//   - a few neighbours in the order trade places at random (kShuffleOdds);
-//   - a group moves by a number of days: an allocation with everything
-//     before it, or after it, in the precedence graph, or a whole project
-//     (kGroupOdds, kMaxShift);
-//   - one allocation switches to another of its execution modes, half the
-//     time together with a second one of its project;
-//   - none: the order is the one of the schedule pushed to the right
-//     (kJustifyOdds, justifyRight), the forward-backward pass.
-// The placement and justifyRight are the free decoder of
-// serial_schedule.hpp, which a move of a build's own can call too.
-// The result is written back as delays. A schedule within capacity, placed
-// again in its own order, ends nowhere later; so what the acceptor judges is
-// the change of order alone, and a rebuilt schedule never exceeds a renewable
-// capacity unless a delay hits the end of the delay range.
+//   - a few neighbours trade places at random (kShuffleOdds);
+//   - a group moves by some days: an allocation with everything before it, or
+//     after it, in the precedence graph, or a whole project (kGroupOdds, kMaxShift);
+//   - one allocation, half the time two of a project, switches its execution mode;
+//   - none: the order of the schedule pushed to the right (kJustifyOdds,
+//     justifyRight), a forward-backward pass.
+// A schedule within capacity, placed again in its own order, never ends later, so the acceptance
+// judges the change of order alone. A rebuilt schedule exceeds a renewable capacity only where a
+// delay hits the end of the delay range.
 //
-// With several projects, the ones that end after their critical path are
-// first in the order, and half the moves pick their allocation there: the
-// delay of a project is scored above the makespan, and a project that is not
-// late loses nothing by waiting for one that is.
+// Projects that end after their critical path go first, and half the moves pick their allocation
+// there: the project delay is scored above the makespan.
 //
-// Pinned allocations keep their value: their delay still counts from the end
-// of their predecessors, and they take their resources whatever is left.
-// Non-renewable resources depend on the modes only and are left to the
-// score. The move does nothing while an allocation is unassigned (inside a
-// ruin).
+// Pinned allocations keep their value and take their resources whatever is left. Non-renewable
+// resources depend on the modes only and are left to the score. Does nothing while an allocation is
+// unassigned (inside a ruin).
 //
-// Cost per move: a few passes over the allocations (the dates, a sort, the
-// placement, which scans the days of the profile from each allocation's
-// earliest start), then one assignment per allocation whose value changed.
-// Solver::Config::custom_move_probability caps how often a step draws it.
+// Cost per move: a few passes over the allocations, then one assignment per changed value.
+// Solver::Config::custom_move_probability limits how often it is drawn.
 class SerialScheduleMove final : public optimaru::MoveOperator<ProjectJobSchedule> {
 public:
-    // How far apart in the order the two allocations of a move mostly are.
+    // How far apart in the order the two allocations mostly are.
     static constexpr int kReach = 8;
-    // One move in this many takes the order of the schedule pushed to the
-    // right (justifyRight) and changes nothing else.
+    // One move in this many changes nothing but the order: that of justifyRight.
     static constexpr int kJustifyOdds = 8;
-    // Of the changes of order: one in this many moves a group, by up to
-    // this many days; one in this many of the rest shuffles a few
-    // neighbours; one in this many of what is left reaches anywhere.
+    // Of the changes of order, one in this many moves a group, by up to this many days; of the
+    // rest, one in this many shuffles a few neighbours; of what is left, one in this many reaches
+    // anywhere.
     static constexpr int kGroupOdds = 4;
     static constexpr int kMaxShift = 64;
     static constexpr int kShuffleOdds = 6;
     static constexpr int kFarOdds = 6;
-    // Draws to find a second allocation of the project that has several
-    // modes, and to find an allocation of a late project.
+    // Draws to find a second allocation of the project with several modes, or one of a late
+    // project.
     static constexpr int kSecondModeTries = 16;
     static constexpr int kLateTries = 8;
-    // What the allocations of a late project are ahead by in the order:
-    // more than twice any start date.
+    // What the allocations of a late project are ahead by in the order: more than twice any start
+    // date.
     static constexpr std::int64_t kUrgent = std::int64_t{1} << 40;
 
     const char* name() const override { return "serialSchedule"; }
@@ -89,7 +71,7 @@ public:
         if (count == 0) return false;
         using Traits = optimaru::SolutionTraits<ProjectJobSchedule>;
 
-        // The working schedule: values, dates, and the order of its starts.
+        // The working schedule: values, dates and the order of its starts.
         value_.resize(count);
         start_.resize(count);
         end_.resize(count);
@@ -105,13 +87,11 @@ public:
             if (!Traits::is_pinned(schedule, a)) movable_.push_back(a);
         }
         if (movable_.size() < 2) return false;
-        // Rebuilt on every move (O(n), small beside the sort): an operator applied to another
-        // schedule of the same size must not tie-break with the first one's order.
+        // Rebuilt on every move: the operator may be applied to another schedule of the same size.
         position_.resize(count);
         for (int i = 0; i < count; ++i) position_[schedule.topologicalOrder[i]] = i;
         key_.resize(count);
         for (int a = 0; a < count; ++a) key_[a] = 2 * static_cast<std::int64_t>(start_[a]);
-        // The projects that end after their critical path go first.
         bool anyLate = false;
         if (schedule.projects.size() > 1) {
             lateProject_.assign(schedule.projects.size(), 0);
@@ -127,14 +107,13 @@ public:
                     key_[a] -= kUrgent;
             }
         }
-        // Ties go by the topological position, which keeps a zero-duration
-        // predecessor ahead of its successor.
+        // Ties go by the topological position: a predecessor of duration 0 stays ahead of its
+        // successor.
         std::sort(movable_.begin(), movable_.end(), [this](int a, int b) {
             return key_[a] != key_[b] ? key_[a] < key_[b] : position_[a] < position_[b];
         });
 
-        // The change of order. Half the moves are about a late project when
-        // there is one: its delay is what the score looks at first.
+        // Half the moves are about a late project when there is one.
         const int size = static_cast<int>(movable_.size());
         int at = static_cast<int>(rng() % static_cast<std::uint64_t>(size));
         if (anyLate && (rng() & 1u) != 0) {
@@ -150,9 +129,8 @@ public:
             justifyRight(schedule, value_, start_, end_, position_, key_, decoder_);
         } else if (modeCount > 1 && rng() % 3 == 0) {
             switchMode(schedule, moved, rng);
-            // Half the time a second allocation of the project switches as
-            // well: where a non-renewable resource is at its capacity, one
-            // mode can take more of it only when another gives some back.
+            // Half the time a second allocation of the project switches too: at the capacity of a
+            // non-renewable resource one mode can take more only when another gives some back.
             if ((rng() & 1u) != 0) {
                 const int project = schedule.jobs[schedule.allocations[moved].job].project;
                 for (int attempt = 0; attempt < kSecondModeTries; ++attempt) {
@@ -164,9 +142,8 @@ public:
                 }
             }
         } else if (rng() % kGroupOdds == 0) {
-            // A group moves together in the order, by a number of days: the
-            // allocation with everything before it (or after it) in the
-            // precedence graph, or its whole project.
+            // A group moves by a number of days: the allocation with everything before or after it,
+            // or its whole project.
             std::int64_t shift = 2;
             while (shift < 2 * kMaxShift && (rng() & 1u) != 0) shift *= 2;
             const bool earlier = (rng() & 1u) != 0;
@@ -197,7 +174,7 @@ public:
                 }
             }
         } else if (rng() % kShuffleOdds == 0) {
-            // A few neighbours in the order trade their places at random.
+            // A few neighbours trade their places at random.
             const int span = std::min(size - at, 3 + static_cast<int>(rng() % 3));
             for (int i = span - 1; i > 0; --i) {
                 const int j = static_cast<int>(rng() % static_cast<std::uint64_t>(i + 1));
@@ -218,13 +195,10 @@ public:
             if (rng() % 3 == 0) {
                 std::swap(key_[moved], key_[other]);
             } else {
-                // Next to the other one, on its far side.
                 key_[moved] = key_[other] + (other_at > at ? 1 : -1);
             }
         }
 
-        // The placement: among the allocations whose predecessors are all
-        // placed, the one first in the order goes next (serial_schedule.hpp).
         serialSchedule(schedule, value_, key_, position_, start_, end_, planned_, decoder_);
 
         changed_.clear();
@@ -249,7 +223,6 @@ public:
     }
 
 private:
-    // Another execution mode of the allocation, at random.
     void switchMode(const ProjectJobSchedule& schedule, int allocation, std::mt19937_64& rng) {
         const int modeCount = schedule.executionModeCountOf(allocation);
         const int current = schedule.executionModeIndexOfValue(allocation, value_[allocation]);
@@ -259,7 +232,7 @@ private:
         value_[allocation] = schedule.valueOf(schedule.delayOfValue(value_[allocation]), next);
     }
 
-    // Scratch, reused across moves (no per-move allocation).
+    // Scratch, reused across moves.
     std::vector<int> value_;         // per allocation: its value, with the changed mode
     std::vector<int> start_;         // per allocation: start, first as read, then as placed
     std::vector<int> end_;           // per allocation: end, likewise

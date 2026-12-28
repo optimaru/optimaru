@@ -14,23 +14,13 @@
 
 namespace bp {
 
-// ---------------------------------------------------------------------------
-// EmptyBinMove — the domain's bin-emptying macro move
-// ---------------------------------------------------------------------------
-// usedBinsCost is a step function of "does this bin hold anything": a bin
-// only stops costing once its LAST item leaves, so every single-item change
-// on the way there is no better and usually breaks the capacity of the bin it
-// lands in. This operator does the whole step in one move: take one of the
-// `candidates` lightest non-empty bins (uniformly; random among equal loads)
-// and move its items, heaviest first (random among equal weights), each to
-// the best-fitting OTHER non-empty bin that still has room. It gives up (no
-// move) when some item fits nowhere. It checks the capacity only:
-// colours and conflicts are judged by the score, through the acceptor, like
-// everything else.
+// Empties one bin in a single move. usedBinsCost falls only when the last item of a bin leaves, so
+// no change of one item gets there.
 //
-// Cost is O(n + used bins * moved items) per move (a census plus a best-fit
-// scan per moved item); Config::custom_move_probability sets how often it is
-// drawn.
+// Takes one of the `candidates` lightest non-empty bins and moves its items, heaviest first, each
+// to the best-fitting other non-empty bin with room. Ties are random. No move when an item fits
+// nowhere. Checks the capacity only; colours and conflicts are left to the score. O(n + used bins *
+// moved items) per move.
 class EmptyBinMove final : public optimaru::MoveOperator<BinPackingProblem> {
 public:
     explicit EmptyBinMove(int candidates) : candidates_(std::max(1, candidates)) {}
@@ -73,7 +63,7 @@ public:
             return problem.items[a].weight > problem.items[b].weight;
         });
 
-        // Plan every target first, so a failure leaves the solution as it is.
+        // Every target first, so that a failure leaves the solution as it is.
         targets_.clear();
         for (int item : members_) {
             const std::int64_t weight = problem.items[item].weight;
@@ -122,7 +112,7 @@ private:
 
     int candidates_;
 
-    // Scratch, reused across moves (no per-move allocation).
+    // Scratch, reused across moves.
     std::vector<std::int64_t> load_;
     std::vector<int> count_;
     std::vector<Candidate> used_;

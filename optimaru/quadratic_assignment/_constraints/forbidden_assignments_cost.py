@@ -2,7 +2,7 @@ from ..._constraint import Constraint
 
 
 class ForbiddenAssignmentsCost(Constraint):
-    """Facilities placed at a location they are forbidden at. Default: hard, weight 1."""
+    """Facilities at a location forbidden to them. Default: hard, weight 1."""
 
     name = "forbidden_assignments_cost"
     label_en = "Forbidden assignments"

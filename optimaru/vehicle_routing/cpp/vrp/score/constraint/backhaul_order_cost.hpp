@@ -8,18 +8,10 @@
 
 namespace vrp {
 
-// Hard, weight 1000: backhaulOrderCost -- on a rear-loaded vehicle
-// (Vehicle::backhaulsLast), a backhaul visit (Visit::backhaul) served before a
-// visit of the same trip that delivers a depot load (Visit::deliversDepotLoad):
-// what it collected would block what is still to be unloaded.
-//
-// Raw cost per vehicle = the pairs (backhaul, delivery) in one trip of its
-// route with the backhaul first; 0 = every trip serves its deliveries first
-// (the pool list, and a vehicle without backhaulsLast, cost 0). Counting
-// pairs rather than backhauls lets each step of a backhaul towards the end of
-// its trip lower the cost. A reload stop (Visit::reload) starts a new trip;
-// pickup-and-delivery visits and visits with nothing to unload are not
-// counted.
+// Backhauls served before a delivery of their trip on a vehicle with Vehicle::backhaulsLast. Per
+// vehicle: the pairs (backhaul, delivery) of one trip with the backhaul first. A delivery is a
+// visit with Visit::deliversDepotLoad; a reload stop starts a new trip. Pairs, so that every step
+// of a backhaul towards the end of its trip lowers the cost.
 struct BackhaulOrderCost final : detail::PerVehicleConstraint {
     // Reads no more of a vehicle than lists_alike compares (domain.hpp).
     bool tells_alike_lists_apart() const override { return false; }
@@ -53,9 +45,8 @@ struct BackhaulOrderCost final : detail::PerVehicleConstraint {
         return static_cast<double>(reversed);
     }
 
-    // A plan without backhauls on a rear-loaded vehicle costs nothing on any
-    // candidate route, so its previews need no route written out; otherwise
-    // the candidate route is costed as it is. Asked after on_reset().
+    // Costs nothing on a plan without backhauls on such a vehicle; else a preview costs the
+    // written-out route. Asked after on_reset().
     bool supports_piecewise_preview() const override { return !active_; }
     bool piecewise_cost(const VehicleRoutePlan& /*plan*/, int /*unit*/,
                         const optimaru::ListPiece* /*pieces*/, int /*count*/,
@@ -66,7 +57,6 @@ struct BackhaulOrderCost final : detail::PerVehicleConstraint {
     }
 
 protected:
-    // Only a rear-loaded vehicle of a plan with backhauls is counted: the others leave the scope.
     bool costsNothingOn(const Vehicle& vehicle) const override {
         return !active_ || !vehicle.backhaulsLast;
     }

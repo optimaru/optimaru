@@ -5,10 +5,8 @@
 
 namespace pdp {
 
-// Soft, weight 0 (opt-in, default_enabled = false): latencyCost — how long
-// the stops wait for their vehicle. Raw cost per vehicle = the sum over its
-// stops of max(0, arrival - departureTime) in seconds; 0 for an unused
-// vehicle (and for the pool list).
+// How long the stops wait for their vehicle. Per vehicle: the sum over its stops of max(0, arrival
+// - vehicle departure), in seconds.
 struct LatencyCost final : detail::RouteWalksConstraint<LatencyCost> {
     static constexpr double kDefaultWeight = 0.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;

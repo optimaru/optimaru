@@ -7,11 +7,8 @@
 
 namespace alb {
 
-// Hard, weight 1: taskStationBoundsCost — tasks outside their own station
-// domain [min_station, max_station]. A task on station s costs
-// max(0, min_station - s) + max(0, s - max_station) (no upper term without a
-// max_station): the number of stations it sits outside its domain. Raw cost
-// per station = the sum over its tasks; 0 = every task inside its domain.
+// Tasks outside [min_station, max_station]. A task on station s costs max(0, min_station - s) +
+// max(0, s - max_station), the stations it is off. Per station: the sum over its tasks.
 struct TaskStationBoundsCost final : PerTaskConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;

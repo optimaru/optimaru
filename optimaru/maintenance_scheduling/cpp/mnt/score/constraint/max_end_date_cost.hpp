@@ -5,10 +5,9 @@
 
 namespace mnt {
 
-// Hard, weight 1: maxEndDateCost — the calendar days a job ends after the
-// latest date it may end on. Raw cost per (start date, crew) cell = the
-// summed days by which its jobs' (exclusive) end date passes their
-// maxEndDate; 0 = every job there ends in time (or has no maxEndDate).
+// Calendar days the jobs of a (start date, crew) cell end after their maxEndDate:
+//
+//   cost(cell) = sum over its jobs of max(0, endDate - maxEndDate)
 struct MaxEndDateCost final : PerJobConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;

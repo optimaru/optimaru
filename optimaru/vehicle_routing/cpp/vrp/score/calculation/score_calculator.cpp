@@ -14,9 +14,7 @@ namespace vrp {
 
 namespace {
 
-// The reference full recompute of the default assembly's core constraints,
-// so it reads the same constants the components carry. Integral, so every level is computed
-// in int64 (the medium weight is in medium units; toEngineScore folds it).
+// The default weights of the components, integral here: every level is computed in int64.
 constexpr auto kCapacityWeight = static_cast<std::int64_t>(VehicleCapacityCost::kDefaultWeight);
 constexpr auto kTimeWindowWeight = static_cast<std::int64_t>(MaxEndTimeCost::kDefaultWeight);
 constexpr auto kUnassignedWeight = static_cast<std::int64_t>(UnassignedVisitsCost::kDefaultWeight);
@@ -43,17 +41,11 @@ std::int64_t ScoreCalculator::ceilToMinutes(Seconds seconds) {
 }
 
 void ScoreCalculator::updateShadowVariables(VehicleRoutePlan& plan) {
-    // Reset all visits to unassigned (no vehicle, no arrival time).
     for (Visit& visit : plan.visits) {
         visit.vehicleIndex = -1;
         visit.arrivalTime = NULL_TIME;
     }
 
-    // Walk each route, propagating arrival times along the chain (walkSchedule
-    // in vrp/model/schedule.hpp: windows and breaks):
-    //   arrival        = previousDeparture + drivingTime(prevLoc -> loc)
-    //   startService   = Visit::serviceStart(arrival)
-    //   departure      = startService + serviceDuration
     for (std::size_t v = 0; v < plan.vehicles.size(); ++v) {
         Vehicle& vehicle = plan.vehicles[v];
         vehicle.breakStartTimes.assign(vehicle.breaks.size(), NULL_TIME);
@@ -77,11 +69,8 @@ Score ScoreCalculator::score(VehicleRoutePlan& plan) {
 
     Score score;
 
-    // --- Hard: vehicleCapacityCost ---
-    // penalize (totalDemand - capacity) when a vehicle is overloaded.
     for (const Vehicle& vehicle : plan.vehicles) {
-        // int64, like every other path that sums a route's demand: three
-        // visits of 10^9 each are past what an int holds.
+        // int64: the demands of three visits can pass the range of an int.
         std::int64_t totalDemand = 0;
         for (int visitIdx : vehicle.visitIndices) {
             totalDemand += plan.visits[visitIdx].demand;
@@ -91,10 +80,7 @@ Score ScoreCalculator::score(VehicleRoutePlan& plan) {
         }
     }
 
-    // --- Hard: maxEndTimeCost ---
-    // A visit is late when arrivalTime + serviceDuration is after maxEndTime;
-    // penalize by the overshoot rounded up to whole minutes. (Measured
-    // from arrivalTime, not the start of service.)
+    // Measured from the arrival, rounded up to whole minutes.
     for (const Visit& visit : plan.visits) {
         if (visit.vehicleIndex < 0) continue;  // unassigned: no arrival time
         Seconds serviceFinished = visit.arrivalTime + visit.serviceDuration;
@@ -103,10 +89,6 @@ Score ScoreCalculator::score(VehicleRoutePlan& plan) {
         }
     }
 
-    // --- Hard: vehicleMaxEndTimeCost ---
-    // A vehicle with a deadline (maxEndTime > 0) is charged the seconds its
-    // route ends after it: the departure from its last visit plus the leg to
-    // the end depot (RouteSchedule::end), or its departure time when idle.
     for (std::size_t v = 0; v < plan.vehicles.size(); ++v) {
         const Vehicle& vehicle = plan.vehicles[v];
         if (vehicle.maxEndTime <= 0) continue;
@@ -117,19 +99,12 @@ Score ScoreCalculator::score(VehicleRoutePlan& plan) {
         if (end > vehicle.maxEndTime) score.hard -= kVehicleEndWeight * (end - vehicle.maxEndTime);
     }
 
-    // --- Medium: unassignedVisitsCost ---
-    // penalize each unassigned visit by its unassigned penalty (by default
-    // its service duration in minutes -- see Visit::unassignedPenalty), in
-    // medium units: toEngineScore folds them into soft x 10^9.
     for (const Visit& visit : plan.visits) {
         if (visit.vehicleIndex < 0) {
             score.medium -= kUnassignedWeight * visit.unassignedPenalty();
         }
     }
 
-    // --- Soft: travelTimeCost ---
-    // penalize each vehicle's total driving time: start depot -> visits...,
-    // plus the leg to the end depot when the route has one.
     for (const Vehicle& vehicle : plan.vehicles) {
         if (vehicle.visitIndices.empty()) continue;
         const Matrix& drive = plan.durationsOf(vehicle);

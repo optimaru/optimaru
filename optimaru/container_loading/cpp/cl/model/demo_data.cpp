@@ -34,7 +34,6 @@ constexpr std::array<BoxKind, 6> kCatalog = {{
 ContainerLoadingProblem generateDemoData(int itemCount, int containerCount, std::int64_t seed) {
     if (itemCount < 0) throw std::invalid_argument("item_count must be >= 0");
     if (containerCount < 0) throw std::invalid_argument("container_count must be >= 0");
-    // Seeded, platform-independent draws (see optimaru/utils/random.hpp).
     optimaru::PortableRandom random(static_cast<std::uint64_t>(seed));
     ContainerLoadingProblem problem;
     for (int c = 0; c < containerCount; ++c) {

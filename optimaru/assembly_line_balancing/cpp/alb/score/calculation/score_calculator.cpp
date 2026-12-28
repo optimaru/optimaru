@@ -24,8 +24,7 @@ namespace alb {
 
 namespace {
 
-// The full recompute is the default assembly, so it reads the same
-// constants the components carry. Integral, so both levels are computed in
+// The components' own default weights. They are integral, so the score is computed exactly, in
 // int64.
 template <typename Component>
 constexpr std::int64_t weightOf() {
@@ -81,9 +80,8 @@ void ScoreCalculator::prepare(AssemblyLineBalancingProblem& problem) {
     for (const Task& task : problem.tasks) {
         if (task.duration <= 0)
             throw std::invalid_argument("task '" + task.id + "': duration must be positive");
-        // The station-domain rules the pydantic model enforces, so a direct
-        // core caller gets a message naming the field (and the construction
-        // never copies a negative fixed station into `station`).
+        // The pydantic model checks these too; here for direct callers of the core, before the
+        // construction copies a negative fixed station.
         if (task.minStation < 0)
             throw std::invalid_argument("task '" + task.id + "': min_station must be >= 0");
         if (task.maxStation && *task.maxStation < task.minStation) {
@@ -100,8 +98,7 @@ void ScoreCalculator::prepare(AssemblyLineBalancingProblem& problem) {
             throw std::invalid_argument("task '" + task.id + "': fixed_station must be below " +
                                         std::to_string(problem.stationLimit()));
         }
-        // The durations add up to at most 2^53, so no station load or score
-        // level leaves the integers a double holds.
+        // At most 2^53, so that every load and score level stays exact in a double.
         if (task.duration > kMaxTotalDuration - totalDuration) {
             throw std::invalid_argument(
                     "the task durations add up to more than 2^53; use coarser time units");

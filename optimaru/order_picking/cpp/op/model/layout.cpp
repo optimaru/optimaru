@@ -31,7 +31,7 @@ void checkGrid(const Warehouse& warehouse) {
     checkRange("shelving_padding", warehouse.shelvingPadding, 1, Warehouse::MAX_SHELVING_SIZE);
 }
 
-// One number per grid location (the ranges checkLayout allows keep it in 64 bits).
+// One number per grid location; the ranges of checkLayout keep it in 64 bits.
 std::int64_t gridKey(const Warehouse& warehouse, const WarehouseLocation& location) {
     std::int64_t key = location.column;
     key = key * warehouse.shelvingRowCount + location.shelvingRow;
@@ -62,9 +62,8 @@ void checkLocation(const Warehouse& warehouse, const WarehouseLocation& location
         }
         return;
     }
-    // While a solve's table is set, a grid location carries its node in it
-    // (ActiveDistances), and the solve checks such solutions too: each
-    // parallel start checks its candidate, a copy made with the table set.
+    // During a solve a grid location has its node set (ActiveDistances), and the parallel starts
+    // check such copies.
     if (location.node >= 0 && warehouse.active == nullptr) {
         throw std::invalid_argument(owner +
                                     ": a named location in a grid warehouse (one solution uses "
@@ -154,7 +153,7 @@ Warehouse makeNamedWarehouse(std::vector<std::string> ids,
 }
 
 void checkLayout(const OrderPickingSolution& solution) {
-    // Results are read by id, so every id names one thing.
+    // Results are read by id.
     optimaru::require_unique_ids(solution.orders, "order");
     optimaru::require_unique_ids(solution.trolleys, "trolley");
     optimaru::require_unique_ids(solution.pickTasks, "pick task");
@@ -177,10 +176,9 @@ ActiveDistances::ActiveDistances(OrderPickingSolution& solution) : solution_(sol
         warehouse.active = warehouse.locations;
         return;
     }
-    // Number the distinct grid locations in use, in order of appearance, and
-    // build the table over them. The solution is written only once the table
-    // stands, so an allocation that fails leaves it as it was (the destructor
-    // of an object that was never made does not run).
+    // Numbers the distinct grid locations in use, in order of appearance. The solution is written
+    // only after the table is built, so a failed allocation leaves it unchanged (this object's
+    // destructor would not run).
     std::unordered_map<std::int64_t, int> nodeOf;
     std::vector<WarehouseLocation> places;
     forEachLocation(solution, [&](WarehouseLocation& location) {
@@ -188,9 +186,8 @@ ActiveDistances::ActiveDistances(OrderPickingSolution& solution) : solution_(sol
             places.push_back(location);
     });
     const std::size_t size = places.size();
-    // No table above the limit. calculateDistance reads the table unchecked,
-    // by the nodes, whenever `active` is set: it is set only together with a
-    // valid node on every location, below, and here neither is.
+    // No table above the limit. `active` stays unset, because calculateDistance reads it without a
+    // check.
     if (size > static_cast<std::size_t>(kMaxGridNodes)) return;
     auto table = std::make_shared<DistanceTable>();
     table->size = static_cast<int>(size);

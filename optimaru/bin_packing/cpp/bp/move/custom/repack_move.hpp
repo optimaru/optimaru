@@ -14,42 +14,21 @@
 
 namespace bp {
 
-// ---------------------------------------------------------------------------
-// RepackMove — a small bin-level ruin and recreate that keeps the hard
-// constraints
-// ---------------------------------------------------------------------------
-// EmptyBinMove checks the capacity only, so on an instance with colours or
-// conflicts emptying a bin into the others nearly always breaks one of them,
-// and late acceptance rejects the move: without RepackMove the search reaches
-// feasibility by opening bins and never closes them again. This move empties a light bin
-// TOGETHER with a few other light bins, so the items have somewhere new to go:
-//   1. the source is one of the `candidates` lightest non-empty bins
-//      (uniformly; random among equal loads), like EmptyBinMove's;
-//   2. p partners, p uniform in 1..maxPartners, are drawn uniformly from the
-//      2p + 2 lightest non-empty bins other than the source;
-//   3. every item of the source and the partners comes out and goes back,
-//      heaviest first (random among equal weights), into the fullest OPEN bin
-//      it still fits: room for its weight, no other item of its colour, no
-//      conflict partner. Open = every non-empty bin but the source; an
-//      emptied partner is open (empty, so it is the last resort among them).
-//   4. An item that fits no open bin goes back to the source when it fits
-//      there, else into a new (empty) bin, which then counts as open; with no
-//      empty bin left it goes to the source regardless.
-// The move saves a bin whenever every item found an open bin, and more than
-// one when a partner stays empty too. Otherwise it reshuffles the light bins
-// at the same score, which late acceptance takes and which gives the next
-// move another packing to start from. A move that would move nothing is not
-// made.
+// A small ruin and recreate on whole bins that respects colours and conflicts. EmptyBinMove checks
+// the capacity only, so with colours or conflicts nearly all its moves break one and are rejected.
+// This move empties a few light bins together, so that the items have somewhere new to go:
 //
-// "Fits" is the default constraint set's notion of a clash (bp/score/constraint),
-// read off the prepared facts directly; under a caller's constraint selection
-// the acceptor still judges every move by that selection's score, so this is
-// only a proposal heuristic, like everything a move does.
+// 1. The source is one of the `candidates` lightest non-empty bins.
+// 2. p partners (p uniform in 1..maxPartners) come from the 2p + 2 lightest other bins.
+// 3. All their items come out and go back, heaviest first, each into the fullest open bin it fits:
+//    room, no item of its colour, no conflict partner. Open are all non-empty bins but the source,
+//    the emptied partners included.
+// 4. An item that fits none goes back to the source, else into a new bin, which is open from then
+//    on. With no empty bin left it goes to the source regardless.
 //
-// Cost per move: an O(n) census, a partial sort of the lightest bins, and a
-// best-fit scan over the open bins per moved item, each candidate checked
-// against that bin's items and the item's conflict partners. No score is
-// evaluated until the engine scores the finished move.
+// It saves a bin when every item found an open one. Otherwise it reshuffles the light bins at the
+// same score, which gives the next move another packing. O(n) plus a scan of the open bins per
+// moved item.
 class RepackMove final : public optimaru::MoveOperator<BinPackingProblem> {
 public:
     RepackMove(int candidates, int maxPartners)
@@ -63,8 +42,8 @@ public:
         const int n = problem.itemCount();
         const std::int64_t capacity = problem.binCapacity;
 
-        // Census: load and items per bin, and the plan (the bin every item
-        // will be in), which starts as the current assignment.
+        // Load and items per bin, and the plan (every item's bin after the move), which starts as
+        // the current assignment.
         load_.assign(static_cast<std::size_t>(n), 0);
         if (members_.size() < static_cast<std::size_t>(n))
             members_.resize(static_cast<std::size_t>(n));
@@ -202,8 +181,7 @@ private:
         }
     };
 
-    // No colour or conflict clash with what the plan already has in `bin`.
-    // (Capacity is checked by the caller.)
+    // No colour or conflict clash with what the plan has in `bin`. The caller checks the capacity.
     bool fits(const BinPackingProblem& problem, int item, int bin) const {
         const int cls = problem.colorClass[item];
         if (cls >= 0) {

@@ -1,5 +1,3 @@
-"""Starting a solve from an earlier solution."""
-
 import json
 import re
 

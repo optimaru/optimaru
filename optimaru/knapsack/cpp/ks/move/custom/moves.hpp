@@ -14,44 +14,27 @@
 
 namespace ks {
 
-// The domain's macro move, registered with the engine by Solver (see
-// solver.cpp). Header-only so the tests can drive it through an Editor
-// directly.
+// The move the Solver registers with the engine.
 
-// ---------------------------------------------------------------------------
-// CoreRepackMove — re-decide a window around the break item exactly
-// ---------------------------------------------------------------------------
-// Sorted by value per weight, a good selection takes the items above some
-// break point and leaves those below it; what is left to decide sits in a
-// narrow band around that point (the "core" of the knapsack literature). The
-// built-in moves cannot finish the job there: at the capacity boundary an
-// improving exchange is two items for one, one for two, or larger, and every
-// single flip of it is worse or over capacity alone, while a ruin of random
-// items almost never holds the right ones on a large instance.
+// Decides a window of items around the break item anew. In value / weight order a good selection
+// takes the items above some break point and leaves those below, so what is left to decide is in a
+// narrow band around it. The exchanges there are two items for one or larger; every single flip of
+// one is worse or over capacity.
 //
-// This operator takes a window of the density order around the break item
-// (8 to 64 ranks to each side, a little off centre, both redrawn per move),
-// frees the capacity its selected items hold, and fills that capacity again
-// with the most valuable subset of the window's items: a small 0/1 knapsack,
-// solved exactly by dynamic programming over the load. It is a move only when
-// that subset is worth more than the one in place; the acceptor then judges
-// the whole trade.
+// Takes 8 to 64 ranks to each side of a point near the break item (both drawn per move), frees the
+// capacity its selected items hold and fills it with the most valuable subset of the window, a
+// small knapsack solved by dynamic programming. No move when that subset is worth no more than the
+// one in place, when the selection is over capacity or when the table would be too large (the
+// window is narrowed first).
 //
-// The capacity is all it looks at. Resources, groups, dependencies, mandatory
-// and forbidden items are judged by the score like everything else, so on an
-// instance they shape the move is often refused and the built-in moves do the
-// work as before. It declines when the table would be large (heavy items: a
-// window is narrowed first), and when the selection is over capacity.
-//
-// One move costs a pass over the items plus the table, far more than a flip,
-// so the solver gives it a small share of all steps (custom_moves.share, 0.001).
+// Looks at the capacity only; the other constraints are left to the score. A move costs a pass over
+// the items plus the table, far more than a flip, so the solver draws it rarely
+// (custom_moves.share).
 class CoreRepackMove final : public optimaru::MoveOperator<KnapsackProblem> {
 public:
     explicit CoreRepackMove(const KnapsackProblem& problem) : order_(densityOrder(problem)) {
-        // The first rank the capacity leaves out (the last rank when all fit).
-        // Fixed for the solve, and on purpose blind to the selection and to
-        // every rule but the capacity: where mandatory or forbidden items
-        // move the real boundary, the window's jitter is all that follows it.
+        // The first rank that no longer fits (the last one when all fit). Looks at the capacity
+        // only: mandatory or forbidden items may move the real boundary.
         const int n = problem.itemCount();
         std::int64_t room = problem.capacity;
         breakRank_ = std::max(0, n - 1);
@@ -73,8 +56,7 @@ public:
         const int n = static_cast<int>(order_.size());
         if (n < 2) return false;
 
-        // The capacity the selection leaves free. Counted down, so a sum of
-        // weights never overflows; over capacity is left to the built-in moves.
+        // The free capacity, counted down so that no sum can overflow.
         std::int64_t slack = problem.capacity;
         for (const Item& item : problem.items) {
             if (!item.isSelected()) continue;
@@ -88,8 +70,7 @@ public:
             const int low = std::clamp(centre - reach, 0, n - 1);
             const int high = std::clamp(centre + reach, 0, n - 1);
             window_.assign(order_.begin() + low, order_.begin() + high + 1);
-            // What the window may weigh: the slack plus what its selected
-            // items hold now (at most the capacity, so no overflow).
+            // What the window may weigh: the free capacity plus its selected items.
             std::int64_t room = slack;
             std::int64_t valueInPlace = 0;
             for (int item : window_) {
@@ -98,8 +79,8 @@ public:
                     valueInPlace += problem.items[item].value;
                 }
             }
-            // The table has window x (room + 1) cells; divided, not
-            // multiplied, because a capacity may be near the int64 limit.
+            // The table has window x (room + 1) cells. Divided, because a capacity may be near the
+            // int64 limit.
             if (room >= kMaxCells / static_cast<std::int64_t>(window_.size())) continue;
             if (!repack(problem, room, valueInPlace)) return false;
             ctx.editor.begin_batch();
@@ -120,16 +101,15 @@ public:
     }
 
 private:
-    // The table of one move: window items x (room + 1) loads.
+    // Largest table of one move, in cells.
     static constexpr std::int64_t kMaxCells = 1'000'000;
 
     static int flippedValue(const KnapsackProblem& problem, int item) {
         return problem.items[item].isSelected() ? kNotSelected : kSelected;
     }
 
-    // The most valuable subset of the window within `room`. Fills flipped_
-    // with the items whose selection it changes; false when it is worth no
-    // more than the subset in place.
+    // Finds the most valuable subset of the window within `room` and puts the items it changes in
+    // flipped_. False when it is worth no more than the one in place.
     bool repack(const KnapsackProblem& problem, std::int64_t room, std::int64_t valueInPlace) {
         const std::size_t loads = static_cast<std::size_t>(room) + 1;
         best_.assign(loads, 0);
@@ -163,7 +143,7 @@ private:
     std::vector<int> order_;  // item indices by descending density
     int breakRank_ = 0;
 
-    // Scratch, reused across moves (no per-move allocation once grown).
+    // Scratch, reused across moves.
     std::vector<int> window_;
     std::vector<std::int64_t> best_;
     std::vector<char> taken_;

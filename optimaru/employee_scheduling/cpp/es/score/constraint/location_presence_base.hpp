@@ -5,10 +5,7 @@
 
 namespace es {
 
-// Shared helper base: builds per-shift (day, location-match) tables and a
-// per-day presence scratch for one target location (LocationRunLengthCost,
-// RestAfterLocationRunCost, LocationRunGapCost; each passes its own registry
-// name and defaults).
+// Base of the costs on runs of days at one location: tables per shift and scratch per day.
 struct LocationPresenceBase : EsUnitConstraint {
     LocationPresenceBase(std::string name, double weight, optimaru::Level level,
                          std::string location)

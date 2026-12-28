@@ -1,9 +1,4 @@
-"""optimaru.maintenance_scheduling.constraints — an API for picking the cost function declaratively.
-
-Spot checks of individual constraint values live in `test_constraints.py`. This
-file covers the selection path that picks "which constraints are on", the catalog
-(`constraint_info()`), the five knobs (the level included) and repeated picks.
-"""
+"""The constraint specs: selection, the catalog, the five knobs and repeated picks."""
 
 from dataclasses import replace
 from types import SimpleNamespace
@@ -30,9 +25,8 @@ from optimaru.maintenance_scheduling.constraints import (
     tag_conflict_cost,
 )
 
-MONDAY = 18659  # fixed Monday epoch day — a reproducible demo instance
+MONDAY = 18659  # 2021-02-01 (a Monday) as an epoch day
 
-# 2021-02-01 (Monday) == epoch day 18659.
 DAY_1 = MONDAY
 DAY_2 = DAY_1 + 1
 DAY_3 = DAY_1 + 2
@@ -49,8 +43,8 @@ def solve(constraints=None):
 
 
 def test_list_constraints_matches_the_spec_names():
-    """Names carried by specs must be names the core actually knows."""
-    # Unit constraints first, global constraints (crew/tag conflicts) after.
+    """The core knows every spec's name."""
+    # Per-cell constraints first, then the two globals.
     available = mnt.list_constraints()
     assert available == [
         "min_start_date_cost",
@@ -65,10 +59,7 @@ def test_list_constraints_matches_the_spec_names():
 
 
 def test_default_constraints_reproduce_the_full_recompute():
-    """A cost function assembled from all default specs must equal ``calculate_score``.
-
-    The solution differs from a default solve's: a solve with picks runs without the two
-    guided selection hooks (window_value_probability / hot_job_probability)."""
+    """A solve with picks runs without the guided moves, so the solution differs from a default solve's."""
     schedule = build_schedule()
     mnt.solve(
         schedule,
@@ -82,7 +73,7 @@ def test_default_constraints_reproduce_the_full_recompute():
 
 
 def test_picking_a_subset_drops_the_other_terms():
-    """Unlisted constraints are not scored — the soft term disappears entirely."""
+    """Constraints left out are not scored."""
     baseline = solve()
     assert baseline.soft < 0
 
@@ -91,16 +82,14 @@ def test_picking_a_subset_drops_the_other_terms():
 
 
 def test_reweighting_one_constraint_scales_only_that_term():
-    """Raising only the lateness weight grows soft only; hard stays put."""
     picks = [min_start_date_cost, max_end_date_cost, crew_conflict_cost]
     base = solve([*picks, after_ideal_end_date_cost])
     heavier = solve([*picks, AfterIdealEndDateCost(weight=10**9)])
     assert heavier.hard == base.hard
-    assert heavier.soft <= base.soft  # penalty, so equal or more negative
+    assert heavier.soft <= base.soft  # a penalty
 
 
 def test_level_can_be_flipped():
-    """Promoting a soft constraint to hard moves its penalty to the hard level."""
     picks = [min_start_date_cost, max_end_date_cost]
 
     soft_level = solve([*picks, before_ideal_end_date_cost])
@@ -111,7 +100,6 @@ def test_level_can_be_flipped():
 
 
 def test_module_level_instances_keep_every_default():
-    """Module-level instances must keep the defaults (weight=None, level=None, exponent=1)."""
     for spec in (
         min_start_date_cost,
         max_end_date_cost,
@@ -131,12 +119,8 @@ def test_module_level_instances_keep_every_default():
     ]
 
 
-# --- The catalog (constraint_info) -------------------------------------------
-
-
 def test_constraint_info_reports_the_cpp_defaults():
-    """The defaults live in C++ only; constraint_info() reads them off the default assembly."""
-    # Not disruption_cost, the catalog's last row: it is in no default set (it needs a reference plan).
+    # disruption_cost is in no default set: it needs a reference plan.
     rows = [row for row in mnt.constraint_info() if row.name != "disruption_cost"]
     assert [row.name for row in rows] == mnt.list_constraints()
     assert [
@@ -152,10 +136,9 @@ def test_constraint_info_reports_the_cpp_defaults():
 
 
 def test_constraint_info_matches_the_raw_cost_metadata():
-    """constraint_costs() reports the same defaults (weight, level) for every constraint."""
     raw = mnt.constraint_costs(build_schedule())
     global_names = {"crew_conflict_cost", "tag_conflict_cost"}
-    # Not disruption_cost, the catalog's last row: it is in no default set (it needs a reference plan).
+    # disruption_cost is in no default set: it needs a reference plan.
     for row in mnt.constraint_info():
         if row.name == "disruption_cost":
             continue
@@ -167,14 +150,11 @@ def test_constraint_info_matches_the_raw_cost_metadata():
         assert (entry["level_flippable"], entry["reward"]) == (True, False)
         assert entry["global"] == (row.name in global_names)
         assert (entry["name"], entry["label"]) == (row.name, "")  # one instance per name, no label
-        assert "medium_fold" not in entry  # no medium level in this domain
-
-
-# --- The knobs ------------------------------------------------------------------
+        assert "medium_fold" not in entry  # no medium level
 
 
 def test_weight_none_means_the_component_default():
-    """weight=None scores exactly like the explicit default weights 1 / 1 / 1 / 10^6 / 1 / 1000."""
+    """The defaults are 1 / 1 / 1 / 10^6 / 1 / 1000."""
     explicit = [
         MinStartDateCost(weight=1),
         MaxEndDateCost(weight=1),
@@ -190,7 +170,7 @@ def test_weight_none_means_the_component_default():
 
 
 def _schedule_of(jobs_and_assignments):
-    """[(Job, crew_index, start_epoch|None)] -> a MaintenanceSchedule with that assignment."""
+    """A schedule of (Job, crew_index, start_epoch or None) entries."""
     jobs = [job for job, _, _ in jobs_and_assignments]
     schedule = mnt.MaintenanceSchedule(
         DAY_1,
@@ -209,14 +189,9 @@ def _schedule_of(jobs_and_assignments):
 
 
 def test_constraint_costs_match_every_constraint_by_hand():
-    """Each raw component is checked without running a solver.
-
-    Job a (3 business days from Mon on crew 0) occupies [Mon, Thu); job b (3 days from
-    Tue on crew 0) occupies [Tue, Fri): they overlap on Tue and Wed (2 days) and share
-    the tags Downtown and Crane, so crew_conflict_cost = 2 and tag_conflict_cost =
-    2 days x 2 tags = 4. Job a starts 2 days before its min start (Wed) and ends 1 day
-    after its ideal end (Wed); job b ends 1 day past its max end (Thu) and 1 day before
-    its ideal end (Sat). The unassigned job contributes nothing.
+    """Job a runs [Mon, Thu) and job b [Tue, Fri), both on crew 0: 2 days of overlap, and 2 days x 2 shared tags =
+    4. a starts 2 days before its min start (Wed) and ends 1 day after its ideal end (Wed). b ends 1 day after
+    its max end (Thu) and 1 day before its ideal end (Sat). The unassigned job costs nothing.
     """
     schedule = _schedule_of(
         [
@@ -245,14 +220,12 @@ def test_constraint_costs_match_every_constraint_by_hand():
     assert raw["after_ideal_end_date_cost"]["costs"] == one_cell(a_cell, 1.0)
     assert raw["crew_conflict_cost"]["costs"] == [2.0]
     assert raw["tag_conflict_cost"]["costs"] == [4.0]
-    # Default weights: min start / max end / crew 1 hard; before 1, after 10^6, tag 1000 soft.
     assert score(raw) == (-(2 + 1 + 2), -(1 + 1_000_000 + 1_000 * 4))
     engine = mnt.calculate_score(schedule)
     assert score(raw) == (engine.hard, engine.soft)
 
 
 def test_constraint_costs_are_zero_without_violations():
-    """Every job inside its window, on its ideal date, alone on its crew, no shared tag: all 0."""
     schedule = _schedule_of(
         [
             (
@@ -273,9 +246,6 @@ def test_constraint_costs_are_zero_without_violations():
     assert score(raw) == (0, 0.0)
 
 
-# --- Pure-Python scoring (constraint_costs -> score) ------------------------
-
-
 def _solved(constraints=None):
     schedule = build_schedule()
     mnt.solve(schedule, time_limit_seconds=0.4, random_seed=1, constraints=constraints)
@@ -283,17 +253,13 @@ def _solved(constraints=None):
 
 
 def _raw():
-    """Raw per-constraint costs of one solved solution."""
+    """The raw costs of a solved schedule."""
     schedule = _solved()
     return mnt.constraint_costs(schedule), schedule
 
 
 def test_score_reproduces_the_engine_score_exactly():
-    """Python scoring must match the engine's hard/soft exactly.
-
-    This domain has only two levels, so the comparison needs no folding. This
-    assertion pins down, in this package, that `score()` reproduces the engine's
-    applyRaw arithmetic (weights, shaping, per-unit hard rounding)."""
+    """Python scoring must match the engine's hard and soft exactly."""
     raw, solution = _raw()
     engine = mnt.calculate_score(solution)
     python = score(raw)
@@ -312,7 +278,7 @@ def test_score_reproduces_the_engine_score_exactly():
         [*get_constraints(), TagConflictCost(weight=100, exponent=2.0), MinStartDateCost(weight=3)],
         [
             MinStartDateCost(offset=1),
-            # The literal formula with an offset is refused on hard; its copies sit on soft.
+            # On hard the literal formula with an offset is refused.
             MinStartDateCost(level="soft", offset=0.5, clip=False, weight=3),
             CrewConflictCost(offset=2),
             CrewConflictCost(level="soft", offset=2, clip=False),
@@ -323,10 +289,7 @@ def test_score_reproduces_the_engine_score_exactly():
     ],
 )
 def test_score_matches_the_engine_for_arbitrary_specs(specs):
-    """Rescoring a solution solved with arbitrary specs under those specs must equal the engine score.
-
-    exponent applies per unit (per cell for the date constraints, on the total for the
-    two global conflict constraints), so reproducing it needs the per-unit raw costs."""
+    """Rescoring a solve with the specs it was made with gives the engine's score."""
     schedule = _solved(specs)
     python = score(mnt.constraint_costs(schedule), specs)
     assert python.hard == schedule.score.hard
@@ -334,11 +297,7 @@ def test_score_matches_the_engine_for_arbitrary_specs(specs):
 
 
 def test_score_is_additive_over_the_picked_constraints():
-    """The total score is the sum of per-constraint scores — unlisted terms simply drop out.
-
-    Hard rounding happens per unit contribution, so splitting by constraint and
-    summing gives the same value. "How much does this term add to the score"
-    can be read without rescoring."""
+    """The total is the sum of the single constraints' scores."""
     raw, _ = _raw()
     specs = get_constraints()
     full = score(raw, specs)
@@ -348,7 +307,7 @@ def test_score_is_additive_over_the_picked_constraints():
 
 
 def test_score_reweighting_is_linear_without_rescoring():
-    """Changing only the weight scales that term linearly — no rescoring."""
+    """Changing a weight scales its term linearly."""
     raw, _ = _raw()
     base = score(raw, [tag_conflict_cost])
     ten = score(raw, [TagConflictCost(weight=10)])
@@ -361,10 +320,7 @@ def test_score_reweighting_is_linear_without_rescoring():
 
 
 def test_naming_a_constraint_twice_scores_both_picks():
-    """A constraint may be picked several times: each pick is scored on its own.
-
-    Neither pick wins in silence, nor is it an error: both are
-    instances with their own knobs, and they add up."""
+    """Each pick of a constraint is scored on its own, and the picks add up."""
     picks = [CrewConflictCost(), TagConflictCost(weight=10), TagConflictCost()]
     schedule = _zero_budget_solve(_two_jobs(), picks)
     assert schedule.score.hard == -2  # two days of crew conflict
@@ -372,16 +328,11 @@ def test_naming_a_constraint_twice_scores_both_picks():
     assert get_constraints([CrewConflictCost(), CrewConflictCost()]) == [CrewConflictCost(), CrewConflictCost()]
 
 
-# --- repeated picks and the offset / clip knobs ------------------------------
-
-
 def _two_jobs():
-    """The hand-calculated instance of test_constraint_costs_match_every_constraint_by_hand
-    without its unassigned job (a zero-budget solve would place it).
+    """Jobs a and b of test_constraint_costs_match_every_constraint_by_hand.
 
-    40 (start date, crew) cells: 20 business days x 2 crews. Raw: min start 2 on a's cell,
-    max end 1 and before ideal 1 on b's cell, after ideal 1 on a's cell, 0 on every other
-    cell; crew conflict total 2, tag conflict total 4.
+    There are 40 (start date, crew) cells, 20 working days x 2 crews. On a's cell: min start 2, after ideal 1.
+    On b's cell: max end 1, before ideal 1. Totals: crew conflict 2, tag conflict 4.
     """
     return _schedule_of(
         [
@@ -396,7 +347,7 @@ def _two_jobs():
 
 
 def _zero_budget_solve(schedule, picks):
-    """Score a complete assignment under ``picks`` on the engine: no step is taken."""
+    """The engine's score of a complete assignment: no step is taken."""
     config = mnt.SolverConfig()
     config.stop.time_limit_seconds = 0
     assignment = schedule.assignment()
@@ -414,7 +365,7 @@ REPEAT = [TagConflictCost(), TagConflictCost(weight=100, exponent=2)]
 
 
 def test_a_repeated_pick_by_hand():
-    """tag conflict x 1000 plus 100 x tag conflict^2 on the total: 1000 x 4 + 100 x 16 = 5600."""
+    """1000 x 4 + 100 x 4^2 = 5600."""
     schedule = _two_jobs()
     assert schedule.crew_date_count() == 40
     raw = mnt.constraint_costs(schedule, REPEAT)
@@ -427,13 +378,13 @@ def test_a_repeated_pick_by_hand():
     expected = (0, -(1000 * 4 + 100 * 4**2))
     assert expected == (0, -5600)
     assert score(raw, REPEAT) == expected
-    # The default costs hold the name once; the second pick reads the same raw costs.
+    # The default costs have the name once; the second pick reads the same raw costs.
     assert score(mnt.constraint_costs(_two_jobs()), REPEAT) == expected
     assert _engine(REPEAT) == expected
 
 
 def test_a_repeated_unit_pick_by_hand():
-    """min start per cell plus 3 x its square: a's cell is 2 days early, so -(2 + 3 x 4)."""
+    """a's cell is 2 days early: 2 + 3 x 2^2."""
     picks = [MinStartDateCost(), MinStartDateCost(weight=3, exponent=2)]
     raw = mnt.constraint_costs(_two_jobs(), picks)
     assert list(raw) == ["min_start_date_cost", "min_start_date_cost#2"]
@@ -473,10 +424,8 @@ def test_the_keys_follow_the_pick_order_of_each_name():
 @pytest.mark.parametrize(
     ("pick", "expected"),
     [
-        # Unit constraints, shaped per (start date, crew) cell: a's cell is 2 days early,
-        # the other 39 cells are 0 (and count in literal mode). The literal formula with
-        # an offset is refused on hard (min start and max end by default), so its
-        # numbers are checked on soft, where nothing is rounded.
+        # Per cell: a's is 2 days early, the other 39 are 0 and count in literal mode. On hard the literal
+        # formula with an offset is refused, so those cases are on soft, where nothing is rounded.
         (MinStartDateCost(offset=1), (-1, 0.0)),
         (MinStartDateCost(level="soft", offset=1, clip=False), (0, -(1 - 39.0))),  # the 39 empty cells are rewarded
         (MinStartDateCost(offset=3), (0, 0.0)),
@@ -486,7 +435,7 @@ def test_the_keys_follow_the_pick_order_of_each_name():
         (AfterIdealEndDateCost(offset=1, exponent=2, clip=False, weight=1), (0, 39.0)),  # 39 x (0 - 1)^2, sign kept
         (MaxEndDateCost(offset=0.5, weight=3), (-2, 0.0)),  # hard rounds per cell: 1.5 -> 2, 0 -> 0
         (MaxEndDateCost(level="soft", offset=0.5, clip=False, weight=3), (0, -(1.5 - 1.5 * 39))),  # not rounded
-        # Global constraints shape their one total.
+        # One total.
         (TagConflictCost(offset=3), (0, -1000.0)),
         (TagConflictCost(offset=6, clip=False), (0, 2000.0)),  # (4 - 6) x 1000: a reward below 6
         (TagConflictCost(offset=2, exponent=2), (0, -4000.0)),
@@ -497,7 +446,9 @@ def test_the_keys_follow_the_pick_order_of_each_name():
     ],
 )
 def test_offsets_by_hand_on_both_paths(pick, expected):
-    """threshold sign(x) max(0, |x| - offset)^e and literal (x - offset)^e: Python mirror == engine == hand."""
+    """Threshold sign(x) max(0, |x| - offset)^e and literal (x - offset)^e by hand: the mirror and the engine
+    agree.
+    """
     assert score(mnt.constraint_costs(_two_jobs()), [pick]) == expected
     raw = mnt.constraint_costs(_two_jobs(), [pick])
     entry = next(iter(raw.values()))
@@ -508,11 +459,7 @@ def test_offsets_by_hand_on_both_paths(pick, expected):
 
 
 def test_offset_zero_reproduces_the_plain_scores():
-    """offset 0 is the plain shaping in both modes, so a selection scores the same with offset 0.
-
-    Every default is picked, the tag conflicts squared; the shifted copy states offset 0 on each
-    (int and float in turn), alternating the two modes. A constraint added to the catalog is covered.
-    """
+    """With offset 0 both modes give the plain shaping."""
     plain = [TagConflictCost(exponent=2) if spec.name == "tag_conflict_cost" else spec for spec in get_constraints()]
     assert [spec.exponent for spec in plain if spec.name == "tag_conflict_cost"] == [2]
     shifted = [replace(spec, offset=(0.0, 0)[index % 2], clip=bool(index % 2)) for index, spec in enumerate(plain)]
@@ -556,7 +503,6 @@ def test_offset_zero_reproduces_the_plain_scores():
     ids=["repeat", "repeat-and-offsets", "repeats-on-other-levels"],
 )
 def test_full_assert_solves_with_repeats_and_offsets(picks):
-    """ScoreChecks::Full re-checks the incremental score against a full recompute after every move."""
     schedule = build_schedule()
     config = mnt.SolverConfig()
     config.run.full_assert = True
@@ -573,9 +519,6 @@ def test_full_assert_solves_with_repeats_and_offsets(picks):
     assert score(mnt.constraint_costs(schedule), picks) == python  # the default costs score the repeats too
 
 
-# --- Levels: hard and soft, each pick (a repeat included) on the level it names ------
-
-
 @pytest.mark.parametrize(
     ("picks", "expected"),
     [
@@ -584,11 +527,9 @@ def test_full_assert_solves_with_repeats_and_offsets(picks):
         ([MinStartDateCost(level="soft", weight=0.5)], (0, -1.0)),
         ([AfterIdealEndDateCost(level=Level.HARD, weight=2)], (-2, 0.0)),
         ([MaxEndDateCost(level="hard")], (-1, 0.0)),  # the default level, named
-        # A repeat carries its own level and shaping. Hard: min start 2 and the tag
-        # total beyond 1 (3): -5. Soft: the default tag conflict 1000 x 4, 3 x (x - 1) on
-        # every cell, a's 2 days early (3) and 39 empty cells (-3 each), and the literal
-        # tag copy 2 x (4 - 6) = -4, a reward (refused on hard):
-        # -4000 - (3 - 117) + 4 = -3882.
+        # Hard: min start 2 and the tag total beyond 1 (3): -5. Soft: the default tag conflict 1000 x 4; 3 x (x
+        # - 1) on every cell, 3 on a's and -3 on each of the 39 empty ones; the literal tag copy 2 x (4 - 6) =
+        # -4: -4000 - (3 - 117) + 4 = -3882.
         (
             [
                 MinStartDateCost(),
@@ -602,7 +543,7 @@ def test_full_assert_solves_with_repeats_and_offsets(picks):
     ],
 )
 def test_levels_by_hand_on_both_paths(picks, expected):
-    """A pick's level moves its term, with the weight in units of that level: engine == mirror == hand."""
+    """A pick's level moves its term; the weight is in units of that level."""
     assert score(mnt.constraint_costs(_two_jobs()), picks) == expected
     raw = mnt.constraint_costs(_two_jobs(), picks)
     for pick, key in zip(picks, instance_keys(picks)):
@@ -613,9 +554,9 @@ def test_levels_by_hand_on_both_paths(picks, expected):
 
 @pytest.mark.parametrize("level", ["medium", Level.MEDIUM])
 def test_medium_is_refused_without_a_medium_level(level):
-    """The domain has no medium level: every path refuses the pick before scoring, a repeat too."""
+    """The use case has no medium level: every path refuses the pick, a repeat too."""
     message = "constraint 'tag_conflict_cost': this use case has no medium level"
-    pick = TagConflictCost(level=level)  # the spec cannot know the domain
+    pick = TagConflictCost(level=level)  # the spec does not know the use case
     for picks in ([pick], [TagConflictCost(), pick]):
         with pytest.raises(ValueError, match=message):
             _engine(picks)
@@ -626,8 +567,6 @@ def test_medium_is_refused_without_a_medium_level(level):
         with pytest.raises(ValueError, match=message):
             score(mnt.constraint_costs(_two_jobs()), picks)
 
-
-# --- clip=False with an offset stays off the hard score -------------------------
 
 HARD_REFUSAL = (
     "constraint {q}: clip=False with a non-zero offset cannot be hard, because hard 0 must mean no "
@@ -653,11 +592,9 @@ def _refusal(call):
     ids=["min-start-default-hard", "min-start-level-hard", "crew-conflict-default-hard", "tag-moved-to-hard"],
 )
 def test_the_literal_offset_is_refused_on_hard_on_every_path(pick, offset):
-    """A positive offset would reward every cell below it, the empty ones included, so the
-    slack of 39 empty cells would cancel a's two days too early and an infeasible
-    schedule could score hard 0 (or above); a negative one would charge every cell. The
-    engine (solve, Solver, constraint_costs) and the score() mirror refuse it with the
-    same message, alone and as a repeat; so does the CP-SAT reference (its own tests)."""
+    """A positive offset would reward the 39 empty cells and hide a's early start, a negative one would charge
+    every cell. The engine and score() refuse it with the same message, alone and as a repeat.
+    """
     spec = pick(offset)
     message = HARD_REFUSAL.format(q=repr(spec.name))
     picks = [*get_constraints(), spec]  # a repeat next to the defaults
@@ -671,7 +608,7 @@ def test_the_literal_offset_is_refused_on_hard_on_every_path(pick, offset):
 
 @pytest.mark.parametrize("offset", [3.0, -3.0])
 def test_the_same_literal_pick_on_soft_is_accepted(offset):
-    """(2 - offset) on a's cell plus 39 x (0 - offset) on the empty cells, on soft, on every path."""
+    """2 - offset on a's cell and 39 x (0 - offset) on the empty ones."""
     pick = MinStartDateCost(level="soft", offset=offset, clip=False)
     expected = (0, -(2 - offset + 39 * (0 - offset)))
     assert score(mnt.constraint_costs(_two_jobs()), [pick]) == expected
@@ -679,7 +616,7 @@ def test_the_same_literal_pick_on_soft_is_accepted(offset):
     assert (raw["min_start_date_cost"]["level"], raw["min_start_date_cost"]["clip"]) == ("soft", False)
     assert score(raw, [pick]) == expected
     assert _engine([pick]) == expected
-    # Next to the hard default, which keeps "hard 0 = no violation": -2 hard.
+    # Beside the hard default, which stays -2.
     assert _engine([MinStartDateCost(), pick]) == (-2, expected[1])
 
 
@@ -700,7 +637,7 @@ def test_the_allowed_combinations_on_hard(pick, expected):
 
 
 def test_the_refusal_comes_after_every_knob_of_a_duck_typed_pick():
-    """The engine checks once a pick's knobs are all re-stated: the level a pick moves to decides."""
+    """The check runs after all knobs of a pick are read: the level it ends on decides."""
     moved = SimpleNamespace(name="min_start_date_cost", weight=None, level="soft", exponent=1.0, offset=3.0, clip=False)
     assert _engine([moved]) == (0, 118.0)
     kept = SimpleNamespace(name="min_start_date_cost", weight=None, level=None, exponent=1.0, offset=3.0, clip=False)

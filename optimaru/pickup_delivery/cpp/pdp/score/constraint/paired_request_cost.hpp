@@ -5,14 +5,7 @@
 
 namespace pdp {
 
-// Hard, weight 1000 (ScoreCalculator::kCouplingPenalty): pairedRequestCost — a
-// request with one node routed and the other not. Half a delivery is worse
-// than none: the goods are either picked up and never delivered, or delivered
-// from nowhere. Raw cost (global) = the number of half-routed requests, so
-// 0 = every request is routed whole or not at all.
-//
-// The CP-SAT reference enforces pairing structurally (its plugin refuses
-// level='soft'); the engine keeps it flippable.
+// Requests with one stop routed and the other not. One total: their number.
 struct PairedRequestCost final : RequestCouplingConstraint {
     static constexpr double kDefaultWeight = static_cast<double>(ScoreCalculator::kCouplingPenalty);
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;

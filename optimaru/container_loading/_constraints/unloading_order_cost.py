@@ -4,11 +4,11 @@ from ..._constraint import Constraint
 class UnloadingOrderCost(Constraint):
     """Items in the way of one that leaves earlier. Default: hard, weight 1.
 
-    A lower `unload_order` leaves first (a route's stop number). An item blocks another
-    when it stands between it and the door, or above it. With the problem's
-    `unloading_policy="reach"`, an item that lies wholly within `reach_length` of the other's
-    door-side face is not in its way; an item with `manual_unload` on top of the other is not
-    either. Items without `unload_order` are not counted."""
+    A lower `unload_order` leaves first (a route's stop number); items without one are not counted. An item is
+    in the way when it stands between the other and the door, or above it. Two exceptions: with
+    `unloading_policy="reach"`, an item wholly within `reach_length` of the other's door-side face, and an item
+    with `manual_unload` on top of the other.
+    """
 
     name = "unloading_order_cost"
     label_en = "Unloading order"

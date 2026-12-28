@@ -16,44 +16,21 @@
 
 namespace cl {
 
-// ---------------------------------------------------------------------------
-// RepackPairMove -- two containers loaded again, group by group
-// ---------------------------------------------------------------------------
-// Two things the single-item moves cannot see their way to. A group spread
-// over two containers costs the same until its LAST item has joined the
-// others, and a loading order that grew by moves is rarely the one that packs
-// its items best. This operator takes the items out of two containers in use
-// and loads them again, into those two and, every second time, an empty
-// container as a third:
+// Loads the items of two containers in use again, every second time with an empty container as a
+// third. It gathers a group that two containers share, and rebuilds loading orders that grew by
+// single moves. Three times out of four the second container shares a group with the first, where
+// one does.
 //
-//   1. The items are dealt out group by group (the group with the most
-//      volume among them first; an item without a group stands for itself).
-//      A group goes whole to the first of the containers that has room for
-//      all of it: room is a drawn share of the container's volume (70 to
-//      100%) and its weight limit, and its items may all go in it. A group
-//      no container has that room for is dealt item by item, largest first,
-//      each to the first with room for it that it may go in, and to the last
-//      it may go in when none has.
-//   2. Each container's items are put in the construction's loading order
-//      (loadsBefore: what leaves last first, what carries only a limited
-//      load last, else largest first) and decoded. What finds no place goes
-//      on to the next container.
+//   1. The items are dealt out group by group, the group with the most
+//      volume first. A group goes whole to the first container with room for
+//      it: a drawn share of its volume (70 to 100%) and its weight limit. A
+//      group that fits nowhere is dealt item by item.
+//   2. Each container's items are put in the construction's order
+//      (loadsBefore) and decoded. What finds no place goes on to the next
+//      container.
 //
-// So the groups the two shared come out whole wherever they fit a container,
-// and when everything fits the first, the second is empty. With the third
-// container a group can be given a container of its own; whether that is
-// worth the container is the score's to say. The partner of the first
-// container is one that shares a group with it three times out of four,
-// where there is one. Which of the two is filled first is drawn.
-//
-// The move is made only when every load comes out clean: everything placed,
-// no stacking limit, stacking rule, segregation rule or unloading order broken, the weight
-// limits kept.
-// Otherwise nothing is changed and one random item is relocated instead
-// (relocateOneItem), so that the move is judged like any other.
-//
-// The move keeps decodes of its own (a PackingCache). Cost per move: a few
-// decodes of a container.
+// The move is made only when everything is placed within the weight limits and without a stacking,
+// unloading or segregation violation. Otherwise one random item is relocated.
 class RepackPairMove final : public optimaru::MoveOperator<ContainerLoadingProblem> {
 public:
     explicit RepackPairMove(const ContainerLoadingProblem& problem) { cache_.reset(problem); }
@@ -83,7 +60,6 @@ public:
             if (!spare_.empty()) target[targets++] = randomOf(spare_, rng);
         }
 
-        // The items of both, group by group, largest first.
         pool_.clear();
         for (int side = 0; side < 2; ++side) {
             const std::vector<int>& list =
@@ -113,8 +89,7 @@ public:
                    problem.items[static_cast<std::size_t>(b)].volume();
         });
 
-        // 1. Deal the items out: a group whole where one container has room
-        // for it, else item by item.
+        // 1. Deal the items out.
         double room[3];
         std::int64_t weight[3] = {0, 0, 0};
         for (int t = 0; t < targets; ++t) {
@@ -164,8 +139,8 @@ public:
             } else {
                 for (std::size_t i = first; i < last; ++i) {
                     const Item& box = problem.items[static_cast<std::size_t>(pool_[i])];
-                    // The first that has room and may take it, else the last it may go
-                    // in, else the last.
+                    // The first that has room and may take it, else the last it may go in, else the
+                    // last.
                     int single = targets - 1;
                     for (int t = targets - 1; t >= 0; --t) {
                         if (problem.allowed(pool_[i], target[t])) {
@@ -186,8 +161,7 @@ public:
             first = last;
         }
 
-        // 2. Load each in the construction's order; what one cannot place
-        // goes on to the next.
+        // 2. Load each; what one cannot place goes on to the next.
         for (int t = 0; t < targets; ++t) {
             const Container& to = problem.containers[static_cast<std::size_t>(target[t])];
             if (to.maxWeight && weight[t] > *to.maxWeight)
@@ -227,14 +201,13 @@ public:
     }
 
 private:
-    // The construction's order inside a container (loadsBefore).
     static void inLoadingOrder(const ContainerLoadingProblem& problem, std::vector<int>& list) {
         std::stable_sort(list.begin(), list.end(),
                          [&problem](int a, int b) { return loadsBefore(problem, a, b); });
     }
 
-    // Another container in use: one that shares a group with `first` three
-    // times out of four, where there is one.
+    // Three times out of four a container that shares a group with `first`, where there is one;
+    // else any other in use.
     int partnerOf(const ContainerLoadingProblem& problem, int first, std::mt19937_64& rng) {
         sharing_.clear();
         if (problem.groupCount > 0 && optimaru::random_index(rng, 4) != 0) {

@@ -5,10 +5,8 @@
 
 namespace st::canon {
 
-// teacherMaxConsecutivePeriodsCost — hard, weight 1. Raw cost = per
-// (teacher, day): sum over the busy runs of max(0, run length -
-// max_consecutive_periods), via the shared runExcessOf; 0 = no teacher
-// teaches longer runs than allowed.
+// Periods beyond max_consecutive_periods in a row: per (teacher, day), max(0, run - limit) summed
+// over the busy runs.
 struct TeacherMaxConsecutivePeriodsCost final : OccupancyMetricConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;

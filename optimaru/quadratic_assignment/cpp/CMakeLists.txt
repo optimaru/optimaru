@@ -1,5 +1,4 @@
-# quadratic_assignment: the C++ core, its demo and its tests. Added by the root CMakeLists.txt,
-# which defines the header-only engine target `optimaru`.
+# quadratic_assignment: the C++ core, its demo and its tests. Added by the root CMakeLists.txt.
 
 add_library(qap_core
     qap/score/calculation/score_calculator.cpp
@@ -20,9 +19,6 @@ add_executable(qap_test ${OPTIMARU_TESTS_DIR}/quadratic_assignment/cpp/qap_test.
 target_link_libraries(qap_test PRIVATE qap_core)
 target_compile_options(qap_test PRIVATE -Wall -Wextra)
 
-# Plugin-assembly path (qap/constraints.hpp): the same score decomposed into
-# one component per constraint on the engine's DecomposedObjective,
-# checked bit-for-bit against the full recompute.
 add_executable(qap_plugin_test ${OPTIMARU_TESTS_DIR}/quadratic_assignment/cpp/qap_plugin_test.cpp)
 target_link_libraries(qap_plugin_test PRIVATE qap_core)
 target_compile_options(qap_plugin_test PRIVATE -Wall -Wextra)

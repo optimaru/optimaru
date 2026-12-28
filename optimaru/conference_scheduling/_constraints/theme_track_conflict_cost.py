@@ -2,8 +2,7 @@ from ..._constraint import Constraint
 
 
 class ThemeTrackConflictCost(Constraint):
-    """Two overlapping talks of the same theme track. Valued by shared themes × overlap —
-    attendees following that track must give one up. Default: soft, weight 10."""
+    """Two overlapping talks of the same theme track. Valued by shared themes × overlap. Default: soft, weight 10."""
 
     name = "theme_track_conflict_cost"
     label_en = "Theme track conflict"

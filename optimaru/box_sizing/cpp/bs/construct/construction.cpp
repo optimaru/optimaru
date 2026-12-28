@@ -46,7 +46,7 @@ struct Greedy {
 
     bool atLimit() const { return problem.maxBoxTypes && types >= *problem.maxBoxTypes; }
 
-    // Would the parcel move to `box` if it opened?
+    // Whether the parcel would move to `box` if it opened.
     bool wouldMove(int parcel, int box) const {
         const int now = target[parcel];
         const int group = ranking.groupOf[parcel];
@@ -64,7 +64,7 @@ struct Greedy {
         }
     }
 
-    // Step 2: the closed size that takes the most parcels nothing open takes.
+    // Step 2: the closed size that takes the most parcels no open size takes.
     int bestCover() const {
         int best = kNone;
         int bestCount = 0;
@@ -107,8 +107,8 @@ void constructGreedy(BoxSizingProblem& problem, const BoxRanking& ranking) {
         greedy.openBox(box);
     }
 
-    // Lazy greedy: the largest bound first; a bound is a saving computed in
-    // an earlier round, and a saving never grows.
+    // Lazy greedy: the largest bound first. A bound is a saving from an earlier round, and savings
+    // never grow.
     using Entry = std::pair<double, int>;  // (saving, -box): ties to the lower index
     std::priority_queue<Entry> queue;
     for (int box = 0; box < problem.boxCount(); ++box) {
@@ -132,11 +132,9 @@ void constructGreedy(BoxSizingProblem& problem, const BoxRanking& ranking) {
         int box = greedy.target[p];
         if (box == kNone) box = ranking.cheapestFor(problem, p);
         if (box == kNone) {
-            // No candidate takes it: the one where it adds the least to the
-            // hard score (the two hard costs at their default weights). A
-            // solve never gets here, since it refuses such a parcel
-            // (requireSolvable); this is for a caller of constructGreedy
-            // alone, which gets a complete assignment either way.
+            // No candidate takes it: the box where it adds the least to the hard score at the
+            // default weights. A solve refuses such a parcel earlier (requireSolvable); a direct
+            // caller still gets a complete assignment.
             std::int64_t least = 0;
             for (int candidate : ranking.order) {
                 const std::int64_t excess =

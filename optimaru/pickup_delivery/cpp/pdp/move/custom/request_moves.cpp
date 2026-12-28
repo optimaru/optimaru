@@ -24,48 +24,34 @@ using optimaru::random_index;
 
 // A stop taken out of its route and not placed yet.
 constexpr int kDetached = -2;
-// Up to this many candidate vehicles a request is offered to all of them;
-// above, only to the idle ones and the routes that hold one of its nearby stops.
+// Above this many candidate vehicles, a request is offered only to the idle ones and to the routes
+// with one of its nearby stops.
 constexpr std::size_t kOfferEveryVehicleUpTo = 32;
-// Requests of the unassigned pool one reinsertion tries to route.
+// The unassigned requests one reinsertion tries to route.
 constexpr int kPooledPerRepair = 2;
-// Up to this many requests the worst removal prices all of them; above, a
-// sample.
+// Above this many requests, the worst removal prices a sample.
 constexpr int kPriceEveryRequestUpTo = 256;
 
 double unitDraw(std::mt19937_64& rng) { return static_cast<double>(rng() >> 11) * 0x1.0p-53; }
 
-// Where a unit goes: the slot pairs of its requests, all on one vehicle. A unit
-// is the requests that travel together (RequestGroups), named by its leader; a
-// request in no group is a unit of one.
+// Where a unit (RequestGroups) goes: the slot pairs of its requests, all on one vehicle.
 struct UnitOption {
     int vehicle = -1;
     Seconds addedTravel = std::numeric_limits<Seconds>::max();
-    // The unit's steps in the workspace's step list, one per request, in the
-    // order to apply them.
+    // The unit's steps in the workspace's step list, one per request, in the order to apply them.
     std::size_t steps = 0;
 
     bool found() const { return vehicle >= 0; }
 };
 
-// ---------------------------------------------------------------------------
-// RequestWorkspace
-// ---------------------------------------------------------------------------
-// What the request moves share: working copies of the routes with their
-// timelines, and the plan-then-commit protocol.
+// What the request moves share: working copies of the routes with their timelines.
 //
-// A move works on the copies only. Taking requests out and putting them back is
-// plain vector work there, and every candidate slot is judged from the
-// timelines, so nothing reaches the objective until commit() writes each
-// changed route through the editor, once. undo() writes the old routes back.
+// A move takes units out of the copies and puts them back there, judging every slot from the
+// timelines. commit() then writes each changed route through the editor, once, and undo() writes
+// the old routes back. pending() and the functions that place hold units by their leader.
 //
-// What a move takes out and puts back is a unit: one request, or the requests
-// of one group, which go back on one vehicle or stay out together. pending()
-// and the functions that place hold units by their leader.
-//
-// The copies survive between moves and are compared with the plan when the
-// next one begins, so whatever else changed the plan in between (the engine's
-// own moves, a kick, a rejected move's undo) is picked up there.
+// The copies stay between moves and are compared with the plan when the next one begins, which
+// picks up whatever changed the plan in between (other moves, a kick, an undo).
 class RequestWorkspace {
 public:
     RequestWorkspace(const RequestMoveSettings& settings,
@@ -76,8 +62,6 @@ public:
     const PdpRoutePlan& plan() const { return *plan_; }
     int vehicleCount() const { return vehicleCount_; }
     int deliveryCount() const { return static_cast<int>(plan_->deliveries.size()); }
-
-    // --- one move ----------------------------------------------------------
 
     void begin(Context& ctx) {
         ctx_ = &ctx;
@@ -114,8 +98,8 @@ public:
         steps_.clear();
     }
 
-    // Where a request is. Read from the engine's element index, so it holds
-    // until the move's first detach().
+    // Where a request is. Read from the engine's element index, so valid until the move's first
+    // detach().
     enum class Where { Routed, Pooled, Broken };
 
     Where where(int deliveryIndex) const {
@@ -132,7 +116,7 @@ public:
         return Where::Broken;
     }
 
-    // The vehicle and the slot of a stop when the move began.
+    // The vehicle and the position of a stop when the move began.
     int listOf(int nodeIndex) const {
         return ctx_->element_list[static_cast<std::size_t>(nodeIndex)];
     }
@@ -140,12 +124,10 @@ public:
         return ctx_->element_position[static_cast<std::size_t>(nodeIndex)];
     }
     bool onVehicle(int list) const { return list >= 0 && list < vehicleCount_; }
-    // A request with a pinned stop stays where it is: its vehicle's route must
-    // start with that stop, so the request cannot be taken out and put back.
+    // A request with a pinned stop stays on its route.
     bool movable(int deliveryIndex) const { return !groups_->pinned(deliveryIndex); }
 
-    // The vehicle the request's unit rides when every request of it is whole
-    // on that one vehicle, or -1.
+    // The vehicle that has the whole unit, pickups and dropoffs, or -1.
     int wholeOn(int deliveryIndex) const {
         int vehicle = -1;
         for (int d = groups_->leaderOf(deliveryIndex); d >= 0; d = groups_->nextOf(d)) {
@@ -156,8 +138,6 @@ public:
         }
         return vehicle;
     }
-
-    // --- changing the working routes -----------------------------------------
 
     void detachUnit(int unit) {
         for (int d = unit; d >= 0; d = groups_->nextOf(d)) detach(d);
@@ -170,7 +150,7 @@ public:
         }
     }
 
-    // No route takes the unit: it ends the move in the unassigned pool.
+    // No route takes the unit: it ends the move unassigned.
     void leaveOut(int unit) {
         for (int d = unit; d >= 0; d = groups_->nextOf(d)) {
             const Delivery& delivery = plan_->deliveries[static_cast<std::size_t>(d)];
@@ -178,8 +158,6 @@ public:
             routeOf_[static_cast<std::size_t>(delivery.dropoffNodeIndex)] = vehicleCount_;
         }
     }
-
-    // --- where a detached unit fits ------------------------------------------
 
     UnitOption unitOn(int unit, int vehicle, Blinker& blinker) {
         refreshTimelines();
@@ -196,9 +174,8 @@ public:
         return option;
     }
 
-    // The vehicles a detached unit is offered to. On a large fleet the offer
-    // is narrowed to the idle vehicles and the routes that hold a stop near
-    // one of the unit's; returns whether it was.
+    // The vehicles a detached unit is offered to. On a large fleet only the idle ones and the
+    // routes with a stop near one of the unit's; returns whether it was narrowed so.
     bool candidateVehicles(int unit, std::vector<int>& out) {
         refreshTimelines();
         timelines_.candidateVehicles(*plan_, groups_->vehicleOf(unit), out);
@@ -223,10 +200,8 @@ public:
         return out.size() < offered;
     }
 
-    // The cheapest place among the vehicles the unit is offered to. When the
-    // narrowed offer has no room, the rest of the fleet is asked before the
-    // unit is given up: one left out for want of looking would cost the whole
-    // move.
+    // The cheapest place among the vehicles the unit is offered to. When a narrowed offer has no
+    // room, the rest of the fleet is asked too.
     UnitOption bestAnywhere(int unit, Blinker& blinker) {
         const bool narrowed = candidateVehicles(unit, candidateScratch_);
         UnitOption best;
@@ -244,8 +219,7 @@ public:
         return best;
     }
 
-    // The cheapest place over every vehicle that may take the unit, with no
-    // blinking.
+    // The cheapest place over every vehicle that may take the unit, without blinking.
     UnitOption bestInFleet(int unit) {
         refreshTimelines();
         timelines_.candidateVehicles(*plan_, groups_->vehicleOf(unit), candidateScratch_);
@@ -261,10 +235,8 @@ public:
         return best;
     }
 
-    // --- choosing what to take out ------------------------------------------
-    // Each fills pending() with units holding up to `count` requests that are
-    // on a route (or broken across lists); a request brings its whole unit.
-    // Read the plan as it was when the move began.
+    // Each take function below fills pending() with units, up to `count` requests that are routed
+    // or broken; a request brings its whole unit. They read the plan as it was when the move began.
 
     const std::vector<int>& pending() const { return pending_; }
 
@@ -287,7 +259,7 @@ public:
         return false;
     }
 
-    // A request that is whole on one route and free to leave it, or -1.
+    // A request that is whole on one route and may leave it, or -1.
     int randomRouted(std::mt19937_64& rng) const {
         for (int attempt = 0; attempt < 8; ++attempt) {
             const int deliveryIndex = optimaru::random_index(rng, deliveryCount());
@@ -304,8 +276,8 @@ public:
         }
     }
 
-    // Shaw's related removal: grow the set from a random request through the
-    // requests of the stops nearest to one already in it.
+    // Shaw's related removal: grow the set from a random request through the requests of nearby
+    // stops.
     void takeRelated(int count, std::mt19937_64& rng) {
         if (!ctx_->nearby.enabled()) return takeAtRandom(count, rng);
         if (!takeRandom(rng)) return;
@@ -320,8 +292,7 @@ public:
             for (std::size_t n = 0; n < reach && !added; ++n) {
                 for (const std::vector<int>* list : {&nearPickup, &nearDropoff}) {
                     if (n >= list->size()) continue;
-                    // Not always the nearest: the same seed should not take the
-                    // same set every time.
+                    // Not always the nearest, so that one seed gives different sets.
                     if (optimaru::random_index(rng, 4) == 0) continue;
                     const int other =
                             plan_->nodes[static_cast<std::size_t>((*list)[n])].deliveryIndex;
@@ -335,8 +306,8 @@ public:
         }
     }
 
-    // Worst removal: the requests whose stops cost the most driving where they
-    // are, picked with Ropke & Pisinger's bias towards the top of the ranking.
+    // Worst removal: the requests whose stops cost the most driving where they are, drawn with
+    // Ropke & Pisinger's bias towards the top of the ranking.
     void takeWorst(int count, std::mt19937_64& rng) {
         refreshTimelines();
         gains_.clear();
@@ -367,8 +338,8 @@ public:
         }
     }
 
-    // The requests of one route, from a random stop on (the whole route when
-    // it has no more than `count`).
+    // The requests of one route, from a random stop on (the whole route when it has at most
+    // `count`).
     void takeRoute(int count, std::mt19937_64& rng) {
         const int seed = randomRouted(rng);
         if (seed < 0) return takeAtRandom(count, rng);
@@ -385,8 +356,8 @@ public:
         }
     }
 
-    // String removal: the requests with a stop in one stretch of a route, then
-    // in a stretch of the routes of nearby stops.
+    // String removal: the requests with a stop in one stretch of a route, then in a stretch of the
+    // routes of nearby stops.
     void takeStrings(int count, std::mt19937_64& rng) {
         const int seed = randomRouted(rng);
         if (seed < 0) return takeAtRandom(count, rng);
@@ -404,8 +375,7 @@ public:
         }
     }
 
-    // Adds up to `limit` units with a request waiting in the unassigned pool to
-    // pending().
+    // Adds up to `limit` units with an unassigned request to pending().
     void takePooled(int limit, std::mt19937_64& rng) {
         const std::vector<int>& pool = plan_->unassignedNodeIndices;
         if (pool.empty()) return;
@@ -424,9 +394,8 @@ public:
         }
     }
 
-    // The units whose pickups follow each other on `seed`'s route, `seed`'s
-    // first: a bundle of up to `size`. A group counts as one, and joins only
-    // when all of it rides this route.
+    // Up to `size` units whose pickups follow each other on `seed`'s route, `seed`'s first. A group
+    // counts as one, and joins only when all of it is on this route.
     void bundleFrom(int seed, int size, std::vector<int>& bundle) const {
         bundle.clear();
         const Delivery& first = plan_->deliveries[static_cast<std::size_t>(seed)];
@@ -450,8 +419,7 @@ public:
         }
     }
 
-    // A stop near one of the request's two that rides another vehicle than
-    // `from`, or -1.
+    // A stop near one of the request's two, on another vehicle than `from`, or -1.
     int neighborElsewhere(int deliveryIndex, int from, std::mt19937_64& rng) const {
         if (!ctx_->nearby.enabled()) return -1;
         const Delivery& delivery = plan_->deliveries[static_cast<std::size_t>(deliveryIndex)];
@@ -472,8 +440,6 @@ public:
         return -1;
     }
 
-    // --- putting pending() back -----------------------------------------------
-
     void detachPending() {
         for (int unit : pending_) detachUnit(unit);
     }
@@ -482,7 +448,7 @@ public:
         optimaru::random_shuffle(pending_.begin(), pending_.end(), rng);
     }
 
-    // Cheapest place first, in the order given.
+    // Cheapest place first, in the given order.
     void reinsertInOrder(Blinker& blinker) {
         for (int unit : pending_) {
             const UnitOption option = bestAnywhere(unit, blinker);
@@ -494,8 +460,8 @@ public:
         }
     }
 
-    // Regret-k: place next the unit that loses the most if it has to settle
-    // for its k-th best route, a unit with fewer than k routes first.
+    // Regret-k: place next the unit that loses the most when it gets its k-th best route instead of
+    // the best; units with fewer than k routes go first.
     void reinsertByRegret(int k, Blinker& blinker) {
         const std::size_t count = pending_.size();
         const auto vehicles = static_cast<std::size_t>(vehicleCount_);
@@ -533,12 +499,11 @@ public:
                     }
                 }
                 if (bestVehicle < 0) {
-                    // No offered route has room. A narrowed offer asks the rest
-                    // of the fleet; what it finds is the unit's one option.
+                    // No offered route has room. After a narrowed offer the rest of the fleet is
+                    // asked, and what it finds is the unit's only option.
                     const UnitOption last = narrowed_[i] ? bestInFleet(pending_[i]) : UnitOption{};
                     if (!last.found()) {
-                        // Routes only fill up during a repair: it will not fit
-                        // later either.
+                        // Routes only fill up during a repair, so it will not fit later either.
                         leaveOut(pending_[i]);
                         placed_[i] = 1;
                         continue;
@@ -576,16 +541,14 @@ public:
                 if (placed_[i]) continue;
                 const std::size_t cell = i * vehicles + static_cast<std::size_t>(choiceVehicle);
                 if (offered_[cell]) options_[cell] = unitOn(pending_[i], choiceVehicle, blinker);
-                // Another idle vehicle now stands in for the one just used.
+                // Another idle vehicle now stands for the one just used.
                 if (wasIdle) offer(i, blinker);
             }
         }
     }
 
-    // --- commit / undo --------------------------------------------------------
-
-    // Writes the changed routes (and the pool) through the editor. Returns
-    // false, with the plan untouched, when the move changed nothing.
+    // Writes the changed routes and the unassigned list through the editor. Returns false, with the
+    // plan untouched, when nothing changed.
     bool commit(Context& ctx, std::vector<int>& entities) {
         PdpRoutePlan& plan = ctx.editor.solution();
         const int pool = vehicleCount_;
@@ -637,8 +600,8 @@ public:
             }
             ctx.editor.end_list_edit(pool);
         }
-        // One entity per moved request (its pickup) for the acceptor's tabu
-        // memory: the two stops of a request never move apart here.
+        // One entity per moved request (its pickup) for the tabu memory: the two stops never move
+        // apart here.
         for (int deliveryIndex : moved_) {
             entities.push_back(
                     plan.deliveries[static_cast<std::size_t>(deliveryIndex)].pickupNodeIndex);
@@ -657,7 +620,7 @@ public:
     }
 
 private:
-    // The requests pending() holds, a group counting each of its requests.
+    // The requests in pending(), every request of a group counted.
     int pendingCount() const { return pendingRequests_; }
 
     void detach(int deliveryIndex) {
@@ -696,8 +659,8 @@ private:
         return option;
     }
 
-    // Offers `vehicle` to a unit of several requests; `best` keeps it when all
-    // of them fit there for less than what `best` holds.
+    // Offers `vehicle` to a unit of several requests; `best` changes when all of them fit there for
+    // less.
     void improveUnit(int unit, int vehicle, Blinker& blinker, UnitOption& best) {
         unitScratch_.clear();
         for (int d = unit; d >= 0; d = groups_->nextOf(d)) unitScratch_.push_back(d);
@@ -741,8 +704,8 @@ private:
         staleList_.clear();
     }
 
-    // The requests with a stop in a random stretch of the route around
-    // `nodeIndex`, until pending() holds `count`.
+    // The requests with a stop in a random stretch of the route around `nodeIndex`, until pending()
+    // holds `count`.
     void takeStretch(int nodeIndex, int count, std::mt19937_64& rng) {
         if (pendingCount() >= count) return;  // nothing left to take
         const int list = listOf(nodeIndex);
@@ -759,7 +722,7 @@ private:
         }
     }
 
-    // (Re)computes unit i's option on every vehicle it is offered to.
+    // Computes unit i's options on every vehicle it is offered to.
     void offer(std::size_t i, Blinker& blinker) {
         const auto vehicles = static_cast<std::size_t>(vehicleCount_);
         narrowed_[i] = candidateVehicles(pending_[i], candidateScratch_) ? 1 : 0;
@@ -789,14 +752,12 @@ private:
     int pendingRequests_ = 0;   // requests in those units
     std::vector<char> taken_;   // unit is in pending_
     std::vector<int> moved_;    // requests detached by this move
-    // The steps UnitOption::steps points into; cleared when a move begins.
-    // Within a move it only grows: improveUnit() drops no more than what it
-    // has just added, so the steps of an option handed out earlier stay.
+    // The steps that UnitOption::steps points into, cleared when a move begins. Within a move
+    // improveUnit() drops only what it has just added, so the steps of earlier options stay valid.
     std::vector<UnitStep> steps_;
     UnitPlanner planner_;
     std::vector<std::pair<int, std::vector<int>>> saved_;  // lists as they were, for undo
 
-    // Scratch.
     std::vector<int> candidateScratch_;
     std::vector<std::uint32_t> nearStamp_;
     std::uint32_t nearEpoch_ = 0;
@@ -809,9 +770,6 @@ private:
     std::vector<Seconds> cheapest_;
 };
 
-// ---------------------------------------------------------------------------
-// RequestRuinRecreateMove
-// ---------------------------------------------------------------------------
 class RequestRuinRecreateMove final : public optimaru::MoveOperator<PdpRoutePlan> {
 public:
     explicit RequestRuinRecreateMove(std::shared_ptr<RequestWorkspace> workspace)
@@ -865,9 +823,6 @@ private:
     std::shared_ptr<RequestWorkspace> workspace_;
 };
 
-// ---------------------------------------------------------------------------
-// BundleRelocateMove
-// ---------------------------------------------------------------------------
 class BundleRelocateMove final : public optimaru::MoveOperator<PdpRoutePlan> {
 public:
     explicit BundleRelocateMove(std::shared_ptr<RequestWorkspace> workspace)
@@ -880,14 +835,14 @@ public:
         work.begin(ctx);
         if (work.vehicleCount() < 2 || work.deliveryCount() == 0) return false;
         const int seed = work.randomRouted(rng);
-        // A group moves from one route only when all of it rides that route.
+        // A group moves only when all of it is on that route.
         if (seed < 0 || work.wholeOn(seed) < 0) return false;
         const PdpRoutePlan& plan = work.plan();
         const int from =
                 work.listOf(plan.deliveries[static_cast<std::size_t>(seed)].pickupNodeIndex);
 
-        // Mostly to the route of a nearby stop; now and then to any other
-        // vehicle, an idle one included, which is how a route gets split.
+        // Mostly the route of a nearby stop; sometimes any other vehicle, an idle one included,
+        // which splits a route.
         int to = -1;
         if (optimaru::random_index(rng, 8) != 0) {
             const int neighbor = work.neighborElsewhere(seed, from, rng);
@@ -919,9 +874,6 @@ private:
     std::vector<int> bundle_;
 };
 
-// ---------------------------------------------------------------------------
-// BundleExchangeMove
-// ---------------------------------------------------------------------------
 class BundleExchangeMove final : public optimaru::MoveOperator<PdpRoutePlan> {
 public:
     explicit BundleExchangeMove(std::shared_ptr<RequestWorkspace> workspace)

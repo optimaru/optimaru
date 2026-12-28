@@ -2,13 +2,7 @@ from ..._constraint import Constraint
 
 
 class AfterIdealEndTimeCost(Constraint):
-    """Minutes by which a job passes its ideal end time. Default: medium, weight 1 (medium units).
-
-    Missing the ideal time is a cost; missing `max_end_time_cost` is a violation —
-    that is why the shape is the same but the level differs. The domain folds medium
-    into the engine soft level as ``medium * 10^10``; the fold belongs to the domain
-    (every ``constraint_costs()`` entry carries it as ``medium_fold``), so the weight
-    carries no 10^10 factor."""
+    """Minutes by which a job passes its ideal end time. Default: medium, weight 1 per minute."""
 
     name = "after_ideal_end_time_cost"
     label_en = "Job past its ideal end time"

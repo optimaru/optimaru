@@ -29,19 +29,15 @@ inline void requirePrepared(const PackagingSchedule& schedule) {
     }
 }
 
-// Is this list the unassigned pool rather than a real packaging line?
 inline bool isPool(const PackagingSchedule& schedule, int unit) {
     return unit >= schedule.lineCount();
 }
 
-// The non-empty cleaning windows [startCleaning, startProduction) of one
-// line, in production order.
+// The non-empty cleaning windows [startCleaning, startProduction) of one line, in production order.
 using CleaningWindows = std::vector<std::pair<Minutes, Minutes>>;
 
-// The overlapping minutes summed over every pair of windows of two lines.
-// Both lists must be one line's windows: sequential, so their starts and ends
-// never decrease, and a sliding lower bound over `b` stays correct only
-// because `a` is sorted too.
+// The overlapping minutes over every pair of windows of two lines. Both lists must be in time
+// order, for the sliding lower bound over `b`.
 inline std::int64_t windowOverlap(const CleaningWindows& a, const CleaningWindows& b) {
     std::int64_t total = 0;
     std::size_t lo = 0;
@@ -56,21 +52,10 @@ inline std::int64_t windowOverlap(const CleaningWindows& a, const CleaningWindow
     return total;
 }
 
-// ---------------------------------------------------------------------------
-// LineTimes -- one walk of a line's jobs for every component
-// ---------------------------------------------------------------------------
-// All five components read the job times of the lines: the lateness past the
-// two deadlines, the time the line is busy, its cleaning windows and the
-// minutes it produces. They share this context, which derives them in one
-// walk along a line:
-//   - a changed list is marked (on_list_changed) and walked again when a
-//     component first reads it;
-//   - a move preview (the sequence shape's piecewise contract) walks each
-//     candidate line once per preview (SharedConstraintContext::
-//     preview_pass), from the first job that is not where it was: the state
-//     after every job of the current line is kept.
-// The times are walkChain()'s (common.hpp); the pinned jobs at the head of a
-// line, which the engine does not see, are part of the walk.
+// The job times of every line, walked once for all five components. A changed line is walked again
+// when a component first reads it. A move preview walks each candidate line once per pass
+// (preview_pass), from the first job that is not where it was. The pinned jobs, which the engine
+// does not see, are part of the walk.
 struct LineTimes final : optimaru::ResetOnceContext {
     static constexpr const char* kKey = "fp.line-times.v1";
 
@@ -114,15 +99,12 @@ struct LineTimes final : optimaru::ResetOnceContext {
         if (list < static_cast<int>(lines_.size())) lines_[list].stale = true;
     }
 
-    // The other lines served by the same operator (lines with no operator
-    // count as sharing one).
+    // The other lines with the same operator (lines without one count as sharing).
     const std::vector<int>& sameOperator(int line) const { return sameOperator_[line]; }
 
-    // `line` as it is now.
     const Times& current(int line) const { return refreshed(line).times; }
 
-    // `line` holding `members` (engine element ids, behind the pinned jobs):
-    // the kept walk when that is what it holds now.
+    // `line` holding `members` (engine element ids, behind the pinned jobs).
     const Times& holding(int line, const std::vector<int>& members) const {
         const LineState& now = refreshed(line);
         if (now.members == members) return now.times;
@@ -133,8 +115,8 @@ struct LineTimes final : optimaru::ResetOnceContext {
         return scratch;
     }
 
-    // `line` holding the pieces of a previewed move. Within a preview pass the
-    // answers for two lines are kept; outside one the next call overwrites it.
+    // `line` holding the pieces of a previewed move. Within a preview pass the answers for two
+    // lines are kept; outside one the next call overwrites it.
     const Times& candidate(int line, const optimaru::ListPiece* pieces, int count) const {
         const auto claim = slots_.claim(preview_pass, line);
         if (!claim.fresh) return claim.value;
@@ -187,7 +169,6 @@ private:
             const JobFacts& job = context.facts_[jobIndex];
             State& state = times.state;
             if (state.product >= 0) {
-                // A pair with no cleanup entry throws, as in the full recompute.
                 const Minutes start = state.end;
                 state.end += ScoreCalculator::cleanupOrThrow(*context.schedule_, state.product,
                                                              job.product);

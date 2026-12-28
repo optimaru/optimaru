@@ -1,20 +1,4 @@
-// Default-path tests, engine test/ style: check() + a non-zero exit on any
-// failure.
-//   (1) hand-calculated scores, each on the full recompute AND the default
-//       constraint assembly: a positive and a zero case per constraint
-//   (2) the assembly == full recompute across random flips, swaps and -1
-//       (undecided) transitions on random instances using every fact: the
-//       score and every constraint's raw total after each move, and every
-//       constraint non-zero at some point of the walk. ks_plugin_test (b)
-//       walks the same assembly; this one adds instances with every fact,
-//       undecided items and batches, and the non-zero check
-//   (3) the greedy construction (the reference expectations, ties, fixed items)
-//   (4) the solver: ScoreChecks::Full, brute-force optima, the zero budget with a
-//       seed, reproducibility under a step limit, multi-start, validation
-//   (5) CoreRepackMove (ks/move/custom/moves.hpp): a move is worth more and within the
-//       capacity, the assembly == full recompute after it and after its undo,
-//       and the dynamic-programming optimum of plain knapsacks that the
-//       built-in moves leave short of
+// Tests of the scoring, the construction, CoreRepackMove and the default solve.
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -44,8 +28,7 @@ using namespace ks_test;
 
 namespace {
 
-// The full recompute and a freshly reset default assembly on the current
-// selection; checks that they agree and returns the full one.
+// The score by the full recompute; checks that a freshly reset default assembly agrees.
 Score scoreBothWays(KnapsackProblem& problem, const std::string& label) {
     const Score full = ScoreCalculator::score(problem);
     DecomposedCalculator assembly;
@@ -64,46 +47,40 @@ void expectScore(KnapsackProblem& problem, std::int64_t hard, double soft,
     check(score.hard == hard && std::fabs(score.soft - soft) < 1e-9, label + " -> " + score.str());
 }
 
-// -------------------------------------------------------------------------
-// (1) Hand-calculated scores.
-// -------------------------------------------------------------------------
 void verifyHandCalculated() {
     std::printf("== (1) Hand-calculated scores (full and assembly) ==\n");
     {
-        // A + C: weight 11 on capacity 10 -> 1 over; value 9 + 8 = 17.
+        // A + C: weight 11 on 10, 1 over; value 9 + 8 = 17.
         KnapsackProblem p = basicInstance();
         select(p, {0, 2});
         expectScore(p, -1, 17.0, "knapsackCapacityCost positive: A+C is 1 over, value 17");
         // B + C: weight 9 fits; value 15.
         select(p, {1, 2});
         expectScore(p, 0, 15.0, "knapsackCapacityCost zero: B+C fits, value 15");
-        // A + B: weight exactly 10 fits; value 16.
+        // A + B: weight 10 fits exactly; value 16.
         select(p, {0, 1});
         expectScore(p, 0, 16.0, "knapsackCapacityCost zero at exactly the capacity");
-        // A + B + C: 15 on 10 -> 5 over.
+        // A + B + C: 15 on 10, 5 over.
         select(p, {0, 1, 2});
         expectScore(p, -5, 24.0, "A+B+C overweight: -5hard");
-        // Nothing selected: no penalty, no reward.
         select(p, {});
         expectScore(p, 0, 0.0, "selectedValueCost zero: nothing selected scores 0soft");
     }
     {
-        // Extended instance, {A}: labor 3 on 2 -> 1; mandatory C missing -> 1;
-        // forbidden A selected -> 1; group {A,B,C} wants 2, has 1 -> 1;
-        // A requires B, B not selected -> 1; weight 3 fits; value 5.
+        // {A}: labor 3 on 2, C missing, A forbidden, 1 of 2 in the group, B missing for A: 1 each.
+        // Weight 3 fits; value 5.
         KnapsackProblem p = extendedInstance();
         select(p, {0});
         expectScore(p, -5, 5.0, "extended {A}: five hard terms of 1 each, value 5");
         // {B, C}: every hard term 0; value 4 + 1 = 5.
         select(p, {1, 2});
         expectScore(p, 0, 5.0, "extended {B, C}: every hard term 0, value 5");
-        // {A, B, C}: labor 3 -> 1, forbidden A -> 1, group 3 > 2 -> 1.
+        // {A, B, C}: labor 1 over, A forbidden, 3 of 2 in the group: 1 each.
         select(p, {0, 1, 2});
         expectScore(p, -3, 10.0, "extended {A, B, C}: resource 1 + forbidden 1 + group excess 1");
     }
     {
-        // Group above its maximum: max 1, two selected -> 1. Without a
-        // maximum (= the group size) the same selection costs nothing.
+        // Two selected with a maximum of 1: 1 over. Without a maximum it costs nothing.
         KnapsackProblem p = basicInstance();
         p.capacity = 100;
         SelectionGroup group;
@@ -121,8 +98,7 @@ void verifyHandCalculated() {
         expectScore(p, -2, 0.0, "selectionGroupBoundsCost positive: min 2, none selected");
     }
     {
-        // mandatory [C, C] with C unselected -> 2; requires [B, B] with A
-        // selected and B not -> 2.
+        // Mandatory [C, C] without C: 2. A requires [B, B] without B: 2.
         KnapsackProblem p = basicInstance();
         p.capacity = 100;
         p.mandatoryItems = {2, 2};
@@ -133,7 +109,7 @@ void verifyHandCalculated() {
         expectScore(p, 0, 24.0, "mandatoryItemsCost / itemDependencyCost zero: all selected");
     }
     {
-        // forbidden [B, B] selected -> 2; zero once B is dropped.
+        // Forbidden [B, B] with B selected: 2.
         KnapsackProblem p = basicInstance();
         p.capacity = 100;
         p.forbiddenItems = {1, 1};
@@ -143,9 +119,8 @@ void verifyHandCalculated() {
         expectScore(p, 0, 17.0, "forbiddenItemsCost zero: B not selected");
     }
     {
-        // A self-dependency never counts; usage of an undeclared resource is
-        // ignored; a dependency on an unselected item costs nothing while
-        // the dependent item is unselected.
+        // What costs nothing: a self-dependency, usage of an undeclared resource, a dependency of
+        // an unselected item.
         KnapsackProblem p = basicInstance();
         p.capacity = 100;
         p.resources.push_back({"labor", 1});
@@ -161,8 +136,7 @@ void verifyHandCalculated() {
         expectScore(p, 0, 9.0, "itemDependencyCost zero: B unselected, so B->C is no violation");
     }
     {
-        // Two resources over by 2 and 3 -> 5; undecided items count as not
-        // selected.
+        // Two resources over by 2 and 3: 5. Undecided items count as not selected.
         KnapsackProblem p = basicInstance();
         p.capacity = 100;
         p.resources.push_back({"r1", 1});
@@ -183,11 +157,7 @@ void verifyHandCalculated() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (2) The assembly == full recompute on a random walk, per constraint.
-// -------------------------------------------------------------------------
-// The raw totals in catalog order (defaultConstraints()), the selected value
-// as the reward's raw cost (-value).
+// The raw totals in catalog order; the reward's is -value.
 std::vector<std::int64_t> catalogOrder(const RawCosts& raw) {
     return {raw.capacityOverflow,
             raw.resourceOverflow,
@@ -226,7 +196,7 @@ void verifyIncrementalWalk() {
                 const int value = unit(rng) < 0.15 ? kUndecided : static_cast<int>(rng() % 2);
                 editor.assign(item, value);
             } else {
-                // A swap (or a random 3-item batch) as one composite change.
+                // A swap or a random batch of 3 items.
                 editor.begin_batch();
                 const int a = static_cast<int>(rng() % n);
                 const int b = static_cast<int>(rng() % n);
@@ -249,7 +219,7 @@ void verifyIncrementalWalk() {
                     catalogOrder(ScoreCalculator::rawCosts(shadow));
             const std::vector<double> running = rawTotals(calculator);
             for (int c = 0; c < 7; ++c) {
-                // Exact: a total that drifted off a whole number fails.
+                // Exact: a total that drifts off a whole number fails.
                 if (running[c] != static_cast<double>(expected[c]) && ++costMismatches <= 3) {
                     std::printf(
                             "  RAW COST MISMATCH seed %llu step %d %s: assembly=%.17g "
@@ -273,31 +243,28 @@ void verifyIncrementalWalk() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (3) The greedy construction.
-// -------------------------------------------------------------------------
 void verifyGreedy() {
     std::printf("== (3) Greedy construction ==\n");
     KnapsackProblem p = basicInstance();
     ScoreCalculator::prepare(p);
-    // Densities A 1.5, B 1.75, C 1.6: B (4), C (9), A would make 15 > 10.
+    // Densities A 1.5, B 1.75, C 1.6: B (load 4), C (9); A would make 15 > 10.
     check(greedySelection(p, {-1, -1, -1}) == std::vector<int>{0, 1, 1}, "all undecided -> {B, C}");
-    // A fixed in: load 6, B fits (10), C does not.
+    // Load 6, B fits (10), C does not.
     check(greedySelection(p, {1, -1, -1}) == std::vector<int>{1, 1, 0}, "A fixed in -> {A, B}");
-    // B fixed out: C (5), A would make 11.
+    // C (5); A would make 11.
     check(greedySelection(p, {-1, 0, -1}) == std::vector<int>{0, 0, 1}, "B fixed out -> {C}");
     // A complete decision is returned as given, even overweight.
     check(greedySelection(p, {1, 1, 1}) == std::vector<int>{1, 1, 1},
           "complete seed kept as given");
 
-    // Equal densities keep item order: X, Y, Z all density 2, room for two.
+    // Equal densities keep the item order: X, Y, Z have density 2 and two fit.
     KnapsackProblem ties;
     ties.capacity = 4;
     ties.items = {makeItem("X", 2, 4), makeItem("Y", 2, 4), makeItem("Z", 2, 4)};
     ScoreCalculator::prepare(ties);
     check(greedySelection(ties, {-1, -1, -1}) == std::vector<int>{1, 1, 0},
           "density ties keep item order");
-    // A later, lighter item still fits after a heavier one is skipped.
+    // A lighter item still fits after a heavier one was skipped.
     KnapsackProblem skip;
     skip.capacity = 5;
     skip.items = {makeItem("big", 4, 40), makeItem("huge", 3, 27), makeItem("small", 1, 1)};
@@ -334,13 +301,9 @@ Score bruteForceOptimum(KnapsackProblem problem) {
     return best;
 }
 
-// -------------------------------------------------------------------------
-// (4) The solver.
-// -------------------------------------------------------------------------
 void verifySolver() {
     std::printf("== (4) Solver ==\n");
     {
-        // ScoreChecks::Full re-checks every incremental score against a reset.
         KnapsackProblem p = randomInstance(30, 77);
         Solver::Config config;
         config.time_limit = std::chrono::milliseconds(1000);
@@ -360,8 +323,7 @@ void verifySolver() {
               "FULL_ASSERT solve with ALNS kicks: no score corruption, score = full recompute");
     }
     {
-        // Multidimensional 0/1 knapsacks (capacity + resources): the search
-        // reaches the brute-force optimum.
+        // With a capacity and resources only, the search reaches the brute-force optimum.
         int reached = 0;
         const int instances = 8;
         for (std::uint64_t seed = 11; seed < 11 + instances; ++seed) {
@@ -382,13 +344,9 @@ void verifySolver() {
               "random 0/1 knapsacks with <= 13 items reach the brute-force optimum");
     }
     {
-        // Instances with every fact (mandatory / forbidden items, groups,
-        // dependencies): the hard landscape can be deceptive (a single flip
-        // of a mandatory item may cost more than it repairs), and a rare
-        // instance stays in a local optimum (seed 713 of 21..1020 at 20 000
-        // steps). These 40 reach the brute-force optimum under their fixed
-        // seed and step limit (the time limit is only a backstop), and none
-        // ends below the construction.
+        // With every constraint a rare instance stays in a local optimum, because one flip of a
+        // mandatory item may cost more than it repairs. These 40 reach the brute-force optimum with
+        // their fixed seed and step limit (the time limit is only a backstop).
         int reached = 0;
         bool bounded = true;
         const int instances = 40;
@@ -416,8 +374,7 @@ void verifySolver() {
               "random instances with every fact and <= 13 items reach the brute-force optimum");
     }
     {
-        // A complete seed with a zero budget comes back unchanged, and the
-        // seed is consumed.
+        // A complete seed comes back unchanged with a zero budget, and warmStart is reset.
         KnapsackProblem p = basicInstance();
         select(p, {0, 1, 2});
         p.warmStart = true;
@@ -426,12 +383,12 @@ void verifySolver() {
         Solver(config).solve(p);
         check(p.assignment() == std::vector<int>{1, 1, 1} && p.score.hard == -5 && !p.warmStart,
               "warm start + zero budget: the seed unchanged, warmStart cleared");
-        // Without the seed, the zero budget returns the greedy construction.
+        // Without the seed: the greedy construction.
         select(p, {0, 1, 2});
         Solver(config).solve(p);
         check(p.assignment() == std::vector<int>{0, 1, 1},
               "zero budget without a seed: the greedy {B, C}");
-        // A seed with undecided items: the greedy fills them around its load.
+        // The greedy decides the undecided items around the seed's load.
         p.items[0].selected = kSelected;
         p.items[1].selected = kUndecided;
         p.items[2].selected = kUndecided;
@@ -516,11 +473,8 @@ void verifySolver() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (5) CoreRepackMove.
-// -------------------------------------------------------------------------
-// A plain knapsack in the shape of benchmarks/knapsack: weights 5..60, values
-// 10..100, capacity a third of the total weight.
+// A plain knapsack like those of benchmarks/knapsack: weights 5..60, values 10..100, capacity a
+// third of the total weight.
 KnapsackProblem plainKnapsack(int itemCount, std::uint64_t seed) {
     std::mt19937_64 rng(seed);
     KnapsackProblem problem;
@@ -535,7 +489,7 @@ KnapsackProblem plainKnapsack(int itemCount, std::uint64_t seed) {
     return problem;
 }
 
-// The optimum of a plain knapsack: the best value per load, item by item.
+// The optimum of a plain knapsack, by the best value per load.
 std::int64_t dynamicProgrammingOptimum(const KnapsackProblem& problem) {
     std::vector<std::int64_t> best(static_cast<std::size_t>(problem.capacity) + 1, 0);
     for (const Item& item : problem.items) {
@@ -549,11 +503,9 @@ std::int64_t dynamicProgrammingOptimum(const KnapsackProblem& problem) {
 void verifyCoreRepackMove() {
     std::printf("== (5) CoreRepackMove ==\n");
     {
-        // Through an Editor, as the engine drives it, from random feasible
-        // selections of plain knapsacks: a move raises the value, stays
-        // within the capacity, reports the items it flipped, leaves the
-        // assembly's score equal to a full recompute, and its undo restores
-        // the selection and the score. A selection over capacity is declined.
+        // Applied through an Editor to random feasible selections, a move must raise the value,
+        // stay within the capacity, report the items it flipped, keep the assembly equal to the
+        // full recompute, and be undone exactly. It declines a selection over capacity.
         int moves = 0, notBetter = 0, overCapacity = 0, badReport = 0, mismatches = 0;
         int undoMismatches = 0;
         for (std::uint64_t seed = 1; seed <= 4; ++seed) {
@@ -561,7 +513,7 @@ void verifyCoreRepackMove() {
             ScoreCalculator::prepare(p);
             constructSelection(p);
             std::mt19937_64 rng(seed * 7);
-            // Loosen the greedy selection so the move has work to do.
+            // Drop some items of the greedy selection, so that the move has something to do.
             for (Item& item : p.items) {
                 if (item.isSelected() && rng() % 4 == 0) item.selected = kNotSelected;
             }
@@ -620,8 +572,8 @@ void verifyCoreRepackMove() {
         check(!move.apply(ctx, rng, entities) && entities.empty(),
               "a selection over capacity is declined");
 
-        // A capacity near the int64 limit with heavy items: the table bound
-        // is checked without overflow, and the move declines.
+        // A capacity near the int64 limit with heavy items: the check of the table size must not
+        // overflow, and the move declines.
         KnapsackProblem huge = plainKnapsack(40, 9);
         for (Item& item : huge.items) item.weight *= 1'000'000'000'000;
         huge.capacity = std::numeric_limits<std::int64_t>::max() - 1;
@@ -639,13 +591,9 @@ void verifyCoreRepackMove() {
         check(declined, "a table that would not fit is declined, whatever the capacity");
     }
     {
-        // Plain knapsacks of 300 to 2,000 items under a step limit: with the
-        // move the solve ends on the dynamic-programming optimum on five of
-        // the six at least, and within 0.05% of it on the sixth (the
-        // built-in moves alone stayed below it on three when this was
-        // written). Not all six: the 1,320-item instance misses by a few
-        // units on two to three seeds in ten, which a change to the search's
-        // random stream can land on.
+        // Plain knapsacks of 300 to 2,000 items under a step limit: with the move the solve reaches
+        // the optimum on at least five of the six. The 1,320-item instance may miss it by up to
+        // 0.05%, depending on the random stream.
         int reached = 0, reachedWithout = 0;
         bool close = true;
         const int instances = 6;
@@ -664,7 +612,6 @@ void verifyCoreRepackMove() {
                 const bool optimal = p.score.hard == 0 && p.totalValue() == optimum;
                 (coreRepacks ? reached : reachedWithout) += optimal;
                 if (coreRepacks && !optimal) {
-                    // Only the instance known to miss may, and only by 0.05%.
                     close = close && itemCount == 1320 && p.score.hard == 0 &&
                             (optimum - p.totalValue()) * 2000 <= optimum;
                     std::printf("  %d items, seed %llu: %lld, optimum %lld\n", itemCount,
@@ -676,7 +623,7 @@ void verifyCoreRepackMove() {
         }
         check(reached >= instances - 1 && close,
               "plain knapsacks reach the dynamic-programming optimum (1,320 items: 0.05%)");
-        // For the record, not a check: the built-in moves may get there too one day.
+        // Printed only: the built-in moves may reach it too.
         std::printf("    without the move %d of %d reach it\n", reachedWithout, instances);
     }
     std::printf("\n");
@@ -684,9 +631,9 @@ void verifyCoreRepackMove() {
 
 }  // namespace
 
-// The construction portfolio on a start the use case lays out itself
-// (ConstructionSettings::prebuilt): off and one rotating start are the same
-// solve; with two rotating starts, start 1 runs a registered construction.
+// A construction portfolio on a start the use case lays out itself
+// (ConstructionSettings::prebuilt): off and one rotating start are the same solve; with two, start
+// 1 runs a registered construction.
 std::atomic<int> probeRuns{0};
 class ProbeConstructions final : public optimaru::ConstructionExtension<KnapsackProblem> {
 public:

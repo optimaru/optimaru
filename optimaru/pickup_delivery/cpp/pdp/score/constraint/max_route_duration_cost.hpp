@@ -5,11 +5,9 @@
 
 namespace pdp {
 
-// Hard, weight 1: maxRouteDurationCost — route duration (departure to route
-// end, waiting and service included; the leg to the end depot when there is one)
-// above Vehicle::maxRouteDuration. Raw cost per vehicle = max(0, endTime -
-// departureTime - maxRouteDuration) seconds while maxRouteDuration > 0;
-// 0 = within the limit, or no limit set (the pool list costs 0).
+// Working time over the limit. Per vehicle with maxRouteDuration > 0: max(0, route end - departure
+// time - maxRouteDuration) seconds. The end is the arrival at the end depot, or the departure from
+// the last stop.
 struct MaxRouteDurationCost final : detail::RouteWalksConstraint<MaxRouteDurationCost> {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;

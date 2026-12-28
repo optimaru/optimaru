@@ -2,10 +2,7 @@ from ..._constraint import Constraint
 
 
 class FlightConflictCost(Constraint):
-    """Pairs of the same crew member's assignments that overlap in time. Default: hard, weight 10.
-
-    The plain sum over pairs **within** one itinerary, so the exact delta an assignment
-    brings in or out is its overlap count with the other members."""
+    """Pairs of the same crew member's assignments that overlap in time. Default: hard, weight 10."""
 
     name = "flight_conflict_cost"
     label_en = "Flight conflict"

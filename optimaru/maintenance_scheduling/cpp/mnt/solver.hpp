@@ -10,93 +10,59 @@
 
 namespace mnt {
 
-// Thin domain-side wrapper around the generic engine in core/optimaru/. It
-// wires up the incremental score calculator and delegates solving to
-// optimaru::Solver<MaintenanceSchedule>, with the engine's built-in
-// change/swap moves and adaptive ruin-and-recreate (ALNS) enabled (the
-// school-timetabling pattern).
+// Solves a maintenance schedule with optimaru::Solver: the default constraints, a construction,
+// change and swap moves, InsertJobMove and ruin and recreate.
 class Solver {
 public:
-    // The limits, the seed, the parallel starts, the callback and the ruin &
-    // recreate knobs are the shared ones of optimaru/solver_config.hpp. Here:
-    //   history_length 0  clamp(8 * jobCount, 400, 3200) — instances here are
-    //                     small (dozens of jobs), so this normally resolves to
-    //                     400. It is the first stage's length: the search
-    //                     restarts with a doubled history when it stalls (the
-    //                     engine's history_growth); a solve that starts from a
-    //                     given schedule keeps this one length
+    // Shared settings: optimaru/solver_config.hpp. history_length 0 = clamp(8 * jobs, 400, 3200); a
+    // stalled search restarts with twice the history, unless the solve starts from a given
+    // solution.
     struct Config : optimaru::SolverConfigBase<Score>, optimaru::RuinRecreateConfig {
-        // Ruin fractions and cap retuned for this domain (measured): the
-        // guided value selection narrows the neighborhood, so the search
-        // converges sooner and needs bigger, but absolutely bounded, kicks to
-        // keep escaping.
+        // Tuned on the benchmark: the guided moves converge sooner and need bigger kicks.
         Config() {
             ruin_recreate_min_ruin_fraction = 0.20;
             ruin_recreate_max_ruin_fraction = 0.60;
             ruin_recreate_max_ruin_count = 24;
         }
 
-        // Assignment move mix. Weights are relative; 0 disables a move.
+        // Relative weights of the moves; 0 turns one off.
         double change_weight = 0.75;
         double swap_weight = 0.25;
 
-        // Destroy-and-repair as an ORDINARY acceptor-judged move, on top of
-        // the stagnation kick (engine
-        // StrategySettings::ruin_recreate_weight): probability that a step is a
-        // small ruin + greedy best-placement repair instead of a sampled
-        // change/swap; a rejected one is rolled back like any other move.
-        // 0 disables (measured: no win on the demo instances at 10s), a
-        // positive value is the per-step draw probability.
+        // Ruin and recreate as an ordinary move, judged by the acceptance rule: the share of steps
+        // (engine StrategySettings::ruin_recreate_weight). 0 = off.
         double ruin_recreate_as_move_weight = 0.0;
         int ruin_recreate_as_move_max_ruin = 12;
 
-        // Best-improvement descent over one entity pair (engine
-        // StrategySettings::descent_weight): enumerate every crewDate for
-        // both jobs plus their swap, apply the best improving one, repeat
-        // until the pair is locally optimal. 0 disables (measured: loses
-        // budget on the demo instances at 10s).
+        // Descent over a pair of jobs (engine StrategySettings::descent_weight): tries every
+        // crewDate of both and their swap, and repeats until neither improves. 0 = off.
         double descent_weight = 0.0;
         int descent_max_sweeps = 4;
 
-        // --- guided selection (see solver.cpp) ---
-        // Probability that a change move draws the date half of the composite
-        // value from the job's own [minStart, idealEnd] window instead of the
-        // whole (date x crew) grid. 1.0 (the default, measured best) always
-        // guides; 0 disables the guidance.
+        // The probability that a change move draws a date from the job's own window, from
+        // minStartDate to idealEndDate. 0 = always from all (date, crew) pairs.
         double window_value_probability = 1.0;
-        // Probability that a move seeds on a "hot" job — one currently inside
-        // a tagConflictCost (two jobs sharing a tag on one day). 0 disables.
+        // The probability that a move starts from a job in a tag conflict. 0 = off.
         double hot_job_probability = 0.5;
-        // How many random crews a guided change move tries before settling
-        // for a random one, looking for a crew that is free for the job's
-        // whole span. 0 disables (uniform crew).
+        // How many random crews a guided change move tries to find one that is free for the whole
+        // job. 0 = any crew.
         int free_crew_candidates = 4;
 
-        // InsertJobMove (move/custom/insert_job_move.hpp): a job goes to
-        // another date and the crew's jobs in its way make room.
+        // InsertJobMove (move/custom/insert_job_move.hpp).
         bool insert_job_moves = true;
     };
 
     Solver() = default;
     explicit Solver(Config config) : config_(std::move(config)) {}
 
-    // Solves in place: mutates jobs[*].crewDate and stores the best score
-    // found in schedule.score. Pinned jobs keep their assignment.
+    // Solves in place: writes jobs[*].crewDate and schedule.score. Pinned jobs keep their
+    // assignment.
     void solve(MaintenanceSchedule& schedule);
 
-    // Solves with a caller-assembled plugin calculator (see
-    // mnt/constraints.hpp): pick components and weights, then pass the
-    // assembly here. Weights and levels come from the assembly (each
-    // component's kDefaultWeight / kDefaultLevel unless the caller changed
-    // them). The final schedule.score is computed by THIS calculator and
-    // the calculator is left primed on the final solution, so
-    // constraint_totals() explains exactly that score.
-    //
-    // Three knobs do not apply on this path: parallel_solver_count (the
-    // caller-owned calculator cannot be cloned across workers) and the two
-    // guided-selection hooks (window_value_probability / hot_job_probability),
-    // which aim at the default constraints. The search is the engine's construction heuristic +
-    // late-acceptance local search + ALNS kicks.
+    // The same solve, scored by the caller's assembly (mnt/constraints.hpp). The calculator stays
+    // on the final solution, so constraint_totals() explains schedule.score. One start only:
+    // parallel_solver_count is ignored, and so are window_value_probability, hot_job_probability
+    // and free_crew_candidates, which aim at the default constraints.
     void solve(MaintenanceSchedule& schedule,
                optimaru::DecomposedObjective<MaintenanceSchedule>& calculator);
 

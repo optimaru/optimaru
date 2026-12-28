@@ -1,8 +1,5 @@
-// Flight-crew-scheduling demo: generates an
-// instance (6 airports, 5 days, 14 flights in home-based round trips,
-// 2 pilots + 2-3 attendants per flight, two teams of crew per departure
-// airport, 28%/4% unavailability), solves for N seconds and asserts a
-// feasible (hard 0) result.
+// Demo: a generated schedule (6 airports, 5 days, 14 flights in round trips from home, 2 pilots and
+// 2 or 3 attendants per flight) solved for N seconds. Fails unless the result is feasible.
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -30,13 +27,12 @@ const std::vector<std::string> LAST_NAMES = {
         "Cole", "Fox",  "Green", "Jones", "King", "Li",   "Poe",  "Rye",  "Smith", "Watt",
         "Howe", "Lowe", "Wise",  "Clay",  "Carr", "Hood", "Long", "Horn", "Haas",  "Meza"};
 
-// The 6 airports and their pairwise flight durations (hours).
 const std::vector<Airport> AIRPORTS = {
         {"LHR", "LHR", 51.4775, -0.461389},     {"JFK", "JFK", 40.639722, -73.778889},
         {"CNF", "CNF", -19.624444, -43.971944}, {"BRU", "BRU", 50.901389, 4.484444},
         {"ATL", "ATL", 33.636667, -84.428056},  {"BNE", "BNE", -27.383333, 153.118333},
 };
-// hours[from][to], airport order as above; 0 on the diagonal (unused).
+// Flight hours [from][to], in the airport order above; 0 on the diagonal (unused).
 constexpr int HOURS[6][6] = {
         {0, 8, 12, 13, 9, 21},  {8, 0, 10, 14, 6, 20}, {12, 10, 0, 19, 10, 19},
         {13, 14, 19, 0, 9, 21}, {9, 6, 10, 9, 0, 18},  {21, 20, 19, 21, 18, 0},
@@ -57,7 +53,7 @@ FlightCrewSchedule generateDemoData(std::uint64_t seed) {
     schedule.airports = AIRPORTS;
     const int airportCount = static_cast<int>(AIRPORTS.size());
 
-    // Two distinct home airports; the rest are route waypoints.
+    // Two home airports; the others are waypoints.
     const int home0 = static_cast<int>(rng() % airportCount);
     const int home1 = pickDifferent(rng, airportCount, home0);
     std::vector<int> remainingAirports;
@@ -89,10 +85,8 @@ FlightCrewSchedule generateDemoData(std::uint64_t seed) {
         routes.push_back({current, home});
     }
 
-    // Departure/arrival times: spread the flights over the 5 days (2-3 per
-    // day), departures on the hour 00..22, duration
-    // from the distance table. Day 0 minute 1 is "now": any
-    // draw before it is pushed to now + rand(4) hours.
+    // The flights are spread over the 5 days (2 or 3 a day) and depart on the hour, 00 to 22.
+    // Minute 1 of day 0 is "now": an earlier draw moves to 0 to 3 hours after it.
     const Minutes startDateTime = 1;
     std::vector<int> flightDay(COUNT_FLIGHTS);
     for (int f = 0; f < COUNT_FLIGHTS; ++f) flightDay[f] = f % COUNT_DAYS;
@@ -111,8 +105,7 @@ FlightCrewSchedule generateDemoData(std::uint64_t seed) {
         schedule.flights.push_back(flight);
     }
 
-    // Flight assignments: 2 pilots + 2 attendants, plus a 3rd attendant on
-    // CNF flights.
+    // 2 pilots and 2 attendants per flight, a third attendant on CNF flights.
     int assignmentId = 0;
     for (int f = 0; f < COUNT_FLIGHTS; ++f) {
         int indexInFlight = 0;
@@ -133,8 +126,7 @@ FlightCrewSchedule generateDemoData(std::uint64_t seed) {
         if (touchesCnf) addAssignment(ATTENDANT_SKILL);
     }
 
-    // Employees: two teams (2 pilots + 2 attendants, +1 attendant at CNF)
-    // per distinct flight departure airport.
+    // Two teams of 2 pilots and 2 attendants (3 at CNF) per departure airport.
     std::vector<int> flightAirports;
     for (int f = 0; f < COUNT_FLIGHTS; ++f) {
         const int airport = routes[f].departure;
@@ -162,7 +154,7 @@ FlightCrewSchedule generateDemoData(std::uint64_t seed) {
         }
     }
 
-    // Unavailable days: 28% of the crew one day, another 4% two days.
+    // One unavailable day for 28% of the crew, two for another 4%.
     const int employeeCount = static_cast<int>(schedule.employees.size());
     std::vector<int> shuffled(employeeCount);
     for (int e = 0; e < employeeCount; ++e) shuffled[e] = e;

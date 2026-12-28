@@ -6,10 +6,10 @@ from ._common import _Scoped
 
 @dataclass(frozen=True)
 class WorkerDayCountInRangeCost(_Scoped):
-    """Distinct worked days (at `location`; empty = any) in the day range [`lo`, `hi`]
-    outside [`min_count`, `max_count`] (max_count < 0 = no cap). Usually scoped to
-    one worker via ``worker_indices``: "off >= K over a window" == "worked <=
-    window length - K". Default: soft, weight 1."""
+    """How far the number of worked days (at `location`; empty = any) from day `lo` to day `hi` is outside
+    [`min_count`, `max_count`] (max_count < 0 = no cap). Usually for one worker, with ``worker_indices``. At
+    least K days off in a range is `max_count` = its length - K. Default: soft, weight 1.
+    """
 
     name = "worker_day_count_in_range_cost"
     label_en = "Worked days in a range"

@@ -5,9 +5,9 @@ from ._common import _Scoped
 
 @dataclass(frozen=True)
 class MaxWeeklyMinutesCost(_Scoped):
-    """Assigned minutes beyond `minutes` in any calendar week (7-day blocks from
-    `week_anchor`; a shift counts fully in its start week). 2400 = a 40-hour week.
-    Default: hard, weight 1."""
+    """Minutes beyond `minutes` (2400 = 40 hours) in a calendar week: 7-day blocks from `week_anchor`, a shift
+    counts fully in the week it starts. Default: hard, weight 1.
+    """
 
     name = "max_weekly_minutes_cost"
     label_en = "Max minutes per week"
@@ -22,5 +22,5 @@ class MaxWeeklyMinutesCost(_Scoped):
     )
     bounds = {"minutes": {"ge": 0}}
     minutes: int = 40 * 60
-    # An engine day index on a week boundary; the 7-day blocks align to it.
+    # The day index of any first day of a week.
     week_anchor: int = 0

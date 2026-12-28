@@ -14,67 +14,17 @@
 
 namespace vrp {
 
-// ---------------------------------------------------------------------------
-// Plugin-style constraint components
-// ---------------------------------------------------------------------------
-// The four core vehicle-routing constraints plus the optional route policies,
-// one small component each on the engine's DecomposedObjective. Every solve
-// scores on such an assembly: Solver::solve(plan) on the default one
-// (vrp/constraints.hpp), the other overloads on the caller's.
-// ScoreCalculator::score stays only as a reference full recompute of the four
-// core constraints and vehicleMaxEndTimeCost, for the tests and the demo.
+// Bases and helpers of the constraint components. A unit is a vehicle and its members are its
+// visits in route order. visitGroupCost and unassignedVisitsCost are globals; all others derive
+// from detail::PerVehicleConstraint.
 //
-// Unit choice: with the sequence shape the calculator's unit is one list,
-// i.e. one vehicle; members are its visits IN ROUTE ORDER. Every rule but one
-// is a per-route sum and runs as a UnitConstraint over the vehicles
-// (detail::PerVehicleConstraint: the pool list is no vehicle, so it is not
-// one of their units). Only unassignedVisitsCost counts the visits in NO
-// route at all, which belongs to no unit, so it runs as a GlobalConstraint.
+// A component must not read the derived fields of a visit (vehicleIndex, arrivalTime): walkRoute
+// below computes the arrivals from the member order, so that a cost depends on (solution, unit,
+// members) only. A changed route is costed whole, so there is no delta. Move previews are answered
+// from shared prefix sums where possible (route_sums.hpp), else by cost() on the written-out
+// candidate route.
 //
-// A component never reads the Visit derived fields (vehicleIndex,
-// arrivalTime): walkRoute below re-derives the arrival chain from the unit's
-// own member order, which is what makes each cost a pure function of
-// (solution, unit, members) as the engine's contract requires. The sequence path
-// re-costs a touched route whole, so no delta contract is needed. The four
-// core components and vehicleMaxEndTimeCost also answer the engine's move
-// previews in O(pieces) from shared per-route prefix sums and time-window
-// segments (route_sums.hpp, vrp/model/time_segments.hpp); the other optional
-// policies answer 0 for a vehicle without their limit; maxStopsCost,
-// maxTravelTimeCost, maxRouteDurationCost, routeDurationCost and
-// vehicleFixedCost are route measures (RouteSumsContext::addMeasure,
-// detail::MeasuredUnitConstraint) priced in the same call, and the others are
-// previewed by writing the candidate route out and calling cost().
-//
-// Naming: one header per component, named after its struct
-// (MaxTravelTimeCost -> max_travel_time_cost.hpp). The registry name is the
-// struct name with a lower-case first letter ("maxTravelTimeCost"); Python
-// sees it through python_name() ("max_travel_time_cost"). Helpers that are not
-// components live in route_sums.hpp (the shared prefix sums) and
-// route_geometry.hpp (the enclosing circle).
-//
-// Defaults: each component declares them once, as static constexpr
-// kDefaultWeight / kDefaultLevel passed to the base constructor. They are
-// assembly-time metadata, not part of the cost. Override them per instance
-// with the constructor's weight argument or the mutable `level` / `weight` /
-// `exponent` / `offset` / `clip` (validated setters set_weight / set_level /
-// set_exponent / set_offset / set_clip), or by name through ConstraintAssembly.
-// Read the level with `is_hard()` or `level`. A name may be held several times
-// (ConstraintAssembly::add_instances): each instance has its own knobs and the
-// instances add up.
-//
-// Score levels: hard, medium and soft. The medium
-// level (unassignedVisitsCost) is folded into the engine's Score by
-// the calculator as `soft = medium * kMediumUnit + soft` (kMediumFold in
-// domain.hpp), so a medium weight is in medium units: weight 1 = one medium
-// unit per penalty minute. The opt-in objectives (enclosingCircleRadiusCost,
-// routeDurationCost, latencyCost) default to weight 0.
-//
-// The conventions every use case shares are described once: editing an
-// assembly by name in optimaru/score/constraint/constraint_assembly.hpp; kDefaultWeight /
-// kDefaultLevel, the registry names and the cost sign (positive = penalty, 0 =
-// no violation) in docs/adding-a-cost.md. The default assembly scores bit-for-bit
-// like ScoreCalculator::score on a plan without route policies other than
-// Vehicle::maxEndTime.
+// Docs: docs/adding-a-cost.md and optimaru/score/constraint/constraint_assembly.hpp.
 
 using DecomposedCalculator = optimaru::DecomposedObjective<VehicleRoutePlan>;
 using ConstraintAssembly = optimaru::ConstraintAssembly<VehicleRoutePlan>;
@@ -89,32 +39,21 @@ struct RouteMetrics {
     Seconds latency = 0;
 };
 
-// Is this list the virtual unassigned pool rather than a real vehicle? The
-// solution traits expose the pool as one extra list after the vehicles, so every
-// per-route component has to step over it.
+// The list after the vehicles, which holds the unassigned visits.
 inline bool isPool(const VehicleRoutePlan& plan, int unit) {
     return unit >= static_cast<int>(plan.vehicles.size());
 }
 
-// The base of every per-vehicle component: a unit constraint that EVALUATES
-// the vehicles and not the pool list (scoped_units() = 0 .. vehicles - 1, set
-// at reset). The pool's cost is 0 either way, so no score changes; what the
-// scope decides is where the literal offset formula (clip = false) charges
-// shape_cost(0 - offset): every vehicle, an idle one included, and never the
-// pool, which is no vehicle. constraint_costs() reports the scope as
-// "units", so the Python score() charges the same vehicles. A component
-// that needs its own on_reset() calls this one first, unless its
-// costsNothingOn() reads state that on_reset() sets (an order between visits,
-// backhauls, profile visit lists): it sets that state first, then calls this
-// one, which builds the scope from it.
+// Base of the per-vehicle components. It evaluates the vehicles (scoped_units()) and never the
+// unassigned list, which matters for a literal offset (clip = false): that charges every evaluated
+// unit, idle vehicles included.
 //
-// A component whose cost is 0 on a vehicle whatever its route (a limit the vehicle does not
-// set) says so in costsNothingOn(); the scope then leaves that vehicle out, so no move or
-// preview asks the component there. That changes no score while the shaping gives 0 for a raw 0
-// (offset 0, or the threshold: clip), which is checked at every reset; with a literal offset
-// (clip = false) every vehicle stays in the scope, as the offset formula charges each of them.
-// constraint_costs() still reports every vehicle (reported_units(); the ones left out cost 0),
-// so a Python score() that re-scores those costs with a literal offset charges each of them.
+// costsNothingOn() names the vehicles whose cost is 0 whatever their route (a limit not set); the
+// scope leaves them out, so nothing asks the component there. With a literal offset every vehicle
+// stays in. constraint_costs() reports every vehicle either way (reported_units()).
+//
+// A subclass with its own on_reset() calls this one first, unless its costsNothingOn() reads state
+// that on_reset() sets: then it sets that state before the call.
 struct PerVehicleConstraint : VrpUnitConstraint {
     using VrpUnitConstraint::VrpUnitConstraint;
 
@@ -129,15 +68,15 @@ struct PerVehicleConstraint : VrpUnitConstraint {
         }
     }
     const std::vector<int>* scoped_units() const override { return &vehicles_; }
-    // Every vehicle while this scope is in use; a subclass with a scope of its own (the vehicles
-    // that list a break or a capacity dimension) reports that one.
+    // A subclass with a scope of its own (vehicles that list breaks or capacities) reports that
+    // one.
     const std::vector<int>* reported_units() const override {
         const std::vector<int>* scope = scoped_units();
         return scope == &vehicles_ ? &all_ : scope;
     }
 
 protected:
-    // True when the component costs 0 on this vehicle whatever route it drives.
+    // True when the cost is 0 on this vehicle whatever its route.
     virtual bool costsNothingOn(const Vehicle& /*vehicle*/) const { return false; }
 
 private:
@@ -145,19 +84,16 @@ private:
     std::vector<int> vehicles_;  // the vehicles evaluated
 };
 
-// The arrival / departure chain of one route, re-derived from its member
-// order by walkSchedule (vrp/model/schedule.hpp: time windows and breaks).
-// Calls onVisit(visitIndex, arrival) in order and returns the driving time of
-// the whole route, start depot -> visits... and on to the end depot when the
-// route has one (0 for an empty route).
+// The arrivals of one route, computed from its member order by walkSchedule
+// (vrp/model/schedule.hpp). Calls onVisit(visitIndex, arrival) in order. Returns the driving
+// seconds of the route, the leg to the end depot included (0 for an empty route).
 template <typename F>
 inline Seconds walkRoute(const VehicleRoutePlan& plan, int vehicleIndex,
                          const std::vector<int>& members, F&& onVisit) {
     return walkSchedule(plan, vehicleIndex, members, onVisit, [](int, Seconds, int) {}).driving;
 }
 
-// The driving meters of the route, start depot -> visits... and on to the
-// end depot when the route has one (0 for an empty route).
+// Driving meters of the route, the leg to the end depot included (0 for an empty route).
 inline Meters routeMeters(const VehicleRoutePlan& plan, int vehicleIndex,
                           const std::vector<int>& members) {
     if (members.empty()) return 0;
@@ -173,9 +109,8 @@ inline Meters routeMeters(const VehicleRoutePlan& plan, int vehicleIndex,
     return total + vehicle.endLeg(meters, previousLocation);
 }
 
-// Driving, end time and latency of one route. An open route ends at its last
-// visit's departure (and the breaks it takes after it); a closed one after the
-// drive to its end depot.
+// Driving, end time and latency of one route. An open route ends at the departure from its last
+// visit, plus the breaks taken after it.
 inline RouteMetrics routeMetrics(const VehicleRoutePlan& plan, int vehicleIndex,
                                  const std::vector<int>& members) {
     const Seconds departure = plan.vehicles[vehicleIndex].departureTime;
@@ -187,21 +122,14 @@ inline RouteMetrics routeMetrics(const VehicleRoutePlan& plan, int vehicleIndex,
     return RouteMetrics{schedule.driving, schedule.end, latency};
 }
 
-// The most a route carries at any one point, in one load dimension, when
-// loads may be picked up on the route (Visit::pickupVisitIndex), collected
-// by backhaul visits (Visit::backhaul) or the route holds reload stops
-// (Visit::reload). The vehicle leaves the depot with the load of every visit
-// before its first reload stop that is neither picked up on the route nor a
-// backhaul; at each visit it drops that visit's own load, then takes on the
-// loads picked up there; a backhaul visit instead takes its own load on,
-// which rides to the end of the trip; at each reload stop it unloads what
-// the backhauls collected and takes on the depot loads of the visits up to
-// the next one. A visit whose pickup visit is not earlier on
-// the same route (a group split apart or out of order, which visitGroupCost
-// and visitOrderCost price) counts as loaded at the depot. Without pickups and
-// reload stops the peak is the summed demand (with demands of 0 or more), the
-// rule of a plan that has none. The scratch is reused between calls, as in
-// VisitOrderCost: one calculator is used by one thread.
+// The most a route carries at any one point, in one load dimension, on a plan with pickups,
+// backhauls or reload stops.
+//
+// The vehicle leaves the depot with the depot loads up to its first reload stop. At a visit it
+// drops that visit's load and takes on the loads picked up there. A backhaul's load is taken on and
+// rides to the end of the trip. A reload stop unloads the backhauls and takes on the depot loads up
+// to the next one. A visit whose pickup is not earlier on the same route counts as loaded at the
+// depot. The buffers are reused between calls: one thread per calculator.
 class PeakLoad {
 public:
     void reset(const VehicleRoutePlan& plan) {
@@ -210,7 +138,7 @@ public:
         epoch_ = 0;
     }
 
-    // The peak of the load `demandOf(visit)` on the route `members`.
+    // The peak of `demandOf(visit)` on the route `members`.
     template <typename F>
     std::int64_t operator()(const VehicleRoutePlan& plan, const std::vector<int>& members,
                             F&& demandOf) const {

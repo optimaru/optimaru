@@ -16,8 +16,7 @@ namespace pdp {
 
 namespace detail {
 
-// Where the two stops of a request are: the vehicle, or -1 for no route (the
-// unassigned pool, or no list at all), and the position on its route.
+// Where the two stops of a request are: the vehicle (-1 = no route) and the position on its route.
 struct RequestPlaces {
     int pickupUnit = -1;
     int pickupPosition = -1;
@@ -25,22 +24,14 @@ struct RequestPlaces {
     int dropoffPosition = -1;
 };
 
-// ---------------------------------------------------------------------------
-// RouteWalks -- one view of the plan for every component
-// ---------------------------------------------------------------------------
-// The components read two things: what a vehicle's schedule and load come to
-// along its route, and where the two stops of a request are. They share this
-// context, which keeps
-//   - per route, the walk after every stop, so a changed or a previewed route
-//     is walked from its first change on;
-//   - per stop, its vehicle and position, and the requests whose stops the
-//     last change moved, before and after, so a component about requests
-//     re-prices those and no others.
-// A changed list is marked (on_list_changed). Its walk is taken up when a
-// component next reads that route, which can be between the two edits of one
-// move; the places are taken up for all marked lists together, when a
-// component next asks about requests, which is at a score or a preview: a
-// stop carried from one route to another is seen in its new place only.
+// What the components share: per route, the schedule and load after every stop, so a changed or
+// previewed route is walked from its first change on; per stop, its vehicle and position, and the
+// requests the last change moved, so a constraint on requests prices only those again.
+//
+// A changed list is marked (on_list_changed). Its walk is redone when a component next reads that
+// route, which can be between the two edits of one move. The places are updated for all marked
+// lists together when a component next asks about requests, at a score or a preview, so a stop
+// moved between routes is only seen in its new place.
 struct RouteWalks final : optimaru::ResetOnceContext {
     static constexpr const char* kKey = "pdp.route-walks.v1";
 
@@ -54,7 +45,7 @@ struct RouteWalks final : optimaru::ResetOnceContext {
         std::int64_t carried = 0;  // the demand of every request picked up
         int stops = 0;
     };
-    // A request the change moves, or changes the position of, a stop of.
+    // A request with a stop that the change moves or shifts.
     struct MovedRequest {
         int delivery;
         RequestPlaces before;
@@ -90,12 +81,11 @@ struct RouteWalks final : optimaru::ResetOnceContext {
     }
 
     void on_list_changed(int list) override {
-        // A stop in the pool is on no route, like one in no list.
+        // A stop in the unassigned list is on no route.
         if (list < static_cast<int>(routes_.size())) mark(list);
     }
 
-    // `route` holding `members`: the kept figures when that is what it holds
-    // now, a walk otherwise.
+    // `route` holding `members`: the kept figures when that is what it holds now, else a walk.
     Totals holding(int route, const std::vector<int>& members) const {
         const Route& now = walked(route);
         if (now.nodes == members) return now.totals;
@@ -120,8 +110,8 @@ struct RouteWalks final : optimaru::ResetOnceContext {
         return claim.value;
     }
 
-    // Counts the changes taken up. A component that saw the version before
-    // this one brings its total up to date with lastMoved() alone.
+    // Counts the updates. A component that saw the version before this one needs only lastMoved()
+    // to update its total.
     std::uint64_t version() const {
         place();
         return version_;
@@ -151,8 +141,8 @@ struct RouteWalks final : optimaru::ResetOnceContext {
                               previewedAt_[node] = tick;
                           });
         }
-        // Behind the head of a changed route, a stop that no candidate list
-        // holds is in no list.
+        // Behind the unchanged head of a changed route, a stop that no candidate list holds is in
+        // no list.
         const auto placeAfter = [&](int node) {
             if (previewedAt_[node] == tick) return previewed_[node];
             const Place& place = places_[node];
@@ -171,7 +161,7 @@ struct RouteWalks final : optimaru::ResetOnceContext {
         };
         for (int c = 0; c < count; ++c) {
             const optimaru::PreviewedUnit& change = changes[c];
-            if (change.unit >= routes) continue;  // a stop that joins the pool left a route
+            if (change.unit >= routes) continue;  // a stop now unassigned left a route
             const int head = headOf(change.unit, change.pieces, change.piece_count);
             const std::vector<int>& nodes = routes_[change.unit].placed;
             for (std::size_t i = static_cast<std::size_t>(head); i < nodes.size(); ++i)
@@ -239,14 +229,13 @@ private:
         ++state.stops;
     }
     static Totals totalsOf(const Vehicle& vehicle, const Matrix& durations, const State& state) {
-        // An open route ends when its last stop is left; an idle vehicle
-        // drives nothing.
+        // An open route ends when its last stop is left; an idle vehicle drives nothing.
         const Seconds home = state.stops > 0 ? vehicle.endLeg(durations, state.location) : 0;
         return {state.driving + home, state.departure + home, state.latency, state.late,
                 state.excess,         state.carried,          state.stops};
     }
 
-    // How many stops of `route` its candidate keeps in place at the front.
+    // How many stops at the front of `route` its candidate keeps.
     static int headOf(int route, const optimaru::ListPiece* pieces, int count) {
         return count > 0 && pieces[0].list == route && pieces[0].begin == 0 && !pieces[0].reversed
                        ? pieces[0].end
@@ -290,7 +279,7 @@ private:
         return head;
     }
 
-    // `route` walked as it is now, from its first change on.
+    // `route` as it is now, walked from its first change on.
     const Route& walked(int r) const {
         Route& route = routes_[r];
         if (!route.stale) return route;
@@ -311,8 +300,8 @@ private:
         return route;
     }
 
-    // Places the stops of every marked list: first each leaves its old place,
-    // then the stops of the lists as they are now take theirs.
+    // Updates the places of the marked lists: first every stop leaves its old place, then the stops
+    // now in the lists take theirs.
     void place() const {
         if (marked_.empty()) return;
         ++version_;

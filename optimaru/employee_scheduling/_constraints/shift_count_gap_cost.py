@@ -5,8 +5,9 @@ from ._common import _EsConstraint
 
 @dataclass(frozen=True)
 class ShiftCountGapCost(_EsConstraint):
-    """Busiest-vs-least-busy shift-count gap beyond `tolerance` (global). Default: soft,
-    weight 1."""
+    """The shifts of the busiest employee minus those of the least busy, beyond `tolerance`, as one total. Default:
+    soft, weight 1.
+    """
 
     name = "shift_count_gap_cost"
     label_en = "Shift count gap"

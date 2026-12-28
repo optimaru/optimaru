@@ -1,68 +1,4 @@
-// Plugin-assembly (vrp/constraints.hpp) tests, engine test/ style: check() + a
-// non-zero exit on any failure.
-//   (a) the default assembly on the engine's DecomposedObjective
-//       reproduces the monolithic score bit-for-bit on 300 random route
-//       layouts (unassigned visits included)
-//   (b) incremental score == full recompute across 1500 random sequence moves
-//       driven through the engine's Editor protocol (plugin path)
-//   (c) partial assemblies: each component isolates its own term
-//   (d) weight / level overrides
-//   (e) constraint_totals() explains exactly the reported score
-//   (f) a 2-second solve(plan, calculator) under ScoreChecks::Full
-//   (g) the assembly's move previews equal the applied score; a global
-//       without the preview contract switches previews off
-//   (h) a short time limit holds on the plugin path, whose previews cost
-//       O(route) and whose strategies therefore read the termination
-//   (i) piecewise previews by hand
-//   (j) every component's raw cost by hand: one positive and one zero case
-//   (k) the catalog (info()) == each component's kDefaultWeight / kDefaultLevel
-//   (l) the medium level: fold, hard() / soft() / weight on
-//       unassignedVisitsCost, and incremental == full and previews ==
-//       applied score with those overrides
-//   (m) on_new_best on the plugin path reports the same levels as plan.score
-//   (n) repeated components and the offset / clip knobs: a hand-calculated
-//       repeat (travel + 0.5 x travel^2), threshold / literal / negative
-//       offsets by hand (an idle vehicle counts in literal mode, the pool
-//       never does), the global's total shaped once, the literal formula
-//       refused on hard at reset and kept on soft and medium, incremental ==
-//       a fresh recompute over a random walk, every preview == the applied
-//       score under ScoreChecks::Full and a ScoreChecks::Full solve with repeated,
-//       shifted components
-//   (o) negative thresholds (a fixed charge per non-zero vehicle, real-valued
-//       radius included): previews == applied score under ScoreChecks::Full, a
-//       ScoreChecks::Full solve, and after a 20000-step solve plan.score == a fresh
-//       recompute == the last (incremental) on_new_best report
-//   (p) time windows, breaks and capacity dimensions: raw costs by hand,
-//       arrivals and break starts where walkSchedule puts them, the checks
-//       that refuse a malformed plan, and a ScoreChecks::Full solve(plan) of
-//       a plan with all three on the default assembly
-//   (q) loads picked up on the route (pickupVisitIndex): the peak load by
-//       hand in both capacity costs, the check that refuses a pickup outside
-//       afterVisitIndices, and a ScoreChecks::Full solve(plan) of paired
-//       pickups and depot deliveries on the default assembly
-//   (r) reload stops (Visit::reload): the per-trip peak by hand in both
-//       capacity costs, with a pickup riding past a reload stop, maxStopsCost
-//       and the unassigned penalty leaving reload stops out, the check that
-//       refuses a loaded reload stop, and a ScoreChecks::Full solve(plan) of a
-//       plan with reload stops at every depot on the default assembly
-//   (s) backhauls (Visit::backhaul, Vehicle::backhaulsLast): the peak load by
-//       hand with a backhaul riding to a reload stop, backhaulOrderCost by
-//       hand (pairs per trip, a reload stop resetting it, zero-demand and
-//       pickup-and-delivery visits left out), the checks that refuse a
-//       backhaul reload stop or pickup, and a ScoreChecks::Full solve(plan)
-//       of a rear-loaded fleet that ends with every backhaul last
-//   (t) the vehicle's own deadline (Vehicle::maxEndTime): the default
-//       assembly and ScoreCalculator::score agree on random layouts of a
-//       plan without waiting, one with waiting (time-window segments) and
-//       one with two profiles, open routes and round trips, and a vehicle
-//       that is late even idle; the assembly's previews equal the applied
-//       score; a ScoreChecks::Full solve(plan) ends on the assembly's score
-//   (u) alike vehicles, and the vehicles each per-vehicle constraint evaluates
-//   (v) marking near a change
-//   (w) time windows in the nearby lists
-//   (x) the candidate slots of RouteSumsContext: two routes kept within a
-//       preview, a third answered afresh, none served across a list change
-//   (y) the enclosing radius does not depend on the order of the stops
+// Tests of the constraint components, the assembly (vrp/constraints.hpp) and its move previews.
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -108,8 +44,8 @@ Score scoreWith(DecomposedCalculator& calculator, VehicleRoutePlan& plan) {
     return fromEngineScore(calculator.score());
 }
 
-// Spreads every visit over the vehicles at random; `poolRate` of them go to
-// the unassigned pool list and another `poolRate` into no list at all.
+// Spreads the visits over the vehicles at random; a share `poolRate` becomes unassigned and another
+// one is in no list at all.
 void randomizeRoutes(VehicleRoutePlan& plan, std::mt19937_64& rng, double poolRate) {
     for (Vehicle& vehicle : plan.vehicles) vehicle.visitIndices.clear();
     plan.unassignedVisitIndices.clear();
@@ -125,9 +61,6 @@ void randomizeRoutes(VehicleRoutePlan& plan, std::mt19937_64& rng, double poolRa
     }
 }
 
-// -------------------------------------------------------------------------
-// (a) The default assembly == the monolithic full recompute.
-// -------------------------------------------------------------------------
 void verifyAssemblyParity() {
     std::printf("== (a) Default assembly == monolithic score ==\n");
     VehicleRoutePlan plan = buildRandomInstance(40, 5, /*seed=*/11);
@@ -153,10 +86,7 @@ void verifyAssemblyParity() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (b) Incremental score == full recompute across a random walk of sequence
-// mutations, driven through the Editor.
-// -------------------------------------------------------------------------
+// Random walk through the Editor: incremental == full recompute.
 void verifyIncremental() {
     std::printf("== (b) Plugin incremental == full recompute ==\n");
     VehicleRoutePlan plan = buildRandomInstance(40, 5, /*seed=*/11);
@@ -198,9 +128,6 @@ void verifyIncremental() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (c) Each component in isolation carries exactly its own level.
-// -------------------------------------------------------------------------
 void verifyPartialAssemblies() {
     std::printf("== (c) Single-component assemblies ==\n");
     VehicleRoutePlan plan = buildRandomInstance(30, 4, /*seed=*/21);
@@ -233,9 +160,6 @@ void verifyPartialAssemblies() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (d) Metadata overrides.
-// -------------------------------------------------------------------------
 void verifyOverrides() {
     std::printf("== (d) Weight / level overrides ==\n");
     VehicleRoutePlan plan = buildRandomInstance(30, 3, /*seed=*/31);
@@ -264,9 +188,6 @@ void verifyOverrides() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (e) constraint_totals(): the per-constraint breakdown adds up.
-// -------------------------------------------------------------------------
 void verifyConstraintTotals() {
     std::printf("== (e) constraintTotals() explains the score ==\n");
     VehicleRoutePlan plan = buildRandomInstance(25, 4, /*seed=*/9);
@@ -279,8 +200,7 @@ void verifyConstraintTotals() {
     calculator.rebuild(plan);
     const optimaru::Score score = calculator.score();
 
-    // A medium total is in medium units (not multiplied by the fold), so it
-    // is folded here the way the calculator folds its medium accumulator.
+    // A medium total is in medium units: fold it as the calculator does.
     double hard = 0.0;
     double soft = 0.0;
     for (const optimaru::ConstraintTotal& total : calculator.constraint_totals()) {
@@ -299,9 +219,6 @@ void verifyConstraintTotals() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (f) ScoreChecks::Full solve on the plugin path.
-// -------------------------------------------------------------------------
 void verifyFullAssertSolve() {
     std::printf("== (f) FULL_ASSERT plugin solve ==\n");
     VehicleRoutePlan plan = buildRandomInstance(25, 4, /*seed=*/9);
@@ -333,14 +250,7 @@ void verifyFullAssertSolve() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (g) Move previews on the plugin path. The decomposed calculator serves
-// them generically (candidate contents re-costed per component), and the one
-// global in the default set answers through its preview contract. The demo
-// plan has morning/afternoon windows that open after departure, i.e. it is a
-// waiting plan: the assembly times it from the time-window segments, and
-// every preview must match the applied score.
-// -------------------------------------------------------------------------
+// A global without the preview contract, which switches previews off.
 struct PreviewlessGlobal final : VrpGlobalConstraint {
     PreviewlessGlobal() : VrpGlobalConstraint("previewless", 1.0, optimaru::Level::Soft) {}
     void reset(const VehicleRoutePlan&, const std::vector<std::vector<int>>&) override {}
@@ -367,13 +277,9 @@ void verifyPreviews() {
               "default assembly: every preview served and equal to the applied score");
     }
     {
-        // Every optional policy on, at a weight that makes it bite, so the
-        // preview re-costs the full component set.
-        // Run 1: a fixed cost with a fraction, which no route measure
-        // answers (vehicleFixedCost answers from the pieces on its own).
-        // Run 2: a break on every vehicle, so route ends are not read from
-        // the sums (the duration measures decline). Run 3: two more
-        // measured instances than the context has places for.
+        // Every optional policy weighed in. Run 1: a fractional fixed cost, which no measure
+        // answers. Run 2: a break on every vehicle, so the duration measures decline. Run 3: two
+        // more measured instances than the context has places.
         for (int run = 0; run < 4; ++run) {
             DecomposedCalculator calculator;
             ConstraintAssembly assembly = defaultConstraints();
@@ -423,10 +329,8 @@ void verifyPreviews() {
         }
     }
     {
-        // Two profiles (every other vehicle on a slower, non-metric matrix
-        // with distances of its own), routes that end at another vehicle's
-        // depot, and the distance objective weighed in: a run moved between
-        // profiles is re-added in the receiving profile by the shared sums.
+        // Two profiles (every other vehicle on a slower, non-metric matrix), routes that end at
+        // another vehicle's depot, and the distance objective.
         VehicleRoutePlan profiled = plan;
         std::mt19937_64 matrixRng(9);
         Matrix seconds = profiled.durationMatrices.front();
@@ -456,14 +360,9 @@ void verifyPreviews() {
               "two profiles and end depots: every preview equal to the applied score");
     }
     {
-        // Time-window segments: the plan checked to have one window per visit
-        // (oneWindowEach), windows that open after departure at random and
-        // close soon after, vehicle end times that bite, staggered
-        // departures, round trips and a second profile. maxEndTimeCost and
-        // vehicleMaxEndTimeCost time each candidate route from the segments
-        // of its pieces (vrp::timeRoute), walking a late piece
-        // only until it rejoins its own schedule, and the unset route
-        // policies answer 0 without the route written out.
+        // Time-window segments: one window per visit, opening at random after departure and closing
+        // soon after, tight vehicle end times, staggered departures, round trips and a second
+        // profile.
         VehicleRoutePlan timed = plan;
         std::mt19937_64 windowRng(17);
         for (Visit& visit : timed.visits) {
@@ -495,24 +394,11 @@ void verifyPreviews() {
               "time-window segments: every preview equal to the applied score");
         check(calculator.score().hard < 0, "time-window segments: the routes are late");
 
-        // Lateness curves on the same plan: the sum of squared late minutes
-        // (soft), a fixed charge per late visit (hard), cubes and an
-        // exponential. Every
-        // term of a vehicle is the shared sums', so each preview prices a
-        // vehicle in one call that adds the curves up in the timing pass of
-        // the candidate route. A fifth curve, past LateCurves::kMax, walks
-        // the written-out route instead and takes the other units' terms to
-        // the general path. The third run adds visit groups (a global that
-        // is not a unit's part, so a preview opens a pass and the candidate
-        // slots are used) and, in place of the exponential, a hard curve
-        // whose sums leave the exact range,
-        // so that a route declines its one-call price and is priced
-        // component by component. All must equal the applied score.
-        // The fourth run opens every window at midnight, so that no route
-        // waits: the sums settle a route on time (and the vehicles' deadlines)
-        // without timing it, and a late one is timed on demand. The fifth
-        // gives up one window per visit, so no route is timed from segments
-        // and every curve walks the written-out route.
+        // Lateness curves on the same plan: squares (soft), a fixed charge per late visit (hard),
+        // cubes and an exponential. Run 1: a fifth curve, past LateCurves::kMax, walks the
+        // written-out route. Run 2: visit groups, so that a preview uses the candidate slots, and a
+        // hard curve whose sums leave the exact range. Run 3: every window opens at midnight, so
+        // nothing waits. Run 4: several windows on a visit, so nothing is timed from segments.
         for (const int run : {0, 1, 2, 3, 4}) {
             const bool fifth = run == 1;
             const bool grouped = run == 2;
@@ -527,8 +413,8 @@ void verifyPreviews() {
             if (run == 4) curvedPlan.oneWindowEach = false;
             ConstraintAssembly curved = defaultConstraints();
             if (run == 0) {
-                // Switched off: takes no curve slot, so the four below are
-                // all previewed from the sums.
+                // At weight 0 it takes no curve slot, so the four below are all previewed from the
+                // sums.
                 curved.emplace<LateCurveCost>(
                         "switchedOffCurve", [](std::int64_t m) { return m; }, 0.0,
                         optimaru::Level::Soft);
@@ -543,7 +429,7 @@ void verifyPreviews() {
                     "cubedLateCost", [](std::int64_t m) { return m * m * m; }, 0.001,
                     optimaru::Level::Soft);
             if (!grouped) {
-                // An exponential, capped so that it stays in range.
+                // Capped so that it stays in range.
                 curved.emplace<LateCurveCost>(
                         "expLateCost",
                         [](std::int64_t m) -> std::int64_t {
@@ -553,8 +439,7 @@ void verifyPreviews() {
                         },
                         0.01, optimaru::Level::Soft);
             } else {
-                // In its place (four curves, all previewed from the sums):
-                // One late visit is past the range: 2^47 at weight 64.
+                // In its place: one late visit costs 2^47 at weight 64, past the exact range.
                 curved.emplace<LateCurveCost>(
                         "hugeLateCharge", [](std::int64_t) { return std::int64_t{1} << 47; }, 64.0,
                         optimaru::Level::Hard);
@@ -605,9 +490,8 @@ void verifyPreviews() {
         }
     }
     {
-        // Profile visits: three entries, one vehicle on none, forbidden and
-        // preferred visits spread over the routes. The two components answer
-        // from their tables, reading the pieces in place.
+        // Profile visits: three entries, one vehicle without, forbidden and preferred visits spread
+        // over the routes.
         VehicleRoutePlan listed = plan;
         listed.profileVisits = {{{1, 4, 9, 16, 25}, {2, 3}}, {{3, 7}, {1, 10, 20, 30}}, {{}, {5}}};
         for (std::size_t v = 0; v < listed.vehicles.size(); ++v)
@@ -623,7 +507,7 @@ void verifyPreviews() {
         check(parity.all_equal() && parity.previewed > 1000 && parity.declined == 0,
               "assembly with profile visits: every preview equal to the applied score");
 
-        // A FULL_ASSERT solve on them keeps every forbidden visit off its vehicle.
+        // The solve keeps every forbidden visit off its vehicle.
         VehicleRoutePlan solved = listed;
         Solver::Config config;
         config.step_limit = 3000;
@@ -647,9 +531,7 @@ void verifyPreviews() {
               "forbids it");
     }
     {
-        // Visit groups with an order inside them: the group global answers
-        // through its preview contract, the order component by re-costing the
-        // candidate route.
+        // Visit groups with an order inside them.
         for (std::size_t v = 0; v < 24; ++v) {
             plan.visits[v].groupIndex = static_cast<int>(v / 4);
             if (v % 4 != 0) plan.visits[v].afterVisitIndices = {static_cast<int>(v) - 1};
@@ -681,21 +563,9 @@ void verifyPreviews() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (h) The time limit holds. A preview on the plugin path re-costs the
-// candidate routes per component, so the iterated local search's first
-// descent over a large plan is seconds of work; the strategies consult the
-// termination between batches of evaluations, so a 1-second solve must end
-// close to 1 second rather than when the descent happens to finish.
-// -------------------------------------------------------------------------
-// -------------------------------------------------------------------------
-// (i) Piecewise previews by hand: the four summed components answer from
-// the shared route sums for a candidate route pieced together from forward,
-// reversed, pool and detached pieces, and agree with cost() on the same
-// route written out; the lateness component declines exactly when the sums
-// cannot settle it (a route that may run late, a plan with waiting); an
-// assembly whose only summed component is the global previews correctly.
-// -------------------------------------------------------------------------
+// The components answer from the shared sums for a candidate route of forward, reversed, unassigned
+// and detached pieces, and agree with cost() on the same route written out. Lateness declines
+// exactly when the sums cannot settle it.
 void verifyPiecewiseByHand() {
     std::printf("== (i) Piecewise previews by hand ==\n");
     VehicleRoutePlan plan = buildRandomInstance(12, 2, /*seed=*/21);
@@ -707,15 +577,15 @@ void verifyPiecewiseByHand() {
     plan.vehicles[1].visitIndices = {5, 6, 7, 8};
     plan.vehicles[1].endLocationIndex = plan.vehicles[1].startLocationIndex;
     plan.unassignedVisitIndices = {9, 10};
-    // 11 is in no list at all (the detached element of a repair's insert).
+    // 11 is in no list at all, like the element a repair inserts.
     const int pool = static_cast<int>(plan.vehicles.size());
 
     DecomposedCalculator calculator;
     addDefaultConstraints(calculator);
     calculator.rebuild(plan);
 
-    // Vehicle 0 would hold: its own [0,2) forward, vehicle 1's [1,4) reversed,
-    // pool visit 9, the detached visit 11, then its own [3,5).
+    // Vehicle 0 would hold its own [0,2) forward, vehicle 1's [1,4) reversed, unassigned visit 9,
+    // the detached visit 11, then its own [3,5).
     const optimaru::ListPiece pieces[] = {{0, 0, 2, false},
                                           {1, 1, 4, true},
                                           {pool, 0, 1, false},
@@ -733,19 +603,14 @@ void verifyPiecewiseByHand() {
               c->name + ": piecewise answer equals cost() of the written-out route");
         ++compared;
     }
-    // The three summed components, visitOrderCost, backhaulOrderCost and the
-    // two profile visit components: this plan states no order, no backhauls
-    // and no profile visits, so their answer is 0 for any candidate route. vehicleMaxEndTimeCost
-    // and the five route policies with a limit: no vehicle sets one, so theirs is 0 too.
-    // vehicleFixedCost: the fixed cost of a route that holds a visit.
-    // routeDurationCost: departure to the route's end.
+    // The three summed components, the four that cost nothing without an order, backhauls or
+    // profile visits, the six vehicle limits (none set), vehicleFixedCost and routeDurationCost.
     check(compared == 15,
           "the three summed unit components, visitOrderCost, backhaulOrderCost, the two profile "
           "visit components, vehicleMaxEndTimeCost, the five limits, vehicleFixedCost and "
           "routeDurationCost compared");
     {
-        // The limits the route measures answer (RouteSumsContext::addMeasure),
-        // set tight enough on vehicle 0 that each charges the candidate route.
+        // Limits on vehicle 0 tight enough that each charges the candidate route.
         VehicleRoutePlan limited = plan;
         Vehicle& vehicle = limited.vehicles[0];
         vehicle.maxStops = 4;
@@ -767,21 +632,19 @@ void verifyPiecewiseByHand() {
                           "written-out route");
             charged += walked > 0.0 ? 1 : 0;
         }
-        // maxStops, maxTravelTime, maxRouteDuration, fixed cost, travel and
-        // routeDuration charge something (routeDuration is weighed at 0 but
-        // answers all the same).
+        // maxStops, maxTravelTime, maxRouteDuration, fixed cost, travel and routeDuration (answered
+        // even at weight 0).
         check(charged >= 6, "the measured limits charge the candidate route");
     }
-    // The pool as a unit: every summed component costs it 0 from pieces too.
+    // The unassigned list costs 0 from pieces too.
     for (const auto& c : constraints) {
         if (!c->supports_piecewise_preview()) continue;
         double piecewise = -1.0;
         check(c->piecewise_cost(plan, pool, pieces, 5, piecewise) && piecewise == 0.0,
               c->name + ": the pool costs nothing");
     }
-    // The globals. visitGroupCost: this plan groups nothing, so its answer is
-    // 0 whatever vehicle 0 holds. unassignedVisitsCost: the unrouted penalty
-    // with vehicle 0 holding the pieces.
+    // visitGroupCost is 0 without groups; unassignedVisitsCost is the unassigned penalty with
+    // vehicle 0 holding the pieces.
     for (const auto& g : calculator.global_constraint_list()) {
         if (!g->supports_piecewise_preview()) continue;
         std::vector<int> members1 = plan.vehicles[1].visitIndices;
@@ -803,10 +666,8 @@ void verifyPiecewiseByHand() {
               g->name + ": piecewise answer equals the hand-counted unrouted penalty");
     }
 
-    // Lateness on a plan not checked for one window per visit
-    // (oneWindowEach false): a deadline the candidate route cannot meet is
-    // declined, not answered; cost() on the written-out route then reports
-    // the minutes.
+    // Without oneWindowEach a deadline the route cannot meet is declined; cost() on the written-out
+    // route reports the minutes.
     {
         plan.visits[4].maxEndTime = 60;  // a minute after departure
         calculator.rebuild(plan);
@@ -831,10 +692,8 @@ void verifyPiecewiseByHand() {
         plan.visits[6].minStartTime = 0;
     }
 
-    // The same plan checked for one window per visit: the time-window
-    // segments answer the late and the waiting candidate route exactly, and
-    // vehicleMaxEndTimeCost its end, for every piece kind (forward, reversed,
-    // pool, detached).
+    // With oneWindowEach the segments answer late and waiting candidate routes exactly, for every
+    // kind of piece.
     {
         plan.oneWindowEach = true;
         plan.vehicles[0].maxEndTime = plan.vehicles[0].departureTime + 2 * 3600;
@@ -854,11 +713,9 @@ void verifyPiecewiseByHand() {
         }
         check(timed == 2, "both time components compared");
 
-        // A late piece that rejoins its list's own schedule: the detached
-        // visit 11 first delays vehicle 0's own [0,5), whose first visit is
-        // then late, until the wait at visit 2 absorbs the delay; from visit 3
-        // on the arrivals are the list's own, and the late minutes of visit 4
-        // come from the list's prefix (timeRoute's shortcut) instead of a walk.
+        // Visit 11 delays vehicle 0's own [0,5), whose first visit is then late, until the wait at
+        // visit 2 absorbs the delay. From visit 3 on the arrivals are the list's own, so the late
+        // minutes of visit 4 come from its prefix sums.
         plan.vehicles[0].maxEndTime = 0;
         plan.visits[7].maxEndTime = 48 * 3600;
         plan.visits[6].minStartTime = 0;
@@ -887,8 +744,7 @@ void verifyPiecewiseByHand() {
         calculator.rebuild(plan);
     }
 
-    // An assembly whose only summed component is the global: its reset() is
-    // what prepares the shared sums, and the previews still agree.
+    // With the global as the only summed component, its reset() has to prepare the shared sums.
     {
         VehicleRoutePlan wide = buildRandomInstance(40, 5, /*seed=*/12);
         std::mt19937_64 rng(4);
@@ -913,8 +769,8 @@ void verifyTimeLimitOnPluginPath() {
     Solver::Config config;
     config.time_limit = std::chrono::seconds(1);
     config.seed = 1;
-    // The construction heuristic runs before the clock-reading phase and is
-    // not what this test is about: time from its result (the first best).
+    // Timed from the first best, which is the construction's result: the construction does not read
+    // the clock.
     auto started = std::chrono::steady_clock::now();
     bool constructed = false;
     config.on_new_best = [&](std::int64_t, const Score&) {
@@ -930,21 +786,16 @@ void verifyTimeLimitOnPluginPath() {
     const double seconds =
             std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
     std::printf("    1 s limit, 800 visits: local search took %.2f s\n", seconds);
-    // Generous for a loaded CI runner; without the termination check a 1 s
-    // X-n895 solve on this path ran for 4.6 s.
+    // Generous, for a loaded CI runner.
     check(seconds < 2.5, "a 1 s plugin-path solve ends within 2.5 s");
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (j) Raw costs by hand: one positive and one zero case per component.
-// -------------------------------------------------------------------------
-// Four visits, two vehicles, an explicit driving matrix of 100 s per index
-// step (location k at longitude 0.001 * k on the equator, home = location 0):
-// visit k sits at location k + 1, demand 3, 60 s of service, window [0, 24 h],
-// the automatic unassigned penalty (60 s -> 1 minute). Vehicles of capacity
-// 10 leave at 0 with open routes. With vehicle 0 on visits 0 1 2 3 the
-// arrivals are 100, 260, 420, 580, the route ends at 640 and drives 400 s.
+// Raw costs by hand. Four visits, two vehicles, 100 s of driving per index step (location k at
+// longitude 0.001 * k on the equator, home = location 0). Visit k is at location k + 1 with demand
+// 3, 60 s of service, window [0, 24 h] and an automatic penalty of 1 minute. Vehicles of capacity
+// 10 leave at 0 on open routes. With vehicle 0 on visits 0 1 2 3 the arrivals are 100, 260, 420,
+// 580; the route ends at 640 and drives 400 s.
 VehicleRoutePlan buildHandInstance() {
     VehicleRoutePlan plan;
     plan.name = "hand";
@@ -976,15 +827,15 @@ VehicleRoutePlan buildHandInstance() {
     return plan;
 }
 
-// Vehicle 0 serves visits 0 1 2 3; vehicle 1 and the pool are empty.
+// Vehicle 0 serves visits 0 1 2 3; the rest is empty.
 VehicleRoutePlan handRouted() {
     VehicleRoutePlan plan = buildHandInstance();
     plan.vehicles[0].visitIndices = {0, 1, 2, 3};
     return plan;
 }
 
-// The raw per-unit costs (vehicle 0, vehicle 1, pool; one entry for the
-// global) of one registry name, read off the default assembly.
+// The raw costs of one constraint of the default assembly: vehicle 0, vehicle 1, unassigned list;
+// one entry for a global.
 std::vector<double> rawCosts(VehicleRoutePlan plan, const std::string& name) {
     plan.rebuildUnassignedPool();
     DecomposedCalculator calculator;
@@ -1018,8 +869,8 @@ void byHand(const std::string& name, const std::function<void(VehicleRoutePlan&)
 void verifyRawCostsByHand() {
     std::printf("== (j) Raw costs by hand ==\n");
     constexpr double pi = 3.14159265358979323846;
-    // On the equator the haversine distance is R * dLongitude (radians), and
-    // the equirectangular projection keeps the visits on one line.
+    // On the equator the haversine distance is R * dLongitude (radians), and the projection keeps
+    // the visits on one line.
     const double meterPerStep = 6371000.0 * 0.001 * pi / 180.0;
     const std::vector<double> none{0.0, 0.0, 0.0};
     const auto keep = [](VehicleRoutePlan&) {};
@@ -1051,7 +902,7 @@ void verifyRawCostsByHand() {
                 p.vehicles[0].visitIndices.clear();  // a parked vehicle drives 0
             },
             none);
-    // The same 4 legs of 100 m; Vehicle::unitDistanceCost prices each meter.
+    // The same 4 legs of 100 m, times Vehicle::unitDistanceCost.
     byHand("travelDistanceCost", keep, {400.0, 0.0, 0.0}, park, none);
     byHand(
             "travelDistanceCost", [](VehicleRoutePlan& p) { p.vehicles[0].unitDistanceCost = 2.5; },
@@ -1131,8 +982,8 @@ void verifyRawCostsByHand() {
                 p.visits[0].demands = {3};
             },
             none);
-    // A break of [0, 100] on a vehicle that leaves at 200 starts at 200: 100 s
-    // late, 2 minutes. With latestStart 200 it is on time.
+    // A break of [0, 100] on a vehicle that leaves at 200 starts at 200: 100 s late, 2 minutes. On
+    // time with latestStart 200.
     byHand(
             "vehicleBreakCost",
             [](VehicleRoutePlan& p) {
@@ -1145,9 +996,8 @@ void verifyRawCostsByHand() {
                 p.vehicles[0].breaks = {Break{0, 200, 30}};
             },
             none);
-    // Visit 2 (arrival 420, 60 s of service) with windows [0, 300] and
-    // [350, 400] meets neither: 80 s past the last, 2 minutes. With [500,
-    // 1000] as the second window it waits for that one: on time.
+    // Visit 2 (arrival 420, 60 s of service) meets neither [0, 300] nor [350, 400]: 80 s past the
+    // last, 2 minutes. With [500, 1000] as the second window it waits: on time.
     byHand(
             "maxEndTimeCost",
             [](VehicleRoutePlan& p) { p.visits[2].timeWindows = {{0, 300}, {350, 400}}; },
@@ -1158,16 +1008,14 @@ void verifyRawCostsByHand() {
             {50.0, 0.0, 0.0},
             [](VehicleRoutePlan& p) { p.vehicles[1].fixedCost = 50.0; },  // vehicle 1 stays unused
             none);
-    // Visits 2 and 3 unrouted: 1 automatic minute + 90 explicit minutes.
+    // Visits 2 and 3 unassigned: 1 automatic minute + 90 explicit ones.
     byHand("unassignedVisitsCost",
            [](VehicleRoutePlan& p) {
                p.vehicles[0].visitIndices = {0, 1};
                p.visits[3].unassignedPenaltyMinutes = 90;
            },
            {91.0}, keep, {0.0});
-    // Visits 0, 1 and 2 are one group: visit 2 rides vehicle 1 while the other
-    // two ride vehicle 0, so one of the three is apart. All on vehicle 0, or
-    // all waiting, the group is whole.
+    // Visits 0, 1 and 2 are one group; visit 2 on vehicle 1 is apart from the other two.
     const auto grouped = [](VehicleRoutePlan& p) {
         for (int v : {0, 1, 2}) p.visits[static_cast<std::size_t>(v)].groupIndex = 4;
     };
@@ -1178,8 +1026,8 @@ void verifyRawCostsByHand() {
                p.vehicles[1].visitIndices = {2};
            },
            {1.0}, grouped, {0.0});
-    // Two of the group ride and one waits: one apart again. Spread over two
-    // vehicles and the pool: two apart.
+    // Two of the group on a route and one unassigned: one apart. Over two vehicles and the
+    // unassigned list: two apart.
     byHand(
             "visitGroupCost",
             [&grouped](VehicleRoutePlan& p) {
@@ -1199,10 +1047,8 @@ void verifyRawCostsByHand() {
                p.vehicles[1].visitIndices = {1};
            },
            {2.0}, grouped, {0.0});
-    // Visit 0 comes after visits 1 and 2 of its group. On the route 0 1 2 3
-    // it is served before both: two pairs the wrong way round. On 1 2 0 3
-    // none; with visit 2 on the other vehicle only the pair (1, 0) is on this
-    // route, and it is the wrong way round.
+    // Visit 0 comes after visits 1 and 2. The route 0 1 2 3 has two pairs in the wrong order, 1 2 0
+    // 3 none. With visit 2 on the other vehicle only the pair (1, 0) counts.
     const auto ordered = [&grouped](VehicleRoutePlan& p) {
         grouped(p);
         p.visits[0].afterVisitIndices = {1, 2};
@@ -1230,9 +1076,6 @@ void verifyRawCostsByHand() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (k) The catalog read off the default assembly == the components' constants.
-// -------------------------------------------------------------------------
 template <typename Component>
 bool rowIs(const optimaru::ConstraintInfo& row, const char* name, optimaru::Level level,
            double weight, bool is_global) {
@@ -1248,8 +1091,7 @@ void verifyCatalog() {
     const auto rows = defaultConstraints().info();
     check(rows.size() == 22, "22 catalog rows");
     if (rows.size() != 22) return;
-    // Unit constraints first, then the globals, in emplace order: the
-    // list_constraints() order.
+    // The list_constraints() order: unit constraints, then the globals.
     check(rowIs<VehicleCapacityCost>(rows[0], "vehicleCapacityCost", Level::Hard, 1.0, false) &&
                   rowIs<VehicleCapacitiesCost>(rows[1], "vehicleCapacitiesCost", Level::Hard, 1.0,
                                                false) &&
@@ -1288,9 +1130,6 @@ void verifyCatalog() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (l) The medium level: unassignedVisitsCost.
-// -------------------------------------------------------------------------
 optimaru::DecomposedObjective<VehicleRoutePlan>::LevelScores levelsWith(ConstraintAssembly assembly,
                                                                         VehicleRoutePlan& plan) {
     DecomposedCalculator calculator;
@@ -1302,8 +1141,7 @@ optimaru::DecomposedObjective<VehicleRoutePlan>::LevelScores levelsWith(Constrai
 
 void verifyMediumLevel() {
     std::printf("== (l) Medium level ==\n");
-    // Vehicle 0 serves visits 0 and 1; visits 2 and 3 are dropped: 2 medium
-    // minutes, 200 s of driving.
+    // Vehicle 0 serves visits 0 and 1; 2 and 3 are unassigned: 2 medium minutes, 200 s of driving.
     VehicleRoutePlan plan = buildHandInstance();
     plan.vehicles[0].visitIndices = {0, 1};
     plan.rebuildUnassignedPool();
@@ -1358,11 +1196,8 @@ void verifyMediumLevel() {
     std::printf("\n");
 }
 
-// Incremental == full recompute and every move preview == the applied score
-// with the medium term overridden: a random walk of list moves through the
-// Editor protocol, then the preview harness on the same assembly. The
-// sequence-shape domain previews through the global's piecewise contract, so this is
-// the path a medium term takes in the engine's move evaluation.
+// Random walk with the medium term overridden: incremental == full recompute, and every preview ==
+// the applied score.
 void verifyMediumIncremental() {
     std::printf("== (l) Medium overrides: incremental == full, previews == applied ==\n");
     const std::vector<std::pair<std::string, std::function<ConstraintAssembly()>>> variants{
@@ -1421,12 +1256,9 @@ void verifyMediumIncremental() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (m) on_new_best on the plugin path reports the levels plan.score reports.
-// -------------------------------------------------------------------------
-// With travelTimeCost at weight 10^7 the soft total passes 10^9, which a
-// decoded fold would split into medium + (soft mod 10^9). The last new best
-// is the returned solution, so its report must equal plan.score exactly.
+// on_new_best reports the levels of plan.score. At weight 10^7 on travelTimeCost soft passes 10^9,
+// which unfolding the engine's soft would split into medium and soft. The last report is the
+// returned solution.
 void verifyPluginCallbackLevels() {
     std::printf("== (m) Plugin-path onNewBest levels == plan.score ==\n");
     VehicleRoutePlan plan = buildRandomInstance(25, 4, /*seed=*/9);
@@ -1448,8 +1280,7 @@ void verifyPluginCallbackLevels() {
     check(plan.score.soft <= -kMediumUnit, "the final soft total is 10^9 or more");
     check(!reports.empty() && reports.back() == plan.score,
           "the last onNewBest score == plan.score (" + plan.score.str() + ")");
-    // Folded back, the reports are the engine's successive bests: strictly
-    // improving in its (hard, soft) order.
+    // Folded, the reports strictly improve in the engine's (hard, soft) order.
     bool improving = true;
     for (std::size_t i = 1; i < reports.size(); ++i)
         improving = improving && toEngineScore(reports[i - 1]) < toEngineScore(reports[i]);
@@ -1458,23 +1289,18 @@ void verifyPluginCallbackLevels() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (n) Repeated components and offsets. A repeat is a fresh copy of a
-// default component (another defaultConstraints(), the one name kept, its
-// knobs re-stated) appended with add_instances(), as the Python bindings
-// build it from a pick list.
-// -------------------------------------------------------------------------
+// A copy of a default component, for add_instances(): the way the Python bindings build a repeated
+// pick.
 ConstraintAssembly copyOf(const std::string& name) {
     ConstraintAssembly copy = defaultConstraints();
     copy.only({name});
     return copy;
 }
 
-// The hand instance with a third vehicle: vehicle 0 (capacity 4) on visits
-// 0 1 drives 200 s and carries 6 (2 over), vehicle 1 on visit 3 drives
-// 400 s, vehicle 2 stays idle, visit 2 waits in the pool with 5 penalty
-// minutes. Raw per unit (3 vehicles, pool): travel [200, 400, 0, 0],
-// capacity [2, 0, 0, 0]; unassigned total 5.
+// The hand instance with a third vehicle. Vehicle 0 (capacity 4) on visits 0 1 drives 200 s and
+// carries 6, vehicle 1 on visit 3 drives 400 s, vehicle 2 is idle, visit 2 is unassigned with 5
+// penalty minutes. Raw per unit: travel [200, 400, 0, 0], capacity [2, 0, 0, 0]; unassigned total
+// 5.
 VehicleRoutePlan repeatInstance() {
     VehicleRoutePlan plan = buildHandInstance();
     Vehicle idle = plan.vehicles[1];
@@ -1492,8 +1318,8 @@ DecomposedCalculator::LevelScores levelsOf(ConstraintAssembly assembly, VehicleR
     return levelsWith(std::move(assembly), plan);
 }
 
-// Every shaped flavour at once, on a unit constraint answering piecewise
-// (travel, capacity), one that does not (latency, maxEndTime) and the global.
+// Every kind of shaping at once: on components with a piecewise answer (travel, capacity), without
+// one (latency, maxEndTime) and on the global.
 ConstraintAssembly repeatedAssembly() {
     ConstraintAssembly assembly = defaultConstraints();
     assembly.offset("travelTimeCost", 3000.0).clip("travelTimeCost", false);
@@ -1502,8 +1328,7 @@ ConstraintAssembly repeatedAssembly() {
                                              .weight("travelTimeCost", 0.001)
                                              .exponent("travelTimeCost", 2.0)
                                              .offset("travelTimeCost", 2000.0)));
-    // The literal capacity copy sits on soft: hard refuses the literal
-    // formula with an offset (hard 0 must mean no violation).
+    // On soft: hard refuses the literal formula with an offset.
     assembly.add_instances(std::move(copyOf("vehicleCapacityCost")
                                              .soft("vehicleCapacityCost")
                                              .weight("vehicleCapacityCost", 2.0)
@@ -1550,12 +1375,12 @@ void verifyRepeatsAndOffsets() {
               "a per-vehicle component evaluates the three vehicles, not the pool");
     }
     {
-        // Threshold at 300 s: only vehicle 1's 400 - 300 = 100 counts.
+        // Threshold at 300 s: only vehicle 1's 400 - 300 counts.
         check(levelsOf(copyOf("travelTimeCost").offset("travelTimeCost", 300.0), repeatInstance())
                               .soft == -100.0,
               "threshold offset 300: 100");
-        // Literal: (200 - 300) + (400 - 300) + (0 - 300) = -300, the idle
-        // vehicle included and the pool not (it would make -600).
+        // Literal: (200 - 300) + (400 - 300) + (0 - 300) = -300. The idle vehicle counts, the
+        // unassigned list does not.
         check(levelsOf(copyOf("travelTimeCost")
                                .offset("travelTimeCost", 300.0)
                                .clip("travelTimeCost", false),
@@ -1572,8 +1397,7 @@ void verifyRepeatsAndOffsets() {
                        repeatInstance())
                               .soft == -750.0,
               "literal offset -50: 250 + 450 + 50");
-        // The literal capacity pick on soft: (2 - 2.5) + (0 - 2.5) x 2 =
-        // -5.5, the idle vehicle included: +5.5 soft (not rounded).
+        // Literal on soft, not rounded: (2 - 2.5) + (0 - 2.5) x 2 = -5.5.
         const auto literal = levelsOf(copyOf("vehicleCapacityCost")
                                               .soft("vehicleCapacityCost")
                                               .offset("vehicleCapacityCost", 2.5)
@@ -1581,9 +1405,8 @@ void verifyRepeatsAndOffsets() {
                                       repeatInstance());
         check(literal.hard == 0 && literal.soft == 5.5,
               "capacity literal offset 2.5 on soft: -0.5 - 2.5 - 2.5 -> +5.5 soft");
-        // A hard threshold pick rounds per vehicle: travel moved to hard at
-        // weight 0.005 beyond 100 s: llround(0.5) + llround(1.5) = 3 (a
-        // rounded total would give 2).
+        // A hard pick rounds per vehicle: travel at weight 0.005 beyond 100 s gives llround(0.5) +
+        // llround(1.5) = 3 (2 when rounding the total).
         check(levelsOf(copyOf("travelTimeCost")
                                .hard("travelTimeCost")
                                .weight("travelTimeCost", 0.005)
@@ -1613,12 +1436,9 @@ void verifyRepeatsAndOffsets() {
         check(twice.medium == -15.0, "a repeated medium pick: -5 - 10 medium");
     }
     {
-        // On a level that counts toward the hard score the literal formula
-        // with an offset is refused at reset, whichever sign and setter
-        // order: +2.5 would reward the vehicles below it (+7 hard, so one
-        // vehicle's spare capacity would cancel another's overload), -2.5
-        // would charge three vehicles that hold no violation. Medium folds
-        // into soft here, so it keeps the literal formula.
+        // On hard the literal formula with an offset is refused at reset, for either sign and any
+        // setter order: +2.5 would reward vehicles and cancel another's overload, -2.5 would charge
+        // vehicles without a violation. Medium folds into soft and keeps it.
         auto resetRefusal = [](ConstraintAssembly assembly) {
             VehicleRoutePlan plan = repeatInstance();
             try {
@@ -1749,8 +1569,7 @@ void verifyRepeatsAndOffsets() {
             std::printf("  ScoreCorruptionError: %s\n", e.what());
         }
         check(!corrupted, "2s FULL_ASSERT solve with repeated, shifted components");
-        // plan.score rounds each level on its own (the fractional weights
-        // leave fractions), exactly as the solver's levelScore does.
+        // plan.score rounds each level on its own.
         const auto levels = levelsWith(repeatedAssembly(), plan);
         check(!corrupted && plan.score.hard == levels.hard &&
                       plan.score.medium == optimaru::round_score_level(levels.medium, "medium") &&
@@ -1760,17 +1579,9 @@ void verifyRepeatsAndOffsets() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (o) Negative thresholds. The threshold with an offset < 0 is a fixed
-// charge per vehicle with a non-zero raw cost: it jumps at 0, so a raw cost
-// that should be 0 must be exactly 0 on every path. The enclosing radius is
-// real-valued (meters); the travel and route times are whole seconds; the
-// capacity threshold sits on hard. The calculator previews these instances
-// through cost() on the written-out route (never the shared sums) and costs
-// every applied route with cost(), so previews, the incremental score and a
-// fresh recompute agree; the last on_new_best report (the incremental score of
-// the best solution) is plan.score (a fresh recompute of it).
-// -------------------------------------------------------------------------
+// A threshold with an offset < 0 charges every vehicle with a raw cost other than 0, so a raw cost
+// that should be 0 must be exactly 0 on every path (the enclosing radius is real-valued). Previews,
+// the incremental score and a fresh recompute agree, and the last on_new_best report is plan.score.
 ConstraintAssembly negativeThresholdAssembly() {
     ConstraintAssembly assembly = defaultConstraints();
     assembly.offset("travelTimeCost", -60.0);
@@ -1854,10 +1665,7 @@ void verifyNegativeThresholds() {
 }
 }  // namespace
 
-// -------------------------------------------------------------------------
-// (p) Time windows, breaks and capacity dimensions.
-// -------------------------------------------------------------------------
-// The derived arrivals and break starts of vehicle 0 after calculateScore.
+// The arrivals and break starts of vehicle 0 after calculateScore.
 struct Timed {
     std::vector<Seconds> arrivals;
     std::vector<Seconds> breakStarts;
@@ -1887,12 +1695,11 @@ bool refused(VehicleRoutePlan plan) {
 
 void verifySchedulesAndLoads() {
     std::printf("== (p) Time windows, breaks and capacity dimensions ==\n");
-    // Without breaks the hand route arrives at 100, 260, 420, 580 and ends at 640.
+    // Without breaks the route arrives at 100, 260, 420, 580 and ends at 640.
     {
-        // A break of [200, 300] cannot wait for visit 1 (it would start at 320,
-        // too late), so it goes before the drive to visit 1: the vehicle waits
-        // at visit 0 from 160 to 200, rests until 250 and every later arrival
-        // moves by 90 s.
+        // A break of [200, 300] cannot wait for visit 1 (it would start at 320), so it goes before
+        // the drive there: the vehicle waits at visit 0 from 160 to 200 and rests until 250. Every
+        // later arrival moves by 90 s.
         VehicleRoutePlan plan = handRouted();
         plan.vehicles[0].breaks = {Break{200, 300, 50}};
         const Timed timed = timedRoute(plan);
@@ -1904,8 +1711,8 @@ void verifySchedulesAndLoads() {
         check(rawCosts(plan, "vehicleBreakCost")[0] == 0.0, "a break in its window costs 0");
     }
     {
-        // Visit 2 opens at 600 and is reached at 420: a 100 s break from 430
-        // fits in the wait, so nothing moves.
+        // Visit 2 opens at 600 and is reached at 420: a 100 s break from 430 fits in the wait and
+        // moves nothing.
         VehicleRoutePlan plan = handRouted();
         plan.visits[2].minStartTime = 600;
         plan.vehicles[0].breaks = {Break{430, 500, 100}};
@@ -1916,9 +1723,8 @@ void verifySchedulesAndLoads() {
               "a break taken while waiting moves nothing");
     }
     {
-        // A break of [600, 700] can always wait until the route ends at 640:
-        // taken after the last visit, it moves the end to 700. One whose
-        // earliest start is at the end or later is not taken.
+        // A break of [600, 700] can wait until the route ends at 640: taken after the last visit,
+        // it moves the end to 700. One that starts at the end or later is not taken.
         VehicleRoutePlan plan = handRouted();
         plan.vehicles[0].breaks = {Break{600, 700, 60}, Break{800, 900, 60}};
         const Timed timed = timedRoute(plan);
@@ -1932,8 +1738,7 @@ void verifySchedulesAndLoads() {
               "an idle vehicle takes no break");
     }
     {
-        // Two windows: arrival 420 + 60 s misses [0, 300], so service waits
-        // for 500; visit 3 is reached at 660.
+        // Arrival 420 + 60 s misses [0, 300], so service waits for 500; visit 3 is reached at 660.
         VehicleRoutePlan plan = handRouted();
         plan.visits[2].timeWindows = {{0, 300}, {500, 1000}};
         const Timed timed = timedRoute(plan);
@@ -1967,8 +1772,6 @@ void verifySchedulesAndLoads() {
         check(refused(plan), "a demand without a capacity is refused");
     }
     {
-        // A solve of all three under ScoreChecks::Full: every preview and every
-        // incremental score against a fresh recompute.
         VehicleRoutePlan plan = buildRandomInstance(30, 4, /*seed=*/21);
         for (std::size_t v = 0; v < plan.vehicles.size(); ++v) {
             Vehicle& vehicle = plan.vehicles[v];
@@ -2004,8 +1807,8 @@ void verifySchedulesAndLoads() {
 
 void verifyPickups() {
     std::printf("== (q) Loads picked up on the route ==\n");
-    // Hand route 0 1 2 3, demand 3 each. Visit 3's load is picked up at visit
-    // 1: 9 on board from the depot (visits 0 1 2), then 6, 3 + 3, 3, 0.
+    // Route 0 1 2 3, demand 3 each, visit 3's load picked up at visit 1: 9 on board from the depot,
+    // then 6, 3 + 3, 3, 0.
     const auto pair = [](VehicleRoutePlan& p) {
         p.visits[1].groupIndex = 0;
         p.visits[3].groupIndex = 0;
@@ -2020,16 +1823,14 @@ void verifyPickups() {
               "the peak (9) and not the sum (12) is held against the capacity");
         plan.vehicles[0].capacity = 9;
         check(rawCosts(plan, "vehicleCapacityCost")[0] == 0.0, "a peak at the capacity costs 0");
-        // Picked up at visit 0 instead: 9 from the depot (visits 0 1 2), then
-        // 6 + 3 after visit 0, 6, 3, 0: still 9.
+        // Picked up at visit 0: 9 from the depot, then 6 + 3, 6, 3, 0.
         plan.visits[0].groupIndex = 0;
         plan.visits[3].afterVisitIndices = {0, 1};
         plan.visits[3].pickupVisitIndex = 0;
         check(rawCosts(plan, "vehicleCapacityCost")[0] == 0.0, "picked up at the first visit");
     }
     {
-        // Dimensions: demands (2, 30) each; visit 3 picked up at visit 1:
-        // peaks 6 and 90 against (5, 100) -> 1.
+        // Demands (2, 30) each, visit 3 picked up at visit 1: peaks 6 and 90 against (5, 100).
         VehicleRoutePlan plan = handRouted();
         pair(plan);
         for (Vehicle& vehicle : plan.vehicles) vehicle.capacities = {5, 100};
@@ -2038,7 +1839,7 @@ void verifyPickups() {
               "the peak in every dimension");
     }
     {
-        // Visit 3 before its pickup: loaded at the depot, 12 against 10.
+        // Visit 3 before its pickup counts as loaded at the depot: 12 against 10.
         VehicleRoutePlan plan = handRouted();
         pair(plan);
         plan.vehicles[0].visitIndices = {0, 3, 1, 2};
@@ -2083,8 +1884,7 @@ void verifyPickups() {
     std::printf("\n");
 }
 
-// A reload stop at the hand instance's depot (location 0), appended to the
-// plan's visits; returns its index.
+// Appends a reload stop at the hand instance's depot; returns its index.
 int addReload(VehicleRoutePlan& plan) {
     Visit visit;
     visit.id = "r" + std::to_string(plan.visits.size());
@@ -2100,7 +1900,7 @@ int addReload(VehicleRoutePlan& plan) {
 void verifyReloads() {
     std::printf("== (r) Reload stops ==\n");
     {
-        // Hand route 0 1 2 3, demand 3 each against 10: 12 in one trip, two over.
+        // Demand 3 each against 10: 12 in one trip, two over.
         VehicleRoutePlan plan = handRouted();
         const int reload = addReload(plan);
         check(rawCosts(plan, "vehicleCapacityCost")[0] == 2.0, "one trip holds the summed demand");
@@ -2109,14 +1909,14 @@ void verifyReloads() {
         check(rawCosts(plan, "vehicleCapacityCost")[0] == 0.0, "each trip holds its own load");
         plan.vehicles[0].capacity = 5;
         check(rawCosts(plan, "vehicleCapacityCost")[0] == 1.0, "the charge is the largest trip's");
-        // Extra dimension (2 each against 3): 4 per trip, one over.
+        // Extra dimension, 2 each against 3: 4 per trip, one over.
         for (Vehicle& vehicle : plan.vehicles) vehicle.capacities = {3};
         for (int k = 0; k < 4; ++k) plan.visits[static_cast<std::size_t>(k)].demands = {2};
         check(rawCosts(plan, "vehicleCapacitiesCost")[0] == 1.0, "per trip in every dimension");
     }
     {
-        // Visit 3's load (3) picked up at visit 1 rides past the reload stop:
-        // 0 1 r 2 3 carries 6, 3 + 3, then 3 + 3 (visit 2), 3, 0.
+        // Visit 3's load, picked up at visit 1, rides past the reload stop: 0 1 r 2 3 carries 6, 3
+        // + 3, 3 + 3, 3, 0.
         VehicleRoutePlan plan = handRouted();
         const int reload = addReload(plan);
         plan.visits[1].groupIndex = 0;
@@ -2147,10 +1947,8 @@ void verifyReloads() {
         check(refused(plan), "a reload stop with a demand is refused");
     }
     {
-        // Two reload stops at every depot, tight capacities.
         VehicleRoutePlan plan = buildRandomInstance(30, 4, /*seed=*/29);
-        // A max_stops on every vehicle too: reload stops do not count, so
-        // maxStopsCost takes no route measure and walks the route.
+        // Reload stops do not count, so maxStopsCost takes no measure and walks the route.
         for (Vehicle& vehicle : plan.vehicles) {
             vehicle.capacity = 12;
             vehicle.maxStops = 6;
@@ -2190,20 +1988,18 @@ void verifyReloads() {
 void verifyBackhauls() {
     std::printf("== (s) Backhauls ==\n");
     {
-        // Hand route 0 1 2 3, demand 3 each against 10. Visits 2 and 3
-        // become backhauls: the vehicle leaves with 6, drops to 0, then
-        // collects 3 and 3: peak 6.
+        // Visits 2 and 3 become backhauls, demand 3 each against 10: leaves with 6, drops to 0,
+        // collects 3 and 3. Peak 6.
         VehicleRoutePlan plan = handRouted();
         plan.visits[2].backhaul = true;
         plan.visits[3].backhaul = true;
         plan.vehicles[0].capacity = 5;
         check(rawCosts(plan, "vehicleCapacityCost")[0] == 1.0, "deliveries first: peak 6");
-        // 2 0 3 1: leaves with 6, collects 3 (9), drops 3 (6), collects 3
-        // (9), drops 3 (6): peak 9.
+        // Leaves with 6, collects 3, drops 3, collects 3 (9), drops 3. Peak 9.
         plan.vehicles[0].visitIndices = {2, 0, 3, 1};
         check(rawCosts(plan, "vehicleCapacityCost")[0] == 4.0, "backhauls first: peak 9");
-        // A reload stop unloads what was collected: 2 0 r 3 1 carries 3
-        // (visit 0), 6, 3, then 3 (visit 1), 6, 3: peak 6.
+        // The reload stop unloads what was collected: 2 0 r 3 1 carries 3, 6, 3, then 3, 6, 3. Peak
+        // 6.
         const int reload = addReload(plan);
         plan.vehicles[0].visitIndices = {2, 0, reload, 3, 1};
         check(rawCosts(plan, "vehicleCapacityCost")[0] == 1.0, "a reload stop unloads backhauls");
@@ -2230,7 +2026,7 @@ void verifyBackhauls() {
         check(rawCosts(plan, "backhaulOrderCost")[0] == 0.0, "backhauls last cost nothing");
     }
     {
-        // A pickup-and-delivery pair (1 -> 3) is free on a rear-loaded vehicle.
+        // A pickup-and-delivery pair (1 -> 3) may go anywhere on a rear-loaded vehicle.
         VehicleRoutePlan plan = handRouted();
         plan.visits[0].backhaul = true;
         plan.visits[1].groupIndex = 0;
@@ -2262,7 +2058,6 @@ void verifyBackhauls() {
         check(refused(plan), "a backhaul with a pickup is refused");
     }
     {
-        // A rear-loaded fleet, every third visit a backhaul.
         VehicleRoutePlan plan = buildRandomInstance(30, 4, /*seed=*/31);
         for (std::size_t k = 0; k < plan.visits.size(); k += 3) plan.visits[k].backhaul = true;
         for (Vehicle& vehicle : plan.vehicles) vehicle.backhaulsLast = true;
@@ -2285,13 +2080,9 @@ void verifyBackhauls() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (t) Vehicle::maxEndTime is scored by the monolithic calculators too.
-// -------------------------------------------------------------------------
-// `kind` 0: no visit waits (every window open from the start), the prefix-sum
-// path; 1: windows that open after departure, the time-window segment path
-// (oneWindowEach); 2: as 1 on two profiles, with a route that ends at another
-// vehicle's depot; 3: as 1 without oneWindowEach, so every preview walks.
+// A plan with Vehicle::maxEndTime. `kind` 0: nothing waits (prefix sums); 1: windows that open
+// after departure (time-window segments); 2: as 1 on two profiles, with a route that ends at
+// another vehicle's depot; 3: as 1 without oneWindowEach, so every preview walks.
 VehicleRoutePlan deadlinePlan(int kind) {
     VehicleRoutePlan plan = buildRandomInstance(30, 5, /*seed=*/41);
     std::mt19937_64 rng(13);
@@ -2310,8 +2101,8 @@ VehicleRoutePlan deadlinePlan(int kind) {
         Vehicle& vehicle = plan.vehicles[v];
         vehicle.departureTime = start + static_cast<Seconds>(600 * v);
         vehicle.endLocationIndex = v % 2 == 1 ? vehicle.startLocationIndex : -1;
-        // No deadline on the first vehicle; one before its departure on the
-        // last, so it is late even idle; tight ones on the others.
+        // None on the first vehicle; before its departure on the last, so it is late even idle;
+        // tight on the others.
         vehicle.maxEndTime = v == 0                          ? 0
                              : v + 1 == plan.vehicles.size() ? vehicle.departureTime - 60
                                                              : vehicle.departureTime + 3600 * v;
@@ -2361,8 +2152,7 @@ void verifyVehicleDeadlineOnCorePath() {
               std::string(kNames[kind]) + ": assembly == full recompute on 200 layouts");
         check(bites, std::string(kNames[kind]) + ": the vehicles' deadlines are charged");
 
-        // Incremental == full along a random walk, and every preview == the
-        // applied score.
+        // Random walk: incremental == full, and every preview == the applied score.
         plan.rebuildUnassignedPool();
         DecomposedCalculator walker;
         addDefaultConstraints(walker);
@@ -2393,8 +2183,6 @@ void verifyVehicleDeadlineOnCorePath() {
               std::string(kNames[kind]) + ": every preview served and equal to the applied score");
     }
 
-    // A whole solve(plan) under ScoreChecks::Full (every preview and step
-    // checked against the full recompute) ends on the assembly's score.
     for (int kind : {0, 1, 2}) {
         VehicleRoutePlan plan = deadlinePlan(kind);
         for (Vehicle& vehicle : plan.vehicles) vehicle.visitIndices.clear();
@@ -2419,12 +2207,8 @@ void verifyVehicleDeadlineOnCorePath() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (u) Alike vehicles. The moves into an empty vehicle try one vehicle of each
-// kind (SolutionTraits::lists_alike) only while the objective scores alike
-// vehicles alike; a constraint that tells them apart (here: by index, as a
-// zone or a skill table would) keeps every empty vehicle in reach.
-// -------------------------------------------------------------------------
+// A constraint that tells alike vehicles apart, as a zone or a skill per vehicle would: the moves
+// into an empty vehicle then try every one instead of one per kind (SolutionTraits::lists_alike).
 struct OnlyLastVehicleCost final : VrpUnitConstraint {
     explicit OnlyLastVehicleCost(double weight)
         : VrpUnitConstraint("onlyLastVehicleCost", weight, optimaru::Level::Hard) {}
@@ -2452,13 +2236,9 @@ constexpr std::size_t fieldCount() {
         return N;
 }
 
-// lists_alike compares Vehicle field by field, so a field it does not know of
-// would let vehicles that differ in it count as alike, and the moves into an
-// empty vehicle would skip the rest unseen. A new field stops the build here:
-// compare it in lists_alike when a constraint reads it, then raise the count. A
-// member that is itself an aggregate held by value (a Break, a std::array) takes
-// several initializers through brace elision, so the count would jump by more
-// than one; it still fails, which is the point.
+// A new field of Vehicle stops the build here. Compare it in lists_alike when a constraint reads
+// it, then raise the count; otherwise the moves into an empty vehicle skip vehicles that differ in
+// it. (An aggregate member held by value counts more than once.)
 static_assert(
         fieldCount<Vehicle>() == 21,
         "Vehicle gained or lost a field: check SolutionTraits<VehicleRoutePlan>::lists_alike");
@@ -2515,8 +2295,8 @@ void verifyAlikeVehicles() {
                   std::to_string(plan.vehicles[last].visitIndices.size()) + " visits)");
 
     // Two kinds of three vehicles (capacity 1000 and 500), all but the first empty: one empty
-    // vehicle of each kind when grouped, every one when not; and moving a visit into any empty
-    // vehicle of one kind previews the same score.
+    // vehicle per kind when grouped, every one when not. Vehicles of one kind preview the same
+    // score.
     VehicleRoutePlan mixed = buildRandomInstance(8, 6, /*seed=*/22);
     for (std::size_t v = 0; v < mixed.vehicles.size(); ++v) {
         const std::string id = mixed.vehicles[v].id;
@@ -2555,8 +2335,8 @@ void verifyAlikeVehicles() {
     }
     check(same, "a visit previews the same score in every empty vehicle of its kind");
 
-    // A per-vehicle limit leaves the vehicles without it out of its evaluated scope, but not
-    // with a literal offset, and constraint_costs() lists every vehicle either way.
+    // A vehicle without the limit is out of the scope, but not with a literal offset.
+    // constraint_costs() lists every vehicle either way.
     for (bool literal : {false, true}) {
         DecomposedCalculator limits;
         ConstraintAssembly stops = defaultConstraints();
@@ -2579,8 +2359,8 @@ void verifyAlikeVehicles() {
     }
     mixed.vehicles[0].maxStops = 0;
 
-    // A constraint that reads something the plan lacks leaves every vehicle out, and a reset on a
-    // plan that has it brings them back: its flag is set before the scope is built from it.
+    // A constraint on something the plan lacks leaves every vehicle out; a reset on a plan that has
+    // it brings them back.
     {
         DecomposedCalculator order;
         ConstraintAssembly picked = defaultConstraints();
@@ -2616,8 +2396,7 @@ void verifyAlikeVehicles() {
             mixed.vehicles[v].maxEndTime = saved[v];
     }
     {
-        // backhaulOrderCost: no vehicle without a backhaul in the plan, then only the
-        // rear-loaded vehicles once one visit is a backhaul.
+        // backhaulOrderCost: no vehicle on a plan without backhauls, else the rear-loaded ones.
         DecomposedCalculator backhauls;
         ConstraintAssembly picked = defaultConstraints();
         picked.only({"backhaulOrderCost"});
@@ -2636,10 +2415,9 @@ void verifyAlikeVehicles() {
         mixed.vehicles[2].backhaulsLast = false;
     }
     for (const char* name : {"profileForbiddenVisitCost", "profilePreferredVisitCost"}) {
-        // The profile visit lists. No vehicle while no entry lists a visit. Once vehicle 0's
-        // entry lists one: only vehicle 0 for the forbidden visits (a vehicle whose entry
-        // forbids nothing costs nothing), every vehicle for the preferred ones (a vehicle
-        // without the preference pays for serving a visit another vehicle prefers).
+        // No vehicle while no entry lists a visit. Once vehicle 0's entry lists one: only vehicle 0
+        // for the forbidden visits, every vehicle for the preferred ones, because serving another
+        // vehicle's preferred visit costs.
         const bool forbidden = std::string(name) == "profileForbiddenVisitCost";
         DecomposedCalculator profiles;
         ConstraintAssembly picked = defaultConstraints();
@@ -2666,10 +2444,7 @@ void verifyAlikeVehicles() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (v) Marking near a change. mark_changed() marks exactly the elements a
-// change gave a new predecessor or successor, whatever the move.
-// -------------------------------------------------------------------------
+// mark_changed() marks exactly the elements that a change gave a new predecessor or successor.
 void verifyMarkChanged() {
     std::printf("== (v) Marking near a change ==\n");
     using Descriptor = optimaru::SolutionTraits<VehicleRoutePlan>;
@@ -2685,7 +2460,7 @@ void verifyMarkChanged() {
         index.build(plan);
         optimaru::Neighborhoods nearby;
         Search search(index, nearby, 3);
-        const int lists = Descriptor::list_count(plan) - 1;  // not the pool
+        const int lists = Descriptor::list_count(plan) - 1;  // without the unassigned list
         const int l1 = static_cast<int>(rng() % static_cast<std::uint64_t>(lists));
         const int l2 = static_cast<int>(rng() % static_cast<std::uint64_t>(lists));
         std::vector<int> old1, old2;
@@ -2726,7 +2501,7 @@ void verifyMarkChanged() {
         search.unmark_all(plan);
         search.mark_changed(plan, old1, l1);
         if (l2 != l1) search.mark_changed(plan, old2, l2);
-        // Expected: the elements new to their list, and those whose neighbours differ.
+        // Expected: the elements new to their list, and those whose neighbors differ.
         auto neighbours = [](const std::vector<int>& list, int e) {
             for (std::size_t p = 0; p < list.size(); ++p) {
                 if (list[p] == e)
@@ -2750,10 +2525,6 @@ void verifyMarkChanged() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (w) Time windows in the nearby lists. timeWindowProximity() adds the least
-// wait and the least lateness between two visits to the driving time.
-// -------------------------------------------------------------------------
 void verifyTimeWindowProximity() {
     std::printf("== (w) Time windows in the nearby lists ==\n");
     auto window = [](Seconds open, Seconds close, Seconds service) {
@@ -2766,33 +2537,26 @@ void verifyTimeWindowProximity() {
     const NearbyWindow morning = window(0, 1000, 100);  // served by 900 at the latest
     const NearbyWindow afternoon = window(5000, 6000, 100);
     const NearbyWindow overlap = window(500, 2000, 100);
-    // morning -> afternoon: the earliest arrival after a latest morning
-    // service is 900 + 100 + 50 = 1050, 3950 before the afternoon opens.
+    // Leaving `morning` as late as possible arrives at 900 + 100 + 50 = 1050, 3950 before the
+    // afternoon opens.
     check(timeWindowProximity(morning, afternoon, 50.0, 0.5, 1.0) == 50.0 + 0.5 * 3950.0,
           "waiting is weighed");
-    // afternoon -> morning: the earliest finish 5100 plus 50 is 4250 past the
-    // morning's latest start 900.
+    // The earliest finish 5100 plus 50 is 4250 past the morning's latest start 900.
     check(timeWindowProximity(afternoon, morning, 50.0, 0.5, 2.0) == 50.0 + 2.0 * 4250.0,
           "lateness is weighed");
     check(timeWindowProximity(morning, overlap, 50.0, 0.5, 1.0) == 50.0,
           "overlapping windows add nothing");
     check(timeWindowProximity(morning, afternoon, 50.0, 0.0, 0.0) == 50.0,
           "both weights 0: the driving time");
-    // Either way, the nearer direction: here the wait from the morning (and
-    // with an asymmetric matrix, each direction its own leg).
+    // The nearer direction: here the wait from the morning.
     check(timeWindowProximityEitherWay(afternoon, morning, 70.0, 50.0, 0.5, 2.0) ==
                   50.0 + 0.5 * 3950.0,
           "the nearer of both directions, each with its own leg");
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (x) The candidate slots. Within a preview (preview_pass) RouteSumsContext
-// keeps the summary of two candidate routes, so that the components asking
-// about one route in turn walk it once; a third, or a question outside a
-// preview, is answered afresh. A slot is never served in another pass, so
-// a list change between passes is seen.
-// -------------------------------------------------------------------------
+// Within a preview (preview_pass) RouteSumsContext keeps two candidate routes. A third one, or a
+// question outside a preview, is answered afresh, and no slot is served in another pass.
 void verifyCandidateSlots() {
     std::printf("== (x) The candidate slots ==\n");
     VehicleRoutePlan plan = buildRandomInstance(12, 3, /*seed=*/41);
@@ -2842,7 +2606,7 @@ void verifyCandidateSlots() {
     check(ask(context, 0, first, 3) == a0 && ask(context, 1, second, 2) == a1,
           "the two kept routes are served from their slots");
 
-    // A list change before the next preview: the slots are not served again.
+    // A list change before the next preview.
     plan.vehicles[0].visitIndices[1] = 11;
     plan.unassignedVisitIndices = {1, 10};
     context.on_list_changed(0);
@@ -2857,13 +2621,8 @@ void verifyCandidateSlots() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (y) The enclosing radius does not depend on the order of the stops, to the
-// last digit. With one vehicle and no other cost every order of the route then
-// costs the same and a descent applies nothing. When the circle was built in
-// route order, the radius of the same stops differed by up to 1e-7 m, and a
-// descent went on reordering routes for it until its evaluation budget was spent.
-// -------------------------------------------------------------------------
+// The radius does not depend on the order of the stops, to the last digit. Otherwise a descent
+// would reorder routes for gains of rounding noise.
 void verifyRadiusIgnoresTheOrder() {
     std::printf("== (y) The enclosing radius of the same stops ==\n");
     using Descriptor = optimaru::SolutionTraits<VehicleRoutePlan>;

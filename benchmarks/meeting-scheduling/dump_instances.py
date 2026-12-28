@@ -1,26 +1,20 @@
-"""Dump the engine/CP-SAT comparison instances to a plain-text format.
+"""Write the engine/CP-SAT comparison instances as plain text for the C++ bench.
 
-The instances the ``meeting-scheduling-compare`` harness builds in Python
-(``meeting_scheduling_cpsat.benchmark.instances``: the demo data and the seeded generator's
-rungs) are written to ``<outdir>/<name>.mstxt`` so the C++ engine-only bench
-(``benchmarks/meeting-scheduling/cpp/ms_quality_bench.cpp``) solves EXACTLY the same
-problems; the bench has no generator of its own.
+The instances of ``meeting_scheduling_cpsat.benchmark.instances`` go to ``<outdir>/<name>.mstxt``, so
+``benchmarks/meeting-scheduling/cpp/ms_quality_bench.cpp`` solves the same problems.
 
 Run from the repo root:
 
     uv run --project benchmarks/meeting-scheduling/cpsat \
         python benchmarks/meeting-scheduling/dump_instances.py <outdir> [--check <ms_quality_bench>]
 
-Each line it prints ends with the score of the fixed assignment ``assignment i -> grainRoom
-(7 * i) % grainRoomCount`` under the use case's own scorer; ``ms_quality_bench crosscheck <file>``
-prints the C++ score of the same assignment, which must be equal. ``--check`` with the path of
-the built bench runs it on every file and fails on a difference in the total or in any
-constraint's raw cost (CI does, so the writer here
-and the reader in the bench cannot drift apart).
+Each line it prints ends with the Python score of the fixed assignment ``assignment i -> grainRoom (7 * i) %
+grainRoomCount``. ``ms_quality_bench crosscheck <file>`` prints the C++ score of the same assignment.
+``--check`` with the path of the built bench compares the two on every file, in total and per constraint, and
+fails on a difference (CI does this).
 
-Format (whitespace-separated tokens): a string is double-quoted, with ``\\`` before a
-quote or a backslash inside it (C++ ``std::quoted``); ``ints`` is a count and then that
-many integers.
+Format (tokens separated by whitespace): a string is in double quotes, with ``\\`` before a quote or a backslash
+inside it (C++ ``std::quoted``); ``ints`` is a count and then that many integers.
 
     MS1
     people <n>

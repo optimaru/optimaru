@@ -7,14 +7,8 @@
 
 namespace vrp {
 
-// ---------------------------------------------------------------------------
-// Route geometry helpers (no constraint component lives here)
-// ---------------------------------------------------------------------------
-// The smallest enclosing circle of a route's visit points (an incremental
-// minimum-enclosing-circle construction on an equirectangular projection
-// around the mean latitude), used by enclosingCircleRadiusCost.
-// maxRouteRadiusCost measures haversine distances from the start depot instead
-// (detail::haversineMeters in common.hpp).
+// The smallest circle around a route's visits, on an equirectangular projection around their mean
+// latitude (for enclosingCircleRadiusCost).
 namespace detail {
 
 struct EnclosingPoint {
@@ -69,9 +63,8 @@ inline double smallestEnclosingRadius(const std::vector<Location>& locations) {
                           earthRadius * location.latitude * pi / 180.0});
     }
 
-    // Deterministic incremental minimum-enclosing-circle algorithm. A route
-    // rarely has more than a few hundred stops; O(n^3) worst case avoids
-    // random test results while remaining cheap for this opt-in objective.
+    // The incremental algorithm without shuffling, so the result is deterministic. O(n^3) at worst,
+    // on routes of at most a few hundred stops.
     EnclosingCircle circle{points.front(), 0.0};
     for (std::size_t i = 0; i < points.size(); ++i) {
         if (contains(circle, points[i])) continue;

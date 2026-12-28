@@ -1,4 +1,4 @@
-"""Reload stops (`reload`): a vehicle goes back to load again and makes several trips."""
+"""Reload stops (`reload`): the vehicle loads again and makes several trips."""
 
 import pytest
 from pydantic import ValidationError
@@ -75,7 +75,7 @@ def test_a_reload_stop_splits_the_load_into_trips():
     plan = routed(model_input, ["A", "R1", "B", "C"])
     assert capacity_cost(plan) == 0
     assert vrp.calculate_score(plan).hard == 0
-    # The charge is per trip: after C the second trip carries 12.
+    # Per trip: after C the second trip carries 12.
     assert capacity_cost(routed(model_input, ["C", "R1", "A", "B"])) == 2
 
 
@@ -89,7 +89,7 @@ def test_the_extra_dimensions_are_per_trip_too():
 
 
 def test_a_load_picked_up_on_the_route_rides_on_past_a_reload_stop():
-    # The order (6) rides from P to Q; A (5) is loaded at the start, B (5) at the reload stop.
+    # The order (6) goes from P to Q; A (5) is loaded at the start, B (5) at the reload stop.
     order = [
         visit("P", demand=0, group="PQ"),
         visit("Q", demand=6, group="PQ", after=["P"], picked_up_at="P"),
@@ -103,7 +103,7 @@ def test_a_load_picked_up_on_the_route_rides_on_past_a_reload_stop():
     # P before the reload stop: the order (6) is still on board when B's 4 come on.
     assert capacity_cost(routed(model_input, ["A", "P", "R1", "B", "Q"])) == 0
     assert capacity_cost(routed(model_input, ["P", "A", "R1", "B", "Q"])) == 1
-    # ... and with B's load and the order on board at once after the reload stop: 4 + 6.
+    # After the reload stop B's load and the order are on board at once: 4 + 6.
     assert capacity_cost(routed(model_input, ["A", "R1", "P", "B", "Q"])) == 0
 
 
@@ -115,13 +115,13 @@ def test_a_reload_stop_is_optional_and_not_a_stop():
     plan = routed(model_input, ["A", "R1", "B"])
     costs = vrp.constraint_costs(plan)
     assert costs["max_stops_cost"]["costs"][0] == 0
-    # R2 left off every route costs what it says; R1 would cost nothing.
+    # R2 unassigned costs what it says; R1 would cost nothing.
     assert costs["unassigned_visits_cost"]["costs"][0] == 7
     assert plan.visits[2].unassigned_penalty() == 0
 
 
 def test_an_unused_reload_stop_is_no_unassigned_visit():
-    # R1 closes before any vehicle could reach it, so it stays off every route.
+    # R1 closes before any vehicle can reach it.
     model_input = line(
         [VehicleModel(id="V", capacity=10, start_depot="D", departure_time=3600)],
         [visit("A", demand=5), reload("R1", max_end_time=600)],
@@ -161,7 +161,7 @@ def test_the_metrics_count_trips_and_leave_reload_stops_out_of_the_stops():
     assert (metrics["V"].stops, metrics["V"].trips, metrics["V"].load) == (2, 2, 12)
     assert (metrics["W"].stops, metrics["W"].trips) == (1, 1)
     assert (metrics["X"].stops, metrics["X"].trips) == (0, 0)
-    # The reload stops are driven to: D -> A -> D -> B -> D -> D, 100 s each way per step.
+    # D -> A -> D -> B -> D -> D, 100 s per step: the reload stops are driven to.
     assert metrics["V"].driving_seconds == 100 + 100 + 200 + 200
 
 
@@ -189,7 +189,7 @@ def test_two_trips_beat_a_second_vehicle_when_vehicles_cost_more_than_driving():
     assert len(used) == 1
     assert with_reload.vehicle_metrics[used[0]].trips == 2
     assert with_reload.vehicle_metrics[used[0]].stops == 4
-    # A reload stop it does not need, on a route or not, is no unassigned visit.
+    # A reload stop in no route does not count as unassigned.
     assert not with_reload.unassigned
 
 

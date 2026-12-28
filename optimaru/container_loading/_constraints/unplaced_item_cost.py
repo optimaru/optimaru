@@ -2,12 +2,12 @@ from ..._constraint import Constraint
 
 
 class UnplacedItemCost(Constraint):
-    """Required items the decoder could not place. Default: hard, weight 1.
+    """Required items the decoder could not place, each by its `priority`. Default: hard, weight 1.
 
-    An item is unplaced when no free corner of its container takes it in an allowed
-    orientation: inside the walls, clear of the other items, with enough of its base
-    supported. It stays in the loading order and contributes its priority until
-    the search finds a placement. Optional items count in `OptionalItemCost`."""
+    An item is unplaced when no free corner of its container takes it in an allowed orientation: inside the
+    walls, clear of the other items, with enough of its base supported. It stays in the loading order. Optional
+    items count in `OptionalItemCost`.
+    """
 
     name = "unplaced_item_cost"
     label_en = "Unplaced required items"

@@ -1,7 +1,5 @@
-// Demo: builds a demo instance (mnt/model/demo_data.hpp; SMALL
-// by default, LARGE with `--large`), solves it for N seconds (default 10)
-// and prints the per-crew schedule. Exits non-zero unless the solution is
-// feasible (0hard).
+// Demo: solves a demo instance (SMALL, or LARGE with `--large`) for N seconds (default 10) and
+// prints the schedule per crew. Fails unless the result is feasible.
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -19,7 +17,7 @@ namespace {
 void printSchedule(const MaintenanceSchedule& schedule) {
     for (int c = 0; c < schedule.crewCount(); ++c) {
         std::printf("  [%s]\n", schedule.crews[c].name.c_str());
-        // Jobs of this crew ordered by start date.
+        // The crew's jobs by start date.
         std::vector<int> jobIndexes;
         for (int j = 0; j < static_cast<int>(schedule.jobs.size()); ++j) {
             const Job& job = schedule.jobs[j];

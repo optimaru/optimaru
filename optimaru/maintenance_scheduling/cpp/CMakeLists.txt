@@ -1,5 +1,4 @@
-# maintenance_scheduling: the C++ core, its demo and its tests. Added by the root CMakeLists.txt,
-# which defines the header-only engine target `optimaru`.
+# maintenance_scheduling: the C++ core, its demo and its tests. Added by the root CMakeLists.txt.
 
 add_library(mnt_core
     mnt/score/calculation/score_calculator.cpp
@@ -18,8 +17,6 @@ add_executable(mnt_test ${OPTIMARU_TESTS_DIR}/maintenance_scheduling/cpp/mnt_tes
 target_link_libraries(mnt_test PRIVATE mnt_core)
 target_compile_options(mnt_test PRIVATE -Wall -Wextra)
 
-# The constraint assembly every solve scores on (mnt/constraints.hpp), checked
-# bit-for-bit against the full recompute.
 add_executable(mnt_plugin_test ${OPTIMARU_TESTS_DIR}/maintenance_scheduling/cpp/mnt_plugin_test.cpp)
 target_link_libraries(mnt_plugin_test PRIVATE mnt_core)
 target_compile_options(mnt_plugin_test PRIVATE -Wall -Wextra)

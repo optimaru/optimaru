@@ -5,14 +5,12 @@
 
 namespace mnt {
 
-// Soft, weight 1'000: tagConflictCost — the calendar days two jobs that
-// share a tag overlap, counted once per SHARED tag. Raw cost (one global
-// total) = the sum over (tag, day) of C(jobs covering it, 2), i.e. a pair
-// sharing k tags and overlapping d days counts k * d; 0 = no two jobs with a
-// common tag run on the same day. TagDays (common.hpp) keeps it.
+// Calendar days two jobs that share a tag overlap, once per shared tag:
 //
-// Global for the same reason as crewConflictCost: two jobs sharing a tag are
-// generally in different (start date, crew) cells.
+//   cost = sum over (tag, day) of C(jobs that day, 2)
+//
+// A pair with k common tags and d common days counts k * d. Global like crewConflictCost; TagDays
+// (common.hpp) keeps the total.
 struct TagConflictCost final : DayOverlapConstraint<TagDays> {
     static constexpr double kDefaultWeight = 1000.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;

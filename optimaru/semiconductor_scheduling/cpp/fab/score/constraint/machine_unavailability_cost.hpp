@@ -5,10 +5,8 @@
 
 namespace fab {
 
-// Hard, weight 1: machineUnavailabilityCost — processing time inside a
-// machine's unavailable windows (preventive maintenance, downtime). Raw cost
-// per machine = the sum over its assignments and its windows of the overlap
-// time. 0 = nothing runs while its machine is down.
+// Processing time inside a machine's unavailable windows. Per machine: the overlap time, summed
+// over its assignments and windows.
 struct MachineUnavailabilityCost final : ScheduleViewConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;

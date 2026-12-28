@@ -7,59 +7,36 @@
 
 namespace pdp {
 
-// ---------------------------------------------------------------------------
-// The PDPTW constraints (the full-recompute reference implementation)
-// ---------------------------------------------------------------------------
-// Applies the seven constraints every plan has, at the components'
-// kDefaultWeight (pdp/score/constraint/*.hpp):
+// The full recompute of seven constraints, the reference of the tests: solves and calculateScore()
+// (pdp/solver.hpp) score on the assembly in pdp/constraints.hpp.
 //
-//   HARD   pairedRequestCost        both nodes of a request are routed, or
-//                                   neither (x1000)
-//   HARD   sameVehicleCost          a request's pickup and dropoff share a
-//                                   vehicle (x1000)
-//   HARD   pickupBeforeDropoffCost  and the pickup comes first in that route
-//                                   (x1000)
-//   HARD   vehicleCapacityCost      the running load never exceeds the capacity
-//   HARD   maxEndTimeCost           time-window lateness, in minutes
-//   MEDIUM unassignedRequestsCost   service minutes of the requests left
-//                                   unrouted, 1 per request at least (folded into soft x 10^9 by
-//                                   toEngineScore)
-//   SOFT   travelTimeCost           total driving seconds
+//   hard   pairedRequestCost        half routed requests (x1000)
+//   hard   sameVehicleCost          requests split over two vehicles (x1000)
+//   hard   pickupBeforeDropoffCost  requests dropped off before the pickup (x1000)
+//   hard   vehicleCapacityCost      load above the capacity after each stop
+//   hard   maxEndTimeCost           late minutes, rounded up per stop
+//   medium unassignedRequestsCost   service minutes of the unassigned requests, at least 1 each
+//   soft   travelTimeCost           driving seconds
 //
-// The vehicle limits, pinning, binding, groups, profile requests and the
-// opt-in components are the default assembly's alone. They cost 0 on a plan
-// that sets none of their parameters, which is when the assembly and this
-// calculator agree bit for bit. A solve and calculateScore() (pdp/solver.hpp)
-// score on the assembly; this is the reference the tests hold it to.
-//
-// The first three are what make this a PDP rather than a VRP, and they are
-// where a naive element-granular local search burns its budget — hence the
-// request-level operators in solver.hpp.
+// at their default weights. Equals the default assembly on a plan that uses none of the other
+// constraints' inputs.
 class ScoreCalculator {
 public:
-    // Penalty weight (in the same whole-minute units as lateness) for each
-    // violated coupling rule — the kDefaultWeight of pairedRequestCost,
-    // sameVehicleCost, pickupBeforeDropoffCost and requiredVehicleCost. Any
-    // nonzero hard total already means infeasible; these values only shape
-    // the gradient *within* the infeasible region, so they are set well above
-    // a typical lateness so the search fixes broken pairs before it polishes
-    // time windows.
+    // The default weight of pairedRequestCost, sameVehicleCost, pickupBeforeDropoffCost,
+    // requiredVehicleCost, requestGroupCost and profileForbiddenRequestCost. One violation weighs
+    // as much as 1000 minutes of lateness, so the search repairs broken requests before late stops.
     static constexpr std::int64_t kCouplingPenalty = 1000;
-    // Far above what the other hard constraints total on any real input (lateness
-    // has no ceiling, but it would take 1e12 minutes of it), so no trade between
-    // hard violations pays for disturbing a pinned stop. pinnedStopsCost's
-    // kDefaultWeight.
+    // The default weight of pinnedStopsCost, far above what the other hard constraints total on
+    // real input (1e12 minutes of lateness), so no solve gives up a pinned stop.
     static constexpr std::int64_t kPinnedPenalty = 1'000'000'000'000;
 
-    // Recomputes every node's derived fields (vehicleIndex, arrivalTime)
-    // from the current vehicle routes.
+    // Writes the derived fields (Node::vehicleIndex, arrivalTime) from the routes.
     static void updateShadowVariables(PdpRoutePlan& plan);
 
-    // Recomputes the derived fields, then the Score, storing it in
-    // plan.score and returning it.
+    // Recomputes the derived fields and the score, also stored in plan.score.
     static Score score(PdpRoutePlan& plan);
 
-    // Ceil of a positive second-count to whole minutes.
+    // A positive number of seconds in whole minutes, rounded up.
     static std::int64_t ceilToMinutes(Seconds seconds) {
         return seconds <= 0 ? 0 : (seconds + 59) / 60;
     }

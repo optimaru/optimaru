@@ -5,11 +5,8 @@
 
 namespace fab {
 
-// Soft, weight 1: makespanCost — completion time of the schedule. One raw
-// cost for the whole schedule = the latest end among the lots' LAST route
-// steps (not the latest end of any assignment), 0 when no lot has its last
-// step assigned; it is also the schedule's makespan. 0 = nothing is
-// completed (a lower bound of the soft score).
+// The latest end of the lots' last route steps (not of any assignment); 0 when no lot has its last
+// step assigned. One value, which is the schedule's makespan.
 struct MakespanCost final : ScheduleViewConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
@@ -18,7 +15,7 @@ struct MakespanCost final : ScheduleViewConstraint {
     explicit MakespanCost(double weight = kDefaultWeight)
         : ScheduleViewConstraint("makespanCost", weight, kDefaultLevel, kTerm) {}
 
-    // The completion times of the lots whose last step is assigned.
+    // The ends of the lots whose last step is assigned.
     static std::int64_t scheduleCost(const std::vector<Time>& completions,
                                      std::vector<std::int64_t>* items) {
         Time latest = 0;

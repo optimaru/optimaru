@@ -1,17 +1,12 @@
-"""Pydantic JSON contract for the bin-packing domain.
+"""The bin-packing problem as a pydantic model, the JSON contract.
 
-The canonical problem as JSON, mirroring `_core`'s Item / BinPackingProblem::
+`to_core()` builds the engine's `BinPackingProblem`, `from_core()` the model back, with bins and results::
 
     from optimaru.bin_packing.models import BinPackingProblemModel
 
-    model = BinPackingProblemModel.model_validate(data)        # JSON -> pydantic
-    problem = model.to_core()                                  # pydantic -> engine
-    bp.solve(problem, time_limit_seconds=5.0)
-    solved = BinPackingProblemModel.from_core(problem)         # engine -> pydantic (+ outputs)
-
-The canonical problem carries no constraint weights (``extra="forbid"``): weights come
-only from constraint selections, and the defaults (1 each) are the C++ components'
-(``bin_packing.constraint_info()``).
+    problem = BinPackingProblemModel.model_validate(data).to_core()
+    bp.solve(problem, time_limit_seconds=5.0)                  # in place
+    solved = BinPackingProblemModel.from_core(problem)
 """
 
 from __future__ import annotations
@@ -88,7 +83,7 @@ class BinPackingProblemModel(StrictModel):
         return self
 
     def to_core(self) -> _core.BinPackingProblem:
-        """pydantic -> engine object (the output fields are ignored; the engine recomputes them)."""
+        """The engine object of this model. The results are not passed on: the engine recomputes them."""
         return _core.BinPackingProblem(
             bin_capacity=self.bin_capacity,
             items=[_core.Item(item.id, item.weight, item.bin, item.color) for item in self.items],
@@ -98,7 +93,7 @@ class BinPackingProblemModel(StrictModel):
 
     @classmethod
     def from_core(cls, problem: _core.BinPackingProblem) -> BinPackingProblemModel:
-        """engine object -> pydantic, including the bins, the score and the derived outputs."""
+        """The model of an engine object, with its bins, score and results."""
         return cls(
             bin_capacity=problem.bin_capacity,
             items=[ItemModel(id=item.id, weight=item.weight, bin=item.bin, color=item.color) for item in problem.items],
@@ -112,11 +107,9 @@ class BinPackingProblemModel(StrictModel):
 
 
 def parameter_uses(problem: BinPackingProblemModel) -> list[ParameterUse]:
-    """The parameters `problem` sets away from their defaults that act only through a cost.
-
-    `solve` refuses a model whose selection holds none of a parameter's costs
-    (`optimaru._constraint.require_costs`); the table is in
-    docs/input-fields.md. `bin_capacity` and the weights are required, so never "set"."""
+    """The parameters `problem` sets that act only through a cost (docs/input-fields.md). A selection without any
+    of their costs is refused. `bin_capacity` and the weights are required, so they are never listed.
+    """
     uses = [
         ParameterUse(f"item {item.id}", "color", None, ("color_conflict_cost",)) for item in problem.items if item.color
     ]
@@ -126,11 +119,10 @@ def parameter_uses(problem: BinPackingProblemModel) -> list[ParameterUse]:
 
 
 def with_initial_solution(problem, solution):
-    """Return a copy of `problem` whose search starts from `solution`.
+    """A copy of `problem` whose search starts from `solution`: a solved model, or a dict of that shape.
 
-    `solution` is a solved problem model or a dict of the same shape; items are matched by id. An item the solution
-    leaves out, or holds at -1, is placed around the seeded bins by the best-fit construction before the search
-    starts. Bins run from 0 to one below the item count, which is every bin a solve can return.
+    Items are matched by id. One left out, or at -1, is placed by the construction. Raises
+    ValueError for an unknown or repeated item and a bin outside -1..item count - 1.
     """
     if isinstance(solution, BaseModel):
         solution = solution.model_dump(mode="json")
@@ -159,9 +151,9 @@ def with_initial_solution(problem, solution):
 def disruption(solved, reference) -> DisruptionReport:
     """How far `solved` moved from `reference`, two solved models (or dicts) matched by item id.
 
-    ``changed`` is the items in another bin than in `reference` (what `DisruptionCost` counts),
-    ``by_unit`` the same by the bin they left. `reference` may be a plan of an earlier problem:
-    items it leaves out are new and never count."""
+    ``changed``: the items in another bin (what `DisruptionCost` counts). ``by_unit``: the same by the bin they
+    left. Items the reference leaves out are new and never count.
+    """
     from .constraints import DisruptionCost
 
     plan = with_initial_solution(solved, solved).to_core()
@@ -170,17 +162,16 @@ def disruption(solved, reference) -> DisruptionReport:
 
 
 class BinPackingRequest(SolveRequest):
-    """The bin packing problem with the settings of one solve (see `SolveRequest` for those)."""
+    """The bin packing problem with the settings of one solve (see `SolveRequest`)."""
 
     model_input: BinPackingProblemModel
 
 
 def solve_request(request: BinPackingRequest, *, constraints=None) -> BinPackingProblemModel:
-    """Solve a pydantic request and return the solved problem model.
+    """Solve a pydantic request and return the solved problem model. The request is not changed.
 
-    This is ``solve(request.model_input, ...)`` with the request's settings as the keywords
-    of the same names (see `SolveRequest`), and ``constraints`` the selection ``solve``
-    takes. The request is not changed.
+    The same as ``solve(request.model_input, ...)`` with the request's settings as keywords (see
+    `SolveRequest`); ``constraints`` is the selection ``solve`` takes.
     """
     from . import SolverConfig, solve
 
@@ -188,9 +179,8 @@ def solve_request(request: BinPackingRequest, *, constraints=None) -> BinPacking
 
 
 def disruption_reference(problem, plan):
-    """The reference of a ``DisruptionCost`` pick on `problem`: `plan` (a solved model or its dict) as the engine reads it.
+    """`plan` (a solved model or its dict) as a ``DisruptionCost`` reference on `problem`, matched by id.
 
-    Matched by id like `with_initial_solution`. ``solve()`` of a model calls it for a reference
-    given as a model or dict; call it to give the reference with a compiled problem (the
-    optimaru API does)."""
+    ``solve()`` of a model converts its reference itself; call this for a compiled problem.
+    """
     return with_initial_solution(problem, plan).to_core()

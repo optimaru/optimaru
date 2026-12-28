@@ -7,14 +7,8 @@
 
 namespace alb {
 
-// Hard, weight 1: differentStationPairsCost — different-station pairs whose
-// two tasks share a station. Raw cost per station = the number of pairs with
-// both tasks on it (a pair listed twice counts twice; a self-pair costs 1
-// while its task is assigned); 0 = every pair separated.
-//
-// Pairwise delta: a task joining or leaving a station changes the cost by the
-// pairs it forms with a partner on that station (plus its self-pairs) — exact
-// under the delta contract, O(pairs of the task).
+// Different-station pairs that share a station. Per station: the pairs with both tasks on it (a
+// pair listed twice counts twice; a self-pair costs 1 while its task is assigned).
 struct DifferentStationPairsCost final : AlbUnitConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;

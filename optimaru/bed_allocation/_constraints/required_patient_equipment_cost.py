@@ -2,11 +2,11 @@ from ..._constraint import Constraint
 
 
 class RequiredPatientEquipmentCost(Constraint):
-    """Room assignments missing required equipment. Default: hard, weight 50.
+    """Nights in a room that lacks some required equipment, times the required items the room does have. Default:
+    hard, weight 50.
 
-    If the room lacks any required equipment, it is valued by the number of required
-    equipment items the room **has** (so a room with none of the required equipment
-    costs 0); the tests pin these semantics."""
+    A room with none of the required items therefore costs 0.
+    """
 
     name = "required_patient_equipment_cost"
     label_en = "Required equipment"

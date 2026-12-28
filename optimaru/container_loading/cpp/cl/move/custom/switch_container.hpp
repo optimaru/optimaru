@@ -15,44 +15,26 @@
 
 namespace cl {
 
-// ---------------------------------------------------------------------------
-// SwitchContainerMove -- a whole load into another kind of container
-// ---------------------------------------------------------------------------
-// With containers of several sizes and costs (cartons from a catalog), the
-// cheapest choice for a load is often a container nothing is in yet, or two
-// small ones in place of a large one. No single-item move leads there: the
-// first item that goes over opens another container, which costs more before
-// it can cost less. This operator moves the load of one container in use at
-// once, into empty containers of another size or cost, none of which costs
-// more than the one it leaves. "Costs" is the container's cost, or, with
-// shipping prices picked (ContainerPricing), its cost and the shipping price
-// of the load's weight in it, weighted as the solve weighs them. Two forms,
-// drawn evenly:
+// Moves the load of one container into empty containers of another size or cost that cost no more
+// (ContainerPricing). Moves of one item do not get there: the first item to go over opens a
+// container, which costs more before it can cost less. Two forms, drawn evenly:
 //
-//   whole  the loading order goes, as it is, to one such container that is at
-//          least as large as the list's volume and can carry its weight.
-//          Whether everything still finds a place there is the decoder's
-//          answer, which the score judges through the acceptor.
-//   split  the items go, in their order, into such containers opened cheapest
-//          first: each item into the first opened one that still takes it
-//          (its weight limit holds and the decoder places everything), else
-//          into the next cheapest that takes it alone. Containers are opened
-//          and filled only while together they cost no more than the one
+//   whole  the loading order goes, as it is, to one container with the volume
+//          and the weight limit for it. The score judges what finds no place.
+//   split  the items go, in their order, into containers opened cheapest
+//          first: each into the first opened one that takes it, else into the
+//          next cheapest that does. Together they cost no more than the one
 //          that is left.
 //
-// A source for which the drawn form finds nothing is tried in the other form,
-// then the next container in use is tried. When none has such a target, one
-// random item is relocated (relocateOneItem) so that the move is judged like
-// any other. The solver registers the operator only for a problem whose
-// containers differ.
+// When the drawn form finds nothing, the other is tried, then the next container in use; when none
+// works, one random item is relocated.
 class SwitchContainerMove final : public optimaru::MoveOperator<ContainerLoadingProblem> {
 public:
     explicit SwitchContainerMove(const ContainerLoadingProblem& problem) { cache_.reset(problem); }
 
     const char* name() const override { return "switchContainer"; }
 
-    // Whether two containers of the problem differ in size, cost, weight
-    // limit or shipping terms: without that there is nothing to switch to.
+    // Whether two containers differ in size, cost, weight limit or shipping terms.
     static bool applies(const ContainerLoadingProblem& problem) {
         for (const Container& container : problem.containers) {
             if (differ(problem, container, problem.containers.front())) return true;
@@ -69,7 +51,6 @@ public:
         for (std::size_t c = 0; c < problem.containers.size(); ++c) {
             (problem.containers[c].items.empty() ? empty_ : used_).push_back(static_cast<int>(c));
         }
-        // Every container in use gets one try, from a random one on.
         const auto start = static_cast<std::size_t>(
                 optimaru::random_index(rng, static_cast<int>(used_.size())));
         for (std::size_t tried = 0; tried < used_.size() && !empty_.empty(); ++tried) {
@@ -100,8 +81,7 @@ public:
     }
 
 private:
-    // The tare counts only where the containers are priced with their
-    // shipping: it changes what they bill, and nothing else the move weighs.
+    // The tare counts only with shipping prices, where it changes what they bill.
     static bool differ(const ContainerLoadingProblem& problem, const Container& a,
                        const Container& b) {
         return a.length != b.length || a.width != b.width || a.height != b.height ||
@@ -109,10 +89,8 @@ private:
                a.zone != b.zone || (problem.pricesShipping() && a.tareWeight != b.tareWeight);
     }
 
-    // The weight a list's container is priced at: every item of it, placed or
-    // not (what the move carries over; shippingCost bills the placed ones
-    // only, so this may price a list with unplaced items a little high: the
-    // score decides). Without shipping prices the weight is not read.
+    // The weight a list is priced at: all its items, placed or not. shippingCost bills only the
+    // placed ones, so this may be a little high. 0 without shipping prices.
     static std::int64_t pricedWeight(const ContainerLoadingProblem& problem,
                                      const std::vector<int>& list) {
         if (!problem.pricesShipping()) return 0;
@@ -121,7 +99,6 @@ private:
         return weight;
     }
 
-    // The whole list into one of targets_.
     bool whole(optimaru::OperatorContext<ContainerLoadingProblem>& ctx, std::mt19937_64& rng,
                int source) {
         ContainerLoadingProblem& problem = ctx.editor.solution();
@@ -167,9 +144,8 @@ private:
             for (Opened& open : opened_) {
                 const Container& to = problem.containers[static_cast<std::size_t>(open.container)];
                 if (to.maxWeight && open.weight + box.weight > *to.maxWeight) continue;
-                // With shipping prices a heavier load may cost more (without
-                // them a container's price does not move, and is not
-                // subtracted and added again, which would round).
+                // With shipping prices a heavier load may cost more. Without them the price is left
+                // as it is: subtracting and adding it again would round.
                 const double grown =
                         problem.pricesShipping()
                                 ? openedCost - problem.containerPrice(open.container, open.weight) +
@@ -186,9 +162,7 @@ private:
                 placed = true;
                 break;
             }
-            // `next` moves on past a container that is opened here too (the
-            // increment runs once more after `placed` is set), so no container
-            // is opened twice.
+            // `next` moves on past a container that is opened here too, so none is opened twice.
             for (; !placed && next < targets_.size(); ++next) {
                 const int target = targets_[next];
                 const Container& to = problem.containers[static_cast<std::size_t>(target)];

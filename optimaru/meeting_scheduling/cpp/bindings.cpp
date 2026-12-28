@@ -1,7 +1,3 @@
-// pybind11 bindings for the meeting-scheduling C++ domain wrappers.
-// The Python extension links the existing ms::* implementations and imports
-// the generic optimaru engine from core/optimaru; the engine itself
-// is not modified here.
 #include <pybind11/functional.h>  // std::function <-> Python callable
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>  // std::vector / std::string conversions
@@ -26,10 +22,8 @@ namespace opy = optimaru::python;
 
 namespace {
 
-// prepare() runs once per object (its `prepared` flag), and Python may have changed
-// the problem since the last score or solve: a list hands out its elements in place,
-// and a field can be assigned. Every call from Python that scores or solves therefore
-// prepares again, on the problem as it is now. O(problem size), once per call.
+// Prepares again before every score or solve from Python, which may have changed the problem since
+// the last one. O(problem size).
 void fresh(MeetingSchedule& schedule) {
     schedule.prepared = false;
     ScoreCalculator::prepare(schedule);
@@ -108,7 +102,6 @@ PYBIND11_MODULE(_core, m) {
             .def_readwrite("id", &Meeting::id)
             .def_readwrite("topic", &Meeting::topic)
             .def_readwrite("duration_in_grains", &Meeting::durationInGrains)
-            // Person indices; one entry == one attendance.
             .def_readwrite("required_attendees", &Meeting::requiredAttendees)
             .def_readwrite("preferred_attendees", &Meeting::preferredAttendees)
             .def_readwrite("entire_group_meeting", &Meeting::entireGroupMeeting)
@@ -127,8 +120,6 @@ PYBIND11_MODULE(_core, m) {
                  py::arg("pinned") = false)
             .def_readwrite("id", &MeetingAssignment::id)
             .def_readwrite("meeting", &MeetingAssignment::meeting)
-            // Composite decision variable: time_grain_pos * room_count +
-            // room_index; -1 == unassigned.
             .def_readwrite("grain_room", &MeetingAssignment::grainRoom)
             .def_readwrite("pinned", &MeetingAssignment::pinned);
 
@@ -150,12 +141,10 @@ PYBIND11_MODULE(_core, m) {
             .def_readwrite("time_grains", &MeetingSchedule::timeGrains)
             .def_readwrite("rooms", &MeetingSchedule::rooms)
             .def_readwrite("meetings", &MeetingSchedule::meetings)
-            // NOTE: element access returns copies; use set_assignment for bulk
-            // grain_room writes.
+            // Element access returns copies; write grain_room values with set_assignment.
             .def_readwrite("meeting_assignments", &MeetingSchedule::meetingAssignments)
             .def_readonly("score", &MeetingSchedule::score)
             .def_readonly("prepared", &MeetingSchedule::prepared)
-            // composite grainRoom encoding helpers (see ms/model/domain.hpp)
             .def("time_grain_count", &MeetingSchedule::timeGrainCount)
             .def("room_count", &MeetingSchedule::roomCount)
             .def("grain_room_count", &MeetingSchedule::grainRoomCount)
@@ -163,7 +152,6 @@ PYBIND11_MODULE(_core, m) {
                  py::arg("room_index"))
             .def("time_grain_pos_of", &MeetingSchedule::timeGrainPosOf, py::arg("grain_room"))
             .def("room_index_of", &MeetingSchedule::roomIndexOf, py::arg("grain_room"))
-            // Convenience: the current grainRoom per assignment (the solution).
             .def("assignment",
                  [](const MeetingSchedule& s) {
                      std::vector<int> a;
@@ -172,9 +160,6 @@ PYBIND11_MODULE(_core, m) {
                          a.push_back(assignment.grainRoom);
                      return a;
                  })
-            // Bulk write of the decision variable (assignment access via
-            // .meeting_assignments returns copies, so per-element writes would
-            // be lost).
             .def(
                     "set_assignment",
                     [](MeetingSchedule& s, const std::vector<int>& a) {
@@ -195,16 +180,13 @@ PYBIND11_MODULE(_core, m) {
             py::arg("schedule"), "Full recompute of the score (also stores schedule.score).");
     m.def("generate_demo_data", &buildDemoData,
           "The demo instance (deterministic; see ms/model/demo_data.hpp).");
-    m.attr("demo_data") = m.attr("generate_demo_data");  // the name before 0.5.1
+    m.attr("demo_data") = m.attr("generate_demo_data");  // the former name
 
     optimaru::python::bind_solver_config(
             py::class_<Solver::Config>(m, "SolverConfig", py::module_local()))
             .def(py::init<>())
             .def_readwrite("change_move_weight", &Solver::Config::change_weight)
             .def_readwrite("swap_move_weight", &Solver::Config::swap_weight)
-            // Guided value selection: probability that a change move draws a
-            // starting grain that keeps the whole meeting inside one day
-            // (0 disables the hook).
             .def_property(
                     "day_fit_value_probability",
                     [](const Solver::Config& c) { return c.day_fit_value_probability; },
@@ -217,9 +199,7 @@ PYBIND11_MODULE(_core, m) {
     py::class_<Solver>(m, "Solver", py::module_local())
             .def(py::init<>())
             .def(py::init<Solver::Config>(), py::arg("config"))
-            // Solves in place: sets meeting_assignments[*].grain_room and
-            // schedule.score. The GIL is released so parallel multi-start
-            // workers can fire on_new_best.
+            // Without the GIL, so that the workers of a multi-start can call on_new_best.
             .def(
                     "solve",
                     [](Solver& solver, MeetingSchedule& schedule) {
@@ -228,11 +208,6 @@ PYBIND11_MODULE(_core, m) {
                         solver.solve(schedule);
                     },
                     py::arg("schedule"))
-            // Same solve, scored by a caller-chosen constraint set (see
-            // optimaru.meeting_scheduling.constraints). The picks replace the defaults; None
-            // keeps them. A name may be picked several times: every pick is its
-            // own instance (a fresh copy of the default component) with its own
-            // knobs.
             .def(
                     "solve_with_constraints",
                     [](Solver& solver, MeetingSchedule& schedule, const py::object& constraints) {
@@ -242,13 +217,10 @@ PYBIND11_MODULE(_core, m) {
                     },
                     py::arg("schedule"), py::arg("constraints") = py::none());
 
-    // constraint_costs(), list_constraints() and constraint_info(), off the
-    // default assembly.
     opy::bind_constraints<MeetingSchedule>(
             m, "schedule", [] { return defaultConstraints(); }, &fresh);
 
-    // recommend_placements() and explain_placements() on the objective of
-    // constraint_costs(). A value is a (start time grain id, room id) pair.
+    // A value is a (start time grain id, room id) pair.
     opy::PlacementNames<MeetingSchedule> names;
     names.noun = "meeting assignment";
     names.element = [](const MeetingSchedule& s, int i) {

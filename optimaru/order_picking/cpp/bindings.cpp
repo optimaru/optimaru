@@ -1,7 +1,3 @@
-// pybind11 bindings for the order-picking C++ core.
-// Wraps the existing op::* use case (op/ beside this file) without modifying it: one
-// solver, one module (optimaru.order_picking._core). The generic optimaru engine is
-// imported header-only from core/optimaru.
 #include <pybind11/functional.h>  // std::function <-> Python callable (on_new_best)
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>  // std::vector / std::string conversions
@@ -21,9 +17,7 @@
 #include "optimaru/python/placement_binding.hpp"
 #include "optimaru/python/score_binding.hpp"
 
-// Constraints a build scores beyond the default assembly (optimaru::python::ConstraintExtension,
-// constraint_binding.hpp). This repository has none: the header exists only in builds that add
-// them.
+// A build's own constraints (optimaru::python::ConstraintExtension). This repository has none.
 #if __has_include("op/ext/constraints.hpp")
 #include "op/ext/constraints.hpp"
 #endif
@@ -42,8 +36,7 @@ PYBIND11_MODULE(_core, m) {
             .value("RIGHT", Side::RIGHT);
 
     py::class_<WarehouseLocation>(m, "WarehouseLocation", py::module_local())
-            // A grid location. Whether it is inside the grid is the solution's
-            // to say, which knows the warehouse (OrderPickingSolution, solve).
+            // A grid location. The solution checks that it is inside the grid.
             .def(py::init([](int column, int shelvingRow, Side side, int row) {
                      if (column < 0) throw py::value_error("column must not be negative");
                      if (shelvingRow < 0)
@@ -61,9 +54,7 @@ PYBIND11_MODULE(_core, m) {
             .def_readonly("shelving_row", &WarehouseLocation::shelvingRow)
             .def_readonly("side", &WarehouseLocation::side)
             .def_readonly("row", &WarehouseLocation::row)
-            // The index of a named location (Warehouse.location(id)); -1 on a grid.
             .def_property_readonly("index", [](const WarehouseLocation& l) { return l.node; })
-            // The shelving id of a grid location, e.g. "(A,1)".
             .def_property_readonly("shelving_id", &WarehouseLocation::shelvingId)
             .def("__repr__", [](const WarehouseLocation& l) {
                 if (l.node >= 0)
@@ -84,7 +75,7 @@ PYBIND11_MODULE(_core, m) {
                         py::arg("distances"),
                         "A warehouse of named locations: distances[i][j] is the whole meters "
                         "from location_ids[i] to location_ids[j].")
-            // The limits of a layout (optimaru.order_picking.models reads them).
+            // The limits of a layout, read by optimaru.order_picking.models.
             .def_readonly_static("MAX_COLUMN_COUNT", &Warehouse::MAX_COLUMN_COUNT)
             .def_readonly_static("MAX_SHELVING_ROW_COUNT", &Warehouse::MAX_SHELVING_ROW_COUNT)
             .def_readonly_static("MAX_SHELVING_SIZE", &Warehouse::MAX_SHELVING_SIZE)
@@ -157,8 +148,6 @@ PYBIND11_MODULE(_core, m) {
             .def_readwrite("product_name", &PickTask::productName)
             .def_readwrite("volume", &PickTask::volume)
             .def_readwrite("location", &PickTask::location)
-            // Derived fields (indices, -1 == none), refreshed by
-            // calculate_score / update_shadow_variables / solve.
             .def_readonly("trolley_index", &PickTask::trolleyIndex)
             .def_readonly("previous_pick_task", &PickTask::previousPickTask)
             .def_readonly("next_pick_task", &PickTask::nextPickTask)
@@ -184,7 +173,6 @@ PYBIND11_MODULE(_core, m) {
             .def_readwrite("bucket_count", &Trolley::bucketCount)
             .def_readwrite("bucket_capacity", &Trolley::bucketCapacity)
             .def_readwrite("location", &Trolley::location)
-            // The decision: the ordered pick-task indices.
             .def_readwrite("pick_task_indices", &Trolley::pickTaskIndices);
 
     py::class_<OrderPickingSolution>(m, "OrderPickingSolution", py::module_local())
@@ -201,20 +189,16 @@ PYBIND11_MODULE(_core, m) {
                      solution.orders = std::move(orders);
                      solution.trolleys = std::move(trolleys);
                      solution.pickTasks = std::move(pickTasks);
-                     // Every location inside the warehouse (std::invalid_argument:
-                     // ValueError).
                      checkLayout(solution);
                      return solution;
                  }),
                  py::arg("orders"), py::arg("trolleys"), py::arg("pick_tasks"),
                  py::arg("warehouse") = static_cast<const Warehouse*>(nullptr))
-            // The layout: the default grid unless one was given.
             .def_readonly("warehouse", &OrderPickingSolution::warehouse)
             .def_readonly("orders", &OrderPickingSolution::orders)
             .def_readwrite("trolleys", &OrderPickingSolution::trolleys)
             .def_readonly("pick_tasks", &OrderPickingSolution::pickTasks)
             .def_readonly("score", &OrderPickingSolution::score)
-            // Convenience: routes as {trolley id: [pick task ids]}.
             .def("routes", [](const OrderPickingSolution& solution) {
                 py::dict out;
                 for (const Trolley& trolley : solution.trolleys) {
@@ -233,7 +217,6 @@ PYBIND11_MODULE(_core, m) {
                 const Warehouse layout = warehouse != nullptr ? *warehouse : Warehouse{};
                 if (layout.isGrid() && (start.node >= 0 || end.node >= 0))
                     throw py::value_error("a named location needs its warehouse");
-                // Both inside the layout (std::invalid_argument: ValueError).
                 checkLocation(layout, start, "start");
                 checkLocation(layout, end, "end");
                 return calculateDistance(layout, start, end);
@@ -274,8 +257,6 @@ PYBIND11_MODULE(_core, m) {
             "Refresh the derived fields and recompute the hard / soft score "
             "(also stores solution.score).");
 
-    // constraint_costs() is the only per-constraint surface.
-
     m.def("generate_demo_data", &buildDemoData, py::arg("trolleys_count") = 5,
           py::arg("bucket_count") = 4, py::arg("bucket_capacity") = 60 * 40 * 20,
           py::arg("orders_count") = 8, py::arg("random_seed") = 37,
@@ -299,22 +280,14 @@ PYBIND11_MODULE(_core, m) {
     py::class_<Solver>(m, "Solver", py::module_local())
             .def(py::init<>())
             .def(py::init<Solver::Config>(), py::arg("config"))
-            // Solves in place: mutates trolleys[*].pick_task_indices, refreshes
-            // the derived fields and stores the best score found in
-            // solution.score. The GIL is released so on_new_best can be fired
-            // from the engine's worker threads.
+            // Without the GIL, so that the workers of a multi-start can call on_new_best.
             .def("solve", py::overload_cast<OrderPickingSolution&>(&Solver::solve),
                  py::arg("solution"), py::call_guard<py::gil_scoped_release>())
-            // Same solve, scored by a caller-chosen constraint set (see
-            // optimaru.order_picking.constraints). The picks replace the defaults; None
-            // keeps them. A name may be picked several times: every pick is its
-            // own instance (a fresh copy of the default component) with its own
-            // knobs.
             .def(
                     "solve_with_constraints",
                     [](Solver& solver, OrderPickingSolution& solution,
                        const py::object& constraints) {
-                        // One table of distances for every start, as in Solver::solve.
+                        // One distance table for every start, as in Solver::solve.
                         checkLayout(solution);
                         const ActiveDistances distances(solution);
                         opy::solve_with_constraints(
@@ -322,15 +295,11 @@ PYBIND11_MODULE(_core, m) {
                     },
                     py::arg("solution"), py::arg("constraints") = py::none());
 
-    // constraint_costs(), list_constraints() and constraint_info(), off the
-    // default assembly. The units of constraint_costs() are the trolleys.
-    // Like calculate_score, it checks the locations first.
+    // The units of constraint_costs() are the trolleys. It checks the locations first.
     opy::bind_constraints<OrderPickingSolution>(
             m, "solution", [] { return defaultConstraints(); },
             [](OrderPickingSolution& solution) { checkLayout(solution); });
 
-    // recommend_placements() and explain_placements() on the objective of
-    // constraint_costs().
     opy::PlacementNames<OrderPickingSolution> names;
     names.noun = "pick task";
     names.element = [](const OrderPickingSolution& s, int i) {

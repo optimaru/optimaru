@@ -2,13 +2,12 @@ from ..._constraint import Disruption
 
 
 class DisruptionCost(Disruption):
-    """Jobs on another (start date, crew) than in a reference plan (minimal-disruption replanning).
-    Default: soft, weight 1; in no default set.
+    """Jobs with another crew or start date than in a reference plan (minimal-disruption replanning). Default:
+    soft, weight 1; in no default set.
 
-    ``DisruptionCost(reference=earlier)`` with ``earlier`` a solved `MaintenanceScheduleModel` (or its
-    dict), matched by job id; per (start date, crew) cell, the jobs it held in the reference that moved
-    (to another crew, another start date, or unassigned). A job that keeps its crew but starts on another
-    day counts too."""
+    ``DisruptionCost(reference=earlier)`` takes a solved `MaintenanceScheduleModel` (or its dict), matched by
+    job id. A unit is a (start date, crew) cell: the jobs that left it, unassigned ones included.
+    """
 
     description_en = (
         "Jobs given another crew or another start date than in the reference plan, or left unassigned, counted at "

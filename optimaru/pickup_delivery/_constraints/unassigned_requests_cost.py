@@ -2,13 +2,11 @@ from ..._constraint import Constraint
 
 
 class UnassignedRequestsCost(Constraint):
-    """Service minutes of requests with **neither** node assigned. Default: medium, weight 1.
+    """Service minutes of the requests with **neither** stop on a route, at least 1 each, one total. Default:
+    medium, weight 1.
 
-    Dropping a long job hurts more than dropping a short one, and every request left out
-    costs 1 at least, so one whose stops have no service time is not free to drop. Half-assigned
-    requests are not counted here — `paired_request_cost` values them at the hard
-    level. The weight is in medium units; the domain folds the medium level into
-    the engine soft level as `medium * 10^9`."""
+    A request with one stop on a route is `PairedRequestCost`.
+    """
 
     name = "unassigned_requests_cost"
     label_en = "Unassigned requests"

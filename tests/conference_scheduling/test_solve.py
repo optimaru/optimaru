@@ -1,4 +1,4 @@
-"""Demo instance solve: reaches feasible (hard 0) and keeps assignments/pins."""
+"""Solving the demo instance."""
 
 import optimaru.conference_scheduling as cs
 
@@ -9,13 +9,11 @@ def test_demo_data_shape():
     assert schedule.timeslot_count() == 6
     assert schedule.room_count() == 5
     assert len(schedule.speakers) == 12
-    # The tag draws are seeded: S01's theme/content tags are deterministic.
+    # The tag draws are seeded.
     assert schedule.talks[0].theme_track_tags[0] in ("Optimization", "AI", "Cloud")
     codes = [t.code for t in schedule.talks]
     assert codes[0] == "S01" and codes[-1] == "S15"
-    # S05 has S02 as a prerequisite.
     assert schedule.talks[4].prerequisite_talks == [1]
-    # S11 requires a Recorded room.
     assert schedule.talks[10].required_room_tags == ["Recorded"]
 
 
@@ -32,11 +30,10 @@ def test_demo_solve_feasible():
     assert schedule.score.hard == 0
     assert all(v >= 0 for v in schedule.assignment())
     assert best, "on_new_best should fire at least once"
-    # The final score matches a full recompute.
     recomputed = cs.calculate_score(schedule)
     assert recomputed.hard == schedule.score.hard
     assert recomputed.soft == schedule.score.soft
-    # Type compatibility: Lab talks sit only in Lab slots/rooms (what talk_type_incompatibility_cost 0 means).
+    # 0 = every talk is in a slot and room of its type.
     raw = cs.constraint_costs(schedule)
     assert raw["talk_type_incompatibility_cost"]["costs"] == [0]
     assert raw["room_conflict_cost"]["costs"] == [0]
@@ -66,9 +63,7 @@ def test_solve_config_mirror():
 
 
 def test_parallel_solver_count_workers():
-    """parallel_solver_count > 1 runs through optimaru::solve_parallel_starts rather than the
-    engine's own multi-start (each start drives its restart_segments budget itself). Checks
-    that each start's solve ends normally and the best is adopted."""
+    """Each start runs its own segments, outside the engine's multi-start."""
     for workers in (2, 4):
         schedule = cs.generate_demo_data()
         cs.solve(
@@ -85,7 +80,6 @@ def test_parallel_solver_count_workers():
 
 
 def test_on_new_best_fires_on_the_constraints_path():
-    """solve(constraints=...) reports progress like the default path (the callback was dropped)."""
     from optimaru.conference_scheduling.constraints import RoomConflictCost, SpeakerConflictCost, get_constraints
 
     for picks in (get_constraints(), [RoomConflictCost(), SpeakerConflictCost(weight=3)]):
@@ -101,8 +95,9 @@ def test_on_new_best_fires_on_the_constraints_path():
 
 
 def test_a_raising_on_new_best_stops_every_parallel_worker():
-    """Four workers and a 30 s budget: the callback's exception (worker 0) stops the other
-    workers too, so it reaches the caller at once instead of after their whole budget."""
+    """Four workers and a 30 s budget: the callback's exception stops the other workers too and reaches the caller
+    at once.
+    """
     import time
 
     import pytest
@@ -122,9 +117,7 @@ def test_a_raising_on_new_best_stops_every_parallel_worker():
 
 
 def test_a_worker_thread_that_cannot_start_raises_instead_of_aborting():
-    """Creating worker thread 1 fails (std::system_error, injected through the module's test
-    seam): the worker already running is stopped and joined, and the error reaches the caller
-    at once. A joinable std::thread destroyed on that path would call std::terminate."""
+    """Worker thread 1 fails to start (a test seam): the running worker is joined and the error raised at once."""
     import time
 
     import pytest
@@ -142,11 +135,8 @@ def test_a_worker_thread_that_cannot_start_raises_instead_of_aborting():
 
 
 def test_stop_at_first_feasible_stops_whatever_the_soft_total():
-    """stop_at_first_feasible compares the hard level only (best_score_limit (0, -inf)).
-
-    Every enabled soft penalty at weight 1e21 puts the soft score far below -1e18 at the
-    first feasible solution: the solve still stops there instead of running its whole
-    30 s. A limit of (0, -1e18) would never be reached by such a score.
+    """Soft weights of 1e21 put the score far below -1e18 at the first feasible solution. The solve must still stop
+    there: only the hard level counts.
     """
     import dataclasses
     import time

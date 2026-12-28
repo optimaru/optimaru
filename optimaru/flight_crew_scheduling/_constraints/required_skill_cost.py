@@ -2,10 +2,7 @@ from ..._constraint import Constraint
 
 
 class RequiredSkillCost(Constraint):
-    """Crew assignments lacking the skill the seat requires. Default: hard, weight 100.
-
-    The heaviest hard constraint — a crew member who cannot take the seat is
-    worse than any scheduling inconvenience."""
+    """Assignments whose crew member lacks the skill the seat requires. Default: hard, weight 100."""
 
     name = "required_skill_cost"
     label_en = "Required skill"

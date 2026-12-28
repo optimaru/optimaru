@@ -5,10 +5,8 @@
 
 namespace vrp {
 
-// Hard, weight 1: maxStopsCost -- visits on a route beyond Vehicle::maxStops.
-// Raw cost per vehicle = max(0, visits on the route - maxStops) while
-// maxStops > 0, reload stops (Visit::reload) not counted; 0 = within the
-// limit, or no limit set (the pool list costs 0).
+// Visits over the limit. Per vehicle with maxStops > 0: max(0, visits - maxStops), reload stops not
+// counted.
 struct MaxStopsCost final : detail::MeasuredUnitConstraint<MaxStopsCost> {
     // Reads no more of a vehicle than lists_alike compares (domain.hpp).
     bool tells_alike_lists_apart() const override { return false; }
@@ -23,17 +21,14 @@ protected:
     bool costsNothingOn(const Vehicle& vehicle) const override { return vehicle.maxStops <= 0; }
 
 public:
-    // Reload stops do not count, and the route's visit count holds them: no
-    // measure on such a plan (cost() reads the written-out route). Set before
-    // the base registers the measure, which asks measurable().
+    // The shared visit count includes reload stops, so there is no measure on a plan with them. Set
+    // before the base class registers the measure, which asks measurable().
     void on_reset(const VehicleRoutePlan& plan) override {
         reloads_ = plan.hasReloads();
         MeasuredUnitConstraint::on_reset(plan);
     }
     bool measurable(const VehicleRoutePlan& /*plan*/) const { return !reloads_; }
 
-    // The visits of the candidate route, from its pieces. A plan with reload
-    // stops (which do not count) has the route written out.
     bool measure(const detail::RouteSumsContext::Route& route, std::int64_t& out) const {
         const int limit = route.vehicle().maxStops;
         if (limit <= 0) {

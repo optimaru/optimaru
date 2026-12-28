@@ -11,8 +11,8 @@
 using namespace pdp;
 
 int main(int argc, char** argv) {
-    // pdp_demo [requestCount] [vehicleCount] [seconds] [--stop-moves-only]
-    // --stop-moves-only: the control run, with every request-level operator off.
+    // pdp_demo [requestCount] [vehicleCount] [seconds] [--stop-moves-only] (--stop-moves-only turns
+    // every move of whole requests off, for comparison).
     const int requests = (argc > 1) ? std::atoi(argv[1]) : 30;
     const int vehicles = (argc > 2) ? std::atoi(argv[2]) : 5;
     const int seconds = (argc > 3) ? std::atoi(argv[3]) : 5;
@@ -31,7 +31,6 @@ int main(int argc, char** argv) {
     Solver::Config config;
     config.time_limit = std::chrono::seconds(seconds);
     config.seed = 2;
-    // The control run keeps the engine's stop-granular moves only.
     config.pair_moves = request_operators;
     config.pair_exchange_moves = request_operators;
     config.pair_ruin = request_operators;

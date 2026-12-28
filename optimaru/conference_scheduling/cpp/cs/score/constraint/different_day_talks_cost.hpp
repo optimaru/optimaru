@@ -5,12 +5,8 @@
 
 namespace cs {
 
-// Soft, weight 10: differentDayTalksCost — two talks sharing content or a
-// theme track scheduled on DIFFERENT days, which forces an attendee to come
-// back for the second one.
-// Raw cost (one global total) = the sum of (shared content tags + shared theme
-// tracks) x the combined duration for each related pair on different days; 0 =
-// no violation (related talks are on the same day).
+// Two talks sharing content or a theme track on different days. Raw cost = (shared content tags +
+// shared themes) x both durations per pair.
 struct DifferentDayTalksCost final : BreakdownConstraint {
     static constexpr double kDefaultWeight = 10.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;

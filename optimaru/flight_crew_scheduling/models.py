@@ -1,16 +1,15 @@
-"""Pydantic v2 mirror of the engine domain — for JSON serialization/deserialization.
+"""The flight crew schedule as a pydantic model, the JSON contract, with airports by code, flights by number and
+employees by id.
 
-Mirrors `_core`'s Airport/Employee/Flight/FlightAssignment/FlightCrewSchedule and
-SolverConfig 1:1, but references are identifiers instead of
-indices (airport code, flight flight_number, employee id), times are
-`datetime` (naive == UTC) and dates are `date`. The engine-side units are minute/day
-indices from the Unix epoch::
+Times are `datetime` (a naive one is UTC) and days `date`; the engine counts minutes and days from the Unix
+epoch. `to_core()` builds the engine's `FlightCrewSchedule`, `from_core()` the model back, with assignments and
+score::
 
     from optimaru.flight_crew_scheduling.models import FlightCrewScheduleModel
 
-    model = FlightCrewScheduleModel.model_validate(problem_dict)
-    schedule = model.to_core()                    # pydantic -> engine
-    solved = FlightCrewScheduleModel.from_core(schedule)  # engine -> pydantic
+    core = FlightCrewScheduleModel.model_validate(data).to_core()
+    fcs.solve(core, time_limit_seconds=5)                    # in place
+    result = FlightCrewScheduleModel.from_core(core)
 """
 
 from datetime import date, datetime, timedelta, timezone
@@ -44,14 +43,14 @@ _EPOCH_DATETIME = datetime(1970, 1, 1)
 
 
 def datetime_to_minutes(value: datetime) -> int:
-    """naive (=UTC) or tz-aware datetime -> minutes from the epoch."""
+    """Minutes from the epoch; a naive datetime is UTC."""
     if value.tzinfo is not None:
         value = value.astimezone(timezone.utc).replace(tzinfo=None)
     return int((value - _EPOCH_DATETIME) // timedelta(minutes=1))
 
 
 def minutes_to_datetime(minutes: int) -> datetime:
-    """minutes from the epoch -> naive (=UTC) datetime."""
+    """The naive UTC datetime of `minutes` from the epoch."""
     return _EPOCH_DATETIME + timedelta(minutes=minutes)
 
 
@@ -64,7 +63,7 @@ def _day_to_date(day: int) -> date:
 
 
 class AirportModel(StrictModel):
-    """An airport. code (IATA) is the identifier."""
+    """An airport. `code` (IATA) is its id."""
 
     code: str
     name: str = ""
@@ -73,7 +72,7 @@ class AirportModel(StrictModel):
 
 
 class EmployeeModel(StrictModel):
-    """A crew member (value range). home_airport references an airport code."""
+    """A crew member. `home_airport` is an airport code."""
 
     id: str
     name: str = ""
@@ -93,15 +92,14 @@ class FlightModel(StrictModel):
 
     @model_validator(mode="after")
     def _arrives_after_departing(self):
-        # In the engine's minutes: a naive and an aware datetime compare there.
+        # In minutes, because a naive and an aware datetime do not compare.
         if datetime_to_minutes(self.arrival_utc_date_time) < datetime_to_minutes(self.departure_utc_date_time):
             raise ValueError(f"flight {self.flight_number!r}: arrival_utc_date_time is before departure_utc_date_time")
         return self
 
 
 class FlightAssignmentModel(StrictModel):
-    """One crew seat of a flight. employee is the decision
-    variable (None == unassigned; references a crew member id)."""
+    """One crew seat of a flight. `employee`, a crew member id, is the decision (None = unassigned)."""
 
     id: str
     flight: str
@@ -112,7 +110,7 @@ class FlightAssignmentModel(StrictModel):
 
 
 class FlightCrewScheduleModel(StrictModel):
-    """Solution mirror. score is a read-only result, kept as a separate field."""
+    """The problem and its solution. `score` is a read-only result."""
 
     airports: list[AirportModel]
     employees: list[EmployeeModel]
@@ -134,7 +132,7 @@ class FlightCrewScheduleModel(StrictModel):
         return self
 
     def to_core(self) -> "_core.FlightCrewSchedule":
-        """pydantic -> engine object (the score field is ignored; the engine recomputes it)."""
+        """The engine object of this model. The score is not passed on: the engine recomputes it."""
         airport_index = {a.code: i for i, a in enumerate(self.airports)}
         employee_index = {e.id: i for i, e in enumerate(self.employees)}
         flight_index = {f.flight_number: i for i, f in enumerate(self.flights)}
@@ -189,7 +187,7 @@ class FlightCrewScheduleModel(StrictModel):
 
     @classmethod
     def from_core(cls, schedule: "_core.FlightCrewSchedule") -> "FlightCrewScheduleModel":
-        """engine object -> pydantic (including the current assignment and score)."""
+        """The model of an engine object, with its assignment and score."""
         # Read once: each read copies the whole list out of the engine.
         airports, employees, flights = schedule.airports, schedule.employees, schedule.flights
         return cls(
@@ -234,10 +232,9 @@ class FlightCrewScheduleModel(StrictModel):
 
 
 class SolveConfig(SolveConfigBase):
-    """Serializable mirror of `_core.SolverConfig`.
+    """The solver settings as a pydantic model.
 
-    ``acceptance.late_acceptance_size`` 0 is automatic: ``clamp(4 * seats, 400, 3200)``. A positive value
-    is used as it is.
+    ``acceptance.late_acceptance_size`` 0 is automatic: ``clamp(4 * seats, 400, 3200)``.
     """
 
     def to_core(self) -> "_core.SolverConfig":
@@ -245,17 +242,11 @@ class SolveConfig(SolveConfigBase):
 
 
 def with_initial_solution(problem, solution):
-    """Return a copy of `problem` whose search starts from `solution`.
+    """A copy of `problem` whose search starts from `solution`: a solved model, or a dict of that shape.
 
-    `solution` is what a solve returns: a `FlightCrewScheduleModel`, or a plain dict of
-    that shape (the JSON the API returned). Assignments are matched by id. An
-    assignment left out becomes unassigned and the construction heuristic places it,
-    and only it, so a complete solution starts the search exactly from it. `problem`
-    is not mutated. Pinned assignments keep their employee on `problem`, whatever
-    `solution` says.
-
-    Raises ValueError naming the assignment for an unknown or repeated id and for an
-    unknown employee id (the engine does not range-check).
+    Flight assignments are matched by id. One left out is unassigned and placed by the construction. Pinned
+    assignments keep their employee on `problem`. Raises ValueError for an unknown or repeated assignment id and
+    for an unknown employee id.
     """
     if not isinstance(problem, FlightCrewScheduleModel):
         raise TypeError(f"problem must be a FlightCrewScheduleModel: {type(problem)!r}")
@@ -281,9 +272,10 @@ def disruption_reference(problem: FlightCrewScheduleModel, plan) -> "_core.Fligh
 def disruption(solved, reference) -> DisruptionReport:
     """How far `solved` moved from `reference`, two solved models (or dicts) matched by flight assignment id.
 
-    ``changed`` is the flight assignments with another crew member than in `reference`, or now
-    unassigned (what `DisruptionCost` counts), ``by_unit`` the same by the employee id who had them.
-    `reference` may be a plan of an earlier problem: assignments it leaves out are new and never count."""
+    ``changed``: the flight assignments with another crew member, or now unassigned (what `DisruptionCost`
+    counts). ``by_unit``: the same by the employee id they left. Assignments the reference leaves out are new
+    and never count.
+    """
     from .constraints import DisruptionCost
 
     solved = solved if isinstance(solved, FlightCrewScheduleModel) else FlightCrewScheduleModel.model_validate(solved)
@@ -295,17 +287,16 @@ def disruption(solved, reference) -> DisruptionReport:
 
 
 class FlightCrewScheduleRequest(SolveRequest):
-    """The flight crew schedule with the settings of one solve (see `SolveRequest` for those)."""
+    """The flight crew schedule with the settings of one solve (see `SolveRequest`)."""
 
     model_input: FlightCrewScheduleModel
 
 
 def solve_request(request: FlightCrewScheduleRequest, *, constraints=None) -> FlightCrewScheduleModel:
-    """Solve a pydantic request and return the solved problem model.
+    """Solve a pydantic request and return the solved problem model. The request is not changed.
 
-    This is ``solve(request.model_input, ...)`` with the request's settings as the keywords
-    of the same names (see `SolveRequest`), and ``constraints`` the selection ``solve``
-    takes. The request is not changed.
+    The same as ``solve(request.model_input, ...)`` with the request's settings as keywords (see
+    `SolveRequest`); ``constraints`` is the selection ``solve`` takes.
     """
     from . import SolverConfig, solve
 
@@ -313,10 +304,9 @@ def solve_request(request: FlightCrewScheduleRequest, *, constraints=None) -> Fl
 
 
 def parameter_uses(schedule: FlightCrewScheduleModel) -> list[ParameterUse]:
-    """The parameters `schedule` sets away from their defaults that act only through a cost.
-
-    `fcs.solve` (and so `solve_request`) refuses a selection that holds none of a
-    parameter's costs (`optimaru._constraint.require_costs`). The table is in docs/input-fields.md."""
+    """The parameters `schedule` sets that act only through a cost (docs/input-fields.md). A selection without any
+    of their costs is refused.
+    """
     uses = []
     for employee in schedule.employees:
         if employee.unavailable_days:

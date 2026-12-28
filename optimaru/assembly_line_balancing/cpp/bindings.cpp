@@ -1,7 +1,4 @@
-// pybind11 bindings for the assembly-line-balancing C++ domain.
-// The Python extension links the alb::* implementations and imports the
-// generic optimaru engine from core/optimaru; the engine itself is not
-// modified here.
+// Python bindings of the assembly-line-balancing use case.
 #include <pybind11/functional.h>  // std::function <-> Python callable (on_new_best)
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>  // std::vector / std::string / std::optional conversions
@@ -56,7 +53,6 @@ PYBIND11_MODULE(_core, m) {
             .def_readwrite("max_station", &Task::maxStation)
             .def_readwrite("fixed_station", &Task::fixedStation)
             .def_readwrite("forbidden_stations", &Task::forbiddenStations)
-            // The decision variable: a station index, -1 == unassigned.
             .def_readwrite("station", &Task::station)
             .def("is_assigned", &Task::isAssigned);
 
@@ -101,8 +97,7 @@ PYBIND11_MODULE(_core, m) {
                  py::arg("same_station_groups") = std::vector<TaskGroup>{},
                  py::arg("different_station_pairs") = std::vector<TaskPair>{},
                  py::arg("warm_start") = false)
-            // NOTE: element access returns copies; use set_assignment for bulk
-            // station writes.
+            // Element access returns copies; write many station values with set_assignment.
             .def_readwrite("cycle_time", &AssemblyLineBalancingProblem::cycleTime)
             .def_readwrite("tasks", &AssemblyLineBalancingProblem::tasks)
             .def_readwrite("precedences", &AssemblyLineBalancingProblem::precedences)
@@ -110,14 +105,10 @@ PYBIND11_MODULE(_core, m) {
             .def_readwrite("same_station_groups", &AssemblyLineBalancingProblem::sameStationGroups)
             .def_readwrite("different_station_pairs",
                            &AssemblyLineBalancingProblem::differentStationPairs)
-            // Start the next solve from the current stations (tasks at -1 go
-            // through the construction); the solve resets it to False.
             .def_readwrite("warm_start", &AssemblyLineBalancingProblem::warmStart)
-            // No weight fields: weights come only from constraint selections; the
-            // defaults are the components' kDefaultWeight (constraint_info()).
+            // No weight fields: weights come from the constraint selection (defaults:
+            // constraint_info()).
             .def_readonly("score", &AssemblyLineBalancingProblem::score)
-            // The frozen value range of the last solve / scoring:
-            // max(task count, 1 + max station).
             .def_readonly("station_count", &AssemblyLineBalancingProblem::stationCount)
             .def("task_count", &AssemblyLineBalancingProblem::taskCount)
             .def("station_loads", &AssemblyLineBalancingProblem::stationLoads)
@@ -161,32 +152,22 @@ PYBIND11_MODULE(_core, m) {
             .def(py::init<>())
             .def_readwrite("change_move_weight", &Solver::Config::change_weight)
             .def_readwrite("swap_move_weight", &Solver::Config::swap_weight)
-            // Guided change-move targets from each task's precedence / domain
-            // window. probability 0 = off.
             .def_readwrite("value_recommender_probability",
                            &Solver::Config::value_recommender_probability)
-            // Assignment best-improvement descent strategy weight. 0 = off.
+            // Weight of the best-improvement descent. 0 = off.
             .def_readwrite("descent_weight", &Solver::Config::descent_weight)
-            // Share of the steps the built-in strategies leave that may draw CloseStationMove. 1 =
-            // engine default, every step the built-in strategies leave.
             .def_readwrite("custom_move_probability", &Solver::Config::custom_move_probability)
-            // CloseStationMove: the domain macro move that empties one station in
-            // a single step (see cpp/alb/solver.cpp).
             .def_readwrite("close_station_moves", &Solver::Config::close_station_moves);
 
     py::class_<Solver>(m, "Solver", py::module_local())
             .def(py::init<>())
             .def(py::init<Solver::Config>(), py::arg("config"))
-            // Solves in place: constructs, searches, sets task.station,
-            // problem.score and warm_start = False. The GIL is released so
-            // parallel multi-start workers can fire on_new_best.
+            // Without the GIL, so that the workers of a multi-start can call on_new_best.
             .def("solve", py::overload_cast<AssemblyLineBalancingProblem&>(&Solver::solve),
                  py::arg("problem"), py::call_guard<py::gil_scoped_release>())
-            // Same solve, scored by a caller-chosen constraint set (see
-            // optimaru.assembly_line_balancing.constraints). The picks replace the
-            // defaults; None keeps them. A name may be picked
-            // several times: every pick is its own instance (a fresh copy of the
-            // default component) with its own knobs.
+            // The same solve, scored by the constraints given
+            // (optimaru.assembly_line_balancing.constraints); None = the default set. A name may be
+            // picked several times, each pick with its own knobs.
             .def(
                     "solve_with_constraints",
                     [](Solver& solver, AssemblyLineBalancingProblem& problem,
@@ -196,15 +177,8 @@ PYBIND11_MODULE(_core, m) {
                     },
                     py::arg("problem"), py::arg("constraints") = py::none());
 
-    // The raw per-unit costs of an assembly on `problem` — the input
-    // optimaru.assembly_line_balancing.constraints.score() turns into a score — in
-    // catalog (list_constraints()) order. Scoring once is enough: re-pricing
-    // any assembly is pure Python arithmetic on these. None = the default
-    // assembly; a pick list scores exactly those picks (apply_constraints),
-    // each entry carrying its pick's knobs. The keys are opy::constraint_costs'
-    // (the k-th instance of a name "<name>#<k>", in calculator order); only
-    // the order of the names follows the catalog, each name's instances stay
-    // together in their own order.
+    // Raw costs of the default assembly or of the picks, the names in catalog order (an assembly
+    // has its unit constraints first).
     m.def(
             "constraint_costs",
             [](AssemblyLineBalancingProblem& problem, const py::object& constraints) {
@@ -231,8 +205,7 @@ PYBIND11_MODULE(_core, m) {
             py::arg("problem"), py::arg("constraints") = py::none(),
             "Raw per-unit cost of every constraint, before weight/exponent/offset/level.");
 
-    // recommend_placements() and explain_placements() on the objective of
-    // constraint_costs(). A value is a station index.
+    // A value is a station index.
     opy::PlacementNames<AssemblyLineBalancingProblem> names;
     names.noun = "task";
     names.element = [](const AssemblyLineBalancingProblem& problem, int i) {
@@ -245,8 +218,6 @@ PYBIND11_MODULE(_core, m) {
                     [] { return defaultConstraints(); }, &ScoreCalculator::prepare),
             names);
 
-    // The constraint names this domain scores, in catalog order — the same
-    // strings a score breakdown reports.
     m.def(
             "list_constraints",
             [] {
@@ -257,12 +228,7 @@ PYBIND11_MODULE(_core, m) {
             },
             "Constraint names available to optimaru.assembly_line_balancing.constraints.");
 
-    // The constraint catalog, read off the same default assembly:
-    // constraint_info() -> [ConstraintInfo(name, default_level,
-    // default_weight, level_flippable, reward, default_enabled), ...] in
-    // list_constraints() order. The defaults live in the C++ components only.
-    // (The rows come from catalogRows(), the assembly's info() in catalog
-    // order: an assembly lists its unit components before its globals, and
-    // this domain interleaves them.)
+    // The catalog's rows are in catalog order; info() of an assembly has the unit constraints
+    // first.
     opy::detail::bind_info_rows(m, [] { return catalogRows(); });
 }

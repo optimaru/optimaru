@@ -8,14 +8,9 @@
 
 namespace fl {
 
-// Hard, weight 1: facilityCapacityCost — the demand a facility carries beyond
-// its capacity. Raw cost per facility = max(0, assigned demand - capacity),
-// so 0 = within capacity. A facility nobody uses is never penalized, even with
-// a capacity below 0 (LoadConstraint does not ask about it).
-//
-// max(0, demand - capacity) is no sum of per-member terms, so the marginal
-// cost of one consumer depends on what the others bring: FacilityLoads keeps
-// that, and the delta is two evaluations of the clamp.
+// Demand beyond the capacity. Per facility: max(0, assigned demand - capacity). A facility without
+// consumers costs nothing, even with a capacity below 0. FacilityLoads keeps the demand, so a delta
+// evaluates the clamp twice.
 struct FacilityCapacityCost final
     : optimaru::LoadConstraint<FacilityCapacityCost, FacilityLocationProblem, FacilityLoads> {
     static constexpr double kDefaultWeight = 1.0;

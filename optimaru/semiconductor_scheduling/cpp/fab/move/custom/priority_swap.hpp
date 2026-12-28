@@ -9,17 +9,9 @@
 
 namespace fab {
 
-// ---------------------------------------------------------------------------
-// PrioritySwapMove — exchange the decode priorities of two operations
-// ---------------------------------------------------------------------------
-// The search's second neighbour: swap the ranks of two rows and keep
-// both machine choices (both slots). It prefers rows of different lots,
-// whose ranks compete at the same decode steps; a row of the same lot is
-// the fallback. A pair with equal ranks is no move.
-//
-// The built-in assignment swap is no substitute: it exchanges whole values, so the
-// machine slot of one operation would land on another operation's option
-// list.
+// Swaps the ranks of two rows, which keep their machine options. Prefers rows of different lots,
+// whose ranks compete at the same decode steps. Two equal ranks are no move. The engine's own swap
+// would exchange whole values and put one operation's machine slot on the other's options.
 class PrioritySwapMove final : public optimaru::MoveOperator<SemiconductorSchedule> {
 public:
     const char* name() const override { return "prioritySwap"; }

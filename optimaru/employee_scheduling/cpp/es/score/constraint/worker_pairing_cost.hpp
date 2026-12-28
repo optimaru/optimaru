@@ -5,17 +5,10 @@
 
 namespace es {
 
-// Soft, weight 1, global: workerPairingCost, a directional worker pairing
-// over a set of (day, location) target buckets in which BOTH workers are
-// eligible (the caller resolves the candidate filter and passes only those
-// buckets). With penalty = false ("should share the same shift") a violation
-// is a bucket where exactly one of the pair works it (XOR); with penalty =
-// true ("should not share") a violation is a bucket where both work it. Raw
-// cost = the number of violating buckets — >= 0 in BOTH modes (it is not a
-// reward) — so 0 = the pairing holds on every bucket. anchor/paired are
-// engine worker indices (the default -1 never works, so it never costs). Only
-// these two units affect the cost, so on_unit_changed ignores others. Each
-// instance carries the label "Worker pairing[<anchor>==|!=<paired>]".
+// Two employees who should, or should not, work together, over given (day, location) pairs; the
+// caller passes only pairs both could work. penalty = false: 1 per pair where exactly one of them
+// works. penalty = true: 1 per pair where both work. Never a reward. anchor and paired are employee
+// indices; the default -1 never costs.
 struct WorkerPairingCost final : EsGlobalConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
@@ -28,7 +21,7 @@ struct WorkerPairingCost final : EsGlobalConstraint {
           paired_(paired),
           penalty_(penalty) {
         label = "Worker pairing[" + std::to_string(anchor_) + (penalty_ ? "!=" : "==") +
-                std::to_string(paired_) + "]";  // display only; never a lookup key
+                std::to_string(paired_) + "]";  // display only
         const std::size_t n = std::min(bucketDays.size(), bucketLocations.size());
         for (std::size_t i = 0; i < n; ++i)
             targets_.emplace(bucketDays[i], std::move(bucketLocations[i]));
@@ -51,7 +44,7 @@ struct WorkerPairingCost final : EsGlobalConstraint {
     void on_unit_changed(const EmployeeSchedule&, int unit,
                          const std::vector<int>& members) override {
         if (unit != anchor_ && unit != paired_) return;
-        // One worker can be both.
+        // Both may be the same employee.
         if (unit == anchor_) aMembers_ = members;
         if (unit == paired_) bMembers_ = members;
         recompute();

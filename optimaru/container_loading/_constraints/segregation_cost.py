@@ -2,11 +2,11 @@ from ..._constraint import Constraint
 
 
 class SegregationCost(Constraint):
-    """Items a segregation rule keeps apart that are not. Default: hard, weight 1.
+    """Items that a segregation rule keeps apart but the load does not. Default: hard, weight 1.
 
-    Each pair of placed items in one container whose `segregation_class`es a rule of the
-    problem's `segregation_rules` keeps out of one container counts 1, and so does each pair
-    whose classes must keep a `distance` and stand closer than it in the floor plane."""
+    Counts the pairs of placed items in one container whose `segregation_class`es a rule in `segregation_rules`
+    keeps in different containers, or whose rule asks for a `distance` in the floor plane that they do not keep.
+    """
 
     name = "segregation_cost"
     label_en = "Segregation"

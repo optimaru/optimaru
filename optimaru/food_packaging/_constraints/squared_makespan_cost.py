@@ -2,13 +2,10 @@ from ..._constraint import Constraint
 
 
 class SquaredMakespanCost(Constraint):
-    """The **square** of each line's busy time. Default: soft, weight 1.
+    """The square of each line's busy time, which spreads the jobs evenly over the lines. Default: soft, weight 1.
 
-    Squaring pushes toward spreading jobs evenly across lines rather than just shrinking
-    the total. An empty line costs nothing.
-
-    The square lives inside the raw cost rather than in `exponent` on purpose — the
-    exponent shapes the raw cost on top of it, so callers can still layer more shaping."""
+    An empty line costs nothing. The raw cost is already squared: `exponent` shapes it further.
+    """
 
     name = "squared_makespan_cost"
     label_en = "Squared line makespan"

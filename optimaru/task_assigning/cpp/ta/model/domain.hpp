@@ -14,55 +14,30 @@
 
 namespace ta {
 
-// ---------------------------------------------------------------------------
-// Time
-// ---------------------------------------------------------------------------
-// Times are minutes counted as plain 64-bit integers (Task::startTime /
-// TaskType::baseDuration).
 using Minutes = std::int64_t;
 
 constexpr Minutes kNullTime = -1;  // startTime of an unassigned task
 
-// ---------------------------------------------------------------------------
-// Score  (four score levels: [1]hard/[3]soft)
-// ---------------------------------------------------------------------------
-// This use case scores four levels, 1 hard and 3 soft:
-//   hard[0]  requiredSkillCost          (missing skill count)
-//   soft[0]  unassignedTasksCost        (1 per unassigned task)
-//   soft[1]  squaredMakespanCost        (employee endTime^2 each)
-//   soft[2]  {critical|major|minor}PriorityTaskEndTimeCost
-//            (endTime x 4 / x 2 / x 1)
-// The generic engine (core/optimaru/) only knows Score(int64 hard,
-// double soft); its constraints score on three levels (hard, medium, soft).
-// Mapping rule (level priority preserved):
+// The score has four levels, the engine's (int64 hard, double soft) two:
 //
-//   hard[0] -> Level::Hard, soft[0] -> Level::Medium, soft[1] and soft[2]
-//   -> Level::Soft, folded as
-//   engine.hard = hard * kMissingSkillUnit + soft0   (kMediumFold:
-//                 MediumFold::below_hard(kMissingSkillUnit = 10^9))
-//   engine.soft = soft1 * kMakespanUnit + soft2      (kMakespanUnit = 10^7)
+//   hard   requiredSkillCost        missing skills
+//   soft0  unassignedTasksCost      unassigned tasks (Level::Medium)
+//   soft1  squaredMakespanCost      squared end time per employee
+//   soft2  priority end times       end time x 4 / x 2 / x 1
 //
-// The medium level folds BELOW hard: one hard unit (a missing skill) weighs
-// 10^9 medium units (unassigned tasks). The two soft levels share the
-// engine's one soft level, and soft[1] stays above soft[2] because
-// squaredMakespanCost's default weight IS kMakespanUnit (the components
-// declare their defaults; the fold carries no weight). At the default weights
-// the decomposed calculator (MediumFoldOf below) and this adapter produce the
-// same engine score bit for bit; an explicit weight stays in units of its
-// level (a medium weight in tasks, a hard one in missing skills).
+//   engine.hard = hard * kMissingSkillUnit + soft0
+//   engine.soft = soft1 * kMakespanUnit + soft2
 //
-// All four levels penalize whole units (skill counts / task counts / squared
-// minutes / weighted minutes), so every component is a non-positive integer:
-//  - engine.hard is exact int64 arithmetic; hard dominates soft0 as long as
-//    |soft0| < 10^9, i.e. fewer than 10^9 tasks.
-//  - engine.soft is exact inside the double's 2^53 integer range as long as
-//    |soft1| < 9 * 10^8 (sum of squared employee end-minutes) and soft1
-//    dominates soft2 as long as |soft2| < 10^7 (weighted end-minute sum).
-//    That covers instances whose horizon is tens of thousands of minutes.
-// One semantic wrinkle: the engine's feasible() (engine.hard >= 0) now
-// also requires soft0 == 0. Because the engine's sequence local search keeps
-// every task assigned once construction finished, final solutions always
-// have soft0 == 0, so feasibility coincides with hard == 0.
+// Medium folds in below hard: a missing skill outweighs 10^9 unassigned tasks. soft1 and soft2
+// share the soft level, and the default weight of squaredMakespanCost is kMakespanUnit, which keeps
+// soft1 above soft2.
+//
+// All costs are integers. The order of the levels holds while |soft0| < 10^9, |soft1| < 9 * 10^8
+// (then engine.soft is exact in a double) and |soft2| < 10^7, enough for a horizon of tens of
+// thousands of minutes.
+//
+// The engine's feasible() (engine.hard >= 0) also asks for soft0 == 0. That holds after every
+// construction, which assigns all tasks.
 constexpr std::int64_t kMissingSkillUnit = 1000000000LL;
 constexpr std::int64_t kMakespanUnit = 10000000LL;
 constexpr optimaru::MediumFold kMediumFold = optimaru::MediumFold::below_hard(kMissingSkillUnit);
@@ -94,28 +69,22 @@ struct Score {
         return hard == o.hard && soft0 == o.soft0 && soft1 == o.soft1 && soft2 == o.soft2;
     }
 
-    // Printed as: [0]hard/[0/-3725/-77]soft
+    // For example [0]hard/[0/-3725/-77]soft.
     std::string str() const {
         return "[" + std::to_string(hard) + "]hard/[" + std::to_string(soft0) + "/" +
                std::to_string(soft1) + "/" + std::to_string(soft2) + "]soft";
     }
 };
 
-// hard -> hard, soft0 -> medium (below hard), soft1 * kMakespanUnit + soft2
-// -> soft, through the domain's medium fold.
 inline optimaru::Score toEngineScore(const Score& s) {
     return kMediumFold.to_engine(s.hard, static_cast<double>(s.soft0),
                                  static_cast<double>(s.soft1) * static_cast<double>(kMakespanUnit) +
                                          static_cast<double>(s.soft2));
 }
 
-// A best-score LIMIT (Solver::Config::target_score) in engine terms.
-// kNoLevelFloor (INT64_MIN) on soft1 or soft2 means "no floor on the soft
-// levels": the engine's soft limit becomes -inf, so only hard and soft0 (the
-// levels folded into the engine's hard level, compared exactly) count and no
-// soft score, however low, can miss the stop. stop_at_first_feasible passes
-// (0, 0, kNoLevelFloor, kNoLevelFloor): every skill met and every task
-// assigned. Any other limit folds as a score.
+// A target score in engine terms. kNoLevelFloor (INT64_MIN) on soft1 or soft2 means no floor on the
+// soft levels: only hard and soft0 are compared. stop_at_first_feasible passes (0, 0,
+// kNoLevelFloor, kNoLevelFloor). Any other limit folds as a score.
 using optimaru::kNoLevelFloor;
 
 inline optimaru::Score toEngineScoreLimit(const Score& limit) {
@@ -125,19 +94,14 @@ inline optimaru::Score toEngineScoreLimit(const Score& limit) {
     return toEngineScore(limit);
 }
 
-// Inverse of toEngineScore. Every constraint penalizes (all levels <= 0 and
-// integral), so truncating integer division decodes the levels exactly.
+// Inverse of toEngineScore, exact because every level is an integer <= 0.
 inline Score fromEngineScore(const optimaru::Score& e) {
     const std::int64_t combinedSoft = optimaru::round_score_level(e.soft, "soft");
     return {e.hard / kMissingSkillUnit, e.hard % kMissingSkillUnit, combinedSoft / kMakespanUnit,
             combinedSoft % kMakespanUnit};
 }
 
-// ---------------------------------------------------------------------------
-// Enums  (Affinity / Priority)
-// ---------------------------------------------------------------------------
-// Affinity of an employee for a customer: better affinity means the task
-// takes fewer minutes (baseDuration x multiplier).
+// Affinity of an employee for a customer: it multiplies the base duration (1 to 4).
 enum class Affinity {
     NONE,    // multiplier 4
     LOW,     // multiplier 3
@@ -161,17 +125,11 @@ inline int durationMultiplier(Affinity affinity) {
 
 enum class Priority { MINOR, MAJOR, CRITICAL };
 
-// ---------------------------------------------------------------------------
-// Customer  (problem fact)
-// ---------------------------------------------------------------------------
 struct Customer {
     std::string id;
     std::string name;
 };
 
-// ---------------------------------------------------------------------------
-// TaskType  (problem fact)
-// ---------------------------------------------------------------------------
 struct TaskType {
     std::string code;
     std::string title;
@@ -179,15 +137,11 @@ struct TaskType {
     std::vector<std::string> requiredSkills;
 };
 
-// ---------------------------------------------------------------------------
-// Task  (the list element)
-// ---------------------------------------------------------------------------
-// The input fields are immutable; the derived fields (employee, startTime)
-// are computed from the employees' task lists:
-//   startTime = kNullTime                     if unassigned
-//             = minStartTime                  if first in the list
-//             = max(previous.endTime, minStartTime) otherwise
-//   endTime   = startTime + baseDuration * affinityMultiplier
+// A task. employee and startTime are derived from the task lists:
+//
+//   startTime  kNullTime when unassigned, minStartTime for the first of a list, then max(previous
+//   endTime, minStartTime)
+//   endTime    startTime + baseDuration * affinity multiplier
 struct Task {
     std::string id;
     int taskType = -1;  // index into TaskAssigningSolution::taskTypes
@@ -196,23 +150,20 @@ struct Task {
     Minutes minStartTime = 0;
     Priority priority = Priority::MINOR;
 
-    // --- derived (recomputed by ScoreCalculator::updateShadowVariables) ---
+    // Set by ScoreCalculator::updateShadowVariables.
     int employee = -1;  // -1 == unassigned
     Minutes startTime = kNullTime;
 };
 
-// ---------------------------------------------------------------------------
-// Employee  (holds the decision variable)
-// ---------------------------------------------------------------------------
-// tasks is the decision variable: the ordered task indices this employee
-// performs back to back. A task in no list is unassigned.
+// An employee. `tasks` is the decision variable: the task indices they do back to back, in order. A
+// task in no list is unassigned.
 struct Employee {
     std::string id;
     std::string fullName;
     std::vector<std::string> skills;
-    // Affinity per customer index; missing entries mean Affinity::NONE.
+    // By customer index; a missing entry means Affinity::NONE.
     std::vector<Affinity> affinityByCustomer;
-    std::vector<int> tasks;  // ordered task indices — the decision variable
+    std::vector<int> tasks;  // task indices in order: the decision
 
     Affinity affinity(int customerIndex) const {
         if (customerIndex < 0 || customerIndex >= static_cast<int>(affinityByCustomer.size()))
@@ -221,9 +172,7 @@ struct Employee {
     }
 };
 
-// ---------------------------------------------------------------------------
-// TaskAssigningSolution  (the problem and its solution)
-// ---------------------------------------------------------------------------
+// The problem and its solution.
 struct TaskAssigningSolution {
     std::vector<TaskType> taskTypes;
     std::vector<Customer> customers;
@@ -232,8 +181,7 @@ struct TaskAssigningSolution {
 
     Score score;
 
-    // Duration of `task` when done by `employeeIndex`:
-    // baseDuration x the affinity multiplier; unassigned uses NONE (x 4).
+    // The duration of `task` when `employeeIndex` does it; unassigned counts as NONE (x 4).
     Minutes taskDuration(const Task& task, int employeeIndex) const {
         const Affinity affinity = employeeIndex < 0
                                           ? Affinity::NONE
@@ -241,8 +189,7 @@ struct TaskAssigningSolution {
         return taskTypes[task.taskType].baseDuration * durationMultiplier(affinity);
     }
 
-    // Missing skill count: required skills of the task's type that the
-    // employee does not have. It depends on the type alone.
+    // The skills the task's type requires and the employee lacks. Depends on the type alone.
     int missingSkillCount(const Task& task, int employeeIndex) const {
         return missingSkillCount(task.taskType, employeeIndex);
     }
@@ -267,13 +214,8 @@ struct TaskAssigningSolution {
 
 }  // namespace ta
 
-// ---------------------------------------------------------------------------
-// SolutionTraits specialization  (describes the solution's shape to the
-// engine): the lists are the employees' ordered task index sequences, the
-// elements are the tasks. A task missing from every list is unassigned; the
-// engine's construction heuristic assigns every task and local search keeps
-// them assigned. No task is pinned, so no is_pinned hook is declared.
-// ---------------------------------------------------------------------------
+// The lists are the employees' task sequences, the elements are the tasks. A task in no list is
+// unassigned.
 template <>
 struct optimaru::SolutionTraits<ta::TaskAssigningSolution> {
     static constexpr optimaru::Shape shape = optimaru::Shape::Sequence;
@@ -306,8 +248,7 @@ struct optimaru::SolutionTraits<ta::TaskAssigningSolution> {
     }
 };
 
-// The domain's medium fold for the decomposed calculator (see the Score
-// adapter above): unassignedTasksCost (Level::Medium) folds below hard.
+// unassignedTasksCost (Level::Medium) folds in below hard.
 template <>
 struct optimaru::MediumFoldOf<ta::TaskAssigningSolution> {
     static constexpr optimaru::MediumFold value = ta::kMediumFold;

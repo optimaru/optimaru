@@ -1,7 +1,4 @@
-"""Constraint spot checks: re-verifies the hand-computed cases of the C++ tests through _core.
-
-Per-constraint values are read from `constraint_costs()` (the raw cost per unit, summed
-here), the only per-constraint surface."""
+"""The hand-computed cases of the C++ tests, through `constraint_costs()`."""
 
 import pytest
 
@@ -13,7 +10,7 @@ PA_S, PA_L, PB = 0, 1, 2  # the three products of the test matrix (A large keeps
 
 
 def make_schedule(operator_count, lines, loose_jobs=(), pooled_jobs=()):
-    """Build a schedule with a fixed three-product cleaning matrix.
+    """A schedule with a fixed cleaning matrix of three products.
 
     lines: [(operator_index, [(product, duration, ideal_end, max_end), ...])]
     """
@@ -43,19 +40,19 @@ def make_schedule(operator_count, lines, loose_jobs=(), pooled_jobs=()):
 
 
 def raw_total(schedule, name):
-    """The raw cost of one constraint, summed over its units (lines, then the pool)."""
+    """The raw cost of one constraint, summed over its units."""
     return sum(fp.constraint_costs(schedule)[name]["costs"])
 
 
 def test_max_end_time_cost():
-    # J1 fits 200 exactly; J2 ends at 350, 100 minutes late against maxEnd 250.
+    # J1 ends at 200, its deadline; J2 at 350, 100 minutes late.
     schedule = make_schedule(1, [(0, [(PA_S, 200, BIG, 200), (PA_S, 150, BIG, 250)])])
     assert fp.calculate_score(schedule) == fp.Score(-100, 0, -(350 * 350))
     assert raw_total(schedule, "max_end_time_cost") == 100
 
 
 def test_cleanup_chain_shadows():
-    # B -> A small cleaning 60 minutes: J1 cleans [100,160) then produces 160..260.
+    # Cleaning B -> A small takes 60: J1 cleans [100, 160) and runs 160..260.
     schedule = make_schedule(1, [(0, [(PB, 100, BIG, BIG), (PA_S, 100, BIG, BIG)])])
     schedule.update_shadow_variables()
     j1 = schedule.jobs[1]
@@ -66,7 +63,7 @@ def test_cleanup_chain_shadows():
 
 
 def test_operator_cleaning_conflict_cost():
-    # Lines 0/1 share operator 0: cleaning windows [10,70) and [30,90) overlap 40 minutes.
+    # Lines 0 and 1 share operator 0: windows [10, 70) and [30, 90) overlap 40 minutes.
     schedule = make_schedule(
         2,
         [
@@ -80,7 +77,6 @@ def test_operator_cleaning_conflict_cost():
 
 
 def test_unassigned_jobs_cost():
-    # Both loose jobs (outside any list) and jobs in the pool count as unassigned.
     schedule = make_schedule(
         1,
         [(0, [(PA_S, 100, BIG, BIG)])],
@@ -92,7 +88,7 @@ def test_unassigned_jobs_cost():
 
 
 def test_squared_makespan_cost():
-    # Line 0: 100 minutes. Line 1: ends at 200 + cleaning 40 + 1000 = 1240.
+    # Line 0: 100 minutes. Line 1: 200 + cleaning 40 + 1000 = 1240.
     schedule = make_schedule(
         2,
         [(0, [(PA_S, 100, BIG, BIG)]), (1, [(PA_S, 200, BIG, BIG), (PB, 1000, BIG, BIG)])],
@@ -111,7 +107,7 @@ def test_missing_cleanup_raises():
 
 
 def test_operator_helpers():
-    # The shared cleaning windows of lines 0/1 overlap 58 minutes; hill climbing separates them to 0.
+    # The windows of lines 0 and 1 overlap 58 minutes; another operator brings that to 0.
     schedule = make_schedule(
         2,
         [
@@ -133,7 +129,7 @@ def _with_missing_pair(schedule):
 
 
 def test_missing_cleanup_raises_on_every_score_path():
-    # The constraint path used to read the missing entry as -1 minute of cleaning.
+    # The missing entry must not be read as -1 minute of cleaning.
     schedule = _with_missing_pair(make_schedule(1, [(0, [(PB, 100, BIG, BIG), (PA_S, 100, BIG, BIG)])]))
     with pytest.raises(ValueError, match="Cleanup duration"):
         fp.calculate_score(schedule)
@@ -144,18 +140,18 @@ def test_missing_cleanup_raises_on_every_score_path():
 @pytest.mark.parametrize("constraints", [None, "default"])
 def test_solve_refuses_a_missing_pair_it_could_meet(constraints):
     picks = get_constraints() if constraints else None
-    # A fine order to start from: the search could still put A small after B.
+    # A fine order to start from, but the search could put A small after B.
     schedule = _with_missing_pair(make_schedule(1, [(0, [(PA_S, 100, BIG, BIG), (PB, 100, BIG, BIG)])]))
     with pytest.raises(ValueError, match="Cleanup duration"):
         fp.solve(schedule, time_limit_seconds=0.2, random_seed=1, constraints=picks)
-    # Scoring the fine order stays allowed.
+    # Scoring the fine order is allowed.
     assert fp.calculate_score(schedule).hard == 0
 
 
 def test_inputs_changed_after_a_score_are_prepared_again():
     schedule = make_schedule(1, [(0, [(PA_S, 100, BIG, BIG)])], loose_jobs=[(PA_S, 50, BIG, BIG)])
     assert fp.calculate_score(schedule) == fp.Score(0, -50, -(100 * 100))
-    # A list naming a job that does not exist was read out of bounds before.
+    # Must not be read out of bounds.
     lines = schedule.lines
     lines[0].jobs = [0, 7]
     schedule.lines = lines
@@ -164,7 +160,7 @@ def test_inputs_changed_after_a_score_are_prepared_again():
             call(schedule)
     with pytest.raises(ValueError, match="out of range"):
         schedule.update_shadow_variables()
-    # A job added after the first score is scored, not read past the old tables.
+    # A job added after the first score is scored too.
     lines[0].jobs = [0, 2]
     schedule.lines = lines
     schedule.jobs = [*schedule.jobs, fp.Job("2", "job2", PA_S, 30, 0, BIG, BIG)]
@@ -177,8 +173,7 @@ def test_pins_set_after_a_solve_hold_in_the_next_one():
     specs = [(PA_S, 60, BIG, BIG)] * 6
     schedule = make_schedule(2, [(0, []), (1, [])], loose_jobs=specs)
     fp.solve(schedule, time_limit_seconds=0.2, random_seed=1)
-    # Everything on line 0 and pinned there: far from the best, so a search that
-    # ignored the pins would move it.
+    # Everything is pinned on line 0, far from the best: a search that ignored the pins would move it.
     jobs = schedule.jobs
     for job in jobs:
         job.pinned = True

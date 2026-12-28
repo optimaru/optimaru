@@ -5,11 +5,8 @@
 
 namespace ms {
 
-// Hard, weight 1: overtimeCost — a meeting that runs past the end of the
-// calendar, i.e. no TimeGrain exists at its last grain index. Raw cost
-// per meeting = that last grain index (NOT the overrun), so overrunning
-// further costs more; 0 = every
-// meeting ends on an existing grain.
+// A meeting that runs past the end of the calendar: no TimeGrain exists at its last grain index.
+// Raw cost per meeting = that index, not the overrun, so running further over costs more.
 struct OvertimeCost final : PerAssignmentConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;

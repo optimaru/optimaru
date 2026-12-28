@@ -2,12 +2,12 @@ from ..._constraint import Constraint
 
 
 class AssignmentCountImbalanceCost(Constraint):
-    """LoadBalance unfairness of assignment counts per team. Default: medium, weight 1.
+    """How unevenly the slots are spread over the teams (load-balance unfairness), as one total. Default: medium,
+    weight 1.
 
-    Only teams that actually have assignments enter the balance (a team without
-    assignments is not counted as load 0). The statistic crosses units, so this is a global constraint. The weight
-    is in medium units; the domain folds the medium level into the engine soft level
-    as `medium * 1e6`."""
+    A team without any slot is left out, not counted as 0. The weight is in units of its level; medium is folded
+    into soft at 1e6 per unit.
+    """
 
     name = "assignment_count_imbalance_cost"
     label_en = "Uneven assignment counts across teams"

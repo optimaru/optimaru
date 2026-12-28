@@ -5,11 +5,8 @@
 
 namespace vrp {
 
-// Soft, weight 0 (opt-in, default_enabled = false): latencyCost -- how long
-// customers wait for their vehicle. Raw cost per vehicle = the sum over its
-// visits of max(0, arrival time - vehicle departure time), in seconds; 0 = an
-// unused vehicle (and the pool list). Give it a weight to serve visits early
-// in the route.
+// How long the visits wait for their vehicle. Per vehicle: the sum over its visits of max(0,
+// arrival - vehicle departure), in seconds.
 struct LatencyCost final : detail::PerVehicleConstraint {
     // Reads no more of a vehicle than lists_alike compares (domain.hpp).
     bool tells_alike_lists_apart() const override { return false; }

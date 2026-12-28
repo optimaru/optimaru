@@ -1,19 +1,15 @@
-"""Pydantic v2 mirror of the engine domain — for JSON serialization/deserialization.
+"""The tournament schedule as a pydantic model, the JSON contract. Teams and days are referred to by their position
+in the list.
 
-Mirrors `_core`'s Team/Day/UnavailabilityPenalty/TeamAssignment/TournamentSchedule
-1:1. Teams/days are referenced by list index (a team is identified by its teams index,
-a day by its days index).
-
-Score mapping (hard / medium / soft -> engine Score):
-``score_hard`` is the hard level as-is, ``score_soft`` is
-``-(medium unfairness * 1e6 + soft unfairness)`` — folded with a 1e6 offset so medium
-(per-team assignment balance) always dominates soft (head-to-head balance)::
+`to_core()` builds the engine's `TournamentSchedule`, `from_core()` the model back, with teams and score::
 
     from optimaru.tournament_scheduling.models import TournamentScheduleModel, generate_demo_data
 
-    model = generate_demo_data()                 # the demo instance
+    model = generate_demo_data()
     clone = TournamentScheduleModel.model_validate_json(model.model_dump_json())
-    schedule = clone.to_core()                   # pydantic -> engine
+    schedule = clone.to_core()
+
+``score_soft`` is ``-(medium unfairness * 1e6 + soft unfairness)``.
 """
 
 import random
@@ -50,28 +46,30 @@ __all__ = [
 
 
 class TeamModel(StrictModel):
-    """A participating team, identified by its list index. Results name it by `name`: a solve
-    refuses two teams with one name."""
+    """A team, identified by its position in the list. Results name it by `name`: a solve refuses two teams with
+    one name.
+    """
 
     name: str
 
 
 class DayModel(StrictModel):
-    """A match day. date_index is informational (references use the days list index)."""
+    """A match day. date_index is for information only; references use the position in the list."""
 
     date_index: int = Field(ge=0)
 
 
 class UnavailabilityPenaltyModel(StrictModel):
-    """Unavailability: one hard point when (team, day) has at least one assignment."""
+    """The team cannot play on the day: one hard point when it has at least one slot there."""
 
     team: int = Field(ge=0)
     day: int = Field(ge=0)
 
 
 class TeamAssignmentModel(StrictModel):
-    """One match slot of a day. team is the decision variable
-    (None == unassigned); ids must be unique (a solve refuses a repeated one)."""
+    """A match slot of a day. `team` is the decision (None = unassigned). ids must be unique: a solve refuses a
+    repeated one.
+    """
 
     id: int
     day: int = Field(ge=0)
@@ -81,7 +79,7 @@ class TeamAssignmentModel(StrictModel):
 
 
 class TournamentScheduleModel(StrictModel):
-    """Pydantic mirror of the schedule. score is a read-only result, kept as a separate field."""
+    """The problem and its solution. `score` is a read-only result."""
 
     teams: list[TeamModel]
     days: list[DayModel]
@@ -92,8 +90,9 @@ class TournamentScheduleModel(StrictModel):
 
     @model_validator(mode="after")
     def _check_indices(self):
-        """Team and day positions (the engine refuses one out of range too). A penalty has no id, so
-        its errors give its place in the list."""
+        """The engine refuses a position out of range too. A penalty has no id, so its errors give its place in the
+        list.
+        """
         team_count = len(self.teams)
         day_count = len(self.days)
         valid_teams = valid_positions(team_count)
@@ -117,7 +116,7 @@ class TournamentScheduleModel(StrictModel):
         return self
 
     def to_core(self) -> "_core.TournamentSchedule":
-        """pydantic -> engine object (the score field is ignored; the engine recomputes it)."""
+        """The engine object of this model. The score is not passed on: the engine recomputes it."""
         self._check_indices()  # the fields stay mutable after validation
         return _core.TournamentSchedule(
             [_core.Team(t.name) for t in self.teams],
@@ -137,7 +136,7 @@ class TournamentScheduleModel(StrictModel):
 
     @classmethod
     def from_core(cls, schedule: "_core.TournamentSchedule") -> "TournamentScheduleModel":
-        """engine object -> pydantic (including the current assignment and score)."""
+        """The model of an engine object, with its assignment and score."""
         return cls(
             teams=[TeamModel(name=t.name) for t in schedule.teams],
             days=[DayModel(date_index=d.date_index) for d in schedule.days],
@@ -165,8 +164,9 @@ def _pick(rng: random.Random, n: int) -> int:
 
 
 def generate_demo_data() -> TournamentScheduleModel:
-    """The demo instance: 7 teams, 18 days x 4 slots = 72
-    assignments, 12 unavailable days drawn from a seeded ``random.Random`` (deterministic)."""
+    """The demo instance: 7 teams, 18 days x 4 slots = 72 assignments, 12 unavailable days. Always the same
+    (seeded).
+    """
     rng = random.Random(0)
     teams = ["Maarten", "Geoffrey", "Lukas", "Chris", "Fred", "Radek", "Maciej"]
     day_count = 18
@@ -189,20 +189,13 @@ demo_data = generate_demo_data  # the name before 0.5.1
 
 
 def with_initial_solution(problem, solution):
-    """Return a copy of `problem` whose search starts from `solution`.
+    """A copy of `problem` whose search starts from `solution`: a solved model, or a dict of that shape.
 
-    `solution` is what a solve returns: a `TournamentScheduleModel`, or a plain dict of
-    that shape (the JSON the API returned). Assignments are matched by id. An
-    assignment left out becomes unassigned and the construction heuristic places it,
-    and only it, so a complete solution starts the search exactly from it. `problem`
-    is not mutated. Pinned assignments keep their team on `problem`, whatever
-    `solution` says.
+    Assignments are matched by id. One left out is unassigned and placed by the construction; a complete
+    solution is the start as it is. Pinned assignments keep their team on `problem`.
 
-    `team` is a position in `teams`, so it is only valid for the same teams in the
-    same order: ValueError if `solution` lists different ones.
-
-    Raises ValueError naming the assignment for an unknown or repeated id and for a
-    `team` outside 0..team_count - 1 (None is unassigned).
+    `team` is a position in `teams`, so it is only valid for the same teams in the same order. Raises ValueError
+    for other teams, an unknown or repeated id and a `team` outside 0..team_count - 1 (None = unassigned).
     """
     if not isinstance(problem, TournamentScheduleModel):
         raise TypeError(f"problem must be a TournamentScheduleModel: {type(problem)!r}")
@@ -228,10 +221,10 @@ def with_initial_solution(problem, solution):
 def disruption(solved, reference) -> DisruptionReport:
     """How far `solved` moved from `reference`, two solved models (or dicts) matched by team assignment id.
 
-    ``changed`` is the team assignments holding another team than in `reference`, or none (what
-    `DisruptionCost` counts), ``by_unit`` the same by the name of the team that lost the slot.
-    `reference` may be a plan of an earlier problem with the same teams: assignments it leaves
-    out are new and never count. Pinned assignments keep the team `solved` gives them."""
+    ``changed``: the assignments with another team, or now with none (what `DisruptionCost` counts).
+    ``by_unit``: the same by the name of the team that lost the slot. Assignments the reference leaves out are
+    new and never count; the teams must be the same.
+    """
     from .constraints import DisruptionCost
 
     plan = with_initial_solution(solved, solved).to_core()
@@ -241,27 +234,25 @@ def disruption(solved, reference) -> DisruptionReport:
 
 
 def parameter_uses(schedule: TournamentScheduleModel) -> list[ParameterUse]:
-    """The parameters `schedule` sets away from their defaults that act only through a cost.
-
-    `tournament_scheduling.solve` refuses a selection that holds none of a parameter's costs
-    (`optimaru._constraint.require_costs`); the table is in docs/input-fields.md."""
+    """The parameters `schedule` sets that act only through a cost (docs/input-fields.md). A selection without any
+    of their costs is refused.
+    """
     if not schedule.unavailability_penalties:
         return []
     return [ParameterUse("the schedule", "unavailability_penalties", [], ("team_unavailability_cost",))]
 
 
 class TournamentScheduleRequest(SolveRequest):
-    """The tournament schedule with the settings of one solve (see `SolveRequest` for those)."""
+    """The tournament schedule with the settings of one solve (see `SolveRequest`)."""
 
     model_input: TournamentScheduleModel
 
 
 def solve_request(request: TournamentScheduleRequest, *, constraints=None) -> TournamentScheduleModel:
-    """Solve a pydantic request and return the solved problem model.
+    """Solve a pydantic request and return the solved problem model. The request is not changed.
 
-    This is ``solve(request.model_input, ...)`` with the request's settings as the keywords
-    of the same names (see `SolveRequest`), and ``constraints`` the selection ``solve``
-    takes. The request is not changed.
+    The same as ``solve(request.model_input, ...)`` with the request's settings as keywords (see
+    `SolveRequest`); ``constraints`` is the selection ``solve`` takes.
     """
     from . import SolverConfig, solve
 
@@ -269,9 +260,8 @@ def solve_request(request: TournamentScheduleRequest, *, constraints=None) -> To
 
 
 def disruption_reference(problem, plan):
-    """The reference of a ``DisruptionCost`` pick on `problem`: `plan` (a solved model or its dict) as the engine reads it.
+    """`plan` (a solved model or its dict) as a ``DisruptionCost`` reference on `problem`, matched by id.
 
-    Matched by id like `with_initial_solution`. ``solve()`` of a model calls it for a reference
-    given as a model or dict; call it to give the reference with a compiled problem (the
-    optimaru API does)."""
+    ``solve()`` of a model converts its reference itself; call this for a compiled problem.
+    """
     return with_initial_solution(problem, plan).to_core()

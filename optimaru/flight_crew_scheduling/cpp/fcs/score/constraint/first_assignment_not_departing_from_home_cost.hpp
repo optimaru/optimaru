@@ -5,12 +5,8 @@
 
 namespace fcs {
 
-// Soft, weight 1'000: firstAssignmentNotDepartingFromHomeCost — the
-// employee's earliest assignment does not leave from their home airport, so
-// they must get there on their own time. Raw cost per employee = the number
-// of their earliest-departure assignments (ties on the earliest departure all
-// count) that leave from another airport, so 0 = the roster starts at home
-// (an employee without assignments costs 0).
+// First assignments that do not leave from the home airport. Per employee: the assignments at their
+// earliest departure time (ties all count) that leave from another airport; 0 without assignments.
 struct FirstAssignmentNotDepartingFromHomeCost final : ItineraryConstraint {
     static constexpr double kDefaultWeight = 1000.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;

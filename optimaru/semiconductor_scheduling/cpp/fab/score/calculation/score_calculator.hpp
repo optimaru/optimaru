@@ -8,45 +8,37 @@
 
 namespace fab {
 
-// ---------------------------------------------------------------------------
-// ScoreCalculator — the full recompute
-// ---------------------------------------------------------------------------
-// rawCostsOf() walks an assignment list exactly
-// like the Python reference `constraint_costs` (and yields the same
-// per-item lists), and the score is the default weighted sum:
+// The full recompute at the default weights, which the tests check the default assembly against.
+// The Python reference `constraint_costs` gives the same raw costs and per-item lists.
 //
-//   hard = -(sum of the 14 hard terms)                 (weight 1 each)
-//   soft = -(preference + min batch size + load imbalance
-//            + 10 * weighted tardiness + cycle time + makespan)
-//
-// The weights are the components' kDefaultWeight; the default plugin
-// assembly scores bit-for-bit the same.
+//   hard = -(sum of the 14 hard terms)
+//   soft = -(preference + min batch size + load imbalance + 10 * weighted tardiness
+//            + cycle time + makespan)
 class ScoreCalculator {
 public:
-    // Validates the schedule (std::invalid_argument, a Python ValueError) and
-    // fills its derived lookups: groups, families, setup / transport tables,
-    // last option per machine, rows, pins per row, resource users. Idempotent.
+    // Validates the schedule (std::invalid_argument) and fills its derived lookups. Does nothing on
+    // a prepared one.
     static void prepare(SemiconductorSchedule& schedule);
-    // The checks prepare() runs on schedule.assignments, for a new list.
+    // prepare()'s checks of schedule.assignments, for a new list.
     static void validateAssignments(const SemiconductorSchedule& schedule,
                                     const std::vector<Assignment>& assignments);
 
     // Data mode: the raw costs of schedule.assignments.
     static RawTotals rawCosts(const SemiconductorSchedule& schedule, RawItems* items = nullptr);
-    // Search mode, full recompute: the seed as supplied while every row holds
-    // its seed value (and the seed was complete), else decode(rows).
+    // Search mode: the seed as given while it was complete and every row holds its seed value, else
+    // decode(rows).
     static RawTotals searchStateRawCosts(const SemiconductorSchedule& schedule);
 
     // The default score of raw totals.
     static Score scoreOf(const RawTotals& raw);
 
-    // Data mode: scores schedule.assignments and stores score, makespan,
-    // totalWeightedTardiness and totalCycleTime (scored = true).
+    // Data mode: scores schedule.assignments and stores score, makespan, totalWeightedTardiness and
+    // totalCycleTime.
     static Score score(SemiconductorSchedule& schedule);
-    // Search mode: the score of the current decision values (full recompute).
+    // Search mode: the score of the current values.
     static Score searchStateScore(const SemiconductorSchedule& schedule);
 
-    // makespan / totalWeightedTardiness / totalCycleTime from raw totals.
+    // Stores makespan, totalWeightedTardiness and totalCycleTime.
     static void storeTotals(SemiconductorSchedule& schedule, const RawTotals& raw);
 };
 

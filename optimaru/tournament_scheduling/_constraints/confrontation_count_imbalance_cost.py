@@ -2,12 +2,11 @@ from ..._constraint import Constraint
 
 
 class ConfrontationCountImbalanceCost(Constraint):
-    """LoadBalance unfairness of head-to-head counts per team pair. Default: soft, weight 1.
+    """How unevenly the meetings are spread over the pairs of teams (load-balance unfairness), as one total.
+    Default: soft, weight 1.
 
-    Each pair of same-day assignments of two different teams counts as one head-to-head
-    (a team is not paired with itself), and only pairs with at least one head-to-head
-    enter the balance. The statistic is over team **pairs**, so it is a global
-    constraint no unit owns."""
+    Two slots of different teams on one day are one meeting. Pairs that never meet are left out.
+    """
 
     name = "confrontation_count_imbalance_cost"
     label_en = "Uneven head-to-head counts across team pairs"

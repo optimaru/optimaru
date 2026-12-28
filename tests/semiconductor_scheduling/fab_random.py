@@ -1,11 +1,9 @@
-"""Seeded random semiconductor-scheduling instances as plain JSON dicts (test helper).
+"""Seeded random instances as plain JSON dicts.
 
-Every instance passes ``SemiconductorScheduleModel`` validation and exercises the quirks the
-port must keep: re-entrant routes, repeated machine options (the scorer reads the last one),
-batch tools with a minimum size, duplicate setup / transport entries (the last one wins),
-machine and resource downtime, duplicated required resources, pins, and assignments that
-break every rule (ineligible machines, wrong durations, overlaps, missing operations,
-``batch_id`` values that are None, empty or shared).
+Every instance passes the validation of ``SemiconductorScheduleModel``. They have re-entrant routes, machines
+listed twice and duplicate setup and transport entries (the last one counts), batch tools with a minimum size,
+downtime, resources listed twice, pins, and assignments that break every constraint, with ``batch_id`` None,
+empty or shared.
 """
 
 from __future__ import annotations
@@ -25,7 +23,7 @@ def _windows(rng: random.Random, count: int, horizon: int = 40) -> list[dict]:
 
 
 def instance(seed: int) -> dict:
-    """One random problem with a random ``assignments`` list (not a decoded schedule)."""
+    """A random problem with a random ``assignments`` list (not decoded)."""
     rng = random.Random(seed)
     machines = []
     for index in range(rng.randint(2, 5)):
@@ -142,7 +140,7 @@ def instance(seed: int) -> dict:
 
 
 def search_state(seed: int, row_count: int, option_counts: list[int]) -> tuple[list[int], list[int]]:
-    """A random (choices, ranks) state: choices may exceed the option count (used modulo), ranks may tie."""
+    """A random (choices, ranks) state: a choice may exceed the option count (it is taken modulo), ranks may tie."""
     rng = random.Random(f"state:{seed}")
     choices = [rng.randint(0, 3 * max(1, count)) for count in option_counts]
     if rng.random() < 0.5:

@@ -1,6 +1,5 @@
-// Semiconductor fab demo: a seeded random instance (photo / etch / diffusion
-// tools, a batch furnace, re-entrant 6-step routes, a shared reticle), solved
-// for N seconds (default 5). Prints the score and the constraint terms.
+// Demo: a random instance (photo, etch and diffusion tools, a batch furnace, re-entrant routes of 6
+// steps, a shared reticle) solved for N seconds (default 5). Prints the score and its terms.
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>

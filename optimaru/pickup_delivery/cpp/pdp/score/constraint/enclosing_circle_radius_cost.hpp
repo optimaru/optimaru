@@ -9,11 +9,8 @@
 
 namespace pdp {
 
-// Soft, weight 0 (opt-in, default_enabled = false): enclosingCircleRadiusCost
-// — how spread out a route is. Raw cost per vehicle = the radius in meters of
-// the smallest circle enclosing its stop points (home excluded); 0 for a
-// route with fewer than two stops (and for the pool list). Give it a weight
-// to prefer compact routes.
+// How spread out a route is. Per vehicle: the radius in meters of the smallest circle around its
+// stops, without the depots; 0 below two stops.
 struct EnclosingCircleRadiusCost final : detail::PerVehicleConstraint {
     static constexpr double kDefaultWeight = 0.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
@@ -22,9 +19,8 @@ struct EnclosingCircleRadiusCost final : detail::PerVehicleConstraint {
         : PerVehicleConstraint("enclosingCircleRadiusCost", weight, kDefaultLevel) {}
     double cost(const PdpRoutePlan& p, int u, const std::vector<int>& members) const override {
         if (detail::isPool(p, u) || members.size() < 2) return 0.0;
-        // Read in the order of the plan's locations, not of the route: the radius of the same
-        // stops is then the same number to the last digit whatever their order, so that
-        // reordering a route never looks like a gain of rounding noise.
+        // In the order of the plan's locations, so that the radius does not depend on the route's
+        // order, not even in the last digit.
         std::vector<int> rows;
         rows.reserve(members.size());
         for (int i : members) rows.push_back(p.nodes[i].locationIndex);

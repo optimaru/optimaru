@@ -1,5 +1,5 @@
-// Order-picking demo: builds the demo warehouse (5 trolleys x 4 buckets x 60x40x20cm, 8 orders over
-// the 37 product catalog, seed 37), solves it for a few seconds and prints the trolley paths.
+// Demo: 5 trolleys of 4 buckets (60x40x20 cm) and 8 orders over the catalog of 37 products, solved
+// for a few seconds. Prints the trolley paths; fails unless the plan is feasible and complete.
 #include <cstdio>
 #include <cstdlib>
 #include <vector>
@@ -24,9 +24,6 @@ int main() {
 
     Solver::Config config;
     config.time_limit = std::chrono::seconds(10);
-    // Every pick assigned and no trolley short on buckets: hard 0. Stop as
-    // soon as a feasible solution is reached? No — keep polishing the travel
-    // distance for the full budget.
     config.seed = 0;
     config.on_new_best = [](std::int64_t step, const Score& score) {
         std::printf("  new best at step %6lld: %s\n", static_cast<long long>(step),
@@ -41,7 +38,7 @@ int main() {
     std::printf("  travel distance:           %lld m\n",
                 static_cast<long long>(totals.distanceFromPreviousPickTaskCost +
                                        totals.distanceFromLastPickTaskToPathOriginCost));
-    // The totals carry the default weight; the count is the raw cost.
+    // The totals include the default weight.
     std::printf("  order splits (x1000):      %lld\n\n",
                 static_cast<long long>(totals.orderSplitByTrolleyCost /
                                        kSoftWeight<OrderSplitByTrolleyCost>));
@@ -58,8 +55,7 @@ int main() {
         std::printf(" -> %s\n", trolley.location.shelvingId().c_str());
     }
 
-    // The demo must reach a feasible plan (hard 0: every order fits in the
-    // assigned trolleys' buckets) with every pick task assigned.
+    // Every pick task must be assigned.
     std::size_t assigned = 0;
     for (const Trolley& trolley : solution.trolleys) assigned += trolley.pickTaskIndices.size();
     if (!solution.score.feasible() || assigned != solution.pickTasks.size()) {

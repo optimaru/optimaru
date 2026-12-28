@@ -1,4 +1,4 @@
-"""pydantic mirror round-trip tests (optimaru.facility_location.models)."""
+"""Round trips of the pydantic model."""
 
 import pytest
 
@@ -30,10 +30,8 @@ def test_json_round_trip_preserves_everything():
     assert rebuilt.facilities[1].setup_cost == 30000
     assert rebuilt.south_west_corner.latitude == 51.44
 
-    # The score fields captured the solved values...
     assert model.score_hard == problem.score.hard
     assert model.score_soft == problem.score.soft
-    # ...and the rebuilt problem recomputes to the same score.
     recomputed = fl.calculate_score(rebuilt)
     assert (recomputed.hard, recomputed.soft) == (problem.score.hard, problem.score.soft)
 

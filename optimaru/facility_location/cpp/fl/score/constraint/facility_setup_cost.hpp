@@ -5,15 +5,9 @@
 
 namespace fl {
 
-// Soft, weight 2: facilitySetupCost — a facility serving at least one
-// consumer costs its setup price once. Raw cost per facility = its setup cost
-// while used, 0 while unused.
-//
-// A step function of "is this facility used at all", which is why the domain
-// ships CloseFacilityMove: no single-consumer move can cross the step.
-//
-// The delta of one consumer is the whole setup cost when nobody else is there
-// and 0 otherwise.
+// The setup cost of every facility with at least one consumer. A consumer changes it only as the
+// first or the last one there, so no change of one consumer closes a facility with several; hence
+// CloseFacilityMove.
 struct FacilitySetupCost final : FlUnitConstraint {
     static constexpr double kDefaultWeight = 2.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;

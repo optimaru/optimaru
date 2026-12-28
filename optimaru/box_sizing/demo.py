@@ -1,8 +1,7 @@
 """The demo instance: a small warehouse's shipments and the box sizes it could stock.
 
-24 candidate box sizes (inner sizes in mm, carrying up to 20 or 30 kg) and, by default, 120
-parcel sizes drawn around a handful of product shapes, with a few sizes shipped often and
-most shipped rarely, from a seeded ``random.Random``. The shelf has room for six sizes.
+24 candidate box sizes (inner sizes in mm, carrying up to 20 or 30 kg) and, by default, 120 parcel sizes around
+a few product shapes, a few shipped often and most rarely. The shelf has room for six sizes.
 """
 
 import random
@@ -39,7 +38,7 @@ CANDIDATE_SIZES = (
     (600, 450, 400),
 )
 
-# What the warehouse ships: (length, width, height) of a typical packed order, in mm.
+# (length, width, height) of a typical packed order, in mm.
 PRODUCT_SHAPES = (
     (150, 100, 40),
     (190, 140, 80),
@@ -54,10 +53,9 @@ PRODUCT_SHAPES = (
 
 
 def generate_demo_data(seed: int = 0, parcel_count: int = 120, max_box_types: int | None = 6) -> BoxSizingProblemModel:
-    """Build the demo `BoxSizingProblemModel` (every parcel's `box` None: the unsolved state).
-
-    `parcel_count` parcel sizes; `max_box_types` sizes may be stocked (None: no limit).
-    The same arguments give the same instance."""
+    """The demo `BoxSizingProblemModel`, unsolved, with `parcel_count` parcel sizes and at most `max_box_types` box
+    sizes in stock (None = no limit). The same arguments give the same instance.
+    """
     rng = random.Random(seed)
     boxes = [
         BoxModel(
@@ -72,7 +70,7 @@ def generate_demo_data(seed: int = 0, parcel_count: int = 120, max_box_types: in
     largest = CANDIDATE_SIZES[-1]
     parcels = []
     for index in range(parcel_count):
-        # Small orders are the common ones.
+        # Small orders are the most common.
         shape = PRODUCT_SHAPES[min(int(rng.expovariate(0.45)), len(PRODUCT_SHAPES) - 1)]
         sides = [
             min(limit, max(20, round(side * rng.uniform(0.75, 1.2) / 5) * 5)) for side, limit in zip(shape, largest)

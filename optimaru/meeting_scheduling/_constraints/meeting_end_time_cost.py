@@ -2,9 +2,9 @@ from ..._constraint import Constraint
 
 
 class MeetingEndTimeCost(Constraint):
-    """Each meeting's own last grain index. Default: soft, weight 1.
-
-    Pulls the whole schedule toward the front of the calendar."""
+    """The last grain index of each meeting, which moves the schedule to the front of the calendar. Default: soft,
+    weight 1.
+    """
 
     name = "meeting_end_time_cost"
     label_en = "Meeting end time"

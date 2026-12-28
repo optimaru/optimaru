@@ -5,10 +5,7 @@
 
 namespace st::canon {
 
-// teacherGapCost — soft, weight 20. Raw cost = the idle periods wedged
-// inside a teacher's day (last - first + 1 - count over the DISTINCT busy
-// periods, via the shared gapOf), summed over (teacher, day); 0 = every
-// teacher's day is one compact run.
+// Idle periods inside a teacher's day: last - first + 1 - busy periods, summed over (teacher, day).
 struct TeacherGapCost final : OccupancyMetricConstraint {
     static constexpr double kDefaultWeight = 20.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;

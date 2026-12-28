@@ -1,18 +1,13 @@
-"""The canonical assembly-line-balancing problem (pydantic v2) and its engine conversion.
+"""The assembly-line-balancing problem as a pydantic model, the JSON contract, with tasks by id.
 
-`AssemblyLineBalancingProblemModel` is the JSON contract (tasks by id); `to_core()`
-builds the C++ `_core.AssemblyLineBalancingProblem` (tasks by index) and
-`from_core()` builds the model back, stations and results included::
+`to_core()` builds the engine's `AssemblyLineBalancingProblem` (tasks by index), `from_core()` the model back,
+with stations and results::
 
     from optimaru.assembly_line_balancing.models import AssemblyLineBalancingProblemModel
 
     core = AssemblyLineBalancingProblemModel.model_validate(data).to_core()
     alb.solve(core, time_limit_seconds=5)                    # in place
     result = AssemblyLineBalancingProblemModel.from_core(core)
-
-The canonical problem carries no constraint weights: weights come only from
-constraint selections, and the defaults are the C++ components'
-(``assembly_line_balancing.constraint_info()``).
 """
 
 from __future__ import annotations
@@ -114,10 +109,8 @@ class AssemblyLineBalancingProblemModel(StrictModel):
         return self
 
     def to_core(self) -> _core.AssemblyLineBalancingProblem:
-        """pydantic -> engine object: ids become task indices, `None` stays "no limit".
-
-        The stations and `warm_start` are copied; the result fields are ignored (the
-        engine recomputes them).
+        """The engine object of this model, with its stations and `warm_start`. The results are not passed on: the
+        engine recomputes them.
         """
         self.valid_ids()  # the fields stay mutable after validation
         index = {task.id: position for position, task in enumerate(self.tasks)}
@@ -147,9 +140,9 @@ class AssemblyLineBalancingProblemModel(StrictModel):
 
     @classmethod
     def from_core(cls, problem: _core.AssemblyLineBalancingProblem) -> AssemblyLineBalancingProblemModel:
-        """engine object -> pydantic: the facts, the stations, `warm_start` and the results
-        (`station_loads`, `stations_used` from the stations; the score last computed on the core,
-        0hard/0soft if it was never scored)."""
+        """The model of an engine object, with its stations, `warm_start`, station loads and last score (0 / 0 if
+        it was never scored).
+        """
         ids = [task.id for task in problem.tasks]
         return cls(
             cycle_time=problem.cycle_time,
@@ -185,7 +178,7 @@ class AssemblyLineBalancingProblemModel(StrictModel):
         )
 
     def _update_from_core(self, problem: _core.AssemblyLineBalancingProblem) -> None:
-        """Write a solved core's stations, results and `warm_start` back into this model, in place."""
+        """Write a solved core's stations, results and `warm_start` into this model."""
         for task, station in zip(self.tasks, problem.assignment(), strict=True):
             task.station = station
         self.station_loads = list(problem.station_loads())
@@ -211,11 +204,11 @@ _PROBLEM_COSTS = (
 
 
 def parameter_uses(problem: AssemblyLineBalancingProblemModel) -> list[ParameterUse]:
-    """The parameters `problem` sets away from their defaults that act only through a cost.
+    """The parameters `problem` sets that act only through a cost (docs/input-fields.md). A selection without any
+    of their costs is refused.
 
-    `solve` refuses a model whose selection holds none of a parameter's costs
-    (`optimaru._constraint.require_costs`); the table is in
-    docs/input-fields.md. `cycle_time` and the durations are required, so never "set"."""
+    `cycle_time` and the durations are required, so never "set".
+    """
     uses = [
         ParameterUse("the problem", field, default, costs)
         for field, default, costs in _PROBLEM_COSTS
@@ -229,12 +222,10 @@ def parameter_uses(problem: AssemblyLineBalancingProblemModel) -> list[Parameter
 
 
 def with_initial_solution(problem, solution):
-    """Return a copy of `problem` whose search starts from `solution`.
+    """A copy of `problem` whose search starts from `solution`: a solved model, or a dict of that shape.
 
-    `solution` is a solved problem model or a dict of the same shape; tasks are matched by id. A task the solution
-    leaves out, or holds at -1, is placed by the normal construction. Anything `solve` returns is accepted, feasible
-    or not: `max_stations`, station domains and `fixed_station` stay hard penalties, so a seed may break them, and
-    `solve` itself can return indices at or above the task count or `max_stations`.
+    Tasks are matched by id. One left out, or at -1, is placed by the construction. Any solution is accepted,
+    feasible or not: `max_stations`, station domains and `fixed_station` are hard costs.
     """
     if isinstance(solution, BaseModel):
         solution = solution.model_dump(mode="json")
@@ -261,11 +252,11 @@ def with_initial_solution(problem, solution):
 
 
 def disruption(solved, reference) -> DisruptionReport:
-    """How far `solved` (a solved model) moved from `reference` (another, or its dict), matched by task id.
+    """How far `solved` moved from `reference`, two solved models (or dicts) matched by task id.
 
-    ``changed`` is the tasks on another station than in `reference`, or now unassigned (what
-    `DisruptionCost` counts), ``by_unit`` the same by the station index they left. `reference` may be
-    a plan of an earlier problem: tasks it leaves out are new and never count."""
+    ``changed``: the tasks on another station, or now unassigned (what `DisruptionCost` counts). ``by_unit``:
+    the same by the station index they left. Tasks the reference leaves out are new and never count.
+    """
     from .constraints import DisruptionCost
 
     plan = with_initial_solution(solved, solved).to_core()
@@ -274,17 +265,16 @@ def disruption(solved, reference) -> DisruptionReport:
 
 
 class AssemblyLineBalancingRequest(SolveRequest):
-    """The assembly line balancing problem with the settings of one solve (see `SolveRequest` for those)."""
+    """The assembly line balancing problem with the settings of one solve (see `SolveRequest`)."""
 
     model_input: AssemblyLineBalancingProblemModel
 
 
 def solve_request(request: AssemblyLineBalancingRequest, *, constraints=None) -> AssemblyLineBalancingProblemModel:
-    """Solve a pydantic request and return the solved problem model.
+    """Solve a pydantic request and return the solved problem model. The request is not changed.
 
-    This is ``solve(request.model_input, ...)`` with the request's settings as the keywords
-    of the same names (see `SolveRequest`), and ``constraints`` the selection ``solve``
-    takes. The request is not changed.
+    The same as ``solve(request.model_input, ...)`` with the request's settings as keywords (see
+    `SolveRequest`); ``constraints`` is the selection ``solve`` takes.
     """
     from . import SolverConfig, solve
 
@@ -292,9 +282,8 @@ def solve_request(request: AssemblyLineBalancingRequest, *, constraints=None) ->
 
 
 def disruption_reference(problem, plan):
-    """The reference of a ``DisruptionCost`` pick on `problem`: `plan` (a solved model or its dict) as the engine reads it.
+    """`plan` (a solved model or its dict) as a ``DisruptionCost`` reference on `problem`, matched by id.
 
-    Matched by id like `with_initial_solution`. ``solve()`` of a model calls it for a reference
-    given as a model or dict; call it to give the reference with a compiled problem (the
-    optimaru API does)."""
+    ``solve()`` of a model converts its reference itself; call this for a compiled problem.
+    """
     return with_initial_solution(problem, plan).to_core()

@@ -1,9 +1,4 @@
-"""optimaru.conference_scheduling.constraints — an API for picking the cost function declaratively.
-
-Spot checks of individual constraint values live in `test_constraints.py`. This
-file covers the selection path that picks "which constraints are on", the catalog
-(`constraint_info()`), the five knobs and repeated picks.
-"""
+"""The constraint specs of conference scheduling: selection, catalog, knobs and repeated picks."""
 
 from types import SimpleNamespace
 
@@ -35,7 +30,7 @@ HARD_PICKS = [
     speaker_conflict_cost,
 ]
 
-#: The catalog, in list_constraints() order: the C++ component defaults.
+#: In list_constraints() order.
 EXPECTED_NAMES = [
     "talk_type_incompatibility_cost",
     "room_unavailability_cost",
@@ -131,7 +126,6 @@ def solve(constraints=None):
 
 
 def test_list_constraints_matches_the_spec_names():
-    """Names carried by specs must be names the core actually knows, in the core's order."""
     available = cs.list_constraints()
     assert len(available) == 37
     assert available == EXPECTED_NAMES
@@ -140,7 +134,6 @@ def test_list_constraints_matches_the_spec_names():
 
 
 def test_default_constraints_reproduce_the_monolithic_cost_function():
-    """A cost function assembled from all default specs must equal the monolithic scoring."""
     schedule = build_schedule()
     cs.solve(schedule, time_limit_seconds=0.6, random_seed=1, constraints=get_constraints())
     recomputed = cs.calculate_score(schedule)
@@ -149,7 +142,7 @@ def test_default_constraints_reproduce_the_monolithic_cost_function():
 
 
 def test_picking_a_subset_drops_the_other_terms():
-    """Unlisted constraints are not scored — the soft term disappears entirely."""
+    """Constraints left out are not scored."""
     baseline = solve()
     assert baseline.soft != 0
 
@@ -158,7 +151,6 @@ def test_picking_a_subset_drops_the_other_terms():
 
 
 def test_reweighting_one_constraint_scales_only_that_term():
-    """Raising only the content-conflict weight grows soft only; hard stays put."""
     base = solve([*HARD_PICKS, content_conflict_cost])
     heavier = solve([*HARD_PICKS, ContentConflictCost(weight=100_000)])
     assert heavier.hard == base.hard
@@ -166,7 +158,6 @@ def test_reweighting_one_constraint_scales_only_that_term():
 
 
 def test_level_can_be_flipped():
-    """Promoting a soft constraint to hard moves its penalty to the hard level."""
     picks = [talk_type_incompatibility_cost, room_unavailability_cost]
 
     soft_level = solve([*picks, theme_track_conflict_cost, content_conflict_cost])
@@ -183,10 +174,7 @@ def test_level_can_be_flipped():
 
 
 def test_naming_a_constraint_twice_scores_both_picks():
-    """A constraint may be picked several times: each pick is scored on its own.
-
-    The later pick does not win in silence, nor is it an error: both are
-    instances with their own knobs, and they add up."""
+    """Each pick of a constraint is scored on its own, and the picks add up."""
     picks = [RoomConflictCost(), RoomConflictCost(weight=10)]
     solved = _pinned_solve(_three_talks(), picks)
     assert solved.score.hard == -(1000 + 10) * 60  # one 60-minute room conflict, both picks
@@ -194,7 +182,6 @@ def test_naming_a_constraint_twice_scores_both_picks():
 
 
 def test_module_level_instances_keep_every_default():
-    """Module-level instances must keep the defaults (weight=None, level=None, exponent=1)."""
     defaults = get_constraints()
     assert [spec.name for spec in defaults] == EXPECTED_NAMES
     for spec in defaults:
@@ -211,12 +198,8 @@ def test_every_spec_has_labels_and_descriptions_in_both_languages():
         assert not hasattr(cls, "default_weight") and not hasattr(cls, "default_level")
 
 
-# --- The catalog (constraint_info) -------------------------------------------
-
-
 def test_constraint_info_reports_the_cpp_defaults():
-    """The defaults live in C++ only; constraint_info() reads them off the default assembly."""
-    # Not disruption_cost, the catalog's last row: it is in no default set (it needs a reference plan).
+    # disruption_cost is in no default set: it needs a reference plan.
     rows = [row for row in cs.constraint_info() if row.name != "disruption_cost"]
     assert [row.name for row in rows] == cs.list_constraints()
     assert [tuple(row) for row in rows] == EXPECTED_INFO
@@ -225,10 +208,9 @@ def test_constraint_info_reports_the_cpp_defaults():
 
 
 def test_constraint_info_matches_the_raw_cost_metadata():
-    """constraint_costs() reports the same defaults for every constraint."""
     raw = cs.constraint_costs(build_schedule())
     assert list(raw) == cs.list_constraints()
-    # Not disruption_cost, the catalog's last row: it is in no default set (it needs a reference plan).
+    # disruption_cost is in no default set: it needs a reference plan.
     for row in cs.constraint_info():
         if row.name == "disruption_cost":
             continue
@@ -243,9 +225,6 @@ def test_constraint_info_matches_the_raw_cost_metadata():
         assert "medium_fold" not in entry  # no medium level in this domain
 
 
-# --- The knobs ------------------------------------------------------------------
-
-
 def _solved(constraints=None):
     schedule = build_schedule()
     cs.solve(schedule, time_limit_seconds=0.4, random_seed=1, constraints=constraints)
@@ -253,7 +232,6 @@ def _solved(constraints=None):
 
 
 def test_weight_none_means_the_component_default():
-    """weight=None scores exactly like the explicit default weights."""
     explicit = [
         constraints.TalkTypeIncompatibilityCost(weight=100000),
         constraints.RoomUnavailabilityCost(weight=100000),
@@ -301,7 +279,7 @@ def test_weight_none_means_the_component_default():
 
 @pytest.mark.parametrize("name", REWARDS)
 def test_a_reward_is_never_hard(name):
-    """The three *_diversity_cost rewards (raw <= 0) refuse level="hard" in the C++ path and in score()."""
+    """Refused by the engine and by score()."""
     spec = type(getattr(constraints, name))(level="hard")
     with pytest.raises(ValueError, match="is a reward"):
         cs.solve(build_schedule(), time_limit_seconds=0.1, constraints=[*HARD_PICKS, spec])
@@ -313,7 +291,7 @@ def test_a_reward_is_never_hard(name):
 
 
 def test_a_reward_stays_soft_and_raises_the_score():
-    """level="soft" re-states a reward's level (a no-op); re-weighting keeps the sign."""
+    """Setting the soft level again changes nothing."""
     schedule = _solved()
     raw = cs.constraint_costs(schedule)
     reward = raw["audience_type_diversity_cost"]["costs"][0]
@@ -329,22 +307,15 @@ def test_a_reward_stays_soft_and_raises_the_score():
     )
 
 
-# --- Pure-Python scoring (constraint_costs -> score) ------------------------
-
-
 def _raw():
-    """Raw per-constraint costs of one solved solution."""
+    """The raw costs of one solved schedule."""
     schedule = build_schedule()
     cs.solve(schedule, time_limit_seconds=0.4, random_seed=1)
     return cs.constraint_costs(schedule), schedule
 
 
 def test_score_reproduces_the_engine_score_exactly():
-    """Python scoring must match the engine's hard/soft exactly.
-
-    This domain has only two levels, so the comparison needs no folding. This
-    assertion pins down, in this package, that `score()` reproduces the engine's
-    applyRaw arithmetic (weights, shaping, per-unit hard rounding)."""
+    """Python scoring must match the engine's hard and soft exactly."""
     raw, solution = _raw()
     engine = cs.calculate_score(solution)
     python = score(raw)
@@ -373,10 +344,7 @@ def test_score_reproduces_the_engine_score_exactly():
     ],
 )
 def test_score_matches_the_engine_for_arbitrary_specs(specs):
-    """Rescoring a solution solved with arbitrary specs under those specs must equal the engine score.
-
-    Every constraint is global, so exponent shapes the one total; the rewards keep
-    their sign under shaping."""
+    """Rescoring a solve with the specs it was made with gives the engine's score."""
     schedule = _solved(specs)
     python = score(cs.constraint_costs(schedule), specs)
     assert python.hard == schedule.score.hard
@@ -384,11 +352,7 @@ def test_score_matches_the_engine_for_arbitrary_specs(specs):
 
 
 def test_score_is_additive_over_the_picked_constraints():
-    """The total score is the sum of per-constraint scores — unlisted terms simply drop out.
-
-    Hard rounding happens per unit contribution, so splitting by constraint and
-    summing gives the same value. "How much does this term add to the score"
-    can be read without rescoring."""
+    """The total is the sum of the single constraints' scores."""
     raw, _ = _raw()
     specs = get_constraints()
     full = score(raw, specs)
@@ -398,7 +362,7 @@ def test_score_is_additive_over_the_picked_constraints():
 
 
 def test_score_reweighting_is_linear_without_rescoring():
-    """Changing only the weight scales that term linearly — no rescoring."""
+    """Changing a weight scales its term linearly."""
     raw, _ = _raw()
     base = score(raw, [room_conflict_cost])
     ten = score(raw, [RoomConflictCost(weight=10)])
@@ -410,16 +374,10 @@ def test_score_reweighting_is_linear_without_rescoring():
         assert ten.soft == pytest.approx(base.soft * factor, rel=1e-9)
 
 
-# --- repeated picks and the offset / clip knobs ------------------------------------
-
-
 def _three_talks():
-    """A hand-calculated schedule (the cpp/test makeBase rooms and slots), every talk pinned.
-
-    A (speaker 0, content C) at s0 r0 and B (speaker 1, content C) at s1 r0: the
-    same 60 minutes in the same room, so room_conflict_cost 60 and
-    content_conflict_cost 60 (1 shared tag x 60). C (speaker 2, language "ko") at s0
-    r1 shares s0 with A ("en"): language_diversity_cost -60. Every other raw cost is 0.
+    """A pinned schedule. A (speaker 0, content C) at s0 r0 and B (speaker 1, content C) at s1 r0: room conflict
+    60, content conflict 60. C (speaker 2, language "ko") at s0 r1 shares s0 with A ("en"): language diversity
+    -60. All others are 0.
     """
 
     def slot(sid, start, end):
@@ -453,7 +411,7 @@ def _three_talks():
 
 
 def _pinned_solve(schedule, picks):
-    """A zero-budget solve of a fully pinned schedule: the engine's score of exactly that assignment."""
+    """Time limit 0 on a fully pinned schedule: the engine's score of that assignment."""
     config = cs.SolverConfig()
     config.stop.time_limit_seconds = 0
     before = schedule.assignment()
@@ -476,7 +434,7 @@ REPEAT = [ContentConflictCost(), ContentConflictCost(weight=0.5, exponent=2)]
 
 
 def test_a_repeated_pick_by_hand():
-    """content conflict x 100 plus 0.5 x content conflict^2: 100 x 60 + 0.5 x 60^2 = 7800."""
+    """100 x 60 + 0.5 x 60^2 = 7800."""
     raw = cs.constraint_costs(_three_talks(), REPEAT)
     assert list(raw) == ["content_conflict_cost", "content_conflict_cost#2"]
     first, second = raw.values()
@@ -487,7 +445,7 @@ def test_a_repeated_pick_by_hand():
     expected = (0, -(100 * 60 + 0.5 * 60**2))
     assert expected == (0, -7800.0)
     assert score(raw, REPEAT) == expected
-    # The default costs hold the name once; the second pick reads the same raw cost.
+    # The second pick reads the same raw cost.
     assert score(cs.constraint_costs(_three_talks()), REPEAT) == expected
     engine = _pinned_solve(_three_talks(), REPEAT)
     assert (engine.score.hard, engine.score.soft) == expected
@@ -524,27 +482,26 @@ def test_the_keys_follow_the_pick_order_of_each_name():
 @pytest.mark.parametrize(
     ("pick", "expected"),
     [
-        # Every constraint is global: the offset shapes the one total (content 60, weight 100).
+        # The offset shapes the one total (content conflict 60, weight 100).
         (ContentConflictCost(offset=20), (0, -100 * 40)),
         (ContentConflictCost(offset=100), (0, 0.0)),
         (ContentConflictCost(offset=100, clip=False), (0, -100 * (60 - 100))),  # a reward below 100
         (ContentConflictCost(offset=10, exponent=2), (0, -100 * 50**2)),
         (ContentConflictCost(offset=70, exponent=3, clip=False), (0, -100 * -(10**3))),
         (ContentConflictCost(offset=-10), (0, -100 * 70)),  # a negative offset adds to a non-zero total
-        # A total of 0 (speaker_makespan_cost, weight 20): the literal formula charges it.
+        # A total of 0: charged without clip.
         (SpeakerMakespanCost(offset=5), (0, 0.0)),
         (SpeakerMakespanCost(offset=5, clip=False), (0, -20 * -5)),
         (SpeakerMakespanCost(offset=-10), (0, 0.0)),  # the threshold keeps a 0 at 0
         (SpeakerMakespanCost(offset=-10, clip=False), (0, -20 * 10)),
-        # Hard (room conflict 60, weight 1000), rounded once (the one total).
+        # Hard (room conflict 60, weight 1000), rounded once.
         (RoomConflictCost(offset=10), (-1000 * 50, 0.0)),
         (RoomConflictCost(offset=59.5, weight=3), (-2, 0.0)),  # 3 x 0.5 = 1.5 -> 2
-        # The literal formula with an offset is refused on hard; on soft it rewards the
-        # total below 100, 1000 x (60 - 100), and is not rounded: 3 x 0.5 = 1.5.
+        # Soft without clip: 1000 x (60 - 100), and 3 x 0.5 = 1.5 is not rounded.
         (RoomConflictCost(level="soft", offset=100, clip=False), (0, 40000.0)),
         (RoomConflictCost(level="soft", offset=59.5, clip=False, weight=3), (0, -1.5)),
-        # The reward (language diversity -60, weight 10): a threshold rewards only beyond the
-        # offset, a literal one shifts it further.
+        # A reward (language diversity -60, weight 10): with clip only what lies beyond the offset counts,
+        # without it the total shifts.
         (LanguageDiversityCost(offset=20), (0, 10 * 40)),
         (LanguageDiversityCost(offset=20, clip=False), (0, 10 * 80)),
         (LanguageDiversityCost(offset=-20, clip=False), (0, 10 * 40)),
@@ -552,7 +509,9 @@ def test_the_keys_follow_the_pick_order_of_each_name():
     ],
 )
 def test_offsets_by_hand_on_both_paths(pick, expected):
-    """threshold sign(x) max(0, |x| - offset)^e and literal (x - offset)^e: Python mirror == engine == hand."""
+    """Threshold sign(x) max(0, |x| - offset)^e and literal (x - offset)^e by hand: the mirror and the engine
+    agree.
+    """
     assert score(cs.constraint_costs(_three_talks()), [pick]) == expected
     raw = cs.constraint_costs(_three_talks(), [pick])
     entry = next(iter(raw.values()))
@@ -563,10 +522,7 @@ def test_offsets_by_hand_on_both_paths(pick, expected):
     assert (engine.score.hard, engine.score.soft) == expected
 
 
-# Each pick carries its own level: room conflict 60 (hard, weight 1000), content conflict
-# 60 (soft, weight 100). The second room pick is soft and literal at weight 2 beyond 10
-# minutes, the first content pick hard at weight 3 beyond 50 (a threshold: the literal
-# formula with an offset is refused on hard).
+# Room conflict 60 (hard, weight 1000) and content conflict 60 (soft, weight 100), each picked on both levels.
 LEVELS = [
     RoomConflictCost(),
     RoomConflictCost(level=Level.SOFT, weight=2, offset=10, clip=False),
@@ -594,8 +550,7 @@ def test_each_repeat_carries_its_own_level():
 
 @pytest.mark.parametrize("level", [Level.MEDIUM, "medium"])
 def test_medium_is_refused_on_every_path(level):
-    """Conference scheduling has no medium level: a pick asking for it raises before scoring,
-    on the engine path and in score(), also as the second pick of a name."""
+    """There is no medium level: the engine and score() refuse it, also for a second pick."""
     for picks in ([ContentConflictCost(level=level)], [RoomConflictCost(), RoomConflictCost(level=level)]):
         with pytest.raises(ValueError, match="this use case has no medium level"):
             _pinned_solve(_three_talks(), picks)
@@ -613,7 +568,7 @@ def test_a_second_reward_pick_still_refuses_hard():
 
 
 def test_offset_zero_reproduces_the_plain_scores():
-    """offset 0 is the plain shaping in both modes, so a selection scores the same with or without it."""
+    """With offset 0 both modes give the plain shaping."""
     plain = [*HARD_PICKS, ContentConflictCost(exponent=2), LanguageDiversityCost()]
     shifted = [
         *HARD_PICKS[:2],
@@ -656,7 +611,6 @@ def test_offset_zero_reproduces_the_plain_scores():
     ids=["repeat", "repeat-and-offsets"],
 )
 def test_full_assert_solves_with_repeats_and_offsets(picks):
-    """ScoreChecks::Full re-checks the incremental score against a full recompute after every move."""
     schedule = build_schedule()
     config = cs.SolverConfig()
     config.run.full_assert = True
@@ -672,8 +626,6 @@ def test_full_assert_solves_with_repeats_and_offsets(picks):
     assert python.soft == pytest.approx(schedule.score.soft)
     assert score(cs.constraint_costs(schedule), picks) == python  # the default costs score the repeats too
 
-
-# --- clip=False with an offset stays off the hard score -------------------------------
 
 HARD_REFUSAL = (
     "constraint {q}: clip=False with a non-zero offset cannot be hard, because hard 0 must mean no "
@@ -698,11 +650,9 @@ def _refusal(call):
     ids=["room-default-hard", "room-level-hard", "content-moved-to-hard"],
 )
 def test_the_literal_offset_is_refused_on_hard_on_every_path(pick, offset):
-    """A positive offset would reward a total below it, so a 0 room conflict would cancel
-    another hard violation and an infeasible schedule could score hard 0; a negative one
-    would charge a schedule without any conflict. The engine (solve, Solver,
-    constraint_costs) and the score() mirror refuse it with the same message, also as a
-    repeat next to the default pick."""
+    """An offset without clip on hard would reward or charge a schedule without room conflicts. Every path refuses
+    it with the same message, also next to the default pick.
+    """
     spec = pick(offset)
     message = HARD_REFUSAL.format(q=repr(spec.name))
     repeat = [RoomConflictCost(), ContentConflictCost(), spec]
@@ -716,7 +666,7 @@ def test_the_literal_offset_is_refused_on_hard_on_every_path(pick, offset):
 
 @pytest.mark.parametrize("offset", [100.0, -20.0])
 def test_the_same_literal_pick_on_soft_is_accepted(offset):
-    """1000 x (60 - offset) on soft, on every path: a reward below 100, a charge with -20."""
+    """1000 x (60 - offset): a reward at 100, a charge at -20."""
     pick = RoomConflictCost(level="soft", offset=offset, clip=False)
     expected = (0, -1000 * (60 - offset))
     assert score(cs.constraint_costs(_three_talks()), [pick]) == expected
@@ -725,7 +675,7 @@ def test_the_same_literal_pick_on_soft_is_accepted(offset):
     assert score(raw, [pick]) == expected
     engine = _pinned_solve(_three_talks(), [pick])
     assert (engine.score.hard, engine.score.soft) == expected
-    # Next to the hard default, the soft literal copy is fine as well.
+    # Next to the default on hard.
     both = [RoomConflictCost(), pick]
     assert score(cs.constraint_costs(_three_talks(), both), both) == (-60000, expected[1])
 
@@ -747,7 +697,7 @@ def test_the_allowed_combinations_on_hard(pick, expected):
 
 
 def test_the_refusal_comes_after_every_knob_of_a_duck_typed_pick():
-    """The engine checks once a pick's knobs are all re-stated: the level a pick moves to decides."""
+    """The check runs after all knobs of a pick are read: the level it ends on decides."""
     moved = SimpleNamespace(
         name="room_conflict_cost", weight=None, level="soft", exponent=1.0, offset=100.0, clip=False
     )

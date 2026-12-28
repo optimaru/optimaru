@@ -4,8 +4,9 @@ from ..._constraint import Constraint
 class RequiredVehicleCost(Constraint):
     """Requests off the vehicle they must ride on. Default: hard, weight 1000.
 
-    Unassigned counts once and another vehicle twice, so a request with no place on its vehicle waits.
-    Where on the route the request goes stays free."""
+    Unassigned counts once, another vehicle twice, so a request with no place on its vehicle stays unassigned.
+    Its place on the route is free.
+    """
 
     name = "required_vehicle_cost"
     label_en = "Required vehicle"

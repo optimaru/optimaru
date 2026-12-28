@@ -1,31 +1,4 @@
-// Plugin-assembly (ks/constraints.hpp) tests, engine test/ style: check() + a
-// non-zero exit on any failure.
-//   (a) the default assembly on the engine's DecomposedObjective
-//       reproduces the full recompute bit-for-bit on 500 random
-//       assignments (including undecided items), and every raw total equals
-//       ScoreCalculator::rawCosts
-//   (b) incremental == full recompute across 3000 random moves driven
-//       through the engine's Editor protocol (plugin path): after
-//       each move the score and every constraint's raw total equal the full
-//       recompute's, and every constraint is non-zero at some point of the
-//       walk
-//   (c) partial assemblies: removing one component removes exactly its term
-//   (d) weight / level / exponent overrides (globals shape their total; hard
-//       rounds once per constraint)
-//   (e) constraint_totals() explains exactly the reported score
-//   (f) a ScoreChecks::Full solve(problem, calculator)
-//   (g) the defaultConstraints() builder: named edits == by-hand assembly
-//   (h) each component's raw cost, hand-calculated: a positive and a zero
-//       case per constraint (raw 0 = no violation)
-//   (i) the catalog: info() off the default assembly == the components'
-//       kDefaultWeight / kDefaultLevel; the reward guards
-//   (j) repeated components and the offset / clip knobs: a hand-calculated
-//       repeat, a repeat on its own level (soft next to the hard default),
-//       threshold and literal offsets by hand on each global's total (a raw
-//       0 counts in literal mode, the reward shifts further), the literal
-//       formula refused on hard at reset and kept on soft, incremental ==
-//       a fresh recompute over a random walk and a ScoreChecks::Full solve with
-//       repeated, shifted components on both levels
+// Tests of the constraint components and the assembly (ks/constraints.hpp).
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -50,15 +23,14 @@ using namespace ks_test;
 
 namespace {
 
-// Scores `problem`'s current selection with a freshly reset assembly.
+// The score of the current selection on a freshly reset assembly.
 Score scoreWith(DecomposedCalculator& calculator, KnapsackProblem& problem) {
     ScoreCalculator::prepare(problem);
     calculator.rebuild(problem);
     return calculator.score();
 }
 
-// The raw totals the default assembly must report for `raw` (the hand-written
-// full recompute), in catalog order; the reward's raw cost is -value.
+// The raw totals the default assembly must report, in catalog order; the reward's is -value.
 std::vector<double> expectedTotals(const RawCosts& raw) {
     return {static_cast<double>(raw.capacityOverflow),
             static_cast<double>(raw.resourceOverflow),
@@ -74,9 +46,6 @@ const char* const kCatalogNames[] = {"knapsackCapacityCost",     "resourceCapaci
                                      "selectionGroupBoundsCost", "itemDependencyCost",
                                      "selectedValueCost"};
 
-// -------------------------------------------------------------------------
-// (a) The default assembly == the full recompute.
-// -------------------------------------------------------------------------
 void verifyAssemblyParity() {
     std::printf("== (a) Default assembly == full recompute ==\n");
     int mismatches = 0;
@@ -104,9 +73,7 @@ void verifyAssemblyParity() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (b) Incremental == full recompute across a random walk, per constraint.
-// -------------------------------------------------------------------------
+// Random walk: incremental == full recompute, per constraint.
 void verifyIncremental() {
     std::printf("== (b) Plugin incremental == full recompute, per constraint ==\n");
     KnapsackProblem p = randomInstance(40, 7, 0.1);
@@ -166,9 +133,6 @@ void verifyIncremental() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (c) Partial assemblies.
-// -------------------------------------------------------------------------
 void verifyPartialAssemblies() {
     std::printf("== (c) Partial assemblies ==\n");
     KnapsackProblem p = extendedInstance();
@@ -198,12 +162,9 @@ void verifyPartialAssemblies() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (d) Overrides.
-// -------------------------------------------------------------------------
 void verifyOverrides() {
     std::printf("== (d) Weight / level / exponent overrides ==\n");
-    // Two resources over by 2 and 3, A + B + C overweight by 5 (cap 10, 15).
+    // Two resources over by 2 and 3; A + B + C is 5 over the capacity.
     KnapsackProblem p = basicInstance();
     p.resources.push_back({"r1", 1});
     p.resources.push_back({"r2", 0});
@@ -251,8 +212,7 @@ void verifyOverrides() {
               "selectedValueCost exponent 2: +16^2 = 256 soft");
     }
     {
-        // Weight 0.5 on two hard constraints with 1 each: each rounds on its
-        // own (llround(0.5) = 1), so -2, not the rounded sum (-1).
+        // Weight 0.5 on two hard constraints of cost 1: each rounds to 1, so -2 and not -1.
         KnapsackProblem q = extendedInstance();
         select(q, {0});
         DecomposedCalculator calculator;
@@ -278,9 +238,6 @@ void verifyOverrides() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (e) constraint_totals() explains the score.
-// -------------------------------------------------------------------------
 void verifyConstraintTotals() {
     std::printf("== (e) constraintTotals() explains the score ==\n");
     KnapsackProblem p = randomInstance(30, 13);
@@ -302,9 +259,6 @@ void verifyConstraintTotals() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (f) ScoreChecks::Full solve on the plugin path.
-// -------------------------------------------------------------------------
 void verifyFullAssertSolve() {
     std::printf("== (f) FULL_ASSERT plugin solve ==\n");
     KnapsackProblem p = randomInstance(30, 11);
@@ -333,9 +287,6 @@ void verifyFullAssertSolve() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (g) The assembly builder.
-// -------------------------------------------------------------------------
 void verifyAssemblyBuilder() {
     std::printf("== (g) defaultConstraints() builder ==\n");
     KnapsackProblem p = randomInstance(25, 17);
@@ -373,9 +324,6 @@ void verifyAssemblyBuilder() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (h) Raw costs by hand, read through constraint_costs().
-// -------------------------------------------------------------------------
 std::vector<double> rawCosts(KnapsackProblem& problem, const std::string& name) {
     DecomposedCalculator calculator;
     addDefaultConstraints(calculator);
@@ -443,7 +391,7 @@ void verifyRawCostsByHand() {
               "itemDependencyCost: [2] for requires [B, B]");
     }
     {
-        // Group excess, no maximum = no excess.
+        // No maximum = no excess.
         KnapsackProblem p = basicInstance();
         p.selectionGroups.push_back({"g", {0, 1, 2}, 0, 1});
         select(p, {0, 1, 2});
@@ -456,9 +404,6 @@ void verifyRawCostsByHand() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (i) The catalog and the reward guards.
-// -------------------------------------------------------------------------
 bool throwsInvalid(const std::function<void()>& edit) {
     try {
         edit();
@@ -505,7 +450,7 @@ void verifyCatalog() {
     check(throwsInvalid([] { defaultConstraints().exponent("knapsackCapacityCost", 0); }),
           "a zero exponent throws");
     {
-        // A medium level needs a domain medium fold: knapsack declares none.
+        // Knapsack has no medium level.
         KnapsackProblem p = basicInstance();
         ScoreCalculator::prepare(p);
         DecomposedCalculator calculator;
@@ -534,22 +479,16 @@ void verifyCatalog() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (j) Repeated components and offsets. A repeat is a fresh copy of a
-// default component (another defaultConstraints(), the one name kept, its
-// knobs re-stated) appended with add_instances(), as the Python bindings
-// build it from a pick list. Every knapsack constraint is global, so the
-// offset shapes each instance's single total.
-// -------------------------------------------------------------------------
+// A fresh copy of one default component, to be appended with add_instances() as the Python bindings
+// do for a pick list.
 ConstraintAssembly copyOf(const std::string& name) {
     ConstraintAssembly copy = defaultConstraints();
     copy.only({name});
     return copy;
 }
 
-// The (d) instance: A + B selected (weight 10 fits), resource overflow
-// 2 + 3 = 5, mandatory C missing three times, value 9 + 7 = 16; the
-// capacity, forbidden, group and dependency totals are 0.
+// A + B selected (weight 10 fits): resource overflow 2 + 3 = 5, mandatory C missing three times,
+// value 9 + 7 = 16; every other total 0.
 KnapsackProblem shiftedInstance() {
     KnapsackProblem p = basicInstance();
     p.resources.push_back({"r1", 1});
@@ -567,11 +506,9 @@ Score scoreOf(ConstraintAssembly assembly, KnapsackProblem p) {
     return scoreWith(calculator, p);
 }
 
-// Every kind repeated or shifted at least once (threshold, literal on a raw
-// 0, negative, a repeated exponent, the reward in both modes, a fractional
-// hard weight). Hard refuses the literal formula with an offset, so the
-// literal copies of the hard penalties sit on soft, next to a hard threshold
-// copy with the same knobs.
+// Every kind of repeat and offset: threshold, literal on a raw 0, negative, with an exponent, the
+// reward in both modes, a fractional hard weight. Literal copies of the penalties are soft: hard
+// refuses the literal formula with an offset.
 ConstraintAssembly repeatedAssembly() {
     ConstraintAssembly assembly = defaultConstraints();
     assembly.offset("resourceCapacityCost", 3.0);
@@ -611,7 +548,7 @@ ConstraintAssembly repeatedAssembly() {
 void verifyRepeatsAndOffsets() {
     std::printf("== (j) Repeated components, offset / clip ==\n");
     {
-        // mandatory x 1 + 2 x mandatory^2: 3 + 2 x 9 = 21 hard.
+        // 3 + 2 x 3^2 = 21 hard.
         ConstraintAssembly assembly = copyOf("mandatoryItemsCost");
         assembly.add_instances(std::move(copyOf("mandatoryItemsCost")
                                                  .weight("mandatoryItemsCost", 2.0)
@@ -630,8 +567,7 @@ void verifyRepeatsAndOffsets() {
               "two instances, the same raw total, each with its own knobs");
     }
     {
-        // Each instance on its own level: the hard default mandatory misses (3)
-        // next to a soft repeat, 2 x (3 - 1) beyond its offset.
+        // Each pick on its own level: 3 mandatory misses on hard, 2 x (3 - 1) on soft.
         ConstraintAssembly assembly = copyOf("mandatoryItemsCost");
         assembly.add_instances(std::move(copyOf("mandatoryItemsCost")
                                                  .soft("mandatoryItemsCost")
@@ -663,9 +599,7 @@ void verifyRepeatsAndOffsets() {
         check(scoreOf(copyOf("resourceCapacityCost").offset("resourceCapacityCost", 7.0), p).hard ==
                       0,
               "threshold offset 7 on 5: 0");
-        // The six penalties are hard by default, which refuses the literal
-        // formula with an offset, so its numbers are checked on soft (not
-        // rounded).
+        // On soft: hard refuses the literal formula with an offset.
         check(sameScore(scoreOf(copyOf("resourceCapacityCost")
                                         .soft("resourceCapacityCost")
                                         .offset("resourceCapacityCost", 7.0)
@@ -735,11 +669,9 @@ void verifyRepeatsAndOffsets() {
               "constraintCosts() reports the offset and clip, the raw total unshaped");
     }
     {
-        // On hard the literal formula with an offset is refused at reset,
-        // whichever sign and setter order: on the instance above, +5 on the
-        // fitting capacity total would score +5 hard and cancel the resource
-        // overflow 5 (an infeasible selection at hard 0), and -1 would charge
-        // a selection without a violation.
+        // On hard the literal formula with an offset is refused at reset, for either sign and any
+        // setter order. Here +5 on the capacity (raw 0) would cancel the resource overflow of 5,
+        // and -1 would charge a selection without a violation.
         auto refusal = [](const std::string& name) {
             return "Constraint '" + name +
                    "' cannot use clip=false with a non-zero offset on a level that counts "

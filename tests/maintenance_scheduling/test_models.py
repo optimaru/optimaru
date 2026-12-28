@@ -1,4 +1,4 @@
-"""pydantic mirror checks: serialization round trip and engine <-> model conversion."""
+"""The pydantic model: JSON round trip and engine conversion."""
 
 from datetime import date
 
@@ -56,7 +56,7 @@ def test_to_core_and_back():
 
     assert schedule.crew_count() == 2
     assert schedule.from_date == 18659
-    # job 1 is assigned to (2021-02-02, crew "1").
+    # Job 1 starts on 2021-02-02 on crew "1".
     assert schedule.job_start_date(0) == 18660
     assert schedule.crew_index_of(schedule.jobs[0].crew_date) == 0
     assert schedule.jobs[0].crew_date >= 0
@@ -71,7 +71,7 @@ def test_to_core_and_back():
     job = back.jobs[0]
     assert job.crew_id == "1"
     assert job.start_date == date(2021, 2, 2)
-    # derived end_date: Tue + 3 business days = Fri (exclusive).
+    # Tuesday + 3 working days = Friday (exclusive).
     assert job.end_date == date(2021, 2, 5)
     assert back.jobs[1].crew_id is None
     assert back.jobs[1].pinned

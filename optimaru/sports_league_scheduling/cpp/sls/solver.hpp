@@ -10,68 +10,43 @@
 
 namespace sls {
 
-// Thin domain-side wrapper around the generic engine in core/optimaru/.
-// It assembles the default constraints and delegates solving to
-// optimaru::Solver<LeagueSchedule>, with the engine's built-in change/swap
-// moves and adaptive ruin-and-recreate (ALNS) enabled.
+// Solves a league schedule with optimaru::Solver: the default constraints, a construction, change
+// and swap moves, KempeChainMove and ruin and recreate.
 class Solver {
 public:
-    // The limits, the seed, the parallel starts, the callback and the ruin &
-    // recreate knobs are the shared ones of optimaru/solver_config.hpp. Here:
-    //   history_length 0  clamp(32 * matchCount, 400, 3200) — every bench
-    //                     instance from the 182-match demo up wants the 3200
-    //                     ceiling, and the small-instance multiplier only
-    //                     matters below ~100 matches. It is the first stage's
-    //                     length: the search restarts with a doubled history
-    //                     when it stalls (the engine's history_growth); a solve
-    //                     that starts from a given schedule keeps this one
-    //                     length
+    // Shared settings: optimaru/solver_config.hpp. history_length 0 = clamp(32 * matches, 400,
+    // 3200); a stalled search restarts with twice the history, unless the solve starts from a given
+    // solution.
     struct Config : optimaru::SolverConfigBase<Score>, optimaru::RuinRecreateConfig {
-        // Assignment move mix. Weights are relative; 0 disables a move.
+        // Relative weights of the moves; 0 turns one off.
         double change_weight = 0.75;
         double swap_weight = 0.25;
 
-        // Nearby selection: how many neighbors each match keeps. Two matches
-        // are neighbors when they share a team — sharing a team is the only
-        // way two matches can directly trade travel — ordered by the distance
-        // between their venues. Biases swap partners and drives the LNS
-        // related ruin toward one team's cluster of fixtures. 0 (the default)
-        // = auto: 4 * teamCount, which covers a match's whole shared-team set
-        // (4 * teamCount - 6 of them in a double round robin); a negative
-        // value disables nearby selection.
+        // How many near matches each match keeps: those that share a team, closest grounds first.
+        // Swaps and the related ruin use them. 0 = automatic: 4 * teams, which covers all that
+        // share a team; negative = off.
         int nearby_size = 0;
         double nearby_probability = 0.95;
 
-        // Travel-guided entity selection: every move picks this many random
-        // matches and moves the one currently carrying the most travel (plus
-        // classic-match) penalty — tournament selection on the per-match soft
-        // cost the RoundBuckets context keeps. 1 (or 0) selects uniformly.
-        // The guidance stands down while the solution is infeasible.
+        // A move takes the costliest of this many random matches, by its part of the soft
+        // constraints at their weights. 0 or 1 = any match. While a hard constraint is violated,
+        // any match is taken.
         int costliest_match_sample = 4;
 
-        // KempeChainMove (move/custom/kempe_chain.hpp): two rounds trade a
-        // ring of matches that share teams, so both stay complete.
+        // KempeChainMove (move/custom/kempe_chain.hpp).
         bool kempe_chain_moves = true;
     };
 
     Solver() = default;
     explicit Solver(Config config) : config_(std::move(config)) {}
 
-    // Solves in place: mutates matches[*].round and stores the best score
-    // found in schedule.score.
+    // Solves in place: writes matches[*].round and schedule.score.
     void solve(LeagueSchedule& schedule);
 
-    // Solves with a caller-assembled plugin calculator (see
-    // sls/constraints.hpp): pick components and weights, then pass the
-    // assembly here. Weights come from the assembly, NOT from the
-    // defaults. The final schedule.score is computed by THIS calculator and
-    // the calculator is left primed on the final solution, so
-    // constraint_totals() explains exactly that score.
-    //
-    // One knob does not apply on this path: parallel_solver_count (the
-    // caller-owned calculator cannot be cloned across workers). The search is
-    // the default solve's, costliest_match_sample included: a match's cost is
-    // then what it carries of the caller's soft constraints at their weights.
+    // The same solve, scored by the caller's assembly (sls/constraints.hpp). The calculator stays
+    // on the final solution, so constraint_totals() explains schedule.score. One start only:
+    // parallel_solver_count is ignored. costliest_match_sample uses the caller's soft constraints
+    // and weights.
     void solve(LeagueSchedule& schedule, optimaru::DecomposedObjective<LeagueSchedule>& calculator);
 
     const Config& config() const { return config_; }

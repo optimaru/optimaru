@@ -1,12 +1,3 @@
-// pybind11 bindings for the maintenance-scheduling C++ domain wrappers.
-// The Python extension links the existing mnt::* implementations and imports
-// the generic optimaru engine from core/optimaru; the engine itself
-// is not modified here.
-//
-// Dates cross the boundary as epoch days (days since 1970-01-01);
-// the pydantic mirrors in
-// maintenance_scheduling/models.py convert to/from datetime.date. The
-// optional min/max/ideal dates are std::optional here (None <-> mnt::kNoDate).
 #include <pybind11/functional.h>  // std::function <-> Python callable (on_new_best)
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>  // std::vector / std::string / std::optional conversions
@@ -27,9 +18,7 @@
 #include "optimaru/python/placement_binding.hpp"
 #include "optimaru/python/score_binding.hpp"
 
-// Constraints a build scores beyond the default assembly (optimaru::python::ConstraintExtension,
-// constraint_binding.hpp). This repository has none: the header exists only in builds that add
-// them.
+// A build's own constraints (optimaru::python::ConstraintExtension). This repository has none.
 #if __has_include("mnt/ext/constraints.hpp")
 #include "mnt/ext/constraints.hpp"
 #endif
@@ -40,10 +29,8 @@ namespace opy = optimaru::python;
 
 namespace {
 
-// prepare() runs once per object (its `prepared` flag), and Python may have changed
-// the problem since the last score or solve: a list hands out its elements in place,
-// and a field can be assigned. Every call from Python that scores or solves therefore
-// prepares again, on the problem as it is now. O(problem size), once per call.
+// Prepares again before every score or solve from Python, which may have changed the problem since
+// the last one. O(problem size).
 void fresh(MaintenanceSchedule& schedule) {
     schedule.prepared = false;
     ScoreCalculator::prepare(schedule);
@@ -58,7 +45,7 @@ std::int64_t dateFromPy(const std::optional<std::int64_t>& date) {
     return date.has_value() ? *date : kNoDate;
 }
 
-// Binds one optional-date field (epoch day <-> None).
+// An optional date: an epoch day or None (kNoDate in C++).
 template <typename Class>
 void defOptionalDate(py::class_<Class>& cls, const char* name, std::int64_t Class::* member,
                      const char* doc) {
@@ -133,7 +120,7 @@ PYBIND11_MODULE(_core, m) {
                      return s;
                  }),
                  py::arg("from_date"), py::arg("to_date"), py::arg("crews"), py::arg("jobs"))
-            // The helpers below prepare once (they are called per job); a new
+            // The helpers below prepare the schedule once, because they are called per job. A new
             // calendar makes them prepare again.
             .def_property(
                     "from_date", [](const MaintenanceSchedule& s) { return s.fromDate; },
@@ -150,7 +137,6 @@ PYBIND11_MODULE(_core, m) {
             .def_readwrite("crews", &MaintenanceSchedule::crews)
             .def_readwrite("jobs", &MaintenanceSchedule::jobs)
             .def_readonly("score", &MaintenanceSchedule::score)
-            // composite crewDate encoding helpers (see mnt/model/domain.hpp)
             .def("crew_count", &MaintenanceSchedule::crewCount)
             .def(
                     "date_count",
@@ -196,14 +182,13 @@ PYBIND11_MODULE(_core, m) {
                         ScoreCalculator::prepare(s);
                         const Job& job = s.jobs.at(jobIndex);
                         if (job.crewDate < 0) return std::nullopt;
-                        // A duration edited since: the end-date table is too short.
+                        // The duration was raised since: the end-date table is too short.
                         if (job.durationInDays > s.maxDuration) fresh(s);
                         return s.endDateFor(job.durationInDays, s.dateIndexOf(job.crewDate));
                     },
                     py::arg("job_index"),
                     "The derived end date (exclusive epoch day; weekends skipped), or "
                     "None if unassigned.")
-            // Convenience: the current crewDate per job (the solution).
             .def("assignment",
                  [](const MaintenanceSchedule& s) {
                      std::vector<int> a;
@@ -211,8 +196,6 @@ PYBIND11_MODULE(_core, m) {
                      for (const Job& job : s.jobs) a.push_back(job.crewDate);
                      return a;
                  })
-            // Bulk write of the decision variable (job access via .jobs returns
-            // copies, so per-job writes would be lost).
             .def(
                     "set_assignment",
                     [](MaintenanceSchedule& s, const std::vector<int>& a) {
@@ -258,22 +241,15 @@ PYBIND11_MODULE(_core, m) {
     config.def(py::init<>())
             .def_readwrite("change_move_weight", &Solver::Config::change_weight)
             .def_readwrite("swap_move_weight", &Solver::Config::swap_weight)
-            // Guided selection (see cpp/mnt/solver.cpp): change moves draw the
-            // start date from the job's own [minStart, idealEnd] window, seed on
-            // jobs sitting in a tagConflictCost, and prefer a crew that is free
-            // for the whole span.
             .def_readwrite("window_value_probability", &Solver::Config::window_value_probability)
             .def_readwrite("hot_job_probability", &Solver::Config::hot_job_probability)
             .def_readwrite("free_crew_candidates", &Solver::Config::free_crew_candidates)
-            // InsertJobMove: a job goes to another date and the crew's jobs in its way
-            // make room (cpp/mnt/move/custom/insert_job_move.hpp).
             .def_readwrite("insert_job_moves", &Solver::Config::insert_job_moves);
 
     py::class_<Solver>(m, "Solver", py::module_local())
             .def(py::init<>())
             .def(py::init<Solver::Config>(), py::arg("config"))
-            // Solves in place: sets job.crew_date and schedule.score. The GIL is
-            // released so parallel multi-start workers can fire on_new_best.
+            // Without the GIL, so that the workers of a multi-start can call on_new_best.
             .def(
                     "solve",
                     [](Solver& solver, MaintenanceSchedule& schedule) {
@@ -282,11 +258,6 @@ PYBIND11_MODULE(_core, m) {
                         solver.solve(schedule);
                     },
                     py::arg("schedule"))
-            // Same solve, scored by a caller-chosen constraint set (see
-            // optimaru.maintenance_scheduling.constraints). The picks replace the defaults;
-            // None keeps them. A name may be picked several times: every pick is
-            // its own instance (a fresh copy of the default component) with its
-            // own knobs.
             .def(
                     "solve_with_constraints",
                     [](Solver& solver, MaintenanceSchedule& schedule,
@@ -297,13 +268,9 @@ PYBIND11_MODULE(_core, m) {
                     },
                     py::arg("schedule"), py::arg("constraints") = py::none());
 
-    // constraint_costs(), list_constraints() and constraint_info(), off the
-    // default assembly.
     opy::bind_constraints<MaintenanceSchedule>(
             m, "schedule", [] { return defaultConstraints(); }, &fresh);
 
-    // recommend_placements() and explain_placements() on the objective of
-    // constraint_costs(). A value is a (crew id, start date) pair.
     opy::PlacementNames<MaintenanceSchedule> names;
     names.noun = "job";
     names.element = [](const MaintenanceSchedule& s, int i) {

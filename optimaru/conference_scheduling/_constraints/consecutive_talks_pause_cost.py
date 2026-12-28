@@ -2,8 +2,9 @@ from ..._constraint import Constraint
 
 
 class ConsecutiveTalksPauseCost(Constraint):
-    """Two talks of one speaker back to back without the minimum pause. Valued by
-    the sum of both durations. Default: hard, weight 1."""
+    """Two talks of one speaker without the minimum pause between them. Valued by the sum of both durations.
+    Default: hard, weight 1.
+    """
 
     name = "consecutive_talks_pause_cost"
     label_en = "Pause between a speaker's talks"

@@ -2,9 +2,9 @@ from ..._constraint import Constraint
 
 
 class SpeakerMakespanCost(Constraint):
-    """Speakers whose talks spread over more than two days. Valued by extra days × a working
-    day (480 minutes) — keeps speakers from being held for the whole conference.
-    Default: soft, weight 20."""
+    """Speakers whose talks spread over more than two days. Valued by the days beyond two × a working day (480
+    minutes). Default: soft, weight 20.
+    """
 
     name = "speaker_makespan_cost"
     label_en = "Speaker makespan"

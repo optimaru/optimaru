@@ -18,9 +18,7 @@
 #include "optimaru/settings.hpp"
 #include "optimaru/solver.hpp"
 
-// A build's own moves (docs/build-extensions.md, "A build's own moves"): its header
-// registers a MoveExtension for this use case's solution type, which every engine
-// below adds before it solves. This repository has none.
+// A build's own moves (docs/build-extensions.md, "A build's own moves"). This repository has none.
 #if __has_include("cl/ext/moves.hpp")
 #include "cl/ext/moves.hpp"
 #endif
@@ -29,10 +27,9 @@ namespace cl {
 
 namespace {
 
-// The use case's own moves (in Python: config.custom_moves), each an entry of the
-// step's move table beside the small moves and the built-in strategies
-// (core/optimaru/move/move_table.hpp). To add a move:
-// write it in move/custom/ and register it here, behind a switch of the Config.
+// The use case's own moves (in Python: config.custom_moves), entries of the step's move table
+// (core/optimaru/move/move_table.hpp). To add one: write it in move/custom/ and register it here,
+// behind a switch of the Config.
 void registerMoves(optimaru::Solver<ContainerLoadingProblem>& engine, const Solver::Config& config,
                    const ContainerLoadingProblem& problem) {
     if (config.stop_order_moves && StopOrderMove::applies(problem))
@@ -49,16 +46,9 @@ void registerMoves(optimaru::Solver<ContainerLoadingProblem>& engine, const Solv
 
 }  // namespace
 
-// What the decoder weighs when an item can only break an order or a limit:
-// the weights the constraints it is scored with put, per level, on leaving
-// it out (unplacedItemCost, optionalItemCost for an optional item), on an
-// unloading pair (unloadingOrderCost), on a unit of weight over a limit
-// (stackingLoadCost), on a stacking rule or layer limit (stackingRuleCost),
-// on a segregation distance (segregationCost) and on an item outside its
-// stop's zone (stopZoneCost). A constraint picked twice counts twice; one
-// left out counts nothing. Only the weight and the level are read: each pick
-// counts as linear in its raw cost and as a penalty, whatever its exponent,
-// offset or clip, and a sum below 0 counts as 0.
+// Only the weight and the level of a pick are read: each counts as linear and as a penalty,
+// whatever its exponent, offset or clip. Repeated picks add up, one left out counts nothing, and a
+// sum below 0 counts as 0.
 BreakWeights breakWeightsOf(
         const optimaru::DecomposedObjective<ContainerLoadingProblem>& calculator) {
     BreakWeights weights;
@@ -83,10 +73,7 @@ BreakWeights breakWeightsOf(
     return weights;
 }
 
-// What the moves and the construction weigh when they compare containers:
-// the soft weights of usedContainerCost and shippingCost the calculator
-// scores with (summed over repeated picks, 0 for one left out or picked on
-// another level, linear, clamped at 0).
+// As breakWeightsOf, for the soft picks only.
 ContainerPricing pricingOf(
         const optimaru::DecomposedObjective<ContainerLoadingProblem>& calculator) {
     ContainerPricing pricing{0.0, 0.0};
@@ -108,39 +95,34 @@ void setBreakWeights(ContainerLoadingProblem& problem,
     problem.pricing = pricingOf(calculator);
 }
 
-// Shared engine wiring for both solve() overloads: late-acceptance local
-// search over the sequence move mix (+ ALNS kicks) and the domain's moves,
-// driven by whichever assembly the caller brought.
+// The search of both solve() overloads.
 void runEngine(const Solver::Config& config, ContainerLoadingProblem& problem,
                optimaru::Objective<ContainerLoadingProblem>& calculator, bool built) {
     optimaru::Settings engineConfig = optimaru::settings_from(config);
-    // Built by constructLoading, not seeded by the caller: the construction
-    // portfolio (construct/construction_extension.hpp) may replace it.
+    // Built by constructLoading, not given by the caller, so the construction portfolio may replace
+    // it.
     engineConfig.construction.prebuilt = built;
     engineConfig.run.parallel_starts = 1;
-    // history_length 0 = auto-scale with the instance (see Config).
     engineConfig.acceptance.history_length =
             config.history_length != 0
                     ? config.history_length
                     : std::clamp<std::size_t>(4 * problem.items.size(), 200, 1600);
     // A limit that comes before late acceptance has converged ends on a descent
-    // (AcceptanceSettings::closing_descent). A length the caller set may be
-    // the one that converges at the limit, which a descent would cut short.
+    // (AcceptanceSettings::closing_descent). Not for a length the caller set: that one may converge
+    // at the limit.
     if (config.history_length == 0) engineConfig.acceptance.closing_descent = 0.1;
     engineConfig.moves.relocate_weight = config.relocate_weight;
     engineConfig.moves.list_swap_weight = config.list_swap_weight;
     engineConfig.moves.two_opt_weight = config.two_opt_weight;
     engineConfig.moves.or_opt_weight = config.or_opt_weight;
-    // Only for loads that are mostly ordered (vehicle loads): where most items
-    // have no order, the distance would be volume alone, and a kick would try
-    // only the places next to the items closest in volume.
+    // Only for loads that are mostly ordered. In others the distance would be volume alone, and a
+    // kick would try only the places next to items of a similar volume.
     std::size_t ordered = 0;
     for (const Item& item : problem.items) ordered += item.unloadOrder ? 1 : 0;
     if (2 * ordered >= problem.items.size() && config.nearby_probability > 0.0) {
-        // Close = the same stop, then the stops next to it; among equals,
-        // the closest in volume. An item without an order is far from every
-        // item with one (it has no block to keep).
-        // The engine lives in this function, so the problem outlives it.
+        // Close = the same stop, then the stops next to it; among equals, the closest in volume. An
+        // item without an order is far from every item with one. The problem outlives the engine,
+        // which is local to this function.
         const ContainerLoadingProblem* facts = &problem;
         engineConfig.selection.nearby.distance = [facts](int a, int b) {
             const Item& x = facts->items[static_cast<std::size_t>(a)];
@@ -166,7 +148,7 @@ void runEngine(const Solver::Config& config, ContainerLoadingProblem& problem,
     engine.solve(problem, calculator);
 }
 
-// One start on a prepared problem, scored by the default assembly.
+// One start on a prepared problem, with the default constraints.
 void searchOneStart(const Solver::Config& config, ContainerLoadingProblem& problem) {
     DecomposedCalculator calculator;
     addDefaultConstraints(calculator);
@@ -174,8 +156,7 @@ void searchOneStart(const Solver::Config& config, ContainerLoadingProblem& probl
     const bool built = config.first_fit_decreasing && optimaru::nothing_placed(problem);
     if (config.first_fit_decreasing) constructLoading(problem);
     runEngine(config, problem, calculator, built);
-    // The authoritative final score: a full recompute on the best solution,
-    // which also writes where every item stands.
+    // Also writes where every item stands.
     ScoreCalculator::score(problem);
 }
 
@@ -184,8 +165,7 @@ void searchOneStart(const Solver::Config& config, ContainerLoadingProblem& probl
 void Solver::solve(ContainerLoadingProblem& problem) {
     optimaru::check_config(config_);
     ScoreCalculator::prepare(problem);
-    // The default constraints' weights, also for the final score below
-    // (every start sets the same on its copy).
+    // Also needed for the final score: every start sets them only on its own copy.
     {
         DecomposedCalculator defaults;
         addDefaultConstraints(defaults);
@@ -195,10 +175,8 @@ void Solver::solve(ContainerLoadingProblem& problem) {
         ScoreCalculator::score(problem);
         return;
     }
-    // Independent parallel starts of this solver's own single-start solve.
-    // The engine's multi-start cannot be used: a registered operator like
-    // EmptyContainerMove is per-Solver and keeps decodes of its own, so it
-    // would be missing from the worker threads.
+    // Parallel starts of this solver, not the engine's: the moves have state and are registered per
+    // engine, so the engine's worker threads would not have them.
     optimaru::solve_parallel_starts(
             config_, problem, [](const Config& config, ContainerLoadingProblem& candidate, int) {
                 searchOneStart(config, candidate);
@@ -215,10 +193,7 @@ void Solver::solve(ContainerLoadingProblem& problem,
         if (config_.first_fit_decreasing) constructLoading(problem);
         runEngine(config_, problem, calculator, built);
     }
-    // Where every item stands on the best solution, then its score by the
-    // caller's constraint assembly (custom weights included), leaving the
-    // calculator primed on it so constraint_totals() explains exactly this
-    // score.
+    // Leaves the calculator on the best solution, so that constraint_totals() explains this score.
     ScoreCalculator::updateDerived(problem);
     calculator.rebuild(problem);
     problem.score = calculator.score();

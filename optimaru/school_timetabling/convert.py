@@ -1,46 +1,19 @@
-"""Canonical `TimetableProblem` JSON (dict) <-> the compiled canonical domain (full parity).
+"""`TimetableProblem` JSON (a dict) to the compiled canonical domain and back.
 
-Moves the canonical problem JSON of API_SPEC.md into the canonical C++
-domain (the package's `Timetable`, `Lesson`, ...: `st::canon`). st::canon implements every hard and soft constraint of
-the CP-SAT reference package (teacher_scheduling in
-benchmarks/school-timetabling/cpsat) with validate.py's semantics and under the
-same names, so through this conversion the engine backend honours every
-canonical constraint as well — the approximate quickstart conversion lives in
-`optimaru.school_timetabling.quickstart`.
+- Courses that share a `parallel_group` form one group; every other course is its own. A group has one Lesson
+  ("{key}#k") per weekly period. Its teachers are those of all members, duplicates kept (a teacher of two
+  parallel sections is then a hard clash), and its special-room demand is the members' sum.
+- `fixed_slots` become pinned Lessons.
+- `forbidden_slots` and class and teacher `unavailable` become the Lesson's allowed_slot table
+  (disallowed_slot_cost).
+- `block_periods` >= 2: the group's last block_periods Lessons form a block (block_adjacency_cost).
+  `_pin_positions` decides which fixed slots are pinned to them.
+- `required_room_type` becomes demand and capacity per room type (room_capacity_cost). `convert_solution` picks
+  the rooms afterwards; with hard 0 there are always enough.
+- Preferred and avoided periods count once per member course (Lesson.preference_units).
 
-Conversion rules
-----------------
-- Occupancy group: courses sharing a `parallel_group` form one merged group;
-  every other course is a group of its own. A group becomes as many engine
-  Lessons ("{key}#k") as its weekly periods; its teachers are the concatenated
-  teacher_ids of the member courses (duplicates kept — a teacher taking two
-  parallel sections at once then shows up as a hard clash), its special-room
-  demand is the members' sum and its class occupancy is 1 (same as cpsat's
-  Course.occupancy_key). parallel_groups_cost (parallel sections run
-  together) holds by the merge itself.
-- avoided_period_cost / non_preferred_period_cost (avoided/preferred periods
-  per subject) count one unit per member course through
-  Lesson.preference_units, matching validate.py's per-lesson counts exactly.
-- `fixed_slots` -> pinned Lesson (fixed_slots_cost: the engine never moves it).
-- `forbidden_slots` + class/teacher `unavailable` -> per-lesson allowed_slot
-  table (disallowed_slot_cost, hard).
-- `block_periods` >= 2 -> blockGroup on the group's last block_periods Lessons
-  (block_adjacency_cost: consecutive periods on one day). Which fixed slots are pinned
-  to those Lessons and which to the others is decided here (`_pin_positions`).
-- `required_room_type` -> roomTypeDemand + roomCapacityByType
-  (room_capacity_cost, hard). Concrete rooms are chosen afterwards by a greedy
-  pass (convert_solution), as in cpsat — the constraint being hard, it always
-  succeeds on a hard-0 solution.
-- Per-teacher caps (max_periods_per_week/day, max_consecutive_periods),
-  preferred_free_days and the per-course daily cap (max_periods_per_day) are
-  all passed through.
-
-Input errors (unknown subject/class/teacher/special room, a repeated id, a
-course id that is also a parallel_group name, contradictory fixed times, ...)
-raise ValueError — the same layer of failure as the canonical
-pydantic validation (HTTP 422). A parallel group spanning different classes
-cannot be expressed as a merge and also raises ValueError (by definition a
-parallel group splits one class, so valid input never has one).
+Input errors raise ValueError: an unknown subject, class, teacher or special room, a repeated id, a course id
+that is also a parallel_group name, contradictory fixed times, a parallel group over several classes, ...
 """
 
 from collections.abc import Mapping
@@ -60,14 +33,12 @@ __all__ = [
     "selection_weights",
 ]
 
-# Constraint name -> its component default weight (kDefaultWeight), every constraint and the
-# soft ones, in catalog order.
+# Default weight by constraint name, in catalog order: every constraint, then the soft ones.
 _DEFAULTS = {row.name: row.default_weight for row in constraint_info()}
 _SOFT_DEFAULTS = default_weights()
-# The fields of canon.ObjectiveWeights: the soft constraints a solve without constraints= can
-# reweight. A soft component joins the catalog first and gets its field when it goes on by
-# default (extending.md, step 5), so the fields may be fewer than the soft names, never other
-# names: a field the catalog does not know is a misspelt binding.
+# The soft constraints a solve without constraints= can reweight. A new soft component gets its field only when
+# it joins the default set (docs/extending.md, step 5), so there may be fewer fields than soft names. A field
+# the catalog does not know is a misspelt binding.
 _WEIGHT_FIELDS = frozenset(name for name, value in vars(canon.ObjectiveWeights).items() if isinstance(value, property))
 if not _WEIGHT_FIELDS <= _SOFT_DEFAULTS.keys():
     raise RuntimeError(
@@ -77,15 +48,12 @@ if not _WEIGHT_FIELDS <= _SOFT_DEFAULTS.keys():
 
 
 def _soft_weights(weights: "canon.ObjectiveWeights | Mapping[str, float] | None" = None) -> dict[str, float]:
-    """The weight of every soft constraint, keyed by name in catalog order.
+    """The weight of every soft constraint, by name in catalog order.
 
-    An `ObjectiveWeights` (None = the defaults) gives its field to each soft
-    constraint that has one. A soft constraint without a field takes its
-    component default weight, the one it is solved with and the value its field
-    will have (`st_canonical_plugin_test` fails once that is not 0 while the full
-    recompute does not count it). A mapping is a
-    selection's weights: a soft constraint it leaves out weighs 0, and a key that
-    is not a soft constraint raises ValueError."""
+    From an `ObjectiveWeights` (None = the defaults); a soft constraint without a field there takes its default
+    weight. From a mapping, the weights of a selection: a name left out weighs 0, and one that is not a soft
+    constraint raises ValueError.
+    """
     if weights is None:
         weights = canon.ObjectiveWeights()
     if isinstance(weights, canon.ObjectiveWeights):
@@ -100,14 +68,11 @@ def _soft_weights(weights: "canon.ObjectiveWeights | Mapping[str, float] | None"
 
 
 def _default_solve_weights(weights: Mapping[str, Any]) -> "canon.ObjectiveWeights":
-    """The `ObjectiveWeights` of a solve without constraints= for soft weights keyed by constraint name.
+    """The `ObjectiveWeights` of a solve without constraints= from soft weights by constraint name.
 
-    The one rule for a request's ``weights`` and `models.ObjectiveWeightsModel.to_core()`. A
-    name that is not a soft constraint raises ValueError. A field takes its value
-    (`ObjectiveWeights` checks it). A soft constraint without a field is always
-    solved at its default weight: its value is checked like any weight (a bool, NaN, infinity or a
-    negative number raises), dropped at its default weight (so a full default dict
-    passes), and any other value, which would be ignored, raises ValueError."""
+    ValueError for a name that is not a soft constraint, for a weight that is not a finite number >= 0, and for
+    any weight but the default on a soft constraint without a field, because it would be ignored.
+    """
     unknown = sorted(set(weights) - _SOFT_DEFAULTS.keys())
     if unknown:
         raise ValueError(f"unknown soft weight(s) {unknown}; the weights are keyed by {list(_SOFT_DEFAULTS)}")
@@ -125,7 +90,7 @@ def _default_solve_weights(weights: Mapping[str, Any]) -> "canon.ObjectiveWeight
 
 @dataclass
 class OccupancyGroup:
-    """One occupancy group spread over engine Lessons (a parallel group or a single course)."""
+    """A parallel group or a single course, with its engine Lessons."""
 
     key: str  # parallel_group name or course id
     course_ids: list[str]  # member courses (one unless it is a parallel group)
@@ -140,7 +105,7 @@ class OccupancyGroup:
 
 @dataclass
 class ConvertedProblem:
-    """Result of convert_problem: the engine solution + the metadata the reverse conversion needs."""
+    """What `convert_problem` returns: the table to solve and what `convert_solution` needs."""
 
     table: "canon.Timetable"
     timeslots: list[tuple[int, int]]  # slot index -> (day, period)
@@ -157,7 +122,7 @@ def _slot_key(slot: dict) -> tuple[int, int]:
 
 
 def _slot_indices(slots: list[dict], slot_index: dict[tuple[int, int], int]) -> set[int]:
-    """The slots of the calendar among ``slots``; the others are impossible anyway and ignored."""
+    """The slot indices of ``slots``; those outside the calendar are ignored."""
     return {slot_index[key] for slot in slots if (key := _slot_key(slot)) in slot_index}
 
 
@@ -169,7 +134,7 @@ def _required_room_type(course: dict, subjects_by_id: dict[str, dict]) -> str | 
 
 
 def _period_mask(periods) -> int:
-    """1-based periods -> 16-bit mask (periods outside the calendar are impossible and ignored)."""
+    """A 16-bit mask of 1-based periods; those outside 1..16 are ignored."""
     mask = 0
     for period in periods or ():
         if 1 <= int(period) <= 16:
@@ -180,15 +145,14 @@ def _period_mask(periods) -> int:
 def _pin_positions(
     fixed: list[tuple[int, int]], periods_per_week: int, block: int, usable: set[tuple[int, int]]
 ) -> list[int] | None:
-    """Which Lesson of the group each fixed (day, period) is pinned to, as positions in the group.
+    """The Lesson each fixed (day, period) is pinned to, as positions in the group. The block is the group's last
+    ``block`` Lessons, so fixed slots that belong to the block must be pinned there.
 
-    The block is the group's last ``block`` Lessons and a pin never moves to another Lesson, so
-    the fixed slots that belong to the block have to be pinned there. A run of fixed slots as long
-    as the block is the block (the last run, if there are several). Without one the fixed slots
-    stay out of the block, as long as the other Lessons can hold them and the block has a place
-    left. Otherwise the block takes the window with the most fixed slots (again the last one)
-    that the free Lessons can complete at ``usable`` times. None: there is no such window, so no
-    timetable that keeps these fixed slots has the block."""
+    A run of fixed slots as long as the block is the block (the last such run). Without one, the fixed slots
+    stay out of the block if the other Lessons can hold them and the block still has a place. Otherwise the
+    block takes the window with the most fixed slots (the last one) that the free Lessons can complete at
+    ``usable`` times. None: no window, so no timetable with these fixed slots has the block.
+    """
     block = min(block, periods_per_week)
     if block < 2 or not fixed:
         return list(range(len(fixed)))
@@ -206,8 +170,7 @@ def _pin_positions(
 
 
 def _check_unique_ids(problem: dict) -> None:
-    """Both converters key their tables by id: a repeated id would drop the first entry (its
-    unavailable times and caps with it), and a repeated course id would merge the two."""
+    """Refuse repeated ids: the tables are keyed by id, so one entry would replace the other."""
     for label, items in (
         ("subject", problem["subjects"]),
         ("teacher", problem.get("teachers", [])),
@@ -231,9 +194,7 @@ def _timeslots(periods_per_day: dict[int, int]) -> list[tuple[int, int]]:
 
 
 def _teacher_limits(teachers: list[dict], slot_index: dict[tuple[int, int], int]) -> tuple[list[set[int]], dict]:
-    """The slots each teacher is unavailable at, and what the `Timetable` holds per teacher:
-    its attributes for teacher_max_periods_cost, teacher_max_consecutive_periods_cost and
-    teacher_free_day_cost."""
+    """Per teacher, the slots it is unavailable at, and the `Timetable` attributes that hold the teacher limits."""
     blocked: list[set[int]] = []
     max_per_day: list[int] = []
     max_per_week: list[int] = []
@@ -257,9 +218,9 @@ def _teacher_limits(teachers: list[dict], slot_index: dict[tuple[int, int], int]
 def _courses_by_group(
     courses: list[dict], class_index: dict[str, int], teacher_index: dict[str, int]
 ) -> dict[str, list[dict]]:
-    """The member courses of each occupancy group: a parallel_group is one, every other course is its own."""
+    """The member courses of each group. A group's key is its parallel_group name, a lone course's its id."""
     members_by_key: dict[str, list[dict]] = {}
-    # A group is keyed by its parallel_group name, a lone course by its id: one key space.
+    # Names and ids share one key space.
     group_names = {c["parallel_group"] for c in courses if c.get("parallel_group")}
     for course in courses:
         if not course.get("parallel_group") and course["id"] in group_names:
@@ -287,13 +248,12 @@ def _check_same_shape(group_key: str, members: list[dict]) -> None:
 def _fixed_slots(
     group_key: str, members: list[dict], slot_index: dict[tuple[int, int], int], allowed: list[bool]
 ) -> list[tuple[int, int]]:
-    """The fixed (day, period)s of a group: the union over its members, sorted."""
+    """The fixed (day, period)s of all members, sorted."""
     fixed = sorted({_slot_key(s) for c in members for s in c.get("fixed_slots", [])})
     for slot in fixed:
         if slot not in slot_index:
             raise ValueError(f"[{group_key}] fixed_slot not in the calendar: {slot}")
         if not allowed[slot_index[slot]]:
-            # Same failure as cpsat _add_fixed_slots: a fixed time contradicts a forbidden/unavailable one.
             raise ValueError(f"[{group_key}] fixed time {slot} clashes with a forbidden/unavailable time")
     if len(fixed) > int(members[0]["periods_per_week"]):
         raise ValueError(f"group {group_key} has more fixed times than weekly periods")
@@ -301,16 +261,14 @@ def _fixed_slots(
 
 
 def convert_problem(problem) -> ConvertedProblem:
-    """Converts a canonical TimetableProblem into the compiled problem: ``converted.table``, a `Timetable`.
-
-    ``problem`` is the dict of API_SPEC.md's shape or a `models.TimetableProblemModel`.
-    `solve` solves ``converted.table`` in place and `convert_solution` reads the result
-    back into the canonical Timetable JSON."""
+    """A `TimetableProblem` (dict or `models.TimetableProblemModel`) as the compiled problem. `solve` solves its
+    ``.table`` in place, and `convert_solution` turns the result back into JSON.
+    """
     if hasattr(problem, "model_dump"):
         problem = problem.model_dump(mode="json", exclude_none=True)
     periods_per_day = _periods_per_day(problem)
     if max(periods_per_day.values()) > 16 or max(periods_per_day) > 7:
-        # st::canon is designed around bitmasks of periods <= 16, weekdays < 8 (prepare rejects more).
+        # Periods and weekdays are bits of a mask in the engine.
         raise ValueError("the calendar exceeds the engine limits (periods <= 16, weekday index < 8)")
     timeslots = _timeslots(periods_per_day)
     slot_index = {slot: i for i, slot in enumerate(timeslots)}
@@ -325,7 +283,7 @@ def convert_problem(problem) -> ConvertedProblem:
     courses = list(problem["courses"])
     courses_by_id = {c["id"]: c for c in courses}
 
-    # Special-room types -> dense index, room counts (room_capacity_cost).
+    # Special-room type -> dense index.
     needed_types = sorted({rt for c in courses if (rt := _required_room_type(c, subjects_by_id)) is not None})
     room_ids_by_type: dict[str, list[str]] = {}
     for room in problem.get("rooms", []):
@@ -347,15 +305,13 @@ def convert_problem(problem) -> ConvertedProblem:
         ppw = int(members[0]["periods_per_week"])
         block = int(members[0].get("block_periods", 0))
 
-        # Teachers: concatenated member teacher_ids (duplicates kept — see the docstring above).
+        # Duplicates stay (see the module docstring).
         group_teachers = [teacher_index[t] for c in members for t in c["teacher_ids"]]
 
-        # Special-room demand: the members' sum (room_capacity_cost).
         room_types = [_required_room_type(course, subjects_by_id) for course in members]
         demand = [room_types.count(room_type) for room_type in needed_types]
 
-        # allowed_slot: removes the union of forbidden/unavailable times (disallowed_slot_cost). Same as
-        # cpsat's _course_allowed_slots + the intersection over parallel sections.
+        # Allowed: no class or teacher is unavailable and no member forbids it.
         blocked: set[int] = set(class_blocked[class_index[class_id]])
         for course in members:
             blocked |= _slot_indices(course.get("forbidden_slots", []), slot_index)
@@ -364,12 +320,10 @@ def convert_problem(problem) -> ConvertedProblem:
         allowed = [i not in blocked for i in range(len(timeslots))]
         fixed = _fixed_slots(group_key, members, slot_index, allowed)
 
-        # course_max_periods_per_day_cost: minimum over members of the effective daily cap
-        # (max(own cap, block size)). A merged group places the same count per day for every member, so
-        # the minimum is the whole condition.
+        # Every member has the same periods per day, so the smallest cap (max(own cap, block size)) covers all.
         daily_limits.append(min(max(int(c.get("max_periods_per_day", 1)), block) for c in members))
 
-        # avoided/non-preferred periods: one (avoided, preferred) mask unit per member subject.
+        # One (avoided, preferred) mask per member course.
         units = []
         for course in members:
             subject = subjects_by_id[course["subject_id"]]
@@ -444,10 +398,10 @@ def convert_problem(problem) -> ConvertedProblem:
 def slots_by_course(
     lessons: list[dict], slot_index: dict[tuple[int, int], int], courses_by_id: dict[str, dict]
 ) -> dict[str, list[int]]:
-    """Reads a canonical `Timetable.lessons` list into course id -> sorted slot indices.
+    """Course id -> sorted slot indices, from a list shaped like ``Timetable.lessons``.
 
-    Raises ValueError on a malformed entry, an unknown course, a slot outside the
-    calendar, or a course given twice at the same time.
+    Raises ValueError for a malformed entry, an unknown course, a slot outside the calendar, or a course given
+    twice at the same time.
     """
     by_course: dict[str, list[int]] = {}
     for lesson in lessons:
@@ -467,9 +421,9 @@ def slots_by_course(
 
 
 def _group_pool(group: OccupancyGroup, by_course: dict[str, list[int]]) -> list[int]:
-    """The slots of one occupancy group. Its parallel sections share one set of
-    Lessons, so they cannot differ: a section may leave slots out (a partial
-    solution), but no section may hold a slot the fullest one lacks."""
+    """The slots of a group. Its sections share one set of Lessons: a section may leave slots out, but may not hold
+    a slot the fullest one lacks.
+    """
     sections = sorted((by_course.get(course_id, []) for course_id in group.course_ids), key=len)
     pool = sections[-1]
     if any(not set(section) <= set(pool) for section in sections):
@@ -478,23 +432,15 @@ def _group_pool(group: OccupancyGroup, by_course: dict[str, list[int]]) -> list[
 
 
 def inject_solution(converted: ConvertedProblem, lessons: list[dict]) -> None:
-    """Injects a canonical assignment produced by an external backend (cpsat, ...) into the engine lesson slots.
+    """Write an earlier result, also one of another solver, onto the lessons.
 
-    ``lessons`` is a list of dicts shaped like canonical `Timetable.lessons`
-    (course_id + slot; room_id is ignored, `convert_solution` recomputes it).
-    Lessons are matched to courses by id. Pinned Lessons get their own fixed
-    slot, blockGroup Lessons a consecutive window on one day (guaranteed to
-    exist by block_adjacency_cost when the input solution is valid), and the
-    rest are assigned in
-    (day, period) order. Used both for the parity check and for warm starts.
+    ``lessons`` is a list shaped like ``Timetable.lessons``, matched to courses by id; only course_id and slot
+    are read. Pinned Lessons keep their slot, a block takes consecutive periods, and the rest take the slots in
+    (day, period) order. Lessons left over stay unassigned (-1) for the construction.
 
-    A course may hold fewer slots than its weekly periods: the Lessons left
-    over stay unassigned (-1) for construction to place. Raises ValueError on
-    what `slots_by_course` refuses, on parallel sections at different times,
-    and on more slots than a course has free Lessons, which is also what a
-    solution moving a fixed lesson comes to. A time the course may not use
-    (`allowed_slot`) is accepted: it scores as a hard violation the search can
-    still repair, so an INFEASIBLE result can be resumed.
+    Raises ValueError on what `slots_by_course` refuses, on parallel sections at different times, and on more
+    slots than a course has free Lessons, as when a fixed lesson was moved. A time the course may not use is
+    accepted and costs a hard violation, so an INFEASIBLE result can be resumed.
     """
     slot_index = converted.slot_index
     by_course = slots_by_course(lessons, slot_index, converted.courses_by_id)
@@ -505,7 +451,6 @@ def inject_solution(converted: ConvertedProblem, lessons: list[dict]) -> None:
         n = len(group.lesson_indices)
         placed: dict[int, int] = {}  # position within the group -> slot
 
-        # 1) pinned: their own fixed slot.
         for k, slot in zip(group.fixed_positions, group.fixed):
             placed[k] = slot_index[slot]
             if placed[k] in pool:
@@ -515,7 +460,7 @@ def inject_solution(converted: ConvertedProblem, lessons: list[dict]) -> None:
                 f"[{group.key}] {len(pool)} slots besides its fixed ones, for {n - len(group.fixed)} free lessons"
             )
 
-        # 2) blockGroup (the last block_periods): a consecutive window on one day.
+        # The block is the last block_periods Lessons.
         block = group.block_periods if group.block_periods >= 2 else 0
         block_positions = [k for k in range(n) if block and k >= n - block]
         unpinned_block = [k for k in block_positions if k not in placed]
@@ -527,10 +472,9 @@ def inject_solution(converted: ConvertedProblem, lessons: list[dict]) -> None:
                 for k, slot in zip(unpinned_block, free_window):
                     placed[k] = slot
                     pool.remove(slot)
-            # No window (the input already violates block_adjacency_cost): leave it to the
-            # remaining assignment below.
+            # No window: the given solution breaks the block. Its Lessons take what is left, below.
 
-        # 3) the rest: in sorted order. Missing slots (an under-filled solution) stay unassigned (-1).
+        # Too few slots leave the last Lessons at -1.
         rest = [k for k in range(n) if k not in placed]
         for k, slot in zip(rest, pool):
             placed[k] = slot
@@ -543,8 +487,9 @@ def inject_solution(converted: ConvertedProblem, lessons: list[dict]) -> None:
 def _find_block_window(
     converted: ConvertedProblem, pool: list[int], pinned_slots: set[int], size: int
 ) -> list[int] | None:
-    """Finds a window of consecutive periods on one day (slot indices, of the
-    given size) inside pool ∪ pinned_slots that contains every pinned slot."""
+    """``size`` consecutive periods of one day (slot indices) from pool and pinned_slots, with every pinned slot
+    among them; None when there are none.
+    """
     candidates = set(pool) | pinned_slots
     by_day: dict[int, dict[int, int]] = {}
     for slot in candidates:
@@ -562,24 +507,18 @@ def _find_block_window(
 
 
 def selection_weights(constraints) -> tuple[dict[str, float], float | None]:
-    """What a selection weighs in a result: (soft weight by constraint name, unassigned-lesson weight).
+    """What a selection weighs in a result: (soft weight by constraint name, weight of an unassigned lesson).
 
-    Each pick's ``weight=None`` is its component's default weight (the C++
-    kDefaultWeight, `constraint_info()`), as in a solve without constraints. A picked soft constraint
-    takes its effective weight, the sum of them for one picked several times (exactly
-    their linear contribution, ``w1 * c + w2 * c``), and one left out 0. Like a pick's
-    exponent, an offset / clip shapes the search score only; ``constraints.score(
-    constraint_costs(table, picks), picks)`` is the exact score of the selection.
+    A pick counts with its weight (None = the default), several picks of one constraint with their sum, a
+    constraint left out with 0. Exponent, offset and clip are not applied:
+    ``constraints.score(constraint_costs(table, picks), picks)`` is the exact score.
 
-    The second value is a float only for a selection that demotes every instance of
-    `unassigned_lessons_cost` to soft (the sum of their effective weights) or leaves it
-    out altogether (0.0), and None while one instance stays hard: it tells
-    `convert_solution` whether unassigned lessons may remain in the result and what
-    each one costs.
+    The second value is None while any pick of `unassigned_lessons_cost` is hard. Otherwise unassigned lessons
+    may remain in the result, and it is the price of one (0.0 when the constraint is left out).
     """
     report = dict.fromkeys(_SOFT_DEFAULTS, 0.0)  # soft terms missing from the selection are 0
     unassigned_weight: float | None = 0.0  # without the constraint, unassigned lessons are free
-    # An Enterprise pick this build does not score is refused, as a local solve refuses it.
+    # An Enterprise pick this build cannot score is refused, as in a solve.
     constraints = list(constraints)  # read twice below; a generator would be used up
     refuse_enterprise_picks(constraints)
     for spec in constraints:
@@ -588,8 +527,7 @@ def selection_weights(constraints) -> tuple[dict[str, float], float | None]:
         if spec.name in report:
             report[spec.name] += weight  # a repeated soft pick: the instances add up
         if spec.name == "unassigned_lessons_cost":
-            # Hard means unassigned lessons cannot occur (the engine does not enable the moves
-            # either); one hard instance is enough.
+            # One hard pick is enough: the engine then has no unassign moves either.
             if spec.level != "soft":
                 unassigned_weight = None
             elif unassigned_weight is not None:
@@ -600,8 +538,9 @@ def selection_weights(constraints) -> tuple[dict[str, float], float | None]:
 def _unfold_lessons(
     converted: ConvertedProblem, partial: bool, notes: list[str]
 ) -> tuple[list[dict], dict[tuple[str, int], list[int]]]:
-    """The placed lessons in canonical form, one per member course and still without rooms, and which of
-    them (by their place in the list) need a special room: (room_type, slot) -> places."""
+    """The placed lessons as JSON, one per member course and without rooms, and the places in that list that need a
+    special room, by (room_type, slot).
+    """
     assignment = converted.table.assignment()
     lessons_out: list[dict] = []
     special: dict[tuple[str, int], list[int]] = {}  # (room_type, slot) -> output indices
@@ -634,7 +573,9 @@ def _unfold_lessons(
 def _assign_rooms(
     converted: ConvertedProblem, lessons_out: list[dict], special: dict[tuple[str, int], list[int]], notes: list[str]
 ) -> None:
-    """Fills in the special rooms, by the same greedy rule as cpsat's rooms.assign_rooms."""
+    """Fill in the special rooms, greedily: a course keeps its last room when it is free, the others take free
+    rooms in order.
+    """
     preferred: dict[str, str] = {}  # the room a course used last
     for (room_type, slot), indices in sorted(special.items(), key=lambda kv: (kv[0][0], kv[0][1])):
         remaining = sorted(indices, key=lambda i: lessons_out[i]["course_id"])
@@ -665,37 +606,19 @@ def convert_solution(
     weights: "canon.ObjectiveWeights | Mapping[str, float] | None" = None,
     constraints=None,
 ) -> dict:
-    """Turns the engine assignment (the slots of `converted.table`) back into a
-    canonical Timetable JSON (dict). Merged groups unfold into one canonical
-    lesson per member course, and teacher_ids get each source course's full
-    tuple back.
+    """The solved `converted.table` as `Timetable` JSON (a dict): one lesson per member course, with its
+    teacher_ids and, where its subject needs one, a special room. With hard violations left a room can be
+    missing: room_id is null and a note says so.
 
-    Special rooms: the same greedy pass as cpsat's rooms.assign_rooms — per
-    (type, time) keep the room a course used before, otherwise take free rooms
-    in order. room_capacity_cost being hard, it always succeeds on a hard-0
-    solution; only a solution with hard violations left (INFEASIBLE) can report
-    room_id=null plus a note.
+    ``penalties`` are the raw soft costs by constraint name, ``objective_value`` is their sum at ``weights``: an
+    `ObjectiveWeights` (None = the defaults) or a dict by constraint name (a name left out counts 0). ``status``
+    is FEASIBLE when every default hard constraint is 0, whatever the selection.
 
-    penalties are the raw soft costs of the canonical rescore
-    (`constraint_costs`), keyed by the soft constraint names
-    (teacher_gap_cost ... non_preferred_period_cost; the same meaning as
-    validate.py's compute_penalties); objective_value is their sum weighted by
-    ``weights`` — the same unit as the cpsat backend. ``weights`` is a
-    `ObjectiveWeights` (None = the default weights; a soft constraint it
-    has no field for counts at its component default weight), or a dict of soft
-    weights keyed by constraint name (a name left out counts 0). status follows
-    the hard rescore at the components' default weights.
-
-    ``constraints`` is the selection the table was solved with (`solve(constraints=...)`),
-    or None for the default constraints. With it, objective_value weighs each soft constraint as the
-    selection does (`selection_weights`) and ``weights`` must be None. A selection that
-    demotes unassigned_lessons_cost to soft (partial timetabling) makes unassigned periods
-    **a result, not a search failure**: they leave the hard total (status is decided by the
-    other hard constraints only), the unfilled periods appear in penalties as
-    ``unassigned_lessons_cost``, and they add that constraint's weight times to
-    objective_value — the same unit as cpsat's relaxed mode. A picked Enterprise constraint
-    (only a build that scores it gets this far) counts at the pick's weight: hard in the hard
-    total, soft in penalties (its raw cost, rounded) and objective_value."""
+    ``constraints`` is the selection the table was solved with (None = the defaults). It then gives the weights
+    (`selection_weights`), and ``weights`` must be None. When it makes unassigned_lessons_cost soft or leaves it
+    out (partial timetabling), unassigned periods do not count as hard: they are in ``penalties`` and in
+    ``objective_value`` at the pick's weight. An Enterprise pick counts at its weight, on its level.
+    """
     unassigned_weight = None
     enterprise = []
     if constraints is not None:
@@ -703,23 +626,20 @@ def convert_solution(
             raise ValueError("give weights (for the default constraints) or constraints (a selection), not both")
         constraints = list(constraints)  # read twice: a generator would be used up
         weights, unassigned_weight = selection_weights(constraints)
-        # Only a build that scores them gets here with one (selection_weights refuses them otherwise).
+        # Only a build that scores them gets this far with one.
         enterprise = [spec for spec in constraints if isinstance(spec, EnterpriseConstraint)]
     table = converted.table
     costs = canon.constraint_costs(table)  # the default set: raw costs at the default weights
     raw = {name: sum(entry["costs"]) for name, entry in costs.items()}
     unassigned = int(raw["unassigned_lessons_cost"])
-    # The default constraint set registers no medium level (and this domain has
-    # no medium fold), so every entry is "hard" or "soft"; a test pins that.
+    # The default set has no medium level (a test checks it).
     hard_total = round(sum(entry["weight"] * raw[name] for name, entry in costs.items() if entry["level"] == "hard"))
     partial = unassigned_weight is not None
-    # In partial timetabling unassigned_lessons_cost is not hard: unassigned lessons are the
-    # model's choice and must not make the status INFEASIBLE (cpsat's relaxed mode reports
-    # OPTIMAL/FEASIBLE).
+    # Unassigned lessons are then a choice and do not make the result INFEASIBLE.
     if partial:
         hard_total -= round(costs["unassigned_lessons_cost"]["weight"] * unassigned)
-    # Picked Enterprise constraints: their raw costs as the picks weigh them, hard ones in the
-    # hard total, soft ones in penalties and objective_value under their (pick-keyed) names.
+    # Enterprise picks: hard ones join the hard total, soft ones the penalties and the objective under their own
+    # names.
     extra = canon.constraint_costs(table, enterprise) if enterprise else {}
     for entry in extra.values():
         if entry["level"] != "soft":
@@ -728,9 +648,7 @@ def convert_solution(
     lessons_out, special = _unfold_lessons(converted, partial, notes)
     _assign_rooms(converted, lessons_out, special, notes)
 
-    # Hard 0 is FEASIBLE; hard violations left at the time limit are reported as
-    # INFEASIBLE (not proven — local search proves neither optimality nor
-    # infeasibility). The best assignment is still returned, explained in notes.
+    # INFEASIBLE is not proven: it means hard violations are left. The best assignment is returned all the same.
     feasible = hard_total == 0
     if not feasible:
         notes += [
@@ -749,7 +667,6 @@ def convert_solution(
             penalties[key] = round(value)
             objective += entry["weight"] * value
     if unassigned_weight is not None:
-        # The unfilled periods are the penalty term, in cpsat's relaxed-mode unit.
         penalties["unassigned_lessons_cost"] = unassigned
         objective += unassigned_weight * unassigned
         if unassigned:

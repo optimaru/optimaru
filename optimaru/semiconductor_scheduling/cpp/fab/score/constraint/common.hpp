@@ -15,37 +15,14 @@
 
 namespace fab {
 
-// ---------------------------------------------------------------------------
-// Plugin-style constraint components
-// ---------------------------------------------------------------------------
-// The 20 constraints of the fab, one component each on the engine's
-// DecomposedObjective. The default solve scores with this assembly;
-// ScoreCalculator (fab/score/calculation/score_calculator.hpp) stays as the
-// full recompute and the final score.
+// Bases of the 20 constraints. There is no unit: the decoder derives the schedule from all (rank,
+// machine option) values together, and changing one rank can move every later operation. So all of
+// them are globals with one total, which the exponent shapes, and they share one ScheduleView. It
+// decodes once per score, however many components read it, and each component reports its own term.
 //
-// Unit choice: none. The decision value of a row is a (rank, machine option)
-// pair and the schedule is DERIVED from all of them by the serial decoder:
-// changing one row's rank can move every later operation on every machine.
-// No cost decomposes per decision value, so all 20 components are
-// GlobalConstraints over one shared ScheduleView (the engine's
-// shared-context contract, the conference-scheduling BreakdownProjection
-// precedent): the view keeps the decoded schedule and the per-unit raw costs
-// up to date — lazily, once per score, however many components read it (see
-// ScheduleEvaluator) — and each component reports its own term.
-//
-// Each component still owns its cost: the raw formula over one unit (a row, a
-// lot, a machine, a resource, a pin or a machine group) is a static function
-// of its struct, which the view and the full recompute call. A
-// formula is therefore written once, in the component's header.
-//
-// The conventions every use case shares are described once: editing an
-// assembly by name in optimaru/score/constraint/constraint_assembly.hpp; kDefaultWeight /
-// kDefaultLevel, the registry names and the cost sign (positive = penalty, 0 =
-// no violation) in docs/adding-a-cost.md. The schedule carries no weights. Every
-// component requires ScoreCalculator::prepare(schedule) to have run.
-//
-// Global constraints shape their TOTAL: exponent e scores weight * total^e
-// (not each item). Hard totals are rounded per constraint.
+// A component's cost of one unit (a row, lot, machine, resource, pin or machine group) is a static
+// function of its struct, called by the view and by the full recompute. Every component needs
+// ScoreCalculator::prepare(schedule) to have run.
 
 using DecomposedCalculator = optimaru::DecomposedObjective<SemiconductorSchedule>;
 using ConstraintAssembly = optimaru::ConstraintAssembly<SemiconductorSchedule>;
@@ -63,10 +40,8 @@ inline void requirePrepared(const SemiconductorSchedule& schedule) {
 
 }  // namespace detail
 
-// The shared per-calculator view: one ScheduleEvaluator, reset once per
-// calculator reset, told about every decision-value change once (it hears
-// them itself, hears_member_changes), asked for the raw totals at most once
-// per score (it caches them until the next change).
+// The shared view of a calculator: one ScheduleEvaluator, reset once per calculator reset, that
+// hears every changed value once.
 struct ScheduleView final : optimaru::ResetOnceContext {
     static constexpr const char* kKey = "fab.schedule";
 
@@ -85,8 +60,7 @@ private:
     ScheduleEvaluator evaluator_;
 };
 
-// Shared base of the 20 components: the subclass names its Term; the view
-// does the rest.
+// Base of the 20 components: the subclass names its Term.
 struct ScheduleViewConstraint
     : optimaru::ContextGlobalConstraint<SemiconductorSchedule, ScheduleView> {
     ScheduleViewConstraint(std::string constraint_name, double constraintWeight,

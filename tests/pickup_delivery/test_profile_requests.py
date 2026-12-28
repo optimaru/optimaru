@@ -96,7 +96,7 @@ def routed(model_input: PdpInput, routes: dict[str, list[str]]) -> "pdp.PdpRoute
     return plan
 
 
-# Costs per list: the vehicles v and w, then the unassigned pool (always 0).
+# Costs of the vehicles v and w, then of the unassigned stops (always 0).
 def costs(model_input: PdpInput, name: str, routes: dict[str, list[str]]) -> list[float]:
     return pdp.constraint_costs(routed(model_input, routes))[name]["costs"]
 
@@ -260,7 +260,7 @@ def test_same_travel_as_shares_the_matrix_of_the_named_profile():
 
 @pytest.mark.parametrize("timelimit", [0, 0.3])
 def test_a_group_with_a_request_no_vehicle_may_carry_waits_whole(timelimit):
-    # b may ride neither vehicle, so its group with a waits; c is free.
+    # b may ride neither vehicle, so its group with a stays unassigned; c is free.
     model_input = line_input(
         {"basic": {"forbidden_requests": ["b"]}, "skilled": {"forbidden_requests": ["b"]}},
         deliveries=[request("a", "g"), request("b", "g"), request("c")],

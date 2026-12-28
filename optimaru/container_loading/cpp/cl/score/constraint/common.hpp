@@ -15,48 +15,25 @@
 
 namespace cl {
 
-// ---------------------------------------------------------------------------
-// Plugin-style constraint components
-// ---------------------------------------------------------------------------
-// The seventeen container-loading constraints, one small component each on the
-// engine's DecomposedObjective. This assembly is also the default path: a
-// solve without a selection scores with defaultConstraints() (there is no
-// hand-written incremental calculator beside it; ScoreCalculator is the full
-// recompute the assembly is checked against).
+// What the constraint components share. A unit is a container, its members the items in loading
+// order. groupSplitCost, incompleteGroupCost and singleContainerCost span containers and are
+// global.
 //
-// Unit choice: with the sequence shape the calculator's unit is one list,
-// i.e. one container; members are its items IN LOADING ORDER. Fourteen of the
-// seventeen costs are sums over the containers and so UnitConstraints.
-// groupSplitCost, incompleteGroupCost and singleContainerCost span containers
-// and are GlobalConstraints; the last two read the shared decodes too
-// (PlacedGroupConstraint below).
+// Where the items stand is not in the solution: the decoder derives it from the list
+// (cl/score/calculation/packing.hpp). The components share one decode per container and list
+// through PackingContext.
 //
-// The unit constraints cost where the items stand, which is not in
-// the solution: it is derived from the list by the decoder
-// (cl/score/calculation/packing.hpp). They share one decode per (container, list) through
-// PackingContext below, the engine's shared-context contract, so a move that
-// touches a container decodes its candidate list once however many of them
-// are in the assembly. The decode is a pure function of (problem facts,
-// container, members), so each cost stays a pure function of (solution, unit,
-// members) as the engine's contract requires; the context only remembers
-// answers.
-//
-// The conventions every use case shares are described once: editing an
-// assembly by name in optimaru/score/constraint/constraint_assembly.hpp; kDefaultWeight /
-// kDefaultLevel, the registry names and the cost sign (positive = penalty, 0 =
-// no violation) in docs/adding-a-cost.md.
+// Every component needs ScoreCalculator::prepare(...) to have run.
 
 using DecomposedCalculator = optimaru::DecomposedObjective<ContainerLoadingProblem>;
 using ConstraintAssembly = optimaru::ConstraintAssembly<ContainerLoadingProblem>;
 using ClUnitConstraint = optimaru::UnitConstraint<ContainerLoadingProblem>;
 using ClGlobalConstraint = optimaru::GlobalConstraint<ContainerLoadingProblem>;
 
-// The decodes one calculator's constraints share (see PackingCache). The
-// objective tells it when a list has changed; it then keeps that list's
-// decode, which is the one the next candidates start from.
+// The decodes the constraints of one calculator share. When a list has changed, its decode is kept:
+// the next candidates start from it.
 struct PackingContext final : optimaru::SharedConstraintContext {
-    // Called by every constraint's on_reset(); the first call of a reset does
-    // the work.
+    // Called by every constraint's on_reset(); the first call of a reset does the work.
     void reset(const ContainerLoadingProblem& problem) {
         if (problem_ == &problem && seen_ == generation) return;
         problem_ = &problem;
@@ -72,11 +49,8 @@ struct PackingContext final : optimaru::SharedConstraintContext {
     PackingCache cache;
 
 private:
-    // The solution the last reset was handed. The engine's shared-context
-    // contract (SharedConstraintContext::on_list_changed) is that the lists
-    // changed are those of the solution handed in on_reset(), and every
-    // rebuild resets first, so this points at the solution being edited.
-    // Only pinning reads it; a decode never does.
+    // The solution of the last reset, which is the one being edited (see
+    // SharedConstraintContext::on_list_changed). Only pinning reads it.
     const ContainerLoadingProblem* problem_ = nullptr;
     std::uint64_t seen_ = 0;
 };
@@ -94,11 +68,11 @@ struct PackedConstraint : ClUnitConstraint {
     void bind_shared_context(optimaru::SharedConstraintContext& context) final {
         context_ = static_cast<PackingContext*>(&context);
     }
-    // A component that adds to this calls it first.
+    // An override must call this first.
     void on_reset(const ContainerLoadingProblem& problem) override { context_->reset(problem); }
 
 protected:
-    // The decode of `members` as container `unit`'s loading order.
+    // The decode of `members` as the loading order of container `unit`.
     const Packing& packing(const ContainerLoadingProblem& problem, int unit,
                            const std::vector<int>& members) const {
         return context_->cache.packing(problem, unit, members);
@@ -108,13 +82,10 @@ private:
     PackingContext* context_ = nullptr;
 };
 
-// A global constraint on where the items of the groups a rule flags stand:
-// per container and flagged group, how many of the group's items its list
-// holds and how many of those found a place. The derived class says which
-// groups count (flagged) and what a group costs from its totals (groupCost);
-// the raw cost is the sum over the flagged groups. It reads the decodes the
-// unit constraints share (PackingContext), so a preview asks the decode the
-// unit constraints already made of the same candidate list.
+// A global constraint on the placed items of the groups with a rule. Keeps, per container and
+// flagged group, how many of its items the list holds and how many found a place; the raw cost is
+// the sum of groupCost over the flagged groups. It reads the shared decodes, so a preview decodes
+// nothing anew.
 struct GroupTally {
     int group = -1;
     int listed = 0;  // items of the group in the container's list
@@ -132,12 +103,11 @@ struct PlacedGroupConstraint : ClGlobalConstraint {
         context_ = static_cast<PackingContext*>(&context);
     }
 
-    // Whether group `group` counts, and what it costs from its totals: the
-    // items listed, the items placed and the containers holding a placed one.
+    // Whether the group counts, and its cost from the items listed, the items placed and the
+    // containers with a placed one.
     virtual bool flagged(const ContainerLoadingProblem& problem, int group) const = 0;
     virtual std::int64_t groupCost(int listed, int placed, int holders) const = 0;
 
-    // The tally of the flagged groups in one container's decoded list.
     void tally(const ContainerLoadingProblem& problem, const std::vector<int>& members,
                const Packing& packing, std::vector<GroupTally>& out) const {
         out.clear();
@@ -208,16 +178,14 @@ struct PlacedGroupConstraint : ClGlobalConstraint {
 
     double cost() const override { return static_cast<double>(total_); }
 
-    // Nothing but cost() reads the tallies and reset() rebuilds them, so a
-    // selection that leaves the constraint at weight 0 pays nothing.
+    // Only cost() reads the tallies, and reset() rebuilds them.
     bool idle_at_weight_zero() const override { return true; }
 
     bool supports_preview() const override { return true; }
     double preview_cost(const ContainerLoadingProblem& problem,
                         const optimaru::PreviewedUnit* changes, int count) const override {
         if (!active_) return 0.0;
-        // The changed units' tallies swapped for the candidates', on copies of
-        // the totals of the groups they touch.
+        // Swaps the tallies of the changed units, on copies of the totals.
         delta_.clear();
         for (int i = 0; i < count; ++i) {
             const int unit = changes[i].unit;
@@ -289,8 +257,7 @@ private:
     std::vector<int> touched_;
     mutable std::vector<GroupTally> scratch_;
     mutable std::vector<Shift> delta_;
-    // Per group: its entry in the tally being built, and in delta_ (-1 =
-    // none), so that both stay linear in the items however many groups.
+    // Per group: its entry in the tally being built, and in delta_ (-1 = none).
     mutable std::vector<int> slot_;
     mutable std::vector<int> deltaSlot_;
 };

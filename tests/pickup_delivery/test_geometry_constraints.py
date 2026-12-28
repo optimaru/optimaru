@@ -1,4 +1,4 @@
-"""PDP geometry objectives, independently hand-calculated."""
+"""Geometry constraints, with expected values by hand."""
 
 import math
 

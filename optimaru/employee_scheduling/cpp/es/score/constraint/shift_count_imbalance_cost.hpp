@@ -6,12 +6,9 @@
 
 namespace es {
 
-// Soft, weight 1, global: shiftCountImbalanceCost, the load-balancing
-// "unfairness" over the per-employee shift counts: sqrt(sum of squared
-// deviations from the mean count), rounded to 6 significant figures (every
-// employee counts, including those with no shift). Not a per-unit sum, so it
-// maintains the count aggregates itself and yields the closed-form total at
-// scoring time. 0 = every employee holds the same number of shifts.
+// How unevenly the shifts are spread: sqrt(sum of squared deviations from the mean count), rounded
+// to 6 significant figures, as one total over all employees. Kept up to date through the sum and
+// the sum of squares.
 struct ShiftCountImbalanceCost final : EsGlobalConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;

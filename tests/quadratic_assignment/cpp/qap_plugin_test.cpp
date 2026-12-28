@@ -1,32 +1,4 @@
-// Plugin-assembly (qap/constraints.hpp) tests, engine test/ style: check() + a
-// non-zero exit on any failure.
-//   (a) the default assembly on the engine's DecomposedObjective
-//       reproduces the full recompute bit-for-bit on 500 random
-//       permutations and on partial / doubly-occupied assignments
-//   (b) incremental score == full recompute across 3000 random moves driven
-//       through the engine's Editor protocol (delta units and the
-//       member-change globals), the per-constraint raw costs stay equal to a
-//       fresh reset, and every constraint is non-zero on some step
-//   (c) partial assemblies: removing one component removes exactly its term
-//   (d) weight / level / exponent overrides (units shape per location,
-//       globals shape their total)
-//   (e) constraint_totals() explains exactly the reported score;
-//       constraint_costs() layout (units: one entry per location in location
-//       order; globals: one total)
-//   (f) a ScoreChecks::Full solve(problem, calculator), default and overridden
-//   (g) the registry names and their Python spelling
-//   (h) each component's raw cost, hand-calculated: a positive and a zero
-//       case per constraint (raw 0 = no violation)
-//   (i) the catalog: info() off the default assembly == the components'
-//       kDefaultWeight / kDefaultLevel; the knob guards
-//   (j) repeated components and the offset / clip knobs: a hand-calculated
-//       repeat, a repeat on its own level (soft next to the hard default),
-//       threshold and literal offsets by hand per location and on the
-//       totals, the scoped side constraints charging only their evaluated
-//       locations ("units"), the literal formula refused on hard at reset
-//       and kept on soft, incremental == a fresh recompute over a random
-//       walk (accepted and undone moves) and a ScoreChecks::Full solve with
-//       repeated, shifted components on both levels
+// Tests of the constraint components and the assembly (qap/constraints.hpp).
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -54,7 +26,7 @@ namespace {
 
 using Costs = std::vector<DecomposedCalculator::ConstraintCosts>;
 
-// Scores `problem`'s current assignment with a freshly reset assembly.
+// The score of the current assignment by a freshly reset assembly.
 Score scoreWith(DecomposedCalculator& calculator, QuadraticAssignmentProblem& problem) {
     ScoreCalculator::prepare(problem);
     calculator.rebuild(problem);
@@ -75,7 +47,7 @@ const DecomposedCalculator::ConstraintCosts* entryOf(const Costs& entries,
     return nullptr;
 }
 
-// The raw per-unit costs of `name` in the default assembly.
+// The raw unit costs of `name` in the default assembly.
 std::vector<double> rawCosts(QuadraticAssignmentProblem& problem, const std::string& name) {
     DecomposedCalculator calculator;
     addDefaultConstraints(calculator);
@@ -85,7 +57,7 @@ std::vector<double> rawCosts(QuadraticAssignmentProblem& problem, const std::str
     return entry ? entry->unit_costs : std::vector<double>{};
 }
 
-// The shaped assembly variant (b) and (f) also run.
+// Changed weights, levels and exponents, for the random walk and the solve under ScoreChecks::Full.
 ConstraintAssembly shapedAssembly() {
     return defaultConstraints()
             .exponent("locationCapacityCost", 2.0)
@@ -94,9 +66,6 @@ ConstraintAssembly shapedAssembly() {
             .soft("pinnedAssignmentsCost");
 }
 
-// -------------------------------------------------------------------------
-// (a) The default assembly == the full recompute.
-// -------------------------------------------------------------------------
 void verifyAssemblyParity() {
     std::printf("== (a) Default assembly == full recompute ==\n");
     int mismatches = 0;
@@ -130,17 +99,14 @@ void verifyAssemblyParity() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (b) Incremental == full recompute across a random walk.
-// -------------------------------------------------------------------------
+// Random walk: incremental == full recompute.
 void verifyIncremental() {
     std::printf("== (b) Plugin incremental == full recompute ==\n");
     int mismatches = 0;
     int rawMismatches = 0;
     int checks = 0;
-    // Steps on which each constraint had a non-zero raw cost (any unit):
-    // every constraint must take part in the walk, or its incremental path
-    // goes unchecked.
+    // Per constraint, the steps on which its raw cost was non-zero. One that never was fails the
+    // test.
     const std::vector<std::string> names = defaultConstraints().names();
     std::vector<int> nonZero(names.size(), 0);
     for (int round = 0; round < 3; ++round) {
@@ -218,9 +184,6 @@ void verifyIncremental() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (c) Removing one component removes exactly its term.
-// -------------------------------------------------------------------------
 void verifyPartialAssemblies() {
     std::printf("== (c) Partial assemblies ==\n");
     QuadraticAssignmentProblem p = sideInstance();
@@ -243,9 +206,6 @@ void verifyPartialAssemblies() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (d) Weight / level / exponent overrides.
-// -------------------------------------------------------------------------
 void verifyOverrides() {
     std::printf("== (d) Overrides ==\n");
     QuadraticAssignmentProblem p = sideInstance();
@@ -261,8 +221,8 @@ void verifyOverrides() {
     check(sameScore(scoreWith(defaultConstraints().hard("assignmentCost"), p), {-19, -22.0}),
           "assignment cost promoted to hard: -19hard");
     {
-        // A negative direct cost makes the total possibly negative: on hard it
-        // would cancel a broken pin, so the reset refuses it; soft keeps the bonus.
+        // A negative direct cost can make the total negative, which on hard would cancel a broken
+        // pin: the reset refuses it. On soft it is a bonus.
         QuadraticAssignmentProblem signedCosts = sideInstance();
         signedCosts.assignmentCosts =
                 std::vector<std::vector<std::int64_t>>{{-10, -10}, {-10, -10}};
@@ -298,21 +258,21 @@ void verifyOverrides() {
         check(refusalOf(defaultConstraints().hard("assignmentCost"), signedFlows).empty(),
               "... while the direct costs, all >= 0 there, still may");
     }
-    // A unit exponent shapes each location: capacity [2, 0] ** 2 = 4.
+    // Exponent 2 shapes each location: capacity [2, 0] gives 4.
     check(sameScore(scoreWith(defaultConstraints().exponent("locationCapacityCost", 2.0), p),
                     {-6, -37.0}),
           "capacity exponent 2 shapes per location: 2^2 = 4");
-    // A global exponent shapes the total: 22 ** 2.
+    // A global's exponent shapes the total: 22^2.
     check(sameScore(scoreWith(defaultConstraints().exponent("flowDistanceCost", 2.0), p),
                     {-4, -(15.0 + 484.0)}),
           "flow exponent 2 shapes the total: 22^2 = 484");
-    // Sign-preserving shaping of a negative total.
+    // A negative total keeps its sign.
     QuadraticAssignmentProblem n = emptyInstance(2);
     n.assignmentCosts = std::vector<std::vector<std::int64_t>>{{0, -9}, {2, 0}};
     place(n, {1, 0});  // direct -9 + 2 = -7
     check(sameScore(scoreWith(defaultConstraints().exponent("assignmentCost", 2.0), n), {0, 49.0}),
           "a negative total keeps its sign under an exponent: -(-7^2) soft = +49");
-    // Fractional hard weights round per unit (here: per location).
+    // Fractional hard weights round per location.
     QuadraticAssignmentProblem twoPins = emptyInstance(2);
     twoPins.fixedAssignments.push_back({0, 1});
     twoPins.fixedAssignments.push_back({1, 0});
@@ -323,9 +283,6 @@ void verifyOverrides() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (e) constraint_totals() / constraint_costs().
-// -------------------------------------------------------------------------
 void verifyTotalsAndLayout() {
     std::printf("== (e) Totals and cost layout ==\n");
     QuadraticAssignmentProblem p = randomInstance(9, 42);
@@ -351,7 +308,7 @@ void verifyTotalsAndLayout() {
                  entries[c].unit_costs.size() == (global ? 1u : 9u);
     }
     check(layout, "units list one cost per location, globals one total");
-    // Location order: the capacity list equals a by-hand per-location clamp.
+    // The capacity costs are in location order.
     std::vector<double> expected(9, 0.0);
     for (int l = 0; l < 9; ++l) {
         if (!p.hasCapacity[l]) continue;
@@ -366,9 +323,6 @@ void verifyTotalsAndLayout() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (f) ScoreChecks::Full solve(problem, calculator).
-// -------------------------------------------------------------------------
 void verifyFullAssertSolve() {
     std::printf("== (f) FULL_ASSERT plugin solve ==\n");
     for (int variant = 0; variant < 2; ++variant) {
@@ -398,9 +352,6 @@ void verifyFullAssertSolve() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (g) Names.
-// -------------------------------------------------------------------------
 void verifyNames() {
     std::printf("== (g) Registry names ==\n");
     const std::vector<std::string> names = defaultConstraints().names();
@@ -417,21 +368,19 @@ void verifyNames() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (h) Raw costs by hand: a positive and a zero case per constraint.
-// -------------------------------------------------------------------------
+// A positive and a zero case per constraint.
 void verifyRawCostsByHand() {
     std::printf("== (h) Raw costs by hand ==\n");
     {
         QuadraticAssignmentProblem p = sideInstance();
         identity(p);
-        // L1 is pinned to F2 but holds F1; L2 is not pinned.
+        // L1 is fixed to F2 but holds F1; L2 is not fixed.
         check(rawCosts(p, "pinnedAssignmentsCost") == std::vector<double>{1.0, 0.0},
               "pinned: positive [1, 0]");
-        // F2 stands at L2, a forbidden pair.
+        // F2 at L2 is forbidden.
         check(rawCosts(p, "forbiddenAssignmentsCost") == std::vector<double>{0.0, 1.0},
               "forbidden: positive [0, 1]");
-        // L1 carries F1's 5 on capacity 3; L2 carries 2 on 10.
+        // L1 holds F1's 5 on capacity 3, L2 holds 2 on 10.
         check(rawCosts(p, "locationCapacityCost") == std::vector<double>{2.0, 0.0},
               "capacity: positive [2, 0]");
         // 7 + 8.
@@ -455,7 +404,7 @@ void verifyRawCostsByHand() {
         check(rawCosts(p, "flowDistanceCost") == std::vector<double>{0.0}, "flow: zero (no flow)");
     }
     {
-        // A pair listed twice counts once; an empty pinned location counts.
+        // A pair listed twice counts once; an empty fixed location counts.
         QuadraticAssignmentProblem p = emptyInstance(3);
         p.forbiddenAssignments = {{0, 2}, {0, 2}};
         p.fixedAssignments.push_back({1, 1});
@@ -468,9 +417,6 @@ void verifyRawCostsByHand() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (i) The catalog and the knob guards.
-// -------------------------------------------------------------------------
 template <typename Component>
 bool rowIs(const optimaru::ConstraintInfo& row, const char* name, optimaru::Level level,
            double weight, bool global) {
@@ -514,29 +460,24 @@ void verifyCatalog() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (j) Repeated components and offsets. A repeat is a fresh copy of a
-// default component (another defaultConstraints(), the one name kept, its
-// knobs re-stated) appended with add_instances(), as the Python bindings
-// build it from a pick list. The three side constraints shape each location
-// they evaluate (their scoped_units()), the two objectives their total.
-// -------------------------------------------------------------------------
+// A fresh copy of one default component, to be appended with add_instances() as the Python bindings
+// do for a pick list.
 ConstraintAssembly copyOf(const std::string& name) {
     ConstraintAssembly copy = defaultConstraints();
     copy.only({name});
     return copy;
 }
 
-// The side instance at the identity: pinned [1, 0] (scope L1), forbidden
-// [0, 1] (scope L2), capacity [2, 0] (scope L1, L2), assignment 15, flow 22.
+// The side instance at the identity: pinned [1, 0] (evaluates L1), forbidden [0, 1] (L2), capacity
+// [2, 0] (L1 and L2), assignment 15, flow 22.
 QuadraticAssignmentProblem sideIdentity() {
     QuadraticAssignmentProblem p = sideInstance();
     identity(p);
     return p;
 }
 
-// Three locations, one of each scope: L1 pinned to F1, (F3, L2) forbidden,
-// only L2 capacitated (10). At the identity every side constraint is 0.
+// Three locations, each evaluated by one side constraint: L1 fixed to F1, (F3, L2) forbidden, a
+// capacity (10) on L2 only. At the identity all three cost 0.
 QuadraticAssignmentProblem scopedInstance() {
     QuadraticAssignmentProblem p = threeFacilities();
     p.fixedAssignments.push_back({0, 0});
@@ -550,16 +491,11 @@ Score scoreOf(ConstraintAssembly assembly, QuadraticAssignmentProblem p) {
     return scoreWith(std::move(assembly), p);
 }
 
-// Every kind repeated or shifted at least once: the two delta units, the
-// full re-cost unit, both member-change globals; literal and threshold,
-// negative offsets, a fractional hard weight; and repeats on the other level
-// than their default: the flow promoted to hard (threshold), the capacity,
-// pinned and forbidden rows on soft (literal, over their scope). Hard
-// refuses the literal formula with an offset, so the literal copies of the
-// hard side constraints sit on soft, next to a hard threshold copy.
-// `flowCopyOnHard` false keeps the hard threshold copy of the flow on soft,
-// for data with negative flows or distances, where the flow cannot be hard
-// (raw_cost_can_be_negative).
+// Every kind of constraint repeated or shifted: threshold and literal, negative offsets, a
+// fractional hard weight, and repeats on another level than the default. Literal copies of the side
+// constraints are soft: hard refuses the literal formula with an offset. With `flowCopyOnHard`
+// false the threshold copy of the flow is soft, for data with negative flows or distances, where
+// the flow cannot be hard.
 ConstraintAssembly repeatedAssembly(bool flowCopyOnHard = true) {
     ConstraintAssembly assembly = defaultConstraints();
     assembly.offset("locationCapacityCost", 1.0);
@@ -610,7 +546,7 @@ ConstraintAssembly repeatedAssembly(bool flowCopyOnHard = true) {
 void verifyRepeatsAndOffsets() {
     std::printf("== (j) Repeated components, offset / clip ==\n");
     {
-        // flow 22 + 0.5 x 22^2 = 264.
+        // 22 + 0.5 x 22^2 = 264.
         ConstraintAssembly assembly = copyOf("flowDistanceCost");
         assembly.add_instances(std::move(copyOf("flowDistanceCost")
                                                  .weight("flowDistanceCost", 0.5)
@@ -628,8 +564,7 @@ void verifyRepeatsAndOffsets() {
               "two instances, the same raw total, each with its own knobs");
     }
     {
-        // Each instance on its own level: the hard capacity [2, 0] next to a
-        // soft repeat, 3 x (2 - 1) beyond its offset on L1.
+        // Each pick on its own level: capacity [2, 0] on hard, 3 x (2 - 1) on soft.
         ConstraintAssembly assembly = copyOf("locationCapacityCost");
         assembly.add_instances(std::move(copyOf("locationCapacityCost")
                                                  .soft("locationCapacityCost")
@@ -657,9 +592,7 @@ void verifyRepeatsAndOffsets() {
         check(scoreOf(copyOf("locationCapacityCost").offset("locationCapacityCost", 1.0), p).hard ==
                       -1,
               "capacity threshold offset 1 on [2, 0]: 1 + 0");
-        // The three side constraints are hard by default, which refuses the
-        // literal formula with an offset, so its numbers are checked on soft
-        // (not rounded).
+        // On soft: hard refuses the literal formula with an offset.
         check(sameScore(scoreOf(copyOf("locationCapacityCost")
                                         .soft("locationCapacityCost")
                                         .offset("locationCapacityCost", 1.0)
@@ -709,9 +642,8 @@ void verifyRepeatsAndOffsets() {
               "assignment threshold offset -5 on 15: -20 soft");
     }
     {
-        // The scoped side constraints on an all-zero solution: a literal
-        // offset charges (#evaluated locations) x -offset, not 3 x (on soft:
-        // hard refuses it).
+        // Every raw cost is 0, so a literal offset charges only the evaluated locations: 1 x
+        // -offset, not 3 x. On soft, because hard refuses it.
         const QuadraticAssignmentProblem p = scopedInstance();
         check(scoreOf(defaultConstraints().only({"pinnedAssignmentsCost",
                                                  "forbiddenAssignmentsCost",
@@ -741,11 +673,9 @@ void verifyRepeatsAndOffsets() {
               "unscoped");
     }
     {
-        // On hard the literal formula with an offset is refused at reset,
-        // whichever sign and setter order, for a hard default side
-        // constraint and for the soft flow moved to hard: +2 on capacity
-        // [2, 0] would score L1's overload as 0 and reward L2's slack (+2
-        // hard), -1 would charge locations without a violation.
+        // On hard the literal formula with an offset is refused at reset, for either sign and any
+        // setter order: +2 on capacity [2, 0] would score L1's overload as 0 and reward L2 with +2,
+        // -1 would charge locations without a violation.
         auto refusal = [](const std::string& name) {
             return "Constraint '" + name +
                    "' cannot use clip=false with a non-zero offset on a level that counts "
@@ -797,8 +727,7 @@ void verifyRepeatsAndOffsets() {
         int mismatches = 0;
         int checks = 0;
         double drift = 0.0;
-        // Three rounds over data with negative entries (the flow copy on soft:
-        // it cannot be hard there), one over data without (on hard).
+        // Three rounds with negative entries (the flow copy on soft), one without (on hard).
         for (int round = 0; round < 4; ++round) {
             const bool signedData = round < 3;
             QuadraticAssignmentProblem p = randomInstance(12, 17 + round, signedData);

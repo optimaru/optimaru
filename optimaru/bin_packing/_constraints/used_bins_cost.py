@@ -2,9 +2,10 @@ from ..._constraint import Constraint
 
 
 class UsedBinsCost(Constraint):
-    """Number of bins in use (the objective). Default: soft, weight 1.
+    """The number of bins in use (the objective). Default: soft, weight 1.
 
-    One global value; the exponent shapes the count itself (count ** exponent)."""
+    One total, so the exponent shapes the count itself (count ** exponent).
+    """
 
     name = "used_bins_cost"
     label_en = "Bins used"

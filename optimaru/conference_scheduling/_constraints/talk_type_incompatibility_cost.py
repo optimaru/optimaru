@@ -2,9 +2,9 @@ from ..._constraint import Constraint
 
 
 class TalkTypeIncompatibilityCost(Constraint):
-    """Talks placed in a timeslot or room that does not accept their talk type. Every
-    (timeslot, room) cell is open to every talk in the search, so the prohibition
-    is expressed as a cost. Default: hard, weight 100'000."""
+    """Talks in a timeslot or room that does not accept their talk type. The search may place a talk in any cell,
+    so this is a cost. Default: hard, weight 100'000.
+    """
 
     name = "talk_type_incompatibility_cost"
     label_en = "Talk type incompatibility"

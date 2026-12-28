@@ -14,16 +14,12 @@
 
 namespace st::canon {
 
-// Two lessons clash in a slot when they share the class or a teacher. Taking a
-// lesson to another slot sends the lesson of its class and those of its
-// teachers there back to the slot it leaves, which may clash in turn: the
-// Kempe chain (core/optimaru/move/small/kempe_chain.hpp) trades the whole chain at once,
-// so that neither a class nor a teacher is in two places on the way.
+// Two lessons clash in a slot when they share the class or a teacher. A lesson that goes to another
+// slot sends those it clashes with there back to the slot it leaves, and so on: the Kempe chain
+// (core/optimaru/move/small/kempe_chain.hpp) moves all of them at once.
 //
-// A lesson of a block does not join (blocks move as a unit, see
-// SmartClassSwapMove), and nobody goes to a slot that is not allowed: a chain that
-// needs one is no move. Room types are not part of the relation: the score
-// judges them.
+// Lessons of a block do not take part, and a chain that needs a slot some lesson may not use is no
+// move. Room types are left to the score.
 struct SharedClassOrTeacher : optimaru::KempeRelation<Timetable> {
     const optimaru::DecomposedObjective<Timetable>* calculator;
     std::shared_ptr<const std::vector<std::vector<int>>> allowedSlots;

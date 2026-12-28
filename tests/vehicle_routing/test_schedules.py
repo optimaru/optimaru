@@ -1,4 +1,4 @@
-"""Several time windows on a visit, driver breaks and extra capacity dimensions."""
+"""Several time windows, driver breaks and extra capacity dimensions."""
 
 import pytest
 
@@ -39,11 +39,8 @@ def solve(model_input, constraints=None, seconds=0.5):
     return solve_request(request, constraints=constraints)
 
 
-# --- Capacity dimensions -----------------------------------------------------
-
-
 def test_a_second_dimension_splits_the_load():
-    # Two vehicles; the scalar demand fits one of them, the volume does not.
+    # The scalar demand fits one vehicle, the volume needs two.
     model_input = line(
         [VehicleModel(id=v, capacity=10, capacities=[100], start_depot="D", end_depot="D") for v in ("V1", "V2")],
         [visit(k, demand=1, demands=[60]) for k in ("A", "B")],
@@ -81,11 +78,8 @@ def test_dimensions_must_agree(vehicles, visits, message):
         )
 
 
-# --- Several time windows ------------------------------------------------------
-
-
 def test_arrival_waits_for_the_next_window():
-    # A is reached at 100 and serves for 60 s: [0, 50] is missed, so service waits for 500.
+    # A is reached at 100 and serves for 60 s: it misses [0, 50] and waits for 500.
     model_input = line(
         [VehicleModel(id="V", capacity=10, start_depot="D")],
         [visit("A", time_windows=[(0, 50), (500, 1000)])],
@@ -105,13 +99,12 @@ def test_lateness_is_measured_against_the_last_window():
     )
     plan = vrp.models.to_plan(model_input)
     plan.vehicles[0].visit_indices = [0]
-    # Arrival 2100 + 60 s against 1000: 1160 s, 20 minutes rounded up.
+    # 2100 + 60 s against 1000: 1160 s, 20 minutes rounded up.
     assert vrp.constraint_costs(plan)["max_end_time_cost"]["costs"][0] == 20
 
 
 def test_windows_choose_the_cheaper_order():
-    # B's first window is over before anyone gets there and its second opens late; C closes
-    # at 1000. Driving by B first would make C late, so the route serves B last.
+    # B's second window opens late and C closes at 1000, so the route serves B last.
     model_input = line(
         [VehicleModel(id="V", capacity=10, start_depot="D")],
         [visit("A"), visit("B", time_windows=[(0, 10), (2000, 4000)]), visit("C", max_end_time=1000)],
@@ -141,12 +134,9 @@ def test_compiled_windows_set_min_and_max():
     assert built.time_windows == [(100, 200), (300, 400)]
 
 
-# --- Breaks ----------------------------------------------------------------------
-
-
 def test_a_break_moves_the_later_arrivals_and_is_reported():
-    # A at 100, B at 260 without a break. A break of [200, 300] cannot wait for B, so it is
-    # taken after A: the driver waits until 200, rests until 250 and reaches B at 350.
+    # A break of [200, 300] cannot wait for B (reached at 260), so it is taken after A: the driver waits until
+    # 200, rests until 250 and reaches B at 350.
     model_input = line(
         [
             VehicleModel(
@@ -182,7 +172,7 @@ def test_a_break_after_the_last_visit_moves_the_end():
         [visit("A")],
     )
     solution = solve(model_input, seconds=0)
-    # A at 100, departs 160; the break waits until then, then the drive home.
+    # A at 100, departs 160: the break waits until then, before the drive home.
     assert [(b.start_time, b.position) for b in solution.breaks["V"]] == [(160, 1)]
     assert solution.vehicle_metrics["V"].end_time == 160 + 30 + 100
 
@@ -205,7 +195,7 @@ def test_a_late_break_is_hard_and_a_route_ending_early_takes_none():
 
 
 def test_breaks_are_solved_into_their_windows():
-    # Eight visits on a long line and a lunch break: the solve keeps every break in its window.
+    # Eight visits on a long line and a lunch break.
     ids = [f"S{k}" for k in range(8)]
     durations = {a: {b: 600 * abs(i - j) for j, b in enumerate(["D", *ids])} for i, a in enumerate(["D", *ids])}
     model_input = RoutingInput(
@@ -291,7 +281,7 @@ def test_the_three_together_solve_feasibly_with_full_assert():
 
 
 def test_the_new_costs_evaluate_only_the_vehicles_that_list_them():
-    # The literal offset charges the vehicles in scope: the one with a break, not the other.
+    # The literal offset charges only the vehicle with a break.
     from optimaru.vehicle_routing.constraints import VehicleBreakCost, get_constraints, score
 
     pause = BreakModel(earliest_start=10 * HOUR, latest_start=11 * HOUR, duration=60)
@@ -310,7 +300,7 @@ def test_the_new_costs_evaluate_only_the_vehicles_that_list_them():
 
 
 def test_a_break_taken_while_waiting_is_not_waiting_and_unscored_plans_report_none():
-    # A reached at 100, window opens at 500; a 100 s break from 200 fits in the wait.
+    # A is reached at 100 and opens at 500: a 100 s break from 200 fits in the wait.
     model_input = line(
         [
             VehicleModel(

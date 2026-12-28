@@ -1,16 +1,8 @@
-"""The C++ domain computes exactly what the pure-Python reference computes.
+"""The C++ side computes what the Python reference computes: raw totals, default score and construction, on the
+samples and on random instances.
 
-`reference_assembly_line_balancing` is an independent scorer and construction
-(an oracle, plain data in and out). On every sample — the web demo
-(`fixtures/web_demo.json`, a copy of the web app's sample) and the package's own
-test fixtures — and on seeded random instances, the C++ `constraint_costs`
-totals equal the oracle's per constraint (under the engine names), the default
-score equals the oracle's, and the zero-budget construction returns the
-oracle's stations.
-
-Complete assignments are compared directly. A partial assignment differs by
-design (the engine convention: an unassigned task contributes nothing); it is compared against the oracle on the problem restricted to the
-assigned tasks, which states that convention exactly.
+Partial assignments are compared on the problem without its unassigned tasks, because the reference charges
+those and the engine does not.
 """
 
 from __future__ import annotations
@@ -34,7 +26,7 @@ def _samples() -> dict[str, dict]:
     tasks3 = [{"id": "A", "duration": 3}, {"id": "B", "duration": 3}, {"id": "C", "duration": 2}]
     return {
         "web-demo": json.loads((FIXTURES / "web_demo.json").read_text()),
-        # test_assembly_line_balancing.py
+        # From test_assembly_line_balancing.py.
         "manual": {
             "cycle_time": 5,
             "tasks": [{"id": "A", "duration": 3, "station": 1}, {"id": "B", "duration": 3, "station": 0}],
@@ -51,7 +43,7 @@ def _samples() -> dict[str, dict]:
             "same_station_groups": [{"id": "zone", "task_ids": ["A", "B"]}],
             "different_station_pairs": [{"first": "A", "second": "B"}],
         },
-        # test_initial_solution.py
+        # From test_initial_solution.py.
         "three-tasks": {"cycle_time": 5, "tasks": tasks3, "precedences": [{"before": "A", "after": "B"}]},
         "three-tasks-max-2": {
             "cycle_time": 5,
@@ -59,7 +51,7 @@ def _samples() -> dict[str, dict]:
             "tasks": tasks3,
             "precedences": [{"before": "A", "after": "B"}],
         },
-        # The C++ tests' fixture H (every constraint positive).
+        # The C++ tests' fixture H.
         "fixture-h": {
             "cycle_time": 5,
             "max_stations": 3,
@@ -102,7 +94,6 @@ def _cpp_score(data: dict) -> tuple[int, float]:
 
 
 def _assert_parity(data: dict) -> None:
-    """Complete assignment: per-constraint raw totals and the default score equal the oracle."""
     dump = Model.model_validate(data).model_dump()
     assert all(task["station"] >= 0 for task in dump["tasks"])
     assert _cpp_totals(data) == ref.totals(dump)
@@ -120,9 +111,6 @@ def _constructed(data: dict) -> list[int]:
     config.stop.time_limit_seconds = 0
     alb.Solver(config).solve(core)
     return core.assignment()
-
-
-# ----------------------------------------------------------------------------- samples
 
 
 @pytest.mark.parametrize("name", list(_samples()))
@@ -143,7 +131,7 @@ def test_every_sample_constructs_like_the_oracle(name):
     assert _constructed(problem) == ref.construct(problem)
     rng = random.Random(f"construct:{name}")
     for _ in range(10):
-        # A partial warm start: some tasks seeded, the rest constructed.
+        # A partial warm start.
         seed = [rng.randrange(len(problem["tasks"]) + 2) if rng.random() < 0.4 else -1 for _ in problem["tasks"]]
         data = _with_stations(problem, seed, warm_start=True)
         assert _constructed(data) == ref.construct(data)
@@ -162,11 +150,8 @@ def test_a_solved_sample_matches_the_oracle(name):
     assert (model.score_hard, model.score_soft) == ref.default_score(model.model_dump())
 
 
-# ----------------------------------------------------------------------------- random instances
-
-
 def _random_instance(rng: random.Random) -> dict:
-    """A valid model with every feature (duplicates, self-pairs, groups of 3+, domains, fixed, forbidden)."""
+    """A valid model with every feature, duplicates and self-pairs included."""
     n = rng.randint(1, 9)
     ids = [f"t{index}" for index in range(n)]
     tasks = []
@@ -224,7 +209,6 @@ def test_random_instances_match_the_oracle(seed):
 
 @pytest.mark.parametrize("seed", SEEDS)
 def test_scores_match_the_oracle_at_integer_weights(seed):
-    """score() re-prices like the reference score_costs at integer weights and exponent 1, whatever the levels."""
     rng = random.Random(1000 + seed)
     problem = _random_instance(rng)
     data = _with_stations(problem, _random_complete(problem, rng))
@@ -250,7 +234,6 @@ def test_scores_match_the_oracle_at_integer_weights(seed):
 
 @pytest.mark.parametrize("seed", range(30))
 def test_partial_assignments_follow_the_engine_convention(seed):
-    """An unassigned task contributes nothing: the oracle on the problem without it."""
     rng = random.Random(2000 + seed)
     problem = _random_instance(rng)
     stations = [rng.randrange(len(problem["tasks"]) + 2) if rng.random() < 0.6 else -1 for _ in problem["tasks"]]
@@ -261,7 +244,6 @@ def test_partial_assignments_follow_the_engine_convention(seed):
 
 
 def test_fixture_h_matches_the_hand_calculation():
-    """The C++ tests' hand-calculated totals, through the Python path and the oracle alike."""
     problem = _samples()["fixture-h"]
     expected = {
         "station_capacity_cost": 1,
@@ -280,7 +262,7 @@ def test_fixture_h_matches_the_hand_calculation():
 
 
 def test_the_unassigned_web_demo_scores_zero():
-    """The reference charges the unassigned web demo -18hard (bounds 16, fixed 1, pairs 1); the engine nothing."""
+    """The reference charges it -18hard (bounds 16, fixed 1, pairs 1), the engine nothing."""
     problem = _samples()["web-demo"]
     assert ref.default_score(problem) == (-18, 0.0)
     assert _cpp_score(problem) == (0, 0.0)

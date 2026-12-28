@@ -8,13 +8,8 @@
 
 namespace alb {
 
-// Hard, weight 1: forbiddenTaskStationsCost — tasks on one of their
-// forbidden_stations. A task costs 1 while it sits on a station its list
-// names (a station listed twice still costs 1). Raw cost per station = the
-// number of such tasks on it; 0 = no task on a forbidden station.
-//
-// The lookup is a binary search in the sorted unique copy prepare() builds;
-// the component is scoped to the stations some task forbids.
+// Tasks on one of their forbidden_stations. Per station: the number of such tasks. Evaluates only
+// the stations some task forbids.
 struct ForbiddenTaskStationsCost final : PerTaskConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;

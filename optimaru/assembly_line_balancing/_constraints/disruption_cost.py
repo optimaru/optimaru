@@ -2,11 +2,12 @@ from ..._constraint import Disruption
 
 
 class DisruptionCost(Disruption):
-    """Tasks on another station than in a reference plan (minimal-disruption replanning). Default: soft,
-    weight 1; in no default set.
+    """Tasks on another station than in a reference plan (minimal-disruption replanning). Default: soft, weight 1;
+    in no default set.
 
-    ``DisruptionCost(reference=earlier)`` with ``earlier`` a solved `AssemblyLineBalancingProblemModel` (or its
-    dict), matched by task id: per station, the tasks it held in the reference that left it."""
+    ``DisruptionCost(reference=earlier)`` takes a solved `AssemblyLineBalancingProblemModel` (or its dict),
+    matched by task id. A unit is a station: the tasks that left it.
+    """
 
     description_en = (
         "Tasks assigned to another station than in the reference plan, counted at the station they left. Tasks "

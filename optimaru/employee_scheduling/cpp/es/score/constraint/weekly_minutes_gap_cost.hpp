@@ -5,18 +5,10 @@
 
 namespace es {
 
-// Soft, weight 1, global: weeklyMinutesGapCost. Per calendar week (7-day
-// blocks from day 0), the gap between the busiest and least-busy employee's
-// assigned minutes, beyond `toleranceMinutes` (default 120), summed over
-// weeks (fairness of weekly hours); 0 = every week is within the tolerance.
-// The raw cost is expressed in HOURS (excess minutes / 60) so it sits on a
-// comparable scale to the other soft terms; the threshold stays precise in
-// minutes. ALL
-// employees are compared, so one who works zero minutes in a week counts as 0
-// (the min may be 0). Global because it is a min-max statistic across
-// employees, not a per-employee sum. cost() recomputes each week's min/max
-// from the maintained per-(employee, week) minute totals (cost proportional to
-// employees x weeks); on_unit_changed re-tallies only the changed employee's row.
+// Per week (7-day blocks from day 0), the minutes of the busiest employee minus those of the least
+// busy, beyond `toleranceMinutes` (default 120), summed and divided by 60: hours, to be comparable
+// to the other soft costs. Everyone is compared, also those without work. A change updates one
+// employee's row; cost() goes over employees x weeks.
 struct WeeklyMinutesGapCost final : EsGlobalConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;

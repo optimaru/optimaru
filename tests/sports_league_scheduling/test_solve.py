@@ -1,4 +1,4 @@
-"""High-level solve() checks: the demo instance reaches feasible (hard 0)."""
+"""Solves of the demo league."""
 
 import pytest
 
@@ -20,7 +20,7 @@ def test_demo_solve_feasible():
     assert schedule.score.hard == 0
     assert all(m.round >= 0 for m in schedule.matches)
 
-    # Re-check hard 1: no team plays two matches in the same round.
+    # No team plays twice in a round.
     seen: set[tuple[int, int]] = set()
     for m in schedule.matches:
         ri = schedule.rounds[m.round].index
@@ -28,7 +28,7 @@ def test_demo_solve_feasible():
             assert (team, ri) not in seen
             seen.add((team, ri))
 
-    # The solved result also round-trips through the pydantic mirror.
+    # The solved schedule survives the pydantic round trip.
     model = LeagueScheduleModel.from_core(schedule)
     clone = LeagueScheduleModel.model_validate_json(model.model_dump_json())
     assert clone.to_core().assignment() == schedule.assignment()
@@ -56,14 +56,11 @@ def test_on_new_best_callback():
         on_new_best=lambda step, score: bests.append((score.hard, score.soft)),
     )
     assert bests, "on_new_best was never called"
-    # Best scores improve monotonically (lexicographic, hard first).
     assert bests == sorted(bests)
 
 
 def test_parallel_solver_count_workers():
-    """parallel_solver_count>1 fans out to single-start workers rather than the engine's
-    built-in multiStart (the guidance hooks bind to each worker's working solution/calculator).
-    Checks that each worker ends normally and the best is adopted."""
+    """Each start is a Solver of its own, because the guidance hooks read the live calculator."""
     for workers in (2, 4):
         schedule = sl.generate_demo_data()
         sl.solve(
@@ -78,7 +75,7 @@ def test_parallel_solver_count_workers():
 
 
 def test_a_zero_soft_score_is_positive_zero():
-    """The unsolved demo has no soft penalty: it scores 0soft, not -0soft (IEEE negative zero)."""
+    """0.0, not the negative zero of IEEE."""
     import math
 
     import optimaru.sports_league_scheduling as _pkg
@@ -90,8 +87,9 @@ def test_a_zero_soft_score_is_positive_zero():
 
 
 def test_a_raising_on_new_best_stops_every_parallel_worker():
-    """Four workers and a 30 s budget: the callback's exception (worker 0) stops the other
-    workers too, so it reaches the caller at once instead of after their whole budget."""
+    """Four workers and a 30 s budget: the callback's exception stops the other workers too and reaches the caller
+    at once.
+    """
     import time
 
     def boom(_step, _score):
@@ -109,9 +107,7 @@ def test_a_raising_on_new_best_stops_every_parallel_worker():
 
 
 def test_a_worker_thread_that_cannot_start_raises_instead_of_aborting():
-    """Creating worker thread 1 fails (std::system_error, injected through the module's test
-    seam): the worker already running is stopped and joined, and the error reaches the caller
-    at once. A joinable std::thread destroyed on that path would call std::terminate."""
+    """Worker thread 1 fails to start (a test seam): the running worker is joined and the error raised at once."""
     import time
 
     from optimaru.sports_league_scheduling import _core
@@ -127,11 +123,8 @@ def test_a_worker_thread_that_cannot_start_raises_instead_of_aborting():
 
 
 def test_stop_at_first_feasible_stops_whatever_the_soft_total():
-    """stop_at_first_feasible compares the hard level only (best_score_limit (0, -inf)).
-
-    Every enabled soft penalty at weight 1e21 puts the soft score far below -1e18 at the
-    first feasible solution: the solve still stops there instead of running its whole
-    30 s. A fixed limit such as (0, -1e18) would never be reached by such a score.
+    """Soft weights of 1e21 put the score far below -1e18 at the first feasible solution. The solve must still stop
+    there: only the hard level counts.
     """
     import dataclasses
     import time
@@ -161,9 +154,7 @@ def test_stop_at_first_feasible_stops_whatever_the_soft_total():
 
 
 def test_kempe_chain_moves_keep_the_score_exact_and_help():
-    """KempeChainMove trades a ring of matches between two rounds. On by default; under
-    full_assert (the score re-checked after every move and undo) on both scoring paths, and
-    from a solved schedule."""
+    """Checked under full_assert on both scoring paths, and from a solved schedule."""
     assert sl.SolverConfig().custom_moves.kempe_chain is True
     for constraints in (None, get_constraints()):
         schedule = sl.generate_demo_data()

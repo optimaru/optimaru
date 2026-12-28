@@ -1,7 +1,4 @@
-"""Pydantic request/response models for the order-picking solver.
-
-JSON-friendly in/out (snake_case fields, PascalCase classes), same pattern as
-``optimaru.vehicle_routing.models``:
+"""Order picking as pydantic models: an `OrderPickingRequest` in, an `OrderPickingResponse` out::
 
     from optimaru.order_picking.models import (LocationModel, OrderModel,
                                       OrderPickingRequest, ProductModel,
@@ -22,16 +19,12 @@ JSON-friendly in/out (snake_case fields, PascalCase classes), same pattern as
     print(solution.routes)                  # {"1": [stops...]}
     print(solution.distance_by_trolley)     # {"1": meters}
 
-The layout is part of the request, in one of two kinds:
+The request has one of two kinds of layout; a location of the other kind is refused:
 
-- a grid of shelvings (the default). A location is a `LocationModel`: the column
-  letters (A, B, ..., Z, AA, ... as spreadsheets write columns) + the shelving row
-  1.. (the id "(A,1)"), a side (LEFT/RIGHT) and a row 0..shelving_height within the
-  shelving. `warehouse` (`WarehouseModel`) gives the size of the grid; without it,
-  5 columns (A..E) x 3 shelving rows of shelvings 2 m wide and 10 m tall, 3 m apart.
-- named locations with a walking-distance table: `locations` lists the ids and
-  `distances` the meters from one to another, and every `location` of a trolley or
-  an order item is then one of those ids::
+- A grid of shelvings (the default). A location is a `LocationModel`. `warehouse` (`WarehouseModel`) gives the
+  size of the grid.
+- Named locations: `locations` lists the ids and `distances` the meters from one to another. Every `location` of
+  a trolley or an order item is then one of those ids::
 
       OrderPickingRequest(
           locations=["dock", "aisle-1", "aisle-2"],
@@ -39,9 +32,6 @@ The layout is part of the request, in one of two kinds:
           trolleys=[TrolleyModel(id="1", bucket_count=4, bucket_capacity=48000, location="dock")],
           orders=[OrderModel(id="order1", items=[ProductModel(id="p0", volume=1232, location="aisle-2")])],
       )
-
-One request uses one kind: a grid location in a request with `locations`, or an id in
-one without, is refused.
 """
 
 from typing import Any, Literal
@@ -77,21 +67,19 @@ def _pick_task_id(order_id: str, item_position: int) -> str:
     return f"{order_id}-{item_position}"
 
 
-#: The limits of a layout: the compiled core's (`Warehouse` in op/model/domain.hpp).
+#: The limits of a layout, from the engine (`Warehouse` in op/model/domain.hpp).
 _MAX_COLUMN_COUNT: int = _core.Warehouse.MAX_COLUMN_COUNT  # 18278: A..ZZZ
 _MAX_SHELVING_ROW_COUNT: int = _core.Warehouse.MAX_SHELVING_ROW_COUNT  # 10000
 _MAX_SHELVING_SIZE: int = _core.Warehouse.MAX_SHELVING_SIZE  # 1000: width, height and padding, meters
 _MAX_DISTANCE: int = _core.Warehouse.MAX_DISTANCE  # 1000000 meters
-#: The most named locations of a request: half of what the compiled `Warehouse` takes
-#: (`Warehouse.MAX_LOCATIONS`, 4096). A table goes through JSON, the model and a square of
-#: Python ints before it is the compiled one; at 2048 locations that is a body of 34 to 68 MB
-#: and about a second, at 4096 four times as much.
+#: The most named locations of a request, half of `Warehouse.MAX_LOCATIONS`: the table goes through JSON and
+#: Python lists first, and at 2048 locations that is already a body of 34 to 68 MB.
 _MAX_REQUEST_LOCATIONS = 2048
 assert _MAX_REQUEST_LOCATIONS <= _core.Warehouse.MAX_LOCATIONS
 
 
 def _column_index(letters: str) -> int:
-    """The 0-based column of its letters, read as a spreadsheet column: A = 0, Z = 25, AA = 26."""
+    """The 0-based column of its letters: A = 0, Z = 25, AA = 26."""
     index = 0
     for letter in letters:
         index = index * 26 + ord(letter) - ord("A") + 1
@@ -99,7 +87,7 @@ def _column_index(letters: str) -> int:
 
 
 def _column_letters(index: int) -> str:
-    """The letters of a 0-based column: 0 = A, 25 = Z, 26 = AA."""
+    """The letters of a 0-based column."""
     letters = ""
     while index >= 0:
         letters = chr(ord("A") + index % 26) + letters
@@ -108,10 +96,11 @@ def _column_letters(index: int) -> str:
 
 
 class LocationModel(StrictModel):
-    """A location of a grid warehouse: shelving (column, row), side and in-shelving row.
+    """A location of a grid warehouse: the shelving, by column letters (A, ..., Z, AA, ...) and shelving row (1..),
+    its side and the row on it (0..shelving height).
 
-    Whether it is inside the grid is the request's to check, which knows the grid's size
-    (`OrderPickingRequest.warehouse`; by default columns A..E, shelving rows 1..3, rows 0..10).
+    The request checks that it is inside its grid (`OrderPickingRequest.warehouse`; by default columns A..E,
+    shelving rows 1..3, rows 0..10).
     """
 
     column: str = Field(
@@ -141,11 +130,11 @@ class LocationModel(StrictModel):
 
 
 class WarehouseModel(StrictModel):
-    """The size of a grid warehouse. Every field defaults to the grid a request without one gets.
+    """The size of a grid warehouse. The defaults are the grid of a request without one.
 
     `column_count` columns (A, B, ...) by `shelving_row_count` rows (1, 2, ...) of shelvings, each
-    `shelving_width` wide and `shelving_height` tall, `shelving_padding` meters of corridor between
-    neighbors, all in whole meters. A shelving side holds the rows 0..`shelving_height`.
+    `shelving_width` wide and `shelving_height` tall, with `shelving_padding` meters of corridor between
+    neighbors, all in whole meters.
     """
 
     column_count: int = Field(default=5, ge=1, le=_MAX_COLUMN_COUNT)
@@ -171,7 +160,7 @@ Location = LocationModel | str
 
 
 class ProductModel(StrictModel):
-    """One order item: an indivisible product at a warehouse location."""
+    """One order item: a product at a warehouse location. It is picked as a whole."""
 
     id: str
     volume: int = Field(gt=0, description="cm3")
@@ -210,12 +199,10 @@ _NO_DISTANCES: dict[str, int] = {}
 
 
 def _check_distances(locations: list[str], distances: dict[str, dict[str, int]]) -> None:
-    """Whether `distances` is a table over `locations`: ValueError when it is not.
+    """Raises ValueError unless `distances` is a table over `locations`: known ids, distances 0..1,000,000, 0 from
+    a location to itself, and a distance at least one way for every pair.
 
-    Refused: an id that is not in `locations`, a distance outside 0..1,000,000, a distance from a
-    location to itself other than 0, and a pair of locations with no distance either way. It
-    reads what is given and lays nothing out, so a short table over many locations is refused
-    at the cost of reading it.
+    It only reads what is given, so an incomplete table over many locations is refused quickly.
     """
     known = set(locations)
     given = 0  # ordered pairs of two different locations
@@ -233,10 +220,10 @@ def _check_distances(locations: list[str], distances: dict[str, dict[str, int]])
                     raise ValueError(f"distance from {start!r} to itself must be 0, not {meters}")
                 continue
             given += 1
-            # A pair given both ways is in `given` twice; the test on the ids counts it here once.
+            # A pair given both ways is in `given` twice; the comparison of the ids counts it here once.
             if start < end and start in distances.get(end, _NO_DISTANCES):
                 both_ways += 1
-    # `given - both_ways` pairs have a distance, of the n (n - 1) / 2 there are.
+    # `given - both_ways` pairs of the n (n - 1) / 2 have a distance.
     missing = len(locations) * (len(locations) - 1) // 2 - (given - both_ways)
     if not missing:
         return
@@ -256,12 +243,11 @@ def _check_distances(locations: list[str], distances: dict[str, dict[str, int]])
 
 
 def _distance_rows(locations: list[str], distances: dict[str, dict[str, int]]) -> list[list[int]]:
-    """The square table of `distances` over `locations`, row = from, column = to.
+    """The square table of `distances` over `locations`, row = from, column = to. A pair given one way only is as
+    long the other way.
 
-    A location is 0 meters from itself and a pair given one way only is as long the other way.
-    For a table that `_check_distances` accepted, which a validated request's is. A request
-    changed afterwards is still refused: a pair with no distance here (ValueError), a distance
-    out of range by the compiled `Warehouse`.
+    `_check_distances` accepted the table when the request was validated. For a request changed since, a missing
+    pair raises ValueError here and a distance out of range in `Warehouse`.
     """
     rows = []
     for start in locations:
@@ -279,10 +265,9 @@ def _distance_rows(locations: list[str], distances: dict[str, dict[str, int]]) -
 
 
 class OrderPickingRequest(SolveRequest):
-    """The trolleys and orders with the settings of one solve (see `SolveRequest` for those).
+    """The trolleys and orders with the settings of one solve (see `SolveRequest`).
 
-    The layout is a grid unless `locations` and `distances` are given (see the module docstring):
-    `warehouse` sizes the grid, and a request without it has the default one.
+    The layout is a grid (`warehouse` gives its size), or the named locations of `locations` and `distances`.
     """
 
     warehouse: WarehouseModel | None = Field(
@@ -315,12 +300,12 @@ class OrderPickingRequest(SolveRequest):
 
     @model_serializer(mode="wrap")
     def _without_a_layout_left_out(self, handler):
-        """A request that gives no layout dumps without the three layout fields, as it did
-        before they existed: what it sends to the optimaru API is then what an API that does
-        not know them yet reads.
+        """Leaves the three layout fields out of the dump when the request does not set them, so that an API that
+        does not know them accepts it.
 
-        No return annotation on purpose: with one, the JSON schema of what is sent would be
-        that type (a bare object) and no longer the model's fields."""
+        No return annotation: with one, the JSON schema of the dump would be that type and lose the model's
+        fields.
+        """
         data = handler(self)
         for name in ("warehouse", "locations", "distances"):
             if data.get(name) is None:
@@ -416,11 +401,7 @@ class OrderPickingResponse(StrictModel):
 
 
 def _to_warehouse(request: OrderPickingRequest) -> "_core.Warehouse":
-    """The compiled layout of the request: its named locations, or its grid (the default one
-    without `warehouse`).
-
-    The request's validator checked the table; what a change made since could break is refused
-    as the table is laid out (`_distance_rows`) and by the compiled `Warehouse`."""
+    """The engine's layout of the request. Raises ValueError for a table that a change since the validation broke."""
     if request.locations is not None:
         return _core.Warehouse.from_distances(
             request.locations, _distance_rows(request.locations, request.distances or {})
@@ -429,8 +410,7 @@ def _to_warehouse(request: OrderPickingRequest) -> "_core.Warehouse":
 
 
 def to_solution(request: OrderPickingRequest) -> "_core.OrderPickingSolution":
-    """Build the C++ OrderPickingSolution from the pydantic request: its warehouse, one
-    Order per OrderModel and one PickTask per order item (ids "<order>-<i>")."""
+    """The engine object of the request, with one pick task per order item (ids "<order>-<i>")."""
     warehouse = _to_warehouse(request)
     named = {name: warehouse.location(name) for name in request.locations or ()}
 
@@ -462,12 +442,10 @@ def to_solution(request: OrderPickingRequest) -> "_core.OrderPickingSolution":
 
 
 def parameter_uses(request: OrderPickingRequest) -> list[ParameterUse]:
-    """The parameters `request` sets away from their defaults that act only through a cost.
-
-    None here: every field that a cost reads is required (bucket count and capacity,
-    volumes, locations), so none has a default to leave it off, and `initial_route` is a
-    starting point. The layout (`warehouse`, or `locations` and `distances`) is not one
-    either: the response reports the meters walked from it whatever the constraints."""
+    """The parameters `request` sets that act only through a cost. There are none: every field a cost reads is
+    required, `initial_route` is only a start, and the response reports the meters walked whatever the
+    constraints.
+    """
     return []
 
 
@@ -517,9 +495,8 @@ def solve_request(request: OrderPickingRequest, *, constraints=None) -> OrderPic
         routes[trolley.id] = stops
         distance_by_trolley[trolley.id] = _core.distance_to_travel(solution, trolley_index)
 
-    # The raw per-trolley costs of the default constraints (the only
-    # per-constraint surface): the travel distance is the outbound legs plus
-    # the walks back, the split count the (order, trolley) pairs.
+    # From the raw costs of the default constraints: the meters are the walks out and back, the split count the
+    # (order, trolley) pairs.
     raw = _core.constraint_costs(solution)
     return OrderPickingResponse(
         routes=routes,
@@ -541,20 +518,13 @@ def _raw_total(raw: dict[str, dict[str, Any]], name: str) -> int:
 def with_initial_solution(
     problem: OrderPickingRequest, solution: OrderPickingResponse | dict[str, Any]
 ) -> OrderPickingRequest:
-    """Return a copy of `problem` whose search starts from `solution`.
+    """A copy of `problem` whose search starts from `solution`: a solved response, or a dict of that shape.
 
-    `solution` is what `solve_request` returned, as the model or as its JSON
-    dict. Each trolley's `initial_route` becomes the pick task ids of its route
-    there, replacing what `problem` had; a trolley the solution leaves out
-    starts empty. Trolleys and pick tasks are matched by id.
+    Trolleys and pick tasks are matched by id. Each trolley's `initial_route` becomes its route in the solution;
+    a trolley left out starts empty, and pick tasks in no route are placed by the construction.
 
-    A pick task id is "<order id>-<item position>", so it depends on where the
-    item sits in `order.items`: reorder an order's items and the same id names
-    a different item. Keep the order as it was when `solution` was solved.
-
-    Tasks in no route are placed by construction. A solution that routes every
-    task is the exact starting point. Raises ValueError on an unknown trolley or
-    pick task, or a task routed twice.
+    A pick task id is "<order id>-<item position>", so it is only valid for the same items in the same order.
+    Raises ValueError for an unknown trolley or pick task and for a task routed twice.
     """
     routes = OrderPickingResponse.model_validate(solution).routes
     if unknown := routes.keys() - {trolley.id for trolley in problem.trolleys}:
@@ -566,9 +536,9 @@ def with_initial_solution(
 
 
 def disruption_reference(request: OrderPickingRequest, reference: OrderPickingResponse | dict[str, Any]):
-    """The reference of a ``DisruptionCost`` pick on `request`: `reference` (a solution, or its JSON) as
-    the engine reads it, matched by trolley and pick task id like `with_initial_solution`.
-    ``solve_request`` calls it for a ``DisruptionCost`` reference given as a solution."""
+    """The reference plan of a ``DisruptionCost`` on `request` (a response or its dict) as the engine reads it,
+    matched by trolley and pick task id.
+    """
     return to_solution(with_initial_solution(request, reference))
 
 
@@ -579,10 +549,10 @@ def disruption(
 ) -> DisruptionReport:
     """How far `solution` moved from `reference`, two solutions of `request` matched by trolley and pick task id.
 
-    ``changed`` is the pick tasks on another trolley than in `reference`, or now unassigned (what
-    `DisruptionCost` counts), ``by_unit`` the same by the trolley id they left, and ``reordered``
-    the pick tasks whose predecessor on their route changed. `reference` may be a plan of an
-    earlier request: pick tasks it does not route are new and never count."""
+    ``changed``: the pick tasks on another trolley, or now unassigned (what `DisruptionCost` counts).
+    ``by_unit``: the same by the trolley id they left. ``reordered``: the pick tasks whose predecessor on their
+    route changed. Pick tasks the reference does not route are new and never count.
+    """
     plan = to_solution(with_initial_solution(request, solution))
     earlier = disruption_reference(request, reference)
     units = [trolley.id for trolley in request.trolleys]

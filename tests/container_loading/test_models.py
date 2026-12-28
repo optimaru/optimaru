@@ -1,4 +1,4 @@
-"""The pydantic contract: JSON in, a solved model out, and back into the engine."""
+"""The pydantic model and its engine conversion."""
 
 import json
 from pathlib import Path
@@ -34,7 +34,7 @@ def small() -> ContainerLoadingProblemModel:
 
 
 def test_the_field_names_are_the_contract():
-    """The WMS backend sends these names: a rename here is a breaking change of the API."""
+    """A rename breaks the API of the systems that send these names."""
     assert list(ContainerLoadingRequest.model_fields)[-1] == "model_input"
     assert list(ContainerLoadingProblemModel.model_fields) == [
         "containers",
@@ -173,8 +173,7 @@ def test_an_item_without_a_place_has_no_position():
 
 
 def test_a_solved_model_scores_as_solved_and_solves_on():
-    """to_core() loads what a solve filled in (items, and the unplaced ones after them), so a
-    solved model is the same solution in the engine: same score, same positions."""
+    """to_core() loads the items and the unplaced ones after them: the same score, the same positions."""
     model = ContainerLoadingProblemModel.model_validate(van())
     model.items.append(ItemModel(id="too-long", length=3500, width=100, height=100, weight=1000))
     solved = cl.solve(model, time_limit_seconds=1.0, random_seed=0)
@@ -192,9 +191,9 @@ def test_a_solved_model_scores_as_solved_and_solves_on():
 
 
 def test_a_round_trip_never_scores_worse_than_the_solve():
-    """Everything placed: the same score exactly. With unplaced items, which are loaded back
-    after the placed ones, never more of them (the hard score may still differ: an item placed
-    now may break a limit or move a centre of gravity, as `loading_order()` says)."""
+    """With unplaced items, loaded back after the placed ones, the hard score may differ, but never more of them
+    stay out.
+    """
     from .test_reference_parity import random_problem
 
     for seed in range(20):
@@ -364,7 +363,6 @@ def test_an_empty_group_is_refused() -> None:
 
 
 def test_the_stacking_inputs_go_through_to_the_engine_and_back():
-    """Every new input reaches the engine (it decodes by them) and comes back on the result."""
     model = ContainerLoadingProblemModel.model_validate(
         {
             "containers": [
@@ -439,8 +437,9 @@ def test_allowed_containers_and_segregation_go_through_to_the_engine_and_back():
 
 
 def test_axle_groups_go_through_and_the_loads_come_back_by_stage():
-    """A truck 10 long, axle groups at -2 and 8: 100 with its middle at 1 stays (70 front, 30 rear),
-    50 with its middle at 9 leaves at stop 1 (-5 front, 55 rear)."""
+    """A truck 10 long, axle groups at -2 and 8: 100 with its middle at 1 stays (70 front, 30 rear), 50 with its
+    middle at 9 leaves at stop 1 (-5 front, 55 rear).
+    """
     model = ContainerLoadingProblemModel.model_validate(
         {
             "containers": [
@@ -489,7 +488,7 @@ def _cartons(quantity, **container):
 
 
 def test_a_type_with_a_quantity_is_its_copies_and_reports_the_used_ones():
-    """Five cubes, two to a box: three boxes of the type are used, reported as instances."""
+    """Five cubes, two to a box: three boxes of the type are used."""
     model = _cartons(4)
     assert [copy_id for _, copy_id, _ in model.copies()] == ["box#1", "box#2", "box#3", "box#4"]
     assert len(_cartons(10_000).copies()) == 5  # no more copies than items
@@ -499,7 +498,7 @@ def test_a_type_with_a_quantity_is_its_copies_and_reports_the_used_ones():
     assert box.items is None and box.quantity == 4
     assert sorted(len(instance.items) for instance in box.instances) == [1, 2, 2]
     assert {item.container for item in solved.items} == {instance.id for instance in box.instances}
-    # A solved model goes on from its instances, and with_initial_solution carries them over.
+    # A solved model goes on from its instances, and with_initial_solution takes them over.
     assert [instance.id for instance in box.instances] == ["box#1", "box#2", "box#3"]
     again = cl.solve(solved, config=cl.SolverConfig(stop={"time_limit_seconds": 0}))
     assert [(i.id, i.items) for i in again.containers[0].instances] == [(i.id, i.items) for i in box.instances]
@@ -538,7 +537,6 @@ def test_listing_copies_still_works_and_allowed_containers_name_a_type():
 
 
 def test_a_warm_start_follows_a_change_of_quantity():
-    """A solve with a quantity seeds a problem that lists the type once, and the other way round."""
     solved = cl.solve(_cartons(4), time_limit_seconds=0.5, random_seed=0)
     single = _cartons(1)
     seeded = with_initial_solution(single, solved)
@@ -643,9 +641,10 @@ def shipping_cartons() -> ContainerLoadingProblemModel:
 
 
 def test_the_shipping_terms_go_through_and_each_carton_reports_what_it_bills():
-    """The book bills 2,000 in a small carton (1,800 + a tare of 200; its dimensional weight is
-    2,000) and 16,000 in a large one (its dimensional weight): with shipping_cost picked the small
-    carton wins (400 + 3,000 against 100 + 9,000), without it the large one (100 against 400)."""
+    """The book bills 2,000 in a small carton (1,800 + a tare of 200; its dimensional weight is 2,000) and 16,000
+    in a large one (dimensional). With shipping_cost picked the small one wins (400 + 3,000 against 100 +
+    9,000), without it the large one (100 against 400).
+    """
     from optimaru.container_loading.constraints import ShippingCost, get_constraints
 
     picks = [ShippingCost(weight=1) if spec.name == "shipping_cost" else spec for spec in get_constraints()]
@@ -678,8 +677,9 @@ def test_the_shipping_terms_go_through_and_each_carton_reports_what_it_bills():
 
 
 def test_a_billed_weight_above_the_top_break_is_refused():
-    """The engine refuses a carton that could bill more than its table covers: its dimensional
-    weight, or the weight of the items it may hold (at most its max_weight) plus its tare."""
+    """A carton could bill more than its table covers: its dimensional weight, or the weight of the items it may
+    hold plus its tare.
+    """
     model = shipping_cartons()
     model.items[0].weight = 19_700
     model.containers[1].max_weight = 19_600

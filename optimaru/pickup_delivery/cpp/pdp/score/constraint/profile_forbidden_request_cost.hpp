@@ -5,23 +5,13 @@
 
 namespace pdp {
 
-// Hard, weight 1000 (ScoreCalculator::kCouplingPenalty):
-// profileForbiddenRequestCost -- a vehicle carries a request its profile may
-// not carry (ProfileRequests::forbiddenRequestIndices): a load the vehicle
-// cannot take, a driver without the permit a job needs.
+// Stops of requests on a vehicle whose profile entry forbids them
+// (ProfileRequests::forbiddenRequestIndices). Per vehicle: the number of such stops, so a whole
+// request costs 2.
 //
-// Raw cost per vehicle = the stops on its route whose request its entry
-// forbids, so a forbidden request carried whole costs 2 (as maxStops counts
-// a request twice) and each of its stops counts until both are off. 0 =
-// every vehicle carries only what it may (or nothing is forbidden). Leaving
-// the request unassigned costs only medium, so one that no vehicle may carry
-// waits.
-//
-// Every solve scores it hard: the Python bindings add it at its defaults to a
-// selection that holds no hard instance of it at a weight above 0
-// (addAlwaysOnConstraints in constraints.hpp),
-// and the request-level operators never offer a slot on a vehicle that
-// forbids the request (RouteTimeline::improve).
+// Every solve from Python scores it hard (addAlwaysOnConstraints in constraints.hpp), and the
+// request operators never place a request on a vehicle that forbids it. A request that no vehicle
+// may carry stays unassigned, which costs only medium.
 struct ProfileForbiddenRequestCost final : detail::PerVehicleConstraint {
     static constexpr double kDefaultWeight = static_cast<double>(ScoreCalculator::kCouplingPenalty);
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;

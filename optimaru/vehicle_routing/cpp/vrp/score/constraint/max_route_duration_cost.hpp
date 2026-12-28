@@ -5,11 +5,9 @@
 
 namespace vrp {
 
-// Hard, weight 1: maxRouteDurationCost -- route duration (departure to the
-// route's end: the last visit's departure, or the arrival at the end depot)
-// above Vehicle::maxRouteDuration. Raw cost per vehicle = max(0, end time -
-// departure time - maxRouteDuration) seconds while maxRouteDuration > 0;
-// 0 = within the limit, or no limit set (the pool list costs 0).
+// Working time over the limit. Per vehicle with maxRouteDuration > 0: max(0, route end - departure
+// time - maxRouteDuration) seconds. The end is the arrival at the end depot, or the departure from
+// the last visit.
 struct MaxRouteDurationCost final : detail::MeasuredUnitConstraint<MaxRouteDurationCost> {
     // Reads no more of a vehicle than lists_alike compares (domain.hpp).
     bool tells_alike_lists_apart() const override { return false; }

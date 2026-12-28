@@ -5,15 +5,8 @@
 
 namespace qap {
 
-// Hard, weight 1: locationCapacityCost — demand standing at a location beyond
-// its capacity. Raw cost per location = max(0, summed demand of its facilities
-// - capacity) for a location with a capacity, 0 for one without (no limit);
-// a facility missing from facility_demands has demand 0. 0 = every location is
-// within its capacity. Same per-location value as the Python reference scorer, in
-// location order.
-//
-// No delta contract: the clamp makes it non-additive. cost() is O(members),
-// O(1) in a bijection, so the full re-cost path loses nothing.
+// Demand above a location's capacity. Per location: max(0, summed demand - capacity), 0 without a
+// capacity. No delta: the engine recomputes the location, which has one member in a bijection.
 struct LocationCapacityCost final : QapUnitConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;

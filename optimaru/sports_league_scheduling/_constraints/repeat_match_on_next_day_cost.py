@@ -2,9 +2,9 @@ from ..._constraint import Constraint
 
 
 class RepeatMatchOnNextDayCost(Constraint):
-    """Matches whose return fixture is played in the very next round. Default: hard, weight 1.
-
-    At most 1 point per match however many return fixtures are there."""
+    """Matches whose return match is in the very next round, each counted at most once. One total. Default: hard,
+    weight 1.
+    """
 
     name = "repeat_match_on_next_day_cost"
     label_en = "Return match in the next round"

@@ -1,9 +1,10 @@
-"""Pydantic request/response models for the vehicle-routing solver.
+"""The vehicle-routing problem, request and solution as pydantic models, the JSON contract.
 
-JSON-friendly in/out (snake_case fields, PascalCase classes):
+::
 
-    from optimaru.vehicle_routing.models import (DepotModel, RoutePlanRequest, RoutingInput,
-                                    VehicleModel, VisitModel, solve_request)
+    from optimaru.vehicle_routing.models import (
+        DepotModel, RoutePlanRequest, RoutingInput, VehicleModel, VisitModel, solve_request,
+    )
 
     request = RoutePlanRequest(
         time_limit_seconds=2,
@@ -19,18 +20,14 @@ JSON-friendly in/out (snake_case fields, PascalCase classes):
     print(solution.routes)          # {"V1": ["A"]}
     print(solution.score)           # "0hard/0medium/-...soft"
 
-Times are integer seconds from a common day start; locations are
-(latitude, longitude) pairs. A route starts at its vehicle's `start_depot` and
-ends at its `end_depot`, or at its last visit when there is none (an open route).
-Driving seconds and meters come from the vehicle's travel profile
-(`RoutingInput.profiles`, dicts keyed by depot and visit ids); without one,
-straight lines between the coordinates. A profile also names the visits its
-vehicles may not serve (`forbidden_visits`) and those they are preferred for
-(`preferred_visits`). A visit may give several `time_windows`, a vehicle extra
-`capacities` (against the visits' `demands`) and its driver's `breaks`; the solution
-reports where each route takes its breaks (`RouteSolution.breaks`). A visit's load may
-be picked up at another visit of its group (`picked_up_at`) instead of at the depot:
-a pickup-and-delivery order is two visits on one route.
+Times are integer seconds from a common day start, locations (latitude, longitude) pairs. A route starts at its
+vehicle's `start_depot` and ends at its `end_depot`, or at its last visit when there is none. Driving seconds
+and meters come from the vehicle's travel profile (`RoutingInput.profiles`, dicts keyed by depot and visit ids),
+or from straight lines between the coordinates.
+
+A profile may also list `forbidden_visits` and `preferred_visits`, a visit several `time_windows` and extra
+`demands`, and a vehicle extra `capacities` and `breaks`. `picked_up_at` names the visit of the same group where
+a load is picked up, for a pickup and its delivery on one route.
 """
 
 from typing import Annotated, Any
@@ -404,7 +401,7 @@ class RoutingInput(StrictModel):
                 )
 
     def _check_groups(self) -> None:
-        """A visit comes after visits of its own group only, and the order has no cycle."""
+        """Visits come after visits of their own group only, and the order has no cycle."""
         by_id = {visit.id: visit for visit in self.visits}
         for visit in self.visits:
             for earlier in visit.after:
@@ -425,7 +422,7 @@ class RoutingInput(StrictModel):
                     f"visit {visit.id}: picked_up_at {visit.picked_up_at!r} is a backhaul visit, whose load "
                     "rides to the end of its trip"
                 )
-        # Every visit can be listed behind the ones it comes after, or there is a cycle.
+        # Topological order; a visit it does not reach is on a cycle.
         waiting = {visit.id: len(visit.after) for visit in self.visits}
         followers: dict[str, list[str]] = {}
         for visit in self.visits:
@@ -484,10 +481,8 @@ class BreakStop(StrictModel):
 
 
 class VehicleMetrics(StrictModel):
-    """Per-vehicle figures derived from a finished route (post-processing).
-
-    Nothing here is scored. The numbers are recomputed from the reported stop
-    order and arrival times with the vehicle's travel profile.
+    """Figures of one finished route: not scored, recomputed from the reported stops with the vehicle's travel
+    profile.
     """
 
     stops: int = Field(default=0, description="Visits served, reload stops not counted.")
@@ -532,13 +527,11 @@ class RouteSolution(StrictModel):
 
 
 def to_plan(model_input: RoutingInput) -> "_core.VehicleRoutePlan":
-    """Build the C++ VehicleRoutePlan from the pydantic input.
+    """The engine object of the input.
 
-    The locations are the depots, then the visits, in input order; each profile's
-    dicts become square matrices over them (`profile_matrices`), and the engine
-    fills what a profile does not give from the coordinates. The visit lists of
-    the profiles the vehicles drive on become `ProfileVisits` entries, which each
-    vehicle names by `profile_visits_index`."""
+    The locations are the depots, then the visits, in input order. The visit lists of the profiles that vehicles
+    drive on become `ProfileVisits` entries, named by `profile_visits_index`.
+    """
     locations = [_core.Location(*depot.location) for depot in model_input.depots]
     depot_index = {depot.id: i for i, depot in enumerate(model_input.depots)}
     profile_index, durations, distances = profile_matrices(
@@ -596,8 +589,8 @@ def to_plan(model_input: RoutingInput) -> "_core.VehicleRoutePlan":
         )
     for vehicle, model in zip(vehicles, model_input.vehicles, strict=True):
         vehicle.visit_indices = [visit_index[visit_id] for visit_id in model.initial_route]
-    # The pool stays empty on purpose. The constraints= path does not clear it,
-    # so a visit parked there would be skipped by construction and stay unrouted.
+    # Leave the unassigned list empty: solve_with_constraints does not clear it, and the construction skips
+    # the visits in it.
     return _core.VehicleRoutePlan(
         "plan",
         locations,
@@ -610,10 +603,11 @@ def to_plan(model_input: RoutingInput) -> "_core.VehicleRoutePlan":
 
 
 def service_start(visit: "_core.Visit", arrival: int) -> int:
-    """When service starts at ``visit`` on an arrival at ``arrival``: the engine's rule.
+    """When service starts at ``visit`` on an arrival at ``arrival``, as the engine computes it.
 
-    At once inside the window, else when it opens; with several windows the first whose end the
-    arrival still meets (arrival + service <= end), the last when it meets none."""
+    At once inside the window, else when it opens. With several windows: the first whose end the arrival still
+    meets (arrival + service <= end), or the last when it meets none.
+    """
     windows = visit.time_windows
     if not windows:
         return max(arrival, visit.min_start_time)
@@ -624,10 +618,10 @@ def service_start(visit: "_core.Visit", arrival: int) -> int:
 
 
 def route_breaks(plan: "_core.VehicleRoutePlan") -> dict[str, list[BreakStop]]:
-    """The breaks each route of a solved or scored plan takes (its derived break fields).
+    """The breaks each route of a solved or scored plan takes.
 
-    A vehicle whose derived fields do not describe its breaks (a plan neither solved nor scored
-    since its breaks were set) is left out."""
+    A vehicle whose breaks were set after the last solve or scoring is left out.
+    """
     out: dict[str, list[BreakStop]] = {}
     for vehicle in plan.vehicles:
         if not (len(vehicle.breaks) == len(vehicle.break_start_times) == len(vehicle.break_positions)):
@@ -649,13 +643,10 @@ def vehicle_metrics(
     routes: dict[str, list[VisitStop]],
     breaks: dict[str, list[BreakStop]] | None = None,
 ) -> dict[str, VehicleMetrics]:
-    """Post-process finished routes into per-vehicle figures.
+    """The figures of every finished route.
 
-    Works for any backend: it only needs the stop order, the arrival times and the breaks
-    the backend reported (``breaks``; None reads them off the plan's last solve or score,
-    `route_breaks`), and
-    re-derives departures as ``service_start(visit, arrival) + service_duration``. A break
-    taken after the last visit moves the route end.
+    ``breaks`` None reads them off the plan's last solve or score (`route_breaks`). Departures are
+    ``service_start(visit, arrival) + service_duration``; a break after the last visit moves the route end.
     """
     if breaks is None:
         breaks = route_breaks(plan)
@@ -744,13 +735,12 @@ _VISIT_COSTS = (
 
 
 def parameter_uses(model_input: RoutingInput) -> list[ParameterUse]:
-    """The parameters `model_input` sets away from their defaults that act only through a cost.
+    """The parameters `model_input` sets that act only through a cost (docs/input-fields.md). A selection without
+    any of their costs is refused.
 
-    `solve_request` refuses a selection that holds none of a parameter's costs
-    (`optimaru._constraint.require_costs`). The table is in
-    docs/input-fields.md. Forbidden visits are not here (their cost is always on), nor demand and profile
-    distances (the solution reports the load and the driving meters from them, whatever the
-    constraints)."""
+    Forbidden visits are not here (their cost is always on), nor demand and profile distances (the solution
+    reports load and driving meters whatever the constraints).
+    """
     uses = []
     for vehicle in model_input.vehicles:
         for field, default, costs in _VEHICLE_COSTS:
@@ -762,7 +752,7 @@ def parameter_uses(model_input: RoutingInput) -> list[ParameterUse]:
                 uses.append(ParameterUse(f"visit {visit.id}", field, default, costs))
     driven = {vehicle.profile for vehicle in model_input.vehicles}
     for name, profile in model_input.profiles.items():
-        # A profile no vehicle drives on prefers nothing, so it asks for no cost.
+        # A profile no vehicle drives on prefers nothing.
         if profile.preferred_visits and name in driven:
             uses.append(ParameterUse(f"profile {name!r}", "preferred_visits", [], ("profile_preferred_visit_cost",)))
     return uses
@@ -781,10 +771,12 @@ def _scoring_constraints(request: RoutePlanRequest, plan, constraints):
 
 @_api.request_solve("vehicle-routing", "RouteSolution")
 def solve_request(request: RoutePlanRequest, *, constraints=None) -> RouteSolution:
-    """Solve a routing request end-to-end and return the pydantic solution.
+    """Solve a request and return the solution as a model.
 
-    A parameter set away from its default whose costs the constraints leave out is refused
-    with ValueError (`parameter_uses`): the solve would not score it."""
+    ``constraints`` is the cost function (see `optimaru.vehicle_routing.constraints`), None = the defaults. A
+    request that sets a parameter whose costs the selection leaves out is refused with ValueError
+    (`parameter_uses`).
+    """
     plan = to_plan(request.model_input)
     constraints = check_parameters(
         parameter_uses(request.model_input),
@@ -802,11 +794,10 @@ def solve_request(request: RoutePlanRequest, *, constraints=None) -> RouteSoluti
     apply_solver_parameters(cfg, request.solver_parameters)
     cfg.custom_moves = move_libraries_of(request)
     if request.stop_at_first_feasible:
-        # Hard 0: -(2**63) on medium/soft is "no floor" (the engine compares hard only).
+        # Hard 0; -(2**63) on medium and soft is "no floor".
         cfg.stop.target_score = (0, -(2**63), -(2**63))
     solver = _core.Solver(cfg)
     if constraints is None:
-        # Solver.solve scores on the default constraints, as get_constraints() lists them.
         solver.solve(plan)
     else:
         solver.solve_with_constraints(plan, constraints)
@@ -844,16 +835,11 @@ def solve_request(request: RoutePlanRequest, *, constraints=None) -> RouteSoluti
 
 
 def with_initial_solution(problem: RoutePlanRequest, solution: RouteSolution | dict[str, Any]) -> RoutePlanRequest:
-    """Return a copy of `problem` whose search starts from `solution`.
+    """A copy of `problem` whose search starts from `solution`: what `solve_request` returned, or its JSON dict.
 
-    `solution` is what `solve_request` returned, as the model or as its JSON
-    dict. Each vehicle's `initial_route` becomes the visit ids of its route
-    there, replacing what `problem` had; a vehicle the solution leaves out
-    starts empty. Vehicles and visits are matched by id.
-
-    Visits in no route, `unassigned` ones included, are placed by construction.
-    A solution that routes every visit is the exact starting point. Raises
-    ValueError on an unknown vehicle or visit, or a visit routed twice.
+    Vehicles and visits are matched by id. Each vehicle's `initial_route` becomes its route in `solution`, and a
+    vehicle left out starts empty. Visits in no route are placed by the construction; a solution that routes
+    every visit is the exact start. Raises ValueError for an unknown vehicle or visit, or a visit routed twice.
     """
     routes = RouteSolution.model_validate(solution).routes
     if unknown := routes.keys() - {vehicle.id for vehicle in problem.model_input.vehicles}:
@@ -869,10 +855,10 @@ def disruption(
 ) -> DisruptionReport:
     """How far `solution` moved from `reference`, two solutions of `request` matched by vehicle and visit id.
 
-    ``changed`` is the visits on another vehicle than in `reference`, or now unassigned (what
-    `DisruptionCost` counts), ``by_unit`` the same by the vehicle id they left, and ``reordered``
-    the visits whose predecessor on their route changed. `reference` may be a plan of an earlier
-    request (`disruption_reference`)."""
+    ``changed``: the visits on another vehicle, or now unassigned (what `DisruptionCost` counts). ``by_unit``:
+    the same by the vehicle id they left. ``reordered``: the visits whose predecessor on their route changed.
+    `reference` may come from an earlier request (`disruption_reference`).
+    """
     from .constraints import DisruptionCost
 
     plan = to_plan(with_initial_solution(request, solution).model_input)
@@ -884,12 +870,12 @@ def disruption(
 def disruption_reference(
     request: RoutePlanRequest, reference: RouteSolution | dict[str, Any]
 ) -> "_core.VehicleRoutePlan":
-    """The reference of a ``DisruptionCost`` pick on `request`: `reference` (a solution of an earlier
-    request, or its JSON) as the engine reads it, matched by vehicle and visit id.
+    """`reference`, a solution of an earlier request (or its JSON), as the engine object a ``DisruptionCost`` pick
+    on `request` compares with.
 
-    What the request no longer has drops out: the route of a vehicle it does not list, and visits it
-    does not list. Visits the reference does not route (new ones, or unassigned there) never count.
-    ``solve_request`` calls it for a ``DisruptionCost`` reference given as a solution."""
+    Vehicles and visits that `request` does not have drop out. Visits the reference does not route never count.
+    ``solve_request`` calls it for a ``DisruptionCost`` reference given as a solution.
+    """
     routes = RouteSolution.model_validate(reference).routes
     vehicles = {vehicle.id for vehicle in request.model_input.vehicles}
     visits = {visit.id for visit in request.model_input.visits}
@@ -909,14 +895,11 @@ def recommend_request(
 ) -> list[dict[str, Any]]:
     """The best ``top`` places for one visit in the request's routes, best first, as JSON values.
 
-    The routes are the vehicles' ``initial_route`` (`with_initial_solution` writes a solved
-    plan into them); a visit in no route is unassigned. Each row is
-    `optimaru.vehicle_routing.recommend_placements`'s: ``"list"`` (the vehicle id),
-    ``"positions"`` (where the visit goes in its route), ``"score"`` (as a string),
-    ``"score_change"`` ([hard, medium, soft]) and ``"constraints"``. ``constraints`` picks the
-    cost function as for `solve_request`, with the same parameter check; None scores what
-    `solve_request` would. Local and read-only: never sent to the optimaru API. A visit in a
-    group of several, or a reload stop, is refused with ValueError.
+    The routes are the vehicles' ``initial_route`` (`with_initial_solution` fills them from a solution). Each
+    row has ``"list"`` (the vehicle id), ``"positions"`` (where the visit goes in its route), ``"score"`` (a
+    string), ``"score_change"`` ([hard, medium, soft]) and ``"constraints"``. ``constraints`` is the cost
+    function, as for `solve_request`. Local and read-only: never sent to the optimaru API. A visit in a group of
+    several, or a reload stop, is refused with ValueError.
     """
     plan = to_plan(request.model_input)
     constraints = _scoring_constraints(request, plan, constraints)
@@ -926,10 +909,9 @@ def recommend_request(
 def explain_request(request: RoutePlanRequest, *, constraints=None) -> dict[str, Any]:
     """What each routed visit costs and what keeps each unassigned one out, as JSON values.
 
-    `optimaru.vehicle_routing.explain_placements` on the request's routes (the vehicles'
-    ``initial_route``): a routed visit's row is the plan with it unassigned, an unassigned
-    one's its best place and the constraints in the way (``"blocked_by"``); visits in a group
-    of several are listed under ``"skipped"``. Local and read-only.
+    `optimaru.vehicle_routing.explain_placements` on the vehicles' ``initial_route``: a routed visit's row is
+    the plan with it unassigned, an unassigned one's its best place and the constraints in the way
+    (``"blocked_by"``). Visits in a group of several are under ``"skipped"``. Local and read-only.
     """
     plan = to_plan(request.model_input)
     constraints = _scoring_constraints(request, plan, constraints)

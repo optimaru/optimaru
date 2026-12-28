@@ -5,11 +5,8 @@
 
 namespace pdp {
 
-// Hard, weight 1: maxRouteRadiusCost — the farthest stop's straight-line
-// (haversine) distance from the vehicle's start depot beyond
-// Vehicle::maxRouteRadiusMeters. Raw cost per vehicle = max(0, farthest
-// distance - limit) meters while the limit > 0; 0 = every stop within the
-// radius, or no limit set (the pool list costs 0).
+// Reach from the start depot over the limit. Per vehicle with maxRouteRadiusMeters > 0: max(0,
+// haversine meters to its farthest stop - maxRouteRadiusMeters).
 struct MaxRouteRadiusCost final : detail::PerVehicleConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;

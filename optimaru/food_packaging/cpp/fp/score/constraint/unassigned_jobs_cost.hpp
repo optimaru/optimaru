@@ -5,25 +5,11 @@
 
 namespace fp {
 
-// Medium, weight 1: unassignedJobsCost — the production minutes of every job
-// that is on no packaging LINE, so dropping a long job hurts more than
-// dropping a short one. Raw cost (one global total) = the summed
-// durationMinutes of the jobs in the unassigned pool or in no list at all,
-// so 0 = every job is on a line. The exponent shapes that total.
-//
-// The weight is in MEDIUM units (kMediumFold in domain.hpp folds medium into
-// the engine's soft level as `medium * 10^10`); hard() makes it 1 hard per
-// minute, soft() 1 soft per minute (outside the fold), and an explicit weight
-// is in units of the level in effect (medium by default).
-//
-// Global rather than a unit constraint on the pool list, even though this domain
-// models the unassigned pool as one extra list: a job can also be in NO list
-// at all (that is the state a solution starts in, before the construction
-// heuristic runs), and the full recompute counts it exactly the same way. "Not on a line" is
-// therefore the condition, and it is not a property of any single unit.
-//
-// It keeps the minutes each line produces, read off the line's shared walk
-// (detail::LineTimes), so a touched list costs one subtraction.
+// Production minutes of the jobs on no line: in the unassigned pool, or in no list at all, as
+// before the construction. That second case makes it one total and not a unit constraint on the
+// pool. The exponent shapes the total. The weight is in units of the level in effect: medium
+// minutes by default, without the fold's 10^10. Keeps the minutes each line produces, so a changed
+// line costs one subtraction.
 struct UnassignedJobsCost final : detail::LineTimesGlobal {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Medium;
@@ -45,8 +31,7 @@ struct UnassignedJobsCost final : detail::LineTimesGlobal {
     }
     double cost() const override { return static_cast<double>(notOnLines_); }
 
-    // A move preview: the candidate lines' minutes in place of their current
-    // ones.
+    // The candidate lines' minutes in place of their current ones.
     bool supports_preview() const override { return true; }
     double preview_cost(const PackagingSchedule& schedule, const optimaru::PreviewedUnit* changes,
                         int count) const override {

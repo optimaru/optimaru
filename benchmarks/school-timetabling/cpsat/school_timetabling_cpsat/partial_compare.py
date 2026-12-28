@@ -1,10 +1,9 @@
 """Track 3 of the school-timetabling benchmark: partial timetabling.
 
-A canonical instance of gen_canonical.py loses one weekday (--drop-day) so it cannot be
-filled, and both backends solve with the unassigned lessons relaxed (CP-SAT solve_partial,
-the engine with unassigned_lessons_cost level=soft); both are rescored with cpsat's
-validate.py, with the weekly-period shortfall counted separately. The table goes to
-``<out-dir>/RESULTS_track3.md``.
+A canonical instance of gen_canonical.py loses one weekday (--drop-day), so it cannot be filled. Both backends
+solve it with the unassigned lessons relaxed (CP-SAT with solve_partial, the engine with unassigned_lessons_cost
+at level soft). Both are rescored with cpsat's validate.py, which counts the missing weekly periods separately.
+The table goes to ``<out-dir>/RESULTS_track3.md``.
 
 The comparison on the instances as generated (track 2) is ``school_timetabling_cpsat.benchmark``
 (``school-timetabling-compare``).
@@ -27,14 +26,10 @@ from . import gen_canonical
 
 
 def _drop_day(problem: dict, day: int) -> int:
-    """Removes one weekday so the instance cannot be filled. Returns the cells lost per class.
+    """Remove one weekday so the instance cannot be filled. Returns the cells lost per class.
 
-    The periods stay and only cells go, so the shortfall is exact — no backend
-    can place everything, and "how much was filled" becomes the comparison itself.
-
-    Time references to that weekday (teacher/class unavailability, fixed and
-    forbidden placements) are removed too — input validation rejects times not
-    in the calendar.
+    The teacher and class unavailability and the fixed and forbidden placements on that day are removed too:
+    input validation rejects times that are not in the calendar.
     """
     per_day = problem["calendar"]["periods_per_day"]
     lost = int(per_day.get(str(day), 0))
@@ -219,19 +214,10 @@ def _compare(size: str, args, out_dir: Path) -> list[dict]:
 
 
 def run(args) -> None:
-    """Partial timetabling — how much of an unfillable instance each backend fills.
+    """Partial timetabling: how much of an instance that cannot be filled each backend fills.
 
-    A canonical instance loses one weekday so that periods > cells, and both sides
-    solve with unassigned_lessons_cost (weekly periods) relaxed — CP-SAT with
-    `solve_partial`, the engine with the equivalent assembly
-    (`unassigned_lessons_cost` level=soft). Both
-    follow the same contract, "unfilled periods are a penalty, not a hard
-    violation", so the comparison is **how much was filled** (placed periods) and
-    the soft quality of the result.
-
-    Both results are rescored with cpsat's validate.py, with weekly-period violations counted
-    separately — here they are the intended shortfall, not a defect, and the
-    other hard violations must be 0.
+    The results are compared by the periods placed and by the soft score. The hard violations other than the
+    missing weekly periods must be 0.
     """
     # This checkout's engine, solved here (an API key in the environment is set aside).
     use_checkout_engine("school_timetabling")

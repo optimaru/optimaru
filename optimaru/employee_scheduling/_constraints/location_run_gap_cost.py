@@ -5,8 +5,7 @@ from ._common import _Scoped
 
 @dataclass(frozen=True)
 class LocationRunGapCost(_Scoped):
-    """Consecutive runs of `location` at least `min_gap` days apart; the shortfall per
-    too-close pair. Default: soft, weight 1."""
+    """Days missing to `min_gap` between two runs of days at `location` in a row. Default: soft, weight 1."""
 
     name = "location_run_gap_cost"
     label_en = "Location run gap"

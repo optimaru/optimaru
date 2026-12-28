@@ -1,8 +1,7 @@
 """Engine vs CP-SAT comparison for conference-scheduling.
 
-Both solvers get the same instances and wall-clock budget; both answers are
-rescored by the use case's own evaluator (`conference_scheduling.constraint_costs`).
-Run: `uv run python -m conference_scheduling_cpsat.benchmark --seconds 10`.
+Both solvers get the same instances and the same time; `conference_scheduling.constraint_costs` scores both
+answers. Run: `uv run python -m conference_scheduling_cpsat.benchmark --seconds 10`.
 """
 
 from __future__ import annotations

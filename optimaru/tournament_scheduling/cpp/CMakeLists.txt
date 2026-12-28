@@ -1,5 +1,4 @@
-# tournament_scheduling: the C++ core, its demo and its tests. Added by the root CMakeLists.txt,
-# which defines the header-only engine target `optimaru`.
+# tournament_scheduling: the C++ core, its demo and its tests. Added by the root CMakeLists.txt.
 
 add_library(ts_core
     ts/score/calculation/score_calculator.cpp
@@ -17,8 +16,6 @@ add_executable(ts_test ${OPTIMARU_TESTS_DIR}/tournament_scheduling/cpp/ts_test.c
 target_link_libraries(ts_test PRIVATE ts_core)
 target_compile_options(ts_test PRIVATE -Wall -Wextra)
 
-# The constraint assembly (ts/constraints.hpp), checked bit-for-bit against
-# the full recompute.
 add_executable(ts_plugin_test ${OPTIMARU_TESTS_DIR}/tournament_scheduling/cpp/ts_plugin_test.cpp)
 target_link_libraries(ts_plugin_test PRIVATE ts_core)
 target_compile_options(ts_plugin_test PRIVATE -Wall -Wextra)

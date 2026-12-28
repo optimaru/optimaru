@@ -2,12 +2,12 @@ from ..._constraint import Constraint
 
 
 class BalanceLimitCost(Constraint):
-    """A load's centre of gravity beyond the container's `max_offset_length` and
-    `max_offset_width`. Default: hard, weight 1.
+    """A load's centre of gravity beyond the container's `max_offset_length` and `max_offset_width`. Default: hard,
+    weight 1.
 
-    Measured from the container's centre, along x as a share of half the length and along y
-    as a share of half the width; what lies beyond a limit counts in whole percent, rounded up.
-    A container without the limits costs nothing."""
+    Measured from the container's centre, as a share of half the length and of half the width. What is beyond a
+    limit counts in whole percent, rounded up.
+    """
 
     name = "balance_limit_cost"
     label_en = "Centre of gravity limit"

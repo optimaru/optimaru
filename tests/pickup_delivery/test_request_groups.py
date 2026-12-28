@@ -1,4 +1,4 @@
-"""Request groups: requests the input has merged into one job ride one vehicle together."""
+"""Request groups: the requests of a group ride one vehicle together or all stay unassigned."""
 
 import pytest
 
@@ -44,7 +44,7 @@ def vehicle(name: str, route=(), pinned: int = 0, max_stops: int = 0) -> Vehicle
 
 
 def line_input(vehicles, deliveries, places: dict[str, int]) -> PdpInput:
-    """Everything sits on a line; `places` gives each vehicle's depot and each stop its position."""
+    """Everything is on a line; `places` gives the position of each vehicle's depot and of each stop."""
     depots = list(dict.fromkeys(v.start_depot for v in vehicles))
     order = list(depots)
     for delivery in deliveries:
@@ -96,7 +96,7 @@ def test_a_group_rides_one_vehicle_though_each_request_alone_would_not():
 
 @pytest.mark.parametrize("timelimit", [0, 0.3])
 def test_a_group_no_vehicle_takes_whole_stays_unassigned_together(timelimit):
-    # Each vehicle takes one request (two stops): the group of two fits neither.
+    # Each vehicle takes one request (two stops), so the group of two fits on neither.
     vehicles = [vehicle("v", max_stops=2), vehicle("w", max_stops=2)]
     deliveries = [request("a", group="g"), request("b", group="g"), request("c")]
 
@@ -109,7 +109,7 @@ def test_a_group_no_vehicle_takes_whole_stays_unassigned_together(timelimit):
 
 @pytest.mark.parametrize("timelimit", [0, 0.3])
 def test_a_required_vehicle_on_one_request_takes_its_group_there(timelimit):
-    # `a` is next to v, yet `b` must ride w and the two travel together.
+    # `a` is next to v, but `b` must ride w.
     deliveries = [request("a", group="g"), request("b", group="g", required_vehicle="w"), request("c")]
 
     solution = solve_request(PdpRequest(model_input=two_ends(deliveries), timelimit=timelimit))
@@ -121,7 +121,7 @@ def test_a_required_vehicle_on_one_request_takes_its_group_there(timelimit):
 
 @pytest.mark.parametrize("timelimit", [0, 0.3])
 def test_a_group_joins_its_pinned_request(timelimit):
-    # `b` is already on v and its pickup cannot move, so `a` and `c` join it there.
+    # `b` is on v with its pickup pinned, so `a` and `c` join it there.
     vehicles = [vehicle("v", ["bp", "bd"], pinned=1), vehicle("w")]
     deliveries = [request("a", group="g"), request("b", group="g"), request("c", group="g")]
 
@@ -182,7 +182,7 @@ def test_the_cost_counts_the_requests_apart_from_most_of_their_group():
     assert on(["ap", "ad", "bp", "bd"], [], []) == 1  # one left waiting
     assert on(["ap", "ad"], [], []) == 1  # one riding while the others wait
     assert on(["ap", "ad"], ["bp", "bd"], ["cp", "cd"]) == 2  # spread over three vehicles
-    assert on(["ap", "ad"], ["bp", "bd"], []) == 2  # two vehicles and the pool
+    assert on(["ap", "ad"], ["bp", "bd"], []) == 2  # two vehicles and unassigned
 
 
 def test_a_group_of_one_and_two_groups_cost_nothing_by_themselves():
@@ -193,8 +193,8 @@ def test_a_group_of_one_and_two_groups_cost_nothing_by_themselves():
 
 
 def test_the_group_constraint_can_be_made_soft_but_not_left_out():
-    # Each vehicle takes one request, so the group cannot ride together. Kept hard it waits whole;
-    # soft at a weight below what an unassigned request costs, it is split over the two vehicles.
+    # Each vehicle takes one request, so the group cannot ride together. On hard it stays unassigned; on soft,
+    # at a weight below the cost of an unassigned request, it is split over the two vehicles.
     vehicles = [vehicle("v", max_stops=2), vehicle("w", max_stops=2)]
     deliveries = [request("a", group="g"), request("b", group="g")]
     model_input = two_ends(deliveries, vehicles)
@@ -206,7 +206,6 @@ def test_the_group_constraint_can_be_made_soft_but_not_left_out():
     )
     assert soft.feasible and not soft.unassigned
     assert vehicle_of(soft) == {"a": "v", "b": "w"}
-    # Left out, the groups would be ignored: refused.
     with pytest.raises(ValueError, match="sets group, but the constraints leave out request_group_cost"):
         solve_request(PdpRequest(model_input=model_input, timelimit=0.3), constraints=others)
 
@@ -246,7 +245,7 @@ def test_a_group_pinned_and_required_on_the_same_vehicle_is_fine():
 
 
 def test_an_unpinned_start_on_two_vehicles_is_not_a_clash():
-    # Nothing holds `a` or `b` where they start, so the group can still come together.
+    # Nothing holds `a` or `b` where they start.
     vehicles = [vehicle("v", ["ap", "ad"]), vehicle("w", ["bp", "bd"])]
     deliveries = [request("a", group="g"), request("b", group="g"), request("c", group="g")]
 
@@ -257,7 +256,7 @@ def test_an_unpinned_start_on_two_vehicles_is_not_a_clash():
 
 
 def test_construction_adds_waiting_requests_to_the_vehicle_that_holds_most_of_their_group():
-    # `a` starts on v, `b` and `c` on w; `d` waits and is as near to v as to w.
+    # `a` starts on v, `b` and `c` on w; `d` is unassigned and as near to v as to w.
     places = {"v": 0, "w": 100, "ap": 10, "ad": 20, "bp": 110, "bd": 120, "cp": 130, "cd": 140, "dp": 50, "dd": 60}
     vehicles = [vehicle("v", ["ap", "ad"]), vehicle("w", ["bp", "bd", "cp", "cd"])]
     deliveries = [request(name, group="g") for name in "abcd"]
@@ -291,16 +290,15 @@ def test_a_refused_plan_is_left_as_it_was_and_can_still_be_scored(pair_construct
     config.stop.step_limit = 100
     config.construction.pair_heuristic = pair_construction
 
-    # No constraint list: the engine's own switch for a grouped plan, which with the pair
-    # construction off empties the pool before it solves.
+    # Refused before the plan changes, with the pair construction on or off.
     with pytest.raises(ValueError, match="requests a and b share a group but are bound to different vehicles"):
         pdp.Solver(config).solve(clash)
 
     assert len(waiting) == 6
     assert list(clash.unassigned_node_indices) == waiting
 
-    # calculate_score does not validate: the plan is scored as it stands, all of it waiting
-    # (two requests off the vehicle they require, three requests of 2 service minutes each).
+    # calculate_score does not refuse it: two requests are off the vehicle they require, and three unassigned
+    # requests have 2 service minutes each.
     score = pdp.calculate_score(clash)
     assert (score.hard, score.medium) == (-2000, -6)
 
@@ -321,7 +319,7 @@ def test_the_engine_refuses_a_group_pinned_on_two_vehicles():
 
 
 def test_an_empty_group_name_is_no_group():
-    # Like an empty required_vehicle: input built from a table often carries "" for "none".
+    # "" means no group, as for required_vehicle: input built from a table often has it.
     deliveries = [request("a", group=""), request("b", group=""), request("c")]
     model_input = two_ends(deliveries)
 
@@ -332,8 +330,8 @@ def test_an_empty_group_name_is_no_group():
 
 @pytest.mark.parametrize("entry", ["solve", "Solver.solve"])
 def test_every_entry_point_scores_groups_on_a_plan_without_being_asked(entry):
-    # No vehicle takes both requests of the group (one request each), so it has to wait whole.
-    # Without the group constraint, routing the two apart would look feasible and better.
+    # Each vehicle takes one request, so the group stays unassigned. Without request_group_cost, routing the two
+    # apart would be feasible and better.
     vehicles = [vehicle("v", max_stops=2), vehicle("w", max_stops=2)]
     plan = to_plan(two_ends([request("a", group="g"), request("b", group="g")], vehicles))
     config = pdp.SolverConfig()
@@ -385,8 +383,7 @@ def test_calculate_score_prices_a_split_group_on_a_plan_built_by_hand(routes, ha
 
 
 def test_groups_of_one_do_not_change_how_a_plan_is_scored():
-    # Every request names its own group, as input that carries a group on every order does.
-    # Nothing is kept together: the plan solves and scores as one without groups does.
+    # Every request has its own group, which keeps nothing together.
     vehicles = [vehicle("v", max_stops=2), vehicle("w", max_stops=2)]
     config = pdp.SolverConfig()
     config.stop.step_limit = 2000
@@ -403,7 +400,7 @@ def test_groups_of_one_do_not_change_how_a_plan_is_scored():
     assert alone.routes() == free.routes()
     assert len(alone.unassigned_delivery_ids()) == 1  # one request per vehicle (`max_stops`)
 
-    # With a second request in one of the groups, that group fits neither vehicle.
+    # With a second request in one of the groups, that group fits on neither vehicle.
     plan = to_plan(two_ends([request("a", group="g1"), request("b", group="g1"), request("c", group="g3")], vehicles))
     pdp.solve(plan, config=config)
 
@@ -411,8 +408,8 @@ def test_groups_of_one_do_not_change_how_a_plan_is_scored():
 
 
 def test_a_constraint_list_without_the_group_rule_is_used_as_it_is():
-    # The group starts on two vehicles and neither takes both requests. With the caller's own
-    # list, which leaves `request_group_cost` out, nothing in the score is wrong with that.
+    # The group starts on two vehicles, and neither can take both requests. The caller's own list leaves
+    # `request_group_cost` out, so its score is feasible.
     vehicles = [vehicle("v", ["ap", "ad"], max_stops=2), vehicle("w", ["bp", "bd"], max_stops=2)]
     model_input = two_ends([request("a", group="g"), request("b", group="g")], vehicles)
     config = pdp.SolverConfig()
@@ -426,7 +423,7 @@ def test_a_constraint_list_without_the_group_rule_is_used_as_it_is():
     assert plan.unassigned_delivery_ids() == []
     assert plan.routes() == {"v": ["ap", "ad"], "w": ["bp", "bd"]}
 
-    # The default set does score it: the split group is a hard violation until it waits whole.
+    # On the default constraints the split group costs hard until all of it is unassigned.
     plan = to_plan(model_input)
     pdp.solve(plan, config=config)
 
@@ -464,8 +461,8 @@ def groups_are_whole(plan: pdp.PdpRoutePlan) -> bool:
 
 @pytest.mark.parametrize("path", ["groups", "a constraint list"])
 def test_parallel_starts_return_the_best_single_start_on_the_constraint_path(path):
-    # Start i searches with random_seed + i on constraints of its own and the best score wins,
-    # so three step-limited starts return what the best of three single-start solves does.
+    # Start i searches with random_seed + i and the best score wins, so three step-limited starts return the
+    # best of three single-start solves.
     def score(seed: int, starts: int) -> tuple[int, int, int]:
         config = pdp.SolverConfig()
         config.stop.time_limit_seconds = 60.0  # the step limit ends the solve
@@ -483,8 +480,7 @@ def test_parallel_starts_return_the_best_single_start_on_the_constraint_path(pat
 
 
 def test_a_grouped_request_with_num_workers_solves():
-    # A smoke test of the path a request takes (solve_request, Solver.solve, the engine's own
-    # switch, three starts): a problem this small has one answer whatever the starts.
+    # A problem this small has one answer, whatever the starts.
     deliveries = [request(name, group="g" if name in "ab" else None) for name in "abc"]
 
     def score(seed: int, workers: int) -> str:

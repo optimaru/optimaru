@@ -1,4 +1,4 @@
-"""A fully pinned schedule comes back unchanged, and most-pinned keeps its pins."""
+"""Pinned meetings keep their place."""
 
 import pytest
 

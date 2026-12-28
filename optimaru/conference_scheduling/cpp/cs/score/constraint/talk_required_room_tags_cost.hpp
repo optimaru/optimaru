@@ -5,11 +5,7 @@
 
 namespace cs {
 
-// Hard, weight 1: talkRequiredRoomTagsCost — a room tag the talk requires and
-// the assigned room lacks.
-// Raw cost (one global total) = the sum of required tags the room lacks x the
-// timeslot's duration, per talk; 0 = no violation (every talk's required room
-// tags are present).
+// Tags a talk requires that the room lacks. Raw cost = such tags x slot duration, per talk.
 struct TalkRequiredRoomTagsCost final : BreakdownConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;

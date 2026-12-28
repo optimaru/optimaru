@@ -1,5 +1,4 @@
-# order_picking: the C++ core, its demo and its tests. Added by the root CMakeLists.txt,
-# which defines the header-only engine target `optimaru`.
+# order_picking: the C++ core, its demo and its tests. Added by the root CMakeLists.txt.
 
 add_library(op_core
     op/score/calculation/score_calculator.cpp
@@ -19,9 +18,6 @@ add_executable(op_test ${OPTIMARU_TESTS_DIR}/order_picking/cpp/op_test.cpp)
 target_link_libraries(op_test PRIVATE op_core)
 target_compile_options(op_test PRIVATE -Wall -Wextra)
 
-# The constraint assembly (op/constraints.hpp): one component per constraint on
-# the engine's DecomposedObjective, checked
-# bit-for-bit against the full recompute.
 add_executable(op_plugin_test ${OPTIMARU_TESTS_DIR}/order_picking/cpp/op_plugin_test.cpp)
 target_link_libraries(op_plugin_test PRIVATE op_core)
 target_compile_options(op_plugin_test PRIVATE -Wall -Wextra)

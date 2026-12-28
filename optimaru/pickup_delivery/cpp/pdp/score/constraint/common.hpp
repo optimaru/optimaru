@@ -15,64 +15,17 @@
 
 namespace pdp {
 
-// ---------------------------------------------------------------------------
-// The constraint components
-// ---------------------------------------------------------------------------
-// The PDPTW constraints, one small component each on the engine's
-// DecomposedObjective. Every solve is scored on an assembly of them: the
-// default one (pdp/constraints.hpp) or the caller's. ScoreCalculator::score is
-// the full recompute the default assembly is checked against.
+// Bases and helpers of the constraint components. A unit is a vehicle and its members are its stops
+// in route order. The constraints on one route derive from detail::PerVehicleConstraint;
+// requiredVehicleCost and squaredOrderAgeCost also evaluate the unassigned list. pairedRequestCost,
+// sameVehicleCost, pickupBeforeDropoffCost and unassignedRequestsCost are globals over the requests
+// (RequestCouplingConstraint below), requestGroupCost over the groups.
 //
-// Unit choice: with the sequence shape the calculator's unit is one list,
-// i.e. one vehicle; members are its nodes IN ROUTE ORDER. The solution
-// traits expose the unassigned pool as one extra list after the vehicles, so every
-// per-route component steps over it (detail::isPool) and evaluates the
-// vehicles only (detail::PerVehicleConstraint); requiredVehicleCost and
-// squaredOrderAgeCost price the pool too and evaluate every list.
+// A component must not read the derived fields of a stop (vehicleIndex, arrivalTime): they describe
+// the routes as last scored, not the candidate. The figures of a route come from the shared
+// RouteWalks, or from walkRoute below, which computes the arrivals from the member order.
 //
-// The per-route constraints run as UnitConstraints. The three coupling constraints relate
-// a request's pickup to its dropoff — which may sit in different routes, which
-// is the whole point of the rule — and unassignedRequestsCost counts requests
-// in no route at all, so those four are GlobalConstraints
-// (RequestCouplingConstraint below).
-//
-// A component never reads the Node derived fields (vehicleIndex,
-// arrivalTime): they describe the routes as they were last scored, not the
-// candidate the engine asks about. The figures of a route come from the shared
-// RouteWalks (RouteWalksConstraint below), or from walkRoute, which re-derives
-// the arrival chain from the unit's own member order.
-//
-// Naming: one header per component, named after its struct
-// (MaxTravelTimeCost -> max_travel_time_cost.hpp). The registry name is the
-// struct name with a lower-case first letter ("maxTravelTimeCost"); Python
-// sees it through python_name() ("max_travel_time_cost").
-//
-// Defaults: each component declares them once, as static constexpr
-// kDefaultWeight / kDefaultLevel passed to the base constructor. They are
-// assembly-time metadata, not part of the cost. Override them per instance
-// with the constructor's weight argument or the mutable `level` / `weight` /
-// `exponent` / `offset` / `clip` (validated setters set_weight / set_level /
-// set_exponent / set_offset / set_clip), or by name through ConstraintAssembly.
-// Read the level with `is_hard()` or `level`. A name may be held several times
-// (ConstraintAssembly::add_instances): each instance has its own knobs and the
-// instances add up.
-//
-// Score levels: hard, medium, soft. The medium level (unassignedRequestsCost) is
-// folded into the engine's Score by the calculator as
-// `soft = medium * kMediumUnit + soft` (kMediumFold in domain.hpp), so a
-// medium weight is in medium units: weight 1 = one medium unit per minute.
-// The three coupling constraints and requiredVehicleCost default to
-// ScoreCalculator::kCouplingPenalty, which is far above a typical lateness so
-// the search repairs broken pairs before polishing time windows;
-// pinnedStopsCost defaults to ScoreCalculator::kPinnedPenalty. The opt-in
-// objectives (enclosingCircleRadiusCost, routeDurationCost, latencyCost,
-// squaredOrderAgeCost) default to weight 0.
-//
-// The conventions every use case shares are described once: editing an
-// assembly by name in optimaru/score/constraint/constraint_assembly.hpp; kDefaultWeight /
-// kDefaultLevel, the registry names and the cost sign (positive = penalty, 0 =
-// no violation) in docs/adding-a-cost.md. The default assembly scores bit-for-bit
-// like ScoreCalculator::score on a plan without route policies.
+// Docs: docs/adding-a-cost.md and optimaru/score/constraint/constraint_assembly.hpp.
 
 using DecomposedCalculator = optimaru::DecomposedObjective<PdpRoutePlan>;
 using ConstraintAssembly = optimaru::ConstraintAssembly<PdpRoutePlan>;
@@ -87,29 +40,21 @@ struct RouteMetrics {
     Seconds latency = 0;
 };
 
-// Is this list the virtual unassigned pool rather than a real vehicle?
+// The list after the vehicles, which holds the unassigned stops.
 inline bool isPool(const PdpRoutePlan& plan, int unit) {
     return unit >= static_cast<int>(plan.vehicles.size());
 }
 
-// The base of every per-vehicle component: a unit constraint that EVALUATES
-// the vehicles and not the pool list (scoped_units() = 0 .. vehicles - 1, set
-// at reset). The pool's cost is 0 either way, so no score changes; what the
-// scope decides is where the literal offset formula (clip = false) charges
-// shape_cost(0 - offset): every vehicle, an idle one included, and never the
-// pool, which is no vehicle. constraint_costs() reports the scope as
-// "units", so the Python score() charges the same vehicles. The two
-// components that DO price the pool (requiredVehicleCost,
-// squaredOrderAgeCost) stay on PdpUnitConstraint.
+// Base of the per-vehicle components. It evaluates the vehicles (scoped_units()) and never the
+// unassigned list, which matters for a literal offset (clip = false): that charges every evaluated
+// unit, idle vehicles included.
 //
-// A component whose cost is 0 on a vehicle whatever its route (a limit the
-// vehicle does not set) says so in costsNothingOn(); the scope then leaves
-// that vehicle out, so no move or preview asks the component there. That
-// changes no score while the shaping gives 0 for a raw 0 (offset 0, or the
-// threshold: clip), which is checked at every reset; with a literal offset
-// every vehicle stays in the scope. constraint_costs() reports every vehicle
-// either way (reported_units()). A component that needs its own on_reset()
-// calls this one last when costsNothingOn() reads what it sets up.
+// costsNothingOn() names the vehicles whose cost is 0 whatever their route (a limit not set); the
+// scope leaves them out, so nothing asks the component there. With a literal offset every vehicle
+// stays in. constraint_costs() reports every vehicle either way (reported_units()).
+//
+// A subclass with its own on_reset() calls this one last when its costsNothingOn() reads state that
+// on_reset() sets.
 struct PerVehicleConstraint : PdpUnitConstraint {
     using PdpUnitConstraint::PdpUnitConstraint;
 
@@ -127,7 +72,7 @@ struct PerVehicleConstraint : PdpUnitConstraint {
     const std::vector<int>* reported_units() const override { return &all_; }
 
 protected:
-    // True when the component costs 0 on this vehicle whatever route it drives.
+    // True when the cost is 0 on this vehicle whatever its route.
     virtual bool costsNothingOn(const Vehicle& /*vehicle*/) const { return false; }
 
 private:
@@ -135,9 +80,8 @@ private:
     std::vector<int> vehicles_;  // the vehicles evaluated
 };
 
-// A per-vehicle component whose raw cost is read off the figures of a route
-// (RouteWalks): its cost() and its answer to a move preview are Cost::of()
-// them.
+// A per-vehicle component that reads its cost off the figures of a route (RouteWalks): cost() and
+// the move previews are Cost::of() them.
 template <typename Cost>
 struct RouteWalksConstraint : PerVehicleConstraint {
     using PerVehicleConstraint::PerVehicleConstraint;
@@ -173,12 +117,11 @@ private:
     RouteWalks* walks_ = nullptr;
 };
 
-// The arrival chain of one route, re-derived from its member order:
-//   arrival      = previous departure + drivingTime(previous -> this)
-//   departure    = max(arrival, minStartTime) + serviceDuration
-// Calls onNode(nodeIndex, arrival) in order and returns the driving time of
-// the whole route, start depot -> nodes... and on to the end depot when the
-// route has one (0 for an empty route).
+// The arrivals of one route, computed from its member order:
+//   arrival   = previous departure + driving time
+//   departure = max(arrival, minStartTime) + serviceDuration
+// Calls onNode(nodeIndex, arrival) in order. Returns the driving seconds of the route, the leg to
+// the end depot included (0 for an empty route).
 template <typename F>
 inline Seconds walkRoute(const PdpRoutePlan& plan, int vehicleIndex,
                          const std::vector<int>& members, F&& onNode) {
@@ -200,8 +143,7 @@ inline Seconds walkRoute(const PdpRoutePlan& plan, int vehicleIndex,
     return driving;
 }
 
-// The driving meters of the route, start depot -> nodes... and on to the end
-// depot when the route has one (0 for an empty route).
+// Driving meters of the route, the leg to the end depot included (0 for an empty route).
 inline Meters routeMeters(const PdpRoutePlan& plan, int vehicleIndex,
                           const std::vector<int>& members) {
     if (members.empty()) return 0;
@@ -218,8 +160,7 @@ inline Meters routeMeters(const PdpRoutePlan& plan, int vehicleIndex,
     return total + vehicle.endLeg(meters, previousLocation);
 }
 
-// The driving, the end time and the summed latency of one route, for a
-// component that needs them beside what RouteWalks does not keep.
+// Driving, end time and latency of one route.
 inline RouteMetrics routeMetrics(const PdpRoutePlan& plan, int vehicleIndex,
                                  const std::vector<int>& members) {
     const Vehicle& vehicle = plan.vehicles[vehicleIndex];
@@ -236,8 +177,8 @@ inline RouteMetrics routeMetrics(const PdpRoutePlan& plan, int vehicleIndex,
         previousDeparture = std::max(arrival, node.minStartTime) + node.serviceDuration;
         previousLocation = node.locationIndex;
     }
-    // An open route ends at its last stop's departure; a closed one after
-    // the drive to its end depot.
+    // An open route ends at the departure from its last stop, a closed one at the arrival at its
+    // end depot.
     const Seconds endLeg = vehicle.endLeg(plan.durationsOf(vehicle), previousLocation);
     metrics.driving += endLeg;
     metrics.endTime = previousDeparture + endLeg;
@@ -258,19 +199,14 @@ inline double haversineMeters(const Location& a, const Location& b) {
 
 }  // namespace detail
 
-// ---------------------------------------------------------------------------
-// Request-coupling global constraints
-// ---------------------------------------------------------------------------
-// Shared base of the constraints that judge the two stops of a request
-// together: requestCost() of every request, summed. Where the stops are comes
-// from RouteWalks, which also says which requests a change or a previewed
-// move touches: only those are priced again.
+// Base of the constraints on the two stops of a request: the sum of requestCost() over the
+// requests. RouteWalks says where the stops are and which requests a change or a previewed move
+// touches; only those are priced again.
 struct RequestCouplingConstraint : PdpGlobalConstraint {
     using PdpGlobalConstraint::PdpGlobalConstraint;
 
-    // The penalty units of one request given where its two nodes sit
-    // (unit == -1 means "in no route"). A function of its arguments: it is
-    // asked for places a request does not have (a previewed move).
+    // The cost of one request, given the places of its two stops (unit -1 = in no route). It must
+    // depend on its arguments only: a preview asks it for places the request does not have.
     virtual std::int64_t requestCost(const PdpRoutePlan& plan, const Delivery& delivery,
                                      int pickupUnit, int pickupPosition, int dropoffUnit,
                                      int dropoffPosition) const = 0;
@@ -289,7 +225,7 @@ struct RequestCouplingConstraint : PdpGlobalConstraint {
         plan_ = &plan;
         seen_ = kNone;
     }
-    // The context marks the changed lists; cost() asks it what moved.
+    // RouteWalks marks the changed lists; cost() asks it what moved.
     void on_unit_changed(const PdpRoutePlan& /*plan*/, int /*unit*/,
                          const std::vector<int>& /*members*/) override {}
 

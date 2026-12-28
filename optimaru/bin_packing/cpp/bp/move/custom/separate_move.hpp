@@ -13,21 +13,16 @@
 
 namespace bp {
 
-// ---------------------------------------------------------------------------
-// SeparateMove — take an item away from the one it must not share a bin with
-// ---------------------------------------------------------------------------
-// The change move draws any item and any bin, so once a few clashes are left
-// (two items of one colour, or a conflict pair) most of its draws touch none
-// of them. This move starts from a clash: the first clashing item from a random
-// position on goes to the fullest other bin that has room for it and holds
-// nothing it clashes with, or to an empty bin when there is none. No clash
-// anywhere = no move, and a small move takes the step.
+// Takes an item away from one it must not share a bin with: another of its colour or a conflict
+// partner. Once a few such clashes are left, a random change hardly ever touches one.
 //
-// It is a BatchMove: propose() says which item gets which bin, and the engine
-// scores, writes and undoes it.
+// The first clashing item from a random position on goes to the fullest other bin that has room and
+// holds nothing it clashes with; an empty bin comes last. Without a clash there is no move, and a
+// small move takes the step.
 //
-// Cost per move: an O(n) census, and one pass over the items of a bin for each
-// item looked at. Reads the derived facts of ScoreCalculator::prepare.
+// A BatchMove: propose() says which item gets which bin, and the engine scores, writes and undoes
+// it. O(n) per move, plus one pass over the bin of each item looked at. Reads the lookups of
+// ScoreCalculator::prepare().
 class SeparateMove final : public optimaru::BatchMove<BinPackingProblem> {
 public:
     const char* name() const override { return "separate"; }
@@ -55,8 +50,7 @@ public:
         }
         if (item < 0) return false;
 
-        // The fullest bin that takes the item cleanly; an empty bin is the
-        // least full one, so it is taken only when no other is left.
+        // The fullest bin that takes the item cleanly. An empty bin is the least full one.
         int target = -1;
         for (int b = 0; b < n; ++b) {
             if (b == problem.items[item].bin) continue;
@@ -70,8 +64,8 @@ public:
     }
 
 private:
-    // Whether `item` shares its colour or a conflict pair with one of `others`
-    // (itself skipped).
+    // Whether one of `others` has the item's colour or is a conflict partner. Skips the item
+    // itself.
     static bool clashes(const BinPackingProblem& problem, int item,
                         const std::vector<int>& others) {
         const int color = problem.colorClass[item];
@@ -83,7 +77,7 @@ private:
         });
     }
 
-    // Scratch, reused across moves.
+    // Reused across moves.
     std::vector<std::int64_t> load_;
     std::vector<std::vector<int>> members_;
 };

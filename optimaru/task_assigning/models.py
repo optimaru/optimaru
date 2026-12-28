@@ -1,20 +1,16 @@
-"""Pydantic v2 mirror of the engine domain — for JSON serialization/deserialization.
+"""The task-assigning problem as a pydantic model, the JSON contract, with references by id or code.
 
-Mirrors `_core`'s TaskType/Customer/Task/Employee/TaskAssigningSolution 1:1, but
-references are id/code strings
-(`task_type_code`/`customer_id`; an employee's `tasks` is a list of task ids).
-The engine conversion (`to_core`) turns references into indices::
+`to_core()` builds the engine's `TaskAssigningSolution` (references by index), `from_core()` the model back,
+with task lists and score::
 
     from optimaru.task_assigning.models import TaskAssigningSolutionModel
 
-    model = TaskAssigningSolutionModel.model_validate_json(payload)
-    solution = model.to_core()                          # pydantic -> engine
-    ...solve...
-    solved = TaskAssigningSolutionModel.from_core(solution)  # engine -> pydantic
+    solution = TaskAssigningSolutionModel.model_validate_json(payload).to_core()
+    ta.solve(solution, time_limit_seconds=5)            # in place
+    solved = TaskAssigningSolutionModel.from_core(solution)
 
-The assignment lives on the employee side: `employees[i].tasks` is
-the ordered list of task ids that employee performs. The task side carries the computed
-`start_time` (None when unassigned).
+`employees[i].tasks` is the ordered list of the task ids an employee does. A task has the computed `start_time`
+(None = unassigned).
 """
 
 from pydantic import Field, model_validator
@@ -45,8 +41,7 @@ PRIORITIES = ("MINOR", "MAJOR", "CRITICAL")
 
 
 class TaskTypeModel(StrictModel):
-    """A task type. base_duration is the base duration in minutes (before the affinity
-    multiplier)."""
+    """A task type. base_duration is in minutes, before the affinity multiplier."""
 
     code: str
     title: str = ""
@@ -55,23 +50,23 @@ class TaskTypeModel(StrictModel):
 
 
 class CustomerModel(StrictModel):
-    """A customer (problem fact)."""
+    """A customer."""
 
     id: str
     name: str = ""
 
 
 class TaskModel(StrictModel):
-    """One task to perform. Which employee does it is decided by
-    `EmployeeModel.tasks` (an ordered list of task ids).
-    `start_time` is the computed start (minutes; None when unassigned)."""
+    """A task. The employee who does it is decided by `EmployeeModel.tasks`. `start_time` is a result, in minutes
+    (None = unassigned).
+    """
 
     id: str
     task_type_code: str
     index_in_task_type: int = 1
     customer_id: str
-    #: Minutes from the start of the plan (at most 2^20, about two years): a time counted from
-    #: an epoch squares to a makespan cost the score cannot hold exactly.
+    #: Minutes from the start of the plan, at most 2^20 (about two years): a time counted from an epoch gives a
+    #: squared makespan too large for an exact score.
     min_start_time: int = Field(default=0, ge=0, le=2**20)
     priority: str = "MINOR"
     start_time: int | None = None
@@ -84,9 +79,9 @@ class TaskModel(StrictModel):
 
 
 class EmployeeModel(StrictModel):
-    """An employee. `tasks` is the decision variable — the ordered
-    list of task ids this employee performs back to back. Customers missing from
-    `customer_to_affinity` count as NONE (multiplier 4)."""
+    """An employee. `tasks` is the decision: the ids of the tasks they do, in order. A customer missing from
+    `customer_to_affinity` has affinity NONE (multiplier 4).
+    """
 
     id: str
     full_name: str = ""
@@ -103,8 +98,7 @@ class EmployeeModel(StrictModel):
 
 
 class TaskAssigningSolutionModel(StrictModel):
-    """Pydantic mirror of the solution. score_* are read-only results, kept as separate fields
-    (the four score levels, [1]hard/[3]soft)."""
+    """The task assigning problem and its solution. The score_* fields are results, not read as input."""
 
     task_types: list[TaskTypeModel]
     customers: list[CustomerModel]
@@ -147,9 +141,7 @@ class TaskAssigningSolutionModel(StrictModel):
         return self
 
     def to_core(self) -> "_core.TaskAssigningSolution":
-        """pydantic -> engine object (code/id references to indices; the score field is
-        ignored since the engine recomputes it). Tasks in no employee list stay
-        unassigned — the solver decides the assignment."""
+        """The engine object of this model. Tasks in no list are placed by the solver. The score is not passed on."""
         type_index = {t.code: i for i, t in enumerate(self.task_types)}
         customer_index = {c.id: i for i, c in enumerate(self.customers)}
         task_index = {t.id: i for i, t in enumerate(self.tasks)}
@@ -181,9 +173,8 @@ class TaskAssigningSolutionModel(StrictModel):
 
     @classmethod
     def from_core(cls, solution: "_core.TaskAssigningSolution") -> "TaskAssigningSolutionModel":
-        """engine object -> pydantic (including the current assignment and score). Affinity
-        omits NONE entries."""
-        # Read once: each read copies the whole list out of the engine.
+        """The model of an engine object, with its task lists and score. NONE affinities are left out."""
+        # Each read copies the whole list out of the engine.
         task_types, customers, tasks = solution.task_types, solution.customers, solution.tasks
         return cls(
             task_types=[
@@ -232,16 +223,11 @@ class TaskAssigningSolutionModel(StrictModel):
 def with_initial_solution(
     problem: TaskAssigningSolutionModel, solution: TaskAssigningSolutionModel | dict
 ) -> TaskAssigningSolutionModel:
-    """Return a copy of `problem` whose search starts from `solution`.
+    """A copy of `problem` whose search starts from `solution`: a solved model, or a dict of that shape.
 
-    `solution` is what a solve returned, as the model or as its JSON dict. Each
-    employee's `tasks` become that employee's tasks there, replacing what
-    `problem` had; an employee the solution leaves out starts empty. Employees
-    and tasks are matched by id.
-
-    Tasks in no list are placed by construction. A solution that assigns every
-    task is the exact starting point. Raises ValueError on an unknown employee
-    or task, or a task assigned twice.
+    Employees and tasks are matched by id. The task lists replace those of `problem`; an employee left out
+    starts empty. A task in no list is unassigned and placed by the construction; a complete solution is the
+    start as it is. Raises ValueError for an unknown employee or task, or a task assigned twice.
     """
     solved = {employee.id: employee for employee in TaskAssigningSolutionModel.model_validate(solution).employees}
     if unknown := solved.keys() - {employee.id for employee in problem.employees}:
@@ -255,10 +241,10 @@ def with_initial_solution(
 def disruption(solved: TaskAssigningSolutionModel, reference: TaskAssigningSolutionModel | dict) -> DisruptionReport:
     """How far `solved` moved from `reference`, two solved models (or dicts) matched by employee and task id.
 
-    ``changed`` is the tasks on another employee than in `reference`, or now unassigned (what
-    `DisruptionCost` counts), ``by_unit`` the same by the employee id they left, and
-    ``reordered`` the tasks whose predecessor in their employee's queue changed. `reference`
-    may be a plan of an earlier problem: tasks it does not assign are new and never count."""
+    ``changed``: the tasks on another employee, or now unassigned (what `DisruptionCost` counts). ``by_unit``:
+    the same by the employee id they left. ``reordered``: the tasks whose predecessor in the queue changed.
+    Tasks the reference does not assign are new and never count.
+    """
     from .constraints import DisruptionCost
 
     plan = with_initial_solution(solved, solved).to_core()
@@ -267,7 +253,7 @@ def disruption(solved: TaskAssigningSolutionModel, reference: TaskAssigningSolut
     return disruption_report(_core.constraint_costs, DisruptionCost, plan, earlier, units)
 
 
-# The end-time cost a task's priority files it under, for the priorities other than the default.
+# The cost that reads a task's priority, for the priorities other than the default.
 _PRIORITY_COSTS = {
     "MAJOR": "major_priority_task_end_time_cost",
     "CRITICAL": "critical_priority_task_end_time_cost",
@@ -275,10 +261,9 @@ _PRIORITY_COSTS = {
 
 
 def parameter_uses(solution: TaskAssigningSolutionModel) -> list[ParameterUse]:
-    """The parameters `solution` sets away from their defaults that act only through a cost.
-
-    `task_assigning.solve` refuses a selection that holds none of a parameter's costs
-    (`optimaru._constraint.require_costs`); the table is in docs/input-fields.md."""
+    """The parameters `solution` sets that act only through a cost (docs/input-fields.md). A selection without any
+    of their costs is refused.
+    """
     uses = []
     for task_type in solution.task_types:
         if task_type.required_skills:
@@ -290,17 +275,16 @@ def parameter_uses(solution: TaskAssigningSolutionModel) -> list[ParameterUse]:
 
 
 class TaskAssigningRequest(SolveRequest):
-    """The task assigning problem with the settings of one solve (see `SolveRequest` for those)."""
+    """The task assigning problem with the settings of one solve (see `SolveRequest`)."""
 
     model_input: TaskAssigningSolutionModel
 
 
 def solve_request(request: TaskAssigningRequest, *, constraints=None) -> TaskAssigningSolutionModel:
-    """Solve a pydantic request and return the solved problem model.
+    """Solve a pydantic request and return the solved problem model. The request is not changed.
 
-    This is ``solve(request.model_input, ...)`` with the request's settings as the keywords
-    of the same names (see `SolveRequest`), and ``constraints`` the selection ``solve``
-    takes. The request is not changed.
+    The same as ``solve(request.model_input, ...)`` with the request's settings as keywords (see
+    `SolveRequest`); ``constraints`` is the selection ``solve`` takes.
     """
     from . import SolverConfig, solve
 
@@ -308,9 +292,8 @@ def solve_request(request: TaskAssigningRequest, *, constraints=None) -> TaskAss
 
 
 def disruption_reference(problem, plan):
-    """The reference of a ``DisruptionCost`` pick on `problem`: `plan` (a solved model or its dict) as the engine reads it.
+    """`plan` (a solved model or its dict) as a ``DisruptionCost`` reference on `problem`, matched by id.
 
-    Matched by id like `with_initial_solution`. ``solve()`` of a model calls it for a reference
-    given as a model or dict; call it to give the reference with a compiled problem (the
-    optimaru API does)."""
+    ``solve()`` of a model converts its reference itself; call this for a compiled problem.
+    """
     return with_initial_solution(problem, plan).to_core()

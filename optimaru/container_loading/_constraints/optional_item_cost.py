@@ -4,8 +4,8 @@ from ..._constraint import Constraint
 class OptionalItemCost(Constraint):
     """Optional items left out. Default: soft, weight 1.
 
-    An item with `optional=True` is loaded where there is room; left out, it counts its
-    `priority` here (and nothing in `UnplacedItemCost`)."""
+    An item with `optional=True` counts its `priority` when it is left out, and nothing in `UnplacedItemCost`.
+    """
 
     name = "optional_item_cost"
     label_en = "Optional items left out"

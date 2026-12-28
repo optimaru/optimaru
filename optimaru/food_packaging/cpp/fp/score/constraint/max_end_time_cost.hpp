@@ -5,11 +5,8 @@
 
 namespace fp {
 
-// Hard, weight 1: maxEndTimeCost — the minutes a job runs past the deadline
-// it must not miss (Job::maxEndTime). Raw cost per line = the sum over its
-// jobs of max(0, end - maxEndTime), so 0 = every job on the line ends by its
-// deadline. Unassigned jobs are silent here; unassignedJobsCost is the term
-// that prices them.
+// Minutes past the end time a job must not miss. Per line: the sum over its jobs of max(0, end -
+// maxEndTime). Unassigned jobs cost nothing here (unassignedJobsCost).
 struct MaxEndTimeCost final : detail::LineTimesConstraint<MaxEndTimeCost> {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;

@@ -10,18 +10,10 @@
 namespace pdp {
 namespace detail {
 
-// ---------------------------------------------------------------------------
-// ProfileRequestTable -- one flag per (profile entry, stop)
-// ---------------------------------------------------------------------------
-// What the two profile request components count, as a table read in O(1) per
-// stop: one row per entry of PdpRoutePlan::profileRequests plus one for the
-// vehicles that name none, one column per node (both stops of a request carry
-// its flag). Built at reset, from the plan's lists: O(rows * nodes). A plan
-// without lists leaves it inactive, and the components then answer 0 without
-// reading it.
-//
-// The previews hand the candidate route over as pieces of the current lists
-// (optimaru::ListPiece); count() reads them in place, one lookup per stop.
+// What the two profile request constraints count, as one flag per (profile entry, stop): a row per
+// entry of PdpRoutePlan::profileRequests plus one for the vehicles without an entry. Both stops of
+// a request have its flag. Built at reset, O(rows * stops); inactive on a plan without lists. A
+// candidate route in pieces is counted in place, without writing it out.
 class ProfileRequestTable {
 public:
     enum class Kind {
@@ -42,7 +34,7 @@ public:
             const int entry = plan.vehicles[v].profileRequestsIndex;
             rowOf_[v] = entry < 0 ? entries : static_cast<std::size_t>(entry);
         }
-        // Per request first, then spread over its two stops.
+        // Per request first, then copied to its two stops.
         std::vector<char> byRequest((entries + 1) * requests, 0);
         if (kind == Kind::Forbidden) {
             for (std::size_t e = 0; e < entries; ++e) {
@@ -80,7 +72,7 @@ public:
 
     bool active() const { return active_; }
 
-    // The flagged stops among `members` on vehicle `vehicleIndex`.
+    // The flagged stops among `members`.
     double count(int vehicleIndex, const std::vector<int>& members) const {
         const char* row = rowFor(vehicleIndex);
         int flagged = 0;
@@ -88,7 +80,7 @@ public:
         return static_cast<double>(flagged);
     }
 
-    // The same for a candidate route given as pieces of the current lists.
+    // The same for a candidate route in pieces.
     double count(int vehicleIndex, const optimaru::ListPiece* pieces, int pieceCount) const {
         const char* row = rowFor(vehicleIndex);
         int flagged = 0;

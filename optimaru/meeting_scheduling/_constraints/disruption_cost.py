@@ -2,14 +2,14 @@ from ..._constraint import Disruption
 
 
 class DisruptionCost(Disruption):
-    """Meetings in another (time grain, room) than in a reference plan (minimal-disruption replanning).
-    Default: soft, weight 1; in no default set.
+    """Meetings in another (time grain, room) than in a reference plan (replanning with few changes). Default:
+    soft, weight 1; in no default set.
 
-    ``DisruptionCost(reference=earlier)`` with ``earlier`` a solved `MeetingScheduleModel` (or its dict),
-    matched by meeting assignment id (its time grains and rooms in the same order, as
-    `with_initial_solution` requires); per (starting time grain, room) cell, the meetings that started there
-    in the reference and now start elsewhere or are unassigned. A meeting moved by one grain in the same
-    room counts too."""
+    ``DisruptionCost(reference=earlier)``, with ``earlier`` a solved `MeetingScheduleModel` (or its dict) on the
+    same time grains and rooms in the same order. Meetings are matched by assignment id. Per (starting time
+    grain, room): the meetings that started there and now start elsewhere or are unassigned. A meeting moved by
+    one grain in the same room counts too.
+    """
 
     description_en = (
         "Meetings given another starting time grain or another room than in the reference plan, or left "

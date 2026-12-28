@@ -1,7 +1,5 @@
-// Visit groups: the insertion scan against a brute-force enumeration (reload
-// stops and backhauls among the variants), the order a group's visits are listed and placed
-// in, and groups inside a solve (visits that ride one vehicle together, some of
-// them before others).
+// Tests of visit groups: the insertion scan against brute force, the order of a group's visits, and
+// groups inside a solve.
 #include <algorithm>
 #include <chrono>
 #include <cstdint>
@@ -30,8 +28,7 @@ namespace {
 using optimaru::testing::check;
 using optimaru::testing::failures;
 
-// The route as the constraints see it, computed the slow way: one walk, every
-// limit checked on the way.
+// The route as the constraints see it, in one walk with every limit checked.
 struct Walk {
     bool feasible = true;
     Seconds travel = 0;
@@ -41,10 +38,8 @@ Walk walk(const VehicleRoutePlan& plan, int vehicleIndex, const std::vector<int>
     const Vehicle& vehicle = plan.vehicles[static_cast<std::size_t>(vehicleIndex)];
     Walk result;
     if (route.empty()) return result;
-    // The depot load of each trip (a reload stop starts the next), then the
-    // load on board along the route: deliveries drop theirs, backhauls take
-    // theirs on until the trip ends. On a rear-loaded vehicle a delivery
-    // behind a backhaul of its trip is infeasible.
+    // The depot load per trip, then the load on board along the route. On a rear-loaded vehicle a
+    // delivery behind a backhaul of its trip is infeasible.
     std::vector<std::int64_t> tripLoad(1, 0);
     for (int visitIndex : route) {
         const Visit& visit = plan.visits[static_cast<std::size_t>(visitIndex)];
@@ -108,7 +103,7 @@ std::vector<int> withVisit(const std::vector<int>& route, int visitIndex, int po
     return candidate;
 }
 
-// The cheapest feasible slot among first .. last by trying every one.
+// The cheapest feasible slot among first .. last, by trying each.
 VisitInsertion bruteForce(const VehicleRoutePlan& plan, int vehicleIndex,
                           const std::vector<int>& route, int visitIndex, int first, int last) {
     VisitInsertion best;
@@ -122,7 +117,7 @@ VisitInsertion bruteForce(const VehicleRoutePlan& plan, int vehicleIndex,
     return best;
 }
 
-// Narrower windows and fewer seats than the generator's defaults.
+// Narrower windows and smaller vehicles than the generator's.
 VehicleRoutePlan tighten(VehicleRoutePlan plan, int capacity, Seconds windowMinutes) {
     for (Vehicle& vehicle : plan.vehicles) {
         vehicle.capacity = capacity;
@@ -165,8 +160,8 @@ void testScanMatchesBruteForce() {
             {"stop cap", [](VehicleRoutePlan& p) { p.vehicles[0].maxStops = 7; }},
             {"reload stops",
              [](VehicleRoutePlan& p) {
-                 // Visits 2, 4 and 9 become reload stops at the depot; few
-                 // seats, so a trip holds three or four visits.
+                 // Visits 2, 4 and 9 become reload stops at the depot; a trip holds three or four
+                 // visits.
                  p.vehicles[0].capacity = 5;
                  p.vehicles[0].maxStops = 6;
                  for (int k : {2, 4, 9}) {
@@ -179,7 +174,7 @@ void testScanMatchesBruteForce() {
              }},
             {"backhauls",
              [](VehicleRoutePlan& p) {
-                 // Every third visit a collection; few seats.
+                 // Every third visit is a backhaul.
                  p.vehicles[0].capacity = 9;
                  for (std::size_t k = 0; k < p.visits.size(); k += 3) p.visits[k].backhaul = true;
                  p.loadProfiles = true;
@@ -215,7 +210,7 @@ void testScanMatchesBruteForce() {
             timeline.rebuild(plan, 0, route);
             const int size = static_cast<int>(route.size());
             for (int v = 6; v < 14; ++v) {
-                // The whole route, and a window of slots as an order would leave.
+                // The whole route, and ranges as an order would leave them.
                 const int bounds[][2] = {{0, size}, {size / 2, size}, {1, size / 2}};
                 for (const auto& bound : bounds) {
                     VisitInsertion scanned;
@@ -243,8 +238,7 @@ void testScanMatchesBruteForce() {
     std::printf("\n");
 }
 
-// The visits in the order their windows open (the generator's are morning or
-// afternoon), so that serving them in this order is possible.
+// The visits in the order their windows open, so that serving them in this order is possible.
 std::vector<int> byWindow(const VehicleRoutePlan& plan, std::vector<int> visits) {
     std::stable_sort(visits.begin(), visits.end(), [&plan](int a, int b) {
         return plan.visits[static_cast<std::size_t>(a)].minStartTime <
@@ -253,9 +247,8 @@ std::vector<int> byWindow(const VehicleRoutePlan& plan, std::vector<int> visits)
     return visits;
 }
 
-// Groups the first `grouped` visits `size` at a time. When `chained`, the
-// visits of a group are a chain: each after the one whose window opens before
-// its own.
+// Groups the first `grouped` visits, `size` at a time. `chained`: each visit comes after the one
+// whose window opens before its own.
 void groupInOrder(VehicleRoutePlan& plan, int grouped, int size, bool chained) {
     for (int first = 0; first < grouped; first += size) {
         std::vector<int> members;
@@ -290,7 +283,7 @@ Places placesOf(const VehicleRoutePlan& plan) {
     return places;
 }
 
-// Whether every group is whole: on one vehicle, or waiting together.
+// Whether every group is on one vehicle or unassigned as a whole.
 bool groupsWhole(const VehicleRoutePlan& plan) {
     const Places places = placesOf(plan);
     std::map<int, int> where;
@@ -303,8 +296,7 @@ bool groupsWhole(const VehicleRoutePlan& plan) {
     return true;
 }
 
-// Whether every visit is served after the ones it has to come after, where
-// both ride one vehicle.
+// Whether every visit comes after its earlier ones, where both are on one vehicle.
 bool orderKept(const VehicleRoutePlan& plan) {
     const Places places = placesOf(plan);
     for (std::size_t v = 0; v < plan.visits.size(); ++v) {
@@ -378,7 +370,7 @@ void testGroupsAreRead() {
                           .empty(),
           "a plan without groups registers no group operator");
 
-    // What a plan may not say.
+    // Refused inputs.
     VehicleRoutePlan cycle = plan;
     cycle.visits[6].afterVisitIndices = {5};
     check(refuses(cycle), "an order with a cycle is refused");
@@ -401,9 +393,8 @@ void testGroupsAreRead() {
     std::printf("\n");
 }
 
-// The planner's steps, applied one after another, give a route that keeps
-// every limit and the order, and drives exactly what the planner said: the
-// same plan as placing each visit at its cheapest allowed slot the slow way.
+// Applying the planner's steps gives a route that keeps every limit and the order, drives what the
+// planner said, and equals placing each visit at its cheapest allowed slot by brute force.
 void testUnitPlanner() {
     std::printf("== Visit groups: room for several visits on one route ==\n");
     int planned = 0;
@@ -415,8 +406,8 @@ void testUnitPlanner() {
         plan.vehicles[0].endLocationIndex =
                 (seed % 2 == 0) ? plan.vehicles[0].startLocationIndex : -1;
         if (seed % 7 == 0) plan.vehicles[0].maxStops = 8;
-        // Visits 6..9 are a group: one first, one last, two between in any
-        // order (the first and the last by their windows).
+        // Visits 6..9 are a group: the first and the last fixed by their windows, two between in
+        // any order.
         for (int v : {6, 7, 8, 9}) plan.visits[static_cast<std::size_t>(v)].groupIndex = 0;
         const std::vector<int> chain = byWindow(plan, {6, 7, 8, 9});
         plan.visits[static_cast<std::size_t>(chain[1])].afterVisitIndices = {chain[0]};
@@ -501,7 +492,7 @@ Solver::Config stepLimited(std::int64_t steps) {
     return config;
 }
 
-// Construction alone (one step of search): groups go in whole, in order.
+// One step of search: groups go in whole and in order.
 void testConstruction() {
     std::printf("== Visit groups: construction ==\n");
     {
@@ -525,8 +516,8 @@ void testConstruction() {
               "the routes keep their limits and nothing is parked");
     }
     {
-        // Two visits of a group start on vehicle 1, one on vehicle 0, one waits:
-        // it joins the two.
+        // Two visits of a group start on vehicle 1, one on vehicle 0; the unrouted one joins the
+        // two.
         VehicleRoutePlan plan = buildRandomInstance(12, 3, /*seed=*/4);
         for (int v : {0, 1, 2, 3}) plan.visits[static_cast<std::size_t>(v)].groupIndex = 0;
         plan.vehicles[0].visitIndices = {0};
@@ -538,7 +529,7 @@ void testConstruction() {
               "a waiting visit joins the vehicle that carries most of its group");
     }
     {
-        // No vehicle takes three visits: the group is parked, whole.
+        // No vehicle takes three visits: the whole group is unassigned.
         VehicleRoutePlan plan = buildRandomInstance(9, 2, /*seed=*/4);
         for (Vehicle& vehicle : plan.vehicles) vehicle.maxStops = 2;
         for (int v : {0, 1, 2}) plan.visits[static_cast<std::size_t>(v)].groupIndex = 0;
@@ -552,8 +543,7 @@ void testConstruction() {
               "a group no vehicle takes whole is parked in the pool, whole");
     }
     {
-        // The caller parked one visit of a group: it stays parked, as it does
-        // for the engine's construction, and the rest of the group waits with
+        // A visit the caller put in the unassigned list stays there, and the rest of its group with
         // it. A group the caller did not touch is placed.
         VehicleRoutePlan plan = buildRandomInstance(9, 2, /*seed=*/4);
         for (int v : {0, 1, 2}) plan.visits[static_cast<std::size_t>(v)].groupIndex = 0;
@@ -574,9 +564,6 @@ void testConstruction() {
     std::printf("\n");
 }
 
-// Groups under the whole search: the group operator carries a group as one
-// unit, and the engine's one-visit moves are priced by visitGroupCost and
-// visitOrderCost.
 void testGroupsRideTogether() {
     std::printf("== Visit groups in a solve ==\n");
     struct Case {
@@ -619,7 +606,7 @@ void testGroupsRideTogether() {
     std::printf("\n");
 }
 
-// A start with every group spread over the fleet and its order reversed.
+// Every group spread over the fleet, in reverse order.
 void testScatteredStartIsMended() {
     std::printf("== Visit groups: a scattered start ==\n");
     VehicleRoutePlan plan = buildRandomInstance(24, 4, /*seed=*/6);
@@ -636,8 +623,6 @@ void testScatteredStartIsMended() {
     std::printf("\n");
 }
 
-// A group no vehicle can take whole waits whole: its visits are not routed
-// one by one.
 void testGroupWithNoRoomWaits() {
     std::printf("== Visit groups: no vehicle takes the whole group ==\n");
     VehicleRoutePlan plan = buildRandomInstance(7, 2, /*seed=*/9);
@@ -654,9 +639,7 @@ void testGroupWithNoRoomWaits() {
           "the three visits of the group stay unassigned together (" + plan.score.str() + ")");
     check(waitingCount(plan) == 3 && everyVisitOnce(plan), "and the four other visits are routed");
 
-    // The same through solve(plan), which has no calculator to be told about:
-    // it scores on the default assembly too. On the four core constraints
-    // (ScoreCalculator) the three visits would be routed apart and look fine.
+    // Through solve(plan). The four core constraints alone would route the three visits apart.
     VehicleRoutePlan core = buildRandomInstance(7, 2, /*seed=*/9);
     for (Vehicle& vehicle : core.vehicles) vehicle.maxStops = 2;
     for (int v : {0, 1, 2}) core.visits[static_cast<std::size_t>(v)].groupIndex = 0;
@@ -668,9 +651,8 @@ void testGroupWithNoRoomWaits() {
     std::printf("\n");
 }
 
-// Parallel starts on the constraint assembly: every start gets a calculator of
-// its own, start i searches with seed + i, and the best plan wins. Step
-// limits, so each start is the same search wherever it runs.
+// Start i searches with seed + i on its own calculator, and the best plan wins. Step limits make
+// each start repeatable.
 void testParallelStartsOnTheAssembly() {
     std::printf("== Visit groups: parallel starts, a calculator each ==\n");
     const auto grouped = [] {
@@ -683,7 +665,7 @@ void testParallelStartsOnTheAssembly() {
         addDefaultConstraints(*calculator);
         return calculator;
     };
-    // What each seed reaches alone, through solve(plan) and the default set.
+    // What each seed reaches alone.
     std::vector<Score> alone;
     for (std::uint64_t seed = 5; seed < 8; ++seed) {
         VehicleRoutePlan plan = grouped();
@@ -694,7 +676,6 @@ void testParallelStartsOnTheAssembly() {
     }
     const Score best = *std::max_element(alone.begin(), alone.end());
 
-    // solve(plan) with three starts asked for: the best of the three.
     VehicleRoutePlan plan = grouped();
     Solver::Config config = stepLimited(3000);
     config.seed = 5;
@@ -704,8 +685,7 @@ void testParallelStartsOnTheAssembly() {
           "solve(plan) on a grouped plan returns the best of its three starts (" +
                   plan.score.str() + ")");
 
-    // The factory overload: one calculator per start, made on the calling
-    // thread before any start runs.
+    // The factory makes one calculator per start, on the calling thread, before any start runs.
     VehicleRoutePlan made = grouped();
     int calls = 0;
     bool onCaller = true;
@@ -733,7 +713,7 @@ void testParallelStartsOnTheAssembly() {
     }
     check(refused, "a factory that makes nothing is refused");
 
-    // A config check_config refuses, on every path: nothing in the plan moves.
+    // A refused config changes nothing in the plan, on every path.
     for (const bool withGroups : {false, true}) {
         VehicleRoutePlan start = buildRandomInstance(24, 3, /*seed=*/13);
         if (withGroups) groupInOrder(start, /*grouped=*/12, /*size=*/3, /*chained=*/true);
@@ -765,8 +745,7 @@ void testParallelStartsOnTheAssembly() {
     std::printf("\n");
 }
 
-// calculateScore() reads a plan the way solve(plan) scores it. The four core
-// rules know neither groups nor order, so on them a split group looks fine.
+// calculateScore() scores as solve(plan) does, groups and order included.
 void testCalculateScore() {
     std::printf("== Visit groups: calculateScore ==\n");
     VehicleRoutePlan plan = buildRandomInstance(24, 3, /*seed=*/13);
@@ -793,15 +772,14 @@ void testCalculateScore() {
     check(ScoreCalculator::score(onCoreRules).hard > split.hard,
           "which the four core constraints leave out (" + onCoreRules.score.str() + ")");
 
-    // Without a group of two or more (and no vehicle limit), the default
-    // assembly scores as the four core constraints do.
+    // Without groups and vehicle limits the default assembly scores as the four core constraints.
     VehicleRoutePlan free = buildRandomInstance(24, 3, /*seed=*/13);
     Solver(stepLimited(1000)).solve(free);
     VehicleRoutePlan again = free;
     check(calculateScore(free) == ScoreCalculator::score(again),
           "a plan without groups scores on the four core constraints");
 
-    // And it refuses what solve() refuses.
+    // Refuses what solve() refuses.
     VehicleRoutePlan stranger = buildRandomInstance(6, 2, /*seed=*/3);
     stranger.visits[0].afterVisitIndices = {1};
     bool refused = false;
@@ -812,8 +790,8 @@ void testCalculateScore() {
     }
     check(refused, "an order outside a group is refused");
 
-    // The order constraint read without that check (a caller's own
-    // calculator): an index that is no visit names nothing, and is not read.
+    // visitOrderCost without the plan check (a caller's own calculator): an index that is no visit
+    // is not read.
     VehicleRoutePlan stray = buildRandomInstance(6, 2, /*seed=*/3);
     stray.visits[0].groupIndex = stray.visits[1].groupIndex = 0;
     stray.visits[1].afterVisitIndices = {0, 999, -1};
@@ -830,9 +808,8 @@ void testCalculateScore() {
     std::printf("\n");
 }
 
-// What the group operator is for. Step budgets, so the same seed gives the
-// same result on every machine: the plans are compared after equally many
-// moves.
+// The group operator finds better plans after equally many moves. Step limits, so the result
+// repeats on every machine.
 void testGroupMovesMatter() {
     std::printf("== The group operator vs the engine's moves alone ==\n");
     int wins = 0;

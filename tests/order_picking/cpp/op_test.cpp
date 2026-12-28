@@ -1,19 +1,4 @@
-// Order-picking unit tests (engine test/ style: check() + non-zero exit on any
-// failure):
-//   (a) calculateDistance against hand-computed cases (both directions)
-//   (b) every constraint verified in isolation against hand-computed cases
-//   (c) derived fields (trolley / previous / next) re-derived from lists
-//   (d) incremental score == full recompute across a long random walk driven
-//       through the engine's Editor protocol (before/mutate/after)
-//   (e) demo-data reproduction invariants (catalog, family shelvings,
-//       determinism)
-//   (f) a demo instance solved under ScoreChecks::ScoreChecks::Full, plus a
-//       plain solve that must reach feasibility
-//   (g) other layouts: a hand-computed walk on a grid of another size and on
-//       named locations with a distance table, the checks of both, a warm
-//       start, solves under ScoreChecks::Full, the solve's distance table
-//       (the grid arithmetic's numbers, gone afterwards, skipped above its
-//       size limit)
+// Unit tests of the order-picking solver.
 #include <cmath>
 #include <cstdio>
 #include <functional>
@@ -48,9 +33,7 @@ WarehouseLocation loc(char column, int shelvingRow1Based, Side side, int row) {
     return location;
 }
 
-// -------------------------------------------------------------------------
-// (a) Warehouse distances: hand-computed cases.
-// -------------------------------------------------------------------------
+// Distances by hand, in both directions.
 void verifyWarehouseDistances() {
     std::printf("== (a) Warehouse calculateDistance ==\n");
     struct Case {
@@ -61,7 +44,7 @@ void verifyWarehouseDistances() {
     const Side L = Side::LEFT;
     const Side R = Side::RIGHT;
     const std::vector<Case> cases = {
-            // same shelving
+            // The same shelving.
             {loc('B', 3, L, 1), loc('B', 3, L, 1), 0},
             {loc('B', 3, L, 1), loc('B', 3, R, 1), 4},
             {loc('B', 3, L, 5), loc('B', 3, L, 5), 0},
@@ -74,7 +57,7 @@ void verifyWarehouseDistances() {
             {loc('B', 3, R, 9), loc('B', 3, R, 1), 8},
             {loc('B', 3, L, 2), loc('B', 3, R, 4), 8},
             {loc('B', 3, L, 8), loc('B', 3, R, 7), 7},
-            // neighbor shelvings on the same warehouse row
+            // Neighbor shelvings of one row.
             {loc('C', 2, L, 1), loc('D', 2, R, 3), 11},
             {loc('C', 2, L, 1), loc('D', 2, L, 3), 9},
             {loc('C', 2, R, 1), loc('D', 2, L, 3), 5},
@@ -83,7 +66,7 @@ void verifyWarehouseDistances() {
             {loc('C', 2, L, 8), loc('D', 2, L, 9), 8},
             {loc('C', 2, R, 8), loc('D', 2, L, 9), 4},
             {loc('C', 2, R, 8), loc('D', 2, R, 9), 8},
-            // non-neighbor shelvings on the same warehouse row
+            // Other shelvings of one row.
             {loc('C', 3, L, 1), loc('E', 3, R, 3), 16},
             {loc('C', 3, L, 1), loc('E', 3, L, 3), 14},
             {loc('C', 3, R, 1), loc('E', 3, L, 3), 12},
@@ -92,7 +75,7 @@ void verifyWarehouseDistances() {
             {loc('C', 3, L, 9), loc('E', 3, L, 8), 13},
             {loc('C', 3, R, 9), loc('E', 3, L, 8), 11},
             {loc('C', 3, R, 9), loc('E', 3, R, 8), 13},
-            // shelvings on different warehouse rows
+            // Shelvings of different rows.
             {loc('C', 1, L, 1), loc('E', 3, R, 3), 40},
             {loc('C', 1, L, 1), loc('E', 3, L, 3), 38},
             {loc('C', 1, R, 1), loc('E', 3, L, 3), 36},
@@ -119,10 +102,6 @@ void verifyWarehouseDistances() {
     check(allOk,
           "all " + std::to_string(cases.size()) + " warehouse distances match (both directions)");
 }
-
-// -------------------------------------------------------------------------
-// (b) Constraints in isolation.
-// -------------------------------------------------------------------------
 
 // Appends a pick task of `order` with `volume` at `location`; returns its
 // index.
@@ -152,10 +131,9 @@ void verifyConstraints() {
     std::printf("== (b) Verifying each constraint in isolation ==\n");
     const WarehouseLocation origin = loc('A', 1, Side::LEFT, 0);
 
-    // trolleyCapacityCost:
-    // order1 volumes 4,5 / 9,8; order2 volumes 4,1 / 8,6,10,9.
-    // Trolley1 (2 buckets, capacity 5): order1 9 -> 2, order2 5 -> 1; 3-2=1.
-    // Trolley2 (2 buckets, capacity 10): order1 17 -> 2, order2 33 -> 4; 6-2=4.
+    // trolleyCapacityCost. Trolley1 (2 buckets of 5): order1 4 + 5 = 9 -> 2, order2 4 + 1 = 5 -> 1,
+    // 1 short. Trolley2 (2 buckets of 10): order1 9 + 8 = 17 -> 2, order2 8 + 6 + 10 + 9 = 33 -> 4,
+    // 4 short.
     {
         OrderPickingSolution s;
         s.orders = {{"order1"}, {"order2"}};
@@ -176,9 +154,8 @@ void verifyConstraints() {
         check(totals.toScore().hard == -5, "bucket shortage lands on the hard level");
     }
 
-    // distanceFromPreviousPickTaskCost: previous at (E,1) RIGHT 3,
-    // current at (C,3) RIGHT 1 -> 34. The trolley parks at
-    // the previous pick's location so the first leg is 0.
+    // distanceFromPreviousPickTaskCost: (E,1) RIGHT 3 -> (C,3) RIGHT 1 is 34. The trolley starts at
+    // the first pick, so that leg is 0.
     {
         OrderPickingSolution s;
         s.orders = {{"order1"}};
@@ -193,9 +170,8 @@ void verifyConstraints() {
                       std::to_string(totals.distanceFromPreviousPickTaskCost) + ")");
     }
 
-    // distanceFromLastPickTaskToPathOriginCost: last pick at (D,2) LEFT
-    // 0, path origin (A,1) LEFT 0 -> 28. All three picks sit
-    // on the last pick's spot, so only the return leg is 28.
+    // distanceFromLastPickTaskToPathOriginCost: (D,2) LEFT 0 -> (A,1) LEFT 0 is 28. All three picks
+    // are at the same spot.
     {
         OrderPickingSolution s;
         s.orders = {{"order1"}};
@@ -207,15 +183,12 @@ void verifyConstraints() {
               "distanceFromLastPickTaskToPathOriginCost penalizes by 28 "
               "(got " +
                       std::to_string(totals.distanceFromLastPickTaskToPathOriginCost) + ")");
-        // Sanity on the whole route: origin->last 28, two zero-length legs,
-        // return 28.
+        // The whole route: 28 out, two legs of 0, 28 back.
         check(totals.distanceFromPreviousPickTaskCost == 28,
               "previous-pick legs sum to 28 (origin -> first)");
     }
 
-    // orderSplitByTrolleyCost: order1 spread
-    // over 3 trolleys, order2 on 1 trolley -> (3 + 1) * 1000 (the totals
-    // carry the default weight 1000).
+    // orderSplitByTrolleyCost: order1 on 3 trolleys, order2 on 1 -> (3 + 1) * 1000.
     {
         OrderPickingSolution s;
         s.orders = {{"order1"}, {"order2"}};
@@ -235,7 +208,7 @@ void verifyConstraints() {
                       std::to_string(totals.orderSplitByTrolleyCost) + ")");
     }
 
-    // Unassigned pick tasks contribute nothing.
+    // Unassigned pick tasks cost nothing.
     {
         OrderPickingSolution s;
         s.orders = {{"order1"}};
@@ -246,9 +219,7 @@ void verifyConstraints() {
     }
 }
 
-// -------------------------------------------------------------------------
-// (c) Derived fields re-derived from the lists.
-// -------------------------------------------------------------------------
+// The derived fields follow the lists.
 void verifyShadowVariables() {
     std::printf("== (c) Derived fields (trolley / previous / next) ==\n");
     const WarehouseLocation origin = loc('A', 1, Side::LEFT, 0);
@@ -275,7 +246,7 @@ void verifyShadowVariables() {
     check(s.pickTasks[d].trolleyIndex == -1 && s.pickTasks[d].previousPickTask == -1 &&
                   s.pickTasks[d].nextPickTask == -1,
           "unassigned pick keeps -1 in every derived field");
-    // Moving the chain to the other trolley re-derives everything.
+    // The same picks on the other trolley.
     s.trolleys[t1].pickTaskIndices.clear();
     s.trolleys[t2].pickTaskIndices = {c, a};
     ScoreCalculator::updateShadowVariables(s);
@@ -284,10 +255,7 @@ void verifyShadowVariables() {
           "derived fields re-derived after the lists changed");
 }
 
-// -------------------------------------------------------------------------
-// (d) Incremental score == full recompute across a random walk of list
-// mutations, driven through the Editor protocol.
-// -------------------------------------------------------------------------
+// Random walk of list changes through the Editor: incremental == the full recompute.
 void verifyIncrementalAgainstFull() {
     std::printf("== (d) Incremental == full recompute (random walk) ==\n");
     OrderPickingSolution s = buildDemoData();
@@ -318,7 +286,7 @@ void verifyIncrementalAgainstFull() {
     for (int i = 0; i < iterations; ++i) {
         const int op = randomInt(100);
         if (op < 70) {
-            // Relocate (or first-assign) a random element.
+            // Relocate a random element, or assign it.
             const int element = randomInt(taskCount);
             const auto [t, p] = findElement(element);
             if (t != -1) editor.remove(t, p);
@@ -337,8 +305,7 @@ void verifyIncrementalAgainstFull() {
             if (first == last) continue;
             editor.reverse(t, first, last);
         } else {
-            // Unassign a random assigned element (partial solutions must
-            // score correctly too — the construction heuristic relies on it).
+            // Unassign a random element: partial solutions must score correctly too.
             const int element = randomInt(taskCount);
             const auto [t, p] = findElement(element);
             if (t == -1) continue;
@@ -361,9 +328,7 @@ void verifyIncrementalAgainstFull() {
           std::to_string(iterations) + " random list mutations: incremental == full recompute");
 }
 
-// -------------------------------------------------------------------------
-// (e) Demo-data reproduction invariants.
-// -------------------------------------------------------------------------
+// The demo data: catalog, shelvings per family, the same for the same seed.
 void verifyDemoData() {
     std::printf("== (e) Demo data ==\n");
     OrderPickingSolution s = buildDemoData();
@@ -410,16 +375,11 @@ void verifyDemoData() {
     check(throws, "bucketCapacity below the max product size is rejected");
 }
 
-// -------------------------------------------------------------------------
-// (f) Solving: ScoreChecks::Full consistency + feasibility on the demo instance.
-// -------------------------------------------------------------------------
 void verifySolve() {
     std::printf("== (f) Solve: FULL_ASSERT + feasibility ==\n");
 
-    // ScoreChecks::Full: every move's incremental score re-verified against a full
-    // recompute; ScoreMismatchError fails the test. Small instance + short
-    // LNS cycles keep the quadratic assert cost inside the 2s budget while
-    // still exercising the ruin/recreate paths.
+    // ScoreChecks::Full on a small instance, with early kicks so that ruin and recreate is covered
+    // within 2 s.
     {
         OrderPickingSolution s = buildDemoData(3, 4, 60 * 40 * 20, 3, 37);
         Solver::Config config;
@@ -437,8 +397,7 @@ void verifySolve() {
         check(!threw, "2s solve under FULL_ASSERT (incremental never drifts)");
     }
 
-    // Plain solve on the full demo instance: must assign every pick exactly
-    // once and reach hard 0 (the demo warehouse is comfortably feasible).
+    // The full demo instance: every pick assigned once, hard 0.
     {
         OrderPickingSolution s = buildDemoData();
         Solver::Config config;
@@ -476,9 +435,7 @@ void verifySolve() {
     }
 }
 
-// -------------------------------------------------------------------------
-// (g) Layouts other than the default grid.
-// -------------------------------------------------------------------------
+// Layouts other than the default grid.
 bool refused(const std::function<void()>& action) {
     try {
         action();
@@ -506,9 +463,8 @@ bool tableGone(const OrderPickingSolution& s) {
     return gone;
 }
 
-// One trolley, one order, three picks on a grid of 30 columns x 2 shelving
-// rows, shelvings 4 m x 6 m, 2 m apart (6 m from a shelving to the next one,
-// 8 m to the one below).
+// One trolley, one order and three picks on a grid of 30 columns x 2 shelving rows, shelvings 4 m x
+// 6 m, 2 m apart: 6 m from a shelving to the next, 8 m to the one below.
 OrderPickingSolution customGridSolution() {
     OrderPickingSolution s;
     s.warehouse = makeGridWarehouse(30, 2, 4, 6, 2);
@@ -520,7 +476,7 @@ OrderPickingSolution customGridSolution() {
     return s;
 }
 
-// dock, a, b, c with an asymmetric table.
+// dock, a, b and c with an asymmetric table.
 OrderPickingSolution namedSolution() {
     OrderPickingSolution s;
     s.warehouse = makeNamedWarehouse({"dock", "a", "b", "c"},
@@ -540,8 +496,7 @@ void verifyLayouts() {
           "column letters count as spreadsheet columns do");
     check(at(26, 1, Side::LEFT, 0).shelvingId() == "(AA,2)", "shelving id beyond column Z");
 
-    // The default-constructed warehouse is the grid of the two-argument
-    // calculateDistance.
+    // Warehouse() is the grid of the two-argument calculateDistance.
     {
         const Warehouse defaults;
         const WarehouseLocation from = loc('C', 1, Side::LEFT, 1);
@@ -551,7 +506,7 @@ void verifyLayouts() {
               "Warehouse{} is the default grid (5 x 3, shelvings 2 x 10, padding 3)");
     }
 
-    // A grid of another size, by hand: 177 + 8 + 3 out, 174 back.
+    // A grid of another size: 177 + 8 + 3 out, 174 back.
     {
         OrderPickingSolution s = customGridSolution();
         const Warehouse& w = s.warehouse;
@@ -631,7 +586,7 @@ void verifyLayouts() {
                       totals.distanceFromLastPickTaskToPathOriginCost == 11,
               "named: the two distance constraints, 14 + 11");
 
-        // Warm start: with no time to search the given route comes back.
+        // A warm start: with no time to search the given route comes back.
         Solver::Config still;
         still.time_limit = std::chrono::seconds(0);
         Solver(still).solve(s);
@@ -639,7 +594,7 @@ void verifyLayouts() {
                       s.score.soft == -1025.0 && tableGone(s),
               "named: a warm start with no time comes back as given, -1025");
 
-        // And a search from it, checked step by step, finds a 20 m walk.
+        // A search from it finds a 20 m walk.
         Solver::Config config;
         config.time_limit = std::chrono::milliseconds(300);
         config.score_checks = optimaru::ScoreChecks::Full;
@@ -666,8 +621,7 @@ void verifyLayouts() {
               }),
               "a location index beyond the table is refused");
         {
-            // A location made for a warehouse carries its tag: the twin
-            // warehouse, with the same ids, refuses it.
+            // A location of one warehouse is refused by its twin with the same ids.
             const Warehouse twin = namedSolution().warehouse;
             OrderPickingSolution tagged = s;
             tagged.pickTasks[0].location = WarehouseLocation::named(1, &w);
@@ -683,11 +637,9 @@ void verifyLayouts() {
               }),
               "outside a solve, a distance from an unknown location throws");
 
-        // A one-way loop: the walk from one stop to another is the rest of the
-        // lap, 8 m per step forward. Read transposed anywhere (the score, the
-        // cheapest insertion of the order moves), the routes found would go
-        // around backwards and cost several laps; forwards, each trolley
-        // walks one lap of 56 m.
+        // A one-way loop: from one stop to another is the rest of the lap, 8 m per step forward. If
+        // anything read the table transposed, the routes would go backwards and take several laps;
+        // forwards each trolley walks one lap of 56 m.
         const int stops = 7;
         std::vector<std::string> ids;
         std::vector<std::vector<std::int64_t>> lap(stops, std::vector<std::int64_t>(stops, 0));
@@ -698,7 +650,7 @@ void verifyLayouts() {
         OrderPickingSolution loop;
         loop.warehouse = makeNamedWarehouse(ids, lap);
         for (int o = 0; o < 4; ++o) loop.orders.push_back({"o" + std::to_string(o)});
-        // Two buckets a trolley and one per order: two orders on each.
+        // Two buckets per trolley, one per order: two orders on each.
         for (int t = 0; t < 2; ++t) addTrolley(loop, 2, 10000, WarehouseLocation::named(0));
         for (int p = 0; p < 16; ++p)
             addPick(loop, p % 4, 500, WarehouseLocation::named(1 + (p * 5) % 6));
@@ -726,8 +678,8 @@ void verifyLayouts() {
                   refused([] { makeNamedWarehouse({"a", "b"}, {{0, 1}, {1, 2}}); }),
           "a table that is not square, repeats an id or holds a bad distance is refused");
 
-    // Custom grid: warm start and a FULL_ASSERT solve (several trolleys, so
-    // the order-level moves run on it too).
+    // A grid of another size: warm start and a ScoreChecks::Full solve with several trolleys, so
+    // that the moves of whole orders run too.
     {
         OrderPickingSolution s = customGridSolution();
         s.trolleys[0].pickTaskIndices = {0, 1, 2};
@@ -766,9 +718,8 @@ void verifyLayouts() {
               "custom grid: 1s FULL_ASSERT solve, score == a recompute, " + wide.score.str());
     }
 
-    // The solve's distance table holds what the grid arithmetic gives, and a
-    // grid that uses more distinct locations than the table takes gets none
-    // (every distance is then computed, as outside a solve).
+    // The solve's distance table equals the grid arithmetic. A grid with more distinct locations
+    // than it takes gets none.
     {
         const auto build = [](int pickCount) {
             OrderPickingSolution s;
@@ -807,8 +758,8 @@ void verifyLayouts() {
         }
         check(tableSkipped && tableGone(large), "a grid over the table's size limit gets no table");
 
-        // A solve that ends in an exception (here: the callback's) leaves no
-        // table and no node behind either, on a grid and on named locations.
+        // A solve that ends in an exception (here from the callback) leaves no table and no node
+        // behind.
         for (OrderPickingSolution thrown : {build(60), namedSolution()}) {
             Solver::Config throwing;
             throwing.time_limit = std::chrono::seconds(5);
@@ -827,8 +778,8 @@ void verifyLayouts() {
                           ": a solve that throws leaves no table behind");
         }
 
-        // A solve of it runs on the grid arithmetic (from given routes: the
-        // construction of two thousand picks is not what is tested here).
+        // A solve without a table, from given routes: constructing two thousand picks would take
+        // too long.
         for (int p = 0; p < static_cast<int>(large.pickTasks.size()); ++p)
             large.trolleys[p % 12].pickTaskIndices.push_back(p);
         const Score before = ScoreCalculator::score(large);
@@ -843,7 +794,7 @@ void verifyLayouts() {
               "a grid over the limit solves without a table, " + before.str() + " -> " +
                       large.score.str());
 
-        // Parallel starts share one table, and leave none behind.
+        // Parallel starts share one table and leave none behind.
         OrderPickingSolution shared = build(300);
         Solver::Config parallel;
         parallel.time_limit = std::chrono::seconds(60);

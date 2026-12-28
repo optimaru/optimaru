@@ -5,13 +5,8 @@
 
 namespace es {
 
-// Hard, weight 1: restAfterLocationRunCost. After a maximal run of the
-// trigger location (empty = any work) ends, the next `restDays` (default 1)
-// days must be fully OFF (no work of any kind). Raw cost per employee = the
-// worked days within those required rest windows, so 0 = every stint is
-// followed by its rest. Example: ("Location B", 3): after any stint at
-// Location B, the following 3 days must be off. Each instance carries the
-// label "Rest after location run[<location|work> <restDays>]".
+// The worked days among the `restDays` days after each run of days at the location (empty = any
+// work), which must be free of any work.
 struct RestAfterLocationRunCost final : LocationPresenceBase {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;
@@ -22,7 +17,7 @@ struct RestAfterLocationRunCost final : LocationPresenceBase {
                                std::move(location)),
           rest_(restDays) {
         label = "Rest after location run[" + (loc_.empty() ? std::string("work") : loc_) + " " +
-                std::to_string(rest_) + "]";  // display only; never a lookup key
+                std::to_string(rest_) + "]";  // display only
     }
     double cost(const EmployeeSchedule&, int, const std::vector<int>& members) const override {
         for (int i : members) {
@@ -31,7 +26,6 @@ struct RestAfterLocationRunCost final : LocationPresenceBase {
         }
         double c = 0;
         for (std::int32_t d = 0; d < horizon_; ++d) {
-            // A location-run ends at day d if d holds it and d+1 does not.
             const bool runEnds = present_[d] && (d + 1 >= horizon_ || !present_[d + 1]);
             if (runEnds) {
                 for (std::int32_t k = 1; k <= rest_ && d + k < horizon_; ++k)

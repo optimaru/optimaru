@@ -11,46 +11,35 @@
 
 namespace vrp {
 
-// ---------------------------------------------------------------------------
-// Time-window segments
-// ---------------------------------------------------------------------------
-// The schedule of a run of visits as a function of the time the vehicle
-// arrives at its first visit, held in four numbers, so that the schedule of a
-// route made of runs of other routes follows from one combination per run
-// instead of a walk over its visits. This is the time-window segment
-// concatenation of Vidal, Crainic, Gendreau and Prins (2013), "A hybrid
-// genetic algorithm with adaptive diversity management for a large class of
-// vehicle routing problems with time-windows" (Computers & Operations
-// Research 40(1)), fitted to this engine's schedule rule (schedule.hpp, a
-// plan without breaks whose visits have one window each):
+// The schedule of a run of visits as a function of the arrival at its first visit, held in four
+// numbers. The schedule of a route joined from runs of other routes then takes one join per run
+// instead of a walk over its visits. After the time-window segments of Vidal, Crainic, Gendreau and
+// Prins (2013), "A hybrid genetic algorithm with adaptive diversity management for a large class of
+// vehicle routing problems with time-windows" (Computers & Operations Research 40(1)), for a plan
+// without breaks whose visits have one window each:
 //
 //   startService = max(arrival, minStartTime)
 //   departure    = startService + serviceDuration
 //   late         = arrival + serviceDuration > maxEndTime
 //
-// A late visit is charged (maxEndTimeCost) but does not move the clock back,
-// so, unlike the time-warp model of that paper, lateness is not part of the
-// segment: the departure from a run entered at time t is max(t + duration,
-// release) whatever is late on it, and the segment says only up to which
-// arrival time nothing on it is late.
+// Unlike in that paper, a late visit does not move the clock back. So lateness is not in the
+// segment, only the latest arrival with which nothing on the run is late.
 //
 //   duration  driving between its visits plus their service times
-//   release   the earliest it can be left (waits included): departure(t) =
+//   release   the earliest it can be left, waits included: departure(t) =
 //             max(t + duration, release)
-//   latest    the latest arrival at its first visit that is late nowhere on
-//             it, as far as t decides it
-//   reachable false when a wait inside the run already makes a later visit
-//             late, whatever t is
+//   latest    the latest arrival at its first visit with nothing late on it
+//   reachable false when a wait inside the run makes a later visit late
+//             whatever the arrival
 //
-// Combining run A, the leg c from A's last visit to B's first, and run B:
+// Joining run A, the leg c from A's last visit to B's first, and run B:
 //
 //   duration  = A.duration + c + B.duration
 //   release   = max(A.release + c + B.duration, B.release)
 //   latest    = min(A.latest, B.latest - A.duration - c)
 //   reachable = A.reachable && B.reachable && A.release + c <= B.latest
 //
-// Every value is a property of the visit sequence, so the result does not
-// depend on how the runs are grouped, and integer arithmetic keeps it exact.
+// Integers, so the result is exact and does not depend on the grouping of the runs.
 struct TimeSegment {
     Seconds duration = 0;
     Seconds release = std::numeric_limits<Seconds>::min() / 4;
@@ -62,7 +51,7 @@ struct TimeSegment {
                            visit.maxEndTime - visit.serviceDuration, true};
     }
 
-    // A, the leg `leg`, then B.
+    // A, then the leg, then B.
     static TimeSegment join(const TimeSegment& a, Seconds leg, const TimeSegment& b) {
         return TimeSegment{a.duration + leg + b.duration,
                            std::max(a.release + leg + b.duration, b.release),
@@ -71,23 +60,17 @@ struct TimeSegment {
     }
 
     Seconds departure(Seconds arrival) const { return std::max(arrival + duration, release); }
-    // No visit of the run is late when it is entered at `arrival`.
+    // Nothing on the run is late when it is entered at `arrival`.
     bool onTime(Seconds arrival) const { return reachable && arrival <= latest; }
 };
 
-// The segments of every run [begin, end) of one visit sequence, each from one
-// join of two table entries after an O(n log n) build (finding the entries'
-// level scans the bits of the run's ends, O(log n): a few steps at route
-// lengths): a disjoint sparse table, whose level h splits the
-// sequence into blocks of 2^h positions and keeps, for every position of a
-// block, the segment from it to the block's middle (left half) or from the
-// middle to it (right half). A run of two or more positions is the join of
-// two such entries, on the level of the highest bit in which its first and
-// last positions differ.
+// The segment of every run [begin, end) of one visit sequence, from one join after an O(n log n)
+// build. A disjoint sparse table: level h splits the sequence into blocks of 2^h positions and
+// holds, for every position of a block, the segment from it to the block's middle (left half) or
+// from the middle to it (right half). A longer run joins two entries on the level of the highest
+// bit in which its first and last positions differ.
 //
-// The sequence is `elements` in traversal order: forward, or backward
-// (position k is then elements[n - 1 - k]), with the legs of `drive` between
-// neighbours in that order.
+// Backward, position k is elements[n - 1 - k]; the legs are those of `drive` in that direction.
 class TimeSegmentTable {
 public:
     void build(const VehicleRoutePlan& plan, const std::vector<int>& elements, const Matrix& drive,
@@ -103,8 +86,8 @@ public:
                                 [static_cast<std::size_t>(visits_[k]->locationIndex)];
             }
         }
-        // The runs from the first position and up to the last one, which most
-        // pieces of a candidate route are: read as they stand.
+        // The runs from the first position and up to the last, read without a join: most pieces of
+        // a candidate route are one of these.
         prefix_.resize(n);
         suffix_.resize(n);
         if (n > 0) {
@@ -171,20 +154,15 @@ private:
     bool valid_ = false;
 };
 
-// The late minutes of a visit reached at `arrival`: maxEndTimeCost's rule
-// (Visit::overrun for one window, rounded up to whole minutes).
+// The late minutes of a visit reached at `arrival`, rounded up (maxEndTimeCost for one window).
 inline std::int64_t lateMinutesAt(const Visit& visit, Seconds arrival) {
     const Seconds over = arrival + visit.serviceDuration - visit.maxEndTime;
     return over > 0 ? (over + 59) / 60 : 0;
 }
 
-// Lateness curves: a cost per late visit that is a function of its late
-// minutes, f(lateMinutesAt), summed over a route next to the late minutes
-// themselves (the sum of squares, an exponential, a step: whatever f is).
-// f is asked only for a late visit (late minutes >= 1): a visit on time adds
-// nothing, so a run timed on time as a whole (TimeSegment::onTime) adds
-// nothing either. A curve is a function and the data it reads (the
-// component that defines it).
+// Extra costs per late visit as functions of its late minutes (squared, exponential, a step ...),
+// summed over a route. A curve is a function and the data it reads. It is asked only for late
+// minutes >= 1.
 struct LateCurves {
     static constexpr int kMax = 4;
     using Fn = std::int64_t (*)(std::int64_t lateMinutes, const void* data);
@@ -196,21 +174,17 @@ struct LateCurves {
     }
 };
 
-// The time-window data of one list (a vehicle's route or the pool), for
-// timeRoute(): the segment tables of its runs forward and reversed, and for
-// a vehicle's list the schedule it drives now, the arrival at each position,
-// the departure from it (leave), the late minutes before it (cumLate[k]
-// over the first k visits) and, per lateness curve, the curve's sum over
-// the same visits (cumCurve[c * cumLate.size() + k]). Each part is built on the first query
-// that needs it after invalidate().
+// What timeRoute() needs of one list: the segment tables forward and reversed, and for a vehicle's
+// list its present schedule: arrival and departure (leave) per position, the late minutes over the
+// first k visits (cumLate[k]) and the same sum per lateness curve (cumCurve[c * cumLate.size() +
+// k]). Each part is built by the first query that needs it after invalidate().
 struct ListTimes {
     TimeSegmentTable forward;
     TimeSegmentTable backward;
     std::vector<Seconds> arrival;
     std::vector<Seconds> leave;
     std::vector<std::int64_t> cumLate;
-    // One row per curve, rows as long as cumLate; filled only when the
-    // schedule is built with the curves, so a caller that reads it builds
+    // Filled only when the schedule is built with the curves, so a caller that reads it must build
     // every schedule of these lists with them.
     std::vector<std::int64_t> cumCurve;
     bool scheduleValid = false;
@@ -222,14 +196,13 @@ struct ListTimes {
     }
 };
 
-// When a candidate route ends (RouteSchedule::end) and the late minutes of
-// its visits (maxEndTimeCost's raw cost of the route).
+// When a candidate route ends (RouteSchedule::end) and its late minutes (raw maxEndTimeCost).
 struct TimedRoute {
     Seconds end = 0;
     std::int64_t lateMinutes = 0;
 };
 
-// timeRoute() for a caller that wants the schedule alone: no sums, no curves.
+// For a timeRoute() caller that wants the schedule only.
 struct NoRouteSums {
     void visit(const Visit&, Seconds) const {}
     template <typename Piece>
@@ -245,9 +218,8 @@ inline const Visit& visitOf(const VehicleRoutePlan& plan, int element) {
     return plan.visits[static_cast<std::size_t>(element)];
 }
 
-// The visits of a run walked one by one from an arrival at its first visit
-// at `arrival`, on `drive`: the departure from its last one, and their late
-// minutes added to *late when given (and told to `sums`, for its curves).
+// Walks a run visit by visit from an arrival at its first one. Returns the departure from its last
+// visit and adds the late minutes to *late when given (and tells `sums`, for its curves).
 template <typename Piece, typename Sums = NoRouteSums>
 inline Seconds walkRun(const VehicleRoutePlan& plan, const std::vector<int>& elements,
                        const Piece& piece, Seconds arrival, const Matrix& drive, std::int64_t* late,
@@ -273,8 +245,8 @@ inline Seconds walkRun(const VehicleRoutePlan& plan, const std::vector<int>& ele
     return departure;
 }
 
-// The prefix sums of `curves` over a schedule just built: kept apart from
-// buildSchedule()'s loop, which a plan without curves runs as before.
+// The prefix sums of `curves`. Apart from buildSchedule()'s loop, to keep that one fast without
+// curves.
 [[gnu::noinline]] inline void buildCurveSums(std::size_t visitCount, ListTimes& times,
                                              const LateCurves& curves) {
     const std::size_t row = visitCount + 1;
@@ -288,8 +260,7 @@ inline Seconds walkRun(const VehicleRoutePlan& plan, const std::vector<int>& ele
     }
 }
 
-// The schedule vehicle `vehicleIndex` drives on its list now, into `times`,
-// with the prefix sums of `curves` when given.
+// The present schedule of vehicle `vehicleIndex`, with the prefix sums of `curves` when given.
 inline void buildSchedule(const VehicleRoutePlan& plan, int vehicleIndex, ListTimes& times,
                           const LateCurves* curves = nullptr) {
     const Vehicle& vehicle = plan.vehicles[static_cast<std::size_t>(vehicleIndex)];
@@ -316,34 +287,24 @@ inline void buildSchedule(const VehicleRoutePlan& plan, int vehicleIndex, ListTi
 
 }  // namespace detail
 
-// The schedule of the route vehicle `vehicleIndex` would drive holding
-// `pieces` in order, on a plan without breaks whose visits have one window
-// each. A piece is a run [begin, end) of a list (`list` >= 0, traversed
-// backward when `reversed`) or one detached visit (`list` < 0, the visit is
-// `begin`). `lists` gives, per list, elements(list) (its visits),
-// times(list) (its ListTimes, invalidated whenever the list changed) and
-// legs(list) (the matrix of its profile).
+// The schedule vehicle `vehicleIndex` would drive with `pieces` in order, on a plan without breaks
+// whose visits have one window each. Exact: the same integers as walkSchedule().
 //
-// The route's own head (its first piece, when that is the start of the
-// vehicle's list as it stands) keeps the times it has now, read from the
-// list's schedule. Any other run of two or more visits is one time-window
-// segment, so the end and an on-time run cost O(1) each. A run with a late visit is walked from its
-// first visit until an arrival equals the one its own list has there now:
-// the visits after it keep their times, and their late minutes are a
-// difference of that list's prefix. A run of the pool, a reversed run, and a
-// run whose legs are in another profile than the vehicle's (walked whole)
-// have no such shortcut. Exact: the same integers as walkSchedule().
+// A piece is a run [begin, end) of a list (`list` >= 0, backward when `reversed`) or one detached
+// visit (`list` < 0, the visit is `begin`). `lists` gives per list elements(list), times(list) (its
+// ListTimes, invalidated when the list changes) and legs(list) (the matrix of its profile).
 //
-// `sums` is told every piece as the walk passes it, with the leg driven into
-// it, so that a caller adding up other quantities of the same route (load,
-// driving) does it in this one pass: visit(visit, leg) for a single visit,
-// run(piece, begin, end, leg, last, ownLegs) for a longer run (`last` its last
-// visit in driving order, `ownLegs` whether its list's legs are the vehicle's).
-// With lateness it is also told the late minutes as they are found:
-// late(minutes) for a visit timed one by one, lateSpan(times, from, to) for
-// the visits [from, to) of a list that keep the times its schedule has (the
-// own head, a late run once it rejoins), so that it adds up its lateness
-// curves (curves(), which the schedules are built with) on the same visits.
+// The unchanged head of the vehicle's own route keeps its times. Any other run is one segment: O(1)
+// when nothing on it is late. A run with a late visit is walked until an arrival equals the one in
+// its own list; from there its late minutes are a difference of that list's prefix sums. A late run
+// of the unassigned list or a reversed late run is walked whole, and so is every run driven on
+// another profile.
+//
+// `sums` lets a caller add up other quantities in the same pass. It is told each piece with the leg
+// into it: visit(visit, leg), or run(piece, begin, end, leg, last, ownLegs) with `last` the last
+// visit driven and `ownLegs` whether the list's legs are the vehicle's. For lateness curves it is
+// told late(minutes) per visit walked and lateSpan(times, from, to) per span that keeps its list's
+// times.
 template <typename Piece, typename Lists, typename Sums>
 [[gnu::always_inline]] inline TimedRoute timeRoute(const VehicleRoutePlan& plan, int vehicleIndex,
                                                    const Piece* pieces, int count,
@@ -404,8 +365,7 @@ template <typename Piece, typename Lists, typename Sums>
         }
         if (&legs != &drive) {
             std::int64_t* const late = withLateness ? &route.lateMinutes : nullptr;
-            // Told to `sums` only when it has curves: the walk stays as lean
-            // as the schedule's own when it has none.
+            // Tell `sums` only when it has curves, so that the walk without them stays fast.
             departure = sums.curves() != nullptr
                                 ? detail::walkRun(plan, elements, piece, arrival, drive, late, sums)
                                 : detail::walkRun(plan, elements, piece, arrival, drive, late);
@@ -432,7 +392,7 @@ template <typename Piece, typename Lists, typename Sums>
                 if (!times.scheduleValid) {
                     detail::buildSchedule(plan, piece.list, times, sums.curves());
                 }
-                // Walk until the arrival meets the list's own.
+                // Walk until the arrival equals the list's own.
                 Seconds at = arrival;
                 Seconds leave = 0;
                 int from = -1;
@@ -461,7 +421,6 @@ template <typename Piece, typename Lists, typename Sums>
     return route;
 }
 
-// timeRoute() for a caller that wants the schedule alone.
 template <typename Piece, typename Lists>
 inline TimedRoute timeRoute(const VehicleRoutePlan& plan, int vehicleIndex, const Piece* pieces,
                             int count, bool withLateness, Lists& lists) {

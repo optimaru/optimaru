@@ -1,7 +1,4 @@
-// Tournament-scheduling demo: builds the demo tournament (7 teams, 18 days,
-// 4 match slots per day, 12 unavailability penalties drawn from a seeded
-// std::mt19937_64) and solves it,
-// asserting a feasible (0hard) schedule.
+// Demo: 7 teams, 18 days with 4 match slots each and 12 unavailable days. Fails unless hard is 0.
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -22,10 +19,9 @@ constexpr int DAY_COUNT = 18;
 constexpr int ASSIGNMENTS_PER_DAY = 4;
 constexpr int UNAVAILABILITY_PENALTY_COUNT = 12;
 
-// Seeded, platform-independent draws (see optimaru/utils/random.hpp).
+// The same draws on every platform (optimaru/utils/random.hpp).
 using DemoRandom = optimaru::PortableRandom;
 
-// The demo instance: teams, days, penalties, assignments.
 TournamentSchedule generateDemoData() {
     DemoRandom random(0);
     TournamentSchedule schedule;
@@ -135,7 +131,7 @@ int main(int argc, char** argv) {
 
     std::printf("\n  final score: %s  (feasible=%s)\n", schedule.score.str().c_str(),
                 schedule.score.feasible() ? "true" : "false");
-    // Decompose back into the three score levels for readability.
+    // Unfold the three score levels.
     {
         std::vector<std::int64_t> loads;
         std::vector<std::int64_t> confrontations;

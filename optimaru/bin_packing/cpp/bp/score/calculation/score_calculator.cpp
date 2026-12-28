@@ -16,9 +16,8 @@ namespace bp {
 
 namespace {
 
-// The full recompute is the default assembly, so it reads the same
-// constants the components carry. Integral, so both levels are computed in
-// int64 exactly.
+// The components' own default weights. They are integral, so the score is computed exactly, in
+// int64.
 constexpr auto kBinCapacityWeight = static_cast<std::int64_t>(BinCapacityCost::kDefaultWeight);
 constexpr auto kColorConflictWeight = static_cast<std::int64_t>(ColorConflictCost::kDefaultWeight);
 constexpr auto kItemConflictWeight = static_cast<std::int64_t>(ItemConflictCost::kDefaultWeight);
@@ -43,8 +42,7 @@ void ScoreCalculator::requireBinsInRange(const BinPackingProblem& problem) {
 }
 
 void ScoreCalculator::prepare(BinPackingProblem& problem) {
-    // binCapacity stays writable after construction (Python: bin_capacity)
-    // and `prepared` does not cover it, so it is checked on every call.
+    // Checked on every call: binCapacity can be changed later, and `prepared` does not cover it.
     if (problem.binCapacity <= 0) throw std::invalid_argument("bin_capacity must be positive");
     requireBinsInRange(problem);
     if (problem.prepared) return;
@@ -57,8 +55,7 @@ void ScoreCalculator::prepare(BinPackingProblem& problem) {
     for (int i = 0; i < n; ++i) {
         const Item& item = problem.items[i];
         if (item.weight <= 0) throw std::invalid_argument("item weights must be positive");
-        // The weights add up to at most 2^53, so no bin load can leave int64
-        // (or the integers a double holds) whatever the assignment.
+        // At most 2^53, so that every bin load stays exact in an int64 and a double.
         if (item.weight > kMaxTotalWeight - totalWeight) {
             throw std::invalid_argument(
                     "the item weights add up to more than 2^53; use coarser units");
@@ -68,7 +65,7 @@ void ScoreCalculator::prepare(BinPackingProblem& problem) {
             throw std::invalid_argument("item ids must be unique");
     }
 
-    // Colour classes: only colours two or more items carry can conflict.
+    // Only a colour of two or more items can conflict.
     std::unordered_map<std::string, int> colorCount;
     for (const Item& item : problem.items) {
         if (item.color) ++colorCount[*item.color];
@@ -113,7 +110,6 @@ RawCosts ScoreCalculator::rawCosts(BinPackingProblem& problem) {
         ++count[item.bin];
     }
 
-    // hard 1: binCapacityCost; soft 4: usedBinsCost.
     std::int64_t overCapacity = 0;
     std::int64_t usedBins = 0;
     for (int b = 0; b < n; ++b) {
@@ -122,8 +118,7 @@ RawCosts ScoreCalculator::rawCosts(BinPackingProblem& problem) {
         if (load[b] > problem.binCapacity) overCapacity += load[b] - problem.binCapacity;
     }
 
-    // hard 2: colorConflictCost — every item beyond the first of its colour
-    // in a bin.
+    // Every item beyond the first of its colour in a bin.
     std::int64_t colorExcess = 0;
     std::unordered_map<std::int64_t, int> seen;
     for (int i = 0; i < n; ++i) {
@@ -135,7 +130,6 @@ RawCosts ScoreCalculator::rawCosts(BinPackingProblem& problem) {
         if (seen[key]++ > 0) ++colorExcess;
     }
 
-    // hard 3: itemConflictCost — listed pairs sharing a bin.
     std::int64_t conflicts = 0;
     for (const auto& [a, b] : problem.conflictPairs) {
         const int binA = problem.items[a].bin;
@@ -155,7 +149,7 @@ Score ScoreCalculator::score(BinPackingProblem& problem) {
     Score score;
     score.hard = -(kBinCapacityWeight * raw.binCapacity + kColorConflictWeight * raw.colorConflict +
                    kItemConflictWeight * raw.itemConflict);
-    // Negate in integer space so a zero penalty prints as 0, not -0.
+    // Negated as an integer, so that zero prints as 0 and not -0.
     score.soft = static_cast<double>(-(kUsedBinsWeight * raw.usedBins));
     problem.score = score;
     return score;

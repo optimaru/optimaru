@@ -2,10 +2,9 @@ from ..._constraint import Constraint
 
 
 class TagConflictCost(Constraint):
-    """Calendar days two jobs sharing a tag overlap. Default: soft, weight 1000.
-
-    Counted once **per shared tag**. Each tag owns one row, so a job occupies as many
-    rows as it carries tags. Global for the same reason as `crew_conflict_cost`."""
+    """Calendar days two jobs that share a tag overlap, once per shared tag, summed over all pairs. One total.
+    Default: soft, weight 1000.
+    """
 
     name = "tag_conflict_cost"
     label_en = "Tag conflict"

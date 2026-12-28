@@ -13,7 +13,6 @@ namespace fp {
 
 namespace {
 
-// Seeded, platform-independent draws (see optimaru/utils/random.hpp).
 using DemoRandom = optimaru::PortableRandom;
 
 const char* const kIngredients[] = {"Carrots",  "Peas",    "Cabbage", "Tomato", "Eggplant",
@@ -36,7 +35,7 @@ PackagingSchedule generateDemoData(int lineCount, int jobCount) {
     const int cleaningMinutesMaximum = 60;
     const int jobDurationMinutesMinimum = 120;
     const int jobDurationMinutesMaximum = 300;
-    // Integer arithmetic: (2*10 + 30 + 60) / 4 + (120 + 300) / 2 == 237.
+    // (2*10 + 30 + 60) / 4 + (120 + 300) / 2 = 237, in integers.
     const int averageCleaningAndJobDurationMinutes =
             (2 * noCleaningMinutes + cleaningMinutesMinimum + cleaningMinutesMaximum) / 4 +
             (jobDurationMinutesMinimum + jobDurationMinutesMaximum) / 2;
@@ -45,10 +44,10 @@ PackagingSchedule generateDemoData(int lineCount, int jobCount) {
 
     DemoRandom random(37);
     PackagingSchedule solution;
-    solution.fromMinute = 0;                  // START_DATE (a Monday)
-    solution.toMinute = 14 * kMinutesPerDay;  // START_DATE.plusWeeks(2)
+    solution.fromMinute = 0;  // a Monday
+    solution.toMinute = 14 * kMinutesPerDay;
 
-    // --- products (6 per ingredient: 3 single + 3 combinations) ---
+    // 6 products per ingredient: 3 single ones and 3 combinations.
     std::vector<DemoProduct> demoProducts;
     long productId = 0;
     for (int i = 0; i < kIngredientCount; ++i) {
@@ -71,8 +70,8 @@ PackagingSchedule generateDemoData(int lineCount, int jobCount) {
                                 ingredient + ", " + a + " and " + c + " " + kVariations[1],
                                 {ingredient, a, c}});
     }
-    // Sorted by the STRING id ("0" < "1" < "10" < ... < "9") before drawing
-    // the cleaning durations, so the random stream follows that order.
+    // Sorted by the id as a string ("0" < "1" < "10") before the cleaning durations are drawn, so
+    // that the random stream follows that order.
     std::sort(demoProducts.begin(), demoProducts.end(),
               [](const DemoProduct& x, const DemoProduct& y) { return x.id < y.id; });
 
@@ -88,7 +87,7 @@ PackagingSchedule generateDemoData(int lineCount, int jobCount) {
             const bool noCleaning = std::includes(ingredients.begin(), ingredients.end(),
                                                   demoProducts[previous].ingredients.begin(),
                                                   demoProducts[previous].ingredients.end());
-            // The random draw happens ONLY on the full-cleaning branch.
+            // Only a full cleaning draws a random number.
             const Minutes cleaning =
                     p == previous ? 0
                                   : (noCleaning ? noCleaningMinutes
@@ -100,17 +99,15 @@ PackagingSchedule generateDemoData(int lineCount, int jobCount) {
         }
     }
 
-    // --- lines and operators ---
     for (int i = 0; i < lineCount; ++i) {
         Line line;
         line.id = std::to_string(i);
         line.name = "Line " + std::to_string(i + 1);
-        line.startDateTime = 0;  // START_DATE_TIME
+        line.startDateTime = 0;
         solution.lines.push_back(std::move(line));
         solution.operators.push_back({"Operator " + std::to_string(i + 1)});
     }
 
-    // --- jobs ---
     solution.jobs.reserve(jobCount);
     for (int i = 0; i < jobCount; ++i) {
         const int productIndex = random.next_int(productCount);
@@ -132,7 +129,6 @@ PackagingSchedule generateDemoData(int lineCount, int jobCount) {
         job.pinned = false;
         solution.jobs.push_back(std::move(job));
     }
-    // Jobs are sorted by name — a stable sort.
     std::stable_sort(solution.jobs.begin(), solution.jobs.end(),
                      [](const Job& x, const Job& y) { return x.name < y.name; });
 

@@ -2,10 +2,11 @@ from ..._constraint import Constraint
 
 
 class DepartmentSpecialtyPriorityCost(Constraint):
-    """Nights spent in a department offering the specialty only at priority > 1. Default: soft, weight 10.
+    """Nights spent in a department offering the specialty only at priority > 1, times (priority - 1). Default:
+    soft, weight 10.
 
-    Valued by (priority - 1). A department not offering the specialty at all is already
-    valued by `department_specialty_cost`, so this stays silent."""
+    A department without the specialty costs nothing here: `department_specialty_cost` charges it.
+    """
 
     name = "department_specialty_priority_cost"
     label_en = "Department specialty priority"

@@ -2,11 +2,9 @@ from ..._constraint import Constraint
 
 
 class ConsecutiveHomeMatchesCost(Constraint):
-    """Teams playing at home four or more rounds in a row. Default: hard, weight 1.
-
-    The cost is the whole run length (a run of 4 costs 4, not the excess over 3).
-    Several home matches in one round count once — what makes the run is the round
-    being there at all."""
+    """Teams playing at home in four or more rounds in a row. The cost is the whole length of the run: a run of 4
+    costs 4. Several home matches in one round count once. One total. Default: hard, weight 1.
+    """
 
     name = "consecutive_home_matches_cost"
     label_en = "Consecutive home matches"

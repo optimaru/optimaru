@@ -1,4 +1,4 @@
-"""Serialization/deserialization of the pydantic mirror and engine object round trips."""
+"""The pydantic model and its engine conversion."""
 
 from datetime import date, datetime, timedelta, timezone
 
@@ -73,7 +73,7 @@ def sample_model() -> PackagingScheduleModel:
 def test_minute_datetime_roundtrip():
     assert datetime_to_minute(MONDAY) == 18659 * 1440  # 2021-02-01 in epoch minutes
     assert minute_to_datetime(datetime_to_minute(MONDAY)) == MONDAY
-    # tz-aware input is normalized to UTC.
+    # An aware datetime is converted to UTC.
     aware = MONDAY.replace(tzinfo=timezone(timedelta(hours=9)))
     assert datetime_to_minute(aware) == datetime_to_minute(MONDAY) - 9 * 60
 
@@ -81,8 +81,8 @@ def test_minute_datetime_roundtrip():
 def test_to_core_and_score():
     schedule = sample_model().to_core()
     score = fp.calculate_score(schedule)
-    # Chain: j0 runs 0..100 minutes (from the line start), j1 after 60 minutes of cleaning
-    # (B->A) runs 160..360. j0 hits ideal 100 exactly, and j2 (50 minutes) is unassigned.
+    # j0 runs 0..100 and ends at its ideal time; j1 runs 160..360 after 60 minutes of cleaning (B -> A); j2 (50
+    # minutes) is unassigned.
     base = datetime_to_minute(MONDAY)
     jobs = schedule.jobs
     assert jobs[0].end_minute == base + 100
@@ -107,7 +107,7 @@ def test_json_roundtrip_preserves_score_and_assignment():
     clone = PackagingScheduleModel.model_validate_json(exported.model_dump_json())
     assert clone == exported
 
-    # Sending it back to the engine must give the same score.
+    # Back in the engine it scores the same.
     schedule2 = clone.to_core()
     assert fp.calculate_score(schedule2) == fp.Score(0, -50, -(360 * 360))
 
@@ -119,7 +119,6 @@ def test_from_core_on_demo():
     assert len(model.products) == 60
     assert len(model.jobs) == 100
     assert len(model.lines) == 5
-    # The demo starts fully unassigned.
     assert all(job.line_id is None for job in model.jobs)
     assert (model.to_date - model.from_date).days == 14
 
@@ -145,7 +144,7 @@ def test_solve_refuses_anything_but_the_problem_or_its_model():
 
 
 def test_negative_cleaning_duration_is_refused():
-    # timedelta(minutes=-1) used to become -1, the marker of a pair with no entry.
+    # timedelta(minutes=-1) must not become -1, the marker of a pair with no entry.
     model = sample_model()
     model.products[0].cleaning_durations["B"] = timedelta(minutes=-1)
     with pytest.raises(ValueError, match="must not be negative"):

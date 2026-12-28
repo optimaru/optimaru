@@ -25,9 +25,7 @@
 #include "optimaru/solver.hpp"
 #include "optimaru/utils/random.hpp"
 
-// A build's own moves (docs/build-extensions.md, "A build's own moves"): its header
-// registers a MoveExtension for this use case's solution type, which every engine
-// below adds before it solves. This repository has none.
+// A build's own moves (docs/build-extensions.md, "A build's own moves"). This repository has none.
 #if __has_include("es/ext/moves.hpp")
 #include "es/ext/moves.hpp"
 #endif
@@ -38,8 +36,7 @@ namespace {
 
 using Clock = std::chrono::steady_clock;
 
-// Diagnostic: when ES_PHASE_TIMING is set, log wall time spent in each solve
-// phase to stderr. Off by default (no output, negligible cost).
+// With ES_PHASE_TIMING set, the time of each phase is written to stderr.
 inline bool phaseTimingEnabled() {
     static const bool on = std::getenv("ES_PHASE_TIMING") != nullptr;
     return on;
@@ -50,8 +47,7 @@ inline void logPhase(const char* name, Clock::time_point start) {
     std::fprintf(stderr, "[phase-timing] %-24s %8.1f ms\n", name, ms);
 }
 
-// Split the total budget: local search gets time_limit*(1-fraction), the rest
-// is left for the greedy hard-repair (bounded by the solve-wide deadline).
+// The local search's share of the time budget; the greedy repair has the rest.
 inline std::chrono::milliseconds localSearchLimit(const Solver::Config& config) {
     const double fraction = std::clamp(config.greedy_repair_budget_fraction, 0.0, 0.9);
     const auto ms = static_cast<std::int64_t>(
@@ -60,8 +56,8 @@ inline std::chrono::milliseconds localSearchLimit(const Solver::Config& config) 
     return std::chrono::milliseconds(ms);
 }
 
-// The engine's moves pass over a pinned shift only while another one is movable,
-// so with every shift pinned there must be no search at all.
+// The engine's moves skip a pinned shift only while another one is movable, so with all of them
+// pinned there must be no search.
 inline bool allShiftsPinned(const EmployeeSchedule& schedule) {
     return std::all_of(schedule.shifts.begin(), schedule.shifts.end(),
                        [](const Shift& shift) { return shift.pinned; });
@@ -132,10 +128,8 @@ void seedDayAwareInitialRoster(const Solver::Config& config, EmployeeSchedule& s
                 if (employee < 0 || employee >= employeeCount || workedToday[employee]) continue;
                 const bool wouldExceed =
                         consecutive[employee] >= config.employee_run_repair_max_days;
-                // Prefer NOT starting a worker on a day they would rather have
-                // off, so the initial roster does not create preference
-                // violations the search then has to undo. Ranked just under the
-                // consecutive-cap guard, above the load-balancing tie-breaks.
+                // Do not start an employee on a day they would rather have off. Ranked just below
+                // the cap on consecutive days, above the balance of the load.
                 const bool undesiredToday =
                         schedule.employees[employee].undesiredDates.count(day) > 0;
                 const int run = consecutive[employee];
@@ -235,9 +229,8 @@ void applyRepair(optimaru::Editor<EmployeeSchedule>& editor, const RelocationRep
     if (repair.shift2 >= 0) editor.end_batch();
 }
 
-// Every repair scan scores each candidate, so on a large roster one scan can
-// outlast the budget. A scan polls this after each evaluation and, once it
-// reports expiry, stops with the best repair found so far.
+// Scoring all candidates of one repair scan can outlast the budget. The scan polls this after each
+// evaluation and stops with the best repair so far.
 class RepairDeadline {
 public:
     explicit RepairDeadline(Clock::time_point deadline) : deadline_(deadline) {}
@@ -408,16 +401,11 @@ template <typename Calculator>
 void greedyHardRepair(const Solver::Config& config, EmployeeSchedule& schedule,
                       Calculator& calculator, Clock::time_point deadline) {
     if (!config.guided_moves || schedule.shifts.empty() || schedule.employees.empty()) return;
-    // Respect the solve-wide wall-clock budget. Run to convergence with no time
-    // check, this final repair could overshoot the limit many times over on a
-    // many-constraint instance where local search never reaches feasibility
-    // (a 3s budget ran 34s; a 20s budget ran 184s). The deadline is
-    // checked between repair scans and inside them (see RepairDeadline). Only a
-    // strict improvement is applied: two equal repairs could undo each other
-    // until the step limit.
+    // Checked here, between the scans, and inside them (RepairDeadline): without it the repair can
+    // overshoot the limit many times over. Only a strict improvement is applied, because two equal
+    // repairs could undo each other until the step limit.
     if (Clock::now() >= deadline) return;
-    // The run is over (see Config::stop_flag: a sibling start failed, or one
-    // reached the target): skip the repair.
+    // Another start failed or reached the target.
     if (config.stop_flag && config.stop_flag->load()) return;
     optimaru::Editor<EmployeeSchedule> editor(schedule, calculator);
     Score current = editor.score();
@@ -461,10 +449,9 @@ void greedyHardRepair(const Solver::Config& config, EmployeeSchedule& schedule,
     }
 }
 
-// The use case's own moves (in Python: config.custom_moves), each an entry of the
-// step's move table beside the small moves and the built-in strategies
-// (core/optimaru/move/move_table.hpp). To add a move:
-// write it in move/custom/ and register it here, behind a switch of the Config.
+// The use case's own moves (in Python: config.custom_moves), entries of the step's move table
+// (core/optimaru/move/move_table.hpp). To add one: write it in move/custom/ and register it here,
+// behind a switch of the Config.
 void registerMoves(optimaru::Solver<EmployeeSchedule>& engine, const Solver::Config& config,
                    const EmployeeSchedule& schedule,
                    const std::shared_ptr<const std::vector<std::vector<int>>>& eligible,
@@ -489,9 +476,8 @@ void registerMoves(optimaru::Solver<EmployeeSchedule>& engine, const Solver::Con
     }
 }
 
-// Engine setup shared by both solve() overloads. `penalized` / `shiftsOf`
-// read the violation-guidance state of the assembly: its penalized_units()
-// and members_per_unit().
+// The engine setup of both solve() overloads. `penalized` and `shiftsOf` are the calculator's
+// penalized_units() and members_per_unit().
 template <typename Calculator, typename PenalizedFn, typename ShiftsOfFn>
 void runEngine(const Solver::Config& config, EmployeeSchedule& schedule, Calculator& calculator,
                PenalizedFn penalized, ShiftsOfFn shiftsOf,
@@ -499,7 +485,6 @@ void runEngine(const Solver::Config& config, EmployeeSchedule& schedule, Calcula
     const int shiftCount = static_cast<int>(schedule.shifts.size());
 
     optimaru::Settings engineConfig = optimaru::settings_from(config);
-    // Local search gets its share of the budget; the greedy repair has the rest.
     engineConfig.stop.time_limit = localSearchLimit;
     if (config.history_length == 0) {
         throw std::invalid_argument("lateAcceptanceSize must be positive");
@@ -517,20 +502,14 @@ void runEngine(const Solver::Config& config, EmployeeSchedule& schedule, Calcula
     engineConfig.strategies.descent_max_sweeps = config.descent_max_sweeps;
     engineConfig.custom_moves.share = config.custom_move_probability;
 
-    // Guided move selection: the domain heuristics plugged into the engine's
-    // recommender hooks (returning -1 falls back to uniform-random selection).
-    // Shared with the window move (when it draws eligible partners), which
-    // keeps it alive as long as the engine; read-only from here on.
+    // Hints for the engine's draws; -1 falls back to a uniform one. Shared with the window move,
+    // which keeps the lists alive as long as the engine. Read-only from here on.
     auto eligible = std::make_shared<std::vector<std::vector<int>>>();
     if (config.guided_moves) {
-        // Axis A precompute: for each shift, the employees that can work it
-        // without a hard violation (required skill AND available on the days).
         *eligible = buildEligibleEmployees(schedule);
 
-        // Axis B: 70% of the time pick a shift belonging to an employee that
-        // currently has a hard violation (the "hot spots"). Once feasible there
-        // are no penalized employees, so this naturally falls back to uniform
-        // exploration for soft optimisation.
+        // 70% of the draws take a shift of an employee with a hard violation. When there is none,
+        // all are uniform.
         engineConfig.selection.entity_hint = [penalized, shiftsOf](std::mt19937_64& rng) -> int {
             const std::vector<int>& hot = penalized();
             if (hot.empty()) return -1;
@@ -540,8 +519,7 @@ void runEngine(const Solver::Config& config, EmployeeSchedule& schedule, Calcula
             return list[rng() % list.size()];
         };
 
-        // Axis A: 85% from the skill-capable/available pool, 15% fully random
-        // (to keep diversity and allow escaping local optima).
+        // 85% from the eligible employees, 15% from everyone, to get out of local optima.
         engineConfig.selection.value_hint = [eligible](std::mt19937_64& rng, int s) -> int {
             const std::vector<int>& pool = (*eligible)[s];
             if (pool.empty()) return -1;
@@ -550,17 +528,13 @@ void runEngine(const Solver::Config& config, EmployeeSchedule& schedule, Calcula
         };
     }
 
-    // Temporal nearby lists: bias swap partners / descent pairs / related-ruin
-    // clusters toward shifts starting close in time — the window where the
-    // pairwise hard constraints (overlap, one-per-day, min-rest) interact.
-    // The meter reads an immutable start-time table, so it is safe across
-    // multi-start threads.
+    // Prefer shifts that start at about the same time, where overlap, one shift a day and rest
+    // matter. The table of start times never changes, so the threads of a multi-start may read it.
     if (config.nearby_shifts && shiftCount >= 2) {
         auto starts = std::make_shared<std::vector<Minutes>>();
         starts->reserve(shiftCount);
         for (const Shift& sh : schedule.shifts) starts->push_back(sh.start);
-        // Neighbor-list size: the densest 24h start-time window of the
-        // instance (every shift a pair penalty could bind to is inside it).
+        // List size: the most shifts that start within 24 hours.
         std::vector<Minutes> sorted(starts->begin(), starts->end());
         std::sort(sorted.begin(), sorted.end());
         int maxWindow = 1;
@@ -582,12 +556,8 @@ void runEngine(const Solver::Config& config, EmployeeSchedule& schedule, Calcula
     engine.solve(schedule, calculator);
 }
 
-// The search of both solve() overloads on a seeded roster: the engine (the
-// construction heuristic and the local search), then the greedy hard repair
-// with the rest of the budget. `config` is the caller's configuration, `own`
-// the one the engine runs with (see solve()). DecomposedObjective compiles
-// compatible delta constraints into structural groups at reset and leaves all
-// others on the generic path.
+// The search of both solve() overloads on a seeded roster: the engine, then the greedy repair with
+// the rest of the budget. `config` is the caller's, `own` the one the engine runs with.
 void search(const Solver::Config& config, const Solver::Config& own, EmployeeSchedule& schedule,
             optimaru::DecomposedObjective<EmployeeSchedule>& calculator,
             Clock::time_point deadline) {
@@ -615,14 +585,13 @@ void Solver::solve(EmployeeSchedule& schedule) {
     }
 
     ScoreCalculator::prepare(schedule);  // intern skills / precompute day indices
-    // The day-aware seed is this solver's own start, not a caller's: the
-    // construction portfolio (construct/construction_extension.hpp) may replace it.
+    // The seed that knows the days is the solver's own start, not the caller's, so the construction
+    // portfolio (construct/construction_extension.hpp) may replace it.
     Config own = config_;
     own.construction_prebuilt = config_.construction_prebuilt || optimaru::nothing_placed(schedule);
     seedDayAwareInitialRoster(config_, schedule);
 
-    // Independent parallel starts: each one is a single-start Solver of its
-    // own, on a copy of the seeded roster.
+    // Every start is a single-start Solver on a copy of the seeded roster.
     if (config_.parallel_solver_count > 1) {
         optimaru::solve_parallel_starts(own, schedule,
                                         [](const Config& config, EmployeeSchedule& candidate, int) {
@@ -632,13 +601,11 @@ void Solver::solve(EmployeeSchedule& schedule) {
         return;
     }
 
-    // The default constraint assembly.
     DecomposedCalculator calculator;
     addDefaultConstraints(calculator);
     search(config_, own, schedule, calculator, deadline);
 
-    // The final score: the full recompute, which scores the eight defaults
-    // exactly as the default assembly does.
+    // The final score: a full recompute, equal to the default assembly's.
     schedule.score = ScoreCalculator::score(schedule);
 }
 
@@ -656,9 +623,8 @@ void Solver::solve(EmployeeSchedule& schedule,
         search(config_, own, schedule, calculator, deadline);
     }
 
-    // Score the final solution with the caller's constraint assembly (custom
-    // weights included) and leave the calculator primed on it, so
-    // constraint_totals() explains exactly this score.
+    // Score the best solution with the caller's assembly. The calculator stays on it, so
+    // constraint_totals() explains this score.
     calculator.rebuild(schedule);
     schedule.score = calculator.score();
 }

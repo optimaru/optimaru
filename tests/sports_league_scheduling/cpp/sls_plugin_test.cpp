@@ -1,28 +1,4 @@
-// Plugin-assembly (sls/constraints.hpp) tests, engine test/ style: check() + a
-// non-zero exit on any failure.
-//   (a) the default assembly on the engine's DecomposedObjective
-//       reproduces the full recompute bit-for-bit on 500 random
-//       assignments (unassigned matches included)
-//   (b) incremental score == full recompute across 3000 random moves driven
-//       through the engine's Editor protocol (plugin path)
-//   (c) partial assemblies: each component in isolation, hand-computed
-//   (d) weight / level / exponent overrides
-//   (e) constraint_totals() explains exactly the reported score
-//   (f) a 2-second solve(schedule, calculator) under ScoreChecks::Full
-//   (g) the defaultConstraints() builder: named edits (registry names) ==
-//       the same assembly listed by hand
-//   (h) each component's raw cost, hand-calculated: a positive and a zero
-//       case per constraint (raw 0 = no violation), read through
-//       constraint_costs()
-//   (i) the catalog: info() off the default assembly == the components'
-//       kDefaultWeight / kDefaultLevel; the knob guards
-//   (j) repeated components and the offset / clip knobs: hand-calculated
-//       repeats of a per-match unit rule and a global, threshold and literal
-//       offsets by hand (in literal mode every round position counts, an
-//       empty one included; a global shapes its one total), the literal
-//       formula refused on hard at reset and kept on soft, incremental ==
-//       a fresh recompute over a random walk and a ScoreChecks::Full solve with
-//       repeated, shifted components
+// Tests of the constraint components and the assembly (sls/constraints.hpp).
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -125,9 +101,6 @@ Score scoreWith(DecomposedCalculator& calculator, LeagueSchedule& s) {
     return calculator.score();
 }
 
-// -------------------------------------------------------------------------
-// (a) The default assembly == the full recompute.
-// -------------------------------------------------------------------------
 void verifyAssemblyParity() {
     std::printf("== (a) Default assembly == full recompute ==\n");
     LeagueSchedule s = buildRandomInstance(/*matches*/ 30, /*seed*/ 7);
@@ -157,9 +130,6 @@ void verifyAssemblyParity() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (b) Incremental score == full recompute across a random walk.
-// -------------------------------------------------------------------------
 void verifyIncremental() {
     std::printf("== (b) Plugin incremental == full recompute ==\n");
     LeagueSchedule s = buildRandomInstance(/*matches*/ 30, /*seed*/ 7);
@@ -215,23 +185,19 @@ void verifyIncremental() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (c) Single-component assemblies on hand-computed instances.
-// -------------------------------------------------------------------------
 void verifyPartialAssemblies() {
     std::printf("== (c) Single-component assemblies ==\n");
 
-    {  // teamConflictCost alone: the same fixture twice in one round shares
-        // BOTH teams and still counts once.
+    {  // The same match twice in one round: one pair.
         LeagueSchedule s = makeBaseContiguous(4, 2);
         addMatch(s, 0, 1, 0);
         addMatch(s, 0, 1, 0);
-        addMatch(s, 0, 1);  // unassigned: contributes nothing
+        addMatch(s, 0, 1);  // unassigned
         DecomposedCalculator calculator;
         calculator.emplace<TeamConflictCost>();
         checkScore("teamConflictCost alone", scoreWith(calculator, s), -1, 0.0);
     }
-    {  // Disjoint teams in one round: silent.
+    {  // No team in both matches.
         LeagueSchedule s = makeBaseContiguous(4, 2);
         addMatch(s, 0, 1, 0);
         addMatch(s, 2, 3, 0);
@@ -239,15 +205,14 @@ void verifyPartialAssemblies() {
         calculator.emplace<TeamConflictCost>();
         checkScore("teamConflictCost, disjoint teams", scoreWith(calculator, s), 0, 0.0);
     }
-    {  // consecutiveHomeMatchesCost alone: team 0 at home on indices 0..3 is a
-        // run of 4 -> penalized by its length.
+    {  // Team 0 at home on indices 0..3.
         LeagueSchedule s = makeBaseContiguous(6, 5);
         for (int r = 0; r < 4; ++r) addMatch(s, 0, 1 + r, r);
         DecomposedCalculator calculator;
         calculator.emplace<ConsecutiveHomeMatchesCost>();
         checkScore("consecutiveHomeMatchesCost, run of 4", scoreWith(calculator, s), -4, 0.0);
     }
-    {  // A run of 3 stays free.
+    {  // A run of 3 is free.
         LeagueSchedule s = makeBaseContiguous(6, 5);
         for (int r = 0; r < 3; ++r) addMatch(s, 0, 1 + r, r);
         DecomposedCalculator calculator;
@@ -255,15 +220,14 @@ void verifyPartialAssemblies() {
         checkScore("consecutiveHomeMatchesCost, run of 3 is free", scoreWith(calculator, s), 0,
                    0.0);
     }
-    {  // consecutiveAwayMatchesCost alone: the away mirror.
+    {  // Team 0 away on indices 0..3.
         LeagueSchedule s = makeBaseContiguous(6, 5);
         for (int r = 0; r < 4; ++r) addMatch(s, 1 + r, 0, r);
         DecomposedCalculator calculator;
         calculator.emplace<ConsecutiveAwayMatchesCost>();
         checkScore("consecutiveAwayMatchesCost, run of 4", scoreWith(calculator, s), -4, 0.0);
     }
-    {  // repeatMatchOnNextDayCost alone: the reversed fixture on the next
-        // index.
+    {  // The reversed match on the next index.
         LeagueSchedule s = makeBaseContiguous(4, 3);
         addMatch(s, 0, 1, 0);
         addMatch(s, 1, 0, 1);
@@ -271,7 +235,7 @@ void verifyPartialAssemblies() {
         calculator.emplace<RepeatMatchOnNextDayCost>();
         checkScore("repeatMatchOnNextDayCost alone", scoreWith(calculator, s), -1, 0.0);
     }
-    {  // Two rounds apart: silent.
+    {  // Two rounds apart.
         LeagueSchedule s = makeBaseContiguous(4, 3);
         addMatch(s, 0, 1, 0);
         addMatch(s, 1, 0, 2);
@@ -279,8 +243,7 @@ void verifyPartialAssemblies() {
         calculator.emplace<RepeatMatchOnNextDayCost>();
         checkScore("repeatMatchOnNextDayCost, two rounds apart", scoreWith(calculator, s), 0, 0.0);
     }
-    {  // workdayClassicMatchesCost alone: a derby off a weekend round costs
-        // 1'000.
+    {  // A derby on a workday.
         LeagueSchedule s = makeBaseContiguous(4, 2);
         s.rounds[1].weekendOrHoliday = true;
         addMatch(s, 0, 1, /*round*/ 0, /*classic*/ true);
@@ -294,8 +257,7 @@ void verifyPartialAssemblies() {
         weekend.emplace<WorkdayClassicMatchesCost>();
         checkScore("workdayClassicMatchesCost, derby on a weekend", scoreWith(weekend, s), 0, 0.0);
     }
-    {  // startToAwayHopCost / awayToEndHopCost alone on a one-round season:
-        // the away team travels in and back out.
+    {  // One round, both first and last: the away team travels there and back.
         LeagueSchedule s = makeBaseContiguous(4, 1);
         useSyntheticDistances(s);
         addMatch(s, 0, 1, 0);
@@ -308,7 +270,7 @@ void verifyPartialAssemblies() {
         checkScore("awayToEndHopCost alone", scoreWith(end, s), 0,
                    -static_cast<double>(s.distance(0, 1)));
     }
-    {  // homeToAwayHopCost alone: team 0 hosts on index 0, visits on index 1.
+    {  // Team 0 at home on index 0, away on index 1.
         LeagueSchedule s = makeBaseContiguous(4, 2);
         useSyntheticDistances(s);
         addMatch(s, 0, 1, 0);
@@ -318,7 +280,7 @@ void verifyPartialAssemblies() {
         checkScore("homeToAwayHopCost alone", scoreWith(calculator, s), 0,
                    -static_cast<double>(s.distance(0, 2)));
     }
-    {  // awayToAwayHopCost alone: team 1 visits on both indices.
+    {  // Team 1 away on both indices.
         LeagueSchedule s = makeBaseContiguous(4, 2);
         useSyntheticDistances(s);
         addMatch(s, 0, 1, 0);
@@ -328,8 +290,7 @@ void verifyPartialAssemblies() {
         checkScore("awayToAwayHopCost alone", scoreWith(calculator, s), 0,
                    -static_cast<double>(s.distance(0, 2)));
     }
-    {  // awayToHomeHopCost alone: team 1 visits on index 0 and hosts on index
-        // 1; the distance is the EARLIER match's own home-to-away hop.
+    {  // Team 1 away on index 0, at home on index 1.
         LeagueSchedule s = makeBaseContiguous(4, 2);
         useSyntheticDistances(s);
         addMatch(s, 0, 1, 0);
@@ -342,9 +303,6 @@ void verifyPartialAssemblies() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (d) Metadata overrides.
-// -------------------------------------------------------------------------
 void verifyOverrides() {
     std::printf("== (d) Weight / level overrides ==\n");
     LeagueSchedule s = makeBaseContiguous(4, 2);
@@ -364,8 +322,7 @@ void verifyOverrides() {
         checkScore("teamConflictCost demoted to soft", scoreWith(calculator, s), 0, -1.0);
     }
     {
-        // A third match in the round makes 3 pairs; exponent 2 shapes the raw
-        // pair count before the weight.
+        // Three matches in the round make 3 pairs. The square is taken before the weight.
         LeagueSchedule three = makeBaseContiguous(4, 2);
         addMatch(three, 0, 1, 0);
         addMatch(three, 0, 1, 0);
@@ -379,9 +336,6 @@ void verifyOverrides() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (e) constraint_totals(): the per-constraint breakdown adds up.
-// -------------------------------------------------------------------------
 void verifyConstraintTotals() {
     std::printf("== (e) constraintTotals() explains the score ==\n");
     LeagueSchedule s = buildRandomInstance(/*matches*/ 24, /*seed*/ 13);
@@ -404,9 +358,6 @@ void verifyConstraintTotals() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (f) ScoreChecks::Full solve on the plugin path.
-// -------------------------------------------------------------------------
 void verifyFullAssertSolve() {
     std::printf("== (f) FULL_ASSERT plugin solve ==\n");
     LeagueSchedule s = buildRandomInstance(/*matches*/ 20, /*seed*/ 11);
@@ -437,9 +388,6 @@ void verifyFullAssertSolve() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (g) The defaultConstraints() builder, by registry name.
-// -------------------------------------------------------------------------
 bool throwsInvalid(const std::function<void()>& edit) {
     try {
         edit();
@@ -456,8 +404,7 @@ void verifyAssemblyBuilder() {
     std::mt19937_64 rng(17);
     for (Match& match : s.matches) match.round = static_cast<int>(rng() % s.roundCount());
 
-    // By hand: the default set with teamConflictCost demoted to soft, the
-    // derby weight doubled and awayToEndHopCost left out.
+    // teamConflictCost on soft, twice the classic weight, no awayToEndHopCost.
     DecomposedCalculator byHand;
     {
         auto teamConflict = std::make_unique<TeamConflictCost>();
@@ -474,7 +421,7 @@ void verifyAssemblyBuilder() {
     }
     const Score expected = scoreWith(byHand, s);
 
-    // By name: the same three edits, one expression.
+    // The same three edits by name.
     DecomposedCalculator built;
     defaultConstraints()
             .soft("teamConflictCost")
@@ -484,18 +431,15 @@ void verifyAssemblyBuilder() {
     check(sameScore(scoreWith(built, s), expected),
           "named edits == the same assembly listed by hand");
 
-    // The default assembly, untouched, still matches the full recompute.
     DecomposedCalculator plain;
     defaultConstraints().into(plain);
     check(sameScore(scoreWith(plain, s), ScoreCalculator::score(s)),
           "defaultConstraints() alone == the full recompute");
 
-    // A name without the Cost suffix is unknown: a typo must not quietly
-    // leave the cost function as it was.
+    // A name without the Cost suffix is unknown.
     check(throwsInvalid([] { defaultConstraints().weight("workdayClassicMatches", 2); }),
           "a registry name without its Cost suffix is unknown (throws)");
 
-    // only() isolates a subset: just the hard rule, nothing else scored.
     DecomposedCalculator isolated;
     defaultConstraints().only({"teamConflictCost"}).into(isolated);
     const Score hardOnly = scoreWith(isolated, s);
@@ -503,14 +447,9 @@ void verifyAssemblyBuilder() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (h) Each component's raw cost on hand-built instances: one violating
-// (positive) case and one clean (zero) case per constraint, read through
-// constraint_costs() — the raw numbers before weight, exponent and level. The
-// three unit constraints report one cost per round position, the seven
-// globals one total. Distances are the synthetic
-// dist(a, b) = 10 * (a + 1) + (b + 1).
-// -------------------------------------------------------------------------
+// Raw costs by hand, one violating and one clean case per constraint: one cost per round position
+// for the three per-round constraints, one total for the others. The distances are dist(a, b) = 10
+// * (a + 1) + (b + 1).
 std::vector<double> rawCosts(LeagueSchedule& schedule, const std::string& name) {
     ScoreCalculator::prepare(schedule);
     DecomposedCalculator calculator;
@@ -530,8 +469,7 @@ void checkRaw(LeagueSchedule& schedule, const std::string& name,
 
 void verifyRawCostsByHand() {
     std::printf("== (h) Raw costs by hand, positive and zero ==\n");
-    {  // (0,1), (0,1), (1,2) on one index: every pair shares a team, the
-        // first pair shares both and still counts once -> 3 pairs.
+    {  // (0,1), (0,1), (1,2) on one index: every pair shares a team.
         LeagueSchedule s = makeBaseContiguous(4, 2);
         addMatch(s, 0, 1, 0);
         addMatch(s, 0, 1, 0);
@@ -576,21 +514,20 @@ void verifyRawCostsByHand() {
         addMatch(s, 1, 0, 4);
         checkRaw(s, "consecutiveAwayMatchesCost", {0.0}, "{0} (split by a gap)");
     }
-    {  // (0,1) on 0 is followed by TWO reversed fixtures on 1: once.
+    {  // (0,1) on 0 and two reversed matches on 1: once.
         LeagueSchedule s = makeBaseContiguous(3, 3);
         addMatch(s, 0, 1, 0);
         addMatch(s, 1, 0, 1);
         addMatch(s, 1, 0, 1);
         checkRaw(s, "repeatMatchOnNextDayCost", {1.0}, "{1} (once per match)");
     }
-    {  // The reversed fixture two indices later.
+    {  // The reversed match two indices later.
         LeagueSchedule s = makeBaseContiguous(3, 3);
         addMatch(s, 0, 1, 0);
         addMatch(s, 1, 0, 2);
         checkRaw(s, "repeatMatchOnNextDayCost", {0.0}, "{0} (two apart)");
     }
-    {  // Two matches on the first index: d(1,0) + d(3,2) = 21 + 43; the
-        // match on index 1 has a previous index.
+    {  // Two matches on the first index: d(1,0) + d(3,2) = 21 + 43.
         LeagueSchedule s = makeBaseContiguous(4, 3);
         useSyntheticDistances(s);
         addMatch(s, 0, 1, 0);
@@ -677,10 +614,8 @@ void verifyRawCostsByHand() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (i) The catalog read off the default assembly is exactly the components'
-// constants, and the knob guards hold on the domain's assembly.
-// -------------------------------------------------------------------------
+// The catalog of the default assembly holds the components' constants, and its guards on level and
+// weight hold.
 template <typename Component>
 bool rowIs(const optimaru::ConstraintInfo& row, const char* name, optimaru::Level level,
            double weight, bool is_global) {
@@ -694,7 +629,7 @@ void verifyCatalog() {
     std::printf("== (i) Catalog and guards ==\n");
     using optimaru::Level;
     const auto rows = defaultConstraints().info();
-    // Assembly order: the three unit constraints first, then the globals.
+    // The per-round constraints first, then the globals.
     check(rows.size() == 10 &&
                   rowIs<StartToAwayHopCost>(rows[0], "startToAwayHopCost", Level::Soft, 1.0,
                                             false) &&
@@ -718,9 +653,7 @@ void verifyCatalog() {
     check(throwsInvalid([] { defaultConstraints().exponent("awayToEndHopCost", 0); }),
           "a zero exponent is refused");
 
-    // Every constraint of this domain flips both ways: the derby rule
-    // promoted to hard keeps its weight in hard units (1 derby -> -1000
-    // hard), and the hard rule demoted to soft costs 1 soft per pair.
+    // On hard, one derby costs its weight, 1000 hard. On soft, a team conflict costs 1 per pair.
     LeagueSchedule s = makeBaseContiguous(4, 2);
     addMatch(s, 0, 1, 0, /*classic*/ true);
     addMatch(s, 0, 2, 0);
@@ -734,23 +667,16 @@ void verifyCatalog() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (j) Repeated components and offsets. A repeat is a fresh copy of a
-// default component (another defaultConstraints(), the one name kept, its
-// knobs re-stated) appended with add_instances(), as the Python bindings
-// build it from a pick list.
-// -------------------------------------------------------------------------
+// A copy of a default component, for add_instances(): the way the Python bindings build a repeated
+// pick.
 ConstraintAssembly copyOf(const std::string& name) {
     ConstraintAssembly copy = defaultConstraints();
     copy.only({name});
     return copy;
 }
 
-// Four teams at the synthetic distances, round positions 0 and 1:
-// (0, 1) in round 0 and (2, 0) in round 1. Raw: startToAwayHopCost
-// [d(1, 0) = 21, 0], awayToEndHopCost [0, d(2, 0) = 31],
-// workdayClassicMatchesCost [0, 0]; homeToAwayHopCost totals d(0, 2) = 13,
-// every other global 0.
+// (0, 1) in round 0 and (2, 0) in round 1. Raw: startToAwayHopCost [d(1, 0) = 21, 0],
+// awayToEndHopCost [0, d(2, 0) = 31], homeToAwayHopCost d(0, 2) = 13, everything else 0.
 LeagueSchedule repeatInstance() {
     LeagueSchedule s = makeBaseContiguous(4, 2);
     useSyntheticDistances(s);
@@ -760,13 +686,9 @@ LeagueSchedule repeatInstance() {
     return s;
 }
 
-// The defaults, two of them shifted (team conflict by a threshold: hard
-// refuses the literal formula with an offset), plus repeats of a per-match
-// delta rule (literal, fractional weight), a round-index pair global
-// (threshold, squared), a team-side run global (negative offset), the
-// clamped repeat rule and the derby rule (literal), and two repeats on the
-// other level than their default: team conflict demoted to soft (literal,
-// fractional weight) and the away-to-end hop promoted to hard (threshold).
+// The defaults, two of them shifted, plus repeats of per-round and global constraints: literal
+// offsets on soft, thresholds, fractional weights, a negative offset and two repeats on the other
+// level.
 ConstraintAssembly repeatedAssembly() {
     ConstraintAssembly assembly = defaultConstraints();
     assembly.offset("teamConflictCost", 1.0);
@@ -827,8 +749,7 @@ void verifyRepeatsAndOffsets() {
                    scoreWith(calculator, s), 0, -241.5);
     }
     {
-        // Each instance on its own level: the soft default home-to-away hop
-        // (13) next to a hard repeat, 2 x (13 - 3) beyond its offset.
+        // Soft: the default home-to-away 13. Hard: 2 x (13 - 3).
         LeagueSchedule s = repeatInstance();
         ConstraintAssembly assembly = copyOf("homeToAwayHopCost");
         assembly.add_instances(std::move(copyOf("homeToAwayHopCost")
@@ -846,9 +767,7 @@ void verifyRepeatsAndOffsets() {
               "the repeat reports its own level, the default stays soft");
     }
     {
-        // A soft per-round rule with a hard threshold repeat (hard refuses
-        // the literal formula with an offset): 3 x (21 - 1) on round 0, 0 on
-        // round 1: -60 hard.
+        // Hard: 3 x (21 - 1) on round 0, 0 on round 1.
         LeagueSchedule s = repeatInstance();
         ConstraintAssembly assembly = copyOf("startToAwayHopCost");
         assembly.add_instances(std::move(copyOf("startToAwayHopCost")
@@ -865,7 +784,7 @@ void verifyRepeatsAndOffsets() {
         DecomposedCalculator threshold;
         copyOf("startToAwayHopCost").offset("startToAwayHopCost", 10.0).into(threshold);
         checkScore("threshold offset 10: max(0, 21 - 10)", scoreWith(threshold, s), 0, -11.0);
-        // Literal: round 1 (raw 0) is rewarded 10.
+        // Round 1 (raw 0) is rewarded 10.
         DecomposedCalculator literal;
         copyOf("startToAwayHopCost")
                 .offset("startToAwayHopCost", 10.0)
@@ -884,8 +803,7 @@ void verifyRepeatsAndOffsets() {
                 .into(negativeLiteral);
         checkScore("literal offset -5 adds to every round: 5 + 36", scoreWith(negativeLiteral, s),
                    0, -41.0);
-        // A hard threshold offset rounds per round: (21 - 0.5) x 3 = 61.5 ->
-        // 62, and the empty round stays 0.
+        // Hard rounds per round: (21 - 0.5) x 3 = 61.5 -> 62. The empty round stays 0.
         DecomposedCalculator hard;
         copyOf("startToAwayHopCost")
                 .hard("startToAwayHopCost")
@@ -894,7 +812,7 @@ void verifyRepeatsAndOffsets() {
                 .into(hard);
         checkScore("hard threshold offset 0.5 at weight 3, rounded per round", scoreWith(hard, s),
                    -62, 0.0);
-        // The literal pick on soft is not rounded: 61.5 + (0 - 0.5) x 3.
+        // Soft is not rounded: 61.5 + (0 - 0.5) x 3.
         DecomposedCalculator soft;
         copyOf("startToAwayHopCost")
                 .weight("startToAwayHopCost", 3.0)
@@ -903,7 +821,6 @@ void verifyRepeatsAndOffsets() {
                 .into(soft);
         checkScore("soft literal offset 0.5 at weight 3: -(61.5 - 1.5)", scoreWith(soft, s), 0,
                    -60.0);
-        // A global shapes its one total.
         DecomposedCalculator globalThreshold;
         copyOf("homeToAwayHopCost").offset("homeToAwayHopCost", 3.0).into(globalThreshold);
         checkScore("home-to-away threshold offset 3: 13 - 3", scoreWith(globalThreshold, s), 0,
@@ -915,8 +832,7 @@ void verifyRepeatsAndOffsets() {
                 .into(globalLiteral);
         checkScore("home-to-away literal offset 20: 13 - 20, a reward", scoreWith(globalLiteral, s),
                    0, 7.0);
-        // On soft, the literal team conflict rewards a 0 total; on hard (its
-        // default) that would be a hard reward, which the reset refuses.
+        // On soft a total of 0 is rewarded. On hard the reset refuses this pick.
         DecomposedCalculator zeroSoft;
         copyOf("teamConflictCost")
                 .soft("teamConflictCost")
@@ -927,11 +843,9 @@ void verifyRepeatsAndOffsets() {
                    scoreWith(zeroSoft, s), 0, 1.0);
     }
     {
-        // On hard the literal formula with an offset is refused at reset,
-        // whichever sign and setter order, for a hard default global and for
-        // a soft per-round rule moved to hard: +1 would reward a schedule
-        // without team conflicts (+1 hard, cancelling another violation), -1
-        // would charge a schedule that holds none.
+        // On hard the literal formula with an offset is refused at reset, for either sign and any
+        // setter order: +1 would reward a schedule without team conflicts and hide another
+        // violation, -1 would charge one without a violation.
         auto refusal = [](const std::string& name) {
             return "Constraint '" + name +
                    "' cannot use clip=false with a non-zero offset on a level "
@@ -1019,8 +933,8 @@ void verifyRepeatsAndOffsets() {
             const Score full = scoreWith(fresh, shadow);
             const Score incremental = editor.score();
             drift = std::max(drift, std::fabs(full.soft - incremental.soft));
-            // The engine's ScoreChecks::Full rule (scores_agree): hard exact, soft
-            // within 1e-6 (the fractional weights accumulate a few ulps).
+            // As ScoreChecks::Full compares: hard exact, soft within 1e-6 (fractional weights leave
+            // rounding errors).
             if (!optimaru::scores_agree(incremental, full)) {
                 if (++mismatches <= 3) {
                     std::printf("  MISMATCH @step %d: incremental=%s full=%s\n", step,

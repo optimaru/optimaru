@@ -5,10 +5,10 @@ class DisruptionCost(Disruption):
     """Weekly periods at another time than in a reference plan (minimal-disruption replanning). Default: soft,
     weight 1; in no default set.
 
-    ``DisruptionCost(reference=earlier)`` with ``earlier`` a `TimetableResultModel` (or its dict, or any
-    ``{"lessons": [...]}``) on the request path, matched by course id and slot (day, period), or a solved
-    `Timetable` of the same problem on the compiled path: per time slot, the lessons (weekly periods of a
-    course or parallel group) the reference placed there that are now at another time or unassigned."""
+    ``DisruptionCost(reference=earlier)`` takes a `TimetableResultModel` (or its dict, or any ``{"lessons":
+    [...]}``) for a request, matched by course id and slot, or a solved `Timetable` of the same problem for a
+    compiled one. A unit is a time slot: the lessons that left it.
+    """
 
     description_en = (
         "Weekly periods of a course (or parallel group) placed at another time than in the reference plan, or "

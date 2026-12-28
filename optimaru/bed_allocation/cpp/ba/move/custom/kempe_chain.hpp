@@ -9,13 +9,11 @@
 
 namespace ba {
 
-// Two stays clash in a bed when they share a night. A long stay that wants
-// another bed meets several short ones there, and those fit into the bed it
-// leaves only if they go together: the Kempe chain
-// (core/optimaru/move/small/kempe_chain.hpp) trades all of them at once, where a swap
-// trades one for one and double-books a bed. "No bed" is no bed: nobody
-// clashes there, and no chain sends its first stay there. A stay that has none can
-// take a bed, and those it clashes with then go without one.
+// Two stays clash in a bed when they share a night. A long stay that wants another bed meets
+// several short ones there, and a swap of one for one would double-book. The Kempe chain
+// (core/optimaru/move/small/kempe_chain.hpp) trades all of them at once. Nobody clashes on "no
+// bed", and no chain sends its first stay there. A stay without a bed can take one; those it
+// clashes with then go without.
 struct SharedNight : optimaru::KempeRelation<BedPlan> {
     const optimaru::DecomposedObjective<BedPlan>* calculator;
 

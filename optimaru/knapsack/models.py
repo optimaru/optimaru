@@ -1,15 +1,13 @@
-"""Pydantic models of the knapsack problem — the canonical JSON contract.
+"""The knapsack problem as a pydantic model, the JSON contract, with items by id.
 
-`KnapsackProblemModel` is the JSON contract (items by id); `to_core()` builds the
-engine object (`optimaru.knapsack._core.KnapsackProblem`, items by index) and
-`from_core()` builds the model back, selection and results included::
+`to_core()` builds the engine's `KnapsackProblem` (items by index), `from_core()` the model back, with selection
+and results::
+
+    from optimaru.knapsack.models import KnapsackProblemModel
 
     core = KnapsackProblemModel.model_validate(data).to_core()
-    knapsack.solve(core, time_limit_seconds=5)
+    knapsack.solve(core, time_limit_seconds=5)               # in place
     result = KnapsackProblemModel.from_core(core)
-
-`knapsack.solve(model)` does the same round trip on a copy: it returns a new, solved
-model and leaves the one passed in as it was.
 """
 
 from __future__ import annotations
@@ -109,14 +107,8 @@ class KnapsackProblemModel(StrictModel):
         return self
 
     def to_core(self) -> _core.KnapsackProblem:
-        """pydantic -> engine object: ids become item indices.
-
-        `resource_capacities` becomes the resource list in dict order (the order of
-        nothing but the declaration), `requires` the item's `required_items`,
-        repeated mandatory / forbidden / required entries stay repeated, a group's
-        `max_selected=None` stays None (the group size). `selected` becomes 1 / 0 and
-        `warm_start` is copied; the result fields are ignored (the engine recomputes
-        them).
+        """The engine object of this model, with its selection and `warm_start`. The results are not passed on: the
+        engine recomputes them.
         """
         self.unique_ids()  # the fields stay mutable after validation
         index = {item.id: position for position, item in enumerate(self.items)}
@@ -147,16 +139,10 @@ class KnapsackProblemModel(StrictModel):
 
     @classmethod
     def from_core(cls, problem: _core.KnapsackProblem) -> KnapsackProblemModel:
-        """engine object -> pydantic: the facts, the selection (an undecided item, -1, is
-        not selected), `warm_start` and the results (`total_weight`, `total_value` from
-        the selection; the score last computed on the core, 0hard/0soft if it was never
-        scored).
+        """The model of an engine object, with its selection (undecided = not selected), `warm_start`, totals and
+        last score (0 / 0 if it was never scored).
 
-        An item's `resource_usage` comes back with its keys sorted: the engine keeps it
-        in a map, so only the order differs from the model `to_core()` was built from
-        (the dicts compare equal). `resource_capacities` keeps its declaration order.
-        `knapsack.solve(model)` fills only the selection and the results into a copy of
-        the model, so its result keeps the model's own order.
+        The keys of `resource_usage` come back sorted.
         """
         ids = [item.id for item in problem.items]
         return cls(
@@ -192,7 +178,7 @@ class KnapsackProblemModel(StrictModel):
         )
 
     def _update_from_core(self, problem: _core.KnapsackProblem) -> None:
-        """Write a solved core's selection, results and `warm_start` back into this model, in place."""
+        """Write a solved core's selection, results and `warm_start` into this model."""
         for item, selected in zip(self.items, problem.assignment(), strict=True):
             item.selected = selected == 1
         self.total_weight = problem.total_weight()
@@ -203,12 +189,11 @@ class KnapsackProblemModel(StrictModel):
 
 
 def with_initial_solution(problem, solution):
-    """Return a copy of `problem` whose search starts from `solution`.
+    """A copy of `problem` whose search starts from `solution`: a solved model, or a dict of that shape.
 
-    `solution` is a solved problem model or a dict of the same shape; items are matched by id. An explicit False
-    means not selected and stays that way. `selected` cannot express "undecided", so an item the solution leaves out
-    is run through the greedy selection here (`optimaru.knapsack._core.greedy_selection`: value density order, weight capacity
-    only), around the seeded load, and `solve` then fills in nothing.
+    Items are matched by id, and False means not selected. One left out is decided here by the greedy
+    construction (`_core.greedy_selection`), around the given selection, because `selected` cannot say
+    "undecided".
     """
     if isinstance(solution, BaseModel):
         solution = solution.model_dump(mode="json")
@@ -239,11 +224,11 @@ def with_initial_solution(problem, solution):
 
 
 def disruption_reference(problem: KnapsackProblemModel, plan) -> list[int]:
-    """The selection of `plan` (a solved model or its dict) on `problem`: a ``DisruptionCost`` reference.
+    """The selection of `plan` (a solved model or its dict) per item of `problem`, as a ``DisruptionCost``
+    reference: 1 selected, 0 not, -1 for an item `plan` does not list (a new one, which never counts).
 
-    One value per item of `problem`, 1 selected, 0 not, and -1 for an item `plan` does not decide (a
-    new one, which never counts). Not ``with_initial_solution(problem, plan).to_core()``: that runs
-    the greedy selection over the items `plan` leaves out, which would make new items count."""
+    ``with_initial_solution`` would not do here: it decides the items `plan` leaves out, and they would count.
+    """
     with_initial_solution(problem, plan)  # its checks: an unknown or repeated item, a selected that is no bool
     if isinstance(plan, BaseModel):
         plan = plan.model_dump(mode="json")
@@ -254,10 +239,10 @@ def disruption_reference(problem: KnapsackProblemModel, plan) -> list[int]:
 def disruption(solved, reference) -> DisruptionReport:
     """How far `solved` moved from `reference`, two solved models (or dicts) matched by item id.
 
-    ``changed`` is the items whose selection differs from `reference` (what `DisruptionCost`
-    counts), ``by_unit`` the same by their selection in `reference` (``True``: selected there and
-    now left out; ``False``: left out there and now selected). `reference` may be a plan of an
-    earlier problem: items it leaves out are new and never count."""
+    ``changed``: the items whose selection differs (what `DisruptionCost` counts). ``by_unit``: the same by
+    their selection in `reference` (``True``: now left out, ``False``: now selected). Items the reference leaves
+    out are new and never count.
+    """
     from .constraints import DisruptionCost
 
     solved = solved if isinstance(solved, KnapsackProblemModel) else KnapsackProblemModel.model_validate(solved)
@@ -266,17 +251,16 @@ def disruption(solved, reference) -> DisruptionReport:
 
 
 class KnapsackRequest(SolveRequest):
-    """The knapsack problem with the settings of one solve (see `SolveRequest` for those)."""
+    """The knapsack problem with the settings of one solve (see `SolveRequest`)."""
 
     model_input: KnapsackProblemModel = Field(description="The problem to solve.")
 
 
 def solve_request(request: KnapsackRequest, *, constraints=None) -> KnapsackProblemModel:
-    """Solve a pydantic request and return the solved problem model.
+    """Solve a pydantic request and return the solved problem model. The request is not changed.
 
-    This is ``solve(request.model_input, ...)`` with the request's settings as the keywords
-    of the same names (see `SolveRequest`), and ``constraints`` the selection ``solve``
-    takes. The request is not changed.
+    The same as ``solve(request.model_input, ...)`` with the request's settings as keywords (see
+    `SolveRequest`); ``constraints`` is the selection ``solve`` takes.
     """
     from . import SolverConfig, solve
 
@@ -284,10 +268,9 @@ def solve_request(request: KnapsackRequest, *, constraints=None) -> KnapsackProb
 
 
 def parameter_uses(problem: KnapsackProblemModel) -> list[ParameterUse]:
-    """The parameters `problem` sets away from their defaults that act only through a cost.
-
-    `knapsack.solve` (and so `solve_request`) refuses a selection that holds none of a
-    parameter's costs (`optimaru._constraint.require_costs`). The table is in docs/input-fields.md."""
+    """The parameters `problem` sets that act only through a cost (docs/input-fields.md). A selection without any
+    of their costs is refused.
+    """
     uses = []
     if problem.resource_capacities:
         uses.append(ParameterUse("the problem", "resource_capacities", {}, ("resource_capacity_cost",)))
@@ -300,7 +283,7 @@ def parameter_uses(problem: KnapsackProblemModel) -> list[ParameterUse]:
         if is_set(item.requires, []):
             uses.append(ParameterUse(f"item {item.id}", "requires", [], ("item_dependency_cost",)))
     for group in problem.selection_groups:
-        # A group with neither bound set asks nothing: 0 to all of its items.
+        # A group without bounds restricts nothing.
         if group.min_selected > 0 or group.max_selected is not None:
             uses.append(
                 ParameterUse(

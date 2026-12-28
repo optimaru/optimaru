@@ -1,8 +1,7 @@
-// Demo: the web app's max-cut sample (8 vertices, 14 weighted edges, A fixed
-// to side 0, B and E together, C and F apart, exactly 4 vertices per side),
-// solved for two seconds.
+// Demo: 8 vertices and 14 weighted edges, A fixed to side 0, B and E together, C and F apart,
+// exactly 4 vertices per side.
 //
-//   mc_demo [seconds]
+//   mc_demo [seconds]    (default 2)
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -56,7 +55,7 @@ int main(int argc, char** argv) {
         std::printf("\n");
     }
 
-    // The same solution explained per constraint by the default assembly.
+    // The score per constraint.
     DecomposedCalculator calculator;
     addDefaultConstraints(calculator);
     calculator.rebuild(problem);

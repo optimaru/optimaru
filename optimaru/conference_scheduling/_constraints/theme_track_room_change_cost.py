@@ -2,8 +2,7 @@ from ..._constraint import Constraint
 
 
 class ThemeTrackRoomChangeCost(Constraint):
-    """Two talks of one theme track on the same day in different rooms. The audience
-    following that track has to pack up and move. Default: soft, weight 10."""
+    """Two talks of one theme track on the same day in different rooms. Default: soft, weight 10."""
 
     name = "theme_track_room_change_cost"
     label_en = "Theme track room change"

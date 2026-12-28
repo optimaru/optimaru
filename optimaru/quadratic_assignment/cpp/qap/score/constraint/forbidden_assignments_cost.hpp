@@ -5,13 +5,8 @@
 
 namespace qap {
 
-// Hard, weight 1: forbiddenAssignmentsCost — facilities standing at a location
-// a forbidden_assignments row forbids them. Raw cost per location = the number
-// of its facilities forbidden there (0 or 1 in a bijection), so 0 = no
-// forbidden pair is used. A pair listed twice counts once (the rows are a set),
-// exactly like the Python reference scorer and the CP-SAT reference.
-//
-// A pure sum of per-member terms, so the exact delta is one mask lookup.
+// Facilities at a forbidden location. Per location: the number of its facilities forbidden there, 0
+// or 1 in a bijection. A repeated row counts once. The delta is one lookup.
 struct ForbiddenAssignmentsCost final : QapUnitConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;

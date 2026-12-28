@@ -1,4 +1,4 @@
-"""The compiled problem's assignment and coordinates are checked before they are used."""
+"""The engine checks the assignment and the coordinates before it uses them."""
 
 import math
 

@@ -1,5 +1,3 @@
-"""Repeated ids, a teacher listed twice on one lesson, and fields assigned after a score."""
-
 import copy
 
 import pytest
@@ -22,8 +20,6 @@ from .conftest import demo_problem
     ],
 )
 def test_a_repeated_id_is_refused(part, label):
-    """The tables are keyed by id: the first entry used to be dropped (a teacher's unavailable times
-    and caps with it), and a repeated course id merged the two courses into one."""
     problem = demo_problem()
     problem[part].append(copy.deepcopy(problem[part][0]))
     refusal = rf"duplicate {label} ids: \['{problem[part][0]['id']}'\]"
@@ -34,13 +30,12 @@ def test_a_repeated_id_is_refused(part, label):
 
 
 def test_a_course_id_that_is_also_a_parallel_group_name_is_refused():
-    """Groups are keyed by parallel_group name, lone courses by id: the two used to merge."""
     problem = demo_problem()
     other = problem["courses"][1]["id"]
     problem["courses"][0]["parallel_group"] = other
     with pytest.raises(ValueError, match=rf"\[{other}\] the course id is also a parallel_group name"):
         st.convert_problem(problem)
-    # A group may be named like one of its own members' ids only if that member is in the group.
+    # A group may have the id of one of its own members.
     problem["courses"][0]["parallel_group"] = "G1"
     assert "G1" in [group.key for group in st.convert_problem(problem).groups]
 
@@ -54,8 +49,9 @@ def repeated_teacher_table() -> st.Timetable:
 
 
 def test_a_teacher_listed_twice_clashes_alike_on_every_path():
-    """convert_problem keeps a teacher once per parallel section they take, so the merged lesson
-    clashes with itself: C(n, 2) per (teacher, slot), on the full and the incremental paths."""
+    """A teacher of two parallel sections is listed twice, so the merged lesson clashes with itself: C(n, 2) per
+    (teacher, slot), in the full recompute and incrementally.
+    """
     table = repeated_teacher_table()
     table.set_assignment([0, 0])
     assert st.calculate_score(table).hard == -3
@@ -63,7 +59,7 @@ def test_a_teacher_listed_twice_clashes_alike_on_every_path():
     table.set_assignment([0, 1])
     assert st.calculate_score(table).hard == -1
     assert sum(st.constraint_costs(table)["teacher_conflict_cost"]["costs"]) == 1.0
-    # The default set, the same as picks, and a name picked twice, each checked against a full recompute at every step.
+    # The defaults, the same as picks, and a repeated pick, each checked in full at every step.
     twice = [st.TeacherConflictCost(), st.TeacherConflictCost(), st.UnassignedLessonsCost()]
     for constraints, hard in ((None, -1), (get_constraints(), -1), (twice, -2)):
         solved = repeated_teacher_table()
@@ -78,7 +74,7 @@ def test_a_field_assigned_after_a_score_is_prepared_again():
     table.period_of_slot = [1, 2]  # the two lessons are now back to back
     fresh = st.Timetable([0, 0], [1, 2], [st.Lesson("A#1", 0, 0, [0], slot=0), st.Lesson("B#1", 0, 1, [0], slot=1)])
     assert st.calculate_score(table).soft == st.calculate_score(fresh).soft > gap.soft
-    # More lessons, classes and teachers than the tables of the first score held.
+    # More lessons, classes and teachers than the first score had.
     table.lessons = [st.Lesson(f"L{i}", i, i, [i], slot=0) for i in range(300)]
     assert st.calculate_score(table).hard == 0
     assert sum(st.constraint_costs(table)["class_conflict_cost"]["costs"]) == 0.0

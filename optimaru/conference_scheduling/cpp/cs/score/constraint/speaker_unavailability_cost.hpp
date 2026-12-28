@@ -5,11 +5,8 @@
 
 namespace cs {
 
-// Hard, weight 100: speakerUnavailabilityCost — a talk in a timeslot one of
-// its speakers is unavailable for.
-// Raw cost (one global total) = the sum of the timeslot's duration for each
-// unavailable speaker of each talk (speaker-minutes); 0 = no violation (every
-// speaker is available for their talks).
+// A talk in a timeslot one of its speakers cannot attend. Raw cost = slot duration per unavailable
+// speaker of each talk.
 struct SpeakerUnavailabilityCost final : BreakdownConstraint {
     static constexpr double kDefaultWeight = 100.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;

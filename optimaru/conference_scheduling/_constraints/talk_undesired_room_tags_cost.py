@@ -2,8 +2,9 @@ from ..._constraint import Constraint
 
 
 class TalkUndesiredRoomTagsCost(Constraint):
-    """Tags a talk would rather avoid that the assigned room carries. Valued by tags × duration.
-    Default: soft, weight 20."""
+    """Tags a talk would rather avoid that the assigned room has. Valued by tags × duration. Default: soft, weight
+    20.
+    """
 
     name = "talk_undesired_room_tags_cost"
     label_en = "Talk undesired room tags"

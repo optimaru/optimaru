@@ -5,10 +5,7 @@
 
 namespace cs {
 
-// Hard, weight 1000: roomConflictCost — two talks sharing a room while their
-// timeslots overlap, weighed by the overlapping minutes.
-// Raw cost (one global total) = the sum of overlapping minutes for each pair
-// of talks in the same room; 0 = no violation (no room is double-booked).
+// Two talks in one room at overlapping times. Raw cost = overlap minutes per pair.
 struct RoomConflictCost final : BreakdownConstraint {
     static constexpr double kDefaultWeight = 1000.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;

@@ -1,70 +1,31 @@
-"""Canonical constraint specs — an API to build the cost function from plugins.
+"""Constraint specs: choose the cost function of a solve.
 
-A solve without ``constraints=`` scores every canonical constraint at its
-default weight. This module changes that: pick constraints one by one, change
-their weights, flip their hard/soft level, shape their cost, drop some, then
-pass the selection to
-``solve(table, constraints=...)``, ``models.solve_request(request, constraints=...)``
-or ``DecomposedCalculator``.
-
-The selection is :func:`get_constraints` — without an argument it is the
-default set, and a list replaces it; a list reads one way, one class call per
-constraint::
+Without ``constraints=``, `st.solve(table)` scores every default constraint at its default weight. With a list,
+only the listed constraints are scored::
 
     import optimaru.school_timetabling as st
     from optimaru.school_timetabling.constraints import ClassConflictCost, TeacherGapCost, get_constraints
 
-    st.solve(table, constraints=get_constraints())                 # defaults as they are
-    st.solve(table, constraints=get_constraints([                  # only these two
-        ClassConflictCost(), TeacherGapCost(weight=40),
-    ]))
+    picks = [TeacherGapCost(weight=40) if c.name == "teacher_gap_cost" else c for c in get_constraints()]
+    st.solve(table, constraints=picks)                                             # one default changed
+    st.solve(table, constraints=[ClassConflictCost(), TeacherGapCost(weight=40)])  # picked
 
-"The defaults with a small change" is a list built from the defaults::
+Every spec takes ``weight``, ``level``, ``exponent``, ``offset`` and ``clip`` (see `optimaru._constraint`);
+`st.constraint_info()` reports the defaults. The levels are hard and soft (no medium). A unit is a time slot for
+ClassConflictCost, TeacherConflictCost, DisallowedSlotCost, RoomCapacityCost, AvoidedPeriodCost and
+NonPreferredPeriodCost; the others have one total. FixedSlotsCost and ParallelGroupsCost are always 0 and stay
+hard.
 
-    picks = [TeacherGapCost(weight=40) if c.name == "teacher_gap_cost" else c
-             for c in get_constraints() if c.name != "teacher_workday_cost"]
-
-Every spec takes the same five knobs:
-
-- ``weight``   linear multiplier of the constraint's raw cost. ``None`` is the
-               component's default weight (the C++ kDefaultWeight: 1 for the
-               hard constraints, 20/3/30/10/5/1 for the six soft ones), never
-               a weight stored anywhere else. ``st.constraint_info()`` reports
-               the defaults.
-- ``level``    ``None`` = the default level, otherwise ``Level.HARD`` or
-               ``Level.SOFT`` (or the names ``"hard"`` and ``"soft"``). This use
-               case has no medium level: ``level="medium"`` raises ValueError.
-- ``exponent`` sign-preserving power shaping of the cost: ``weight * sign(c) *
-               |c| ** exponent`` (per slot for the per-slot constraints, on the
-               single total for the others). 2.0 = squared.
-- ``offset``   (keyword) shifts that shaping, at the same granularity; 0.0 = none.
-- ``clip``     (keyword) ``True`` (the default) counts only what lies beyond the
-               offset, ``sign(c) * max(0, |c| - offset) ** exponent``; ``False``
-               shapes ``c - offset`` as it is, so a cost below the offset lowers
-               the penalty (every slot of a per-slot constraint, an empty one
-               included, is charged). With an offset it is refused on hard
-               (``TeacherConflictCost`` and the other hard constraints by
-               default, the structural ones included), because hard 0 must mean
-               no violation.
-
-A constraint may be picked several times in a list; each pick is scored on its
-own with its own knobs and the picks add up. Teacher gaps plus their square
-beyond three per week::
+The same constraint may be picked several times, each with its own knobs, and the picks add up. Teacher gaps
+plus their square beyond three a week::
 
     st.solve(table, constraints=[
         *get_constraints(),
         TeacherGapCost(weight=1, exponent=2, offset=3),
     ])
 
-``st.constraint_costs(table, picks)`` keys the second pick
-``"teacher_gap_cost#2"``.
-
-Names are the C++ component names in snake_case (``TeacherGapCost`` ->
-``teacher_gap_cost``): the one name of each constraint in every layer —
-``list_constraints()``, ``constraint_info()``, ``constraint_costs()``, the
-CP-SAT reference, the ``Timetable.penalties`` keys and the request's ``weights``
-keys. The module also carries ready-made default instances
-(``teacher_gap_cost`` is ``TeacherGapCost()``, and so on).
+``st.constraint_costs(table, picks)`` keys the second pick ``"teacher_gap_cost#2"``. The names are also the keys
+of ``Timetable.penalties`` and of a request's ``weights``.
 """
 
 from .._constraint import Constraint, Level, Score, adopt_spec_classes, score_costs, select
@@ -73,7 +34,7 @@ from .._constraint import EnterpriseConstraint as EnterpriseConstraint
 from .._constraint import enterprise_constraints as _enterprise_constraints
 from ._core import canon, constraint_info
 
-# The spec classes, one per file, in definition order: the order of the reference docs.
+# In definition order, the order of the reference docs.
 # isort: off
 from ._constraints.unassigned_lessons_cost import UnassignedLessonsCost
 from ._constraints.class_conflict_cost import ClassConflictCost
@@ -238,23 +199,20 @@ __all__ = [
     "unintended_double_cost",
 ]
 
-#: The documented weight of ``unassigned_lessons_cost`` demoted to soft
-#: (partial timetabling, the server's ``allow_partial``): the price of one
-#: unplaced weekly period, well above every other soft term, so that every
-#: period that fits is placed. C++ ``UnassignedLessonsCost::kSoftWeight``. It is
-#: a recommendation, not a default — ``weight=None`` keeps the component
-#: default (1) on either level::
+#: The recommended weight of a soft ``unassigned_lessons_cost`` (partial timetabling): the price of one unplaced
+#: period, well above every other soft cost, so that every period that fits is placed. ``weight=None`` is still
+#: 1 on either level::
 #:
 #:     UnassignedLessonsCost(level="soft", weight=UNASSIGNED_LESSONS_SOFT_WEIGHT)
 UNASSIGNED_LESSONS_SOFT_WEIGHT: float = float(canon.UNASSIGNED_LESSONS_SOFT_WEIGHT)
 
 
 def list_constraints() -> list[str]:
-    """Every constraint name a selection accepts, in catalog order (``st.CONSTRAINT_NAMES``)."""
+    """Every constraint name a selection accepts, in catalog order."""
     return list(canon.CONSTRAINT_NAMES)
 
 
-#: Ready-made default instances (``teacher_gap_cost`` is ``TeacherGapCost()``).
+#: One ready-made default instance each.
 unassigned_lessons_cost = UnassignedLessonsCost()
 class_conflict_cost = ClassConflictCost()
 teacher_conflict_cost = TeacherConflictCost()
@@ -301,40 +259,32 @@ _SPEC_BY_NAME: dict[str, type[Constraint]] = {type(spec).name: type(spec) for sp
 
 
 def soft_specs() -> tuple[type[Constraint], ...]:
-    """The spec classes that are soft by default, in catalog order — the terms of the objective.
-
-    Read off ``constraint_info()`` (the C++ kDefaultLevel), so it follows a new
-    soft component by itself. The catalog's last row, `DisruptionCost`, is no term of
-    the objective: it is in no default set and needs a reference plan."""
+    """The spec classes that are soft by default, in catalog order, read from ``constraint_info()``. Without
+    `DisruptionCost`, which is in no default set.
+    """
     return tuple(_SPEC_BY_NAME[row.name] for row in _objective_rows())
 
 
 def default_weights() -> dict[str, float]:
-    """Soft constraint name -> its default weight (the C++ kDefaultWeight, via ``constraint_info()``)."""
+    """Soft constraint name -> its default weight, from ``constraint_info()``."""
     return {row.name: row.default_weight for row in _objective_rows()}
 
 
 def _objective_rows() -> list:
-    """The soft rows of ``constraint_info()`` in the default set: `disruption_cost` (soft, picked
-    with a reference only) is left out by name."""
+    """The soft rows of ``constraint_info()`` in the default set (without `disruption_cost`)."""
     return [row for row in constraint_info() if row.default_level == "soft" and row.name in _SPEC_BY_NAME]
 
 
 def spec_named(name: str, *, weight=None, level=None, exponent=1.0, offset=0.0, clip=True) -> Constraint:
-    """The spec of the constraint called ``name`` with the given knobs; unknown names raise ValueError."""
+    """The spec of the constraint ``name`` with these knobs; unknown names raise ValueError."""
     spec_class = _SPEC_BY_NAME.get(name) or {type(spec).name: type(spec) for spec in enterprise_constraints()}.get(name)
     if spec_class is None:
         raise ValueError(f"unknown constraint name: {name!r} (see list_constraints())")
     return spec_class(weight=weight, level=level, exponent=exponent, offset=offset, clip=clip)
 
 
-# ---------------------------------------------------------------------------
-# Enterprise edition constraints
-# ---------------------------------------------------------------------------
-# Declared here so that code can name them, check their parameters and send them to the
-# optimaru API. This engine does not score them: a local solve, constraint_costs() or
-# score() with one of them raises optimaru.EnterpriseOnlyError (EnterpriseConstraint in
-# optimaru/_constraint.py). They are not part of get_constraints().
+# The Enterprise edition's constraints, solved on the optimaru API. This engine checks their parameters and
+# raises optimaru.EnterpriseOnlyError when asked to score one.
 
 
 course_day_spread_cost = CourseDaySpreadCost()
@@ -370,39 +320,39 @@ block_across_break_cost = BlockAcrossBreakCost()
 
 
 def enterprise_constraints() -> list[Constraint]:
-    """The Enterprise edition's constraints of this use case: one ready-made instance each.
+    """The Enterprise edition's constraints of this use case, one ready-made instance each.
 
-    They are named and checked here and solved on the optimaru API by an account with the
-    Enterprise edition; this engine raises `optimaru.EnterpriseOnlyError` for them."""
+    An Enterprise account solves them on the optimaru API; this engine raises `optimaru.EnterpriseOnlyError` for
+    them.
+    """
     return _enterprise_constraints(globals())
 
 
 def get_constraints(constraints: list[Constraint] | None = None) -> list[Constraint]:
-    """The cost function as a list of specs: ``None`` is the default set (all
-    seventeen, in list_constraints() order); a list replaces it — only the
-    listed constraints are scored::
+    """The cost function as a list of specs: None = the default set, in list_constraints() order; a list replaces
+    it::
 
         st.DecomposedCalculator(get_constraints())             # the defaults
         st.DecomposedCalculator(get_constraints([              # pick and choose
             ClassConflictCost(), TeacherGapCost(weight=40),
         ]))
 
-    The same contract as the C++ ``applyConstraints``: an empty list is an error
-    (not "the defaults"); a constraint named several times is scored once per
-    pick, each with its own knobs.
+    An empty list raises ValueError. A constraint listed several times is scored once per pick.
     """
     return select(constraints, _DEFAULTS)
 
 
 def score(costs: dict, constraints: list[Constraint] | None = None) -> Score:
-    """Scores raw constraint costs with a selection — pure Python, the engine's arithmetic.
+    """Score raw constraint costs in Python, without a solver.
 
-    ``costs`` is ``st.constraint_costs(table)`` (each constraint's raw cost
-    per slot, or its single total, before weight / exponent / offset / level);
-    ``constraints`` the selection (``None`` = the defaults). Equals the engine's
-    score of the same assembly on the same table, without a solver. A second
-    pick of a constraint reads the same raw costs with its own knobs::
+    ``costs`` is what `st.constraint_costs(table)` returns. Fetch it once and rescore it with other weights::
 
-        score(st.constraint_costs(table), [*get_constraints(), TeacherGapCost(exponent=2, offset=3)])
+        raw = st.constraint_costs(table)
+        score(raw)                                              # default set
+        score(raw, [*get_constraints(), TeacherGapCost(exponent=2, offset=3)])
+
+    The result equals the engine's: each unit contributes ``weight * shape(cost, exponent, offset, clip)``, hard
+    contributions rounded per unit. Only the listed constraints are scored (None = the defaults). Unknown names
+    raise ValueError.
     """
     return score_costs(costs, get_constraints(constraints))

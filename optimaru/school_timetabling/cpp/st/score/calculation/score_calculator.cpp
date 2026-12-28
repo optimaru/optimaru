@@ -18,8 +18,7 @@ void ScoreCalculator::prepare(Timetable& table) {
     optimaru::require_values_in_range(table.lessons, &Lesson::slotRoom, table.slotRoomCount(),
                                       "lesson", "slot_room");
 
-    // Intern teachers, groups and (group, subject) pairs into dense ids so the
-    // scoring loops index flat count arrays instead of hashing strings.
+    // Dense ids for the teachers, the groups and the (group, subject) pairs.
     std::unordered_map<std::string, int> teacherId;
     std::unordered_map<std::string, int> groupId;
     std::unordered_map<std::string, int> groupSubjectId;
@@ -33,15 +32,14 @@ void ScoreCalculator::prepare(Timetable& table) {
     for (Lesson& lesson : table.lessons) {
         lesson.teacherId = idOf(teacherId, lesson.teacher);
         lesson.groupId = idOf(groupId, lesson.studentGroup);
-        // '\x1f' (unit separator) cannot occur in the names, so the composite
-        // key never collides across (group, subject) boundaries.
+        // '\x1f' (unit separator) cannot occur in the names, so two pairs never share a key.
         lesson.groupSubjectId = idOf(groupSubjectId, lesson.studentGroup + '\x1f' + lesson.subject);
     }
     table.teacherCount = static_cast<int>(teacherId.size());
     table.groupCount = static_cast<int>(groupId.size());
     table.groupSubjectCount = static_cast<int>(groupSubjectId.size());
 
-    // Same-day period adjacency. (day, period) pairs are assumed unique.
+    // The next and previous period of the same day.
     const int tsCount = table.timeslotCount();
     std::map<std::pair<int, int>, int> byDayPeriod;
     for (int s = 0; s < tsCount; ++s) {
@@ -57,9 +55,7 @@ void ScoreCalculator::prepare(Timetable& table) {
         }
     }
 
-    // Flatten teacher unavailability. Teachers that appear only in the map but
-    // teach no lesson have no interned id and are skipped (they cannot
-    // contribute to the score anyway).
+    // Teachers without a lesson have no id and are skipped.
     table.teacherUnavailableFlat.assign(static_cast<std::size_t>(table.teacherCount) * tsCount, 0);
     for (const auto& [teacher, slots] : table.teacherUnavailable) {
         auto it = teacherId.find(teacher);
@@ -79,9 +75,8 @@ Score ScoreCalculator::score(Timetable& table) {
     const int tsCount = table.timeslotCount();
     const int roomCount = table.roomCount();
 
-    // Occupancy counters: every pairwise constraint counts C(c, 2) over the
-    // lessons sharing a key cell, and both "consecutive periods" constraints
-    // are products of adjacent-cell counts.
+    // Lessons per cell: a pair cost is C(n, 2) of a count, a pair of consecutive periods the
+    // product of two neighbouring counts.
     std::vector<int> slotRoomCnt(table.slotRoomCount(), 0);
     std::vector<int> teacherSlotCnt(static_cast<std::size_t>(table.teacherCount) * tsCount, 0);
     std::vector<int> groupSlotCnt(static_cast<std::size_t>(table.groupCount) * tsCount, 0);
@@ -102,20 +97,17 @@ Score ScoreCalculator::score(Timetable& table) {
         ++teacherLessons[lesson.teacherId];
         ++teacherRoomCnt[static_cast<std::size_t>(lesson.teacherId) * roomCount + room];
         if (teacherUnavailableAt(table, lesson.teacherId, ts))
-            ++unavailable;  // hard 4: teacherUnavailabilityCost
+            ++unavailable;  // teacherUnavailabilityCost
     }
 
-    // Hard 1-3: conflicts are pair counts per occupancy cell. slotRoom values
-    // ARE (timeslot, room) cells, so roomConflictCost falls out of the
-    // encoding.
+    // The conflicts; a slotRoom value is one (timeslot, room) cell.
     std::int64_t conflicts = 0;
-    for (int c : slotRoomCnt) conflicts += pairs(c);     // hard 1: roomConflictCost
-    for (int c : teacherSlotCnt) conflicts += pairs(c);  // hard 2: teacherConflictCost
-    for (int c : groupSlotCnt) conflicts += pairs(c);    // hard 3: classConflictCost
+    for (int c : slotRoomCnt) conflicts += pairs(c);     // roomConflictCost
+    for (int c : teacherSlotCnt) conflicts += pairs(c);  // teacherConflictCost
+    for (int c : groupSlotCnt) conflicts += pairs(c);    // classConflictCost
     score.hard = -(conflicts + unavailable);
 
-    // Soft 5: teacherRoomChangeCost. Different-room pairs of one teacher =
-    // all pairs C(n, 2) minus the same-room pairs sum C(c_r, 2).
+    // Pairs in different rooms = all pairs of a teacher - the pairs in one room.
     std::int64_t roomChange = 0;
     for (int t = 0; t < table.teacherCount; ++t) {
         std::int64_t sameRoomPairs = 0;
@@ -125,9 +117,7 @@ Score ScoreCalculator::score(Timetable& table) {
         roomChange += pairs(teacherLessons[t]) - sameRoomPairs;
     }
 
-    // Soft 6 + 7: consecutive-period pairs = sum over adjacent timeslot cells
-    // of count[slot] * count[nextSlot] (each unordered pair counted once).
-    // soft 6: teacherTimeEfficiencyCost (a reward)
+    // Consecutive pairs: count[slot] * count[nextSlot]. teacherTimeEfficiencyCost is a reward.
     std::int64_t adjacentPairs = 0;
     for (int t = 0; t < table.teacherCount; ++t) {
         const std::size_t base = static_cast<std::size_t>(t) * tsCount;
@@ -139,7 +129,7 @@ Score ScoreCalculator::score(Timetable& table) {
             }
         }
     }
-    std::int64_t subjectRepeat = 0;  // soft 7: classSubjectRepeatCost
+    std::int64_t subjectRepeat = 0;  // classSubjectRepeatCost
     for (int g = 0; g < table.groupSubjectCount; ++g) {
         const std::size_t base = static_cast<std::size_t>(g) * tsCount;
         for (int s = 0; s < tsCount; ++s) {

@@ -1,28 +1,15 @@
-"""An independent pure-Python max-cut scorer and start state, kept as a test oracle.
+"""An independent Python scorer and start partition, the oracle of the parity tests.
 
-``constraint_costs`` / ``calculate_score``, ``score_costs`` and
-``start_partition`` are written without the C++ domain, so the tests can prove
-that the C++ domain computes the same raw costs, the same default score and the
-same start partition. It imports nothing from the package: it works on the
-problem as plain data (``MaxCutProblemModel.model_dump()`` or the JSON a client
-sends). Never import it from the package itself.
+It imports nothing from the package and works on plain data (``model_dump()`` or the JSON a client sends), with
+constraint names of its own. Differences from the C++ side:
 
-The reference uses its own constraint names; ``ENGINE_NAME`` maps them to the
-engine names.
-
-Where it differs from the C++ domain by design:
-
-- ``constraint_costs`` lists one 0/1 term per fixed vertex / same-side pair /
-  different-side pair; the C++ domain reports one term per SIDE (unit), whose
-  sum equals the sum of these terms on every complete partition;
-- ``score_costs`` shapes every TERM with the exponent and rounds the hard total
-  once; the C++ domain shapes each unit's cost and rounds per unit (identical
-  at exponent 1 and integral weights);
-- a vertex missing from ``partition`` counts as a side of its own here (cut,
-  pairs) and as side 0 for the sizes; the package refuses to score a partial
-  partition at the model level;
-- ``maximize_cut_weight`` with ``hard=True`` gives a positive hard score here;
-  the engine refuses a hard reward.
+- ``constraint_costs`` lists one 0/1 term per fixed vertex and pair; the engine has one cost per side. The sums
+  are equal on every complete partition.
+- ``score_costs`` shapes every term and rounds the hard total once; the engine shapes and rounds per side. The
+  two agree at exponent 1 and integral weights.
+- A vertex missing from ``partition`` is a side of its own for the cut and the pairs, and on side 0 for the
+  sizes; the package refuses to score a partial partition.
+- ``maximize_cut_weight`` with ``hard=True`` gives a positive hard score; the engine refuses a hard reward.
 """
 
 from __future__ import annotations
@@ -31,7 +18,7 @@ import math
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-#: The reference catalog order (the engine's list_constraints() order).
+#: In the engine's catalog order.
 REFERENCE_NAMES = (
     "fixed_partition",
     "same_partition_pairs",
@@ -41,7 +28,7 @@ REFERENCE_NAMES = (
     "maximize_cut_weight",
 )
 
-#: The reference defaults: name -> (hard, weight).
+#: Name -> (hard, weight).
 REFERENCE_DEFAULTS = {
     "fixed_partition": (True, 1.0),
     "same_partition_pairs": (True, 1.0),
@@ -51,7 +38,7 @@ REFERENCE_DEFAULTS = {
     "maximize_cut_weight": (False, 1.0),
 }
 
-#: Reference name -> engine name, one entry per constraint.
+#: Reference name -> engine name.
 ENGINE_NAME = {
     "fixed_partition": "fixed_partition_cost",
     "same_partition_pairs": "same_partition_pairs_cost",
@@ -67,7 +54,7 @@ def _pairs(problem: Mapping[str, Any], key: str) -> list[tuple[str, str]]:
 
 
 def constraint_costs(problem: Mapping[str, Any]) -> dict[str, list]:
-    """The reference ``constraint_costs``: ``{reference name: [raw terms]}``."""
+    """Raw terms by reference name."""
     vertices = list(problem["vertices"])
     partition = dict(problem.get("partition", {}))
     edges = list(problem.get("edges", []))
@@ -99,7 +86,6 @@ def constraint_costs(problem: Mapping[str, Any]) -> dict[str, list]:
 
 
 def cut_weight(problem: Mapping[str, Any]) -> int:
-    """The reference ``calculate_score``'s ``problem.cut_weight``."""
     return -constraint_costs(problem)["maximize_cut_weight"][0]
 
 
@@ -107,11 +93,10 @@ def score_costs(
     costs: Mapping[str, Sequence[float]],
     constraints: Sequence[Mapping[str, Any]] | None = None,
 ) -> tuple[int, float]:
-    """The reference ``score_costs``: ``(hard, soft)`` for a selection.
+    """Score raw terms as ``(hard, soft)``.
 
-    ``constraints`` is a list of ``{"name": <reference name>, "weight": float | None,
-    "hard": bool | None, "exponent": float}`` (None = the reference defaults, every
-    constraint at its default level and weight).
+    A pick is ``{"name": <reference name>, "weight": float | None, "hard": bool | None, "exponent": float}``,
+    None = the default; ``constraints`` None = every default.
     """
     selected = (
         [{"name": name, "weight": None, "hard": None, "exponent": 1.0} for name in REFERENCE_NAMES]
@@ -145,17 +130,12 @@ def score_costs(
 def calculate_score(
     problem: Mapping[str, Any], constraints: Sequence[Mapping[str, Any]] | None = None
 ) -> tuple[int, float]:
-    """The reference ``calculate_score`` (without the write-back onto the model)."""
     return score_costs(constraint_costs(problem), constraints)
 
 
 def start_partition(problem: Mapping[str, Any]) -> dict[str, int]:
-    """The start state the reference builds before searching.
-
-    Vertex i takes side i % 2, a fixed vertex its fixed side, and with
-    ``warm_start`` every ``partition`` entry overrides both (a seed against a
-    fixed side is kept: ``with_initial_solution`` refuses one, a raw body may
-    carry one).
+    """The partition the search starts from: vertex i on side i % 2, a fixed vertex on its side. With
+    ``warm_start`` every ``partition`` entry overrides both, even against a fixed side.
     """
     vertices = list(problem["vertices"])
     initial = [index % 2 for index in range(len(vertices))]

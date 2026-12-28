@@ -24,10 +24,8 @@ namespace ba {
 
 namespace {
 
-// The full recompute uses integer arithmetic, with the
-// weights read off the components (their kDefaultWeight is the only place a
-// default lives). The medium weight is in medium units: toEngineScore folds
-// the medium level into soft with kMediumFold.
+// Integer arithmetic, with the weights of the components. The medium weight is in medium units;
+// toEngineScore folds it.
 template <typename Component>
 constexpr std::int64_t integralWeight() {
     constexpr auto weight = static_cast<std::int64_t>(Component::kDefaultWeight);
@@ -49,7 +47,7 @@ constexpr std::int64_t kDepartmentSpecialtyWeight = integralWeight<DepartmentSpe
 constexpr std::int64_t kSpecialtyPriorityWeight = integralWeight<DepartmentSpecialtyPriorityCost>();
 constexpr std::int64_t kPreferredEquipmentWeight = integralWeight<PreferredPatientEquipmentCost>();
 
-// It scores every term on its component's default level.
+// Every term is scored on its component's default level.
 static_assert(BedConflictCost::kDefaultLevel == optimaru::Level::Hard &&
                       FemaleInMaleRoomCost::kDefaultLevel == optimaru::Level::Hard &&
                       MaleInFemaleRoomCost::kDefaultLevel == optimaru::Level::Hard &&
@@ -84,11 +82,10 @@ void ScoreCalculator::prepare(BedPlan& plan) {
     optimaru::require_unique_ids(plan.rooms, "room");
     optimaru::require_unique_ids(plan.beds, "bed");
     optimaru::require_unique_ids(plan.stays, "stay");
-    // The bed count itself is a value: no bed.
+    // The bed count is a value too: "no bed".
     optimaru::require_values_in_range(plan.stays, &Stay::bed, plan.bedCount() + 1, "stay", "bed");
 
-    // Intern every equipment name that appears anywhere (rooms, required,
-    // preferred) into a dense id.
+    // A dense id for every equipment name of the rooms and stays.
     std::map<std::string, int> equipmentIds;
     const auto internEquipment = [&](const std::string& name) {
         const auto [it, inserted] =
@@ -113,7 +110,6 @@ void ScoreCalculator::prepare(BedPlan& plan) {
     }
     plan.equipmentTypeCount = static_cast<int>(equipmentIds.size());
 
-    // Flatten the room equipment sets for O(1) lookups.
     plan.roomEquipmentFlat.assign(plan.rooms.size() * std::max(1, plan.equipmentTypeCount), 0);
     for (std::size_t r = 0; r < plan.rooms.size(); ++r) {
         for (const std::string& equipment : plan.rooms[r].equipment) {
@@ -121,10 +117,8 @@ void ScoreCalculator::prepare(BedPlan& plan) {
         }
     }
 
-    // Resolve each stay's specialty priority per department (-1 == the
-    // department does not offer the specialty). A stay with no specialty (the
-    // empty default) asks for none: priority 1 everywhere, so neither
-    // specialty cost charges it.
+    // Each stay's specialty priority per department (-1 = not offered). A stay without a specialty
+    // has priority 1 everywhere, so no specialty cost charges it.
     for (Stay& stay : plan.stays) {
         if (stay.specialty.empty()) {
             stay.specialtyPriorityByDept.assign(plan.departments.size(), 1);
@@ -150,7 +144,6 @@ ScoreCalculator::SingleImpact ScoreCalculator::singleStayImpact(const BedPlan& p
     const std::int64_t nights = stay.nightCount();
 
     if (value == plan.noBedValue()) {
-        // medium 8: unassignedStaysCost.
         impact.medium += kUnassignedStaysWeight * nights;
         return impact;
     }
@@ -158,7 +151,6 @@ ScoreCalculator::SingleImpact ScoreCalculator::singleStayImpact(const BedPlan& p
     const Room& room = plan.rooms[plan.beds[value].room];
     const Department& department = plan.departments[room.department];
 
-    // hard 2 + 3: femaleInMaleRoomCost / maleInFemaleRoomCost.
     if (stay.patientGender == Gender::FEMALE &&
         room.genderLimitation == GenderLimitation::MALE_ONLY) {
         impact.hard += kFemaleInMaleRoomWeight * nights;
@@ -168,15 +160,13 @@ ScoreCalculator::SingleImpact ScoreCalculator::singleStayImpact(const BedPlan& p
         impact.hard += kMaleInFemaleRoomWeight * nights;
     }
 
-    // hard 5 + 6: departmentMinAgeCost / departmentMaxAgeCost.
     if (department.minimumAge && stay.patientAge < *department.minimumAge)
         impact.hard += kDepartmentMinAgeWeight * nights;
     if (department.maximumAge && stay.patientAge > *department.maximumAge)
         impact.hard += kDepartmentMaxAgeWeight * nights;
 
-    // hard 7: requiredPatientEquipmentCost — when the room misses at least one
-    // required equipment, weigh by the count of required equipment the room
-    // DOES have (the intended, test-pinned semantics).
+    // Counts the required equipment the room has, not what it lacks (see
+    // RequiredPatientEquipmentCost).
     const int roomIndex = plan.beds[value].room;
     std::int64_t requiredPresent = 0;
     for (const int equipmentId : stay.requiredEquipmentIds) {
@@ -186,21 +176,17 @@ ScoreCalculator::SingleImpact ScoreCalculator::singleStayImpact(const BedPlan& p
         impact.hard += kRequiredEquipmentWeight * nights * requiredPresent;
     }
 
-    // soft 9: preferredMaxRoomCapacityCost.
     if (stay.patientPreferredMaximumRoomCapacity &&
         *stay.patientPreferredMaximumRoomCapacity < room.capacity) {
         impact.soft += kPreferredCapacityWeight * nights;
     }
 
-    // soft 10 + 11: departmentSpecialtyCost / departmentSpecialtyPriorityCost.
     const int priority = stay.specialtyPriorityByDept[room.department];
     if (priority < 0)
         impact.soft += kDepartmentSpecialtyWeight * nights;
     else if (priority > 1)
         impact.soft += kSpecialtyPriorityWeight * (priority - 1) * nights;
 
-    // soft 12: preferredPatientEquipmentCost — weigh by the count of preferred
-    // equipment the room lacks.
     std::int64_t preferredMissing = 0;
     for (const int equipmentId : stay.preferredEquipmentIds) {
         if (!plan.roomHasEquipment(roomIndex, equipmentId)) ++preferredMissing;
@@ -217,7 +203,6 @@ Score ScoreCalculator::score(BedPlan& plan) {
     std::int64_t medium = 0;
     std::int64_t soft = 0;
 
-    // Per-stay constraints (hard 2/3/5/6/7, medium 8, soft 9~12).
     for (std::size_t s = 0; s < plan.stays.size(); ++s) {
         const SingleImpact impact = singleStayImpact(plan, static_cast<int>(s), plan.stays[s].bed);
         hard += impact.hard;
@@ -225,7 +210,7 @@ Score ScoreCalculator::score(BedPlan& plan) {
         soft += impact.soft;
     }
 
-    // Pair constraints (hard 1 + 4) over the stays in real beds.
+    // The pairs, over the stays in real beds.
     std::vector<std::vector<int>> bedStays(plan.beds.size());
     std::vector<std::vector<int>> roomStays(plan.rooms.size());
     for (std::size_t s = 0; s < plan.stays.size(); ++s) {

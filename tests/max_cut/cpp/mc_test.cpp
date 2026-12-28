@@ -1,18 +1,4 @@
-// Score and solver tests, engine test/ style: check() + a non-zero exit on
-// any failure.
-//   (1) hand-calculated raw costs and scores, each on the full recompute AND
-//       the default constraint assembly: a positive and a zero case per
-//       constraint, plus the edge cases (self-loops, parallel and zero-weight
-//       edges, self-pairs, the -1 rules)
-//   (2) the default assembly, kept up to date move by move, == full recompute
-//       across random flips, swaps and -1 (unassigned) transitions on random
-//       instances using every fact: the score and every constraint's unit
-//       costs after each move, each constraint non-zero at some point of the
-//       walk
-//   (3) the solver: ScoreChecks::Full (ALNS kicks included), the exact-size
-//       contract, pinning under multi-start, a worker exception rethrown, the
-//       zero budget, an empty graph, brute-force optima, reproducibility
-//       under a step limit, validation
+// Tests of the scoring and the default solve.
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -35,8 +21,7 @@ using namespace mc_test;
 
 namespace {
 
-// The full recompute and a freshly reset default assembly on the current
-// partition; checks that they agree and returns the full one.
+// The score by the full recompute; checks that a freshly reset default assembly agrees.
 Score scoreBothWays(MaxCutProblem& problem, const std::string& label) {
     const Score full = ScoreCalculator::score(problem);
     DecomposedCalculator assembly;
@@ -57,9 +42,6 @@ bool pairIs(const std::int64_t (&costs)[kSideCount], std::int64_t a, std::int64_
     return costs[0] == a && costs[1] == b;
 }
 
-// -------------------------------------------------------------------------
-// (1) Hand-calculated raw costs and scores.
-// -------------------------------------------------------------------------
 void verifyHandCalculated() {
     std::printf("== (1) Hand-calculated costs, positive and zero per constraint ==\n");
     {
@@ -120,8 +102,8 @@ void verifyHandCalculated() {
         expectScore(p, 0, 0.0, "the same graph on one side: cut 0");
     }
     {
-        // Self-pairs: a same self-pair is never split, a different self-pair
-        // is always joined; repeated pairs count once per entry.
+        // A same self-pair is never split, a different self-pair always costs 1; repeated pairs
+        // count per entry.
         MaxCutProblem p = graph({"A", "B"}, {});
         p.samePartitionPairs = {{0, 0}, {0, 1}, {0, 1}};
         p.differentPartitionPairs = {{1, 1}, {0, 1}};
@@ -138,7 +120,7 @@ void verifyHandCalculated() {
               "both on side 1: same 0, different (B,B) + (A,B) -> [0, 2]");
     }
     {
-        // Size bounds with only one bound given.
+        // Only one bound given.
         MaxCutProblem p = graph({"A", "B", "C", "D", "E"}, {});
         p.maxPartitionSize = 3;
         p.side = {0, 0, 0, 0, 1};
@@ -156,7 +138,7 @@ void verifyHandCalculated() {
         expectScore(p, 0, 0.0, "within the bounds");
     }
     {
-        // The -1 rules (mc/model/domain.hpp): an unassigned vertex is in no side.
+        // An unassigned vertex is on no side (mc/model/domain.hpp).
         MaxCutProblem p = graph({"A", "B", "C"}, {{0, 1, 4}, {1, 2, 5}});
         p.fixedSide[2] = 1;
         p.samePartitionPairs = {{0, 1}, {1, 0}};
@@ -182,13 +164,11 @@ void verifyHandCalculated() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (2) The default assembly == full recompute on random walks, per constraint.
-// -------------------------------------------------------------------------
+// Random walk: the default assembly == full recompute, per constraint.
 void verifyAssemblyWalk() {
     std::printf("== (2) Default assembly == full recompute on random walks, per constraint ==\n");
-    // nonZero counts the steps on which each raw cost was non-zero, so a
-    // constraint the walk never exercises fails the test.
+    // Per constraint, the steps on which its raw cost was non-zero. One that never was fails the
+    // test.
     int nonZero[kConstraintCount] = {};
     int mismatches = 0;
     int costMismatches = 0;
@@ -210,7 +190,7 @@ void verifyAssemblyWalk() {
                 const int value = unit(rng) < 0.15 ? kUnassigned : static_cast<int>(rng() % 2);
                 editor.assign(v, value);
             } else {
-                // A swap (or a random 3-vertex batch) as one composite change.
+                // A swap or a random batch of 3 vertices.
                 editor.begin_batch();
                 const int a = static_cast<int>(rng() % n);
                 const int b = static_cast<int>(rng() % n);
@@ -230,8 +210,8 @@ void verifyAssemblyWalk() {
                             static_cast<unsigned long long>(seed), step, live.str().c_str(),
                             full.str().c_str());
             }
-            // Per constraint and side, so opposite errors in two terms cannot
-            // cancel out and the weight-0 imbalance is checked too.
+            // Per constraint and side, so that opposite errors cannot cancel out and the weight-0
+            // imbalance is checked too.
             if (unitCosts(calculator) != expectedUnitCosts(raw) && ++costMismatches <= 3) {
                 std::printf("  RAW COST MISMATCH seed %llu step %d\n",
                             static_cast<unsigned long long>(seed), step);
@@ -256,9 +236,6 @@ void verifyAssemblyWalk() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (3) The solver.
-// -------------------------------------------------------------------------
 Solver::Config steps(std::int64_t count, std::uint64_t seed) {
     Solver::Config config;
     config.time_limit = std::chrono::seconds(30);
@@ -281,8 +258,7 @@ bool solvesCleanly(MaxCutProblem& p, const Solver::Config& config) {
 void verifySolver() {
     std::printf("== (3) Solver ==\n");
     {
-        // ScoreChecks::Full re-checks every incremental score against a reset; the
-        // early ALNS trigger exercises the -1 ruins too.
+        // The early kick trigger brings the ruins (sides at -1) under ScoreChecks::Full too.
         MaxCutProblem p = randomInstance(30, 77, 0.0, /*bounds=*/false);
         Solver::Config config = steps(4000, 3);
         config.score_checks = optimaru::ScoreChecks::Full;
@@ -292,7 +268,7 @@ void verifySolver() {
         check(solvesCleanly(p, config), "FULL_ASSERT solve with ALNS kicks: no score corruption");
     }
     {
-        // Exact size: the solver forces swaps only, whatever the config says.
+        // Exact size: swaps only, whatever the config says.
         MaxCutProblem p = randomInstance(30, 78, 0.0, /*bounds=*/false);
         p.minPartitionSize = p.maxPartitionSize = 15;
         Solver::Config config = steps(4000, 4);
@@ -302,8 +278,7 @@ void verifySolver() {
         check(solvesCleanly(p, config), "FULL_ASSERT exact-size solve: no score corruption");
     }
     {
-        // Exact size: a seed of the right size and one of the wrong size keep
-        // their sizes (the exact-size contract), the wrong one its hard penalty.
+        // Exact size: a seed keeps its side sizes, one of the wrong size also its hard cost.
         MaxCutProblem right = graph({"A", "B", "C", "D"}, {{0, 1, 2}, {1, 2, 3}, {2, 3, 4}});
         right.minPartitionSize = right.maxPartitionSize = 2;
         MaxCutProblem wrong = right;
@@ -324,7 +299,7 @@ void verifySolver() {
               "a wrong-size seed keeps 3 + 1 and its -2 hard");
     }
     {
-        // Pinned vertices never move, under multi-start too.
+        // Fixed vertices never move, with parallel starts too.
         bool kept = true;
         for (std::uint64_t seed = 0; seed < 5; ++seed) {
             MaxCutProblem p = graph({"A", "B", "C", "D"}, {{0, 1, 2}, {1, 2, 3}, {2, 3, 4}});
@@ -348,10 +323,8 @@ void verifySolver() {
         check(pinned, "random instance: no fixed vertex moved (ALNS kicks, 3 starts)");
     }
     {
-        // An exception in a parallel worker (here a throwing on_new_best on
-        // worker 0) is rethrown by solve() once every worker has joined,
-        // instead of terminating the process; it also stops the other
-        // workers, which would otherwise run the whole 30 s budget.
+        // An exception in a parallel start (here from on_new_best) comes out of solve() and stops
+        // the other starts, which would otherwise run for the whole 30 s.
         MaxCutProblem p = randomInstance(40, 31, 0.0, /*bounds=*/false);
         Solver::Config config;
         config.parallel_solver_count = 3;
@@ -370,7 +343,7 @@ void verifySolver() {
               "... and stops the other workers early (budget 30 s)");
     }
     {
-        // The zero budget returns the start partition, scored.
+        // A zero budget returns the start partition, scored.
         Solver::Config none;
         none.time_limit = std::chrono::milliseconds(0);
         MaxCutProblem p = graph({"A", "B", "C", "D"}, {{0, 1, 2}, {1, 2, 3}, {2, 3, 4}});
@@ -404,7 +377,7 @@ void verifySolver() {
               "exact size with one movable vertex: no search (no size-changing fallback)");
     }
     {
-        // Brute-force optima on small random instances.
+        // Small random instances reach the brute-force optimum.
         int reached = 0;
         const int instances = 20;
         for (std::uint64_t seed = 11; seed < 11 + instances; ++seed) {
@@ -415,11 +388,8 @@ void verifySolver() {
             Solver::Config config = steps(20000, seed);
             config.time_limit = std::chrono::seconds(5);
             config.target_score = optimum;
-            // Same-side pairs chain vertices into clusters that only move
-            // together; a single flip of a cluster member always loses hard
-            // first, so plain late acceptance can stall on such an instance.
-            // The ruin-and-recreate as-move unassigns a few vertices at once
-            // and puts them back greedily, which moves a whole cluster.
+            // Same-side pairs chain vertices into clusters, and a flip of one member always costs
+            // hard, so late acceptance can stall. Ruin and recreate moves a whole cluster.
             config.ruin_recreate_as_move_weight = 0.05;
             Solver(config).solve(p);
             reached += sameScore(p.score, optimum) ? 1 : 0;
@@ -428,8 +398,7 @@ void verifySolver() {
                                             " small instances reach the brute-force optimum");
     }
     {
-        // Reproducible under a step limit; multi-start never scores below one
-        // start.
+        // Reproducible under a step limit; several starts are never worse than one.
         MaxCutProblem a = randomInstance(40, 21, 0.0, false);
         MaxCutProblem b = a;
         Solver(steps(3000, 7)).solve(a);
@@ -444,7 +413,6 @@ void verifySolver() {
               "3 parallel starts (seed 7 included) score >= the single start");
     }
     {
-        // Validation.
         auto rejects = [](MaxCutProblem p) {
             try {
                 ScoreCalculator::prepare(p);

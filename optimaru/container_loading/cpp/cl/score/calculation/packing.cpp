@@ -26,13 +26,9 @@ int shared(int a, int la, int b, int lb) {
     return high > low ? high - low : 0;
 }
 
-// How an item that leaves later, at (lx, ly, lz) of size (ll, lw, lh), stands
-// in the way of one that leaves earlier, at (ex, ey, ez) of size (el, ew,
-// eh), as unloadingOrderCost counts it: 0 not, 1 between it and the door (at
-// or beyond its door-side face, overlapping it across and up; not when the
-// later item lies wholly within problem.reachLength of that face), 2 on top of
-// it (at or above its top, overlapping it along and across; not when the later
-// item is lifted off by hand).
+// Whether an item that leaves later, at (lx, ly, lz), is in the way of one that leaves earlier, at
+// (ex, ey, ez): 0 = no, 1 = between it and the door (and not wholly within problem.reachLength of
+// its door-side face), 2 = on top of it (and not lifted off by hand).
 int inTheWay(const ContainerLoadingProblem& problem, int ex, int ey, int ez, int el, int ew, int eh,
              int lx, int ly, int lz, int ll, int lw, int lh, bool laterByHand) {
     if (shared(ey, ew, ly, lw) == 0) return 0;
@@ -44,15 +40,13 @@ int inTheWay(const ContainerLoadingProblem& problem, int ex, int ey, int ez, int
     return 0;
 }
 
-// The same for two placed boxes.
 int inTheWay(const ContainerLoadingProblem& problem, const Box& earlier, const Box& later) {
     return inTheWay(problem, earlier.x, earlier.y, earlier.z, earlier.length, earlier.width,
                     earlier.height, later.x, later.y, later.z, later.length, later.width,
                     later.height, later.byHand);
 }
 
-// Whether item `item` at x in a length `length` along x lies outside its
-// stop's zone in container `container` (false for an item without one).
+// Whether `item`, `length` long at x, reaches outside its stop's zone; false without a zone.
 bool outsideZone(const ContainerLoadingProblem& problem, int container, int item, int x,
                  int length) {
     int low = 0;
@@ -61,21 +55,17 @@ bool outsideZone(const ContainerLoadingProblem& problem, int container, int item
            (x < low || x + length > high);
 }
 
-// How far a load passed down may exceed what an item carries before it
-// counts: it absorbs the rounding of the shares (see stackingExcess, the one
-// other user; the decoder and the cost must agree).
+// How far a load may exceed what an item carries before it counts: the shares are rounded. The
+// decoder and stackingExcess must agree on it.
 double loadTolerance(double load, double carried) {
     return std::max(1e-6, 1e-12 * std::max(load, carried));
 }
 
-// Whether `load` is more than an item that carries `carried` takes.
 bool over(double load, double carried) { return load - carried > loadTolerance(load, carried); }
 
-// The load `weight`, resting on `supports`, passed down through the placed
-// boxes to those that carry a limit or stand on one that does: `added` gets
-// (box, what it adds on that box), highest box index first. A box's supports
-// come before it in `boxes`, so taking the entries by falling index passes
-// everything a box receives on before the box is reached.
+// Passes `weight`, resting on `supports`, down to the boxes that carry a limit or stand on one that
+// does. `added` gets (box, load added), highest index first: a box's supports have lower indices,
+// so a box has received everything before it passes it on.
 void passDown(const Packing& packing, const std::vector<std::pair<int, double>>& supports,
               double weight, std::vector<std::pair<int, double>>& added) {
     added.clear();
@@ -102,11 +92,9 @@ void passDown(const Packing& packing, const std::vector<std::pair<int, double>>&
     }
 }
 
-// Box `index` was just placed (or is replayed): its weight, passed down
-// through the boxes it stands on, is added to the loads they carry. Each box's
-// weight is added once, when it is placed, always by the same steps, so a
-// decode resumed from a prefix (truncate replays the kept boxes in order) has
-// exactly the loads of one made from scratch.
+// Adds the weight of the box just placed (or replayed) to the loads of the boxes under it. Always
+// in the order of placement, so a decode resumed from a prefix has exactly the loads of one from
+// scratch.
 void addLoad(const ContainerLoadingProblem& problem, Packing& packing, std::size_t index,
              std::vector<std::pair<int, double>>& supports,
              std::vector<std::pair<int, double>>& added) {
@@ -125,9 +113,7 @@ void addLoad(const ContainerLoadingProblem& problem, Packing& packing, std::size
     for (const auto& [box, load] : added) packing.carried[static_cast<std::size_t>(box)] += load;
 }
 
-// How many items stand in the tallest column on each box (Packing::above),
-// again from what the boxes stand on: a box's supports come before it, so the
-// boxes from last to first reach every box after everything on it.
+// Packing::above again, last box first: a box's supports have lower indices.
 void recomputeAbove(Packing& packing) {
     const std::size_t count = packing.boxes.size();
     packing.above.assign(count, 0);
@@ -140,7 +126,7 @@ void recomputeAbove(Packing& packing) {
     }
 }
 
-// Forget everything the decode did from list position `keep` on.
+// Drops everything the decode did from list position `keep` on.
 void truncate(const ContainerLoadingProblem& problem, Packing& packing, int keep) {
     std::size_t kept = packing.boxes.size();
     while (kept > 0 && packing.boxes[kept - 1].position >= keep) --kept;
@@ -156,8 +142,7 @@ void truncate(const ContainerLoadingProblem& problem, Packing& packing, int keep
     points.erase(std::remove_if(points.begin(), points.end(),
                                 [keep](const Point& point) { return point.born >= keep; }),
                  points.end());
-    // The rooms of the free points, as the boxes kept leave them: a point
-    // covered again, or one whose ray a removed box stopped, is measured anew.
+    // A point that is free again, or whose ray a removed box stopped, is measured anew.
     for (Point& point : points) {
         bool stale = false;
         if (point.died != Point::kOpen) {
@@ -166,8 +151,7 @@ void truncate(const ContainerLoadingProblem& problem, Packing& packing, int keep
             stale = true;
         }
         if (point.room[0] < 0) continue;  // not measured yet
-        // The boxes taken away (still in `boxes` past `kept`) may have stopped
-        // the rays of points that stay.
+        // The removed boxes (in `boxes` past `kept`) may have stopped the rays of points that stay.
         for (std::size_t r = kept; r < packing.boxes.size() && !stale; ++r) {
             const Box& box = packing.boxes[r];
             const bool inX = box.x <= point.x && point.x < box.x + box.length;
@@ -188,8 +172,7 @@ void truncate(const ContainerLoadingProblem& problem, Packing& packing, int keep
     }
     if (problem.anyLoadLimit && removed) {
         packing.bearsLimit.resize(kept);
-        // The loads again, the kept boxes added in the order they were placed:
-        // the same additions a decode from scratch makes.
+        // The loads again, in the order of placement.
         packing.carried.assign(kept, 0.0);
         std::vector<std::pair<int, double>> supports;
         std::vector<std::pair<int, double>> added;
@@ -201,16 +184,15 @@ void truncate(const ContainerLoadingProblem& problem, Packing& packing, int keep
     }
 }
 
-// How many cells a container's length is cut into for Packing::cells.
+// The most cells a container's length is cut into (Packing::cells).
 constexpr int kCells = 32;
 
 int cellOf(const Packing& packing, int x) {
     return std::min(static_cast<int>(packing.cells.size()) - 1, x / packing.cellLength);
 }
 
-// Calls visit(box) for every box whose x-range may meet [low, high) (high >
-// low): once per cell, so a box that spans several cells may be visited more
-// than once. visit returns true to stop; the function then returns true.
+// Calls visit(box) for every box whose x-range may meet [low, high) (high > low), possibly more
+// than once. Stops and returns true when visit does.
 template <typename Visit>
 bool anyInRange(const Packing& packing, int low, int high, Visit&& visit) {
     const int first = cellOf(packing, std::max(0, low));
@@ -223,8 +205,8 @@ bool anyInRange(const Packing& packing, int low, int high, Visit&& visit) {
     return false;
 }
 
-// Calls visit(index, box) for every box whose top is at height z, in index
-// order; visit returns true to stop.
+// Calls visit(index, box) for every box whose top is at height z, in index order. Stops when visit
+// returns true.
 template <typename Visit>
 void eachTopAt(const Packing& packing, int z, Visit&& visit) {
     auto at = std::lower_bound(packing.tops.begin(), packing.tops.end(), std::make_pair(z, -1));
@@ -239,15 +221,12 @@ bool feasible(const ContainerLoadingProblem& problem, const Container& container
         point.z + o.height > container.fillHeight)
         return false;
     if (point.z > 0) {
-        // The base rests on the tops that end exactly where it starts. Placed
-        // items do not overlap, so the areas add up without counting any
-        // twice (and, being whole numbers, to the same sum in any order).
-        // Checked first: high up, most points fail here.
+        // The tops the base rests on do not overlap, so their areas add up. Checked first: high up,
+        // most points fail here.
         const double base = static_cast<double>(o.length) * static_cast<double>(o.width);
         const double needed = problem.minSupportRatio * base;
-        // The tolerance absorbs the rounding of ratio * base; capped at half an
-        // area unit, since `supported` is a sum of whole areas, so the decoder
-        // never accepts a base a whole unit short (the evaluators check at 1e-6).
+        // The tolerance absorbs the rounding of ratio * base. At most half an area unit, so a base
+        // a whole unit short is never accepted.
         const double enough = needed - std::min(0.5, 1e-9 * std::max(1.0, needed));
         double supported = 0.0;
         bool done = false;
@@ -269,8 +248,8 @@ bool feasible(const ContainerLoadingProblem& problem, const Container& container
     });
 }
 
-// Slide the point (x, y, z) back along one axis until it meets the far face
-// of a placed item or the wall at 0; returns its coordinate on that axis.
+// Slides (x, y, z) back along one axis to the next box or the wall at 0; returns the coordinate on
+// that axis.
 int slide(const Packing& packing, int x, int y, int z, int axis) {
     int best = 0;
     if (axis == 0) {
@@ -281,7 +260,6 @@ int slide(const Packing& packing, int x, int y, int z, int axis) {
         }
         return best;
     }
-    // Along y or z only the boxes whose x-range holds x can stop it.
     anyInRange(packing, x, x + 1, [&](const Box& box) {
         const bool inX = box.x <= x && x < box.x + box.length;
         const bool inY = box.y <= y && y < box.y + box.width;
@@ -296,14 +274,13 @@ int slide(const Packing& packing, int x, int y, int z, int axis) {
     return best;
 }
 
-// How far the room reaches from a point along x, y and z: up to the next
-// placed item the ray from the point meets, or the wall.
+// How far the room reaches from a point along x, y and z: to the next box the ray meets, or the
+// wall.
 void freeRoom(const Container& container, const Packing& packing, const Point& point, int room[3]) {
     int endX = container.length;
     int endY = container.width;
     int endZ = container.fillHeight;
-    // Along y and z only the boxes whose x-range holds the point's x can stop
-    // the ray: those of its cell.
+    // Along y and z only the boxes of the point's own cell can stop the ray.
     anyInRange(packing, point.x, point.x + 1, [&](const Box& box) {
         if (!(box.x <= point.x && point.x < box.x + box.length)) return false;
         const bool inY = box.y <= point.y && point.y < box.y + box.width;
@@ -312,8 +289,7 @@ void freeRoom(const Container& container, const Packing& packing, const Point& p
         if (inY && box.z >= point.z) endZ = std::min(endZ, box.z);
         return false;
     });
-    // Along x: the cells from the point's on, until a cell starts beyond the
-    // nearest box found.
+    // Along x: cell by cell, until one starts beyond the nearest box found.
     const int cellCount = static_cast<int>(packing.cells.size());
     for (int c = cellOf(packing, point.x); c < cellCount && c * packing.cellLength < endX; ++c) {
         for (int index : packing.cells[static_cast<std::size_t>(c)]) {
@@ -329,13 +305,9 @@ void freeRoom(const Container& container, const Packing& packing, const Point& p
     room[2] = endZ - point.z;
 }
 
-// Whether an item that leaves at `order`, put at `point` in orientation `o`,
-// would block a placed item or be blocked by one (the pairs
-// unloadingBlocks counts). Only the cells that can hold such a box are looked
-// at: a later stop in the way lies beyond the item's far end or above it
-// (cells from the item's x-range on), an earlier stop it would be in the way
-// of ends at or before its x or lies under it (cells up to the end of its
-// x-range); a cell whose orders are all on the wrong side is skipped.
+// Whether an item that leaves at `order`, put at `point`, would block a placed item or be blocked
+// by one (a pair unloadingBlocks counts). Looks only at the cells that can hold such a box, and
+// skips those whose orders are all on the wrong side.
 bool blocks(const ContainerLoadingProblem& problem, const Packing& packing, int order, bool byHand,
             const Point& point, const Orientation& o) {
     const int cellCount = static_cast<int>(packing.cells.size());
@@ -352,7 +324,7 @@ bool blocks(const ContainerLoadingProblem& problem, const Packing& packing, int 
                 return true;
         }
     }
-    // Earlier stops: behind it (box ends at or before point.x) or under it.
+    // Earlier stops: behind it or under it.
     for (int c = 0; c <= highCell; ++c) {
         if (packing.cellLowOrder[static_cast<std::size_t>(c)] >= order) continue;
         for (int index : packing.cells[static_cast<std::size_t>(c)]) {
@@ -366,7 +338,6 @@ bool blocks(const ContainerLoadingProblem& problem, const Packing& packing, int 
     return false;
 }
 
-// The order bounds of every cell, from its boxes.
 void refreshOrderBounds(Packing& packing) {
     const std::size_t count = packing.cells.size();
     packing.cellLowOrder.assign(count, std::numeric_limits<int>::max());
@@ -381,8 +352,7 @@ void refreshOrderBounds(Packing& packing) {
     }
 }
 
-// A front no box reaches: an item whose stop has no box yet goes where the
-// points lead it.
+// For a stop without a placed box: no depth to stay within.
 constexpr int kNoFront = std::numeric_limits<int>::max();
 
 void noteFront(std::vector<std::pair<int, int>>& stopFront, const Box& box) {
@@ -395,7 +365,7 @@ void noteFront(std::vector<std::pair<int, int>>& stopFront, const Box& box) {
     stopFront.emplace_back(box.order, box.x + box.length);
 }
 
-// A cost at the three levels (hard, medium, soft), compared level by level.
+// A cost at the three levels, compared level by level.
 struct Cost {
     double level[3] = {0.0, 0.0, 0.0};
     static Cost of(const double (&weights)[3], double amount) {
@@ -416,9 +386,7 @@ struct Cost {
     }
 };
 
-// How many placed items an item that leaves at `order`, put at `point` in
-// orientation `o`, would block or be blocked by: the pairs it adds to
-// unloadingBlocks.
+// How many pairs the item would add to unloadingBlocks.
 int blockCount(const ContainerLoadingProblem& problem, const Packing& packing, int order,
                bool byHand, const Point& point, const Orientation& o) {
     int count = 0;
@@ -436,8 +404,7 @@ int blockCount(const ContainerLoadingProblem& problem, const Packing& packing, i
     return count;
 }
 
-// What a box at `point` in orientation `o` would stand on: the placed boxes
-// whose tops are at its base, each with its share of the contact area.
+// The boxes a box at `point` would stand on, each with its share of the contact area.
 void supportsOf(const Packing& packing, const Point& point, const Orientation& o,
                 std::vector<std::pair<int, double>>& out) {
     out.clear();
@@ -460,15 +427,13 @@ void supportsOf(const Packing& packing, const Point& point, const Orientation& o
     for (auto& support : out) support.second /= contact;
 }
 
-// Whether an item of `weight` at `point` in orientation `o` would put more on
-// a placed box than its maxLoadOnTop.
+// Whether an item of `weight` at `point` would put more on a placed box than its maxLoadOnTop.
 bool overloads(const ContainerLoadingProblem& problem, const Packing& packing, double weight,
                const Point& point, const Orientation& o,
                std::vector<std::pair<int, double>>& supports,
                std::vector<std::pair<int, double>>& added) {
     if (point.z == 0 || weight <= 0.0) return false;
-    // Most places stand on nothing that carries a limit: then nothing is
-    // passed down to one, and the shares need not be computed.
+    // Most places stand on nothing that carries a limit: no shares to compute then.
     bool reachesLimit = false;
     eachTopAt(packing, point.z, [&](int index, const Box& box) {
         reachesLimit = packing.bearsLimit[static_cast<std::size_t>(index)] &&
@@ -491,9 +456,8 @@ bool overloads(const ContainerLoadingProblem& problem, const Packing& packing, d
     return false;
 }
 
-// For every box under box `from`, directly or not, how many layers up `from`
-// is from it at most (the longest chain of supports between them); -1 for the
-// others. `from` itself gets 0.
+// For every box under `from`, directly or not, how many layers up `from` is at most; -1 for the
+// others, 0 for `from` itself.
 void reachDown(const Packing& packing, int from, std::vector<int>& reach) {
     reach.assign(packing.boxes.size(), -1);
     reach[static_cast<std::size_t>(from)] = 0;
@@ -509,14 +473,11 @@ void reachDown(const Packing& packing, int from, std::vector<int>& reach) {
     }
 }
 
-// Whether item `item` at `point` in orientation `o` would stand on an item
-// against a stacking rule, have one stand on it against a rule (an item
-// placed earlier over an overhang), or make a column taller than an item's
-// maxStackLayers: its own, or that of an item under it. The columns are the
-// ones the supports recorded at placement make: a box that ends under an
-// earlier box's overhang is not counted as carrying it here (as for the load
-// limits), while stackingViolations, from the geometry, counts it. This only
-// steers the decoder; the cost counts what is left.
+// Whether `item` at `point` would stand on an item (or have one stand on it) against a stacking
+// rule, or make a column taller than a maxStackLayers.
+//
+// A box placed under an earlier box's overhang does not count as carrying it here, as for the load
+// limits. stackingViolations does count it. This only steers the decoder.
 bool breaksStacking(const ContainerLoadingProblem& problem, const Packing& packing, int item,
                     const Point& point, const Orientation& o, std::vector<int>& reach) {
     const auto touches = [&](const Box& box) {
@@ -539,7 +500,7 @@ bool breaksStacking(const ContainerLoadingProblem& problem, const Packing& packi
             return true;
     }
     if (!problem.anyLayerLimit) return false;
-    // The layer it would be in, and the boxes it would stand on, right under it.
+    // The layer it would be in, and the boxes right under it.
     int level = 1;
     int highest = -1;
     reach.assign(packing.boxes.size(), -1);
@@ -574,10 +535,7 @@ bool breaksStacking(const ContainerLoadingProblem& problem, const Packing& packi
     return false;
 }
 
-// How much an item of `weight` at `point` in orientation `o` would put on the
-// placed boxes beyond their maxLoadOnTop, summed and rounded up per box as
-// stackingExcess does: what it adds to that cost, the loads it leaves alone
-// (those already over) not counted again.
+// What an item of `weight` at `point` would add to stackingExcess.
 std::int64_t overloadExcess(const ContainerLoadingProblem& problem, const Packing& packing,
                             double weight, const Point& point, const Orientation& o,
                             std::vector<std::pair<int, double>>& supports,
@@ -604,16 +562,14 @@ std::int64_t overloadExcess(const ContainerLoadingProblem& problem, const Packin
     return excess;
 }
 
-// How far apart two footprints are in the floor plane: the larger of the gaps
-// along x and along y (0 where they overlap in both).
+// How far apart two footprints are: the larger of the gaps along x and y (0 where they overlap).
 int floorGap(int ax, int al, int ay, int aw, int bx, int bl, int by, int bw) {
     const int gapX = std::max({0, bx - (ax + al), ax - (bx + bl)});
     const int gapY = std::max({0, by - (ay + aw), ay - (by + bw)});
     return std::max(gapX, gapY);
 }
 
-// Whether item `item` at `point` in orientation `o` would stand closer to a
-// placed item than a segregation rule's distance allows.
+// Whether `item` at `point` would be closer to a placed item than a segregation rule allows.
 bool tooClose(const ContainerLoadingProblem& problem, const Packing& packing, int item,
               const Point& point, const Orientation& o) {
     for (const Box& box : packing.boxes) {
@@ -647,11 +603,9 @@ void addPoint(Packing& packing, const Container& container, int x, int y, int z,
     points.insert(at, point);
 }
 
-// What a box about to be placed at `at` in orientation `o` stands on, kept in
-// the Packing (Packing::supportStart and what follows), with its layer when
-// some item sets a layer limit; returns whether a load limit is under it. Out
-// of line: only problems with load or layer limits call it, and it stays out
-// of place()'s way for the others.
+// Records what a box about to be placed stands on (Packing::supportStart and what follows) and its
+// layer. Returns whether a load limit is under it. Out of line: only problems with load or layer
+// limits need it.
 [[gnu::noinline]] bool recordSupports(const ContainerLoadingProblem& problem, Packing& packing,
                                       const Point& at, const Orientation& o, int item,
                                       std::vector<std::pair<int, double>>& supports) {
@@ -678,8 +632,7 @@ void addPoint(Packing& packing, const Container& container, int x, int y, int z,
     return reachesLimit;
 }
 
-// The columns under the box just placed (index `placed`) are a layer taller
-// where it tops them.
+// Raises Packing::above of the boxes under the one just placed.
 [[gnu::noinline]] void raiseColumns(Packing& packing, int placed, std::vector<int>& reach) {
     reachDown(packing, placed, reach);
     for (std::size_t b = 0; b < reach.size(); ++b) {
@@ -715,8 +668,7 @@ void place(const ContainerLoadingProblem& problem, Packing& packing, const Conta
     packing.boxes.push_back(box);
     if (problem.anyLayerLimit) raiseColumns(packing, index, reach);
     if (problem.anyLoadLimit) {
-        // Only the loads on boxes that carry a limit are read, and those
-        // change only when the new box's weight reaches one.
+        // A load is read only on boxes that carry a limit.
         packing.carried.push_back(0.0);
         if (reachesLimit) addLoad(problem, packing, packing.boxes.size() - 1, supports, added);
     }
@@ -730,7 +682,7 @@ void place(const ContainerLoadingProblem& problem, Packing& packing, const Conta
     }
     const std::pair<int, int> top(box.z + box.height, index);
     packing.tops.insert(std::lower_bound(packing.tops.begin(), packing.tops.end(), top), top);
-    // The rays from the free points that the new box now stops.
+    // The new box may stop the rays of the free points.
     for (Point& point : packing.points) {
         if (point.died != Point::kOpen || point.room[0] < 0) continue;
         const bool inX = box.x <= point.x && point.x < box.x + box.length;
@@ -781,10 +733,8 @@ void decode(const ContainerLoadingProblem& problem, int container, const std::ve
     } else {
         truncate(problem, out, keep);
     }
-    // One cell per 16 items of the list, up to kCells: a short list is
-    // checked box by box, where cells would cost more than they save. When
-    // the count changes the kept boxes are filed again; the cells change how
-    // long a decode takes and never what it gives.
+    // One cell per 16 items, up to kCells: for a short list, cells cost more than they save. The
+    // cells never change the result.
     const int cells = std::clamp(count / 16, 1, kCells);
     if (static_cast<int>(out.cells.size()) != cells) {
         out.cellLength = std::max(1, (space.length + cells - 1) / cells);
@@ -802,16 +752,14 @@ void decode(const ContainerLoadingProblem& problem, int container, const std::ve
     std::vector<std::pair<int, double>> supports;
     std::vector<std::pair<int, double>> added;
     std::vector<int> reach;
-    // Per unloadOrder of the placed boxes, how deep its boxes reach (the
-    // largest x + length).
+    // Per unloadOrder, how deep its placed boxes reach (the largest x + length).
     std::vector<std::pair<int, int>> stopFront;
     if (problem.anyUnloadOrder) {
         for (const Box& placed : out.boxes) {
             if (placed.order != Box::kNoOrder) noteFront(stopFront, placed);
         }
     }
-    // The weight placed so far, which an optional item may not take above the
-    // container's limit.
+    // The weight placed so far, for the optional items.
     const bool weighed = problem.anyOptional && space.maxWeight.has_value();
     std::int64_t placedWeight = 0;
     if (weighed) {
@@ -829,15 +777,10 @@ void decode(const ContainerLoadingProblem& problem, int container, const std::ve
         const int smallest = problem.smallestSide[static_cast<std::size_t>(item)];
         const int first = problem.orientationStart[static_cast<std::size_t>(item)];
         const int last = problem.orientationStart[static_cast<std::size_t>(item) + 1];
-        // What a place breaks decides its class: 0 nothing, and (for an item
-        // with an order) within the depth its stop has reached so far; 1
-        // nothing, beyond that depth; 2 an unloading order; 3 a load limit, a
-        // stacking rule, a layer limit or a segregation distance.
-        // Per class, the first point that takes the item in an orientation of
-        // that class, and of those orientations the one that divides the free
-        // room best (the earliest of equals). The search stops at the first
-        // point of class 0, or once a point of class 1 is held and the points
-        // start beyond the stop's depth (none of class 0 can follow); without
+        // The class of a place: 0 = breaks nothing and is within the depth its stop has reached; 1
+        // = breaks nothing, beyond that depth; 2 = breaks an unloading order or a stop zone; 3 =
+        // breaks a load limit, a stacking rule, a layer limit or a segregation distance. Each class
+        // keeps its first point and the orientation there that divides the room best. Without
         // orders and limits every place is of class 0.
         const bool ordered = problem.anyUnloadOrder && box.unloadOrder.has_value();
         const bool limited = problem.anyLoadLimit && box.weight > 0;
@@ -848,7 +791,6 @@ void decode(const ContainerLoadingProblem& problem, int container, const std::ve
         const bool spaced =
                 itemClass >= 0 && problem.keepsDistance[static_cast<std::size_t>(itemClass)];
         const double weight = static_cast<double>(box.weight);
-        // The highest base it can have: on the floor when bottomOnly.
         const int topBase = box.bottomOnly ? 0 : space.fillHeight - smallest;
         int front = kNoFront;
         if (ordered) {
@@ -862,8 +804,7 @@ void decode(const ContainerLoadingProblem& problem, int container, const std::ve
         const int pointCount = static_cast<int>(out.points.size());
         for (int k = 0; k < pointCount && chosenPoint[0] < 0; ++k) {
             Point& point = out.points[static_cast<std::size_t>(k)];
-            // The points are sorted by x first (before()): from here on none
-            // can hold a place within the stop's depth.
+            // The points are sorted by x: from here on none is within the stop's depth.
             if (chosenPoint[1] >= 0 && point.x >= front) break;
             if (point.died != Point::kOpen) continue;
             if (point.x + smallest > space.length || point.y + smallest > space.width ||
@@ -874,7 +815,6 @@ void decode(const ContainerLoadingProblem& problem, int container, const std::ve
                 continue;
             for (int o = first; o < last; ++o) {
                 const Orientation& orientation = problem.orientations[static_cast<std::size_t>(o)];
-                // Longer than the room along an axis: the item in the way overlaps it.
                 if (orientation.length > point.room[0] || orientation.width > point.room[1] ||
                     orientation.height > point.room[2])
                     continue;
@@ -892,7 +832,6 @@ void decode(const ContainerLoadingProblem& problem, int container, const std::ve
                     kind = 2;
                 else if (point.x + orientation.length > front)
                     kind = 1;
-                // A class already taken by an earlier point stays with it.
                 if (chosenPoint[kind] >= 0 && chosenPoint[kind] != k) continue;
                 int fit = 0;
                 if (last - first > 1) {
@@ -900,9 +839,8 @@ void decode(const ContainerLoadingProblem& problem, int container, const std::ve
                     fit = (room[0] % orientation.length == 0 ? 1 : 0) +
                           (room[1] % orientation.width == 0 ? 1 : 0) +
                           (room[2] % orientation.height == 0 ? 1 : 0);
-                    // An item that leaves at a stop: the shallowest
-                    // orientation along x first, so that a stop builds a
-                    // thin wall across the space and not a long row.
+                    // For an item with an order, the shallowest orientation first: a stop builds a
+                    // thin wall across the space, not a long row.
                     if (ordered) fit += 4 * (kMaxLength - orientation.length);
                 }
                 if (fit > chosenFit[kind]) {
@@ -914,15 +852,13 @@ void decode(const ContainerLoadingProblem& problem, int container, const std::ve
         }
         int kind = chosenPoint[0] >= 0 ? 0 : chosenPoint[1] >= 0 ? 1 : -1;
         if (kind < 0) {
-            // Every place left breaks an order, a limit or a stacking rule: the
-            // one that costs least by the weights of the solve, or none if
-            // leaving the item out costs no more. Of equal costs, blocking wins over
+            // Every place left breaks something: take the cheapest by the weights of the solve, or
+            // leave the item out if that costs less. Of equal costs, blocking wins over
             // overloading, and either over leaving the item out.
             const BreakWeights& weights = problem.breakWeights;
             Cost best = Cost::of(box.optional ? weights.optional : weights.unplaced,
                                  static_cast<double>(box.priority));
-            // Only the first place of each class is priced: a later one that
-            // breaks less is not looked for.
+            // Only the first place of each class is priced.
             for (int candidate : {3, 2}) {
                 if (chosenPoint[candidate] < 0) continue;
                 const Point& point = out.points[static_cast<std::size_t>(chosenPoint[candidate])];
@@ -941,8 +877,7 @@ void decode(const ContainerLoadingProblem& problem, int container, const std::ve
                                 weights.overload,
                                 static_cast<double>(overloadExcess(problem, out, weight, point,
                                                                    orientation, supports, added))));
-                    // A rule, a layer limit or a segregation distance counts once
-                    // per place, however many it breaks.
+                    // Counted once per place, however many it breaks.
                     if (stacked && breaksStacking(problem, out, item, point, orientation, reach))
                         cost = cost.plus(Cost::of(weights.stacking, 1.0));
                     if (spaced && tooClose(problem, out, item, point, orientation))
@@ -1013,9 +948,7 @@ std::int64_t stackingExcess(const ContainerLoadingProblem& problem, const Packin
     }
     if (!limited) return 0;
 
-    // Top down: every item above a given one has a higher base, so by the
-    // time an item is reached everything that rests on it has been passed
-    // down to it.
+    // Top down: a box is reached after everything that rests on it.
     std::vector<std::size_t> order(count);
     for (std::size_t i = 0; i < count; ++i) order[i] = i;
     std::stable_sort(order.begin(), order.end(),
@@ -1042,8 +975,7 @@ std::int64_t stackingExcess(const ContainerLoadingProblem& problem, const Packin
             below.emplace_back(other, area);
             contact += area;
         }
-        // The decoder never places an item above the floor without support;
-        // the guard keeps this function from relying on that.
+        // A guard: the decoder places nothing above the floor without support.
         if (contact <= 0.0) continue;
         for (const auto& [other, area] : below) load[other] += passed * area / contact;
     }
@@ -1053,11 +985,8 @@ std::int64_t stackingExcess(const ContainerLoadingProblem& problem, const Packin
         if (!limit) continue;
         const double carried = static_cast<double>(*limit);
         const double over = load[index] - carried;
-        // A whole unit per started unit. The tolerance absorbs the rounding
-        // of the shares, which add up to a whole weight again; double's
-        // rounding grows with the load (about 1e-5 at 1e11), so the tolerance
-        // is relative: 1e-12 of the load, at least 1e-6. Below 0.1 of a unit
-        // up to loads of 1e11, so a real excess of a whole unit always counts.
+        // Rounded up to a whole unit. The tolerance is relative, since the rounding of the shares
+        // grows with the load; it stays below 0.1 of a unit up to loads of 1e11.
         const double tolerance = loadTolerance(load[index], carried);
         if (over > tolerance) excess += static_cast<std::int64_t>(std::ceil(over - tolerance));
     }
@@ -1132,8 +1061,7 @@ int balancePerMille(const ContainerLoadingProblem& problem, int container, const
     return result;
 }
 
-// Over the unplaced items of the list: their priorities, the optional ones
-// apart, and the weight of the optional ones. Kept with the decode.
+// The costs of the unplaced items, kept with the decode.
 void tallyUnplaced(const ContainerLoadingProblem& problem, const Packing& packing) {
     packing.unplacedCost = 0;
     packing.optionalCost = 0;
@@ -1194,8 +1122,8 @@ std::int64_t segregationPairs(const ContainerLoadingProblem& problem, const Pack
 
 namespace {
 
-// The axle loads of one decode, stage by stage, with the size of the numbers
-// each was computed from (for the rounding tolerance of axleExcess).
+// The axle loads stage by stage, each with the size of the numbers it was computed from (for the
+// tolerance of axleExcess).
 void axleLoads(const ContainerLoadingProblem& problem, int container, const Packing& packing,
                std::vector<AxleStage>& out, std::vector<double>* scales) {
     out.clear();
@@ -1207,9 +1135,8 @@ void axleLoads(const ContainerLoadingProblem& problem, int container, const Pack
     const double pf = static_cast<double>(front.position);
     const double pr = static_cast<double>(rear.position);
     const double span = pr - pf;
-    // A weight w at x puts w (pr - x) / span on the front group and the rest on
-    // the rear: what the cargo puts on them is linear in its weight W and its
-    // moment M about x = 0, front = (pr W - M) / span.
+    // A weight w at x puts w (pr - x) / span on the front group and the rest on the rear. For a
+    // load of weight W and moment M about x = 0: front = (pr W - M) / span.
     double emptyFront = 0.0;
     double emptyRear = 0.0;
     if (front.emptyLoad || rear.emptyLoad) {
@@ -1221,9 +1148,8 @@ void axleLoads(const ContainerLoadingProblem& problem, int container, const Pack
         emptyFront = tare * (pr - middle) / span;
         emptyRear = tare - emptyFront;
     }
-    // The stops, and at each stage the weight and moment of what stays, summed
-    // afresh (taking the leaving items off a running sum would carry its
-    // rounding from stage to stage).
+    // Weight and moment are summed afresh at each stage: subtracting the leaving items would carry
+    // the rounding along.
     std::vector<int> stops;
     for (const Box& box : packing.boxes) {
         const auto& order = problem.items[static_cast<std::size_t>(box.item)].unloadOrder;
@@ -1269,17 +1195,15 @@ std::int64_t axleExcess(const ContainerLoadingProblem& problem, int container,
     if (packing.axleExcess >= 0) return packing.axleExcess;
     packing.axleExcess = 0;
     const Container& space = problem.containers[static_cast<std::size_t>(container)];
-    // A vehicle with nothing placed in it is not on the road.
+    // An empty vehicle is not on the road.
     if (space.axleGroups.size() != 2 || packing.boxes.empty()) return 0;
     std::vector<AxleStage> stages;
     std::vector<double> scales;
     axleLoads(problem, container, packing, stages, &scales);
     std::int64_t worst = 0;
     for (std::size_t s = 0; s < stages.size(); ++s) {
-        // Each group's excess rounded up to a whole unit. The tolerance absorbs
-        // the rounding of the shares; it grows with the size of the numbers
-        // they come from (about 1e-11 of it), so a load computed to exactly
-        // its limit is not counted over it.
+        // Each group's excess, rounded up to a whole unit. The tolerance is relative (about 1e-11),
+        // so a load computed to exactly its limit does not count.
         std::int64_t over = 0;
         for (std::size_t g = 0; g < 2; ++g) {
             const double limit = static_cast<double>(space.axleGroups[g].maxLoad);
@@ -1300,8 +1224,7 @@ std::int64_t stackingViolations(const ContainerLoadingProblem& problem, const Pa
     if (!problem.anyStackRule && !problem.anyLayerLimit) return 0;
     const std::vector<Box>& boxes = packing.boxes;
     const std::size_t count = boxes.size();
-    // Bottom up: what an item stands on has a lower base, so its layer is known
-    // by the time the item is reached.
+    // Bottom up: what an item stands on is reached before it.
     std::vector<std::size_t> order(count);
     for (std::size_t i = 0; i < count; ++i) order[i] = i;
     std::stable_sort(order.begin(), order.end(),
@@ -1359,8 +1282,7 @@ std::int64_t balanceExcess(const ContainerLoadingProblem& problem, int container
     }
     if (weight <= 0.0) return 0;
     std::int64_t excess = 0;
-    // Per axis, the offset beyond the limit in percent of the half size,
-    // rounded up; the tolerance keeps a rounding of the moments from counting.
+    // In percent of the half size, rounded up; the tolerance absorbs the rounding of the moments.
     const auto beyond = [&excess](double centre, double half, const std::optional<double>& limit) {
         if (!limit) return;
         const double over = 100.0 * (std::fabs(centre - half) / half - *limit);

@@ -2,8 +2,7 @@ from ..._constraint import Constraint
 
 
 class CrowdControlRiskCost(Constraint):
-    """A crowd-risk talk in a timeslot that holds two or more other risky talks — the
-    hallway overflows. Default: hard, weight 1."""
+    """A crowd-risk talk in a timeslot that holds two or more other risky talks. Default: hard, weight 1."""
 
     name = "crowd_control_risk_cost"
     label_en = "Crowd control risk"

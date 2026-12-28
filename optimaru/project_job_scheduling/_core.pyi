@@ -1,37 +1,15 @@
-"""Type stubs for `optimaru.project_job_scheduling._core` — the project-job-scheduling C++ solver.
+"""Type stubs of the project-job-scheduling C++ solver.
 
-The compiled module wraps the C++ domain in `optimaru/project_job_scheduling/cpp`,
-which imports the generic engine in `core/optimaru`.
+The only decision is `Allocation.mode_delay`, the execution mode and the delay in one integer::
 
-The only decision variable is `Allocation.mode_delay` (assignment-shape int) — a composite
-encoding of the two decisions per allocation (execution mode, delay∈[0, delay_range_size))::
+    -1                                  unassigned (uses no resource, takes no time)
+    delay * max_mode_count + mode_slot  (mode index = mode_slot % the job's mode count, so
+                                        every value is valid for every job)
 
-    -1                                  uninitialized (no resource use;
-                                        dates pass through with delay 0/duration 0)
-    delay * max_mode_count + mode_slot  real mode index = mode_slot %
-                                        the job's mode count — every value of
-                                        the global range is valid for every
-                                        job
+The dates follow from it: `calculate_score` and `Solver.solve` fill them in.
 
-The dates (predecessors_done_date → start_date → end_date) are derived state:
-`calculate_score` / `Solver.solve` recompute and fill them in topological order.
-
-Score convention (hard / medium / soft levels; all penalties), at
-the default weights (the C++ components' kDefaultWeight, see constraint_info()):
-  hard   1. non_renewable_resource_capacity_cost  total use per non-renewable resource
-                                                  above capacity: -(excess) (global)
-  hard   2. renewable_resource_capacity_cost      use per renewable resource x day
-                                                  above capacity: -(excess) (global)
-  medium 3. project_delay_cost                    SINK end date - critical path end date
-                                                  (positive only): -(sum of delays)
-                                                  (medium units, global)
-  soft   4. makespan_cost                         -(latest SINK end date) (global)
-
-Internally the engine uses Score(int64 hard, double soft), mapped as
-`engine.soft = medium * 10**9 + soft` (the domain's medium fold, "into_soft" with unit
-10**9; level priority holds while |soft| < 10**9; see cpp/pjs/model/domain.hpp for
-the exact rules). Medium weights are in medium units: project_delay_cost's default
-weight is 1, not 10**9.
+The score has three levels, hard / medium / soft. The engine folds medium into soft at 10^9 per unit, which
+keeps the order of the levels while |soft| < 10^9. Medium weights are in medium units (days).
 """
 
 from collections.abc import Callable, Iterable, Sequence
@@ -41,7 +19,7 @@ from typing import Any, Literal, NamedTuple
 from optimaru.moves import MoveLibrary
 
 class Score:
-    """Hard / medium / soft score. hard 0 == feasible. Lexicographic comparison (hard first)."""
+    """Hard / medium / soft, compared in that order. Hard 0 = feasible."""
     @property
     def hard(self) -> int: ...
     @property
@@ -49,7 +27,7 @@ class Score:
     @property
     def soft(self) -> int: ...
     def is_feasible(self) -> bool:
-        """True when hard >= 0: no hard constraint is violated."""
+        """True when no hard constraint is violated (hard >= 0)."""
 
 class JobType(Enum):
     SOURCE = ...
@@ -57,8 +35,9 @@ class JobType(Enum):
     SINK = ...
 
 class Project:
-    """Problem fact: a project. release_date is only the reference of the
-    project_delay_cost constraint (it does not force the start)."""
+    """A project. release_date only shifts the end of its critical path (project_delay_cost); it does not hold back
+    the start.
+    """
     def __init__(self, id: str, release_date: int = 0, critical_path_duration: int = 0) -> None: ...
     id: str
     release_date: int
@@ -67,9 +46,9 @@ class Project:
         """release_date + critical_path_duration."""
 
 class Resource:
-    """Problem fact: a resource. Renewable capacity is per day, otherwise for the whole
-    horizon. `project` is an index into ProjectJobSchedule.projects, -1 == global
-    (informational — constraints only look at capacity/renewable)."""
+    """A resource. The capacity of a renewable one is per day, of any other over the whole horizon. `project` is an
+    index, -1 = global; no constraint reads it.
+    """
     def __init__(self, id: str, capacity: int, renewable: bool = True, project: int = -1) -> None: ...
     id: str
     capacity: int
@@ -77,22 +56,22 @@ class Resource:
     project: int
 
 class ResourceRequirement:
-    """Resource demand of an execution mode. `resource` is an index into
-    ProjectJobSchedule.resources."""
+    """What an execution mode takes of a resource (an index into ProjectJobSchedule.resources)."""
     def __init__(self, resource: int, requirement: int) -> None: ...
     resource: int
     requirement: int
 
 class ExecutionMode:
-    """One execution mode of a job (duration + resource demand)."""
+    """One execution mode of a job: its duration in days and its resource demand."""
     def __init__(self, id: str, duration: int = 0, resource_requirements: list[ResourceRequirement] = ...) -> None: ...
     id: str
     duration: int
     resource_requirements: list[ResourceRequirement]
 
 class Job:
-    """Problem fact: a job. `project` is an index; every job needs at least one
-    execution mode (SOURCE/SINK have one zero-duration mode by convention)."""
+    """A job of a project (an index), with at least one execution mode. SOURCE and SINK have one of duration 0 by
+    convention.
+    """
     def __init__(
         self, id: str, project: int, job_type: JobType = ..., execution_modes: list[ExecutionMode] = ...
     ) -> None: ...
@@ -102,10 +81,10 @@ class Job:
     execution_modes: list[ExecutionMode]
 
 class Allocation:
-    """The allocation of one job (1:1 with jobs). `mode_delay` is the
-    decision variable (see the encoding in the module docstring), written by the solver.
-    `predecessor_allocations` are predecessor allocation indices (must be acyclic).
-    SOURCE/SINK allocations are always pinned; `pinned` also fixes a STANDARD one."""
+    """The allocation of one job. `mode_delay` is the decision (see the module docstring).
+    `predecessor_allocations` are allocation indices without a cycle. SOURCE and SINK allocations are always
+    pinned; `pinned` fixes a STANDARD one.
+    """
     def __init__(
         self,
         id: str,
@@ -127,13 +106,11 @@ class Allocation:
     def end_date(self) -> int: ...
 
 class ProjectJobSchedule:
-    """The problem and its solution. The constructor validates the instance (index ranges, jobs
-    without modes, predecessor graph cycles, an id used twice among the projects, the
-    resources, the jobs or the allocations -> ValueError). solve changes the allocations'
-    `mode_delay`, the derived dates and `score` in place.
+    """The problem and its solution. The constructor raises ValueError for an index out of range, a job without
+    modes, a precedence cycle and an id used twice.
 
-    Note: list attributes such as `allocations` return copies, so use
-    `set_assignment` to change assignments."""
+    `allocations` and the other lists return copies: write the decisions with `set_assignment`.
+    """
     def __init__(
         self,
         projects: list[Project],
@@ -158,29 +135,25 @@ class ProjectJobSchedule:
     def max_mode_count(self) -> int: ...
     def allocation_count(self) -> int: ...
     def value_count(self) -> int:
-        """delay_range_size * max_mode_count (size of the assignment-shape value range)."""
+        """The number of values of `mode_delay`: delay_range_size * max_mode_count."""
     def encode_value(self, delay: int, mode_slot: int) -> int:
-        """delay * max_mode_count + mode_slot. A job's mode index is always a
-        valid slot."""
+        """delay * max_mode_count + mode_slot. A mode index of the job is always a valid slot."""
     def delay_of_value(self, value: int) -> int: ...
     def mode_slot_of_value(self, value: int) -> int: ...
     def execution_mode_index_of_value(self, allocation: int, value: int) -> int:
-        """slot % the job's mode count (composite value -> real mode index)."""
+        """The mode index of a value: slot % the job's mode count."""
     def assignment(self) -> list[int]:
-        """Current mode_delay value per allocation (the solution)."""
+        """The current mode_delay per allocation (-1 = unassigned)."""
     def set_assignment(self, assignment: list[int]) -> None:
-        """Bulk-write the decision variable (`allocations` returns copies, so writing
-        individual elements has no effect)."""
+        """Write every allocation's mode_delay."""
 
 def calculate_score(schedule: ProjectJobSchedule) -> Score:
-    """Full recompute of the hard / medium / soft score; also refreshes the derived dates
-    (predecessors_done_date/start_date/end_date) (also stored in schedule.score)."""
+    """The score at the default constraints, also stored in schedule.score, with the derived dates updated."""
 
 class SolverConfig:
-    """The solver settings, by stage of the solve: ``stop``, ``perturbation``, ``custom_moves``, ``moves``, ``acceptance``, ``ruin_recreate``, ``run``.
-
-    Read and write a setting as ``config.<group>.<name>``, or give whole groups when making it:
-    ``SolverConfig(stop={"time_limit_seconds": 10})``. See `optimaru._config`."""
+    """The solver settings, by stage of the solve. Read and write one as ``config.<group>.<name>``, or give whole
+    groups when making it: ``SolverConfig(stop={"time_limit_seconds": 10})``. See `optimaru._config`.
+    """
 
     def __init__(
         self,
@@ -202,17 +175,16 @@ class SolverConfig:
         """``config.construction``: The first solution s0."""
 
         portfolio: str
-        """The construction portfolio: "off" (default), "rotate" (start i of a multi-start
-        run uses construction i mod n) or "best" (every start runs every registered
-        construction and keeps the best). Without a registered construction it changes
-        nothing as long as the construction finishes within the time limit (under a
-        portfolio it stops there and places the rest without a scan: the result may
-        leave elements unassigned or break hard constraints). See
-        docs/build-extensions.md, "Constructions of your own"."""
+        """The construction portfolio: "off" (default), "rotate" (start i of a multi-start run uses construction i
+        mod n) or "best" (every start runs every registered construction and keeps the best). Under a portfolio
+        a construction stops at the time limit, which may leave elements unassigned or hard constraints broken.
+        See docs/build-extensions.md, "Constructions of your own".
+        """
         portfolio_seconds: float
-        """"best": the wall time all constructions of a start may take together. 0 = a
-        tenth of the time limit. "best" depends on the clock, so it is not reproducible for a
-        seed; "rotate" is, as long as the construction finishes within the time limit."""
+        """"best": the wall time all constructions of a start may take together; 0 = a tenth of the time limit.
+        "best" is not reproducible for a seed, "rotate" is (while the construction finishes within the time
+        limit).
+        """
 
     construction: Construction
     """The first solution s0."""
@@ -225,9 +197,9 @@ class SolverConfig:
         step_limit: int
         unimproved_step_limit: int
         target_score: tuple[int, int, int]
-        """Stop early once (hard, medium, soft) is reached. -(2**63) on medium or
-        soft means no floor on the soft side (only hard is compared), so
-        (0, -(2**63), -(2**63)) stops at the first feasible solution."""
+        """(hard, medium, soft): stop once the best score reaches this. -(2**63) on medium or soft compares hard
+        only, so (0, -(2**63), -(2**63)) stops at the first feasible solution.
+        """
 
     stop: Stop
     """When the search stops: the first limit reached."""
@@ -249,21 +221,20 @@ class SolverConfig:
         """``config.custom_moves``: A step's move: this use case's own moves, each with an equal part of their share of steps (one part stays with the small moves); and your own in C++ (`libraries`)."""
 
         serial_schedule: bool
-        """Enable SerialScheduleMove: change the order of the schedule (one allocation's place, a
-        group's, or an execution mode) and place every allocation again in that order, each as early
-        as its predecessors and the renewable resources allow. Without it the search changes one
-        delay or mode at a time and stalls above what the order of the allocations allows."""
+        """SerialScheduleMove: change the order of the schedule (the place of one allocation or a group, or an
+        execution mode) and place every allocation again in that order, as early as its predecessors and the
+        renewable resources allow. Without it the search changes one delay or mode at a time and stalls early.
+        """
         share: float
-        """Share of the steps the built-in strategies leave that is divided equally between the
-        serial schedule move and the small moves together (at the default 0.2 the move has a tenth
-        of them). The move makes a few passes over the schedule where a built-in move changes one
-        value."""
+        """The share of the steps left by the built-in strategies that the serial schedule move and the small moves
+        divide equally (0.2: the move has a tenth of them). The move costs a few passes over the schedule.
+        """
         libraries: Sequence[MoveLibrary]
-        """Moves of your own in C++: what `optimaru.moves.build` and `optimaru.moves.load`
-        return. None by default. See docs/move-libraries.md."""
+        """Moves of your own in C++, from `optimaru.moves.build` or `optimaru.moves.load`. None by default. See
+        docs/move-libraries.md.
+        """
         library_share: float
-        """The part of all steps, 0 to 1, that the libraries' moves take together (0.1); the
-        other moves share the rest as they would without a library."""
+        """The part of all steps, 0 to 1, that the libraries' moves take together (0.1)."""
 
     custom_moves: CustomMoves
     """A step's move: this use case's own moves, each with an equal part of their share of steps (one part stays with the small moves); and your own in C++ (`libraries`)."""
@@ -281,8 +252,9 @@ class SolverConfig:
         """``config.acceptance``: Whether the candidate becomes the current solution."""
 
         late_acceptance_size: int
-        """0 = automatic: clamp(16 * allocations, 400, 3200).
-        The automatic length ends on a descent, which takes the last tenth of the limit; one of your own does not."""
+        """0 = automatic: clamp(16 * allocations, 400, 3200). The automatic length ends on a descent over the last
+        tenth of the limit; one you set does not.
+        """
 
     acceptance: Acceptance
     """Whether the candidate becomes the current solution."""
@@ -302,11 +274,11 @@ class SolverConfig:
         random_seed: int
         parallel_solver_count: int
         full_assert: bool
-        """Full score checks: compares the incremental score to a full recompute after every move
-        (for debugging; very slow)."""
+        """Check every incremental score against a full recompute (debugging, much slower)."""
         on_new_best: Callable[[int, Score], None] | None
-        """Called with (step, score) on every new best solution, in the same levels as
-        the final schedule.score of the solve method in use."""
+        """Called on every new best solution with (step, score). The score has the levels of the final
+        schedule.score.
+        """
 
     run: Run
     """Seeds, parallel starts and debugging aids."""
@@ -314,51 +286,48 @@ class SolverConfig:
 class Solver:
     def __init__(self, config: SolverConfig = ...) -> None: ...
     def solve(self, schedule: ProjectJobSchedule) -> None:
-        """Solves in place: fills allocations[*].mode_delay, the derived dates and
-        schedule.score. Pinned allocations (every SOURCE/SINK + user-pinned STANDARD)
-        keep their values, and uninitialized pinned allocations are first fixed to
-        (first mode, delay 0)."""
+        """Solves in place: fills mode_delay, the derived dates and schedule.score. Pinned allocations keep their
+        value; one that is unassigned is first set to (first mode, delay 0).
+        """
 
     def solve_with_constraints(self, schedule: ProjectJobSchedule, constraints: Iterable[Any] | None = ...) -> None:
-        """Score the same solve with a caller-chosen constraint set
-        (see optimaru.project_job_scheduling.constraints). The given list replaces the default set; None
-        keeps the default set. A name may be picked several times: each pick is its own
-        instance with its own knobs, its level included, and the instances add up.
-        schedule.score reports the three levels the assembly put the terms on (a medium
-        constraint with level="soft" lands on soft, a soft one with level="medium" on
-        medium)."""
+        """The same solve, scored by the constraints given (optimaru.project_job_scheduling.constraints) instead of
+        the default set; None = the defaults. A name may be picked several times, each pick with its own knobs,
+        and the picks add up. schedule.score reports each term on the level its pick gave it.
+        """
 
 def list_constraints() -> list[str]:
-    """Constraint names scored by this domain (default assembly order, snake_case).
-    The same names optimaru.project_job_scheduling.constraints uses."""
+    """The constraint names, in catalog order."""
 
 def constraint_costs(
     schedule: ProjectJobSchedule, constraints: Iterable[Any] | None = ...
 ) -> dict[str, dict[str, Any]]:
-    """Raw cost of every constraint, before weight/exponent/offset/level:
-    {key: {"costs": [...], "weight": float, "exponent": float, "offset": float,
-    "clip": bool, "global": bool, "level": "hard" | "medium" | "soft",
-    "reward": bool, "level_flippable": bool, "name": str, "label": str,
-    "default_weight": float, "default_level": str,
-    "medium_fold": {"kind": "into_soft", "unit": 1e9}}}. All four constraints are
-    global, so each "costs" list holds the one total, which exponent / offset / clip
-    shape once. None = the default constraints; a pick list (as for solve) scores
-    exactly those picks, each entry carrying its pick's knobs, the k-th pick of a name
-    keyed "<name>#<k>" from the second on. `medium_fold` is on EVERY entry (the fold
-    belongs to the domain), and `optimaru.project_job_scheduling.constraints.score()` applies it."""
+    """Raw cost of every constraint, before weight, exponent, offset and level, in list_constraints() order: {key:
+    {"costs": [...], "weight": float, "exponent": float, "offset": float, "clip": bool, "global": bool, "level":
+    "hard" | "medium" | "soft", "reward": bool, "level_flippable": bool, "name": str, "label": str,
+    "default_weight": float, "default_level": str, "medium_fold": {"kind": "into_soft", "unit": 1e9}}}.
+
+    "costs" has one total: all four constraints are global. "medium_fold" is on every entry.
+
+    None = the default constraints. With a pick list, each entry has its pick's knobs, and the k-th pick of a
+    name, from the second on, has the key "<name>#<k>". `optimaru.project_job_scheduling.constraints.score()`
+    turns it into a score.
+    """
 
 def recommend_placements(
     schedule: ProjectJobSchedule, target: Any, top: int = 5, constraints: Iterable[Any] | None = None
 ) -> list[dict[str, Any]]:
-    """The best `top` places for an allocation id, best first (optimaru._placements): "value" (an
-    (execution mode id, delay) pair), "score", "score_change" and "constraints". Read-only."""
+    """The best `top` places for an allocation id, best first: "value" (an (execution mode id, delay) pair),
+    "score", "score_change" and "constraints". Read-only.
+    """
 
 def explain_placements(schedule: ProjectJobSchedule, constraints: Iterable[Any] | None = None) -> dict[str, Any]:
-    """Per placed one, the score with the entity moved to its best other value ("alternative"), by
-    constraint; per unplaced one, its best place and "blocked_by". Read-only."""
+    """For each placed one, the score at its best other value ("alternative"), by constraint. For each unplaced
+    one, its best place and "blocked_by". Read-only.
+    """
 
 class ConstraintInfo(NamedTuple):
-    """One constraint-catalog row, read off the C++ default assembly."""
+    """One row of the constraint catalog."""
 
     name: str
     default_level: Literal["hard", "medium", "soft"]
@@ -368,10 +337,6 @@ class ConstraintInfo(NamedTuple):
     default_enabled: bool
 
 def constraint_info() -> list[ConstraintInfo]:
-    """The constraint catalog, in list_constraints() order: each component's default
-    level and weight (in units of that level; project_delay_cost is medium, weight 1),
-    whether its level may be flipped, whether it is a reward, and whether it is scored
-    when no constraints are given.
-
-    The last row is disruption_cost (soft, 1, default_enabled False; not in list_constraints()),
-    which a pick takes with a reference plan: DisruptionCost(reference=...)."""
+    """The constraint catalog, in list_constraints() order. The last row, disruption_cost, is in no default set: it
+    needs a reference plan.
+    """

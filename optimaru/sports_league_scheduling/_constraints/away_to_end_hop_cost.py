@@ -2,9 +2,9 @@ from ..._constraint import Constraint
 
 
 class AwayToEndHopCost(Constraint):
-    """Km the away team travels home after a match in a round with no round index right
-    after it (the season's **last** round, or the last round before a gap in the indices).
-    Default: soft, weight 1."""
+    """Km the away team travels home after a match in a round with no round index right after it: the last round,
+    or the last before a gap in the indices. Per round. Default: soft, weight 1.
+    """
 
     name = "away_to_end_hop_cost"
     label_en = "Travel home after the last round"

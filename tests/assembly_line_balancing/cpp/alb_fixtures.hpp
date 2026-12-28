@@ -1,7 +1,7 @@
 #ifndef ALB_TEST_FIXTURES_HPP
 #define ALB_TEST_FIXTURES_HPP
 
-// Shared instances of alb_test.cpp and alb_plugin_test.cpp.
+// Instances shared by the C++ tests.
 
 #include <cmath>
 #include <cstdint>
@@ -28,7 +28,7 @@ inline bool sameScore(const Score& a, const Score& b) {
     return a.hard == b.hard && std::fabs(a.soft - b.soft) < 1e-9;
 }
 
-// The ten registry names, in catalog order.
+// The constraint names, in catalog order.
 inline const std::vector<std::string> kNames = {
         "stationCapacityCost",   "taskPrecedenceCost",        "maxStationsCost",
         "taskStationBoundsCost", "fixedTaskStationsCost",     "forbiddenTaskStationsCost",
@@ -36,8 +36,7 @@ inline const std::vector<std::string> kNames = {
         "workloadImbalanceCost",
 };
 
-// Each component's unit costs summed, by constraint name: what
-// namedTotals(ScoreCalculator::rawCosts()) gives for the default assembly.
+// Each component's unit costs summed, by name.
 inline std::map<std::string, double> assemblyTotals(const alb::DecomposedCalculator& calculator) {
     std::map<std::string, double> totals;
     for (const auto& entry : calculator.constraint_costs()) {
@@ -48,7 +47,7 @@ inline std::map<std::string, double> assemblyTotals(const alb::DecomposedCalcula
     return totals;
 }
 
-// The ten raw totals by registry name (the keys of constraint_costs()).
+// The raw totals of the full recompute, by name.
 inline std::map<std::string, double> namedTotals(const RawCosts& raw) {
     return {
             {"stationCapacityCost", static_cast<double>(raw.stationCapacityCost)},
@@ -64,10 +63,8 @@ inline std::map<std::string, double> namedTotals(const RawCosts& raw) {
     };
 }
 
-// Compares the maintained per-constraint totals of one walk state with a
-// full recompute: prints the first mismatching constraint (at most
-// `printBudget` times) and records every constraint that is non-zero.
-// Returns true when every constraint agrees.
+// Whether every constraint's maintained total equals the full recompute's. Prints the first
+// difference (at most `printBudget` times) and counts the constraints that are non-zero.
 inline bool sameTotals(const std::map<std::string, double>& maintained,
                        const std::map<std::string, double>& recomputed,
                        std::map<std::string, int>& nonZeroStates, const std::string& where,
@@ -87,8 +84,7 @@ inline bool sameTotals(const std::map<std::string, double>& maintained,
     return same;
 }
 
-// True (and silent) when every name of `names` was non-zero in at least one
-// walk state; otherwise prints the names that never were.
+// Whether every name was non-zero in some state of the walk; prints those that never were.
 inline bool everyConstraintNonZero(const std::map<std::string, int>& nonZeroStates,
                                    const std::vector<std::string>& names) {
     bool all = true;
@@ -152,8 +148,7 @@ inline AssemblyLineBalancingProblem fixtureH() {
     return p;
 }
 
-// The zero fixture Z: a feasible line on facts of the same kinds (no
-// self-pair, D shortened to 2):
+// Fixture Z, a feasible line with the same kinds of facts:
 //   cycle 5, max_stations 3
 //   A: duration 3, station 0, fixed 0, forbidden [1, 1]
 //   B: duration 3, station 1, min_station 1
@@ -177,10 +172,8 @@ inline AssemblyLineBalancingProblem fixtureZ() {
     return p;
 }
 
-// A random instance with every feature: duplicate and self arcs (the graph
-// may be cyclic; only scoring uses it), groups of 2..4 with repeats, pairs
-// with self-pairs, station domains, fixed and forbidden stations (repeats),
-// an optional max_stations, and stations in [-1, n + 1].
+// A random instance with every feature, duplicates and self-pairs included. The graph may have
+// cycles: only scoring uses it. Stations in [-1, n + 1].
 inline AssemblyLineBalancingProblem randomInstance(int taskCount, std::uint64_t seed) {
     std::mt19937_64 rng(seed);
     auto below = [&rng](int bound) {
@@ -214,8 +207,7 @@ inline AssemblyLineBalancingProblem randomInstance(int taskCount, std::uint64_t 
     return p;
 }
 
-// A SALBP-1-like instance: a layered acyclic precedence graph, durations
-// 1..cycle/2, no zoning.
+// A SALBP-1 instance: a layered acyclic graph, durations 1..cycle/2, no zoning.
 inline AssemblyLineBalancingProblem salbpInstance(int taskCount, std::uint64_t seed) {
     std::mt19937_64 rng(seed);
     AssemblyLineBalancingProblem p;

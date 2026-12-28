@@ -5,18 +5,9 @@
 
 namespace bp {
 
-// Hard, weight 1: itemConflictCost — conflict pairs (must-separate items)
-// placed in one bin. Raw cost per bin = the listed pairs whose two items are
-// both in it; a pair listed twice (or reversed) counts per listing. 0 =
-// every pair is apart (or has an unassigned item).
-//
-// Unit granularity: the cost is per BIN, so an exponent != 1 shapes the
-// bin's count: two violated pairs in one bin at exponent 2 cost 4, not 1 + 1.
-//
-// Delta contract: a sum of pair terms, so the marginal cost of one member is
-// the number of its partners (with multiplicity) among the other members —
-// O(partners + members) with a scratch mark per item, 0 at once for an item
-// without conflicts.
+// Conflict pairs in one bin. Per bin: the listed pairs with both items in it (a pair listed twice
+// or reversed counts per listing). The exponent shapes the bin's count. An item adds the number of
+// its partners among the other members: O(partners + members), O(1) without conflicts.
 struct ItemConflictCost final : BpUnitConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;
