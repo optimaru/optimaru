@@ -287,8 +287,7 @@ def parameter_uses(problem: KnapsackProblemModel) -> list[ParameterUse]:
     """The parameters `problem` sets away from their defaults that act only through a cost.
 
     `knapsack.solve` (and so `solve_request`) refuses a selection that holds none of a
-    parameter's costs (`optimaru._constraint.require_costs`). The table is in the use-case
-    guide ("Parameters and their costs", docs/use-cases/README.md)."""
+    parameter's costs (`optimaru._constraint.require_costs`). The table is in docs/input-fields.md."""
     uses = []
     if problem.resource_capacities:
         uses.append(ParameterUse("the problem", "resource_capacities", {}, ("resource_capacity_cost",)))

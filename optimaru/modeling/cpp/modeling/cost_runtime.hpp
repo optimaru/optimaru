@@ -1,14 +1,13 @@
-// What a cost function that optimaru.modeling compiled from Python stands on
-// (optimaru/modeling/_compiler/): Python's arithmetic, sums, lists and dicts, on numbers.
+// What a cost function compiled from Python stands on (optimaru/modeling/_compiler/): Python's
+// arithmetic, sums, lists and dicts, on numbers.
 //
-//   - An int is an Int (64 bits), a float a double, a bool a bool. Any other
-//     Python object is an Int: its number among the objects that can be there.
+//   - An int is an Int (64 bits), a float a double, a bool a bool. Any other Python object is an
+//     Int: its number among the objects that can be there.
 //   - Every function here answers bit for bit what CPython does.
-//   - Where Python would raise, and where an int would leave 64 bits, they call
-//     ask_python(): the compiled function answers NaN and the engine asks the
-//     Python function itself, which raises, or answers.
+//   - Where Python would raise, and where an int would leave 64 bits, they call ask_python(): the
+//     compiled function answers NaN and the engine asks the Python function.
 //
-// Standard library only, and little of it: a solve waits for this to compile.
+// Keep the includes few: a solve waits for this to compile.
 #ifndef MODELING_COST_RUNTIME_HPP
 #define MODELING_COST_RUNTIME_HPP
 
@@ -63,9 +62,7 @@ inline Int some(Int a) {
     return a - 1;
 }
 
-// ---------------------------------------------------------------------------
-// Numbers
-// ---------------------------------------------------------------------------
+// --- Numbers ---
 
 inline Int add(Int a, Int b) {
     Int out;
@@ -83,8 +80,7 @@ inline Int multiply(Int a, Int b) {
     return out;
 }
 
-// An int where a float is needed and Python would have kept the int: the same
-// number, so nothing past 2^53.
+// An int where a float is needed: exact only up to 2^53.
 inline double exact(Int a) {
     constexpr Int limit = Int{1} << 53;
     if (a > limit || a < -limit) ask_python();
@@ -137,8 +133,8 @@ inline Int power(Int base, Int exponent) {
     }
 }
 
-// What a function of the C library answered, checked as Python does: a NaN that
-// is not from a NaN, and an infinity from finite numbers, are errors there.
+// A C library function's result, checked as Python does: a NaN that is not from a NaN, and an
+// infinity from finite numbers, are errors there.
 inline double checked(double out, double a, double b = 0.0) {
     if (std::isnan(out) ? !std::isnan(a) && !std::isnan(b)
                         : std::isinf(out) && std::isfinite(a) && std::isfinite(b)) {
@@ -185,8 +181,7 @@ inline double round_to_digits(double a, int digits) {
     return std::strtod(text, nullptr);
 }
 
-// math.hypot and math.dist of `count` differences (vector_norm of CPython's
-// mathmodule.c): scaled, squared without loss, and one step of correction.
+// math.hypot and math.dist of `count` differences, as vector_norm in CPython's mathmodule.c.
 inline double norm(double* values, int count) {
     double largest = 0.0;
     for (int i = 0; i < count; ++i) {
@@ -213,9 +208,7 @@ inline double norm(double* values, int count) {
     return (root + (sum - 1.0 + (low + lost)) / (2.0 * root)) / scale;
 }
 
-// ---------------------------------------------------------------------------
-// None or a number
-// ---------------------------------------------------------------------------
+// --- None or a number ---
 
 template <typename T>
 struct Maybe {
@@ -228,9 +221,7 @@ struct Maybe {
     }
 };
 
-// ---------------------------------------------------------------------------
-// Tuples
-// ---------------------------------------------------------------------------
+// --- Tuples ---
 
 template <typename... Items>
 struct Tuple {};
@@ -262,9 +253,7 @@ bool less(const Tuple<First, Rest...>& a, const Tuple<First, Rest...>& b) {
     return !less(b.first, a.first) && less(a.rest, b.rest);
 }
 
-// ---------------------------------------------------------------------------
-// Lists
-// ---------------------------------------------------------------------------
+// --- Lists ---
 
 // The place of index i among n elements: from the end when it is negative.
 inline Int place(Int i, Int n) {
@@ -503,9 +492,7 @@ void sort(List<T>& items) {
     sort<kReverse>(beside, items);
 }
 
-// ---------------------------------------------------------------------------
-// heapq: the same steps, so the same order in the list
-// ---------------------------------------------------------------------------
+// --- heapq: the same steps, so the same order in the list ---
 
 template <typename T>
 void sift_down(List<T>& heap, Int start, Int at) {
@@ -555,9 +542,7 @@ T heappushpop(List<T>& heap, T item) {
     return heap.size() != 0 && less(heap[0], item) ? heapreplace(heap, std::move(item)) : item;
 }
 
-// ---------------------------------------------------------------------------
-// Dicts and sets
-// ---------------------------------------------------------------------------
+// --- Dicts and sets ---
 
 // What Python's hash() of an int is.
 inline Int hash_of(Int a) {
@@ -565,8 +550,8 @@ inline Int hash_of(Int a) {
     return hash == -1 ? -2 : hash;
 }
 
-// A set as CPython keeps it (setobject.c), for a loop over it to have the same
-// order. Every key comes with its hash.
+// A set as CPython keeps it (setobject.c), so that a loop over it has the same order. Every key
+// comes with its hash.
 class Set {
 public:
     Set() { renew(kLeast); }
@@ -665,8 +650,8 @@ private:
         table_.reserve(slots);
         for (Int i = 0; i < slots; ++i) table_.push(Entry{});
     }
-    // Where the key is, or the first free place on its way; `gone`: the last place on
-    // the way there whose key was taken out, which is where Python puts a new one.
+    // Where the key is, or the first free place on its way. `gone`: the last place on the way whose
+    // key was taken out, which is where Python puts a new one.
     Int slot_of(Int key, Int hash, Int* gone = nullptr) const {
         const auto mask = static_cast<std::uint64_t>(table_.size() - 1);
         auto perturb = static_cast<std::uint64_t>(hash);
@@ -699,8 +684,7 @@ private:
         finger_ = 0;  // `filled_` counts the places of keys that are gone, too
 };
 
-// A dict, in the order its keys came in. A few keys are looked through, more
-// are hashed.
+// A dict, in the order its keys came in. A few keys are searched one by one, more are hashed.
 template <typename Value>
 class Dict {
 public:
@@ -789,9 +773,7 @@ private:
     List<Int> hashed_;  // places by hash, -1 = free; empty while the keys are few
 };
 
-// ---------------------------------------------------------------------------
-// statistics: close to Python's, which computes with fractions
-// ---------------------------------------------------------------------------
+// --- statistics: close to Python's, which computes with fractions ---
 
 inline double mean(const List<double>& items) {
     double sum = 0.0;
@@ -811,9 +793,7 @@ inline double variance(const List<double>& items, Int taken) {
     return (sum - rest * rest / count) / (count - static_cast<double>(taken));
 }
 
-// ---------------------------------------------------------------------------
-// sum()
-// ---------------------------------------------------------------------------
+// --- sum() ---
 
 struct IntSum {
     Int total = 0;
@@ -840,8 +820,7 @@ struct CompensatedSum {
     double value() const { return lost != 0.0 && std::isfinite(lost) ? total + lost : total; }
 };
 
-// math.fsum: the float next to the sum that the numbers really have. The parts have no digits in
-// common and add up to it (Shewchuk's algorithm, by the steps of mathmodule.c).
+// math.fsum: the exact sum, rounded once (Shewchuk's algorithm, by the steps of mathmodule.c).
 struct ExactSum {
     List<double> parts;
     void add(double a) {
@@ -877,9 +856,7 @@ struct ExactSum {
     }
 };
 
-// ---------------------------------------------------------------------------
-// numpy's arrays
-// ---------------------------------------------------------------------------
+// --- numpy's arrays ---
 
 // An array of the function's own, one row after the other.
 template <typename T, int kDims>
@@ -907,8 +884,8 @@ struct Array {
     }
 };
 
-// The size of two arrays that go together element by element. One of 1 goes with any other in
-// numpy: Python is asked, which knows.
+// The size of two arrays combined element by element. numpy broadcasts a size of 1; that case is
+// left to Python.
 inline Int together(Int a, Int b) {
     if (a != b) ask_python();
     return a;

@@ -11,9 +11,8 @@
 
 namespace optimaru {
 
-// Return a non-pinned entity: keep `e` if movable, otherwise resample (then
-// scan) for one. The solver has checked that one exists (Solver::run), so the fallback
-// to `e` is only a guard.
+// A non-pinned entity: `e` itself, or a resampled one. Solver::run has checked that one exists, so
+// the fallback to `e` is only a guard.
 template <typename Solution>
 int movable_entity(const Solution& sol, int e, std::mt19937_64& rng) {
     using Traits = SolutionTraits<Solution>;

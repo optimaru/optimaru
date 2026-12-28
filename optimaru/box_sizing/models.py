@@ -381,8 +381,8 @@ def parameter_uses(problem: BoxSizingProblemModel) -> list[ParameterUse]:
     """The parameters `problem` sets away from their defaults that act only through a cost.
 
     `solve` refuses a model whose selection holds none of a parameter's costs
-    (`optimaru._constraint.require_costs`); the table is "Parameters and their costs" in
-    docs/use-cases/README.md. The sizes and the quantities are required, so never "set"."""
+    (`optimaru._constraint.require_costs`); the table is in
+    docs/input-fields.md. The sizes and the quantities are required, so never "set"."""
     uses = []
     for box in problem.boxes:
         where = f"box {box.id}"

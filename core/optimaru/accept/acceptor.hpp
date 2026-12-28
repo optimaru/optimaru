@@ -10,21 +10,14 @@
 
 namespace optimaru {
 
-// ---------------------------------------------------------------------------
-// Acceptor
-// ---------------------------------------------------------------------------
-// Decides whether local search keeps a candidate move. Each step the search
-// samples one move, scores it, and asks:
+// Decides whether the search keeps a candidate move. Each step it is asked and told:
 //
 //   accepts(candidate, current, best, ...)   keep this candidate?
-//   on_accepted(entities, count)              it was kept (tabu memory)
-//   on_step_end(current)                      the step is over, whatever the
-//                                             outcome (history-based rules)
+//   on_accepted(entities, count)             it was kept (tabu memory)
+//   on_step_end(current)                     the step is over, whatever the outcome
 //
-// `move_entities` lists what the move touched (entity indices on the
-// assignment shape, element ids on the sequence shape); only entity tabu reads
-// it. `progress` runs 0 -> 1 over the solve's limits (see
-// StopCondition::progress); only simulated annealing reads it.
+// `move_entities`: what the move touched (entity indices or element ids); only entity tabu reads
+// it. `progress` runs 0 -> 1 over the solve's limits (StopCondition::progress).
 class Acceptor {
 public:
     virtual ~Acceptor() = default;

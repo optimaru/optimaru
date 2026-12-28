@@ -1,24 +1,11 @@
-// Move libraries (move/custom/move_library.hpp): moves built apart from the engine and loaded into
-// a running program, here with the platform's loader, from the libraries that CMake builds of
-// move_library/*.cpp and names on the command line:
-//   (a) every engine asks a library for its moves once, before its first solve, whatever the
-//       number of starts, with the solution it is about to solve; the moves search, live as long
-//       as the engine and end with it
-//   (b) the library share: that part of all steps, the rest drawn as without a library; 0 and 1;
-//       with no library nothing is set aside
-//   (c) a library built from other headers, for another solution type, with another layout or on
-//       another runtime is refused before it is called, by solve() and by solve_multistart(); so
-//       are settings no solve can use
-//   (d) what a library throws reaches the caller of the solve as the same kind of error, and the
-//       engine has none of its moves
-//   (e) the sequence shape, and a move that only names lists and what they hold (ListBatchMove)
-// and what a move of the caller is held to (move/custom/contract_check.hpp), a library's or not:
-//   (f) under ScoreChecks::Full each promise of the contract, broken by a move, or a repair, of
-//       its own
-//   (g) in a build with OPTIMARU_CHECK_WRITES, as this one and every library are, a write out of
-//       range throws before anything is written
-//   (h) and without Full a library's moves and repairs: the first steps of each, everything they
-//       propose and every write
+// Tests of move libraries (move/custom/move_library.hpp), loaded with the platform's loader from
+// the files that CMake builds of move_library/*.cpp and names on the command line: when a library
+// is asked for its moves, its share of the steps, which libraries and settings are refused, and
+// what a library throws.
+//
+// Also of what every move of the caller is held to (move/custom/contract_check.hpp): each promise
+// broken on purpose under ScoreChecks::Full, writes out of range (OPTIMARU_CHECK_WRITES), and the
+// checks a library's moves get without Full.
 #include <dlfcn.h>
 
 #include <algorithm>
@@ -662,8 +649,8 @@ std::string repair_with(Solution solution, typename ScriptedRepair<Solution>::Sc
     return message_of<Expected>([&] { solver.solve(solution, objective); });
 }
 
-// A search that kicks after every step, whose objective goes deaf when what `add` puts into it
-// says.
+// A search that kicks after every step. Its objective goes wrong when what `add` registers sets the
+// flag.
 std::string kicks_with(Levels solution, const std::function<void(Solver<Levels>&, bool&)>& add) {
     Settings settings = steps(50);
     settings.run.score_checks = ScoreChecks::Full;
@@ -875,8 +862,8 @@ void test_contract() {
                   }),
                   "did not restore the solution in undo_last() (list 0 differs)");
 
-    // Past the editor: which list, and of the entities how many. Where the editor has as many
-    // writes as there are changes, the score shows it, with the move's name.
+    // Writes past the editor: the message names the list, or how many entities. Where the editor
+    // has as many writes as there are changes, the score shows it, with the move's name.
     check_message(lines([](LinesMove& m) {
                       m.on_apply = [](auto& ctx) {
                           ctx.editor.reverse(0, 0, 2);
@@ -932,8 +919,8 @@ void test_contract() {
                   }),
                   named);
 
-    // So does a repair's. What the engine writes after a move or a repair is not theirs: here the
-    // objective is wrong from the end of theirs on, and a kick or its polish is what shows it.
+    // The same for a repair. What the engine writes after a move or a repair is not theirs: here
+    // the objective is wrong only from the end of theirs on.
     check_message(repair_with<LevelsObjective, Levels, optimaru::ScoreMismatchError>(
                           four,
                           [](auto& ctx, const auto& ruined) {
@@ -993,7 +980,7 @@ void test_contract() {
                   }),
                   " past the element index (RepairContext::index)");
 
-    // All it got: an entity that had no value before the ruin is among them, and gets one from the
+    // All it got: an entity without a value before the ruin is among them, and gets one from the
     // engine's repair too.
     {
         const optimaru::RuinRecreateSettings settings;
@@ -1025,8 +1012,8 @@ void test_contract() {
                       "placed 1");
     }
 
-    // Out of range: before anything is written, in every write of the editor, and before the
-    // objective reads what a move wrote to a list by itself.
+    // Out of range: refused before anything is written, and before the objective reads a list the
+    // move wrote itself.
     const auto levels_write = [&](const std::function<void(optimaru::Editor<Levels>&)>& write) {
         return levels([&](LevelsMove& m) {
             m.on_apply = [write](auto& ctx) {
@@ -1110,15 +1097,15 @@ void test_library_checks(const Loaded& levels) {
         check_message(breaks("seldom leaves out", checks),
                       "the move leaves_out broke its contract: it left entity 1 without a value");
     }
-    // What a library's move proposes and writes is looked at in every step, also long after the
-    // first ones, whose looks at the whole solution are over by then.
+    // What a library's move proposes and writes is checked in every step, also after the first
+    // ones, whose whole-solution checks are over by then.
     check_message(breaks("proposes twice", ScoreChecks::Off),
                   "the move proposes_twice broke its contract: it proposed entity 0 twice");
     check_message(breaks("writes past the end", ScoreChecks::Off),
                   "the move writes_past_the_end broke its contract: it wrote value 50 of 50");
 
-    // How long the first steps are: until a move, or a repair, has had a million variables looked
-    // at, whatever the others have had. Not the moves and repairs that the program itself adds.
+    // The first steps last until a move or repair has had a million variables checked, each counted
+    // on its own. The program's own moves and repairs are not checked.
     Levels solution = some_levels(999);
     LevelsObjective objective;
     optimaru::Editor<Levels> editor(solution, objective);

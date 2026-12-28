@@ -1,5 +1,5 @@
 build/
-# coverage builds and tracefiles (CONTRIBUTING.md, "Coverage")
+# coverage builds and tracefiles (docs/testing.md, "Coverage")
 build-cov/
 coverage/
 .coverage

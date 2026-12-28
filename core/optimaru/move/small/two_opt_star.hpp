@@ -13,13 +13,9 @@
 
 namespace optimaru {
 
-// ---------------------------------------------------------------------------
-// 2-opt* (tail swap) (sequence shape)
-// ---------------------------------------------------------------------------
-// Exchange the tails of two lists, the classic inter-route move: e1's list is
-// cut right before e1, the other list at a uniform position. Needs two lists.
-// Draws the move without touching the solution; every coordinate is in the
-// current solution, as ListMove defines it.
+// 2-opt* or tail swap (sequence shape): exchanges the tails of two lists, e1's cut right before e1,
+// the other at a uniform position. Needs two lists. Draws the move without touching the solution
+// (coordinates as in ListMove).
 template <typename Solution>
 SampledMove sample_two_opt_star(const Solution& solution, MoveDraw<Solution>& draw,
                                 std::mt19937_64& rng, int e1) {

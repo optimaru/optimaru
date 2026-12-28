@@ -32,54 +32,34 @@
 
 namespace optimaru {
 
-// ---------------------------------------------------------------------------
-// MoveMixSampler
-// ---------------------------------------------------------------------------
-// The ordinary moves of a solve, one random draw at a time, each in a file of
-// its own:
-//   assignment shape: change.hpp (give one entity another value) and swap.hpp
-//                     (two entities exchange values);
-//   sequence shape:   relocate.hpp (move one element), element_swap.hpp,
-//                     two_opt.hpp (reverse a segment within one list),
-//                     or_opt.hpp (move a 2-3 element segment), two_opt_star.hpp
-//                     (tail swap) and cross_exchange.hpp; mixed by MoveMix
-//                     weights (the last three default to 0).
-// Moves follow a do/undo protocol: sample() scores one (previewed, or applied
-// through the Editor), and the caller keeps it (apply_previewed) or rejects it
-// (undo). The solver's step loop and the stagnation kick's polish both take
-// their candidates from here.
+// The small moves of a solve, one random draw at a time:
+//   assignment shape: change.hpp (another value for one entity), swap.hpp (two exchange values)
+//   sequence shape:   relocate.hpp, element_swap.hpp, two_opt.hpp, or_opt.hpp, two_opt_star.hpp
+//                     and cross_exchange.hpp, mixed by the MoveMix weights
+// sample() scores a move (previewed, or applied through the Editor); the caller then keeps it
+// (apply_previewed) or rejects it (undo).
 //
-// A new move of the mix is a file here with its draw, a weight in MoveMix and
-// a branch in draw_assignment_move or draw_list_move below; a move that needs
-// more than one draw at a time is a MoveOperator instead (operators.hpp).
+// To add a small move: a file here with its draw, a weight in MoveMix and a branch in
+// draw_assignment_move or draw_list_move. A move that needs more than one draw is a MoveOperator
+// (move/custom/operators.hpp).
 template <typename Solution>
 class MoveMixSampler {
     using Traits = SolutionTraits<Solution>;
 
 public:
-    // `index` is the solve's element index (sequence shape), which every
-    // applied move keeps in sync.
+    // `index`: the solve's element index (sequence shape), which every applied move keeps in sync.
     MoveMixSampler(const Settings& config, const Neighborhoods& nearby,
                    ElementIndex<Solution>& index)
         : draw_{config, nearby, index} {}
 
-    // Draw one move of the mix and score it. Returns true
-    // when the move is NOT applied on return: its preview was served and
-    // `score` is that preview, so the caller applies it (apply_previewed) only
-    // if it keeps it. Returns false when the move IS applied on return and
-    // `score` is the applied score; the caller undoes a rejection (undo).
+    // Draw one move and score it. Returns true when `score` is a preview and the move is NOT
+    // applied: the caller applies it (apply_previewed) if it keeps it. Returns false when the move
+    // IS applied: the caller undoes it (undo) if it rejects it. The latter happens when the
+    // objective declines the preview, and under ScoreChecks::Full, which throws ScoreMismatchError
+    // when the two scores differ.
     //
-    // A change of one entity (score_change), a swap of two entities' values
-    // (score_batch) and a sequence move (evaluate_with_preview with a no-op
-    // undo) are applied when the objective declines the preview, or when
-    // ScoreChecks::Full applies them to check the preview against the applied
-    // score (ScoreMismatchError on a mismatch).
-    //
-    // `kind` is the small move to draw (kinds(); the step's move table,
-    // move/move_table.hpp, draws it), or -1 to draw one by MoveMix weights
-    // (the kick's polish, and a step a use case's move handed over). A kind
-    // that does not apply to what was drawn (a 2-opt in a list of one) falls
-    // back as a weight of 0 does: to relocate, or to change.
+    // `kind` is an index into kinds(), or -1 to draw one by the MoveMix weights. A kind that does
+    // not apply to what was drawn (a 2-opt in a list of one) falls back to relocate or change.
     bool sample(Editor<Solution>& editor, std::mt19937_64& rng, SampledMove& move, Score& score,
                 int kind = -1) {
         if constexpr (Traits::shape == Shape::Assignment) {
@@ -107,10 +87,8 @@ public:
         }
     }
 
-    // The small moves of this shape and their MoveMix weights, in the order
-    // of the kinds sample() takes: each is an entry of the step's move table.
-    // A move this solution can never make (a swap with one entity, a move
-    // between lists with one list) has no weight here, so it gets no share.
+    // The small moves of this shape and their weights, in the order of sample()'s kinds. A move
+    // this solution can never make (a move between lists with one list) has weight 0.
     static std::vector<std::pair<const char*, double>> kinds(const MoveMix& ms,
                                                              const Solution& solution) {
         if constexpr (Traits::shape == Shape::Assignment) {
@@ -165,8 +143,7 @@ private:
         return {{{move.entities[0], move.previous[1]}, {move.entities[1], move.previous[0]}}};
     }
 
-    // Pick a movable entity, then draw a change or a swap by MoveMix weights,
-    // without touching the solution.
+    // Draws a movable entity, then a change or a swap by weight, without touching the solution.
     SampledMove draw_assignment_move(const Solution& solution, std::mt19937_64& rng, int kind) {
         const SelectionSettings& select = draw_.config.selection;
         const MoveMix& ms = draw_.config.moves;
@@ -196,10 +173,9 @@ private:
         return move;
     }
 
-    // Pick an element, then one of the applicable sequence moves by MoveMix
-    // weights, without touching the solution. During the search every element
-    // is assigned, so the element index gives a uniformly random (list,
-    // position) in O(1).
+    // Draws an element, then one of the applicable sequence moves by weight, without touching the
+    // solution. Every element is assigned during the search, so the index draws one uniformly in
+    // O(1).
     SampledMove draw_list_move(const Solution& solution, std::mt19937_64& rng, int kind) {
         const MoveMix& ms = draw_.config.moves;
         const int list_count = Traits::list_count(solution);

@@ -13,7 +13,7 @@
 #include "qap/constraints.hpp"
 #include "qap/score/calculation/score_calculator.hpp"
 
-// A build's own moves (docs/extending.md, "A build's own moves"): its header
+// A build's own moves (docs/build-extensions.md, "A build's own moves"): its header
 // registers a MoveExtension for this use case's solution type, which every engine
 // below adds before it solves. This repository has none.
 #if __has_include("qap/ext/moves.hpp")

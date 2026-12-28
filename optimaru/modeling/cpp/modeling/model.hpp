@@ -1,15 +1,10 @@
-// The two solutions a Python model solves: one of the engine's two shapes each.
+// The two solutions a Python model solves, one per engine shape, read through SolutionTraits like a
+// built-in use case's.
 //
-//   AssignmentSolution  every entity takes one value of [0, value_count); with
-//                       unassigned entities allowed, the last value is "none"
-//                       (value_count = the model's values + 1).
-//   ListSolution        every element sits in one of the lists, in order; with
-//                       unassigned elements allowed, the last list is the pool
-//                       of the unassigned ones (Settings::unassigned_list).
-//
-// The engine reads both through SolutionTraits, exactly as it reads a built-in
-// use case's solution, so the whole search (construction, the move mix, the
-// strategies, ruin & recreate, the acceptors, the limits) runs on them unchanged.
+//   AssignmentSolution  every entity takes one value of [0, value_count); with unassigned entities
+//                       allowed, the last value is "none" (value_count = the model's values + 1)
+//   ListSolution        every element sits in one of the lists, in order; with unassigned elements
+//                       allowed, the last list is their pool (Settings::unassigned_list)
 #ifndef MODELING_MODEL_HPP
 #define MODELING_MODEL_HPP
 
@@ -23,8 +18,8 @@
 
 namespace modeling {
 
-// Medium folds into the engine's soft level as medium * 10^9 + soft, as in
-// vehicle routing: a medium unit outweighs any soft total below 10^9.
+// Medium folds into the engine's soft level as medium * 10^9 + soft, so a medium unit outweighs any
+// soft total below 10^9.
 inline constexpr double kMediumUnit = 1e9;
 
 struct AssignmentSolution {

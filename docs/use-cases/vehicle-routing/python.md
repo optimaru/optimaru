@@ -37,7 +37,7 @@ print(solution.routes, solution.score, solution.total_driving_seconds)
 - The metrics are computed from the finished routes and never scored.
 - `arrival_time` is before any wait. Service starts at `models.service_start(visit, arrival_time)`, for a visit of a compiled plan.
 
-`on_new_best` is refused with a model. [One way to solve](../README.md#one-way-to-solve) lists the settings of a request.
+`on_new_best` is refused with a model. [One way to solve](../../solving.md) lists the settings of a request.
 
 ## Where a visit would fit
 
@@ -118,7 +118,7 @@ print(plan.score, plan.routes())       # 0hard/0medium/-38soft {'V1': ['C1']}
 - Give the vehicles of one depot the same `start_location_index`. The moves that skip equal idle vehicles compare it.
 - `vrp.calculate_score(plan)` scores the routes as they are, on the default constraints, and stores it in `plan.score`.
 - Two vehicles or visits with one id, a negative quantity, or an index that names nothing raise `ValueError` on every solve and score.
-- With an API key set, only a model or a request can be solved ([Solving on the optimaru API](../README.md#solving-on-the-optimaru-api)).
+- With an API key set, only a model or a request can be solved ([Solving on the optimaru API](../../api.md)).
 
 ## Choose and weigh constraints
 
@@ -133,7 +133,7 @@ raw = vrp.constraint_costs(plan)      # {name: {"costs": [per vehicle, or one to
 score(raw, picks)                     # the score of those costs with any picks, without solving
 ```
 
-[Constraints: names and knobs](../README.md#constraints-names-and-knobs) explains the knobs and the fields of `constraint_costs`. An entry's `"units"` lists the vehicles it evaluates.
+[Constraints: names and knobs](../../constraints.md) explains the knobs and the fields of `constraint_costs`. An entry's `"units"` lists the vehicles it evaluates.
 
 ## Solver settings
 
@@ -153,7 +153,7 @@ The default time limit is 30 seconds, and it still applies next to a step limit.
 
 ## Replanning
 
-Pick `DisruptionCost` with the earlier plan as its reference to solve a changed problem without moving more than needed ([Replanning with minimal disruption](../README.md#replanning-with-minimal-disruption)):
+Pick `DisruptionCost` with the earlier plan as its reference to solve a changed problem without moving more than needed ([Replanning with minimal disruption](../../solving.md#replanning-with-minimal-disruption)):
 
 ```python
 from optimaru.vehicle_routing import disruption
@@ -170,4 +170,4 @@ Vehicles and visits that the changed request no longer has drop out of the refer
 
 ## Parameters and their costs
 
-A field that acts only through a cost (`max_end_time`, `breaks`, `group`, ...) is refused with `ValueError` when your `constraints=` leave that cost out. A pick at weight 0 is enough. A compiled plan is solved as given. `models.parameter_uses(problem)` lists the fields a problem sets; [Parameters and their costs](../README.md#parameters-and-their-costs) has the table.
+A field that acts only through a cost (`max_end_time`, `breaks`, `group`, ...) is refused with `ValueError` when your `constraints=` leave that cost out. A pick at weight 0 is enough. A compiled plan is solved as given. `models.parameter_uses(problem)` lists the fields a problem sets; [Parameters and their costs](../../input-fields.md) has the table.

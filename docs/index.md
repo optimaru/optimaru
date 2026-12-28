@@ -66,7 +66,7 @@ case's constraints and their defaults.
 | Timetabling | [school timetabling](use-cases/school-timetabling/README.md), [conference](use-cases/conference-scheduling/README.md), [sports league](use-cases/sports-league-scheduling/README.md), [tournament](use-cases/tournament-scheduling/README.md) |
 | Allocation and packing | [bed allocation](use-cases/bed-allocation/README.md), [bin packing](use-cases/bin-packing/README.md), [box sizing](use-cases/box-sizing/README.md), [container loading](use-cases/container-loading/README.md) (3D), [knapsack](use-cases/knapsack/README.md), [assembly-line balancing](use-cases/assembly-line-balancing/README.md), [quadratic assignment](use-cases/quadratic-assignment/README.md), [max-cut](use-cases/max-cut/README.md) |
 
-Each has a [notebook](../examples) that opens in Colab.
+[The full list](use-cases/README.md) links a live demo and a notebook for each.
 
 **Benchmark:** vehicle routing on CVRPLIB Set X (100 instances, 100–1000 customers) comes within a
 mean gap of **1.42%** of the best-known solutions (100/100 complete runs) at **30 s per run**,
@@ -78,7 +78,11 @@ single-threaded, seed 0; the OR-Tools Routing solver gets 6.22% at the same budg
 
 | I want to | Page |
 | --- | --- |
-| know what every use case shares: solving, constraints, the API | [Use cases](use-cases/README.md) |
+| see what the engine can do | [Features](features.md) |
+| solve, start from an old plan, or replan with few changes | [One way to solve](solving.md) |
+| choose and weigh the constraints | [Constraints](constraints.md) |
+| ask why something is where it is, or where it could go | [Recommend and explain placements](explaining.md) |
+| solve on the hosted Enterprise edition | [Solving on the optimaru API](api.md) |
 | look up a function or a field | [API reference](reference/vehicle-routing.md), one page per use case |
 | solve a problem that no use case covers | [Modeling your own problem in Python](modeling.md) |
 | map another solver's concepts | [Coming from another solver](coming-from-another-solver.md) |
@@ -86,6 +90,7 @@ single-threaded, seed 0; the OR-Tools Routing solver gets 6.22% at the same budg
 | understand the search | [How a solve runs, in the code](how-it-solves.md) |
 | add a move to the installed package | [Moves of your own in C++](move-libraries.md) |
 | add a constraint or a move to a use case | [Extending a use case](extending.md), then [CONTRIBUTING.md](https://github.com/optimaru/optimaru/blob/main/CONTRIBUTING.md) |
+| find my way around the code | [Where things are](architecture.md) |
 | see what changed | [Changelog](changelog.md) |
 
 The source is on [GitHub](https://github.com/optimaru/optimaru). Ask in the

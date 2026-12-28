@@ -228,10 +228,9 @@ together, with `--engine` naming the engine they measured and `--side-by-side` t
 that shared the machine at once; the homepage gets them in
 `src/data/benchmarkBudgets.ts`.
 A refresh may cover some data sets only: the others keep their text and their
-date. When publishing new 30-second routing results, update in the repository README the rows and
-run conditions of [Benchmarks](../README.md#benchmarks), the Set X sentence in the introduction and the
-optimaru column of [Enterprise results](../README.md#enterprise-results) (the Enterprise column there is
-copied from the homepage data). The guides in [`docs/use-cases/`](../docs/use-cases/README.md) quote the results by hand in
+date. When publishing new 30-second routing results, update the rows and run
+conditions of [Benchmarks](../README.md#benchmarks) in the repository README and the Set X sentences in
+`docs/pypi.md` and `docs/index.md`. The guides in [`docs/use-cases/`](../docs/use-cases/README.md) quote the results by hand in
 their benchmark paragraph.
 
 The published numbers are single runs on one machine, one Apple M4 Max Mac (16 cores), and

@@ -24,22 +24,12 @@
 
 namespace optimaru {
 
-// ---------------------------------------------------------------------------
-// Custom repair operators
-// ---------------------------------------------------------------------------
-// What a custom repair works with: the score editor, the engine's element
-// index (sequence shape), the nearby lists, the engine's own repair and the
-// solver's stop condition.
+// What a custom repair works with.
 //
-//  - Sequence shape: write through `index` (insert_at, remove_at, ...), not
-//    the editor's list calls, so the index stays in step with the lists; the
-//    ruin and the engine's repair do the same. A rejected ruin and recreate
-//    move reindexes only the lists it puts back, so a repair that writes past
-//    the index leaves it stale.
-//  - `greedy` is the engine's repair. greedy.excluded_list_for(e) is the list
-//    element e must not go to (Settings::unassigned_list, lifted for an
-//    element the ruin took out of it); greedy.insert_cheapest(...) or
-//    greedy.recreate(...) place what a custom repair leaves.
+//  - Sequence shape: write through `index` (insert_at, remove_at, ...), not the editor's list
+//    calls, or the index goes stale.
+//  - `greedy` is the engine's repair. greedy.excluded_list_for(e) is the list element e must not go
+//    to; greedy.insert_cheapest(...) or greedy.recreate(...) place what the custom repair leaves.
 //  - `stop_requested` as in OperatorContext (nullptr: none).
 template <typename Solution>
 struct RepairContext {
@@ -50,29 +40,16 @@ struct RepairContext {
     const std::function<bool()>* stop_requested = nullptr;
 };
 
-// A custom repair operator, registered with Solver::add_repair_operator(). It
-// joins the engine's greedy / regret-k recreate under an adaptive selection of
-// its own, the way a custom ruin joins the built-in ruins: every ruin and
-// recreate of the search (the destroy-repair move, the iterated local search,
-// the stagnation kick) draws a ruin from the ruin pool and a repair from the
-// repair pool, and credits both with the outcome. Any ruin, built-in or
-// custom, can so be paired with any repair.
+// A custom repair, registered with Solver::add_repair_operator(). It joins the engine's greedy /
+// regret-k recreate under an adaptive selection of its own, in every ruin and recreate of the
+// search, so any ruin can be paired with any repair.
 //
-// Contract: recreate() gets the elements (sequence) or entities (assignment)
-// the ruin has just unassigned, duplicate-free, and puts every one of them
-// back (an entity to a value, an element into a list it may go to), through
-// `ctx`. An entity that had no value before the ruin may be among them and gets
-// one like the others, as it does from the greedy repair. Its draws go through
-// `rng`. The caller undoes the whole ruin and recreate when the acceptor
-// rejects it, so a repair keeps no undo log.
-// When ctx.stop_requested answers true, a repair finishes at once with
-// ctx.greedy.recreate(...) on what it has not placed yet: it never leaves a
-// ruined element unplaced. That every one is back and that the index was kept
-// is checked after every repair under ScoreChecks::Full, and without it the
-// first times that each repair of a move library runs (FirstLooks):
-// std::logic_error, by broken_contract(). The repair of a paired move is not
-// looked at by itself: the move is, like every other
-// (move/custom/contract_check.hpp).
+// Contract: recreate() gets the elements (sequence) or entities (assignment) the ruin has
+// unassigned, without duplicates, and puts every one back through `ctx`, also an entity that had no
+// value before. Draw through `rng`. The caller undoes a rejected move, so keep no undo log. When
+// ctx.stop_requested answers true, finish at once with ctx.greedy.recreate(...) on the rest. A
+// broken contract throws std::logic_error; it is checked under ScoreChecks::Full, and on the first
+// runs of a move library's repairs.
 template <typename Solution>
 class RepairOperator {
 public:
@@ -82,17 +59,15 @@ public:
                           std::mt19937_64& rng) = 0;
 };
 
-// A repair of the caller's; `library`: added by a move library
-// (move/custom/move_library.hpp).
+// A caller's repair. `library`: added by a move library.
 template <typename Solution>
 struct CustomRepair {
     std::unique_ptr<RepairOperator<Solution>> op;
     bool library;
 };
 
-// The repairs of one solve: the engine's greedy repair, then the caller's. With
-// no custom repair nothing is drawn and nothing is learnt, so a solve is the
-// same draw for draw as one without the pool.
+// The repairs of one solve: the engine's greedy one, then the caller's. Without a custom repair
+// nothing is drawn, so a seed gives the same solve as without the pool.
 template <typename Solution>
 class RepairPool {
     using Traits = SolutionTraits<Solution>;
@@ -112,10 +87,8 @@ public:
     // The greedy repair and every custom one.
     std::size_t size() const { return 1 + custom_.size(); }
 
-    // A selection of its own over the same repairs, for a caller whose
-    // outcomes would otherwise retrain the shared one (the iterated local
-    // search keeps its ruin weights apart for the same reason). nullptr with
-    // no custom repair.
+    // A separate selection over the same repairs, for a caller whose outcomes must not train the
+    // shared one (the iterated local search). nullptr without a custom repair.
     std::unique_ptr<OperatorSelectionScheme> make_selector() const {
         if (custom_.empty()) return nullptr;
         return make_operator_selection_scheme(lns_, size());
@@ -158,9 +131,7 @@ public:
     }
 
 private:
-    // What a repair promises. The score shows neither an element left out nor
-    // one the index does not know of, and the steps after it would look for
-    // both where they are not.
+    // Checks that every element was put back and that the index was kept; the score shows neither.
     void require_contract(const RepairOperator<Solution>& repair, const Solution& solution,
                           int given, int placed) const {
         if (placed != given) {

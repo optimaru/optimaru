@@ -1,18 +1,13 @@
-// How a cost evaluated once per scenario becomes one number: the risk measure.
-//
-// The costs are penalties (higher is worse), one total per scenario, every
-// scenario equally likely:
+// How a cost evaluated once per scenario becomes one number. The costs are penalties (higher is
+// worse), and every scenario is equally likely:
 //   Expected       the mean
-//   Quantile(a)    the value at risk: the smallest total t with at least a
-//                  share a of the scenarios at or below it (the lower
-//                  a-quantile, sorted[ceil(a * S) - 1])
-//   CVaR(a)        the conditional value at risk: the mean of the worst
-//                  (1 - a) share of the scenarios, a scenario on the boundary
-//                  counted in part (Rockafellar and Uryasev):
-//                  VaR(a) + sum(max(0, t - VaR(a))) / ((1 - a) * S)
+//   Quantile(a)    the value at risk: the smallest total t with at least a share a of the scenarios
+//                  at or below it, sorted[ceil(a * S) - 1]
+//   CVaR(a)        the conditional value at risk: the mean of the worst (1 - a) share, a scenario
+//                  on the boundary counted in part (Rockafellar and Uryasev): VaR(a) + sum(max(0,
+//                  t - VaR(a))) / ((1 - a) * S)
 //   Worst          the largest
-// CVaR(0) is the mean and CVaR(a) tends to the worst case as a tends to 1;
-// the Python mirror (optimaru.modeling.risk_value) is the same formula.
+// CVaR(0) is the mean. The Python mirror (optimaru.modeling.risk_value) is the same formula.
 #ifndef MODELING_RISK_HPP
 #define MODELING_RISK_HPP
 
@@ -43,8 +38,7 @@ inline double risk_value(const Risk& risk, std::vector<double> totals) {
         case Risk::Kind::Quantile:
         case Risk::Kind::CVaR: {
             std::sort(totals.begin(), totals.end());
-            // alpha * count in floating point can land just above a whole number
-            // (0.07 * 100 = 7.000000000000001): such a rank is the whole number.
+            // alpha * count can land just above a whole number (0.07 * 100 = 7.000000000000001).
             const auto rank = static_cast<long>(std::ceil(risk.alpha * count - 1e-9)) - 1;
             const double var = totals[static_cast<std::size_t>(
                     std::clamp<long>(rank, 0, static_cast<long>(totals.size()) - 1))];

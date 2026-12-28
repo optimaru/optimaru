@@ -94,8 +94,8 @@ export interface Dataset {
 def current_datasets(path: Path) -> dict[str, dict]:
     """The data sets the homepage file holds, each with the machine it was measured on.
 
-    A file written before data sets named their machine has one machine in `meta`, for all
-    of them; it goes into each data set that has none, so a partial refresh keeps it.
+    A file with one machine in `meta` for all: it goes into each data set that has none, so a partial refresh
+    keeps it.
     """
     text = path.read_text()
     marker = "export const datasets"

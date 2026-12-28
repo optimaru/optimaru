@@ -8,8 +8,7 @@
 namespace optimaru {
 
 namespace detail {
-// lowest_bit() by halving, for a compiler without the builtin (the Windows
-// wheels); a test compares the two.
+// lowest_bit() for a compiler without the builtin (the Windows wheels); a test compares the two.
 inline int lowest_bit_by_halving(std::uint64_t word) {
     int index = 0;
     for (int half = 32; half > 0; half /= 2) {

@@ -1,9 +1,8 @@
 """Python functions as C++: variables and statements (expressions: `expressions.py`).
 
-The function is gone through as Python would run it, with values that stand for everything a value can be
-(`values.py`). What has finitely many values is worked out by Python itself and read from a table
-(`tables.py`); loops, sums and the variables that change in them become C++. It is gone through again
-until the types of its variables no longer change.
+The function is run through with values that stand for everything a value can be (`values.py`). What has
+finitely many values goes into a table (`tables.py`); loops, sums and the variables that change in them become
+C++. The run is repeated until the types of the variables no longer change.
 """
 
 from __future__ import annotations

@@ -52,7 +52,7 @@ namespace cs {
 // The conventions every use case shares are described once: editing an
 // assembly by name in optimaru/score/constraint/constraint_assembly.hpp; kDefaultWeight /
 // kDefaultLevel, the registry names and the cost sign (positive = penalty, 0 =
-// no violation) in docs/extending.md. The monolithic calculators read the same
+// no violation) in docs/adding-a-cost.md. The monolithic calculators read the same
 // kDefaultWeight constants, so the default assembly scores bit-for-bit like
 // ScoreCalculator::score. Each Breakdown member carries its component's
 // registry name. The three *DiversityCost constraints are rewards: they return

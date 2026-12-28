@@ -35,9 +35,9 @@ or move in a use case.
 | List or route variables, successor models | Sequence-shaped use cases: each vehicle, trolley or line holds an ordered list. Arrival times and loads follow from the order and are computed for you. |
 | Hard and soft constraints, weighted objective terms | Constraints with a level (`"hard"`, `"medium"`, `"soft"`) and a weight. `constraint_info()` lists the defaults; a pick such as `TravelTimeCost(weight=10)` changes them for one solve. |
 | A lexicographic score, a big M | Hard before soft: hard 0 means no hard constraint is broken. Higher is better, and rewards can make soft positive. Medium, where a use case has it, is folded into one of the two: into soft at a large fixed weight (10^9 per unassigned visit in vehicle routing and pickup and delivery, so a larger soft total outweighs it), or into hard (task assigning). |
-| Squared penalties, thresholds, fairness | The settings every constraint takes: `weight`, `level`, `exponent`, `offset` and `clip` ([how they work](use-cases/README.md#constraints-names-and-knobs)). A constraint may be picked several times, and the picks add up. |
+| Squared penalties, thresholds, fairness | The settings every constraint takes: `weight`, `level`, `exponent`, `offset` and `clip` ([how they work](constraints.md)). A constraint may be picked several times, and the picks add up. |
 | Pinned or fixed variables | Facts on the model. Most assignment-shaped use cases never move a pinned entity. `pinned_stops` in pickup and delivery and `fixed_assignments` in quadratic assignment are hard constraints instead, which a solve keeps unless it cannot. Each guide names its fields. |
-| Warm start, repairing a plan | `with_initial_solution(problem, solution)` ([Starting from an existing solution](use-cases/README.md#starting-from-an-existing-solution)). What the solution leaves out is constructed; quadratic assignment needs a complete one. |
+| Warm start, repairing a plan | `with_initial_solution(problem, solution)` ([Starting from an existing solution](solving.md#starting-from-an-existing-solution)). What the solution leaves out is constructed; quadratic assignment needs a complete one. |
 | A model file format | JSON of the pydantic models: `model_validate_json(text)` in, `model_dump(mode="json")` out. |
 
 **The search**
@@ -46,7 +46,7 @@ or move in a use case.
 | --- | --- |
 | Construction heuristic | Runs once before the search: first fit for assignments, cheapest insertion for sequences. Some use cases offer more in the `construction` settings, such as `construction.first_fit_decreasing`. |
 | Moves and their selection | One relative weight per move: `moves` (change, swap, 2-opt, ...), `strategies` (descent, ejection chains, iterated local search, ruin and recreate) and `custom_moves`. `selection` sets the neighbour lists. |
-| Acceptance rule (late acceptance, tabu, simulated annealing, ...) | `acceptance.rule`, [where the use case offers the choice](use-cases/README.md#choosing-the-acceptance-rule). |
+| Acceptance rule (late acceptance, tabu, simulated annealing, ...) | `acceptance.rule`, [where the use case offers the choice](solving.md#choosing-the-acceptance-rule). |
 | Large neighbourhood search | `perturbation`, a kick when the search stalls, and `ruin_recreate`, how it is done. |
 | Stop criteria | `stop`: `time_limit_seconds`, `unimproved_time_limit_seconds`, `step_limit`, `unimproved_step_limit`, `target_score`. The first one reached ends the solve. `stop_at_first_feasible=True` stops at hard 0. |
 | Random seed | `random_seed`. A solve repeats with the same seed and a step limit that is reached well before the time limit (with a target score, also with one start only). Processor architectures can differ in the last bit. |
@@ -89,14 +89,14 @@ A new constraint is a C++ component in the use case it belongs to. The engine do
 
 1. [Extending, step by step](extending-step-by-step.md) takes one constraint from a plain function,
    `cost()`, to an incremental `delta_cost()`, and checks each step.
-2. [Extending a use case](extending.md#adding-a-cost) says which files a constraint needs in the
+2. [Extending a use case](adding-a-cost.md) says which files a constraint needs in the
    package.
 3. `docs/use-cases/<slug>/extending.md` does the same steps in each use case's own code, for example
    [knapsack's](use-cases/knapsack/extending.md).
 
 If your old model relied on a move of its own, such as swapping two whole days, first try the built-in
 moves and strategies with other weights. Otherwise write a `MoveOperator`:
-[in the use case](extending.md#adding-a-move), or
+[in the use case](adding-a-move.md), or
 [in one C++ file](move-libraries.md) loaded into the installed package.
 
 Ask about a port in [GitHub Discussions](https://github.com/optimaru/optimaru/discussions).

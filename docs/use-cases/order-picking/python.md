@@ -27,7 +27,7 @@ print(solution.score, solution.feasible, solution.distance_by_trolley)
 - **hard** = `-(buckets short)`. 0 means every trolley has room.
 - **soft** = `-(meters walked + 1000 x (order, trolley) pairs)`.
 
-`on_new_best` is refused with a request. [One way to solve](../README.md#one-way-to-solve) lists the settings of a request.
+`on_new_best` is refused with a request. [One way to solve](../../solving.md) lists the settings of a request.
 
 ## The engine object
 
@@ -45,7 +45,7 @@ print(plan.score, plan.routes())            # {trolley id: [pick task id, ...]}
 - `PickTask.trolley_index`, `previous_pick_task` and `next_pick_task` are derived from it by `solve` and `calculate_score`.
 - Two orders, trolleys or pick tasks with one id raise `ValueError`.
 - Do not read or solve one compiled problem from two threads at a time.
-- With an API key set, only a request can be solved ([Solving on the optimaru API](../README.md#solving-on-the-optimaru-api)).
+- With an API key set, only a request can be solved ([Solving on the optimaru API](../../api.md)).
 
 ## Layouts
 
@@ -91,7 +91,7 @@ raw = op.constraint_costs(plan)      # {name: {"costs": [one per trolley], "weig
 score(raw, picks)                    # the score of those costs with any picks, without solving
 ```
 
-[Constraints: names and knobs](../README.md#constraints-names-and-knobs) explains the knobs and the fields of `constraint_costs`.
+[Constraints: names and knobs](../../constraints.md) explains the knobs and the fields of `constraint_costs`.
 
 ## Solver settings
 
@@ -108,4 +108,4 @@ The default time limit is 30 seconds, and it still applies next to a step limit.
 
 ## Parameters and their costs
 
-No field of this use case acts only through a cost, so no request is refused for the constraints it leaves out ([Parameters and their costs](../README.md#parameters-and-their-costs)).
+No field of this use case acts only through a cost, so no request is refused for the constraints it leaves out ([Parameters and their costs](../../input-fields.md)).

@@ -17,21 +17,16 @@
 
 namespace optimaru {
 
-// Late acceptance in stages of growing history: see
-// AcceptanceSettings::history_growth. The step loop tells it when the search
-// has converged and when a new best is found, and asks it for the acceptors.
-// Times are fractions of the solve (StopCondition::progress()).
+// Late acceptance in stages of growing history (AcceptanceSettings::history_growth). The step loop
+// reports convergence and new bests, and asks for the acceptors. Times are fractions of the solve
+// (StopCondition::progress()).
 class HistoryStages {
 public:
-    // A history holds one Score per step it remembers, so its length is
-    // memory: a long budget on a small instance would otherwise double it
-    // without end. At the cap a stage restarts with the same length, an
-    // independent run of the search.
+    // A history holds one Score per step, so its length is memory. At the cap a stage restarts with
+    // the same length.
     static constexpr std::size_t kMaxHistory = std::size_t{1} << 20;
-    // How many times as long as the next stage would take the kicks go without
-    // a new best before that stage starts. On a small instance the kicks
-    // find what a stage does not, on a large one it is the other way round,
-    // and there the first stage takes most of the solve anyway.
+    // How many times the next stage's expected length the search goes without a new best, on kicks
+    // alone, before that stage starts. On a small instance the kicks find what a stage does not.
     static constexpr double kKicksFirst = 4.0;
 
     HistoryStages(const Settings& config, bool custom_acceptor, const Score& start_score,
@@ -48,28 +43,20 @@ public:
     // Whether late acceptance has started over at least once.
     bool in_later_stage() const { return enabled_ && later_stage_; }
     std::size_t history() const { return history_; }
-    // A stage has converged only when two histories have gone by without an
-    // improving move. Until the search has found something better than its
-    // start there is no stage to wait out, and nothing but a new best counts
-    // as progress: it then stalls on the step it would without the stages.
+    // A stage has converged only when two histories have gone by without an improving move. Until
+    // the search has beaten its start, only a new best counts as progress, as without stages.
     std::int64_t min_patience() const {
         return found_best_ ? 2 * static_cast<std::int64_t>(history_) : 0;
     }
-    // Whether an improving move puts off the stall, as it does inside a
-    // stage, where the search walks below the best for a while.
+    // Whether an improving move puts off the stall: inside a stage the search walks below the best.
     bool counts_improving_moves() const { return enabled_ && found_best_; }
 
-    // Tells the stages that the search has converged, and returns whether
-    // the next stage starts now. It records how long the stage that just
-    // ended took (the first call: a stage of the configured length).
+    // Reports convergence; returns whether the next stage starts now. Records how long the stage
+    // that just ended took.
     //
-    // A search that stalls before it has found anything better than its
-    // start began at a local optimum: a warm start from a solved solution, or
-    // a construction that no move improves. A stage would start over from the
-    // start's score, which is where the search stands, and loosen nothing,
-    // while it takes the place of the kick that is due. The stages end there
-    // for the rest of the solve, and the search goes on as it does without
-    // them.
+    // A search that stalls before it has beaten its start began at a local optimum (a solved warm
+    // start, say). A stage would loosen nothing there and take the place of a kick, so the stages
+    // end for the rest of the solve.
     bool on_converged(double now, bool no_kicks) {
         if (!found_best_) {
             enabled_ = false;
@@ -101,8 +88,7 @@ public:
     }
 
 private:
-    // Always longer than the current one below the cap, also for a factor
-    // close to 1 on a short history.
+    // Always longer than the current one below the cap, even for a factor close to 1.
     std::size_t next_history() const {
         const double grown = std::ceil(static_cast<double>(history_) * growth_);
         const std::size_t next = grown >= static_cast<double>(kMaxHistory)

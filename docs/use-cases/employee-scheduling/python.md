@@ -67,11 +67,11 @@ print(solution.model_dump_json())        # ready to send over the wire
 | `score_hard`, `score_soft`, `feasible` | the score; feasible means hard is 0 |
 | `constraint_totals` | the weighted cost of each constraint you picked: `name`, `label`, `cost`, `level`, `is_hard` |
 
-- A request takes its seed as `random_seed` and its search settings in `settings`, by group: `{"custom_moves": {"employee_unassign": true}}`. [One way to solve](../README.md#one-way-to-solve) lists the other fields.
-- A field that acts only through a cost (`desired_shifts`, `required_skill`, ...) is refused with `ValueError` when the constraints leave that cost out: [Parameters and their costs](../README.md#parameters-and-their-costs). `desired_shift_cost` is off by default, so `desired_shifts` needs it picked. Engine objects are not checked.
+- A request takes its seed as `random_seed` and its search settings in `settings`, by group: `{"custom_moves": {"employee_unassign": true}}`. [One way to solve](../../solving.md) lists the other fields.
+- A field that acts only through a cost (`desired_shifts`, `required_skill`, ...) is refused with `ValueError` when the constraints leave that cost out: [Parameters and their costs](../../input-fields.md). `desired_shift_cost` is off by default, so `desired_shifts` needs it picked. Engine objects are not checked.
 - `recommend_request(request, shift_id)` and `explain_request(request)` in `models` are the two placement functions in JSON values. They read the plan from each shift's `worker`.
 - `disruption(request, solution, reference)` counts the shifts that changed worker since an earlier solution.
-- With an API key set, a request is solved on the [optimaru API](../README.md#solving-on-the-optimaru-api). An `EmployeeSchedule` is then refused, because the API cannot solve in place.
+- With an API key set, a request is solved on the [optimaru API](../../api.md). An `EmployeeSchedule` is then refused, because the API cannot solve in place.
 
 ## Choose and weigh constraints
 
@@ -120,7 +120,7 @@ for total in calc.constraint_totals():
 
 In JSON a constraint is its name and its settings: `{"name": "max_consecutive_days_cost", "value": 6, "level": "soft"}`. `SchedulingInput.constraints` takes these and the Python classes alike, also when you assign a new list. Unknown names and keys are refused.
 
-[Constraints: names and knobs](../README.md#constraints-names-and-knobs) explains `weight`, `level`, `exponent`, `offset` and `clip`.
+[Constraints: names and knobs](../../constraints.md) explains `weight`, `level`, `exponent`, `offset` and `clip`.
 
 ## Start from part of a solution
 

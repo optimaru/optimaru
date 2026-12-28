@@ -14,10 +14,9 @@
 
 namespace optimaru {
 
-// Simulated annealing (Kirkpatrick et al.): a worse candidate is kept with
-// probability exp(delta / temperature), taken per score level, with the
-// temperature falling linearly from `start_temperature` to 0 as `progress`
-// runs from 0 to 1.
+// Simulated annealing (Kirkpatrick et al.): keeps a worse candidate with probability exp(delta /
+// temperature), per score level. The temperature falls linearly from `start_temperature` to 0 with
+// `progress`.
 class SimulatedAnnealing final : public Acceptor {
 public:
     explicit SimulatedAnnealing(const Score& start_temperature)
@@ -46,12 +45,10 @@ private:
     Score start_temperature_;
 };
 
-// The starting temperature that stands in for (0, 0) when a fraction is
-// given: hard 0, so a hard-worse move is never taken, and that fraction of the
-// magnitude of the start's soft level, at least 1. The soft level is the
-// caller's to give without a medium level folded into it (unfolded_soft in
-// score/levels.hpp): a temperature sized from an unassigned penalty of 10^9
-// would accept every move.
+// The starting temperature when only a fraction is given: hard 0, so that a hard-worse move is
+// never taken, and soft that fraction of |soft_level|, at least 1. Pass a soft level without a
+// medium level folded into it (unfolded_soft in score/levels.hpp), or the temperature accepts every
+// move.
 inline Score automatic_start_temperature(double soft_level, double fraction) {
     return {0, std::max(1.0, fraction * std::fabs(soft_level))};
 }

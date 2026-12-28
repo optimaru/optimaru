@@ -49,7 +49,7 @@ raw = cs.constraint_costs(schedule, picks)  # raw cost of every constraint, one 
 print(score(raw, picks))                    # the score those picks give this schedule
 ```
 
-[Constraints: names and knobs](../README.md#constraints-names-and-knobs) explains `weight`, `level`, `exponent`, `offset` and `clip`. There is no medium level, and the three `*_diversity_cost` rewards stay soft.
+[Constraints: names and knobs](../../constraints.md) explains `weight`, `level`, `exponent`, `offset` and `clip`. There is no medium level, and the three `*_diversity_cost` rewards stay soft.
 
 ## 2. A new constraint from one function
 

@@ -37,9 +37,8 @@ LI_LIM_CLASSES = ("lc1", "lc2", "lr1", "lr2", "lrc1", "lrc2")
 FALKENAUER_CLASSES = ("u120", "u250", "u500", "u1000", "t60", "t120", "t249", "t501")
 SALBP_SIZES = {tasks: name for name, tasks in SALBP_SETS}
 
-#: The sets run at several time budgets, in the order of the summary. RESULTS_DIR/budgets holds
-#: `<set>.<seconds>s.json` (one seed, every instance of the run) and, for the spread over seeds,
-#: `<set>.<seconds>s.seed<N>.json` (other seeds, on a subset of those instances).
+#: The sets run at several time budgets, in the order of the summary. The files are `<set>.<seconds>s.json` (one
+#: seed) and `<set>.<seconds>s.seed<N>.json` (other seeds, on some of those instances).
 BUDGET_SETS = {
     "vrp-x": BudgetSet(
         "CVRPLIB Set X",
@@ -198,8 +197,9 @@ def budget_runs(name: str, data, seconds: float, seed: int | None = None) -> tup
 
 
 def budget_stats(runs: list[BudgetRun]) -> dict:
-    """Mean and median gap over the complete runs, and how many runs reach the best known or come
-    within 1% and 2% of it (out of all runs: a run without a complete plan is within nothing)."""
+    """Mean and median gap over the complete runs, and how many of all runs reach the best known or come within 1%
+    and 2% of it.
+    """
     gaps = [run.gap for run in runs if run.gap is not None]
     # Floating-point noise is not a miss; a gap of a thousandth of a percent is.
     tolerance = 1e-9
@@ -215,9 +215,10 @@ def budget_stats(runs: list[BudgetRun]) -> dict:
 
 
 def load_budgets(directory: Path) -> dict[str, dict]:
-    """The budgets files in `directory`, by set: budgets (seconds -> runs and protocol) and spreads
-    (seconds -> seed -> runs). Refused: a file name of no set, a spread without the main run of its
-    budget, and main runs of one set made with different seeds."""
+    """The budgets files in `directory`, by set: budgets (seconds -> runs and protocol) and spreads (seconds ->
+    seed -> runs). Refused: a file of no set, a spread without the main run of its budget, and main runs of one
+    set with different seeds.
+    """
     found: dict[str, dict] = {}
     for path in sorted(directory.glob("*.json")):
         match = _BUDGET_FILE.fullmatch(path.name)

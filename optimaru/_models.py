@@ -1,21 +1,9 @@
 """What the use cases' ``models.py`` share.
 
-``optimaru.<use case>.models`` is the pydantic side of a use case: the JSON shape of
-its problem (or of a whole request) and the conversion to and from the compiled
-classes. The parts several of them need are written once, here:
-
-- `StrictModel`, the base of the models: an unknown field is an error.
-- `SolveConfigBase`, the solver settings a ``models.SolveConfig`` mirrors.
-- `solution_dict`, `entities_by_id`, `require_same_order` and `valid_positions`, the
-  checks ``with_initial_solution`` makes while it carries a solution over to a problem.
-- `apply_solver_parameters`, a request's free-form ``solver_parameters`` on a
-  ``SolverConfig``.
-- `SolveRequest`, the base of every use case's request model, and `solve_model_request`,
-  the ``solve_request`` of a use case whose request wraps its problem model.
-
-Every use case solves a compiled problem with ``solve(problem, ...)`` and a pydantic
-request with ``models.solve_request(request, ...)``. A request carries the settings of
-one solve under the names of ``solve``'s keywords (`SolveRequest`).
+``optimaru.<use case>.models`` is the pydantic side of a use case: the JSON shape of its problem or request and
+the conversion to and from the compiled classes. Here are the base models (`StrictModel`, `SolveConfigBase`,
+`SolveRequest`), the checks ``with_initial_solution`` makes, and the steps from a request to a solve
+(`apply_solver_parameters`, `solve_model_request`, `solve_as_request`).
 """
 
 import math
@@ -52,9 +40,7 @@ class StrictModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
-# ---------------------------------------------------------------------------
 # A SolverConfig in JSON: the same groups as the compiled one (optimaru._config)
-# ---------------------------------------------------------------------------
 
 
 class StopGroup(StrictModel):
@@ -73,8 +59,7 @@ class AcceptanceGroup(StrictModel):
 
 
 class PerturbationGroup(StrictModel):
-    """``config.perturbation``: whether a stalled search is kicked, after how many steps, and how
-    large the kick is."""
+    """``config.perturbation``: when a stalled search is kicked, and how large the kick is."""
 
     enabled: bool = True
     unimproved_steps: int = Field(default=5000, ge=0)
@@ -91,8 +76,9 @@ class PerturbationGroup(StrictModel):
 
 
 class RuinRecreateGroup(StrictModel):
-    """``config.ruin_recreate``: the adaptive selection over the ruin operators, shared by the kick
-    and the strategies that ruin."""
+    """``config.ruin_recreate``: the adaptive selection over the ruin operators, shared by the kick and the
+    strategies that ruin.
+    """
 
     operator_decay: float = Field(default=0.8, ge=0, le=1)
     rewards: list[float] = Field(default_factory=lambda: [33.0, 9.0, 3.0, 0.0], min_length=4, max_length=4)
@@ -108,10 +94,8 @@ class MovesGroup(StrictModel):
 def write_groups(model: BaseModel, cfg) -> None:
     """Copy every group of ``model`` (a JSON config) onto ``cfg``, a compiled ``SolverConfig``, by name.
 
-    A group field of the model holds the settings of the config's group of the same name,
-    under the same names, so the copy needs no list of its own. ``None`` leaves a setting
-    as the config has it. ``cost`` is left to the use case: its settings are objects of the
-    use case's own (school timetabling's weights), which it converts itself.
+    ``None`` leaves a setting as the config has it. ``cost`` is left to the use case, whose settings there are
+    objects of its own (school timetabling's weights).
     """
     for group in GROUPS:
         if group == "cost":
@@ -128,13 +112,9 @@ def write_groups(model: BaseModel, cfg) -> None:
 class SolveConfigBase(StrictModel):
     """The solver settings of a ``models.SolveConfig``: a ``SolverConfig`` in JSON.
 
-    The settings a solve call takes as keywords sit at the top under those names
-    (``time_limit_seconds``, ``random_seed``, ``parallel_solver_count``,
-    ``stop_at_first_feasible``, ``full_assert``); everything else is grouped as the compiled
-    ``SolverConfig`` groups it (`optimaru._config`), under the same names:
-    ``{"perturbation": {"min_ruin_fraction": 0.05}}``. Flight crew scheduling, sports league
-    scheduling and school timetabling use these groups as they are; conference scheduling
-    adds settings of its own to some of them.
+    The keywords of a solve call are at the top (``time_limit_seconds``, ``random_seed``,
+    ``parallel_solver_count``, ``stop_at_first_feasible``, ``full_assert``); everything else is grouped as in
+    the compiled ``SolverConfig``: ``{"perturbation": {"min_ruin_fraction": 0.05}}``.
     """
 
     time_limit_seconds: float = Field(default=30.0, ge=0)
@@ -206,13 +186,10 @@ def valid_positions(count: int) -> str:
 def apply_solver_parameters(config, parameters: dict[str, Any]) -> None:
     """Set a request's ``solver_parameters`` on ``config``, a compiled ``SolverConfig``.
 
-    The parameters come by group, as the config has them (`optimaru._config`):
-    ``{"perturbation": {"min_ruin_fraction": 0.05}, "moves": {"two_opt_weight": 0.2}}``. The four
-    the solve request controls (the time limit, the seed, the worker count and the
-    callback) are refused, and so is a group or a name that does not exist (a flat name
-    of an earlier version is refused with its new place). ``None`` leaves a setting as it
-    is, a JSON list becomes the ``stop.target_score`` tuple, and the name of an enum member
-    (``"HILL_CLIMBING"``) becomes the member. Raises ValueError naming the parameter.
+    They come by group: ``{"perturbation": {"min_ruin_fraction": 0.05}, "moves": {"two_opt_weight": 0.2}}``.
+    ``None`` leaves a setting as it is, a JSON list becomes the ``stop.target_score`` tuple, and the name of an
+    enum member (``"HILL_CLIMBING"``) becomes the member. Raises ValueError for an unknown group or name and for
+    the four settings the request itself controls (time limit, seed, worker count, callback).
     """
     set_nested(config, parameters, refused=_REQUEST_CONTROLLED)
 
@@ -226,18 +203,13 @@ _REQUEST_CONTROLLED = frozenset(
 class SolveRequest(StrictModel):
     """The settings of one solve, in a use case's pydantic request (``models.<Name>Request``).
 
-    The fields are named like the keywords of ``solve()``, so a request and a call say
-    the same thing in the same words: ``time_limit_seconds``, ``random_seed``,
-    ``parallel_solver_count``, ``stop_at_first_feasible`` and ``full_assert``.
-    ``solver_parameters`` sets further ``SolverConfig`` settings by group (see
-    `apply_solver_parameters`). The names of earlier versions are accepted as aliases:
-    ``timelimit`` for ``time_limit_seconds`` and ``num_workers`` for
-    ``parallel_solver_count``, in JSON, as keywords and as attributes.
+    The fields are named like the keywords of ``solve()``. ``solver_parameters`` sets further ``SolverConfig``
+    settings by group (see `apply_solver_parameters`). The earlier names ``timelimit`` (``time_limit_seconds``)
+    and ``num_workers`` (``parallel_solver_count``) are accepted as aliases, in JSON, as keywords and as
+    attributes.
 
-    ``name`` is a label for the caller's own use; no solve reads it. Where a request has
-    both ``stop_at_first_feasible`` and a ``stop.target_score`` (in ``solver_parameters``
-    or, for employee scheduling, in ``settings``), the solve stops at the first feasible
-    solution; employee scheduling is the exception and keeps the explicit limit.
+    ``name`` is a label for the caller's own use. ``stop_at_first_feasible`` wins over a ``stop.target_score``
+    in ``solver_parameters``, except in employee scheduling, which keeps the explicit limit.
     """
 
     model_config = ConfigDict(extra="forbid", validate_by_name=True, validate_by_alias=True)
@@ -264,16 +236,13 @@ class SolveRequest(StrictModel):
         default_factory=dict,
         description='Further SolverConfig settings by group, such as {"stop": {"step_limit": 1000}}.',
     )
-    # What no field can say of the config that `solve_as_request` made the request from: its move
-    # libraries (optimaru.moves), which are code of this process, and their share. In no JSON and no schema.
+    # The move libraries and their share of the config `solve_as_request` made the request from. They are code
+    # of this process, so they are in no JSON and no schema.
     _move_libraries: dict[str, Any] = PrivateAttr(default_factory=dict)
 
     def model_copy(self, *, update=None, deep: bool = False):
-        """`BaseModel.model_copy`, with the earlier field names in ``update`` read as the new ones.
-
-        pydantic does not read aliases in ``update``: without this, ``{"timelimit": 5}`` would
-        be stored beside the fields and the copy would keep its old time limit. A name given
-        together with its earlier name is refused, as it is when a request is built.
+        """`BaseModel.model_copy`, with the earlier field names in ``update`` read as the new ones: pydantic would
+        store them beside the fields and change nothing. A name given with its earlier name is refused.
         """
         if update:
             aliases = {"timelimit": "time_limit_seconds", "num_workers": "parallel_solver_count"}
@@ -303,8 +272,9 @@ class SolveRequest(StrictModel):
 
 
 def move_libraries_of(request) -> dict[str, Any]:
-    """The ``custom_moves`` settings that a request carries besides its fields (`solve_as_request`):
-    ``libraries`` and ``library_share``, or none."""
+    """The ``custom_moves`` settings that a request carries besides its fields (`solve_as_request`): ``libraries``
+    and ``library_share``, or none.
+    """
     # A request pickled by a version that had no such attribute comes back without private attributes.
     return (getattr(request, "__pydantic_private__", None) or {}).get("_move_libraries", {})
 
@@ -321,16 +291,10 @@ def request_settings(
 ) -> dict[str, Any]:
     """The `SolveRequest` fields that say what these keywords of ``solve()`` say.
 
-    Only what was given: a keyword left at its default leaves the request's field at its
-    own default. ``config`` (a compiled ``SolverConfig``) travels as the settings that
-    differ from the engine defaults: the time limit, the seed, the start count and
-    ``full_assert`` as the request's own fields, the rest as ``solver_parameters`` in the
-    form JSON carries (an enum member by its name, a tuple as a list; a ``stop.target_score``
-    of hard 0 with no floor below is ``stop_at_first_feasible``); a keyword given next to it
-    wins, as in ``solve()``. A changed setting of the ``cost`` group is an object of the use
-    case's own (school timetabling's weights) and stays that object here: the use case gives
-    it its place in the request. ``on_new_best`` is refused: a
-    request has no callback.
+    Only what was given is returned. The settings of ``config`` that differ from the defaults become the
+    request's own fields where it has them, else ``solver_parameters`` in the form JSON carries; a keyword wins
+    over ``config``, as in ``solve()``. A changed setting of the ``cost`` group stays the use case's own object,
+    for the use case to place in the request. ``on_new_best`` is refused: a request has no callback.
     """
     if on_new_best is not None or (config is not None and config.run.on_new_best is not None):
         raise TypeError(
@@ -395,11 +359,11 @@ def _is_first_feasible(target: list) -> bool:
 
 
 def solve_as_request(solve_request, request_of, problem, *, constraints=None, config=None, **settings):
-    """``solve(model, ...)`` of a use case whose pydantic layer is a request: the same solve as ``solve_request``.
+    """``solve(model, ...)`` of a use case whose pydantic layer is a request; returns the response model of
+    ``solve_request``.
 
-    ``request_of(problem, fields)`` is the use case's request for the problem model with
-    the `SolveRequest` fields that ``settings`` and ``config`` say (`request_settings`).
-    Returns what ``solve_request`` returns, its response model; ``problem`` is not changed.
+    ``request_of(problem, fields)`` builds the use case's request from the problem model and the fields of
+    `request_settings`. ``problem`` is not changed.
     """
     request = request_of(problem, request_settings(config, **settings))
     if config is not None and config.custom_moves.libraries:
@@ -413,11 +377,9 @@ def solve_as_request(solve_request, request_of, problem, *, constraints=None, co
 def solve_model_request(solve, config_type, request: SolveRequest, **keywords):
     """``solve_request`` where the request wraps the use case's problem model as ``model_input``.
 
-    It is ``solve(request.model_input, ...)`` with the request's settings as the keywords
-    of the same names, and ``solver_parameters`` on a ``config_type()`` passed as
-    ``config``. ``keywords`` (``constraints=``, and what else that use case's ``solve``
-    takes) go through as they are. The result is what ``solve`` returns for the model:
-    a new, solved model; the request is not changed.
+    Calls ``solve(request.model_input, ...)`` with the request's settings as keywords, ``solver_parameters`` on
+    a ``config_type()``, and ``keywords`` (``constraints=``, ...) as they are. Returns the new, solved model;
+    the request is not changed.
     """
     config = None
     if request.solver_parameters:

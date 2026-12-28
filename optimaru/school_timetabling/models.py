@@ -243,7 +243,7 @@ def parameter_uses(problem: "TimetableProblemModel | dict") -> list[ParameterUse
     `problem` is a `TimetableProblemModel` or the `TimetableProblem` dict `convert_problem` reads.
     `solve_request` refuses a ``constraints=`` selection that holds none of a parameter's costs
     (`optimaru._constraint.require_costs`); a solve without it scores every cost. The table
-    is in docs/use-cases/README.md ("Parameters and their costs")."""
+    is in docs/input-fields.md."""
     if isinstance(problem, BaseModel):
         problem = problem.model_dump(mode="json")
     uses = []

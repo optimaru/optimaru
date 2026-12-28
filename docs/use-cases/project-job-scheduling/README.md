@@ -15,7 +15,7 @@ result = pj.solve(schedule, time_limit_seconds=5.0, random_seed=42)
 print(result.score_hard, result.score_medium, result.score_soft)
 ```
 
-The demo has 2 projects, 24 jobs and 7 resources. The keywords of `solve` and what it returns are the same in every use case: [One way to solve](../README.md#one-way-to-solve). [python.md](python.md) has the rest of the Python API.
+The demo has 2 projects, 24 jobs and 7 resources. The keywords of `solve` and what it returns are the same in every use case: [One way to solve](../../solving.md). [python.md](python.md) has the rest of the Python API.
 
 ## Model
 
@@ -52,7 +52,7 @@ A solved allocation also has its `start_date` and `end_date`. These raise `Value
 | `renewable_resource_capacity_cost` | `RenewableResourceCapacityCost` | hard | 1 | resource-unit-days of use above capacity, summed over (renewable resource, day) |
 | `project_delay_cost` | `ProjectDelayCost` | **medium** | 1 | days the SINK of each project ends after `release_date + critical_path_duration`, summed over the projects |
 | `makespan_cost` | `MakespanCost` | soft | 1 | the latest SINK end date, as a day index (one value for the schedule, a max, not a sum) |
-| `disruption_cost` | `DisruptionCost` | soft | 1 (needs a reference plan; in no default set) | per (mode, delay) value: allocations the reference plan gave it that now have another execution mode or delay ([Replanning](../README.md#replanning-with-minimal-disruption)) |
+| `disruption_cost` | `DisruptionCost` | soft | 1 (needs a reference plan; in no default set) | per (mode, delay) value: allocations the reference plan gave it that now have another execution mode or delay ([Replanning](../../solving.md#replanning-with-minimal-disruption)) |
 
 All are on by default except `disruption_cost`. Any of them can take any of the three levels, and none is a reward. The first four are global: each has one total for the whole schedule.
 
@@ -60,7 +60,7 @@ All are on by default except `disruption_cost`. Any of them can take any of the 
 - The levels stay apart while the medium total is below about 9 x 10^6 and the soft total below 10^9.
 - `score_medium` and `score_soft` are whole numbers, so a fractional weight is rounded there. `constraints.score()` gives the exact value.
 
-Weights, levels, `exponent`, `offset`, `clip` and picking a constraint twice work as in every use case: [Constraints: names and knobs](../README.md#constraints-names-and-knobs). Here they shape the one total of a constraint:
+Weights, levels, `exponent`, `offset`, `clip` and picking a constraint twice work as in every use case: [Constraints: names and knobs](../../constraints.md). Here they shape the one total of a constraint:
 
 ```python
 from optimaru.project_job_scheduling.constraints import MakespanCost, get_constraints
@@ -86,7 +86,7 @@ Keep the serial schedule move on: small moves alone rarely improve a tight sched
 
 ## Enterprise constraints
 
-These 4 constraints belong to the optimaru Enterprise edition, which the optimaru API runs. This engine declares them but does not score them: a local solve, `constraint_costs()` or `score()` with one raises `optimaru.EnterpriseOnlyError`. They take the same five knobs as every constraint, and the level below is the one they get with `level=None`. Indices in their parameters are positions in the problem's lists. See [Enterprise constraints](../README.md#enterprise-constraints).
+These 4 constraints belong to the optimaru Enterprise edition, which the optimaru API runs. This engine declares them but does not score them: a local solve, `constraint_costs()` or `score()` with one raises `optimaru.EnterpriseOnlyError`. They take the same five knobs as every constraint, and the level below is the one they get with `level=None`. Indices in their parameters are positions in the problem's lists. See [Enterprise constraints](../../constraints.md#enterprise-constraints).
 
 | Constraint | Default level | Parameters | What one unit of cost is |
 | --- | --- | --- | --- |
@@ -97,13 +97,13 @@ These 4 constraints belong to the optimaru Enterprise edition, which the optimar
 
 ## Starting from an existing solution
 
-`with_initial_solution(problem, solution)` starts the search from a solved model or its JSON ([the shared contract](../README.md#starting-from-an-existing-solution)). Allocations are matched by id, and one the solution leaves out is placed by the start. Pinned allocations keep the value they have on `problem`.
+`with_initial_solution(problem, solution)` starts the search from a solved model or its JSON ([the shared contract](../../solving.md#starting-from-an-existing-solution)). Allocations are matched by id, and one the solution leaves out is placed by the start. Pinned allocations keep the value they have on `problem`.
 
 ```python
 again = pj.solve(pj.with_initial_solution(schedule, result), time_limit_seconds=5.0)
 ```
 
-`recommend_placements` scores an allocation at each mode and delay, and `explain_placements` breaks a score down by allocation: [Recommend and explain placements](../README.md#recommend-and-explain-placements).
+`recommend_placements` scores an allocation at each mode and delay, and `explain_placements` breaks a score down by allocation: [Recommend and explain placements](../../explaining.md).
 
 ## Extending
 

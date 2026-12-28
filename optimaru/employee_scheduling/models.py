@@ -923,8 +923,7 @@ def parameter_uses(model_input: SchedulingInput) -> list[ParameterUse]:
     `solve_request` refuses a request whose constraints (``model_input.constraints``, or the
     ``constraints`` it is given) hold none of a parameter's costs
     (`optimaru._constraint.require_costs`). `desired_shift_cost` is off by default, so a
-    worker's `desired_shifts` needs it picked. The table is in the use-case guide
-    ("Parameters and their costs", docs/use-cases/README.md)."""
+    worker's `desired_shifts` needs it picked. The table is in docs/input-fields.md."""
     uses = []
     for worker in model_input.workers:
         for field, cost in _WORKER_COSTS:

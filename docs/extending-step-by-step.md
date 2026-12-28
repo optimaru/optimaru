@@ -172,7 +172,7 @@ struct FastConflictCost final : optimaru::UnitConstraint<Shop> {
 It must be exact: `cost(members with job) - cost(members without job) == delta_cost(...)`. A cost with a clamp or a
 maximum, such as an overload above a capacity, is no such sum: keep it at step 2, or keep its sums in a global
 (step 5). On lists (routes) the counterpart is `piecewise_cost()`, in the
-[component contract](extending.md#2-the-component).
+[component contract](adding-a-cost.md#2-the-component).
 
 ## 5. A constraint across units: `GlobalConstraint`
 
@@ -321,7 +321,7 @@ private:
   search for a move short.
 
 A move that only gives entities new values, as this one does, is shorter as an `optimaru::BatchMove`: you list the
-changes in `propose()` and the engine writes and undoes them ([Adding a move](extending.md#adding-a-move)).
+changes in `propose()` and the engine writes and undoes them ([Adding a move](adding-a-move.md)).
 
 `solver.add_move_operator(...)` registers the move (in `solve()` above). All registered moves get an equal part of
 their share of the steps unless you pass a weight as the second argument

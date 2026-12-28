@@ -1,12 +1,6 @@
-// optimaru::DisruptionCost, the distance from a reference plan:
-//   (a) the count by hand, on both shapes, the predecessor term included
-//   (b) assignment shape: a solve under ScoreChecks::Full (the O(1) deltas
-//       checked against a full recompute), and a heavy weight keeps the
-//       reference
-//   (c) sequence shape: every preview against the applied score, with and
-//       without the predecessor term; a solve under ScoreChecks::Full; a
-//       heavy weight keeps the reference
-//   (d) the reference must fit the problem
+// Tests of optimaru::DisruptionCost, the distance from a reference plan: the count by hand on both
+// shapes, its deltas and previews against a full recompute, a heavy weight that keeps the
+// reference, and references that do not fit the problem.
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -410,8 +404,8 @@ void verifyMismatch() {
     }
     check(threw, "an element in two reference lists is refused");
     {
-        // Read off a plan with a pool: route 0 = 0 1, the pool = 2. City 2 had
-        // nothing to keep, so routing it later costs nothing.
+        // A plan with a pool: route 0 = 0 1, the pool = 2. City 2 had no place to keep, so routing
+        // it later costs nothing.
         PooledRoutes pooled;
         pooled.city.assign(3, {0.0, 0.0});
         pooled.routes = {{0, 1}, {2}};

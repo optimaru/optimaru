@@ -24,15 +24,10 @@
 
 namespace optimaru {
 
-// ---------------------------------------------------------------------------
-// StagnationKick — adaptive ruin & recreate (the ALNS iteration)
-// ---------------------------------------------------------------------------
-// What the solver does when the search has stalled (PerturbationSettings): one
-// large ruin drawn from the pool, the greedy / regret-k recreate, and a short
-// hill-climbing polish with the move mix. The result becomes the new
-// incumbent unconditionally (perturbation-style); outcomes are still
-// classified to adapt the ruin-operator weights. When a kick is due is the
-// solver's to decide (Solver::run).
+// What the solver does when the search has stalled (the ALNS iteration): one large ruin from the
+// pool, the greedy or regret-k recreate, and a short hill-climbing polish. The result becomes the
+// current solution whatever its score; the outcome only adapts the ruin weights. Solver::run
+// decides when.
 template <typename Solution>
 class StagnationKick {
 public:
@@ -40,33 +35,33 @@ public:
                    RuinPool<Solution>& ruins, MoveMixSampler<Solution>& moves)
         : lns_(lns), repairs_(repairs), repair_(repairs.greedy()), ruins_(ruins), moves_(moves) {}
 
-    // The part of the kicks that the step loop starts from the best solution
-    // instead of the current one.
+    // Share of the kicks that start from the best solution instead of the current one.
     static constexpr double kFromBest = 0.5;
+
+    // A kick may always take this many: a fraction of a small problem is too little to leave a
+    // local optimum.
+    static constexpr int kFewEntities = 6;
 
     // One kick; returns the score of the solution it leaves in place.
     Score apply(OperatorContext<Solution>& ctx, const Score& current_score, const Score& best_score,
                 std::mt19937_64& rng) {
         Editor<Solution>& editor = ctx.editor;
         const int n = ruin_candidate_count(ctx);
+        const double largest = std::max(lns_.max_ruin_fraction,
+                                        static_cast<double>(kFewEntities) / std::max(n, 1));
         const int ruin_count = kick_ruin_count(
-                static_cast<int>(random_real(rng, lns_.min_ruin_fraction, lns_.max_ruin_fraction) *
-                                 n),
-                n, lns_.max_ruin_count);
+                static_cast<int>(random_real(rng, lns_.min_ruin_fraction, largest) * n), n,
+                lns_.max_ruin_count);
 
         int op = ruins_.selector().select(rng);
         std::vector<int> ruined = ruins_.operators()[op]->select_ruin_set(ctx, ruin_count, rng);
-        // Defensive: a ruin set must be duplicate-free (the built-ins are by
-        // construction; a custom operator is not required to be) and must not
-        // contain a pinned entity. dedupe() is order-preserving, which is
-        // load-bearing — see its comment.
+        // A custom ruin may return duplicates or pinned entities.
         repair_.dedupe(editor, ruined, n);
         repair_.ruin(editor, ruined);
         const int repair = repairs_.select(repairs_.selector(), rng);
         repairs_.recreate(repair, editor, ruined, rng, ctx.stop_requested);
 
-        // Polish the recreated solution with hill-climbing small moves so the
-        // outcome classification below reflects the kick's real potential.
+        // Polish first, so that the outcome below reflects the kick's real potential.
         Score candidate = editor.score();
         for (std::int64_t i = 0; i < lns_.polish_steps; ++i) {
             SampledMove move;
@@ -79,8 +74,7 @@ public:
                 moves_.undo(editor, move);
             }
         }
-        // The kick is kept whatever it scored; the outcome only adapts the
-        // ruin weights ("accepted" = it held the current score).
+        // "accepted" = the kick held the current score.
         const MoveOutcome outcome =
                 classify_outcome(candidate, current_score, best_score, candidate == current_score);
         ruins_.selector().update(op, outcome);

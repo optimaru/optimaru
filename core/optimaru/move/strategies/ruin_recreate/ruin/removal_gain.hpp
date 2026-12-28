@@ -11,9 +11,8 @@
 
 namespace optimaru {
 
-// Score after temporarily removing/unassigning one entity (higher = its
-// removal helps more = "worse" placed). Shared by the ruin strategies that
-// rank candidates; the solution is restored before returning.
+// Score with one entity removed or unassigned (higher = worse placed now). The solution is restored
+// before returning.
 template <typename Solution>
 Score removal_gain(OperatorContext<Solution>& ctx, int e) {
     using Traits = SolutionTraits<Solution>;

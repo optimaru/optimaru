@@ -27,7 +27,7 @@ solution = solve_request(request)                             # the same: the pr
 - **medium** = `-(service minutes of the requests left out, at least 1 each)`.
 - **soft** = `-(driving seconds + the other soft costs)`.
 
-`on_new_best` is refused with a model. [One way to solve](../README.md#one-way-to-solve) lists the settings of a request.
+`on_new_best` is refused with a model. [One way to solve](../../solving.md) lists the settings of a request.
 
 ## Depots and travel profiles
 
@@ -70,7 +70,7 @@ print(plan.unassigned_delivery_ids())  # []
 - The decision is each vehicle's `node_indices`. A stop in no route is in `plan.unassigned_node_indices`.
 - `pdp.calculate_score(plan)` scores the routes as they are, on the default constraints, and stores it in `plan.score`.
 - Two vehicles, requests or stops with one id, or an index that names nothing, raise `ValueError` on every solve and score.
-- With an API key set, only a model or a request can be solved ([Solving on the optimaru API](../README.md#solving-on-the-optimaru-api)).
+- With an API key set, only a model or a request can be solved ([Solving on the optimaru API](../../api.md)).
 
 ## Choose and weigh constraints
 
@@ -85,7 +85,7 @@ raw = pdp.constraint_costs(plan)      # {name: {"costs": [per vehicle, or one to
 score(raw, picks)                     # the score of those costs with any picks, without solving
 ```
 
-[Constraints: names and knobs](../README.md#constraints-names-and-knobs) explains the knobs and the fields of `constraint_costs`. An entry's `"units"` lists the vehicles it evaluates.
+[Constraints: names and knobs](../../constraints.md) explains the knobs and the fields of `constraint_costs`. An entry's `"units"` lists the vehicles it evaluates.
 
 ## Solver settings
 
@@ -103,8 +103,8 @@ The default time limit is 30 seconds, and it still applies next to a step limit.
 ## Starting from a solution, replanning
 
 - `pdp.with_initial_solution(request, solution)`: [Starting from an existing solution](README.md#starting-from-an-existing-solution).
-- `DisruptionCost(reference=solution)` and `pdp.disruption(request, new_solution, solution)`: [Replanning](../README.md#replanning-with-minimal-disruption).
+- `DisruptionCost(reference=solution)` and `pdp.disruption(request, new_solution, solution)`: [Replanning](../../solving.md#replanning-with-minimal-disruption).
 
 ## Parameters and their costs
 
-A field that acts only through a cost (`max_end_time`, `group`, ...) is refused with `ValueError` when your `constraints=` leave that cost out. A pick at weight 0 is enough. A compiled plan is solved as given. [Parameters and their costs](../README.md#parameters-and-their-costs) has the table.
+A field that acts only through a cost (`max_end_time`, `group`, ...) is refused with `ValueError` when your `constraints=` leave that cost out. A pick at weight 0 is enough. A compiled plan is solved as given. [Parameters and their costs](../../input-fields.md) has the table.

@@ -34,7 +34,7 @@ score(raw, picks)                              # the score of those costs, witho
 fab.constraint_items(result)                   # the list behind each total
 ```
 
-[Constraints: names and knobs](../README.md#constraints-names-and-knobs) explains the knobs and the fields of `constraint_costs`.
+[Constraints: names and knobs](../../constraints.md) explains the knobs and the fields of `constraint_costs`.
 
 `constraint_costs` and `calculate_score` score the assignments as they are, without the decoder. `calculate_score` also writes the scores into the model you give it.
 
@@ -73,11 +73,11 @@ request = SemiconductorScheduleRequest.model_validate_json(text)  # or Semicondu
 solved = solve_request(request)
 ```
 
-[One way to solve](../README.md#one-way-to-solve) lists the fields of a request.
+[One way to solve](../../solving.md) lists the fields of a request.
 
 ## Replanning
 
-Pick `DisruptionCost` with the earlier plan to change as little of it as possible ([how it counts](../README.md#replanning-with-minimal-disruption)):
+Pick `DisruptionCost` with the earlier plan to change as little of it as possible ([how it counts](../../solving.md#replanning-with-minimal-disruption)):
 
 ```python
 from optimaru.semiconductor_scheduling import disruption, solve
@@ -93,4 +93,4 @@ It compares machines and the order of the start times, not the times themselves.
 
 ## Parameters and their costs
 
-`minimum_batch_size`, `max_cycle_time` and `max_queue_time` act only through a cost. Setting one while your `constraints=` leave that cost out raises `ValueError`: [Parameters and their costs](../README.md#parameters-and-their-costs).
+`minimum_batch_size`, `max_cycle_time` and `max_queue_time` act only through a cost. Setting one while your `constraints=` leave that cost out raises `ValueError`: [Parameters and their costs](../../input-fields.md).

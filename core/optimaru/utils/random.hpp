@@ -11,26 +11,16 @@
 
 namespace optimaru {
 
-// ---------------------------------------------------------------------------
-// Portable draws
-// ---------------------------------------------------------------------------
-// Every random draw of the engine and the use cases goes through these, from a
-// std::mt19937_64, whose output the standard fixes. The std:: distributions
-// and std::shuffle are implementation-defined: libstdc++ (the Linux wheels)
-// and libc++ (the macOS ones) turn the same generator output into different
-// numbers, so a seeded solve would end differently on each. These are written
-// out by hand and give the same numbers everywhere (tests/engine pins their
-// first outputs). tests/test_layout.py keeps the std:: ones out of core/ and
-// the use cases' C++.
+// Every random draw of the engine and the use cases goes through these, from a std::mt19937_64. The
+// std:: distributions and std::shuffle differ between libstdc++ and libc++, so a seeded solve would
+// end differently on Linux and macOS. tests/engine pins the first outputs, and tests/test_layout.py
+// keeps the std:: ones out of core/ and the use cases' C++.
 //
-// What they guarantee is the draws. Floating-point arithmetic on top of them
-// can still differ between platforms in the last bit: std::exp and std::log
-// are not correctly rounded on every libm, and a compiler may fuse a * b + c
-// into one instruction on one architecture and not on another.
+// Only the draws are guaranteed. Floating-point results can still differ between platforms in the
+// last bit (std::exp, std::log, fused multiply-add).
 
-// Uniform in [0, n): the bounded draw the moves, the ruins and the selection
-// schemes share; 0 when n <= 0. One draw and a modulo: the bias is about
-// n / 2^64, and a rejection loop would change every seeded result.
+// Uniform in [0, n); 0 when n <= 0. One draw and a modulo (bias about n / 2^64): a rejection loop
+// would change every seeded result.
 inline int random_index(std::mt19937_64& rng, int n) {
     if (n <= 0) return 0;
     return static_cast<int>(rng() % static_cast<std::uint64_t>(n));
@@ -54,8 +44,8 @@ inline double random_real(std::mt19937_64& rng, double lo, double hi) {
 // True with probability p.
 inline bool random_bool(std::mt19937_64& rng, double p) { return random_unit(rng) < p; }
 
-// Standard normal, by Box-Muller from two draws (the second variate is not
-// kept, so a call holds no state between draws).
+// Standard normal, by Box-Muller from two draws. The second variate is dropped, so no state is
+// kept.
 inline double random_normal(std::mt19937_64& rng) {
     const double u1 = 1.0 - random_unit(rng);  // (0, 1]: log(0) never happens
     const double u2 = random_unit(rng);
@@ -73,11 +63,8 @@ void random_shuffle(RandomIt first, RandomIt last, std::mt19937_64& rng) {
     }
 }
 
-// Seeded random draws that give the same numbers with every standard library:
-// std::mt19937_64 (whose output the standard fixes) with hand-written bounded
-// draws, because the std:: distributions are implementation-defined and
-// differ between libstdc++ and libc++. For generators that must build the
-// same instance on every platform, such as the use cases' demo data.
+// Seeded draws for generators that must build the same instance on every platform, such as the use
+// cases' demo data.
 class PortableRandom {
 public:
     explicit PortableRandom(std::uint64_t seed) : engine_(seed) {}

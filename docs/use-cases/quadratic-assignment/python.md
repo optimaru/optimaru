@@ -34,7 +34,7 @@ score(raw, [LocationCapacityCost(exponent=2)])  # ... with other picks
 - A side constraint's entry has `"units"`: the locations it evaluates.
 - An objective that can be negative on this data has `"signed": True`.
 
-[Constraints: names and knobs](../README.md#constraints-names-and-knobs) explains the knobs and the other fields.
+[Constraints: names and knobs](../../constraints.md) explains the knobs and the other fields.
 
 On a model, `calculate_score` and `constraint_costs` need an assignment that covers every location. They raise `ValueError` with the missing ones.
 
@@ -77,11 +77,11 @@ request = QuadraticAssignmentRequest.model_validate_json(text)     # or Quadrati
 solved = solve_request(request)                                    # a solved QuadraticAssignmentProblemModel
 ```
 
-[One way to solve](../README.md#one-way-to-solve) lists the fields of a request.
+[One way to solve](../../solving.md) lists the fields of a request.
 
 ## Replanning
 
-Pick `DisruptionCost` with the earlier plan to move as few facilities as possible ([how it counts](../README.md#replanning-with-minimal-disruption)):
+Pick `DisruptionCost` with the earlier plan to move as few facilities as possible ([how it counts](../../solving.md#replanning-with-minimal-disruption)):
 
 ```python
 from optimaru.quadratic_assignment import disruption
@@ -96,4 +96,4 @@ disruption(again, solved)       # DisruptionReport(changed=..., by_unit={...}, r
 
 ## Parameters and their costs
 
-A field that acts only through a cost (`fixed_assignments`, `location_capacities`, ...) is refused with `ValueError` when your `constraints=` leave that cost out. [Parameters and their costs](../README.md#parameters-and-their-costs) has the table.
+A field that acts only through a cost (`fixed_assignments`, `location_capacities`, ...) is refused with `ValueError` when your `constraints=` leave that cost out. [Parameters and their costs](../../input-fields.md) has the table.

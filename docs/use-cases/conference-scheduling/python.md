@@ -43,9 +43,9 @@ score(raw), score(raw, picks)
 score(raw, [ContentConflictCost(), ContentConflictCost(weight=1, exponent=2, offset=60)])
 ```
 
-[Constraints: names and knobs](../README.md#constraints-names-and-knobs) explains the knobs and the fields of `constraint_costs`. On a reward, an offset rewards only the part beyond it; with `clip=False` it adds the offset to the reward.
+[Constraints: names and knobs](../../constraints.md) explains the knobs and the fields of `constraint_costs`. On a reward, an offset rewards only the part beyond it; with `clip=False` it adds the offset to the reward.
 
-A field that acts only through a cost (tags, `unavailable_timeslots`, `favorite_count`, ...) is refused with `ValueError` when your `constraints=` leave all of its costs out: [Parameters and their costs](../README.md#parameters-and-their-costs).
+A field that acts only through a cost (tags, `unavailable_timeslots`, `favorite_count`, ...) is refused with `ValueError` when your `constraints=` leave all of its costs out: [Parameters and their costs](../../input-fields.md).
 
 ## Solver settings
 
@@ -72,7 +72,7 @@ request = ConferenceScheduleRequest.model_validate_json(text)  # or ConferenceSc
 solved = solve_request(request)
 ```
 
-`solved` is a new `ConferenceScheduleModel`. [One way to solve](../README.md#one-way-to-solve) lists the fields of a request.
+`solved` is a new `ConferenceScheduleModel`. [One way to solve](../../solving.md) lists the fields of a request.
 
 ## Demo data
 

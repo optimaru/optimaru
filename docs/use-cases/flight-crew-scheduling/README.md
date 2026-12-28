@@ -35,7 +35,7 @@ result = fc.solve(problem, time_limit_seconds=5.0, random_seed=42)   # also acce
 print(result.score_hard, result.score_soft)
 ```
 
-The keywords of `solve` and what it returns are the same in every use case: [One way to solve](../README.md#one-way-to-solve). [python.md](python.md) has the rest of the Python API.
+The keywords of `solve` and what it returns are the same in every use case: [One way to solve](../../solving.md). [python.md](python.md) has the rest of the Python API.
 
 ## Model
 
@@ -65,13 +65,13 @@ Ids are unique, and a flight arrives no earlier than it departs; anything else r
 | `employee_unavailability_cost` | `EmployeeUnavailabilityCost` | hard | 10 | seats touching an unavailable day (departure date through arrival date) |
 | `first_assignment_not_departing_from_home_cost` | `FirstAssignmentNotDepartingFromHomeCost` | soft | 1000 | earliest departures that do not leave from home (ties all count) |
 | `last_assignment_not_arriving_at_home_cost` | `LastAssignmentNotArrivingAtHomeCost` | soft | 1000 | latest departures that do not land at home (ties all count) |
-| `disruption_cost` | `DisruptionCost` | soft | 1 (needs a reference plan; in no default set) | seats the reference plan gave the employee that now have another crew member or none ([Replanning](../README.md#replanning-with-minimal-disruption)) |
+| `disruption_cost` | `DisruptionCost` | soft | 1 (needs a reference plan; in no default set) | seats the reference plan gave the employee that now have another crew member or none ([Replanning](../../solving.md#replanning-with-minimal-disruption)) |
 
 All are on by default except `disruption_cost`. Each can be hard or soft; there is no medium level (`level="medium"` raises `ValueError`) and no reward.
 
 **Consecutive** goes by departure time. When two of an employee's flights depart at the same time, neither starts a pair, and both end one.
 
-Weights, levels, `exponent`, `offset`, `clip` and picking a constraint twice work as in every use case: [Constraints: names and knobs](../README.md#constraints-names-and-knobs). Here they shape the cost of each employee, not the total:
+Weights, levels, `exponent`, `offset`, `clip` and picking a constraint twice work as in every use case: [Constraints: names and knobs](../../constraints.md). Here they shape the cost of each employee, not the total:
 
 ```python
 from optimaru.flight_crew_scheduling.constraints import FlightConflictCost, get_constraints
@@ -90,13 +90,13 @@ fc.solve(problem, constraints=[
 
 ## Starting from an existing solution
 
-`with_initial_solution(problem, solution)` starts the search from a solved model or its JSON ([the shared contract](../README.md#starting-from-an-existing-solution)). A pinned seat keeps the employee `problem` gives it, whatever the solution says.
+`with_initial_solution(problem, solution)` starts the search from a solved model or its JSON ([the shared contract](../../solving.md#starting-from-an-existing-solution)). A pinned seat keeps the employee `problem` gives it, whatever the solution says.
 
 ```python
 again = fc.solve(fc.with_initial_solution(problem, result), time_limit_seconds=5.0)
 ```
 
-`recommend_placements` and `explain_placements` say what giving a seat to each crew member does to the score: [Recommend and explain placements](../README.md#recommend-and-explain-placements).
+`recommend_placements` and `explain_placements` say what giving a seat to each crew member does to the score: [Recommend and explain placements](../../explaining.md).
 
 ## Extending
 

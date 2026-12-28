@@ -1,45 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
-"""How a `SolverConfig` is laid out: its settings in groups, one per stage of a solve.
+"""How a `SolverConfig` is laid out: its settings in groups, one per stage of a solve::
 
-A solve runs in stages, and every setting belongs to one of them::
-
-    construction   the first solution s0
+    construction   the first solution
     stop           when the search stops
     cost           what a solution is scored on (beyond the `constraints=` of solve)
     perturbation   when the search counts as stalled, and the ruin & recreate kick it takes
-    strategies     a step's move (one draw among all the moves of these three): each
-                   built-in strategy, by its share
-    custom_moves   a step's move: each of the use case's own moves, by its part of their share, and
-                   the moves of the caller's move libraries (`optimaru.moves`), by theirs
+    strategies     a step's move: each built-in strategy, by its share
+    custom_moves   a step's move: the use case's own moves and those of move libraries (`optimaru.moves`)
     moves          a step's move: each small move, by its weight on the steps left
     selection      what a small move moves: nearby candidates and the use case's hints
-    acceptance     whether the candidate s' becomes the current solution
+    acceptance     whether the candidate becomes the current solution
     ruin_recreate  the ruin operators, their selection and the repair, shared by the
                    kick and the strategies that ruin
     run            seeds, parallel starts and debugging aids
 
-so a setting is read and written as ``config.<group>.<name>``::
+A setting is ``config.<group>.<name>``, or given per group when the config is made::
 
-    config = vehicle_routing.SolverConfig()
-    config.stop.time_limit_seconds = 10
+    config = vehicle_routing.SolverConfig(stop={"time_limit_seconds": 10})
     config.moves.two_opt_weight = 0.2
-    config.perturbation.min_ruin_fraction = 0.05
 
-or given per group when the config is made::
+The compiled ``SolverConfig`` keeps flat field names; `FIELDS` places each one in a group, and a flat name is
+refused with its new place.
 
-    vehicle_routing.SolverConfig(stop={"time_limit_seconds": 10}, perturbation={"min_ruin_fraction": 0.05})
-
-`FIELDS` below is the one table of where each setting lives. The compiled
-``SolverConfig`` of each package keeps its own (flat) field names; this module
-puts the groups in front of it, and refuses the flat names with a message naming
-the new place. Nothing here runs during a solve, apart from the constructor stamping a
-config made inside a ``solve()`` call with the call's start (`optimaru._solve.stamp_start`).
-
-A build that binds settings of its own (the extension point of
-``core/optimaru/python/solver_config.hpp``) places them itself: the compiled class
-then has a ``_optimaru_fields`` dict, ``{flat name: (group, name)}``, read by
-`grouped` after `FIELDS`. Its groups are the ones of `GROUPS`, and it can neither
-move a field of `FIELDS` nor take the place of one.
+A build with settings of its own (``core/optimaru/python/solver_config.hpp``) gives the compiled class a
+``_optimaru_fields`` dict, ``{flat name: (group, name)}``, read after `FIELDS`. It uses the groups of `GROUPS`
+and cannot move or replace a field of `FIELDS`.
 """
 
 from __future__ import annotations
@@ -64,8 +49,7 @@ GROUPS: tuple[str, ...] = (
     "run",
 )
 
-#: Every compiled field: its group and its name there. A compiled field missing here
-#: fails `grouped` (and the layout test), so a new setting has to be placed.
+#: Every compiled field: its group and its name there. A compiled field missing here fails `grouped`.
 FIELDS: dict[str, tuple[str, str]] = {
     # construction: the first solution
     "first_fit_decreasing": ("construction", "first_fit_decreasing"),
@@ -241,8 +225,8 @@ FIELDS: dict[str, tuple[str, str]] = {
 }
 
 
-#: The settings of this process alone: a callback, and loaded code with the share it takes. `to_dict`
-#: leaves them out, and no data (`set_nested`: a request, a JSON body) can name them.
+#: Settings that only make sense in this process: a callback, and loaded code with its share. `to_dict` leaves
+#: them out and `set_nested` refuses them.
 LOCAL_SETTINGS = frozenset({"run.on_new_best", "custom_moves.libraries", "custom_moves.library_share"})
 
 
@@ -283,8 +267,8 @@ class _Group:
         try:
             _raw_set(self._config, flat, value)
         except (TypeError, ValueError) as error:
-            # The compiled setters name the compiled field; the caller wrote the grouped one. A part of a
-            # path, which the message of a move library has, is no name of a field.
+            # The compiled setters name the flat field; the caller wrote the grouped one. A match inside a path
+            # (a move library's message) is left alone.
             message = re.sub(rf"(?<![\w./\\-]){re.escape(flat)}(?![\w/\\-])", f"{self._group}.{name}", str(error))
             if message == str(error):
                 raise
@@ -345,10 +329,8 @@ class _GroupAccess:
 def grouped(compiled: type, *, module: str | None = None) -> type:
     """Lay out a package's compiled ``SolverConfig`` by group, in place, and return it.
 
-    The class itself changes, so every config is grouped, wherever it is made (by the
-    caller, by the package, or returned from compiled code), and a `Solver` takes it as
-    before. Each setting is reached through its group (`GROUPS`); a compiled (flat)
-    name is removed from the class and raises AttributeError naming its new place.
+    The class itself changes, so every config is grouped, wherever it is made. A flat name is removed and raises
+    AttributeError naming its new place.
     """
     if "_optimaru_raw" in compiled.__dict__:
         return compiled
@@ -398,8 +380,9 @@ def grouped(compiled: type, *, module: str | None = None) -> type:
         object.__setattr__(self, attr, value)  # through _GroupAccess.__set__
 
     def to_dict(self) -> dict[str, dict[str, Any]]:
-        """The settings by group and name, the shape of a request's ``solver_parameters``, without the
-        ones of this process alone: ``run.on_new_best`` and the move libraries."""
+        """The settings by group and name, the shape of a request's ``solver_parameters``, without
+        `LOCAL_SETTINGS`.
+        """
         return {g: settings for g in groups if (settings := getattr(self, g).to_dict())}
 
     def __repr__(self) -> str:
@@ -467,11 +450,9 @@ def _table(compiled: type) -> dict[str, tuple[str, str]]:
 def set_nested(config: Any, parameters: dict[str, Any], *, refused: frozenset[str] = frozenset()) -> None:
     """Apply ``{"group": {"name": value}}`` to a config (a request's ``solver_parameters``).
 
-    A group or a name that does not exist raises ValueError naming it (a flat name of an
-    earlier version names its new place); ``refused`` holds the ``group.name`` settings the
-    caller controls elsewhere. A setting of `LOCAL_SETTINGS` is never a parameter. ``None``
-    leaves a setting as it is, a list becomes the ``stop.target_score`` tuple, and the name
-    of an enum member becomes the member.
+    Raises ValueError for an unknown group or name, a ``group.name`` in ``refused`` (settings the caller
+    controls elsewhere) and one in `LOCAL_SETTINGS`. ``None`` leaves a setting as it is, a list becomes the
+    ``stop.target_score`` tuple, and the name of an enum member becomes the member.
     """
     groups = getattr(type(config), "GROUPS", ())
     for group, settings in parameters.items():

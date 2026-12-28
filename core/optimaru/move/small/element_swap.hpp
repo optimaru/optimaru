@@ -13,13 +13,9 @@
 
 namespace optimaru {
 
-// ---------------------------------------------------------------------------
-// Element swap (sequence shape)
-// ---------------------------------------------------------------------------
-// Exchange element e1 with another element, possibly in another list; the
-// partner is nearby-biased when nearby selection is configured.
-// Draws the move without touching the solution; every coordinate is in the
-// current solution, as ListMove defines it.
+// Element swap (sequence shape): exchanges element e1 with another element, possibly in another
+// list, nearby-biased when nearby selection is configured. Draws the move without touching the
+// solution (coordinates as in ListMove).
 template <typename Solution>
 SampledMove sample_element_swap(const Solution& solution, MoveDraw<Solution>& draw,
                                 std::mt19937_64& rng, int e1) {

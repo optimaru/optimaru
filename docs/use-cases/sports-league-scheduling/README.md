@@ -14,7 +14,7 @@ sl.solve(schedule, time_limit_seconds=5.0, random_seed=42)
 print(schedule.score)
 ```
 
-The keywords of `solve` and what it returns are the same in every use case: [One way to solve](../README.md#one-way-to-solve). [python.md](python.md) has the rest of the Python API.
+The keywords of `solve` and what it returns are the same in every use case: [One way to solve](../../solving.md). [python.md](python.md) has the rest of the Python API.
 
 ## Model
 
@@ -47,11 +47,11 @@ The solver decides one thing per match: its `round`, a position in the `rounds` 
 | `home_to_away_hop_cost` | `HomeToAwayHopCost` | soft | 1 | total: km from a team's home to the next host after a home round |
 | `away_to_away_hop_cost` | `AwayToAwayHopCost` | soft | 1 | total: km between two consecutive hosts of a team that plays away twice |
 | `away_to_home_hop_cost` | `AwayToHomeHopCost` | soft | 1 | total: km back home after an away round |
-| `disruption_cost` | `DisruptionCost` | soft | 1 (needs a reference plan; in no default set) | per round: matches the reference plan put there that are now in another round or unassigned ([Replanning](../README.md#replanning-with-minimal-disruption)) |
+| `disruption_cost` | `DisruptionCost` | soft | 1 (needs a reference plan; in no default set) | per round: matches the reference plan put there that are now in another round or unassigned ([Replanning](../../solving.md#replanning-with-minimal-disruption)) |
 
 All are on by default except `disruption_cost`. Each can be hard or soft (`level=`). There is no medium level: `level="medium"` raises `ValueError`.
 
-Weights, levels, `exponent`, `offset`, `clip` and picking a constraint twice work as in every use case: [Constraints: names and knobs](../README.md#constraints-names-and-knobs). They shape each round's cost for the constraints marked "per round", and the one total for the others.
+Weights, levels, `exponent`, `offset`, `clip` and picking a constraint twice work as in every use case: [Constraints: names and knobs](../../constraints.md). They shape each round's cost for the constraints marked "per round", and the one total for the others.
 
 ```python
 from optimaru.sports_league_scheduling.constraints import AwayToAwayHopCost, get_constraints
@@ -65,15 +65,15 @@ sl.solve(schedule, constraints=[
 ## How it searches
 
 - **Start**: matches are placed one by one, in list order, each in its best round.
-- **Moves**: change the round of one match, swap the rounds of two, ruin and recreate, and a [Kempe chain](../../extending.md#a-kempe-chain-move).
+- **Moves**: change the round of one match, swap the rounds of two, ruin and recreate, and a [Kempe chain](../../adding-a-move.md#a-kempe-chain-move).
 - **The Kempe chain** (`custom_moves.kempe_chain`, on by default) lets two rounds trade a ring of matches that share teams, so every team still plays once in both. A single change or swap would break a full round.
 - **Which match to move** (`selection.costliest_match_sample`, 4): of 4 random matches, the one that carries the most soft cost. While a hard constraint is violated, and at 1, the pick is uniform.
 - **Which match to swap with** (`selection.nearby_size`, `selection.nearby_probability`): mostly one that shares a team. `nearby_size` 0 (the default) covers all of them; a negative value turns this off.
-- The history of late acceptance grows [in stages](../README.md#late-acceptance-in-stages).
+- The history of late acceptance grows [in stages](../../solving.md#late-acceptance-in-stages).
 
 ## Starting from an existing solution
 
-`with_initial_solution(problem, solution)` starts the search from a solved model or its JSON ([the shared contract](../README.md#starting-from-an-existing-solution)).
+`with_initial_solution(problem, solution)` starts the search from a solved model or its JSON ([the shared contract](../../solving.md#starting-from-an-existing-solution)).
 
 ```python
 from optimaru.sports_league_scheduling.models import LeagueScheduleModel
@@ -87,7 +87,7 @@ print(restart.score)
 
 `round` is a position in `rounds`, not a `Round.index`. A solution that lists other rounds, or the same ones in another order, raises `ValueError`.
 
-`recommend_placements` and `explain_placements` say what putting a match in another round does to the score. The `value` of a row is a `Round.index`: [Recommend and explain placements](../README.md#recommend-and-explain-placements).
+`recommend_placements` and `explain_placements` say what putting a match in another round does to the score. The `value` of a row is a `Round.index`: [Recommend and explain placements](../../explaining.md).
 
 ## Extending
 

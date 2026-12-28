@@ -28,6 +28,26 @@ def steps(count: int, seed: int = 1) -> max_cut.SolverConfig:
     return config
 
 
+@pytest.mark.parametrize("seed", range(3))
+def test_a_perturbation_leaves_the_local_optimum_of_a_small_graph(seed):
+    # No move of one or two nodes improves the cut of 30, and 30 % of 6 nodes is one.
+    edges = [
+        ("harbour", "station", 8),
+        ("station", "market", 9),
+        ("market", "harbour", 3),
+        ("market", "museum", 6),
+        ("museum", "stadium", 4),
+        ("stadium", "station", 2),
+        ("stadium", "airport", 7),
+    ]
+    problem = MaxCutProblemModel(
+        vertices=["harbour", "station", "market", "museum", "stadium", "airport"],
+        edges=[{"source": a, "target": b, "weight": w} for a, b, w in edges],
+        fixed_partition={"airport": 0},
+    )
+    assert max_cut.solve(problem, config=steps(3_000_000, seed)).cut_weight == 36
+
+
 def test_solver_config_defaults():
     config = max_cut.SolverConfig()
     assert config.stop.time_limit_seconds == 30.0

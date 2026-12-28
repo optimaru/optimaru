@@ -12,26 +12,13 @@
 
 namespace optimaru {
 
-// ---------------------------------------------------------------------------
-// Snapshot
-// ---------------------------------------------------------------------------
-// A plain copy of every genuine variable, used for the two jobs where an
-// inverse move is not available: remembering the best solution found, and
-// rolling back a compound move (a destroy-and-repair, a whole route emptied)
-// whose apply() is far too tangled to invert step by step.
+// A copy of every variable: for the best solution found, and for rolling back a compound move (a
+// ruin & recreate) that has no simple inverse.
 //
-// restore() writes the variables back through the Editor for assignment, but
-// rebuilds sequence solutions directly and then calls rebuild() — one
-// full recompute instead of one hook pair per element, which is the cheaper
-// side of the trade once a compound move has touched most of the lists.
-//
-// Note for callers on the sequence side: restore() bypasses the editor's list
-// hooks, so Editor::touched_lists() does NOT see it and an ElementIndex
-// must be rebuilt with build(), not reindexed per list. A caller that knows
-// only a few lists changed uses the list-wise helpers instead: same_list(),
-// for_each_changed_list() and restore_list(), the last of which goes through the
-// editor's list hooks so the objective and an ElementIndex::reindex() pay
-// for the lists restored, not for the whole solution.
+// restore() on a sequence solution writes the lists directly and then calls rebuild(). It bypasses
+// the editor's list hooks, so an ElementIndex needs build() afterwards. When only a few lists
+// changed, same_list(), for_each_changed_list() and restore_list() are cheaper; they go through the
+// hooks, and the index needs reindex() for those lists only.
 template <typename Solution>
 struct SolutionSnapshot {
     using Traits = SolutionTraits<Solution>;
@@ -45,8 +32,7 @@ struct SolutionSnapshot {
         return snap;
     }
 
-    // take() into existing storage: a caller that snapshots on every move
-    // keeps its vectors and pays no allocation once they have grown.
+    // take() into existing storage, which avoids allocations.
     static void capture(SolutionSnapshot& snap, const Solution& solution) {
         if constexpr (Traits::shape == Shape::Assignment) {
             const int entity_count = Traits::entity_count(solution);
@@ -67,8 +53,8 @@ struct SolutionSnapshot {
         }
     }
 
-    // sequence shape: whether list `l` currently holds exactly what the snapshot
-    // recorded for it. A list the snapshot never saw counts as changed.
+    // Sequence shape: whether list `l` holds exactly what the snapshot recorded. A list it never
+    // recorded counts as changed.
     static bool same_list(const Solution& solution, const SolutionSnapshot& snap, int l) {
         if constexpr (Traits::shape != Shape::Sequence) {
             (void)solution;
@@ -110,8 +96,7 @@ struct SolutionSnapshot {
         }
     }
 
-    // sequence shape: appends every element of every list that differs from the
-    // snapshot (the elements a compound move touched, for the entity tabu).
+    // Sequence shape: appends every element of every list that differs from the snapshot.
     static void append_changed_elements(const Solution& solution, const SolutionSnapshot& snap,
                                         std::vector<int>& out) {
         for_each_changed_list(solution, snap, [&](int l) {
@@ -122,15 +107,11 @@ struct SolutionSnapshot {
         });
     }
 
-    // sequence shape: rewrite list `l` to what the snapshot recorded, through the
-    // editor's list hooks (one begin_list_edit/end_list_edit pair), so the
-    // objective re-costs that list only. The caller reindexes its
-    // ElementIndex for `l`.
+    // Sequence shape: rewrites list `l` to what the snapshot recorded, through the editor's list
+    // hooks. The caller reindexes its ElementIndex for `l`.
     static void restore_list(Editor<Solution>& editor, const SolutionSnapshot& snap, int l) {
         if constexpr (Traits::shape == Shape::Sequence) {
-            // A list the snapshot never recorded cannot be restored: same_list()
-            // reports it as changed, and a caller restoring it has a snapshot
-            // of another solution. Loud in every build.
+            // The snapshot is of another solution.
             if (l < 0 || l >= static_cast<int>(snap.lists.size())) {
                 throw std::logic_error("SolutionSnapshot::restore_list: list not recorded");
             }
@@ -162,8 +143,7 @@ struct SolutionSnapshot {
             }
             editor.end_batch();
         } else {
-            // One-time rebuild: write the lists directly, then resynchronize
-            // the objective with a reset.
+            // Write the lists directly, then rebuild the objective.
             for (int l = 0; l < static_cast<int>(snap.lists.size()); ++l) {
                 while (Traits::list_size(solution, l) > 0) {
                     Traits::remove_element(solution, l, Traits::list_size(solution, l) - 1);

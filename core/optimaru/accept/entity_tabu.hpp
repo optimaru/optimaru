@@ -13,12 +13,9 @@
 
 namespace optimaru {
 
-// Tabu on entities: a kept move makes its entities tabu for `tenure` steps;
-// a move touching a tabu entity is refused unless it beats the best score
-// (aspiration). Otherwise it behaves like hill climbing: the tabu memory is
-// what pushes the search off recently visited ground. (Textbook tabu search
-// evaluates a whole neighbourhood per step; this is the one-candidate-per-
-// step form.)
+// Tabu on entities: a kept move makes its entities tabu for `tenure` steps, and a move that touches
+// one is refused unless it beats the best score. Otherwise like hill climbing. (Textbook tabu
+// search evaluates a whole neighbourhood per step; this one evaluates one candidate.)
 class EntityTabu final : public Acceptor {
 public:
     explicit EntityTabu(int tenure) : tenure_(tenure) {}

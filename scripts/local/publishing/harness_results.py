@@ -32,8 +32,9 @@ def lowest(cells: dict[str, dict]) -> list[str]:
 
 
 def common_seed(results: list[dict], default: int) -> int:
-    """The seed the results record. `default` is the harness's own default, for results written
-    before a harness recorded its seed; results of different seeds do not share a table."""
+    """The seed the results record, or `default` for results without one. Results of different seeds do not share a
+    table.
+    """
     seeds = {result["seed"] for result in results if "seed" in result}
     if len(seeds) > 1:
         raise SystemExit(f"results of different seeds cannot share a table: {sorted(seeds)}")
@@ -41,8 +42,9 @@ def common_seed(results: list[dict], default: int) -> int:
 
 
 def shared_numbers(names: list[str]) -> list[str] | None:
-    """The instance numbers every class of a sample has in common (`u120_00`, `t60_00`, ... ->
-    ['00', ...]); None when the classes were sampled differently."""
+    """The instance numbers every class of a sample has in common (`u120_00`, `t60_00`, ... -> ['00', ...]), or
+    None.
+    """
     by_class: dict[str, list[str]] = {}
     for name in names:
         stem, _, number = name.rpartition("_")
@@ -62,10 +64,8 @@ def exact_cap(results: list[dict], size: str) -> int | None:
 
 
 def check_protocol(what: str, results: list[dict], args: argparse.Namespace) -> None:
-    """Refuse results that were run with another budget or worker count than the tables will state.
-
-    A harness records `budget` (and `workers`) in each result; results written before they did
-    carry neither and pass.
+    """Refuse results run with another budget or worker count than the tables will state. Results that record
+    neither pass.
     """
     for result in results:
         budget, workers = result.get("budget"), result.get("workers")
@@ -89,8 +89,7 @@ def synthetic_size_and_seed(result: dict) -> tuple[int, int]:
 
 
 def synthetic_commands(runner: str, results: list[dict], seconds: float, workers: int) -> list[str]:
-    """The commands that run these generated instances: one for the sizes that share their seeds
-    and their backends, in the order of the results."""
+    """The commands that run these generated instances: one for the sizes that share their seeds and backends."""
     seeds_of: dict[int, list[int]] = {}
     engine_only: dict[int, bool] = {}
     for result in results:

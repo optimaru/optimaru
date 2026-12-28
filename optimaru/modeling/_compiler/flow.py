@@ -1,8 +1,7 @@
-"""The variables of a function: which assignments of a name can be the one that a read of it sees.
+"""The variables of a function: which assignments of a name a read of it can see.
 
-A name can stand for several things in turn (``i`` in two loops, ``route`` before and after a depot is
-added), and each of them has a type of its own. So a variable here is not a name but a `Variable`: the
-assignments that some read cannot tell apart.
+One name can stand for several things in turn (``i`` in two loops, ``route`` before and after a depot is added),
+each with its own type. So a `Variable` here is a set of assignments that some read cannot tell apart.
 """
 
 from __future__ import annotations

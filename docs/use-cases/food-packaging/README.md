@@ -14,7 +14,7 @@ result = fp.solve(solution, time_limit_seconds=5.0, random_seed=42)
 print(result.score)
 ```
 
-The demo plant has 5 lines and 100 jobs. The keywords of `solve` and what it returns are the same in every use case: [One way to solve](../README.md#one-way-to-solve). [python.md](python.md) shows the problem as JSON and the rest of the Python API.
+The demo plant has 5 lines and 100 jobs. The keywords of `solve` and what it returns are the same in every use case: [One way to solve](../../solving.md). [python.md](python.md) shows the problem as JSON and the rest of the Python API.
 
 ## Model
 
@@ -31,7 +31,7 @@ The solver decides two things per line: `job_ids`, its jobs in the order they ru
 | job `pinned` (False) | the job keeps its line and position. The pinned jobs of a line are its first ones |
 | job `min_start_time`, `priority`, schedule `from_date`, `to_date` | information only: no constraint reads them |
 
-Times are read to the minute. A solved job has its `line_id`, `start_cleaning_date_time`, `start_production_date_time` and `end_date_time`.
+Times are read to the minute; a `datetime` without a zone is read as UTC, one with a zone is converted, and those of the result have none. A solved job has its `line_id`, `start_cleaning_date_time`, `start_production_date_time` and `end_date_time`.
 
 These raise `ValueError`:
 
@@ -48,11 +48,11 @@ These raise `ValueError`:
 | `squared_makespan_cost` | `SquaredMakespanCost` | soft | 1 | per line: (end of its last job - line start)^2, 0 for an empty line |
 | `operator_cleaning_conflict_cost` | `OperatorCleaningConflictCost` | hard | 1 | global: overlapping cleaning minutes of job pairs on lines of one operator |
 | `unassigned_jobs_cost` | `UnassignedJobsCost` | medium | 1 | global: production minutes of the jobs on no line |
-| `disruption_cost` | `DisruptionCost` | soft | 1 (needs a reference plan; in no default set) | per line (then the unassigned jobs): jobs the reference plan put there that are now on another line or unassigned, plus `predecessor_weight` per job whose predecessor changed; pinned jobs never count ([Replanning](../README.md#replanning-with-minimal-disruption)) |
+| `disruption_cost` | `DisruptionCost` | soft | 1 (needs a reference plan; in no default set) | per line (then the unassigned jobs): jobs the reference plan put there that are now on another line or unassigned, plus `predecessor_weight` per job whose predecessor changed; pinned jobs never count ([Replanning](../../solving.md#replanning-with-minimal-disruption)) |
 
 All are on by default except `disruption_cost`. Any of them can take any of the three levels, and none is a reward. Medium lies between hard and soft: one medium unit counts as 10^10 soft units. A weight is in units of its level, so `UnassignedJobsCost(level="soft")` costs one soft unit per minute.
 
-Weights, levels, `exponent`, `offset`, `clip` and picking a constraint twice work as in every use case: [Constraints: names and knobs](../README.md#constraints-names-and-knobs). Here they shape the cost of each line (an empty one too, never the unassigned jobs), and the total of the two global ones:
+Weights, levels, `exponent`, `offset`, `clip` and picking a constraint twice work as in every use case: [Constraints: names and knobs](../../constraints.md). Here they shape the cost of each line (an empty one too, never the unassigned jobs), and the total of the two global ones:
 
 ```python
 from optimaru.food_packaging.constraints import MaxEndTimeCost, get_constraints
@@ -68,13 +68,13 @@ fp.solve(solution, constraints=[
 - **Start**: each job goes where it costs least, in the order given (cheapest insertion).
 - **Moves**: move a job (`moves.relocate_weight`, 0.55), swap two (`list_swap_weight`, 0.25), reverse a stretch (`two_opt_weight`, 0.08), move a short run (`or_opt_weight`, 0.07), swap the ends of two lists (`tail_swap_weight`, 0.05), and ruin and recreate (from 4 unpinned jobs). There is no move of its own.
 - **Nearby jobs**: with `selection.nearby_probability` (0.8) a move looks among the `selection.nearby_size` (10) jobs with the shortest cleaning between them, then the closest ideal end times.
-- **`acceptance.late_acceptance_size`**: 0 is automatic, 8 x the number of unpinned jobs, between 400 and 3,200. The search runs [in stages](../README.md#late-acceptance-in-stages).
+- **`acceptance.late_acceptance_size`**: 0 is automatic, 8 x the number of unpinned jobs, between 400 and 3,200. The search runs [in stages](../../solving.md#late-acceptance-in-stages).
 - **Operators** are not part of these moves. After the search, a line gets another operator where that cuts the cleaning conflicts. This is exact with at least as many operators as lines, and a heuristic with fewer.
 - **`run.operator_rounds`** splits the time limit into that many searches, with the operators improved after each. 0 is automatic: five when the solve starts from a plan whose lines share operators, else one. A step limit counts for each search, and all parallel starts go on from the best plan of the search before.
 
 ## Starting from an existing solution
 
-`with_initial_solution(problem, solution)` starts the search from a solved model or its JSON ([the shared contract](../README.md#starting-from-an-existing-solution)). It replaces every line's `job_ids` and `operator_id`; a line the solution leaves out starts empty. Only jobs on no line are placed by the start.
+`with_initial_solution(problem, solution)` starts the search from a solved model or its JSON ([the shared contract](../../solving.md#starting-from-an-existing-solution)). It replaces every line's `job_ids` and `operator_id`; a line the solution leaves out starts empty. Only jobs on no line are placed by the start.
 
 ```python
 from optimaru.food_packaging.models import PackagingScheduleModel
@@ -88,7 +88,7 @@ again = fp.solve(fp.with_initial_solution(problem, solved), time_limit_seconds=2
 - Two neighbouring jobs without a cleaning time between their products raise `ValueError`.
 - The operators you give can change, even with a time limit of 0: a line gets another one when that cuts the cleaning conflicts (with `constraints=`, when the schedule then scores better on your picks).
 
-`recommend_placements` and `explain_placements` say what putting a job at each position of each line does to the score: [Recommend and explain placements](../README.md#recommend-and-explain-placements).
+`recommend_placements` and `explain_placements` say what putting a job at each position of each line does to the score: [Recommend and explain placements](../../explaining.md).
 
 ## Extending
 

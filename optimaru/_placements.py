@@ -1,13 +1,10 @@
 """Recommend and explain placements: the Python side every use case shares.
 
-``<package>.recommend_placements(solution, target, top=5, constraints=None)`` and
-``<package>.explain_placements(solution, constraints=None)`` are compiled into every use
-case's ``_core`` (``core/optimaru/python/placement_binding.hpp``) and, like
-``constraint_costs``, score locally on the default constraints or the picks and change
-nothing: they are never sent to the optimaru API. A package whose functions also take its
-pydantic model wraps them with `wrap`; the request helpers of vehicle routing and employee
-scheduling turn the rows into plain JSON values with `as_json`. The row shapes are in
-docs/use-cases/README.md ("Recommend and explain placements").
+``recommend_placements(solution, target, top=5, constraints=None)`` and ``explain_placements(solution,
+constraints=None)`` are compiled into every use case's ``_core``
+(``core/optimaru/python/placement_binding.hpp``). They score on this machine, never on the optimaru API, and
+change nothing. `wrap` makes them take the pydantic model too, `as_json` turns the rows into plain JSON values.
+The row shapes are in docs/explaining.md.
 """
 
 from collections.abc import Callable
@@ -48,9 +45,8 @@ analysed on their own and why. Read-only; ``constraints`` as for `recommend_plac
 def wrap(core_of: Callable[[Any], Any], recommend: Callable[..., Any], explain: Callable[..., Any], module: str):
     """``recommend_placements`` and ``explain_placements`` that also take the use case's model.
 
-    ``core_of(problem)`` is the package's engine object for a model or the engine object
-    itself; ``recommend`` and ``explain`` are the ``_core`` functions; ``module`` is the
-    package the two functions are documented in.
+    ``core_of(problem)`` is the engine object for a model or the engine object itself; ``recommend`` and
+    ``explain`` are the ``_core`` functions; ``module`` is the package the two functions are documented in.
     """
 
     def recommend_placements(problem, target, top: int = 5, constraints=None) -> list[dict[str, Any]]:
@@ -73,10 +69,9 @@ def _level(row: dict[str, Any], name: str) -> str:
 def unplaced_reasons(explain: Callable[..., Any], all_placed: Callable[[Any], bool], module: str, what: str):
     """``unassigned_reasons`` of a use case with an unassigned pool: why each one is left out.
 
-    ``explain`` is the package's ``explain_placements``, ``all_placed(plan)`` says whether
-    every element is in a list (then there is nothing to explain, and the rows of the placed
-    ones are not computed for nothing), ``module`` is the package the function is documented
-    in and ``what`` the plural of what its ids name ("visits", "requests").
+    ``explain`` is the package's ``explain_placements``, ``all_placed(plan)`` says whether every element is in a
+    list (then nothing is computed), ``module`` is the package the function is documented in and ``what`` the
+    plural of what its ids name ("visits", "requests").
     """
 
     def unassigned_reasons(plan, constraints=None) -> dict[str, list[str] | None]:

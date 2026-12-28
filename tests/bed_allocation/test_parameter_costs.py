@@ -58,6 +58,13 @@ def test_a_selection_without_the_cost_is_refused(field, cost):
         ba.solve(plan(), time_limit_seconds=0, constraints=without(get_constraints(), cost))
 
 
+def test_an_age_limit_of_zero_counts_as_set():
+    newborns = plan()
+    newborns.departments[0].maximum_age = 0
+    with pytest.raises(ValueError, match="sets maximum_age, but the constraints leave out department_max_age_cost"):
+        ba.solve(newborns, time_limit_seconds=0, constraints=without(get_constraints(), "department_max_age_cost"))
+
+
 @pytest.mark.parametrize("field, cost", CHECKED)
 def test_the_cost_at_weight_zero_counts(field, cost):
     ba.solve(

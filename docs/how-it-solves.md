@@ -11,13 +11,13 @@ Comments there, `// How it solves, <n>`, mark each step.
 
 | Step | Where, under `core/optimaru/` | To add one |
 | --- | --- | --- |
-| [1. Construction](#1-construction) | `construct/` | [Construction instead of search](extending.md#construction-instead-of-search) |
+| [1. Construction](#1-construction) | `construct/` | [Construction instead of search](adding-a-move.md#construction-instead-of-search) |
 | [2. Current and best](#2-current-and-best) | `solution/snapshot.hpp` | |
-| [3. Stop condition](#3-stop-condition) | `stop/` | [A stop rule of your own](extending.md#a-stop-rule-of-your-own) |
+| [3. Stop condition](#3-stop-condition) | `stop/` | [A stop rule of your own](adding-a-move.md#a-stop-rule-of-your-own) |
 | [4. Search stalled?](#4-search-stalled) | `solver.hpp`, `accept/history_stages.hpp` | |
-| [5. Perturbation](#5-perturbation) | `perturbation/`, `move/strategies/ruin_recreate/`, `select/` | [A ruin](extending.md#a-ruin-instead-of-a-move), [a repair](extending.md#a-repair-of-your-own), [both as one move](extending.md#a-ruin-and-a-repair-as-one-move) |
-| [6. Move choice](#6-move-choice) | `move/` | [Adding a move](extending.md#adding-a-move); in an installed package, [a move library](move-libraries.md) |
-| [7. Incremental score](#7-incremental-score) | `solution/editor.hpp`, `score/` | [Adding a cost](extending.md#adding-a-cost), and `docs/use-cases/<slug>/extending.md` |
+| [5. Perturbation](#5-perturbation) | `perturbation/`, `move/strategies/ruin_recreate/`, `select/` | [A ruin](adding-a-move.md#a-ruin-instead-of-a-move), [a repair](adding-a-move.md#a-repair-of-your-own), [both as one move](adding-a-move.md#a-ruin-and-a-repair-as-one-move) |
+| [6. Move choice](#6-move-choice) | `move/` | [Adding a move](adding-a-move.md); in an installed package, [a move library](move-libraries.md) |
+| [7. Incremental score](#7-incremental-score) | `solution/editor.hpp`, `score/` | [Adding a cost](adding-a-cost.md), and `docs/use-cases/<slug>/extending.md` |
 | [8. Acceptor](#8-acceptor) | `accept/` | `Solver::set_acceptor_factory` |
 | [9. New best](#9-new-best) | `solver.hpp` | |
 
@@ -41,7 +41,7 @@ construction runs, to its end.
 
 - Code: [`core/optimaru/construct/construction.hpp`](../core/optimaru/construct/construction.hpp), with
   `first_fit.hpp` and `cheapest_insertion.hpp` beside it.
-- Settings: `config.construction`. With [constructions of your own](extending.md#constructions-of-your-own),
+- Settings: `config.construction`. With [constructions of your own](build-extensions.md#constructions-of-your-own),
   `portfolio` is `"rotate"` (each parallel start takes another one) or `"best"` (runs all, keeps the best). It is
   `"off"` by default.
 - In C++, `ConstructionSettings::difficulty` orders the entities, and `Solver::set_construction` replaces the
@@ -96,6 +96,7 @@ A perturbation takes part of a solution out and puts it back another way. Half t
 half the time the best one:
 
 1. A ruin operator picks what to take out: by default 10 to 30 % of the solution, at most 60 entities or elements.
+   On a small problem it can take out up to 6 whatever the share.
 2. The repair puts it back. In lists this is regret-k insertion (k = 3 by default): what would lose the most by
    waiting goes first. With `regret_k` below 2 it is cheapest insertion.
 3. A short hill climb with the small moves follows.
@@ -149,7 +150,7 @@ Moves written for one problem, such as "empty the lightest bin" in bin packing.
   [`core/optimaru/move/custom/operators.hpp`](../core/optimaru/move/custom/operators.hpp). A use case keeps its moves
   in `move/custom/` and registers them in its `solver.cpp` with `Solver::add_move_operator` or
   `Solver::add_ruin_recreate_move`. The engine has one ready to register,
-  [the Kempe chain](extending.md#a-kempe-chain-move).
+  [the Kempe chain](adding-a-move.md#a-kempe-chain-move).
 - Settings: `config.custom_moves` (`share`, and a switch per move).
 
 #### Small moves
@@ -163,7 +164,7 @@ case's hints.
 - Code: `MoveMixSampler` in [`core/optimaru/move/small/move_mix.hpp`](../core/optimaru/move/small/move_mix.hpp), one
   file per move beside it.
 - Settings: `config.moves`, the weights. Try other weights [before you write a
-  move](extending.md#first-check-the-built-in-moves).
+  move](adding-a-move.md#first-check-the-built-in-moves).
 
 ### 7. Incremental score
 
@@ -209,6 +210,6 @@ registered on that solver to the starts. A use case with moves of its own uses `
 
 ## Where to extend
 
-Most additions are a move (step 6) or a cost (step 7) for one use case. [`CONTRIBUTING.md`](../CONTRIBUTING.md) has
-the short recipes and [Extending a use case](extending.md) the full steps. A change to the engine itself must keep
-every use case's seeded results and speed: [Changing the engine](../CONTRIBUTING.md#changing-the-engine).
+Most additions are a move (step 6) or a cost (step 7) for one use case: [Extending a use case](extending.md) has the
+steps. A change to the engine itself must keep every use case's seeded results and speed:
+[Changing the engine](../CONTRIBUTING.md#changing-the-engine).

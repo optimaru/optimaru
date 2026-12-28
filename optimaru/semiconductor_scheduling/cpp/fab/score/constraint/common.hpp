@@ -41,7 +41,7 @@ namespace fab {
 // The conventions every use case shares are described once: editing an
 // assembly by name in optimaru/score/constraint/constraint_assembly.hpp; kDefaultWeight /
 // kDefaultLevel, the registry names and the cost sign (positive = penalty, 0 =
-// no violation) in docs/extending.md. The schedule carries no weights. Every
+// no violation) in docs/adding-a-cost.md. The schedule carries no weights. Every
 // component requires ScoreCalculator::prepare(schedule) to have run.
 //
 // Global constraints shape their TOTAL: exponent e scores weight * total^e

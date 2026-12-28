@@ -1,8 +1,8 @@
-"""The data of the compiled functions: what Python answers for every combination, worked out beforehand.
+"""The data of the compiled functions: what Python answers for every combination, computed beforehand.
 
-An expression over the caller's data, the unit and the members needs no translation. Each of its parts
-has finitely many values, so Python itself computes it for all of them (an attribute, a comparison of
-dates, a dict looked up, a helper called), and the compiled function reads the answer from a table.
+A part of an expression over the caller's data, the unit and the members has finitely many values, so Python
+computes it for all of them (an attribute, a comparison of dates, a dict lookup, a helper) and the compiled
+function reads a table.
 """
 
 from __future__ import annotations

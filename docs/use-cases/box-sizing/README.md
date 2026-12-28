@@ -31,7 +31,7 @@ print({parcel.id: parcel.box for parcel in solved.parcels})          # {'P1': 'M
 print({box.id: box.parcels for box in solved.boxes})                 # {'S': 0, 'M': 530, 'L': 45, 'XL': 8}
 ```
 
-The keywords of `solve` and what it returns are the same in every use case: [One way to solve](../README.md#one-way-to-solve). `bs.generate_demo_data()` builds an instance with 24 candidate sizes and 120 parcel sizes. [python.md](python.md) has the rest of the Python API.
+The keywords of `solve` and what it returns are the same in every use case: [One way to solve](../../solving.md). `bs.generate_demo_data()` builds an instance with 24 candidate sizes and 120 parcel sizes. [python.md](python.md) has the rest of the Python API.
 
 ## Model
 
@@ -90,7 +90,7 @@ Use whole costs. A fractional `cost` next to a void of 10^12 can make `full_asse
 | `shipping_cost` | `ShippingCost` | soft | 0 (opt-in) | per box: over its parcels, `quantity x` the price of a shipment's billed weight in the rate table of its zone; 0 without rate tables |
 | `box_type_limit_cost` | `BoxTypeLimitCost` | hard | 1 | the distinct boxes in use (the required ones included) above `max_box_types`: one number |
 | `box_type_cost` | `BoxTypeCost` | soft | 0 (opt-in) | the distinct boxes in use (the required ones included): one number |
-| `disruption_cost` | `DisruptionCost` | soft | 1 (needs a reference plan; in no default set) | per box: parcels the reference plan shipped in it that are now in another box or none, 1 each whatever the quantity (see [Replanning](../README.md#replanning-with-minimal-disruption)) |
+| `disruption_cost` | `DisruptionCost` | soft | 1 (needs a reference plan; in no default set) | per box: parcels the reference plan shipped in it that are now in another box or none, 1 each whatever the quantity (see [Replanning](../../solving.md#replanning-with-minimal-disruption)) |
 
 - Every constraint is flippable (`level="hard"` / `level="soft"`) and none is a reward.
 - The two hard per-box costs do not count the quantity. The weights of a box's parcels are not added up: each parcel is a shipment of its own.
@@ -114,7 +114,7 @@ picks = [
 bs.solve(problem, time_limit_seconds=2.0, constraints=picks)
 ```
 
-`exponent`, `offset`, `clip` and picking a constraint twice work as in every use case: [Constraints: names and knobs](../README.md#constraints-names-and-knobs). They shape the cost of each box, and the one count for `box_type_limit_cost` and `box_type_cost`.
+`exponent`, `offset`, `clip` and picking a constraint twice work as in every use case: [Constraints: names and knobs](../../constraints.md). They shape the cost of each box, and the one count for `box_type_limit_cost` and `box_type_cost`.
 
 ## Shipping prices
 
@@ -195,7 +195,7 @@ A step reads every parcel: 0.88 million steps per second on the demo instance, 1
 
 ## Enterprise constraints
 
-These 3 constraints belong to the optimaru Enterprise edition. `optimaru.box_sizing.constraints` declares them (`enterprise_constraints()` lists them), so you can pick them, check their parameters and send them to the optimaru API. This engine does not score them: a local solve, `constraint_costs()` or `score()` with one raises `optimaru.EnterpriseOnlyError`. The level is the one they get with `level=None`, and indices are positions in the problem's lists. [Enterprise constraints](../README.md#enterprise-constraints) has the rest.
+These 3 constraints belong to the optimaru Enterprise edition. `optimaru.box_sizing.constraints` declares them (`enterprise_constraints()` lists them), so you can pick them, check their parameters and send them to the optimaru API. This engine does not score them: a local solve, `constraint_costs()` or `score()` with one raises `optimaru.EnterpriseOnlyError`. The level is the one they get with `level=None`, and indices are positions in the problem's lists. [Enterprise constraints](../../constraints.md#enterprise-constraints) has the rest.
 
 | Constraint | Default level | Parameters | What one unit of cost is |
 | --- | --- | --- | --- |
@@ -205,7 +205,7 @@ These 3 constraints belong to the optimaru Enterprise edition. `optimaru.box_siz
 
 ## Starting from an existing solution
 
-`with_initial_solution(problem, solution)` starts the search from a solved model ([the shared contract](../README.md#starting-from-an-existing-solution)). For example, last quarter's sizes with this quarter's parcels:
+`with_initial_solution(problem, solution)` starts the search from a solved model ([the shared contract](../../solving.md#starting-from-an-existing-solution)). For example, last quarter's sizes with this quarter's parcels:
 
 ```python
 restart = bs.with_initial_solution(problem, solved)        # sets warm_start on the copy
@@ -215,7 +215,7 @@ again = bs.solve(restart, time_limit_seconds=2.0, random_seed=43)
 - Parcels are matched by id. The construction places the parcels the solution leaves out, with the solution's sizes already open.
 - `ValueError`: an unknown or repeated parcel id, or a `box` that is not a candidate.
 
-`recommend_placements` ranks the boxes for a parcel and `explain_placements` breaks the score down: [Recommend and explain placements](../README.md#recommend-and-explain-placements).
+`recommend_placements` ranks the boxes for a parcel and `explain_placements` breaks the score down: [Recommend and explain placements](../../explaining.md).
 
 ## Extending
 

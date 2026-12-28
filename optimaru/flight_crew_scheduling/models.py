@@ -316,8 +316,7 @@ def parameter_uses(schedule: FlightCrewScheduleModel) -> list[ParameterUse]:
     """The parameters `schedule` sets away from their defaults that act only through a cost.
 
     `fcs.solve` (and so `solve_request`) refuses a selection that holds none of a
-    parameter's costs (`optimaru._constraint.require_costs`). The table is in the use-case
-    guide ("Parameters and their costs", docs/use-cases/README.md)."""
+    parameter's costs (`optimaru._constraint.require_costs`). The table is in docs/input-fields.md."""
     uses = []
     for employee in schedule.employees:
         if employee.unavailable_days:

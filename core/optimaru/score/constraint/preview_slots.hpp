@@ -10,13 +10,11 @@
 
 namespace optimaru {
 
-// What a shared context worked out for the candidate lists of one move
-// preview, so that the components asking about the same list get one walk
-// (SharedConstraintContext::preview_pass). A preview prices at most two
-// lists; a third, or a call outside a preview (pass 0), gets the scratch
-// place and is worked out every time. A returned value stands until the next
-// claim of another list. The T of a place is reused, so its buffers keep
-// their capacity: fill a fresh one from the start.
+// What a shared context worked out for the candidate lists of one preview, so that several
+// components asking about a list cost one walk. A preview prices at most two lists; a third, or a
+// call outside a preview (pass 0), uses the scratch slot and is worked out every time. A returned
+// value is valid until the next claim of another list. T is reused with its buffers: fill a fresh
+// one from the start.
 template <typename T>
 class PreviewSlots {
 public:
@@ -53,11 +51,9 @@ private:
     T scratch_{};
 };
 
-// The runs in which the candidate contents of `list` differ from what it
-// holds now: on_left(begin, end) for every run of its `size` positions that
-// no piece takes, on_joined(piece) for every piece from elsewhere. For a cost
-// that does not read the order (a load, a set of kinds); a move that only
-// rearranges the list makes no call.
+// The runs in which the candidate contents of `list` differ from the current ones: on_left(begin,
+// end) for positions no piece takes, on_joined(piece) for pieces from elsewhere. For a cost that
+// does not depend on the order (a load, a set of kinds).
 template <typename OnLeft, typename OnJoined>
 inline void for_each_piece_change(int list, int size, const ListPiece* pieces, int count,
                                   OnLeft&& on_left, OnJoined&& on_joined) {

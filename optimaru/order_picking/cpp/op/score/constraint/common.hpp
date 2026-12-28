@@ -39,7 +39,7 @@ namespace op {
 // The conventions every use case shares are described once: editing an
 // assembly by name in optimaru/score/constraint/constraint_assembly.hpp; kDefaultWeight /
 // kDefaultLevel, the registry names and the cost sign (positive = penalty, 0 =
-// no violation) in docs/extending.md. The full recompute, ScoreCalculator, reads the same
+// no violation) in docs/adding-a-cost.md. The full recompute, ScoreCalculator, reads the same
 // kDefaultWeight constants, so the default assembly scores bit-for-bit like
 // ScoreCalculator::score. orderSplitByTrolleyCost is the one cost that is not
 // 0 without a violation: it counts every (order, trolley) pair, so it is 0

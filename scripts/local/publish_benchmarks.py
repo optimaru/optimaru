@@ -6,56 +6,37 @@ Usage::
         --machine "one Apple M4 Max Mac (16 cores)" --machine-ko "<the same in Korean>" \\
         [--homepage ../homepage]
 
-RESULTS_DIR holds what the harnesses wrote. Every file is optional: a data set
-whose file is missing keeps its README text and its homepage entry.
+RESULTS_DIR holds what the harnesses wrote. Every file is optional: a data set whose file is missing keeps its
+README text and its homepage entry.
 
 - ``compare/<slug>.json``: ``python -m <package>.benchmark --json`` of a use case, or
-  ``compare/<slug>.engine.json`` and ``compare/<slug>.cp-sat.json``, its two ``--solver``
-  runs, which are joined instance by instance (any other ``*.json`` in ``compare/`` is
-  refused, so keep scratch files elsewhere). School timetabling's is
-  ``compare/school-timetabling.json`` too (``school-timetabling-compare --json``, the
-  20-school ladder; its table goes into its ``RESULTS.md``), and pickup and delivery's
-  generated instances are ``compare/pickup-delivery.json`` (``pickup-delivery-compare
-  --json``, the homepage data set ``pickup-delivery-synthetic``);
+  ``compare/<slug>.engine.json`` and ``compare/<slug>.cp-sat.json``, its two ``--solver`` runs, joined instance
+  by instance. Any other ``*.json`` in ``compare/`` is refused. ``school-timetabling-compare`` and
+  ``pickup-delivery-compare`` results go here too;
 - ``vrp-x.json``, ``vrp-a.json``: ``python -m vrp_benchmark --series x|a --out FILE``;
-- ``vrptw-solomon.json``, ``vrptw-homberger.json``:
-  ``python -m vrp_benchmark --series solomon|homberger --out FILE`` (their own results block
-  in the vehicle-routing README, ``vrptw``, so they can be measured apart from the CVRP sets;
-  the two are published together, as they share that block);
-- ``pdp-li-lim.json``: ``pickup-delivery-public-bench --json`` (the lists of several runs
-  concatenated);
-- ``rcpsp.json``: ``project-job-scheduling-public-bench --all --json``, and
-  ``rcpsp-synthetic.json``: its ``--synthetic N --synthetic-seeds ... --json`` (the generated
-  instances are a second table of the same README block, so they are published with ``rcpsp.json``,
-  and the homepage data set ``rcpsp-synthetic`` of kind generated);
+- ``vrptw-solomon.json``, ``vrptw-homberger.json``: ``python -m vrp_benchmark --series solomon|homberger
+  --out FILE``, published together (they share the ``vrptw`` results block);
+- ``pdp-li-lim.json``: ``pickup-delivery-public-bench --json`` (the lists of several runs concatenated);
+- ``rcpsp.json``: ``project-job-scheduling-public-bench --all --json``, and ``rcpsp-synthetic.json``: its
+  ``--synthetic N --synthetic-seeds ... --json``, published with ``rcpsp.json``;
 - ``bpp.json``: ``bin-packing-public-bench --json``;
 - ``qaplib.json``: ``quadratic-assignment-public-bench --all --json``;
-- ``salbp-<data set>.json``:
-  ``assembly-line-balancing-public-bench --dataset <data set> --json``;
-- ``budgets/<set>.<seconds>s.json``: the engine alone on a public set at one time budget, for the
-  tables of the gap to the best known by budget (``BUDGET_SETS``; every set at once, as the summary
-  in ``benchmarks/README.md`` holds them all): ``vrp-x``, ``vrptw-solomon`` and ``vrptw-homberger``
-  (``python -m vrp_benchmark --backend engine --out FILE``), ``pdp-li-lim``
-  (``pickup-delivery-public-bench --all --backend engine --out FILE``), ``bpp``, ``qaplib`` and
-  ``salbp`` (their runners' ``--exact-max-size 0 --json``; SALBP's data sets concatenated into one
-  list). ``budgets/<set>.<seconds>s.seed<N>.json`` are runs of some of the same instances with
-  another seed, published as the spread over seeds. ``--engine`` names the engine they measured and
+- ``salbp-<data set>.json``: ``assembly-line-balancing-public-bench --dataset <data set> --json``;
+- ``budgets/<set>.<seconds>s.json``: the engine alone on a public set at one time budget (``BUDGET_SETS``;
+  publish every set at once): ``vrp-x``, ``vrptw-solomon`` and ``vrptw-homberger`` (``python -m vrp_benchmark
+  --backend engine --out FILE``), ``pdp-li-lim`` (``pickup-delivery-public-bench --all --backend engine --out
+  FILE``), ``bpp``, ``qaplib`` and ``salbp`` (their runners' ``--exact-max-size 0 --json``; SALBP's data sets
+  concatenated into one list). ``budgets/<set>.<seconds>s.seed<N>.json`` are runs of some of the same instances
+  with another seed, published as the spread over seeds. ``--engine`` names the engine they measured and
   ``--side-by-side`` the most of their runs that shared the machine at once.
 
-``--machine`` / ``--machine-ko`` name the machine of every file in RESULTS_DIR: each data set
-built from it is published as measured there. Put only one machine's results in a directory, and
-publish the results of another machine in a run of their own.
+``--machine`` / ``--machine-ko`` name the machine of every file in RESULTS_DIR, so put only one machine's
+results in a directory. ``--seconds`` and ``--workers`` are what the harnesses were run with; a result that
+records others is refused.
 
-``--seconds`` and ``--workers`` are what the harnesses were run with: the tables state
-them, and a result that records another budget or worker count is refused. Which instances
-a table holds, and up to which size CP-SAT was run, is read from the results.
-
-Every README results block between ``<!-- results:start -->`` and ``<!-- results:end -->``
-of a data set with results is regenerated. The homepage file (``src/data/benchmarks.ts``)
-holds one entry per data set; its prose lives in the homepage repository.
-
-The package ``publishing/`` beside this script has the tables and the homepage entries, a module
-for each kind of result.
+Every README block between ``<!-- results:start -->`` and ``<!-- results:end -->`` of a data set with results is
+regenerated. The homepage file (``src/data/benchmarks.ts``) holds one entry per data set; its prose lives in the
+homepage repository. The package ``publishing/`` beside this script has the tables and the homepage entries.
 """
 
 import argparse

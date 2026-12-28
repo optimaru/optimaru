@@ -1,6 +1,5 @@
-"""What the compiler knows of a value: what it can be, and the C++ that has it.
-
-A type is a value whose code nobody looks at: two values are equal when their types are.
+"""What the compiler knows of a value: what it can be, and the C++ that has it. A type is a value whose code is
+ignored: two values are equal when their types are.
 """
 
 from __future__ import annotations

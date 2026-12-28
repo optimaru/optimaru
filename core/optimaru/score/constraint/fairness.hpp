@@ -10,25 +10,19 @@
 
 namespace optimaru {
 
-// How unevenly a load (shifts, games, meetings of two teams) is spread over
-// `itemCount` items, from the running sums a constraint keeps as members join
-// and leave: sqrt(sumOfSquares - sumOfLoads^2 / itemCount), the root of the
-// sum of squared deviations from the mean; 0 when itemCount == 0. Rounded to
-// 6 significant figures, HALF_EVEN, so a calculator that reaches the same sums
-// by another path (a running total, a full recompute) reports the same double.
+// How unevenly a load is spread over `itemCount` items, from running sums: sqrt(sumOfSquares -
+// sumOfLoads^2 / itemCount), the root of the summed squared deviations from the mean; 0 for no
+// items. Rounded to 6 significant figures, HALF_EVEN, so that a running total and a full recompute
+// report the same double.
 inline double unfairnessFromAggregates(std::int64_t sumOfLoads, std::int64_t sumOfSquares,
                                        int itemCount) {
     if (itemCount == 0) return 0.0;
-    // ssd = sum(load^2) - sum(load)^2 / n (identical to the n==1 special
-    // case, where it is always 0).
     double ssd = static_cast<double>(sumOfSquares) -
                  (static_cast<double>(sumOfLoads) * sumOfLoads) / static_cast<double>(itemCount);
     if (ssd < 0) ssd = 0;
     const double root = std::sqrt(ssd);
     if (root == 0.0) return 0.0;
-    // Round to 6 significant figures, HALF_EVEN. Avoid log10()/pow() and
-    // floating-point environment changes in the per-move hot path: the loop
-    // finds ceil(log10(root)) with comparisons.
+    // Finds ceil(log10(root)) with comparisons, since log10()/pow() are too slow for every move.
     int digitsBeforePoint = 0;
     double magnitude = 1.0;
     if (root > 1.0) {

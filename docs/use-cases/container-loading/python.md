@@ -33,7 +33,7 @@ raw = cl.constraint_costs(core)      # raw costs per container; the three global
 score(raw), score(raw, picks)        # the score of those costs, without solving
 ```
 
-- [Constraints: names and knobs](../README.md#constraints-names-and-knobs) explains the knobs and the fields of `constraint_costs`.
+- [Constraints: names and knobs](../../constraints.md) explains the knobs and the fields of `constraint_costs`.
 - `stacking_rule_cost`, `balance_limit_cost`, `segregation_cost`, `axle_load_cost`, `optional_item_cost` and `shipping_cost` look only at the containers they concern. Their entries list those as `units`, and `clip=False` shifts only them.
 
 ## Cartons by their freight
@@ -116,11 +116,11 @@ request = ContainerLoadingRequest.model_validate_json(text)  # or ContainerLoadi
 solved = solve_request(request)
 ```
 
-[One way to solve](../README.md#one-way-to-solve) lists the fields of a request. With an API key set, only models are solved on the API: [Solving on the optimaru API](../README.md#solving-on-the-optimaru-api).
+[One way to solve](../../solving.md) lists the fields of a request. With an API key set, only models are solved on the API: [Solving on the optimaru API](../../api.md).
 
 ## Replanning
 
-Pick `DisruptionCost` with the earlier plan to change as little of it as possible ([how it counts](../README.md#replanning-with-minimal-disruption)):
+Pick `DisruptionCost` with the earlier plan to change as little of it as possible ([how it counts](../../solving.md#replanning-with-minimal-disruption)):
 
 ```python
 from optimaru.container_loading import disruption

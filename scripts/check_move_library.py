@@ -3,15 +3,12 @@
 
     python3 scripts/check_move_library.py     # the compiler: $CXX, or c++
 
-It compiles them against the headers that the installed package carries, loads them and gives
-each every step of a small knapsack, with every score checked. So the headers have to be the ones
-the package's extension was built from, and the compiler of this machine has to agree with the
-one that built it on every object the two share. The first is the guide's example, the second
-tests/moves/any_solution.cpp, which counts what its move did: the built-in moves improve the
-knapsack too, and would hide a library that is never asked.
+They are compiled against the headers in the installed package, so this fails when those are not the ones the
+extension was built from, or when this machine's compiler lays out objects differently. The first is the guide's
+example; the second, tests/moves/any_solution.cpp, counts what its move did, so that a library that is never
+asked is noticed.
 
-Python runs a script with the script's own directory on its path and not the current one, so
-this imports the installed package and never the checkout's.
+Run as a script, it imports the installed package and not the checkout's.
 """
 
 from __future__ import annotations

@@ -18,31 +18,12 @@
 
 namespace optimaru {
 
-// ---------------------------------------------------------------------------
-// Route elimination — empty one whole list, atomically
-// ---------------------------------------------------------------------------
-// Takes every element off the smallest non-empty list and cheapest-inserts it
-// into some OTHER list, as a single move the acceptor judges as a whole.
+// Route elimination (sequence shape only): empties the smallest non-empty list into the others as
+// one move. Relocations cannot do it one by one, because each adds a detour elsewhere and the gain
+// (the list's two depot legs) comes only with the last element.
 //
-// Why the (1,0) relocate moves cannot do this on their own, however well they
-// are searched: emptying a list of k elements takes k relocations, and the
-// payoff — dropping the list's two depot legs — arrives only when the LAST
-// element leaves. Every intermediate step is uphill, a detour added to some
-// other route while the emptying route still pays its full cost. A
-// best-improvement descent can never take the first step, and late acceptance
-// would have to draw exactly the right k relocations in sequence. Applying the
-// whole thing at once is what lets the acceptor see the true net effect
-// instead of the worst intermediate.
-//
-// It targets the SMALLEST list on purpose: the one most likely to be
-// absorbable by its neighbours, and the one whose removal is nearly free.
-//
-// This is, structurally, the route ruin followed by a repair forbidden from
-// using the route it just emptied. That exclusion is the whole trick — without
-// it the repair simply puts everything back where it came from, which is why
-// the existing route ruin could never actually retire a route.
-//
-// sequence shape only; apply() declines on assignment.
+// It is the route ruin with a repair that may not use the list it just emptied; otherwise
+// everything would go straight back.
 template <typename Solution>
 class RouteElimination final : public MoveOperator<Solution> {
     using Traits = SolutionTraits<Solution>;
@@ -66,12 +47,8 @@ public:
             const int list_count = Traits::list_count(solution);
             if (list_count < 2) return false;
 
-            // Smallest non-empty list, and only if it is small enough to be
-            // worth trying: past a certain size the reinsertion is both
-            // expensive and hopeless.
-            // The repair's excluded list (an unassigned pool) is not a route:
-            // never the target, and never where the displaced elements go —
-            // so there has to be some other list left to take them.
+            // The smallest non-empty list, if it is small enough to be worth trying. The repair's
+            // excluded list (an unassigned pool) is neither the target nor a destination.
             const int excluded = repair_.excluded_list();
             int target = -1;
             int smallest = max_size_ + 1;
@@ -94,8 +71,7 @@ public:
                 displaced_.push_back(index_.remove_at(editor, target, 0));
             }
 
-            // Reinsert one at a time, in random order, everywhere BUT the list
-            // being emptied.
+            // One at a time, in random order, anywhere but the emptied list.
             random_shuffle(displaced_.begin(), displaced_.end(), rng);
             for (int element : displaced_) {
                 repair_.insert_cheapest(editor, element, rng, /*exclude_list=*/target,
@@ -111,10 +87,8 @@ public:
         if constexpr (Traits::shape != Shape::Sequence) {
             (void)ctx;
         } else {
-            // The repair scattered the elements across every other list, so
-            // there is no cheap inverse to replay: restore wholesale. The
-            // snapshot write bypasses the editor's list hooks, so the index
-            // has to be rebuilt rather than reindexed per touched list.
+            // The elements went to any of the other lists, so restore everything. The snapshot
+            // bypasses the editor's list hooks, so the index has to be rebuilt.
             SolutionSnapshot<Solution>::restore(ctx.editor, before_);
             index_.build(ctx.editor.solution());
         }

@@ -1,31 +1,16 @@
-# Builds and publishes the `optimaru` Python distribution (sdist + wheels for
-# Linux, macOS, Windows). It runs only when the version changes, so ordinary
-# PRs do not pay for the full wheel matrix:
-#   - on a PR whose pyproject.toml carries a different version than the base
-#     branch, it builds everything (nothing is published), so a release that
-#     breaks is caught before the merge;
-#   - on a push to main whose version has no `v<version>` tag yet, it builds and
-#     publishes;
-#   - `workflow_dispatch` builds on demand (for example after editing this
-#     workflow); run on main with an untagged version, it also publishes.
+# Builds and publishes the `optimaru` distribution (sdist + wheels for Linux, macOS, Windows).
 #
-# Publishing:
-#   1. uploads the sdist + wheels to PyPI, then
-#   2. creates the `v<version>` tag on that commit and a GitHub release with the
-#      same files attached, then
-#   3. publishes server.json to the MCP Registry (registry.modelcontextprotocol.io)
-#      with the released version written in. The registry holds only this
-#      metadata and checks that the PyPI page of that version carries
-#      `mcp-name: io.github.optimaru/optimaru` (docs/pypi.md). It signs in with
-#      this run's OIDC token as the `optimaru` organization: no secret. A failure
-#      here leaves the release as it is; re-run the job.
-# So to release: bump `version` in pyproject.toml in a PR and merge it.
+# When it runs:
+#   - a PR that changes the version in pyproject.toml: builds everything, publishes nothing;
+#   - a push to main whose version has no `v<version>` tag yet: builds and publishes;
+#   - by hand: builds; on main with an untagged version it also publishes.
 #
-# PyPI upload uses Trusted Publishing (OIDC) — there is no API token. The PyPI
-# project lists this repository as a trusted publisher:
-#   owner: optimaru · repository: optimaru · workflow: wheels.yml · environment: pypi
-# and the GitHub Environment `pypi` must exist (add required reviewers there to
-# gate uploads).
+# Publishing: PyPI, then the tag and a GitHub release with the same files, then server.json to the
+# MCP Registry, which checks that the PyPI page has `mcp-name: io.github.optimaru/optimaru`
+# (docs/pypi.md). A failure in the last step leaves the release as it is; re-run the job.
+#
+# No secrets: PyPI (trusted publisher: owner optimaru, repository optimaru, workflow wheels.yml,
+# environment pypi) and the registry both use this run's OIDC token.
 name: wheels
 
 on:
@@ -96,11 +81,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
-      # One job per OS x CPython version (and per libc on Linux), so the
-      # builds run side by side instead of one after another in a single job.
-      # Each job still compiles its 25 extensions (the 24 use cases and the
-      # modeling layer) in parallel (setup.py ParallelCompile uses every core
-      # of the runner).
+      # One job per OS x CPython version (and per libc on Linux). Each compiles its 25 extensions in
+      # parallel.
       matrix:
         # Native runners per architecture: no QEMU emulation, no cross-compiling.
         os:
@@ -125,10 +107,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # Settings (skip list, smoke-test import of all use cases) live in
-      # pyproject.toml [tool.cibuildwheel]; CIBW_BUILD above narrows each job to
-      # one CPython version. v3.1 still shipped CPython 3.14.0rc2, on which
-      # current pydantic fails to import (typing._eval_type signature).
+      # Settings are in pyproject.toml [tool.cibuildwheel]; CIBW_BUILD narrows each job to one
+      # CPython version. v3.1 still shipped CPython 3.14.0rc2, on which pydantic fails to import.
       - uses: pypa/cibuildwheel@c00fd09edf27d24e38c7ca523f71e198115bee93 # v4.4.0
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -136,10 +116,9 @@ jobs:
           name: wheels-${{ matrix.os }}-${{ matrix.python }}${{ startsWith(matrix.os, 'ubuntu') && format('-{0}', matrix.libc) || '' }}
           path: wheelhouse/*.whl
 
-  # A move library (docs/move-libraries.md) is compiled on the user's machine and loaded by an
-  # extension that was compiled somewhere else, by another compiler. So this takes the wheels as they are
-  # published, on a machine that did not build them. Not for musl Linux and Windows, where move
-  # libraries are not supported yet.
+  # Compiles a move library (docs/move-libraries.md) and loads it into the published wheels, on a
+  # machine that did not build them. Not on musl Linux and Windows, which move libraries do not
+  # support yet.
   move-libraries:
     needs: [version, wheels]
     if: needs.version.outputs.build == 'true'
@@ -223,8 +202,7 @@ jobs:
           sparse-checkout-cone-mode: false
           path: src
 
-      # Fails before anything is uploaded when the CHANGELOG has no section for
-      # this version.
+      # Fails before any upload when the CHANGELOG has no section for this version.
       - name: Release notes
         env:
           VERSION: ${{ needs.version.outputs.version }}
@@ -239,8 +217,8 @@ jobs:
             exit 1
           fi
 
-      # PyPI first: if the upload fails, no tag or release is created and the
-      # next push to main retries.
+      # PyPI first: if the upload fails, there is no tag or release and the next push to main
+      # retries.
       - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
 
       - name: Tag and GitHub release
@@ -270,8 +248,8 @@ jobs:
           sparse-checkout: server.json
           sparse-checkout-cone-mode: false
 
-      # server.json in the repository keeps the version of the release it was
-      # last edited for; the published entry always names this release.
+      # The file in the repository may name an older version; the published entry names this
+      # release.
       - name: Write the version into server.json
         env:
           VERSION: ${{ needs.version.outputs.version }}
