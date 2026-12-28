@@ -17,64 +17,16 @@
 
 namespace sls {
 
-// ---------------------------------------------------------------------------
-// Plugin-style constraint components (the school-timetabling pattern)
-// ---------------------------------------------------------------------------
-// The ten constraints of this use case, one small component each on the
-// engine's DecomposedObjective. Every solve scores on an assembly of them: the
-// default one (defaultConstraints()) or the caller's picks.
+// What the constraint components share. A unit is a value: one round position, whose members are
+// the matches played in it. Unassigned matches belong to no unit and cost nothing.
 //
-// Unit choice: with the assignment shape the calculator's unit is the VALUE,
-// i.e. one round POSITION; members are the matches played in it. Unassigned
-// matches (round == -1) belong to no unit and contribute nothing.
+// The constraints work on the round index (LeagueSchedule::roundIndexOf), and most compare matches
+// on the same or on adjacent indices, which no single unit has. So three are per round
+// (PerMatchConstraint) and the others are global: RoundIndexPairConstraint sums over pairs of
+// matches, TeamSideRunConstraint prices the home and away runs, and RepeatMatchOnNextDayCost counts
+// each match at most once.
 //
-// Every constraint of this domain is keyed by the round INDEX rather than the
-// position (LeagueSchedule::roundIndexOf), and most of them relate matches on
-// ADJACENT indices, which no single unit owns. So only the three rules that
-// read one match and its own round are UnitConstraints; the rest are
-// GlobalConstraints on the on_member_changed fast path, over one of three
-// shared bases below:
-//
-//   RoundIndexPairConstraint  a sum over match PAIRS keyed by round index
-//                             (same index, or index and index + 1). The
-//                             subclass writes the marginal of one match
-//                             against the other occupants of the indices it
-//                             can pair with, read off the shared RoundBuckets
-//                             context; join adds it once the match is in its
-//                             bucket, leave subtracts it once the match left,
-//                             which makes the aggregate exactly reversible.
-//   TeamSideRunConstraint     the consecutive home/away run penalties: a
-//                             per-(team, index) optimaru::RunRows that
-//                             reprices only the run a move touches.
-//   (repeat_match_on_next_day_cost.hpp carries its own state: its cost is a
-//    clamped per-match indicator, not a pair sum.)
-//
-// The conventions every use case shares are described once: editing an
-// assembly by name in optimaru/score/constraint/constraint_assembly.hpp; kDefaultWeight /
-// kDefaultLevel, the registry names and the cost sign (positive = penalty, 0 =
-// no violation) in docs/adding-a-cost.md. An assembly of all ten components at
-// their default weights scores bit-for-bit like ScoreCalculator::score.
-//
-// The pattern every component follows (score/constraint/<subject>_cost.hpp, one
-// component per header):
-//   - the struct is named <Subject>Cost and its registry name is the struct
-//     name with a lower-case first letter ("teamConflictCost"), which the
-//     Python bindings see as snake_case ("team_conflict_cost");
-//   - its defaults are declared ONCE, as `static constexpr double
-//     kDefaultWeight` and `static constexpr optimaru::Level kDefaultLevel`,
-//     and the constructor takes the weight first (`explicit
-//     X(double weight = kDefaultWeight)`). defaultConstraints().info() —
-//     and so the Python constraint_info() and the CP-SAT reference's
-//     defaults — read them off the components; nothing restates them;
-//   - the level is the `level` member (optimaru::Level::Hard / Soft; this
-//     domain has no medium level), `is_hard()` reads it. Weight, level and
-//     exponent are assembly-time metadata, not part of the cost: override
-//     them per instance through the validated setters or the assembly's
-//     named edits. The travel-hop rules cost plain kilometres at weight 1,
-//     and workdayClassicMatchesCost carries x 1'000.
-//
-// Every component requires ScoreCalculator::prepare(schedule) to have run
-// (both solve() overloads call it).
+// ScoreCalculator::prepare must have run. See docs/adding-a-cost.md for a component of your own.
 
 using DecomposedCalculator = optimaru::DecomposedObjective<LeagueSchedule>;
 using ConstraintAssembly = optimaru::ConstraintAssembly<LeagueSchedule>;
@@ -108,7 +60,7 @@ inline void requirePrepared(const LeagueSchedule& schedule) {
 
 }  // namespace detail
 
-// A read-only run of match indices: what RoundBuckets hands out.
+// A read-only run of match indices.
 struct MatchSpan {
     const int* first;
     const int* last;
@@ -117,9 +69,8 @@ struct MatchSpan {
     std::size_t size() const { return static_cast<std::size_t>(last - first); }
 };
 
-// The matches of one (team, round index) cell, a few in place: a team plays
-// one match per round index in a valid schedule, so the spill vector is for
-// the passing states of a search.
+// The matches of one (team, round index) cell. A valid schedule has at most one, so a few are kept
+// in place and the spill vector is for the states in between.
 class TeamIndexCell {
 public:
     MatchSpan matches() const {
@@ -157,28 +108,19 @@ private:
     std::vector<int> spill_;
 };
 
-// A per-match term of a constraint, read off the match and the round it is in
-// (PerMatchConstraint): what the shared RoundBuckets context adds to a match's
-// guidance cost.
+// The cost of one match in its round, which RoundBuckets also adds to the match's guidance cost.
 struct MatchTerm {
     virtual ~MatchTerm() = default;
-    // The penalty units match `matchIndex` incurs while played in round
-    // position `unit`.
+    // The cost of match `matchIndex` in round position `unit`.
     virtual double matchCost(const LeagueSchedule& schedule, int unit, int matchIndex) const = 0;
 };
 
-// The matches on each round index, kept up from every join and leave before the
-// constraints hear it: for each team the ones it hosts (hosting) and visits
-// (visiting), usually one or none. The round-index pair constraints read these
-// lists.
+// The matches on each round index, per team those it hosts and those it visits. The context hears
+// every join and leave before the constraints, which read these lists.
 //
-// On request (trackMatchCosts, which the next reset applies) it also keeps
-// each match's guidance cost: what the match carries of the assembly's soft
-// constraints at their weights, its own terms plus every pair term it takes
-// part in, credited to both matches of the pair. The solver's guided selection
-// reads it (the costliest of a few drawn matches); the score never does. The
-// per-match terms it sums itself; the round-index pair constraints credit
-// their pairs (RoundIndexPairConstraint).
+// On request (trackMatchCosts, applied by the next reset) it also keeps each match's guidance cost:
+// its part of the assembly's soft constraints at their weights, where a pair counts for both its
+// matches. Only the solver's guided selection reads it, never the score.
 class RoundBuckets final : public optimaru::ResetOnceContext {
 public:
     static constexpr const char* kKey = "sls.round_buckets";
@@ -227,24 +169,24 @@ public:
         visiting_[cell(match.awayTeam, index)].erase(entity);
     }
 
-    // Whether the match is in the lists: assigned, and its join heard.
+    // Whether the match is in the lists.
     bool placed(int matchIndex) const { return placed_[static_cast<std::size_t>(matchIndex)] != 0; }
-    // The matches `team` hosts on round index `index`; empty outside the schedule.
+    // Empty for an index outside the schedule.
     MatchSpan hosting(int team, int index) const {
         if (index < 0 || index >= indexCount_) return {nullptr, nullptr};
         return hosting_[cell(team, index)].matches();
     }
-    // The matches `team` visits on round index `index`; empty outside the schedule.
+    // Empty for an index outside the schedule.
     MatchSpan visiting(int team, int index) const {
         if (index < 0 || index >= indexCount_) return {nullptr, nullptr};
         return visiting_[cell(team, index)].matches();
     }
 
-    // A match's guidance cost (trackMatchCosts); 0 for an unassigned match.
+    // The guidance cost of a match; 0 for an unassigned one.
     double matchCost(int matchIndex) const {
         return matchCost_[static_cast<std::size_t>(matchIndex)];
     }
-    // Adds `amount` to a match's guidance cost: a pair constraint's credit.
+    // Adds to a match's guidance cost.
     void credit(int matchIndex, double amount) {
         matchCost_[static_cast<std::size_t>(matchIndex)] += amount;
     }
@@ -280,25 +222,19 @@ private:
     bool tracking_ = false;
     std::vector<Term> terms_;      // every per-match term bound to this context
     std::vector<Term> liveTerms_;  // the soft ones at a non-zero weight, while tracking
-    // Exact at whole weights; at fractional ones it carries the rounding of its
-    // updates, which only the guidance sees.
+    // Exact at whole weights. At fractional ones rounding adds up, which only the guidance sees.
     std::vector<double> matchCost_;
 };
 
-// ---------------------------------------------------------------------------
-// Per-match unit constraints
-// ---------------------------------------------------------------------------
-// Shared base of the three rules that read one match and the round it is in:
-// their cost is a sum of independent per-(match, round) terms, so the
-// subclass writes `matchCost` only and both the full re-cost and the exact
-// O(1) delta follow from it.
+// Base of the three constraints that read one match and its round. The subclass writes matchCost();
+// the cost of a round and its O(1) delta follow from it.
 struct PerMatchConstraint : SlsUnitConstraint, MatchTerm {
     using SlsUnitConstraint::SlsUnitConstraint;
     // Not copyable: a copy would share the bound context.
     PerMatchConstraint(const PerMatchConstraint&) = delete;
     PerMatchConstraint& operator=(const PerMatchConstraint&) = delete;
 
-    // The match's term also counts toward its guidance cost (RoundBuckets).
+    // The cost also counts toward the guidance cost of the match.
     const char* shared_context_key() const override { return RoundBuckets::kKey; }
     std::unique_ptr<optimaru::SharedConstraintContext> create_shared_context() const override {
         return std::make_unique<RoundBuckets>();
@@ -323,28 +259,22 @@ struct PerMatchConstraint : SlsUnitConstraint, MatchTerm {
                       int entity) const override {
         return matchCost(schedule, unit, entity);
     }
-    // The delta reads the match and the round only; the context is for the
-    // guidance cost.
+    // The delta reads the match and its round only.
     bool supports_change_preview() const override { return true; }
 
 private:
     RoundBuckets* buckets_ = nullptr;
 };
 
-// ---------------------------------------------------------------------------
-// Round-index pair constraints
-// ---------------------------------------------------------------------------
-// Shared base of the rules whose total is a sum over match pairs keyed by the
-// round index. The matches are bucketed in the shared RoundBuckets context,
-// which hears every join and leave first; the subclass lists the pairs of one
-// match against the other matches it can pair with (forEachPair).
+// Base of the constraints whose total is a sum over pairs of matches on the same or on adjacent
+// round indices. The subclass lists the pairs of one match (forEachPair), read off RoundBuckets.
 struct RoundIndexPairConstraint : optimaru::MemberChangeGlobalConstraint<LeagueSchedule> {
     using MemberChangeGlobalConstraint::MemberChangeGlobalConstraint;
     // Not copyable: a copy would share the bound context.
     RoundIndexPairConstraint(const RoundIndexPairConstraint&) = delete;
     RoundIndexPairConstraint& operator=(const RoundIndexPairConstraint&) = delete;
 
-    // Hears the pairs forEachPair lists: the other match and the pair's cost.
+    // Takes each pair: the other match and the cost.
     struct PairSink {
         virtual void pair(int partner, std::int64_t cost) = 0;
 
@@ -365,7 +295,7 @@ struct RoundIndexPairConstraint : optimaru::MemberChangeGlobalConstraint<LeagueS
         detail::requirePrepared(schedule);
         buckets_->resetOnce(schedule);
         credit_ = buckets_->tracksMatchCosts() && !is_hard() ? weight : 0.0;
-        // Every pair is counted once from each of its two matches.
+        // Each pair comes up twice, once from each match.
         std::int64_t twice = 0;
         for (std::size_t m = 0; m < schedule.matches.size(); ++m) {
             const int round = schedule.matches[m].round;
@@ -379,10 +309,9 @@ struct RoundIndexPairConstraint : optimaru::MemberChangeGlobalConstraint<LeagueS
         total_ = twice / 2;
     }
 
-    // The context has already moved the match: on a join it is in the lists,
-    // on a leave it is gone, and on a move (on_member_moved, a leave then a
-    // join) it is on its new index for both halves. A subclass skips the match
-    // itself where it could meet it.
+    // The context has already changed: on a join the match is in the lists, on a leave it is gone,
+    // and in both halves of a move (on_member_moved, a leave then a join) it is on its new index. A
+    // subclass skips the match itself where it could meet it.
     void on_member_changed(const LeagueSchedule& schedule, int unit,
                            const std::vector<int>& /*members*/, int entity, bool joined) override {
         const int index = schedule.roundIndexOf(unit);
@@ -400,7 +329,7 @@ struct RoundIndexPairConstraint : optimaru::MemberChangeGlobalConstraint<LeagueS
 
     double cost() const override { return static_cast<double>(total_); }
 
-    // The match is still on its old index; every marginal leaves the match out.
+    // The match is still on its old index; every marginal leaves the match itself out.
     bool supports_change_preview() const override { return true; }
     double change_preview_cost(const LeagueSchedule& schedule, int entity, int from_unit,
                                int to_unit) const override {
@@ -410,8 +339,8 @@ struct RoundIndexPairConstraint : optimaru::MemberChangeGlobalConstraint<LeagueS
         return static_cast<double>(total);
     }
 
-    // The pair terms match `matchIndex` on round index `index` contributes:
-    // their sum over forEachPair, unless the subclass counts it faster.
+    // What match `matchIndex` adds on round index `index`: the sum over forEachPair, unless the
+    // subclass has a faster count.
     virtual std::int64_t marginal(const LeagueSchedule& schedule, int matchIndex, int index) const {
         Sum sum;
         forEachPair(schedule, matchIndex, index, sum);
@@ -419,14 +348,13 @@ struct RoundIndexPairConstraint : optimaru::MemberChangeGlobalConstraint<LeagueS
     }
 
 protected:
-    // The matches `team` hosts or visits on round index `index` (RoundBuckets);
-    // a subclass that pairs on the same index skips the match itself.
+    // A subclass that pairs on the same index must skip the match itself.
     MatchSpan hosting(int team, int index) const { return buckets_->hosting(team, index); }
     bool placed(int matchIndex) const { return buckets_->placed(matchIndex); }
     MatchSpan visiting(int team, int index) const { return buckets_->visiting(team, index); }
 
-    // Every pair match `matchIndex` on round index `index` forms with the other
-    // matches now in the buckets, each handed to `sink` with its cost.
+    // Hands every pair of `matchIndex` on round index `index` with the matches in the lists to
+    // `sink`.
     virtual void forEachPair(const LeagueSchedule& schedule, int matchIndex, int index,
                              PairSink& sink) const = 0;
 
@@ -451,16 +379,12 @@ private:
     std::int64_t total_ = 0;
 };
 
-// ---------------------------------------------------------------------------
-// Consecutive home/away run constraints
-// ---------------------------------------------------------------------------
-// Shared base of the two run penalties: a per-(team, round index) count in
-// an optimaru::RunRows, which reprices only the run through the round index
-// that turned occupied or empty (ScoreCalculator::runCost per run).
+// Base of the two run constraints: the matches per (team, round index) in an optimaru::RunRows,
+// which prices only the run through an index that became occupied or empty.
 struct TeamSideRunConstraint : optimaru::MemberChangeGlobalConstraint<LeagueSchedule> {
     using MemberChangeGlobalConstraint::MemberChangeGlobalConstraint;
 
-    // Which team of the match this side tracks (home or away).
+    // The team whose side this is (home or away).
     virtual int teamOf(const Match& match) const = 0;
 
     void reset(const LeagueSchedule& schedule,

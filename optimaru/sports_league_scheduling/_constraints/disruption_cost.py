@@ -2,12 +2,13 @@ from ..._constraint import Disruption
 
 
 class DisruptionCost(Disruption):
-    """Matches in another round than in a reference plan (minimal-disruption replanning). Default: soft,
-    weight 1; in no default set.
+    """Matches in another round than in a reference plan (minimal-disruption replanning). Default: soft, weight 1;
+    in no default set.
 
-    ``DisruptionCost(reference=earlier)`` with ``earlier`` a solved `LeagueScheduleModel` (or its dict),
-    matched by match id (its rounds must be the problem's, in the same order); per round, the matches
-    the reference played in it that moved to another round, or were left unassigned."""
+    ``DisruptionCost(reference=earlier)`` takes a solved `LeagueScheduleModel` (or its dict) with the same
+    rounds in the same order, matched by match id. A unit is a round: the matches that left it, unassigned ones
+    included.
+    """
 
     description_en = (
         "Matches played in another round than in the reference plan, or left unassigned, counted at the round "

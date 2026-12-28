@@ -1,7 +1,4 @@
-"""Minimal-disruption replanning: `DisruptionCost` with a reference plan, and `disruption()`.
-
-The search value of an operation is its machine option and its decode priority rank; a
-reference schedule's values are what a warm start reads from it (`models.search_values`)."""
+"""Minimal-disruption replanning: `DisruptionCost` with a reference plan, and `disruption()`."""
 
 import pytest
 
@@ -26,7 +23,7 @@ def _grown():
 
 def test_search_values_rank_the_start_times_and_leave_out_what_the_plan_does_not_schedule():
     planned = _fab_problem(with_assignments=True)
-    # rows L1/PHOTO, L1/DIFF, L2/PHOTO, L2/DIFF, L3/DIFF; one option each (K = 1): value = rank
+    # Rows L1/PHOTO, L1/DIFF, L2/PHOTO, L2/DIFF, L3/DIFF with one option each (K = 1), so value = rank.
     assert search_values(planned, planned) == [0, 2, 1, 3, 4]
     assert search_values(_grown(), planned) == [0, 2, 1, 3, 4, -1]
 

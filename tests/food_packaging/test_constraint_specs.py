@@ -1,4 +1,4 @@
-"""The constraint specs of `optimaru.food_packaging`: selection, the catalog, the five knobs and repeated picks."""
+"""The constraint specs: selection, the catalog, the five knobs and repeated picks."""
 
 from types import SimpleNamespace
 
@@ -44,7 +44,6 @@ def solve(constraints=None):
 
 def test_list_constraints_matches_the_spec_names():
     """The core knows every spec's name."""
-    # Unit constraints first, global constraints (cleaning conflict + unassigned) after.
     available = fp.list_constraints()
     assert available == [
         "max_end_time_cost",
@@ -58,7 +57,7 @@ def test_list_constraints_matches_the_spec_names():
 
 
 def test_default_solve_equals_explicit_default_constraints():
-    """`constraints=get_constraints()` must score the same as the default solve."""
+    """`constraints=get_constraints()` scores the same as the default solve."""
     plain = solve()
     explicit = solve(get_constraints())
     assert plain.hard == explicit.hard
@@ -76,7 +75,6 @@ def test_picking_a_subset_drops_the_other_terms():
 
 
 def test_reweighting_one_constraint_scales_only_that_term():
-    """Raising only the makespan weight grows soft only; hard stays put."""
     picks = [max_end_time_cost, unassigned_jobs_cost]
     base = solve([*picks, squared_makespan_cost])
     heavier = solve([*picks, SquaredMakespanCost(weight=1000)])
@@ -85,11 +83,9 @@ def test_reweighting_one_constraint_scales_only_that_term():
 
 
 def test_level_can_be_flipped():
-    """Raising the level flips the solver's trade-off.
-
-    With soft makespan, jobs go onto lines and the cost is paid in soft.
-    Promoted to hard, running a line itself becomes a hard cost while unassigned stays
-    medium — levels are lexicographic — so the solver leaves the lines empty."""
+    """On soft the jobs go onto lines and pay the makespan. On hard, running a line costs more than any medium
+    unassigned minute, so the lines stay empty.
+    """
     picks = [unassigned_jobs_cost]
 
     soft_level = solve([*picks, squared_makespan_cost])
@@ -111,14 +107,12 @@ def test_default_instance_carries_no_overrides():
 
 
 def _raw():
-    """Raw per-constraint costs of one solved solution."""
     schedule = build_schedule()
     fp.solve(schedule, time_limit_seconds=0.4, random_seed=1)
     return fp.constraint_costs(schedule), schedule
 
 
 def test_score_reproduces_the_engine_hard_level():
-    """The hard level of the Python score at default specs must match the engine."""
     raw, solution = _raw()
     assert score(raw).hard == fp.calculate_score(solution).hard
 
@@ -146,8 +140,7 @@ def test_score_reweighting_is_linear_without_rescoring():
         assert ten.soft == pytest.approx(base.soft * factor, rel=1e-9)
 
 
-# (name, default level, default weight), in list_constraints() order. The medium
-# weights are in medium units (1, not the 10^10 fold).
+# (name, default level, default weight), in list_constraints() order. Medium weights are in medium units.
 EXPECTED_INFO = [
     ("max_end_time_cost", "hard", 1.0),
     ("after_ideal_end_time_cost", "medium", 1.0),
@@ -159,17 +152,14 @@ GLOBALS = {"operator_cleaning_conflict_cost", "unassigned_jobs_cost"}
 
 
 def test_constraint_info_reports_the_cpp_defaults():
-    """The defaults live in C++ only; constraint_info() reads them off the default assembly."""
     # disruption_cost is in no default set: it needs a reference plan.
     rows = [row for row in fp.constraint_info() if row.name != "disruption_cost"]
     assert [row.name for row in rows] == fp.list_constraints()
     assert [(row.name, row.default_level, row.default_weight) for row in rows] == EXPECTED_INFO
-    # Every constraint is flippable, none is a reward, and all five are on by default.
     assert all(row.level_flippable and not row.reward and row.default_enabled for row in rows)
 
 
 def test_constraint_info_matches_the_raw_cost_metadata():
-    """constraint_costs() reports the same defaults and carries the domain's medium fold on every entry."""
     raw = fp.constraint_costs(build_schedule())
     assert list(raw) == fp.list_constraints()
     # disruption_cost is in no default set: it needs a reference plan.
@@ -188,23 +178,20 @@ def test_constraint_info_matches_the_raw_cost_metadata():
 
 
 def test_constraint_costs_is_the_only_per_constraint_surface():
-    """No second spelling of the per-constraint costs is bound."""
     assert not hasattr(fp, "analyze") and not hasattr(fp._core, "analyze")
     assert not hasattr(fp, "ConstraintBreakdown") and not hasattr(fp._core, "ConstraintBreakdown")
 
 
-# --- The knobs and the medium level ----------------------------------------------
-
-
 def _engine(score_):
-    """The engine-level (hard, soft) of a hard/medium/soft score (medium folded into soft)."""
+    """The engine-level (hard, soft) of a score: medium folded into soft."""
     return score_.hard, score_.medium * MEDIUM_UNIT + score_.soft
 
 
 def _schedule(lines, loose_jobs=()):
-    """One operator per line, the products of test_constraints.py (B -> A small cleans 60).
+    """One operator per line; B -> A small cleans 60.
 
-    lines: [[(product, duration, ideal_end), ...], ...]; loose_jobs are in no list."""
+    lines: [[(product, duration, ideal_end), ...], ...]; loose_jobs are in no list.
+    """
     products = [fp.Product("1", "Product A small"), fp.Product("2", "Product A large"), fp.Product("3", "Product B")]
     cleanup = [0, 0, 40, 5, 0, 40, 60, 60, 0]
     jobs = []
@@ -223,13 +210,14 @@ def _schedule(lines, loose_jobs=()):
 
 
 def _late_and_unassigned():
-    """Line 0 runs J0 0..200 (ideal 200) and J1 200..350 (ideal 250): 100 minutes past
-    the ideal end; one loose 50-minute job: 50 unassigned minutes; makespan 350^2."""
+    """Line 0: J0 0..200 (ideal 200), J1 200..350 (ideal 250), so 100 minutes past the ideal end; one loose
+    50-minute job; makespan 350^2.
+    """
     return _schedule([[(PA_S, 200, 200), (PA_S, 150, 250)]], loose_jobs=[(PB, 50)])
 
 
 def test_weight_none_means_the_component_default():
-    """weight=None scores exactly like the explicit C++ default weights."""
+    """weight=None scores like the explicit default weights."""
     explicit = [type(spec)(weight=weight) for spec, (_, _, weight) in zip(get_constraints(), EXPECTED_INFO)]
     schedule = _late_and_unassigned()
     raw = fp.constraint_costs(schedule)
@@ -257,16 +245,16 @@ def test_the_medium_level_folds_into_soft():
 
 
 def _one_job_one_line():
-    """One empty line and one 100-minute job in no list: on the line it costs 100^2 =
-    10000 soft (squared_makespan_cost); left out it costs its 100 unassigned minutes."""
+    """An empty line and a loose 100-minute job: on the line it costs 100^2 = 10000 (squared_makespan_cost), left
+    out its 100 minutes.
+    """
     return _schedule([[]], loose_jobs=[(PA_S, 100)])
 
 
 def test_a_demoted_medium_constraint_is_soft_in_the_engine_too():
-    """level="soft" moves unassigned_jobs_cost to soft in the solver.
-
-    As soft, 100 unassigned minutes are cheaper than a 10000 squared makespan, so the solver
-    leaves the job out, and its minutes cost soft, not medium."""
+    """With both on soft, 100 unassigned minutes are cheaper than a squared makespan of 10000: the job stays out
+    and its minutes cost soft, not medium.
+    """
     picks = [UnassignedJobsCost(level="soft"), squared_makespan_cost]
     schedule = _one_job_one_line()
     fp.solve(schedule, time_limit_seconds=0.3, random_seed=1, constraints=picks)
@@ -275,7 +263,6 @@ def test_a_demoted_medium_constraint_is_soft_in_the_engine_too():
 
 
 def test_the_default_medium_level_keeps_the_job():
-    """At the default (medium) level the unassigned minutes dominate any soft makespan."""
     picks = [unassigned_jobs_cost, squared_makespan_cost]
     schedule = _one_job_one_line()
     fp.solve(schedule, time_limit_seconds=0.3, random_seed=1, constraints=picks)
@@ -284,8 +271,9 @@ def test_the_default_medium_level_keeps_the_job():
 
 
 def test_a_promoted_medium_constraint_is_one_hard_unit_per_minute():
-    """level="hard": an unassigned minute costs 1 hard (not 10^10). With the makespan also hard,
-    leaving the job out (100 hard) is cheaper than running it (10000 hard)."""
+    """An unassigned minute costs 1 hard, not 10^10: with the makespan hard too, leaving the job out (100) is
+    cheaper than running it (10000).
+    """
     picks = [UnassignedJobsCost(level="hard"), SquaredMakespanCost(level="hard")]
     schedule = _one_job_one_line()
     fp.solve(schedule, time_limit_seconds=0.3, random_seed=1, constraints=picks)
@@ -294,11 +282,9 @@ def test_a_promoted_medium_constraint_is_one_hard_unit_per_minute():
 
 
 def test_on_new_best_reports_the_levels_of_the_final_score():
-    """on_new_best on the plugin path reports the same three levels as schedule.score.
-
-    The last new best is the returned solution, so with a soft total of 10^10 or more its
-    report still equals schedule.score instead of a decoded fold (which would move
-    soft // 10^10 into medium)."""
+    """The last new best is the returned solution, so its report equals schedule.score, also with a soft total
+    beyond 10^10, which a decoded fold would move to medium.
+    """
     picks = [
         max_end_time_cost,
         operator_cleaning_conflict_cost,
@@ -319,14 +305,10 @@ def test_on_new_best_reports_the_levels_of_the_final_score():
     assert reports and reports[-1] == final
 
 
-# --- repeated picks and the offset / clip knobs ------------------------------
-#
-# The hand instance is _hand_schedule(): line 0 runs J0 0..200 (ideal 200) and J1
-# 200..350 (ideal 250), line 1 is empty, a 50-minute job waits in the unassigned pool
-# list (where a zero-budget solve leaves it). Raw per unit (line 0, line 1, the pool): after_ideal_end_time_cost [100, 0, 0],
-# squared_makespan_cost [350^2, 0, 0], max_end_time_cost [0, 0, 0]; the globals
-# unassigned_jobs_cost [50] and operator_cleaning_conflict_cost [0]. The per-line
-# constraints evaluate the two lines (an empty one included), never the pool.
+# _hand_schedule(): line 0 runs J0 0..200 (ideal 200) and J1 200..350 (ideal 250), line 1 is empty, a 50-minute
+# job is in the pool, where a solve without time leaves it. Raw per list (line 0, line 1, the pool):
+# after_ideal_end_time_cost [100, 0, 0], squared_makespan_cost [350^2, 0, 0], max_end_time_cost [0, 0, 0]; the
+# globals unassigned_jobs_cost [50] and operator_cleaning_conflict_cost [0].
 
 
 def _hand_schedule():
@@ -340,7 +322,7 @@ def _layout(schedule):
 
 
 def _zero_budget(schedule, picks):
-    """The engine's score of `schedule` under `picks`: a solve with no time keeps it as it is."""
+    """The engine's score of `schedule` as it is under `picks`: a solve without time."""
     before = _layout(schedule)
     config = fp.SolverConfig()
     config.stop.time_limit_seconds = 0
@@ -376,7 +358,7 @@ def test_a_repeated_pick_by_hand():
     expected = (0, -(350**2 + 0.5 * 350))
     assert expected == (0, -122675.0)
     assert score(raw, REPEAT) == expected
-    # The default costs hold the name once; the second pick reads the same raw costs.
+    # The default costs have the name once; the second pick reads the same raw costs.
     assert score(fp.constraint_costs(_hand_schedule()), REPEAT) == expected
     assert _zero_budget(_hand_schedule(), REPEAT) == expected
 
@@ -418,7 +400,6 @@ def test_the_keys_follow_the_pick_order_of_each_name():
 
 
 def test_a_repeated_medium_pick_adds_up():
-    """Both instances stay on the medium level (folded at 10^10); a promoted repeat goes hard."""
     picks = [AfterIdealEndTimeCost(), AfterIdealEndTimeCost(weight=2)]
     assert score(fp.constraint_costs(_hand_schedule()), picks) == (0, -300 * MEDIUM_UNIT)
     schedule = _hand_schedule()
@@ -438,7 +419,7 @@ def test_a_repeated_medium_pick_adds_up():
 @pytest.mark.parametrize(
     ("pick", "expected"),
     [
-        # Per line: line 0 at 350^2, line 1 empty (raw 0, evaluated, so charged in literal mode).
+        # Per line: line 0 at 350^2, line 1 empty (raw 0, charged in literal mode).
         (SquaredMakespanCost(offset=22500), (0, -100000.0)),
         (SquaredMakespanCost(offset=22500, clip=False), (0, -(100000.0 - 22500))),  # the empty line is rewarded
         (SquaredMakespanCost(offset=200000), (0, 0.0)),
@@ -448,12 +429,12 @@ def test_a_repeated_medium_pick_adds_up():
         (SquaredMakespanCost(offset=122000, exponent=2), (0, -(500.0**2))),
         (AfterIdealEndTimeCost(offset=40), (0, -60 * MEDIUM_UNIT)),
         (AfterIdealEndTimeCost(offset=40, clip=False), (0, -20 * MEDIUM_UNIT)),  # 60 + (0 - 40)
-        # The literal formula with an offset is refused on hard; on soft it charges both lines.
+        # Literal on soft: both lines are charged.
         (AfterIdealEndTimeCost(offset=150, clip=False, level="soft"), (0, 200.0)),  # (100 - 150) + (0 - 150)
         (AfterIdealEndTimeCost(offset=40, level="hard"), (-60, 0.0)),  # hard takes the threshold
         (MaxEndTimeCost(level="soft", offset=1, clip=False), (0, 2.0)),  # two lines, not the pool: a reward
         (MaxEndTimeCost(level="soft", weight=3, offset=0.5, clip=False), (0, 3.0)),  # -1.5 per line, not rounded
-        # The globals' totals are shaped once.
+        # A global's total is shaped once.
         (UnassignedJobsCost(offset=20, exponent=2), (0, -900 * MEDIUM_UNIT)),  # (50 - 20)^2
         (UnassignedJobsCost(offset=80, clip=False), (0, 30 * MEDIUM_UNIT)),
         (OperatorCleaningConflictCost(level="soft", offset=5, clip=False), (0, 5.0)),
@@ -473,9 +454,7 @@ def test_offsets_by_hand_on_both_paths(pick, expected):
 
 
 def test_the_per_line_constraints_evaluate_the_lines_and_not_the_pool():
-    """Every per-line entry lists the lines as its "units"; the literal offset charges exactly
-    those (2 x 2 on an all-zero max_end_time_cost, on soft: its hard default refuses the
-    literal formula with an offset), never the pool's cell."""
+    """A literal offset charges the units of the entry: 2 on each of the two lines, never the pool."""
     raw = fp.constraint_costs(_hand_schedule())
     for name, entry in raw.items():
         if entry["global"]:
@@ -533,7 +512,6 @@ def test_score_matches_the_engine_for_repeats_and_offsets(picks):
 
 @pytest.mark.parametrize("picks", list(SELECTIONS.values()), ids=list(SELECTIONS))
 def test_full_assert_solves_with_repeats_and_offsets(picks):
-    """ScoreChecks::Full re-checks the incremental score against a full recompute after every move."""
     schedule = fp.generate_demo_data(line_count=3, job_count=12)
     config = fp.SolverConfig()
     config.run.full_assert = True
@@ -552,8 +530,7 @@ def test_full_assert_solves_with_repeats_and_offsets(picks):
 
 
 def test_a_soft_constraint_can_move_to_medium():
-    """On medium the job's 100^2 squared makespan outranks its 100 unassigned minutes, so
-    the solver now leaves it in the pool (at the defaults it keeps the job)."""
+    """On medium the squared makespan of 100^2 outranks the 100 unassigned minutes, so the job stays in the pool."""
     picks = [unassigned_jobs_cost, SquaredMakespanCost(level=Level.MEDIUM)]
     schedule = _one_job_one_line()
     fp.solve(schedule, time_limit_seconds=0.3, random_seed=1, constraints=picks)
@@ -583,8 +560,8 @@ def test_a_pick_without_level_is_refused():
 @pytest.mark.parametrize(
     ("picks", "expected"),
     [
-        # _hand_schedule(): after_ideal [100, 0, 0], squared_makespan [350^2, 0, 0],
-        # max_end_time [0, 0, 0]; the globals unassigned_jobs [50], operator_cleaning [0].
+        # _hand_schedule(): after_ideal [100, 0, 0], squared_makespan [350^2, 0, 0], max_end_time [0, 0, 0]; the
+        # globals unassigned_jobs [50], operator_cleaning [0].
         ([SquaredMakespanCost(level="medium")], (0, -122500 * MEDIUM_UNIT)),
         ([SquaredMakespanCost(level=Level.HARD)], (-122500, 0.0)),
         ([SquaredMakespanCost(level=Level.MEDIUM, weight=2)], (0, -245000 * MEDIUM_UNIT)),  # medium units
@@ -592,10 +569,8 @@ def test_a_pick_without_level_is_refused():
         ([AfterIdealEndTimeCost(level=Level.SOFT, weight=2)], (0, -200.0)),
         ([UnassignedJobsCost(level="hard", offset=10)], (-40, 0.0)),
         ([OperatorCleaningConflictCost(level="medium", offset=5, clip=False)], (0, 5 * MEDIUM_UNIT)),
-        # A repeat carries its own level and shaping: the soft square, medium beyond 122000
-        # per line, hard 2 x beyond 122400 per line (2 x 100), and soft 2 x (x - 122600) per
-        # line: 2 x (-100 - 122600) = -245400, a reward (hard refuses the literal formula with
-        # an offset).
+        # Each pick on its own level: the square on soft; beyond 122000 on medium; 2 x beyond 122400 on hard (2
+        # x 100); on soft 2 x (x - 122600) per line, literal: 2 x (-100 - 122600) = -245400, a reward.
         (
             [
                 SquaredMakespanCost(),
@@ -605,7 +580,7 @@ def test_a_pick_without_level_is_refused():
             ],
             (-200, -500 * MEDIUM_UNIT - 122500 + 245400),
         ),
-        # A medium global repeated onto all three levels, each total shaped once.
+        # A medium global on all three levels, each total shaped once.
         (
             [
                 UnassignedJobsCost(),
@@ -627,7 +602,6 @@ def test_levels_by_hand_on_both_paths(picks, expected):
 
 
 def test_a_repeat_on_medium_reports_its_level_unfolded():
-    """schedule.score reports each level on its own: the repeat's medium term is medium."""
     picks = [AfterIdealEndTimeCost(level="soft"), SquaredMakespanCost(), SquaredMakespanCost(level="medium")]
     schedule = _hand_schedule()
     _zero_budget(schedule, picks)
@@ -692,8 +666,9 @@ def test_the_literal_offset_is_refused_on_hard_on_every_path(pick, offset):
 
 @pytest.mark.parametrize("offset", [3.0, -3.0])
 def test_the_same_literal_pick_on_soft_is_accepted(offset):
-    """(0 - offset) on each of the two lines, on soft, on every path; never the unassigned
-    pool. Medium folds into soft here, so it takes the literal formula too."""
+    """(0 - offset) on each of the two lines, on soft; medium folds into soft here, so it takes the literal formula
+    too.
+    """
     pick = MaxEndTimeCost(level="soft", offset=offset, clip=False)
     expected = (0, 2 * offset)
     assert score(fp.constraint_costs(_hand_schedule()), [pick]) == expected
@@ -712,7 +687,7 @@ def test_the_same_literal_pick_on_soft_is_accepted(offset):
 @pytest.mark.parametrize(
     ("pick", "expected"),
     [
-        # _hand_schedule(): after_ideal [100, 0] minutes on the two lines, moved to hard.
+        # _hand_schedule(): after_ideal [100, 0] on the two lines, moved to hard.
         (AfterIdealEndTimeCost(level="hard", offset=40), (-60, 0.0)),  # clip=True on hard: a threshold
         (AfterIdealEndTimeCost(level="hard", offset=-10), (-110, 0.0)),  # adds 10 to the non-zero line only
         (AfterIdealEndTimeCost(level="hard", clip=False), (-100, 0.0)),  # clip=False with offset 0: plain

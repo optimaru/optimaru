@@ -1,14 +1,8 @@
-"""Type stubs for `optimaru.semiconductor_scheduling._core` — the semiconductor fab C++ solver.
+"""Type stubs of the semiconductor-scheduling C++ solver.
 
-The schedule object holds the solution. Its search state is one assignment-shape decision value per
-operation row (``rank * K + slot``: a decode priority and a machine option), which the
-serial schedule-generation decoder turns into ``assignments``. Facts are indices into the
-schedule's lists (machines, auxiliary resources, lots, a lot's operations).
-
-Score (hard/soft, lexicographic), at the default weights: hard = -(the 14 hard
-constraints' raw costs), soft = -(preference + min batch size + load imbalance +
-10 * weighted tardiness + cycle time + makespan). The weights are the C++ components'
-defaults (constraint_info()); the schedule carries none.
+The schedule object holds the solution: one decision value per operation (``rank * K + slot``, a priority and a
+machine option), which the serial decoder turns into ``assignments``. Facts are indices into the schedule's
+lists (machines, auxiliary resources, lots, a lot's operations).
 """
 
 from collections.abc import Callable, Iterable, Iterator, Sequence
@@ -17,7 +11,7 @@ from typing import Any, Literal, NamedTuple
 from optimaru.moves import MoveLibrary
 
 class Score:
-    """(hard, soft), compared lexicographically; also iterable and indexable as a pair."""
+    """(hard, soft), compared in that order. Also iterable and indexable as a pair."""
 
     def __init__(self, hard: int = 0, soft: float = 0.0) -> None: ...
     @property
@@ -99,7 +93,7 @@ class Operation:
     def eligible_machines(self) -> list[MachineOption]: ...
     @property
     def required_resources(self) -> list[int]:
-        """Indices into auxiliary_resources; a resource listed twice is used twice."""
+        """Indices into auxiliary_resources; one listed twice is used twice."""
     @property
     def min_queue_time(self) -> int: ...
     @property
@@ -172,8 +166,9 @@ class Assignment:
     def batch_id(self) -> str | None: ...
 
 class SemiconductorSchedule:
-    """Problem and solution in one object. The constructor validates (ValueError) like the Pydantic model.
-    Facts are read-only copies; `assignments` may be replaced (validated; clears the score)."""
+    """The problem and its solution. The constructor validates like the pydantic model (ValueError). Facts are
+    read-only copies; `assignments` may be replaced, which clears the score.
+    """
 
     def __init__(
         self,
@@ -201,7 +196,7 @@ class SemiconductorSchedule:
     def pinned_assignments(self) -> list[Assignment]: ...
     assignments: list[Assignment]
     warm_start: bool
-    """Start the next solve from `assignments`; reset to False by the solve."""
+    """Start the next solve from `assignments`. Every solve resets it to False."""
     @property
     def makespan(self) -> int: ...
     @property
@@ -212,15 +207,15 @@ class SemiconductorSchedule:
     def score(self) -> Score: ...
     @property
     def scored(self) -> bool:
-        """False until calculate_score or a solve set score / makespan / totals."""
+        """True once calculate_score or a solve has set the score, makespan and totals."""
     def row_count(self) -> int: ...
     @property
     def max_option_count(self) -> int: ...
 
 def calculate_score(schedule: SemiconductorSchedule, constraints: Iterable[Any] | None = None) -> Score:
-    """Score schedule.assignments as given (None = the default constraints, else the picks,
-    a name picked several times once per pick) and store score, makespan,
-    total_weighted_tardiness and total_cycle_time."""
+    """Score schedule.assignments with the default constraints or with a pick list, and store score, makespan,
+    total_weighted_tardiness and total_cycle_time.
+    """
 
 class AcceptorType:
     HILL_CLIMBING: AcceptorType
@@ -279,13 +274,13 @@ class SolverConfig:
         """``config.stop``: When the search stops: the first limit reached."""
 
         time_limit_seconds: float
-        """Wall-clock budget (30 s); 0 returns the start as is."""
+        """Wall-clock budget (30 s). 0 returns the start unchanged."""
         unimproved_time_limit_seconds: float
         step_limit: int
         """0 = no limit."""
         unimproved_step_limit: int
         target_score: tuple[int, float]
-        """(hard, soft): stop once bestScore >= this; (0, -inf) stops at the first feasible."""
+        """(hard, soft): stop once the best score reaches this. (0, -inf) stops at the first feasible solution."""
 
     stop: Stop
     """When the search stops: the first limit reached."""
@@ -294,7 +289,7 @@ class SolverConfig:
         """``config.perturbation``: When a stalled search is kicked, and the kick: a large ruin & recreate taken whatever it scores."""
 
         enabled: bool
-        """Off: a recreate evaluates every value of every ruined row, each one a decode."""
+        """Off by default: a recreate decodes once for every value of every ruined operation."""
         unimproved_steps: int
         min_ruin_fraction: float
         max_ruin_fraction: float
@@ -308,9 +303,11 @@ class SolverConfig:
         """``config.custom_moves``: A step's move: this use case's own moves, each with an equal part of their share of steps (one part stays with the small moves); and your own in C++ (`libraries`)."""
 
         priority_swap: bool
-        """Swap the priorities of two operations (machines kept)."""
+        """Swap the priorities of two operations, which keep their machines."""
         share: float
-        """Share of the steps the built-in strategies leave that may draw the priority swap (half of it: the other half stays with the small moves)."""
+        """The share of the steps left by the built-in strategies that the priority swap and the small moves divide
+        equally.
+        """
         libraries: Sequence[MoveLibrary]
         """Moves of your own in C++, from `optimaru.moves.build` or `optimaru.moves.load`. None by default. See
         docs/move-libraries.md.
@@ -326,7 +323,7 @@ class SolverConfig:
 
         change_weight: float
         swap_weight: float
-        """The engine's whole-value swap; off (0) by default."""
+        """The engine's swap of whole values; 0 (off) by default."""
 
     moves: Moves
     """A step's move: the small moves on the steps left, each by its relative weight (0 turns a move off)."""
@@ -335,7 +332,7 @@ class SolverConfig:
         """``config.selection``: What a small move moves: nearby candidates and this use case's hints."""
 
         machine_move_probability: float
-        """Share of change moves that switch a row's machine (the rest shift its priority)."""
+        """The probability that a change move switches the machine; otherwise it shifts the priority."""
 
     selection: Selection
     """What a small move moves: nearby candidates and this use case's hints."""
@@ -346,28 +343,28 @@ class SolverConfig:
         rule: AcceptorType
         """SIMULATED_ANNEALING by default."""
         entity_tabu_size: int
-        """ENTITY_TABU: for how many steps a moved entity stays tabu (7 by default; >= 0)."""
+        """ENTITY_TABU: for how many steps a moved entity stays tabu (7; >= 0)."""
         simulated_annealing_starting_temperature: tuple[int, float]
-        """SIMULATED_ANNEALING's (hard, soft) starting temperature, cooling to 0 over the solve.
-        (0, 0), the default, = auto: hard 0, soft = simulated_annealing_temperature_fraction x
-        |start soft| (at least 1)."""
+        """SIMULATED_ANNEALING: the (hard, soft) starting temperature, cooling to 0 over the solve. (0, 0), the
+        default, is automatic: hard 0, soft = simulated_annealing_temperature_fraction x |start soft| (at least
+        1).
+        """
         simulated_annealing_temperature_fraction: float
-        """The auto temperature's fraction of the start's |soft| (0.01 by default; > 0)."""
+        """The automatic temperature as a fraction of the start's |soft| (0.01; > 0)."""
         great_deluge_water_level_step: tuple[int, float]
-        """GREAT_DELUGE: how much the (hard, soft) water level, which starts at the start's score,
-        rises per step. (0, 0), the default, leaves it there: only moves that keep the score at or
-        above the start's are taken."""
+        """GREAT_DELUGE: how much the (hard, soft) water level rises per step, from the start's score. (0, 0), the
+        default, keeps it there.
+        """
         step_counting_hill_climbing_size: int
-        """STEP_COUNTING_HILL_CLIMBING: the bar is reset to the current score every this many
-        steps (400 by default; > 0)."""
+        """STEP_COUNTING_HILL_CLIMBING: the bar is set to the current score every this many steps (400; > 0)."""
         record_to_record_start_gap: float
-        """RECORD_TO_RECORD_TRAVEL: the gap below the best score still accepted at the start of the solve, as a
-        fraction of the start's |soft| (0.02 by default; >= 0).
+        """RECORD_TO_RECORD_TRAVEL: how far below the best score a move is still accepted at the start, as a
+        fraction of the start's |soft| (0.02; >= 0).
         """
         record_to_record_end_gap: float
         """RECORD_TO_RECORD_TRAVEL: the gap at the end of the solve (0.0 by default; >= 0)."""
         late_acceptance_size: int
-        """LATE_ACCEPTANCE: 0 = auto: clamp(16 * operation rows, 400, 3200)."""
+        """LATE_ACCEPTANCE: 0 = automatic: clamp(16 * operations, 400, 3200)."""
 
     acceptance: Acceptance
     """Whether the candidate becomes the current solution."""
@@ -386,7 +383,7 @@ class SolverConfig:
 
         random_seed: int
         parallel_solver_count: int
-        """Independent starts, one thread each (seed + i); the strictly best wins."""
+        """Independent starts, one thread each (seed + i); the strictly best one wins."""
         full_assert: bool
         on_new_best: Callable[[int, Score], None] | None
 
@@ -394,49 +391,47 @@ class SolverConfig:
     """Seeds, parallel starts and debugging aids."""
 
 class Solver:
-    """Simulated annealing over the decoded search state. Solves IN PLACE: assignments, score,
-    makespan, totals; warm_start = False. If the solve raises (RuntimeError when the decoder
-    gives up, OverflowError past int64), the schedule keeps its assignments and scores them
-    as before."""
+    """Simulated annealing over the decoded search state. Solves in place: assignments, score, makespan and totals,
+    and resets warm_start to False. If the solve raises (RuntimeError when the decoder gives up, OverflowError
+    beyond int64), the schedule keeps its assignments.
+    """
 
     def __init__(self, config: SolverConfig = ...) -> None: ...
     def solve(self, schedule: SemiconductorSchedule) -> None: ...
     def solve_with_constraints(self, schedule: SemiconductorSchedule, constraints: Iterable[Any] | None = ...) -> None:
-        """The same search scored by a caller-chosen constraint set; the
-        list replaces the defaults, None keeps them. A name may be picked several times:
-        each pick is its own instance with its own knobs (its level included), and the
-        instances add up. There is no medium level: level="medium" raises ValueError."""
+        """The same solve, scored by the constraints given instead of the default set; None = the defaults. A name
+        may be picked several times, each pick with its own knobs, and the picks add up. There is no medium
+        level: level="medium" raises ValueError.
+        """
 
 def list_constraints() -> list[str]:
-    """Constraint names scored by this domain (default assembly order, snake_case): the
-    names optimaru.semiconductor_scheduling.constraints uses."""
+    """The constraint names, in catalog order."""
 
 def constraint_costs(
     schedule: SemiconductorSchedule, constraints: Iterable[Any] | None = ...
 ) -> dict[str, dict[str, Any]]:
-    """Raw cost of every constraint on schedule.assignments, before
-    weight/exponent/offset/level: {key: {"costs": [total], "weight": float,
-    "exponent": float, "offset": float, "clip": bool, "global": True,
-    "level": "hard" | "soft", "reward": bool, "level_flippable": bool, "name": str,
-    "label": str, "default_weight": float, "default_level": str}}, "level" being the
-    level in effect (the pick's, or the default) and "hard" the same as level == "hard".
-    Every constraint is global, so "costs" holds one element. None = the default
-    constraints; a pick list (as for solve) scores exactly those picks, each entry
-    carrying its pick's knobs, the k-th pick of a name keyed "<name>#<k>" from the
-    second on. optimaru.semiconductor_scheduling.constraints.score() turns it into a score."""
+    """Raw cost of every constraint on schedule.assignments, before weight, exponent, offset and level, in
+    list_constraints() order: {key: {"costs": [total], "weight": float, "exponent": float, "offset": float,
+    "clip": bool, "global": True, "level": "hard" | "soft", "reward": bool, "level_flippable": bool, "name":
+    str, "label": str, "default_weight": float, "default_level": str}}.
+
+    "costs" has one total: every constraint is global.
+
+    None = the default constraints. With a pick list, each entry has its pick's knobs, and the k-th pick of a
+    name, from the second on, has the key "<name>#<k>". `optimaru.semiconductor_scheduling.constraints.score()`
+    turns it into a score.
+    """
 
 def recommend_placements(
     schedule: SemiconductorSchedule, target: Any, top: int = 5, constraints: Iterable[Any] | None = None
 ) -> list[dict[str, Any]]:
-    """Raises NotImplementedError: semiconductor scheduling scores the assignments as given; its
-    decision values are decode priorities, not places."""
+    """Raises NotImplementedError: the decision values are priorities, not places."""
 
 def explain_placements(schedule: SemiconductorSchedule, constraints: Iterable[Any] | None = None) -> dict[str, Any]:
-    """Raises NotImplementedError: semiconductor scheduling scores the assignments as given; its
-    decision values are decode priorities, not places."""
+    """Raises NotImplementedError: the decision values are priorities, not places."""
 
 def constraint_items(schedule: SemiconductorSchedule) -> dict[str, list[int]]:
-    """Per-item raw costs (one item per lot, route pair, machine, window, ...)."""
+    """The raw costs per item (a lot, route pair, machine, window, ...)."""
 
 class ConstraintInfo(NamedTuple):
     """One row of the constraint catalog."""
@@ -449,20 +444,17 @@ class ConstraintInfo(NamedTuple):
     default_enabled: bool
 
 def constraint_info() -> list[ConstraintInfo]:
-    """The constraint catalog, in list_constraints() order: the first 14 hard at weight 1,
-    then machine_preference_cost, min_batch_size_cost, machine_load_imbalance_cost (soft,
-    1), weighted_tardiness_cost (soft, 10), cycle_time_cost and makespan_cost (soft, 1); all
-    flippable, none a reward, all scored by default (default_enabled).
-
-    The last row is disruption_cost (soft, 1, default_enabled False; not in list_constraints()),
-    which a pick takes with a reference plan: DisruptionCost(reference=...)."""
+    """The constraint catalog, in list_constraints() order. The last row, disruption_cost, is in no default set: it
+    needs a reference plan.
+    """
 
 def default_choices(schedule: SemiconductorSchedule) -> list[int]:
-    """Per operation row, the option with the least (preference cost, duration)."""
+    """Per operation the option with the lowest (preference cost, duration)."""
 
 def seed_state(schedule: SemiconductorSchedule, choices: list[int]) -> tuple[list[int], list[int]]:
-    """schedule.assignments as a (choices, ranks) state: a seeded row takes the LAST option
-    with its machine and duration; ranks follow (unseeded last, seeded start, row)."""
+    """schedule.assignments as a (choices, ranks) state. An assigned operation takes the last option with its
+    machine and duration. Ranks follow (unassigned last, start, row).
+    """
 
 def decode(schedule: SemiconductorSchedule, choices: list[int], ranks: list[int]) -> list[Assignment]:
-    """The serial schedule-generation decoder; choices are used modulo the option count."""
+    """The serial decoder. A choice is taken modulo the operation's option count."""

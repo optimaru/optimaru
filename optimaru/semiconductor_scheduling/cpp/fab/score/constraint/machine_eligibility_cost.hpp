@@ -5,13 +5,9 @@
 
 namespace fab {
 
-// Hard, weight 1: machineEligibilityCost — operations that are not run on an
-// eligible machine for their route step. Raw cost per operation row (lot
-// order, route order) = 1 when it has no assignment, when no eligible option
-// names the assigned machine, or when the assignment's length differs from
-// that option's duration; else 0. With a machine listed twice among the
-// options the LAST one is read (the reference lookup). 0 = every operation is
-// assigned to an eligible machine for exactly its duration.
+// Operations that do not run on an eligible machine for its duration. Per operation: 1 without an
+// assignment, on a machine that no option names, or with another length than that option's
+// duration. Of a machine listed twice the last option counts.
 struct MachineEligibilityCost final : ScheduleViewConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;
@@ -20,7 +16,7 @@ struct MachineEligibilityCost final : ScheduleViewConstraint {
     explicit MachineEligibilityCost(double weight = kDefaultWeight)
         : ScheduleViewConstraint("machineEligibilityCost", weight, kDefaultLevel, kTerm) {}
 
-    // One row; `p` is its assignment (nullptr = none).
+    // `p` is the row's assignment (nullptr = none).
     static std::int64_t rowCost(const SemiconductorSchedule& schedule, int row,
                                 const ScorePlacement* p) {
         if (p == nullptr) return 1;

@@ -9,12 +9,10 @@
 
 namespace sls {
 
-// Two matches clash in a round when they share a team. A full round has no
-// room for a match on its own: to move one from round a to round b, the
-// matches of its two teams in b have to come to a, which pushes out two more,
-// and so on around the round. A change or a swap breaks a round on the way; the
-// Kempe chain (core/optimaru/move/small/kempe_chain.hpp) trades the whole ring at once
-// and keeps both rounds complete.
+// Two matches clash in a round when they share a team. A full round has no room for one more match:
+// to move one from round a to round b, the matches of its two teams in b must come to a, which
+// pushes out two more, and so on. The Kempe chain (core/optimaru/move/small/kempe_chain.hpp) trades
+// the whole ring at once, so both rounds stay complete.
 struct SharedTeam : optimaru::KempeRelation<LeagueSchedule> {
     const optimaru::DecomposedObjective<LeagueSchedule>* calculator;
 

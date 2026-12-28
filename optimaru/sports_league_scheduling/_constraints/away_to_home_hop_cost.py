@@ -2,10 +2,9 @@ from ..._constraint import Constraint
 
 
 class AwayToHomeHopCost(Constraint):
-    """Km a team playing at home after an away round travels back. Default: soft, weight 1.
-
-    The distance is dist(m1.home, m1.away) of the **earlier** match — it depends only on
-    m1, so the later match contributes the earlier match's distance, not its own."""
+    """Km a team travels back when it plays at home in the round after an away match: from the host to its own
+    ground. One total. Default: soft, weight 1.
+    """
 
     name = "away_to_home_hop_cost"
     label_en = "Away-to-home travel"

@@ -5,13 +5,11 @@
 
 namespace sls {
 
-// Soft, weight 1'000: workdayClassicMatchesCost — a classic (derby) match
-// played on a workday, i.e. a round that is neither a weekend nor a holiday.
-// Raw cost per round position = the number of classic matches in it when the
-// round is not a weekend/holiday, else 0; 0 = every derby is on a weekend or
-// holiday. The default weight is expensive enough against the
-// kilometre-denominated travel terms that the search will detour a long way
-// to keep a derby on a Saturday.
+// Classic matches (derbies) in a round that is neither a weekend nor a holiday:
+//
+//   cost(round) = its classic matches if it is a workday round, else 0
+//
+// The default weight is worth a long detour in km.
 struct WorkdayClassicMatchesCost final : PerMatchConstraint {
     static constexpr double kDefaultWeight = 1000.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;

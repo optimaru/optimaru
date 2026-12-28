@@ -1,5 +1,4 @@
-"""Demo solve checks: the demo instance reaches feasible with a consistent
-assignment, and pinned jobs and the unassigned pool are respected."""
+"""Solves of the demo instance, pinned jobs and the operator rounds."""
 
 import functools
 import time
@@ -54,8 +53,7 @@ def test_demo_solve_reaches_feasible():
     assert schedule.score.hard == 0
     assert steps  # on_new_best fired
 
-    # Assignment consistency: every job is in exactly one list, the derived times are
-    # sequential, and the hard constraints really hold.
+    # Every job is in exactly one list, the times are sequential and the hard constraints hold.
     membership = [0] * len(schedule.jobs)
     for line in schedule.lines:
         for j in line.jobs:
@@ -76,14 +74,14 @@ def test_demo_solve_reaches_feasible():
             assert job.end_minute <= job.max_end_minute  # hard 0
             previous_end = job.end_minute
 
-    # The demo has operators 5 : lines 5, so only an injective assignment guarantees 0 conflicts.
+    # 5 operators on 5 lines: only one operator per line guarantees no conflict.
     operator_indices = [line.operator_index for line in schedule.lines]
     assert sorted(operator_indices) == [0, 1, 2, 3, 4]
 
 
 def test_pinned_jobs_are_kept():
     schedule = fp.generate_demo_data(line_count=3, job_count=18)
-    # Pin job 0 to the front of line 0 and pin job 1 as unassigned.
+    # Job 0 is pinned first on line 0, job 1 unassigned.
     jobs = schedule.jobs
     jobs[0].pinned = True
     jobs[1].pinned = True
@@ -98,7 +96,6 @@ def test_pinned_jobs_are_kept():
     assert schedule.jobs[0].line_index == 0
     assert schedule.jobs[1].line_index == -1
     assert 1 in schedule.unassigned_jobs
-    # The pinned unassigned job's duration remains in the medium penalty.
     assert sum(fp.constraint_costs(schedule)["unassigned_jobs_cost"]["costs"]) >= schedule.jobs[1].duration_minutes
 
 
@@ -120,7 +117,7 @@ def test_solver_config_roundtrip():
 
 
 def _solve_plant(seed, *, given_plan, operators=2, rounds=0, starts=1, constraints=None):
-    """The score, the plan and the reported scores of a plant of four lines, 2,000 steps a search."""
+    """The score, the plan and the reported scores of a plant of four lines, 2,000 steps per search."""
     schedule = fp.generate_demo_data(line_count=4, job_count=40)
     schedule.operators = schedule.operators[:operators]
     if given_plan:
@@ -140,9 +137,9 @@ def _solve_plant(seed, *, given_plan, operators=2, rounds=0, starts=1, constrain
 
 @pytest.mark.parametrize(("given_plan", "automatic", "other"), [(False, 1, 5), (True, 5, 1)], ids=["new", "given"])
 def test_lines_that_share_operators(given_plan, automatic, other):
-    """`operator_rounds` searches run one after the other, with the operators reassigned after each:
-    by default one from scratch, and five from a given plan. With the default picks as a list the
-    solve is the same, on one start and on three."""
+    """`operator_rounds` searches run one after the other: by default one from scratch and five from a given plan.
+    With the default picks as a list the solve is the same, on one start and on three.
+    """
     solve = functools.partial(_solve_plant, given_plan=given_plan)
     singles = [solve(seed) for seed in (1, 2, 3)]
     assert [solve(seed, rounds=automatic) for seed in (1, 2, 3)] == singles
@@ -155,7 +152,7 @@ def test_lines_that_share_operators(given_plan, automatic, other):
     if automatic == 1:
         assert (three[0], three[2]) == (best_single, singles[0][2])
     else:
-        # The starts meet after each search, so these are not three solves side by side.
+        # The starts meet after each search, so this is not the best of three separate solves.
         assert three[0] != best_single
 
 
@@ -168,8 +165,9 @@ def test_lines_without_operators_have_one_search():
 
 @pytest.mark.parametrize("rounds", [0, 3])
 def test_a_time_limit_that_is_over_before_the_search_is_not_the_limit_0(rounds):
-    """A limit of 0 asks for the whole construction. A limit spent before the search starts cuts
-    the construction short: it places the rest of the jobs without looking for a good place."""
+    """A limit of 0 asks for the whole construction. A limit spent before the search starts cuts it short: the rest
+    of the jobs are placed without looking for a good place.
+    """
 
     def seconds_and_plan(limit):
         schedule = fp.generate_demo_data(line_count=10, job_count=800)

@@ -25,20 +25,9 @@ namespace mnt {
 
 namespace {
 
-// Per-job start-date window, in startDates indices (DateWindows, insert_job_move.hpp).
-//
-// The (crew, date) composite value range is dateCount x crewCount wide, but
-// only a narrow slice of the date axis is worth proposing for a given job:
-//   lo  = first start that respects minStartDate      (below it: hard 2,
-//         minStartDateCost)
-//   hi  = last start that still ends by maxEndDate    (above it: hard 3,
-//         maxEndDateCost)
-//   top = last start that still ends by idealEndDate  (above it: soft 5,
-//         afterIdealEndDateCost, at 1'000'000 per day the single most
-//         expensive term in the model)
-// Since endDateFor(dur, i) is nondecreasing in i, each bound is a binary
-// search. `hi` only enters through the clamping of `top`, so the search
-// itself proposes dates from [lo, top].
+// The start dates worth proposing per job, from the first that respects minStartDate (lo) to the
+// last that ends by idealEndDate (top), within maxEndDate. End dates grow with the start, so each
+// bound is a binary search.
 DateWindows buildDateWindows(const MaintenanceSchedule& schedule) {
     const int dateCount = schedule.dateCount();
     DateWindows w;
@@ -51,7 +40,6 @@ DateWindows buildDateWindows(const MaintenanceSchedule& schedule) {
                                                    schedule.startDates.end(), job.minStartDate) -
                                   schedule.startDates.begin());
         }
-        // endDateByDur row of this duration: nondecreasing over the date axis.
         const std::int64_t* ends = schedule.endDateByDur.data() +
                                    static_cast<std::size_t>(job.durationInDays) * dateCount;
         auto lastEndingBy = [&](std::int64_t limit) {
@@ -59,8 +47,7 @@ DateWindows buildDateWindows(const MaintenanceSchedule& schedule) {
         };
         int hi = job.maxEndDate != kNoDate ? lastEndingBy(job.maxEndDate) : dateCount - 1;
         int top = job.idealEndDate != kNoDate ? lastEndingBy(job.idealEndDate) : hi;
-        // Degenerate windows (no placement satisfies the bounds) fall back to
-        // the full date axis so the search can still find the least-bad spot.
+        // No start satisfies both bounds: search the whole calendar for the least bad one.
         if (lo > hi || hi < 0) {
             lo = 0;
             hi = dateCount - 1;
@@ -72,12 +59,10 @@ DateWindows buildDateWindows(const MaintenanceSchedule& schedule) {
     return w;
 }
 
-// Shared engine wiring for both solve() overloads: termination, late
-// acceptance, the assignment move mix and the ALNS knobs.
+// The engine settings both solve() overloads share.
 optimaru::Settings buildEngineConfig(const Solver::Config& config,
                                      const MaintenanceSchedule& schedule) {
     optimaru::Settings engineConfig = optimaru::settings_from(config);
-    // history_length 0 = auto-scale with the instance (see Config).
     engineConfig.acceptance.history_length =
             config.history_length != 0
                     ? config.history_length
@@ -86,15 +71,8 @@ optimaru::Settings buildEngineConfig(const Solver::Config& config,
     // (AcceptanceSettings::closing_descent). Not for a length the caller set: that one may converge
     // at the limit.
     if (config.history_length == 0) engineConfig.acceptance.closing_descent = 0.1;
-    // Restart late acceptance with a doubled history when the search stalls
-    // (see AcceptanceSettings::history_growth). Measured on the five instances
-    // benchmarks/maintenance-scheduling had before its ladder grew to 20 (small,
-    // medium, medium-2, large, xlarge), at 30 s on three seeds: 13 of 15
-    // runs better, the mean soft score 24%, 27%, 3.4%, 3.8% and 0.1% better
-    // from the smallest up.
-    // A solve that starts from a solution the caller gave has no stages: the
-    // start's score is then no lower than where the search stands, and a stage
-    // would take the place of the kicks that find something there.
+    // A stalled search restarts with twice the history (AcceptanceSettings::history_growth). Not
+    // for a solve that starts from a given solution: a stage would take the place of the kicks.
     if (optimaru::nothing_placed(schedule)) engineConfig.acceptance.history_growth = 2.0;
     engineConfig.moves.change_weight = config.change_weight;
     engineConfig.moves.swap_weight = config.swap_weight;
@@ -103,7 +81,7 @@ optimaru::Settings buildEngineConfig(const Solver::Config& config,
     return engineConfig;
 }
 
-// InsertJobMove's part of the use-case share, against 1 for change and swap together.
+// Against 1 for change and swap together.
 constexpr double kInsertJobWeight = 0.3;
 
 // The use case's own moves (in Python: config.custom_moves), entries of the step's move table
@@ -112,7 +90,7 @@ constexpr double kInsertJobWeight = 0.3;
 void registerMoves(optimaru::Solver<MaintenanceSchedule>& engine, const Solver::Config& config,
                    const MaintenanceSchedule& schedule,
                    const optimaru::DecomposedObjective<MaintenanceSchedule>& calculator) {
-    // Making room pays where two jobs of a crew may not share a day.
+    // Without crewConflictCost there is no room to make.
     if (config.insert_job_moves && calculator.shared_context<CrewDays>() != nullptr) {
         engine.add_move_operator(
                 std::make_unique<InsertJobMove>(calculator, buildDateWindows(schedule)),
@@ -120,9 +98,8 @@ void registerMoves(optimaru::Solver<MaintenanceSchedule>& engine, const Solver::
     }
 }
 
-// Jobs with nowhere to go: no crew, or no working day in [fromDate, toDate).
-// Unassigned jobs cost nothing, so solving would return them all unassigned
-// under a perfect score.
+// Unassigned jobs cost nothing, so without a place to go they would all come back unassigned with a
+// perfect score.
 void requirePlaceable(const MaintenanceSchedule& schedule) {
     if (!schedule.jobs.empty() && schedule.crewDateCount() == 0) {
         throw std::invalid_argument(
@@ -134,7 +111,7 @@ void requirePlaceable(const MaintenanceSchedule& schedule) {
 }  // namespace
 
 void Solver::solve(MaintenanceSchedule& schedule) {
-    ScoreCalculator::prepare(schedule);  // intern tags / build date tables
+    ScoreCalculator::prepare(schedule);
     requirePlaceable(schedule);
     if (schedule.jobs.empty()) {
         ScoreCalculator::score(schedule);
@@ -142,11 +119,8 @@ void Solver::solve(MaintenanceSchedule& schedule) {
     }
     optimaru::check_config(config_);
 
-    // Independent parallel starts (the school-timetabling pattern): each start
-    // is a single-start Solver of its own, with its own calculator. The guided
-    // selection hooks below read live calculator state, so the engine's
-    // built-in multi-start (which shares one config across threads) cannot be
-    // used.
+    // Each start is a Solver of its own with its own calculator: the hooks below read the live
+    // calculator, which the engine's own multi-start would share between threads.
     if (config_.parallel_solver_count > 1) {
         optimaru::solve_parallel_starts(
                 config_, schedule, [](const Config& config, MaintenanceSchedule& candidate, int) {
@@ -158,23 +132,15 @@ void Solver::solve(MaintenanceSchedule& schedule) {
 
     optimaru::Settings engineConfig = buildEngineConfig(config_, schedule);
 
-    // The single calculator instance of this solve. Created before the engine
-    // so the guided-selection hooks can bind to it; the engine resets it on
-    // the working solution at solve start.
+    // Created before the engine, because the hooks below read it.
     DecomposedCalculator calculator;
     addDefaultConstraints(calculator);
-    // The two contexts the hooks read; the default assembly binds both.
     const CrewDays* crewDays = calculator.shared_context<CrewDays>();
     const TagDays* tagDays = calculator.shared_context<TagDays>();
 
-    // Guided value selection: a change move draws the date half of the
-    // composite value uniformly from [lo, top] — the job's own start window,
-    // truncated at the latest start that still ends by idealEndDate — instead
-    // of from the whole (date x crew) grid. That removes the two hard
-    // violations and the 1'000'000-per-day afterIdealEndDateCost term from
-    // the proposal distribution entirely. Concentrating the draw harder on
-    // `top` (a min-of-k bias) was measured clearly worse: the same start
-    // dates then pile up and the tagConflictCost term degrades.
+    // A change move draws its date uniformly from the job's window, which rules out the date
+    // violations and late ends. Drawing closer to `top` is worse: jobs pile up on the same dates
+    // and the tag conflicts grow.
     std::shared_ptr<const DateWindows> windows;
     if (config_.window_value_probability > 0.0) {
         windows = std::make_shared<const DateWindows>(buildDateWindows(schedule));
@@ -186,8 +152,7 @@ void Solver::solve(MaintenanceSchedule& schedule) {
                                              s,
                                              crewDays](std::mt19937_64& rng, int jobIndex) -> int {
             if (probability < 1.0) {
-                if (optimaru::random_unit(rng) >= probability)
-                    return -1;  // fall back to the engine's uniform draw
+                if (optimaru::random_unit(rng) >= probability) return -1;  // any value
             }
             const int lo = windows->lo[jobIndex];
             const int top = windows->top[jobIndex];
@@ -195,9 +160,7 @@ void Solver::solve(MaintenanceSchedule& schedule) {
             const int dateIndex = lo + static_cast<int>(rng() % span);
             int crewIndex = static_cast<int>(rng() % crewCount);
             if (free_crew_candidates > 0) {
-                // Prefer a crew with no job on any day of this placement:
-                // crewConflictCost is hard, so a colliding crew makes the whole
-                // proposal dead on arrival.
+                // Prefer a crew that is free for the whole job: crewConflictCost is hard.
                 const int begin = static_cast<int>(s->startDates[dateIndex] - s->dayBase);
                 const int end = static_cast<int>(
                         s->endDateFor(s->jobs[jobIndex].durationInDays, dateIndex) - s->dayBase);
@@ -210,12 +173,8 @@ void Solver::solve(MaintenanceSchedule& schedule) {
         };
     }
 
-    // Violation-guided entity selection: with probability hot_job_probability
-    // the moved job is drawn from the jobs currently sitting in a
-    // tagConflictCost — the dominant soft term. A hot (tag, day) cell is
-    // picked from the live set TagDays keeps, then a job carrying that tag
-    // and covering that day. Once tagConflictCost is 0 the hot set is empty
-    // and this falls back to uniform exploration by itself.
+    // With probability hot_job_probability a move starts from a job in a tag conflict: a random hot
+    // (tag, day) cell, then a job with that tag on that day.
     std::shared_ptr<const std::vector<std::vector<int>>> tagJobs;
     if (config_.hot_job_probability > 0.0 && schedule.tagCount > 0) {
         auto lists = std::make_shared<std::vector<std::vector<int>>>(schedule.tagCount);
@@ -223,25 +182,20 @@ void Solver::solve(MaintenanceSchedule& schedule) {
             for (int tag : schedule.jobs[j].tagIds) (*lists)[tag].push_back(j);
         }
         tagJobs = lists;
-        // Integer coin flip: this hook runs on every move, so the probability
-        // test is a single 64-bit compare instead of a double distribution.
+        // The hook runs on every move, so the coin flip is one integer compare.
         const std::uint64_t hotThreshold = static_cast<std::uint64_t>(
                 config_.hot_job_probability *
                 static_cast<double>(std::numeric_limits<std::uint64_t>::max()));
         const MaintenanceSchedule* s = &schedule;
         engineConfig.selection.entity_hint = [tagDays, tagJobs, hotThreshold,
                                               s](std::mt19937_64& rng) -> int {
-            // Cheap first: with no tagConflictCost there is nothing to guide
-            // toward.
             const std::vector<int>& hot = tagDays->hotCells();
             if (hot.empty() || rng() >= hotThreshold) return -1;
             const int cell = hot[rng() % hot.size()];
             const int tag = cell / s->dayCount;  // one division, not two
             const std::int64_t day = s->dayBase + (cell - tag * s->dayCount);
             const std::vector<int>& members = (*tagJobs)[tag];
-            // At least two members cover this day (that is what made the cell
-            // hot), so a few draws find one; giving up returns -1 and the
-            // engine falls back to a uniform entity.
+            // At least two jobs cover this day, so a few draws usually find one. -1 = any job.
             for (int attempt = 0; attempt < 4; ++attempt) {
                 const int j = members[rng() % members.size()];
                 const int crewDate = s->jobs[j].crewDate;
@@ -266,15 +220,12 @@ void Solver::solve(MaintenanceSchedule& schedule) {
 
 void Solver::solve(MaintenanceSchedule& schedule,
                    optimaru::DecomposedObjective<MaintenanceSchedule>& calculator) {
-    ScoreCalculator::prepare(schedule);  // intern tags / build date tables
+    ScoreCalculator::prepare(schedule);
     requirePlaceable(schedule);
     optimaru::check_config(config_);
     if (!schedule.jobs.empty()) {
-        // No guided value/entity hooks here: they aim at the default
-        // constraints (a start inside the job's date window, a crew that is
-        // free, a job in a tag conflict), which the caller's picks may leave
-        // out or price differently. The built-in move mix, the insert move and
-        // the ALNS kicks remain.
+        // Without the two hooks: they aim at the default constraints, which the caller may leave
+        // out or price differently.
         optimaru::Settings engineConfig = buildEngineConfig(config_, schedule);
 
         optimaru::Solver<MaintenanceSchedule> engine(std::move(engineConfig));

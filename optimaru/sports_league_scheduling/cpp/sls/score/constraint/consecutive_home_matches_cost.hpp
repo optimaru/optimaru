@@ -5,12 +5,11 @@
 
 namespace sls {
 
-// Hard, weight 1: consecutiveHomeMatchesCost — a team playing at home on four
-// or more consecutive round indices. Raw cost (one global total) = summed over
-// teams, the WHOLE length of every such run (a run of 4 costs 4, not the
-// excess over 3). Several home matches on one
-// index count once (the presence of the index is what forms the run). 0 = no
-// team has a home run of 4 or more.
+// Teams at home on four or more consecutive round indices:
+//
+//   cost = sum over teams of the length of every home run of 4 or more
+//
+// The whole length counts (a run of 4 costs 4), and several home matches on one index count once.
 struct ConsecutiveHomeMatchesCost final : TeamSideRunConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;

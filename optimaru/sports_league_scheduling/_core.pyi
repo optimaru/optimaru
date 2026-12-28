@@ -1,38 +1,10 @@
-"""Type stubs for `optimaru.sports_league_scheduling._core` — the sports-league-scheduling C++ solver.
+"""Type stubs of the sports-league-scheduling C++ solver.
 
-The compiled module wraps the C++ domain in `optimaru/sports_league_scheduling/cpp`,
-which imports the generic engine in `core/optimaru`.
+The decision is `Match.round`, a position in `LeagueSchedule.rounds` (-1 = unassigned). The constraints compare
+rounds by `Round.index`: the same index, the next one, or none before or after.
 
-Domain: assign a round (Round) to every match of the league (Match).
-`Match.round` is the decision variable and holds a position in the
-`LeagueSchedule.rounds` list (-1 == unassigned). Round adjacency (same day / next day /
-first / last) is all based on `Round.index`.
-
-Score convention: `hard` is the number of constraint violations (0 == feasible), `soft`
-is minus the sum of travel distance (km) and classic penalties. Both are maximized.
-
-Constraints (hard/soft), at the default
-weights (the C++ components' defaults, reported by constraint_info()):
-  hard 1. team_conflict_cost            -1 per pair of matches in the same round index
-                                        sharing a team (once per pair even if both teams match)
-  hard 2. consecutive_home_matches_cost when a team's home matches cover 4+ distinct consecutive
-                                        round indices, -n for the run length
-                                        (duplicate matches on one index count as 1)
-  hard 3. consecutive_away_matches_cost the same for away matches
-  hard 4. repeat_match_on_next_day_cost -1 per match whose return fixture is in the next round
-                                        index (at most once per match)
-  soft 5. start_to_away_hop_cost        per match with no previous round index,
-                                        -dist(away, home)
-  soft 6. home_to_away_hop_cost         for consecutive-index pairs (m1, m2) with m2.away ==
-                                        m1.home, -dist(m1.home, m2.home)
-  soft 7. away_to_away_hop_cost         if m2.away == m1.away,
-                                        -dist(m1.home, m2.home)
-  soft 8. away_to_home_hop_cost         if m2.home == m1.away,
-                                        -dist(m1.home, m1.away)
-  soft 9. away_to_end_hop_cost          per match with no next round index,
-                                        -dist(home, away)
-  soft 10. workday_classic_matches_cost per classic match in a non-weekend/holiday round
-                                        -1000 (weight 1000)
+`hard` is 0 when the schedule is feasible, `soft` is minus the km traveled and the classic-match penalties;
+closer to 0 is better.
 """
 
 from collections.abc import Callable, Iterable, Sequence
@@ -50,21 +22,21 @@ class Score:
         """True when no hard constraint is violated (hard >= 0)."""
 
 class Team:
-    """Problem fact: a team. Matches reference teams by position in the team list."""
+    """A team. Matches name teams by their position in the team list."""
     def __init__(self, id: str, name: str = "") -> None: ...
     id: str
     name: str
 
 class Round:
-    """A round, the value a match is assigned. `index` is the round number the constraints use
-    (>= 0; usually consecutive 0..N-1, but sparse is fine, however far apart)."""
+    """A round. `index` is its number for the constraints (>= 0), usually 0..N-1; gaps of any width are allowed and
+    separate the rounds around them.
+    """
     def __init__(self, index: int, weekend_or_holiday: bool = False) -> None: ...
     index: int
     weekend_or_holiday: bool
 
 class Match:
-    """One match to get a round. `round` is the decision
-    variable (-1 == unassigned; the value is a position in the rounds list), written by the solver."""
+    """A match. `round` is the decision: a position in the rounds list (-1 = unassigned)."""
     def __init__(
         self,
         id: str,
@@ -80,12 +52,12 @@ class Match:
     round: int
 
 class LeagueSchedule:
-    """The problem and its solution: teams/rounds (value range) + matches + the distance
-    matrix. solve changes the matches' `round` and `score` in place.
+    """The problem and its solution: teams, rounds, matches and distances. A solve changes the matches' `round` and
+    `score`.
 
-    Note: list attributes such as `matches` return copies, so to change assignments use
-    `set_assignment` or write them on the Matches before building the
-    LeagueSchedule."""
+    `matches` and the other lists return copies: write the rounds with `set_assignment`, or on the matches
+    before building the schedule.
+    """
     def __init__(
         self,
         teams: list[Team],
@@ -97,19 +69,19 @@ class LeagueSchedule:
     rounds: list[Round]
     matches: list[Match]
     distance_to_team: list[list[int]]
-    """`[from][to]` km distance matrix (direction preserved). Empty list = all 0."""
+    """`[from][to]` in km; the two directions may differ. An empty list = all 0."""
     @property
     def score(self) -> Score: ...
     def team_count(self) -> int: ...
     def round_count(self) -> int: ...
     def match_count(self) -> int: ...
     def assignment(self) -> list[int]:
-        """Current round value per match (the solution vector)."""
+        """The current round per match (-1 = unassigned)."""
     def set_assignment(self, assignment: list[int]) -> None:
-        """Bulk-write the round per match. ValueError if the length differs from the match count."""
+        """Write the round of every match. ValueError if the length is not the match count."""
 
 def calculate_score(schedule: LeagueSchedule) -> Score:
-    """Full recompute of all 10 constraints (also stored in `schedule.score`)."""
+    """The score at the default constraints, also stored in `schedule.score`."""
 
 class SolverConfig:
     """The solver settings, by stage of the solve. Read and write one as ``config.<group>.<name>``, or give whole
@@ -155,13 +127,13 @@ class SolverConfig:
         """``config.stop``: When the search stops: the first limit reached."""
 
         time_limit_seconds: float
-        """Wall-clock budget of solve() (default 30 s)."""
+        """Wall-clock budget (30 s)."""
         unimproved_time_limit_seconds: float
-        """Time limit since the last new best; 0 disables."""
+        """Stop after this long without a new best; 0 = off."""
         step_limit: int
-        """Local-search step budget; 0 disables."""
+        """Stop after this many steps; 0 = off."""
         unimproved_step_limit: int
-        """Step limit since the last new best; 0 disables."""
+        """Stop after this many steps without a new best; 0 = off."""
         target_score: tuple[int, float]
         """(hard, soft): stop once the best score reaches this. (0, -inf) stops at the first feasible solution."""
 
@@ -185,8 +157,9 @@ class SolverConfig:
         """``config.custom_moves``: A step's move: this use case's own move, and your own in C++ (`libraries`)."""
 
         kempe_chain: bool
-        """Enable KempeChainMove: two rounds trade a ring of matches that share teams, so that every
-        team still plays once in both."""
+        """KempeChainMove: two rounds trade a ring of matches that share teams, so every team still plays once in
+        both.
+        """
         libraries: Sequence[MoveLibrary]
         """Moves of your own in C++, from `optimaru.moves.build` or `optimaru.moves.load`. None by default. See
         docs/move-libraries.md.
@@ -210,15 +183,15 @@ class SolverConfig:
         """``config.selection``: What a small move moves: nearby candidates and this use case's hints."""
 
         nearby_size: int
-        """Number of nearby neighbors — matches sharing a team, ordered by home ground distance.
-        0 = automatic (4 * teams), negative disables nearby selection."""
+        """How many near matches each match keeps: those that share a team, closest home grounds first. 0 =
+        automatic (4 * teams), negative = off.
+        """
         nearby_probability: float
-        """Probability of drawing the swap partner from the nearby neighbors."""
+        """The probability that a swap takes its partner from the near matches."""
         costliest_match_sample: int
-        """Random sample size when picking a match to move — the one that carries the most of
-        the soft constraints at their weights (the caller's constraints when given) is chosen
-        (tournament selection). 1 means uniform random.
-        While a hard constraint is violated it falls back to uniform random."""
+        """A move takes the costliest of this many random matches, by its part of the soft constraints at their
+        weights. 1 = any match. While a hard constraint is violated, any match is taken.
+        """
 
     selection: Selection
     """What a small move moves: nearby candidates and this use case's hints."""
@@ -227,10 +200,9 @@ class SolverConfig:
         """``config.acceptance``: Whether the candidate becomes the current solution."""
 
         late_acceptance_size: int
-        """LA history length. 0 = automatic (clamp(32 * matches, 400, 3200)). It is the first stage's length: a
-        stalled search restarts with twice the history while the next stage fits in the budget, unless the solve
-        starts from a given solution. The automatic length ends on a descent over the last tenth of the limit;
-        one you set does not.
+        """0 = automatic: clamp(32 * matches, 400, 3200). A stalled search restarts with twice the history while
+        the next stage fits in the budget, unless the solve starts from a given solution. The automatic length
+        ends on a descent over the last tenth of the limit; one you set does not.
         """
 
     acceptance: Acceptance
@@ -250,11 +222,11 @@ class SolverConfig:
 
         random_seed: int
         parallel_solver_count: int
-        """Number of independent multistarts (seed+i); the best wins."""
+        """Independent starts, one thread each (seed + i); the best one wins."""
         full_assert: bool
-        """Re-checks incremental == full recompute on every move (for debugging, slow)."""
+        """Check every incremental score against a full recompute (debugging, slow)."""
         on_new_best: Callable[[int, Score], None] | None
-        """Called on every new best: on_new_best(step, score)."""
+        """Called on every new best solution with (step, score)."""
 
     run: Run
     """Seeds, parallel starts and debugging aids."""
@@ -265,37 +237,33 @@ class Solver:
         """Solves in place: writes matches[*].round and schedule.score."""
 
     def solve_with_constraints(self, schedule: LeagueSchedule, constraints: Iterable[Any] | None = ...) -> None:
-        """The same solve, scored by the constraints given (see `optimaru.sports_league_scheduling.constraints`);
-        None = the default set. A name may be picked several times, each pick with its own knobs, and the picks
-        add up.
+        """The same solve, scored by the constraints given instead of the default set; None = the defaults. A name
+        may be picked several times, each pick with its own knobs, and the picks add up.
         """
 
 def list_constraints() -> list[str]:
-    """Constraint names scored by this domain (default assembly order, snake_case: the
-    three unit constraints first, then the globals): start_to_away_hop_cost,
-    away_to_end_hop_cost, workday_classic_matches_cost, team_conflict_cost,
-    consecutive_home_matches_cost, consecutive_away_matches_cost,
-    repeat_match_on_next_day_cost, home_to_away_hop_cost, away_to_away_hop_cost,
-    away_to_home_hop_cost. The same names optimaru.sports_league_scheduling.constraints uses."""
+    """The constraint names, in catalog order."""
 
 def constraint_costs(schedule: LeagueSchedule, constraints: Iterable[Any] | None = ...) -> dict[str, dict[str, Any]]:
-    """Per-constraint **raw** costs — before weight/exponent/offset/level rounding:
-    {key: {"costs": [...], "weight": float, "exponent": float, "offset": float,
-    "clip": bool, "global": bool, "level": "hard" | "medium" | "soft",
-    "reward": bool, "level_flippable": bool, "name": str, "label": str,
-    "default_weight": float, "default_level": str}}. The three unit constraints
-    report one cost per round position, an empty round included, the seven globals
-    a single total. None = the default constraints; a pick list (as for solve)
-    scores exactly those picks, each entry carrying its pick's knobs, the k-th pick
-    of a name keyed "<name>#<k>" from the second on.
-    `optimaru.sports_league_scheduling.constraints.score()` takes these and produces a score. This is
-    the only per-constraint surface."""
+    """Raw cost of every constraint, before weight, exponent, offset and level, in list_constraints() order: {key:
+    {"costs": [...], "weight": float, "exponent": float, "offset": float, "clip": bool, "global": bool, "level":
+    "hard" | "medium" | "soft", "reward": bool, "level_flippable": bool, "name": str, "label": str,
+    "default_weight": float, "default_level": str}}.
+
+    "costs" has one entry per round position, empty rounds included, for start_to_away_hop_cost,
+    away_to_end_hop_cost and workday_classic_matches_cost, and one total for the others.
+
+    None = the default constraints. With a pick list, each entry has its pick's knobs, and the k-th pick of a
+    name, from the second on, has the key "<name>#<k>". `optimaru.sports_league_scheduling.constraints.score()`
+    turns it into a score.
+    """
 
 def recommend_placements(
     schedule: LeagueSchedule, target: Any, top: int = 5, constraints: Iterable[Any] | None = None
 ) -> list[dict[str, Any]]:
-    """The best `top` places for a match id, best first (optimaru._placements): "value" (a round
-    index), "score", "score_change" and "constraints". Read-only."""
+    """The best `top` places for a match id, best first: "value" (a round index), "score", "score_change" and
+    "constraints". Read-only.
+    """
 
 def explain_placements(schedule: LeagueSchedule, constraints: Iterable[Any] | None = None) -> dict[str, Any]:
     """For each placed one, the score at its best other value ("alternative"), by constraint. For each unplaced
@@ -313,12 +281,6 @@ class ConstraintInfo(NamedTuple):
     default_enabled: bool
 
 def constraint_info() -> list[ConstraintInfo]:
-    """The constraint catalog, in list_constraints() order: start_to_away_hop_cost,
-    away_to_end_hop_cost (soft, 1), workday_classic_matches_cost (soft, 1000),
-    team_conflict_cost, consecutive_home_matches_cost, consecutive_away_matches_cost,
-    repeat_match_on_next_day_cost (hard, 1), home_to_away_hop_cost,
-    away_to_away_hop_cost, away_to_home_hop_cost (soft, 1); all flippable, none a
-    reward, all scored by default (default_enabled).
-
-    The last row is disruption_cost (soft, 1, default_enabled False; not in list_constraints()),
-    which a pick takes with a reference plan: DisruptionCost(reference=...)."""
+    """The constraint catalog, in list_constraints() order. The last row, disruption_cost, is in no default set: it
+    needs a reference plan.
+    """

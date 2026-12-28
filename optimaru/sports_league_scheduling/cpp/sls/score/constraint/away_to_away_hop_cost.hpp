@@ -5,10 +5,9 @@
 
 namespace sls {
 
-// Soft, weight 1: awayToAwayHopCost — a team visiting on two consecutive round
-// indices travels straight from one host to the next. The pair is (m1 on
-// index i, m2 on index i + 1) with m2.away == m1.away. Raw cost (one global
-// total) = the summed dist(m1.home, m2.home) in km; 0 = no such hop.
+// Km from one host to the next for a team that is away on two consecutive round indices:
+//
+//   cost = sum of dist(m1.home, m2.home) over m1 on i, m2 on i + 1 with m2.away == m1.away
 struct AwayToAwayHopCost final : RoundIndexPairConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;

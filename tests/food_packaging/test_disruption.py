@@ -12,7 +12,7 @@ def _problem():
 
 
 def _grown():
-    """The demo with a copy of its first job: new, so where it goes never counts."""
+    """The demo with a copy of its first job, which is new and never counts."""
     problem = _problem()
     problem.jobs.append(problem.jobs[0].model_copy(update={"id": "new-job", "name": "New job"}))
     return problem

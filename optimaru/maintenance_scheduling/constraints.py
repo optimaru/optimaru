@@ -1,52 +1,25 @@
-"""Constraint assembly specs — an API for picking the cost function declaratively.
+"""Constraint specs: choose the cost function of a solve.
 
-The default path (`mnt.solve(schedule)`) enables all six constraints at their default
-weights. This module is the alternative path next to it: pick
-constraints, change weights, change levels, shape the cost, and pass the list to
-`solve(schedule, constraints=...)`.
-
-A constraint list reads one way: one class call per constraint::
+Without ``constraints=``, `mnt.solve(schedule)` scores every default constraint at its default weight. With a
+list, only the listed constraints are scored::
 
     import optimaru.maintenance_scheduling as mnt
     from optimaru.maintenance_scheduling.constraints import (
         CrewConflictCost, TagConflictCost, get_constraints,
     )
 
-    mnt.solve(schedule, constraints=get_constraints())          # the defaults as-is
+    mnt.solve(schedule, constraints=get_constraints())          # the defaults
     mnt.solve(schedule, constraints=[                           # picked
         CrewConflictCost(), TagConflictCost(weight=10_000),
     ])
 
-Only listed constraints are scored — leave one out and its term disappears from the
-score. (The module also carries ready-made default instances: ``crew_conflict_cost``
-is ``CrewConflictCost()``, and so on.)
+Every spec takes ``weight``, ``level``, ``exponent``, ``offset`` and ``clip`` (see `optimaru.Constraint`);
+`mnt.constraint_info()` reports the defaults. The levels are hard and soft (no medium). The four date
+constraints have one cost per (start date, crew) cell, the two conflict constraints one total. With an offset,
+``clip=False`` is refused on hard; on soft it also shapes the empty cells.
 
-Every spec takes five knobs:
-
-- ``weight``   linear multiplier on the constraint cost. ``None`` = the component
-               default (MinStartDateCost, MaxEndDateCost, CrewConflictCost and
-               BeforeIdealEndDateCost 1, TagConflictCost 1000,
-               AfterIdealEndDateCost 1'000'000); ``mnt.constraint_info()`` reports them.
-- ``level``    ``None`` = the default level, otherwise ``Level.HARD`` or
-               ``Level.SOFT`` (or the names ``"hard"`` and ``"soft"``). This use
-               case has no medium level: ``level="medium"`` raises ValueError.
-- ``exponent`` sign-preserving power shaping: ``weight * sign(c) * |c| **
-               exponent``. 2.0 = squared, so concentrated violations grow much
-               costlier. The four date constraints shape per (start date, crew) cell; the
-               two global conflict constraints shape their single total.
-- ``offset``   (keyword) shifts that shaping, at the same granularity; 0.0 = none.
-- ``clip``     (keyword) ``True`` (the default) counts only what lies beyond the
-               offset, ``max(0, c - offset) ** exponent``; ``False`` shapes
-               ``c - offset`` as it is, so a cell below the offset — an empty one
-               (cost 0) included, every crew on every start date — lowers the
-               penalty, and a global total below it does too. With an offset it
-               is refused on hard (``MinStartDateCost``, ``MaxEndDateCost`` and
-               ``CrewConflictCost`` by default), because hard 0 must mean no
-               violation.
-
-The same constraint may be picked several times; each pick is scored on its own with
-its own knobs (its level included) and the picks add up. A tag-conflict day costs 1000, and the total
-beyond ten days costs its square on top::
+The same constraint may be picked several times, each with its own knobs, and the picks add up. A tag conflict
+at 1000 per day, plus 100 times the square of the days beyond ten::
 
     mnt.solve(schedule, constraints=[
         *get_constraints(),
@@ -54,16 +27,6 @@ beyond ten days costs its square on top::
     ])
 
 ``mnt.constraint_costs(schedule, picks)`` keys the second pick ``"tag_conflict_cost#2"``.
-
-The weight ratio of the three soft terms (1 : 1'000 : 1'000'000) is the character of this
-domain — lateness is a thousand times a tag conflict and a million times early completion.
-
-Names (`name`) are the C++ component names in snake_case
-(``CrewConflictCost`` -> ``crew_conflict_cost``). The core derives them mechanically,
-so there is no hand-maintained alias table — check them with `mnt.list_constraints()`.
-Module-level instance names use the same snake_case, so they match the strings
-`list_constraints()` prints. (The ``_cost`` suffix also keeps the constraint names
-apart from the job fields ``min_start_date`` / ``max_end_date`` they read.)
 """
 
 from .._constraint import Constraint, Level, Score, adopt_spec_classes, score_costs, select
@@ -117,7 +80,6 @@ __all__ = [
 ]
 
 
-#: Ready-made default instances (``crew_conflict_cost`` is ``CrewConflictCost()``).
 min_start_date_cost = MinStartDateCost()
 max_end_date_cost = MaxEndDateCost()
 before_ideal_end_date_cost = BeforeIdealEndDateCost()
@@ -125,10 +87,10 @@ after_ideal_end_date_cost = AfterIdealEndDateCost()
 crew_conflict_cost = CrewConflictCost()
 tag_conflict_cost = TagConflictCost()
 
-#: Not a default: pick it with a reference plan, ``DisruptionCost(reference=...)``.
+#: In no default set: it needs a reference plan.
 disruption_cost = DisruptionCost()
 
-# The default set, in list_constraints() order (unit constraints first, globals after).
+# The default set, in the order of `mnt.list_constraints()`.
 _DEFAULTS = (
     min_start_date_cost,
     max_end_date_cost,
@@ -160,8 +122,7 @@ def enterprise_constraints() -> list[Constraint]:
 def get_constraints(constraints: list[Constraint] | None = None) -> list[Constraint]:
     """The cost function to solve with: the default constraints, or the list given.
 
-    Only the listed constraints are scored, one named several times once per pick. An empty list raises
-    ValueError. For example::
+    A constraint named several times is scored once per pick. An empty list raises ValueError::
 
         get_constraints([CrewConflictCost(), TagConflictCost(weight=10_000)])
     """
@@ -169,24 +130,18 @@ def get_constraints(constraints: list[Constraint] | None = None) -> list[Constra
 
 
 def score(costs: dict, constraints: list[Constraint] | None = None) -> Score:
-    """Apply specs to raw constraint costs and produce a score — pure Python.
+    """Score raw constraint costs in Python, without a solver.
 
-    ``costs`` is what `mnt.constraint_costs(schedule)` returns: per constraint, the
-    **raw** cost of each unit (before weight, exponent, offset and level rounding).
-    Fetch it once and rescore with different weights without re-solving::
+    ``costs`` is what `mnt.constraint_costs(schedule)` returns. Fetch it once and rescore it with other
+    weights::
 
         raw = mnt.constraint_costs(schedule)
         score(raw)                     # default set
         score(raw, [CrewConflictCost(), TagConflictCost(weight=10_000)])
         score(raw, [TagConflictCost(), TagConflictCost(exponent=2, offset=10)])
 
-    No solver and no search are involved. The arithmetic matches the engine —
-    each unit contributes ``weight * shape(cost, exponent, offset, clip)`` and hard
-    contributions are **rounded per unit** before summing (the same order as the
-    engine's applyRaw; rounding the total afterwards gives different values). A
-    second pick of a constraint reads the same raw costs with its own knobs.
-
-    When ``constraints`` is given, only those constraints are scored — the same
-    semantics as `get_constraints`. Unknown names raise ValueError.
+    The result equals the engine's: each (start date, crew) cell or total contributes ``weight * shape(cost,
+    exponent, offset, clip)``, hard contributions rounded per unit. Only the listed constraints are scored (None
+    = the defaults). Unknown names raise ValueError.
     """
     return score_costs(costs, get_constraints(constraints))

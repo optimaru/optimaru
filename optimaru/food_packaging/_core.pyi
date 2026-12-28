@@ -1,22 +1,8 @@
-"""Typed stubs for the pybind11 extension optimaru.food_packaging._core.
+"""Type stubs of the food-packaging C++ solver.
 
-Score convention (three levels, hard / medium / soft; all penalties), at
-the default weights (the C++ components' kDefaultWeight, see constraint_info()):
-  hard   1. max_end_time_cost                minutes past Job.max_end_time, x -1
-  hard   2. operator_cleaning_conflict_cost  overlapping cleaning minutes on lines of one
-                                             operator, x -1 (global)
-  medium 3. after_ideal_end_time_cost        minutes past Job.ideal_end_time, x -1
-                                             (medium units)
-  medium 4. unassigned_jobs_cost             duration minutes of jobs on no line, x -1
-                                             (medium units, global)
-  soft   5. squared_makespan_cost            (end of a line's last job - line start)^2,
-                                             x -1
-
-Internally the engine uses Score(int64 hard, double soft), mapped as
-`engine.soft = medium * 10**10 + soft` (the domain's medium fold, "into_soft" with unit
-10**10; level priority holds while |soft| < 10**10 and |medium| < 9 * 10**5; see
-cpp/fp/model/domain.hpp). Medium weights are in medium units: the two medium
-constraints' default weight is 1, not 10**10.
+The score has three levels, hard / medium / soft. The engine folds medium into soft at 10^10 per unit, which
+keeps the order of the levels while |soft| < 10^10 and |medium| < 9 * 10^5. Medium weights are in medium units
+(minutes).
 """
 
 from collections.abc import Callable, Iterable, Sequence
@@ -216,11 +202,11 @@ class SolverConfig:
         """``config.selection``: What a small move moves: nearby candidates and this use case's hints."""
 
         nearby_probability: float
-        """Bias swap partners and relocate insertion points toward cheap-changeover
-        neighbors (the cleanup matrix) with this probability; 0.8 by default, 0 = off
-        (uniform selection)."""
+        """The probability that a swap partner or an insertion point is drawn from the jobs with a cheap changeover
+        (the cleanup matrix) instead of from all (0.8; 0 = off).
+        """
         nearby_size: int
-        """Neighbors kept per job for nearby selection (10 by default)."""
+        """The number of nearby jobs kept per job (10)."""
 
     selection: Selection
     """What a small move moves: nearby candidates and this use case's hints."""
@@ -229,10 +215,9 @@ class SolverConfig:
         """``config.acceptance``: Whether the candidate becomes the current solution."""
 
         late_acceptance_size: int
-        """0 = auto: clamp(8 * unpinned job count, 400, 3200). It is the first stage's length: a stalled search
-        restarts with twice the history while the next stage fits in the budget, unless the solve starts from a
-        given solution. The automatic length ends on a descent over the last tenth of the limit; one you set
-        does not.
+        """0 = automatic: clamp(8 * unpinned job count, 400, 3200). A stalled search restarts with twice the
+        history while the next stage fits in the budget, unless the solve starts from a given solution. The
+        automatic length ends on a descent over the last tenth of the limit; one you set does not.
         """
 
     acceptance: Acceptance
@@ -254,15 +239,14 @@ class SolverConfig:
         parallel_solver_count: int
         full_assert: bool
         operator_rounds: int
-        """How many searches share the time limit, one after the other, with the operators
-        reassigned after each and every parallel start going on from the best plan so far.
-        0 = automatic: one search, and five where the solve goes on from a given plan whose
-        lines share operators. A step limit counts for each search."""
+        """How many searches share the time limit, one after the other. The operators are reassigned after each,
+        and every parallel start goes on from the best plan so far. 0 = automatic: one search, or five when the
+        solve goes on from a given plan whose lines share operators. A step limit counts for each search.
+        """
         on_new_best: Callable[[int, Score], None] | None
-        """Progress callback (steps, best score). The score has the same three levels as the
-        final schedule.score: with solve_with_constraints both come from the chosen
-        constraints' hard / medium / soft totals, so a soft total of 10^10 or more stays on
-        soft instead of spilling into medium."""
+        """Called on every new best solution with (step, score). The score has the three levels of the final
+        schedule.score.
+        """
 
     run: Run
     """Seeds, parallel starts and debugging aids."""
@@ -271,41 +255,36 @@ class Solver:
     def __init__(self, config: SolverConfig = ...) -> None: ...
     def solve(self, schedule: PackagingSchedule) -> None: ...
     def solve_with_constraints(self, schedule: PackagingSchedule, constraints: Iterable[Any] | None = ...) -> None:
-        """Score the same solve with a caller-chosen constraint set
-        (see optimaru.food_packaging.constraints). The given list replaces the default set; None
-        keeps the default set. A name may be picked several times: each pick is its own
-        instance with its own knobs, its level included, and the instances add up.
-        schedule.score reports the three levels the assembly put the terms on (a medium
-        constraint with level="soft" lands on soft, a soft one with level="medium" on
-        medium)."""
+        """The same solve, scored by the constraints given (optimaru.food_packaging.constraints) instead of the
+        default set; None = the defaults. A name may be picked several times, each pick with its own knobs, and
+        the picks add up. schedule.score reports each term on the level its pick gave it.
+        """
 
 def list_constraints() -> list[str]:
-    """Constraint names scored by this domain (default assembly order, snake_case:
-    the unit constraints, then the globals operator_cleaning_conflict_cost and
-    unassigned_jobs_cost). The same names optimaru.food_packaging.constraints uses."""
+    """The constraint names, in catalog order: the unit constraints, then the globals."""
 
 def constraint_costs(schedule: PackagingSchedule, constraints: Iterable[Any] | None = ...) -> dict[str, dict[str, Any]]:
-    """Raw per-unit cost of every constraint, before weight/exponent/offset/level:
-    {key: {"costs": [...], "weight": float, "exponent": float, "offset": float,
-    "clip": bool, "global": bool, "level": "hard" | "medium" | "soft",
-    "reward": bool, "level_flippable": bool, "name": str, "label": str,
-    "default_weight": float, "default_level": str, "units": [...],
-    "medium_fold": {"kind": "into_soft", "unit": 1e10}}}. Units are the lists (the
-    packaging lines in order, then the unassigned pool); a global constraint has one
-    entry and no "units". A per-line constraint's "units" are the lines it evaluates
-    (every line, never the pool), where a literal offset (clip=False) charges a raw 0.
-    None = the default constraints; a pick list (as for solve) scores exactly those
-    picks, each entry carrying its pick's knobs, the k-th pick of a name keyed
-    "<name>#<k>" from the second on. `medium_fold` is on EVERY entry (the fold belongs
-    to the domain), and `optimaru.food_packaging.constraints.score()` applies it. The only
-    per-constraint surface."""
+    """Raw cost of every constraint, before weight, exponent, offset and level, in list_constraints() order: {key:
+    {"costs": [...], "weight": float, "exponent": float, "offset": float, "clip": bool, "global": bool, "level":
+    "hard" | "medium" | "soft", "reward": bool, "level_flippable": bool, "name": str, "label": str,
+    "default_weight": float, "default_level": str, "units": [...], "medium_fold": {"kind": "into_soft", "unit":
+    1e10}}}.
+
+    "costs" has one entry per list (the lines in order, then the unassigned pool), or one total for a global
+    constraint. "units", missing on a global, are the lines a constraint evaluates: every line, never the pool.
+    "medium_fold" is on every entry.
+
+    None = the default constraints. With a pick list, each entry has its pick's knobs, and the k-th pick of a
+    name, from the second on, has the key "<name>#<k>". `optimaru.food_packaging.constraints.score()` turns it
+    into a score.
+    """
 
 def recommend_placements(
     schedule: PackagingSchedule, target: Any, top: int = 5, constraints: Iterable[Any] | None = None
 ) -> list[dict[str, Any]]:
-    """The best `top` places for a job id, best first (optimaru._placements): "list" (a line id;
-    positions count after the line's pinned jobs, and the unassigned jobs are the pool) and
-    "positions", "score", "score_change" and "constraints". Read-only."""
+    """The best `top` places for a job id, best first: "list" (a line id; unassigned jobs are the pool),
+    "positions" (counted after the line's pinned jobs), "score", "score_change" and "constraints". Read-only.
+    """
 
 def explain_placements(schedule: PackagingSchedule, constraints: Iterable[Any] | None = None) -> dict[str, Any]:
     """For each placed one, the score with it taken out (to the unassigned pool where there is one), by constraint.
@@ -323,10 +302,6 @@ class ConstraintInfo(NamedTuple):
     default_enabled: bool
 
 def constraint_info() -> list[ConstraintInfo]:
-    """The constraint catalog, in list_constraints() order: each component's default
-    level and weight (in units of that level; after_ideal_end_time_cost and
-    unassigned_jobs_cost are medium, weight 1), whether its level may be flipped,
-    whether it is a reward, and whether it is scored when no constraints are given.
-
-    The last row is disruption_cost (soft, 1, default_enabled False; not in list_constraints()),
-    which a pick takes with a reference plan: DisruptionCost(reference=...)."""
+    """The constraint catalog, in list_constraints() order. The last row, disruption_cost, is in no default set: it
+    needs a reference plan.
+    """

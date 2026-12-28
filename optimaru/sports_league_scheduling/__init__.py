@@ -1,10 +1,7 @@
-"""Sports league scheduling — Python wrapper of the C++ solver on the optimaru engine.
+"""Sports league scheduling: give every match of the league a round.
 
-`Team`/`Round`/`Match`/`LeagueSchedule`/`Score`/`Solver`/`SolverConfig`/
-`calculate_score`/`constraint_costs`/`constraint_info` come from the compiled C++ core
-(`_core`). `Match.round` is the decision variable (-1 == unassigned; the value is a
-position in `LeagueSchedule.rounds`), and solve changes it and `score`
-in place::
+The decision is `Match.round`, a position in `LeagueSchedule.rounds` (-1 = unassigned). A solve changes it and
+`score` in place::
 
     import optimaru.sports_league_scheduling as sl
 
@@ -13,15 +10,15 @@ in place::
              stop_at_first_feasible=True)
     print(schedule.score, schedule.assignment())
 
-Score, at the default weights: hard = -(team_conflict_cost +
-consecutive_home_matches_cost + consecutive_away_matches_cost +
-repeat_match_on_next_day_cost), soft = -(the five *_hop_cost travel terms in km +
-1000 x workday_classic_matches_cost). `constraint_costs(schedule)` gives the raw cost of
-every constraint (the only per-constraint surface); `constraint_info()`
-lists every constraint with its default level and weight. Change a weight or a level
-through a constraint selection (see `optimaru.sports_league_scheduling.constraints`).
+At the default weights::
 
-The pydantic mirror (for serialization) is in `optimaru.sports_league_scheduling.models`.
+    hard = -(team conflicts + home runs of 4 or more rounds + away runs of 4 or more rounds
+             + return matches in the very next round)
+    soft = -(km the teams travel + 1000 x classic matches on a workday)
+
+`constraint_info()` lists the constraints with their default levels and weights, and
+`constraint_costs(schedule)` gives the raw cost of each. The pydantic models are in
+`optimaru.sports_league_scheduling.models`.
 """
 
 from typing import TypeVar
@@ -51,7 +48,6 @@ from .models import LeagueScheduleModel, disruption, solve_request, with_initial
 from .models import disruption_reference as _disruption_reference
 from .models import parameter_uses as _parameter_uses
 
-# The settings by stage of the solve (optimaru._config): config.stop, config.perturbation, ...
 SolverConfig = _grouped(SolverConfig, module=__name__)
 
 __all__ = [
@@ -94,31 +90,23 @@ def solve(
     config: SolverConfig | None = None,
     constraints=None,
 ) -> _Problem:
-    """High-level API that solves a schedule and returns it in the same shape.
+    """Solve `schedule` and return it solved.
 
-    ``schedule`` is a `LeagueSchedule` or a `models.LeagueScheduleModel` (converted, solved, and
-    returned as a new model; the one passed in is left as it was).
+    A `LeagueSchedule` is solved in place; a `models.LeagueScheduleModel` is not changed: a new solved model
+    comes back.
 
-    ``config`` becomes the base settings (`_core.SolverConfig`, or an object with
-    `to_core()` — `models.SolveConfig`). None = engine defaults (30 s budget).
-    Explicit keyword arguments override config.
+    ``config`` holds the base settings, a `SolverConfig` or a `models.SolveConfig` (None = the engine's
+    defaults: 30 s); the other keywords override it. ``stop_at_first_feasible`` stops as soon as hard is 0.
+    ``full_assert`` checks every incremental score against a full recompute (debugging, much slower).
 
-    ``stop_at_first_feasible`` stops as soon as hard 0 is reached
-    (``stop.target_score = (0, -inf)``).
-
-    ``full_assert`` re-verifies every incremental score against a full recompute
-    (a debugging aid; much slower).
-
-    ``constraints`` picks the cost function directly
-    (see `optimaru.sports_league_scheduling.constraints`). Only the listed constraints are scored, a name
-    picked several times once per pick; None uses all ten default constraints at their
-    default weights::
+    ``constraints`` is the cost function (see `optimaru.sports_league_scheduling.constraints`), None = the
+    defaults::
 
         from optimaru.sports_league_scheduling.constraints import get_constraints
         sl.solve(schedule, constraints=get_constraints())
 
-    On the model, a parameter set away from its default whose costs the constraints leave out
-    is refused with ValueError (`models.parameter_uses`); a `LeagueSchedule` is solved as given.
+    A model that sets a parameter whose costs the selection leaves out is refused with ValueError
+    (`models.parameter_uses`). A `LeagueSchedule` is not checked.
     """
     if config is not None and not isinstance(config, SolverConfig):
         if not hasattr(config, "to_core"):

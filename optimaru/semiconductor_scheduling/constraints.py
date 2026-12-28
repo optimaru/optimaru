@@ -1,46 +1,23 @@
-"""Constraint assembly specs — an API for picking the cost function declaratively.
+"""Constraint specs: choose the cost function of a solve.
 
-The default path (``solve(problem)``) scores all 20 constraints at their default weights.
-This module is the alternative path next to it: pick constraints, change weights, change
-levels, shape the cost, and pass the list to ``solve(problem, constraints=...)`` or
-``calculate_score(problem, constraints=...)``. A constraint list reads one way: one class
-call per constraint::
+Without ``constraints=``, `fab.solve(problem)` scores every default constraint at its default weight. With a
+list, only the listed constraints are scored::
 
     import optimaru.semiconductor_scheduling as fab
     from optimaru.semiconductor_scheduling.constraints import (
         MachineEligibilityCost, MakespanCost, WeightedTardinessCost, get_constraints,
     )
 
-    problem = fab.solve(problem, constraints=get_constraints())                       # defaults as-is
+    problem = fab.solve(problem, constraints=get_constraints())                       # the defaults
     problem = fab.solve(problem, constraints=[MachineEligibilityCost(), MakespanCost(),
                                               WeightedTardinessCost(weight=50)])      # picked
 
-Only listed constraints are scored — leave one out and its term disappears from the
-score. (The module also carries ready-made default instances: ``makespan_cost`` is
-``MakespanCost()``, and so on.)
+Every spec takes ``weight``, ``level``, ``exponent``, ``offset`` and ``clip`` (see `optimaru.Constraint`);
+`fab.constraint_info()` reports the defaults. The levels are hard and soft (no medium). Every constraint has one
+total, which the knobs shape. With an offset, ``clip=False`` is refused on hard.
 
-Every spec takes five knobs:
-
-- ``weight``   linear multiplier on the constraint cost. ``None`` = the component default
-               (every constraint 1, WeightedTardinessCost 10); ``constraint_info()``
-               reports them. The problem carries no weights.
-- ``level``    ``None`` = the default level, otherwise ``Level.HARD`` or
-               ``Level.SOFT`` (or the names ``"hard"`` and ``"soft"``). This use
-               case has no medium level: ``level="medium"`` raises ValueError.
-- ``exponent`` sign-preserving power shaping of the constraint's TOTAL raw cost:
-               ``weight * total ** exponent`` (every constraint is global, so the
-               total is shaped, not each item — a lot, a pair, a window).
-- ``offset``   (keyword) shifts that shaping of the total; 0.0 = none.
-- ``clip``     (keyword) ``True`` (the default) counts only what lies beyond the
-               offset, ``max(0, total - offset) ** exponent``; ``False`` shapes
-               ``total - offset`` as it is, so a total below the offset — a raw 0
-               included — lowers the penalty. With an offset it is refused on
-               hard (the 14 constraints that are hard by default, or a soft one
-               moved to hard), because hard 0 must mean no violation.
-
-The same constraint may be picked several times; each pick is scored on its own with
-its own knobs (its level included) and the picks add up. The makespan plus a steep
-penalty on every minute beyond 480::
+The same constraint may be picked several times, each with its own knobs, and the picks add up. The makespan
+plus a steep penalty on every minute beyond 480::
 
     problem = fab.solve(problem, constraints=[
         *(spec for spec in get_constraints() if spec.name != "makespan_cost"),
@@ -49,10 +26,6 @@ penalty on every minute beyond 480::
     ])
 
 ``fab.constraint_costs(problem, picks)`` keys the second pick ``"makespan_cost#2"``.
-
-Names (``name``) are the C++ component names in snake_case
-(``MachineEligibilityCost`` -> ``machine_eligibility_cost``); check them with
-``fab.list_constraints()``.
 """
 
 from .._constraint import Constraint, Level, Score, adopt_spec_classes, score_costs, select
@@ -158,10 +131,10 @@ weighted_tardiness_cost = WeightedTardinessCost()
 cycle_time_cost = CycleTimeCost()
 makespan_cost = MakespanCost()
 
-#: Not a default: pick it with a reference plan, ``DisruptionCost(reference=...)``.
+#: In no default set: it needs a reference plan.
 disruption_cost = DisruptionCost()
 
-# The default set, in list_constraints() order.
+# The default set, in the order of `fab.list_constraints()`.
 _DEFAULTS = (
     machine_eligibility_cost,
     lot_route_precedence_cost,
@@ -187,31 +160,25 @@ _DEFAULTS = (
 
 
 def get_constraints(constraints: list[Constraint] | None = None) -> list[Constraint]:
-    """Return the cost function. Without arguments, all 20 default constraints.
+    """The cost function to solve with: the default constraints, or the list given.
 
-    When `constraints` is given, that list is used as-is — only the listed constraints are
-    scored. Same contract as the C++ applyConstraints: an empty list (most likely a filter
-    that came out empty) raises ValueError; a constraint named several times is scored once
-    per pick, each with its own knobs.
+    A constraint named several times is scored once per pick. An empty list raises ValueError.
     """
     return select(constraints, _DEFAULTS)
 
 
 def score(costs: dict, constraints: list[Constraint] | None = None) -> Score:
-    """Apply specs to raw constraint costs and produce a score — pure Python.
+    """Score raw constraint costs in Python, without a solver.
 
-    ``costs`` is what ``fab.constraint_costs(problem)`` returns: per constraint its raw
-    total (one element: every constraint is global), its default weight and level. Fetch it
-    once and rescore with different weights without re-solving::
+    ``costs`` is what `fab.constraint_costs(problem)` returns. Fetch it once and rescore it with other weights::
 
         raw = fab.constraint_costs(problem)
         score(raw)                                              # default set
         score(raw, [MachineEligibilityCost(), WeightedTardinessCost(weight=50)])
         score(raw, [MakespanCost(), MakespanCost(weight=100, offset=480)])
 
-    The arithmetic matches the engine: ``weight * shape(total, exponent, offset, clip)`` per
-    constraint, hard contributions rounded per constraint (half away from zero). A second
-    pick of a constraint reads the same raw total with its own knobs. Unknown names raise
-    ValueError, and so does ``level="medium"`` (no medium level here).
+    The result equals the engine's: each constraint contributes ``weight * shape(total, exponent, offset,
+    clip)``, rounded when it is hard. Only the listed constraints are scored (None = the defaults). Unknown
+    names and ``level="medium"`` raise ValueError.
     """
     return score_costs(costs, get_constraints(constraints))

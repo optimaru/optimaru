@@ -13,30 +13,17 @@
 
 namespace pjs {
 
-// ---------------------------------------------------------------------------
-// Score  (hard / medium / soft)
-// ---------------------------------------------------------------------------
-// The domain scores on hard / medium / soft levels; the generic engine
-// (core/optimaru/) only knows Score(int64 hard, double soft). Mapping rule
-// (the bed-allocation / meeting-scheduling precedent):
+// Three score levels, folded into the engine's two:
 //
 //   engine.hard = hard
-//   engine.soft = medium * kMediumUnit + soft      (kMediumUnit = 10^9)
+//   engine.soft = medium * kMediumUnit + soft
 //
-// All project-job-scheduling constraints penalize whole days, so medium
-// (projectDelayCost, the summed project delay) and soft (makespanCost) are
-// integers. The engine's double is exact up to 2^53, so the mapping
-// preserves the hard / medium / soft lexicographic order as long as
-// |medium| < ~9.0 * 10^6 and |soft| < 10^9 — both are bounded by
-// allocationCount * (maxDelay + maxDuration), far below those limits for any
-// realistic instance.
+// Medium and soft are whole days, so the fold is exact and keeps the order of the levels while
+// |medium| < ~9 * 10^6 and |soft| < 10^9. Both are at most allocationCount * (maxDelay +
+// maxDuration).
 //
-// The fold is declared ONCE, here: toEngineScore below packs the domain's
-// Score with it, and the MediumFoldOf<ProjectJobSchedule> specialization at
-// the end of this header hands the same constant to the decomposed
-// calculator, which keeps a separate medium accumulator. The medium
-// constraint's weight is therefore in medium units (projectDelayCost: 1),
-// never 10^9.
+// toEngineScore and MediumFoldOf<ProjectJobSchedule> at the end of this header both use this
+// constant. The weight of a medium constraint is in medium units, without the 10^9.
 constexpr std::int64_t kMediumUnit = 1000000000LL;
 constexpr optimaru::MediumFold kMediumFold =
         optimaru::MediumFold::into_soft(static_cast<double>(kMediumUnit));
@@ -51,7 +38,7 @@ inline optimaru::Score toEngineScore(const Score& s) {
     return optimaru::to_engine_score(kMediumFold, s);
 }
 
-// A best-score limit (Solver::Config::target_score) in engine terms.
+// A best-score limit (Solver::Config::target_score) as an engine score.
 inline optimaru::Score toEngineScoreLimit(const Score& limit) {
     return optimaru::to_engine_score_limit(kMediumFold, limit);
 }
@@ -61,20 +48,12 @@ inline Score fromEngineScore(const optimaru::Score& e) {
     return optimaru::from_engine_score(kMediumFold, e);
 }
 
-// ---------------------------------------------------------------------------
-// JobType
-// ---------------------------------------------------------------------------
-// Every project has one SOURCE job (the start milestone) and one SINK job
-// (the end milestone); both carry a single zero-duration execution mode and
-// their allocations are always pinned.
+// Every project has one SOURCE and one SINK job, its start and end milestones, of duration 0. Their
+// allocations are always pinned.
 enum class JobType { SOURCE, STANDARD, SINK };
 
-// ---------------------------------------------------------------------------
-// Project  (problem fact)
-// ---------------------------------------------------------------------------
-// Dates are integer day indices. releaseDate only feeds the projectDelayCost
-// constraint through criticalPathEndDate(); it does NOT constrain the
-// schedule's start dates.
+// Dates are day indices. releaseDate only counts in criticalPathEndDate(), for projectDelayCost: it
+// does not hold back the start of the project.
 struct Project {
     std::string id;
     int releaseDate = 0;
@@ -83,16 +62,8 @@ struct Project {
     int criticalPathEndDate() const { return releaseDate + criticalPathDuration; }
 };
 
-// ---------------------------------------------------------------------------
-// Resource  (problem fact)
-// ---------------------------------------------------------------------------
-// One struct carries both global resources (always renewable) and local
-// ones (per project, renewable flag): project < 0 == global. Only `capacity` and `renewable` feed
-// the constraints; `project` is informational (a local resource is never referenced by
-// another project's execution modes).
-//
-//   renewable      capacity applies per day (e.g. people, machines)
-//   non-renewable  capacity applies over the whole horizon (e.g. a budget)
+// A resource of all projects (always renewable) or of one. A renewable capacity is per day (people,
+// machines), any other over the whole horizon (a budget). No constraint reads `project`.
 struct Resource {
     std::string id;
     int capacity = 0;
@@ -100,29 +71,18 @@ struct Resource {
     int project = -1;  // index into ProjectJobSchedule::projects, -1 = global
 };
 
-// ---------------------------------------------------------------------------
-// ResourceRequirement  (problem fact, nested in its ExecutionMode)
-// ---------------------------------------------------------------------------
 struct ResourceRequirement {
     int resource = 0;  // index into ProjectJobSchedule::resources
     int requirement = 0;
 };
 
-// ---------------------------------------------------------------------------
-// ExecutionMode  (problem fact, nested in its Job)
-// ---------------------------------------------------------------------------
 struct ExecutionMode {
     std::string id;
     int duration = 0;  // in days
     std::vector<ResourceRequirement> resourceRequirements;
 };
 
-// ---------------------------------------------------------------------------
-// Job  (problem fact)
-// ---------------------------------------------------------------------------
-// Every job needs at least one execution mode (SOURCE/SINK carry one
-// zero-duration mode). Precedence is stored on the allocations
-// (predecessorAllocations), not here.
+// Has at least one execution mode. The precedences are on the allocations.
 struct Job {
     std::string id;
     int project = 0;  // index into ProjectJobSchedule::projects
@@ -130,47 +90,29 @@ struct Job {
     std::vector<ExecutionMode> executionModes;
 };
 
-// ---------------------------------------------------------------------------
-// Allocation  (the entity the solver assigns)
-// ---------------------------------------------------------------------------
-// An allocation has TWO decisions — executionMode (value range = the job's
-// own executionModes) and delay (value range = [0, delayRangeSize)) — plus
-// the derived dates predecessorsDoneDate -> startDate -> endDate. The
-// engine supports one assignment int variable per entity with one global value
-// range, so both decisions are composed into a single value:
+// One per job, with two decisions, the execution mode and the delay in [0, delayRangeSize), in one
+// integer:
 //
-//   modeDelay = delay * maxModeCount + modeSlot,   modeDelay in
-//               [0, delayRangeSize * maxModeCount)
+//   modeDelay = delay * maxModeCount + modeSlot       (-1 = unassigned)
 //
-// where maxModeCount = max over all jobs of executionModes.size() (computed
-// by prepare()). Jobs with fewer modes than maxModeCount decode the slot
-// modulo their own mode count (executionModeIndexOfValue), so every value in
-// the global range is valid for every entity — the encoding is redundant for
-// those jobs but never produces an out-of-range mode. -1 means unassigned
-// (neither a mode nor a delay).
+// maxModeCount is the highest number of modes of any job (computed by prepare()). A job with fewer
+// modes takes the slot modulo its own mode count, so every value is valid for every job.
 //
-// The dates are derived state: the full recompute derives
-// predecessorsDoneDate/startDate/endDate in topological order, and a solve
-// follows them through the successors of a changed allocation (ScheduleDates). An unassigned
-// allocation passes dates through with delay 0 / duration 0 and contributes no resource usage. The
-// fields below hold the last full recompute (ScoreCalculator::score fills them; Solver::solve
-// leaves them consistent with the final assignment).
+// The dates follow from the values: predecessorsDoneDate -> startDate -> endDate. An unassigned
+// allocation has delay and duration 0 and uses no resource. The fields hold the dates of the last
+// ScoreCalculator::score; a search keeps its own (ScheduleDates).
 struct Allocation {
     std::string id;
     int job = 0;  // index into ProjectJobSchedule::jobs
-    // Precedence graph over allocations (indices into
-    // ProjectJobSchedule::allocations). Successor lists are derived by
-    // prepare(). Must be acyclic.
+    // Indices into ProjectJobSchedule::allocations; no cycles. prepare() derives the successors.
     std::vector<int> predecessorAllocations;
 
-    int modeDelay = -1;  // composite decision variable; -1 == unassigned
+    int modeDelay = -1;  // the decision, see above; -1 = unassigned
 
-    // Pinned allocations keep their modeDelay fixed. SOURCE/SINK allocations
-    // are ALWAYS pinned regardless of this flag; the flag additionally pins
-    // STANDARD allocations.
+    // Keeps modeDelay as it is. SOURCE and SINK allocations are pinned without it.
     bool pinned = false;
 
-    // Derived state; see the class comment.
+    // Derived, see above.
     int predecessorsDoneDate = 0;
     int startDate = 0;
     int endDate = 0;
@@ -183,21 +125,18 @@ struct ProjectJobSchedule {
     std::vector<Job> jobs;
     std::vector<Allocation> allocations;
 
-    // The delay range: delays 0..delayRangeSize-1.
+    // Delays are 0..delayRangeSize - 1.
     int delayRangeSize = 500;
 
     Score score;
 
-    // Set once by ScoreCalculator::prepare (idempotent); validates the
-    // instance and fills the derived fields below.
+    // Set by ScoreCalculator::prepare, which checks the instance and fills the fields below.
     bool prepared = false;
 
-    // Filled by ScoreCalculator::prepare:
     int maxModeCount = 1;
     std::vector<int> topologicalOrder;                   // allocation indices, sources first
-    std::vector<std::vector<int>> successorAllocations;  // inverse of preds
+    std::vector<std::vector<int>> successorAllocations;  // the inverse of the predecessors
 
-    // --- composite modeDelay encoding helpers (see Allocation) ---
     int allocationCount() const { return static_cast<int>(allocations.size()); }
     int value_count() const { return delayRangeSize * maxModeCount; }
     int executionModeCountOf(int allocationIndex) const {
@@ -206,8 +145,7 @@ struct ProjectJobSchedule {
     int valueOf(int delay, int modeSlot) const { return delay * maxModeCount + modeSlot; }
     int delayOfValue(int value) const { return value / maxModeCount; }
     int modeSlotOfValue(int value) const { return value % maxModeCount; }
-    // The execution mode a value selects: slot modulo the job's own
-    // mode count, so every global value decodes to a valid mode.
+    // The execution mode of a value: slot modulo the job's own mode count.
     int executionModeIndexOfValue(int allocationIndex, int value) const {
         return modeSlotOfValue(value) % executionModeCountOf(allocationIndex);
     }
@@ -218,7 +156,6 @@ struct ProjectJobSchedule {
     JobType jobTypeOf(int allocationIndex) const {
         return jobs[allocations[allocationIndex].job].jobType;
     }
-    // The critical-path end date of the allocation's project.
     int projectCriticalPathEndDateOf(int allocationIndex) const {
         return projects[jobs[allocations[allocationIndex].job].project].criticalPathEndDate();
     }
@@ -226,14 +163,8 @@ struct ProjectJobSchedule {
 
 }  // namespace pjs
 
-// ---------------------------------------------------------------------------
-// SolutionTraits specialization  (how the engine sees the domain): entities
-// are allocations, the decision variable is Allocation::modeDelay, the value
-// range is the (delay x executionMode) grid. is_pinned:
-// SOURCE/SINK allocations are always pinned, STANDARD ones when the user
-// flags them. value_count reads maxModeCount, so ScoreCalculator::prepare must
-// have run (Solver::solve and ScoreCalculator call it).
-// ---------------------------------------------------------------------------
+// Entities are allocations, the variable is Allocation::modeDelay, the values are the (delay, mode
+// slot) pairs. value_count reads maxModeCount, so ScoreCalculator::prepare must have run.
 template <>
 struct optimaru::SolutionTraits<pjs::ProjectJobSchedule> {
     static constexpr optimaru::Shape shape = optimaru::Shape::Assignment;

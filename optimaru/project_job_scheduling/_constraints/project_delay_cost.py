@@ -2,13 +2,9 @@ from ..._constraint import Constraint
 
 
 class ProjectDelayCost(Constraint):
-    """Days by which each project's SINK passes its critical path end. Default: medium,
-    weight 1 (medium units).
-
-    Measured from (releaseDate + criticalPathDuration); finishing early costs nothing —
-    only delay counts. The domain folds medium into the engine soft level as
-    ``medium * 10^9``; the fold belongs to the domain (every ``constraint_costs()`` entry
-    carries it as ``medium_fold``), so the weight carries no 10^9 factor."""
+    """Days by which the projects end (their SINK) after their critical path: release date + critical path
+    duration. Ending early costs nothing. One total. Default: medium, weight 1 per day.
+    """
 
     name = "project_delay_cost"
     label_en = "Project delay"

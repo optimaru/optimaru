@@ -2,11 +2,9 @@ from ..._constraint import Constraint
 
 
 class OperatorCleaningConflictCost(Constraint):
-    """Overlapping cleaning minutes on lines sharing one operator. Default: hard, weight 1.
-
-    One person cannot clean two machines at once. The conflicting jobs sit on
-    **different** lines, so this is a global constraint (two jobs on one line have
-    strictly sequential cleaning windows and cannot overlap)."""
+    """Overlapping cleaning minutes on lines that share an operator, who cannot clean two lines at once. One total.
+    Default: hard, weight 1.
+    """
 
     name = "operator_cleaning_conflict_cost"
     label_en = "Operator cleaning overlap"

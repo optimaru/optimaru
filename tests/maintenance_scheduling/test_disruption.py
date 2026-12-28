@@ -1,4 +1,4 @@
-"""Minimal-disruption replanning: `DisruptionCost` with a reference plan, and `disruption()`."""
+"""Minimal-disruption replanning with `DisruptionCost` and `disruption()`."""
 
 import pytest
 
@@ -12,7 +12,7 @@ def _problem():
 
 
 def _grown():
-    """The demo with one more short job: new, so where it goes never counts."""
+    """The demo with one more job, which is new and never counts."""
     problem = _problem()
     problem.jobs.append(JobModel(id="new-job", name="New job", duration_in_days=1))
     return problem

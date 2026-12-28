@@ -1,6 +1,4 @@
-"""The constraint specs of `optimaru.sports_league_scheduling`: selection, the catalog, the five knobs and repeated
-picks.
-"""
+"""The constraint specs: selection, the catalog, the five knobs and repeated picks."""
 
 from types import SimpleNamespace
 
@@ -56,7 +54,7 @@ def build_schedule():
 
 
 def forced_conflict_schedule():
-    """Three teams, one round, two matches sharing team 0: one unavoidable team conflict."""
+    """Two matches of team 0 in one round: one team conflict that no solve can avoid."""
     return sl.LeagueSchedule(
         [sl.Team(str(t)) for t in range(3)],
         [sl.Round(0)],
@@ -73,7 +71,7 @@ def solve(constraints=None):
 
 def test_list_constraints_matches_the_spec_names():
     """The core knows every spec's name."""
-    # Unit constraints first, global constraints after — differs from emplace order.
+    # Per-round constraints first, then the globals.
     available = sl.list_constraints()
     assert available == [
         "start_to_away_hop_cost",
@@ -92,7 +90,6 @@ def test_list_constraints_matches_the_spec_names():
 
 
 def test_default_constraints_reproduce_the_full_recompute():
-    """A cost function assembled from all default specs must equal ``calculate_score``."""
     schedule = build_schedule()
     sl.solve(schedule, time_limit_seconds=0.6, random_seed=1, constraints=get_constraints())
     recomputed = sl.calculate_score(schedule)
@@ -110,19 +107,16 @@ def test_picking_a_subset_drops_the_other_terms():
 
 
 def test_reweighting_one_constraint_scales_only_that_term():
-    """Raising only the derby weight grows soft only; hard stays put."""
     base = solve([*HARD_PICKS, workday_classic_matches_cost])
     heavier = solve([*HARD_PICKS, WorkdayClassicMatchesCost(weight=10**6)])
     assert heavier.hard == base.hard
-    assert heavier.soft <= base.soft  # penalty, so equal or more negative
+    assert heavier.soft <= base.soft  # a penalty
 
 
 def test_level_can_be_flipped():
-    """Promoting a soft constraint to hard moves its penalty to the hard level.
-
-    Only with all five travel terms on can they never reach 0. With just one on, the
-    solver escapes to placements that avoid it (e.g. emptying the first round to make
-    `start_to_away_hop_cost` 0), and the level shift cannot be observed."""
+    """All five travel terms are on, so that they cannot reach 0. With one alone the solver would avoid it (an
+    empty first round makes `start_to_away_hop_cost` 0).
+    """
     soft_level = solve([*HARD_PICKS, *HOPS])
     assert soft_level.hard == 0 and soft_level.soft < 0
 
@@ -144,7 +138,7 @@ def test_every_spec_has_the_four_labels():
 
 
 def _raw():
-    """Raw per-constraint costs of one solved solution."""
+    """The raw costs of a solved schedule."""
     schedule = build_schedule()
     sl.solve(schedule, time_limit_seconds=0.4, random_seed=1)
     return sl.constraint_costs(schedule), schedule
@@ -182,9 +176,7 @@ def test_score_reweighting_is_linear_without_rescoring():
         assert ten.soft == pytest.approx(base.soft * factor, rel=1e-9)
 
 
-# --- The catalog: constraint_info() and the knobs -------------------------------
-
-#: (spec class, default level, default weight, global) in list_constraints() order.
+#: (spec class, default level, default weight, global), in list_constraints() order.
 CATALOG = [
     (StartToAwayHopCost, "soft", 1.0, False),
     (AwayToEndHopCost, "soft", 1.0, False),
@@ -200,7 +192,6 @@ CATALOG = [
 
 
 def test_constraint_info_reports_the_cpp_defaults():
-    """The defaults live in C++ only; constraint_info() reads them off the default assembly."""
     # disruption_cost is in no default set: it needs a reference plan.
     rows = [row for row in sl.constraint_info() if row.name != "disruption_cost"]
     assert [row.name for row in rows] == sl.list_constraints() == [cls.name for cls, *_ in CATALOG]
@@ -210,7 +201,6 @@ def test_constraint_info_reports_the_cpp_defaults():
 
 
 def test_constraint_info_matches_the_raw_cost_metadata():
-    """constraint_costs() reports the same defaults (weight, level) for every constraint."""
     raw = sl.constraint_costs(build_schedule())
     assert list(raw) == sl.list_constraints()
     # disruption_cost is in no default set: it needs a reference plan.
@@ -223,11 +213,11 @@ def test_constraint_info_matches_the_raw_cost_metadata():
         )
         assert (entry["level_flippable"], entry["reward"], entry["global"]) == (True, False, is_global)
         assert (entry["name"], entry["label"], entry["exponent"]) == (row.name, "", 1.0)
-        assert "medium_fold" not in entry  # no medium level in this domain
+        assert "medium_fold" not in entry  # no medium level
 
 
 def test_weight_none_means_the_component_default():
-    """weight=None scores exactly like the explicit default weights (1, and 1000 for derbies)."""
+    """The defaults are 1, and 1000 for derbies."""
     explicit = [cls(weight=weight) for cls, _, weight, _ in CATALOG]
     raw, schedule = _raw()
     assert score(raw) == score(raw, explicit)
@@ -235,7 +225,6 @@ def test_weight_none_means_the_component_default():
 
 
 def test_demoting_a_hard_constraint_scores_it_as_soft():
-    """level="soft" moves the raw cost to the soft level, in the engine and in score()."""
     schedule = build_schedule()
     schedule.set_assignment([0] * schedule.match_count())  # every match in round 0
     demoted = [TeamConflictCost(level="soft")]
@@ -244,9 +233,7 @@ def test_demoting_a_hard_constraint_scores_it_as_soft():
     assert pairs > 0
     assert score(raw, demoted) == (0, -pairs)
     assert score(raw, [team_conflict_cost]) == (-pairs, 0.0)
-    # The engine path agrees. One round and two matches sharing team 0 make the
-    # conflict unavoidable, so the solve reports a non-zero cost on whichever level
-    # the selection puts it (a binding that ignored level="soft" would report -1hard).
+    # The same on the engine: the conflict cannot be avoided, so it shows on the level the pick gives it.
     demoted_solve = forced_conflict_schedule()
     sl.solve(demoted_solve, time_limit_seconds=0.3, random_seed=1, constraints=demoted)
     assert (demoted_solve.score.hard, demoted_solve.score.soft) == (0, -1.0)
@@ -269,13 +256,10 @@ def test_a_constraint_named_twice_scores_both_picks():
 
 
 def _two_rounds():
-    """Two round positions (indices 0, 1), four teams at synthetic distances, both matches placed.
+    """Four teams, both matches placed: (0, 1) in round 0 and (2, 0) in round 1.
 
-    (0, 1) in round 0 and (2, 0) in round 1. Raw: start_to_away_hop_cost [21, 0] (team 1
-    travels d(1, 0) = 21 to the season's first round), away_to_end_hop_cost [0, 31] (team 0
-    travels home from the last round, d(2, 0) = 31), workday_classic_matches_cost [0, 0];
-    the globals: home_to_away_hop_cost 13 (team 0 from its home to 2's, d(0, 2)), every
-    other total 0.
+    Raw: start_to_away_hop_cost [d(1, 0) = 21, 0], away_to_end_hop_cost [0, d(2, 0) = 31], home_to_away_hop_cost
+    d(0, 2) = 13, everything else 0.
     """
     distance = [[0 if a == b else 10 * (a + 1) + (b + 1) for b in range(4)] for a in range(4)]
     return sl.LeagueSchedule(
@@ -287,7 +271,7 @@ def _two_rounds():
 
 
 def _zero_budget_solve(schedule, picks):
-    """Score a complete assignment under ``picks`` on the engine: no step is taken."""
+    """The engine's score of a complete assignment: no step is taken."""
     config = sl.SolverConfig()
     config.stop.time_limit_seconds = 0
     assignment = schedule.assignment()
@@ -314,7 +298,7 @@ def test_the_hand_instance():
 
 
 def test_a_repeated_pick_by_hand():
-    """home-to-away km plus 2 x its square on the total: 13 + 2 x 169 = 351."""
+    """13 + 2 x 13^2 = 351."""
     raw = sl.constraint_costs(_two_rounds(), REPEAT)
     assert list(raw) == ["home_to_away_hop_cost", "home_to_away_hop_cost#2"]
     first, second = raw.values()
@@ -325,13 +309,13 @@ def test_a_repeated_pick_by_hand():
     expected = (0, -(13 + 2 * 13**2))
     assert expected == (0, -351)
     assert score(raw, REPEAT) == expected
-    # The default costs hold the name once; the second pick reads the same raw costs.
+    # The default costs have the name once; the second pick reads the same raw costs.
     assert score(sl.constraint_costs(_two_rounds()), REPEAT) == expected
     assert _engine(REPEAT) == expected
 
 
 def test_a_repeated_unit_pick_by_hand():
-    """start hop per round plus 0.5 x its square: -(21 + 0.5 x 441) on round 0."""
+    """On round 0: 21 + 0.5 x 21^2."""
     picks = [StartToAwayHopCost(), StartToAwayHopCost(weight=0.5, exponent=2)]
     raw = sl.constraint_costs(_two_rounds(), picks)
     assert list(raw) == ["start_to_away_hop_cost", "start_to_away_hop_cost#2"]
@@ -371,8 +355,7 @@ def test_the_keys_follow_the_pick_order_of_each_name():
 @pytest.mark.parametrize(
     ("pick", "expected"),
     [
-        # Unit constraints, shaped per round position; an empty round (raw 0) counts in
-        # literal mode.
+        # Per round; an empty round counts in literal mode.
         (StartToAwayHopCost(offset=10), (0, -11.0)),
         (StartToAwayHopCost(offset=10, clip=False), (0, -(11 - 10))),  # round 1 is rewarded
         (StartToAwayHopCost(offset=30), (0, 0.0)),
@@ -380,17 +363,17 @@ def test_the_keys_follow_the_pick_order_of_each_name():
         (AwayToEndHopCost(offset=-5), (0, -36.0)),  # a negative offset adds to every non-zero round
         (AwayToEndHopCost(offset=-5, clip=False), (0, -(5 + 36))),  # ...or to every round
         (WorkdayClassicMatchesCost(offset=1, clip=False, weight=1), (0, 2.0)),  # two derby-free rounds
-        # Hard rounds per round: 61.5 -> 62, 0 -> 0. The literal formula with an offset
-        # is refused on hard, so the literal pick stays on soft: 61.5 - 1.5, not rounded.
+        # Hard rounds per round: 61.5 -> 62, 0 -> 0. The literal pick is on soft, because hard refuses it, and
+        # is not rounded: 61.5 - 1.5.
         (StartToAwayHopCost(level="hard", offset=0.5, weight=3), (-62, 0.0)),
         (StartToAwayHopCost(offset=0.5, clip=False, weight=3), (0, -(61.5 - 1.5))),
-        # Global constraints shape their one total.
+        # One total.
         (HomeToAwayHopCost(offset=3), (0, -10.0)),
         (HomeToAwayHopCost(offset=20, clip=False), (0, 7.0)),  # 13 - 20: a reward below 20 km
         (HomeToAwayHopCost(offset=10, exponent=2), (0, -9.0)),
         (HomeToAwayHopCost(offset=15, exponent=3, clip=False), (0, 8.0)),
         (TeamConflictCost(offset=-1), (0, 0.0)),  # the threshold leaves a 0 at 0
-        # (0 - 0.5) x 3 = -1.5: a reward, refused on hard (its default), allowed on soft.
+        # (0 - 0.5) x 3 = -1.5, a reward: refused on hard, allowed on soft.
         (TeamConflictCost(level="soft", offset=0.5, clip=False, weight=3), (0, 1.5)),
     ],
 )
@@ -486,7 +469,6 @@ def test_score_matches_the_engine_for_repeated_and_shifted_specs(specs):
     ids=["repeat", "repeat-and-offsets", "repeats-on-other-levels"],
 )
 def test_full_assert_solves_with_repeats_and_offsets(picks):
-    """ScoreChecks::Full re-checks the incremental score against a full recompute after every move."""
     schedule = build_schedule()
     config = sl.SolverConfig()
     config.run.full_assert = True
@@ -510,10 +492,8 @@ def test_full_assert_solves_with_repeats_and_offsets(picks):
         ([StartToAwayHopCost(level=Level.HARD, weight=2)], (-42, 0.0)),
         ([TeamConflictCost(level="soft", weight=5, offset=1, clip=False)], (0, 5.0)),  # 5 x (0 - 1), soft
         ([AwayToEndHopCost(level="soft")], (0, -31.0)),  # the default level, named
-        # A repeat carries its own level and shaping. Hard: the start hop beyond 10 per
-        # round (11 + 0). Soft: the default start hop 21 and home-to-away 13, and
-        # 2 x (13 - 20) = -14 on the home-to-away total, a reward (refused on hard):
-        # -34 + 14 = -20.
+        # Hard: the start hop beyond 10 on round 0, 11. Soft: 21 + 13 by default, and 2 x (13 - 20) = -14, a
+        # reward: -34 + 14 = -20.
         (
             [
                 StartToAwayHopCost(),
@@ -539,7 +519,7 @@ def test_levels_by_hand_on_both_paths(picks, expected):
 def test_medium_is_refused_without_a_medium_level(level):
     """The use case has no medium level: every path refuses the pick, a repeat too."""
     message = "constraint 'home_to_away_hop_cost': this use case has no medium level"
-    pick = HomeToAwayHopCost(level=level)  # the spec cannot know the domain
+    pick = HomeToAwayHopCost(level=level)  # the spec does not know the use case
     for picks in ([pick], [HomeToAwayHopCost(), pick]):
         with pytest.raises(ValueError, match=message):
             _engine(picks)
@@ -575,11 +555,10 @@ def _refusal(call):
     ids=["team-conflict-default-hard", "team-conflict-level-hard", "consecutive-home", "start-hop-moved-to-hard"],
 )
 def test_the_literal_offset_is_refused_on_hard_on_every_path(pick, offset):
-    """A positive offset would reward a schedule without team conflicts (hard above 0) and
-    cancel another hard violation with it; a negative one would charge a schedule that
-    holds none. The engine (solve, Solver, constraint_costs) and the score() mirror
-    refuse it with the same message, alone and as a repeat; so does the CP-SAT
-    reference (its own tests)."""
+    """A positive offset would reward a schedule without team conflicts and hide another hard violation, a negative
+    one would charge a schedule without a violation. The engine and score() refuse it with the same message,
+    alone and as a repeat.
+    """
     spec = pick(offset)
     message = HARD_REFUSAL.format(q=repr(spec.name))
     picks = [*get_constraints(), spec]  # a repeat next to the defaults
@@ -593,7 +572,7 @@ def test_the_literal_offset_is_refused_on_hard_on_every_path(pick, offset):
 
 @pytest.mark.parametrize("offset", [3.0, -3.0])
 def test_the_same_literal_pick_on_soft_is_accepted(offset):
-    """(0 - offset) on the team-conflict total, on soft, on every path."""
+    """0 - offset on the total."""
     pick = TeamConflictCost(level="soft", offset=offset, clip=False)
     expected = (0, -(0 - offset))
     assert score(sl.constraint_costs(_two_rounds()), [pick]) == expected
@@ -601,7 +580,7 @@ def test_the_same_literal_pick_on_soft_is_accepted(offset):
     assert (raw["team_conflict_cost"]["level"], raw["team_conflict_cost"]["clip"]) == ("soft", False)
     assert score(raw, [pick]) == expected
     assert _engine([pick]) == expected
-    # Next to the hard default, which keeps "hard 0 = no violation".
+    # Beside the hard default, which stays as it is.
     assert _engine([TeamConflictCost(), pick]) == expected
 
 

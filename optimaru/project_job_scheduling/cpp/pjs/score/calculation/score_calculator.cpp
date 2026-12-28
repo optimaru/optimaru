@@ -18,8 +18,7 @@ namespace pjs {
 
 namespace {
 
-// The components' own default weights. They are integral, so the score is computed exactly, in
-// int64. The medium weight is in medium units; toEngineScore folds the medium level (kMediumFold).
+// The components' default weights. They are integral, so the score is exact in int64.
 constexpr auto kNonRenewableWeight =
         static_cast<std::int64_t>(NonRenewableResourceCapacityCost::kDefaultWeight);
 constexpr auto kRenewableWeight =
@@ -83,8 +82,7 @@ void ScoreCalculator::prepare(ProjectJobSchedule& schedule) {
     optimaru::require_values_in_range(schedule.allocations, &Allocation::modeDelay,
                                       schedule.value_count(), "allocation", "mode_delay");
 
-    // Successor lists (inverse of the predecessor lists) + Kahn topological
-    // order over the precedence DAG.
+    // The successor lists, then Kahn's topological order.
     schedule.successorAllocations.assign(allocationCount, {});
     std::vector<int> indegree(allocationCount, 0);
     for (int a = 0; a < allocationCount; ++a) {
@@ -101,10 +99,8 @@ void ScoreCalculator::prepare(ProjectJobSchedule& schedule) {
             ++indegree[a];
         }
     }
-    // Resource use is summed in int (per day for a renewable resource, over
-    // the horizon for a non-renewable one). The most any schedule can ask of a
-    // resource is every allocation in its hungriest mode; that, with the
-    // capacity it is compared to, has to fit.
+    // Resource use is summed in int. The most a schedule can ask of a resource, every allocation in
+    // its hungriest mode, must fit together with the capacity.
     {
         constexpr std::int64_t kMaxUse = std::numeric_limits<int>::max();
         auto magnitude = [](int value) {
@@ -174,11 +170,7 @@ Score ScoreCalculator::score(ProjectJobSchedule& schedule) {
 
     const int resourceCount = static_cast<int>(schedule.resources.size());
 
-    // hard 1 (nonRenewableResourceCapacityCost): non-renewable — total
-    // requirement over the whole horizon.
     std::vector<std::int64_t> nonRenewableUsage(resourceCount, 0);
-    // hard 2 (renewableResourceCapacityCost): renewable — requirement per
-    // (resource, day).
     std::vector<std::vector<int>> renewableUsage(resourceCount);
 
     for (int a = 0; a < schedule.allocationCount(); ++a) {
@@ -213,8 +205,6 @@ Score ScoreCalculator::score(ProjectJobSchedule& schedule) {
         }
     }
 
-    // medium 3 (projectDelayCost): the summed project delay; soft 4
-    // (makespanCost): the makespan (max sink end).
     std::int64_t medium = 0;
     std::int64_t makespan = 0;
     bool hasSink = false;

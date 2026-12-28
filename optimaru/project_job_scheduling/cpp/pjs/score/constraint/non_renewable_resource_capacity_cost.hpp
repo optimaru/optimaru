@@ -5,13 +5,9 @@
 
 namespace pjs {
 
-// Hard, weight 1: nonRenewableResourceCapacityCost — for every
-// non-renewable resource, how far the total requirement of all assigned
-// execution modes exceeds its capacity. Raw cost (one global total) =
-// sum over non-renewable resources of max(0, total requirement - capacity),
-// in resource units, so 0 = every stock is within its capacity. A stock that
-// is consumed once, so WHEN a job runs is irrelevant. The exponent shapes
-// the total.
+// Demand on the non-renewable resources beyond their capacity, whenever the jobs run. One total:
+// the sum over the resources of max(0, requirement of all assigned modes - capacity). The exponent
+// shapes the total.
 struct NonRenewableResourceCapacityCost final : ScheduleDatesConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;

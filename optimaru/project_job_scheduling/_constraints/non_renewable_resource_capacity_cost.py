@@ -2,10 +2,9 @@ from ..._constraint import Constraint
 
 
 class NonRenewableResourceCapacityCost(Constraint):
-    """Total demand on a non-renewable resource above its capacity. Default: hard, weight 1.
-
-    Stock that is gone once used, so "when" things run does not matter — the only
-    component that does not read the date chain."""
+    """Total demand on a non-renewable resource above its capacity, whenever the jobs run. One total. Default:
+    hard, weight 1.
+    """
 
     name = "non_renewable_resource_capacity_cost"
     label_en = "Non-renewable resource over capacity"

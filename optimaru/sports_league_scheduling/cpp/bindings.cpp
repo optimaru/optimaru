@@ -1,7 +1,3 @@
-// pybind11 bindings for the sports-league-scheduling C++ domain wrappers.
-// The Python extension links the existing sls::* implementations and imports
-// the generic optimaru engine from core/optimaru; the engine itself
-// is not modified here.
 #include <pybind11/functional.h>  // std::function <-> Python callable (on_new_best)
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>  // std::vector / std::string conversions
@@ -84,9 +80,6 @@ PYBIND11_MODULE(_core, m) {
                  }),
                  py::arg("teams"), py::arg("rounds"), py::arg("matches"),
                  py::arg("distance_to_team") = std::vector<std::vector<int>>{})
-            // NOTE: element access on these list attributes returns copies (the
-            // pybind11 std::vector value conversion); use set_assignment for
-            // bulk round writes.
             .def_readwrite("teams", &LeagueSchedule::teams)
             .def_readwrite("rounds", &LeagueSchedule::rounds)
             .def_readwrite("matches", &LeagueSchedule::matches)
@@ -95,7 +88,6 @@ PYBIND11_MODULE(_core, m) {
             .def("team_count", &LeagueSchedule::teamCount)
             .def("round_count", &LeagueSchedule::roundCount)
             .def("match_count", &LeagueSchedule::matchCount)
-            // Convenience: the current round (value) per match (the solution).
             .def("assignment",
                  [](const LeagueSchedule& s) {
                      std::vector<int> a;
@@ -103,8 +95,6 @@ PYBIND11_MODULE(_core, m) {
                      for (const Match& match : s.matches) a.push_back(match.round);
                      return a;
                  })
-            // Bulk write of the decision variable (match access via .matches
-            // returns copies, so per-match writes would be lost).
             .def(
                     "set_assignment",
                     [](LeagueSchedule& s, const std::vector<int>& a) {
@@ -122,9 +112,8 @@ PYBIND11_MODULE(_core, m) {
                     },
                     py::arg("assignment"));
 
-    // Every Python entry point that scores or solves prepares the schedule again
-    // (ScoreCalculator::refresh): teams, rounds, matches and distances are writable
-    // fields, and the C++ `prepared` flag cannot see them change.
+    // The entry points that score or solve prepare the schedule again (ScoreCalculator::refresh):
+    // its fields are writable, and `prepared` does not see a change.
     m.def(
             "calculate_score",
             [](LeagueSchedule& schedule) {
@@ -132,32 +121,23 @@ PYBIND11_MODULE(_core, m) {
                 return ScoreCalculator::score(schedule);
             },
             py::arg("schedule"), "Full recompute of the score (also stores schedule.score).");
-    // constraint_costs() is the only per-constraint surface.
 
     optimaru::python::bind_solver_config(
             py::class_<Solver::Config>(m, "SolverConfig", py::module_local()))
             .def(py::init<>())
             .def_readwrite("change_move_weight", &Solver::Config::change_weight)
             .def_readwrite("swap_move_weight", &Solver::Config::swap_weight)
-            // Nearby selection over matches sharing a team (0 = auto: 4 * teams;
-            // negative disables it) and how often a swap partner is drawn from it.
             .def_readwrite("nearby_size", &Solver::Config::nearby_size)
             .def_readwrite("nearby_probability", &Solver::Config::nearby_probability)
-            // Tournament size of the travel-guided entity selection (1 = uniform).
             .def_readwrite("costliest_match_sample", &Solver::Config::costliest_match_sample)
-            // KempeChainMove: two rounds trade a ring of matches (cpp/sls/move/custom/).
             .def_readwrite("kempe_chain_moves", &Solver::Config::kempe_chain_moves);
 
     py::class_<Solver>(m, "Solver", py::module_local())
             .def(py::init<>())
             .def(py::init<Solver::Config>(), py::arg("config"))
-            // Solves in place: sets match.round and schedule.score. The GIL is
-            // released so parallel multi-start workers can fire on_new_best.
+            // Without the GIL, so that the workers of a multi-start can call on_new_best.
             .def("solve", py::overload_cast<LeagueSchedule&>(&Solver::solve), py::arg("schedule"),
                  py::call_guard<py::gil_scoped_release>())
-            // The same solve, scored by the constraints given
-            // (optimaru.sports_league_scheduling.constraints); None = the default set. A name may
-            // be picked several times, each pick with its own knobs.
             .def(
                     "solve_with_constraints",
                     [](Solver& solver, LeagueSchedule& schedule, const py::object& constraints) {
@@ -170,7 +150,6 @@ PYBIND11_MODULE(_core, m) {
     opy::bind_constraints<LeagueSchedule>(
             m, "schedule", [] { return defaultConstraints(); }, &ScoreCalculator::refresh);
 
-    // A value is a round index.
     opy::PlacementNames<LeagueSchedule> names;
     names.noun = "match";
     names.element = [](const LeagueSchedule& s, int i) {

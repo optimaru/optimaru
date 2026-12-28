@@ -1,4 +1,4 @@
-"""with_initial_solution: a seed reaches the search untouched and bad input never reaches C++."""
+"""with_initial_solution: the search starts from the given solution, and bad input is refused in Python."""
 
 import pytest
 
@@ -30,7 +30,7 @@ def _construct(model):
 
 
 def _non_greedy_seed(problem):
-    """Every match one round along from where construction puts it."""
+    """Every match one round away from where the construction puts it."""
     seed = _construct(problem)
     for match in seed.matches:
         match.round = (match.round + 1) % len(problem.rounds)
@@ -88,7 +88,7 @@ def test_unknown_match_raises_naming_it():
 
 
 def test_round_is_a_position_not_a_round_index():
-    """Round.index runs past the list here, so an index-based check would accept the wrong values."""
+    """The indices here are larger than the list, so a check against them would accept wrong positions."""
     problem = _problem()
     for round_ in problem.rounds:
         round_.index += 100

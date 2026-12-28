@@ -9,66 +9,42 @@
 
 namespace sls {
 
-// ---------------------------------------------------------------------------
-// Score
-// ---------------------------------------------------------------------------
-// This use case scores hard and soft only, so the mapping onto the
-// engine's Score(int64 hard, double soft) is the identity: hard is
-// the violation count sum, soft is the (integral) travel-distance / classic
-// penalty sum stored in the engine's double field. No level remapping needed.
+// The engine's own score, without a medium level: hard counts violations, soft is km and penalties,
+// all whole numbers at the default weights.
 using Score = optimaru::Score;
 
-// ---------------------------------------------------------------------------
-// Team  (problem fact)
-// ---------------------------------------------------------------------------
-// Distances between teams live in the solution-level distance matrix
-// LeagueSchedule::distanceToTeam (indexed by team position), so Team itself
-// is plain data.
+// The distances are in LeagueSchedule::distanceToTeam, by team position.
 struct Team {
     std::string id;
     std::string name;
 };
 
-// ---------------------------------------------------------------------------
-// Round  (problem fact, the value a match is assigned)
-// ---------------------------------------------------------------------------
-// `index` is the round number: every constraint
-// compares/offsets round *indices* (same day, next day, first/last round),
-// not positions in the rounds vector. Indices must be >= 0 and are normally
-// contiguous 0..N-1, but sparse indices work too (a missing index has
-// no round).
-// The calculators do not index their tables by `index` itself but by the dense
-// number ScoreCalculator::prepare gives it (LeagueSchedule::roundIndexOf):
-// consecutive indices get consecutive numbers and a gap of any width one
-// unused number, so "same", "next" and "no previous / next index" mean what
-// they mean on the indices while the tables stay within 2 x the round count,
-// whatever the indices are (day ordinals, dates written as numbers).
+// `index` is the round number: the constraints compare indices ("same", "next", "none before"),
+// never positions in the rounds list. Indices are >= 0, usually 0..N-1, and may have gaps.
+//
+// The calculators use a dense number instead (LeagueSchedule::roundIndexOf): consecutive indices
+// get consecutive numbers and a gap of any width one unused number. So the tables stay within 2 x
+// the round count, even when the indices are dates written as numbers.
 struct Round {
     int index = 0;
-    // Rounds on weekends/holidays; classic matches prefer these (soft).
+    // Classic matches prefer these rounds.
     bool weekendOrHoliday = false;
 };
 
-// ---------------------------------------------------------------------------
-// Match  (the entity the solver assigns)
-// ---------------------------------------------------------------------------
-// `round` is the only decision variable: the position of the assigned Round
-// in LeagueSchedule::rounds, or -1 while unassigned. Teams are referenced by
-// their position in LeagueSchedule::teams.
+// Teams are positions in LeagueSchedule::teams. `round`, the decision, is a position in
+// LeagueSchedule::rounds.
 struct Match {
     std::string id;
     int homeTeam = -1;
     int awayTeam = -1;
-    // A classic/important match (e.g. derby): prefers weekend/holiday rounds.
+    // For example a derby: belongs on a weekend or holiday.
     bool classicMatch = false;
 
-    int round = -1;  // decision variable; -1 == unassigned
+    int round = -1;  // the decision (-1 = unassigned)
 
-    // Precomputed by ScoreCalculator::prepare (kept at the end so 4-field
-    // brace initializers elsewhere still compile): dense ids of the ordered
-    // (home, away) team pair and of the reversed pair (-1 when no match has
-    // the reversed pair) — used by the "repeat match on the next day" hard
-    // constraint.
+    // Filled by ScoreCalculator::prepare: ids of the (home, away) pair and of the reversed pair (-1
+    // when no match has it), for repeatMatchOnNextDayCost. Last, so that shorter brace initializers
+    // compile.
     int pairId = -1;
     int reversePairId = -1;
 };
@@ -79,35 +55,30 @@ struct LeagueSchedule {
     std::vector<Round> rounds;
     std::vector<Match> matches;
 
-    // distanceToTeam[from][to] in km. Directional lookups are preserved
-    // (dist(a, b) may differ from dist(b, a)); an empty matrix means all
-    // distances are zero (prepare() fills it).
+    // [from][to] in km; the two directions may differ. An empty matrix means all 0 (prepare() fills
+    // it).
     std::vector<std::vector<int>> distanceToTeam;
 
     Score score;
 
-    // Set by ScoreCalculator::prepare; guards against re-interning the
-    // ordered-pair ids on every score call. Changing teams, rounds, matches or
-    // the distance matrix afterwards needs ScoreCalculator::refresh
-    // (Solver::solve and the Python entry points call it): a match that was
-    // never prepared has pairId -1, which the calculators index with.
+    // Set by ScoreCalculator::prepare. After a change of teams, rounds, matches or distances call
+    // ScoreCalculator::refresh, as Solver::solve and the Python entry points do: an unprepared
+    // match has pairId -1, which the calculators index with.
     bool prepared = false;
 
-    // Filled by ScoreCalculator::prepare, in the dense numbering of the round
-    // indices (see Round):
+    // Filled by ScoreCalculator::prepare, by the dense number of a round (see Round):
     int maxRoundIndex = -1;  // the largest dense number; -1 without rounds
     int pairCount = 0;
-    // roundIndexExists[i] != 0 iff some Round has dense number i.
+    // Whether a round has this dense number.
     std::vector<char> roundIndexExists;
-    // The dense number of each round position.
+    // The dense number per round position.
     std::vector<int> denseRoundIndex;
 
     int teamCount() const { return static_cast<int>(teams.size()); }
     int roundCount() const { return static_cast<int>(rounds.size()); }
     int matchCount() const { return static_cast<int>(matches.size()); }
     int distance(int fromTeam, int toTeam) const { return distanceToTeam[fromTeam][toTeam]; }
-    // The constraint-facing round number of a round position: the dense number
-    // of its Round::index (see Round). Requires ScoreCalculator::prepare.
+    // The dense number of a round position; needs prepare().
     int roundIndexOf(int roundPosition) const {
         return denseRoundIndex[static_cast<std::size_t>(roundPosition)];
     }
@@ -115,11 +86,8 @@ struct LeagueSchedule {
 
 }  // namespace sls
 
-// ---------------------------------------------------------------------------
-// SolutionTraits specialization  (describes the solution's shape to the
-// engine): entities are matches, the decision variable
-// is Match::round, the value range is the rounds vector.
-// ---------------------------------------------------------------------------
+// Entities are matches, the variable is Match::round, the values are the positions in the rounds
+// list.
 template <>
 struct optimaru::SolutionTraits<sls::LeagueSchedule> {
     static constexpr optimaru::Shape shape = optimaru::Shape::Assignment;

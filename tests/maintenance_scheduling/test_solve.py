@@ -1,11 +1,11 @@
-"""Demo solve checks: the SMALL demo reaches feasible with a consistent assignment."""
+"""Solves of the SMALL demo."""
 
 from itertools import pairwise
 
 import optimaru.maintenance_scheduling as mnt
 from optimaru.maintenance_scheduling.constraints import get_constraints
 
-# The demo instance on a fixed Monday (2021-02-01).
+# 2021-02-01 (a Monday) as an epoch day.
 MONDAY = 18659
 
 
@@ -20,7 +20,6 @@ def test_demo_data_shape():
     assert large.crew_count() == 5
     assert len(large.jobs) == 48
 
-    # The min/max/ideal windows of the demo jobs must be consistent.
     for i, job in enumerate(small.jobs):
         assert 1 <= job.duration_in_days <= 10
         assert job.min_start_date is not None
@@ -45,11 +44,10 @@ def test_demo_solve_reaches_feasible():
     assert schedule.score.hard == 0
     assert steps  # on_new_best fired
 
-    # Every job assigned + values within the value range.
     assignment = schedule.assignment()
     assert all(0 <= v < schedule.crew_date_count() for v in assignment)
 
-    # Check hard 0: [start, end) never overlaps per crew and stays within the min/max window.
+    # No overlap within a crew, and every job inside its min/max window.
     by_crew: dict[int, list[tuple[int, int]]] = {}
     for i, job in enumerate(schedule.jobs):
         start = schedule.job_start_date(i)
@@ -67,7 +65,7 @@ def test_demo_solve_reaches_feasible():
 
 def test_pinned_job_is_kept():
     schedule = mnt.generate_demo_data("SMALL", MONDAY)
-    # Pin job 0 to the first start date in its window on the Gamma crew.
+    # Job 0 is pinned to the first start of its window, on the Gamma crew.
     job0 = schedule.jobs[0]
     starts = schedule.start_dates()
     date_index = next(
@@ -102,7 +100,7 @@ def test_solver_config_roundtrip():
 
 
 def test_a_zero_soft_score_is_positive_zero():
-    """The unsolved demo has no soft penalty: it scores 0soft, not -0soft (IEEE negative zero)."""
+    """0.0, not the negative zero of IEEE."""
     import math
 
     import optimaru.maintenance_scheduling as _pkg
@@ -185,9 +183,7 @@ def test_stop_at_first_feasible_stops_whatever_the_soft_total():
 
 
 def test_insert_job_moves_keep_the_score_exact_and_help():
-    """InsertJobMove takes a job to another date and pushes the crew's jobs in its way. On by
-    default; under full_assert (the score re-checked after every move and undo) on both scoring
-    paths, and from a solved schedule."""
+    """Checked under full_assert on both scoring paths, and from a solved schedule."""
     assert mnt.SolverConfig().custom_moves.insert_job is True
     for constraints in (None, get_constraints()):
         schedule = mnt.generate_demo_data("SMALL", MONDAY)

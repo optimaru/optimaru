@@ -5,11 +5,9 @@
 
 namespace fab {
 
-// Hard, weight 1: batchFamilyConflictCost — overlap time of different recipe
-// families on one batch tool. Raw cost per batch machine: in machine order
-// (start, end, lot id), each assignment is compared with the later ones until
-// one starts at or after its end; every pair of different families adds its
-// overlap time. 0 = only one family runs at a time on every batch tool.
+// Different recipe families at the same time on a batch tool. Per batch machine: the overlap time
+// of every pair of assignments of different families, comparing each, in machine order, with the
+// later ones until one starts at or after its end.
 struct BatchFamilyConflictCost final : ScheduleViewConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;

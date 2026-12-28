@@ -2,11 +2,9 @@ from ..._constraint import Constraint
 
 
 class MakespanCost(Constraint):
-    """Latest SINK end date — when the last project finishes. Default: soft, weight 1.
-
-    One penalty for the whole schedule, not per project (a max, not a sum), so
-    pulling in a project that is not last is free in this term. The value is a
-    day index counted from day 0 (release dates do not move it), not a duration."""
+    """The day the last project ends (its SINK). One value, counted from day 0 and not from the release dates.
+    Default: soft, weight 1.
+    """
 
     name = "makespan_cost"
     label_en = "Makespan"

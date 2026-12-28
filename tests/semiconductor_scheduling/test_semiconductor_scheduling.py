@@ -15,7 +15,7 @@ from optimaru.semiconductor_scheduling.models import (
 )
 
 
-# Also the small problem of tests/_problems.py.
+# Also used by tests/_problems.py.
 def _fab_problem(*, with_assignments: bool) -> SemiconductorScheduleModel:
     lots = [
         LotModel(
@@ -93,7 +93,6 @@ def _fab_problem(*, with_assignments: bool) -> SemiconductorScheduleModel:
 
 
 def _raw(costs: dict, name: str) -> float:
-    """A constraint's raw total (every constraint is global: one element)."""
     return sum(costs[name]["costs"])
 
 
@@ -285,8 +284,8 @@ def test_inputs_of_the_wrong_type_are_refused():
 
 
 def test_a_machine_listed_twice_is_decoded_with_the_option_the_scorer_reads():
-    # The scorer reads the LAST option naming a machine; the decoder used to place the chosen
-    # one, so the first option's duration cost machine_eligibility_cost on every assignment.
+    # The decoder must run the last option that names a machine, as the scorer reads it. The first one's
+    # duration would cost machine_eligibility_cost on every assignment.
     problem = SemiconductorScheduleModel(
         machines=[MachineModel(id="M1", group="G")],
         lots=[

@@ -5,25 +5,14 @@
 
 namespace sls {
 
-// Hard, weight 1: repeatMatchOnNextDayCost — a match whose REVERSED fixture is
-// played on the very next round index. Raw cost (one global total) = the
-// number of such matches: at most one per match however many reversed
-// fixtures sit there, which is what keeps this from being
-// a pair sum and gives it its own state instead of the
-// RoundIndexPairConstraint base. 0 = no return fixture follows on the next
-// round index.
+// Matches whose reversed match is on the next round index:
 //
-// Two counters carry it: how many matches of each ordered team pair sit on
-// each round index, and how many matches whose REVERSE is a given pair sit
-// there. The total is then the number of assigned matches m for which the
-// pair count of reverse(m) on index(m) + 1 is non-zero, maintained through
-// two events per move:
-//   - the moved match may itself gain or lose its own indicator;
-//   - its pair count on the index it enters or leaves may cross 0 <-> 1,
-//     which flips the indicator of every match on the PREVIOUS index whose
-//     reverse is that pair.
-// Both are evaluated against the pre-state on a join and the post-state on a
-// leave, so the aggregate is exactly reversible.
+//   cost = number of matches m on i with a match reverse(m) on i + 1
+//
+// A match counts once however many reversed matches there are, so this is no sum over pairs. Two
+// counters per (pair, index) keep it: the matches of the pair, and the matches whose reverse is the
+// pair. A moved match can change its own indicator, and it flips those of the matches on the index
+// before when its pair count crosses 0 <-> 1.
 struct RepeatMatchOnNextDayCost final : optimaru::MemberChangeGlobalConstraint<LeagueSchedule> {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;
@@ -53,8 +42,7 @@ struct RepeatMatchOnNextDayCost final : optimaru::MemberChangeGlobalConstraint<L
 
     double cost() const override { return static_cast<double>(total_); }
 
-    // The match is still counted on its old index, in its own pair's cell and
-    // no other this reads.
+    // The match is still counted on its old index, only in the cell of its own pair.
     bool supports_change_preview() const override { return true; }
     double change_preview_cost(const LeagueSchedule& schedule, int entity, int from_unit,
                                int to_unit) const override {
@@ -91,20 +79,18 @@ private:
         total_ -= crossings(pair, index);
     }
 
-    // 1 when the reversed fixture is present on the next round index.
+    // 1 when the reversed match is on the next index.
     std::int64_t ownIndicator(int reversePair, int index) const {
         if (reversePair < 0 || index + 1 >= indexCount_) return 0;
         return pairAt_[cell(reversePair, index + 1)] > 0 ? 1 : 0;
     }
 
-    // How many matches on the PREVIOUS index flip their indicator because
-    // this match's pair count on `index` crosses 0 <-> 1.
-    // `counted` is how often the match itself is in that count.
+    // How many matches on the index before change their indicator because this match's pair count
+    // on `index` crosses 0 <-> 1. `counted` is how often the match itself is in that count.
     std::int64_t crossings(int pair, int index, std::int64_t counted = 0) const {
         if (pair < 0 || index - 1 < 0) return 0;
-        // On a join the counter has not been incremented yet, on a leave it
-        // has already been decremented, so "currently zero" is the crossing
-        // condition in both directions.
+        // On a join the match is not counted yet, on a leave it no longer is, so 0 is the crossing
+        // in both directions.
         if (pairAt_[cell(pair, index)] != counted) return 0;
         return reverseAt_[cell(pair, index - 1)];
     }
@@ -115,8 +101,7 @@ private:
 
     int indexCount_ = 0;
     std::vector<std::int64_t> pairAt_;     // (pair, index) -> matches there
-    std::vector<std::int64_t> reverseAt_;  // (pair, index) -> matches whose
-                                           // REVERSE is that pair
+    std::vector<std::int64_t> reverseAt_;  // (pair, index) -> matches whose reverse is the pair
     std::int64_t total_ = 0;
 };
 

@@ -1,8 +1,4 @@
-"""optimaru.semiconductor_scheduling.constraints — the declarative cost function and the catalog.
-
-"Which constraints are on", the catalog, the five knobs (the level included) and repeated
-picks are covered here.
-"""
+"""The constraint specs: selection, the catalog, the five knobs and repeated picks."""
 
 import math
 import random
@@ -48,7 +44,6 @@ NAMES = [
     "cycle_time_cost",
     "makespan_cost",
 ]
-# The constraints whose default level is hard.
 HARD_BY_DEFAULT = {row.name for row in fab.constraint_info() if row.default_level == "hard"}
 
 
@@ -57,7 +52,7 @@ def _problem(seed: int = 3) -> SemiconductorScheduleModel:
 
 
 def _busy_problem() -> SemiconductorScheduleModel:
-    """A random instance whose assignments break hard and soft rules alike."""
+    """A random instance whose assignments break hard and soft constraints."""
     for seed in range(200):
         problem = _problem(seed)
         raw = fab.constraint_costs(problem)
@@ -93,7 +88,6 @@ def test_get_constraints_contract():
         get_constraints([])
     with pytest.raises(ValueError, match="must not be empty"):
         fab.constraint_costs(_problem(), [])
-    # A constraint may be picked several times: each pick is its own instance.
     assert get_constraints([specs.MakespanCost(), specs.MakespanCost()]) == [specs.MakespanCost()] * 2
     with pytest.raises(TypeError, match="registry `name`"):
 
@@ -137,7 +131,7 @@ def test_weight_none_means_the_component_default():
 
 
 def test_score_equals_the_engine_under_random_knobs():
-    """score(constraint_costs) re-prices exactly like the C++ assembly (calculate_score with picks)."""
+    """`score()` of the raw costs == calculate_score with the same picks."""
     rng = random.Random(7)
     for seed in range(25):
         problem = _problem(seed)
@@ -162,7 +156,7 @@ def test_score_equals_the_engine_under_random_knobs():
 
 
 def test_exponent_shapes_the_total_of_a_global_constraint():
-    """weight * total ** exponent: the exponent shapes the total, not each item."""
+    """weight * total ** exponent, not per item."""
     problem = _busy_problem()
     raw = fab.constraint_costs(problem)
     total = raw["cycle_time_cost"]["costs"][0]
@@ -195,9 +189,6 @@ def test_levels_flip_both_ways():
     assert (result.hard, result.soft) == (-makespan, -capacity if capacity else 0.0)
 
 
-# --- Solving with picks ---------------------------------------------------------
-
-
 def test_default_solve_equals_explicit_default_constraints():
     plain = _problem(5)
     explicit = _problem(5)
@@ -212,8 +203,8 @@ def test_default_solve_equals_explicit_default_constraints():
 def test_picks_score_the_result_and_the_totals_stay_complete():
     given = _problem(8)
     before = given.model_dump()
-    # The instance sets cycle-time limits, queue-time limits and machine preferences: their
-    # costs are picked at weight 0, which scores nothing (a selection without them is refused).
+    # The instance sets cycle-time limits, queue-time limits and machine preferences. A selection without their
+    # costs is refused, so they are picked at weight 0.
     picks = [
         specs.machine_eligibility_cost,
         WeightedTardinessCost(weight=3),
@@ -248,7 +239,7 @@ def _refusal(call) -> str:
     return str(refused.value)
 
 
-# The busy instance's raw totals the hand cases below read (a precondition test pins them).
+# The raw totals of the busy instance that the hand cases below use (checked by a test).
 BUSY = {
     "makespan_cost": 11.0,
     "cycle_time_cost": 11.0,
@@ -260,7 +251,7 @@ BUSY = {
 
 
 def _engine(problem: SemiconductorScheduleModel, picks):
-    """The C++ assembly's score of the problem's assignments under ``picks``."""
+    """The engine's score of the problem's assignments under ``picks``."""
     return fab.calculate_score(problem.model_copy(deep=True), picks)
 
 
@@ -273,7 +264,7 @@ REPEAT = [specs.MakespanCost(), specs.MakespanCost(weight=0.5, exponent=2)]
 
 
 def test_a_repeated_pick_by_hand():
-    """makespan x 1 plus 0.5 x makespan^2 on 11: 11 + 60.5 = 71.5 soft."""
+    """11 + 0.5 x 11^2 = 71.5."""
     problem = _busy_problem()
     raw = fab.constraint_costs(problem, REPEAT)
     assert list(raw) == ["makespan_cost", "makespan_cost#2"]
@@ -285,7 +276,7 @@ def test_a_repeated_pick_by_hand():
     expected = (0, -(11 + 0.5 * 11**2))
     assert expected == (0, -71.5)
     assert score(raw, REPEAT) == expected
-    # The default costs hold the name once; the second pick reads the same raw total.
+    # The default costs have the name once; the second pick reads the same raw total.
     assert score(fab.constraint_costs(problem), REPEAT) == expected
     assert _engine(problem, REPEAT) == expected
 
@@ -322,9 +313,8 @@ def test_the_keys_follow_the_pick_order_of_each_name():
 @pytest.mark.parametrize(
     ("pick", "expected"),
     [
-        # Every constraint is global: the offset shapes its single total (BUSY). The literal
-        # formula with an offset is refused on hard (the 14 hard defaults), so its numbers on
-        # those constraints are checked on soft (not rounded).
+        # The offset shapes each constraint's total (BUSY). Literal picks of the hard constraints are on soft:
+        # hard refuses the literal formula with an offset.
         (specs.MakespanCost(offset=5), (0, -6.0)),
         (specs.MakespanCost(offset=15), (0, 0.0)),
         (specs.MakespanCost(offset=15, clip=False), (0, 4.0)),  # 11 - 15 below the offset: a bonus
@@ -372,11 +362,11 @@ def test_offset_zero_is_the_plain_shaping():
 
 
 def test_score_equals_the_engine_with_repeats_and_offsets():
-    """Random pick lists with repeats and offsets in both modes: the mirror == the C++ assembly.
+    """Random pick lists with repeats and offsets in both modes: `score()` == the engine.
 
-    A list with a literal offset on hard (the pick's level, or the default) is refused by
-    both paths with the same message, naming its first such pick; moved to soft, the same
-    picks score alike."""
+    A list with a literal offset on hard is refused by both with the same message, which names its first such
+    pick; moved to soft, the same picks score alike.
+    """
     rng = random.Random(11)
     default_level = {row.name: row.default_level for row in fab.constraint_info()}
 
@@ -453,7 +443,6 @@ def test_score_equals_the_engine_with_repeats_and_offsets():
     ids=["repeat", "repeat-and-offsets", "repeats-on-other-levels"],
 )
 def test_full_assert_solves_with_repeats_and_offsets(picks):
-    """ScoreChecks::Full re-checks the incremental score against a full recompute after every move."""
     problem = _problem(8)
     problem = fab.solve(problem, random_seed=3, full_assert=True, config=_steps(300), constraints=picks)
     raw = fab.constraint_costs(problem, picks)
@@ -473,11 +462,9 @@ def test_full_assert_solves_with_repeats_and_offsets(picks):
         ([WeightedTardinessCost(level="hard")], (-120, 0.0)),  # the default weight 10, now in hard units
         ([specs.PinnedAssignmentsCost(level="hard")], (-2, 0.0)),  # the default level, named
         ([specs.CycleTimeCost(level="soft")], (0, -11.0)),
-        # A repeat carries its own level and shaping. Hard: 2 x (11 - 10) on the makespan
-        # repeat, the 2 pinned misses and the tardiness beyond 2 (12 - 2; the literal formula
-        # with an offset is refused on hard). Soft: the makespan
-        # 11, 3 x (2 - 4) on the literal pinned repeat and the precedence beyond -1 (26 + 1):
-        # -11 + 6 - 27.
+        # Hard: 2 x (11 - 10) on the makespan, 2 pinned misses, and the tardiness beyond 2 (12 - 2). Soft: the
+        # makespan 11, 3 x (2 - 4) on the literal pinned pick, and the precedence beyond -1 (26 + 1): -11 + 6 -
+        # 27.
         (
             [
                 specs.MakespanCost(),
@@ -531,13 +518,10 @@ def test_medium_is_refused_without_a_medium_level(level):
     ids=["capacity-default-hard", "precedence-level-hard", "makespan-moved-to-hard"],
 )
 def test_the_literal_offset_is_refused_on_hard_on_every_path(pick, offset):
-    """Every constraint is global, so the literal formula shapes one total, a raw 0 included.
-    On hard a positive offset would turn a clean total into a hard reward: on the busy
-    instance, MachineCapacityCost(offset=26, clip=False) would score +26 for its total of 0
-    and cancel the 26 precedence violations. A negative one would charge a schedule without
-    a violation. solve, calculate_score, constraint_costs and the score() mirror refuse it
-    with the same message, alone and as a repeat; so does the CP-SAT reference (its own
-    tests)."""
+    """On hard a positive offset would reward a total without a violation: here MachineCapacityCost(offset=26,
+    clip=False) would score +26 and cancel the 26 of the precedences. A negative one would charge such a total.
+    The engine and the `score()` mirror refuse it with the same message, alone and as a repeat.
+    """
     spec = pick(offset)
     message = HARD_REFUSAL.format(q=repr(spec.name))
     picks = [*get_constraints(), spec]  # a repeat next to the defaults
@@ -555,8 +539,7 @@ def test_the_literal_offset_is_refused_on_hard_on_every_path(pick, offset):
 
 @pytest.mark.parametrize("offset", [3.0, -3.0])
 def test_the_same_literal_pick_on_soft_is_accepted(offset):
-    """The capacity total 0 minus the offset, -(0 - offset), on soft, on every path; next to
-    the hard defaults, which keep "hard 0 = no violation"."""
+    """-(0 - offset) for a capacity total of 0, on soft, next to the hard defaults."""
     pick = MachineCapacityCost(level="soft", offset=offset, clip=False)
     expected = (0, offset)
     problem = _busy_problem()

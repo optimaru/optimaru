@@ -1,5 +1,3 @@
-"""with_initial_solution: a seed reaches the search untouched and bad input never reaches C++."""
-
 import pytest
 
 import optimaru.project_job_scheduling as pj
@@ -21,13 +19,12 @@ def _construct(model):
 
 
 def _standard(model):
-    """The allocations of STANDARD jobs; SOURCE and SINK are always pinned."""
     job_types = {job.id: job.job_type for job in model.jobs}
     return [a for a in model.allocations if job_types[a.job_id] == "STANDARD"]
 
 
 def _non_greedy_seed(problem):
-    """Every STANDARD allocation on its next mode and a few days later than construction puts it."""
+    """Every STANDARD allocation on its next mode and a few days later than the construction puts it."""
     seed = _construct(problem)
     jobs = {job.id: job for job in problem.jobs}
     for allocation in _standard(seed):

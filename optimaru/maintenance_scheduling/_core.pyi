@@ -1,31 +1,14 @@
-"""Type stubs for `optimaru.maintenance_scheduling._core` — the maintenance-scheduling C++ solver.
+"""Type stubs of the maintenance-scheduling C++ solver.
 
-The compiled module wraps the C++ domain in `optimaru/maintenance_scheduling/cpp`,
-which imports the generic engine in `core/optimaru`.
+The decision per job is `Job.crew_date`, a start date and a crew in one integer::
 
-The two decisions per job (crew, start date) are composite-encoded
-into one assignment-shape int variable per entity (Job)::
+    crew_date = start_date_index * crew_count + crew_index   (-1 = unassigned)
 
-    crew_date = start_date_index * crew_count + crew_index   # -1 == unassigned
+start_date_index is an index into `MaintenanceSchedule.start_dates()`, the weekdays (Mon-Fri) in [from_date,
+to_date). All dates are epoch days (days since 1970-01-01). A job's end date is exclusive: its start plus
+duration_in_days working days, weekends skipped (`plus_business_days`). The costs count calendar days.
 
-start_date_index indexes the list of weekdays (Mon-Fri) of the calendar [from_date, to_date)
-(`MaintenanceSchedule.start_dates()`). All dates are epoch days (days since
-1970-01-01), and a job's derived end date is the exclusive end date
-reached by advancing duration days while skipping weekends
-(`plus_business_days`).
-
-Score convention: `hard` is the sum of constraint-violating days (0 == feasible), `soft` is
-the optimization objective. Both are maximized (less negative is better).
-
-Constraints (hard/soft; days are calendar days), at the
-default weights:
-  hard 1. crew_conflict_cost          -overlapping days per overlapping job pair on the same crew
-  hard 2. min_start_date_cost         -1 per day started before min_start_date
-  hard 3. max_end_date_cost           -1 per day ended after max_end_date
-  soft 4. before_ideal_end_date_cost  -1 per day ended before ideal_end_date
-  soft 5. after_ideal_end_date_cost   -1'000'000 per day ended after ideal_end_date
-  soft 6. tag_conflict_cost           shared tags x overlapping days of overlapping job pairs
-                                      -1'000
+`hard` is 0 when the schedule is feasible, `soft` is what the search optimizes; closer to 0 is better.
 """
 
 from collections.abc import Callable, Iterable, Sequence
@@ -43,14 +26,13 @@ class Score:
         """True when no hard constraint is violated (hard >= 0)."""
 
 class Crew:
-    """Problem fact: a crew. It can do at most one job per day."""
+    """A crew. It does at most one job per day."""
     def __init__(self, id: str, name: str) -> None: ...
     id: str
     name: str
 
 class Job:
-    """A maintenance job to assign. `crew_date` is the decision
-    variable (-1 == unassigned), written by the solver. Dates are epoch days."""
+    """A maintenance job. `crew_date` is the decision (-1 = unassigned). Dates are epoch days."""
     def __init__(
         self,
         id: str,
@@ -64,26 +46,26 @@ class Job:
     id: str
     name: str
     duration_in_days: int
-    """Working days (business days, weekends excluded)."""
+    """Working days (weekends excluded)."""
     min_start_date: int | None
-    """inclusive; None = no limit."""
+    """Inclusive; None = no limit."""
     max_end_date: int | None
-    """exclusive; None = no limit."""
+    """Exclusive; None = no limit."""
     ideal_end_date: int | None
-    """exclusive; None = no ideal end date."""
+    """Exclusive; None = no ideal end date."""
     tags: list[str]
     crew_date: int
-    """start_date_index * crew_count + crew_index; -1 == unassigned."""
+    """start_date_index * crew_count + crew_index (-1 = unassigned)."""
     pinned: bool
-    """If True, crew_date is fixed (it counts in the score but never moves)."""
+    """Keeps crew_date fixed. The job still counts in the score."""
 
 class MaintenanceSchedule:
-    """The problem and its solution: the calendar [from_date, to_date) x crews grid
-    (value range) + jobs. solve changes the jobs' `crew_date` and `score` in
-    place.
+    """The problem and its solution: a calendar [from_date, to_date), crews and jobs. A solve changes the jobs'
+    `crew_date` and `score`.
 
-    Note: list attributes such as `jobs` return copies, so to change assignments use
-    `set_assignment` or assign the whole list again."""
+    `jobs` and the other lists return copies: write the decisions with `set_assignment`, or assign the whole
+    list again.
+    """
     def __init__(
         self,
         from_date: int,
@@ -99,31 +81,30 @@ class MaintenanceSchedule:
     def score(self) -> Score: ...
     def crew_count(self) -> int: ...
     def date_count(self) -> int:
-        """Size of the start date value range (weekdays in the calendar)."""
+        """The number of start dates (weekdays in the calendar)."""
     def crew_date_count(self) -> int: ...
     def crew_date_of(self, date_index: int, crew_index: int) -> int: ...
     def date_index_of(self, crew_date: int) -> int: ...
     def crew_index_of(self, crew_date: int) -> int: ...
     def start_dates(self) -> list[int]:
-        """Start date value range: the weekday epoch days of [from_date, to_date)."""
+        """The start dates: the weekdays in [from_date, to_date), as epoch days."""
     def job_start_date(self, job_index: int) -> int | None:
-        """Assigned start epoch day; None when unassigned."""
+        """The start epoch day; None when unassigned."""
     def job_end_date(self, job_index: int) -> int | None:
-        """Derived end date (exclusive; skips weekends); None when unassigned."""
+        """The end date (exclusive, weekends skipped); None when unassigned."""
     def assignment(self) -> list[int]: ...
     def set_assignment(self, assignment: list[int]) -> None: ...
 
 def calculate_score(schedule: MaintenanceSchedule) -> Score:
-    """Full recalculation (also stored in schedule.score)."""
+    """The score at the default constraints, also stored in schedule.score."""
 
 def plus_business_days(start_date: int, business_days: int) -> int:
-    """The exclusive end epoch day reached by advancing
-    business_days while skipping weekends."""
+    """The exclusive end epoch day after business_days working days from start_date, weekends skipped."""
 
 def generate_demo_data(size: str = "SMALL", from_date: int | None = None) -> MaintenanceSchedule:
-    """A demo instance (deterministic, seed 17). SMALL: 3 crews/8 weeks/14 jobs,
-    LARGE: 5 crews/16 weeks/48 jobs. from_date defaults to next Monday; for reproducible tests
-    pass a fixed Monday epoch day."""
+    """A demo instance (always the same). SMALL: 3 crews, 8 weeks, 14 jobs; LARGE: 5 crews, 16 weeks, 48 jobs.
+    from_date defaults to next Monday; pass a fixed Monday (epoch day) for reproducible tests.
+    """
 
 class SolverConfig:
     """The solver settings, by stage of the solve. Read and write one as ``config.<group>.<name>``, or give whole
@@ -207,8 +188,9 @@ class SolverConfig:
         """``config.custom_moves``: A step's move: this use case's own move, and your own in C++ (`libraries`)."""
 
         insert_job: bool
-        """Enable InsertJobMove: a job goes to another date, on its crew or another, and the crew's
-        jobs in its way make room, later ones by going later and earlier ones by going earlier."""
+        """InsertJobMove: a job goes to another date, on its crew or another one, and the crew's jobs in its way
+        are pushed earlier or later.
+        """
         libraries: Sequence[MoveLibrary]
         """Moves of your own in C++, from `optimaru.moves.build` or `optimaru.moves.load`. None by default. See
         docs/move-libraries.md.
@@ -232,13 +214,15 @@ class SolverConfig:
         """``config.selection``: What a small move moves: nearby candidates and this use case's hints."""
 
         window_value_probability: float
-        """Probability that a change move draws a date from the job's own [minStart, idealEnd]
-        start window. 0 draws uniformly from all of (date x crew)."""
+        """The probability that a change move draws a date from the job's own window, from its min start to its
+        ideal end. 0 = always from all (date, crew) pairs.
+        """
         hot_job_probability: float
-        """Probability of seeding a move with a job currently caught in tag_conflict_cost."""
+        """The probability that a move starts from a job in a tag conflict."""
         free_crew_candidates: int
-        """Random crews a guided change move tries to find one free for the whole job
-        duration. 0 draws uniformly."""
+        """How many random crews a guided change move tries to find one that is free for the whole job. 0 = any
+        crew.
+        """
 
     selection: Selection
     """What a small move moves: nearby candidates and this use case's hints."""
@@ -247,9 +231,9 @@ class SolverConfig:
         """``config.acceptance``: Whether the candidate becomes the current solution."""
 
         late_acceptance_size: int
-        """0 = auto: clamp(8 * jobs, 400, 3200). It is the first stage's length: a stalled search restarts with
-        twice the history while the next stage fits in the budget, unless the solve starts from a given
-        solution. The automatic length ends on a descent over the last tenth of the limit; one you set does not.
+        """0 = automatic: clamp(8 * jobs, 400, 3200). A stalled search restarts with twice the history while the
+        next stage fits in the budget, unless the solve starts from a given solution. The automatic length ends
+        on a descent over the last tenth of the limit; one you set does not.
         """
 
     acceptance: Acceptance
@@ -270,8 +254,7 @@ class SolverConfig:
         random_seed: int
         parallel_solver_count: int
         full_assert: bool
-        """If True, re-checks incremental == full on every move (for debugging; very
-        slow)."""
+        """Check every incremental score against a full recompute (debugging, very slow)."""
         on_new_best: Callable[[int, Score], None] | None
 
     run: Run
@@ -280,41 +263,38 @@ class SolverConfig:
 class Solver:
     def __init__(self, config: SolverConfig = ...) -> None: ...
     def solve(self, schedule: MaintenanceSchedule) -> None:
-        """Solves in place: writes jobs[*].crew_date and schedule.score.
-        Pinned jobs keep their assignment."""
+        """Solves in place: writes jobs[*].crew_date and schedule.score. Pinned jobs keep their assignment."""
 
     def solve_with_constraints(self, schedule: MaintenanceSchedule, constraints: Iterable[Any] | None = ...) -> None:
-        """The same solve, scored by the constraints given (see `optimaru.maintenance_scheduling.constraints`);
-        None = the default set. A name may be picked several times, each pick with its own knobs, and the picks
-        add up.
+        """The same solve, scored by the constraints given instead of the default set; None = the defaults. A name
+        may be picked several times, each pick with its own knobs, and the picks add up.
         """
 
 def list_constraints() -> list[str]:
-    """Constraint names scored by this domain (snake_case; the four per-job unit
-    constraints first, the two global ones after them): min_start_date_cost,
-    max_end_date_cost, before_ideal_end_date_cost, after_ideal_end_date_cost,
-    crew_conflict_cost, tag_conflict_cost.
-    The same names optimaru.maintenance_scheduling.constraints uses."""
+    """The constraint names, in catalog order."""
 
 def constraint_costs(
     schedule: MaintenanceSchedule, constraints: Iterable[Any] | None = ...
 ) -> dict[str, dict[str, Any]]:
-    """Raw cost of every constraint, before weight/exponent/offset/level rounding:
-    {key: {"costs": [...], "weight": float, "exponent": float, "offset": float,
-    "clip": bool, "global": bool, "level": "hard" | "medium" | "soft",
-    "reward": bool, "level_flippable": bool, "name": str, "label": str,
-    "default_weight": float, "default_level": str}}. The four date constraints list one
-    cost per (start date, crew) cell, an empty cell included; the two global conflict
-    constraints one total. None = the default constraints; a pick list (as for solve) scores
-    exactly those picks, each entry carrying its pick's knobs, the k-th pick of a name
-    keyed "<name>#<k>" from the second on.
-    `optimaru.maintenance_scheduling.constraints.score()` takes these and produces a score."""
+    """Raw cost of every constraint, before weight, exponent, offset and level, in list_constraints() order: {key:
+    {"costs": [...], "weight": float, "exponent": float, "offset": float, "clip": bool, "global": bool, "level":
+    "hard" | "medium" | "soft", "reward": bool, "level_flippable": bool, "name": str, "label": str,
+    "default_weight": float, "default_level": str}}.
+
+    "costs" has one entry per (start date, crew) cell for the four date constraints, empty cells included, and
+    one total for the two conflict constraints.
+
+    None = the default constraints. With a pick list, each entry has its pick's knobs, and the k-th pick of a
+    name, from the second on, has the key "<name>#<k>". `optimaru.maintenance_scheduling.constraints.score()`
+    turns it into a score.
+    """
 
 def recommend_placements(
     schedule: MaintenanceSchedule, target: Any, top: int = 5, constraints: Iterable[Any] | None = None
 ) -> list[dict[str, Any]]:
-    """The best `top` places for a job id, best first (optimaru._placements): "value" (a (crew id,
-    start date) pair), "score", "score_change" and "constraints". Read-only."""
+    """The best `top` places for a job id, best first: "value" (a (crew id, start date) pair), "score",
+    "score_change" and "constraints". Read-only.
+    """
 
 def explain_placements(schedule: MaintenanceSchedule, constraints: Iterable[Any] | None = None) -> dict[str, Any]:
     """For each placed one, the score at its best other value ("alternative"), by constraint. For each unplaced
@@ -332,11 +312,6 @@ class ConstraintInfo(NamedTuple):
     default_enabled: bool
 
 def constraint_info() -> list[ConstraintInfo]:
-    """The constraint catalog, in list_constraints() order:
-    min_start_date_cost (hard, 1), max_end_date_cost (hard, 1),
-    before_ideal_end_date_cost (soft, 1), after_ideal_end_date_cost (soft, 1'000'000),
-    crew_conflict_cost (hard, 1), tag_conflict_cost (soft, 1'000); all flippable, none
-    a reward, all scored by default (default_enabled).
-
-    The last row is disruption_cost (soft, 1, default_enabled False; not in list_constraints()),
-    which a pick takes with a reference plan: DisruptionCost(reference=...)."""
+    """The constraint catalog, in list_constraints() order. The last row, disruption_cost, is in no default set: it
+    needs a reference plan.
+    """

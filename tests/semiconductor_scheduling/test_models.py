@@ -1,4 +1,4 @@
-"""models.SemiconductorScheduleModel <-> _core.SemiconductorSchedule."""
+"""The pydantic model and its engine conversion."""
 
 import json
 from pathlib import Path
@@ -13,7 +13,7 @@ from optimaru.semiconductor_scheduling.models import AssignmentModel, Semiconduc
 
 from .fab_random import instance
 
-# A copy of the web demo sample (web: src/lib/demo-data/semiconductor-scheduling.json).
+# A copy of the web demo sample.
 WEB_DEMO = Path(__file__).parent / "fixtures" / "web_demo.json"
 
 
@@ -23,8 +23,9 @@ def _web_demo() -> dict:
 
 @pytest.mark.parametrize("seed", range(40))
 def test_round_trip_is_lossless(seed):
-    """Facts, pins, assignments (batch ids None / "" / strings) and warm_start survive; an
-    unscored schedule comes back with None totals and scores."""
+    """Facts, pins, assignments (batch ids None, "" and strings) and warm_start survive; an unscored schedule has
+    None totals and scores.
+    """
     data = instance(seed)
     data["warm_start"] = seed % 2 == 0
     model = SemiconductorScheduleModel.model_validate(data)
@@ -51,7 +52,7 @@ def test_round_trip_of_the_web_demo_and_of_a_scored_schedule():
 
 
 def test_solving_a_core_schedule_writes_it_back_through_from_core():
-    """The server path: to_core() -> solve(core) -> from_core(core)."""
+    """The server's path: to_core(), solve(core), from_core(core)."""
     model = SemiconductorScheduleModel.model_validate(instance(11))
     core = model.to_core()
     assert fab.solve(core, time_limit_seconds=5, random_seed=1, config=_steps(100)) is core
@@ -62,12 +63,11 @@ def test_solving_a_core_schedule_writes_it_back_through_from_core():
     assert solved.warm_start is False
     batch_tools = {machine.id for machine in solved.machines if machine.batch_capacity > 1}
     for item in solved.assignments:
-        # Decoded rows get batch ids on batch tools only (the fixtures' pins carry none).
+        # Only batch tools give batch ids (the pins here have none).
         assert (item.batch_id is not None) == (item.machine_id in batch_tools)
 
 
 def test_core_validates_like_the_model():
-    """The engine refuses what the Pydantic validator refuses (ValueError)."""
     model = SemiconductorScheduleModel.model_validate(instance(2))
     core = model.to_core()
     machines = core.machines
@@ -126,8 +126,7 @@ def _one_lot(priority: int, duration: int, **extra) -> SemiconductorScheduleMode
 
 
 def test_large_costs_are_exact_and_an_int64_overflow_raises():
-    """Tardiness = priority * lateness in exact int64; a product that
-    leaves int64 raises OverflowError instead of wrapping, on every scoring path."""
+    """Priority * lateness is exact in int64; beyond it every way of scoring raises OverflowError."""
     model = _one_lot(2**30, 2**30)
     fab.calculate_score(model)
     assert model.total_weighted_tardiness == 2**30 * (2**30 - 1)
@@ -145,8 +144,9 @@ def test_large_costs_are_exact_and_an_int64_overflow_raises():
 
 
 def test_a_failed_solve_leaves_the_schedule_in_data_mode():
-    """The decoder gives up after 10 000 passes (a resource down on every odd time step);
-    the schedule must come back scoring its assignment list on both paths."""
+    """The decoder gives up after 10 000 passes (a resource is down on every odd time step). The schedule must
+    still score its assignment list, both ways.
+    """
     windows = [{"start": 2 * k + 1, "end": 2 * k + 2} for k in range(10003)]
     model = _one_lot(1, 2, auxiliary_resources=[{"id": "R", "unavailable": windows}])
     model.lots[0].operations[0].required_resources = ["R"]

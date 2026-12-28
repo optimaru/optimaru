@@ -5,12 +5,12 @@
 
 namespace sls {
 
-// Soft, weight 1: awayToHomeHopCost — a team visiting on one round index and
-// hosting on the next travels back home. The pair is (m1 on index i, m2 on
-// index i + 1) with m2.home == m1.away, and the distance is the earlier
-// match's own dist(m1.home, m1.away) — it depends only on m1, so as the LATER
-// match a candidate contributes the earlier one's distance instead of its
-// own. Raw cost (one global total) = the summed km; 0 = no such hop.
+// Km back home for a team that is away on one round index and at home on the next:
+//
+//   cost = sum of dist(m1.home, m1.away) over m1 on i, m2 on i + 1 with m2.home == m1.away
+//
+// The distance is the earlier match's own, so as the later match of a pair a match adds the
+// distance of the earlier one.
 struct AwayToHomeHopCost final : RoundIndexPairConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;

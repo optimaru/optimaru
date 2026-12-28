@@ -1,4 +1,4 @@
-"""Demo instance solve test: reaching feasible (hard 0) and result consistency."""
+"""Solves of the demo instance and with the serial schedule move."""
 
 import optimaru.project_job_scheduling as pj
 from optimaru.project_job_scheduling.demo import generate_demo_data
@@ -11,14 +11,12 @@ def test_demo_solve_reaches_feasible():
 
     assert isinstance(result, ProjectJobScheduleModel)
     assert result.score_hard == 0
-    # Every allocation is initialized and the SOURCE/SINK fixed values are kept.
     for job, allocation in zip(result.jobs, result.allocations):
         assert allocation.execution_mode_id is not None
         assert allocation.delay is not None
         if job.job_type != "STANDARD":
             assert allocation.execution_mode_id == job.execution_modes[0].id
             assert allocation.delay == 0
-    # The result score must match a rescoring.
     replan = result.to_core()
     score = pj.calculate_score(replan)
     assert (score.hard, score.medium, score.soft) == (
@@ -35,7 +33,7 @@ def test_solve_core_schedule_in_place():
     assert schedule.score.is_feasible()
     value_count = schedule.value_count()
     assert all(0 <= value < value_count for value in schedule.assignment())
-    # Derived dates are filled in and respect precedence.
+    # The dates are filled in and respect the precedences.
     allocations = schedule.allocations
     for allocation in allocations:
         assert allocation.end_date >= allocation.start_date >= 0
@@ -97,9 +95,7 @@ def test_a_worker_thread_that_cannot_start_raises_instead_of_aborting():
 
 
 def test_stop_at_first_feasible_has_no_soft_floor():
-    """-(2**63) (INT64_MIN) on the soft-side levels means "no floor": the engine compares
-    hard only, so no soft score, however low, misses the stop (toEngineScoreLimit,
-    tested in the C++ suite)."""
+    """-(2**63) on medium and soft means no floor: no score is too low for the stop (toEngineScoreLimit)."""
     cfg = pj._build_config(
         time_limit_seconds=None,
         random_seed=None,
@@ -115,10 +111,9 @@ def test_stop_at_first_feasible_has_no_soft_floor():
 def _competing_activities(count: int = 30) -> ProjectJobScheduleModel:
     """One project of `count` activities in three layers that compete for two resources of capacity 6.
 
-    Every activity lasts 2 to 5 days and takes 1 to 4 units of the one resource and 1 to 3 of the
-    other, so two or three run side by side at most: the work on the resources is several times
-    what the longest chain takes, and how the activities are packed decides the end.
-    Made without a random generator, so the instance is the same on every platform.
+    An activity lasts 2 to 5 days and takes 1 to 4 units of one resource and 1 to 3 of the other, so at most two
+    or three run side by side and the packing decides the end. No random numbers: the same instance on every
+    platform.
     """
     from optimaru.project_job_scheduling.models import (
         AllocationModel,
@@ -141,7 +136,7 @@ def _competing_activities(count: int = 30) -> ProjectJobScheduleModel:
     ]
     for i in range(count):
         if i + layer < count:
-            # Two activities of the next layer: the one below, and its neighbour.
+            # Two activities of the next layer: the one below and its neighbour.
             successors = sorted({f"a{i + layer}", f"a{(i + 1) % layer + (i // layer + 1) * layer}"})
         else:
             successors = ["sink"]
@@ -205,7 +200,7 @@ def test_serial_schedule_moves_end_the_project_earlier():
     without = _solved(model, serial_schedule_moves=False)
 
     assert with_moves.score_hard == 0 and without.score_hard == 0
-    # The makespan is the soft level, the project's delay past its critical path the medium one.
+    # Compare the makespan (soft); the project delay is medium.
     assert with_moves.score_soft > without.score_soft
     assert with_moves.score_medium > without.score_medium
 

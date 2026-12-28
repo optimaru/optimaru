@@ -44,7 +44,7 @@ def test_a_selection_without_the_cost_is_refused(field, cost):
 
 
 def test_what_the_decoder_enforces_is_not_checked():
-    # Downtime, setups and transport are built into every schedule: no cost needed.
+    # Downtime, setups and transport hold in every schedule: no cost needed.
     picks = [
         spec
         for spec in get_constraints()
@@ -64,7 +64,7 @@ def test_a_missing_cost_is_fine_when_its_parameter_is_unset():
 
 
 def test_priority_and_preference_cost_need_no_cost():
-    # The decoder dispatches by priority and picks the preferred machine first, whatever the costs.
+    # The decoder reads the priority and the preferred machine whatever the constraints are.
     picks = [
         spec for spec in get_constraints() if spec.name not in ("weighted_tardiness_cost", "machine_preference_cost")
     ]

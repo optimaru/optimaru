@@ -15,59 +15,32 @@
 
 namespace fp {
 
-// ---------------------------------------------------------------------------
-// Time
-// ---------------------------------------------------------------------------
-// Every constraint measures whole minutes. A timestamp is int64 minutes from
-// an arbitrary common reference (the demo uses the schedule's Monday 00:00 as
-// minute 0; the Python models use epoch minutes), so all arithmetic is exact
-// integer math. kNoTime stands for "no time" (the derived times of an
-// unassigned job).
+// A timestamp in whole minutes from a common reference (the demo: Monday 00:00 of the schedule; the
+// Python models: epoch minutes). kNoTime: the derived times of an unassigned job.
 using Minutes = std::int64_t;
 
 constexpr Minutes kNoTime = std::numeric_limits<std::int64_t>::min();
 
-// Input bounds checked by ScoreCalculator::prepare. Every time (line start,
-// ideal and max end) is within +-kMaxTime, and all job durations plus one
-// longest cleanup per job add up to at most kMaxChainMinutes, the longest
-// chain a line can hold: an end time then stays below 2^41, a lateness sum
-// below 2^63 and a squared makespan (summed over the lines) at most 2^62.
+// Input bounds checked by ScoreCalculator::prepare: every time is within +-kMaxTime, and all job
+// durations plus one longest cleanup per job add up to at most kMaxChainMinutes. An end time then
+// stays below 2^41, a lateness sum below 2^63 and the squared makespans, summed over the lines, at
+// most 2^62.
 constexpr Minutes kMaxTime = std::int64_t{1} << 40;
 constexpr Minutes kMaxChainMinutes = std::int64_t{1} << 31;
 
-// ---------------------------------------------------------------------------
-// Score  (three levels: hard / medium / soft)
-// ---------------------------------------------------------------------------
-// This domain scores on three levels (hard / medium / soft); the generic engine
-// (core/optimaru/) only knows Score(int64 hard, double soft). Mapping rule
-// (the bed-allocation use case's convention, with a larger unit because the
-// makespan penalty is quadratic):
+// Three score levels, folded into the engine's two:
 //
 //   engine.hard = hard
-//   engine.soft = medium * kMediumUnit + soft      (kMediumUnit = 10^10)
+//   engine.soft = medium * kMediumUnit + soft
 //
-// Every constraint penalizes whole minutes (or minutes squared), so medium
-// and soft are integers and the combined int64 converts to double exactly
-// while |medium * kMediumUnit + soft| < 2^53. That preserves the
-// hard / medium / soft lexicographic order as long as
-//   |soft|   < 10^10  (sum of per-line makespan^2; makespan up to ~10^5
-//                      minutes == ~70 days per line), and
-//   |medium| < 9*10^5 (total ideal-end lateness + unassigned duration,
-//                      in minutes == ~625 days),
-// which holds with big margin for demo-sized instances (demo: |soft|
-// ~1.3*10^8, |medium| < 10^5). Feasibility is decided by hard alone.
-// These two limits are not enforced: past them a solve still reports exact
-// levels (they are summed in int64, not decoded from the fold), only the
-// search weighs one medium minute as 10^10 soft units instead of above every
-// soft total. What IS enforced (ScoreCalculator::prepare) is that no sum can
-// leave int64: kMaxTime and kMaxChainMinutes below.
+// Medium and soft are integers, so the fold is exact and keeps the order of the levels while |soft|
+// < 10^10 (makespans up to ~10^5 minutes, or 70 days, per line) and |medium| < 9 * 10^5 (~625 days
+// of late and unassigned minutes). These two limits are not enforced: past them the reported levels
+// are still exact, but the search weighs a medium minute as 10^10 soft units. kMaxTime and
+// kMaxChainMinutes keep every sum inside int64.
 //
-// The fold is declared ONCE, here: toEngineScore below packs the domain's
-// Score with it, and the MediumFoldOf<PackagingSchedule> specialization at the
-// end of this header hands the same constant to the decomposed calculator,
-// which keeps a separate medium accumulator. A medium constraint's weight is
-// therefore in medium units (afterIdealEndTimeCost, unassignedJobsCost: 1),
-// never 10^10.
+// toEngineScore and MediumFoldOf<PackagingSchedule> at the end of this header both use this
+// constant. The weight of a medium constraint is in medium units, without the 10^10.
 constexpr std::int64_t kMediumUnit = 10000000000LL;  // 10^10
 constexpr optimaru::MediumFold kMediumFold =
         optimaru::MediumFold::into_soft(static_cast<double>(kMediumUnit));
@@ -83,51 +56,33 @@ inline Score fromEngineScore(const optimaru::Score& e) {
     return optimaru::from_engine_score(kMediumFold, e);
 }
 
-// ---------------------------------------------------------------------------
-// Product  (problem fact)
-// ---------------------------------------------------------------------------
-// The cleaning duration of a product depends on the PREVIOUS product on the
-// line; the whole table lives on the solution as a flat P x P matrix (see
-// PackagingSchedule::cleanupMinutes).
+// The cleaning time depends on the product before it on the line:
+// PackagingSchedule::cleanupMinutes.
 struct Product {
     std::string id;
     std::string name;
 };
 
-// Marks a (previous, next) product pair with no cleanup entry: the two
-// products must never follow each other on a line. Every score path throws
-// std::invalid_argument when a schedule has such neighbours
-// (ScoreCalculator::cleanupOrThrow), and Solver::solve refuses up front a
-// problem whose search could produce them (requireCleanupForSearch).
+// A (previous, next) product pair with no cleanup entry: the two must never follow each other on a
+// line. Scoring such neighbours throws std::invalid_argument, and Solver::solve refuses a problem
+// whose search could produce them (ScoreCalculator::requireCleanupForSearch).
 constexpr Minutes kMissingCleanup = -1;
 
-// ---------------------------------------------------------------------------
-// Operator  (assigned to lines through Line::operator_index)
-// ---------------------------------------------------------------------------
+// Assigned to lines through Line::operator_index.
 struct Operator {
     std::string id;
 };
 
-// ---------------------------------------------------------------------------
-// Job  (an element of a line's job list)
-// ---------------------------------------------------------------------------
-// The assignment is the (line, position) implied by
-// Line::jobs / PackagingSchedule::unassignedJobs. The derived fields
-//   lineIndex
-//   startCleaningDateTime / startProductionDateTime / endDateTime
-// are pure functions of the list position:
+// An element of a line's job list. The derived fields follow from its place in the list:
+//
 //   startCleaning(first job)  = line.startDateTime
 //   startProduction(first)    = line.startDateTime
-//   startCleaning(other)      = previous job's endDateTime
-//   startProduction(other)    = startCleaning
-//                               + cleanup(previous product -> this product)
-//   endDateTime               = startProduction + duration
-// (Note: the FIRST job starts production at the line start with a
-// zero-length cleaning window, and minStartTime is consulted neither by
-// this derivation nor by any constraint.)
-// ScoreCalculator::updateShadowVariables materializes them onto the fields
-// below; during a solve the constraints' shared context (detail::LineTimes) keeps the same
-// times per line, walked again for a touched line.
+//   startCleaning(other)      = end of the previous job
+//   startProduction(other)    = startCleaning + cleanup(previous product, this product)
+//   end                       = startProduction + duration
+//
+// ScoreCalculator::updateShadowVariables writes them. During a solve the constraints read the same
+// times from detail::LineTimes.
 struct Job {
     std::string id;
     std::string name;
@@ -136,75 +91,54 @@ struct Job {
     Minutes minStartTime = 0;  // data only: no constraint reads it
     Minutes idealEndTime = 0;
     Minutes maxEndTime = 0;
-    int priority = 1;  // data only: no constraint reads it (higher number
-                       // = higher priority)
+    int priority = 1;  // data only, no constraint reads it; higher = higher priority
 
-    // Pinning: a pinned job keeps its exact (line, position) — or stays
-    // unassigned — and is scored like any other job. Because the engine's
-    // sequence moves cannot skip elements, pinning is enforced structurally: the
-    // SolutionTraits below exposes only unpinned jobs to the engine, and
-    // pinned jobs must form a PREFIX of their line (continuous planning
-    // pins everything before "now", which is always a prefix).
-    // ScoreCalculator::prepare validates this.
+    // A pinned job keeps its line and position, or stays unassigned, and is scored like any other.
+    // The engine sees only the unpinned jobs (SolutionTraits below), so the pinned jobs of a line
+    // must come first on it; ScoreCalculator::prepare checks that.
     bool pinned = false;
 
-    // --- derived fields (see the class comment) ---
-    int lineIndex = -1;  // -1 == unassigned (on no line)
+    // Derived, see above.
+    int lineIndex = -1;  // -1 = unassigned (on no line)
     Minutes startCleaningDateTime = kNoTime;
     Minutes startProductionDateTime = kNoTime;
     Minutes endDateTime = kNoTime;
 };
 
-// ---------------------------------------------------------------------------
-// Line  (a production line)
-// ---------------------------------------------------------------------------
-// jobs is the decision variable: the ordered job sequence (a job may also
-// be on no line). operator_index is a second decision variable, the line's
-// operator; the generic engine drives ONE variable
-// model per solution (here: the job lists), so fp::Solver does not search the
-// operators together with them but reassigns the operators after a search
-// (see solver.hpp for the exact semantics and the caveat).
+// `jobs` is the decision: the jobs in production order. The engine searches one variable, so
+// fp::Solver reassigns operator_index, the second decision, after a search (see solver.hpp).
 struct Line {
     std::string id;
     std::string name;
     Minutes startDateTime = 0;
-    int operator_index = -1;  // -1 == unassigned (no operator)
+    int operator_index = -1;  // -1 = unassigned (no operator)
     std::vector<int> jobs;    // ordered job indices
 };
 
-// ---------------------------------------------------------------------------
-// PackagingSchedule  (the whole problem and its solution)
-// ---------------------------------------------------------------------------
-// The work calendar is fromMinute/toMinute (informational: no constraint
-// reads it). unassignedJobs holds the jobs deliberately left on no line:
-// the engine sees it as one extra list (the "pool"),
-// so its moves can unassign a job by relocating it there. A job in no list
-// at all is engine-uninitialized: the construction heuristic will place it
-// (possibly into the pool, when leaving it unassigned scores best).
+// The problem and its solution. The engine sees unassignedJobs as one extra list (the pool), so a
+// move can unassign a job by relocating it there. A job in no list at all is placed by the
+// construction, possibly into the pool.
 struct PackagingSchedule {
-    Minutes fromMinute = 0;  // work calendar start (inclusive), midnight
-    Minutes toMinute = 0;    // work calendar end (exclusive), midnight
+    Minutes fromMinute = 0;  // work calendar start (midnight); no constraint reads it
+    Minutes toMinute = 0;    // its end (midnight, exclusive)
 
     std::vector<Product> products;
-    // cleanupMinutes[previousProduct * products.size() + product], filled
-    // with kMissingCleanup where a pair has no entry.
+    // [previousProduct * products.size() + product]; kMissingCleanup where a pair has no entry.
     std::vector<Minutes> cleanupMinutes;
     std::vector<Operator> operators;
     std::vector<Line> lines;
     std::vector<Job> jobs;
-    std::vector<int> unassignedJobs;  // the pool pseudo-list (see above)
+    std::vector<int> unassignedJobs;  // the pool
 
     Score score;
 
-    // Set by ScoreCalculator::prepare; guards against rebuilding the engine
-    // view on every call. Changing jobs, pins, lines, products or the cleanup
-    // matrix afterwards needs ScoreCalculator::refresh (Solver::solve and the
-    // Python entry points call it), or the old view stays in use.
+    // Set by ScoreCalculator::prepare. After changing jobs, pins, lines, products or the cleanup
+    // matrix call ScoreCalculator::refresh, or the old engine view stays in use. Solver::solve and
+    // the Python entry points do.
     bool prepared = false;
 
-    // --- engine view, filled by ScoreCalculator::prepare ---
-    // The engine enumerates elements as [0, engineToJob.size()); pinned jobs
-    // are excluded, and each list is exposed minus its pinned prefix.
+    // The engine view, filled by ScoreCalculator::prepare: elements [0, engineToJob.size()) are the
+    // unpinned jobs, and each list is shown without its pinned prefix.
     std::vector<int> engineToJob;      // engine element id -> job index
     std::vector<int> jobToEngine;      // job index -> element id (-1 pinned)
     std::vector<int> pinnedPrefixLen;  // per list: lines then the pool
@@ -219,8 +153,8 @@ struct PackagingSchedule {
         return listIndex < lineCount() ? lines[listIndex].jobs : unassignedJobs;
     }
 
-    // Cleanup duration when `product` follows `previousProduct` on a line;
-    // kMissingCleanup when the pair has no entry (the caller throws).
+    // The cleaning minutes when `product` follows `previousProduct`; kMissingCleanup without an
+    // entry (the caller throws).
     Minutes cleanup(int previousProduct, int product) const {
         return cleanupMinutes[static_cast<std::size_t>(previousProduct) * products.size() +
                               static_cast<std::size_t>(product)];
@@ -229,22 +163,16 @@ struct PackagingSchedule {
 
 }  // namespace fp
 
-// ---------------------------------------------------------------------------
-// SolutionTraits specialization (how the engine reads and edits the
-// solution): the lists are the packaging lines plus the
-// unassigned pool, the elements are the unpinned jobs. Position/element ids
-// are translated so pinned jobs (always a validated prefix of their list)
-// are invisible to the engine — they can never be moved, swapped, ruined or
-// shifted, which is what pinning a list element means.
-// ScoreCalculator::prepare must run before the engine touches the solution.
-// ---------------------------------------------------------------------------
+// How the engine reads and edits the solution: the lists are the lines plus the unassigned pool,
+// the elements are the unpinned jobs. Positions and ids are translated so that the engine never
+// sees a pinned job and cannot move it. ScoreCalculator::prepare must run first.
 template <>
 struct optimaru::SolutionTraits<fp::PackagingSchedule> {
     static constexpr optimaru::Shape shape = optimaru::Shape::Sequence;
 
     static int list_count(const fp::PackagingSchedule& s) { return s.listCountWithPool(); }
-    // The pool: read off a reference plan, it holds nothing to keep
-    // (DisruptionReference::of), and a reference must be prepared to be read.
+    // The pool of a reference plan holds nothing to keep (DisruptionReference::of). A reference
+    // must be prepared to be read.
     static int unassigned_list(const fp::PackagingSchedule& s) { return s.lineCount(); }
     static bool readable(const fp::PackagingSchedule& s) { return s.prepared; }
     static int element_count(const fp::PackagingSchedule& s) {

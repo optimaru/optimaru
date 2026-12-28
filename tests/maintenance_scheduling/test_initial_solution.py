@@ -1,4 +1,4 @@
-"""with_initial_solution: a seed reaches the search untouched and bad input never reaches C++."""
+"""with_initial_solution: the search starts from the given solution, and bad input is refused in Python."""
 
 from datetime import date, timedelta
 
@@ -32,7 +32,7 @@ def _construct(model):
 
 
 def _non_greedy_seed(problem):
-    """Every job one crew and one work day along from where construction puts it."""
+    """Every job one crew and one working day away from where the construction puts it."""
     seed = _construct(problem)
     crew_ids = [crew.id for crew in problem.crews]
     work_days = [epoch_to_date(day) for day in problem.to_core().start_dates()]

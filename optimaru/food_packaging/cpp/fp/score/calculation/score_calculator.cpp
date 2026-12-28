@@ -17,9 +17,7 @@ namespace fp {
 
 namespace {
 
-// The components' own default weights. They are integral, so the score is computed exactly, in
-// int64. The medium weights are in medium units; toEngineScore folds the medium level
-// (kMediumFold).
+// The components' default weights. They are integral, so the score is exact in int64.
 constexpr auto kMaxEndWeight = static_cast<std::int64_t>(MaxEndTimeCost::kDefaultWeight);
 constexpr auto kCleaningConflictWeight =
         static_cast<std::int64_t>(OperatorCleaningConflictCost::kDefaultWeight);
@@ -104,10 +102,7 @@ void ScoreCalculator::prepare(PackagingSchedule& schedule) {
         if (cleanup < 0 && cleanup != kMissingCleanup)
             throw std::invalid_argument("cleanup durations must be >= 0");
     }
-    // Magnitudes: every time within +-kMaxTime and the longest chain any line
-    // can hold (all durations plus a longest cleanup per job) within
-    // kMaxChainMinutes, so no end time, lateness sum or squared makespan can
-    // leave int64.
+    // Keeps every end time, lateness sum and squared makespan inside int64 (see kMaxTime).
     Minutes longestCleanup = 0;
     for (const Minutes cleanup : schedule.cleanupMinutes) {
         if (cleanup > kMaxChainMinutes)
@@ -140,7 +135,6 @@ void ScoreCalculator::prepare(PackagingSchedule& schedule) {
         requireTime(line.startDateTime, "line " + line.id + ": start time");
     }
 
-    // Every job may appear in at most one list (a line or the pool).
     const int jobCount = static_cast<int>(schedule.jobs.size());
     std::vector<char> seen(jobCount, 0);
     for (int l = 0; l < schedule.listCountWithPool(); ++l) {
@@ -154,20 +148,16 @@ void ScoreCalculator::prepare(PackagingSchedule& schedule) {
         }
     }
 
-    // A pinned job with no list stays unassigned: park it in the pool so the
-    // construction heuristic cannot pick it up.
+    // A pinned job in no list stays unassigned: in the pool the construction does not pick it up.
     for (int j = 0; j < jobCount; ++j) {
         if (schedule.jobs[j].pinned && !seen[j]) schedule.unassignedJobs.push_back(j);
     }
-    // Pool order carries no meaning: normalize pinned jobs to the front so
-    // the pool gets the same pinned-prefix shape as the lines.
+    // The order of the pool means nothing: pinned jobs go first, the same shape as a line's.
     std::stable_partition(schedule.unassignedJobs.begin(), schedule.unassignedJobs.end(),
                           [&](int j) { return schedule.jobs[j].pinned; });
 
-    // Pinned jobs must form a prefix of their line: the engine's list moves
-    // insert/remove at arbitrary positions, so a pinned job after an
-    // unpinned one could not keep its exact slot. (Pinning the jobs
-    // already started always gives a prefix.)
+    // The engine inserts and removes at any position, so a pinned job after an unpinned one could
+    // not keep its place. Pinning the jobs already started always gives a prefix.
     schedule.pinnedPrefixLen.assign(schedule.listCountWithPool(), 0);
     for (int l = 0; l < schedule.listCountWithPool(); ++l) {
         const std::vector<int>& list = schedule.rawList(l);
@@ -206,8 +196,7 @@ void ScoreCalculator::updateShadowVariables(PackagingSchedule& schedule) {
             Job& job = schedule.jobs[j];
             job.lineIndex = l;
             if (previousJob < 0) {
-                // The first job starts cleaning AND production at the
-                // line start (zero-length cleaning window).
+                // No cleaning before the first job.
                 job.startCleaningDateTime = line.startDateTime;
                 job.startProductionDateTime = line.startDateTime;
             } else {
@@ -236,8 +225,6 @@ ConstraintBreakdown ScoreCalculator::analyze(PackagingSchedule& schedule) {
     updateShadowVariables(schedule);
     ConstraintBreakdown breakdown;
 
-    // maxEndTimeCost (hard) / afterIdealEndTimeCost (medium) /
-    // unassignedJobsCost (medium).
     for (const Job& job : schedule.jobs) {
         if (job.endDateTime == kNoTime) {
             breakdown.unassignedJobsCost += job.durationMinutes;
@@ -249,10 +236,8 @@ ConstraintBreakdown ScoreCalculator::analyze(PackagingSchedule& schedule) {
             breakdown.afterIdealEndTimeCost += job.endDateTime - job.idealEndTime;
     }
 
-    // operatorCleaningConflictCost (hard): every unique pair of assigned jobs
-    // whose lines share an operator (lines with no operator count as
-    // sharing one, too) and whose cleaning windows overlap. A deliberately
-    // naive O(n^2) loop over the pairs.
+    // Every pair of assigned jobs whose lines share an operator (lines without one count as
+    // sharing) and whose cleaning windows overlap. A plain O(n^2) loop, as a reference.
     const int jobCount = static_cast<int>(schedule.jobs.size());
     for (int a = 0; a < jobCount; ++a) {
         const Job& jobA = schedule.jobs[a];
@@ -270,7 +255,6 @@ ConstraintBreakdown ScoreCalculator::analyze(PackagingSchedule& schedule) {
         }
     }
 
-    // squaredMakespanCost (soft): the last job of each non-empty line.
     for (const Line& line : schedule.lines) {
         if (line.jobs.empty()) continue;
         const Minutes makespan = schedule.jobs[line.jobs.back()].endDateTime - line.startDateTime;

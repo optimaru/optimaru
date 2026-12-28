@@ -17,9 +17,6 @@ add_executable(fp_test ${OPTIMARU_TESTS_DIR}/food_packaging/cpp/fp_test.cpp)
 target_link_libraries(fp_test PRIVATE fp_core)
 target_compile_options(fp_test PRIVATE -Wall -Wextra)
 
-# Plugin-assembly path (fp/constraints.hpp): the same constraints decomposed into
-# one component each on the engine's DecomposedObjective, checked
-# bit-for-bit against the full recompute.
 add_executable(fp_plugin_test ${OPTIMARU_TESTS_DIR}/food_packaging/cpp/fp_plugin_test.cpp)
 target_link_libraries(fp_plugin_test PRIVATE fp_core)
 target_compile_options(fp_plugin_test PRIVATE -Wall -Wextra)

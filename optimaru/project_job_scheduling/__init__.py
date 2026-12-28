@@ -1,44 +1,27 @@
-"""Project job scheduling (multi-project RCPSP) — Python wrapper of the C++
-solver on the optimaru engine.
+"""Project job scheduling (multi-project RCPSP): choose an execution mode and a start for every job, within the
+capacities of the resources and the order of the jobs.
 
-`Project`/`Resource`/`ResourceRequirement`/`ExecutionMode`/`Job`/`Allocation`/
-`ProjectJobSchedule`/`JobType`/`Score`/`Solver`/`SolverConfig` and
-`calculate_score` come from the compiled C++ core (`_core`).
+The decision is `Allocation.mode_delay`, the job's execution mode and its delay (0 to 499 days after its
+predecessors are done) in one integer::
 
-The two decisions per allocation (execution mode, delay∈[0, 500)) are one
-composite-encoded assignment-shape variable `Allocation.mode_delay`::
+    -1                                  unassigned (uses no resource, takes no time)
+    delay * max_mode_count + mode_slot  (mode index = mode_slot % the job's mode count)
 
-    -1                                  uninitialized (no resource use;
-                                        dates pass through with delay 0/duration 0)
-    delay * max_mode_count + mode_slot  (real mode index = mode_slot %
-                                        the job's mode count)
+The dates (predecessors done, start, end) follow from it: `calculate_score` and `Solver.solve` fill them in.
+SOURCE and SINK allocations are always pinned; one that is unassigned is set to (first mode, delay 0) before a
+solve.
 
-The dates (predecessors done → start → end) are derived state: `calculate_score` /
-`Solver.solve` recompute them in topological order and fill
-`Allocation.start_date`/`end_date`. SOURCE/SINK allocations are always pinned, and if
-uninitialized before solving they are fixed to (first mode, delay 0).
+At the default weights::
 
-Score convention (hard / medium / soft levels), at the default weights:
-  hard   1. non_renewable_resource_capacity_cost  use per non-renewable resource above
-                                                  capacity, over the whole horizon
-  hard   2. renewable_resource_capacity_cost      use per renewable resource x day above
-                                                  capacity
-  medium 3. project_delay_cost                    per-project delay (sink end - critical
-                                                  path end, positive only), in days
-  soft   4. makespan_cost                         the latest sink end date
-(0 hard == feasible). Lexicographic comparison (hard first). Internally it maps onto
-Score(int64, double) with the domain's medium fold
-`engine.soft = medium * 10**9 + soft` (level order preserved).
+    hard   = -(use of non-renewable resources above capacity, over the whole horizon
+               + use of renewable resources above capacity, per day)
+    medium = -(days the projects end after their critical path)
+    soft   = -(the day the last project ends)
 
-The constraints and their defaults (level, weight in units of that level) live in the C++
-components; `constraint_info()` reports them, `list_constraints()` lists the names and
-`constraint_costs()` gives the raw per-constraint costs of a schedule::
+The engine folds medium into soft at 10^9 per unit, which keeps the order of the levels. `constraint_info()`
+lists the constraints with their default levels and weights.
 
-    {row.name: (row.default_level, row.default_weight) for row in pjs.constraint_info()}
-    # {'non_renewable_resource_capacity_cost': ('hard', 1.0), ...,
-    #  'project_delay_cost': ('medium', 1.0), 'makespan_cost': ('soft', 1.0)}
-
-The high-level entry point is `solve`::
+Usage::
 
     import optimaru.project_job_scheduling as pj
     from optimaru.project_job_scheduling.demo import generate_demo_data
@@ -46,8 +29,6 @@ The high-level entry point is `solve`::
     schedule = generate_demo_data()                 # models.ProjectJobScheduleModel
     result = pj.solve(schedule, time_limit_seconds=10.0, random_seed=42)
     print(result.score_hard, result.score_medium, result.score_soft)
-
-The pydantic mirror (for serialization) is in `optimaru.project_job_scheduling.models`.
 """
 
 from typing import TypeVar
@@ -111,8 +92,7 @@ __all__ = [
 
 def _build_config(**settings) -> SolverConfig:
     """`solve()`'s `config` and keyword overrides as the `SolverConfig` of the solve."""
-    # Stop as soon as hard 0 is reached: -(2**63) on medium/soft is "no floor", so the
-    # engine compares hard only and no soft total, however low, misses the stop.
+    # -(2**63) on medium and soft means no floor: the solve stops at hard 0 whatever the other levels are.
     return solver_config(SolverConfig, first_feasible_limit=(0, -(2**63), -(2**63)), **settings)
 
 
@@ -133,20 +113,17 @@ def solve(
     config=None,
     constraints=None,
 ) -> _Problem:
-    """High-level API that solves a project job scheduling problem and returns it in the same shape.
+    """Solve `schedule` and return it solved.
 
-    ``schedule`` is a `_core.ProjectJobSchedule` (solved in place and
-    returned) or a `models.ProjectJobScheduleModel` (converted to the engine shape,
-    solved, and returned as a new model, the one passed in left as it was).
+    A `ProjectJobSchedule` is solved in place; a `models.ProjectJobScheduleModel` is not changed: a new solved
+    model comes back.
 
-    ``config`` becomes the base settings (`SolverConfig`; None = engine default
-    30 s budget). Explicit keyword arguments override config.
-    ``stop_at_first_feasible`` stops as soon as hard 0 is reached.
-    ``on_new_best`` is called with ``(step, Score)`` on every new best.
+    ``config`` holds the base settings (None = the engine's defaults: 30 s); the other keywords override it.
+    ``stop_at_first_feasible`` stops as soon as hard is 0. ``on_new_best(step, score)`` is called on every new
+    best solution.
 
-    ``constraints`` picks the cost function directly
-    (see `optimaru.project_job_scheduling.constraints`). Only the listed constraints are scored; None
-    uses all four default constraints::
+    ``constraints`` is the cost function (see `optimaru.project_job_scheduling.constraints`), None = the
+    defaults::
 
         from optimaru.project_job_scheduling.constraints import ProjectDelayCost, get_constraints
         pjs.solve(schedule, constraints=get_constraints())
@@ -154,11 +131,10 @@ def solve(
         others = [spec for spec in get_constraints() if spec.name != "project_delay_cost"]
         pjs.solve(schedule, constraints=[*others, ProjectDelayCost(level="soft")])
 
-    The result's score then reports each term on the level the selection gave it.
+    The score reports each term on the level the selection gave it.
 
-    A model that sets a parameter whose costs the constraints leave out is refused with
-    ValueError (`models.parameter_uses`): the solve would not score it. A compiled schedule is
-    not checked.
+    A model that sets a parameter whose costs the selection leaves out is refused with ValueError
+    (`models.parameter_uses`).
     """
     cfg = _build_config(
         time_limit_seconds=time_limit_seconds,

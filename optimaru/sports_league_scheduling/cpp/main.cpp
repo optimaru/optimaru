@@ -1,7 +1,5 @@
-// Demo: the demo league — 14 South
-// American teams, 32 rounds, 182 matches (every ordered pair), ~5% classic
-// matches drawn from a seeded std::mt19937_64 plus the symmetric closure.
-// Round 0 is pinned to a Wednesday so the instance is deterministic.
+// Demo: 14 South American teams, 32 rounds and 182 matches (every ordered pair of teams), solved
+// for N seconds. The classic matches come from a fixed seed.
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -18,11 +16,10 @@ using namespace sls;
 
 namespace {
 
-// Seeded, platform-independent draws (see optimaru/utils/random.hpp).
 using DemoRandom = optimaru::PortableRandom;
 
 constexpr int ROUNDS = 32;
-// Round 0 is a Wednesday (0=Mon .. 6=Sun), so the weekend rounds are fixed.
+// 0 = Monday .. 6 = Sunday. Fixed, so the weekend rounds are always the same.
 constexpr int FIRST_ROUND_DAY_OF_WEEK = 2;
 
 const int DISTANCE_IN_KM[14][14] = {
@@ -51,7 +48,6 @@ LeagueSchedule generateDemoData() {
     LeagueSchedule schedule;
     DemoRandom random(0);
 
-    // Rounds: weekends flagged from the pinned first day of week.
     for (int i = 0; i < ROUNDS; ++i) {
         Round round;
         round.index = i;
@@ -59,7 +55,6 @@ LeagueSchedule generateDemoData() {
         schedule.rounds.push_back(round);
     }
 
-    // Teams + distances.
     for (int i = 0; i < 14; ++i) {
         schedule.teams.push_back({std::to_string(i + 1), TEAM_NAMES[i]});
     }
@@ -68,7 +63,7 @@ LeagueSchedule generateDemoData() {
         for (int j = 0; j < 14; ++j) schedule.distanceToTeam[i][j] = DISTANCE_IN_KM[i][j];
     }
 
-    // Matches: every ordered pair (i, j), i != j — 182 of them.
+    // Every ordered pair (i, j), i != j.
     for (int i = 0; i < 14; ++i) {
         for (int j = 0; j < 14; ++j) {
             if (i == j) continue;
@@ -80,8 +75,8 @@ LeagueSchedule generateDemoData() {
         }
     }
 
-    // 5% classic matches: pick the k-th non-classic match, k uniform in
-    // [0, size), `size` shrinking by one per pick.
+    // 5% of the matches are classic: each draw takes a random one of those that are not classic
+    // yet.
     const int classicPicks = static_cast<int>(schedule.matches.size() * 0.05);  // 9
     int size = static_cast<int>(schedule.matches.size());
     for (int pick = 0; pick < classicPicks && size > 0; ++pick, --size) {
@@ -94,7 +89,7 @@ LeagueSchedule generateDemoData() {
             }
         }
     }
-    // Symmetric closure: the reversed fixture of a classic match is classic.
+    // The return match of a classic match is classic too.
     for (Match& match : schedule.matches) {
         if (match.classicMatch) continue;
         for (const Match& other : schedule.matches) {

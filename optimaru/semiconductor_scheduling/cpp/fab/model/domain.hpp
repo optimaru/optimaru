@@ -14,26 +14,17 @@
 
 namespace fab {
 
-// ---------------------------------------------------------------------------
-// Semiconductor fab scheduling: re-entrant lots on alternative tools
-// ---------------------------------------------------------------------------
-// Lots follow a route of operations. Each operation runs on one of its
-// eligible machines (each option has its own duration and preference cost),
-// possibly together with other lots on a batch tool, needs auxiliary
-// resources (operators, reticles, ...) while it runs, and is bounded by
-// queue-time limits towards the next route step. Machines and resources have
-// downtime; consecutive runs of different recipe families need a setup;
-// moving between equipment groups needs transport time. Pins freeze an
-// operation on its machine and time.
+// Lots follow a route of operations. Each runs on one of its eligible machines (with its own
+// duration and preference cost), on a batch tool together with others, uses auxiliary resources and
+// has queue-time limits before the next step. Machines and resources have downtime, runs of
+// different recipe families need a setup, and moving between machine groups takes transport time. A
+// pin freezes an operation on its machine and time.
 //
-// Times, durations and costs are int64 (`Time`): the Pydantic contract uses
-// unbounded ints and the capacity areas multiply excess by time.
+// Times, durations and costs are int64.
 using Time = std::int64_t;
 
-// Checked int64 arithmetic for the times the decoder derives and the costs
-// the score terms sum: a result outside
-// int64 throws std::overflow_error (OverflowError in Python) instead of
-// wrapping.
+// int64 arithmetic for derived times and summed costs that throws std::overflow_error
+// (OverflowError in Python) instead of wrapping.
 namespace checked {
 
 [[noreturn]] inline void overflow() {
@@ -68,12 +59,7 @@ inline std::int64_t mul(std::int64_t a, std::int64_t b) {
 
 }  // namespace checked
 
-// The engine's Score as is: there is no medium level.
-//   hard = -(sum of the 14 hard constraints' raw costs, weight 1 each)
-//   soft = -(machinePreferenceCost + minBatchSizeCost
-//            + machineLoadImbalanceCost + 10 * weightedTardinessCost
-//            + cycleTimeCost + makespanCost)
-// The weights are the components' kDefaultWeight (fab/score/constraint/*.hpp).
+// The engine's own score, without a medium level.
 using Score = optimaru::Score;
 
 // [start, end), end > start.
@@ -113,19 +99,18 @@ struct Operation {
     std::string id;
     std::string family;  // recipe family: batching and setup transitions
     std::vector<MachineOption> eligibleMachines;
-    // Indices into auxiliaryResources. Duplicates are kept: an operation
-    // listing a resource twice uses it twice.
+    // Indices into auxiliaryResources; one listed twice is used twice.
     std::vector<int> requiredResources;
     Time minQueueTime = 0;             // minimum wait after this step
     std::optional<Time> maxQueueTime;  // maximum wait after this step
 
     // Filled by ScoreCalculator::prepare:
     int familyIndex = -1;
-    // machine -> the LAST eligible option on it (the scorer's last-wins
-    // lookup of a machine among the options), as (machine, option index).
+    // (machine, option index): the last eligible option on each machine, which is the one the
+    // scorer reads.
     std::vector<std::pair<int, int>> lastOptionOfMachine;
 
-    // The last option on `machine`, or nullptr when it is not eligible.
+    // The last option on `machine`; nullptr when it is not eligible.
     const MachineOption* lastOptionOn(int machine) const {
         for (const auto& [m, index] : lastOptionOfMachine) {
             if (m == machine) return &eligibleMachines[static_cast<std::size_t>(index)];
@@ -161,7 +146,7 @@ struct TransportTime {
     Time duration = 0;
 };
 
-// One operation placed on a machine: lot / operation / machine indices.
+// One operation on a machine; all three are indices.
 struct Assignment {
     int lot = 0;
     int operation = 0;
@@ -171,44 +156,26 @@ struct Assignment {
     std::optional<std::string> batchId;
 };
 
-// ---------------------------------------------------------------------------
-// OperationRow  (entity)
-// ---------------------------------------------------------------------------
-// One row per (lot, operation), lot order then route order. The decision
-// variable folds the two decisions of the search state into one int:
+// One row per (lot, operation), in lot and route order. The decision:
 //
-//   value = rank * K + slot     (K = maxOptionCount, the most eligible
-//                                machines of any operation)
+//   value = rank * K + slot     (K = maxOptionCount, the most eligible machines of any operation)
+//   rank in [0, rows)  the decode priority (ties: the lot's priority, then its id)
+//   slot in [0, K)     the machine option (option index = slot % the row's option count)
+//   -1                 unassigned: this row and the rest of its route get no assignment
 //
-//   rank in [0, rows)  the decode priority (ties fall back to the lot's
-//                      priority, then its id)
-//   slot in [0, K)     the machine option, used modulo the row's own option
-//                      count (option index = slot % options)
-//   -1                 unassigned: the decoder stops the lot here (this row
-//                      and the rest of its route get no assignment)
-//
-// The schedule itself is derived: the serial schedule-generation decoder
-// (fab/model/decoder.hpp) turns the values into assignments. Pinned rows are NOT
-// engine-pinned: their rank still decides when the lot's next step becomes
-// ready (their placement is the pin).
+// The decoder (fab/model/decoder.hpp) turns the values into assignments. A pinned row is not pinned
+// for the engine: its rank still decides when the lot's next step becomes ready.
 struct OperationRow {
     int lot = 0;
     int operation = 0;
     int value = -1;
 };
 
-// ---------------------------------------------------------------------------
-// SemiconductorSchedule  (solution)
-// ---------------------------------------------------------------------------
-// Two modes, one flag:
-//   data mode (searching == false, the default): the score is that of
-//     `assignments` exactly as given (calculate_score / constraint_costs);
-//   search mode (searching == true, only inside Solver::solve and the tests
-//     that drive a Editor): the score is that of the decoded decision
-//     values — or of `seedAssignments` as supplied while every row holds its
-//     seedValues and the seed was complete.
+// The problem and its solution, scored in one of two modes:
+//   data mode (searching == false, the default): `assignments` as given;
+//   search mode (searching == true, inside Solver::solve): the decoded values, or
+//     `seedAssignments` as given while the seed was complete and every row holds its seed value.
 struct SemiconductorSchedule {
-    // --- facts ---
     std::vector<Machine> machines;
     std::vector<AuxiliaryResource> auxiliaryResources;
     std::vector<SetupTime> setupTimes;
@@ -216,10 +183,8 @@ struct SemiconductorSchedule {
     std::vector<Lot> lots;
     std::vector<Assignment> pinnedAssignments;  // one per operation at most
 
-    // --- input / output ---
     std::vector<Assignment> assignments;
-    // Start the search from `assignments` (see Solver::solve); reset to false
-    // once a solve has used it.
+    // Start the search from `assignments`. A solve resets it to false.
     bool warmStart = false;
     Time makespan = 0;
     std::int64_t totalWeightedTardiness = 0;
@@ -227,14 +192,14 @@ struct SemiconductorSchedule {
     Score score;
     bool scored = false;  // false: makespan / totals / score are not set
 
-    // --- search state (Solver::solve) ---
+    // The search state (Solver::solve).
     std::vector<OperationRow> rows;
     bool searching = false;
     bool seedComplete = false;
     std::vector<int> seedValues;
     std::vector<Assignment> seedAssignments;
 
-    // --- prepared by ScoreCalculator::prepare (idempotent) ---
+    // Filled by ScoreCalculator::prepare:
     bool prepared = false;
     int maxOptionCount = 1;                           // K
     std::vector<std::string> groupNames;              // machine groups, first appearance
@@ -258,19 +223,16 @@ struct SemiconductorSchedule {
         return static_cast<int>(operationOfRow(row).eligibleMachines.size());
     }
 
-    // --- the composite value encoding (see OperationRow) ---
     int value_count() const { return rowCount() * maxOptionCount; }
     int valueOf(int rank, int slot) const { return rank * maxOptionCount + slot; }
     int rankOf(int value) const { return value / maxOptionCount; }
     int slotOf(int value) const { return value % maxOptionCount; }
-    // The option index a value selects on `row`; -1 for an unassigned value.
+    // The option index of a value on `row`; -1 when unassigned.
     int optionIndexOf(int row, int value) const {
         return value < 0 ? -1 : slotOf(value) % optionCountOfRow(row);
     }
 
-    // --- prepared lookups ---
-    // Setup time between two families on a machine group: the last
-    // setupTimes entry for the triple wins, a missing entry is 0.
+    // Setup time between two families on a machine group. The last setupTimes entry wins; none = 0.
     Time setupTime(int group, int fromFamily, int toFamily) const {
         if (group < 0 || fromFamily < 0 || toFamily < 0) return 0;
         const std::size_t f = familyNames.size();
@@ -280,7 +242,7 @@ struct SemiconductorSchedule {
         const auto it = setupByKey.find(key);
         return it == setupByKey.end() ? 0 : it->second;
     }
-    // Transport time between machine groups: last entry wins, missing = 0.
+    // Transport time between two machine groups. The last entry wins; none = 0.
     Time transportTime(int fromGroup, int toGroup) const {
         return transportByGroup[static_cast<std::size_t>(fromGroup) * groupNames.size() +
                                 static_cast<std::size_t>(toGroup)];
@@ -292,13 +254,9 @@ struct SemiconductorSchedule {
 
 }  // namespace fab
 
-// ---------------------------------------------------------------------------
-// SolutionTraits: entities are the operation rows, the decision variable
-// is OperationRow::value, the value range is the (rank x slot) grid. No
-// engine pinning (see OperationRow). value_count reads maxOptionCount, so
-// ScoreCalculator::prepare must have run (Solver::solve and every calculator
-// call it).
-// ---------------------------------------------------------------------------
+// Entities are the operation rows, the variable is OperationRow::value, the values are the (rank,
+// slot) pairs. The engine pins none (see OperationRow). value_count reads maxOptionCount, so
+// ScoreCalculator::prepare must have run.
 template <>
 struct optimaru::SolutionTraits<fab::SemiconductorSchedule> {
     static constexpr optimaru::Shape shape = optimaru::Shape::Assignment;

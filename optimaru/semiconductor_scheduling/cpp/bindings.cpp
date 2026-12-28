@@ -1,7 +1,3 @@
-// pybind11 bindings for the semiconductor-scheduling C++ domain (namespace
-// fab). The Python extension links the fab::* implementation in fab/ beside this file
-// and imports the generic optimaru engine from core/optimaru; the engine itself is not
-// modified here.
 #include <pybind11/functional.h>  // std::function <-> Python callable (on_new_best)
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>  // std::vector / std::optional / std::string conversions
@@ -27,7 +23,7 @@ namespace opy = optimaru::python;
 
 namespace {
 
-// A (hard, soft) pair from a Score or any 2-sequence, for the comparisons.
+// A (hard, soft) pair from a Score or any sequence of two, for the comparisons.
 bool pairOf(const py::handle& other, std::int64_t& hard, double& soft) {
     if (py::isinstance<Score>(other)) {
         const Score& s = other.cast<const Score&>();
@@ -55,7 +51,7 @@ int compare(const Score& s, std::int64_t hard, double soft) {
     return 0;
 }
 
-// Python modulo: an option index from any int choice.
+// Modulo as in Python: an option index from any int.
 int optionOf(const SemiconductorSchedule& schedule, int row, std::int64_t choice) {
     const std::int64_t count = schedule.optionCountOfRow(row);
     return static_cast<int>(((choice % count) + count) % count);
@@ -72,8 +68,7 @@ void storeScore(SemiconductorSchedule& schedule, const Score& score) {
 PYBIND11_MODULE(_core, m) {
     m.doc() = "Semiconductor fab scheduling — optimaru engine-backed C++ wrapper exposed to Python";
 
-    // (hard, soft), lexicographic. Also a 2-tuple: iterable, indexable and
-    // comparable with Scores and (hard, soft) pairs, like a NamedTuple.
+    // Behaves like a NamedTuple: iterable, indexable and comparable with (hard, soft) pairs.
     py::class_<Score>(m, "Score", py::module_local())
             .def(py::init([](std::int64_t hard, double soft) { return Score{hard, soft}; }),
                  py::arg("hard") = 0, py::arg("soft") = 0.0)
@@ -290,14 +285,13 @@ PYBIND11_MODULE(_core, m) {
                  py::arg("transport_times") = std::vector<TransportTime>{}, py::arg("lots"),
                  py::arg("pinned_assignments") = std::vector<Assignment>{},
                  py::arg("assignments") = std::vector<Assignment>{}, py::arg("warm_start") = false)
-            // Facts are read-only (copies): the schedule is validated once.
+            // Read-only: the schedule is validated once.
             .def_readonly("machines", &SemiconductorSchedule::machines)
             .def_readonly("auxiliary_resources", &SemiconductorSchedule::auxiliaryResources)
             .def_readonly("setup_times", &SemiconductorSchedule::setupTimes)
             .def_readonly("transport_times", &SemiconductorSchedule::transportTimes)
             .def_readonly("lots", &SemiconductorSchedule::lots)
             .def_readonly("pinned_assignments", &SemiconductorSchedule::pinnedAssignments)
-            // A new assignment list is validated and clears the stored score.
             .def_property(
                     "assignments", [](const SemiconductorSchedule& s) { return s.assignments; },
                     [](SemiconductorSchedule& s, std::vector<Assignment> assignments) {
@@ -319,8 +313,7 @@ PYBIND11_MODULE(_core, m) {
             "calculate_score",
             [](SemiconductorSchedule& schedule, const py::object& constraints) {
                 ScoreCalculator::prepare(schedule);
-                // The full recompute knows the default picks only; a list (repeats and
-                // offsets included) takes the assembly path.
+                // The full recompute knows the default set only.
                 if (constraints.is_none()) return ScoreCalculator::score(schedule);
                 DecomposedCalculator calculator;
                 opy::apply_constraints([] { return defaultConstraints(); }, constraints)
@@ -360,10 +353,6 @@ PYBIND11_MODULE(_core, m) {
             .def(py::init<Solver::Config>(), py::arg("config"))
             .def("solve", py::overload_cast<SemiconductorSchedule&>(&Solver::solve),
                  py::arg("schedule"), py::call_guard<py::gil_scoped_release>())
-            // The same search scored by a caller-chosen constraint set. A name
-            // may be picked several times: every pick is its own instance (a
-            // fresh copy of the default component, reading the calculator's one
-            // shared schedule view) with its own knobs.
             .def(
                     "solve_with_constraints",
                     [](Solver& solver, SemiconductorSchedule& schedule,
@@ -374,8 +363,6 @@ PYBIND11_MODULE(_core, m) {
                     },
                     py::arg("schedule"), py::arg("constraints") = py::none());
 
-    // constraint_costs() reads schedule.assignments; a global constraint reports its total as one
-    // element.
     opy::bind_constraints<SemiconductorSchedule>(
             m, "schedule", [] { return defaultConstraints(); }, &ScoreCalculator::prepare);
 
@@ -397,7 +384,6 @@ PYBIND11_MODULE(_core, m) {
                     &ScoreCalculator::prepare),
             names);
 
-    // The per-item lists (one item per lot, pair, machine, window, ...).
     m.def(
             "constraint_items",
             [](SemiconductorSchedule& schedule) {
@@ -414,7 +400,7 @@ PYBIND11_MODULE(_core, m) {
             "Per-item raw costs of every constraint on schedule.assignments (one list per "
             "constraint).");
 
-    // --- the decoder, for tests and tools ---------------------------------
+    // The decoder, for tests and tools.
     m.def(
             "default_choices",
             [](SemiconductorSchedule& schedule) {

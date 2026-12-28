@@ -10,41 +10,27 @@
 
 namespace fab {
 
-// ---------------------------------------------------------------------------
-// ScheduleEvaluator — the incremental raw costs of a schedule
-// ---------------------------------------------------------------------------
-// The engine behind the shared schedule view of the constraint assembly
-// (fab/score/constraint/common.hpp). Data mode: the raw costs of
-// `assignments`, computed once per reset. Search mode (schedule.searching):
+// The incremental raw costs behind the constraint components (fab/score/constraint/common.hpp).
 //
-//   1. a decision-value change only records the row (markChanged);
-//   2. totals() re-decodes lazily, once, from the earliest readyStep of the
-//      changed rows (Decoder: the steps before it cannot change);
-//   3. every row whose placement changed (machine, start, end or list
-//      position) marks its row, lot, old and new machine, their groups, the
-//      resources it uses and its pin dirty; only those units are re-costed,
-//      through the components' own unit formulas, and the totals move by
-//      the difference;
-//   4. while every row holds its seed value and the seed was complete, the
-//      totals are the seed's (the supplied assignments, never decoded).
-//
-// Equal to rawCostsOf(decode(values)) — or of the seed — by construction:
-// the unit formulas are the same and a unit is re-costed whenever anything it
-// reads changed. The tests check it on random move sequences.
+// In data mode: the raw costs of `assignments`, computed once per reset. In search mode a changed
+// value is only recorded, and totals() decodes once, from the earliest readyStep of the changed
+// rows. Every row whose placement changed marks its row, lot, machines, groups, resources and pin
+// as dirty, and only those units are priced again, with the components' own formulas. While every
+// row holds its seed value and the seed was complete, the totals are those of the seed as given,
+// never decoded.
 class ScheduleEvaluator {
 public:
     ScheduleEvaluator() = default;
-    // Not copyable: current_ points into this object's own totals.
+    // Not copyable: current_ points to its own totals.
     ScheduleEvaluator(const ScheduleEvaluator&) = delete;
     ScheduleEvaluator& operator=(const ScheduleEvaluator&) = delete;
 
     void reset(const SemiconductorSchedule& schedule);
-    // `row`'s decision value is changing (or has changed): before or after
-    // the write, any number of times.
+    // Call it before or after the write to `row`'s value, any number of times.
     void markChanged(int row);
     const RawTotals& totals() { return current_ != nullptr ? *current_ : refresh(); }
 
-    // Steps decoded since reset (diagnostics: the incremental saving).
+    // Steps decoded since the reset.
     std::int64_t decodedSteps() const { return decoder_.decidedSteps(); }
 
 private:
@@ -64,14 +50,13 @@ private:
     RawTotals seedTotals_{};
     RawTotals totals_{};
 
-    // decode state
     Decoder decoder_;
     std::vector<int> option_;
     std::vector<std::int64_t> rank_;
     std::vector<int> decodedValue_;  // the value option_/rank_ hold per row
     int decodeFrom_ = Decoder::kNever;
-    // The rows whose value changed since the last decode, with the value each
-    // had; and those of the last decode, for restoreRejected().
+    // The rows changed since the last decode with their values before, and those of the last
+    // decode, for restoreRejected().
     std::vector<int> changed_, changedFrom_;
     std::vector<int> lastChanged_, lastChangedFrom_;
     int lastFirst_ = 0, lastEnd_ = 0;  // the output range the last decode decided
@@ -79,19 +64,18 @@ private:
     std::vector<char> isPending_;
     std::vector<char> matchesSeed_;
     int seedMismatches_ = 0;
-    // The totals of the values as last marked (data mode: of `assignments`),
-    // until the next markChanged() or reset(): the twenty components each ask
-    // once per score, and only the first call decodes and re-costs.
+    // The totals until the next markChanged() or reset(): twenty components ask per score, and only
+    // the first call decodes.
     const RawTotals* current_ = nullptr;
 
-    // scoring view of the decoded schedule
+    // The decoded schedule as the terms read it.
     std::vector<ScorePlacement> place_;
     std::vector<char> placed_;
     std::vector<std::vector<int>> machineRows_;
     std::vector<int> positionOnMachine_;
     std::vector<std::vector<int>> machinesOfGroup_;
 
-    // unit caches (raw, per term)
+    // Raw costs per unit.
     std::vector<std::int64_t> rowEligibility_, rowPreference_;
     struct LotCache {
         std::int64_t precedence = 0, maxQueue = 0, minQueue = 0, transport = 0;
@@ -109,13 +93,13 @@ private:
     std::vector<std::int64_t> pin_;
     std::vector<std::int64_t> group_;
 
-    // dirty units
+    // Units to price again.
     std::vector<char> dirtyRow_, dirtyLot_, dirtyMachine_, dirtyResource_, dirtyPin_, dirtyGroup_;
     std::vector<int> dirtyRows_, dirtyLots_, dirtyMachines_, dirtyResources_, dirtyPins_,
             dirtyGroups_;
     bool dirtyMakespan_ = false;
 
-    // scratch
+    // Buffers.
     std::vector<int> movedRows_;  // rows whose placement may have changed since recost()
     PlacementList scratch_;
 };

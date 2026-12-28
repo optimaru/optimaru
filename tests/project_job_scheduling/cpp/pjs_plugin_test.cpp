@@ -1,27 +1,4 @@
-// Plugin-assembly (pjs/constraints.hpp) tests, engine test/ style: check() + a
-// non-zero exit on any failure.
-//   (a) the default assembly on the engine's DecomposedObjective
-//       reproduces the full recompute bit-for-bit on 300 random
-//       assignments (unassigned allocations included)
-//   (b) incremental score == full recompute across 1500 random moves driven
-//       through the engine's Editor protocol (plugin path)
-//   (c) partial assemblies: each component in isolation, hand-computed
-//   (d) weight / level / exponent overrides
-//   (e) constraint_totals() explains exactly the reported score
-//   (f) a 2-second solve(schedule, calculator) under ScoreChecks::Full
-//   (g) raw costs by hand through constraint_costs(): one positive and one
-//       zero case per constraint
-//   (h) the catalog (info()) equals the components' constants; level and
-//       weight guards
-//   (i) the medium level (projectDelayCost): the default fold, hard(),
-//       soft() and an explicit weight; solve() reports the assembly's levels
-//   (j) incremental == full recompute with the medium term overridden
-//   (k) repeated components and the offset / clip knobs: a hand-calculated
-//       repeat, threshold and literal offsets by hand on the global totals
-//       (each shaped once), the literal formula refused on hard at reset and
-//       kept on soft (and on the into_soft medium), incremental == a fresh
-//       recompute over a random walk and a ScoreChecks::Full solve with repeated,
-//       shifted components
+// Tests of the constraint components and the assembly (pjs/constraints.hpp).
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -58,7 +35,7 @@ void checkScore(const std::string& label, const Score& actual, long expectedHard
     if (!ok) ++failures;
 }
 
-// One project, one resource; jobs/allocations appended by addJob below.
+// One project, one resource; addJob below appends the jobs and allocations.
 ProjectJobSchedule makeBase(int resourceCapacity, bool renewable, int criticalPathDuration) {
     ProjectJobSchedule schedule;
     schedule.projects.push_back({"1", 0, criticalPathDuration});
@@ -89,8 +66,7 @@ int addJob(ProjectJobSchedule& schedule, JobType jobType, int duration,
     schedule.allocations.push_back(allocation);
     const int index = schedule.allocationCount() - 1;
     if (delay >= 0) {
-        // Single-mode jobs everywhere in these fixtures: maxModeCount == 1,
-        // so the composite value is simply the delay.
+        // Every job has one mode, so the value is the delay.
         schedule.allocations[index].modeDelay = delay;
     }
     return index;
@@ -248,9 +224,8 @@ void verifyIncremental() {
     std::printf("\n");
 }
 
-// The constraints share one ScheduleDates, which looks only at the allocations
-// a change can move, and once per score however many constraints read it.
-// Undoing a change and making the next one is one look.
+// The constraints share one ScheduleDates, which looks only at the allocations a change can move,
+// once per score. Undoing a change and making the next one is one look.
 void verifySharedDates() {
     std::printf("== Shared dates (ScheduleDates) ==\n");
     // source -> a -> b -> sink, and a second project beside it.
@@ -291,9 +266,7 @@ void verifySharedDates() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (c) Single-component assemblies.
-// -------------------------------------------------------------------------
+// Single-component assemblies.
 void verifyPartialAssemblies() {
     std::printf("== (c) Single-component assemblies ==\n");
 
@@ -327,8 +300,7 @@ void verifyPartialAssemblies() {
         calculator.emplace<RenewableResourceCapacityCost>();
         checkScore("renewableResourceCapacityCost alone", scoreWith(calculator, s), -3, 0, 0);
     }
-    {  // The same two jobs on DIFFERENT days: a renewable resource refreshes,
-        // so nothing is over capacity.
+    {  // The same two jobs on different days: nothing is over capacity.
         ProjectJobSchedule s = makeBase(10, /*renewable*/ true, 0);
         addJob(s, JobType::SOURCE, 0, 0, {}, 0);
         addJob(s, JobType::STANDARD, 1, 7, {0}, /*delay*/ 0);
@@ -382,7 +354,7 @@ void verifyOverrides() {
                    0, -3);
     }
     {
-        // exponent 2 shapes the raw excess (3) before the weight.
+        // The exponent shapes the raw excess of 3.
         DecomposedCalculator calculator;
         auto component = std::make_unique<NonRenewableResourceCapacityCost>();
         component->exponent = 2.0;
@@ -411,8 +383,7 @@ void verifyConstraintTotals() {
     calculator.rebuild(s);
     const optimaru::Score score = calculator.score();
 
-    // A medium total is in medium units (cost is not multiplied by the
-    // fold); fold it here to compare with the engine score.
+    // A medium total is in medium units: fold it to compare with the engine's score.
     double hard = 0.0;
     double soft = 0.0;
     for (const optimaru::ConstraintTotal& total : calculator.constraint_totals()) {
@@ -463,16 +434,10 @@ void verifyFullAssertSolve() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (g) Raw costs by hand, read through constraint_costs() (unweighted, before
-// level and exponent): every constraint once positive, once zero.
-// -------------------------------------------------------------------------
-
-// One project (release 0) with a renewable resource "ren" (index 0) and a
-// non-renewable resource "non" (index 1): SOURCE -> {A, B} -> SINK, every
-// allocation at delay 0 (single-mode jobs, so the value is the delay).
+// One project (release 0), a renewable resource "ren" and a non-renewable one "non": SOURCE -> {A,
+// B} -> SINK, all at delay 0.
 //   A: 2 days, needs ren 7 and non 8;  B: 1 day, needs ren 6 and non 6.
-// Dates: A days [0, 2), B day [0, 1), the SINK ends on day 2.
+// A runs on days [0, 2), B on [0, 1), the SINK ends on day 2.
 ProjectJobSchedule handSchedule(int renewableCapacity, int nonRenewableCapacity,
                                 int criticalPathDuration) {
     ProjectJobSchedule schedule;
@@ -518,9 +483,8 @@ void verifyRawCostsByHand() {
     std::printf("== (g) Raw costs by hand (constraintCosts) ==\n");
     using V = std::vector<double>;
     {
-        // ren 10 per day: day 0 carries 7 + 6 = 13 -> 3, day 1 carries 7 -> 0.
-        // non 10 in all: 8 + 6 = 14 -> 4. Critical path end 0 + 1 = 1, the
-        // SINK ends on day 2 -> 1 day late. Makespan: the SINK ends on day 2.
+        // ren (10 per day): day 0 has 7 + 6 = 13, 3 over. non (10 in all): 8 + 6 = 14, 4 over. The
+        // critical path ends on day 1, the SINK on day 2: 1 late, makespan 2.
         ProjectJobSchedule s = handSchedule(10, 10, 1);
         check(rawCosts(s, "nonRenewableResourceCapacityCost") == V{4.0},
               "nonRenewableResourceCapacityCost positive: 8 + 6 - 10 = 4");
@@ -534,7 +498,7 @@ void verifyRawCostsByHand() {
                    -2);
     }
     {
-        // Capacities 13 / 14 hold exactly; critical path end 2 == SINK end.
+        // Capacities 13 / 14 hold exactly, and the critical path ends with the SINK.
         ProjectJobSchedule s = handSchedule(13, 14, 2);
         check(rawCosts(s, "nonRenewableResourceCapacityCost") == V{0.0},
               "nonRenewableResourceCapacityCost zero: 14 within 14");
@@ -544,7 +508,7 @@ void verifyRawCostsByHand() {
               "projectDelayCost zero: the SINK ends on its critical path end");
     }
     {
-        // Only zero-duration milestones: the last project ends on day 0.
+        // Only milestones of duration 0: the project ends on day 0.
         ProjectJobSchedule s = makeBase(10, true, 0);
         addJob(s, JobType::SOURCE, 0, 0, {}, 0);
         addJob(s, JobType::SINK, 0, 0, {0}, 0);
@@ -607,9 +571,6 @@ void verifyCatalog() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (i) The medium level: projectDelayCost.
-// -------------------------------------------------------------------------
 using LevelScores = DecomposedCalculator::LevelScores;
 
 LevelScores levelsWith(ConstraintAssembly assembly, ProjectJobSchedule& schedule) {
@@ -627,8 +588,7 @@ bool levelsAre(const LevelScores& levels, std::int64_t hard, double medium, doub
 
 void verifyMediumLevel() {
     std::printf("== (i) Medium level ==\n");
-    // The (g) hand schedule: raw 4 + 3 hard, 1 day of project delay, makespan
-    // 2 -> 7hard/-1medium/-2soft.
+    // The hand schedule: 4 + 3 hard, 1 day of project delay, makespan 2.
     ProjectJobSchedule s = handSchedule(10, 10, 1);
     const Score recomputed = ScoreCalculator::score(s);
     {
@@ -669,11 +629,9 @@ void verifyMediumLevel() {
                     -4, -4.0, -2.0),
           "level(Medium): a hard constraint moves onto medium too");
     {
-        // solve(schedule, calculator) reports the assembly's levels. One
-        // 3-day job between the milestones, critical path 1 day: at its best
-        // (delay 0) the SINK ends on day 3, 2 days late. With
-        // projectDelayCost demoted to soft those 2 days land on SOFT (not
-        // medium), next to the makespan 3.
+        // solve(schedule, calculator) reports the assembly's levels. One 3-day job, critical path 1
+        // day: at best the SINK ends on day 3, 2 late. With projectDelayCost on soft those 2 days
+        // are soft, next to the makespan of 3.
         ProjectJobSchedule one = makeBase(10, true, /*criticalPathDuration*/ 1);
         one.delayRangeSize = 5;
         addJob(one, JobType::SOURCE, 0, 0, {}, 0);
@@ -688,10 +646,8 @@ void verifyMediumLevel() {
         checkScore("solve() with projectDelayCost demoted", one.score, 0, 0, -5);
     }
     {
-        // on_new_best reports the calculator's levels like the final score, not
-        // the decoded engine fold: demoted to soft at weight 10^9, the 2 days
-        // of delay make a soft total of 2 * 10^9 + 3, which a decoded fold
-        // would file as -2 medium / -3 soft.
+        // on_new_best reports the calculator's levels: with the delay on soft at weight 10^9 the
+        // soft total is 2 * 10^9 + 3, which a decoded fold would split into 2 medium and 3 soft.
         ProjectJobSchedule one = makeBase(10, true, /*criticalPathDuration*/ 1);
         one.delayRangeSize = 5;
         addJob(one, JobType::SOURCE, 0, 0, {}, 0);
@@ -721,10 +677,8 @@ void verifyMediumLevel() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (j) Incremental == full recompute with the medium term overridden,
-// through the Editor protocol (changes, swaps, unassignments).
-// -------------------------------------------------------------------------
+// Incremental == full recompute with the medium term overridden, over changes, swaps and
+// unassignments.
 void verifyMediumIncremental() {
     std::printf("== (j) Medium overrides: incremental == full ==\n");
     const std::vector<std::pair<std::string, std::function<ConstraintAssembly()>>> variants{
@@ -789,13 +743,8 @@ void verifyMediumIncremental() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (k) Repeated components and offsets. A repeat is a fresh copy of a
-// default component (another defaultConstraints(), the one name kept, its
-// knobs re-stated) appended with add_instances(), as the Python bindings
-// build it from a pick list. All four components are global: the exponent,
-// offset and clip shape each instance's one total.
-// -------------------------------------------------------------------------
+// A fresh copy of one default component, to append with add_instances(), as the Python bindings do
+// for a pick list. All four are globals: exponent, offset and clip shape each copy's one total.
 ConstraintAssembly copyOf(const std::string& name) {
     ConstraintAssembly copy = defaultConstraints();
     copy.only({name});
@@ -833,8 +782,8 @@ ConstraintAssembly repeatedAssembly() {
 
 void verifyRepeatsAndOffsets() {
     std::printf("== (k) Repeated components, offset / clip ==\n");
-    // The (g) hand schedule: raw non-renewable 4, renewable 3 (hard), project
-    // delay 1 (medium), makespan 2 (soft).
+    // The hand schedule: non-renewable 4, renewable 3 (hard), project delay 1 (medium), makespan 2
+    // (soft).
     {
         ProjectJobSchedule s = handSchedule(10, 10, 1);
         ScoreCalculator::prepare(s);
@@ -901,10 +850,9 @@ void verifyRepeatsAndOffsets() {
               "makespan threshold offset 1, exponent 3: (2 - 1)^3");
     }
     {
-        // On hard (the default level of both resource constraints) the literal
-        // formula with an offset is refused at reset, whichever sign and
-        // setter order: +5 would turn the renewable overload of 3 into a +2
-        // hard reward, -1 would charge a schedule without any overload.
+        // On hard the literal formula with an offset is refused at reset, for either sign and any
+        // setter order: +5 would turn an overload of 3 into a reward of 2, -1 would charge a
+        // schedule without one.
         auto resetRefusal = [](ConstraintAssembly assembly) {
             ProjectJobSchedule s = handSchedule(10, 10, 1);
             try {

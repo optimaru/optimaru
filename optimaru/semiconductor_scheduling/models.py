@@ -65,7 +65,7 @@ class MachineModel(StrictModel):
 
 
 class AuxiliaryResourceModel(StrictModel):
-    """Reusable operator, reticle, fixture, or transport resource."""
+    """A reusable operator, reticle, fixture or transport resource."""
 
     id: str = Field(min_length=1)
     capacity: int = Field(default=1, ge=1)
@@ -141,7 +141,7 @@ class AssignmentModel(StrictModel):
 
 
 class SemiconductorScheduleModel(StrictModel):
-    """Re-entrant semiconductor-fab lot and equipment scheduling contract."""
+    """The problem and its solution: lots, their routes and the equipment of a semiconductor fab."""
 
     machines: list[MachineModel] = Field(min_length=1)
     auxiliary_resources: list[AuxiliaryResourceModel] = Field(default_factory=list)
@@ -225,10 +225,10 @@ class SemiconductorScheduleModel(StrictModel):
         return self
 
     def to_core(self):
-        """pydantic -> engine object (`_core.SemiconductorSchedule`): ids become indices; facts,
-        pins, assignments (batch ids included) and warm_start are passed on. The totals and
-        scores are not: the engine recomputes them. Times beyond the engine's int64 range raise
-        ValueError; a derived time or cost that overflows int64 later raises OverflowError."""
+        """The engine object of this model, with its assignments and `warm_start`. The totals and scores are not
+        passed on: the engine recomputes them. Raises ValueError for a time outside int64; a derived time or
+        cost that leaves it later raises OverflowError.
+        """
         machine_index = {machine.id: index for index, machine in enumerate(self.machines)}
         resource_index = {resource.id: index for index, resource in enumerate(self.auxiliary_resources)}
         operation_index = {
@@ -305,9 +305,9 @@ class SemiconductorScheduleModel(StrictModel):
 
     @classmethod
     def from_core(cls, schedule) -> SemiconductorScheduleModel:
-        """engine object -> pydantic: the facts by their ids, the assignments (batch_id None or
-        a string), makespan, totals and scores (None while the schedule is not scored) and
-        warm_start."""
+        """The model of an engine object, with its assignments, makespan, totals, `warm_start` and scores (None if
+        it was never scored).
+        """
         machines = schedule.machines
         resources = schedule.auxiliary_resources
         lots = schedule.lots
@@ -397,10 +397,8 @@ class SemiconductorScheduleModel(StrictModel):
         )
 
 
-# The engine keeps times in int64 and counts in int: refuse what would not fit instead of
-# failing obscurely in the conversion. The times the decoder derives and the costs the
-# scorer sums and multiplies are checked in C++ and raise OverflowError when they leave
-# int64.
+# The engine has int64 times and int counts: refuse here what does not fit. Derived times and costs are checked
+# in C++, which raises OverflowError.
 _TIME_LIMIT = 2**62
 _COUNT_LIMIT = 2**31 - 1
 
@@ -418,26 +416,20 @@ def _count(value: int) -> int:
 
 
 def with_initial_solution(problem, solution):
-    """Return a copy of `problem` whose search starts from `solution`.
+    """A copy of `problem` whose search starts from `solution`: a solved model, or a dict of that shape.
 
-    `solution` is a solved problem model or a dict of the same shape; assignments are matched by lot and operation
-    id. Machine eligibility and duration are checked here, against every option of the operation. Anything `solve`
-    returns passes, feasible or not. Everything else, such as overlaps or route order, stays a hard penalty that the
-    seed may break.
+    Assignments are matched by lot and operation id. The machine and the duration must fit an option of the
+    operation; overlaps, route order and the rest stay costs that the solution may break. Anything `solve`
+    returns is accepted.
 
-    The search state is a machine choice and a priority rank per operation, which the serial decoder turns into a
-    schedule. The seed is converted to that state: the machine gives the choice, the order of the start times gives
-    the rank. The decoder left-shifts operations and re-derives batches, so decoding a seed can give another schedule,
-    worse as well as better, even when the seed came out of a solve.
+    A complete solution, with every operation assigned, is scored as given and comes back unchanged, batch ids
+    included, unless the search finds a strictly better schedule. The result is never worse.
 
-    Guaranteed for a complete seed, one that assigns every operation: `solve` scores the supplied assignments directly
-    without decoding them, returns them unchanged, batch ids included, unless the search finds a strictly better
-    schedule, and so never ends with a score worse than the seed's.
-
-    Not guaranteed: that the search stays close to the seed or can improve it. Every schedule it visits after the seed
-    is decoded, and a seed the decoder cannot reproduce may have no accepted neighbour, in which case it comes back
-    as supplied. A partial seed cannot be scored, so it is decoded from the start: it keeps its machines and relative
-    order, the left-out operations rank last on their default machine, and all start times are recomputed.
+    The search itself works on a machine option and a priority rank (the order of the start times) per
+    operation, which the decoder turns into a schedule. It starts operations as early as it can and forms the
+    batches again, so its schedule can differ from the solution, and a solution it cannot reproduce may have no
+    neighbour the search accepts. A partial solution is decoded from the start: it keeps its machines and order,
+    the other operations rank last on their default machine, and all start times are computed again.
     """
     if isinstance(solution, BaseModel):
         solution = solution.model_dump(mode="json")
@@ -479,11 +471,10 @@ def with_initial_solution(problem, solution):
 def search_values(problem: SemiconductorScheduleModel, solution, among=None) -> list[int]:
     """The search value (``rank * K + slot``) of every operation row of `problem` that `solution` schedules.
 
-    What a warm start from `solution` gives each row (`_core.seed_state`): the machine option
-    of its assignment and the rank of its start time among the scheduled operations, ``-1``
-    for an operation `solution` leaves out. With `among` (a set of (lot id, operation id)),
-    only those operations are read from `solution`. A `DisruptionCost` reference of this use
-    case is these values: the compiled schedule holds its rows' values only inside a solve."""
+    As a warm start reads them (`_core.seed_state`): the machine option and the rank of the start time among the
+    scheduled operations; ``-1`` for one that `solution` leaves out. With `among`, a set of (lot id, operation
+    id), only those are read. A `DisruptionCost` reference is made of these values.
+    """
     seeded = with_initial_solution(problem, solution)
     if among is not None:
         seeded.assignments = [a for a in seeded.assignments if (a.lot_id, a.operation_id) in among]
@@ -496,15 +487,14 @@ def search_values(problem: SemiconductorScheduleModel, solution, among=None) -> 
 
 
 def disruption(solved: SemiconductorScheduleModel, reference) -> DisruptionReport:
-    """How far `solved` moved from `reference`, two solved models (or dicts) matched by lot and operation id.
+    """How far `solved` moved from `reference`, a solved model or its dict, matched by lot and
+    operation id.
 
-    Both are read as search values (`search_values`): an operation counts when its machine
-    option, or the rank of its start time among the operations `reference` schedules,
-    differs. ``changed`` is their number (what `DisruptionCost` counts on these values),
-    ``by_unit`` the same by the search value index they left. `reference` may be a plan of an
-    earlier problem: operations it leaves out are new and never count. The values are read
-    from the schedules, so a solve whose decoder re-timed operations without the search
-    moving them can still show changes here."""
+    ``changed``: the operations with another search value (`search_values`), so another machine option or
+    another rank of the start time among the operations of `reference` (what `DisruptionCost` counts).
+    ``by_unit``: the same by the value they left. Operations the reference leaves out are new and never count.
+    The values are read from the schedules, so operations that only the decoder re-timed can count too.
+    """
     earlier = search_values(solved, reference)
     rows = [(lot.id, operation.id) for lot in solved.lots for operation in lot.operations]
     among = {row for row, value in zip(rows, earlier, strict=True) if value >= 0}
@@ -520,10 +510,9 @@ def parameter_uses(problem: SemiconductorScheduleModel) -> list[ParameterUse]:
     """The parameters `problem` sets that act only through a cost (docs/input-fields.md). A selection without any
     of their costs is refused.
 
-    What the decoder builds into every schedule (release times, downtime, capacities, batch families, setups,
-    transport, minimum queue times, pins) is not here: it holds whatever the constraints are. Nor are a lot's
-    `priority` and an option's `preference_cost`: the decoder's dispatch order and default machine read them,
-    whatever the constraints.
+    Not listed is what the decoder respects whatever the constraints are: release times, downtime, capacities,
+    batch families, setups, transport, minimum queue times and pins, and `priority` and `preference_cost`, which
+    it reads for its order and default machines.
     """
     uses = []
     for machine in problem.machines:
@@ -540,7 +529,7 @@ def parameter_uses(problem: SemiconductorScheduleModel) -> list[ParameterUse]:
 
 
 class SemiconductorScheduleRequest(SolveRequest):
-    """The semiconductor schedule with the settings of one solve (see `SolveRequest` for those)."""
+    """The semiconductor schedule with the settings of one solve (see `SolveRequest`)."""
 
     model_input: SemiconductorScheduleModel
 

@@ -1,17 +1,4 @@
-// Maintenance-scheduling unit tests (engine test/ style: check() + non-zero
-// exit on any failure):
-//   (a) every constraint verified against hand-computed scores, with
-//       expectations on the FULL score (a full-score calculator cannot
-//       isolate one constraint, so cross-firing constraints are accounted
-//       for in comments)
-//   (b) incremental score == full recompute across a long random walk driven
-//       through the engine's Editor protocol (before/set/after)
-//   (b2) the incrementally maintained hot (tag, day) set (the solver's
-//       violation-guided entity selection reads it) == a brute-force
-//       recomputation, across the same kind of random walk
-//   (c) a small instance solved under ScoreChecks::ScoreChecks::Full
-//   (d) the SMALL demo instance reaches 0hard; pinned jobs keep their
-//       assignment through a solve
+// Unit tests of the maintenance scheduling solver.
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -44,7 +31,7 @@ void checkScore(const std::string& label, const Score& actual, long long expecte
     if (!ok) ++failures;
 }
 
-// 2021-02-01 (a Monday) == epoch day 18659.
+// 2021-02-01 (a Monday) as an epoch day.
 constexpr std::int64_t DAY_1 = 18659;
 constexpr std::int64_t DAY_2 = DAY_1 + 1;  // Tuesday
 constexpr std::int64_t DAY_3 = DAY_1 + 2;  // Wednesday
@@ -57,12 +44,11 @@ struct JobSpec {
     std::int64_t maxEndDate;
     std::int64_t idealEndDate;
     std::vector<std::string> tags;
-    int crewIndex;           // -1 == unassigned
-    std::int64_t startDate;  // kNoDate == unassigned
+    int crewIndex;           // -1 = unassigned
+    std::int64_t startDate;  // kNoDate = unassigned
 };
 
-// Builds a 2-crew (ALPHA=0, BETA=1), 4-week schedule starting DAY_1, adds
-// the jobs, prepares, applies the assignments and returns the full score.
+// The full score of `specs` on 2 crews (ALPHA = 0, BETA = 1) over 4 weeks from DAY_1.
 Score scoreOf(const std::vector<JobSpec>& specs) {
     MaintenanceSchedule s;
     s.fromDate = DAY_1;
@@ -97,14 +83,10 @@ Score scoreOf(const std::vector<JobSpec>& specs) {
     return ScoreCalculator::score(s);
 }
 
-// -------------------------------------------------------------------------
-// (a) One constraint at a time, full-score expectations.
-// -------------------------------------------------------------------------
 void verifyConstraints() {
     std::printf("== (a) Verifying each constraint ==\n");
     const std::vector<std::string> none;
 
-    // crewConflictCost: same crew + overlapping days, -overlap hard.
     checkScore("crewConflictCost same day",
                scoreOf({{1, kNoDate, kNoDate, kNoDate, none, 0, DAY_1},
                         {1, kNoDate, kNoDate, kNoDate, none, 0, DAY_1}}),
@@ -113,7 +95,7 @@ void verifyConstraints() {
                scoreOf({{1, kNoDate, kNoDate, kNoDate, none, 0, DAY_1},
                         {1, kNoDate, kNoDate, kNoDate, none, 0, DAY_2}}),
                0, 0);
-    // [Mon,Thu) vs [Tue,Fri): overlap Tue+Wed = 2.
+    // [Mon, Thu) and [Tue, Fri) share Tuesday and Wednesday.
     checkScore("crewConflictCost 3d jobs shifted by 1",
                scoreOf({{3, kNoDate, kNoDate, kNoDate, none, 0, DAY_1},
                         {3, kNoDate, kNoDate, kNoDate, none, 0, DAY_2}}),
@@ -122,14 +104,12 @@ void verifyConstraints() {
                scoreOf({{1, kNoDate, kNoDate, kNoDate, none, 0, DAY_1},
                         {1, kNoDate, kNoDate, kNoDate, none, 1, DAY_1}}),
                0, 0);
-    // Calendar-day overlap includes weekends inside both intervals:
-    // dur 6 from Friday covers [Fri, Sat+8) = 8 calendar days.
+    // Weekend days inside both intervals count: 6 working days from Friday cover 8 calendar days.
     checkScore("crewConflictCost overlap counts weekend days",
                scoreOf({{6, kNoDate, kNoDate, kNoDate, none, 0, FRIDAY},
                         {6, kNoDate, kNoDate, kNoDate, none, 0, FRIDAY}}),
                -8, 0);
 
-    // minStartDateCost: -days started early, hard.
     checkScore("minStartDateCost on time", scoreOf({{1, DAY_2, kNoDate, kNoDate, none, 0, DAY_2}}),
                0, 0);
     checkScore("minStartDateCost later is fine",
@@ -139,45 +119,38 @@ void verifyConstraints() {
     checkScore("minStartDateCost independent of duration",
                scoreOf({{4, DAY_3, kNoDate, kNoDate, none, 0, DAY_1}}), -2, 0);
 
-    // maxEndDateCost: -days ended late, hard. end(dur 1 @ Tue) = Wed.
+    // Ends on Wednesday.
     checkScore("maxEndDateCost 1 day late", scoreOf({{1, kNoDate, DAY_2, kNoDate, none, 0, DAY_2}}),
                -1, 0);
-    // end(dur 1 @ Wed) = Thu; Thu - Mon = 3.
+    // Ends on Thursday; Thu - Mon = 3.
     checkScore("maxEndDateCost 3 days late",
                scoreOf({{1, kNoDate, DAY_1, kNoDate, none, 0, DAY_3}}), -3, 0);
     checkScore("maxEndDateCost on time", scoreOf({{1, kNoDate, DAY_3, kNoDate, none, 0, DAY_1}}), 0,
                0);
-    // end(dur 4 @ Mon) = Fri; Fri - Wed = 2.
+    // Ends on Friday; Fri - Wed = 2.
     checkScore("maxEndDateCost 2 days late (dur 4)",
                scoreOf({{4, kNoDate, DAY_3, kNoDate, none, 0, DAY_1}}), -2, 0);
 
-    // beforeIdealEndDateCost: -days ended early, soft x1 (duration 0 cases;
-    // end == start).
+    // Duration 0: the job ends where it starts.
     checkScore("beforeIdealEndDateCost on time",
                scoreOf({{0, kNoDate, kNoDate, DAY_2, none, 0, DAY_2}}), 0, 0);
-    // end(=DAY_3) is AFTER ideal DAY_1: the afterIdealEndDateCost constraint
-    // cross-fires with 2 days x 1'000'000 (beforeIdealEndDateCost
-    // alone is 0).
+    // Ends on DAY_3, 2 days after the ideal date, so only afterIdealEndDateCost counts.
     checkScore("beforeIdealEndDateCost later (after fires)",
                scoreOf({{0, kNoDate, kNoDate, DAY_1, none, 0, DAY_3}}), 0, -2'000'000);
     checkScore("beforeIdealEndDateCost 2 days early",
                scoreOf({{0, kNoDate, kNoDate, DAY_3, none, 0, DAY_1}}), 0, -2);
 
-    // afterIdealEndDateCost: -days ended late, soft x1'000'000.
     checkScore("afterIdealEndDateCost 1 day late",
                scoreOf({{1, kNoDate, kNoDate, DAY_2, none, 0, DAY_2}}), 0, -1'000'000);
     checkScore("afterIdealEndDateCost 3 days late",
                scoreOf({{1, kNoDate, kNoDate, DAY_1, none, 0, DAY_3}}), 0, -3'000'000);
-    // end(dur 1 @ Mon) = Tue, 1 day BEFORE ideal Wed: beforeIdealEndDateCost
-    // cross-fires with -1 (afterIdealEndDateCost alone is 0).
+    // Ends on Tuesday, 1 day before the ideal date, so only beforeIdealEndDateCost counts.
     checkScore("afterIdealEndDateCost earlier (before fires)",
                scoreOf({{1, kNoDate, kNoDate, DAY_3, none, 0, DAY_1}}), 0, -1);
     checkScore("afterIdealEndDateCost 2 days late (dur 4)",
                scoreOf({{4, kNoDate, kNoDate, DAY_3, none, 0, DAY_1}}), 0, -2'000'000);
 
-    // tagConflictCost: -1'000 x shared tags x overlapping days, soft. Both jobs
-    // are on the SAME crew, so crewConflictCost adds
-    // -overlap hard on the overlapping cases.
+    // Both jobs are on one crew, so an overlap is a crew conflict as well.
     checkScore("tagConflictCost no overlap",
                scoreOf({{1, kNoDate, kNoDate, kNoDate, {"Downtown"}, 0, DAY_1},
                         {1, kNoDate, kNoDate, kNoDate, {"Downtown", "Crane"}, 0, DAY_3}}),
@@ -194,21 +167,19 @@ void verifyConstraints() {
                scoreOf({{1, kNoDate, kNoDate, kNoDate, {"Downtown", "Crane"}, 0, DAY_2},
                         {1, kNoDate, kNoDate, kNoDate, {"Downtown", "Crane"}, 0, DAY_2}}),
                -1, -2'000);
-    // [Mon,Sat) vs [Tue,Fri): overlap 3 days x 2 tags = 6.
+    // [Mon, Sat) and [Tue, Fri) share 3 days; 3 x 2 tags = 6.
     checkScore("tagConflictCost 2 tags 3 days",
                scoreOf({{5, kNoDate, kNoDate, kNoDate, {"Downtown", "Crane"}, 0, DAY_1},
                         {3, kNoDate, kNoDate, kNoDate, {"Downtown", "Crane"}, 0, DAY_2}}),
                -3, -6'000);
 
-    // Unassigned jobs contribute nothing.
     checkScore("unassigned contributes nothing",
                scoreOf({{1, DAY_3, kNoDate, kNoDate, none, 0, DAY_1},
                         {9, DAY_3, DAY_1, DAY_1, {"Downtown"}, -1, kNoDate}}),
                -2, 0);
 
-    // The weekend jump of the endDate: dur 5 @ Mon ends Saturday,
-    // dur 6 @ Mon ends the NEXT Tuesday (Sat/Sun skipped). ideal = next
-    // Monday -> dur 5 is 2 days early (Sat->Mon), dur 6 is 1 day late.
+    // From Monday, 5 working days end on Saturday and 6 on the next Tuesday. The ideal end is the
+    // next Monday: 2 days early and 1 day late.
     checkScore("endDate skips weekend (before)",
                scoreOf({{5, kNoDate, kNoDate, NEXT_MONDAY, none, 0, DAY_1}}), 0, -2);
     checkScore("endDate skips weekend (after)",
@@ -242,12 +213,8 @@ MaintenanceSchedule buildRandomInstance(int jobCount, std::uint64_t seed) {
     return s;
 }
 
-// -------------------------------------------------------------------------
-// (b) Incremental score == full recompute across a random walk of change and
-// swap moves (including unassignments), driven through the Editor so
-// the before/set/after hook contract is exercised exactly like in the
-// engine.
-// -------------------------------------------------------------------------
+// Incremental == full recompute over a random walk of changes (to unassigned too) and swaps, made
+// through the Editor as the engine does.
 void verifyIncremental() {
     std::printf("== (b) Verifying incremental scoring == full recompute ==\n");
     MaintenanceSchedule s = buildRandomInstance(/*jobCount*/ 24, /*seed*/ 7);
@@ -267,13 +234,12 @@ void verifyIncremental() {
     const int steps = 3000;
     for (int step = 0; step < steps; ++step) {
         if (unit(rng) < 0.75) {
-            // ChangeMove; 10% of the time to unassigned (-1), like the
-            // construction heuristic's starting state.
+            // A change; 10% of them to unassigned.
             const int job = static_cast<int>(rng() % jobCount);
             const int value = (unit(rng) < 0.10) ? -1 : static_cast<int>(rng() % value_count);
             editor.assign(job, value);
         } else {
-            // SwapMove.
+            // A swap.
             const int a = static_cast<int>(rng() % jobCount);
             const int b = static_cast<int>(rng() % jobCount);
             const int va = s.jobs[a].crewDate;
@@ -281,7 +247,6 @@ void verifyIncremental() {
             editor.assign(a, vb);
             editor.assign(b, va);
         }
-        // Full recompute on the same assignment.
         for (int i = 0; i < jobCount; ++i) shadow.jobs[i].crewDate = s.jobs[i].crewDate;
         const Score full = ScoreCalculator::score(shadow);
         const Score incremental = editor.score();
@@ -296,12 +261,8 @@ void verifyIncremental() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (b2) The hot (tag, day) set the solver's entity_hint samples from is
-// kept by the TagDays context, change by change, so — like the score itself
-// — it has to survive a random walk. It must be exactly the set of cells
-// occupied by two or more jobs (the cells that carry a tagConflictCost).
-// -------------------------------------------------------------------------
+// The hot cells of TagDays (which the solver's entity_hint draws from) == the (tag, day) cells with
+// two jobs or more, over a random walk.
 void verifyHotTagCells() {
     std::printf("== (b2) Verifying the incremental hot (tag, day) set ==\n");
     MaintenanceSchedule s = buildRandomInstance(/*jobCount*/ 24, /*seed*/ 11);
@@ -324,7 +285,7 @@ void verifyHotTagCells() {
         editor.assign(job, unit(rng) < 0.10 ? -1 : static_cast<int>(rng() % value_count));
         editor.score();
 
-        // Brute-force reference: count the occupants of every (tag, day) cell.
+        // The reference: count the jobs of every cell.
         std::vector<int> counts(static_cast<std::size_t>(s.tagCount) * s.dayCount, 0);
         for (const Job& j : s.jobs) {
             if (j.crewDate < 0) continue;
@@ -391,10 +352,6 @@ void verifyFullAssertSolve() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (d) The SMALL demo instance (fixed Monday for reproducibility)
-// reaches 0hard, and a pinned job keeps its assignment through a solve.
-// -------------------------------------------------------------------------
 void verifyDemoAndPinnedSolve() {
     std::printf("== (d) SMALL demo reaches 0hard; pinning holds ==\n");
     MaintenanceSchedule s = generateDemoData(DemoData::SMALL, DAY_1);
@@ -402,7 +359,7 @@ void verifyDemoAndPinnedSolve() {
           "SMALL demo: 3 crews, 14 jobs");
     ScoreCalculator::prepare(s);
 
-    // Pin job 0 to its earliest in-window start on Gamma crew.
+    // Job 0 is pinned to the first start of its window, on the Gamma crew.
     int pinnedValue = -1;
     for (int d = 0; d < s.dateCount(); ++d) {
         const Job& job = s.jobs[0];

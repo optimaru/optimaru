@@ -1,4 +1,4 @@
-"""Minimal-disruption replanning: `DisruptionCost` with a reference plan, and `disruption()`."""
+"""Minimal-disruption replanning with `DisruptionCost` and `disruption()`."""
 
 import pytest
 
@@ -37,7 +37,7 @@ def test_the_report_counts_the_matches_that_left_their_round(reference):
 @pytest.mark.parametrize("as_dict", [False, True])
 def test_a_heavy_disruption_cost_keeps_the_reference_rounds_with_one_match_new(reference, as_dict):
     given = reference.model_dump(mode="json") if as_dict else reference.model_copy(deep=True)
-    # The reference leaves one match unassigned: it is new and never counts.
+    # The reference leaves one match out: it is new and never counts.
     new = reference.matches[0].id
     if as_dict:
         given["matches"] = [match for match in given["matches"] if match["id"] != new]

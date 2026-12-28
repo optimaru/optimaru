@@ -12,28 +12,23 @@
 
 namespace mnt {
 
-// Per job, the first and the last start date worth proposing (indices of
-// MaintenanceSchedule::startDates; see buildDateWindows in solver.cpp).
+// Per job the first and the last start date worth proposing, as indices into
+// MaintenanceSchedule::startDates (see buildDateWindows in solver.cpp).
 struct DateWindows {
     std::vector<int> lo, top;
 };
 
-// ---------------------------------------------------------------------------
-// InsertJobMove: a job goes to a date, and the crew's other jobs make room
-// ---------------------------------------------------------------------------
-// On a crew without idle days a change always lands on another job, which is a
-// hard conflict, and a swap fits only two jobs of one length. This move takes
-// a job to a date of its window, on its own crew or on another one, and pushes the
-// jobs in its way: those that start on that date or after it go later, those
-// that started before it go earlier, each just as far as it has to and the next one in
-// turn. The crew stays free of conflicts; what the pushed jobs pay for their
-// new dates is for the score to say. A push to a start outside the calendar,
-// or into a pinned job, is no move.
+// A job goes to a date of its window, on its own crew or another one, and the crew's jobs in its
+// way are pushed: those that start on that date or later go later, those that started before go
+// earlier, each as little as it has to. The crew stays free of conflicts; the score decides what
+// the new dates of the pushed jobs cost. A push outside the calendar or into a pinned job is no
+// move.
 //
-// Cost per move: the cells of one crew over the days that change hands.
+// On a crew without idle days a change always hits another job (hard), and a swap fits only two
+// jobs of one length.
 class InsertJobMove final : public optimaru::BatchMove<MaintenanceSchedule> {
 public:
-    // Reads who is where from `calculator`, which outlives the move.
+    // `calculator` tells who is where and must outlive the move.
     InsertJobMove(const optimaru::DecomposedObjective<MaintenanceSchedule>& calculator,
                   DateWindows windows)
         : calculator_(&calculator), windows_(std::move(windows)) {}
@@ -53,7 +48,7 @@ public:
         if (schedule.crewDateOf(start, crew) == inserted.crewDate) return false;
         changes.push_back({job, schedule.crewDateOf(start, crew)});
 
-        // Later: `free` is the first day behind everything placed so far.
+        // Later: `free` is the first day after everything placed so far.
         int free = start + inserted.durationInDays;
         for (int date = start; date < free && date < schedule.dateCount(); ++date) {
             for (int other : jobsAt(schedule, date, crew)) {
@@ -64,7 +59,6 @@ public:
                 free += pushed.durationInDays;
             }
         }
-        // Earlier: `taken` is the first day of everything placed so far.
         int taken = start;
         for (int date = start - 1; date >= 0 && date + schedule.maxDuration > taken; --date) {
             for (int other : jobsAt(schedule, date, crew)) {

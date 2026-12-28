@@ -56,7 +56,7 @@ void ScheduleEvaluator::reset(const SemiconductorSchedule& schedule) {
     lastChanged_.clear();
     movedRows_.clear();
 
-    // Nothing placed yet: every unit is dirty against all-zero caches.
+    // Nothing is placed yet: every unit is dirty and every cached cost 0.
     place_.assign(n, ScorePlacement{});
     placed_.assign(n, 0);
     machineRows_.assign(machines, {});
@@ -119,8 +119,7 @@ void ScheduleEvaluator::applyPending() {
             matchesSeed_[static_cast<std::size_t>(row)] = matches ? 1 : 0;
         }
         if (value != decodedValue_[static_cast<std::size_t>(row)]) {
-            // Steps before this row's readyStep (in the last decode) never
-            // read it, so they stand.
+            // The steps before this row's readyStep never read it, so they stand.
             decodeFrom_ = std::min(decodeFrom_, decoder_.readyStep(row));
             changed_.push_back(row);
             changedFrom_.push_back(decodedValue_[static_cast<std::size_t>(row)]);
@@ -132,12 +131,11 @@ void ScheduleEvaluator::applyPending() {
     pending_.clear();
 }
 
-// A search takes most of its moves back, and the next move is then one change
-// to the schedule before the last decode, which the decoder can still bring
-// back without deciding it again.
+// A search takes most of its moves back. The next move is then one change away from the decode
+// before the last, which the decoder can still restore.
 void ScheduleEvaluator::restoreRejected() {
-    // A row the last decode never reached can have changed since without a new
-    // one, but the decode before may have read it.
+    // A row the last decode never reached may have changed without a new decode, but the decode
+    // before may have read it.
     if (lastChanged_.empty() || !changed_.empty() || decodeFrom_ != Decoder::kNever) return;
     const SemiconductorSchedule& schedule = *schedule_;
     for (int row : lastChanged_) {
@@ -228,8 +226,8 @@ void ScheduleEvaluator::updatePlacement(int row) {
         p.start = d.start;
         p.end = d.end;
         p.seq = d.seq;
-        // A decoded batch is the items of one machine with equal (family,
-        // start, end), which is the partition the batch ids give.
+        // A decoded batch: the items of one machine with equal (family, start, end), the partition
+        // the batch ids give.
         p.batchKey = {true, d.start, d.end};
         std::vector<int>& list = machineRows_[static_cast<std::size_t>(p.machine)];
         positionOnMachine_[r] = static_cast<int>(list.size());

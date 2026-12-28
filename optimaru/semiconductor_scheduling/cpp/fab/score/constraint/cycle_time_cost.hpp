@@ -5,11 +5,8 @@
 
 namespace fab {
 
-// Soft, weight 1: cycleTimeCost — elapsed time from lot release to
-// completion. Raw cost per lot with its last route step assigned =
-// max(0, last end - release time); the sum is also the schedule's
-// total_cycle_time. 0 = no lot with a completed route takes any time (a
-// lower bound of the soft score, never reached by real work).
+// Time from a lot's release to its completion. Per lot with its last step assigned: max(0, last end
+// - release time). The sum is the schedule's total_cycle_time.
 struct CycleTimeCost final : ScheduleViewConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;

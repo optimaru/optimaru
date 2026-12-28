@@ -25,7 +25,6 @@ constexpr double kLoadWeight = MachineLoadImbalanceCost::kDefaultWeight;
 constexpr double kTardinessWeight = WeightedTardinessCost::kDefaultWeight;
 constexpr double kCycleWeight = CycleTimeCost::kDefaultWeight;
 constexpr double kMakespanWeight = MakespanCost::kDefaultWeight;
-// The 14 hard terms all weigh 1.
 static_assert(MachineEligibilityCost::kDefaultWeight == 1.0 &&
                       LotRoutePrecedenceCost::kDefaultWeight == 1.0 &&
                       MachineCapacityCost::kDefaultWeight == 1.0 &&
@@ -88,7 +87,6 @@ void ScoreCalculator::validateAssignments(const SemiconductorSchedule& schedule,
 void ScoreCalculator::prepare(SemiconductorSchedule& schedule) {
     if (schedule.prepared) return;
 
-    // Machines and groups.
     std::unordered_map<std::string, int> groupIndex;
     std::unordered_set<std::string> machineIds;
     schedule.groupNames.clear();
@@ -109,7 +107,6 @@ void ScoreCalculator::prepare(SemiconductorSchedule& schedule) {
                 [](const TimeWindow& a, const TimeWindow& b) { return a.start < b.start; });
     }
 
-    // Resources.
     std::unordered_set<std::string> resourceIds;
     for (const AuxiliaryResource& resource : schedule.auxiliaryResources) {
         if (!resourceIds.insert(resource.id).second)
@@ -119,7 +116,6 @@ void ScoreCalculator::prepare(SemiconductorSchedule& schedule) {
         checkWindows(resource.unavailable, "auxiliary resource '" + resource.id + "'");
     }
 
-    // Lots, operations, families, rows.
     std::unordered_map<std::string, int> familyIndex;
     std::unordered_set<std::string> lotIds;
     std::map<std::pair<int, int>, Time> batchDuration;  // (machine, family)
@@ -193,8 +189,7 @@ void ScoreCalculator::prepare(SemiconductorSchedule& schedule) {
         }
     }
 
-    // Setup and transport tables: the last entry wins; entries naming a group
-    // or family nothing uses can never be read.
+    // The last entry wins. An entry for a group or family nothing uses is never read.
     schedule.setupByKey.clear();
     const std::size_t families = schedule.familyNames.size();
     for (const SetupTime& setup : schedule.setupTimes) {
@@ -218,7 +213,6 @@ void ScoreCalculator::prepare(SemiconductorSchedule& schedule) {
                                   static_cast<std::size_t>(to->second)] = transport.duration;
     }
 
-    // Pins.
     schedule.pinOfRow.assign(static_cast<std::size_t>(row), -1);
     for (std::size_t p = 0; p < schedule.pinnedAssignments.size(); ++p) {
         const Assignment& pin = schedule.pinnedAssignments[p];
@@ -396,9 +390,8 @@ Score ScoreCalculator::scoreOf(const RawTotals& raw) {
     std::int64_t hard = 0;
     for (int t = 0; t < kHardTermCount; ++t)
         hard = checked::add(hard, raw[static_cast<std::size_t>(t)]);
-    // Soft in double, in list order, the way the plugin assembly sums its
-    // globals (weight * total): no int64 product to overflow, and the same
-    // score bit for bit.
+    // In double and in list order, as the assembly sums its globals: the same score bit for bit,
+    // and no int64 product to overflow.
     double soft = 0.0;
     for (const auto& [weight, term] : {std::pair{kPreferenceWeight, Term::MachinePreferenceCost},
                                        std::pair{kMinBatchWeight, Term::MinBatchSizeCost},

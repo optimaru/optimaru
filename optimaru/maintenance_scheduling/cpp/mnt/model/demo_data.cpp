@@ -13,7 +13,6 @@ namespace mnt {
 
 namespace {
 
-// Seeded, platform-independent draws (see optimaru/utils/random.hpp).
 using DemoRandom = optimaru::PortableRandom;
 
 const char* const kJobAreaNames[] = {"Downtown", "Uptown", "Park",    "Airport",  "Bay",
@@ -76,7 +75,7 @@ MaintenanceSchedule generateDemoData(DemoData demoData, std::int64_t fromDate) {
     for (int i = 0; i < jobListSize; ++i) {
         const std::string jobArea = kJobAreaNames[i / jobAreaTargetLimit];
         const std::string jobTarget = kJobTargetNames[i % jobAreaTargetLimit];
-        // 1 day to 2 workweeks (1 workweek on average).
+        // 1 day to 2 work weeks, a little over one on average.
         const int durationInDays = 1 + random.next_int(10);
         const int minMaxBetweenWorkdays = durationInDays + 5  // at least 5 days of flexibility
                                           + random.next_int(workdayTotal - (durationInDays + 5));
