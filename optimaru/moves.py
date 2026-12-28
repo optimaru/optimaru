@@ -1,8 +1,7 @@
 """Moves of your own in C++, for an installed optimaru.
 
-A move library is a C++ source file with moves for one use case. `build` compiles it with
-this machine's C++ compiler, against the headers this package ships, and loads it; a
-``SolverConfig`` gives its moves a share of the steps::
+A move library is a C++ source file with moves for one use case. `build` compiles it with this machine's C++
+compiler and loads it; a ``SolverConfig`` gives its moves a share of the steps::
 
     from optimaru import knapsack, moves
 
@@ -11,10 +10,8 @@ this machine's C++ compiler, against the headers this package ships, and loads i
     config.custom_moves.library_share = 0.2  # one step in five tries one of its moves
     solution = knapsack.solve(problem, config=config)
 
-`build` compiles only when something changed. A program that runs where there is no
-compiler ships the library that ``build(..., output=...)`` wrote and gives its path to
-`load`. The guide is ``docs/move-libraries.md``: how a move is written, what it promises and how
-it is checked.
+Where there is no compiler, ship the library that ``build(..., output=...)`` wrote and `load` it. The guide is
+``docs/move-libraries.md``.
 """
 
 import ctypes
@@ -44,8 +41,8 @@ class _Model(NamedTuple):
     solution: str
 
 
-#: Every use case, and the modeling layer: what its move libraries include and name. The headers of one
-#: use case share their top directory, by which `_use_case_of` tells it.
+#: Every use case, and the modeling layer: what its move libraries include and name. The top directory of the
+#: headers is how `_use_case_of` tells the use case.
 _MODELS: dict[str, tuple[_Model, ...]] = {
     "assembly_line_balancing": (_Model("alb/model/domain.hpp", "alb::AssemblyLineBalancingProblem"),),
     "bed_allocation": (_Model("ba/model/domain.hpp", "ba::BedPlan"),),
@@ -104,10 +101,8 @@ _loaded: dict[int, "MoveLibrary"] = {}
 
 
 class MoveLibrary:
-    """A loaded move library: what `build` and `load` return and ``config.custom_moves.libraries`` takes.
-
-    It stays loaded until the process ends, and a library is one object however often it is
-    loaded, built or copied, whatever becomes of its file.
+    """A loaded move library: what `build` and `load` return and ``config.custom_moves.libraries`` takes. It stays
+    loaded until the process ends, and is one object however often it is loaded or built.
     """
 
     __slots__ = ("_address", "handle", "path", "solution")
@@ -117,8 +112,9 @@ class MoveLibrary:
     solution: str
     """The solution type its moves are for, as its source names it: ``"ks::KnapsackProblem"``."""
     handle: ctypes.CDLL
-    """The library itself, for functions of your own that the source exports
-    (``extern "C" OPTIMARU_MOVE_LIBRARY_EXPORT``): a parameter to set, a counter to read."""
+    """The library itself, for functions of your own that the source exports (``extern "C"
+    OPTIMARU_MOVE_LIBRARY_EXPORT``).
+    """
 
     def __init__(self, path: Path, handle: ctypes.CDLL, address: int, solution: str) -> None:
         self.path = path
@@ -139,12 +135,12 @@ def _restore(path: str) -> MoveLibrary:
 
 
 def load(path: str | Path) -> MoveLibrary:
-    """Load a move library that was built before, on this machine or on one like it.
+    """Load a move library that was built before, by the same version of this package for the same kind of machine;
+    a ``SolverConfig`` refuses any other.
 
-    It has to come from the same version of this package, for the same kind of machine: a
-    ``SolverConfig`` refuses any other when it is given one. Loading a library runs code in it, so
-    load only files you trust. Raises ValueError when the file is not a move library, OSError when it
-    cannot be loaded, and RuntimeError when this process has loaded another library from there.
+    Loading a library runs code in it, so load only files you trust. Raises ValueError when the file is not a
+    move library, OSError when it cannot be loaded, and RuntimeError when this process has loaded another
+    library from there.
     """
     path = Path(path).expanduser()
     if path.suffix.lower() in _SOURCES:
@@ -173,23 +169,20 @@ def build(
 ) -> MoveLibrary:
     """Compile a move library from its C++ source and load it.
 
-    ``use_case`` is the use case whose moves they are (``"knapsack"``, or ``"modeling"`` for a
-    model of `optimaru.modeling`), read from the model header the source includes when it is
-    not given. The library is kept in a cache of this user (`optimaru/native` in the
-    system's cache directory, or ``$OPTIMARU_NATIVE_CACHE``) and compiled again only when the source,
-    a header, a flag or the compiler changes. ``output`` is a file to copy it to as well, for a
-    program that takes it with `load`.
+    ``use_case`` is the use case the moves are for (``"knapsack"``, or ``"modeling"`` for a model of
+    `optimaru.modeling`); by default it is read from the model header the source includes. The library is cached
+    (`optimaru/native` in the system's cache directory, or ``$OPTIMARU_NATIVE_CACHE``) and compiled again only
+    when the source, a header, a flag or the compiler changes. ``output`` is a file to copy it to, for `load`.
 
-    ``compiler`` is the compiler's command, by default ``$CXX`` or ``c++``. ``flags`` follow this
-    package's own (``-std=c++17 -O3 -DNDEBUG`` and the include directories) and the source, so they
-    can add to them (``-I``, ``-march=native``, ``-lm``) or take them back (``-O0 -g -UNDEBUG`` to
-    debug). Name a library that you rebuild by its file (``build/libmine.a``) and not by ``-l``: what is
-    in the file counts as part of the source.
+    ``compiler`` is the compiler's command, by default ``$CXX`` or ``c++``. ``flags`` come after this package's
+    own (``-std=c++17 -O3 -DNDEBUG`` and the include directories) and the source, so they can add to them
+    (``-I``, ``-march=native``, ``-lm``) or take them back (``-O0 -g -UNDEBUG`` to debug). Name a library that
+    you rebuild by its file (``build/libmine.a``), not by ``-l``, or a change to it is not seen.
 
-    Raises `CompileError` with the compiler's messages, `CompilerNotFoundError`, ValueError
-    when the use case cannot be told from the source or another copy of the headers gets in the
-    way, RuntimeError when the headers are not the ones the installed optimaru was built from, and
-    NotImplementedError where optimaru takes no library: on Windows, and as the prebuilt wheel for musl Linux.
+    Raises `CompileError` with the compiler's messages, `CompilerNotFoundError`, ValueError when the use case
+    cannot be told from the source or another copy of the headers is found first, RuntimeError when the headers
+    are not the ones the installed optimaru was built from, and NotImplementedError where optimaru takes no
+    library: on Windows and in the prebuilt wheel for musl Linux.
     """
     source = Path(source).expanduser()
     use_case = use_case or _use_case_of(source)
@@ -208,14 +201,11 @@ def build(
 def compile_flags(use_case: str) -> list[str]:
     """The compiler flags a move library of ``use_case`` needs, for a build system of your own.
 
-    The include directories, the id of the headers in them, which the engine compares with its
-    own, ``-DOPTIMARU_CHECK_WRITES``, with which a wrong index ends the solve with a message and
-    not the process, hidden visibility, which keeps the library's classes apart from the engine's,
-    and on Linux the layout of ``std::string`` and of the containers. The library is a shared one, in
-    C++17 or later; `load` takes the result.
+    The include directories, the id of their headers, ``-DOPTIMARU_CHECK_WRITES`` (a wrong index ends the solve
+    with a message, not the process), hidden visibility, and on Linux the layout of ``std::string`` and of the
+    containers. Build a shared library in C++17 or later and `load` it.
 
-    Raises RuntimeError when the headers are not the ones the installed optimaru was built from, and
-    NotImplementedError where optimaru takes no library, as `build` does.
+    Raises RuntimeError and NotImplementedError as `build` does.
     """
     refuse_windows()
     built = dict(part.split("=", 1) for part in _config_of(use_case)._move_library_build().split(";"))

@@ -1,25 +1,14 @@
 """An MCP server that lets an AI assistant use optimaru: ``pip install "optimaru[mcp]"``.
 
-Run it as ``python -m optimaru.mcp`` or ``optimaru-mcp``; it speaks MCP over stdio, so an MCP
-client starts it as a subprocess. It is built on the official MCP Python SDK (the ``mcp``
-package, which only this module imports) and offers six tools:
+Run it as ``python -m optimaru.mcp`` or ``optimaru-mcp``; it speaks MCP over stdio. Its tools are
+``list_use_cases``, ``describe_use_case``, ``solve``, ``score_solution``, ``recommend`` and ``explain``; each
+function's docstring is the description the assistant sees.
 
-- ``list_use_cases``: the 24 use cases, with what each one decides and the shape of its input;
-- ``describe_use_case``: a use case's constraints (name, default level and weight, label,
-  description), its Enterprise constraints (solved on the optimaru API only) and the JSON schema of the problem or request that ``solve`` takes;
-- ``solve``: solve that JSON, on this machine or, when ``OPTIMARU_API_KEY`` is set, on the
-  optimaru API (the package's own `optimaru.use_api` path), and return the solution's JSON;
-- ``score_solution``: the score of a solution and the raw cost of each constraint, without solving;
-- ``recommend``: the best places for one element of a solution (a visit, a shift, an item), each
-  with its score and the change of every constraint;
-- ``explain``: what each placed element costs, by constraint, and what keeps the unplaced ones out.
+The tools write no file and keep no state between calls. A solve runs here, or on the optimaru API when
+``OPTIMARU_API_KEY`` is set. It is limited to ``OPTIMARU_MCP_MAX_SECONDS`` (60 by default) and one search start,
+solves run one at a time, and ``full_assert`` is turned off.
 
-The tools read and compute; none writes a file or keeps state between calls. A solve is bounded:
-its time limit is at most ``OPTIMARU_MCP_MAX_SECONDS`` (60 by default), it runs one search
-start, solves run one at a time (a second waits for the first), and the request use cases' ``full_assert`` (a slow debugging check) is turned off.
-
-The tool functions are plain Python functions here as well, for use and for tests without an
-MCP client.
+The tool functions are plain Python functions, for use and for tests without an MCP client.
 """
 
 from __future__ import annotations
@@ -59,8 +48,8 @@ _DEFAULT_SECONDS = 10.0
 #: The most rows recommend returns, and explain per list (placed, unplaced, skipped).
 MAX_ROWS = 50
 _PACKAGE = Path(__file__).resolve().parent.parent
-# One solve (or recommend / explain) at a time: the SDK runs tools in worker threads, and the cap
-# is meant for the machine.
+# One solve (or recommend / explain) at a time: the SDK runs tools in worker threads, and the cap is per
+# machine.
 _SOLVING = threading.Lock()
 _FAMILIES = {
     "Routing and logistics": ("vehicle_routing", "pickup_delivery", "order_picking", "facility_location"),
@@ -324,9 +313,9 @@ def _solve(
 def _compiled(use_case: str, solution: dict[str, Any], request: dict[str, Any] | None, picks: Any) -> tuple[Any, Any]:
     """The compiled problem of a solution, with the solution's assignment on it, and the picks to score with.
 
-    A request that carries its own constraints (employee scheduling's ``model_input.constraints``)
-    is scored with them unless `picks` are given; one whose scoring the compiled problem cannot
-    carry (school timetabling's ``weights`` or quickstart mode) is refused without picks.
+    A request's own constraints (employee scheduling's ``model_input.constraints``) are used unless `picks` are
+    given. A request whose scoring the compiled problem cannot carry (school timetabling's ``weights`` or
+    quickstart mode) is refused without picks.
     """
     package, models = _modules(use_case)
     kind, model = _input(use_case)

@@ -1,24 +1,18 @@
-"""optimaru — metaheuristic optimization engine with ready-to-use models.
+"""optimaru: metaheuristic optimization engine with ready-to-use models.
 
-Each use case is a subpackage, loaded on first access so that importing
-``optimaru`` does not load all compiled extensions::
+Each use case is a subpackage, loaded on first access::
 
     from optimaru import vehicle_routing
     import optimaru.school_timetabling as st
 
-A problem none of them covers can be written in Python with `optimaru.modeling` (not
-a use case, so not in ``__all__``) and solved by the same engine. `optimaru.moves` puts
-moves of your own, written in C++, into the search of any of them.
+`optimaru.modeling` solves a problem you write in Python, and `optimaru.moves` adds your own C++ moves to the
+search.
 
-A solve runs on this machine. With an API key it runs on the optimaru API, the same
-engine as a hosted service, and returns the same thing: set ``OPTIMARU_API_KEY``, or
-call `use_api`; `use_local` turns it off again, and `ApiError` is what the API refusing
-or failing at a solve raises.
+A solve runs on this machine, or on the optimaru API when ``OPTIMARU_API_KEY`` is set or `use_api` was called
+(`use_local` turns it off). `ApiError` is raised when the API refuses a solve or fails at it.
 
-Some constraints belong to the optimaru Enterprise edition: every use case's
-``constraints.enterprise_constraints()`` lists them. They are declared here, so code can
-name them and the API can solve them, but this engine does not score them: a local solve
-with one raises `EnterpriseOnlyError`.
+Constraints of the optimaru Enterprise edition (``constraints.enterprise_constraints()`` of each use case) can
+be named here and solved by the API; a local solve with one raises `EnterpriseOnlyError`.
 
 See https://optimaru.com and https://github.com/optimaru/optimaru.
 """
