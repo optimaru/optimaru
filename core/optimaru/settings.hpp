@@ -235,15 +235,6 @@ struct AcceptanceSettings {
     // waits at least two histories, so unimproved_step_trigger has less
     // effect the longer the history gets.
     double history_growth = 0.0;
-    // With history_growth: what CustomMoveSettings::share is
-    // multiplied by once late acceptance has started over for the first
-    // time. The first stage is the descent from the start, where a use
-    // case's macro moves do their work at the share it set. A later stage
-    // takes worse solutions for a long while, and macro moves that each make
-    // a pass over the solution then take the steps of the moves that polish. 1
-    // = the same share throughout; 0 = custom operators in the first stage
-    // only.
-    double later_stage_custom_move_share = 1.0;
     // LateAcceptance only: the part of the solve, at its end, that descends.
     // Late acceptance walks down slowly and has the improving moves of a plain
     // descent left at every step until it converges, which takes it longer the
