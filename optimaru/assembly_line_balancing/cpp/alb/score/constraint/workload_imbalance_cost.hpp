@@ -9,17 +9,9 @@
 
 namespace alb {
 
-// Soft, weight 0 (an opt-in objective, not scored by default): workloadImbalanceCost —
-// how unevenly the used stations are loaded. Raw cost = max load - min load
-// over the stations with a load > 0 (0 with no station in use); 0 = every
-// used station carries the same processing time. One total (a global), so
-// the exponent shapes the range.
-//
-// Per-station loads plus an ordered multiset of the non-zero ones, O(log
-// stations) per change. Nothing but cost() reads them and reset() rebuilds
-// them, so at weight 0 the objective sends this constraint no change
-// (idle_at_weight_zero) and resets it when constraint_costs() reports the raw
-// value for re-pricing.
+// Max load - min load over the used stations (0 with none). Weight 0 by default: the objective then
+// sends it no change (idle_at_weight_zero), since only cost() reads the loads and reset() rebuilds
+// them. O(log stations) per change.
 struct WorkloadImbalanceCost final : MemberChangeGlobalConstraint {
     static constexpr double kDefaultWeight = 0.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;

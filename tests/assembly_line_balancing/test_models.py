@@ -1,4 +1,4 @@
-"""The canonical model and its engine conversion (optimaru.assembly_line_balancing.models)."""
+"""The pydantic model and its engine conversion."""
 
 import json
 import re
@@ -84,7 +84,6 @@ def test_from_core_reports_the_solved_results():
 
 
 def test_the_model_and_the_core_solve_alike():
-    """solve(model) converts, solves and returns a new solved model: the same result as the core path."""
     config = alb.SolverConfig()
     config.stop.time_limit_seconds = 600
     config.stop.step_limit = 500
@@ -110,7 +109,6 @@ def test_the_model_and_the_core_solve_alike():
     ],
 )
 def test_full_assert_solves_on_both_paths(constraints):
-    """ScoreChecks::Full cross-checks the incremental score after every move (default and picked assemblies)."""
     config = alb.SolverConfig()
     config.stop.time_limit_seconds = 600
     config.stop.step_limit = 2000
@@ -125,7 +123,7 @@ def test_full_assert_solves_on_both_paths(constraints):
 
 
 def test_the_input_schema_fields():
-    """The canonical problem's JSON fields (the server's OpenAPI input/output)."""
+    """The JSON fields the server's OpenAPI shows."""
     schema = AssemblyLineBalancingProblemModel.model_json_schema()
     assert list(schema["properties"]) == [
         "cycle_time",
@@ -193,8 +191,8 @@ def test_the_core_refuses_what_the_engine_cannot_score():
     ],
 )
 def test_the_core_refuses_the_station_domains_the_model_refuses(tasks, max_stations, message):
-    # Direct core users get the pydantic model's rules, with the field named, on both
-    # the scoring and the solve path (before the construction copies a fixed station).
+    # Direct users of the core get the pydantic model's checks, with the field named, when scoring and when
+    # solving.
     problem = alb.AssemblyLineBalancingProblem(5, tasks, max_stations=max_stations)
     with pytest.raises(ValueError, match=re.escape(message)):
         alb.calculate_score(problem)

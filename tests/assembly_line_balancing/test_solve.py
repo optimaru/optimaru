@@ -1,5 +1,3 @@
-"""End-to-end solves of the C++ engine through the Python surface."""
-
 import json
 import random
 from pathlib import Path
@@ -12,7 +10,7 @@ WEB_DEMO = Path(__file__).parent / "fixtures" / "web_demo.json"
 
 # Also the small problem of tests/_problems.py.
 def salbp(task_count=60, seed=0, cycle_time=30):
-    """A SALBP-1-like instance: a random acyclic precedence graph, durations 1..15."""
+    """A SALBP-1 instance: a random acyclic graph, durations 1..15."""
     rng = random.Random(seed)
     tasks = [alb.Task(f"T{i:03d}", rng.randint(1, 15)) for i in range(task_count)]
     arcs = [alb.Precedence(rng.randrange(t), t) for t in range(1, task_count) for _ in range(rng.randint(0, 2))]
@@ -38,7 +36,7 @@ def test_solve_assigns_everything_feasibly():
 
 
 def test_the_web_demo_reaches_the_lower_bound():
-    """12 tasks, total duration 50 on cycle 12: 5 stations is optimal, with every zoning rule met."""
+    """Total duration 50 on cycle 12: 5 stations is optimal."""
     model = AssemblyLineBalancingProblemModel.model_validate(json.loads(WEB_DEMO.read_text()))
     model = alb.solve(model, time_limit_seconds=0.5, random_seed=42)
     assert (model.score_hard, model.score_soft) == (0, -5.0)

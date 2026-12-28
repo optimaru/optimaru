@@ -26,10 +26,8 @@ namespace alb {
 
 namespace {
 
-// The stations a task may move to without breaking a precedence arc against
-// the CURRENT stations of its neighbours or leaving its own domain:
-// [latest predecessor station, earliest successor station] intersected with
-// [min_station, max_station], below max_stations and inside [0, V).
+// The stations a task may move to without breaking a precedence or its own limits: from its latest
+// predecessor to its earliest successor, within [min_station, max_station] and below max_stations.
 // Unassigned neighbours do not narrow it. Empty when lo > hi.
 struct Window {
     int lo;
@@ -53,22 +51,10 @@ Window windowOf(const AssemblyLineBalancingProblem& problem, int task) {
     return {lo, hi};
 }
 
-// ---------------------------------------------------------------------------
-// CloseStationMove — the domain's missing macro move
-// ---------------------------------------------------------------------------
-// usedStationsCost (the SALBP-1 objective) is a step function of "does this
-// station hold any task": a station only stops costing once its LAST task
-// leaves, so every single-task change on the way there is no better, and the
-// hard constraints usually make it worse. This operator does the whole step
-// in one move: pick a used station (a 2-tournament biased toward the lighter
-// one) and empty it, moving its tasks in topological order, each to the
-// nearest station inside its precedence / domain window that is already in
-// use and still has room for it; else the nearest one in the window with room;
-// else the less loaded neighbour of the emptied station. The acceptor then
-// judges the complete trade — one score evaluation for the whole batch.
-//
-// Cost is O(tasks + stations) per move (a census plus a short outward scan per
-// moved task); Config::custom_move_probability sets how often it is drawn.
+// Empties one used station in a single move. usedStationsCost falls only when the last task of a
+// station leaves, so no change of one task gets there. Picks the lighter of two random stations and
+// moves its tasks in topological order, each to the nearest used station of its window with room,
+// else the nearest one with room, else the less loaded neighbour. O(tasks + stations) per move.
 class CloseStationMove final : public optimaru::MoveOperator<AssemblyLineBalancingProblem> {
 public:
     explicit CloseStationMove(std::shared_ptr<const std::vector<int>> rank)
@@ -108,7 +94,7 @@ public:
         std::sort(members_.begin(), members_.end(),
                   [&rank](int a, int b) { return rank[a] < rank[b]; });
 
-        // The victim is being emptied: it is never a target.
+        // Being emptied, so never a target.
         load_[victim] = 0;
         count_[victim] = 0;
         lastVictim_ = victim;
@@ -154,7 +140,7 @@ private:
             if (below < window.lo && above > window.hi) break;
         }
         if (roomy >= 0) return roomy;
-        // Nothing fits inside the window: the less loaded neighbour.
+        // Nothing fits in the window: the less loaded neighbour.
         const int below = victim - 1;
         const int above = victim + 1;
         if (below < 0) return above < stationCount ? above : victim;
@@ -172,12 +158,11 @@ private:
     int lastVictim_ = -1;
 };
 
-// Prepares the problem, runs the domain construction and freezes the station
-// value range on the constructed stations. Returns the topological rank of
-// every task (CloseStationMove moves a station's tasks in that order).
+// Prepares the problem, runs the construction and fixes the number of stations. Returns every
+// task's rank in topological order.
 std::shared_ptr<const std::vector<int>> construct(AssemblyLineBalancingProblem& problem) {
     ScoreCalculator::prepare(problem);  // validates the facts and the stations
-    // Always computed, so a cyclic graph is refused even for a complete seed.
+    // Always computed, so that a cycle is refused even for a complete start.
     const std::vector<int> order = topologicalOrder(problem);
     if (!problem.warmStart) {
         for (Task& task : problem.tasks) task.station = -1;
@@ -200,11 +185,8 @@ void registerMoves(optimaru::Solver<AssemblyLineBalancingProblem>& engine,
         engine.add_move_operator(std::make_unique<CloseStationMove>(rank));
 }
 
-// Shared engine wiring for both solve() overloads: late-acceptance local
-// search (+ ALNS kicks), plus the domain's macro move and value recommender,
-// driven by the constraint assembly: the default one or the caller's. The
-// engine's construction heuristic finds nothing left to place: the domain
-// construction assigned every task.
+// The search of both solve() overloads, on the default assembly or the caller's. The construction
+// has already placed every task.
 void runEngine(const Solver::Config& config, AssemblyLineBalancingProblem& problem,
                const std::shared_ptr<const std::vector<int>>& rank,
                optimaru::Objective<AssemblyLineBalancingProblem>& calculator, bool built) {
@@ -225,10 +207,8 @@ void runEngine(const Solver::Config& config, AssemblyLineBalancingProblem& probl
     engineConfig.custom_moves.share = config.custom_move_probability;
     engineConfig.strategies.descent_weight = config.descent_weight;
 
-    // Guided change-move targets: the task's current precedence / domain
-    // window (-1 falls back to the engine's uniform draw). The engine solves
-    // in place, so the problem captured here IS the working solution and the
-    // window reads the live stations.
+    // A change move draws the task's new station from its window (-1 = the engine's uniform draw).
+    // The engine solves in place, so `problem` is the working solution here.
     if (config.value_recommender_probability > 0.0) {
         const AssemblyLineBalancingProblem& live = problem;
         const double p = config.value_recommender_probability;
@@ -250,8 +230,7 @@ void runEngine(const Solver::Config& config, AssemblyLineBalancingProblem& probl
     engine.solve(problem, calculator);
 }
 
-// One start on an already constructed problem, on the default constraint
-// assembly.
+// One start on a constructed problem, on the default assembly.
 void searchConstructed(const Solver::Config& config, AssemblyLineBalancingProblem& problem,
                        const std::shared_ptr<const std::vector<int>>& rank, bool built) {
     DecomposedCalculator calculator;
@@ -273,10 +252,8 @@ void Solver::solve(AssemblyLineBalancingProblem& problem) {
         return;
     }
 
-    // Independent parallel starts of this solver's own search. The engine's
-    // multi-start cannot be used: a registered custom operator like
-    // CloseStationMove is per-Solver and stateful, so it would silently vanish
-    // in the worker threads.
+    // Parallel starts of this solver, not the engine's: CloseStationMove has state and is
+    // registered per engine, so the engine's worker threads would not have it.
     optimaru::solve_parallel_starts(
             config_, problem,
             [&rank, built](const Config& config, AssemblyLineBalancingProblem& candidate, int) {

@@ -25,7 +25,7 @@ def _no_search() -> SolverConfig:
 
 
 def _steps(count: int, seed: int) -> SolverConfig:
-    """A bounded, deterministic search: `count` steps, a wall clock that is never reached."""
+    """A fixed number of steps; the time limit is never reached."""
     config = SolverConfig()
     config.stop.time_limit_seconds = 600
     config.stop.step_limit = count
@@ -113,11 +113,11 @@ def test_unseeded_task_still_goes_to_its_fixed_station():
 
 
 def test_station_above_the_task_count_is_accepted_without_max_stations():
-    # solve can return such indices itself: the construction may overflow past the task count.
+    # solve() can return such indices: the construction may run past the task count.
     seeded = with_initial_solution(_problem(), {"tasks": [{"id": "A", "station": 7}]})
     assert seeded.tasks[0].station == 7
     seeded = solve(seeded, config=_no_search())
-    # The construction pointer starts at the seed: C joins A on 7, B overflows to 8.
+    # The construction starts at the seed: C joins A on 7, B goes to 8.
     assert _stations(seeded) == {"A": 7, "B": 8, "C": 7}
     assert seeded.score_hard == 0
     assert seeded.station_loads == [0, 0, 0, 0, 0, 0, 0, 5, 3]

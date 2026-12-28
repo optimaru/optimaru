@@ -1,15 +1,7 @@
-"""Type stubs for `optimaru.assembly_line_balancing._core` — the assembly-line-balancing
-C++ solver.
+"""Type stubs of the assembly-line-balancing C++ solver.
 
-The problem object holds the solution: each task's `station` (a station index,
--1 == unassigned) is the single assignment-shape decision variable. Stations are not
-bounded above by the facts; a solve freezes the value range at
-max(task count, 1 + max station) after its construction (`station_count`).
-
-Score (hard/soft, lexicographic), at the default weights: hard = -(the
-eight hard raw costs, weight 1 each), soft = -(stations used); the
-workload range is an opt-in objective (default weight 0). The weights are
-the C++ components' defaults (constraint_info()); the problem carries none.
+The problem object holds the solution: each task's `station`, a station index (-1 = unassigned). A solve fixes
+the number of stations it searches at max(task count, 1 + max station) after its construction (`station_count`).
 """
 
 from collections.abc import Callable, Iterable, Sequence
@@ -45,11 +37,11 @@ class Task:
     fixed_station: int | None
     forbidden_stations: list[int]
     station: int
-    """The decision variable: a station index; -1 == unassigned."""
+    """The decision: a station index; -1 = unassigned."""
     def is_assigned(self) -> bool: ...
 
 class Precedence:
-    """`before` (a task index) must not sit on a later station than `after`."""
+    """`before` (a task index) must not be on a later station than `after`."""
 
     def __init__(self, before: int, after: int) -> None: ...
     before: int
@@ -70,8 +62,9 @@ class TaskPair:
     second: int
 
 class AssemblyLineBalancingProblem:
-    """Problem and solution in one object. NOTE: `tasks` element access returns copies; use
-    set_assignment for bulk station writes."""
+    """The problem and its solution. Element access of `tasks` returns copies; write many stations with
+    set_assignment.
+    """
 
     def __init__(
         self,
@@ -90,27 +83,26 @@ class AssemblyLineBalancingProblem:
     same_station_groups: list[TaskGroup]
     different_station_pairs: list[TaskPair]
     warm_start: bool
-    """Start the next solve from the current stations (tasks at -1 go through the
-    construction). False: the solve ignores the input stations. Reset to False by
-    every solve."""
+    """Start the next solve from the current stations; tasks at -1 are placed by the construction. False ignores
+    them. Every solve resets it to False.
+    """
     @property
     def score(self) -> Score: ...
     @property
     def station_count(self) -> int:
-        """The value range of the last solve / scoring: max(task count, 1 + max station)."""
+        """The stations of the last solve or scoring: max(task count, 1 + max station)."""
     def task_count(self) -> int: ...
     def station_loads(self) -> list[int]:
         """Processing time per station 0..max(station), empty middle stations included."""
     def stations_used(self) -> int:
         """Stations with a load > 0."""
     def assignment(self) -> list[int]:
-        """The current station per task (-1 == unassigned)."""
+        """The current station per task (-1 = unassigned)."""
     def set_assignment(self, assignment: list[int]) -> None:
-        """Bulk write of the decision variable (every station >= -1)."""
+        """Write every task's station (each >= -1)."""
 
 def calculate_score(problem: AssemblyLineBalancingProblem) -> Score:
-    """Full recompute of the score at the default constraints (also stores
-    problem.score). Unassigned tasks contribute nothing."""
+    """The score at the default constraints, also stored in problem.score. Unassigned tasks cost nothing."""
 
 class SolverConfig:
     """The solver settings, by stage of the solve. Read and write one as ``config.<group>.<name>``, or give whole
@@ -157,8 +149,7 @@ class SolverConfig:
         """``config.stop``: When the search stops: the first limit reached."""
 
         time_limit_seconds: float
-        """Wall-clock budget (30 s). 0 stops before the first step: the solve returns the
-        construction, or a complete warm-start seed, unchanged."""
+        """Wall-clock budget (30 s). 0 returns the construction (or a complete warm start) unchanged."""
         unimproved_time_limit_seconds: float
         step_limit: int
         """0 = no step limit."""
@@ -200,10 +191,11 @@ class SolverConfig:
         """``config.custom_moves``: A step's move: this use case's own moves, each with an equal part of their share of steps (one part stays with the small moves); and your own in C++ (`libraries`)."""
 
         share: float
-        """Share of the steps the built-in strategies leave that may draw CloseStationMove; 1 = all of them, divided equally between the move and the small moves together."""
+        """The share of the steps left by the built-in strategies that CloseStationMove and the small moves divide
+        equally (1 = all of them).
+        """
         close_station: bool
-        """Enable the station-closing macro move: it empties one used station in a
-        single step, the only way past the stations-used step function."""
+        """CloseStationMove: empty one used station in a single step."""
         libraries: Sequence[MoveLibrary]
         """Moves of your own in C++, from `optimaru.moves.build` or `optimaru.moves.load`. None by default. See
         docs/move-libraries.md.
@@ -227,8 +219,9 @@ class SolverConfig:
         """``config.selection``: What a small move moves: nearby candidates and this use case's hints."""
 
         value_recommender_probability: float
-        """Probability that a change move draws the task's new station from its current
-        precedence / domain window instead of uniformly over all stations (0.5)."""
+        """The probability that a change move draws the new station from those the task's precedences and domain
+        allow, instead of from all (0.5).
+        """
 
     selection: Selection
     """What a small move moves: nearby candidates and this use case's hints."""
@@ -265,9 +258,9 @@ class SolverConfig:
     """Seeds, parallel starts and debugging aids."""
 
 class Solver:
-    """Domain construction + Late Acceptance local search (+ adaptive
-    ruin-and-recreate, CloseStationMove). Solves IN PLACE: fills task.station and
-    problem.score and resets warm_start to False."""
+    """Construction, then late acceptance with ruin and recreate and CloseStationMove. Solves in place: sets
+    task.station and problem.score and resets warm_start to False.
+    """
 
     def __init__(self, config: SolverConfig = ...) -> None: ...
     def solve(self, problem: AssemblyLineBalancingProblem) -> None: ...
@@ -280,34 +273,29 @@ class Solver:
         """
 
 def list_constraints() -> list[str]:
-    """Constraint names scored by this domain (catalog order, snake_case):
-    station_capacity_cost, task_precedence_cost, max_stations_cost,
-    task_station_bounds_cost, fixed_task_stations_cost, forbidden_task_stations_cost,
-    same_station_groups_cost, different_station_pairs_cost, used_stations_cost,
-    workload_imbalance_cost. The same names optimaru.assembly_line_balancing.constraints uses."""
+    """The constraint names, in catalog order."""
 
 def constraint_costs(
     problem: AssemblyLineBalancingProblem, constraints: Iterable[Any] | None = ...
 ) -> dict[str, dict[str, Any]]:
-    """Raw cost of every constraint, before weight/exponent/offset/level, in
-    list_constraints() order: {key: {"costs": [...], "weight": float, "exponent": float,
-    "offset": float, "clip": bool, "global": bool,
-    "level": "hard" | "medium" | "soft", "reward": bool, "level_flippable": bool,
-    "name": str, "label": str, "default_weight": float, "default_level": str}}. "costs" has
-    one entry per station (0 .. station_count - 1) for a per-station constraint and one total
-    for a global one (task_precedence_cost, same_station_groups_cost, used_stations_cost,
-    workload_imbalance_cost); the scoped max_stations_cost and forbidden_task_stations_cost
-    add "units", the stations they evaluate (ascending). None = the default constraints; a
-    pick list (as for solve) scores exactly those picks, each entry carrying its pick's
-    knobs, the k-th pick of a name keyed "<name>#<k>" from the second on (each name's
-    instances together, the names in catalog order).
-    optimaru.assembly_line_balancing.constraints.score() turns it into a score."""
+    """Raw cost of every constraint, before weight, exponent, offset and level, in list_constraints() order: {key:
+    {"costs": [...], "weight": float, "exponent": float, "offset": float, "clip": bool, "global": bool, "level":
+    "hard" | "medium" | "soft", "reward": bool, "level_flippable": bool, "name": str, "label": str,
+    "default_weight": float, "default_level": str}}.
+
+    "costs" has one entry per station (0 .. station_count - 1), or one total for a global constraint.
+    max_stations_cost and forbidden_task_stations_cost add "units", the stations they evaluate (ascending).
+
+    None = the default constraints. With a pick list, each entry has its pick's knobs, and the k-th pick of a
+    name has the key "<name>#<k>". `optimaru.assembly_line_balancing.constraints.score()` turns it into a score.
+    """
 
 def recommend_placements(
     problem: AssemblyLineBalancingProblem, target: Any, top: int = 5, constraints: Iterable[Any] | None = None
 ) -> list[dict[str, Any]]:
-    """The best `top` places for a task id, best first (optimaru._placements): "value" (a station
-    index), "score", "score_change" and "constraints". Read-only."""
+    """The best `top` places for a task id, best first: "value" (a station index), "score", "score_change" and
+    "constraints". Read-only.
+    """
 
 def explain_placements(
     problem: AssemblyLineBalancingProblem, constraints: Iterable[Any] | None = None
@@ -327,10 +315,6 @@ class ConstraintInfo(NamedTuple):
     default_enabled: bool
 
 def constraint_info() -> list[ConstraintInfo]:
-    """The constraint catalog, in list_constraints() order: the eight hard
-    constraints (hard, 1), used_stations_cost (soft, 1) and
-    workload_imbalance_cost (soft, 0, default_enabled False); all flippable,
-    none a reward.
-
-    The last row is disruption_cost (soft, 1, default_enabled False; not in list_constraints()),
-    which a pick takes with a reference plan: DisruptionCost(reference=...)."""
+    """The constraint catalog, in list_constraints() order. The last row, disruption_cost, is in no default set: it
+    needs a reference plan.
+    """

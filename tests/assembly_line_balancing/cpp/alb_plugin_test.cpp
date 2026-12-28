@@ -1,25 +1,4 @@
-// Assembly-line-balancing plugin-assembly tests (alb/constraints.hpp):
-//   (a) the default assembly reproduces the full recompute bit for bit — the score
-//       and every constraint's raw total — on 500 random assignments
-//   (b) plugin incremental == full recompute over random move sequences:
-//       the score and every constraint's raw total after each move, each
-//       constraint non-zero at least once
-//   (c) dropping one component drops exactly that term
-//   (d) weight / level / exponent overrides, hand-calculated
-//   (e) constraint_totals() explains the score
-//   (f) a ScoreChecks::Full plugin solve
-//   (g) the name-based assembly builder equals a hand-built assembly
-//   (h) raw costs by hand per constraint (positive and zero) through
-//       constraint_costs(), unit granularity included
-//   (i) the catalog: names, order, levels, weights, flippability
-//   (j) repeated components and the offset / clip knobs: hand-calculated
-//       repeats of a per-station and a global rule, threshold and literal
-//       offsets by hand (literal mode charges every evaluated station, an
-//       empty one included; the scoped maxStationsCost and
-//       forbiddenTaskStationsCost charge only their scoped stations; a global
-//       shapes its one total), the literal formula refused on hard at reset
-//       and kept on soft, incremental == a fresh recompute over random move
-//       sequences and a ScoreChecks::Full solve with repeated, shifted components
+// Tests of the constraint components and the assembly (alb/constraints.hpp).
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -97,9 +76,6 @@ void verifyAssemblyParity() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (b) Plugin incremental == full recompute.
-// -------------------------------------------------------------------------
 void verifyIncremental() {
     std::printf("== (b) Plugin incremental == full recompute ==\n");
     int mismatches = 0;
@@ -110,11 +86,9 @@ void verifyIncremental() {
         AssemblyLineBalancingProblem p = randomInstance(12 + static_cast<int>(seed), seed);
         ScoreCalculator::prepare(p);
         DecomposedCalculator calculator;
-        // Weighted workload (the opt-in weight-0 constraint switched on), a
-        // shaped unit and a shaped global: every accumulation path is
-        // exercised. The last two seeds leave workload at its weight 0: it
-        // is then sent no move (idle_at_weight_zero) and its raw total below
-        // comes from the reset constraint_costs() gives it.
+        // Workload switched on, a shaped unit and a shaped global. The last two seeds keep workload
+        // at weight 0: it gets no changes then, and its raw total comes from the reset of
+        // constraint_costs().
         const double workloadWeight = seed <= 6 ? 2 : 0;
         defaultConstraints()
                 .weight("workloadImbalanceCost", workloadWeight)
@@ -178,9 +152,6 @@ void verifyIncremental() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (c) Dropping one component drops exactly its term (fixture H).
-// -------------------------------------------------------------------------
 void verifyPartialAssemblies() {
     std::printf("== (c) Partial assemblies ==\n");
     const std::map<std::string, std::int64_t> hardRaw = {
@@ -204,9 +175,7 @@ void verifyPartialAssemblies() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (d) Overrides, hand-calculated on fixture H.
-// -------------------------------------------------------------------------
+// Overrides, by hand on fixture H.
 void verifyOverrides() {
     std::printf("== (d) Overrides ==\n");
     check(sameScore(scoreWith(defaultConstraints().weight("workloadImbalanceCost", 2), fixtureH()),
@@ -218,9 +187,8 @@ void verifyOverrides() {
     check(sameScore(scoreWith(defaultConstraints().hard("usedStationsCost"), fixtureH()),
                     Score{-13, 0.0}),
           "used stations hard: -13hard / 0soft");
-    // Per-station exponent: pairs are 1 on station 1 and 1 on station 0 (the
-    // self-pair) -> 1^2 + 1^2 = 2, unchanged; bounds are 1 on station 0 and 1
-    // on station 3 -> unchanged too. maxStations x10 -> 10.
+    // Pairs: 1 on station 1 and 1 on station 0, so 1^2 + 1^2 = 2, unchanged. Bounds: 1 on station 0
+    // and 1 on station 3, unchanged too. maxStations x10 = 10.
     check(sameScore(scoreWith(defaultConstraints().weight("maxStationsCost", 10), fixtureH()),
                     Score{-19, -3.0}),
           "max stations weight 10: -19hard");
@@ -228,8 +196,7 @@ void verifyOverrides() {
     check(sameScore(scoreWith(defaultConstraints().exponent("usedStationsCost", 2.0), fixtureH()),
                     Score{-10, -9.0}),
           "used stations exponent 2 shapes the total: 3^2 = 9");
-    // A unit's exponent shapes each station: H with D also on station 1 puts
-    // A(3) + C(2) + D(6) = 11 on station 1 -> (11 - 5)^2 = 36.
+    // The exponent shapes each station: D also on station 1 gives (3 + 2 + 6 - 5)^2 = 36.
     AssemblyLineBalancingProblem heavy = fixtureH();
     heavy.tasks[3].station = 1;
     const Score shaped =
@@ -263,9 +230,6 @@ void verifyConstraintTotals() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (f) ScoreChecks::Full plugin solve.
-// -------------------------------------------------------------------------
 void verifyFullAssertSolve() {
     std::printf("== (f) FULL_ASSERT plugin solve ==\n");
     AssemblyLineBalancingProblem p = randomInstance(14, 91);
@@ -295,9 +259,6 @@ void verifyFullAssertSolve() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (g) The builder equals a hand-built assembly.
-// -------------------------------------------------------------------------
 void verifyAssemblyBuilder() {
     std::printf("== (g) Assembly builder ==\n");
     ConstraintAssembly byHand;
@@ -365,7 +326,7 @@ void verifyRawCostsByHand() {
         const double expected = name == "usedStationsCost" ? 2.0 : 0.0;
         check(sum == expected, name + " on fixture Z: " + (expected == 0.0 ? "0" : "2 stations"));
     }
-    // The zoning fixture (as in test_zoning_and_station_domain_costs_match_manual_values).
+    // As test_zoning_and_station_domain_costs_match_manual_values.
     AssemblyLineBalancingProblem zoning;
     zoning.cycleTime = 5;
     zoning.maxStations = 1;
@@ -382,9 +343,6 @@ void verifyRawCostsByHand() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (i) The catalog.
-// -------------------------------------------------------------------------
 bool throwsInvalid(const std::function<void()>& edit) {
     try {
         edit();
@@ -450,14 +408,9 @@ ConstraintAssembly copyOf(const std::string& name) {
     return copy;
 }
 
-// The defaults (workload switched on) with two of them shifted by a
-// threshold, plus repeats of the scoped per-task rules (one literal, one a
-// fractional threshold), the pairwise delta rule (negative literal), the
-// no-delta capacity rule and the four globals (precedence literal), and
-// repeats on the other level than their default: the literal copies of hard
-// rules on soft (hard refuses the literal formula with an offset), among
-// them the station bounds and the scoped forbidden stations (fractional
-// weight), and the used stations promoted to hard (threshold).
+// The defaults with thresholds, repeats of every kind of constraint (per task, pairwise, capacity,
+// global) and repeats on another level than the default. Literal copies are soft: hard refuses the
+// literal formula with an offset.
 ConstraintAssembly repeatedAssembly() {
     ConstraintAssembly assembly = defaultConstraints();
     assembly.weight("workloadImbalanceCost", 1.0);
@@ -512,7 +465,7 @@ ConstraintAssembly repeatedAssembly() {
 void verifyRepeatsAndOffsets() {
     std::printf("== (j) Repeated components, offset / clip ==\n");
     {
-        // Fixture H uses 3 stations: 3 + 10 x (3 - 2).
+        // 3 stations used: 3 + 10 x (3 - 2).
         ConstraintAssembly assembly = copyOf("usedStationsCost");
         assembly.add_instances(std::move(copyOf("usedStationsCost")
                                                  .weight("usedStationsCost", 10.0)
@@ -540,8 +493,7 @@ void verifyRepeatsAndOffsets() {
               "station bounds + 2 x bounds^2 per station: -6 hard");
     }
     {
-        // Each instance on its own level: the soft default used stations (3)
-        // next to a hard repeat, 2 x (3 - 1) beyond its offset.
+        // Each pick on its own level: 3 used stations on soft, 2 x (3 - 1) on hard.
         ConstraintAssembly assembly = copyOf("usedStationsCost");
         assembly.add_instances(std::move(copyOf("usedStationsCost")
                                                  .hard("usedStationsCost")
@@ -559,8 +511,8 @@ void verifyRepeatsAndOffsets() {
                       entries[1].level == optimaru::Level::Hard &&
                       entries[1].default_level == optimaru::Level::Soft,
               "the repeat reports its own level, the default stays soft");
-        // The scoped forbidden stations, hard by default, with a soft literal
-        // repeat: 2 x (x - 2) on its stations 0 and 1 only: 2 x (-2 - 1).
+        // Forbidden stations, hard, with a soft literal repeat on its stations 0 and 1 only: 2 x
+        // (-2 - 1).
         ConstraintAssembly scoped = copyOf("forbiddenTaskStationsCost");
         scoped.add_instances(std::move(copyOf("forbiddenTaskStationsCost")
                                                .soft("forbiddenTaskStationsCost")
@@ -572,10 +524,8 @@ void verifyRepeatsAndOffsets() {
               "soft");
     }
     {
-        // Fixture H, V = 4: capacity [0, 0, 0, 1] at weight 3, offset 0.5.
-        // The hard threshold rounds per station: 1.5 -> 2 on station 3, the
-        // others stay 0. The literal formula is refused on hard, so it is
-        // checked on soft, unrounded: 1.5 on station 3, -1.5 on the others.
+        // Capacity [0, 0, 0, 1] at weight 3, offset 0.5. Hard threshold, rounded per station: 1.5
+        // -> 2. Literal on soft, not rounded: 1.5 on station 3, -1.5 on the others.
         check(sameScore(scoreWith(copyOf("stationCapacityCost")
                                           .weight("stationCapacityCost", 3.0)
                                           .offset("stationCapacityCost", 0.5),
@@ -601,8 +551,8 @@ void verifyRepeatsAndOffsets() {
                                   fixtureH()),
                         Score{0, -5.0}),
               "soft literal offset -1 adds to every station: 3 x 1 + 2");
-        // Scoped: maxStationsCost evaluates station 3 only (raw 1),
-        // forbiddenTaskStationsCost stations 0 and 1 (raw 0, 1).
+        // Scoped: maxStationsCost evaluates station 3 only (raw 1), forbiddenTaskStationsCost
+        // stations 0 and 1 (raw 0, 1).
         check(sameScore(scoreWith(copyOf("maxStationsCost")
                                           .soft("maxStationsCost")
                                           .offset("maxStationsCost", 2.0)
@@ -625,8 +575,8 @@ void verifyRepeatsAndOffsets() {
               "used stations literal offset 5: 3 - 5, a reward");
     }
     {
-        // Fixture Z: every hard term 0. The scoped components report their
-        // units, and a literal offset charges -offset on exactly those.
+        // Fixture Z, every hard term 0: a literal offset charges -offset on the evaluated stations
+        // only.
         AssemblyLineBalancingProblem p = fixtureZ();
         ScoreCalculator::prepare(p);
         DecomposedCalculator calculator;
@@ -660,12 +610,9 @@ void verifyRepeatsAndOffsets() {
               "an all-zero forbidden stations, soft literal offset 5: two evaluated stations, +10");
     }
     {
-        // On hard the literal formula with an offset is refused at reset,
-        // whichever sign and setter order, for a hard default (per station,
-        // scoped and global) and for the soft used stations moved to hard:
-        // on fixture Z (every hard term 0) +5 would reward the scoped
-        // stations (+5 hard, cancelling another violation), -5 would charge
-        // stations that hold no violation.
+        // On hard the literal formula with an offset is refused at reset, for either sign and any
+        // setter order: +5 would reward stations and cancel a violation elsewhere, -5 would charge
+        // stations without one.
         auto refusal = [](const std::string& name) {
             return "Constraint '" + name +
                    "' cannot use clip=false with a non-zero offset on a level that counts "

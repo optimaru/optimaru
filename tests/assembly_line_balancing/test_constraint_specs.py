@@ -1,6 +1,4 @@
-"""The constraint specs of `optimaru.assembly_line_balancing`: selection, the catalog, the five knobs and repeated
-picks.
-"""
+"""The constraint specs: selection, the catalog, the five knobs and repeated picks."""
 
 from types import SimpleNamespace
 
@@ -71,7 +69,7 @@ GLOBALS = {"task_precedence_cost", "same_station_groups_cost", "used_stations_co
 
 
 def build_model() -> AssemblyLineBalancingProblemModel:
-    """Six tasks of 4 on cycle 8, a chain, a zone {T0, T1} and a separation (T4, T5): 4 stations at best."""
+    """Six tasks of 4 on cycle 8: a chain, a group {T0, T1} and a pair (T4, T5). 4 stations at best."""
     return AssemblyLineBalancingProblemModel(
         cycle_time=8,
         tasks=[TaskModel(id=f"T{i}", duration=4) for i in range(6)],
@@ -86,7 +84,7 @@ def build_problem():
 
 
 def fixture_h():
-    """The hand-calculated fixture of the C++ tests (every constraint positive): -10hard/-3soft."""
+    """The C++ tests' fixture H, with every constraint positive: -10hard/-3soft."""
     return AssemblyLineBalancingProblemModel(
         cycle_time=5,
         max_stations=3,
@@ -118,11 +116,8 @@ def _config(steps=400, seed=1):
 
 
 def solve(constraints=None):
-    # The tests that call this compare scores with the optimum, and a seeded search does
-    # not take the same path with every C++ standard library: 400 steps from seed 1 reach
-    # it with libstdc++ and stop one station short with libc++. 5,000 steps reached it
-    # from every seed tried (1 to 40) with libc++. _solved() below keeps 400: its callers
-    # compare the engine with the Python mirror on whatever solution comes out.
+    # Enough steps to reach the optimum from any seed: the search takes another path with every C++ standard
+    # library. The 400 steps of _solved() below do not have to reach it.
     problem = build_problem()
     alb.solve(problem, config=_config(steps=5000), constraints=constraints)
     return problem.score
@@ -135,7 +130,7 @@ def _solved(constraints=None):
 
 
 def _with_workload(**knobs):
-    """Every default, the opt-in workload objective replaced by one with these knobs (catalog order)."""
+    """Every default, with these knobs on the workload objective."""
     return replace_default(get_constraints(), "workload_imbalance_cost", WorkloadImbalanceCost(**knobs))
 
 
@@ -147,7 +142,7 @@ def test_list_constraints_matches_the_spec_names():
 
 
 def test_default_solve_equals_explicit_default_constraints():
-    """`constraints=get_constraints()` must score the same as the default path."""
+    """`constraints=get_constraints()` scores the same as the default path."""
     plain = solve()
     explicit = solve(get_constraints())
     assert (plain.hard, plain.soft) == (explicit.hard, explicit.soft) == (0, -4.0)
@@ -167,14 +162,12 @@ def test_reweighting_one_constraint_scales_only_that_term():
 
 
 def test_the_opt_in_workload_objective_balances_the_line():
-    """workload_imbalance_cost is off by default; weighted, it joins the soft score."""
     problem = _solved(_with_workload(weight=1))
     raw = alb.constraint_costs(problem)
     assert problem.score.soft == -(raw["used_stations_cost"]["costs"][0] + raw["workload_imbalance_cost"]["costs"][0])
 
 
 def test_level_can_be_flipped():
-    """Demoting a hard constraint to soft empties the hard level."""
     problem = build_model()
     for task in problem.tasks:
         task.station = 0
@@ -204,7 +197,6 @@ def test_every_spec_has_labels_and_descriptions_in_both_languages():
 
 
 def test_constraint_info_reports_the_cpp_defaults():
-    """The defaults live in C++ only; constraint_info() reads them off the default assembly."""
     # disruption_cost is in no default set: it needs a reference plan.
     rows = [row for row in alb.constraint_info() if row.name != "disruption_cost"]
     assert [row.name for row in rows] == alb.list_constraints()
@@ -217,7 +209,6 @@ def test_constraint_info_reports_the_cpp_defaults():
 
 
 def test_constraint_info_matches_the_raw_cost_metadata():
-    """constraint_costs() reports the same defaults (weight, level) for every constraint, in catalog order."""
     raw = alb.constraint_costs(build_problem())
     assert list(raw) == alb.list_constraints()
     # disruption_cost is in no default set: it needs a reference plan.
@@ -236,7 +227,7 @@ def test_constraint_info_matches_the_raw_cost_metadata():
 
 
 def test_weight_none_means_the_component_default():
-    """weight=None scores exactly like the explicit default weights."""
+    """weight=None scores like the explicit default weights."""
     explicit = [type(spec)(weight=0 if spec.name == "workload_imbalance_cost" else 1) for spec in get_constraints()]
     problem = fixture_h()
     raw = alb.constraint_costs(problem)
@@ -265,13 +256,13 @@ def test_constraint_costs_match_every_constraint_by_hand():
 def test_exponent_shapes_per_station_and_global_totals():
     """Per-station constraints shape each station, globals their total."""
     raw = alb.constraint_costs(fixture_h())
-    # Pairs: 1 + 1 per station -> 1^2 + 1^2 = 2.
+    # Pairs: 1^2 + 1^2 = 2.
     assert score(raw, [DifferentStationPairsCost(exponent=2.0)]).hard == -2
     # Bounds: B (1) on station 0, D (1) on station 3 -> 2.
     assert score(raw, [TaskStationBoundsCost(exponent=3.0)]).hard == -2
     # A global: used stations 3 -> 3^2 = 9.
     assert score(raw, [UsedStationsCost(exponent=2.0)]).soft == -9.0
-    # Same-station groups: the TOTAL is shaped.
+    # Same-station groups: the total is shaped.
     assert score(raw, [SameStationGroupsCost(exponent=2.0)]).hard == -1
     for spec in (MaxStationsCost, FixedTaskStationsCost, ForbiddenTaskStationsCost):
         assert score(raw, [spec(exponent=2.0)]).hard == -1
@@ -295,7 +286,7 @@ def test_score_equals_the_engine_for_the_default_assembly():
         [DifferentStationPairsCost(weight=0.5), MaxStationsCost(weight=2.5), used_stations_cost],
         [*get_constraints(), UsedStationsCost(weight=10, offset=2), StationCapacityCost(exponent=2)],
         [
-            # The literal formula with an offset is refused on hard; its copies sit on soft.
+            # Hard refuses the literal formula with an offset, so these are on soft.
             StationCapacityCost(offset=1),
             StationCapacityCost(level="soft", offset=0.5, clip=False, weight=3),
             TaskPrecedenceCost(offset=1),
@@ -339,7 +330,6 @@ def test_naming_a_constraint_twice_scores_both_picks():
 
 
 def test_unassigned_tasks_contribute_nothing():
-    """The engine convention: a task at -1 is in no station, arc, pair or group."""
     problem = fixture_h()
     problem.set_assignment([-1, -1, -1, -1])
     raw = alb.constraint_costs(problem)
@@ -349,7 +339,7 @@ def test_unassigned_tasks_contribute_nothing():
 
 
 def _zero_budget_solve(problem, picks):
-    """Score a complete assignment under ``picks`` on the engine: a warm start, no step taken."""
+    """The engine's score of a complete assignment under ``picks``: a warm start, no step taken."""
     config = alb.SolverConfig()
     config.stop.time_limit_seconds = 0
     assignment = problem.assignment()
@@ -368,7 +358,7 @@ REPEAT = [UsedStationsCost(), UsedStationsCost(weight=10, offset=2)]
 
 
 def test_a_repeated_pick_by_hand():
-    """Fixture H uses 3 stations: 3, plus 10 x (3 - 2) for the stations beyond the second."""
+    """3 stations: 3, plus 10 x (3 - 2) beyond the second."""
     raw = alb.constraint_costs(fixture_h(), REPEAT)
     assert list(raw) == ["used_stations_cost", "used_stations_cost#2"]
     first, second = raw.values()
@@ -385,7 +375,7 @@ def test_a_repeated_pick_by_hand():
 
 
 def test_a_repeated_unit_pick_by_hand():
-    """Station bounds [1, 0, 0, 1] plus 2 x their square per station: -(2 + 2 x 2)."""
+    """Station bounds [1, 0, 0, 1] plus 2 x their square: -(2 + 2 x 2)."""
     picks = [TaskStationBoundsCost(), TaskStationBoundsCost(weight=2, exponent=2)]
     raw = alb.constraint_costs(fixture_h(), picks)
     assert list(raw) == ["task_station_bounds_cost", "task_station_bounds_cost#2"]
@@ -403,7 +393,6 @@ def test_identical_picks_count_twice():
 
 
 def test_the_keys_follow_the_catalog_and_the_pick_order_of_each_name():
-    """Each name's instances stay together in pick order; the names keep the catalog order."""
     picks = [
         UsedStationsCost(weight=1),
         StationCapacityCost(),
@@ -426,9 +415,8 @@ def test_the_keys_follow_the_catalog_and_the_pick_order_of_each_name():
 @pytest.mark.parametrize(
     ("pick", "expected"),
     [
-        # Per-station constraints, shaped per station (V = 4); an empty station (raw 0)
-        # counts in literal mode. Every hard default refuses the literal formula with an
-        # offset, so its numbers are checked on soft, where nothing is rounded.
+        # Shaped per station; an empty one (raw 0) counts in literal mode. Literal picks are soft, where nothing
+        # is rounded.
         (TaskStationBoundsCost(level="soft", offset=1, clip=False), (0, 2.0)),  # 0 + -1 + -1 + 0
         (StationCapacityCost(offset=-1), (-2, 0.0)),  # a negative offset adds to every non-zero station
         (StationCapacityCost(level="soft", offset=-1, clip=False), (0, -5.0)),  # ...or to every station
@@ -438,7 +426,7 @@ def test_the_keys_follow_the_catalog_and_the_pick_order_of_each_name():
         (MaxStationsCost(level="soft", offset=2, clip=False), (0, 1.0)),  # station 3 only: 1 - 2
         (ForbiddenTaskStationsCost(level="soft", offset=2, clip=False), (0, 3.0)),  # stations 0, 1: (0 - 2) + (1 - 2)
         (ForbiddenTaskStationsCost(offset=-1), (-2, 0.0)),
-        # Global constraints shape their one total.
+        # Globals shape their one total.
         (TaskPrecedenceCost(level="soft", offset=3, clip=False), (0, 2.0)),  # 1 - 3: a reward, refused on hard
         (SameStationGroupsCost(offset=1), (0, 0.0)),
         (UsedStationsCost(offset=1, exponent=2), (0, -4.0)),
@@ -460,17 +448,16 @@ def test_offsets_by_hand_on_both_paths(pick, expected):
 
 
 def _all_zero_scoped():
-    """Fixture H with A on 0, B and C on 1, D on 2: no task beyond max_stations or on a
-    forbidden station, V = 4."""
+    """A on 0, B and C on 1, D on 2: no task beyond max_stations or on a forbidden station."""
     problem = fixture_h()
     problem.set_assignment([0, 1, 1, 2])
     return problem
 
 
 def test_the_scoped_constraints_report_and_charge_their_units_only():
-    """max_stations_cost evaluates the stations from max_stations (3) on, i.e. [3];
-    forbidden_task_stations_cost the stations some task forbids, [0, 1]. A literal offset on
-    an all-zero solution charges -offset on those units, not on all four stations."""
+    """max_stations_cost evaluates [3], forbidden_task_stations_cost [0, 1]. A literal offset charges those units
+    only.
+    """
     raw = alb.constraint_costs(_all_zero_scoped())
     assert raw["max_stations_cost"]["units"] == [3]
     assert raw["forbidden_task_stations_cost"]["units"] == [0, 1]
@@ -479,7 +466,7 @@ def test_the_scoped_constraints_report_and_charge_their_units_only():
         "units" not in entry for name, entry in raw.items() if "max_stations" not in name and "forbidden" not in name
     )
     for pick, expected in (
-        # On soft: on hard (their default) the literal formula with an offset is refused.
+        # On soft: hard refuses the literal formula with an offset.
         (MaxStationsCost(level="soft", offset=5, clip=False), (0, 5.0)),  # one evaluated station
         (ForbiddenTaskStationsCost(level="soft", offset=5, clip=False), (0, 10.0)),  # two evaluated stations
         (MaxStationsCost(offset=5), (0, 0.0)),  # the threshold leaves a 0 at 0
@@ -538,7 +525,6 @@ def test_offset_zero_reproduces_the_plain_scores():
     ids=["repeat", "repeat-and-offsets", "repeats-on-other-levels"],
 )
 def test_full_assert_solves_with_repeats_and_offsets(picks):
-    """ScoreChecks::Full re-checks the incremental score against a full recompute after every move."""
     problem = build_model()
     problem.max_stations = 4
     problem.tasks[2].forbidden_stations = [0, 1]
@@ -562,11 +548,10 @@ def test_full_assert_solves_with_repeats_and_offsets(picks):
         ([TaskStationBoundsCost(level=Level.SOFT, weight=2)], (0, -4.0)),
         ([WorkloadImbalanceCost(level="hard", weight=1)], (-3, 0.0)),  # the opt-in objective, on hard
         ([StationCapacityCost(level="hard")], (-1, 0.0)),  # the default level, named
-        # A scoped constraint on soft charges only its own stations: (0 - 2) + (1 - 2).
+        # Scoped: (0 - 2) + (1 - 2).
         ([ForbiddenTaskStationsCost(level="soft", offset=2, clip=False)], (0, 3.0)),
-        # A repeat carries its own level and shaping. Hard: the station bounds [1, 0, 0, 1]
-        # (2) and the used stations beyond 1 (3 - 1). Soft: the 3 used stations and
-        # 3 x (x - 1) per station on the bounds, 3 x (0 - 1 - 1 + 0) = -6: -3 + 6.
+        # Hard: station bounds (2) and the used stations beyond 1 (3 - 1). Soft: 3 used stations and 3 x (0 - 1
+        # - 1 + 0) = -6 on the bounds, together -3.
         (
             [
                 UsedStationsCost(),
@@ -632,12 +617,9 @@ def _refusal(call):
     ids=["capacity-default-hard", "capacity-level-hard", "max-stations", "precedence", "used-stations-moved-to-hard"],
 )
 def test_the_literal_offset_is_refused_on_hard_on_every_path(pick, offset):
-    """A positive offset would reward every station below it, an empty one included, so the
-    spare capacity of three stations would cancel station 3's overload and an infeasible
-    line could score hard 0 (or above); a negative one would charge every station. The
-    engine (solve, Solver, constraint_costs, calculate_score) and the score() mirror
-    refuse it with the same message, alone and as a repeat; so does the CP-SAT reference
-    (its own tests)."""
+    """One station's slack could cancel another's violation, and an infeasible solution could score hard 0. The
+    engine and the `score()` mirror refuse it with the same message.
+    """
     spec = pick(offset)
     message = HARD_REFUSAL.format(q=repr(spec.name))
     picks = [*get_constraints(), spec]  # a repeat next to the defaults
@@ -652,7 +634,7 @@ def test_the_literal_offset_is_refused_on_hard_on_every_path(pick, offset):
 
 @pytest.mark.parametrize("offset", [3.0, -3.0])
 def test_the_same_literal_pick_on_soft_is_accepted(offset):
-    """Capacity [0, 0, 0, 1] minus the offset on each of the four stations, on soft, on every path."""
+    """Capacity [0, 0, 0, 1] minus the offset on each station."""
     pick = StationCapacityCost(level="soft", offset=offset, clip=False)
     expected = (0, -(1 - 4 * offset))
     assert score(alb.constraint_costs(fixture_h()), [pick]) == expected

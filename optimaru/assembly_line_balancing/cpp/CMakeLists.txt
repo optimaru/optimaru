@@ -13,8 +13,6 @@ add_executable(alb_demo main.cpp)
 target_link_libraries(alb_demo PRIVATE alb_core)
 target_compile_options(alb_demo PRIVATE -Wall -Wextra)
 
-# Default path: per-constraint hand checks, the ported construction, the
-# default assembly == full recompute on random moves, ScoreChecks::Full solves.
 add_executable(alb_test ${OPTIMARU_TESTS_DIR}/assembly_line_balancing/cpp/alb_test.cpp)
 target_link_libraries(alb_test PRIVATE alb_core)
 target_compile_options(alb_test PRIVATE -Wall -Wextra)

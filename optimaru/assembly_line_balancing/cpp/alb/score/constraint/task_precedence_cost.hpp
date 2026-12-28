@@ -8,17 +8,10 @@
 
 namespace alb {
 
-// Hard, weight 1: taskPrecedenceCost — precedence arcs (before, after) whose
-// `before` task sits on a LATER station than its `after` task. Raw cost = the
-// number of such arcs (a duplicate arc counts once per copy; a self-arc never
-// costs anything), counted only while both tasks are assigned; 0 = the line
-// respects every precedence. One total (a global), so the exponent shapes
-// that count.
-//
-// Member-change fast path: a task joining or leaving a station adds or
-// removes the arcs touching it, evaluated against the other task's station as
-// this component last saw it (its own mirror, so a leave is exactly the
-// inverse of the matching join): O(degree) per change.
+// Precedence arcs whose `before` task is on a later station than its `after` task, counted while
+// both are assigned (a duplicate arc counts once per copy). A change reads the arcs of the task
+// against this component's own copy of the stations, so that a leave undoes its join exactly.
+// O(degree).
 struct TaskPrecedenceCost final : MemberChangeGlobalConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;
@@ -55,8 +48,7 @@ struct TaskPrecedenceCost final : MemberChangeGlobalConstraint {
     double cost() const override { return static_cast<double>(reversed_); }
 
 private:
-    // Reversed arcs touching `task` while it sits on `station`, against the
-    // mirrored stations of the other endpoints (unassigned ones never count).
+    // Reversed arcs of `task` while it is on `station`; unassigned neighbours do not count.
     std::int64_t reversedArcsOf(const AssemblyLineBalancingProblem& problem, int task,
                                 int station) const {
         std::int64_t count = 0;
