@@ -2,8 +2,7 @@
 // (bindings.cpp), and every entry point builds the engine objects afresh:
 //
 //   solve()   without the GIL and with as many starts as asked for when every constraint has a
-//   native
-//             copy; else a single start holding the GIL
+//             native copy; else a single start holding the GIL
 //   score()   one full scoring of a given solution
 //   costs()   its per-constraint breakdown
 #ifndef MODELING_SOLVER_HPP

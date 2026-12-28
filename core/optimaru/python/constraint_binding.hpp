@@ -676,8 +676,7 @@ void bind_constraint_info(py::module_& m, DefaultFactory default_assembly,
 
 // Binds the module functions about a use case's default assembly:
 //
-//   constraint_costs(<argument>, constraints=None)   the raw per-unit costs of the defaults or
-//                                                    picks
+//   constraint_costs(<argument>, constraints=None)   the raw costs per unit (None: the defaults)
 //   list_constraints()                               constraint_names() of the default assembly
 //   constraint_info()                                bind_constraint_info()
 //

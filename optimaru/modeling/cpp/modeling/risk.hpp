@@ -4,9 +4,8 @@
 //   Quantile(a)    the value at risk: the smallest total t with at least a share a of the scenarios
 //                  at or below it, sorted[ceil(a * S) - 1]
 //   CVaR(a)        the conditional value at risk: the mean of the worst (1 - a) share, a scenario
-//   on
-//                  the boundary counted in part (Rockafellar and Uryasev):
-//                  VaR(a) + sum(max(0, t - VaR(a))) / ((1 - a) * S)
+//                  on the boundary counted in part (Rockafellar and Uryasev): VaR(a) + sum(max(0,
+//                  t - VaR(a))) / ((1 - a) * S)
 //   Worst          the largest
 // CVaR(0) is the mean. The Python mirror (optimaru.modeling.risk_value) is the same formula.
 #ifndef MODELING_RISK_HPP

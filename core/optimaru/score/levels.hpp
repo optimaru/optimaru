@@ -41,10 +41,9 @@ inline const char* level_name(Level level) {
 // the Python mirror in _constraint.py applies too:
 //
 //   1. One contribution (one unit of one constraint, or a global's total, after weight and
-//      exponent)
-//      must be finite, and below kMaxHardContribution = 2^62 (about 4.6e18) where it lands in the
-//      hard level. Otherwise the objective throws ContributionOverflowError naming the constraint
-//      (OverflowError in Python).
+//      exponent) must be finite, and below kMaxHardContribution = 2^62 (about 4.6e18) where it
+//      lands in the hard level. Otherwise the objective throws ContributionOverflowError naming
+//      the constraint (OverflowError in Python).
 //   2. The hard TOTAL, and a below_hard fold, is summed exactly (HardTotal) and saturates at
 //      +-kHardScoreLimit (INT64_MAX) instead of wrapping, so a huge penalty never looks feasible.
 //      Saturated scores tie.
