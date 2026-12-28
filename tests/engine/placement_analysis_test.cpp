@@ -1,13 +1,6 @@
-// optimaru placement analysis (analysis/placement_analysis.hpp), against brute
-// force on two toy domains:
-//   (a) assignment shape: six tasks on four workers. recommend_values and
-//       explain_values against every value scored on a fresh objective.
-//   (b) sequence shape: ten cities on three routes plus an unassigned pool.
-//       recommend_places for one element and for an ordered pair, and
-//       explain_places, against every place scored on a fresh objective, on
-//       an objective that serves previews and on one that does not (a global
-//       without preview), with and without the pool.
-// Every call must leave the solution as it found it.
+// Tests of analysis/placement_analysis.hpp against brute force, every value or place scored on a
+// fresh objective: six tasks on four workers, and ten cities on three routes with an unassigned
+// pool, on objectives with and without previews. Every call must leave the solution as it found it.
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -162,8 +155,8 @@ void testAssignment() {
         check(tasks.assignment == original.assignment, "assignment: recommend changes nothing");
     }
 
-    // explain: the best OTHER value of a placed entity, the best value of an
-    // unplaced one; rows ranked best change first.
+    // explain: the best other value of a placed entity, the best value of an unplaced one; the best
+    // change first.
     std::vector<int> entities(n);
     for (int e = 0; e < n; ++e) entities[e] = e;
     optimaru::DecomposedObjective<Tasks> objective;
@@ -205,8 +198,7 @@ struct Routes {
                                           {2, -2}, {4, -1}, {-3, -1}, {0, 5}, {6, 2}};
     std::vector<int> demand{3, 4, 2, 5, 3, 2, 4, 3, 2, 3};
     int capacity = 10;
-    // Three routes and the pool (list 3). Elements 0 and 1 are a pair: 0
-    // must come before 1, in one route.
+    // Three routes and the pool (list 3). Element 0 must come before 1, in one route.
     std::vector<std::vector<int>> lists{{2, 8, 3}, {0, 6, 1, 5}, {4, 7}, {9}};
     int pool = 3;
 };
@@ -312,8 +304,8 @@ void fillRoutes(optimaru::DecomposedObjective<Routes>& objective, bool global) {
     assembly.into(objective);
 }
 
-// Every place of `unit` (taken out first) in every list but the pool, on a
-// fresh objective: (score, list, first, second), best first, ties in scan order.
+// Every place of `unit` (taken out first) in every list but the pool, on a fresh objective, best
+// first, ties in scan order.
 struct Place {
     Score score;
     int list, first, second;
@@ -398,8 +390,8 @@ void testSequence() {
             checkRecommend(routes, {e}, global, label + " element " + std::to_string(e));
         checkRecommend(routes, {0, 1}, global, label + " pair");
 
-        // explain: a placed unit's row is the score with it pooled; the pooled
-        // element's row is its best place.
+        // explain: a placed unit's row is the score with it in the pool; the pooled element's row
+        // is its best place.
         const Routes original = routes;
         const std::vector<std::vector<int>> units{{0, 1}, {2}, {3}, {4}, {5}, {6}, {7}, {8}, {9}};
         optimaru::DecomposedObjective<Routes> objective;
@@ -461,9 +453,8 @@ void testSequence() {
 
 }  // namespace
 
-// Value rules: values folded onto a canonical one are ranked once, and never
-// offered as an entity's "other" value; an unplaced value lists the entity as
-// unplaced and is not its best place.
+// Values folded onto a canonical one are ranked once and never offered as an entity's "other"
+// value; an unplaced value lists the entity as unplaced and is not its best place.
 void testValueRules() {
     Tasks tasks;
     const Tasks original = tasks;

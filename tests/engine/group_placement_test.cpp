@@ -1,8 +1,6 @@
-// optimaru::GroupPlacement, the bookkeeping behind the "these elements stay
-// together" constraints of the routing use cases:
-//   (a) the count by hand: whole, split, spread, waiting, a group of one
-//   (b) a random walk of list changes, reported in either order, against a
-//       fresh count; a preview against the count after applying it
+// Tests of optimaru::GroupPlacement, the bookkeeping behind the "these elements stay together"
+// constraints: the count by hand, and a random walk of list changes whose counts and previews must
+// equal a fresh count.
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>

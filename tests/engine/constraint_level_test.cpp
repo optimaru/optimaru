@@ -1,96 +1,9 @@
-// Constraint levels, the medium fold and the knob guards,
-// engine test/ style: check() + a non-zero exit on any failure.
-//   (a) Level metadata, is_hard() and metadata copies
-//   (b) the medium fold: IntoSoft and BelowHard fold the same three
-//       accumulators the way the domain's Score adapter does
-//   (c) hard()/soft() on a medium constraint, explicit medium weights
-//   (d) guards: reward never hard, non-flippable keeps its level, weight and
-//       exponent validation (NaN, +inf, negative), medium without a fold,
-//       hard reward at reset
-//   (e) ConstraintAssembly::info(): the catalog read off the defaults
-//   (f) exponent: per unit for unit constraints, on the total for globals;
-//       sign-preserving on a reward's negative raw cost
-//   (g) raw costs: zero = no violation; incremental == fresh recompute on
-//       a random walk for both folds (the medium cells' save/restore too)
-//   (h) python_name(): registry name -> Python name; instance_keys(); a name
-//       holding '#' is refused by instance_keys() and by the assembly
-//   (i) knob setters on a bare component, labels, wrappers that copy their
-//       inner component's metadata, catalog_info() for a catalog wider than
-//       the defaults
-//   (j) python::checked_level(): the bindings' level guard and its
-//       wording (apply_knobs / apply_constraints raise it as ValueError)
-//   (k) sequence shape with a medium level: every preview (unit cells, a
-//       previewing global, BelowHard rounding) equals the applied score,
-//       which ScoreChecks::Full checks against a full recompute
-//   (l) the range of a score: a hard total beyond int64 saturates at
-//       -INT64_MAX (never wraps to a feasible-looking score), the BelowHard
-//       fold saturates too, incremental == fresh across the saturation
-//       boundary, and an out-of-range contribution throws overflow_error;
-//       a weight-0 constraint contributes exactly 0 whatever its exponent
-//   (m) python::restate_knobs(): the one knob rule of both binding paths
-//       (apply_constraints, apply_knobs); the exponent is always applied, so
-//       an explicit 1.0 resets a component built with another exponent
-//   (n) constraint_costs() reports each component's default weight / level
-//       next to the re-stated ones (what weight=None / level=None mean)
-//   (o) offset / clip: the threshold sign(x) max(0, |x| - offset)^e and the
-//       literal (x - offset)^e, by hand, per unit for a unit constraint
-//       (zero-raw units and a scoped constraint's units in literal mode,
-//       negative offsets, rewards, hard rounding) and on the total for a
-//       global; offset 0 is the plain shaping bit for bit; the knob checks
-//   (p) several instances of one name: add_instance()/add_instances(), edits
-//       by instance (a by-name edit of a repeated name throws; engine_test
-//       covers every setter), each instance scored on its own with
-//       its own knobs, constraint_costs() in instance order; incremental ==
-//       fresh recompute on random walks with repeated and offset picks (both
-//       folds, rejected trial moves), and sequence previews under ScoreChecks::Full
-//   (u) repeats (add_repeats) share the raw cost: one cost() / delta_cost()
-//       call per share class, the same score bit for bit as independent
-//       instances on random walks (trials, batches) and previews, and the
-//       instances that cannot share (another dispatch, another type)
-//   (y) a pick at weight 0 beside the others: a repeat class with its first
-//       instance or its repeat at weight 0, a member of a compiled delta group
-//       (grouped apply and the direct hard fold), a scoped and a hard
-//       constraint: the score and the penalized units of the same assembly
-//       without the pick on random walks (trials, batches), and
-//       constraint_costs() reports the pick as a fresh reset does
-//   (q) the literal offset formula (clip false, offset != 0) stays off the
-//       levels that count toward the hard score: python::check_literal_offset
-//       (both messages, both offset signs, the default level, a structural
-//       hard constraint, the allowed cases) on both restate_knobs paths, and
-//       DecomposedObjective::validateLevel at reset (the C++ API in
-//       any order, direct components, later edits)
-//   (r) the threshold with a negative offset (a fixed charge per non-zero
-//       unit, discontinuous at 0) gets exact raw costs: with real-valued
-//       deltas, incremental == fresh bit for bit and a unit back at raw 0
-//       contributes 0, for a unit constraint (hard and soft), a delta-group
-//       member and a global, one move at a time, in a batch and through
-//       trial moves; only that instance leaves the delta path (an integral
-//       group keeps it); sequence previews skip its piecewise answer
-//   (s) the sign rule: an instance whose raw cost can be negative on the
-//       problem's data (raw_cost_can_be_negative, not a reward) is refused at
-//       reset on a level that counts toward the hard score
-//       (SignedCostLevelError, both wordings), unit and global, and
-//       constraint_costs() reports it (signed_cost)
-//   (v) assignment change previews: preview_change() equals the score of the
-//       applied change on random walks, hard exactly and soft to rounding (to
-//       and from no unit, the same unit; plain, repeated, grouped, shaped, weight-0 and medium
-//       constraints, a global), writes nothing, and declines when a component
-//       cannot say; a LoadConstraint (constant-time cost) beside
-//       them keeps the score of batches, accepted and rejected, equal to a
-//       fresh objective's; preview_batch() does the same for several changes
-//       at once, and a BatchMove ends on the same plan whether its moves are
-//       previewed, checked in full or written, with the best of its
-//       candidates as the move; violating_entity() names who the hard
-//       constraints name
-//   (t) constraint_totals() / constraint_costs() report the knobs sampled at
-//       the last reset, the ones score() uses, after a component
-//       was edited without a reset
-//   (w) a scope that lists a unit twice, or an index that is no unit
-//       (scoped_units() is read as a set): the unit is evaluated once, by
-//       hand for a constraint and its repeat, and on random walks bit for bit
-//       as the scope that lists each unit once (deltas on every level, shaped,
-//       at weight 0, with and without the fact table; previews, batches, kept
-//       and rejected trials), with the score of a fresh objective
+// Tests of a constraint's knobs and the score they give: weight, level, exponent, offset and clip,
+// the medium fold, repeated picks, the refusals, and change previews.
+//
+// Each section is marked with a letter, which its output repeats. The two patterns used throughout
+// are a score worked out by hand on assignment A (assignmentA), and a random walk of moves (kept,
+// rejected, in batches) after which the incremental score must equal a fresh recompute.
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -133,9 +46,8 @@ bool same(const Score& a, const Score& b) {
 
 std::string str(const Score& s) { return s.str(); }
 
-// Three solution types over the same toy problem: four workers, six tasks,
-// a 6-cycle of conflicting task pairs. They differ only in the medium fold
-// their "domain" declares.
+// Three solution types over one toy problem: four workers, six tasks, a 6-cycle of conflicting task
+// pairs. They differ only in the medium fold.
 struct Tasks {
     int workerCount = 4;
     std::vector<std::vector<long>> cost{
@@ -156,14 +68,12 @@ struct TasksDescriptor {
     static void assign(S& s, int e, int v) { s.assignment[e] = v; }
 };
 
-// The domain-side declaration a use case writes once, next to its
-// Score adapter.
+// What a use case declares once, next to its Score adapter.
 constexpr MediumFold kSoftFold = MediumFold::into_soft(1000.0);
 constexpr MediumFold kHardFold = MediumFold::below_hard(100);
 
-// sequence shape (the shape of vehicle-routing / pickup-delivery): 24 cities on
-// three routes, each city with a demand. The two types differ only in their
-// medium fold, like the Tasks types above.
+// Sequence shape: 24 cities with a demand on three routes. The two types differ only in the medium
+// fold.
 struct Routes {
     std::vector<std::pair<int, int>> city;  // grid coordinates per element; the depot is (0, 0)
     std::vector<int> demand;                // per element
@@ -256,9 +166,7 @@ struct ConflictCost final : optimaru::UnitConstraint<S> {
     bool supports_change_preview() const override { return true; }
 };
 
-// Medium: tasks beyond two on one worker. No delta contract (the clamp), so
-// it runs the full re-cost path and its medium cells go through the
-// transaction snapshot.
+// Medium: tasks beyond two on one worker. No delta, so it runs the full re-cost path.
 template <typename S>
 struct OverloadCost final : optimaru::UnitConstraint<S> {
     static constexpr double kDefaultWeight = 1.0;
@@ -479,9 +387,8 @@ void testMediumKnobs() {
     HardFoldTasks h = assignmentA<HardFoldTasks>();
     check(same(scoreOf(defaults<HardFoldTasks>().soft("overloadCost"), h), {-401, -27.5}),
           "BelowHard: soft() takes the medium term out of the hard level");
-    // The fold applies to the whole score, not only when a medium term is
-    // selected (the Python base's score_costs reproduces both numbers from
-    // the same raw costs: tests/test_constraint.py).
+    // The fold applies to the whole score, also without a medium term. tests/test_constraint.py
+    // checks both numbers in Python.
     check(same(scoreOf(defaults<HardFoldTasks>().only({"conflictCost", "forbiddenWorkerCost"}), h),
                {-400, 0.0}),
           "BelowHard with no medium constraint selected: hard x 100 all the same");
@@ -581,9 +488,8 @@ void testInfo() {
 
 void testExponent() {
     std::printf("== (f) Exponent ==\n");
-    // C = [0,0,0,1,1,1]: overload 1 on worker0 and 1 on worker1; idle workers
-    // 2 and 3. Per-unit shaping of the unit constraint: 1^2 + 1^2 = 2 (not
-    // (1+1)^2); the global shapes its total: 2^2 = 4.
+    // C = [0,0,0,1,1,1]: overload 1 on workers 0 and 1; workers 2 and 3 idle. Shaped per unit: 1^2
+    // + 1^2 = 2; the global on its total: 2^2 = 4.
     SoftFoldTasks s;
     s.assignment = {0, 0, 0, 1, 1, 1};
     auto pair = [] { return defaults<SoftFoldTasks>().only({"overloadCost", "idleWorkerCost"}); };
@@ -591,8 +497,8 @@ void testExponent() {
     check(same(scoreOf(pair().exponent("overloadCost", 2.0).exponent("idleWorkerCost", 2.0), s),
                {0, -6000.0}),
           "exponent 2: per unit for the unit constraint (2), on the total for the global (4)");
-    // A reward keeps its sign: on A, preferenceReward's raw -3 (worker 0)
-    // shapes to -9 (not +9), x0.5 = -4.5, so soft 28 - 4.5 = 23.5 (+ the fold).
+    // A reward keeps its sign: on A, preferenceReward's raw -3 shapes to -9, x0.5 = -4.5, so soft
+    // is 28 - 4.5 = 23.5 (+ the fold).
     SoftFoldTasks a = assignmentA<SoftFoldTasks>();
     check(std::fabs(optimaru::shape_cost(-3.0, 2.0) + 9.0) < 1e-12 &&
                   std::fabs(optimaru::shape_cost(-4.0, 0.5) + 2.0) < 1e-12,
@@ -626,8 +532,7 @@ void randomWalk(const std::string& label) {
         fresh.rebuild(s);
         agree &= same(calc.score(), fresh.score());
         if (trial) {
-            // Reject every third move: the snapshot must restore the medium
-            // cells of the full re-cost constraint too.
+            // Reject every third move: the snapshot must restore the medium cells too.
             const Score candidate = calc.score();
             (void)candidate;
             calc.begin_rollback();
@@ -646,8 +551,7 @@ void randomWalk(const std::string& label) {
 
 void testRawCostsAndIncremental() {
     std::printf("== (g) Raw costs and incremental scoring ==\n");
-    // [0,1,2,0,1,2]: no conflict pair shares a worker, nobody holds more than
-    // two tasks, worker3 is empty: every penalty but idleWorkerCost is 0.
+    // [0,1,2,0,1,2] violates nothing; only idleWorkerCost is not 0 (worker 3).
     SoftFoldTasks s;
     s.assignment = {0, 1, 2, 0, 1, 2};
     optimaru::DecomposedObjective<SoftFoldTasks> calc;
@@ -700,8 +604,8 @@ void testPythonName() {
     std::printf("\n");
 }
 
-// A wrapper in the employee-scheduling ScopedUnit style: it scores its inner
-// component on a subset of the units and takes over ALL of its metadata.
+// A wrapper that scores its inner component on a subset of the units and takes over all of its
+// metadata.
 template <typename S>
 struct OnlyWorkerZero final : optimaru::UnitConstraint<S> {
     std::unique_ptr<optimaru::UnitConstraint<S>> inner;
@@ -737,8 +641,7 @@ void testComponentsOutsideAnAssembly() {
         check(forbidden.level == Level::Hard, "re-stating a non-flippable level is a no-op");
     }
     {
-        // Two instances of one name with their own labels, the way a rule
-        // factory adds them; the registry name stays the lookup key.
+        // Two instances of one name with their own labels; the registry name stays the lookup key.
         SoftFoldTasks s = assignmentA<SoftFoldTasks>();
         optimaru::DecomposedObjective<SoftFoldTasks> calc;
         auto first = std::make_unique<TaskCostCost<SoftFoldTasks>>();
@@ -774,9 +677,7 @@ void testComponentsOutsideAnAssembly() {
               "so the reward guard still holds on the wrapper");
     }
     {
-        // A catalog wider than the defaults: the defaults hold conflict,
-        // taskCost (and an opt-in weight-0 overload); the catalog adds
-        // forbiddenWorker and restates conflict.
+        // A catalog wider than the defaults: it adds forbiddenWorker and restates conflict.
         optimaru::ConstraintAssembly<SoftFoldTasks> defaultSet;
         defaultSet.emplace<ConflictCost<SoftFoldTasks>>();
         defaultSet.emplace<TaskCostCost<SoftFoldTasks>>();
@@ -833,9 +734,8 @@ void testBindingLevelGuard() {
     check(level_named("hard") == Level::Hard && level_named("medium") == Level::Medium &&
                   level_named("soft") == Level::Soft && !level_named("Hard") && !level_named(""),
           "a level is named exactly 'hard', 'medium' or 'soft'");
-    // What solve(..., constraints=[RewardCost(level="hard")]) and
-    // StructuralCost(level="soft") raise as ValueError through apply_constraints /
-    // apply_knobs, in the Python base's words.
+    // The messages of solve(..., constraints=[RewardCost(level="hard")]) and
+    // StructuralCost(level="soft"), in the Python base's words.
     const PreferenceReward<SoftFoldTasks> reward;
     check(refusal([&] { checked_level(reward, Level::Hard, into_soft, "'preference_reward'"); }) ==
                   "constraint 'preference_reward' is a reward (raw cost <= 0) and cannot be hard",
@@ -913,8 +813,7 @@ struct RouteOverflowCost final : optimaru::UnitConstraint<S> {
     }
 };
 
-// Medium global with the preview contract: the longest route, in cities
-// (previews fold it through accumulate()).
+// Medium global with the preview contract: the longest route, in cities.
 template <typename S>
 struct LongestRouteCost final : optimaru::GlobalConstraint<S> {
     static constexpr double kDefaultWeight = 1.0;
@@ -947,8 +846,7 @@ struct LongestRouteCost final : optimaru::GlobalConstraint<S> {
     }
 };
 
-// Soft: the open path depot -> first -> ... -> last on the grid (order
-// sensitive, so a reversal changes it).
+// Soft: the open path depot -> first -> ... -> last on the grid, which depends on the order.
 template <typename S>
 struct RouteDistanceCost final : optimaru::UnitConstraint<S> {
     static constexpr double kDefaultWeight = 1.0;
@@ -1000,9 +898,8 @@ void listMediumPreviews(const std::string& label, double mediumWeight, std::uint
             .into(calc);
     optimaru::Editor<S> editor(s, calc, optimaru::ScoreChecks::Full);
     editor.score();
-    // By hand: medium cells 3w, 1w, 0 and the global 10w. BelowHard rounds
-    // each cell and the global like hard, so at w = 0.6 that is
-    // llround(1.8) + llround(0.6) + llround(6.0) = 9, not llround(14 x 0.6) = 8.
+    // By hand: medium cells 3w, 1w, 0 and the global 10w. BelowHard rounds each one, so at w = 0.6
+    // that is 2 + 1 + 6 = 9, not llround(14 x 0.6) = 8.
     const double w = mediumWeight;
     const double expected = optimaru::MediumFoldOf<S>::value.rounds_medium()
                                     ? static_cast<double>(std::llround(3 * w) + std::llround(w) +
@@ -1035,8 +932,8 @@ void testListMediumPreviews() {
     std::printf("\n");
 }
 
-// (l) A hard unit constraint charging a big constant per busy worker: with
-// a weight near 2^62, two or three busy workers already sum past int64.
+// A hard unit constraint with a big constant per busy worker: with a weight near 2^62, two or three
+// busy workers sum past int64.
 template <typename S>
 struct BusyWorkerCost final : optimaru::UnitConstraint<S> {
     static constexpr double kDefaultWeight = 1.0;
@@ -1066,8 +963,7 @@ bool throwsOverflow(const std::function<void()>& run) {
     return false;
 }
 
-// Incremental == fresh recompute on a random walk whose busy-worker count
-// crosses the saturation boundary both ways.
+// A random walk whose busy-worker count crosses the saturation boundary both ways.
 template <typename S>
 bool saturatingWalk(double weight, unsigned seed) {
     S s;
@@ -1152,9 +1048,8 @@ void testScoreRange() {
               scoreOf(std::move(assembly), t);
           }),
           "a non-finite soft contribution (cost^400) throws overflow_error");
-    // Weight 0 is exactly 0 whatever the exponent: the shaped value is never
-    // computed, so cost^400 = inf cannot turn into 0 x inf = NaN (an opt-in
-    // constraint left at weight 0 must not make a selection unscorable).
+    // At weight 0 the shaped value is never computed, so cost^400 = inf cannot become 0 x inf =
+    // NaN.
     bool weightZeroThrew = false;
     Score weightZero;
     try {
@@ -1172,8 +1067,7 @@ void testScoreRange() {
           "weight 0 x cost^400 / cost^2000 contributes exactly 0 (soft and hard), got " +
                   str(weightZero));
     {
-        // Every path: reset, incremental moves (applyRaw), the unit totals,
-        // a medium global's total in level_scores() / constraint_totals().
+        // Every path: reset, incremental moves, the unit totals, a medium global's total.
         HardFoldTasks h;
         h.assignment = {0, 0, 0, 0, 0, 0};  // 3 idle workers: 3^2000 = inf
         optimaru::ConstraintAssembly<HardFoldTasks> assembly;
@@ -1222,9 +1116,8 @@ void testScoreRange() {
     check(message.rfind("constraint 'conflictCost': a hard contribution of ", 0) == 0 &&
                   named == "conflictCost" && beyond,
           "the overflow error names the constraint (registry id in C++): " + message);
-    // A non-finite hard contribution is reported as not finite, as in the Python
-    // mirror (which checks finiteness first); the bindings print it with the
-    // Python name and repr(), word for word the mirror's text.
+    // A non-finite hard contribution is reported as not finite, word for word as in Python, which
+    // checks finiteness first.
     message.clear();
     beyond = true;
     try {
@@ -1251,10 +1144,8 @@ void testRestateKnobs() {
     std::printf("== (m) python::restateKnobs: the knob rule of both binding paths ==\n");
     using optimaru::python::Knobs;
     using optimaru::python::restate_knobs;
-    // A default assembly whose component is built with exponent 2 (no shipped
-    // domain does, but a domain factory may): every pick re-states the
-    // exponent, an explicit 1.0 included, as the Python score() mirror reads
-    // a pick (spec.exponent, 1.0 when unset).
+    // A default component built with exponent 2: every pick re-states the exponent, an explicit 1.0
+    // included.
     auto shaped = [] {
         optimaru::ConstraintAssembly<Tasks> assembly;
         assembly.emplace<TaskCostCost<Tasks>>();
@@ -1378,8 +1269,7 @@ void testReportedDefaults() {
 
 // --- (o) offset / clip ----------------------------------------------------
 
-// A scoped unit constraint: one raw unit per task on workers 0 and 2 only
-// (scoped_units() = {2, 0}); the other cells are never evaluated.
+// One raw unit per task on workers 0 and 2 only (scoped_units() = {2, 0}).
 template <typename S>
 struct ScopedLoadCost final : optimaru::UnitConstraint<S> {
     static constexpr double kDefaultWeight = 1.0;
@@ -1475,12 +1365,11 @@ void testOffsetClip() {
     check(softOf(rewardPair().offset("preferenceReward", 1.0).clip("preferenceReward", false), t) ==
                   24.5,
           "literal on a reward: [-4, -1, -1, -1] x 0.5 = -3.5, soft 28 - 3.5 = 24.5");
-    // Hard rounding per unit: conflictCost [2, 1, 0, 0], threshold offset
-    // 0.5 -> [1.5, 0.5, 0, 0], llround 2 + 1 = 3 (not llround(2.0) = 2).
+    // Rounded per unit: conflictCost [2, 1, 0, 0], threshold 0.5 -> [1.5, 0.5, 0, 0], llround 2 + 1
+    // = 3.
     check(scoreOf(one<Tasks>("conflictCost").offset("conflictCost", 0.5), t).hard == -3,
           "threshold offset 0.5 on a hard constraint: rounded per unit, half away from zero");
-    // The literal formula on hard is refused at reset (section (q)); on soft
-    // it keeps its numbers: [1, 0, -1, -1] = -1 soft (a reward below 1).
+    // The literal formula, refused on hard, on soft: [1, 0, -1, -1] = -1.
     check(throwsLogic(one<Tasks>("conflictCost")
                               .offset("conflictCost", 1.0)
                               .clip("conflictCost", false),
@@ -1519,8 +1408,8 @@ void testOffsetClip() {
         optimaru::DecomposedObjective<Tasks> calc;
         scoped.into(calc);
         calc.rebuild(t);
-        // Worker 0 holds 3 tasks (3 - 1 = 2), worker 2 none (0 - 1 = -1);
-        // workers 1 and 3 are not evaluated.
+        // Worker 0 holds 3 tasks (3 - 1 = 2), worker 2 none (0 - 1 = -1); the others are not
+        // evaluated.
         check(-calc.score().soft == 1.0,
               "literal offset 1 on a scoped constraint: only workers 0 and 2 count (2 - 1 = 1)");
         const auto entries = calc.constraint_costs();
@@ -1585,14 +1474,9 @@ void testOffsetClip() {
 
 template <typename S>
 optimaru::ConstraintAssembly<S> repeated(bool shared = false) {
-    // shared: the copies join as repeats (add_repeats), whose raw cost the
-    // objective computes once per name where it can; the score is the same.
-    // taskCostCost three times: as is, exponent 2 with the threshold at 5, and
-    // the literal formula at 10 at weight 0.5; conflictCost twice (the copy
-    // moved to soft with the literal offset 1, which hard refuses);
-    // idleWorkerCost twice (the copy shaped on its total, literally: on
-    // medium where medium folds into soft, on soft where it counts toward
-    // the hard score); overloadCost (full re-cost) twice, the copy shifted.
+    // The defaults plus copies with other knobs. shared: the copies join as repeats (add_repeats),
+    // whose raw cost is computed once per name; the score is the same. A copy with the literal
+    // formula goes to a level that does not count toward the hard score.
     auto assembly = defaults<S>();
     auto join = [&](optimaru::ConstraintAssembly<S>&& copy) {
         if (shared) {
@@ -1656,10 +1540,8 @@ bool walkAgrees(Make make, unsigned seed) {
     return agree;
 }
 
-// A hard component with a compiled delta group (the employee-scheduling /
-// school pattern): its instances share one group, which writes integral raw
-// deltas, so an unshaped instance takes the direct grouped-hard fold and a
-// shifted one must not (weight * raw delta is not the shaped difference).
+// A hard component whose instances share a compiled delta group with integral raw deltas: an
+// unshaped instance takes the direct hard fold, a shifted one must not.
 template <typename S>
 struct GroupedTaskCost;
 
@@ -1728,9 +1610,7 @@ optimaru::ConstraintAssembly<S> routeRepeats(bool shared = false) {
     copy.offset("longestRouteCost", 9.0)
             .clip("longestRouteCost", false)
             .weight("longestRouteCost", 0.6);
-    // The literal formula stays off the levels that count toward the hard
-    // score: the hard routeDemandCost copy moves to soft, and so does the
-    // medium longestRouteCost copy where medium folds below hard.
+    // The literal formula must not count toward the hard score, so these copies move to soft.
     if constexpr (optimaru::MediumFoldOf<S>::value.rounds_medium()) copy.soft("longestRouteCost");
     copy.soft("routeDemandCost")
             .offset("routeDemandCost", 2.0)
@@ -1768,8 +1648,8 @@ void listRepeatPreviews(const std::string& label, std::uint64_t seed, bool share
 void testInstances() {
     std::printf("== (p) Several instances of one name ==\n");
     Tasks t = assignmentA<Tasks>();
-    // By hand on A: taskCostCost [15, 11, 0, 2] = 28; the copy with exponent
-    // 2 and the threshold at 5: 10^2 + 6^2 = 136; together 164.
+    // By hand on A: taskCostCost [15, 11, 0, 2] = 28; the copy (exponent 2, threshold 5) 10^2 + 6^2
+    // = 136; together 164.
     {
         auto assembly = one<Tasks>("taskCostCost");
         assembly.emplace_instance<TaskCostCost<Tasks>>();
@@ -1835,12 +1715,10 @@ void testInstances() {
             }
         }
         check(ownKnobs, "a copy reports its own knobs and the same raw costs as the first");
-        // By hand, on A (IntoSoft 1000): the defaults give -4hard /
-        // -(26.5 + 2 x 1000)soft. The copies add: taskCostCost#2 136,
-        // taskCostCost#3 0.5 x (5 + 1 - 10 - 8) = -6, conflictCost#2 (soft)
-        // [1, 0, -1, -1] = -1 soft, overloadCost#2 2 x (1 + 1) = 4 medium
-        // (threshold at -1: only worker 0 is non-zero), idleWorkerCost#2
-        // shape(1 - 1, 2) = 0 medium.
+        // By hand on A: the defaults give -4hard / -(26.5 + 2 x 1000)soft. The copies add:
+        // taskCostCost#2 136, taskCostCost#3 0.5 x (5 + 1 - 10 - 8) = -6, conflictCost#2 [1, 0, -1,
+        // -1] = -1 soft, overloadCost#2 2 x (1 + 1) = 4 medium, idleWorkerCost#2 shape(1 - 1, 2) =
+        // 0 medium.
         const Score score = calc.score();
         check(same(score, {-4, -(26.5 + 136.0 - 6.0 - 1.0 + (2 + 4) * 1000.0)}),
               "the repeated assembly by hand: -4hard / -6155.5soft, got " + str(score));
@@ -1862,10 +1740,8 @@ void testInstances() {
                   31),
           "a scoped literal-offset constraint and its copy: incremental == fresh");
     {
-        // By hand on A: groupedTaskCost per worker [15, 11, 0, 2] = 28, hard.
-        // Instances: 28 + 28 + 2 x 28 + 3 x threshold at 10 ([5, 1, 0, 0] =
-        // 6, x3 = 18) = 130 hard; the literal one at 9, on soft:
-        // [6, 2, -9, -7] = -8 soft.
+        // By hand on A: groupedTaskCost [15, 11, 0, 2] = 28 hard. Instances: 28 + 28 + 2 x 28 + 3 x
+        // ([5, 1, 0, 0] = 6) = 130 hard; the literal one at 9, on soft: [6, 2, -9, -7] = -8.
         optimaru::DecomposedObjective<Tasks> calc;
         groupedRepeats<Tasks>().into(calc);
         Tasks a = assignmentA<Tasks>();
@@ -1931,8 +1807,7 @@ void testLiteralOffsetGuard() {
                   !kHardFold.counts_toward_hard(Level::Soft),
           "countsTowardHard: hard always, medium only where it folds below hard");
 
-    // The binding helper, on a component's effective state, in the Python
-    // base's words.
+    // The binding helper, in the Python base's words.
     for (const double offset : {2.0, -2.0}) {
         const std::string sign = offset > 0 ? "offset 2" : "offset -2";
         ConflictCost<Tasks> conflict;  // default level hard, flippable
@@ -1976,8 +1851,7 @@ void testLiteralOffsetGuard() {
               "shaping)");
     }
 
-    // Both restate_knobs overloads check once every knob is re-stated, so the
-    // effective level is what counts, whichever knob moves it.
+    // Both restate_knobs overloads check once every knob is set, so the effective level counts.
     Knobs literal;
     literal.offset = 3.0;
     literal.clip = false;
@@ -2062,8 +1936,7 @@ void testLiteralOffsetGuard() {
               "restateKnobs (component): a threshold offset on hard is allowed");
     }
 
-    // The engine itself, at reset: the C++ API (ConstraintAssembly::offset /
-    // clip / level in any order, and components set up directly).
+    // The engine itself, at reset, whatever order the C++ setters were called in.
     const std::string conflict = engineMessage("conflictCost");
     check(resetRefusal(one<Tasks>("conflictCost")
                                .offset("conflictCost", 2.0)
@@ -2145,9 +2018,8 @@ void testLiteralOffsetGuard() {
 }
 }  // namespace
 
-// --- (r) a negative threshold is computed exactly ---------------------------
-// Real-valued raw costs: four workers, tasks with a load in tenths (assignment),
-// and the same loads on lists (sequence). No medium level.
+// (r) a negative threshold is computed exactly. Real-valued raw costs: four workers, tasks with a
+// load in tenths, and the same loads on lists. No medium level.
 namespace {
 struct Loads {
     int workerCount = 4;
@@ -2166,8 +2038,8 @@ struct optimaru::SolutionTraits<LoadRoutes> : RoutesDescriptor<LoadRoutes> {};
 
 namespace {
 
-// The summed load of a worker's tasks. cost() counts its calls, which shows
-// the dispatch: an instance on the delta path is costed at reset only.
+// The summed load of a worker's tasks. cost() counts its calls: an instance on the delta path is
+// costed at reset only.
 template <typename S>
 struct LoadCost : optimaru::UnitConstraint<S> {
     explicit LoadCost(Level level = Level::Soft, const char* name = "loadCost")
@@ -2185,8 +2057,7 @@ struct LoadCost : optimaru::UnitConstraint<S> {
     }
 };
 
-// The same cost through a compiled delta group: kGroupedApply, or with
-// integral raw deltas the group that keeps a negative threshold.
+// The same cost through a compiled delta group, with or without integral raw deltas.
 template <typename S, bool Integral>
 struct LoadGroup final : optimaru::UnitConstraintDeltaGroup<S> {
     std::vector<std::size_t> owned;
@@ -2212,9 +2083,8 @@ struct GroupedLoadCost final : LoadCost<S> {
     }
 };
 
-// A global over the same loads that keeps each worker's sum and adds them up
-// in worker order at every cost(): exact, the recipe GlobalConstraint asks
-// for (no running sum of real-valued differences).
+// A global over the same loads that keeps each worker's sum and adds them up at every cost(), so no
+// rounding accumulates.
 template <typename S>
 struct TotalLoadCost final : optimaru::GlobalConstraint<S> {
     TotalLoadCost() : optimaru::GlobalConstraint<S>("totalLoadCost", 1.0, Level::Soft) {}
@@ -2238,10 +2108,8 @@ struct TotalLoadCost final : optimaru::GlobalConstraint<S> {
     }
 };
 
-// sequence: the load beyond 0.2 on a route. cost() sums the route; the piecewise
-// answer subtracts running sums of the source lists, as prefix sums do, so
-// it can round where cost() does not: route [0.1, 0.2] -> moving 0.2 out is
-// (0.1 + 0.2) - 0.1 = 0.20000000000000004 by the sums, 0.2 by cost().
+// The load beyond 0.2 on a route. The piecewise answer subtracts running sums, so it can round
+// where cost() does not: (0.1 + 0.2) - 0.1 = 0.20000000000000004.
 template <typename S>
 struct ExcessLoadCost final : optimaru::UnitConstraint<S> {
     ExcessLoadCost() : optimaru::UnitConstraint<S>("excessLoadCost", 1.0, Level::Soft) {}
@@ -2281,8 +2149,7 @@ using LoadAssembly = optimaru::ConstraintAssembly<Loads>;
 
 bool identical(const Score& a, const Score& b) { return a.hard == b.hard && a.soft == b.soft; }
 
-// A threshold at offset -1 (a fixed charge of 1 per non-zero worker) on one
-// component, the rest of the assembly as given.
+// A threshold at offset -1 (a fixed charge of 1 per non-zero worker) on one component.
 LoadAssembly negativeThreshold(LoadAssembly assembly, const std::string& name) {
     return std::move(assembly).offset(name, -1.0).clip(name, true);
 }
@@ -2305,12 +2172,10 @@ const C& component(const LoadCalc& calc, std::size_t index) {
     return dynamic_cast<const C&>(*calc.unit_constraint_list()[index]);
 }
 
-// Worker 0 takes tasks 0 (0.1) and 1 (0.2) and gives them back, one move at a
-// time, in a batch, and in a rejected trial: after each step the incremental
-// score is bit for bit the fresh one, and the worker back at raw 0
-// contributes 0 (an accumulated raw would be ((0.1 + 0.2) - 0.1) - 0.2 =
-// 2.8e-17, charged the whole fixed charge). Each assembly has one soft cell
-// in play at a time, so the soft running total is exact too.
+// Worker 0 takes tasks of 0.1 and 0.2 and gives them back, one at a time, in a batch and in a
+// rejected trial. The score must equal a fresh one bit for bit, and a worker back at 0 contributes
+// 0: an accumulated raw would be 2.8e-17 and charged in full. One soft cell is in play at a time,
+// so the soft total is exact too.
 void exactSequence(const std::string& label, const std::function<LoadAssembly()>& build) {
     Loads s;
     LoadCalc calc;
@@ -2367,11 +2232,9 @@ void exactSequence(const std::string& label, const std::function<LoadAssembly()>
           label + ": a rejected and an accepted trial move, back at 0 contributes 0");
 }
 
-// Random moves (single, batched, rejected trials) over all six tasks: the
-// hard level of the negative threshold equals the fresh one exactly, soft
-// to rounding, and wherever the fresh raw is 0 the incremental raw is 0 too.
-// The unshifted control instance stays on the delta path, and its
-// accumulated raw does drift off 0 (the premise of the fix).
+// Random moves over all six tasks: hard equals the fresh one exactly, soft to rounding, and a fresh
+// raw of 0 is 0 here too. The unshifted control instance does drift off 0, which is why the
+// threshold needs exact costs.
 void exactRandomWalk() {
     auto build = [] {
         LoadAssembly assembly;
@@ -2540,8 +2403,7 @@ void testExactNegativeThreshold() {
         check(calls(3) == 4 + 6, "the negative threshold re-runs cost() on every touched worker");
     }
     {
-        // A group with integral raw deltas accumulates exactly and keeps the
-        // group path, negative threshold included.
+        // A group with integral raw deltas is exact and keeps the group path.
         auto build = [] {
             LoadAssembly assembly;
             assembly.emplace<GroupedLoadCost<Loads, true>>();
@@ -2570,9 +2432,8 @@ void testExactNegativeThreshold() {
     exactRandomWalk();
 
     {
-        // sequence previews: the negative threshold previews through cost() on the
-        // written-out list, never its piecewise answer, so every preview is
-        // the applied score (ScoreChecks::Full: a full recompute).
+        // Previews of a negative threshold use cost() on the written-out list, never the piecewise
+        // answer.
         LoadRoutes probe;
         probe.routes = {{0, 1}};
         probe.load = {0.1, 0.2};
@@ -2622,11 +2483,8 @@ void testExactNegativeThreshold() {
 }
 // --- (s) the sign rule ---------------------------------------------------------
 
-// A value per task that is not validated >= 0 (a signed objective, like
-// quadratic assignment's cost matrices): the raw cost is the sum of the
-// values of the tasks a worker holds (a unit constraint) or of every
-// assigned task (a global). raw_cost_can_be_negative() is true when a value is
-// negative.
+// A value per task that may be negative: the raw cost sums the values of a worker's tasks (unit
+// constraint) or of every assigned task (global).
 template <typename S>
 struct SignedUnitCost final : optimaru::UnitConstraint<S> {
     explicit SignedUnitCost(std::vector<double> taskValues)
@@ -2670,8 +2528,7 @@ struct SignedGlobalCost final : optimaru::GlobalConstraint<S> {
     }
 };
 
-// What resetting a calculator over `component` (and a hard conflict) raises,
-// "" when it scores.
+// What resetting a calculator over `component` (and a hard conflict) raises, "" when it scores.
 template <typename S, typename C>
 std::string signedRefusal(std::unique_ptr<C> component, S s) {
     optimaru::DecomposedObjective<S> calc;
@@ -2688,9 +2545,8 @@ std::string signedRefusal(std::unique_ptr<C> component, S s) {
 
 // --- (u) repeats share the raw cost ----------------------------------------
 
-// The same random walk (plain moves, rejected trials, batches of two moves)
-// on an assembly whose copies joined as repeats and on one whose copies are
-// independent instances: the scores and the raw costs must be identical.
+// The same random walk on an assembly whose copies are repeats and on one whose copies are
+// independent: the scores and the raw costs must be identical.
 template <typename S>
 bool sharedWalkIdentical(unsigned seed) {
     S a = assignmentA<S>();
@@ -2753,10 +2609,9 @@ bool sharedWalkIdentical(unsigned seed) {
 void testSharedRepeats() {
     std::printf("== (u) repeats share the raw cost ==\n");
     {
-        // Five instances of one cost. The first and its plain repeat take
-        // deltas and form one class; the two repeats with a negative
-        // threshold re-cost and form another; the independent instance
-        // (add_instance) is not a repeat and is asked on its own.
+        // Five instances of one cost. The first and its plain repeat take deltas and form one
+        // class; the two repeats with a negative threshold re-cost and form another; the
+        // independent instance is asked on its own.
         auto build = [] {
             LoadAssembly assembly;
             assembly.emplace<LoadCost<Loads>>();
@@ -2785,8 +2640,8 @@ void testSharedRepeats() {
         calc.rebuild(s);
         for (int t = 0; t < 6; ++t) move(calc, s, t, t % 4);
         auto calls = [&](std::size_t i) { return component<LoadCost<Loads>>(calc, i).costCalls; };
-        // Each repeat is asked once per worker at the reset, which checks it
-        // against its class (verify_share_classes), and never after.
+        // Each repeat is asked once per worker at the reset (verify_share_classes), and never
+        // after.
         check(calls(0) == 4 && calls(1) == 4,
               "a repeat on the delta path is asked at the reset only, like the first instance");
         check(calls(2) == 4 + 6 && calls(3) == 4,
@@ -2809,8 +2664,8 @@ void testSharedRepeats() {
           "repeats: incremental == fresh over 2000 moves (1/3 rejected)");
     check(walkAgrees<Tasks>(
                   [] {
-                      // The members of a compiled delta group are evaluated by
-                      // the group and stay out of the share classes.
+                      // The group evaluates the members of a compiled delta group; they are in no
+                      // share class.
                       optimaru::ConstraintAssembly<Tasks> assembly;
                       assembly.emplace<GroupedTaskCost<Tasks>>();
                       optimaru::ConstraintAssembly<Tasks> copies;
@@ -2855,8 +2710,7 @@ void testSharedRepeats() {
         }
         check(refused, "a repeat of another component type is refused at reset");
 
-        // The same type with another parameter: its raw cost differs from
-        // the first instance's, which the reset notices.
+        // The same type with another parameter: the reset notices that its raw cost differs.
         struct ScaledLoadCost final : LoadCost<Loads> {
             double scale;
             explicit ScaledLoadCost(double s) : scale(s) {}
@@ -3008,8 +2862,7 @@ void testReportedKnobsAreSampledAtReset() {
     };
     check(before.hard == -4 && totalsOf() == std::make_pair(4.0, 0.0),
           "after reset: 3 + 1 hard, explained");
-    // Edits through the pointers a C++ client still holds, with the
-    // validating setters, but no reset.
+    // Edits through pointers a C++ client still holds, without a reset.
     idle->set_clip(false);
     idle->set_offset(5.0);
     idle->set_weight(3.0);
@@ -3039,12 +2892,9 @@ void testReportedKnobsAreSampledAtReset() {
 
 // --- (y) weight 0 beside repeats, a compiled group, a scope, the hard level --
 
-// The same random walk (plain moves, rejected trials, batches of two moves)
-// on an assembly with picks at weight 0 and on the same assembly without
-// them: the scores and the penalized units must be identical at every step,
-// since a pick at weight 0 is left out of the moves and adds nothing. At the
-// end every pick at weight 0 reports the raw costs a fresh reset reports.
-// Returns what differed, or "".
+// The same random walk on an assembly with picks at weight 0 and on the same one without them: the
+// scores and penalized units must be identical at every step, and at the end every such pick
+// reports the raw costs of a fresh reset. Returns what differed, or "".
 template <typename S>
 std::string weightZeroWalk(const std::function<optimaru::ConstraintAssembly<S>(bool)>& build,
                            unsigned seed, bool everyRawExact = false) {
@@ -3113,9 +2963,8 @@ std::string weightZeroWalk(const std::function<optimaru::ConstraintAssembly<S>(b
     const auto reported = zeros.constraint_costs(), expected = fresh.constraint_costs();
     int off = 0;
     for (std::size_t i = 0; i < reported.size(); ++i) {
-        // A weighted constraint on the delta path reports what its deltas
-        // added up to, which for real-valued loads can differ from a fresh
-        // cost() in the last bit: compared only where it is exact.
+        // Accumulated deltas of real-valued loads can differ from a fresh cost() in the last bit:
+        // compared only where they are exact.
         if (reported[i].weight != 0.0 && !everyRawExact) continue;
         if (reported[i].weight == 0.0) ++off;
         if (reported[i].unit_costs != expected[i].unit_costs ||
@@ -3262,9 +3111,8 @@ optimaru::ConstraintAssembly<S> previewable(bool globalPreviews = true) {
     return assembly;
 }
 
-// What the tasks of a worker cost there beyond a limit, on UnitLoads: a clamp
-// of a sum, so a delta that needs the load. An amount below 0 and a limit
-// below 0 are allowed; a worker without tasks costs nothing.
+// What a worker's tasks cost beyond a limit: a clamp of a sum, so the delta needs the load. The
+// amounts and the limit may be negative; a worker without tasks costs nothing.
 template <typename S>
 class TaskAmounts final : public optimaru::UnitLoads {
 public:
@@ -3503,8 +3351,7 @@ void testBatchMove() {
     }
 }
 
-// A constraint that keeps its violated places: the tasks on a worker they may
-// not go to, each its own place.
+// Keeps its violated places: the tasks on a worker they may not go to, each its own place.
 struct ForbiddenPairCost final : optimaru::UnitConstraint<SoftFoldTasks>,
                                  optimaru::ViolationSource {
     ForbiddenPairCost(double weight, Level level)
@@ -3601,8 +3448,8 @@ void testViolationSources() {
     std::printf("\n");
 }
 
-// One fact per task and worker (UnitConstraint::sums_member_facts), or the same
-// numbers behind a plain delta. `half` adds a term that is not whole.
+// One fact per task and worker (sums_member_facts), or the same numbers behind a plain delta.
+// `half` adds a term that is not whole.
 template <typename S>
 struct TaskFactCost final : optimaru::UnitConstraint<S> {
     TaskFactCost(bool facts, double weight, Level level, bool half = false, bool scoped = false,
@@ -3632,9 +3479,8 @@ private:
     std::vector<int> scope_;
 };
 
-// The fact table against the same constraints without it: single changes and
-// batches, previewed, kept and rejected; the score, the totals, the raw costs
-// and the penalized units agree throughout.
+// The fact table against the same constraints without it: score, totals, raw costs and penalized
+// units agree after every change, preview and rejection.
 template <typename S>
 void factTableWalk(const std::string& label, bool capped = false) {
     const auto build = [](bool facts, optimaru::DecomposedObjective<S>& calc) {
@@ -3725,9 +3571,8 @@ void factTableWalk(const std::string& label, bool capped = false) {
     check(rejected, label + ": ... and after the rejected ones");
 }
 
-// Pairs of tasks on one worker, priced by a group that keeps the head count of
-// every worker itself: evaluate() takes the task in or out as it is asked, so
-// it must be asked about the undoing of a rejected move too.
+// Pairs of tasks on one worker, priced by a group that keeps every worker's head count: evaluate()
+// changes it, so it must also be asked when a rejected move is undone.
 struct CountingPairGroup final : optimaru::UnitConstraintDeltaGroup<Loads> {
     std::vector<std::size_t> owned;
     std::vector<int> heads;
@@ -3766,9 +3611,8 @@ struct CountedPairsCost final : optimaru::UnitConstraint<Loads> {
     }
 };
 
-// PreviewSlots keeps what was worked out for two lists of one preview, and
-// for_each_piece_change names the runs that leave a list and the pieces that
-// join it.
+// PreviewSlots caches what was computed for two lists of one preview; for_each_piece_change names
+// the runs that leave a list and the pieces that join it.
 void testPreviewHelpers() {
     std::printf("[preview helpers]\n");
     optimaru::PreviewSlots<int> slots;
@@ -3838,8 +3682,8 @@ void testCountingDeltaGroup() {
     check(ok, "a group that counts for itself follows rejected moves");
 }
 
-// An assembly with no unit constraint has no unit cell to save or put back:
-// accepted and rejected moves, alone and in a batch, leave the globals right.
+// An assembly with only globals has no unit cell to restore: kept and rejected moves must leave the
+// globals right.
 void testGlobalsAlone() {
     const auto build = [] {
         LoadAssembly assembly;
@@ -3936,9 +3780,8 @@ void changePreviewWalk(const std::string& label) {
     check(untouched, label + ": a preview changes neither the solution nor the score");
 }
 
-// A constant-time cost() beside deltas: re-costed once per touched unit, in a
-// batch at its end, and previewed by its delta. Accepted and rejected moves of
-// one to four tasks (a task may move twice in one batch), each compared with a
+// A constant-time cost() beside deltas: re-costed once per touched unit at the end of a batch, and
+// previewed by its delta. Moves of one to four tasks (a task may move twice), each compared with a
 // fresh objective.
 template <typename S>
 void loadConstraintWalk(const std::string& label) {
@@ -4083,9 +3926,8 @@ void testChangePreviews() {
 
 // --- (w) a scope that lists a unit twice -----------------------------------
 
-// Constraints with a delta of their own, scoped to `scope`: on every level, at
-// weight 0 and shaped, beside two that evaluate every worker. With `facts`
-// they sum one fact per task, and the fact table prices the ones it takes.
+// Constraints with a delta, scoped to `scope`, on every level, at weight 0 and shaped, beside two
+// that evaluate every worker. With `facts` they sum one fact per task.
 template <typename S>
 void scopedTaskFacts(bool facts, const std::vector<int>& scope,
                      optimaru::DecomposedObjective<S>& calc) {
@@ -4106,10 +3948,8 @@ void scopedTaskFacts(bool facts, const std::vector<int>& scope,
     picks.into(calc);
 }
 
-// The same constraints on two objectives whose scopes name workers 2, 0 and 3:
-// each once, and with repeats and indices that are no worker. Single changes
-// and batches, previewed, kept and rejected: the two agree bit for bit, and
-// with a fresh objective.
+// Scopes that name workers 2, 0 and 3 once, and with repeats and indices that are no worker: the
+// two objectives agree bit for bit, and with a fresh one.
 template <typename S>
 void scopeListedTwiceWalk(const std::string& label, bool facts) {
     const std::vector<int> once{2, 0, 3}, twice{2, 0, 2, 3, 9, 0, -1};
@@ -4186,9 +4026,8 @@ void scopeListedTwiceWalk(const std::string& label, bool facts) {
 void testScopeListingAUnitTwice() {
     std::printf("== (w) a scope that lists a unit twice ==\n");
     {
-        // One raw unit per task on workers 0 and 2, at weight 1 and, as a
-        // repeat that shares the raw cost, at weight 2. The scope lists worker
-        // 2 twice, and 7 and -1 are no workers.
+        // One raw unit per task on workers 0 and 2, at weight 1 and, as a repeat, at weight 2. The
+        // scope lists worker 2 twice, and 7 and -1 are no workers.
         Tasks t = assignmentA<Tasks>();  // worker 0 holds tasks 0, 1 and 2, worker 2 none
         const auto load = [](double weight) {
             auto pick = std::make_unique<ScopedLoadCost<Tasks>>(weight);

@@ -1,9 +1,7 @@
-// Self-contained engine tests: every feature of the generic engine verified on
-// two toy domains small enough to brute-force.
-//   assignment shape — task assignment: cost matrix + conflicting task pairs.
-//   sequence shape  — TSP: one (or more) cyclic routes over 2-D points.
-// Also doubles as reference code for writing a SolutionTraits and an
-// Objective against this engine.
+// Tests of the generic engine on two toy domains small enough to brute-force:
+// - assignment shape: task assignment, a cost matrix and conflicting task pairs;
+// - sequence shape: TSP, one or more cyclic routes over 2-D points.
+// They also show how to write a SolutionTraits and an Objective.
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -56,11 +54,8 @@ namespace {
 using optimaru::testing::check;
 using optimaru::testing::failures;
 
-// ===========================================================================
-// assignment shape: task assignment
-// ===========================================================================
-// Assign each task to a worker. Hard: -1 per conflicting task pair on the same
-// worker. Soft: -cost[task][worker].
+// Assignment shape. Each task goes to a worker. Hard: -1 per conflicting task pair on one worker.
+// Soft: -cost[task][worker].
 struct TaskAssignment {
     int workerCount = 0;
     std::vector<std::vector<long>> cost;         // [task][worker]
@@ -68,8 +63,7 @@ struct TaskAssignment {
     std::vector<int> assignment;                 // decision variable; -1 = unassigned
 };
 
-// A solution type whose medium level folds into the engine's soft at 10^9
-// (only its fold is used, in testAcceptanceConfig).
+// A solution type whose medium level folds into soft at 10^9 (used in testAcceptanceConfig).
 struct FoldedToy {};
 
 }  // namespace
@@ -134,8 +128,8 @@ protected:
     std::int64_t conflictCount_ = 0;
 };
 
-// One hard point worse than the truth: a start that searches with this
-// objective never reaches a feasible target.
+// One hard point worse than the truth, so a start with this objective never reaches a feasible
+// target.
 class HandicappedCalculator final : public TaskAssignmentCalculator {
 public:
     Score score() override {
@@ -145,8 +139,7 @@ public:
     }
 };
 
-// Deliberately wrong: forgets the conflict bookkeeping on insert. ScoreChecks::Full
-// must catch this as score corruption.
+// Deliberately wrong: forgets the conflicts on insert. ScoreChecks::Full must catch it.
 class CorruptedCalculator final : public TaskAssignmentCalculator {
 public:
     void after_assign(int t) override {
@@ -155,8 +148,7 @@ public:
     }
 };
 
-// Conflicted instance: the 6-cycle of conflicts creates real local optima —
-// used to test that SA / multi-start escape them.
+// The 6-cycle of conflicts creates real local optima.
 TaskAssignment buildTaskInstance() {
     TaskAssignment s;
     s.workerCount = 4;
@@ -168,9 +160,8 @@ TaskAssignment buildTaskInstance() {
     return s;
 }
 
-// Separable instance (no conflicts): the landscape has no local optima, so
-// EVERY acceptor must reach the exact optimum — this isolates acceptor
-// correctness from search-hardness.
+// No conflicts, so no local optima: every acceptor must reach the optimum, whatever its search
+// power.
 TaskAssignment buildSeparableInstance() {
     TaskAssignment s = buildTaskInstance();
     s.conflicts.clear();
@@ -215,8 +206,6 @@ void testAcceptors(const Score& separableOptimum, const Score& optimum) {
             {optimaru::AcceptanceRule::GreatDeluge, "great deluge"},
             {optimaru::AcceptanceRule::StepCountingHillClimbing, "step counting hill climbing"},
     };
-    // On the separable (local-optimum-free) instance every acceptor must find
-    // the exact optimum.
     for (const Case& c : cases) {
         TaskAssignment s = buildSeparableInstance();
         optimaru::Settings config;
@@ -235,8 +224,7 @@ void testAcceptors(const Score& separableOptimum, const Score& optimum) {
         check(result == separableOptimum && fullScore(s) == separableOptimum,
               std::string(c.name) + " reaches separable optimum");
     }
-    // On the conflicted instance (real local optima) simulated annealing must
-    // still reach the global optimum — it accepts worse moves while hot.
+    // With real local optima simulated annealing must still reach the optimum.
     {
         TaskAssignment s = buildTaskInstance();
         optimaru::Settings config;
@@ -254,11 +242,9 @@ void testAcceptors(const Score& separableOptimum, const Score& optimum) {
 
 void testHistoryGrowth(const Score& separableOptimum) {
     std::printf("== late acceptance: history growth ==\n");
-    // Stages restart the acceptor; whatever they do, the solve must return its
-    // best solution with a consistent score, the same one for the same seed.
-    // The step limit is the only binding criterion (the stages are timed on
-    // the solve's progress, which a step limit drives), so the run is the
-    // same on every machine.
+    // Stages restart the acceptor; the solve must still return its best solution with a consistent
+    // score, the same for the same seed. Only the step limit binds, so the run is the same on every
+    // machine.
     const auto run = [](bool kicks, optimaru::ScoreChecks checks, std::int64_t steps) {
         TaskAssignment s = buildSeparableInstance();
         optimaru::Settings config;
@@ -293,8 +279,7 @@ void testHistoryGrowth(const Score& separableOptimum) {
     check(!threw, "history growth passes ScoreChecks::Full");
 }
 
-// StallWatch on its own: a run is judged by its own best, and how long it is
-// given.
+// StallWatch on its own: a run is judged by its own best, and by how long it is given.
 void testStallWatch() {
     std::printf("== stalled: a run judged by its own best ==\n");
     constexpr std::int64_t kTrigger = 10;
@@ -314,8 +299,8 @@ void testStallWatch() {
     idleSteps(watch, at(-100.0), 1);
     check(watch.stalled(0) && !watch.stalled(11), "ten: stalled, unless a stage asks for more");
 
-    // A run that starts far below the best of the solve has time to climb: every
-    // best of its own puts the stall off.
+    // Every best of a run's own puts the stall off, so a run that starts far below the solve's best
+    // has time to climb.
     watch.on_kick();  // the wait is 20 now
     watch.start_run(at(-500.0));
     idleSteps(watch, at(-500.0), 19);
@@ -356,8 +341,7 @@ void testStallWatch() {
     check(!waits.stalled(0), "wait_again: another wait, the same run");
 }
 
-// HistoryStages on its own: the lengths, when a stage is due, and the cap.
-// Times are fractions of the solve.
+// HistoryStages on its own. Times are fractions of the solve.
 void testHistoryStages() {
     std::printf("== late acceptance: the stages ==\n");
     const auto stagesOf = [](std::size_t history, double growth,
@@ -377,10 +361,8 @@ void testHistoryStages() {
                   !stagesOf(400, 2.0, optimaru::AcceptanceRule::LateAcceptance, true).enabled(),
           "another rule or a custom acceptor: off");
     {
-        // Without kicks a stage starts as soon as the search has converged
-        // and the next one fits. The first stage (the configured history)
-        // took 0.1, the second took 0.2, the third 0.4, and a fourth, taken
-        // to cost 0.8, no longer fits after 0.7.
+        // Without kicks a stage starts when the search has converged and the next one fits. The
+        // stages took 0.1, 0.2 and 0.4; a fourth would cost 0.8 and does not fit after 0.7.
         optimaru::HistoryStages stages = stagesOf(400, 2.0);
         check(stages.min_patience() == 0, "before the first new best there is nothing to wait out");
         check(!stages.in_later_stage(), "the first stage is not a later one");
@@ -397,8 +379,7 @@ void testHistoryStages() {
               "a stage that is not started leaves the history, and the stages stay on");
     }
     {
-        // A stall before any new best ends the stages: the search began at a
-        // local optimum, and the start's score is where it stands.
+        // A stall before any new best ends the stages: the search began at a local optimum.
         optimaru::HistoryStages warm = stagesOf(400, 2.0);
         check(!warm.on_converged(0.1, true) && !warm.enabled(),
               "a stall with nothing better than the start found: no stage, and none later");
@@ -406,8 +387,7 @@ void testHistoryStages() {
         check(!warm.enabled(), "a new best after that does not bring them back");
     }
     {
-        // With kicks a stage waits until no new best has come for four times
-        // as long as it would take.
+        // With kicks a stage waits until no new best has come for four times its expected length.
         optimaru::HistoryStages stages = stagesOf(400, 2.0);
         stages.on_new_best(0.05);
         check(!stages.on_converged(0.05, false), "kicks on: not due right after a new best");
@@ -415,9 +395,8 @@ void testHistoryStages() {
               "due once the stall is four times the next stage's cost (0.4 of 0.1)");
     }
     {
-        // A factor close to 1 still lengthens a short history, and the cap
-        // holds: at it a stage restarts with the same length, at the same
-        // cost.
+        // A factor close to 1 still lengthens a short history. At the cap a stage restarts with the
+        // same length and cost.
         optimaru::HistoryStages slow = stagesOf(1, 1.2);
         slow.on_new_best(0.005);
         slow.on_converged(0.01, true);
@@ -430,8 +409,7 @@ void testHistoryStages() {
         capped.on_converged(0.1, true);
         capped.start_next(0.1);  // (the acceptor it returns, 16 MB at the cap, is not needed here)
         check(capped.history() == cap, "the history stops at the cap");
-        // That stage took 0.4. One of the same cost fits after 0.5; a doubled
-        // one (0.8) would not.
+        // That stage took 0.4. One of the same cost fits after 0.5, a doubled one does not.
         check(capped.on_converged(0.5, true),
               "at the cap the next stage costs what the last did (0.5 + 0.4 <= 1)");
         capped.start_next(0.5);
@@ -441,15 +419,11 @@ void testHistoryStages() {
     }
 }
 
-// A search that starts at a local optimum, as a warm start from a solved
-// solution does. A stage restarts from the start's score, which is where the
-// search stands, so it loosens nothing; before the stages ended themselves
-// here, each stall took one in the place of the kick, and a solve with a
-// budget for many stages returned its start.
+// A search that starts at a local optimum, like a warm start from a solved solution. A stage
+// loosens nothing there, so the stages must end and leave the stalls to the kicks.
 void testHistoryGrowthOnAWarmStart(const Score& optimum) {
     std::printf("== late acceptance: history growth on a warm start ==\n");
-    // Late acceptance alone stops short of the optimum of the conflicted
-    // instance: that is the start.
+    // Late acceptance alone stops short of the optimum: that is the start.
     TaskAssignment stuck = buildTaskInstance();
     {
         optimaru::Settings config;
@@ -478,8 +452,7 @@ void testHistoryGrowthOnAWarmStart(const Score& optimum) {
         const Score result = optimaru::Solver<TaskAssignment>(config).solve(s, calculator);
         return std::make_pair(result, s.assignment);
     };
-    // Over ten seeds, as in testLnsEscapesLocalOptimum: a single seed reaching
-    // the optimum is a coin toss.
+    // Ten seeds: whether a single one reaches the optimum is a coin toss.
     int plainReached = 0, stagedReached = 0;
     bool sameSteps = true;
     for (std::uint64_t seed = 0; seed < 10; ++seed) {
@@ -554,9 +527,8 @@ void testTerminations(const Score& optimum) {
     }
 }
 
-// The time limit counts from Limits::started_at when the caller gives one
-// (the Python solve() gives the moment it was called), and a construction
-// that the time limit overtakes stops scanning and places the rest at once.
+// The time limit counts from Limits::started_at when it is given, and a construction that runs out
+// of time places the rest without a scan.
 void testTimeLimitFromStartedAt() {
     std::printf("== stop: the time limit counts from started_at ==\n");
     using Clock = std::chrono::steady_clock;
@@ -578,8 +550,7 @@ void testTimeLimitFromStartedAt() {
         check(!stop.should_stop(0, Score{0, 0.0}, /*forceTimeCheck=*/true),
               "the stall time limit does not count the time before the engine");
     }
-    // Task 0 costs {7, 3, 9, 4}: the first-fit scan gives it value 1, a cut
-    // construction value 0 without a scan.
+    // Task 0 costs {7, 3, 9, 4}: the first-fit scan gives it value 1, a cut construction value 0.
     {
         TaskAssignment s = buildTaskInstance();
         optimaru::Settings config;
@@ -684,11 +655,8 @@ void testMultiStartAndFfd(const Score& optimum) {
                 s, [] { return std::make_unique<TaskAssignmentCalculator>(); });
         check(result == optimum && fullScore(s) == optimum, "multi-start (4 threads) optimum");
     }
-    {  // A start that reaches the target ends the run. Start 0 can reach the
-        // optimum; starts 1 and 2 search with a handicapped objective and
-        // never do, so on their own they would run out the 30 s. Their scores
-        // are on the handicapped scale, always below start 0's, so start 0
-        // is also the one the comparison picks.
+    {  // A start that reaches the target ends the run. Only start 0 can; the others search with a
+        // handicapped objective and would run out the 30 s.
         TaskAssignment s = buildTaskInstance();
         optimaru::Settings config;
         config.stop.time_limit = std::chrono::seconds(30);
@@ -710,10 +678,8 @@ void testMultiStartAndFfd(const Score& optimum) {
         check(result == optimum && fullScore(s) == optimum,
               "multi-start: the start that reached the target is the one returned");
     }
-    {  // A start that throws (here: a raising on_new_best, as a Python callback
-        // that raises does): caught on its thread, the siblings stop, and the
-        // exception comes out of solve_multistart on the calling thread
-        // instead of std::terminate.
+    {  // A start that throws (like a Python callback that raises): the siblings stop, and the
+        // exception comes out of solve_multistart on the calling thread.
         TaskAssignment s = buildTaskInstance();
         const TaskAssignment before = s;
         optimaru::Settings config;
@@ -737,10 +703,8 @@ void testMultiStartAndFfd(const Score& optimum) {
         check(s.assignment == before.assignment,
               "a failed multi-start leaves the solution as it was");
     }
-    {  // A thread that cannot be created (std::system_error, here injected
-        // through the test seam before start 1): the start already running
-        // is stopped and joined, and the error comes out of solve_multistart
-        // instead of std::terminate (a joinable std::thread destroyed).
+    {  // A thread that cannot be created (injected before start 1): the start already running is
+        // stopped and joined, and the error comes out of solve_multistart.
         TaskAssignment s = buildTaskInstance();
         const TaskAssignment before = s;
         optimaru::Settings config;
@@ -840,9 +804,7 @@ void testMultiStartAndFfd(const Score& optimum) {
 
 }  // namespace
 
-// ===========================================================================
-// sequence shape: TSP (cyclic routes over 2-D points)
-// ===========================================================================
+// Sequence shape: TSP (cyclic routes over 2-D points)
 namespace {
 
 struct TspSolution {
@@ -915,8 +877,8 @@ private:
     double total_ = 0.0;
 };
 
-// A TSP whose traits name an unassigned pool: the last list. (The traits
-// specialization must sit outside the anonymous namespace, hence the break.)
+// A TSP whose traits name an unassigned pool: the last list. The traits specialization must be
+// outside the anonymous namespace.
 struct PooledTsp : TspSolution {};
 
 }  // namespace
@@ -1012,13 +974,11 @@ void testListVariable() {
 
 }  // namespace
 
-// ===========================================================================
-// Performance features: adaptive operator selection, LNS, nearby selection
-// ===========================================================================
+// Adaptive operator selection, LNS, nearby selection
 namespace {
 
-// A task assignment with pins. Each task costs its worker's index, so every
-// pinned task on a high worker is a move away from a better score.
+// A task assignment with pins. Each task costs its worker's index, so a pinned task on a high
+// worker keeps the score from its best.
 struct PinnedTasks {
     int workerCount = 0;
     std::vector<int> assignment;
@@ -1055,8 +1015,7 @@ private:
     long cost_ = 0;
 };
 
-// A caller's operator, as a domain would write one. `calls` shows whether the
-// engine gave it a turn.
+// A caller's operator. `calls` shows whether the engine gave it a turn.
 class AnyTaskMove final : public optimaru::MoveOperator<PinnedTasks> {
 public:
     explicit AnyTaskMove(int& calls) : calls_(calls) {}
@@ -1156,8 +1115,8 @@ void testPinnedEntities() {
     check(refusesPinnedWithoutValue([&] { solvePinned(pinnedUnassigned, allButOne, nullptr); }),
           "a pinned entity with no value is refused");
 
-    // Off the calling thread an escaping exception would end the process, so
-    // a multi-start must refuse before it starts one.
+    // An exception on another thread would end the process, so a multi-start must refuse before it
+    // starts one.
     PinnedTasks multiStart{6, pinnedUnassigned, allButOne};
     optimaru::Settings threaded;
     threaded.run.parallel_starts = 2;
@@ -1229,14 +1188,13 @@ void testCustomMoveProbability() {
     check(run(1.0) > 0, "share 1 lets the selector draw them on every step");
 }
 
-// A build's move extension (move/custom/move_extension.hpp): every engine of the
-// solution type adds its moves once, before its first solve, also each start
-// of a multi-start run; with none registered the search is what it was.
+// A build's move extension (move/custom/move_extension.hpp): every engine of the solution type,
+// each start included, adds its moves once before its first solve.
 std::atomic<int> extensionCalls{0};
 thread_local int extensionMoveCallsHere = 0;
 
-// The registration form docs/build-extensions.md gives a build's header: an inline
-// variable at namespace scope, initialized while the program loads (main checks).
+// The registration form docs/extending.md gives a build's header: an inline variable at namespace
+// scope, initialized while the program loads (main checks).
 struct RegistrationProbe {};
 class ProbeExtension final : public optimaru::MoveExtension<RegistrationProbe> {
 public:
@@ -1287,8 +1245,7 @@ void testMoveExtension() {
     check(optimaru::MoveExtensions<TaskAssignment>::empty(), "nothing registered by default");
     ClearExtensions clearAtEnd;
 
-    // An extension that adds nothing leaves the search as it was: the call
-    // itself draws nothing and changes no move table.
+    // An extension that adds nothing leaves the search as it was.
     extensionCalls = 0;
     optimaru::register_move_extension<IdleExtension>();
     check(solveOnce().assignment == before.assignment,
@@ -1323,29 +1280,20 @@ void testMoveExtension() {
 
 void testLnsEscapesLocalOptimum(const Score& optimum) {
     std::printf("== LNS: ruin & recreate escapes local optima ==\n");
-    // Hill climbing alone gets permanently stuck on the conflicted instance
-    // (shown in the acceptor tests); with LNS kicks it must reach the optimum.
+    // Hill climbing alone gets stuck here; with LNS kicks it must reach the optimum.
     optimaru::Settings config;
-    // The step limit must be the ONLY binding criterion: with a 10s wall-clock
-    // limit next to it, a slow runner stops at whatever step it happens to
-    // reach, so the same seed explores a different amount of search on every
-    // machine. That is how a real regression in the ruin order passed CI while
-    // failing locally 3/3 — the check could not do its job. The budget below
-    // is far above the ~0.1s these 100000 steps take; it exists only so the
-    // run cannot hang forever.
+    // Only the step limit may bind, or a slow runner stops at another step and the check depends on
+    // the machine. The time limit is there so the run cannot hang.
     config.stop.time_limit = std::chrono::minutes(10);
     config.stop.step_limit = 100000;
     config.acceptance.rule = optimaru::AcceptanceRule::HillClimbing;
     config.perturbation.enabled = true;
     config.perturbation.unimproved_step_trigger = 200;
-    // 6 entities: ruin 2-4 of them per kick (the default 10-30% would remove
-    // just one, too weak to escape the conflict cycle's local optimum).
+    // Ruin 2-4 of the 6 entities per kick; the default 10-30% would remove one, too few to escape.
     config.perturbation.min_ruin_fraction = 0.34;
     config.perturbation.max_ruin_fraction = 0.67;
-    // Over ten seeds, not one: whether a given seed's kicks land on the
-    // optimum within the budget is a coin toss (about half of them do), so a
-    // single seed checks the draws of the day more than the kicks. Hill
-    // climbing alone reaches it on none (the acceptor tests).
+    // Ten seeds: about half of them reach the optimum within the budget. Hill climbing alone
+    // reaches it on none.
     int reached = 0;
     for (std::uint64_t seed = 0; seed < 10; ++seed) {
         TaskAssignment probe = buildTaskInstance();
@@ -1357,8 +1305,8 @@ void testLnsEscapesLocalOptimum(const Score& optimum) {
     std::printf("    the optimum on %d of 10 seeds\n", reached);
     check(reached >= 3, "hill climbing + LNS reaches the global optimum");
 
-    // The same under ScoreChecks::Full: ruin (unassign) and greedy recreate must
-    // keep the incremental score consistent at every step.
+    // The same under ScoreChecks::Full: ruin and recreate must keep the incremental score
+    // consistent.
     TaskAssignment s2 = buildTaskInstance();
     config.stop.step_limit = 3000;
     config.perturbation.unimproved_step_trigger = 50;
@@ -1372,8 +1320,7 @@ void testLnsEscapesLocalOptimum(const Score& optimum) {
     }
     check(!threw, "assignment-shape ruin & recreate passes ScoreChecks::Full");
 
-    // How many a kick ruins: the drawn share, at most n - 1 and the maximum,
-    // and never none.
+    // A kick ruins the drawn share, at most n - 1 and the maximum, and never none.
     check(optimaru::kick_ruin_count(7, 10, 60) == 7, "a kick ruins the share it drew");
     check(optimaru::kick_ruin_count(20, 10, 60) == 9, "at most all but one");
     check(optimaru::kick_ruin_count(50, 100, 30) == 30, "at most the configured maximum");
@@ -1383,8 +1330,7 @@ void testLnsEscapesLocalOptimum(const Score& optimum) {
     check(optimaru::kick_ruin_count(3, 10, 0) == 1 && optimaru::kick_ruin_count(3, 10, -4) == 1,
           "one with a maximum below one");
 
-    // The destroy-repair move and the iterated local search: no maximum of
-    // their own, the same bounds, and exactly the clamp they inlined before.
+    // The destroy-repair move and the iterated local search have no maximum of their own.
     check(optimaru::clamp_ruin_count(7, 10) == 7, "a ruin removes the count it drew");
     check(optimaru::clamp_ruin_count(20, 10) == 9 && optimaru::clamp_ruin_count(0, 10) == 1,
           "at most all but one, at least one");
@@ -1395,9 +1341,7 @@ void testLnsEscapesLocalOptimum(const Score& optimum) {
             check(optimaru::clamp_ruin_count(drawn, n) == std::clamp(drawn, 1, n - 1),
                   "clamp_ruin_count matches the inline clamp for n >= 2");
 
-    // One entity, end to end, with the settings above (hill climbing, a kick
-    // every 50 unimproved steps, ScoreChecks::Full): the kicks neither crash
-    // nor corrupt the score. That they ruin one is what the checks above say.
+    // One entity with the settings above: the kicks neither crash nor corrupt the score.
     TaskAssignment single;
     single.workerCount = 2;
     single.cost = {{5, 3}};
@@ -1414,11 +1358,9 @@ void testLnsEscapesLocalOptimum(const Score& optimum) {
           "kicks on a single entity leave it on its best value");
 }
 
-// 100 uniform-random cities (fixed instance seed): the standard benchmark
-// shape for nearby selection + LNS. Verified over a 5-seed sweep: the boosted
-// solver beats plain local search on every seed, even when the boosted run
-// gets only HALF the outer steps (its LNS polish moves are extra evaluations,
-// so halving the outer budget makes the total evaluation counts comparable).
+// 100 uniform-random cities with a fixed instance seed. The boosted solver gets only half the outer
+// steps, because its LNS polish moves are extra evaluations; it beat plain local search on each of
+// five seeds.
 TspSolution buildRandomTsp(int routeCount, int cityCount) {
     TspSolution s;
     std::mt19937_64 g(99);
@@ -1431,8 +1373,8 @@ TspSolution buildRandomTsp(int routeCount, int cityCount) {
     return s;
 }
 
-// Solver::add_stop_criterion: a stop rule of the use case's own, asked once a
-// step after the built-in limits, made fresh for every solve and every start.
+// Solver::add_stop_criterion: asked once a step after the built-in limits, made fresh for every
+// solve and every start.
 void testCustomStopCriterion() {
     std::printf("== stop: a use case's own criterion ==\n");
     struct StopAtStep final : optimaru::StopCriterion {
@@ -1503,11 +1445,9 @@ void testCustomStopCriterion() {
     }
 }
 
-// nothing_placed: what a use case asks before it sets what only suits a
-// start from the construction.
-// The portable draws give these numbers for seed 42 on every platform: CI runs
-// this on Linux (libstdc++) and macOS (libc++), so a change to a primitive, or
-// a platform that draws differently, fails here before it moves any result.
+// nothing_placed: what a use case asks before it sets what only suits a start from the
+// construction. The portable draws give these numbers for seed 42 on every platform; CI checks
+// libstdc++ and libc++.
 void testPortableDraws() {
     std::printf("== utils/random.hpp: portable draws ==\n");
     std::mt19937_64 rng(42);
@@ -1594,9 +1534,8 @@ void testNothingPlaced() {
     check(!optimaru::nothing_placed(tour), "one element in a list: something is placed");
 }
 
-// Solver::set_construction: a use case's own construction runs in place of the
-// built-in one, once per solve, before the search, and every start of a
-// multi-start run uses it.
+// Solver::set_construction: a use case's own construction runs in place of the built-in one, once
+// per solve and start.
 void testCustomConstruction() {
     std::printf("== construction: a use case's own ==\n");
     std::atomic<int> calls{0};
@@ -1626,8 +1565,7 @@ void testCustomConstruction() {
         check(calls == 1, "it runs once per solve");
         int moved = 0;
         for (int v : s.assignment) moved += v != 0 ? 1 : 0;
-        // One step is one move of the mix (a kick needs a stall first), and a
-        // move changes at most two tasks.
+        // One step is one move, which changes at most two tasks.
         check(moved <= 2, "the search starts from what it built (one step moves at most two)");
     }
     {  // A warm start keeps what the caller placed: the construction fills the rest.
@@ -1688,8 +1626,8 @@ void testNearbyAndLnsOnRandomTsp() {
                 plain, boosted);
     check(boosted < plain - 1e-9, "nearby+LNS beats plain LS with half the outer step budget");
 
-    // Consistency: 2 routes with nearby + LNS under ScoreChecks::Full, plus element
-    // conservation (ruin/recreate must not lose or duplicate visits).
+    // 2 routes with nearby + LNS under ScoreChecks::Full; ruin and recreate must not lose or
+    // duplicate visits.
     TspSolution s = buildRandomTsp(2, 24);
     optimaru::Settings config;
     config.stop.time_limit = std::chrono::seconds(30);
@@ -1721,13 +1659,11 @@ void testNearbyAndLnsOnRandomTsp() {
 
 }  // namespace
 
-// ===========================================================================
-// Engine breadth: expanded moves, limits
-// ===========================================================================
+// Expanded moves and limits
 namespace {
 
-// NeighborSettings::position: the lists of the distance |a - b|, equal ones by index, as build()
-// makes them from every pair.
+// NeighborSettings::position: the lists by distance |a - b|, equal ones by index, as build() makes
+// them from every pair.
 void testNearbyListsOnALine() {
     std::printf("== nearby lists of positions on a line ==\n");
     std::mt19937_64 rng(11);
@@ -1772,9 +1708,8 @@ void testNearbyListsOnALine() {
 void testScoresAgree() {
     std::printf("== ScoreChecks: what counts as the same soft score ==\n");
     using optimaru::scores_agree;
-    // Box sizing's soft score of -1873706508.692967 against its recompute's
-    // -...969: a few units in the last place, which the absolute bound of 1e-6
-    // alone called corruption.
+    // A recompute that differs by a few units in the last place at a magnitude of 1e9 is no
+    // corruption, though it is above the absolute bound of 1e-6.
     check(scores_agree({-1, -1873706508.692967}, {-1, -1873706508.692969}),
           "a few units in the last place of a large soft score agree");
     check(!scores_agree({-1, -1873706508.0}, {-1, -1873706508.01}),
@@ -1802,11 +1737,8 @@ void testScoresAgree() {
 
 void testFailingCustomMoveCostsNoSteps() {
     std::printf("== Local search: a custom move that finds nothing ==\n");
-    // A step on which the use case's move finds nothing (apply() returns
-    // false) goes to the move mix instead. Before, the step was lost, and the
-    // selector, hearing nothing, kept drawing the operator on nearly every
-    // step: the 100-city tour never got shorter than its construction. With
-    // an operator that always fails it must improve at least half as much as
+    // A step on which the use case's move finds nothing (apply() returns false) goes to the move
+    // mix. With an operator that always fails, the search must improve at least half as much as
     // without it.
     const auto run = [](bool with_failing_move, std::int64_t steps, int& calls) {
         TspSolution s = buildRandomTsp(1, 100);
@@ -1834,9 +1766,8 @@ void testFailingCustomMoveCostsNoSteps() {
           "an operator that always fails costs the search no steps");
 }
 
-// Kicks on tours, half of them from the best tour: going back to it writes past
-// the hooks that keep the element index, so the index is built again. A stale one
-// would have the ruins and moves after it edit the wrong places.
+// Kicks on tours, half of them from the best tour: going back to it must rebuild the element index,
+// or later moves edit the wrong places.
 void testKicksOnTours() {
     std::printf("== kicks on tours, from the current one and the best one ==\n");
     bool threw = false, complete = true;
@@ -1869,12 +1800,9 @@ void testKicksOnTours() {
     check(complete, "every city is on the tour once");
 }
 
-// The stages at work. With a history of one entry and no kicks, late
-// acceptance is a hill climber that stops at the first tour no single move
-// improves; nothing else in this configuration can leave it. The same search
-// with history_growth restarts with longer and longer histories, so a shorter
-// tour under the same step limit means stages started and found it. A factor
-// close to 1 must still lengthen a one-entry history.
+// With a history of one entry and no kicks, late acceptance is a hill climber that stops at the
+// first local optimum. With history_growth it restarts with longer histories, so a shorter tour
+// under the same step limit means the stages worked.
 void testHistoryGrowthOnRandomTsp() {
     std::printf("== late acceptance: history growth on random TSP (100 cities) ==\n");
     auto solveWith = [&](double growth) {
@@ -1900,8 +1828,8 @@ void testHistoryGrowthOnRandomTsp() {
     check(slow < fixed - 1e-9, "a factor of 1.2 still lengthens a one-entry history");
     check(solveWith(1.0) == fixed, "a factor of 1 is off: the same tour as without");
 
-    // Stages are late acceptance's: another rule, or a caller's acceptor,
-    // searches the same with and without the factor.
+    // Only late acceptance has stages: another rule, or a caller's acceptor, searches the same with
+    // and without the factor.
     auto solveOther = [&](double growth, bool factory) {
         TspSolution s = buildRandomTsp(1, 100);
         optimaru::Settings config;
@@ -1924,8 +1852,8 @@ void testHistoryGrowthOnRandomTsp() {
     check(solveOther(2.0, true) == solveOther(0.0, true), "a custom acceptor ignores the factor");
 }
 
-// AcceptanceSettings::closing_descent. The history is far too long for the
-// step limit, so late acceptance is still walking down when the solve ends.
+// AcceptanceSettings::closing_descent. The history is far too long for the step limit, so late
+// acceptance is still walking down when the solve ends.
 void testClosingDescent() {
     std::printf("== late acceptance: the closing descent ==\n");
     constexpr std::int64_t kSteps = 100000;
@@ -1965,8 +1893,7 @@ void testClosingDescent() {
             "    100 cities, history 50000, %lld steps: tour = %.1f, descending at the end %.1f\n",
             static_cast<long long>(kSteps), without.length, with.length);
     check(with.length < 0.97 * without.length, "a tour more than 3% shorter than without it");
-    // Up to there it is the same search, and from there one descent: every
-    // step taken is no worse than the best, so the bests come one by one.
+    // The same search up to there, then a descent in which no step is worse than the best.
     const auto before = [](const Run& run) {
         std::vector<std::pair<std::int64_t, double>> bests;
         for (const auto& best : run.bests) {
@@ -1978,8 +1905,8 @@ void testClosingDescent() {
     check(with.bests.size() > before(with).size() + 20,
           "the last tenth finds one best after another");
 
-    // It is late acceptance's: another rule, or a caller's acceptor, searches
-    // the same with and without it.
+    // Only late acceptance has it: another rule, or a caller's acceptor, searches the same with and
+    // without it.
     const auto deluge = [](optimaru::Settings& config) {
         config.acceptance.rule = optimaru::AcceptanceRule::StepCountingHillClimbing;
     };
@@ -1995,8 +1922,8 @@ void testClosingDescent() {
     };
     check(solveWith(0.1, stages).bests == solveWith(0.0, stages).bests, "a later stage ignores it");
 
-    // Going back to the best solution keeps every table in step with it: the
-    // kicks that follow the descent and the nearby moves read them.
+    // Going back to the best solution keeps every table in step with it, which the kicks and nearby
+    // moves after it read.
     bool threw = false;
     try {
         solveWith(0.5, [](optimaru::Settings& config) {
@@ -2058,12 +1985,9 @@ void testExpandedMoves() {
     }
 }
 
-// ---------------------------------------------------------------------------
-// DecomposedObjective: the plugin-style cost contract. Unit = worker,
-// members = tasks currently assigned to it. Verifies that the incremental
-// delta path (UnitConstraint::delta_cost), the full-re-cost fallback and a
-// from-scratch recompute agree exactly at every step of a random walk —
-// including a shaped (exponent != 1) constraint and a global constraint.
+// DecomposedObjective. Unit = worker, members = its tasks. The delta path, the full re-cost and a
+// recompute from scratch must agree at every step of a random walk, with a shaped constraint and a
+// global too.
 struct TaConflict final : optimaru::UnitConstraint<TaskAssignment> {
     std::vector<std::vector<char>> adj;
     TaConflict(const TaskAssignment& s, double weight)
@@ -2177,8 +2101,7 @@ void testMemberChangeGlobalConstraint() {
     std::mt19937_64 rng(7);
     bool agrees = true;
     for (int step = 0; step < 2000; ++step) {
-        // One draw per statement: the order two draws in one argument list
-        // are made in is the compiler's choice.
+        // One draw per statement: the evaluation order of arguments is the compiler's choice.
         const int task = static_cast<int>(rng() % 6);
         // Occasionally unassign, so a leave without a join is exercised.
         const int worker = (rng() % 8 == 0) ? -1 : static_cast<int>(rng() % 4);
@@ -2187,9 +2110,8 @@ void testMemberChangeGlobalConstraint() {
     }
     check(agrees, "joins and leaves keep the aggregate equal to a fresh reset, 2000 moves");
 
-    // A batched composite move, rejected: the inverse writes restore the
-    // aggregate. From loads 3, 1, 1, 1 (squares 12) the move makes 1, 2, 2, 1
-    // (squares 10), whatever the moves above left.
+    // A batched move, rejected: the inverse writes restore the aggregate. Loads 3, 1, 1, 1 (squares
+    // 12) become 1, 2, 2, 1 (squares 10).
     const int loads[6] = {0, 0, 0, 1, 2, 3};
     for (int task = 0; task < 6; ++task) change(task, loads[task]);
     const Score before = calc->score();
@@ -2220,8 +2142,8 @@ void testMemberChangeGlobalConstraint() {
     check(thrown, "on_unit_changed, which the objective never calls for it, throws");
 }
 
-// The squared loads again, with a move between two workers taken as one
-// on_member_moved call; it counts the calls of both kinds.
+// The squared loads again, with a move between two workers as one on_member_moved call; it counts
+// the calls of both kinds.
 struct TaMovedBalance final : optimaru::MemberChangeGlobalConstraint<TaskAssignment> {
     TaMovedBalance() : MemberChangeGlobalConstraint("movedBalance", 1.0, optimaru::Level::Soft) {}
     std::vector<long> counts;
@@ -2303,8 +2225,8 @@ void testMemberMovedHook() {
           "on_member_changed");
     check(global.stale == 0, "on_member_moved sees both units' members updated");
 
-    // A batched swap of two tasks between workers 1 and 2, rolled back by the
-    // inverse writes: four moves, and the aggregate is back where it was.
+    // A batched swap between workers 1 and 2, rolled back by the inverse writes: the aggregate is
+    // back where it was.
     change(0, 1);
     change(1, 2);
     const Score before = calc->score();
@@ -2325,8 +2247,8 @@ void testMemberMovedHook() {
           "... inside a batch too, and a rolled-back swap restores it");
 }
 
-// The squared loads again, kept by a shared context that hears every join
-// and leave itself; two globals read it and are sent no change.
+// The squared loads kept by a shared context that hears every join and leave; two globals read it
+// and are sent no change.
 struct TaLoadContext final : optimaru::SharedConstraintContext {
     std::vector<long> counts;
     long squares = 0;
@@ -2452,8 +2374,7 @@ void testContextHearsMemberChanges() {
     calc.end_trial(false);
     check(calc.score() == before, "a rolled-back move restores the context's total");
 
-    // A global sent its changes as usual next to the context: told on every
-    // change, the context still hears each once.
+    // Next to a global that is sent its changes, the context still hears each change once.
     optimaru::DecomposedObjective<TaskAssignment> mixed;
     TaContextBalance& listening = addBalance(mixed, "listening", false);
     TaContextBalance& through = addBalance(mixed, "through", true);
@@ -2494,8 +2415,8 @@ void testContextHearsMemberChanges() {
           "... and so is one with no shared context at all");
 }
 
-// The same squared loads on optimaru::ContextGlobalConstraint: the base binds,
-// resets once per calculator reset and refuses another type under the key.
+// The same squared loads on optimaru::ContextGlobalConstraint: the base resets once per calculator
+// reset and refuses another type under the key.
 struct TaResetOnceLoads final : optimaru::ResetOnceContext {
     static constexpr const char* kKey = "ta.reset-once";
     std::vector<long> counts;
@@ -2695,9 +2616,8 @@ void testDecomposedDeltaCalculator() {
     check(scores_agree, "delta path == full-re-cost fallback == fresh recompute, 3000 moves");
     check(totalsAgree, "constraintTotals stay exact on the delta path");
 
-    // Composite move + rejected-move fast rollback: fallback constraints are
-    // re-costed once per touched unit, then restored from their transaction
-    // snapshot while delta/global state follows the inverse variable writes.
+    // A rejected composite move: fallback constraints come back from their snapshot, delta and
+    // global state from the inverse writes.
     const Score beforeTrial = fallback->score();
     const int old0 = s.assignment[0];
     const int old1 = s.assignment[1];
@@ -2725,8 +2645,7 @@ void testDecomposedDeltaCalculator() {
     check(fallback->score() == beforeTrial,
           "rejected composite move restores the exact pre-move score");
 
-    // An all-delta assembly the same way: the unit cells come back from the
-    // snapshot, not from the inverse deltas.
+    // An all-delta assembly: the unit cells come back from the snapshot.
     const Score beforeDeltaTrial = delta->score();
     auto deltaChange = [&](int entity, int value) {
         delta->before_assign(entity);
@@ -2748,14 +2667,9 @@ void testDecomposedDeltaCalculator() {
           "all-delta rejected move restores the exact pre-move score");
 }
 
-// ===========================================================================
-// DecomposedObjective: sequence move previews
-// ===========================================================================
-// The calculator serves the engine's move previews for any assembly by
-// re-costing the candidate list contents, and a global constraint joins in
-// through its preview contract. Checked against the applied score on a
-// three-route TSP for every move kind; a global without the contract must
-// switch previews off for the whole assembly.
+// DecomposedObjective: sequence move previews. Every move kind on a three-route TSP must preview
+// the score it gets when applied. A global without the preview contract must switch previews off
+// for the whole assembly.
 struct TspRouteLength final : optimaru::UnitConstraint<TspSolution> {
     TspRouteLength() : UnitConstraint("routeLength", 1.0, optimaru::Level::Soft) {}
     double cost(const TspSolution& s, int, const std::vector<int>& members) const override {
@@ -2763,8 +2677,8 @@ struct TspRouteLength final : optimaru::UnitConstraint<TspSolution> {
     }
 };
 
-// Longest route across the fleet: a statistic that does not decompose, with
-// the per-route lengths kept so a preview can re-take the maximum.
+// Longest route across the fleet, with the per-route lengths kept so a preview can take the maximum
+// again.
 struct TspLongestRoute final : optimaru::GlobalConstraint<TspSolution> {
     explicit TspLongestRoute(bool previews)
         : GlobalConstraint("longestRoute", 1.0, optimaru::Level::Soft), previews_(previews) {}
@@ -2793,10 +2707,8 @@ struct TspLongestRoute final : optimaru::GlobalConstraint<TspSolution> {
     std::vector<double> lengths_;
 };
 
-// The piecewise form of the same two costs (see UnitConstraint::piecewise_cost):
-// per-route prefix sums of the inter-city legs, forward and reversed, held in
-// one SharedConstraintContext the calculator refreshes once per list change,
-// so a preview is O(pieces) instead of a walk of the candidate route.
+// The piecewise form of the same two costs (UnitConstraint::piecewise_cost): per-route prefix sums
+// of the legs, forward and reversed, in one shared context, so a preview is O(pieces).
 struct TspSumsContext final : optimaru::SharedConstraintContext {
     const TspSolution* solution = nullptr;
     std::vector<std::vector<double>> cumDist,
@@ -2940,9 +2852,8 @@ void testDecomposedPiecewisePreviews() {
     std::printf("== DecomposedObjective: piecewise sequence previews ==\n");
     TspSolution s = buildRandomTsp(3, 24);
     for (int c = 0; c < 24; ++c) s.routes[c % 3].push_back(c);
-    // The same harness run (same seed, hence the same moves) with the unit
-    // constraint's piecewise contract on and off: both agree with the applied
-    // score, and the piecewise run never calls cost() for a preview.
+    // The same seed with the piecewise contract on and off: both agree with the applied score, and
+    // the piecewise run never calls cost() for a preview.
     struct Run {
         optimaru::testing::PreviewParity parity;
         int costCalls = 0, piecewiseUnit = 0, piecewiseGlobal = 0, materializedGlobal = 0;
@@ -2985,10 +2896,8 @@ void testDecomposedPiecewisePreviews() {
               "previewed list");
     }
     {
-        // The shared context prepared by a global alone (the unit constraint
-        // beside it is the plain one): the calculator refreshes the context
-        // only after every constraint's reset, so the eager context has the
-        // solution when it builds its tables.
+        // The shared context prepared by a global alone: the calculator must refresh it only after
+        // every constraint's reset, so that it has the solution.
         optimaru::DecomposedObjective<TspSolution> calculator;
         calculator.emplace<TspRouteLength>();
         calculator.emplace<TspLongestRouteSums>();
@@ -2999,8 +2908,7 @@ void testDecomposedPiecewisePreviews() {
               "a context prepared by a global alone: every preview equals the applied score");
     }
     {
-        // Piecewise unit beside a materializing global: the unit still answers
-        // from its sums, the global gets the written-out routes.
+        // Piecewise unit beside a global that needs the written-out routes: each gets its own form.
         optimaru::DecomposedObjective<TspSolution> calculator;
         auto unitOwned = std::make_unique<TspRouteLengthSums>();
         TspRouteLengthSums* unit = unitOwned.get();
@@ -3015,10 +2923,8 @@ void testDecomposedPiecewisePreviews() {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Weight 0: an opt-in constraint that is off costs a move nothing.
-// The same costs as TaCost and TaJoinBalance, counting what the objective
-// asks of them.
+// Weight 0: a constraint that is off costs a move nothing. The costs of TaCost and TaJoinBalance,
+// counting what the objective asks of them.
 template <bool WithDelta>
 struct TaCountedCost final : optimaru::UnitConstraint<TaskAssignment> {
     explicit TaCountedCost(double weight)
@@ -3068,8 +2974,8 @@ struct TaCountedBalance final : optimaru::MemberChangeGlobalConstraint<TaskAssig
     long changes = 0;
 };
 
-// The same balance without the member-change fast path: the objective sends
-// it on_unit_changed, at a batch end for the units a batch touched.
+// The balance without the member-change fast path: it is sent on_unit_changed, at a batch end for
+// the units the batch touched.
 struct TaCountedUnitBalance final : optimaru::GlobalConstraint<TaskAssignment> {
     explicit TaCountedUnitBalance(double weight)
         : GlobalConstraint("idle unit balance", weight, optimaru::Level::Soft) {}
@@ -3110,8 +3016,8 @@ void testWeightZeroIsLeftOutOfTheMoves() {
         TaCountedBalance* notified = nullptr;
         TaCountedUnitBalance* idleUnit = nullptr;
     };
-    // Three weighted constraints (a delta, a full re-cost, a global), alone
-    // or with four picks at weight 0 placed between them.
+    // Three weighted constraints (a delta, a full re-cost, a global), with or without four picks at
+    // weight 0 between them.
     auto build = [&s](bool withZeros) {
         Assembly a;
         a.calc = std::make_unique<optimaru::DecomposedObjective<TaskAssignment>>();
@@ -3164,8 +3070,7 @@ void testWeightZeroIsLeftOutOfTheMoves() {
     }
     check(same, "the score is the weighted constraints' alone, bit for bit, 2000 moves");
 
-    // A batched move and its rollback (the trial snapshot: the weighted full
-    // re-cost needs it).
+    // A batched move and its rollback, which needs the trial snapshot.
     const Score before = zeros.calc->score();
     const int old0 = s.assignment[0];
     const int old1 = s.assignment[1];
@@ -3200,8 +3105,7 @@ void testWeightZeroIsLeftOutOfTheMoves() {
     check(zeros.notified->changes > 0,
           "... while a global at weight 0 that is not idle is sent every change");
 
-    // The reports after those moves: every raw cost is the current
-    // assignment's, as a fresh reset reports it.
+    // Every raw cost reported after those moves is the current assignment's.
     Assembly fresh = build(true);
     const auto reported = zeros.calc->constraint_costs();
     const auto expected = fresh.calc->constraint_costs();
@@ -3231,8 +3135,7 @@ void testWeightZeroIsLeftOutOfTheMoves() {
     check(zeros.delta->deltaCalls > 0 && zeros.idle->changes > 0,
           "with a weight again, both take part in the moves after the next reset");
 
-    // Sequence shape: a list edit does not cost a unit constraint at weight 0
-    // either.
+    // Sequence shape: a list edit does not cost a unit constraint at weight 0 either.
     TspSolution tsp = buildRandomTsp(3, 24);
     for (int c = 0; c < 24; ++c) tsp.routes[c % 3].push_back(c);
     TspRouteLengthSums* off = nullptr;
@@ -3290,9 +3193,8 @@ void testDecomposedListPreviews() {
     check(declined.previewed == 0 && declined.declined > 0,
           "a global without the preview contract declines every preview");
     {
-        // has_previews(), what the iterated local search asks before a
-        // draw: false until the solution is set, false with a previewless
-        // global at a non-zero weight, true once that global weighs nothing.
+        // has_previews(): false until the solution is set, false with a previewless global at a
+        // non-zero weight, true once that global weighs nothing.
         optimaru::DecomposedObjective<TspSolution> calculator;
         calculator.emplace<TspRouteLength>();
         auto previewless = std::make_unique<TspLongestRoute>(/*previews=*/false);
@@ -3309,13 +3211,8 @@ void testDecomposedListPreviews() {
     }
 }
 
-// ===========================================================================
-// ConstraintAssembly: state the cost function by name
-// ===========================================================================
-// A domain hands back a default assembly and the caller re-states only what
-// differs. What has to hold: the tweaks land on the right component, the
-// result scores exactly like the same assembly built by hand, and a name that
-// is not in the assembly THROWS rather than silently changing nothing.
+// ConstraintAssembly: restate the cost function by name. An edit must reach the right component,
+// the result must score like the same assembly built by hand, and an unknown name must throw.
 void testConstraintAssembly() {
     std::printf("== ConstraintAssembly (named, chained cost-function edits) ==\n");
     TaskAssignment s = buildTaskInstance();
@@ -3379,9 +3276,7 @@ void testConstraintAssembly() {
     }
     check(threw == 3, "an unknown constraint name throws on weight/drop/only");
 
-    // A name held several times: its name alone does not say which instance,
-    // so every by-name edit and lookup throws instead of touching the first
-    // and leaving the others in the score.
+    // A name held several times is ambiguous, so every by-name edit and lookup throws.
     auto repeated = [&] { return defaults().add_instance(std::make_unique<TaConflict>(s, 3.0)); };
     check(repeated().size() == 4 && repeated().instance_count("conflict") == 2 &&
                   repeated().instance_count("cost") == 1 && repeated().instance_count("nope") == 0,
@@ -3462,9 +3357,7 @@ void testConstraintAssembly() {
     std::printf("\n");
 }
 
-// ===========================================================================
 // solver_config.hpp: the Config bases, their Settings, and parallel starts
-// ===========================================================================
 namespace {
 
 // What solve_parallel_starts needs of a problem: copies, and a score.
@@ -3568,8 +3461,8 @@ void testSolverConfig() {
         std::vector<std::uint64_t> seeds(4);
         std::vector<int> counts(4);
         std::vector<int> reports(4);
-        // Copies of the pointer, not its address: the run's flag is freed when
-        // solve_parallel_starts returns, and the check below reads it after that.
+        // Copies of the pointer: solve_parallel_starts frees the run's flag, and the check below
+        // reads it after that.
         std::vector<std::shared_ptr<std::atomic<bool>>> flags(4);
         // Addresses to compare only: the copies are gone once the run returns.
         std::vector<const ToyProblem*> candidates(4);
@@ -3623,8 +3516,8 @@ void testSolverConfig() {
                         return;
                     }
                     if (waitForStop(start)) ++stopped;
-                    // What these two had when they were stopped: start 2 beyond
-                    // the target, start 0 short of it.
+                    // Their scores when they were stopped: start 2 beyond the target, start 0 short
+                    // of it.
                     candidate.score = Score{0, i == 2 ? -5.0 : -20.0};
                 });
         const double seconds =
@@ -3826,20 +3719,20 @@ void testAcceptanceConfig() {
                       refusal(end) == "record_to_record_end_gap must be finite and >= 0",
               "check_config: each record-to-record gap, by its name");
     }
-    // The automatic starting temperature: hard 0, the fraction of the start's
-    // soft magnitude, at least 1.
+    // The automatic starting temperature: hard 0, a fraction of the start's soft magnitude, at
+    // least 1.
     check(optimaru::automatic_start_temperature(-250.0, 0.01) == Score{0, 2.5} &&
                   optimaru::automatic_start_temperature(400.0, 0.5) == Score{0, 200.0} &&
                   optimaru::automatic_start_temperature(-40.0, 0.01) == Score{0, 1.0},
           "automatic_start_temperature");
-    // ... of the soft level alone: three unassigned units on a medium level
-    // folded at 10^9 must not set the temperature.
+    // Only of the soft level: three unassigned units on a medium level folded at 10^9 must not set
+    // it.
     check(optimaru::unfolded_soft<FoldedToy>(Score{0, -3e9 - 250.0}) == -250.0 &&
                   optimaru::unfolded_soft<FoldedToy>(Score{0, -250.0}) == -250.0 &&
                   optimaru::unfolded_soft<TaskAssignment>(Score{0, -3e9 - 250.0}) == -3e9 - 250.0,
           "unfolded_soft drops a medium level folded into the soft, and nothing else");
-    // What one packed number cannot give back: a soft level of a whole unit
-    // or more loses its units (a lower temperature, never none).
+    // A soft level of a whole medium unit or more cannot be told from the packed number and loses
+    // its units: a lower temperature, never none.
     check(optimaru::unfolded_soft<FoldedToy>(Score{0, -3e9 - 2e9 - 250.0}) == -250.0,
           "... a soft level beyond the unit comes back without its whole units");
 }
@@ -3931,9 +3824,8 @@ void testHardMediumSoftScore() {
           "... and decodes a score with no medium part");
 }
 
-// The operators a solve draws among, per shape: an operator that can do
-// nothing on a shape is not registered there, since it would take the draws
-// of the ones that can (RuinPool, BuiltinStrategies).
+// The operators a solve draws among, per shape (RuinPool, BuiltinStrategies): one that can do
+// nothing on a shape is not registered there, since it would waste draws.
 template <typename Solution>
 std::pair<std::size_t, std::size_t> operatorCounts(const optimaru::Settings& config) {
     const std::vector<std::unique_ptr<optimaru::RuinOperator<Solution>>> custom;
@@ -3971,10 +3863,8 @@ void testOperatorPools() {
     check(fewer.first == 4 && fewer.second == 4, "a ruin or a strategy switched off is left out");
 }
 
-// A custom repair (Solver::add_repair_operator) joins the greedy one: the
-// destroy-repair move and the stagnation kick draw it, it writes through the
-// element index, and every step still checks against a full recompute.
-// Without one the pool draws nothing (RepairPool::select).
+// A custom repair (Solver::add_repair_operator) joins the greedy one in the destroy-repair move and
+// the kick; every step is checked against a full recompute.
 void testCustomRepair() {
     std::printf("== a custom repair operator ==\n");
     struct AppendRepair final : optimaru::RepairOperator<TspSolution> {
@@ -4040,11 +3930,10 @@ void testCustomRepair() {
           "the returned score matches a recompute");
 }
 
-// The construction portfolio (construct/construction_extension.hpp): a
-// registered extension's constructions are entries 1, 2, ... after the use
-// case's own (or the built-in) one; Off ignores them, Rotate spreads them over
-// the starts, Best runs them all and keeps the best.
-// The cheapest worker per task (one conflict left on the 6-cycle instance).
+// The construction portfolio (construct/construction_extension.hpp): entry 0 is the use case's own
+// (or the built-in) construction, a registered extension's are 1, 2, ... Off ignores them, Rotate
+// spreads them over the starts, Best keeps the best of all. This is the cheapest worker per task,
+// with one conflict left.
 const std::vector<int> kCheapest = {1, 0, 2, 2, 1, 3};
 
 // The best assignment by enumeration (4^6).
@@ -4228,8 +4117,8 @@ void testConstructionPortfolio() {
         optimaru::register_construction_extension<TwoConstructions>();
     }
 
-    // A built start (the use case constructed it before the solve): entry 0
-    // is what it holds, the other entries start from it with everything unplaced.
+    // A built start: entry 0 is what it holds, the other entries start from it with everything
+    // unplaced.
     {
         optimaru::Settings pick = rotate;
         pick.construction.start = 1;
@@ -4285,8 +4174,8 @@ void testConstructionPortfolio() {
         optimaru::Solver<TaskAssignment>(best).solve(t, calculator2);
         check(portfolioRuns.empty(), "a spent budget skips the rest");
 
-        // An entry that runs until it is told to stop returns within the
-        // budget, and the entries after it are skipped.
+        // An entry that runs until it is told to stop returns within the budget; the entries after
+        // it are skipped.
         optimaru::ConstructionExtensions<TaskAssignment>::clear();
         struct Slow final : optimaru::ConstructionExtension<TaskAssignment> {
             void add_constructions(optimaru::ConstructionPortfolio<TaskAssignment>& portfolio,
@@ -4319,8 +4208,7 @@ void testConstructionPortfolio() {
         optimaru::ConstructionExtensions<TaskAssignment>::clear();
     }
 
-    // Entry 0 is never cut by the portfolio's budget, and what any entry
-    // leaves unplaced is placed by the built-in construction.
+    // The budget never cuts entry 0, and the built-in construction places what an entry leaves out.
     {
         optimaru::Settings best = config;
         best.construction.portfolio = optimaru::ConstructionPortfolioMode::Best;
@@ -4344,10 +4232,8 @@ void testConstructionPortfolio() {
               "what entry 0 left is placed by the built-in construction");
     }
 
-    // The completion after an entry heeds the solve's stop request and time
-    // limit (not the budget): an entry that leaves most of a large plan
-    // unplaced does not cost a full scan of every position for the rest, and
-    // a solve whose time runs out in the construction ends near its limit.
+    // The completion after an entry heeds the stop request and the time limit (not the budget), so
+    // it does not scan every position for the rest of a large plan.
     {
         TspSolution big;
         std::mt19937_64 rng(5);
@@ -4379,8 +4265,8 @@ void testConstructionPortfolio() {
             return std::chrono::duration<double>(std::chrono::steady_clock::now() - since).count();
         };
 
-        // Through the helper: entry 1 places one city, the solve is told to
-        // stop 0.2 s in, and the completion places the rest without a scan.
+        // Through the helper: entry 1 places one city, the solve is stopped 0.2 s in, and the rest
+        // go without a scan.
         optimaru::Settings pick;
         pick.construction.portfolio = optimaru::ConstructionPortfolioMode::Rotate;
         pick.construction.start = 1;
@@ -4395,8 +4281,8 @@ void testConstructionPortfolio() {
         check(whole(t) && helperTook < 3.0, "a stopped completion places the rest at once (" +
                                                     std::to_string(helperTook) + " s)");
 
-        // Through a solve with a short time limit, Rotate on start 1: entry
-        // "one" places one city and the completion stops at the limit.
+        // Through a solve with a short time limit, Rotate on start 1: the completion stops at the
+        // limit.
         optimaru::Settings second = pick;
         second.stop.time_limit = std::chrono::milliseconds(300);
         second.stop.step_limit = 1;
@@ -4408,8 +4294,7 @@ void testConstructionPortfolio() {
         check(whole(r) && rotateTook < 3.3, "a completion through a solve ends near its limit (" +
                                                     std::to_string(rotateTook) + " s)");
 
-        // Through a solve with Best: the built-in entry 0 stops at the limit
-        // (the entries after it are then skipped).
+        // With Best the built-in entry 0 stops at the limit and the entries after it are skipped.
         optimaru::Settings best;
         best.construction.portfolio = optimaru::ConstructionPortfolioMode::Best;
         best.construction.portfolio_seconds = 60.0;
@@ -4426,9 +4311,8 @@ void testConstructionPortfolio() {
         optimaru::ConstructionExtensions<TspSolution>::clear();
     }
 
-    // The built-ins told to stop: after two scanned elements the rest go
-    // without a scan, into the unassigned list when the solve names one
-    // (sequence), or to the first value (assignment).
+    // The built-ins told to stop: after two scanned elements the rest go into the unassigned list
+    // when the solve names one, or to the first value (assignment).
     {
         int asked = 0;
         optimaru::Settings withPool;
@@ -4447,8 +4331,7 @@ void testConstructionPortfolio() {
                                 routeLength(t, t.routes[1])) < 1e-9,
               "cheapest insertion told to stop parks the rest in the unassigned list");
 
-        // The traits' pool comes first (pickup and delivery names its pool
-        // only there), and without any pool the rest go to the lists in turn.
+        // The traits' pool comes first; without any pool the rest go to the lists in turn.
         asked = 0;
         PooledTsp pooled;
         pooled.city = buildTsp(1).city;
@@ -4541,11 +4424,11 @@ void testConstructionPortfolio() {
         check(appendAllCalls == 2, "... also as start 1 of a multi-start solve");
     }
 
-    // The engine's own repair places nothing into the unassigned list there, whether the traits
-    // name it (pickup and delivery) or only the settings do.
+    // The engine's own repair places nothing into the unassigned list, whether the traits or only
+    // the settings name it.
     {
-        // Every element on a route costs 1, one in the pool nothing: the repair would rather
-        // leave them all there.
+        // Every element on a route costs 1, one in the pool nothing, so the repair would rather use
+        // the pool.
         struct RoutedCount final : optimaru::Objective<PooledTsp> {
             const PooledTsp* plan = nullptr;
             void rebuild(PooledTsp& p) override { plan = &p; }
@@ -4581,8 +4464,8 @@ void testConstructionPortfolio() {
     }
 }
 
-// The SISR ruin caps a string at the average length of the routes in use: idle
-// vehicles do not shorten it.
+// The SISR ruin caps a string at the average length of the routes in use, without the idle
+// vehicles.
 void testSisrStringCap() {
     std::printf("== the SISR string cap ==\n");
     TspSolution s;
@@ -4602,12 +4485,12 @@ void testSisrStringCap() {
     for (int draw = 0; draw < 200; ++draw) {
         longest = std::max(longest, ruin.select_ruin_set(ctx, 20, rng).size());
     }
-    // Over all ten lists the average would be 2; over the one in use it is 20,
-    // so the string reaches the operator's own bound of 12.
+    // Over all ten lists the average would be 2; over the one in use it is 20, so the operator's
+    // own bound of 12 applies.
     check(longest == 12, "the string cap counts only the routes in use");
 
-    // With a larger bound the average itself caps the string: routes of 10 and 4
-    // visits among eight idle vehicles average 7 (over all ten lists, 1).
+    // With a larger bound the average caps the string: routes of 10 and 4 visits among eight idle
+    // vehicles average 7.
     TspSolution two;
     for (int i = 0; i < 14; ++i) two.city.emplace_back(static_cast<double>(i), 0.0);
     two.routes.assign(10, {});
@@ -4631,8 +4514,8 @@ void testSisrStringCap() {
     check(longest == 7, "the cap is the average length of the routes in use");
 }
 
-// The worst ruin ranks entities of equal gain by their index. Sorted by gain alone their order
-// is the standard library's, and one seed gives another plan on another platform.
+// The worst ruin ranks entities of equal gain by index, so a seed gives the same plan with every
+// standard library.
 void testWorstRuinTies() {
     std::printf("== the worst ruin among equal gains ==\n");
     const int tasks = 200;
@@ -4661,12 +4544,9 @@ void testWorstRuinTies() {
     check(ruin.select_ruin_set(ctx, 40, rng) == expected, "equal gains keep the entities' order");
 }
 
-// A ruin and a repair registered as one move (Solver::add_ruin_recreate_move,
-// PairedRuinRecreateMove): every draw of the move ruins with the given ruin and
-// recreates with the given repair, every step checks against a full
-// recompute, and neither operator joins the pools the built-in ruin and
-// recreate draw from. A ruin's mean size rule (select_ruin_set_of_mean): the
-// default spreads a count around the mean, SISR draws a number of strings.
+// Solver::add_ruin_recreate_move: a draw ruins with the given ruin and recreates with the given
+// repair, and neither joins the pools of the built-in ruin and recreate. By default
+// select_ruin_set_of_mean spreads a count around the mean; SISR draws a number of strings.
 void testPairedRuinRecreateMove() {
     std::printf("== a paired ruin-and-recreate move ==\n");
     struct CountingRuin final : optimaru::RuinOperator<TspSolution> {
@@ -4763,8 +4643,8 @@ void testPairedRuinRecreateMove() {
                   !refused(optimaru::RuinSize::mean(4.0), 0.0),
           "a ruin size below 1 or a negative weight is refused");
 
-    // A mean-sized pair through solve(), every step checked in full: SISR
-    // (its default rule where the solve has no nearby lists) with the repair.
+    // A mean-sized pair through solve(), every step checked in full: SISR without nearby lists, so
+    // with its default rule.
     {
         int meanRepairs = 0;
         TspSolution m = buildTsp(2);
@@ -4786,8 +4666,7 @@ void testPairedRuinRecreateMove() {
                       " times)");
     }
 
-    // On the assignment shape: the repair works through the assignment
-    // GreedyRepair, SISR falls back to its default rule.
+    // On the assignment shape SISR falls back to its default rule.
     {
         struct GreedyAgain final : optimaru::RepairOperator<TaskAssignment> {
             explicit GreedyAgain(int& calls) : calls_(calls) {}
@@ -4855,8 +4734,8 @@ void testPairedRuinRecreateMove() {
     check(widest == 9 && std::fabs(total / draws - 5.0) < 0.2,
           "the default mean rule: 1 to 9 for a mean of 5, about 5 on average");
 
-    // SISR's rule with strings of at most L = 3 and a mean of 10: up to
-    // 4 * 10 / (1 + 3) - 1 = 9 strings, one per route, each of at most 3.
+    // Strings of at most L = 3 and a mean of 10: up to 4 * 10 / (1 + 3) - 1 = 9 strings, one per
+    // route.
     optimaru::SisrRuin<TspSolution> sisr(100, 3);
     std::size_t mostRoutes = 0;
     bool withinStrings = true;
@@ -4918,8 +4797,7 @@ void testPairedRuinRecreateMove() {
     check(fallbackOk, "SISR's fallbacks: the default rule without nearby lists or routes in use");
 }
 
-// The step's move table: one draw over every single move, each entry on its
-// share of all steps.
+// The step's move table: one draw over every single move, each entry with its share of all steps.
 void testMoveTable() {
     std::printf("== the move table ==\n");
     using Table = optimaru::MoveTable<TspSolution>;
@@ -4952,8 +4830,8 @@ void testMoveTable() {
     strategies.add(0.0, &b);  // share 0: not in the table
     strategies.add(0.05, &b);
     check(strategies.size() == 2, "a strategy with share 0 is left out");
-    // Of the 0.85 the strategies leave, 0.6 is divided 1 : 1 : 0.5 between the
-    // small moves, `own` and `rare`.
+    // Of the 0.85 the strategies leave, 0.6 is divided 1 : 1 : 0.5 between the small moves, `own`
+    // and `rare`.
     const std::vector<optimaru::UseCaseMove<TspSolution>> moves = {{&own, 1.0}, {&rare, 0.5}};
     Table table(settings, strategies, moves, small);
     check(table.entries().size() == 6, "every single move is an entry of its own");
@@ -5031,10 +4909,8 @@ void testMoveTable() {
     check(weightless.entries().size() == 1 && weightless.entries()[0].kind == 0,
           "small moves without any weight leave the first kind, the sampler's fallback");
 
-    // A small move the solution can never make has no share: one route has
-    // no tail swap, so a solve whose only weight is the tail swap's is left
-    // with the first kind, relocate; it searches, checked in full, and
-    // repeats per seed.
+    // A small move the solution can never make has no share: one route has no tail swap, so a solve
+    // with only that weight falls back to relocate. It is checked in full and repeats per seed.
     auto tailSwapOnly = [] {
         TspSolution s = buildTsp(1);
         optimaru::Settings config;
@@ -5059,8 +4935,7 @@ void testMoveTable() {
     check(fallbackEnd >= fallbackStart && fallbackEnd == tailSwapOnly().second,
           "a small move the solution cannot make leaves relocate, the same for a seed");
 
-    // A solve whose table learns repeats for a seed: the work it learns
-    // from is counted, not timed.
+    // A table that learns repeats for a seed: the work it learns from is counted, not timed.
     auto learningSolve = [] {
         TspSolution s = buildTsp(2);
         optimaru::Settings config;
@@ -5074,9 +4949,8 @@ void testMoveTable() {
     };
     check(learningSolve() == learningSolve(), "a solve with a learning table repeats for a seed");
 
-    // A table that learns moves an entry's share by what it earns for its
-    // work, within the factor, and holds the configured shares while nothing
-    // gains. Same draws, same shares: no clock is read.
+    // Learning moves an entry's share by what it earns for its work, within the factor, and keeps
+    // the configured shares while nothing gains.
     auto learned = [&](double adaptation) {
         optimaru::Settings adaptive;
         adaptive.move_selection.adaptation = adaptation;
@@ -5092,15 +4966,15 @@ void testMoveTable() {
     };
     check(learned(1.0) == 0.5, "adaptation 1: the configured shares, whatever was earned");
     const double two = learned(2.0);
-    // Not the full 0.8 of twice against half: the more of the work an entry
-    // does, the closer its rate is to the mean it is measured against.
+    // Not the full 0.8: the more of the work an entry does, the closer its rate is to the mean it
+    // is compared with.
     check(two > 0.65 && two <= 0.8 && two == learned(2.0),
           "adaptation 2: the entry that earns is drawn more, within the factor, the same every "
           "run");
 }
 
-// GlobalConstraint::raw_source: totals a shared context keeps current,
-// which the objective reads straight from the context at score time.
+// GlobalConstraint::raw_source: totals a shared context keeps current, read straight from it at
+// score time.
 struct TaSourceContext final : optimaru::SharedConstraintContext {
     static constexpr const char* kKey = "ta.sources";
     std::vector<std::int64_t> counts;
@@ -5201,8 +5075,7 @@ struct TaSourced final : optimaru::GlobalConstraint<TaskAssignment> {
     }
 };
 
-// The same globals with and without their raw sources, on one walk: the
-// scores must be equal exactly, whichever path the sourced objective takes.
+// The same globals with and without raw sources, on one walk: the scores must be exactly equal.
 struct TaSourceSpec {
     double weight;
     optimaru::Level level;
@@ -5244,8 +5117,8 @@ bool sourcedScoresAgree(const std::vector<TaSourceSpec>& specs, std::int64_t sca
     };
     std::mt19937_64 rng(seed);
     bool agrees = plain.score() == sourced.score();
-    // A change and a pair of changes priced before they are made: the same on
-    // both sides, and what the score is afterwards.
+    // A change and a pair of changes, priced before they are made: the same on both sides, and
+    // equal to the score afterwards.
     bool previews = true;
     auto preview = [&] {
         const int first = static_cast<int>(rng() % 6);
@@ -5304,13 +5177,12 @@ void testRawSource() {
                         {2.0, Level::Soft, squares, 1, 2.0},
                         {0.25, Level::Soft, used, -1, 1.0}},
                        1, 2, "shaped and fractional weights: equal too");
-    // Values past 2^31 leave the integer sum for the per-source one and
-    // come back to it: equal on both.
+    // Values past 2^31 leave the integer sum for the per-source one and come back to it.
     sourcedScoresAgree({{1.0, Level::Hard, used, 1, 1.0}, {3.0, Level::Soft, scaled, 1, 1.0}},
                        std::int64_t{1} << 29, 3, "large values: equal through both paths");
 
-    // Sources next to a global without one: whole contributions on both
-    // sides, then a fractional one that sends the score to the ordered sum.
+    // Beside a global without a source: whole contributions, then a fractional one that sends the
+    // score to the ordered sum.
     sourcedScoresAgree({{3.0, Level::Hard, used, 1, 1.0},
                         {2.0, Level::Soft, squares, 1, 1.0},
                         {4.0, Level::Soft, used, 1, 1.0, true}},
@@ -5434,15 +5306,14 @@ void testFairness() {
     check(same, "500 running updates match a recompute");
 }
 
-// RunRows: the run cost kept from change() equals every row priced from
-// scratch, a count that stays above 0 costs nothing, and the start a run
-// cost receives is the run's first position.
+// RunRows: the cost kept from change() equals every row priced from scratch, a count that stays
+// above 0 costs nothing, and a run cost receives the run's first position.
 void testRunRows() {
     std::printf("== RunRows ==\n");
     optimaru::RunRows runs;
     runs.reset(3, 10);
-    // Length 4 or more charged by its length; a run reaching the last
-    // position charged double, so a wrong start shows.
+    // Length 4 or more costs its length; a run that reaches the last position costs double, so a
+    // wrong start shows.
     const auto cost = [&](int start, int length) -> std::int64_t {
         const std::int64_t base = length >= 4 ? length : 0;
         return start + length == runs.positions() ? 2 * base : base;
@@ -5516,9 +5387,8 @@ void testRunRows() {
     std::printf("\n");
 }
 
-// OccupancyGrid: the pair total kept from joins and leaves equals the overlap
-// summed over every pair of members in one row, and a run is clipped to the
-// grid.
+// OccupancyGrid: the pair total kept from joins and leaves equals the overlap over every pair of
+// members in one row, with runs clipped to the grid.
 void testOccupancyGrid() {
     std::printf("== OccupancyGrid ==\n");
     struct Member {

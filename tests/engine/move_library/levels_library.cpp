@@ -1,5 +1,5 @@
-// A move library for toy::Levels (move_library_test.cpp loads it): one of every kind of
-// registration, and counters the test reads through a second exported function.
+// A move library for toy::Levels, loaded by move_library_test.cpp: every kind of registration, and
+// counters the test reads through a second exported function.
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
@@ -58,8 +58,8 @@ public:
     void undo_last(OperatorContext<Levels>&) override {}
 };
 
-// Three moves and a repair that do what none may: at once, or after so many steps without a fault,
-// its own or the ones of the move above.
+// Three moves and a repair that break the contract, at once or after a number of steps, in their
+// own changes or in those of the move above.
 class LeavesOut final : public optimaru::MoveOperator<Levels> {
 public:
     explicit LeavesOut(long after = 0) : after_(after) {}
