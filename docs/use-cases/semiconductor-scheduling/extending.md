@@ -81,10 +81,8 @@ The example reads the last step of one lot, so it is a `lotCost`. Six edits:
 
 namespace fab {
 
-// Soft, off by default (weight 0): lateLotsCost — the number of late lots,
-// whatever their delay and priority. Raw cost per lot with its last route step
-// assigned = 1 when that step ends after the due time, else 0. 0 = every
-// completed lot is on time.
+// Off by default (weight 0). Lots that complete after their due time, whatever the delay and the
+// priority. Per lot with its last route step assigned: 1 when it is late, else 0.
 struct LateLotsCost final : ScheduleViewConstraint {
     static constexpr double kDefaultWeight = 0.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
@@ -150,7 +148,7 @@ from ..._constraint import Constraint
 
 
 class LateLotsCost(Constraint):
-    """Number of late lots, whatever their delay. Default: soft, weight 0 (opt-in)."""
+    """Number of late lots, whatever their delay. Default: soft, weight 0 (off)."""
 
     name = "late_lots_cost"
     label_en = "Late lots"
@@ -160,7 +158,7 @@ class LateLotsCost(Constraint):
         "and the priority. One unit is one late lot; 0 means every completed lot is on time."
     )
     description_ko = (
-        "공정을 모두 마친 로트 가운데 완료 시각이 납기를 넘긴 로트의 수입니다. 지연 시간과 우선순위는 따지지 않습니다. "
+        "공정을 모두 마친 로트 가운데 납기를 넘겨 완료된 로트의 수입니다. 지연 시간과 우선순위는 반영하지 않습니다. "
         "지연 로트 1개가 비용 1이며, 0이면 공정을 마친 모든 로트가 납기를 지킵니다."
     )
 ```
@@ -202,7 +200,7 @@ The zero case is there already: a loop over the zero fixture checks every term. 
 
 ```cpp
     {
-        // lateLotsCost is opt-in: weight 0 by default, so it scores at a weight.
+        // lateLotsCost is off by default, so score it once with a weight.
         DecomposedCalculator calculator;
         defaultConstraints().weight("lateLotsCost", 5).into(calculator);
         const Score score = scoreWith(calculator, s);
@@ -351,7 +349,7 @@ for label, picked in (("default", None), ("get_constraints", get_constraints()))
     print(f"{label:16s} {steps / seconds / 1e3:6.1f} k steps/s  {result.score_hard} hard {result.score_soft} soft")
 ```
 
-Both lines must end on the same score: they make the same moves. If they differ after a change, the default assembly and `get_constraints()` no longer agree.
+Both lines must end on the same score. If they differ after a change, the default assembly and `get_constraints()` no longer agree.
 
 Measured on lots24 (optimaru 0.20.0, one thread of an Apple M4 Max, 500,000 steps, median of five runs). Runs of one row differ by up to 6 thousand steps per second, so these differences are noise.
 
@@ -377,7 +375,7 @@ for seed in range(1, 6):
         print(seed, late, result.total_weighted_tardiness, result.makespan)
 ```
 
-Without the constraint the five solves left 6 to 8 lots late; with it at weight 50, 4 each time, at a weighted tardiness of 93 to 111 instead of 82 to 105 (0.20.0). Fewer lots are late, and those wait longer.
+Without the constraint the five solves left 6 to 8 lots late; with it at weight 50, 4 each time, at a weighted tardiness of 93 to 111 instead of 82 to 105 (0.20.0): fewer lots are late, by more.
 
 Against CP-SAT: `uv run semiconductor-scheduling-compare --seconds 10 --workers 8` in `benchmarks/semiconductor-scheduling/cpsat` ([README](../../../benchmarks/semiconductor-scheduling/README.md)). It uses the default constraints, so it measures a constraint after step 5.
 

@@ -68,12 +68,8 @@ It derives from `OpUnitConstraint` ([`score/constraint/common.hpp`](../../../opt
 
 namespace op {
 
-// Soft, weight 0 (opt-in, default_enabled = false): orderRevisitCost — a
-// trolley that leaves an order for another and comes back to it later. Each
-// order has its own bucket, so a picker who jumps between orders has to find
-// the right bucket again. Raw cost per trolley = the picks whose order is
-// not the previous pick's but was picked earlier on this trolley; 0 = every
-// order's picks follow each other. Give it a weight to pick order by order.
+// Off by default (weight 0). Returns to an order the trolley already left. Per trolley: the picks
+// whose order differs from the previous pick's but was picked earlier on this trolley.
 struct OrderRevisitCost final : OpUnitConstraint {
     static constexpr double kDefaultWeight = 0.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
@@ -125,7 +121,7 @@ from ..._constraint import Constraint
 
 
 class OrderRevisitCost(Constraint):
-    """Picks that return to an order the trolley already left. Default: soft, weight 0 (opt-in)."""
+    """Picks that return to an order the trolley already left. Default: soft, weight 0 (off)."""
 
     name = "order_revisit_cost"
     label_en = "Orders picked in pieces"
@@ -134,13 +130,12 @@ class OrderRevisitCost(Constraint):
         "For each trolley, the picks whose order is not the previous pick's but was picked "
         "earlier on that trolley: each order has its own bucket, and every return means finding "
         "it again. One unit of cost is one return; 0 means every order's picks follow each other. "
-        "Opt-in: the default weight is 0."
+        "Off by default (weight 0)."
     )
     description_ko = (
-        "트롤리마다, 바로 앞 피킹과 주문이 다르지만 그 트롤리에서 앞서 피킹한 적이 있는 주문의 피킹 "
-        "수를 셉니다. 주문마다 버킷이 따로 있어 다시 돌아올 때마다 그 버킷을 찾아야 합니다. 한 번 "
-        "돌아오는 것이 비용 1이며, 0이면 모든 주문의 피킹이 이어서 이루어집니다. 기본 가중치가 0이므로 "
-        "쓰려면 가중치를 직접 지정해야 합니다."
+        "트롤리마다 다른 주문을 피킹하다가 앞서 피킹하던 주문으로 돌아온 횟수를 더합니다. 주문마다 버킷이 "
+        "따로 있어 돌아올 때마다 버킷을 다시 찾아야 합니다. 한 번이 비용 1이며, 0이면 모든 주문을 끊지 않고 "
+        "이어서 피킹합니다. 기본 가중치가 0이라 가중치를 지정해야 점수에 반영됩니다."
     )
 ```
 
@@ -178,9 +173,8 @@ This prints 43 returns and 2,054 m of walking. At weight 0 the same solve leaves
 
 ```cpp
     {
-        // Orders 0 1 0 1 0 on the first trolley: the third, fourth and fifth
-        // picks each come back to an order the trolley left. Orders 0 0 1 on
-        // the second: none does.
+        // Orders 0 1 0 1 0 on the first trolley: the last three picks are returns. Orders 0 0 1 on
+        // the second: none is.
         OrderPickingSolution s = makeBase(2);
         const int t1 = addTrolley(s, 10, 100, origin);
         const int t2 = addTrolley(s, 10, 100, origin);
@@ -289,11 +283,11 @@ The component of step 2 gets each candidate list written out and walks all of it
     }
 ```
 
-The base answers `cost()` and the preview from it. The walk now adds the term in every solve, picked or not: here one comparison per pick. A term that costs more is better left in a component of its own.
+The base answers `cost()` and the preview from it. The walk now adds the term in every solve, picked or not: keep a term that costs more than a comparison per pick in a component of its own.
 
-**Three more rules**
+**Three more rules** ([Adding a cost](../../adding-a-cost.md#2-the-component) has the full contract)
 
-- **Answer the preview in a global.** One global constraint without `supports_preview()` and `preview_cost()` (or `supports_piecewise_preview()` and `piecewise_preview_cost()`) makes the engine apply every move, score it and undo the rejected ones. The scores stay right, but the search is slower.
+- **Answer the preview in a global.** One global constraint without `supports_preview()` and `preview_cost()` (or `supports_piecewise_preview()` and `piecewise_preview_cost()`) makes the engine apply every move, score it and undo the rejected ones.
 - **Allocate nothing in `cost()`.** Size buffers in `on_reset()`, which runs a few times in a solve, and clear them after each call.
 - **Keep raw costs whole numbers**, so sums stay exact.
 
@@ -309,7 +303,7 @@ Do this when every solve should use the constraint. `op_plugin_test` fails from 
 - `score_calculator.cpp`: `kRevisitWeight = kSoftWeight<OrderRevisitCost>` next to the other weights, and the term at the end of `ScoreCalculator::calculateTotals()`:
 
 ```cpp
-    // --- soft: orderRevisitCost, picks back on an order the trolley left --
+    // orderRevisitCost
     std::vector<char> left(static_cast<std::size_t>(orderCount), 0);
     for (const Trolley& trolley : solution.trolleys) {
         int previous = -1;

@@ -88,12 +88,8 @@ A sum of one term per vehicle derives from `detail::PerVehicleConstraint` ([`sco
 
 namespace vrp {
 
-// Soft, weight 0 (opt-in, default_enabled = false): idleTimeCost -- the
-// time a vehicle stands at a visit before the visit's window opens. Raw cost
-// per vehicle = the sum over its visits of serviceStart(arrival) - arrival
-// (the wait for the window it is served in), in seconds; 0 = no vehicle
-// arrives early (and the pool list). Give it a weight
-// to keep vehicles from standing idle at closed doors.
+// Off by default (weight 0). Waiting at visits reached before their time window opens. Per vehicle:
+// the sum over its visits of serviceStart(arrival) - arrival, in seconds. The pool costs nothing.
 struct IdleTimeCost final : detail::PerVehicleConstraint {
     static constexpr double kDefaultWeight = 0.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
@@ -139,7 +135,7 @@ from ..._constraint import Constraint
 
 
 class IdleTimeCost(Constraint):
-    """Seconds vehicles stand at visits before the time window opens. Default: soft, weight 0 (opt-in)."""
+    """Seconds vehicles stand at visits before the time window opens. Default: soft, weight 0 (off)."""
 
     name = "idle_time_cost"
     label_en = "Idle time at visits"
@@ -147,12 +143,12 @@ class IdleTimeCost(Constraint):
     description_en = (
         "The time each vehicle waits at its visits: for every visit it reaches before the window opens "
         "(`min_start_time`), the seconds until it opens. One unit of cost is one second of waiting; 0 means "
-        "no vehicle arrives early. Opt-in: the default weight is 0."
+        "no vehicle arrives early. Off by default (weight 0)."
     )
     description_ko = (
-        "차량이 시간창이 열리기(`min_start_time`) 전에 도착한 방문지마다, 열릴 때까지 기다린 시간(초)을 "
-        "더합니다. 대기 1초가 비용 1이며, 0이면 일찍 도착해 기다리는 차량이 없습니다. 기본 가중치가 "
-        "0이므로 쓰려면 가중치를 직접 지정해야 합니다."
+        "차량이 방문 시작 가능 시각(`min_start_time`)보다 일찍 도착한 방문지마다 기다린 시간(초)을 더합니다. "
+        "1초가 비용 1이며, 0이면 일찍 도착해 기다리는 차량이 없습니다. 기본 가중치가 0이라 가중치를 "
+        "지정해야 점수에 반영됩니다."
     )
 ```
 
@@ -186,8 +182,8 @@ This prints 29,233 seconds of waiting and 5,951 of driving. At weight 0 the same
 **A case worked out by hand**, in `verifyRawCostsByHand()` of `tests/vehicle_routing/cpp/vrp_plugin_test.cpp`. Its plan has four visits 100 s apart on a line, with 60 s of service each. Vehicle 0 serves them in order and arrives at 100, 260, 420 and 580. `byHand()` takes a positive and a zero case, each with the raw cost of vehicle 0, vehicle 1 and the pool:
 
 ```cpp
-    // Visit 1 opens at 400 and is reached at 260: 140 s. The route then runs
-    // 140 s later, so visit 3 is reached at 720 and opens at 800: 80 s.
+    // Visit 1 is reached at 260 and opens at 400: 140 s. That moves visit 3 from 580 to 720, and it
+    // opens at 800: 80 s.
     byHand(
             "idleTimeCost",
             [](VehicleRoutePlan& p) {

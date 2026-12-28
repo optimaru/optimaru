@@ -31,7 +31,7 @@ Most costs are a **unit constraint**: a function of one unit and its members.
 
 namespace vrp {
 
-// Soft, weight 1: what one unit of raw cost means; when it is 0.
+// What it measures. Per route: how the raw cost is computed.
 struct MyRuleCost final : detail::PerVehicleConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;

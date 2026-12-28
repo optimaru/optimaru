@@ -89,12 +89,8 @@ The first is a unit constraint: one raw cost per round. The others are global: o
 
 namespace sls {
 
-// Soft, off by default (weight 0): workdayAwayTripCost — the kilometres between
-// the two teams' homes for a match played on a workday, i.e. a round that is
-// neither a weekend nor a holiday: a long away trip belongs on a weekend. Raw
-// cost per round position = the summed dist(away, home) of its matches when
-// the round is not a weekend/holiday, else 0; 0 = no away team travels to a
-// workday match.
+// Off by default (weight 0). Kilometres between the two teams' homes for matches on a workday. Per
+// round that is neither a weekend nor a holiday: the summed dist(away, home) of its matches.
 struct WorkdayAwayTripCost final : PerMatchConstraint {
     static constexpr double kDefaultWeight = 0.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
@@ -134,8 +130,7 @@ from ..._constraint import Constraint
 
 
 class WorkdayAwayTripCost(Constraint):
-    """Km between the two teams' homes for matches in a round that is neither a weekend nor a holiday.
-    Opt-in: soft, weight 0."""
+    """Km between the two teams' homes for matches on a workday. Default: soft, weight 0 (off)."""
 
     name = "workday_away_trip_cost"
     label_en = "Away trip on a workday"
@@ -143,12 +138,12 @@ class WorkdayAwayTripCost(Constraint):
     description_en = (
         "Kilometres from the away team's home to the home team's, for every match in a round that is neither "
         "a weekend nor a holiday. One unit of cost is one kilometre; 0 means no away team travels to a "
-        "workday match. Opt-in: the default weight is 0."
+        "workday match. Off by default (weight 0)."
     )
     description_ko = (
-        "주말도 공휴일도 아닌 라운드의 경기마다 원정 팀 연고지에서 홈 팀 연고지까지의 거리(km)를 더합니다. "
-        "1km가 비용 1이며, 0이면 평일 경기를 위해 이동하는 원정 팀이 없습니다. "
-        "기본 가중치가 0이므로 가중치를 주어야 점수에 반영됩니다."
+        "평일(주말과 공휴일 제외) 라운드의 경기마다 원정 팀 연고지에서 홈 팀 연고지까지의 거리(km)를 더합니다. "
+        "1km가 비용 1이며, 0이면 평일 경기 때문에 이동하는 원정 팀이 없습니다. "
+        "기본 가중치가 0이라 가중치를 지정해야 점수에 반영됩니다."
     )
 ```
 
@@ -183,8 +178,7 @@ The constraint is already incremental: the base asks `matchCost` once for the ro
 **A case worked out by hand**, in `verifyPartialAssemblies()` of `tests/sports_league_scheduling/cpp/sls_plugin_test.cpp`:
 
 ```cpp
-    {  // workdayAwayTripCost alone: team 1 travels d(1,0) = 21 km to the
-        // weekday round 0; the match on the weekend round 1 is free.
+    {  // workdayAwayTripCost alone: d(1,0) = 21 km on weekday round 0, nothing on weekend round 1.
         LeagueSchedule s = makeBaseContiguous(4, 2);
         useSyntheticDistances(s);
         s.rounds[1].weekendOrHoliday = true;
@@ -223,7 +217,7 @@ Give the constraint a weight here, as `picks` does. At weight 0 a stale cost sco
 
 ## 4. Make it cheaper per move
 
-Most moves change the round of one match, and most are rejected. The assembly prices such a change without making it. A swap of two matches is made, and undone when it is rejected.
+The assembly prices a change of one match's round without making it. A swap of two matches is made, and undone when it is rejected.
 
 | The constraint is | Use | Per move | Example to copy |
 | --- | --- | --- | --- |
@@ -240,7 +234,7 @@ The example is the first row, and nothing is cheaper.
 - **Be exactly reversible.** The engine undoes a rejected swap by sending the opposite joins and leaves. `full_assert` (step 3) checks both this and the preview.
 - **Sit out at weight 0.** A global at weight 0 is still told about every change, unless it declares `idle_at_weight_zero()` ([`global_constraint.hpp`](../../../core/optimaru/score/constraint/global_constraint.hpp)). A unit constraint at weight 0 costs a move nothing.
 
-**Any constraint**
+**Any constraint** ([Adding a cost](../../adding-a-cost.md#2-the-component) has the full contract)
 
 - **Compute once per solve.** The facts never change during a solve. Build a table in `on_reset()` (call the base's first) for a term that walks a list or a map.
 - **Say which units it can charge.** `scoped_units()` returns the units a constraint is ever non-zero for, and the engine skips it on the others. `sl.constraint_costs()` then lists its `units`, and `clip=False` charges only those rounds. No constraint here uses it.
@@ -255,7 +249,7 @@ Do this when every solve should use the constraint. `sls_plugin_test` fails from
 **2. The term**, in `cpp/sls/score/calculation/`. `Breakdown` in `score_calculator.hpp` gets a member named like the constraint: `std::int64_t workdayAwayTripCost = 0;`. In `score_calculator.cpp`, add `kSoftWeight<WorkdayAwayTripCost> * workdayAwayTripCost` to `Breakdown::softTotal()`, and the term to the loop over the matches in `computeBreakdown()`:
 
 ```cpp
-        // soft 11: the away trip to a round outside weekends/holidays.
+        // workdayAwayTripCost
         if (!schedule.rounds[match.round].weekendOrHoliday)
             b.workdayAwayTripCost += schedule.distance(match.awayTeam, match.homeTeam);
 ```

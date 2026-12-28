@@ -57,7 +57,7 @@ print(score(raw, picks))                 # the (hard, soft) those picks give thi
 
 A constraint is a struct in its own header. It returns a **raw cost**: positive for a violation, 0 for none. The engine applies the weight and the level.
 
-Pick the base by what the constraint reads. All are in [`score/constraint/common.hpp`](../../../optimaru/pickup_delivery/cpp/pdp/score/constraint/common.hpp):
+Pick the base in [`score/constraint/common.hpp`](../../../optimaru/pickup_delivery/cpp/pdp/score/constraint/common.hpp) by what the constraint reads:
 
 | The constraint reads | Base | You write |
 | --- | --- | --- |
@@ -81,13 +81,9 @@ The example reads the arrival times of one route, so it takes the second.
 
 namespace pdp {
 
-// Soft, weight 0 (opt-in, default_enabled = false): rideTimeCost — how long
-// a request stays on board. Raw cost per vehicle = the sum over the requests
-// it picks up and then drops off of (arrival at the dropoff - departure from
-// the pickup), in seconds; 0 = the vehicle carries nothing (and the pool
-// list). A request whose dropoff is not behind its pickup on this route
-// counts nothing here: the coupling constraints price it. Give it a weight to keep
-// goods or passengers from being driven around.
+// Off by default (weight 0). Seconds on board. Per vehicle: the sum over the requests it picks up
+// and then drops off of (arrival at the dropoff - departure from the pickup). The coupling
+// constraints price a request whose stops are apart or in the wrong order.
 struct RideTimeCost final : detail::PerVehicleConstraint {
     static constexpr double kDefaultWeight = 0.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
@@ -144,7 +140,7 @@ from ..._constraint import Constraint
 
 
 class RideTimeCost(Constraint):
-    """Seconds each request spends on board, pickup to dropoff. Default: soft, weight 0 (opt-in)."""
+    """Seconds each request spends on board, pickup to dropoff. Default: soft, weight 0 (off)."""
 
     name = "ride_time_cost"
     label_en = "Ride time"
@@ -152,12 +148,12 @@ class RideTimeCost(Constraint):
     description_en = (
         "For every request a vehicle picks up and then drops off, the seconds from leaving the pickup to "
         "arriving at the dropoff. One unit of cost is one second on board; 0 means nothing is carried. "
-        "Opt-in: the default weight is 0."
+        "Off by default (weight 0)."
     )
     description_ko = (
-        "차량이 픽업한 뒤 하차하는 요청마다, 픽업 지점을 떠난 때부터 하차 지점에 도착할 때까지의 시간(초)을 "
-        "더합니다. 차량에 실려 있는 1초가 비용 1이며, 0이면 실어 나르는 요청이 없습니다. 기본 가중치가 "
-        "0이므로 쓰려면 가중치를 직접 지정해야 합니다."
+        "한 차량이 픽업한 뒤 하차하는 요청마다 픽업 지점에서 출발해 하차 지점에 도착할 때까지 걸린 시간(초)을 "
+        "더합니다. 1초가 비용 1이며, 0이면 운송하는 요청이 없습니다. 기본 가중치가 0이라 가중치를 "
+        "지정해야 점수에 반영됩니다."
     )
 ```
 
@@ -191,13 +187,11 @@ This prints 99,762 seconds on board and 19,769 of driving. At weight 0 the same 
 **Cases worked out by hand**, in `verifyRawCostsByHand()` of `tests/pickup_delivery/cpp/pdp_plugin_test.cpp`. Their plan, `buildHandInstance()`, has four stops 100 s apart on a line, with 60 s of service each. Vehicle 0 serves p1 d1 p2 d2 and arrives at 100, 260, 420 and 580. `byHand()` takes a positive and a zero case, each with the raw cost of vehicle 0, vehicle 1 and the pool:
 
 ```cpp
-    // p1 is left at 160 and d1 reached at 260, p2 left at 480 and d2 reached
-    // at 580: 100 + 100 s on board.
+    // On board from 160 to 260 and from 480 to 580.
     byHand(
             "rideTimeCost", keep, {200.0, 0.0, 0.0},
             [](PdpRoutePlan& p) { p.vehicles[0].nodeIndices.clear(); }, none);
-    // d1 before p1: r1 counts nothing (pickupBeforeDropoffCost prices it).
-    // r2: p2 left at 680, d2 reached at 780.
+    // d1 before p1: r1 counts nothing. r2 is on board from 680 to 780.
     byHand(
             "rideTimeCost", [](PdpRoutePlan& p) { p.vehicles[0].nodeIndices = {1, 0, 2, 3}; },
             {100.0, 0.0, 0.0}, [](PdpRoutePlan& p) { p.vehicles[0].nodeIndices = {1, 0}; }, none);
@@ -240,15 +234,15 @@ The component of step 2 gets each candidate route written out and walks all of i
 
 - **Say where it costs nothing.** When a vehicle field switches the constraint on, override `costsNothingOn(vehicle)`, as [`max_route_radius_cost.hpp`](../../../optimaru/pickup_delivery/cpp/pdp/score/constraint/max_route_radius_cost.hpp) does.
 - **In `requestCost()`, read the arguments, not the plan's routes.** It is asked about places a request does not have yet.
-- **Answer the preview in a global.** One global constraint without `supports_preview()` and `preview_cost()` (or `supports_piecewise_preview()` and `piecewise_preview_cost()`) makes the engine apply every move, score it and undo the rejected ones. The scores stay right, but the search is slower.
+- **Answer the preview in a global.** One global constraint without `supports_preview()` and `preview_cost()` (or `supports_piecewise_preview()` and `piecewise_preview_cost()`) makes the engine apply every move, score it and undo the rejected ones.
 - **Allocate nothing in `cost()`.** Size buffers in `on_reset()` and clear them after each call. Keep `on_reset()` to one pass over the requests: with `strategies.route_elimination_weight` above 0 it runs often, once per rejected elimination.
 - **Keep raw costs whole numbers**, so sums stay exact.
+
+[Adding a cost](../../adding-a-cost.md#2-the-component) says what each of these functions promises.
 
 **The example.** Ride time looks back from every dropoff to its pickup, so the shared walk cannot carry it as a sum. What can go is the vector it allocates in each call. This version keeps one slot per request (`mutable`, since `cost()` is `const`):
 
 ```cpp
-    // One slot per request, sized once per rebuild: cost() below then needs
-    // no allocation and no search for a dropoff's pickup.
     void on_reset(const PdpRoutePlan& plan) override {
         PerVehicleConstraint::on_reset(plan);
         leftAt_.assign(plan.deliveries.size(), kNotOnBoard);
@@ -265,7 +259,7 @@ The component of step 2 gets each candidate route written out and walks all of i
                 ride += arrival - leftAt;
             }
         });
-        for (int nodeIndex : m) {  // scratch, cleared after use
+        for (int nodeIndex : m) {  // clear the slots for the next call
             const Node& node = p.nodes[static_cast<std::size_t>(nodeIndex)];
             leftAt_[static_cast<std::size_t>(node.deliveryIndex)] = kNotOnBoard;
         }
@@ -288,9 +282,7 @@ Do this when every solve should use the constraint. The search follows the weigh
 **2. The full recompute**, `cpp/pdp/score/calculation/score_calculator.cpp`: include the header, read the weight into a `kRideWeight` next to `kTravelWeight`, add the weight and the level to the two `static_assert`s, and add the term to `ScoreCalculator::score()`:
 
 ```cpp
-    // --- Soft: rideTimeCost, seconds on board ---
-    // From the pickup's departure to the dropoff's arrival, for every request
-    // whose two stops ride one vehicle, pickup first.
+    // rideTimeCost: the requests whose stops are on one vehicle, pickup first.
     for (const Delivery& delivery : plan.deliveries) {
         const Node& pickup = plan.nodes[static_cast<std::size_t>(delivery.pickupNodeIndex)];
         const Node& dropoff = plan.nodes[static_cast<std::size_t>(delivery.dropoffNodeIndex)];

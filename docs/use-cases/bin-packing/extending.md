@@ -78,14 +78,9 @@ Its base is one of two in [`score/constraint/common.hpp`](../../../optimaru/bin_
 
 namespace bp {
 
-// Soft, off by default (weight 0): loadBalanceCost — the load a bin in use is
-// short of the even share. The even share is the total item weight divided by
-// the fewest bins that could hold it, ceil(total / binCapacity), rounded
-// down. Raw cost per bin = max(0, share - load) for a bin holding at least one
-// item, so 0 = every bin in use carries its share (an empty bin costs 0).
-//
-// No delta contract: the clamp makes the cost a function of the whole bin,
-// not a sum of per-item terms (see binCapacityCost).
+// Off by default (weight 0). Load below the even share. Per bin in use: max(0, share - load), where
+// the share is the total weight divided by the fewest bins that could hold it, rounded down.
+// Without a delta: the clamp makes an item's share depend on the whole bin.
 struct LoadBalanceCost final : BpUnitConstraint {
     static constexpr double kDefaultWeight = 0.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
@@ -133,7 +128,7 @@ from ..._constraint import Constraint
 
 
 class LoadBalanceCost(Constraint):
-    """Load a bin in use is short of the even share, per bin. Opt-in: soft, weight 0."""
+    """Load below the even share, per bin in use. Default: soft, weight 0 (off)."""
 
     name = "load_balance_cost"
     label_en = "Load balance"
@@ -143,8 +138,8 @@ class LoadBalanceCost(Constraint):
         "the fewest bins that could hold it. 0 means every bin in use carries at least its share."
     )
     description_ko = (
-        "사용한 상자마다 담긴 무게가 균등 몫에 못 미치는 양을 더합니다. 균등 몫은 전체 물건 무게를 "
-        "그 무게를 담을 수 있는 최소 상자 수로 나눈 값입니다. 0이면 사용한 상자가 모두 균등 몫 이상을 담고 있습니다."
+        "사용한 상자마다 평균 무게에 모자라는 양을 더합니다. 평균 무게는 전체 물건 무게를 "
+        "그 무게를 담을 수 있는 최소 상자 수로 나눈 값입니다. 0이면 사용한 상자마다 평균 이상을 담고 있습니다."
     )
 ```
 
@@ -177,8 +172,7 @@ This prints 4, with loads from 91 to 97. A default solve of the same length leav
 **Cases worked out by hand**, in `verifyRawCostsByHand()` of `tests/bin_packing/cpp/bp_plugin_test.cpp`:
 
 ```cpp
-    // loadBalanceCost: 20 of weight on capacity 10 fits 2 bins at best, so the
-    // even share is 10.
+    // loadBalanceCost: a weight of 20 fits 2 bins of 10, so the even share is 10.
     check(rawCosts(fourItems({0, 0, 1, 1}), "loadBalanceCost") == std::vector<double>{0, 5, 0, 0},
           "loadBalanceCost: {C3,D2} is 5 short of the share -> [0, 5, 0, 0]");
     check(rawCosts(fourItems({0, 1, 2, 2}), "loadBalanceCost") == std::vector<double>{2, 3, 5, 0},
@@ -198,7 +192,7 @@ uv run pytest -q tests/bin_packing tests/test_constraints_contract.py
 **The raw total in the full recompute.** Here the tests compare every raw total with the full recompute, also one that no weight counts yet. In `cpp/bp/score/calculation/`, add a field `loadBalance` to `RawCosts` (`score_calculator.hpp`, and its `operator==`) before `usedBins`, and compute it in `ScoreCalculator::rawCosts()`:
 
 ```cpp
-    // soft 5: loadBalanceCost -- what a bin in use is short of the even share.
+    // loadBalanceCost
     std::int64_t total = 0;
     for (const Item& item : problem.items) total += item.weight;
     const std::int64_t share =
@@ -241,14 +235,12 @@ A move costs one call for the bin an item leaves and one for the bin it joins, p
 | a sum of terms per item or per pair of items in one bin | the same, with `supports_delta()` and `delta_cost()` | one pass over the bin's other items, for the moved item only | [`color_conflict_cost.hpp`](../../../optimaru/bin_packing/cpp/bp/score/constraint/color_conflict_cost.hpp), [`item_conflict_cost.hpp`](../../../optimaru/bin_packing/cpp/bp/score/constraint/item_conflict_cost.hpp) |
 | one number across bins | `BpGlobalConstraint` with `supports_member_change()` and `on_member_changed()`: keep your own totals | what your update costs | [`used_bins_cost.hpp`](../../../optimaru/bin_packing/cpp/bp/score/constraint/used_bins_cost.hpp) |
 
-- `delta_cost()` must equal `cost(with the item) - cost(without it)` exactly. The `full_assert` solve of step 3 checks it.
-- The example gains nothing from a delta: what one item adds depends on the whole load.
+- `delta_cost()` is exactly `cost(with the item) - cost(without it)`. The `full_assert` solve of step 3 checks it. The example gains nothing from a delta: what one item adds depends on the whole load.
 - **A constraint at weight 0 costs a move nothing**, if it is a unit constraint.
 - **Do not allocate per call.** `ColorConflictCost` and `ItemConflictCost` size a `mutable` buffer in `on_reset()` and leave it zeroed after every call.
-- **Compute once per solve** what reads only facts. For the example that is the share, in `on_reset()`:
+- **Compute once per solve** what reads only facts. For the example that is the share: `cost()` is then one pass over the bin's items, and the loop of step 2 moves to `evenShare()`.
 
 ```cpp
-    // One number per solve: cost() below is then one pass over the bin's items.
     void on_reset(const BinPackingProblem& problem) override {
         detail::requirePrepared(problem);
         share_ = evenShare(problem);
@@ -261,7 +253,7 @@ A move costs one call for the bin an item leaves and one for the bin it joins, p
         return load < share_ ? static_cast<double>(share_ - load) : 0.0;
     }
 
-    // The loop of step 2, moved here unchanged (0 for a problem without items).
+    // 0 for a problem without items.
     static std::int64_t evenShare(const BinPackingProblem& problem) {
         std::int64_t total = 0;
         for (const Item& item : problem.items) total += item.weight;
@@ -271,10 +263,10 @@ A move costs one call for the bin an item leaves and one for the bin it joins, p
     }
 
 private:
-    std::int64_t share_ = 0;  // the even share of this solve's problem
+    std::int64_t share_ = 0;
 ```
 
-With the constraint at weight 1 and the use case's own moves off, this took the search from 5.80 to 6.40 million steps per second. The full recompute of step 3 can now call `LoadBalanceCost::evenShare(problem)` too.
+With the constraint at weight 1 and the use case's own moves off, this took the search from 5.80 to 6.40 million steps per second. The full recompute of step 3 can now call `LoadBalanceCost::evenShare(problem)` too. [Adding a cost](../../adding-a-cost.md#2-the-component) says what each function promises.
 
 ## 5. Put it on the default path
 

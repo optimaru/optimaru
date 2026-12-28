@@ -78,7 +78,7 @@ print(score(raw, picks))                   # the score those picks give this ass
 
 A constraint is a struct in its own header. It returns a **raw cost**: positive for a violation, 0 for none. The engine applies the weight and the level.
 
-Pick the base in [`score/constraint/common.hpp`](../../../optimaru/quadratic_assignment/cpp/qap/score/constraint/common.hpp) by what the cost is:
+Pick the base in [`score/constraint/common.hpp`](../../../optimaru/quadratic_assignment/cpp/qap/score/constraint/common.hpp) by what the constraint is:
 
 | The cost is | Base | You write |
 | --- | --- | --- |
@@ -97,13 +97,8 @@ The example reads one location and the facility on it, so it is one function.
 
 namespace qap {
 
-// Soft, off by default (weight 0): unusedLocationCapacityCost — capacity a
-// location has beyond the demand standing there. Raw cost per location =
-// max(0, capacity - summed demand of its facilities) for a location with a
-// capacity, 0 for one without; a facility missing from facility_demands has
-// demand 0, so it leaves the whole capacity unused. 0 = every capacitated
-// location is filled (a demand above the capacity costs 0 here: that is
-// locationCapacityCost's).
+// Off by default (weight 0). Location capacity left unused. Per location with a capacity: max(0,
+// capacity - demand of its facilities). A facility missing from facility_demands has demand 0.
 struct UnusedLocationCapacityCost final : QapUnitConstraint {
     static constexpr double kDefaultWeight = 0.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
@@ -154,7 +149,7 @@ from ..._constraint import Constraint
 
 
 class UnusedLocationCapacityCost(Constraint):
-    """Location capacity beyond the demand standing there. Opt-in: soft, weight 0."""
+    """Location capacity beyond the demand of its facilities. Default: soft, weight 0 (off)."""
 
     name = "unused_location_capacity_cost"
     label_en = "Unused location capacity"
@@ -166,9 +161,9 @@ class UnusedLocationCapacityCost(Constraint):
         "0, so it only counts once you give it a weight."
     )
     description_ko = (
-        "용량이 정해진 위치마다 그 위치의 용량이 놓인 시설의 수요보다 큰 만큼을 모두 더한 값이며, "
-        "facility_demands에 없는 시설의 수요는 0으로 봅니다. 남는 용량 1단위가 비용 1이며, 0이면 용량이 정해진 "
-        "모든 위치가 가득 찬 것입니다. 기본 가중치가 0이므로 가중치를 주어야 점수에 반영됩니다."
+        "용량이 정해진 위치마다 배치된 시설의 수요를 채우고 남은 용량을 더합니다. facility_demands에 없는 시설의 "
+        "수요는 0입니다. 남은 용량 1단위가 비용 1이며, 0이면 용량이 정해진 위치가 모두 가득 찬 상태입니다. "
+        "기본 가중치가 0이라 가중치를 지정해야 점수에 반영됩니다."
     )
 ```
 
@@ -207,7 +202,7 @@ This prints `37.0 [28872.0]`. A default solve of the same length leaves 74 of ca
 and its total at the end of `ScoreCalculator::rawCosts()` in `score_calculator.cpp`:
 
 ```cpp
-    // unusedLocationCapacityCost: the other side of the same loads.
+    // unusedLocationCapacityCost
     for (int l : problem.capacitatedLocations) {
         raw.unusedLocationCapacityCost +=
                 std::max<std::int64_t>(0, problem.capacityOf[l] - load[l]);
@@ -220,8 +215,7 @@ In `tests/quadratic_assignment/cpp/qap_fixtures.hpp`, add the name after `"locat
 
 ```cpp
     {
-        // unusedLocationCapacityCost: what each capacity has beyond the demand
-        // standing there. It is opt-in, so it scores at a weight.
+        // unusedLocationCapacityCost is off by default, so score it once with a weight.
         QuadraticAssignmentProblem p = sideInstance();
         place(p, {1, 0});  // L1 (capacity 3) holds F2 (2), L2 (10) holds F1 (5)
         check(rawCosts(p, "unusedLocationCapacityCost") == std::vector<double>{1.0, 5.0},
@@ -284,7 +278,7 @@ After a swap the engine calls `cost()` once for each of the two locations. A ref
 | a sum of one number per facility over the whole assignment | `QapMemberChangeGlobalConstraint` with one `int64` total | one addition per join or leave | [`assignment_cost.hpp`](../../../optimaru/quadratic_assignment/cpp/qap/score/constraint/assignment_cost.hpp) |
 | a sum over pairs of facilities | the same, with its own copy of the locations, and `on_member_moved()` for a facility that moves | every facility, once per moved facility | [`flow_distance_cost.hpp`](../../../optimaru/quadratic_assignment/cpp/qap/score/constraint/flow_distance_cost.hpp) |
 
-A delta must equal `cost(with the facility) - cost(without it)` exactly. The example is a clamp (second row), so a delta would save nothing.
+A delta is exactly `cost(with the facility) - cost(without it)`. The example is a clamp (second row), so a delta would save nothing. [Adding a cost](../../adding-a-cost.md#2-the-component) says what each function promises.
 
 **Say which locations it can charge.** The engine skips the constraint on the others. `prepare()` has the list:
 
