@@ -2,10 +2,10 @@ from ..._constraint import Constraint
 
 
 class ParallelGroupsCost(Constraint):
-    """Sections of one parallel group at different times. Default: hard, weight 1; structural, not flippable.
+    """Sections of one parallel group at different times. Default: hard, weight 1; ``level="soft"`` is refused.
 
-    Always 0 in the engine: a parallel group is merged into one lesson per
-    weekly period. ``level="soft"`` is refused."""
+    Always 0: a parallel group is merged into one lesson per weekly period.
+    """
 
     name = "parallel_groups_cost"
     label_en = "Parallel groups"

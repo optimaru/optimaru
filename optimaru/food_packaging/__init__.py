@@ -1,46 +1,30 @@
-"""Food packaging — Python wrapper of the C++ solver on the optimaru engine.
+"""Food packaging: assign packaging jobs to production lines, in order, with cleaning between products and one
+operator per line.
 
-Assigns packaging jobs (Job) to production lines (Line) in order. The decision is
-Line.jobs, an ordered list of jobs per line (the engine's sequence shape); jobs in no
-line's list are unassigned, an extra unassigned pool list exposed to the engine.
-Each job's times are derived from list positions::
+The decision is `Line.jobs`, an ordered list of jobs per line. A job in no list is unassigned. The times of a
+job follow from its place::
 
-    startCleaning(first job)  = line.start          # zero-length cleaning window
+    startCleaning(first job)  = line.start          # no cleaning before the first job
     startCleaning(otherwise)  = end of the previous job
     startProduction           = startCleaning + cleanup(previous product -> product)
-    end                     = startProduction + duration
+    end                       = startProduction + duration
 
-The second decision, each line's operator (Line.operator_index), is optimized apart: the
-solver wrapper reassigns it by hill climbing after the engine's search of the job lists
-(the engine supports one variable model per solution). With operators >= lines the
-assignment is injective and the conflict constraint is always 0, so there is nothing to
-reassign.
+The second decision, the operator of each line (`Line.operator_index`), is reassigned by hill climbing after
+each search of the job lists. With at least as many operators as lines each line has its own and there is
+nothing to reassign.
 
-Times are exchanged as "minutes" (int64) from a shared origin (the demo instance has
-Monday 00:00 == minute 0; the pydantic mirror `optimaru.food_packaging.models` converts between
-epoch minutes and `datetime.datetime`).
+Times are int64 minutes from a shared origin (the demo instance: Monday 00:00 = 0);
+`optimaru.food_packaging.models` converts them from and to `datetime.datetime`.
 
-Constraints (three score levels, hard / medium / soft; the mapping onto engine Score is
-the domain's medium fold engine.soft = medium * 10^10 + soft, and the order is
-preserved exactly while |soft| < 10^10 and |medium| < 9*10^5):
-  hard   1. max_end_time_cost                -1 per minute past max_end_time
-  hard   2. operator_cleaning_conflict_cost  for job pairs on lines of the same operator
-                                             whose cleaning windows [startCleaning,
-                                             startProduction) overlap, -overlapping
-                                             minutes
-  medium 3. after_ideal_end_time_cost        -1 per minute past ideal_end_time
-  medium 4. unassigned_jobs_cost             -duration minutes per unassigned job
-  soft   5. squared_makespan_cost            -(end - line start)^2 per last job
-                                             of a line
-(min_start_minute and priority are data fields no constraint reads.)
+At the default weights::
 
-The constraints and their defaults (level, weight in units of that level) live in the C++
-components; `constraint_info()` reports them, `list_constraints()` lists the names and
-`constraint_costs()` gives the raw per-constraint costs of a schedule (the only
-per-constraint surface)::
+    hard   = -(minutes past max_end_time + overlapping cleaning minutes of lines sharing an operator)
+    medium = -(minutes past ideal_end_time + duration minutes of unassigned jobs)
+    soft   = -(sum over the lines of (end of the last job - line start)^2)
 
-    {row.name: (row.default_level, row.default_weight) for row in fp.constraint_info()}
-    # {'max_end_time_cost': ('hard', 1.0), ..., 'unassigned_jobs_cost': ('medium', 1.0)}
+The engine folds medium into soft at 10^10 per unit, which keeps the order of the levels while |soft| < 10^10
+and |medium| < 9 * 10^5. No constraint reads `min_start_minute` and `priority`. `constraint_info()` lists the
+constraints with their default levels and weights.
 
 Usage::
 
@@ -110,7 +94,7 @@ __all__ = [
 ]
 
 
-# solve() returns what it was given: the compiled problem, or its pydantic model.
+# solve() returns the type it was given: the compiled problem or its pydantic model.
 _Problem = TypeVar("_Problem")
 
 
@@ -127,23 +111,16 @@ def solve(
     config: SolverConfig | None = None,
     constraints=None,
 ) -> _Problem:
-    """High-level API that solves a `PackagingSchedule` in place and returns it.
+    """Solve `schedule` and return it solved.
 
-    `schedule` is a `PackagingSchedule` (solved in place and returned) or a
-    `models.PackagingScheduleModel` (converted, solved, and returned as a new model; the
-    one passed in is left as it was).
+    A `PackagingSchedule` is solved in place; a `models.PackagingScheduleModel` is not changed: a new solved
+    model comes back.
 
-    ``config`` becomes the base settings (None = engine defaults: 30 s budget, ALNS
-    on). Explicit keyword arguments override config.
-    ``stop_at_first_feasible`` stops as soon as hard 0 is reached
-    (``stop.target_score = (0, -inf)``).
+    ``config`` holds the base settings (None = the engine's defaults: 30 s); the other keywords override it.
+    ``stop_at_first_feasible`` stops as soon as hard is 0. ``full_assert`` checks every incremental score
+    against a full recompute (debugging, much slower).
 
-    ``full_assert`` re-verifies every incremental score against a full recompute
-    (a debugging aid; much slower).
-
-    ``constraints`` picks the cost function directly
-    (see `optimaru.food_packaging.constraints`). Only the listed constraints are scored; None
-    uses all five default constraints::
+    ``constraints`` is the cost function (see `optimaru.food_packaging.constraints`), None = the defaults::
 
         from optimaru.food_packaging.constraints import UnassignedJobsCost, get_constraints
         fp.solve(schedule, constraints=get_constraints())
@@ -151,11 +128,10 @@ def solve(
         others = [spec for spec in get_constraints() if spec.name != "unassigned_jobs_cost"]
         fp.solve(schedule, constraints=[*others, UnassignedJobsCost(level="soft")])
 
-    The result's score then reports each term on the level the selection gave it.
+    The score reports each term on the level the selection gave it.
 
-    A model that sets a parameter whose costs the constraints leave out is refused with
-    ValueError (`models.parameter_uses`, which finds none in this use case). An engine
-    object is not checked.
+    A model that sets a parameter whose costs the selection leaves out is refused with ValueError
+    (`models.parameter_uses`, which finds none in this use case).
     """
     cfg = solver_config(
         SolverConfig,

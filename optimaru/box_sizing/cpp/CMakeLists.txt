@@ -1,5 +1,4 @@
-# box_sizing: the C++ core, its demo and its tests. Added by the root CMakeLists.txt,
-# which defines the header-only engine target `optimaru`.
+# box_sizing: the C++ core, its demo and its tests. Added by the root CMakeLists.txt.
 
 find_package(Threads REQUIRED)
 
@@ -20,9 +19,6 @@ add_executable(bs_test ${OPTIMARU_TESTS_DIR}/box_sizing/cpp/bs_test.cpp)
 target_link_libraries(bs_test PRIVATE bs_core)
 target_compile_options(bs_test PRIVATE -Wall -Wextra)
 
-# Plugin-assembly path (bs/constraints.hpp): the same score decomposed into
-# one component per constraint on the engine's DecomposedObjective, checked
-# against the full recompute.
 add_executable(bs_plugin_test ${OPTIMARU_TESTS_DIR}/box_sizing/cpp/bs_plugin_test.cpp)
 target_link_libraries(bs_plugin_test PRIVATE bs_core)
 target_compile_options(bs_plugin_test PRIVATE -Wall -Wextra)

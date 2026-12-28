@@ -5,10 +5,8 @@
 
 namespace pdp {
 
-// Hard, weight 1: maxStopsCost — pickup and dropoff stops above
-// Vehicle::maxStops (a request counts as two). Raw cost per vehicle =
-// max(0, stop count - maxStops) while maxStops > 0; 0 = within the cap, or no
-// cap set (the pool list costs 0).
+// Stops over the limit; a request counts as two. Per vehicle with maxStops > 0: max(0, stops -
+// maxStops).
 struct MaxStopsCost final : detail::RouteWalksConstraint<MaxStopsCost> {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;

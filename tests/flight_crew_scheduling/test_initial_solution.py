@@ -1,4 +1,4 @@
-"""with_initial_solution: a seed reaches the search untouched and bad input never reaches C++."""
+"""with_initial_solution: the search starts from the seed, and bad input is refused in Python."""
 
 from datetime import datetime, timedelta
 
@@ -57,12 +57,12 @@ def _score(model):
 
 
 def _construct(model):
-    """Construction only: step_count_limit = 0 means "no limit", a zero time budget stops before the first step."""
+    """Construction only: a zero time budget stops before the first step (a step limit of 0 means none)."""
     return fc.solve(model, time_limit_seconds=0, random_seed=1)
 
 
 def _non_greedy_seed(problem):
-    """Every assignment one employee along from where construction puts it."""
+    """Every assignment one employee along from the construction's."""
     seed = _construct(problem)
     employee_ids = [employee.id for employee in problem.employees]
     for assignment in seed.flight_assignments:

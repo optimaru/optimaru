@@ -6,9 +6,8 @@
 
 namespace st::canon {
 
-// courseMaxPeriodsPerDayCost — hard, weight 1. Raw cost = sum over
-// (courseKey, day) of max(0, lessons that day - the course's daily cap
-// max_periods_per_day), so 0 = no course exceeds its daily cap.
+// Lessons of a course beyond its daily cap: per (courseKey, day) max(0, lessons -
+// max_periods_per_day).
 struct CourseMaxPeriodsPerDayCost final : MemberChangeGlobalConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;
@@ -19,8 +18,7 @@ struct CourseMaxPeriodsPerDayCost final : MemberChangeGlobalConstraint {
                const std::vector<std::vector<int>>& members_per_unit) override {
         detail::requirePrepared(table);
         dayCount_ = table.dayCount;
-        // Dense projections, so the per-event path never strides the Lesson
-        // structs: lesson -> course, slot -> day, course -> daily limit.
+        // Flat copies, so that a change does not read the Lesson structs.
         const int lessonCount = static_cast<int>(table.lessons.size());
         courseOf_.resize(lessonCount);
         for (int i = 0; i < lessonCount; ++i) courseOf_[i] = table.lessons[i].courseKey;
@@ -67,7 +65,7 @@ struct CourseMaxPeriodsPerDayCost final : MemberChangeGlobalConstraint {
     const optimaru::ViolationSource* violation_source() const override { return &crowdedDays_; }
 
 private:
-    // By how many lessons a day of a course grows in a preview.
+    // How many lessons a day of a course gains in a preview.
     struct DayChange {
         int course;
         int day;

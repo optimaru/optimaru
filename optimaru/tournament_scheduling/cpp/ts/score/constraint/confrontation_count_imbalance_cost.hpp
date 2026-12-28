@@ -6,19 +6,13 @@
 
 namespace ts {
 
-// Soft, weight 1: confrontationCountImbalanceCost — how unevenly the
-// head-to-head meetings are spread over the team pairs. Raw cost (global) =
-// the LoadBalance unfairness of the confrontation counts per team pair,
-// sqrt(sum(count^2) - sum(count)^2 / n) rounded to 6 significant figures, so
-// 0 = every confronting pair meets equally often. Two teams confront each
-// other once per pair of same-day assignments they hold (distinct teams
-// only, so a team never confronts itself), and only pairs
-// with at least one confrontation enter the balance.
+// How unevenly the meetings are spread over the pairs of teams. Two teams meet once per pair of
+// assignments they have on one day. One total: the unfairness of the meetings per pair,
+// sqrt(sum(count^2) - sum(count)^2 / n), rounded to 6 significant digits, over the pairs that meet
+// at all.
 //
-// Global because the statistic is over team PAIRS, which no single unit owns.
-// It keeps its own per-(day, team) occupancy plus the per-pair counts and the
-// three unfairness aggregates, so one join/leave costs O(teamCount) and is
-// exactly reversible, and a move between two teams is one such walk.
+// Global, because a pair is in no single unit. It keeps the assignments per (day, team), the counts
+// per pair and three aggregates: a join or leave costs O(teams) and undoes exactly.
 struct ConfrontationCountImbalanceCost final : MemberChangeGlobalConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
@@ -46,10 +40,8 @@ struct ConfrontationCountImbalanceCost final : MemberChangeGlobalConstraint {
         apply(schedule, unit, entity, joined);
     }
 
-    // A move between two teams on one day: one walk over the day's teams
-    // instead of one for the leave and one for the join. The pair counts move
-    // in the order of the two calls (the leave's, then the join's), so the
-    // aggregates are the same integers.
+    // A move between two teams on one day: one walk over the day's teams instead of two. The counts
+    // change in the order of the leave, then the join, so the aggregates are the same integers.
     void on_member_moved(const TournamentSchedule& schedule, int entity, int from_unit,
                          const std::vector<int>& from_members, int to_unit,
                          const std::vector<int>& to_members) override {
@@ -79,10 +71,8 @@ struct ConfrontationCountImbalanceCost final : MemberChangeGlobalConstraint {
     }
 
 private:
-    // One assignment of `team` joins (or leaves) day `day`. On a join the
-    // confrontations are added against the OTHER teams' current occupancy and
-    // only then is the cell incremented; on a leave the cell is decremented
-    // first — the mirror image, which keeps the aggregates exactly reversible.
+    // One assignment of `team` joins or leaves its day. A join counts the meetings before it raises
+    // the cell, a leave after it lowers the cell, so that each undoes the other exactly.
     void apply(const TournamentSchedule& schedule, int team, int assignmentIndex, bool joined) {
         const int day = detail::dayOf(schedule, assignmentIndex);
         const std::size_t cell = cellOffset(team, day);
@@ -109,7 +99,7 @@ private:
         if (count == 0 && delta < 0) --loaded_;
     }
 
-    // Day-major: one day's teams sit side by side, the walk of a change.
+    // Day-major: a change walks one day's teams, which are side by side.
     std::size_t cellOffset(int team, int day) const {
         return static_cast<std::size_t>(day) * teamCount_ + team;
     }

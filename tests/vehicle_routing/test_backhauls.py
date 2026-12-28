@@ -1,5 +1,4 @@
-"""Backhauls (`backhaul`): visits that collect a load and carry it to the end of the trip, and
-rear-loaded vehicles (`backhauls_last`) that serve them after every delivery of the trip."""
+"""Backhauls (`backhaul`) and rear-loaded vehicles (`backhauls_last`)."""
 
 import random
 
@@ -62,7 +61,7 @@ def test_a_backhaul_load_rides_from_its_visit_to_the_end_of_the_trip():
     assert cost(routed(model_input, ["A", "B", "C"]), "vehicle_capacity_cost") == 0
     # C first: 10 + 6 on board until A is dropped.
     assert cost(routed(model_input, ["C", "A", "B"]), "vehicle_capacity_cost") == 6
-    # Summed demand would be 16; the peak is what counts.
+    # The peak counts, not the summed demand of 16.
     assert vrp.calculate_score(routed(model_input, ["A", "B", "C"])).hard == 0
 
 
@@ -76,7 +75,7 @@ def test_a_reload_stop_unloads_what_the_backhauls_collected():
             visit("R1", demand=0, reload=True),
         ],
     )
-    # A, C (8 collected), back to D: unloaded; B goes out on the second trip.
+    # A, C (8 collected), back to D to unload; B goes on the second trip.
     assert cost(routed(model_input, ["A", "C", "R1", "B"]), "vehicle_capacity_cost") == 0
     # In one trip: leaves with 12, drops A (6), collects C (14), drops B (8): four over.
     assert cost(routed(model_input, ["A", "C", "B"]), "vehicle_capacity_cost") == 4
@@ -90,7 +89,6 @@ def test_a_rear_loaded_vehicle_serves_its_backhauls_last():
     assert cost(routed(model_input, ["B", "A", "E", "C"]), "backhaul_order_cost") == 2
     assert cost(routed(model_input, ["A", "B", "E", "C"]), "backhaul_order_cost") == 1
     assert cost(routed(model_input, ["A", "C", "B", "E"]), "backhaul_order_cost") == 0
-    # A side-opening vehicle mixes them.
     side = line([VehicleModel(id="V", capacity=20, start_depot="D", end_depot="D")], visits)
     assert cost(routed(side, ["B", "A", "E", "C"]), "backhaul_order_cost") == 0
 
@@ -108,7 +106,7 @@ def test_a_pickup_and_delivery_order_may_go_anywhere_on_a_rear_loaded_vehicle():
 
 
 def test_the_solver_puts_the_backhauls_last_on_a_rear_loaded_fleet():
-    # A VRP with backhauls: 30 customers around one depot, a third of them collections.
+    # 30 customers around one depot, a third of them collections.
     rng = random.Random(5)
     visits = [
         VisitModel(

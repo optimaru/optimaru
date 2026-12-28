@@ -5,12 +5,8 @@
 
 namespace cs {
 
-// Soft, weight 1: audienceTypeThemeTrackConflictCost — two overlapping talks
-// sharing both a theme track and an audience type.
-// Raw cost (one global total) = the sum of shared theme tracks x shared
-// audience types x overlapping minutes for each pair of overlapping talks; 0 =
-// no violation (no overlapping talks share both a theme track and an audience
-// type).
+// Two overlapping talks sharing both a theme track and an audience type. Raw cost = shared themes x
+// shared audience types x overlap minutes per pair.
 struct AudienceTypeThemeTrackConflictCost final : BreakdownConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;

@@ -8,12 +8,8 @@
 
 namespace ks {
 
-// Hard, weight 1: forbiddenItemsCost — forbidden items selected. Raw cost =
-// the number of forbiddenItems entries whose item is selected (an item listed
-// twice counts twice), one total; 0 = no forbidden item is selected. O(1) per
-// flip.
-//
-// One total (a global constraint): the exponent shapes the count.
+// Forbidden items selected. One total: the forbiddenItems entries whose item is selected (an item
+// listed twice counts twice). O(1) per flip.
 struct ForbiddenItemsCost final : detail::SelectionConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;

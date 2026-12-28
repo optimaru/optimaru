@@ -5,13 +5,11 @@
 
 namespace mnt {
 
-// Soft, weight 1'000'000: afterIdealEndDateCost — the calendar days a job
-// finishes LATE. Raw cost per (start date, crew) cell = the summed days by
-// which its jobs' (exclusive) end date passes their idealEndDate; 0 = every
-// job there ends on or before its ideal date (or has none). A thousand times
-// more expensive than a tag conflict and a million times more than finishing
-// early, which is what makes overdue maintenance the term the search clears
-// first among the softs.
+// Calendar days the jobs of a (start date, crew) cell end after their idealEndDate:
+//
+//   cost(cell) = sum over its jobs of max(0, endDate - idealEndDate)
+//
+// The weight makes it the first soft cost the search clears.
 struct AfterIdealEndDateCost final : PerJobConstraint {
     static constexpr double kDefaultWeight = 1000000.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;

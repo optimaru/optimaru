@@ -1,4 +1,4 @@
-"""A fully pinned schedule comes back unchanged, and most-pinned keeps its pins."""
+"""A fully pinned schedule comes back unchanged, and a mostly pinned one keeps its pins."""
 
 import pytest
 

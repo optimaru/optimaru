@@ -14,8 +14,7 @@ namespace cs {
 
 namespace {
 
-// Interns each distinct string into a dense id and returns the sorted,
-// deduplicated id vector — the set representation every tag comparison uses.
+// The distinct strings as sorted ids.
 std::vector<int> internSorted(std::unordered_map<std::string, int>& pool,
                               const std::vector<std::string>& values) {
     std::vector<int> ids;
@@ -58,7 +57,6 @@ int ScoreCalculator::missingCount(const std::vector<int>& required,
 void ScoreCalculator::prepare(ConferenceSchedule& schedule) {
     if (schedule.prepared) return;
 
-    // Results are read by id, so every id names one thing.
     optimaru::require_unique_ids(schedule.timeslots, "timeslot");
     optimaru::require_unique_ids(schedule.rooms, "room");
     optimaru::require_unique_ids(schedule.speakers, "speaker");
@@ -70,11 +68,9 @@ void ScoreCalculator::prepare(ConferenceSchedule& schedule) {
     const int speakerCount = static_cast<int>(schedule.speakers.size());
     const int talkCount = schedule.talkCount();
 
-    // What the scoring loops index without a range check. (The positions
-    // listed on timeslots, rooms and speakers and in prerequisiteTalks are
-    // skipped when out of range instead.) A timeslot that ends before it
-    // starts would have a negative duration, which turns every
-    // duration-weighted penalty on it into a reward.
+    // What the scoring indexes without a range check. The positions listed on timeslots, rooms and
+    // speakers and in prerequisiteTalks are skipped when out of range. A timeslot that ends before
+    // it starts would turn penalties into rewards.
     for (const Timeslot& slot : schedule.timeslots) {
         if (slot.endMinute < slot.startMinute)
             throw std::invalid_argument("timeslot " + slot.id + ": end is before start");
@@ -90,7 +86,6 @@ void ScoreCalculator::prepare(ConferenceSchedule& schedule) {
             throw std::invalid_argument("talk " + talk.code + ": slotRoom out of range");
     }
 
-    // Flat per-timeslot columns + dense day indices.
     schedule.slotStart.assign(slotCount, 0);
     schedule.slotEnd.assign(slotCount, 0);
     schedule.slotDur.assign(slotCount, 0);
@@ -116,7 +111,6 @@ void ScoreCalculator::prepare(ConferenceSchedule& schedule) {
                                  schedule.daysSorted.begin());
     }
 
-    // Compatibility tables (talkType x slot / talkType x room).
     schedule.typeSlotAllowed.assign(static_cast<std::size_t>(typeCount) * slotCount, 0);
     for (int s = 0; s < slotCount; ++s) {
         for (int t : schedule.timeslots[s].talkTypes) {
@@ -132,7 +126,6 @@ void ScoreCalculator::prepare(ConferenceSchedule& schedule) {
         }
     }
 
-    // Unavailability tables.
     schedule.roomUnavailableFlat.assign(static_cast<std::size_t>(roomCount) * slotCount, 0);
     for (int r = 0; r < roomCount; ++r) {
         for (int s : schedule.rooms[r].unavailableTimeslots) {
@@ -148,7 +141,6 @@ void ScoreCalculator::prepare(ConferenceSchedule& schedule) {
         }
     }
 
-    // Interned sorted tag ids (one shared pool).
     std::unordered_map<std::string, int> pool;
     schedule.slotTagIds.resize(slotCount);
     for (int s = 0; s < slotCount; ++s)
@@ -208,10 +200,8 @@ void ScoreCalculator::prepare(ConferenceSchedule& schedule) {
     schedule.prepared = true;
 }
 
-// The monolithic score is the default assembly (cs/constraints.hpp), so the
-// weighted totals read the same kDefaultWeight constants the components carry
-// (kHardWeight / kSoftWeight check that each one is integral and on the level
-// it is summed into).
+// kHardWeight / kSoftWeight check that each default weight is integral and on the level it is added
+// to.
 std::int64_t Breakdown::hardTotal() const {
     return kHardWeight<TalkTypeIncompatibilityCost> * talkTypeIncompatibilityCost +
            kHardWeight<RoomUnavailabilityCost> * roomUnavailabilityCost +
@@ -271,8 +261,7 @@ Breakdown ScoreCalculator::breakdownOfPrepared(const ConferenceSchedule& schedul
     const int speakerCount = static_cast<int>(schedule.speakers.size());
     const int pause = schedule.minimumConsecutiveTalksPauseInMinutes;
 
-    // Crowd-control occupancy (risk>0 talks per timeslot) and per-speaker
-    // day spans, accumulated during the unary pass.
+    // Risky talks per timeslot, and each speaker's first and last day.
     std::vector<int> crowdCnt(slotCount, 0);
     std::vector<std::int64_t> speakerMinDay(speakerCount, 0);
     std::vector<std::int64_t> speakerMaxDay(speakerCount, 0);
@@ -285,22 +274,17 @@ Breakdown ScoreCalculator::breakdownOfPrepared(const ConferenceSchedule& schedul
         const int r = schedule.roomIndexOf(talk.slotRoom);
         const std::int64_t dur = schedule.slotDur[s];
 
-        // h0: talkTypeIncompatibilityCost (type-compatible timeslot and room).
         if (!typeAllowsSlot(schedule, talk.talkType, s))
             b.talkTypeIncompatibilityCost += std::max<std::int64_t>(dur, 1);
         if (!typeAllowsRoom(schedule, talk.talkType, r))
             b.talkTypeIncompatibilityCost += std::max<std::int64_t>(dur, 1);
 
-        // h1: roomUnavailabilityCost.
         if (roomUnavailableAt(schedule, r, s)) b.roomUnavailabilityCost += dur;
 
-        // h3: speakerUnavailabilityCost (per distinct unavailable
-        // speaker).
         for (int k : schedule.talkSpeakersSorted[i]) {
             if (speakerUnavailableAt(schedule, k, s)) b.speakerUnavailabilityCost += dur;
         }
 
-        // h9-h16 / s12-s19: the eight talk + eight speaker tag constraints.
         const PreferenceTagIds& tp = schedule.talkPrefIds[i];
         const std::vector<int>& slotTags = schedule.slotTagIds[s];
         const std::vector<int>& roomTags = schedule.roomTagIds[r];
@@ -327,10 +311,8 @@ Breakdown ScoreCalculator::breakdownOfPrepared(const ConferenceSchedule& schedul
             b.speakerUndesiredRoomTagsCost += overlappingCount(sp.undesiredRoom, roomTags) * dur;
         }
 
-        // h8 prep: crowd-control occupancy.
         if (talk.crowdControlRisk > 0) ++crowdCnt[s];
 
-        // s20 prep: per-speaker day span over assigned talks.
         const std::int64_t day = schedule.slotDay[s];
         for (int k : talk.speakers) {
             if (!speakerHasTalk[k]) {
@@ -344,8 +326,6 @@ Breakdown ScoreCalculator::breakdownOfPrepared(const ConferenceSchedule& schedul
         }
     }
 
-    // h8: crowdControlRiskCost — a risk>0 talk sharing its timeslot with >= 2
-    // other risk>0 talks.
     for (int i = 0; i < talkCount; ++i) {
         const Talk& talk = schedule.talks[i];
         if (talk.slotRoom < 0 || talk.crowdControlRisk <= 0) continue;
@@ -353,14 +333,13 @@ Breakdown ScoreCalculator::breakdownOfPrepared(const ConferenceSchedule& schedul
         if (crowdCnt[s] >= 3) b.crowdControlRiskCost += schedule.slotDur[s];
     }
 
-    // s20: speakerMakespanCost — each day beyond the first counts for 8 hours.
+    // 480 minutes for each day beyond the second.
     for (int k = 0; k < speakerCount; ++k) {
         if (!speakerHasTalk[k]) continue;
         const std::int64_t span = speakerMaxDay[k] - speakerMinDay[k];
         if (span > 1) b.speakerMakespanCost += (span - 1) * 8 * 60;
     }
 
-    // Pairwise constraints.
     for (int i = 0; i < talkCount; ++i) {
         const Talk& a = schedule.talks[i];
         if (a.slotRoom < 0) continue;
@@ -385,25 +364,20 @@ Breakdown ScoreCalculator::breakdownOfPrepared(const ConferenceSchedule& schedul
                     overlappingCount(schedule.talkContentIds[i], schedule.talkContentIds[j]);
 
             if (overlap > 0) {
-                // h2: roomConflictCost.
                 if (ra == rb) b.roomConflictCost += overlap;
-                // h4: speakerConflictCost (per shared speaker).
                 const int shared = overlappingCount(schedule.talkSpeakersSorted[i],
                                                     schedule.talkSpeakersSorted[j]);
                 if (shared > 0) b.speakerConflictCost += shared * overlap;
-                // h6: talkMutuallyExclusiveTalksTagsCost.
                 const int mutex =
                         overlappingCount(schedule.talkMutexIds[i], schedule.talkMutexIds[j]);
                 if (mutex > 0) b.talkMutuallyExclusiveTalksTagsCost += mutex * overlap;
-                // s1 / s3 / s5 / s8.
                 b.themeTrackConflictCost += themes * overlap;
                 b.sectorConflictCost += sectors * overlap;
                 b.audienceTypeThemeTrackConflictCost += themes * audiences * overlap;
                 b.contentConflictCost += contents * overlap;
             }
 
-            // h5: talkPrerequisiteTalksCost (both orders; x in y.prerequisites
-            // means x must end by the time y starts).
+            // Both orders: a prerequisite must end by the time the other talk starts.
             if (std::binary_search(schedule.talkPrereqSorted[j].begin(),
                                    schedule.talkPrereqSorted[j].end(), i) &&
                 schedule.slotEnd[sa] > schedule.slotStart[sb])
@@ -413,16 +387,13 @@ Breakdown ScoreCalculator::breakdownOfPrepared(const ConferenceSchedule& schedul
                 schedule.slotEnd[sb] > schedule.slotStart[sa])
                 b.talkPrerequisiteTalksCost += combined;
 
-            // h7: consecutiveTalksPauseCost (pairs sharing >= 1 speaker).
             if (overlappingCount(schedule.talkSpeakersSorted[i], schedule.talkSpeakersSorted[j]) >
                         0 &&
                 !pauseExists(schedule, sa, sb, pause))
                 b.consecutiveTalksPauseCost += combined;
 
-            // s2: themeTrackRoomChangeCost (same day, different rooms).
             if (sameDay && themes > 0 && ra != rb) b.themeTrackRoomChangeCost += themes * combined;
 
-            // s4 / s6 / s9: same-timeslot diversity rewards.
             if (sameSlot) {
                 const std::int64_t slotDur = schedule.slotDur[sa];
                 if (audiences > 0) b.audienceTypeDiversityCost += audiences * slotDur;
@@ -431,7 +402,7 @@ Breakdown ScoreCalculator::breakdownOfPrepared(const ConferenceSchedule& schedul
                     b.languageDiversityCost += slotDur;
             }
 
-            // s7: contentAudienceLevelFlowViolationCost (both orders).
+            // Both orders.
             if (contents > 0) {
                 if (a.audienceLevel < c.audienceLevel &&
                     schedule.slotEnd[sa] > schedule.slotStart[sb])
@@ -441,13 +412,10 @@ Breakdown ScoreCalculator::breakdownOfPrepared(const ConferenceSchedule& schedul
                     b.contentAudienceLevelFlowViolationCost += contents * combined;
             }
 
-            // s10: differentDayTalksCost (shared content/theme on different
-            // days).
             if (!sameDay && (contents > 0 || themes > 0))
                 b.differentDayTalksCost += (contents + themes) * combined;
 
-            // s11: popularTalksRoomSizeCost (both orders: the more popular talk
-            // sits in the smaller room).
+            // Both orders: the more popular talk is in the smaller room.
             if (a.favoriteCount < c.favoriteCount &&
                 schedule.rooms[ra].capacity > schedule.rooms[rb].capacity)
                 b.popularTalksRoomSizeCost += combined;

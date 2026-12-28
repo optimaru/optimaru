@@ -5,9 +5,9 @@ from ._common import _Scoped
 
 @dataclass(frozen=True)
 class AssignmentCost(_Scoped):
-    """Money: per (employee, shift) the `shift_costs[employee_name][shift_id]` entry if
-    present, else `cost_per_hour` * hours, else `cost_per_shift`. Default: soft,
-    weight 1."""
+    """The money an assignment costs: `shift_costs[employee_name][shift_id]` if given, else `cost_per_hour` *
+    hours, else `cost_per_shift`. Default: soft, weight 1.
+    """
 
     name = "assignment_cost"
     label_en = "Assignment cost"

@@ -5,8 +5,9 @@ from ._common import _EsConstraint
 
 @dataclass(frozen=True)
 class ShiftCountImbalanceCost(_EsConstraint):
-    """Load-balancing unfairness of the per-employee shift counts, sqrt(sum of squared
-    deviations) (global). Default: soft, weight 1."""
+    """How unevenly the shifts are spread over the employees: sqrt(sum of squared deviations from the mean count),
+    as one total. Default: soft, weight 1.
+    """
 
     name = "shift_count_imbalance_cost"
     label_en = "Shift count imbalance"

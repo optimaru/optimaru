@@ -2,8 +2,9 @@ from ..._constraint import Constraint
 
 
 class TalkUndesiredTimeslotTagsCost(Constraint):
-    """Tags a talk would rather avoid that the assigned timeslot carries. Valued by tags × duration.
-    Default: soft, weight 20."""
+    """Tags a talk would rather avoid that the assigned timeslot has. Valued by tags × duration. Default: soft,
+    weight 20.
+    """
 
     name = "talk_undesired_timeslot_tags_cost"
     label_en = "Talk undesired timeslot tags"

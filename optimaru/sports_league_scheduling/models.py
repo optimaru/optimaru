@@ -1,14 +1,10 @@
-"""Pydantic v2 mirror of the engine domain — for JSON serialization/deserialization.
+"""The pydantic models and their engine conversion::
 
-Mirrors `_core`'s Team/Round/Match/LeagueSchedule and SolverConfig 1:1. Use it to
-store or transfer the engine shape as-is (debug dumps, regression snapshots,
-...)::
+from optimaru.sports_league_scheduling.models import LeagueScheduleModel, SolveConfig
 
-    from optimaru.sports_league_scheduling.models import LeagueScheduleModel, SolveConfig
-
-    model = LeagueScheduleModel.from_core(schedule)   # engine -> pydantic
-    clone = LeagueScheduleModel.model_validate_json(model.model_dump_json())
-    schedule2 = clone.to_core()                       # pydantic -> engine
+model = LeagueScheduleModel.from_core(schedule)   # engine -> pydantic
+clone = LeagueScheduleModel.model_validate_json(model.model_dump_json())
+schedule2 = clone.to_core()                       # pydantic -> engine
 """
 
 from pydantic import Field, model_validator
@@ -42,23 +38,23 @@ __all__ = [
 
 
 class TeamModel(StrictModel):
-    """Problem fact: a team. A match's home/away reference positions in the team list."""
+    """A team. Matches name teams by their position in the team list."""
 
     id: str
     name: str = ""
 
 
 class RoundModel(StrictModel):
-    """A round, the value a match is assigned. index is the round number the
-    constraints use (same day / next day / first / last checks), weekend_or_holiday feeds
-    workday_classic_matches_cost."""
+    """A round. index is its number for the constraints (same, next, first and last round). weekend_or_holiday:
+    classic matches belong here (workday_classic_matches_cost).
+    """
 
     index: int = Field(ge=0)
     weekend_or_holiday: bool = False
 
 
 class MatchModel(StrictModel):
-    """One match. round is a position in the rounds list (-1 = unassigned)."""
+    """A match. round is a position in the rounds list (-1 = unassigned)."""
 
     id: str
     home_team: int = Field(ge=0)
@@ -68,7 +64,7 @@ class MatchModel(StrictModel):
 
 
 class LeagueScheduleModel(StrictModel):
-    """Pydantic mirror of the schedule. score is a read-only result, kept as a separate field."""
+    """The problem and its solution. `score` is a read-only result."""
 
     teams: list[TeamModel]
     rounds: list[RoundModel]
@@ -79,7 +75,7 @@ class LeagueScheduleModel(StrictModel):
 
     @model_validator(mode="after")
     def _check_indices(self):
-        """`round` is a raw position; the engine refuses one out of range too, and bad teams."""
+        """The engine refuses a `round` out of range too, and unknown teams."""
         value_count = len(self.rounds)
         for match in self.matches:
             if not -1 <= match.round < value_count:
@@ -87,7 +83,7 @@ class LeagueScheduleModel(StrictModel):
         return self
 
     def to_core(self) -> "_core.LeagueSchedule":
-        """pydantic -> engine object (the score field is ignored; the engine recomputes it)."""
+        """The engine object of this model. The score is not passed on: the engine recomputes it."""
         self._check_indices()  # the fields stay mutable after validation
         return _core.LeagueSchedule(
             [_core.Team(t.id, t.name) for t in self.teams],
@@ -107,7 +103,7 @@ class LeagueScheduleModel(StrictModel):
 
     @classmethod
     def from_core(cls, schedule: "_core.LeagueSchedule") -> "LeagueScheduleModel":
-        """engine object -> pydantic (including the current assignment and score)."""
+        """The model of an engine object, with its assignment and score."""
         return cls(
             teams=[TeamModel(id=t.id, name=t.name) for t in schedule.teams],
             rounds=[RoundModel(index=r.index, weekend_or_holiday=r.weekend_or_holiday) for r in schedule.rounds],
@@ -128,12 +124,11 @@ class LeagueScheduleModel(StrictModel):
 
 
 class SolveConfig(SolveConfigBase):
-    """Serializable mirror of `_core.SolverConfig` (for `solve(config=...)`).
+    """The settings of a solve in JSON form (for `solve(config=...)`).
 
-    ``acceptance.late_acceptance_size`` 0 is automatic: ``clamp(32 * matches, 400, 3200)``. A positive value
-    is used as it is. Either way it is the first stage's length: the search restarts with a
-    doubled history when it stalls and the next stage fits in the budget. A solve that starts
-    from a given solution keeps this one length.
+    ``acceptance.late_acceptance_size`` 0 is automatic: ``clamp(32 * matches, 400, 3200)``. A stalled search
+    restarts with twice the history while the next stage fits in the budget, unless the solve starts from a
+    given solution.
     """
 
     def to_core(self) -> "_core.SolverConfig":
@@ -141,18 +136,13 @@ class SolveConfig(SolveConfigBase):
 
 
 def with_initial_solution(problem, solution):
-    """Return a copy of `problem` whose search starts from `solution`.
+    """A copy of `problem` whose search starts from `solution`: a solved model, or a dict of that shape.
 
-    `solution` is what a solve returns (`LeagueScheduleModel.from_core`), or a plain dict
-    of that shape (the JSON the API returned). Matches are matched by id. A match left
-    out becomes unassigned and the construction heuristic places it, and only it, so
-    a complete solution starts the search exactly from it. `problem` is not mutated.
+    Matches are matched by id. One left out is unassigned and placed by the construction.
 
-    `round` is a position in `rounds`, not `Round.index`, so it is only valid for the
-    same rounds in the same order: ValueError if `solution` lists different ones.
-
-    Raises ValueError naming the match for an unknown or repeated id and for a `round`
-    outside -1..round_count - 1.
+    `round` is a position in `rounds`, not `Round.index`, so it is only valid for the same rounds in the same
+    order. Raises ValueError for other rounds, for an unknown or repeated id and for a `round` outside
+    -1..round_count - 1.
     """
     if not isinstance(problem, LeagueScheduleModel):
         raise TypeError(f"problem must be a LeagueScheduleModel: {type(problem)!r}")
@@ -171,12 +161,12 @@ def with_initial_solution(problem, solution):
 
 
 def disruption(solved, reference) -> DisruptionReport:
-    """How far `solved` moved from `reference`, two solved models (or dicts) matched by match id.
+    """How far `solved` moved from `reference`, a solved model or its dict with the same rounds,
+    matched by match id.
 
-    ``changed`` is the matches in another round than in `reference`, or now unassigned (what
-    `DisruptionCost` counts), ``by_unit`` the same by the index of the round they left.
-    `reference` may be a plan of an earlier problem with the same rounds: matches it leaves
-    out are new and never count."""
+    ``changed``: the matches in another round, or now unassigned (what `DisruptionCost` counts). ``by_unit``:
+    the same by the index of the round they left. Matches the reference leaves out are new and never count.
+    """
     from .constraints import DisruptionCost
 
     plan = with_initial_solution(solved, solved).to_core()
@@ -195,10 +185,9 @@ _HOP_COSTS = (
 
 
 def parameter_uses(schedule: LeagueScheduleModel) -> list[ParameterUse]:
-    """The parameters `schedule` sets away from their defaults that act only through a cost.
-
-    `sports_league_scheduling.solve` refuses a selection that holds none of a parameter's
-    costs (`optimaru._constraint.require_costs`); the table is in docs/input-fields.md."""
+    """The parameters `schedule` sets that act only through a cost (docs/input-fields.md). A selection without any
+    of their costs is refused.
+    """
     uses = []
     for match in schedule.matches:
         if match.classic_match:
@@ -214,17 +203,16 @@ def parameter_uses(schedule: LeagueScheduleModel) -> list[ParameterUse]:
 
 
 class LeagueScheduleRequest(SolveRequest):
-    """The league schedule with the settings of one solve (see `SolveRequest` for those)."""
+    """The league schedule with the settings of one solve (see `SolveRequest`)."""
 
     model_input: LeagueScheduleModel
 
 
 def solve_request(request: LeagueScheduleRequest, *, constraints=None) -> LeagueScheduleModel:
-    """Solve a pydantic request and return the solved problem model.
+    """Solve a pydantic request and return the solved problem model. The request is not changed.
 
-    This is ``solve(request.model_input, ...)`` with the request's settings as the keywords
-    of the same names (see `SolveRequest`), and ``constraints`` the selection ``solve``
-    takes. The request is not changed.
+    The same as ``solve(request.model_input, ...)`` with the request's settings as keywords (see
+    `SolveRequest`); ``constraints`` is the selection ``solve`` takes.
     """
     from . import SolverConfig, solve
 
@@ -232,9 +220,8 @@ def solve_request(request: LeagueScheduleRequest, *, constraints=None) -> League
 
 
 def disruption_reference(problem, plan):
-    """The reference of a ``DisruptionCost`` pick on `problem`: `plan` (a solved model or its dict) as the engine reads it.
+    """`plan` (a solved model or its dict) as a ``DisruptionCost`` reference on `problem`, matched by id.
 
-    Matched by id like `with_initial_solution`. ``solve()`` of a model calls it for a reference
-    given as a model or dict; call it to give the reference with a compiled problem (the
-    optimaru API does)."""
+    ``solve()`` of a model converts its reference itself; call this for a compiled problem.
+    """
     return with_initial_solution(problem, plan).to_core()

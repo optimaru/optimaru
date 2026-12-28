@@ -1,16 +1,9 @@
 #ifndef TA_CONSTRAINTS_HPP
 #define TA_CONSTRAINTS_HPP
 
-// ---------------------------------------------------------------------------
-// Constraint plugins — umbrella header
-// ---------------------------------------------------------------------------
-// One component per file under score/constraint/; common.hpp holds what all of them
-// need (the calculator aliases, the chain walk and the priority-family base)
-// and carries the pattern's documentation.
-//
-// Including this header still gives the whole set, so nothing that used it has
-// to change. Adding a component is a file plus a line here (and a line in
-// addDefaultConstraints below when it belongs to the default assembly).
+// All constraint components. Each has its own file under score/constraint/, named after its struct;
+// what they share is in common.hpp. To add one: a file, an include here and, for the default set, a
+// line in defaultConstraints() below.
 
 #include <cstdint>
 
@@ -24,27 +17,14 @@
 
 namespace ta {
 
-// ---------------------------------------------------------------------------
-// Standard assembly
-// ---------------------------------------------------------------------------
-// The full set at the components' default weights and levels (each
-// component's kDefaultWeight / kDefaultLevel; constraint_info() reads them off
-// this assembly). It scores bit-for-bit like ScoreCalculator::score, the
-// full recompute. The calculator scores the unit
-// constraints first and the global unassignedTasksCost after them, which is
-// the list_constraints() order.
-//
-// `defaultConstraints()` hands the whole set back as a ConstraintAssembly,
-// so a caller states only what differs from it:
+// The default constraints, each with its own defaults. constraint_info() reads the catalog off this
+// assembly, which lists the global unassignedTasksCost last. Change single ones by name:
 //
 //     DecomposedCalculator calc;
 //     defaultConstraints()
 //         .weight("criticalPriorityTaskEndTimeCost", 2)
 //         .drop("majorPriorityTaskEndTimeCost")
 //         .into(calc);
-//
-// `addDefaultConstraints(calc)` is the same set poured straight into a
-// calculator, for callers that change nothing.
 inline ConstraintAssembly defaultConstraints() {
     ConstraintAssembly assembly;
     assembly.emplace<RequiredSkillCost>();
@@ -60,9 +40,7 @@ inline void addDefaultConstraints(DecomposedCalculator& calculator) {
     defaultConstraints().into(calculator);
 }
 
-// The soft[2] end-time weight of each priority in the full recompute
-// (ScoreCalculator): the three priority components' kDefaultWeight (x 4 / x 2
-// / x 1), read here so it never re-types them.
+// The default weight of a priority's end times (4 / 2 / 1), for the full recompute.
 inline std::int64_t priorityWeight(Priority priority) {
     constexpr auto kCritical =
             static_cast<std::int64_t>(CriticalPriorityTaskEndTimeCost::kDefaultWeight);

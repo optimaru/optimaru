@@ -2,12 +2,12 @@ from ..._constraint import Constraint
 
 
 class StackingRuleCost(Constraint):
-    """Items standing on each other against a stacking rule, and columns above an item's
-    `max_stack_layers`. Default: hard, weight 1.
+    """Items standing on each other against a stacking rule, and columns above an item's `max_stack_layers`.
+    Default: hard, weight 1.
 
-    An item stands on another when its base rests on the other's top. Each such pair whose
-    `stack_group`s a rule of the problem's `stacking_rules` forbids counts 1, and every layer
-    a column through an item has beyond its `max_stack_layers` counts 1."""
+    Counts each pair of items, one directly on the other, whose `stack_group`s a rule in `stacking_rules`
+    forbids, and every layer of a column through an item beyond its `max_stack_layers`.
+    """
 
     name = "stacking_rule_cost"
     label_en = "Stacking rules"

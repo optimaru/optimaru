@@ -5,12 +5,9 @@
 
 namespace ms {
 
-// Hard, weight 1: dayCrossingCost — a meeting whose last grain falls on a
-// different day than its first. Raw cost per meeting = the TimeGrains at
-// its last grain index that sit on another day than its start (normally 0 or
-// 1); 0 = the meeting starts and ends on the
-// same day. A meeting that overruns the calendar entirely also costs 0 here —
-// overtimeCost prices that case instead.
+// A meeting that ends on another day than it starts. Raw cost per meeting = the TimeGrains at its
+// last grain index on another day (normally 0 or 1). A meeting past the end of the calendar costs 0
+// here; see overtimeCost.
 struct DayCrossingCost final : PerAssignmentConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;

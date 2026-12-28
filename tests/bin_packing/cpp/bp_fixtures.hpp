@@ -11,15 +11,13 @@
 
 namespace bp_fixtures {
 
-// The default constraints, in catalog order: the order of rawTotals() and
-// asList().
+// The constraint names, in catalog order.
 inline const char* const kConstraintNames[] = {"binCapacityCost", "colorConflictCost",
                                                "itemConflictCost", "loadBalanceCost",
                                                "usedBinsCost"};
 inline constexpr std::size_t kConstraintCount = std::size(kConstraintNames);
 
-// Each component's unit costs summed, in assembly (catalog) order: the full
-// recompute's RawCosts in list form.
+// Each component's unit costs summed, in catalog order.
 inline std::vector<double> rawTotals(const bp::DecomposedCalculator& calculator) {
     std::vector<double> totals;
     for (const auto& entry : calculator.constraint_costs()) {
@@ -30,7 +28,7 @@ inline std::vector<double> rawTotals(const bp::DecomposedCalculator& calculator)
     return totals;
 }
 
-// The full recompute's five raw totals, in catalog order.
+// The raw totals of the full recompute, in catalog order.
 inline std::vector<double> asList(const bp::RawCosts& raw) {
     return {static_cast<double>(raw.binCapacity), static_cast<double>(raw.colorConflict),
             static_cast<double>(raw.itemConflict), static_cast<double>(raw.loadBalance),

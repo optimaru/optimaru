@@ -5,11 +5,9 @@
 
 namespace fab {
 
-// Hard, weight 1: auxiliaryResourceCapacityCost — concurrent use above an
-// operator, reticle, fixture or transporter capacity. Raw cost per auxiliary
-// resource = the time-integrated excess over its capacity of the assignments
-// whose operation requires it, one entry per listing (an operation listing a
-// resource twice uses it twice). 0 = no resource is ever over-used.
+// Use of an operator, reticle, fixture or transporter beyond its capacity. Per resource: the
+// time-integrated excess over its capacity of the assignments that require it. An operation that
+// lists a resource twice uses it twice.
 struct AuxiliaryResourceCapacityCost final : ScheduleViewConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;
@@ -18,7 +16,7 @@ struct AuxiliaryResourceCapacityCost final : ScheduleViewConstraint {
     explicit AuxiliaryResourceCapacityCost(double weight = kDefaultWeight)
         : ScheduleViewConstraint("auxiliaryResourceCapacityCost", weight, kDefaultLevel, kTerm) {}
 
-    // One resource; `users` holds one entry per listing.
+    // `users` has one entry per listing.
     static std::int64_t resourceCost(const SemiconductorSchedule& schedule, int resource,
                                      const PlacementList& users, std::vector<std::int64_t>* items) {
         const AuxiliaryResource& r =

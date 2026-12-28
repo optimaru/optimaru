@@ -2,13 +2,13 @@ from ..._constraint import Disruption
 
 
 class DisruptionCost(Disruption):
-    """Jobs scheduled in another execution mode or with another delay than in a reference plan
-    (minimal-disruption replanning). Default: soft, weight 1; in no default set.
+    """Jobs in another execution mode or with another delay than in a reference plan (minimal-disruption
+    replanning). Default: soft, weight 1; in no default set.
 
-    ``DisruptionCost(reference=earlier)`` with ``earlier`` a solved `ProjectJobScheduleModel` (or its
-    dict), matched by allocation id: 1 per allocation whose (execution mode, delay) pair differs from
-    the reference, counted at the (mode, delay) value it left. SOURCE/SINK and pinned allocations keep
-    their value, so they never count."""
+    ``DisruptionCost(reference=earlier)`` takes a solved `ProjectJobScheduleModel` (or its dict), matched by
+    allocation id. A unit is a (mode, delay) value: the allocations that left it. SOURCE, SINK and pinned
+    allocations never count.
+    """
 
     description_en = (
         "Jobs whose execution mode or delay differs from the reference plan, counted once per job. Jobs the "

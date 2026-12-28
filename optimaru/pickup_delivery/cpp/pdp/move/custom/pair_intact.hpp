@@ -7,8 +7,8 @@
 
 namespace pdp {
 
-// Whether a request's coupling constraints currently hold, read from the engine's
-// live element index (O(1), no scoring).
+// Whether both stops of a request are unassigned, or on one route with the pickup first. O(1), read
+// from the engine's element index.
 inline bool pairIntact(const PdpRoutePlan& plan, const optimaru::OperatorContext<PdpRoutePlan>& ctx,
                        const Delivery& delivery) {
     const int pool = optimaru::SolutionTraits<PdpRoutePlan>::unassigned_list(plan);
@@ -17,7 +17,7 @@ inline bool pairIntact(const PdpRoutePlan& plan, const optimaru::OperatorContext
     if (pickupList != dropoffList) return false;
     if (pickupList == pool)
         return true;  // both parked: a dropped request is coupled, just
-                      // unrouted
+                      // both unassigned
     return ctx.element_position[delivery.pickupNodeIndex] <
            ctx.element_position[delivery.dropoffNodeIndex];
 }

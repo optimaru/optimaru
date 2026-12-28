@@ -2,13 +2,13 @@ from ..._constraint import Constraint
 
 
 class ShippingCost(Constraint):
-    """What the containers in use cost to ship. Default: soft, weight 0 (opt-in).
+    """What the containers in use cost to ship. Default: soft, weight 0 (off until picked with a weight).
 
-    Per container holding a placed item, the price in the rate table of its `zone` of its
-    billed weight: the weight of its placed items plus its `tare_weight`, or its dimensional
-    weight (ceil(volume / `dim_divisor`)) when that is more. 0 without rate tables. It shares
-    the soft level with `UsedContainerCost`, so its weight is what one unit of money is worth
-    against one unit of container cost."""
+    Per container with a placed item: the price of its billed weight in the rate table of its `zone`. The billed
+    weight is that of its placed items plus its `tare_weight`, or its dimensional weight (ceil(volume /
+    `dim_divisor`)) when that is more. 0 without rate tables. The weight is what one unit of money is worth
+    against one unit of `UsedContainerCost`.
+    """
 
     name = "shipping_cost"
     label_en = "Shipping cost"

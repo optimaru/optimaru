@@ -8,18 +8,15 @@ namespace pdp {
 
 namespace {
 
-// Far enough from the int64 range that a few subtractions never wrap.
+// A few subtractions from it stay within int64.
 constexpr Seconds kNoLimit = std::numeric_limits<Seconds>::max() / 4;
 constexpr Seconds kNever = std::numeric_limits<Seconds>::min() / 4;
-// More candidates than any solve scans: a blinker this far from its next skip
-// never skips.
+// More candidates than any solve scans.
 constexpr std::int64_t kLongestGap = 1'000'000'000'000'000'000;
 
-// Whether two vehicles serve any request identically while they are idle:
-// the same limits, the same depots, the same profile and the same profile
-// requests. (Vehicles that share
-// a depot share its location entry; two entries at one point count as two
-// depots here, which only offers both vehicles.)
+// Whether two idle vehicles serve every request alike: same limits, depots, profile and profile
+// requests. Depots are compared by location index, so two depots at one point count as different,
+// which only offers both vehicles.
 bool sameService(const Vehicle& a, const Vehicle& b) {
     return a.capacity == b.capacity && a.departureTime == b.departureTime &&
            a.maxTravelTime == b.maxTravelTime && a.maxRouteDuration == b.maxRouteDuration &&
@@ -34,12 +31,8 @@ bool sameService(const Vehicle& a, const Vehicle& b) {
 
 }  // namespace
 
-// ---------------------------------------------------------------------------
-// Blinker
-// ---------------------------------------------------------------------------
-
 Blinker::Blinker(double rate, std::mt19937_64& rng) {
-    // Written so that a NaN rate, like one of 0 or less, never skips.
+    // Written so that NaN never skips, like a rate of 0 or less.
     if (!(rate > 0.0)) return;
     rng_ = &rng;
     logKeep_ = std::log1p(-std::min(rate, 0.999999));
@@ -49,16 +42,12 @@ Blinker::Blinker(double rate, std::mt19937_64& rng) {
 void Blinker::draw() {
     // A geometric gap: the candidates up to and including the next skipped one.
     const double unit = (static_cast<double>((*rng_)() >> 11) + 1.0) * 0x1.0p-53;  // (0, 1]
-    // With a rate near 0 the gap outgrows any scan, and the int64 range with
-    // it: hold it at kLongestGap (the comparison is false for a NaN too).
+    // A rate near 0 gives a gap beyond int64: keep kLongestGap (the comparison is also false for
+    // NaN).
     const double gap = std::log(unit) / logKeep_;
     remaining_ = gap < static_cast<double>(kLongestGap) ? 1 + static_cast<std::int64_t>(gap)
                                                         : kLongestGap;
 }
-
-// ---------------------------------------------------------------------------
-// RouteTimeline
-// ---------------------------------------------------------------------------
 
 void RouteTimeline::rebuild(const PdpRoutePlan& plan, int vehicleIndex,
                             const std::vector<int>& route) {
@@ -97,9 +86,9 @@ void RouteTimeline::rebuild(const PdpRoutePlan& plan, int vehicleIndex,
     const Seconds endLeg = vehicle.endLeg(drive, location);
     travel_ += endLeg;
 
-    // Backwards: how late each stop may be reached. A stop never starts before
-    // its window opens, so one whose earliest finish is already too late for
-    // what follows cannot be saved by arriving early.
+    // Backwards: the latest arrival at each stop. A stop never starts before its window opens, so
+    // one whose earliest finish is too late for the rest of the route cannot be saved by arriving
+    // early.
     Seconds latestDeparture = endLimit_ == kNoLimit ? kNoLimit : endLimit_ - endLeg;
     for (std::size_t i = stops_.size(); i-- > 0;) {
         Stop& stop = stops_[i];
@@ -138,8 +127,7 @@ void RouteTimeline::improve(const PdpRoutePlan& plan, const Delivery& delivery, 
 
     const Node& pickup = plan.nodes[static_cast<std::size_t>(delivery.pickupNodeIndex)];
     const Node& dropoff = plan.nodes[static_cast<std::size_t>(delivery.dropoffNodeIndex)];
-    // A vehicle whose profile forbids the request offers no slot for it. The
-    // index test first is the fast path: a plan without lists skips the search.
+    // No slot on a vehicle that forbids the request. The index is tested first because it is cheap.
     if (vehicle.profileRequestsIndex >= 0 && plan.forbids(vehicle_, pickup.deliveryIndex)) return;
     const Seconds pickupDue = pickup.maxEndTime - pickup.serviceDuration;
     const Seconds dropoffDue = dropoff.maxEndTime - dropoff.serviceDuration;
@@ -160,17 +148,16 @@ void RouteTimeline::improve(const PdpRoutePlan& plan, const Delivery& delivery, 
         const Seconds pickupArrival =
                 (first ? vehicle.departureTime : previous->departure) + toPickup;
         if (pickupArrival > pickupDue) continue;
-        // The leg this insertion breaks: none in an idle route, which drives
-        // nothing.
+        // The leg this insertion replaces; none on an idle route.
         const Seconds brokenLeg = count == 0 ? 0 : legTo(plan, previousLocation, i);
 
-        // Walk the dropoff slot forward, carrying the schedule of the stops
-        // that now sit between the pickup and the dropoff.
+        // Move the dropoff slot forward, with the schedule of the stops between the pickup and the
+        // dropoff.
         int location = pickup.locationIndex;
         Seconds departure = std::max(pickupArrival, pickup.minStartTime) + pickup.serviceDuration;
         Seconds pickupDetour = 0;  // known once a stop is carried
         for (int j = i;; ++j) {
-            // A slot is only skipped in favour of one already in hand.
+            // Skip a slot only when a feasible one is already found.
             if (!(best.found() && blinker.skip())) {
                 const Seconds toDropoff =
                         drive[static_cast<std::size_t>(location)][dropoffLocation];
@@ -203,8 +190,8 @@ void RouteTimeline::improve(const PdpRoutePlan& plan, const Delivery& delivery, 
                 }
             }
             if (j == count) break;
-            // The stop at j rides between the pickup and the dropoff: it is
-            // reached later, with the request on board.
+            // The stop at j is now between the pickup and the dropoff: reached later, with the
+            // request on board.
             const Stop& carried = stops_[static_cast<std::size_t>(j)];
             if (carried.load + demand > capacity) break;
             const Seconds leg = drive[static_cast<std::size_t>(location)]
@@ -243,10 +230,6 @@ Seconds RouteTimeline::removalGain(const PdpRoutePlan& plan, int pickupPosition,
            legTo(plan, beforeDropoff, dropoffPosition + 1);
 }
 
-// ---------------------------------------------------------------------------
-// PlanTimelines
-// ---------------------------------------------------------------------------
-
 void PlanTimelines::rebuild(const PdpRoutePlan& plan) {
     const int vehicleCount = static_cast<int>(plan.vehicles.size());
     timelines_.resize(plan.vehicles.size());
@@ -255,8 +238,7 @@ void PlanTimelines::rebuild(const PdpRoutePlan& plan) {
                 plan, v, plan.vehicles[static_cast<std::size_t>(v)].nodeIndices);
     }
 
-    // The vehicles do not change during a solve: classify them once (the
-    // class contract: one object, one plan).
+    // The vehicles do not change during a solve, so they are classified once.
     if (vehicleClass_.size() == plan.vehicles.size()) return;
     vehicleClass_.assign(plan.vehicles.size(), -1);
     std::vector<int> representatives;
@@ -312,10 +294,6 @@ RequestInsertion PlanTimelines::best(const PdpRoutePlan& plan, const Delivery& d
     return best;
 }
 
-// ---------------------------------------------------------------------------
-// RequestGroups
-// ---------------------------------------------------------------------------
-
 void RequestGroups::build(const PdpRoutePlan& plan) {
     const std::size_t count = plan.deliveries.size();
     leader_.resize(count);
@@ -350,8 +328,7 @@ void RequestGroups::build(const PdpRoutePlan& plan) {
                plan.deliveries[static_cast<std::size_t>(grouped[last])].groupIndex == group) {
             ++last;
         }
-        // The vehicle the group is bound to: a required one, else the one a
-        // pinned stop of it rides.
+        // The vehicle the group is bound to: a required one, else that of a pinned stop.
         int bound = -1;
         for (std::size_t i = first; i < last && bound < 0; ++i) {
             bound = plan.deliveries[static_cast<std::size_t>(grouped[i])].requiredVehicleIndex;
@@ -383,10 +360,6 @@ void RequestGroups::build(const PdpRoutePlan& plan) {
         first = last;
     }
 }
-
-// ---------------------------------------------------------------------------
-// UnitPlanner
-// ---------------------------------------------------------------------------
 
 bool UnitPlanner::plan(const PdpRoutePlan& plan, const RouteTimeline& timeline,
                        const std::vector<int>& route, const std::vector<int>& requests,

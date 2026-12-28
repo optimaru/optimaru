@@ -2,7 +2,7 @@ from ..._constraint import Constraint
 
 
 class MinorPriorityTaskEndTimeCost(Constraint):
-    """End time of MINOR tasks. Default: soft, weight 1 — the baseline of the three priority constraints."""
+    """End times of the MINOR tasks, in minutes. Default: soft, weight 1."""
 
     name = "minor_priority_task_end_time_cost"
     label_en = "Minor task end times"

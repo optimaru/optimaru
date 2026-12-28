@@ -1,5 +1,4 @@
-// What bs_test.cpp and bs_plugin_test.cpp share: the builders of the small
-// hand-made problems and of the random instances.
+// Instances shared by the C++ tests.
 #ifndef BS_TEST_FIXTURES_HPP
 #define BS_TEST_FIXTURES_HPP
 
@@ -44,11 +43,9 @@ inline void addParcel(bs::BoxSizingProblem& problem, std::int64_t length, std::i
     problem.prepared = false;
 }
 
-// A random instance: `boxCount` candidate sizes of which the last takes every
-// parcel, `parcelCount` parcel sizes with quantities 1..20, and at most
-// `maxBoxTypes` sizes (0 = no limit). `costStep` > 0 gives every box a cost of
-// a multiple of it. Raw draws of the generator only, so the instance is the
-// same with every standard library.
+// A random instance. The last of the `boxCount` sizes takes every parcel; quantities are 1..20;
+// `maxBoxTypes` 0 = no limit; with `costStep` > 0 every box costs a multiple of it. Raw draws of
+// the generator only, so it is the same with every standard library.
 inline bs::BoxSizingProblem randomInstance(int boxCount, int parcelCount, int maxBoxTypes,
                                            std::uint64_t seed, double costStep = 0.0) {
     std::mt19937_64 rng(seed);
@@ -69,12 +66,9 @@ inline bs::BoxSizingProblem randomInstance(int boxCount, int parcelCount, int ma
     return problem;
 }
 
-// Shipping prices on a random instance: every box bills by its size at
-// `divisor` (5,000 in mm and g: 1 kg per 5 litres), and the parcels ship to
-// three zones, the first priced by the table without a zone. The breaks run
-// to 30 kg, above the dimensional weight of the largest box (600 x 450 x 400:
-// 21.6 kg) and the heaviest parcel (20 kg), and the farther zone pays more
-// per break.
+// Shipping prices for a random instance: every box has `divisor` (5,000 in mm and g: 1 kg per 5
+// litres) and there are three zones, the first without a name. The breaks run to 30 kg, above the
+// largest box's dimensional weight (600 x 450 x 400: 21.6 kg) and the heaviest parcel (20 kg).
 inline void addRates(bs::BoxSizingProblem& problem, std::int64_t divisor = 5000) {
     for (bs::Box& box : problem.boxes) box.dimDivisor = divisor;
     const std::int64_t limits[] = {1000, 2000, 5000, 10000, 20000, 30000};
@@ -96,8 +90,8 @@ inline bool sameScore(const bs::Score& a, const bs::Score& b) {
     return a.hard == b.hard && std::fabs(a.soft - b.soft) < 1e-9;
 }
 
-// Equal hard levels and soft levels equal to 1e-12 of their size: for soft
-// totals near 1e9 with fractional costs, summed in another order.
+// Equal hard levels, and soft levels equal to 1e-12 of their size: fractional costs near 1e9 summed
+// in another order.
 inline bool closeScore(const bs::Score& a, const bs::Score& b) {
     return a.hard == b.hard &&
            std::fabs(a.soft - b.soft) <= 1e-12 * std::max(1.0, std::fabs(b.soft));

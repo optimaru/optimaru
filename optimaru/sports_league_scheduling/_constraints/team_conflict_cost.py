@@ -2,9 +2,9 @@ from ..._constraint import Constraint
 
 
 class TeamConflictCost(Constraint):
-    """Pairs of matches in the same round sharing at least one team. Default: hard, weight 1.
-
-    A pair sharing **both** teams (a fixture and its return) also counts once."""
+    """Pairs of matches in one round that share a team. A pair that shares both teams counts once. One total.
+    Default: hard, weight 1.
+    """
 
     name = "team_conflict_cost"
     label_en = "Team conflict"

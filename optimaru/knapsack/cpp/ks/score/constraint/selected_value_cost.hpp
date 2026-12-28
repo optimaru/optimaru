@@ -8,12 +8,8 @@
 
 namespace ks {
 
-// Soft, weight 1, REWARD: selectedValueCost — the value of the selection, the
-// knapsack objective. Raw cost = -(sum of selected values), one total, always
-// <= 0, so the soft score is +selected value; 0 = nothing of value is
-// selected (a reward has no "violation"). As a reward it can never be hard
-// (level='hard' is refused) and its level cannot be changed. With an exponent e
-// the contribution is -(value^e). Keeps the selected value, O(1) per flip.
+// The value of the selection, the objective. One total: -(selected value), a reward, so it can
+// never be hard. With an exponent e it is -(value^e). O(1) per flip.
 struct SelectedValueCost final : detail::SelectionConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;

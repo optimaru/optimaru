@@ -2,10 +2,7 @@ from ..._constraint import Constraint
 
 
 class FacilitySetupCost(Constraint):
-    """Setup cost of every facility serving at least one consumer. Default: soft, weight 2.
-
-    A step function of "is this facility used", so moving one consumer cannot
-    cross it — that is why the domain carries a separate CloseFacilityMove."""
+    """Setup cost of every facility that serves at least one consumer. Default: soft, weight 2."""
 
     name = "facility_setup_cost"
     label_en = "Facility setup cost"

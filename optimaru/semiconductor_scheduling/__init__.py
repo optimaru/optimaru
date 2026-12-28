@@ -1,18 +1,15 @@
-"""Semiconductor fab scheduling — Python wrapper of the C++ solver on the optimaru engine.
+"""Semiconductor fab scheduling: lots follow re-entrant routes over alternative tools, batch tools included, with
+sequence-dependent setups, transport between tools, queue-time limits, downtime, auxiliary resources and pinned
+operations.
 
-Lots follow re-entrant routes over alternative tools (batch tools included), with
-sequence-dependent setups, inter-tool transport, queue-time windows, maintenance windows,
-auxiliary resources and pinned operations. The search state is one machine choice and one
-priority rank per operation, folded into one assignment-shape decision value per operation row
-(``rank * K + slot``); the C++ serial schedule-generation decoder turns it into the
-schedule (``assignments``).
+The decisions are a machine option and a priority rank per operation, in one integer (``rank * K + slot``). A
+serial decoder turns them into the schedule, ``assignments``.
 
-Score, at the default weights: hard = the sum of the 14 hard constraints,
-soft = preference + minimum batch fill + load imbalance + 10 x weighted tardiness + cycle
-time + makespan (see `optimaru.semiconductor_scheduling.constraints`; ``constraint_info()`` lists
-every default level and weight).
+At the default weights, hard is the sum of the 14 hard constraints and soft = -(preference + minimum batch fill
++ load imbalance + 10 x weighted tardiness + cycle time + makespan). `constraint_info()` lists the constraints
+with their default levels and weights.
 
-Basic usage::
+Usage::
 
     import optimaru.semiconductor_scheduling as fab
     from optimaru.semiconductor_scheduling.models import SemiconductorScheduleModel
@@ -21,11 +18,7 @@ Basic usage::
     problem = fab.solve(problem, time_limit_seconds=5.0, random_seed=42)   # a new, solved model
     print(problem.score_hard, problem.score_soft, problem.makespan, problem.assignments[0])
 
-``solve`` and ``calculate_score`` take the Pydantic model or the engine object
-``_core.SemiconductorSchedule`` (``problem.to_core()``). ``solve`` returns the solved
-problem: the engine object it was given, solved in place, or, for a model, a new model
-with the result (the model passed in is not changed). ``calculate_score`` returns the
-`Score` and writes the score fields into the model it is given.
+``solve`` and ``calculate_score`` take the model or the engine object (``problem.to_core()``).
 """
 
 from __future__ import annotations
@@ -137,7 +130,7 @@ def _assignment_models(core, assignments):
     ]
 
 
-# solve() returns what it was given: the compiled problem, or its pydantic model.
+# solve() returns the type it was given: the compiled problem or its pydantic model.
 _Problem = TypeVar("_Problem")
 
 
@@ -154,33 +147,23 @@ def solve(
     config: SolverConfig | None = None,
     constraints=None,
 ) -> _Problem:
-    """Solve `problem` and return it, solved.
+    """Solve `problem` and return it solved.
 
-    A `_core.SemiconductorSchedule` is solved in place and returned. A
-    `models.SemiconductorScheduleModel` is converted, solved and returned as a new model
-    with assignments (with batch ids), makespan, total_weighted_tardiness,
-    total_cycle_time, score_hard, score_soft and warm_start=False filled in; the one
-    passed in is left as it was.
+    A `SemiconductorSchedule` is solved in place; a `models.SemiconductorScheduleModel` is not changed: a new
+    solved model comes back. The score is ``.score`` of the engine object, ``score_hard`` / ``score_soft`` of
+    the model.
 
-    The score is on the result: ``problem.score`` (`Score`) on the engine object,
-    ``score_hard`` / ``score_soft`` on the model.
+    The input assignments are ignored without a warm start. With one (see `with_initial_solution`) the search
+    starts from them, and a complete one comes back unchanged unless the search finds a strictly better
+    schedule.
 
-    Without a warm start the input assignments are ignored; with one (see
-    `with_initial_solution`) the search starts from them, and a complete seed is returned
-    unchanged unless the search finds a strictly better schedule.
+    ``config`` holds the base settings (None = the engine's defaults: 30 s, simulated annealing); the other
+    keywords override it. A time limit of 0 returns the start unchanged. ``stop_at_first_feasible`` stops as
+    soon as hard is 0. ``on_new_best(step, score)`` is called on every new best solution.
 
-    ``config`` becomes the base settings (`SolverConfig`; None = engine defaults: 30 s,
-    simulated annealing with an automatic temperature, 1% of the start's |soft|). Explicit
-    keyword arguments override it. ``stop_at_first_feasible`` stops
-    as soon as hard 0 is reached; ``on_new_best`` is called with ``(step, Score)``.
-    A zero budget (``time_limit_seconds=0``) returns the start as is.
-
-    ``constraints`` picks the cost function (see `optimaru.semiconductor_scheduling.constraints`):
-    only the listed constraints are scored, a name picked several times once per pick; None
-    scores all 20 defaults.
-
-    On the model, a parameter set away from its default whose costs the constraints leave out
-    is refused with ValueError (`models.parameter_uses`); an engine object is solved as given.
+    ``constraints`` is the cost function (see `optimaru.semiconductor_scheduling.constraints`), None = the 20
+    defaults. A model that sets a parameter whose costs the selection leaves out is refused with ValueError
+    (`models.parameter_uses`).
     """
     cfg = solver_config(
         SolverConfig,
@@ -204,7 +187,7 @@ def solve(
     solve_in_place(Solver(cfg), core, constraints)
     if model is None:
         return problem
-    # A model is not solved in place: the caller's stays the problem it was.
+    # The caller's model stays the problem it was.
     solved = model.model_copy(deep=True)
     solved.assignments = _assignment_models(core, core.assignments)
     _write_scores(solved, core)
@@ -213,12 +196,10 @@ def solve(
 
 
 def calculate_score(problem, constraints=None) -> Score:
-    """Score ``problem.assignments`` as given and return the `Score`.
+    """Score ``problem.assignments`` with the default constraints or with ``constraints``.
 
-    Stores makespan, total_weighted_tardiness, total_cycle_time, score_hard and score_soft
-    (on the model, or on the engine object). ``constraints`` = None scores the 20 defaults;
-    a list scores exactly those picks, repeats and offsets included (the totals always come
-    from every constraint).
+    Also stores makespan, total_weighted_tardiness, total_cycle_time and the score on `problem`. The totals
+    always come from every constraint.
     """
     core, model = _core_of(problem)
     score = _core.calculate_score(core, constraints)
@@ -228,31 +209,31 @@ def calculate_score(problem, constraints=None) -> Score:
 
 
 def constraint_costs(problem, constraints=None) -> dict:
-    """Raw cost of every constraint on ``problem.assignments``:
-    ``{key: {"costs": [total], "weight", "exponent", "offset", "clip", "global",
-    "level", ...}}`` — the input of `optimaru.semiconductor_scheduling.constraints.score`. None = the
-    default constraints; a pick list (as for `solve`) scores exactly those picks, each entry
-    carrying its pick's knobs, the k-th pick of a name keyed ``"<name>#<k>"``. Every
-    constraint is global, so ``costs`` holds its total as one element (the per-item
-    lists are `constraint_items`)."""
+    """Raw cost of every constraint on ``problem.assignments``: ``{key: {"costs": [total], "weight", "exponent",
+    "offset", "clip", "global", "level", ...}}``. Every constraint is global, so ``costs`` has one total
+    (`constraint_items` lists it per item).
+
+    None = the default constraints. With a pick list, each entry has its pick's knobs, and the k-th pick of a
+    name, from the second on, has the key ``"<name>#<k>"``. `constraints.score()` turns it into a score.
+    """
     core, _model = _core_of(problem)
     return _core.constraint_costs(core, constraints)
 
 
-# Recommend and explain placements (optimaru._placements): they take the model or the engine object.
 recommend_placements, explain_placements = _wrap_placements(
     lambda problem: _core_of(problem)[0], _core.recommend_placements, _core.explain_placements, __name__
 )
 
 
 def constraint_items(problem) -> dict[str, list[int]]:
-    """The per-item raw costs of every constraint (one per lot, route pair, machine, window,
-    ...). Their sums are the ``constraint_costs`` totals."""
+    """The raw costs of every constraint per item (a lot, route pair, machine, window, ...); they add up to the
+    ``constraint_costs`` totals.
+    """
     core, _model = _core_of(problem)
     return _core.constraint_items(core)
 
 
-# --- decoder entry points the tests use ---------------------------------------------
+# The decoder, for the tests.
 
 
 def _operation_rows(problem):
@@ -261,14 +242,13 @@ def _operation_rows(problem):
 
 
 def _construct(problem, choices: list[int], ranks: list[int]):
-    """Decode (choices, ranks) with the C++ decoder: a list of `models.AssignmentModel`."""
+    """Decode (choices, ranks) into a list of `models.AssignmentModel`."""
     core, _model = _core_of(problem)
     return _assignment_models(core, _core.decode(core, list(choices), list(ranks)))
 
 
 def _seed_state(problem, rows, choices: list[int]) -> tuple[list[int], list[int]]:
-    """``problem.assignments`` as a (choices, ranks) search state (``rows`` is only checked
-    for its length)."""
+    """``problem.assignments`` as a (choices, ranks) search state. Of ``rows`` only the length is checked."""
     core, _model = _core_of(problem)
     if len(rows) != core.row_count():
         raise ValueError("rows must be the problem's operation rows")

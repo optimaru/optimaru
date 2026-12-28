@@ -14,74 +14,21 @@
 
 namespace ts {
 
-// ---------------------------------------------------------------------------
-// Constraint components
-// ---------------------------------------------------------------------------
-// The four constraints of this use case, one small component each on the
-// engine's DecomposedObjective. Every solve scores with an assembly of them;
-// ScoreCalculator (score/calculation/score_calculator.hpp) stays as the full
-// recompute and the final score of the default solve.
+// Bases of the four constraints. A unit is a team and its members are the assignments it has; an
+// unassigned one (team == -1) is in no unit and costs nothing. The two hard constraints are per
+// team and read the shared TeamDays. The two imbalances are statistics over all teams or pairs, so
+// they are globals.
 //
-// Unit choice: with the assignment shape the calculator's unit is the VALUE,
-// i.e. one team; members are the assignments currently given to it.
-// Unassigned assignments (team == -1) belong to no unit and so contribute
-// nothing, exactly like in the full recompute.
-//
-// The two hard rules are per-team sums and run as UnitConstraints over the
-// shared TeamDays counts. Both load-balance rules are statistics ACROSS units —
-// an unfairness over the per-team loads, and one over the per-team-PAIR
-// confrontation counts — so they run as GlobalConstraints kept up from the
-// joins and leaves.
-//
-// Names and defaults: every component is one `<Subject>Cost` struct in
-// score/constraint/<subject>_cost.hpp whose registry name is the struct name with a
-// lower-case first letter ("teamConflictCost"; Python sees it as
-// team_conflict_cost). Its default level and weight are declared ONCE, as
-// `kDefaultLevel` / `kDefaultWeight`; the constructor takes the weight first
-// and defaults it to kDefaultWeight. constraint_info() and the CP-SAT
-// reference read them from there, and the full recompute reads the same
-// constants (score_calculator.cpp).
-//
-//   teamConflictCost                 hard,   1  same-day assignment pairs
-//   teamUnavailabilityCost           hard,   1  violated unavailability facts
-//   assignmentCountImbalanceCost     medium, 1  unfairness of per-team counts
-//   confrontationCountImbalanceCost  soft,   1  unfairness of per-pair counts
-//
-// Score levels: this use case scores on hard / medium / soft levels. This
-// domain keeps the engine's Score and declares how its medium level
-// folds into soft ONCE, in domain.hpp (kMediumFold = into_soft(kMediumScale =
-// 1e6), registered through optimaru::MediumFoldOf<TournamentSchedule>). The
-// medium component is `Level::Medium` at weight 1 in medium units; the
-// decomposed calculator keeps a separate medium accumulator and folds it with
-// that constant. Both unfairness values go through
-// optimaru::unfairnessFromAggregates, so an assembly of all four
-// reproduces the full recompute's double bit-for-bit.
-//
-// The conventions every use case shares are described once: editing an
-// assembly by name in optimaru/score/constraint/constraint_assembly.hpp; kDefaultWeight /
-// kDefaultLevel, the registry names and the cost sign (positive = penalty, 0 =
-// no violation) in docs/adding-a-cost.md.
-//
-// The level and the weight of each component are DEFAULTS — assembly-time
-// metadata, not part of the cost. Override them per instance through the
-// assembly's knob setters (`weight` / `level` / `exponent` / `offset` /
-// `clip`; `hard` / `soft` are level(Hard) / level(Soft)) or the validated
-// `set_weight` / `set_level` / `set_exponent` / `set_offset` / `set_clip` of the
-// component (`component->set_level(optimaru::Level::Soft)`). Any component may
-// take any of the three levels: the medium component moved to hard costs 1
-// hard per raw unit (rounded), moved to soft 1 soft per raw unit (outside
-// the fold), a hard or soft one moved to medium 1 medium unit; an explicit
-// weight is in units of the level in effect. A name may be held several
-// times (ConstraintAssembly::add_instances), each instance with its own knobs.
+// The weight of a medium constraint is in medium units: the calculator applies the 1e6 of
+// kMediumFold. Both imbalances use optimaru::unfairnessFromAggregates, so an assembly gives the
+// same double as the full recompute.
 
 using DecomposedCalculator = optimaru::DecomposedObjective<TournamentSchedule>;
 using ConstraintAssembly = optimaru::ConstraintAssembly<TournamentSchedule>;
 using TsUnitConstraint = optimaru::UnitConstraint<TournamentSchedule>;
 
-// A component's kDefaultWeight as an exact integer, for the full recompute
-// (score_calculator.cpp), which is the default assembly computed by hand.
-// Fails to compile if a default weight stops being integral or if a component
-// leaves the level the full recompute sums it into.
+// A component's kDefaultWeight as an integer, for the full recompute in int64. Fails to compile
+// when a default weight is not integral or the component is on another level.
 template <typename Component, optimaru::Level kLevel>
 constexpr std::int64_t fullRecomputeWeight() {
     static_assert(Component::kDefaultLevel == kLevel,
@@ -108,21 +55,15 @@ inline int dayOf(const TournamentSchedule& schedule, int assignmentIndex) {
 
 }  // namespace detail
 
-// ---------------------------------------------------------------------------
-// Assignments per (team, day)
-// ---------------------------------------------------------------------------
-// The shared context of the two hard constraints: how many assignments each
-// team holds on each day, the unavailability facts per (team, day), each
-// team's load and how many teams hold at least one assignment. It hears every
-// join and leave itself, before the constraints, so their deltas are one
-// lookup instead of a walk over the team's assignments; the solver's guided
-// moves read the same counts. An unassigned assignment (team -1) counts
+// Assignments per (team, day), unavailability facts per (team, day), the load of each team and the
+// number of loaded teams. The two hard constraints and the guided moves share it. It follows joins
+// and leaves before the constraints do, so a delta is one lookup. Unassigned assignments count
 // nowhere.
 class TeamDays final : public optimaru::ResetOnceContext {
 public:
     static constexpr const char* kKey = "ts.team_days";
 
-    // Rebuilt once per calculator reset, from the assignments' current teams.
+    // Built once per calculator reset, from the current teams.
     void resetOnce(const TournamentSchedule& schedule) {
         if (!claimReset()) return;
         schedule_ = &schedule;
@@ -144,9 +85,8 @@ public:
         }
     }
     bool hears_member_changes() const override { return true; }
-    // A join first takes the assignment out of the team it is counted in, and
-    // a leave counts only while it is counted in that team, so the order in
-    // which a move's join and leave arrive does not matter.
+    // A join first takes the assignment out of the team it is counted in, and a leave counts only
+    // while it is counted there, so a move's join and leave may arrive in either order.
     void on_member_changed(int team, int assignment, bool joined) override {
         const int counted = teamOf_[static_cast<std::size_t>(assignment)];
         if (!joined) {
@@ -157,7 +97,7 @@ public:
         count(team, assignment, +1);
     }
 
-    // The OTHER assignments `team` holds on `assignment`'s day.
+    // The other assignments `team` has on `assignment`'s day.
     int othersOnDay(int team, int assignment) const {
         const int day = detail::dayOf(*schedule_, assignment);
         const int here = cells_[cellOffset(team, day)];
@@ -191,7 +131,7 @@ private:
     std::vector<int> teamOf_;  // per assignment, the team it is counted in, or -1
 };
 
-// A unit constraint that reads TeamDays (bound under its key, reset once).
+// A unit constraint that reads TeamDays.
 struct TeamDaysConstraint : TsUnitConstraint {
     using TsUnitConstraint::TsUnitConstraint;
 
@@ -211,10 +151,6 @@ private:
     TeamDays* days_ = nullptr;
 };
 
-// ---------------------------------------------------------------------------
-// Cross-unit global constraints
-// ---------------------------------------------------------------------------
-// Shared base: the aggregates are kept from joins and leaves alone.
 using MemberChangeGlobalConstraint = optimaru::MemberChangeGlobalConstraint<TournamentSchedule>;
 
 }  // namespace ts

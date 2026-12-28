@@ -5,19 +5,11 @@
 
 namespace qap {
 
-// Soft, weight 1: assignmentCost — the direct facility-to-location cost of the
-// assignment. Raw cost = sum over assigned facilities f of
-// assignment_costs[f][location of f]; 0 without an assignment_costs matrix.
-// One number for the whole assignment (a GlobalConstraint, so the exponent
-// shapes the total). The matrix is not
-// validated >= 0, so the total may be negative (scored as a bonus). When the
-// matrix holds a negative entry, raw_cost_can_be_negative() says so, and the
-// calculator refuses the instance on the hard level (SignedCostLevelError):
-// a negative hard total would cancel a broken pin. Without one, the total is
-// >= 0 and may move to hard like any constraint.
+// The direct cost of the placements. One total: the sum over assigned facilities f of
+// assignment_costs[f][location of f], 0 without a matrix. O(1) per change.
 //
-// Member-change fast path: a facility joining a location adds its cost there,
-// leaving subtracts it — O(1) per event.
+// Entries may be negative, and so may the total (a bonus). With a negative entry the constraint
+// cannot be hard (SignedCostLevelError): a negative hard total would cancel a violation elsewhere.
 struct AssignmentCost final : QapMemberChangeGlobalConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;

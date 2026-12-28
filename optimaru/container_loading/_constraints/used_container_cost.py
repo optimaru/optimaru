@@ -4,8 +4,9 @@ from ..._constraint import Constraint
 class UsedContainerCost(Constraint):
     """Cost of the containers in use. Default: soft, weight 1.
 
-    A container is in use when it holds a placed item; it then costs its `cost` (1 by
-    default, so the total is the number of containers used)."""
+    A container with a placed item costs its `cost` (1 by default, so the total is the number of containers in
+    use).
+    """
 
     name = "used_container_cost"
     label_en = "Containers used"

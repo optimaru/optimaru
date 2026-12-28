@@ -25,32 +25,21 @@ inline void requirePrepared(const ProjectJobSchedule& schedule) {
 
 }  // namespace detail
 
-// ---------------------------------------------------------------------------
-// The dates of the schedule, shared
-// ---------------------------------------------------------------------------
-// The derived dates of every allocation, and the four totals that hang on
-// them, one per constraint: kept once for all the components of a calculator.
+// The dates of every allocation and the four totals that depend on them, kept once for all
+// components of a calculator.
 //
-// A change is only written down when it is heard: the allocation is marked
-// pending. The next read takes the pending allocations in topological order,
-// recomputes each one's dates from its predecessors, and marks the successors
-// when its end date moved, so an allocation is looked at once per read and the
-// walk stops where nothing moves. The changes of one move, and the undoing of
-// a rejected move together with the next one, are therefore one walk. A window
-// that shifts gives back and takes only the days in which it differs.
+// A change only marks its allocation as pending. The next read takes the pending ones in
+// topological order, computes their dates from their predecessors and marks the successors of those
+// whose end moved. An allocation is looked at once per read, and undoing a rejected move together
+// with the next one is a single walk. An allocation that shifts updates only the days that differ.
 //
-// Unassigned allocations (modeDelay == -1) pass dates through with delay 0 and
-// duration 0 and use no resource.
-//
-// Jobs, modes, capacities and precedences are read once per calculator reset:
-// they do not change between two resets. An entity of this use case is an
-// allocation, so on_member_changed() gets an allocation index.
+// Jobs, modes, capacities and precedences are read once per calculator reset.
 class ScheduleDates final : public optimaru::ResetOnceContext {
 public:
     static constexpr const char* kKey = "pjs.dates";
 
-    // Once per calculator reset, whichever component resets first. Every
-    // allocation starts as unassigned at day 0 and pending.
+    // Once per calculator reset, whichever component comes first. Every allocation starts
+    // unassigned at day 0 and pending.
     void resetOnce(const ProjectJobSchedule& schedule) {
         if (!claimReset()) return;
         detail::requirePrepared(schedule);
@@ -84,8 +73,7 @@ public:
         ++version_;
     }
 
-    // Bumped on every change and reset: a component whose cached value was
-    // taken at another version evaluates again.
+    // Grows on every change and reset: a cached value from another version is out of date.
     std::uint64_t version() const { return version_; }
     const ProjectJobSchedule& schedule() const { return *schedule_; }
 
@@ -107,19 +95,19 @@ public:
         refresh();
         return stockExcess_;
     }
-    // Days past the critical-path end date, summed over the projects' SINKs.
+    // Days past the critical path, summed over the projects.
     std::int64_t projectDelay() {
         refresh();
         return projectDelay_;
     }
-    // The latest SINK end date. There is one SINK per project, so a scan.
+    // The latest SINK end date.
     int makespan() {
         refresh();
         int latest = 0;
         for (int sink : sinks_) latest = std::max(latest, endDate_[sink]);
         return latest;
     }
-    // How many allocations had their dates recomputed since the context was built.
+    // How many times an allocation's dates were computed.
     std::uint64_t recomputed() const { return recomputed_; }
 
 private:
@@ -128,8 +116,8 @@ private:
         int units;
         int capacity;
     };
-    // One execution mode of one job: its needs are needs_[first, daily) of the
-    // non-renewable resources and needs_[daily, end) of the renewable ones.
+    // An execution mode: needs_[first, daily) are its non-renewable needs, needs_[daily, end) the
+    // renewable ones.
     struct Mode {
         int duration;
         int first;
@@ -186,7 +174,7 @@ private:
         pending_[word] |= std::uint64_t{1} << (position % 64);
         firstPending_ = std::min(firstPending_, word);
     }
-    // Successors sit later in the order, so one pass forward takes them all.
+    // Successors come later in the order, so one pass forward takes them all.
     void refresh() {
         const int words = static_cast<int>(pending_.size());
         for (int word = firstPending_; word < words; ++word) {
@@ -240,7 +228,7 @@ private:
         duration_[a] = value < 0 ? 0 : modes_[mode_[a]].duration;
     }
 
-    // The days [from, to) of a mode's renewable needs, taken or given back.
+    // Takes (sign 1) or gives back (-1) a mode's renewable needs on the days [from, to).
     void use(int mode, int from, int to, int sign) {
         if (from >= to || mode < 0) return;
         for (int n = modes_[mode].daily; n < modes_[mode].end; ++n) {
@@ -248,15 +236,15 @@ private:
             shiftDays(daysOf(need.resource, to), from, to, sign * need.units, need.capacity);
         }
     }
-    // The window of an allocation that keeps its mode moves from day `from` to
-    // day `to`: only the days that one of the two windows covers change.
+    // Shifts the days of an allocation that keeps its mode: only days covered by one of the two
+    // windows change.
     void moveWindow(int mode, int from, int to) {
         if (mode < 0) return;
         const Mode& facts = modes_[mode];
         if (facts.daily == facts.end) return;
         const int step = std::min(std::abs(to - from), facts.duration);
-        // Earlier: the first days are taken, the last given back. Later: the
-        // other way round.
+        // Moving earlier takes the first days and gives back the last, moving later the other way
+        // round.
         const int first = std::min(from, to);
         const int last = std::max(from, to) + facts.duration;
         const int sign = to < from ? 1 : -1;
@@ -302,9 +290,9 @@ private:
     std::vector<int> position_;  // per allocation, in the topological order
     std::vector<int> sinks_;
     std::vector<char> isSink_;
-    // The precedence graph in flat arrays: the predecessors of allocation a
-    // are predecessors_[firstPredecessor_[a], firstPredecessor_[a + 1]), and
-    // its successors the same way, as positions.
+    // The precedence graph in flat arrays: the predecessors of allocation a are
+    // predecessors_[firstPredecessor_[a], firstPredecessor_[a + 1]); the successors likewise, as
+    // positions.
     std::vector<int> firstPredecessor_;
     std::vector<int> predecessors_;
     std::vector<int> firstSuccessor_;
@@ -321,7 +309,7 @@ private:
     std::int64_t stockExcess_ = 0;
     std::int64_t dailyExcess_ = 0;
     std::int64_t projectDelay_ = 0;
-    // The allocations to recompute, one bit per topological position.
+    // The allocations to compute again, one bit per topological position.
     std::vector<std::uint64_t> pending_;
     int firstPending_ = 0;
     std::uint64_t version_ = 0;

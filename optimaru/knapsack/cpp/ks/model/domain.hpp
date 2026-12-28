@@ -13,52 +13,31 @@
 
 namespace ks {
 
-// ---------------------------------------------------------------------------
-// Score
-// ---------------------------------------------------------------------------
-// The engine's Score, so the mapping is the identity and there is no
-// medium level (no optimaru::MediumFoldOf specialization). At the default
-// weights (the components' kDefaultWeight, ks/score/constraint/*.hpp):
-//   hard = -(weight overflow + resource overflows + unselected mandatory
-//            entries + selected forbidden entries + selection-group
-//            shortfalls/excesses + unmet item dependencies)
-//   soft = +(total selected value)       // selectedValueCost is a reward
-// The problem carries no weights. Every level is integral; soft is stored in
-// a double, exact below 2^53.
+// The engine's own score, without a medium level. Every raw cost is an integer; soft is a double,
+// exact for these magnitudes (< 2^53).
 using Score = optimaru::Score;
 
-// The decision variable's values. -1 exists only transiently (the engine's
-// ruin-and-recreate, or a C++ caller leaving an item undecided); every
-// calculator counts it as "not selected".
+// The values of Item::selected. An item is undecided only during a ruin, or when a C++ caller
+// leaves it so; it counts as not selected.
 constexpr int kUndecided = -1;
 constexpr int kNotSelected = 0;
 constexpr int kSelected = 1;
 
-// ---------------------------------------------------------------------------
-// Resource  (problem fact)
-// ---------------------------------------------------------------------------
-// One additional capacity dimension (the model's resource_capacities entry).
-// Kept as a list in declaration order: that order is the constraint's term
-// order, and a dict would come through pybind11 as a sorted std::map.
+// An extra capacity. A list in the order of the declaration, which is the order of the constraint's
+// terms: a dict from Python would arrive as a sorted std::map.
 struct Resource {
     std::string id;
     std::int64_t capacity = 0;
 };
 
-// ---------------------------------------------------------------------------
-// Item  (entity)
-// ---------------------------------------------------------------------------
-// `selected` is the single assignment decision variable: 1 = selected, 0 = not
-// selected, -1 = undecided (counted as not selected).
+// An item. `selected` is the decision variable: 1 = selected, 0 = not, -1 = undecided.
 struct Item {
     std::string id;
     std::int64_t weight = 1;
     std::int64_t value = 0;
-    // Consumption per resource id; ids without a declared Resource are
-    // ignored (as in the Python reference).
+    // Usage per resource id; ids without a declared Resource are ignored.
     std::map<std::string, std::int64_t> resourceUsage;
-    // Indices of the items that must be selected with this one (the model's
-    // `requires`, a C++20 keyword). Duplicates are separate dependencies; a
+    // Indices of the items that must be selected with this one. A repeat counts again; a
     // self-dependency is never violated.
     std::vector<int> requiredItems;
 
@@ -67,11 +46,8 @@ struct Item {
     bool isSelected() const { return selected == kSelected; }
 };
 
-// ---------------------------------------------------------------------------
-// SelectionGroup  (problem fact)
-// ---------------------------------------------------------------------------
-// Between minSelected and maxSelected of `items` (distinct item indices) must
-// be selected. No maxSelected = every item of the group may be.
+// Between minSelected and maxSelected of `items` (distinct indices) must be selected. No
+// maxSelected = the group size.
 struct SelectionGroup {
     std::string id;
     std::vector<int> items;
@@ -81,52 +57,43 @@ struct SelectionGroup {
     int effectiveMax() const { return maxSelected ? *maxSelected : static_cast<int>(items.size()); }
 };
 
-// One (item, required item) pair, in items order and then requiredItems
-// order: the term order of itemDependencyCost.
+// An item and one it requires.
 struct Dependency {
     int item;
     int required;
 };
 
-// ---------------------------------------------------------------------------
-// KnapsackProblem  (solution)
-// ---------------------------------------------------------------------------
 struct KnapsackProblem {
     std::int64_t capacity = 0;  // maximum total selected weight
     std::vector<Item> items;
     std::vector<Resource> resources;
-    // Item indices; an index may repeat (each entry counts once).
+    // Item indices. A repeated one counts once per entry.
     std::vector<int> mandatoryItems;
     std::vector<int> forbiddenItems;
     std::vector<SelectionGroup> selectionGroups;
 
-    // Start the next solve from the current selection (undecided items go
-    // through the greedy construction); the solve resets it to false, so a
-    // seed is used once.
+    // True: the search starts from the current selection, and the construction decides the
+    // undecided items. Every solve resets it to false.
     bool warmStart = false;
 
-    // No constraint weights here: the defaults are the components'
-    // kDefaultWeight, and a caller re-weights through a constraint assembly.
+    // No weights here: the defaults are the components' kDefaultWeight, and a caller changes them
+    // in the constraint assembly.
 
     Score score;
 
-    // --- derived data, rebuilt by ScoreCalculator::prepare ----------------
-    // Every entry point (solve, score, greedySelection, the Python
-    // constraint_costs) re-runs prepare, so a problem edited after a solve is
-    // never scored against stale indexes. The calculators read these.
+    // Derived lookups, rebuilt by ScoreCalculator::prepare(), which every entry point calls.
     bool prepared = false;
-    // item -> (declared resource index, amount), resources the item uses.
+    // Per item: (index of a declared resource, amount).
     std::vector<std::vector<std::pair<int, std::int64_t>>> itemResources;
-    // item -> how often it is listed in mandatoryItems / forbiddenItems.
+    // Per item: how often mandatoryItems / forbiddenItems list it.
     std::vector<int> mandatoryCount;
     std::vector<int> forbiddenCount;
-    // item -> the selection groups that list it.
+    // Per item: the selection groups that list it.
     std::vector<std::vector<int>> itemGroups;
-    // Every dependency pair (self-dependencies included: they cost 0).
+    // Every dependency, self-dependencies too (they cost 0).
     std::vector<Dependency> dependencies;
-    // item -> the dependency indices where it is the item / the required
-    // item. Self-dependencies are in neither, so a flip never re-evaluates a
-    // pair twice.
+    // Per item: the dependencies in which it is the item / the required one. Self-dependencies are
+    // in neither, so a flip never counts one twice.
     std::vector<std::vector<int>> dependenciesAsItem;
     std::vector<std::vector<int>> dependenciesAsRequired;
 
@@ -148,7 +115,7 @@ struct KnapsackProblem {
         return total;
     }
 
-    // The decision variable of every item, in item order (-1 / 0 / 1).
+    // The current value per item (-1, 0 or 1).
     std::vector<int> assignment() const {
         std::vector<int> out;
         out.reserve(items.size());
@@ -159,12 +126,8 @@ struct KnapsackProblem {
 
 }  // namespace ks
 
-// ---------------------------------------------------------------------------
-// SolutionTraits specialization: entities are the items, the decision
-// variable is Item::selected, the value range is {0 = not selected,
-// 1 = selected}. With two values the engine's change move is a flip and its
-// swap move trades a selected item for an unselected one.
-// ---------------------------------------------------------------------------
+// Entities are items, the variable is Item::selected, the values are 0 and 1. So a change move is a
+// flip, and a swap trades a selected item for an unselected one.
 template <>
 struct optimaru::SolutionTraits<ks::KnapsackProblem> {
     static constexpr optimaru::Shape shape = optimaru::Shape::Assignment;

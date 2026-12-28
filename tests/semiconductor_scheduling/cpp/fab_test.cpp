@@ -1,7 +1,4 @@
-// fab_test — the decoder, every constraint by hand (a positive and a zero
-// case each), the incremental evaluator against the full recompute of every
-// constraint on random move sequences, the solver's contracts and the int64
-// overflow checks. check() style: non-zero exit on any failure.
+// Unit tests of the semiconductor scheduling solver.
 #include <chrono>
 #include <cstdio>
 #include <limits>
@@ -23,11 +20,7 @@ using namespace fabtest;
 
 namespace {
 
-// --------------------------------------------------------------------------
-// Fixtures (the Python tests' instances)
-// --------------------------------------------------------------------------
-
-// tests/semiconductor_scheduling/test_semiconductor_scheduling.py::_fab_problem
+// _fab_problem of tests/semiconductor_scheduling/test_semiconductor_scheduling.py
 Builder fabProblem(bool withAssignments) {
     Builder b;
     b.machine("M1", "PHOTO", 1, 1, {{3, 5}}).machine("M2", "PHOTO").machine("F1", "DIFF", 2, 2);
@@ -43,7 +36,7 @@ Builder fabProblem(bool withAssignments) {
     return b;
 }
 
-// tests/semiconductor_scheduling/test_semiconductor_scheduling.py::test_fab_resource_pin_and_cycle_...
+// From test_fab_resource_pin_and_cycle_... of the same file.
 Builder resourceProblem() {
     Builder b;
     b.machine("M1", "G1").machine("M2", "G2").resource("RETICLE", 1, {{3, 5}});
@@ -54,8 +47,8 @@ Builder resourceProblem() {
     return b;
 }
 
-// tests/semiconductor_scheduling/test_initial_solution.py::_queue_problem: L1 must start B within
-// one time unit of finishing A, and L2 holds M2 first.
+// _queue_problem of tests/semiconductor_scheduling/test_initial_solution.py: L1 must start B within
+// one time unit after A, and L2 holds M2 first.
 Builder queueProblem() {
     Builder b;
     b.machine("M1", "A").machine("M2", "B");
@@ -64,8 +57,8 @@ Builder queueProblem() {
     return b;
 }
 
-// The decoder's 10 000-pass guard: a resource down on every odd unit step,
-// so a two-unit operation that needs it never fits. L2 adds a second row.
+// The decoder gives up after 10 000 passes: a resource is down on every odd time step, so a
+// two-unit operation that needs it never fits.
 Builder horizonProblem() {
     Builder b;
     b.machine("M1", "A").machine("M2", "B");
@@ -77,7 +70,7 @@ Builder horizonProblem() {
     return b;
 }
 
-// Two independent one-step lots; M1 is the preferred tool for both.
+// Two one-step lots; both prefer M1.
 Builder choiceProblem() {
     Builder b;
     b.machine("M1", "A").machine("M2", "A");
@@ -86,7 +79,7 @@ Builder choiceProblem() {
     return b;
 }
 
-// A feasible schedule on which every term but cycle time and makespan is 0.
+// A feasible schedule: only cycle time and makespan are not 0.
 Builder zeroProblem() {
     Builder b;
     b.machine("M1", "G1", 1, 1, {{20, 25}}).machine("M2", "G1").machine("F1", "G2", 2, 2);
@@ -129,10 +122,6 @@ bool sameAssignments(const std::vector<Assignment>& a, const std::vector<Assignm
     return true;
 }
 
-// --------------------------------------------------------------------------
-// (a) the decoder
-// --------------------------------------------------------------------------
-
 void testDecoder() {
     {
         SemiconductorSchedule s = queueProblem().build();
@@ -143,8 +132,8 @@ void testDecoder() {
               "queue problem at default ranks decodes {A:0, B:2, X:4}");
     }
     {
-        // A complete seed the decoder cannot keep: left-shifting A makes B
-        // wait 8 (max queue 1 -> 7).
+        // A complete seed the decoder cannot keep: starting A earlier makes B wait 8 (max queue 1:
+        // 7 over).
         Builder b = queueProblem();
         b.assign("L2", "X", "M2", 0, 10)
                 .assign("L1", "A", "M1", 7, 9)
@@ -161,7 +150,7 @@ void testDecoder() {
               "decoding the queue seed costs max queue 7");
     }
     {
-        // A partial seed ranks the left-out rows last.
+        // A partial seed ranks the other rows last.
         Builder b = queueProblem();
         b.assign("L2", "X", "M2", 3, 13);
         SemiconductorSchedule s = b.build();
@@ -190,7 +179,6 @@ void testDecoder() {
               "the merged run shares batch id B001");
     }
     {
-        // A pin is an obstacle and is appended when selected.
         Builder b = choiceProblem();
         b.pin("L1", "O", "M2", 2, 5);
         b.assign("L2", "O", "M1", 0, 3);
@@ -204,8 +192,7 @@ void testDecoder() {
         check(decoded.size() == 2 && pinKept, "a left-out pinned operation stays on its pin");
     }
     {
-        // A repeated machine option: the decoder runs the option the scorer
-        // reads for the chosen machine, the last one (0-5) -> eligibility 0.
+        // Of a machine listed twice the decoder runs the last option (0-5), as the scorer reads it.
         Builder b;
         b.machine("M1", "A");
         b.lot("L1", 0, 50).op("O", "F", {{"M1", 3}, {"M1", 5, 1}});
@@ -235,10 +222,6 @@ void testDecoder() {
         check(thrown, "the decoder gives up after 10 000 passes");
     }
 }
-
-// --------------------------------------------------------------------------
-// (b) every constraint by hand: a positive and a zero case
-// --------------------------------------------------------------------------
 
 void testHandCalculated() {
     const RawTotals fab = rawOf(fabProblem(true));
@@ -295,7 +278,7 @@ void testHandCalculated() {
           "resources: L1 O1 moved off its pin 1-5 -> 1");
     check(raw(res, Term::MaxCycleTimeCost) == 2, "resources: L1 ends 8, max cycle 6 -> 2");
 
-    // Eligibility: a missing operation, a wrong duration, the last option.
+    // A missing operation, a wrong duration, the last option.
     {
         Builder b = fabProblem(true);
         b.s.assignments.pop_back();  // L3 DIFF unassigned
@@ -315,7 +298,7 @@ void testHandCalculated() {
         check(raw(r, Term::MachineEligibilityCost) == 1 && raw(r, Term::MachinePreferenceCost) == 0,
               "eligibility: an ineligible machine costs 1 and no preference");
     }
-    // Min batch size keyed by batch id, empty id = start.
+    // Grouped by batch id; an empty id counts as the start time.
     {
         Builder b;
         b.machine("F1", "G", 3, 3);
@@ -325,7 +308,7 @@ void testHandCalculated() {
         check(raw(rawOf(b), Term::MinBatchSizeCost) == 2,
               "min batch: groups RUN1 {A,B} and start 0 {C,D} -> 1 + 1");
     }
-    // Duplicated required resources count twice.
+    // A resource listed twice counts twice.
     {
         Builder b;
         b.machine("M1", "G").resource("R", 1, {{1, 2}});
@@ -337,7 +320,7 @@ void testHandCalculated() {
         check(raw(r, Term::AuxiliaryResourceUnavailabilityCost) == 2,
               "and its downtime counts twice: 2");
     }
-    // A route overlap is charged by precedence, min queue and transport.
+    // A route overlap costs precedence, min queue and transport.
     {
         Builder b;
         b.machine("M1", "G").machine("M2", "H");
@@ -349,7 +332,6 @@ void testHandCalculated() {
               "a 3-unit route overlap costs 3 in precedence, min queue and transport");
     }
 
-    // Zero cases.
     const RawTotals zero = rawOf(zeroProblem());
     for (int t = 0; t < kTermCount; ++t) {
         const Term term = static_cast<Term>(t);
@@ -369,7 +351,6 @@ void testHandCalculated() {
         check(raw(r, Term::MachineEligibilityCost) == 5 && raw(r, Term::PinnedAssignmentsCost) == 1,
               "nothing assigned: 5 operations missing, the pin is broken");
     }
-    // The default score of the fab fixture.
     {
         SemiconductorSchedule s = fabProblem(true).build();
         const Score score = ScoreCalculator::score(s);
@@ -380,10 +361,6 @@ void testHandCalculated() {
               "fab: totals stored");
     }
 }
-
-// --------------------------------------------------------------------------
-// (c) incremental == full, per constraint, on random move sequences
-// --------------------------------------------------------------------------
 
 void testIncrementalMatchesFull(int instances, int moves) {
     int mismatches = 0;
@@ -398,7 +375,7 @@ void testIncrementalMatchesFull(int instances, int moves) {
         optimaru::Editor<SemiconductorSchedule> editor(s, calculator);
         std::mt19937_64 rng(static_cast<std::uint64_t>(seed));
         const int n = s.rowCount();
-        // Every constraint's raw cost, then the score.
+        // Every raw cost, then the score.
         auto verify = [&](const char* what) {
             const Score score = editor.score();
             const RawTotals incremental = rawOfAssembly(calculator);
@@ -435,11 +412,11 @@ void testIncrementalMatchesFull(int instances, int moves) {
                 }
                 editor.end_batch();
             } else if (kind == 4) {
-                // A rejected move: apply, score, undo by the inverse write.
+                // A rejected move: apply, score, undo.
                 editor.assign(row, randomValue(s, rng, false));
                 editor.score();
                 editor.assign(row, value);
-                // Often the next move of the same row comes before the next score.
+                // Often the row moves again before the next score.
                 if (rng() % 2 == 0) editor.assign(row, randomValue(s, rng, false));
             } else if (s.seedComplete && rng() % 4 == 0) {
                 // Back to the seed state.
@@ -463,8 +440,7 @@ void testIncrementalMatchesFull(int instances, int moves) {
             static_cast<long long>(movesDone), static_cast<long long>(hits.fewest()));
 }
 
-// The suffix decode really is a suffix: a change late in the order decodes
-// only the steps after it.
+// A change late in the order decodes only the steps after it.
 void testSuffixDecode() {
     SemiconductorSchedule s = fabProblem(false).build();
     beginSearch(s);
@@ -473,8 +449,8 @@ void testSuffixDecode() {
     evaluator.reset(s);
     evaluator.totals();
     const std::int64_t full = evaluator.decodedSteps();
-    // The row with the highest rank (identity ranks: the last row) is ready
-    // late; moving its slot re-decodes at most the tail.
+    // The last row has the highest rank and is ready late, so moving its slot decodes at most the
+    // tail.
     const int last = s.rowCount() - 1;
     auto& row = s.rows[static_cast<std::size_t>(last)];
     row.value = s.valueOf(s.rankOf(row.value), 0);
@@ -482,8 +458,7 @@ void testSuffixDecode() {
     evaluator.totals();
     const std::int64_t after = evaluator.decodedSteps();
     check(after - full < full, "a late change re-decodes fewer steps than a full decode");
-    // The totals are cached until the next change: asking again decodes
-    // nothing, and a change is seen at the next ask.
+    // The totals are cached until the next change.
     evaluator.totals();
     check(evaluator.decodedSteps() == after, "a second ask without a change decodes nothing");
     row.value = s.valueOf(0, s.slotOf(row.value));
@@ -492,8 +467,8 @@ void testSuffixDecode() {
           "after a change the cached totals are those of the new values");
 }
 
-// The rest of the schedule is copied where it stands: after a change that is
-// taken back, and behind a change that leaves the schedule as it was.
+// The rest of the schedule is copied after a change that is taken back, and after one that leaves
+// the schedule as it was.
 void testReusedDecode() {
     SemiconductorSchedule s = fabProblem(false).build();
     s.pinnedAssignments.clear();
@@ -512,7 +487,7 @@ void testReusedDecode() {
     evaluator.markChanged(0);
     check(evaluator.totals() == start, "a change taken back brings the totals back");
     check(evaluator.decodedSteps() == decided, "and decides no step again");
-    // Another rank that still picks row 0 first: its own step, nothing else.
+    // Another rank that still picks row 0 first decodes its own step and nothing else.
     for (std::size_t r = 1; r < s.rows.size(); ++r) {
         s.rows[r].value =
                 s.valueOf(std::max(2, s.rankOf(s.rows[r].value)), s.slotOf(s.rows[r].value));
@@ -526,10 +501,6 @@ void testReusedDecode() {
           "a reused rest scores as a full decode");
     check(evaluator.decodedSteps() == before + 1, "a rank that changes nothing decides one step");
 }
-
-// --------------------------------------------------------------------------
-// (d) the solver
-// --------------------------------------------------------------------------
 
 Score scoreWithAssembly(DecomposedCalculator& calculator, SemiconductorSchedule& schedule) {
     calculator.rebuild(schedule);
@@ -613,8 +584,8 @@ void testSolver() {
     }
     for (const bool warm : {false, true}) {
         for (const bool plugin : {false, true}) {
-            // A failed solve leaves search mode: both scoring paths score the
-            // assignment list again, as before the solve.
+            // A failed solve leaves search mode: both ways of scoring read the assignment list
+            // again.
             Builder b = horizonProblem();
             b.assign("L1", "O", "M1", 0, 2).assign("L2", "O", "M2", 0, 3);
             SemiconductorSchedule s = b.build();
@@ -648,7 +619,6 @@ void testSolver() {
         }
     }
     {
-        // A short solve improves the queue problem's seed with idle time.
         Builder b = choiceProblem();
         b.assign("L1", "O", "M1", 4, 7).assign("L2", "O", "M1", 7, 10);
         SemiconductorSchedule s = b.build();
@@ -663,8 +633,7 @@ void testSolver() {
     }
 }
 
-// Times and costs are exact int64; what leaves int64 throws instead of
-// wrapping.
+// What leaves int64 throws instead of wrapping.
 void testCheckedArithmetic() {
     constexpr std::int64_t kMax = std::numeric_limits<std::int64_t>::max();
     constexpr std::int64_t kMin = std::numeric_limits<std::int64_t>::min();

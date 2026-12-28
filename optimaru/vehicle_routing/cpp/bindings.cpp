@@ -1,6 +1,4 @@
-// pybind11 bindings for the vehicle-routing C++ core.
-// Wraps the existing vrp::* use case (vrp/ beside this file) without modifying
-// it. One solver, one module (optimaru.vehicle_routing._core).
+// pybind11 bindings of the vehicle-routing C++ core.
 #include <pybind11/functional.h>  // std::function <-> Python callable (on_new_best)
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
@@ -23,9 +21,7 @@
 #include "vrp/score/calculation/score_calculator.hpp"
 #include "vrp/solver.hpp"
 
-// Constraints a build scores beyond the default assembly (optimaru::python::ConstraintExtension,
-// constraint_binding.hpp). This repository has none: the header exists only in builds that add
-// them.
+// A build's own constraints (optimaru::python::ConstraintExtension). This repository has none.
 #if __has_include("vrp/ext/constraints.hpp")
 #include "vrp/ext/constraints.hpp"
 #endif
@@ -144,7 +140,6 @@ PYBIND11_MODULE(_core, m) {
                            "backhauls_last).")
             .def("unassigned_penalty", &Visit::unassignedPenalty,
                  "The medium-level cost charged when this visit is left unrouted.")
-            // Derived fields, recomputed by calculate_score / solve.
             .def_readonly("vehicle_index", &Visit::vehicleIndex)
             .def_readonly("arrival_time", &Visit::arrivalTime);
 
@@ -236,13 +231,11 @@ PYBIND11_MODULE(_core, m) {
             .def_readwrite("backhauls_last", &Vehicle::backhaulsLast,
                            "A rear-loaded vehicle: in each trip its backhaul visits come after "
                            "the visits that deliver a depot load (backhaul_order_cost).")
-            // Derived, recomputed by calculate_score / solve.
             .def_readonly("break_start_times", &Vehicle::breakStartTimes,
                           "Per break, when it starts; -1 when the route does not take it.")
             .def_readonly("break_positions", &Vehicle::breakPositions,
                           "Per break, how many of the route's visits come before it; -1 when "
                           "the route does not take it.")
-            // The decision: the ordered visit indices of the route.
             .def_readwrite("visit_indices", &Vehicle::visitIndices);
 
     using OptionalMatrices = std::optional<std::vector<std::optional<Matrix>>>;
@@ -259,10 +252,8 @@ PYBIND11_MODULE(_core, m) {
                      plan.vehicles = std::move(vehicles);
                      plan.visits = std::move(visits);
                      plan.profileVisits = std::move(profileVisits);
-                     // Explicit matrices, one per profile: what production
-                     // actually has (a road-network router, a benchmark
-                     // instance's own metric). A profile left out or None is
-                     // filled from the coordinates (haversine).
+                     // One matrix per profile; one left out or None is filled from the coordinates
+                     // (haversine).
                      const std::size_t n = plan.locations.size();
                      auto take = [n](OptionalMatrices& given, std::vector<Matrix>& into,
                                      const char* what) {
@@ -275,9 +266,8 @@ PYBIND11_MODULE(_core, m) {
                                      throw std::invalid_argument(
                                              std::string(what) +
                                              " must be square matrices over the locations");
-                                 // The lateness previews take a route's
-                                 // finish time as its latest, which a
-                                 // negative leg breaks.
+                                 // A negative leg would break the lateness previews, which take a
+                                 // route's finish time as its latest.
                                  for (const auto& row : *matrix) {
                                      for (const std::int64_t value : row) {
                                          if (value < 0)
@@ -310,9 +300,8 @@ PYBIND11_MODULE(_core, m) {
                                      ": a depot location index is out of range");
                      }
                      checkProfileVisits(plan);
-                     // Also every index and quantity (checkIndicesAndQuantities),
-                     // here and again at each solve and score: `vehicles` can be
-                     // assigned afterwards.
+                     // Every solve and score checks again, because `vehicles` can be assigned
+                     // afterwards.
                      checkSchedulesAndLoads(plan);
                      return plan;
                  }),
@@ -328,8 +317,6 @@ PYBIND11_MODULE(_core, m) {
             .def_readwrite("vehicles", &VehicleRoutePlan::vehicles)
             .def_readonly("visits", &VehicleRoutePlan::visits)
             .def_readonly("profile_visits", &VehicleRoutePlan::profileVisits)
-            // The unassigned pool: visits the solver chose not to route (the
-            // medium-level unassignedVisitsCost penalty). Filled by solve().
             .def_readwrite("unassigned_visit_indices", &VehicleRoutePlan::unassignedVisitIndices)
             .def("rebuild_unassigned_pool", &VehicleRoutePlan::rebuildUnassignedPool,
                  "Recompute unassigned_visit_indices from the current routes.")
@@ -355,7 +342,6 @@ PYBIND11_MODULE(_core, m) {
                     },
                     py::arg("from_location"), py::arg("to_location"), py::arg("profile") = 0,
                     "Driving meters between two location indices in a profile.")
-            // Convenience: routes as lists of visit ids, per vehicle.
             .def("routes",
                  [](const VehicleRoutePlan& plan) {
                      py::dict out;
@@ -367,7 +353,6 @@ PYBIND11_MODULE(_core, m) {
                      }
                      return out;
                  })
-            // Convenience: the ids of the visits left unassigned.
             .def("unassigned_visit_ids", [](const VehicleRoutePlan& plan) {
                 py::list out;
                 for (int i : plan.unassignedVisitIndices)
@@ -382,10 +367,8 @@ PYBIND11_MODULE(_core, m) {
             "hard / medium / soft score (also stores plan.score). The score is the "
             "one solve(plan) stores: the default constraints (get_constraints()).");
 
-    // The acceptance criteria the engine offers.
     opy::bind_acceptor_type(m);
 
-    // The adaptive operator-selection schemes.
     py::enum_<optimaru::SelectionScheme>(m, "OperatorSelectionType", py::module_local())
             .value("ROULETTE_WHEEL", optimaru::SelectionScheme::RouletteWheel)
             .value("SEGMENTED_ROULETTE_WHEEL", optimaru::SelectionScheme::SegmentedRouletteWheel)
@@ -407,7 +390,6 @@ PYBIND11_MODULE(_core, m) {
                                 Score{std::get<0>(hms), std::get<1>(hms), std::get<2>(hms)};
                     })
             .def_readwrite("first_fit_decreasing", &Solver::Config::first_fit_decreasing)
-            // --- move mix ---
             .def_readwrite("relocate_move_weight", &Solver::Config::relocate_weight)
             .def_readwrite("list_swap_move_weight", &Solver::Config::list_swap_weight)
             .def_readwrite("two_opt_move_weight", &Solver::Config::two_opt_weight)
@@ -415,8 +397,6 @@ PYBIND11_MODULE(_core, m) {
             .def_readwrite("tail_swap_move_weight", &Solver::Config::tail_swap_weight)
             .def_readwrite("inter_exchange_move_weight", &Solver::Config::cross_exchange_weight)
             .def_readwrite("inter_exchange_max_segment", &Solver::Config::cross_exchange_max_run)
-            // --- adaptive ruin & recreate (ALNS) ---
-            // (bind_solver_config binds the shared ruin_recreate* knobs.)
             .def_readwrite("descent_weight", &Solver::Config::descent_weight)
             .def_readwrite("descent_max_sweeps", &Solver::Config::descent_max_sweeps)
             .def_readwrite("granular_descent", &Solver::Config::granular_descent)
@@ -445,7 +425,6 @@ PYBIND11_MODULE(_core, m) {
                            &Solver::Config::iterated_local_search_max_evaluations)
             .def_readwrite("iterated_local_search_near",
                            &Solver::Config::iterated_local_search_near)
-            // --- visit groups ---
             .def_readwrite("group_ruin_recreate", &Solver::Config::group_ruin_recreate)
             .def_property(
                     "group_ruin_max_visits",
@@ -468,7 +447,6 @@ PYBIND11_MODULE(_core, m) {
             .def_readwrite("sisr_max_string_size", &Solver::Config::sisr_max_string_size)
             .def_readwrite("regret_k", &Solver::Config::regret_k)
             .def_readwrite("blink_rate", &Solver::Config::blink_rate)
-            // --- nearby selection ---
             .def_readwrite("driving_time_nearby", &Solver::Config::driving_time_nearby)
             .def_readwrite("driving_time_nearby_size", &Solver::Config::driving_time_nearby_size)
             .def_readwrite("driving_time_nearby_probability",
@@ -481,44 +459,18 @@ PYBIND11_MODULE(_core, m) {
     py::class_<Solver>(m, "Solver", py::module_local())
             .def(py::init<>())
             .def(py::init<Solver::Config>(), py::arg("config"))
-            // Solves in place: fills vehicle.visit_indices, the visits' derived
-            // fields and plan.score.
             .def(
-                    "solve",
-                    [](Solver& solver, VehicleRoutePlan& plan) {
-                        // Scored on the default constraints (Solver::solve),
-                        // which also refreshes the derived fields.
-                        solver.solve(plan);
-                    },
+                    "solve", [](Solver& solver, VehicleRoutePlan& plan) { solver.solve(plan); },
                     py::arg("plan"),
-                    // Released for the solve: with parallel_solver_count > 1 the
-                    // workers copy, call and destroy the on_new_best wrapper, each
-                    // of which takes the GIL back (holding it here deadlocked).
+                    // Without the GIL, so that the workers of a multi-start can call on_new_best.
                     py::call_guard<py::gil_scoped_release>())
-            // Same solve, scored by a caller-chosen constraint set (see
-            // optimaru.vehicle_routing.constraints). The picks replace the defaults; None
-            // keeps them. A name may be picked several times: every pick is its
-            // own instance (a fresh copy of the default component) with its own
-            // knobs.
+            // The picks are Python objects, so they are read with the GIL held: the first
+            // calculator before the solve releases it (a bad pick raises before anything starts),
+            // the others by the factory, which takes the GIL back. A calculator keeps no Python
+            // reference.
             //
-            // updateShadowVariables, not score: the solve already stored the
-            // score THIS calculator computed, and the reference full recompute
-            // would overwrite it with the four core constraints' one.
-            //
-            // The picks go through withAlwaysOnConstraints: a plan with
-            // forbidden visits is scored on profileForbiddenVisitCost whether
-            // the picks list it or not, and one with preferred visits needs
-            // profilePreferredVisitCost among them (ValueError otherwise).
-            //
-            // Every parallel start gets a calculator of its own, built from the
-            // same picks. The picks are Python objects, read with the GIL held:
-            // the first calculator is built before the solve releases the GIL
-            // (so a bad pick raises with nothing started), the others by the
-            // factory, which takes the GIL back for the read. A calculator
-            // holds the values read from the picks and no Python reference, so
-            // it is used and destroyed without the GIL. The solve itself runs
-            // without it, like solve() above (an on_new_best callback takes
-            // it back).
+            // At the end only the derived fields are refreshed: plan.score already holds this
+            // calculator's score.
             .def(
                     "solve_with_constraints",
                     [](Solver& solver, VehicleRoutePlan& plan, const py::object& constraints) {
@@ -544,17 +496,9 @@ PYBIND11_MODULE(_core, m) {
                     },
                     py::arg("plan"), py::arg("constraints") = py::none());
 
-    // constraint_costs(), list_constraints() and constraint_info(), off the
-    // default assembly (opy::bind_constraints, written out here for the one
-    // difference): the picks of constraint_costs() include
-    // profileForbiddenVisitCost on a plan with forbidden visits, as every
-    // solve scores it. Picks without profilePreferredVisitCost are no error
-    // here: a breakdown of what the picks cost refuses nothing. The units of
-    // constraint_costs() are the vehicles; a per-vehicle constraint lists the
-    // ones it evaluates as "units". The plan is checked first, as before a
-    // solve: its after_visit_indices and profile visits are written from
-    // Python and visitOrderCost and the profile components read them as
-    // indices.
+    // As opy::bind_constraints, except that the picks get profileForbiddenVisitCost on a plan with
+    // forbidden visits, as in every solve. Picks without profilePreferredVisitCost are no error
+    // here. The plan is checked first, because the components use its lists as indices.
     m.def(
             "constraint_costs",
             [](VehicleRoutePlan& plan, const py::object& constraints) {
@@ -576,10 +520,8 @@ PYBIND11_MODULE(_core, m) {
             "The constraint names of this use case, in default-assembly order.");
     opy::bind_constraint_info(m, [] { return defaultConstraints(); });
 
-    // recommend_placements() and explain_placements(): the objective of
-    // constraint_costs() above. A visit is placed alone; one in a group of two
-    // or more (which includes every visit a load is picked up for) is refused,
-    // since moving it without the rest of its group is never the question.
+    // A visit in a group of two or more is refused: placing it without the rest of its group makes
+    // no sense.
     opy::PlacementNames<VehicleRoutePlan> names;
     names.noun = "visit";
     names.element = [](const VehicleRoutePlan& plan, int i) {

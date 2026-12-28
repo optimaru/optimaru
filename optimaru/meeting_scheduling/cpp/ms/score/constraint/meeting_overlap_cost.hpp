@@ -5,11 +5,8 @@
 
 namespace ms {
 
-// Soft, weight 10: meetingOverlapCost — ANY two meetings running at the
-// same time, room and attendees irrelevant. It spreads the calendar out so
-// people are not forced to choose between simultaneous meetings they might
-// both want to join. Raw cost (global) = the overlapping grains of every pair
-// of meetings, summed; 0 = no two meetings overlap.
+// Any two meetings at the same time, whatever their rooms and attendees. Raw cost = the overlapping
+// grains of every pair, summed.
 struct MeetingOverlapCost final : GrainOccupancyConstraint {
     static constexpr double kDefaultWeight = 10.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;

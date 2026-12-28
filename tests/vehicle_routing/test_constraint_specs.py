@@ -1,9 +1,4 @@
-"""optimaru.vehicle_routing.constraints — an API for picking the cost function declaratively.
-
-"Which constraints are on", the catalog (`constraint_info()`), the five knobs, repeated
-picks and the medium level are covered here. Per-constraint values are covered by
-`test_routing.py` and the C++ tests (one hand-calculated positive and zero case each).
-"""
+"""The constraint specs: selection, the catalog, the five knobs and repeated picks."""
 
 import random
 from types import SimpleNamespace
@@ -36,7 +31,7 @@ MEDIUM_UNIT = 1_000_000_000  # the domain's medium fold (into soft)
 
 
 def small_plan():
-    """2 vehicles / 6 visits around Seoul; capacities force a split."""
+    """2 vehicles, 6 visits around Seoul; the capacities need both vehicles."""
     locations = [
         vrp.Location(37.5665, 126.9780),  # 0: V1 depot
         vrp.Location(37.4979, 127.0276),  # 1: V2 depot
@@ -70,8 +65,8 @@ def solve(constraints=None, seconds=0.4, seed=7):
 
 
 def test_list_constraints_matches_the_spec_names():
-    """Names carried by specs must be names the core actually knows."""
-    # Unit constraints first, the two global constraints (visit_group_cost, unassigned_visits_cost) after.
+    """The core knows every spec's name."""
+    # Unit constraints first, then the two globals.
     available = vrp.list_constraints()
     assert available == [
         "vehicle_capacity_cost",
@@ -122,7 +117,6 @@ def test_route_policy_costs_are_exposed():
 
 
 def test_default_constraints_reproduce_the_monolithic_cost_function():
-    """A cost function assembled from all default specs must equal the monolithic scoring."""
     plan = solve(get_constraints())
     recomputed = vrp.calculate_score(plan)
     assert plan.score.hard == recomputed.hard
@@ -152,9 +146,7 @@ def _deadline_plan(waiting: bool, end_depot: bool):
 @pytest.mark.parametrize("waiting", [False, True])
 @pytest.mark.parametrize("end_depot", [False, True])
 def test_a_vehicle_deadline_is_scored_on_the_core_path_as_the_assembly_scores_it(waiting, end_depot):
-    """`Vehicle.max_end_time` is priced by `calculate_score` and `Solver.solve` too, bit for bit
-    as the default constraints price it: random layouts, an idle vehicle included, then a solve
-    under full_assert."""
+    """On random layouts, an idle vehicle included, then in a solve under full_assert."""
     rng = random.Random(5)
     plan = _deadline_plan(waiting, end_depot)
     deadlines = [vehicle.max_end_time for vehicle in plan.vehicles]
@@ -185,8 +177,6 @@ def test_a_vehicle_deadline_is_scored_on_the_core_path_as_the_assembly_scores_it
 
 
 def test_solve_request_without_constraints_scores_every_vehicle_limit(monkeypatch):
-    """A request without a constraint list is solved by `Solver.solve`, whatever limits its vehicles
-    set, and its score is the default constraints' score of the routes it returns."""
     from optimaru.vehicle_routing import models
 
     calls = []
@@ -236,7 +226,7 @@ def test_solve_request_without_constraints_scores_every_vehicle_limit(monkeypatc
     plan.rebuild_unassigned_pool()
     assert solution.score == str(vrp.calculate_score(plan))
     assert _folded(vrp.calculate_score(plan)) == tuple(score(vrp.constraint_costs(plan)))
-    # No route can end by 8:00, when the windows open: the deadline keeps the visits out.
+    # No route can end by 8:00, when the windows open.
     assert solution.unassigned
     calls.clear()
     limited = request(max_end_time=20 * 3600, max_stops=2)
@@ -245,12 +235,12 @@ def test_solve_request_without_constraints_scores_every_vehicle_limit(monkeypatc
     plan = models.to_plan(models.with_initial_solution(limited, solution).model_input)
     plan.rebuild_unassigned_pool()
     assert solution.score == str(vrp.calculate_score(plan))
-    # Two vehicles of two stops: two of the six visits are left out, max_stops holds.
+    # Two vehicles of two stops: two of the six visits are left out.
     assert len(solution.unassigned) == 2
 
 
 def test_picking_a_subset_drops_the_other_terms():
-    """Unlisted constraints are not scored — the travel-time term disappears entirely."""
+    """Constraints left out are not scored."""
     baseline = solve(get_constraints()).score
     assert baseline.soft < 0
 
@@ -259,7 +249,6 @@ def test_picking_a_subset_drops_the_other_terms():
 
 
 def test_reweighting_one_constraint_scales_only_that_term():
-    """Raising only the travel-time weight grows soft only; hard stays put."""
     picks = [vehicle_capacity_cost, unassigned_visits_cost]
     base = solve([*picks, travel_time_cost]).score
     heavier = solve([*picks, TravelTimeCost(weight=10)]).score
@@ -268,11 +257,7 @@ def test_reweighting_one_constraint_scales_only_that_term():
 
 
 def test_level_can_be_flipped():
-    """Raising the level flips the solver's trade-off.
-
-    With soft travel time, every visit gets served and the cost is paid in soft.
-    Promoted to hard, driving itself becomes a hard cost while unassigned stays
-    medium — levels are lexicographic — so the solver parks the vehicles."""
+    """With travel time on hard and unassigned visits on medium, the solver parks the vehicles."""
     picks = [unassigned_visits_cost]
 
     soft_level = solve([*picks, travel_time_cost]).score
@@ -286,7 +271,7 @@ def test_level_can_be_flipped():
 
 
 def test_a_soft_constraint_can_move_to_medium():
-    """On medium, travel time outranks every soft term and folds at the medium unit."""
+    """On medium, travel time comes before every soft term."""
     picks = [unassigned_visits_cost]
     soft_level = solve([*picks, travel_time_cost]).score
     medium_level = solve([*picks, TravelTimeCost(level=Level.MEDIUM)]).score
@@ -317,15 +302,11 @@ def test_score_agrees_with_the_engine_when_a_constraint_moves_to_medium():
 
 
 def test_default_instance_carries_no_overrides():
-    """Module-level instances must keep the defaults (weight=None, level=None, exponent=1)."""
     for spec in get_constraints():
         assert (spec.weight, spec.level, spec.exponent) == (None, None, 1.0)
         assert getattr(specs, spec.name) is spec  # the instance is named after the constraint
-    # The opt-in objectives pass no explicit weight=0: the C++ default is 0.
+    # The specs pass no weight: the C++ default is 0.
     assert specs.enclosing_circle_radius_cost.weight is None
-
-
-# --- Pure-Python scoring (constraint_costs -> score) ------------------------
 
 
 def _raw():
@@ -335,13 +316,12 @@ def _raw():
 
 
 def test_score_reproduces_the_engine_hard_level():
-    """The hard level of the Python score at default specs must match the engine."""
     raw, solution = _raw()
     assert score(raw).hard == vrp.calculate_score(solution).hard
 
 
 def test_score_is_additive_over_the_picked_constraints():
-    """The total score is the sum of per-constraint scores — unlisted terms simply drop out."""
+    """The total is the sum of the single constraints' scores."""
     raw, _ = _raw()
     picked = get_constraints()
     full = score(raw, picked)
@@ -351,7 +331,7 @@ def test_score_is_additive_over_the_picked_constraints():
 
 
 def test_score_reweighting_is_linear_without_rescoring():
-    """Changing only the weight scales that term linearly — no rescoring."""
+    """Changing a weight scales its term linearly."""
     raw, _ = _raw()
     base = score(raw, [travel_time_cost])
     ten = score(raw, [TravelTimeCost(weight=10)])
@@ -361,8 +341,6 @@ def test_score_reweighting_is_linear_without_rescoring():
     else:
         assert ten.soft == pytest.approx(base.soft * factor, rel=1e-9)
 
-
-# --- The catalog: constraint_info() ------------------------------------------
 
 # (name, default_level, default_weight, default_enabled), list_constraints() order.
 EXPECTED_INFO = [
@@ -392,22 +370,21 @@ EXPECTED_INFO = [
 
 
 def test_constraint_info_reports_the_cpp_defaults():
-    """The defaults live in C++ only; constraint_info() reads them off the default assembly."""
-    # Not disruption_cost, the catalog's last row: it is in no default set (it needs a reference plan).
+    """constraint_info() reads the defaults off the C++ assembly."""
+    # disruption_cost is in no default set: it needs a reference plan.
     rows = [row for row in vrp.constraint_info() if row.name != "disruption_cost"]
     assert [row.name for row in rows] == vrp.list_constraints()
     assert [(row.name, row.default_level, row.default_weight, row.default_enabled) for row in rows] == EXPECTED_INFO
-    # Every constraint is flippable and none is a reward.
     assert all(row.level_flippable and not row.reward for row in rows)
 
 
 def test_constraint_info_matches_the_raw_cost_metadata():
-    """constraint_costs() reports the same defaults and carries the domain's medium fold on every entry."""
+    """constraint_costs() reports the same defaults, and the medium fold on every entry."""
     plan = small_plan()
     plan.rebuild_unassigned_pool()
     raw = vrp.constraint_costs(plan)
     assert list(raw) == vrp.list_constraints()
-    # Not disruption_cost, the catalog's last row: it is in no default set (it needs a reference plan).
+    # disruption_cost is in no default set: it needs a reference plan.
     for row in vrp.constraint_info():
         if row.name == "disruption_cost":
             continue
@@ -425,16 +402,13 @@ def test_constraint_info_matches_the_raw_cost_metadata():
         assert entry["medium_fold"] == {"kind": "into_soft", "unit": float(MEDIUM_UNIT)}
 
 
-# --- The knobs ------------------------------------------------------------------
-
-
 def _engine(score_):
-    """The engine-level (hard, soft) of a hard / medium / soft plan score (medium folded into soft)."""
+    """A plan score with medium folded into soft."""
     return score_.hard, score_.medium * MEDIUM_UNIT + score_.soft
 
 
 def _half_served_plan():
-    """V1 serves C0-C2 (demand 6 = capacity); C3-C5 (600 s of service each) are left out: 30 medium minutes."""
+    """V1 serves C0-C2 (demand 6 = capacity); C3-C5 (600 s of service each) are unassigned: 30 medium minutes."""
     plan = small_plan()
     plan.vehicles[0].visit_indices = [0, 1, 2]
     plan.rebuild_unassigned_pool()
@@ -442,7 +416,6 @@ def _half_served_plan():
 
 
 def test_weight_none_means_the_component_default():
-    """weight=None scores exactly like the explicit C++ default weights."""
     explicit = [type(spec)(weight=weight) for spec, (_, _, weight, _) in zip(get_constraints(), EXPECTED_INFO)]
     plan = _half_served_plan()
     raw = vrp.constraint_costs(plan)
@@ -473,10 +446,7 @@ def test_the_medium_level_folds_into_soft():
 
 
 def test_a_demoted_medium_constraint_is_soft_in_the_engine_too():
-    """level="soft" moves unassigned_visits_cost to soft in the solver.
-
-    With driving hard, parking every vehicle wins; the dropped visits then cost
-    soft minutes, not medium ones."""
+    """With driving on hard the solver parks every vehicle, and the unassigned visits cost soft minutes."""
     picks = [
         vehicle_capacity_cost,
         UnassignedVisitsCost(level="soft"),
@@ -492,9 +462,7 @@ def test_a_demoted_medium_constraint_is_soft_in_the_engine_too():
 
 
 def test_the_plugin_solve_reports_each_level_unfolded():
-    """plan.score on the plugin path reads the calculator's three levels, not a decoded fold.
-
-    A soft total of 10^9 or more stays on the soft level instead of spilling into medium."""
+    """plan.score reads the calculator's three levels, so a soft total of 10^9 or more stays on soft."""
     weight = 10_000_000
     picks = [
         vehicle_capacity_cost,
@@ -515,10 +483,9 @@ def test_the_plugin_solve_reports_each_level_unfolded():
 
 
 def test_on_new_best_reports_the_levels_of_the_final_score():
-    """on_new_best on the plugin path reports the same three levels as plan.score.
-
-    The last new best is the returned solution, so with a soft total of 10^9 or
-    more its report still equals plan.score instead of a decoded fold."""
+    """The last new best is the returned solution, so its report equals plan.score, also with a soft total of 10^9
+    or more.
+    """
     weight = 10_000_000
     picks = [
         vehicle_capacity_cost,
@@ -539,7 +506,7 @@ def test_on_new_best_reports_the_levels_of_the_final_score():
 
 @pytest.mark.parametrize("spec_class", [EnclosingCircleRadiusCost, RouteDurationCost, LatencyCost])
 def test_the_weight_zero_objectives_are_opt_in(spec_class):
-    """Weight 0 by default: listed and measured, but they move no score until weighted."""
+    """Listed and measured, but without effect on the score until weighted."""
     plan = small_plan()
     plan.vehicles[0].visit_indices = [0, 1, 2]
     plan.vehicles[1].visit_indices = [3, 4, 5]
@@ -571,8 +538,9 @@ def test_on_new_best_with_two_workers_neither_hangs_nor_aborts():
 
 
 def test_a_raising_on_new_best_stops_every_parallel_worker():
-    """Four workers and a 30 s budget: the callback's exception (worker 0) stops the other
-    workers too, so it reaches the caller at once instead of after their whole budget."""
+    """Four workers and a 30 s budget: the callback's exception stops the other workers too and reaches the caller
+    at once.
+    """
     import time
 
     def boom(_step, _score):
@@ -589,9 +557,7 @@ def test_a_raising_on_new_best_stops_every_parallel_worker():
 
 
 def test_a_worker_thread_that_cannot_start_raises_instead_of_aborting():
-    """Creating worker thread 1 fails (std::system_error, injected through the module's test
-    seam): the worker already running is stopped and joined, and the error reaches the caller
-    at once. A joinable std::thread destroyed on that path would call std::terminate."""
+    """Worker thread 1 fails to start (a test seam): the running worker is joined and the error raised at once."""
     import time
 
     from optimaru.vehicle_routing import _core
@@ -609,17 +575,14 @@ def test_a_worker_thread_that_cannot_start_raises_instead_of_aborting():
         _core._fail_worker_thread_start(-1)
 
 
-# --- repeated picks and the offset / clip knobs -----------------------------------
-
-# Everything on a line, the position in seconds of driving from the depots.
+# Positions on a line, in seconds of driving from the depots.
 HAND_PLACES = {"v": 0, "w": 0, "x": 0, "a": 100, "b": 300, "c": 600, "d": 900, "e": 1000}
 
 
 def _hand_plan():
-    """Vehicle v (capacity 1) on a, b; w on c; x idle; d and e in the pool (5 and 3 minutes).
+    """Vehicle v (capacity 1) on a, b; w on c; x idle; d and e unassigned (5 and 3 minutes).
 
-    Raw per vehicle (v, w, x; the pool's cell is always 0): travel [300, 600, 0],
-    capacity [1, 0, 0]; unassigned total 8 penalty minutes.
+    Raw per vehicle (v, w, x): travel [300, 600, 0], capacity [1, 0, 0]; unassigned total 8 minutes.
     """
     order = list(HAND_PLACES)
     routes = {"v": ["a", "b"], "w": ["c"], "x": []}
@@ -645,7 +608,7 @@ def _hand_plan():
 
 
 def _zero_budget(picks):
-    """The engine's score of the hand plan under `picks`: a solve with no time keeps it as it is."""
+    """The engine's score of the hand plan under `picks`: a time limit of 0 keeps the plan."""
     plan = _hand_plan()
     cfg = vrp.SolverConfig()
     cfg.stop.time_limit_seconds = 0
@@ -660,7 +623,7 @@ REPEAT = [TravelTimeCost(), TravelTimeCost(weight=0.5, exponent=2)]
 
 
 def test_a_repeated_pick_by_hand():
-    """travel plus 0.5 x travel^2 per vehicle: 900 + 0.5 x (300^2 + 600^2) = 225900."""
+    """900 + 0.5 x (300^2 + 600^2) = 225900."""
     raw = vrp.constraint_costs(_hand_plan(), REPEAT)
     assert list(raw) == ["travel_time_cost", "travel_time_cost#2"]
     first, second = raw.values()
@@ -671,7 +634,7 @@ def test_a_repeated_pick_by_hand():
     expected = (0, -(900 + 0.5 * (300**2 + 600**2)))
     assert expected == (0, -225900.0)
     assert score(raw, REPEAT) == expected
-    # The default costs hold the name once; the second pick reads the same raw costs.
+    # The second pick reads the same raw costs.
     assert score(vrp.constraint_costs(_hand_plan()), REPEAT) == expected
     assert _zero_budget(REPEAT) == expected
 
@@ -718,7 +681,7 @@ def test_a_repeated_medium_pick_adds_up():
 @pytest.mark.parametrize(
     ("pick", "expected"),
     [
-        # Per vehicle; x is idle (raw 0) and the pool is no vehicle.
+        # Per vehicle, the idle x included.
         (TravelTimeCost(offset=400), (0, -200.0)),
         (TravelTimeCost(offset=400, clip=False), (0, 300.0)),  # -100 + 200 - 400: x is rewarded too
         (TravelTimeCost(offset=700), (0, 0.0)),
@@ -727,11 +690,10 @@ def test_a_repeated_medium_pick_adds_up():
         (TravelTimeCost(offset=500, exponent=2), (0, -(100.0**2))),
         (TravelTimeCost(offset=400, exponent=3, clip=False), (0, -(-(100**3) + 200**3 - 400**3))),
         (VehicleCapacityCost(offset=-0.5), (-2, 0.0)),  # hard rounds per vehicle: 1.5 -> 2, the zeros stay 0
-        # The literal formula with an offset is refused on hard; on soft it charges
-        # (1 - 3) + (0 - 3) x 2 = -8 (a reward below 3) and 2 x (-0.5 - 1.5 x 2) = -7.
+        # On soft, because hard refuses it: (1 - 3) + (0 - 3) x 2 = -8 and 2 x (-0.5 - 1.5 x 2) = -7.
         (VehicleCapacityCost(level="soft", offset=3, clip=False), (0, 8.0)),
         (VehicleCapacityCost(level="soft", offset=1.5, clip=False, weight=2), (0, 7.0)),
-        # The global's total (8 minutes) is shaped once: (8 - 2)^2, not (5 - 2)^2 + (3 - 2)^2.
+        # The total of 8 minutes is shaped once: (8 - 2)^2.
         (UnassignedVisitsCost(offset=2, exponent=2), (0, -36 * MEDIUM_UNIT)),
         (UnassignedVisitsCost(offset=10, clip=False), (0, 2 * MEDIUM_UNIT)),  # medium folds into soft
         (UnassignedVisitsCost(offset=10, clip=False, level="soft"), (0, 2.0)),
@@ -739,7 +701,9 @@ def test_a_repeated_medium_pick_adds_up():
     ],
 )
 def test_offsets_by_hand_on_both_paths(pick, expected):
-    """threshold sign(x) max(0, |x| - offset)^e and literal (x - offset)^e: Python mirror == engine == hand."""
+    """Threshold sign(x) max(0, |x| - offset)^e and literal (x - offset)^e by hand: the mirror and the engine
+    agree.
+    """
     assert score(vrp.constraint_costs(_hand_plan()), [pick]) == expected
     raw = vrp.constraint_costs(_hand_plan(), [pick])
     entry = next(iter(raw.values()))
@@ -749,9 +713,10 @@ def test_offsets_by_hand_on_both_paths(pick, expected):
 
 
 def test_the_route_constraints_evaluate_the_vehicles_and_not_the_pool():
-    """Every per-vehicle entry lists the vehicles as its "units"; the literal offset charges
-    exactly those (3 x 2 soft on an all-zero max_stops_cost), never the pool's cell. The two
-    costs of capacity dimensions and breaks evaluate only the vehicles that list them: none here."""
+    """ "units" lists the vehicles, and the literal offset charges exactly those: 3 x 2 soft on an all-zero
+    max_stops_cost. The costs of capacity dimensions and breaks evaluate only the vehicles that list them, none
+    here.
+    """
     raw = vrp.constraint_costs(_hand_plan())
     for name, entry in raw.items():
         if entry["global"]:
@@ -767,7 +732,7 @@ def test_the_route_constraints_evaluate_the_vehicles_and_not_the_pool():
 
 
 def test_offset_zero_is_the_plain_shaping():
-    """offset 0 is the plain shaping in both modes: a pick with offset 0 scores like one without it."""
+    """With offset 0 both modes give the plain shaping."""
     plain = [VehicleCapacityCost(), UnassignedVisitsCost(), TravelTimeCost(exponent=2)]
     shifted = [
         VehicleCapacityCost(offset=0.0, clip=False),
@@ -799,7 +764,7 @@ def test_offset_zero_is_the_plain_shaping():
     ids=["repeat", "repeat-and-offsets"],
 )
 def test_score_matches_the_engine_for_repeated_and_shifted_picks(picks):
-    """A real solve under repeated, shifted picks: the Python re-pricing of its costs is its score."""
+    """The Python score of the solve's raw costs is the engine's score."""
     plan = solve(picks)
     raw = vrp.constraint_costs(plan, picks)
     assert len(raw) == len(picks)
@@ -809,13 +774,9 @@ def test_score_matches_the_engine_for_repeated_and_shifted_picks(picks):
 
 
 def test_naming_a_constraint_twice_scores_both_picks():
-    """A constraint may be picked several times: each pick is scored on its own."""
     assert get_constraints([TravelTimeCost(), TravelTimeCost()]) == [TravelTimeCost(), TravelTimeCost()]
     picks = [VehicleCapacityCost(), TravelTimeCost(weight=10), TravelTimeCost()]
     assert _zero_budget(picks) == (-1, -(10 + 1) * 900.0)
-
-
-# --- Levels: each pick, a repeat included, on the level it names --------------------
 
 
 @pytest.mark.parametrize(
@@ -827,9 +788,8 @@ def test_naming_a_constraint_twice_scores_both_picks():
         ([VehicleCapacityCost(level="soft")], (0, -1.0)),
         ([UnassignedVisitsCost(level=Level.SOFT, weight=2)], (0, -16.0)),
         ([UnassignedVisitsCost(level="hard", offset=5)], (-3, 0.0)),
-        # A repeat carries its own level and shaping: soft travel, medium beyond 400 s,
-        # hard 2 x max(0, x - 400) per vehicle, and a literal copy 2 x (x - 400) per
-        # vehicle, 2 x (-100 + 200 - 400) = -600, which may sit on soft but not on hard.
+        # Soft travel, medium beyond 400 s, hard 2 x max(0, x - 400) per vehicle, and a literal soft copy: 2 x
+        # (-100 + 200 - 400) = -600.
         (
             [
                 TravelTimeCost(),
@@ -842,7 +802,7 @@ def test_naming_a_constraint_twice_scores_both_picks():
     ],
 )
 def test_levels_by_hand_on_both_paths(picks, expected):
-    """A pick's level moves its term, with the weight in units of that level: engine == mirror == hand."""
+    """A pick's level moves its term; the weight is in units of that level."""
     assert score(vrp.constraint_costs(_hand_plan()), picks) == expected
     raw = vrp.constraint_costs(_hand_plan(), picks)
     for pick, key in zip(picks, instance_keys(picks)):
@@ -852,15 +812,13 @@ def test_levels_by_hand_on_both_paths(picks, expected):
 
 
 def test_a_repeat_is_checked_on_its_own_level():
-    """The second pick's level is read and checked like the first's, on both paths."""
+    """The second pick's level is checked like the first's, on both paths."""
     pick = SimpleNamespace(name="travel_time_cost", weight=None, level="firm", exponent=1.0)
     with pytest.raises(ValueError, match="constraint 'travel_time_cost': level must be 'hard', 'medium' or 'soft'"):
         _zero_budget([TravelTimeCost(), pick])
     with pytest.raises(ValueError, match="constraint 'travel_time_cost': level must be 'hard', 'medium' or 'soft'"):
         score(vrp.constraint_costs(_hand_plan()), [TravelTimeCost(), pick])
 
-
-# --- clip=False with an offset stays off the hard score ---------------------------
 
 HARD_REFUSAL = (
     "constraint {q}: clip=False with a non-zero offset cannot be hard, because hard 0 must mean no "
@@ -886,11 +844,9 @@ def _refusal(call):
     ids=["capacity-default-hard", "capacity-level-hard", "travel-moved-to-hard", "unassigned-moved-to-hard"],
 )
 def test_the_literal_offset_is_refused_on_hard_on_every_path(pick, offset):
-    """A positive offset would reward the vehicles below it, so one vehicle's spare capacity
-    would cancel another's overload and an infeasible plan could score hard 0; a negative
-    one would charge every vehicle, an idle one included. The engine (solve_with_constraints,
-    constraint_costs) and the score() mirror refuse it with the same message; vehicle routing
-    has no CP-SAT reference (benchmarks/vehicle-routing takes no picks)."""
+    """One unit's slack could cancel another's violation, and an infeasible solution could score hard 0. The engine
+    and the `score()` mirror refuse it with the same message.
+    """
     spec = pick(offset)
     message = HARD_REFUSAL.format(q=repr(spec.name))
     repeated = [type(spec)(), spec]  # a refused repeat next to its accepted first instance
@@ -904,7 +860,7 @@ def test_the_literal_offset_is_refused_on_hard_on_every_path(pick, offset):
 
 @pytest.mark.parametrize("offset", [3.0, -3.0])
 def test_the_same_literal_pick_on_soft_is_accepted(offset):
-    """(1 - offset) + (0 - offset) x 2 per vehicle, on soft, on every path; never the pool."""
+    """(1 - offset) + (0 - offset) x 2 per vehicle, on every path."""
     pick = VehicleCapacityCost(level="soft", offset=offset, clip=False)
     expected = (0, -(1 - offset + 2 * (0 - offset)))
     assert score(vrp.constraint_costs(_hand_plan()), [pick]) == expected
@@ -912,7 +868,7 @@ def test_the_same_literal_pick_on_soft_is_accepted(offset):
     assert (raw["vehicle_capacity_cost"]["level"], raw["vehicle_capacity_cost"]["clip"]) == ("soft", False)
     assert score(raw, [pick]) == expected
     assert _zero_budget([pick]) == expected
-    # Medium folds into soft here, so it takes the literal formula too.
+    # Medium folds into soft, so it takes the literal formula too.
     medium = VehicleCapacityCost(level="medium", offset=offset, clip=False)
     assert score(vrp.constraint_costs(_hand_plan()), [medium]) == (0, expected[1] * MEDIUM_UNIT)
     assert _zero_budget([medium]) == (0, expected[1] * MEDIUM_UNIT)
@@ -933,7 +889,7 @@ def test_the_allowed_combinations_on_hard(pick, expected):
 
 
 def test_the_refusal_comes_after_every_knob_of_a_duck_typed_pick():
-    """The engine checks once a pick's knobs are all re-stated: the level a pick moves to decides."""
+    """The check runs after all knobs of a pick are read: the level it ends on decides."""
     moved = SimpleNamespace(
         name="vehicle_capacity_cost", weight=None, level="soft", exponent=1.0, offset=3.0, clip=False
     )
@@ -944,12 +900,10 @@ def test_the_refusal_comes_after_every_knob_of_a_duck_typed_pick():
     assert _refusal(lambda: score(vrp.constraint_costs(_hand_plan()), [kept])) == message
 
 
-# --- Negative thresholds: a fixed charge per non-zero vehicle, computed exactly -----
-
-
 def _random_plan(visit_count=40, vehicle_count=5, seed=11, min_load_ratio=0.0):
-    """A seeded plan around Seoul: real-valued coordinates, so radii are real-valued meters,
-    and with a min_load_ratio a real-valued utilization shortfall (capacity 24 x ratio)."""
+    """A seeded plan around Seoul with real-valued radii and, with a min_load_ratio, a real-valued load shortfall
+    (capacity 24 x ratio).
+    """
     rng = random.Random(seed)
     locations = [
         vrp.Location(37.55 + rng.uniform(-0.02, 0.02), 126.98 + rng.uniform(-0.02, 0.02)) for _ in range(vehicle_count)
@@ -967,16 +921,13 @@ def _random_plan(visit_count=40, vehicle_count=5, seed=11, min_load_ratio=0.0):
 
 
 def _replacing(base, *picks):
-    """`base` with each name's first pick replaced by the pick of that name in `picks`.
-
-    Replacing, not appending: a second pick of a name is a second instance."""
+    """`base` with each name's pick replaced by the one in `picks`. (Appending would add a second instance.)"""
     by_name = {pick.name: pick for pick in picks}
     chosen = [by_name.pop(spec.name, spec) for spec in base]
     return chosen + list(by_name.values())
 
 
-# Whole seconds and integral weights: every contribution is a whole number, so the
-# Python mirror reproduces the engine's levels exactly.
+# Every contribution is a whole number, so the Python score equals the engine's levels exactly.
 WHOLE_SECONDS = _replacing(
     get_constraints(),
     VehicleCapacityCost(offset=-0.5),  # hard: 0.5 extra per overloaded vehicle, rounded per vehicle
@@ -984,9 +935,8 @@ WHOLE_SECONDS = _replacing(
     TravelTimeCost(offset=-60),  # 60 s extra per vehicle that drives at all
     RouteDurationCost(weight=1, offset=-60),
     LatencyCost(weight=1, offset=-300),
-) + [TravelTimeCost(exponent=2, offset=-30)]  # a second instance, appended on purpose
-# Real-valued raw costs: the enclosing radius (meters) and the utilization shortfall
-# (demand units below 24 x 0.55 = 13.2).
+) + [TravelTimeCost(exponent=2, offset=-30)]  # appended: a second instance
+# Real-valued raw costs: the enclosing radius (meters) and the load shortfall (below 24 x 0.55 = 13.2).
 REAL_VALUED = _replacing(
     WHOLE_SECONDS,
     EnclosingCircleRadiusCost(weight=0.01, offset=-60),
@@ -996,11 +946,10 @@ REAL_VALUED = _replacing(
 
 @pytest.mark.parametrize("picks", [WHOLE_SECONDS, REAL_VALUED], ids=["whole-seconds", "real-valued"])
 def test_a_long_solve_with_negative_thresholds_scores_exactly(picks):
-    """The threshold with an offset < 0 jumps at 0 (0 for an idle vehicle, |offset| ** e for
-    any other), so a rounding residue on a raw cost that should be 0 would be charged in
-    full. The engine computes those raw costs exactly: after a long seeded solve the last
-    on_new_best report (the incremental score of the best solution) is plan.score (a fresh
-    recompute), and the Python re-pricing of constraint_costs() is that score."""
+    """A threshold with an offset < 0 is 0 on a raw 0 and jumps to |offset| ** e just above it, so a
+    rounding residue would be charged in full. The last on_new_best report, plan.score and the Python score
+    agree after a long solve.
+    """
     reports = []
     plan = _random_plan(min_load_ratio=0.55 if picks is REAL_VALUED else 0.0)
     cfg = vrp.SolverConfig()
@@ -1016,6 +965,6 @@ def test_a_long_solve_with_negative_thresholds_scores_exactly(picks):
     if picks is WHOLE_SECONDS:
         assert python == _engine(plan.score)
     else:
-        # plan.score rounds its soft level to a whole number; the mirror keeps the fraction.
+        # plan.score rounds soft; the Python score keeps the fraction.
         assert python.hard == plan.score.hard
         assert abs(python.soft - _engine(plan.score)[1]) <= 0.5 + 1e-3

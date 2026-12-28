@@ -7,16 +7,9 @@
 
 namespace bs {
 
-// Soft, weight 0 (opt-in): boardAreaCost -- the board the boxes shipped are
-// made of. Raw cost per box = over its parcels, quantity * 2 (lw + lh + wh),
-// computed as (shipments in the box) * its board; 0 for a box without
-// parcels.
-//
-// The material a size uses, where voidVolumeCost counts the air it ships: of
-// two boxes that hold the same, the cube uses less board than the flat one.
-// It shares the soft level with the void volume, so its weight says how much
-// volume one unit of area is worth (in mm: a weight of 100 says 1 mm2 of
-// board costs as much as 100 mm3 of air).
+// The board the boxes shipped are made of. Per box: its shipments * 2 (lw + lh + wh). It shares the
+// soft level with the void volume, so the weight is the volume one unit of area is worth. Weight 0
+// by default.
 struct BoardAreaCost final : BsUnitConstraint {
     static constexpr double kDefaultWeight = 0.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;

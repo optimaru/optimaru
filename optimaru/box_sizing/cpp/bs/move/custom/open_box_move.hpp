@@ -10,13 +10,10 @@
 
 namespace bs {
 
-// OpenBoxMove: put one more size into use and pull in every parcel it serves
-// cheaper than the size the parcel is in. The move that uses room under
-// maxBoxTypes the search has left, for instance after a CloseBoxMove.
+// Puts one more size into use and pulls in every parcel it serves cheaper than its current size.
 //
-// The size is drawn uniformly among those not in use. No move when all are in
-// use, when the limit is reached (one more size would only break it:
-// SwapBoxMove is the move then), or when no parcel would move.
+// The size is drawn uniformly among those not in use. No move when all are in use, when the limit
+// is reached, or when no parcel would move.
 class OpenBoxMove final : public OpenSetMove {
 public:
     using OpenSetMove::OpenSetMove;

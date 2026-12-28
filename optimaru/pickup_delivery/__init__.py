@@ -1,45 +1,40 @@
-"""Pickup and delivery with time windows (PDPTW) — C++ core, Python bindings.
+"""Pickup and delivery with time windows (PDPTW): a request is a pickup and a dropoff that one vehicle serves,
+pickup first, within its capacity all along the route.
 
-A transport **request** is a pickup and a dropoff that one vehicle must serve,
-pickup first, without ever exceeding its capacity in between. That coupling is
-the whole difference from `optimaru.vehicle_routing`: a plain visit can be moved anywhere,
-a PDP stop drags its partner along.
+The decision is each vehicle's `node_indices`, its route in order (a node is one stop). A stop in no route is
+unassigned and is listed in `plan.unassigned_node_indices` after a solve. At the default weights::
 
-The solution is `PdpRoutePlan`: each vehicle's ordered `node_indices` (its
-route) is the decision, and a stop in no route is unassigned (it lands
-in `plan.unassigned_node_indices`).
+  hard   = -(load excess + time-window lateness + excess over the vehicle limits
+             + 1000 * (requests half routed, split over vehicles or dropped off before the pickup
+                       + split groups + requests off their required vehicle + stops of forbidden requests)
+             + 1e12 * displaced pinned stops)
+  medium = -(service minutes of the unassigned requests, at least 1 each)
+  soft   = -(driving seconds + missing minimum load + vehicle fixed costs
+             + 300 * stops of preferred requests on another vehicle)
 
-Score (hard / medium / soft, lexicographic), at the default weights:
+Hard comes before medium, medium before soft (the engine folds medium into soft as ``medium * 10^9``).
+`constraint_info()` lists every constraint with its level and weight; `optimaru.pickup_delivery.constraints`
+picks and re-weights them.
 
-* **hard** — capacity peak along the route (`vehicle_capacity_cost`), time-window
-  lateness (`max_end_time_cost`), and the coupling constraints (`paired_request_cost`,
-  `same_vehicle_cost`, `pickup_before_dropoff_cost`: a request is routed whole or
-  not at all, on one vehicle, pickup before dropoff). 0 = feasible.
-* **medium** — service minutes of the requests left unrouted (1 per request at least)
-  (`unassigned_requests_cost`); the engine folds it into soft as ``medium * 10^9``.
-* **soft** — total driving seconds (`travel_time_cost`).
+Usage::
 
-`constraint_info()` lists every constraint with its default level and weight;
-`optimaru.pickup_delivery.constraints` picks and re-weights them.
+    import optimaru.pickup_delivery as pdp
+    from optimaru.pickup_delivery.models import PdpInput
 
-The solver is the shared engine in `core/optimaru/`, with operators
-registered on top of it whose unit is the request, not the stop. The request
-moves take requests out of their routes and put each back, pickup and dropoff
-together, at its cheapest feasible slot pair (`ruin_recreate.request_ruin`), or carry
-a bundle of requests from one route to another and swap bundles between routes
-(`custom_moves.bundle`). A pair move repairs requests whose pair is broken
-(`custom_moves.pair`) and a pair ruin kicks whole requests, never half of one
-(`ruin_recreate.pair_ruin`). All are on by default; the switches turn them off to measure
-what they are worth.
+    problem = PdpInput.model_validate(data)
+    solution = pdp.solve(problem, time_limit_seconds=5.0)   # a models.PdpSolution
 
-Requests that share a `group` (`Delivery.group_index`, `DeliveryModel.group`) are
-one job: they ride one vehicle together or all stay unassigned
-(`request_group_cost`), and the request moves carry them as one unit.
+`solve` also solves an engine object (`PdpRoutePlan`) in place, and `solve_request` a `models.PdpRequest`.
 
-A vehicle's profile may list requests it may not carry (`ProfileRequests`,
-`TravelProfile.forbidden_requests`; `profile_forbidden_request_cost`, hard and always
-on) and requests it is preferred for (`TravelProfile.preferred_requests`;
-`profile_preferred_request_cost`, soft).
+The search moves whole requests: it takes some out and puts each back at its cheapest pair of slots
+(`ruin_recreate.request_ruin`), moves or swaps bundles of requests between routes (`custom_moves.bundle`),
+repairs broken pairs (`custom_moves.pair`) and ruins whole requests in a kick (`ruin_recreate.pair_ruin`). All
+are on by default.
+
+Requests with the same `group` (`Delivery.group_index`, `DeliveryModel.group`) ride one vehicle together or all
+stay unassigned (`request_group_cost`). A vehicle's profile (`TravelProfile`) may list requests it may not carry
+(`profile_forbidden_request_cost`, always on) and requests it is preferred for
+(`profile_preferred_request_cost`).
 """
 
 from .. import _api
@@ -130,42 +125,28 @@ def solve(
     config: SolverConfig | None = None,
     constraints=None,
 ) -> "PdpRoutePlan | PdpSolution":
-    """High-level API that solves `plan` in place and returns it.
+    """Solve `plan` in place and return it.
 
-    `plan` may also be the problem as a pydantic model, a `models.PdpInput`: it is solved as
-    `solve_request` solves the request these keywords describe, and the solution comes back
-    as a new `models.PdpSolution`; the model is not changed. ``config`` then travels as the
-    settings that differ from the defaults, and ``on_new_best`` is refused (a request has
-    no callback). With an optimaru API key set, a model is solved on the API.
+    `plan` may also be a `models.PdpInput`: it is not changed, and a new `models.PdpSolution` comes back, as
+    from `solve_request`. ``config`` then travels as the settings that differ from the defaults, and
+    ``on_new_best`` is refused. With an optimaru API key set, a model is solved on the API.
 
-    ``config`` becomes the base settings (`SolverConfig`; None = engine defaults,
-    a 30 s budget). Explicit keyword arguments override config.
-    ``stop_at_first_feasible`` stops as soon as hard 0 is reached, ``full_assert``
-    re-verifies every incremental score against a full recompute (a debugging aid,
-    much slower), and ``on_new_best(step, score)`` is called on every new best.
+    ``config`` holds the base settings (None = the engine's defaults: 30 s); the other keywords override it.
+    ``stop_at_first_feasible`` stops as soon as hard is 0. ``on_new_best(step, score)`` is called on every new
+    best solution. ``full_assert`` checks every incremental score against a full recompute (debugging, much
+    slower).
 
-    ``constraints`` picks the cost function directly (see
-    `optimaru.pickup_delivery.constraints`). Only the listed constraints are scored;
-    None uses the default constraints at their default weights::
+    ``constraints`` is the cost function (see `optimaru.pickup_delivery.constraints`), None = the defaults::
 
         from optimaru.pickup_delivery.constraints import get_constraints
         pdp.solve(plan, constraints=get_constraints())
 
-    The default constraints include the vehicle limits, pinned stops, required vehicles,
-    request groups and profile request lists of the plan; `Solver(config).solve(plan)` and
-    `calculate_score(plan)` score on them too. A list passed as ``constraints`` is used as
-    it is, with one exception:
-    `profile_forbidden_request_cost` is scored on a plan with forbidden requests whether the
-    list holds it or not, and a plan with preferred requests needs
-    `profile_preferred_request_cost` in the list (ValueError otherwise).
-    With ``parallel_solver_count`` above 1 each start scores on its own copy of the
-    constraints.
+    A list is used as given, with one exception: `profile_forbidden_request_cost` is always scored on a plan
+    with forbidden requests. A plan with preferred requests needs `profile_preferred_request_cost` in the list
+    (ValueError otherwise).
 
-    The score is on the result: ``plan.score``. `solve_request` is the same solve for
-    a `models` request (JSON in, JSON out). A request the solve leaves unassigned costs medium
-    points and raises nothing: `unassigned_reasons(plan)` names the rules in its way.
-
-    Two vehicles, two requests or two stops with one id are refused (ValueError): results are read by id.
+    The score is ``plan.score``. `unassigned_reasons(plan)` names the constraints that keep a request
+    unassigned. Two vehicles, requests or stops with one id are refused (ValueError).
     """
     if not isinstance(plan, PdpRoutePlan):
         raise TypeError(
@@ -180,7 +161,7 @@ def solve(
         stop_at_first_feasible=stop_at_first_feasible,
         full_assert=full_assert,
         on_new_best=on_new_best,
-        # Hard 0: -(2**63) on medium/soft is "no floor" (the engine compares hard only).
+        # Hard 0; -(2**63) on medium and soft is "no floor".
         first_feasible_limit=(0, -(2**63), -(2**63)),
     )
     solve_in_place(Solver(cfg), plan, constraints)

@@ -5,11 +5,8 @@
 
 namespace cs {
 
-// Soft, weight 20: talkUndesiredTimeslotTagsCost — a timeslot tag the talk
-// would rather avoid and the assigned timeslot carries.
-// Raw cost (one global total) = the sum of undesired tags the timeslot carries
-// x its duration, per talk; 0 = no violation (no talk sits in a timeslot with
-// a tag it would rather avoid).
+// Tags a talk would rather avoid that the timeslot has. Raw cost = such tags x slot duration, per
+// talk.
 struct TalkUndesiredTimeslotTagsCost final : BreakdownConstraint {
     static constexpr double kDefaultWeight = 20.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;

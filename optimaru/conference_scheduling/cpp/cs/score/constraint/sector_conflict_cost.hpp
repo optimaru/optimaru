@@ -5,11 +5,7 @@
 
 namespace cs {
 
-// Soft, weight 10: sectorConflictCost — two overlapping talks aimed at the
-// same sector.
-// Raw cost (one global total) = the sum of shared sectors x overlapping
-// minutes for each pair of overlapping talks; 0 = no violation (no overlapping
-// talks target the same sector).
+// Two overlapping talks for the same sector. Raw cost = shared sectors x overlap minutes per pair.
 struct SectorConflictCost final : BreakdownConstraint {
     static constexpr double kDefaultWeight = 10.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;

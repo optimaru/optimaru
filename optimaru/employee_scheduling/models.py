@@ -1,7 +1,4 @@
-"""Pydantic request/response models — JSON-friendly in/out for the solver.
-
-Defines a request carrying workers, shifts, and a discriminated list of constraints,
-plus a response with a per-worker schedule and violation report:
+"""Pydantic request and solution models, the JSON contract of employee scheduling::
 
     from optimaru.employee_scheduling.constraints import MaxConsecutiveDaysCost, RequiredSkillCost
     from optimaru.employee_scheduling.models import (
@@ -16,32 +13,18 @@ plus a response with a per-worker schedule and violation report:
             constraints=[RequiredSkillCost(), MaxConsecutiveDaysCost(value=6, weight=2)],
         ),
     )
-    solution = solve_request(request)      # -> ScheduleSolution
+    solution = solve_request(request)      # a ScheduleSolution
     print(solution.schedule)               # {"Worker 01": [ShiftAssignmentModel(...)]}
     print(solution.model_dump_json(indent=2))
 
-Everything round-trips through JSON (`ScheduleRequest.model_validate_json`,
-`solution.model_dump_json`), so this doubles as a service API contract. A constraint
-in JSON is ``{"name": "max_consecutive_days_cost", "weight": 2, "value": 6}``:
-the spec's ``name``, its knobs (``weight`` / ``level`` / ``exponent`` /
-``offset`` / ``clip``) and its domain parameters.
+Times are whole minutes from day 0, 00:00 (see `optimaru.employee_scheduling.minutes`); dates are day indices.
 
-There is ONE class per constraint: the spec in `optimaru.employee_scheduling.constraints`.
-The JSON constraint models (`CONSTRAINT_MODELS`, the `ConstraintModel` union; one generated pydantic
-model per spec, named ``<Spec>Model``, e.g. ``MaxConsecutiveDaysCostModel``)
-are generated from the specs' fields and bounds, so they cannot drift from
-them; `SchedulingInput.constraints` accepts spec instances and JSON dicts alike (on
-construction and on assignment), and `constraint.to_spec()` turns a validated constraint
-back into its spec. A constraint may appear several times (each entry is its own
-instance with its own knobs, and the instances add up); an empty constraint list is
-refused, as `get_constraints()` refuses it.
+A constraint in JSON is ``{"name": "max_consecutive_days_cost", "weight": 2, "value": 6}``: the spec's name,
+knobs and parameters. Its pydantic model (``MaxConsecutiveDaysCostModel``) is generated from the spec class.
+`SchedulingInput.constraints` takes specs and JSON dicts alike, a constraint may appear several times, and an
+empty list is refused.
 
-Times are integer minutes from day 0, 00:00 (see `optimaru.employee_scheduling.minutes`);
-dates are day indices.
-
-A solve can start from an earlier result: `with_initial_solution(request,
-solution)` returns a new request whose `ShiftModel.worker` fields carry that
-result, and construction then fills only the shifts it left out.
+`with_initial_solution(request, solution)` starts a solve from an earlier result.
 """
 
 import dataclasses
@@ -113,13 +96,8 @@ __all__ = [
 ]
 
 
-# ---------------------------------------------------------------------------
-# Problem facts
-# ---------------------------------------------------------------------------
-
-
 class WorkerModel(StrictModel):
-    """One person who can be assigned to shifts."""
+    """A person who can work shifts."""
 
     id: str = Field(description="Id of the worker, unique in the problem.")
     skills: list[str] = Field(
@@ -135,7 +113,7 @@ class WorkerModel(StrictModel):
 
 
 class ShiftModel(StrictModel):
-    """One shift to be covered by exactly one worker."""
+    """A shift for one worker."""
 
     id: str = Field(description="Id of the shift, unique in the problem.")
     start: int = Field(ge=0, description="minutes from day 0 00:00; day 0 is the first day, history included")
@@ -173,13 +151,8 @@ class ShiftModel(StrictModel):
         return self
 
 
-# ---------------------------------------------------------------------------
-# Constraints: a discriminated union GENERATED from the constraint specs
-# ---------------------------------------------------------------------------
-# One JSON model per spec class (optimaru.employee_scheduling.constraints), with the spec's
-# own fields: the five knobs from ConstraintModelBase, the domain parameters (their
-# bounds from the spec's `bounds`), and `name` as the discriminator. No second
-# field list to drift.
+# The JSON constraint models, generated from the spec classes: `name` tells them apart, the knobs come from
+# ConstraintModelBase, the parameters and their bounds from the spec.
 
 _KNOBS = ("weight", "level", "exponent", "offset", "clip")
 
@@ -188,7 +161,7 @@ _CATALOG: dict[str, Any] | None = None
 
 
 def _catalog() -> dict[str, Any]:
-    """{name: constraint_info() row}: the C++ defaults, reward and flippability."""
+    """{name: its constraint_info() row}."""
     global _CATALOG
     if _CATALOG is None:
         _CATALOG = {row.name: row for row in _core.constraint_info()}
@@ -196,7 +169,7 @@ def _catalog() -> dict[str, Any]:
 
 
 def _a_real_number(value: Any) -> Any:
-    """weight / exponent / offset take numbers only, as the spec does: not a bool, not a numeric string."""
+    """Numbers only for weight, exponent and offset, as in the spec: no bool, no numeric string."""
     if isinstance(value, (bool, str, bytes)):
         raise ValueError(f"must be a number, not {value!r}")
     return value
@@ -208,19 +181,12 @@ _Offset = Annotated[float, Field(allow_inf_nan=False), BeforeValidator(_a_real_n
 
 
 class ConstraintModelBase(BaseModel):
-    """One constraint as JSON: the spec's knobs and parameters; `to_spec()` is the spec.
+    """One constraint as JSON; `to_spec()` gives its spec.
 
-    ``weight`` None = the component's default weight; ``level`` None = its
-    default level, otherwise "hard" or "soft"; ``exponent`` > 0 shapes the cost;
-    ``offset`` (finite, any sign) shifts that shaping and ``clip`` says what
-    happens below the offset (True: only what lies beyond it counts; False:
-    the literal ``(cost - offset) ** exponent``). A constraint is also a valid pick
-    for ``DecomposedCalculator`` (it carries ``name`` / ``weight`` / ``level`` /
-    ``exponent`` / ``offset`` / ``clip`` and ``params()``). The knobs take the
-    values the spec takes: ``weight: true`` or ``"2"`` is refused here as the
-    spec refuses it. ``clip: false`` with a non-zero ``offset`` is refused on
-    hard (the constraint's ``level``, or its default level), in the engine's words,
-    because hard 0 must mean no violation. Unknown keys are refused.
+    ``weight`` and ``level`` ("hard" or "soft"): None = the constraint's default. ``exponent`` > 0 shapes the
+    cost. ``offset`` shifts it: with ``clip`` true only what lies beyond the offset counts, with false the cost
+    is ``(cost - offset) ** exponent``. ``clip: false`` with an ``offset`` is refused on hard, because hard 0
+    must mean no violation. Unknown keys are refused.
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -249,17 +215,16 @@ class ConstraintModelBase(BaseModel):
     spec_class: ClassVar[type]
 
     def to_spec(self) -> _specs.Constraint:
-        """The constraint spec this constraint states."""
+        """This constraint as a spec."""
         return self.spec_class(**{key: getattr(self, key) for key in type(self).model_fields if key != "name"})
 
     def params(self) -> dict[str, Any]:
-        """The domain parameters (every field but name and the knobs), as the spec has them."""
+        """The domain parameters: every field but name and the knobs."""
         return self.to_spec().params()
 
     @model_validator(mode="after")
     def _spec_checks(self):
-        # The spec's own checks (bounds) surface as a ValidationError, and so do
-        # the level settings the C++ component declares (constraint_info()).
+        # The spec's own checks, and the levels the C++ component allows, become a ValidationError.
         spec = self.to_spec()
         row = _catalog().get(spec.name)
         if row is None:  # an Enterprise constraint: checked by its spec, scored on the API only
@@ -272,8 +237,7 @@ class ConstraintModelBase(BaseModel):
             raise ValueError(
                 f"constraint {spec.name!r} is always {row.default_level}; level={str(spec.level)!r} is not allowed"
             )
-        # The literal formula with an offset stays off hard (the engine's and
-        # score()'s message); this use case has no medium level.
+        # The literal formula with an offset is refused on hard, with the engine's message.
         level = row.default_level if spec.level is None else str(spec.level)
         _check_literal_offset(spec.name, level, spec.offset, spec.clip, None)
         return self
@@ -286,8 +250,7 @@ def _constraint_model(spec_class: type) -> type[ConstraintModelBase]:
         if spec_field.name in _KNOBS:
             continue
         annotation = hints[spec_field.name]
-        # A parameter that takes one of a few words (an Enterprise spec's kind is the tuple of
-        # them) says so in the schema, so the API reference lists the words.
+        # Lists the allowed words of such a parameter in the schema.
         allowed = getattr(spec_class, "kinds", {}).get(spec_field.name)
         if isinstance(allowed, tuple):
             annotation = Literal[allowed]
@@ -309,26 +272,24 @@ def _constraint_model(spec_class: type) -> type[ConstraintModelBase]:
     return model
 
 
-#: {constraint name: its JSON constraint model}, in factory order (= CONSTRAINT_NAMES), then
-#: ``disruption_cost`` (built from its pick's reference plan, not by the factory), then the
-#: Enterprise ones (`constraints.ENTERPRISE_SPEC_CLASSES`): a request may name them and is sent to
-#: the optimaru API as it is; a local solve raises optimaru.EnterpriseOnlyError.
+#: {constraint name: its JSON model}: in the order of CONSTRAINT_NAMES, then ``disruption_cost``, then the
+#: Enterprise ones. A request may name those and is sent to the optimaru API as it is; a local solve raises
+#: optimaru.EnterpriseOnlyError.
 CONSTRAINT_MODELS: dict[str, type[ConstraintModelBase]] = {
     spec.name: _constraint_model(spec)
     for spec in (*_specs.SPEC_CLASSES, _specs.DisruptionCost, *_specs.ENTERPRISE_SPEC_CLASSES)
 }
-# Each model is also a module attribute under its own name (<SpecClass>Model,
-# e.g. MaxConsecutiveDaysCostModel), so constraints pickle (multi-start processes).
-# Build constraints from the specs (or JSON) rather than naming these classes.
+# Each model is also a module attribute under its own name, so that constraints can be pickled for the parallel
+# processes. Build constraints from the specs or JSON, not from these classes.
 globals().update({model.__name__: model for model in CONSTRAINT_MODELS.values()})
 
-#: A constraint as JSON: the union of every constraint model, discriminated by ``name``.
+#: A constraint as JSON, one of the constraint models by ``name``.
 ConstraintModel = Annotated[Union[tuple(CONSTRAINT_MODELS.values())], Field(discriminator="name")]
 _CONSTRAINT_ADAPTER: TypeAdapter = TypeAdapter(ConstraintModel)
 
 
 def constraint_model(constraint: "str | type[_specs.Constraint]") -> type[ConstraintModelBase]:
-    """The JSON constraint model of a constraint, by name or spec class."""
+    """The JSON model of a constraint, by name or spec class."""
     name = constraint if isinstance(constraint, str) else constraint.name
     try:
         return CONSTRAINT_MODELS[name]
@@ -337,28 +298,21 @@ def constraint_model(constraint: "str | type[_specs.Constraint]") -> type[Constr
 
 
 def _as_constraint_data(constraint: Any) -> Any:
-    """A spec instance -> its JSON form; anything else is left to pydantic."""
+    """A spec as its JSON form; anything else is left to pydantic."""
     if isinstance(constraint, _specs.Constraint):
         return {"name": constraint.name, **{knob: getattr(constraint, knob) for knob in _KNOBS}, **constraint.params()}
     return constraint
 
 
 def default_constraints() -> list[ConstraintModelBase]:
-    """The eight default constraints at their default weights (equal to the built-in score)."""
+    """The eight default constraints at their default weights."""
     return [CONSTRAINT_MODELS[spec.name]() for spec in _specs.get_constraints()]
-
-
-# ---------------------------------------------------------------------------
-# Request / response envelopes
-# ---------------------------------------------------------------------------
 
 
 class _Construction(StrictModel):
     employee_greedy: bool = True
-    # Share of the time budget reserved for the post-local-search greedy hard-repair (local
-    # search gets the rest); total wall time still honors the limit. Default 0 (off): local
-    # search already returns its best-so-far near-feasible solution, and the extra pass does
-    # not improve on it here.
+    # The share of the time budget kept for a greedy repair of hard violations after the search; the total time
+    # stays within the limit. 0 = off.
     greedy_repair_budget_fraction: float = Field(default=0.0, ge=0.0, lt=0.9)
 
 
@@ -397,9 +351,9 @@ class _Moves(MovesGroup):
 
 
 class _Selection(StrictModel):
-    # Temporal nearby selection: bias swap partners / descent pairs / related-ruin clusters
-    # toward shifts starting close in time (where the pairwise hard constraints interact).
-    # 0.65 measured best across roster sizes; 0.8 wins bigger on ~1000+-shift rosters.
+    # Prefer shifts that start at about the same time as swap partners, descent pairs and in the related ruin,
+    # where the hard constraints between shifts arise. The probability is tuned on the benchmark; 0.8 is better
+    # for 1000 shifts and more.
     nearby_shifts: bool = True
     nearby_shifts_probability: float = Field(default=0.65, ge=0, le=1)
 
@@ -408,8 +362,7 @@ class _RuinRecreate(RuinRecreateGroup):
     employee_ruin: bool = True
 
 
-#: What a portfolio entry may change, as ``group.name``: search settings only. The time budget,
-#: the stop limits, the seed and the callback stay with the request, so a request cannot widen
+#: What a portfolio entry may change, as ``group.name``: search settings only, so that a request cannot raise
 #: its own budget through a portfolio.
 _PORTFOLIO_KEYS = frozenset(
     {f"construction.{n}" for n in _Construction.model_fields}
@@ -424,11 +377,11 @@ _PORTFOLIO_KEYS = frozenset(
 
 
 class SolverSettings(StrictModel):
-    """Employee scheduling's search settings: a ``SolverConfig`` in JSON, by group (`optimaru._config`).
+    """Employee scheduling's search settings: a ``SolverConfig`` in JSON, by group (``{"perturbation":
+    {"min_ruin_fraction": 0.05}}``).
 
-    The groups hold the config's settings under its names (``{"perturbation": {"min_ruin_fraction": 0.05}}``).
-    ``random_seed`` and ``stop_at_first_feasible`` are the request's own fields under another
-    name; ``multi_start``, ``portfolio`` and ``select_coverage_divisor`` steer the starts.
+    ``random_seed`` and ``stop_at_first_feasible`` are the request's own fields under another name;
+    ``multi_start``, ``portfolio`` and ``select_coverage_divisor`` steer the starts.
     """
 
     random_seed: int = 0
@@ -444,27 +397,18 @@ class SolverSettings(StrictModel):
     acceptance: _Acceptance = Field(default_factory=_Acceptance)
     ruin_recreate: _RuinRecreate = Field(default_factory=_RuinRecreate)
 
-    # Multi-start: run this many independent solves (seed = random_seed + i) in parallel
-    # processes and keep the best. The metaheuristic has real run-to-run variance, so best-of-n
-    # is a cheap, reliable quality lift. 1 (default) = a single solve.
-    # `ScheduleRequest.parallel_solver_count` asks for the same thing; the larger of the two applies.
+    # Run this many independent solves (seed = random_seed + i) in parallel processes and keep the best.
+    # `ScheduleRequest.parallel_solver_count` asks for the same; the larger of the two applies.
     multi_start: int = Field(default=1, ge=1)
 
-    # Portfolio multi-start: per-start overrides, cycled across the n starts (start i uses
-    # portfolio[i % len]). Each entry is settings by group, as ``solver_parameters`` are
-    # (``{"acceptance": {"late_acceptance_size": 800}}``), limited to the search settings of
-    # _PORTFOLIO_KEYS; anything else is rejected here. Diversifying the search makes the starts
-    # explore complementary basins instead of n seeds of one config, which -- paired with a
-    # true-objective selector -- lifts the hardest instances at no cost to the easy ones.
-    # Empty (default) => every start identical.
+    # Different settings per start: start i uses portfolio[i % len]. An entry is settings by group, like
+    # ``solver_parameters`` (``{"acceptance": {"late_acceptance_size": 800}}``), limited to _PORTFOLIO_KEYS.
+    # Empty = every start alike.
     portfolio: list[dict[str, dict[str, Any]]] = Field(default_factory=list)
 
-    # Multi-start SELECTION correction. When a caller inflates a constraint's weight for the
-    # search (e.g. multiplies the shift_coverage_cost weight to prevent under-fill), the reported
-    # soft score no longer tracks the true objective, so picking the best-of-n by that score
-    # picks the wrong winner. This divisor un-inflates the shift_coverage_cost soft cost when
-    # ranking candidates (selection only; the solved scores are untouched), so best-of-n is
-    # chosen on the faithful objective. 1.0 = no correction (default); set it to the multiplier used.
+    # Corrects the choice of the best start when the caller raised the weight of shift_coverage_cost for the
+    # search: its soft cost is divided by this number before the starts are compared. The reported scores stay
+    # as they are. Set it to the factor used; 1.0 = no correction.
     select_coverage_divisor: float = Field(default=1.0, gt=0)
 
     @field_validator("portfolio")
@@ -478,14 +422,12 @@ class SolverSettings(StrictModel):
 
 
 class SchedulingInput(BaseModel):
-    # validate_assignment: `input.constraints = [MaxConsecutiveDaysCost(...)]` after
-    # construction goes through the same validators as the constructor.
+    # So that `input.constraints = [...]` runs the validators of the constructor.
     model_config = ConfigDict(extra="forbid", validate_assignment=True, validate_by_name=True, validate_by_alias=True)
 
     workers: list[WorkerModel] = Field(description="The people who can work.")
     shifts: list[ShiftModel] = Field(description="The shifts to cover, each by one worker.")
-    # Constraint specs or their JSON form; a constraint may repeat (each entry is its
-    # own instance), and the list may not be empty.
+    # Specs or their JSON form. A constraint may repeat; the list may not be empty.
     constraints: list[ConstraintModel] = Field(
         default_factory=default_constraints,
         validation_alias=AliasChoices("constraints", "rules"),
@@ -493,8 +435,7 @@ class SchedulingInput(BaseModel):
     )
 
     def model_copy(self, *, update=None, deep: bool = False):
-        """`BaseModel.model_copy`, with ``rules`` in ``update`` read as ``constraints``; both
-        together are refused."""
+        """`BaseModel.model_copy`, with ``rules`` in ``update`` read as ``constraints``; both together are refused."""
         if update and "rules" in update:
             if "constraints" in update:
                 raise ValueError("constraints and rules are the same field: give one")
@@ -503,7 +444,7 @@ class SchedulingInput(BaseModel):
 
     @property
     def rules(self) -> list:
-        """Alias of `constraints`, the name of earlier versions."""
+        """An alias of `constraints`."""
         return self.constraints
 
     @rules.setter
@@ -520,7 +461,7 @@ class SchedulingInput(BaseModel):
     @field_validator("constraints")
     @classmethod
     def _a_selection(cls, constraints):
-        # As in get_constraints(): an empty list is an error.
+        # Refuses an empty list.
         _specs.get_constraints([constraint.to_spec() for constraint in constraints])
         return constraints
 
@@ -544,22 +485,17 @@ class SchedulingInput(BaseModel):
 class ScheduleRequest(SolveRequest):
     """The scheduling problem with the settings of one solve (see `SolveRequest` for the shared ones).
 
-    ``parallel_solver_count`` (alias ``num_workers``) and ``settings.multi_start`` ask for the
-    same thing, independent starts in parallel processes: the larger of the two applies,
-    and each start gets the full ``time_limit_seconds``. ``settings`` holds the search
-    options of this use case. Its ``random_seed`` and ``stop_at_first_feasible`` are the
-    request's own fields under another name. When the request is built, one given at the
-    top level wins and one given only in ``settings`` is taken up, so both say the same.
-    After that, a value set at the top level is the one used; until one is set there,
-    a change to ``settings`` is. A request read back from its own JSON has the top-level
-    fields set, so there the top level is the one to change. A dump writes the value in
-    use to both places.
+    ``parallel_solver_count`` (alias ``num_workers``) and ``settings.multi_start`` both ask for independent
+    starts in parallel processes: the larger one applies, and each start gets the full ``time_limit_seconds``.
 
-    ``solver_parameters`` are applied after ``settings``, so a field named in both takes the
-    value in ``solver_parameters``. Two things come later still and win over it: the stop
-    target (``settings.stop.target_score``, or ``stop_at_first_feasible``) and the per-start
-    ``settings.portfolio`` overrides. The request keeps a synced copy of the ``settings`` it
-    was built with, so change ``request.settings``, not the object that was passed in.
+    ``settings`` holds the search options of this use case. Its ``random_seed`` and ``stop_at_first_feasible``
+    are the request's own fields under another name: a value at the top level wins, one given only in
+    ``settings`` is taken up. A request read back from its own JSON has both set, so change the top level there.
+
+    ``solver_parameters`` are applied after ``settings`` and win over it. Only the stop target
+    (``settings.stop.target_score`` or ``stop_at_first_feasible``) and the ``settings.portfolio`` of a start
+    come later still. The request keeps its own copy of ``settings``: change ``request.settings``, not the
+    object passed in.
     """
 
     model_input: SchedulingInput = Field(description="The problem to solve.")
@@ -574,15 +510,15 @@ class ScheduleRequest(SolveRequest):
             if name not in given and name in in_settings:
                 object.__setattr__(self, name, getattr(self.settings, name))
             updates[name] = getattr(self, name)
-        # Written past pydantic's __setattr__, as the fields above: syncing is not the caller
-        # setting `settings`, so it stays out of model_fields_set.
+        # Past pydantic's __setattr__: the caller did not set `settings`, so it stays out of model_fields_set.
         object.__setattr__(self, "settings", self.settings.model_copy(update=updates))
         return self
 
     @model_serializer(mode="wrap")
     def _dump_one_seed_and_target(self, handler):
-        """A dump says the seed and the target this request solves with in both places, so the
-        request read back from it solves the same way."""
+        """A dump has the seed and the target in use in both places, so that a request read back from it solves the
+        same way.
+        """
         data = handler(self)
         for name in ("random_seed", "stop_at_first_feasible"):
             value = self._effective(name)
@@ -593,8 +529,7 @@ class ScheduleRequest(SolveRequest):
         return data
 
     def _effective(self, name: str):
-        """The seed or the target of this solve: the top-level field once it was given or set,
-        else what ``settings`` says, which may have been set after construction."""
+        """The seed or the target of this solve: the top-level field once it was set, else what ``settings`` says."""
         return getattr(self, name) if name in self.model_fields_set else getattr(self.settings, name)
 
 
@@ -607,11 +542,10 @@ class ShiftAssignmentModel(BaseModel):
 
 
 class ConstraintTotal(BaseModel):
-    """Weighted cost of one constraint instance in the final schedule (positive =
-    penalizing, negative = rewarding) — the score explanation. ``name`` is the
-    constraint name (``"shift_coverage_cost"``); ``label`` tells the instances
-    of a parametrized constraint apart (``"Shift coverage[Skill A 1..inf]"``; empty
-    for a constraint without one)."""
+    """Weighted cost of one constraint in the final schedule; positive = penalty, negative = reward. ``name`` is
+    the constraint (``"shift_coverage_cost"``), ``label`` tells its instances apart (``"Shift coverage[Skill A
+    1..inf]"``, empty without parameters).
+    """
 
     name: str = Field(description="The constraint's name.")
     label: str = Field(
@@ -639,18 +573,12 @@ class ScheduleSolution(BaseModel):
 
     @property
     def rule_totals(self) -> list[ConstraintTotal]:
-        """Alias of `constraint_totals`, the name of earlier versions."""
+        """An alias of `constraint_totals`."""
         return self.constraint_totals
 
 
-# ---------------------------------------------------------------------------
-# Bridging + the one-call entry point
-# ---------------------------------------------------------------------------
-
-
 def to_schedule(model_input: SchedulingInput) -> "_core.EmployeeSchedule":
-    """Build the C++ EmployeeSchedule from the pydantic input (pre-assigned
-    `shift.worker` ids become the starting assignment)."""
+    """The C++ schedule of a pydantic input; each `shift.worker` is its starting assignment."""
     workers = []
     for w in model_input.workers:
         emp = _core.Employee(
@@ -680,8 +608,9 @@ def to_schedule(model_input: SchedulingInput) -> "_core.EmployeeSchedule":
 
 
 def _read_solution(solution: "ScheduleSolution | Mapping[str, Any]", model_input: SchedulingInput):
-    """Check a solution against the problem's ids; returns ({shift id: worker id},
-    the shift ids it lists as unassigned)."""
+    """Check a solution against the problem's ids; returns ({shift id: worker id}, the shift ids it lists as
+    unassigned).
+    """
     data = solution.model_dump(mode="json") if isinstance(solution, ScheduleSolution) else solution
     if not isinstance(data, Mapping) or not isinstance(data.get("schedule"), Mapping):
         raise ValueError("solution must be a ScheduleSolution or a dict with a 'schedule' mapping")
@@ -718,24 +647,14 @@ def with_initial_solution(
     problem: ScheduleRequest,
     solution: "ScheduleSolution | Mapping[str, Any]",
 ) -> ScheduleRequest:
-    """A new request whose solve starts from `solution`; `problem` is not changed.
+    """A copy of `problem` whose search starts from `solution`: a `ScheduleSolution`, or a dict of that shape.
 
-    `solution` is what `solve_request` returns: a `ScheduleSolution` or the plain
-    dict of `model_dump(mode="json")`. Workers and shifts are matched by id, never
-    by position, and an assignment is read for its `shift_id` only.
+    Workers and shifts are matched by id. A shift left out, or listed as `unassigned`, loses its `worker` and is
+    placed by the construction; a complete solution is the start as it is. The search may still move every shift
+    that is not pinned. A pinned shift keeps its worker on `problem`.
 
-    Each shift's `ShiftModel.worker` becomes what the solution says, so the solve
-    starts there instead of constructing it. A partial solution is fine: a shift
-    it leaves out, or lists as `unassigned`, loses any earlier `worker` and is
-    placed by normal construction, and nothing else is. A complete solution leaves
-    construction nothing to do. Local search may still move a shift afterwards;
-    use `pinned` to fix one.
-
-    A pinned shift keeps its worker, whether the solution mentions it or not.
-
-    Raises ValueError, naming the worker or shift, for an unknown id, a shift
-    assigned twice or both assigned and unassigned, a malformed assignment, or a
-    pinned shift the solution moves away from its worker or unassigns.
+    Raises ValueError for an unknown id, a shift assigned twice or both assigned and unassigned, a malformed
+    assignment, and a pinned shift with another worker or none.
     """
     model_input = problem.model_input
     assigned, unassigned = _read_solution(solution, model_input)
@@ -757,9 +676,10 @@ def disruption(
 ) -> DisruptionReport:
     """How far `solution` moved from `reference`, two solutions of `request` matched by shift and worker id.
 
-    ``changed`` is the shifts with another employee than in `reference`, or now unassigned (what
-    `DisruptionCost` counts), ``by_unit`` the same by the worker id who had them. `reference` may be
-    a plan of an earlier request (`disruption_reference`)."""
+    ``changed``: the shifts with another employee, or now unassigned (what `DisruptionCost` counts).
+    ``by_unit``: the same by the worker id who had them. The reference may come from an earlier request (see
+    `disruption_reference`).
+    """
     plan = to_schedule(with_initial_solution(request, solution).model_input)
     earlier = disruption_reference(request, reference)
     units = [worker.id for worker in request.model_input.workers]
@@ -769,14 +689,12 @@ def disruption(
 def disruption_reference(
     request: ScheduleRequest, reference: "ScheduleSolution | Mapping[str, Any]"
 ) -> "_core.EmployeeSchedule":
-    """The reference of a ``DisruptionCost`` pick on `request`: `reference` (a solution of an earlier
-    request, or its JSON) as the engine reads it, matched by worker and shift id.
+    """The reference of a ``DisruptionCost`` pick on `request`, as the engine reads it: `reference` is a solution
+    of an earlier request, or its JSON, matched by worker and shift id.
 
-    What the request no longer has drops out: the assignments of a worker it does not list, and
-    shifts it does not list. So does what a pin of `request` decides (a pinned shift keeps its
-    worker whatever the reference said: that change is the planner's, not the solve's). Shifts the
-    reference does not assign (new ones, or unassigned there) never count. The solve calls it for a
-    ``DisruptionCost`` reference given as a solution."""
+    Workers and shifts the request does not have are left out, and so are pinned shifts, which keep their worker
+    whatever the reference says. Shifts the reference does not assign never count.
+    """
     data = reference.model_dump(mode="json") if isinstance(reference, BaseModel) else dict(reference)
     workers = {worker.id for worker in request.model_input.workers}
     shifts = {shift.id: shift for shift in request.model_input.shifts}
@@ -795,11 +713,10 @@ def disruption_reference(
 
 
 def _constraint_specs(constraints: list) -> list[_specs.Constraint]:
-    """The specs of a constraint list, also when items reached it without validation.
+    """The specs of a constraint list.
 
-    ``SchedulingInput`` validates on construction and on assignment, but an
-    in-place edit (``input.constraints.append(spec)``) bypasses pydantic; a spec or
-    a JSON dict found there is accepted (and checked) all the same.
+    An edit in place (``input.constraints.append(spec)``) bypasses pydantic, so specs and JSON dicts found there
+    are checked here.
     """
     specs = []
     for constraint in constraints:
@@ -813,11 +730,7 @@ def _constraint_specs(constraints: list) -> list[_specs.Constraint]:
 
 
 def _build_and_solve(request: ScheduleRequest, seed: int, overrides: dict | None = None) -> ScheduleSolution:
-    """One solve at a fixed random seed — the building block for multi-start.
-
-    ``overrides`` sets extra SolverConfig attributes for THIS start only (used by
-    portfolio multi-start to diversify per-start search behaviour, e.g. a
-    different late_acceptance_size / ruin fraction). Applied last, so it wins."""
+    """One solve with one seed. ``overrides`` are the portfolio settings of this start; they are applied last."""
     model_input = request.model_input
     schedule = to_schedule(model_input)
     specs = compile_references(
@@ -878,9 +791,8 @@ def _ms_worker(args):
 def _solve_in_processes(jobs: list, max_workers: int) -> list[ScheduleSolution] | None:
     """Run the starts in forked processes; None if processes cannot be used here.
 
-    Only that one case returns None. An error raised by a start itself, such as a
-    bad configuration, comes straight back to the caller: rerunning it would fail
-    the same way after spending the time budget again."""
+    An error raised by a start goes to the caller: another run would fail the same way.
+    """
     try:
         import multiprocessing as mp
         from concurrent.futures import ProcessPoolExecutor
@@ -889,10 +801,9 @@ def _solve_in_processes(jobs: list, max_workers: int) -> list[ScheduleSolution] 
         # A daemonic process (a multiprocessing.Pool worker) may not have children.
         if mp.current_process().daemon:
             return None
-        # 'fork' avoids re-running the caller's __main__ (which 'spawn' does,
-        # breaking calls from a REPL/stdin/notebook) and gives true parallelism.
-        # ValueError: no fork on this platform (e.g. Windows). The others: no
-        # working semaphores to build the pool's queues with.
+        # 'spawn' would run the caller's __main__ again, which breaks calls from a REPL or a notebook.
+        # ValueError: no fork on this platform (Windows). The others: no working semaphores for the pool's
+        # queues.
         pool = ProcessPoolExecutor(max_workers=max_workers, mp_context=mp.get_context("fork"))
     except (ValueError, OSError, NotImplementedError, ImportError):
         return None
@@ -908,7 +819,7 @@ def _solve_in_processes(jobs: list, max_workers: int) -> list[ScheduleSolution] 
             return None
 
 
-# The worker parameters that act only through a cost: (field, the cost that reads it).
+# The worker fields that act only through a cost, and the cost that reads them.
 _WORKER_COSTS = (
     ("unavailable_dates", "employee_unavailability_cost"),
     ("undesired_dates", "undesired_day_cost"),
@@ -918,12 +829,10 @@ _WORKER_COSTS = (
 
 
 def parameter_uses(model_input: SchedulingInput) -> list[ParameterUse]:
-    """The parameters `model_input` sets away from their defaults that act only through a cost.
-
-    `solve_request` refuses a request whose constraints (``model_input.constraints``, or the
-    ``constraints`` it is given) hold none of a parameter's costs
-    (`optimaru._constraint.require_costs`). `desired_shift_cost` is off by default, so a
-    worker's `desired_shifts` needs it picked. The table is in docs/input-fields.md."""
+    """The parameters `model_input` sets that act only through a cost (docs/input-fields.md). `solve_request`
+    refuses a request without any of their costs. `desired_shift_cost` is off by default, so `desired_shifts`
+    needs it picked.
+    """
     uses = []
     for worker in model_input.workers:
         for field, cost in _WORKER_COSTS:
@@ -936,23 +845,22 @@ def parameter_uses(model_input: SchedulingInput) -> list[ParameterUse]:
 
 
 def _with_constraints(request: ScheduleRequest, constraints) -> ScheduleRequest:
-    """`request` with ``constraints`` as its ``model_input.constraints``. The request given is not changed."""
+    """A copy of `request` with ``constraints`` as its ``model_input.constraints``."""
     if isinstance(constraints, _core.DecomposedCalculator):
         raise TypeError("solve_request takes constraints as a list of specs, not a DecomposedCalculator")
     constraints = list(constraints)  # a generator is read once
     if any(isinstance(constraint, str) for constraint in constraints):
         raise TypeError("solve_request takes constraints as specs (or their JSON dicts), not as names")
-    # A copy with the one field replaced: assignment validates the new list only.
+    # Assigning the field validates only the new list.
     model_input = request.model_input.model_copy()
     model_input.constraints = constraints
     return request.model_copy(update={"model_input": model_input})
 
 
 def _for_the_api(request: ScheduleRequest, constraints) -> ScheduleRequest:
-    """`request` as the optimaru API takes it: the selection inside it, every pick a constraint model.
+    """`request` as the optimaru API takes it, with the constraints inside.
 
-    Assigning the list validates it, so a spec that reached ``model_input.constraints``
-    through an in-place edit is sent with its name, like the ones the request was built with.
+    Assigning the list validates it, so that a spec added in place is sent with its name too.
     """
     return _with_constraints(request, request.model_input.constraints if constraints is None else constraints)
 
@@ -964,81 +872,57 @@ def solve_request(
     constraints=None,
     select: Callable[[list[ScheduleSolution]], ScheduleSolution] | None = None,
 ) -> ScheduleSolution:
-    """Solve a pydantic request end-to-end and return the pydantic solution.
+    """Solve a request and return the solution.
 
-    ``constraints``, a list of constraint specs (see `optimaru.employee_scheduling.constraints`)
-    as ``solve`` takes it, replaces ``request.model_input.constraints`` for this solve; None scores
-    the request's own constraints. The request is not changed.
+    ``constraints``, a list of specs (see `optimaru.employee_scheduling.constraints`), replaces the request's
+    own for this solve. The request is not changed. A request that sets a parameter whose costs its constraints
+    leave out is refused with ValueError (`parameter_uses`).
 
-    ``request.parallel_solver_count`` or ``settings.multi_start`` > 1 runs that many
-    independent solves (the larger of the two; seeds ``random_seed + i``) in
-    parallel processes and returns the best-scoring one. Each start gets the
-    full ``time_limit_seconds`` and at most one start per core runs at a time. The
-    metaheuristic has real run-to-run variance, so best-of-n is a cheap,
-    reliable quality lift (and uses the extra cores). 1 (default) is a single
-    solve.
+    With ``request.parallel_solver_count`` or ``settings.multi_start`` > 1, that many independent solves (seeds
+    ``random_seed + i``) run in parallel processes, at most one per core at a time, each with the full
+    ``time_limit_seconds``. The best score wins, or the solution ``select`` picks from the list of all of them.
 
-    Parallel starts are forked. Forking a process that runs other threads is
-    unsafe: the child gets a copy of any lock another thread held and can hang
-    on it, Python 3.12+ warns with a DeprecationWarning, and macOS system
-    libraries may abort in the child. From a threaded host, call this in a
-    subprocess of its own, or stay at one start. A single start does not fork,
-    and releases the GIL while it solves.
+    The processes are forked, which is unsafe in a process with other threads: the child can hang on a lock
+    another thread held, Python 3.12+ warns, and macOS libraries may abort. From a threaded host, call this in a
+    subprocess of its own or stay at one start, which does not fork and releases the GIL.
 
-    Where processes cannot be used (no fork, a daemonic process) or a worker
-    dies, the starts run one after another, so the wall time can reach n times
-    ``time_limit_seconds``. An error raised by a start is not retried.
-
-    ``select`` lets the caller pick the best-of-n candidate itself (given the
-    full list of solutions) instead of the built-in faithful-score key -- e.g.
-    to rank candidates on an external objective the internal score only
-    approximates. Ignored for a single start.
-
-    A request that sets a parameter whose costs its constraints leave out is refused with
-    ValueError (`parameter_uses`): the solve would not score it. ``es.solve`` on a compiled
-    schedule is not checked."""
+    Where processes cannot be used, or one dies, the starts run one after another and take up to n times the
+    time limit. An error raised by a start is not retried.
+    """
     if constraints is not None:
         request = _with_constraints(request, constraints)
-    # No check_picks: the picks of a request are validated with its model already.
+    # No check_picks: the picks were validated with the request.
     require_costs(parameter_uses(request.model_input), request.model_input.constraints)
     n = max(request.parallel_solver_count, request.settings.multi_start)
     if n <= 1:
         return _build_and_solve(request, request._effective("random_seed"))
 
-    # Portfolio multi-start: start i uses seed random_seed+i AND per-start config
-    # overrides portfolio[i % len] (diversifying late_acceptance_size / ruin
-    # aggressiveness so the n starts explore complementary basins rather than
-    # n seeds of one identical config). Empty portfolio => all identical.
+    # Start i has seed random_seed + i and the settings portfolio[i % len].
     port = request.settings.portfolio
     seed = request._effective("random_seed")
     jobs = [(request, seed + i, port[i % len(port)] if port else {}) for i in range(n)]
     solutions = _solve_in_processes(jobs, min(n, os.cpu_count() or 1))
     if solutions is None:
-        # Sequential best-of-n, so the feature always works, just without the
-        # parallel speedup.
+        # One after the other when processes cannot be used.
         solutions = [_build_and_solve(r, s, o) for r, s, o in jobs]
     if select is not None:
         return select(solutions)
 
-    # Higher score is better: hard first (<= 0, closer to 0), then FAITHFUL soft.
-    # The faithful soft un-inflates the search-boosted shift_coverage_cost
-    # (divide that cost by the divisor) so the winner is the best on the true
-    # objective, not on the boosted internal score. div = 1 => plain score_soft.
+    # Hard first, then soft with the raised shift_coverage_cost divided by the divisor (see
+    # select_coverage_divisor). div = 1 is score_soft itself.
     div = request.settings.select_coverage_divisor
 
     def _faithful_key(s: ScheduleSolution) -> tuple[int, float]:
         if div == 1.0:
             return (s.score_hard, s.score_soft)
         cov = sum(t.cost for t in s.constraint_totals if t.is_hard is False and t.name == "shift_coverage_cost")
-        # constraint_totals cost is positive for penalties; score_soft is its negative.
-        # Removing the boost inflation (cov -> cov/div) lifts the soft score by
-        # the inflated excess cov*(1 - 1/div).
+        # A cost is positive and score_soft negative, so cov -> cov/div raises soft by cov*(1 - 1/div).
         return (s.score_hard, s.score_soft + cov * (1.0 - 1.0 / div))
 
     return max(solutions, key=_faithful_key)
 
 
-# The names of earlier versions, kept as aliases.
+# Aliases.
 Rule = ConstraintModel
 RuleBase = ConstraintModelBase
 RuleTotal = ConstraintTotal
@@ -1052,12 +936,10 @@ def recommend_request(
 ) -> list[dict[str, Any]]:
     """The best ``top`` workers for one shift in the request's schedule, best first, as JSON values.
 
-    The schedule is the shifts' ``worker`` (`with_initial_solution` writes a solved schedule
-    into them); a shift without one is unassigned. Each row is
-    `optimaru.employee_scheduling.recommend_placements`'s: ``"value"`` (the worker id),
-    ``"score"`` (as a string), ``"score_change"`` ([hard, soft]) and ``"constraints"``.
-    ``constraints`` replaces the request's own constraints, as for `solve_request`. Local and
-    read-only: never sent to the optimaru API.
+    The schedule is the shifts' ``worker`` (`with_initial_solution` writes a solved one into them). Each row has
+    ``"value"`` (the worker id), ``"score"`` (as a string), ``"score_change"`` ([hard, soft]) and
+    ``"constraints"``. ``constraints`` replaces the request's own, as in `solve_request`. Read-only, and never
+    sent to the optimaru API.
     """
     if constraints is not None:
         request = _with_constraints(request, constraints)
@@ -1069,10 +951,9 @@ def recommend_request(
 def explain_request(request: ScheduleRequest, *, constraints=None) -> dict[str, Any]:
     """What each assigned shift costs and what keeps each unassigned one out, as JSON values.
 
-    `optimaru.employee_scheduling.explain_placements` on the request's schedule (the shifts'
-    ``worker``): an assigned shift's row moves it to its best other worker
-    (``"alternative"``), an unassigned one's is its best worker and the constraints in the
-    way (``"blocked_by"``); pinned shifts are listed under ``"skipped"``. Local and read-only.
+    `explain_placements` on the request's schedule (the shifts' ``worker``): an assigned shift has its best
+    other worker (``"alternative"``), an unassigned one its best worker and the constraints in the way
+    (``"blocked_by"``). Pinned shifts are under ``"skipped"``. Read-only, and never sent to the optimaru API.
     """
     if constraints is not None:
         request = _with_constraints(request, constraints)

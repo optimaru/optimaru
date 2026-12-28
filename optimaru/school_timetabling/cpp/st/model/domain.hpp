@@ -11,45 +11,24 @@
 
 namespace st {
 
-// ---------------------------------------------------------------------------
-// Score
-// ---------------------------------------------------------------------------
-// The score type comes from the generic engine (core/optimaru/). All seven school
-// timetabling constraints count whole lesson pairs / lessons, so both levels
-// stay integral (soft is stored in the engine's double field).
+// Every term counts whole lessons or pairs, so both levels stay integral.
 using Score = optimaru::Score;
 
-// ---------------------------------------------------------------------------
-// Timeslot  (problem fact)
-// ---------------------------------------------------------------------------
-// A (day, period) pair: Korean schools schedule by numbered periods, not
-// clock times. day 0 = Monday; period is 1-based. Two periods are consecutive
-// when they share a day and differ by exactly 1.
-// (day, period) pairs are assumed unique within a Timetable.
+// One (day, period) cell, unique within a Timetable. Two periods are consecutive when they are on
+// one day and differ by 1.
 struct Timeslot {
     int day = 0;     // 0=Mon .. 4=Fri (5=Sat allowed)
     int period = 1;  // 1-based period of the day
 };
 
-// ---------------------------------------------------------------------------
-// Room  (problem fact)
-// ---------------------------------------------------------------------------
-// `type` is informational only (regular/science lab/gym/...):
-// no hard constraint restricts which lessons a room may host.
+// `type` is information only.
 struct Room {
     std::string name;
     std::string type;
 };
 
-// ---------------------------------------------------------------------------
-// Lesson  (entity)
-// ---------------------------------------------------------------------------
-// slotRoom is the only decision variable. The engine supports one assignment int
-// variable per entity, so the two decisions per lesson (timeslot, room) are
-// composed into a single value:
-//   slotRoom = timeslotIndex * roomCount + roomIndex
-// -1 means unassigned (no timeslot and no room). Decoding helpers live
-// on Timetable, which knows roomCount.
+// One lesson. The engine has one int variable per entity, so timeslot and room share it: slotRoom =
+// timeslotIndex * roomCount + roomIndex (-1 = unassigned). Timetable decodes it.
 struct Lesson {
     std::string id;
     std::string subject;
@@ -58,49 +37,40 @@ struct Lesson {
 
     int slotRoom = -1;  // decision variable; -1 == unassigned
 
-    // Pinned lessons keep their slotRoom fixed (e.g. a lesson nailed to a
-    // specific period by school policy). They are scored like any lesson but
-    // never moved/reassigned by the solver.
+    // Scored, never moved.
     bool pinned = false;
 
-    // Precomputed by ScoreCalculator::prepare (interned string ids; kept at
-    // the end so the 4-field brace-initialisers elsewhere still compile):
+    // Filled by ScoreCalculator::prepare(). At the end, so that brace initialisers with the first
+    // fields compile.
     int teacherId = -1;
     int groupId = -1;
     int groupSubjectId = -1;  // (studentGroup, subject) pair id
 };
 
-// ---------------------------------------------------------------------------
-// Timetable  (solution)
-// ---------------------------------------------------------------------------
 struct Timetable {
     std::vector<Timeslot> timeslots;
     std::vector<Room> rooms;
     std::vector<Lesson> lessons;
 
-    // Teacher unavailability: the timeslot
-    // indices where a teacher cannot teach, keyed by teacher name. Teachers
-    // absent from the map are always available; entries for teachers without
-    // lessons are ignored.
+    // Teacher name -> the timeslot indices the teacher cannot take. A teacher left out is always
+    // available.
     std::map<std::string, std::set<int>> teacherUnavailable;
 
     Score score;
 
-    // Set once by ScoreCalculator::prepare; guards against re-interning the
-    // teacher/group ids on every score call.
+    // Set by ScoreCalculator::prepare().
     bool prepared = false;
 
-    // Filled by ScoreCalculator::prepare:
+    // Filled by ScoreCalculator::prepare():
     int teacherCount = 0;
     int groupCount = 0;
     int groupSubjectCount = 0;
-    // Period adjacency: same-day period+1 / period-1 timeslot index, or -1.
+    // The timeslot one period later or earlier on the same day, or -1.
     std::vector<int> nextSlot;
     std::vector<int> prevSlot;
-    // Flattened teacherUnavailable: teacherId * timeslotCount() + timeslot.
+    // teacherUnavailable as teacherId * timeslotCount() + timeslot.
     std::vector<char> teacherUnavailableFlat;
 
-    // --- composite slotRoom encoding helpers ---
     int timeslotCount() const { return static_cast<int>(timeslots.size()); }
     int roomCount() const { return static_cast<int>(rooms.size()); }
     int slotRoomCount() const { return timeslotCount() * roomCount(); }
@@ -113,10 +83,8 @@ struct Timetable {
 
 }  // namespace st
 
-// ---------------------------------------------------------------------------
-// SolutionTraits specialization: entities are lessons, the decision variable
-// is Lesson::slotRoom, the value range is the (timeslot x room) grid.
-// ---------------------------------------------------------------------------
+// Entities are lessons, the variable is Lesson::slotRoom, the values are the (timeslot, room)
+// cells.
 template <>
 struct optimaru::SolutionTraits<st::Timetable> {
     static constexpr optimaru::Shape shape = optimaru::Shape::Assignment;

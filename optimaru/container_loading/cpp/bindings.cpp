@@ -1,6 +1,3 @@
-// pybind11 bindings for the container-loading C++ core.
-// The Python extension links the cl::* implementations (cl/ beside this file) and imports
-// the generic optimaru engine header-only from core/optimaru.
 #include <pybind11/functional.h>  // std::function <-> Python callable (on_new_best)
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>  // std::vector / std::string / std::optional conversions
@@ -21,9 +18,7 @@
 #include "optimaru/python/placement_binding.hpp"
 #include "optimaru/python/score_binding.hpp"
 
-// Constraints a build scores beyond the default assembly (optimaru::python::ConstraintExtension,
-// constraint_binding.hpp). This repository has none: the header exists only in builds that add
-// them.
+// A build's own constraints (optimaru::python::ConstraintExtension). This repository has none.
 #if __has_include("cl/ext/constraints.hpp")
 #include "cl/ext/constraints.hpp"
 #endif
@@ -163,9 +158,6 @@ PYBIND11_MODULE(_core, m) {
             .def_readwrite("allowed_containers", &Item::allowedContainers)
             .def_readwrite("segregation_class", &Item::segregationClass)
             .def_readwrite("manual_unload", &Item::manualUnload)
-            // Derived (refreshed by calculate_score / solve): the container
-            // index (-1 = not placed), the place among its placed items, the
-            // corner nearest the origin and the size after rotation.
             .def_readonly("container", &Item::container)
             .def_readonly("sequence", &Item::sequence)
             .def_readonly("x", &Item::x)
@@ -224,7 +216,6 @@ PYBIND11_MODULE(_core, m) {
             .def_readwrite("max_offset_width", &Container::maxOffsetWidth)
             .def_readwrite("tags", &Container::tags)
             .def_readwrite("tare_weight", &Container::tareWeight)
-            // (id, position, max_load, empty_load): two axle groups or none.
             .def_property(
                     "axle_groups",
                     [](const Container& container) {
@@ -239,15 +230,12 @@ PYBIND11_MODULE(_core, m) {
                     })
             .def_readwrite("dim_divisor", &Container::dimDivisor)
             .def_readwrite("zone", &Container::zone)
-            // The decision: the item indices in loading order.
             .def_readwrite("items", &Container::items)
-            // Derived (refreshed by calculate_score / solve).
             .def_readonly("placed_items", &Container::placedItems)
             .def_readonly("unplaced_items", &Container::unplacedItems)
             .def_readonly("loaded_weight", &Container::loadedWeight)
             .def_readonly("loaded_volume", &Container::loadedVolume)
             .def_readonly("used_length", &Container::usedLength)
-            // Derived: per stage (after_stop, None at departure), the load on each axle group.
             .def_property_readonly(
                     "axle_loads",
                     [](const Container& container) {
@@ -256,7 +244,6 @@ PYBIND11_MODULE(_core, m) {
                             stages.emplace_back(stage.afterStop, stage.loads);
                         return stages;
                     })
-            // (item, blocks, "door" | "top"): the unloading pairs left.
             .def_property_readonly("unloading_violations",
                                    [](const Container& container) {
                                        std::vector<std::tuple<int, int, std::string>> out;
@@ -266,8 +253,6 @@ PYBIND11_MODULE(_core, m) {
                                        return out;
                                    })
             .def_property_readonly("fill_ratio", &Container::fillRatio)
-            // Derived: what it bills (0 when it holds no placed item) and, with
-            // rate tables, what that costs to ship.
             .def_readonly("billed_weight", &Container::billedWeight)
             .def_readonly("shipping_cost", &Container::shippingCost)
             .def("__repr__", &containerRepr);
@@ -324,9 +309,6 @@ PYBIND11_MODULE(_core, m) {
                  py::arg("reach_length") = 0,
                  py::arg("stop_zones") = std::vector<std::pair<int, int>>{},
                  py::arg("rate_tables") = std::vector<RateTable>{})
-            // NOTE: element access returns copies (a write to
-            // problem.containers[i].items is lost); use set_loading for the
-            // loading orders, or assign a whole list back.
             .def_property(
                     "containers",
                     [](const ContainerLoadingProblem& problem) { return problem.containers; },
@@ -339,7 +321,6 @@ PYBIND11_MODULE(_core, m) {
                         problem.items = std::move(items);
                     })
             .def_readwrite("min_support_ratio", &ContainerLoadingProblem::minSupportRatio)
-            // (top, bottom): items of stack group `top` may not stand on items of `bottom`.
             .def_property(
                     "stacking_rules",
                     [](const ContainerLoadingProblem& problem) {
@@ -352,7 +333,6 @@ PYBIND11_MODULE(_core, m) {
                        const std::vector<std::pair<std::string, std::string>>& rules) {
                         problem.stackingRules = toRules(rules);
                     })
-            // (group, all_or_none, single_container): how a group's items are loaded.
             .def_property(
                     "group_rules",
                     [](const ContainerLoadingProblem& problem) {
@@ -364,8 +344,6 @@ PYBIND11_MODULE(_core, m) {
                     [](ContainerLoadingProblem& problem, const std::vector<GroupRuleTuple>& rules) {
                         problem.groupRules = toGroupRules(rules);
                     })
-            // (a, b, distance): items of classes a and b in different containers
-            // (distance None) or at least `distance` apart.
             .def_property(
                     "segregation_rules",
                     [](const ContainerLoadingProblem& problem) {
@@ -378,10 +356,7 @@ PYBIND11_MODULE(_core, m) {
                        const std::vector<SegregationTuple>& rules) {
                         problem.segregationRules = toSegregationRules(rules);
                     })
-            // 0 = strict; > 0: a later item wholly within this distance of an
-            // earlier item's door-side face is not in its way.
             .def_readwrite("reach_length", &ContainerLoadingProblem::reachLength)
-            // (unload_order, length): one zone per stop, door side first.
             .def_property(
                     "stop_zones",
                     [](const ContainerLoadingProblem& problem) {
@@ -394,11 +369,8 @@ PYBIND11_MODULE(_core, m) {
                        const std::vector<std::pair<int, int>>& zones) {
                         problem.stopZones = toZones(zones);
                     })
-            // What a used container costs to ship by its billed weight, one
-            // table per zone (shipping_cost).
             .def_readwrite("rate_tables", &ContainerLoadingProblem::rateTables)
             .def_readonly("score", &ContainerLoadingProblem::score)
-            // The decision: per container, the item indices in loading order.
             .def("loading",
                  [](const ContainerLoadingProblem& problem) {
                      std::vector<std::vector<int>> lists;
@@ -427,7 +399,6 @@ PYBIND11_MODULE(_core, m) {
                             problem.containers[c].items = lists[c];
                     },
                     py::arg("loading"))
-            // Derived (as of the last calculate_score / solve).
             .def("containers_used", &ContainerLoadingProblem::containersUsed)
             .def("unplaced_items", [](const ContainerLoadingProblem& problem) {
                 std::vector<int> unplaced;
@@ -461,15 +432,11 @@ PYBIND11_MODULE(_core, m) {
     optimaru::python::bind_solver_config(
             py::class_<Solver::Config>(m, "SolverConfig", py::module_local()))
             .def(py::init<>())
-            // Largest items first, each into the first container that takes it
-            // (cpp/cl/construct/construction.hpp); False = cheapest insertion.
             .def_readwrite("first_fit_decreasing", &Solver::Config::first_fit_decreasing)
             .def_readwrite("relocate_move_weight", &Solver::Config::relocate_weight)
             .def_readwrite("list_swap_move_weight", &Solver::Config::list_swap_weight)
             .def_readwrite("two_opt_move_weight", &Solver::Config::two_opt_weight)
             .def_readwrite("or_opt_move_weight", &Solver::Config::or_opt_weight)
-            // EmptyContainerMove: empty one of the least filled containers into
-            // the others in one move (cpp/cl/move/custom/empty_container.hpp).
             .def_readwrite("empty_container_moves", &Solver::Config::empty_container_moves)
             .def_property(
                     "empty_container_candidates",
@@ -479,32 +446,21 @@ PYBIND11_MODULE(_core, m) {
                             throw py::value_error("empty_container_candidates must be positive");
                         c.empty_container_candidates = count;
                     })
-            // RepackPairMove: two containers loaded again, group by group and largest
-            // first (cpp/cl/move/custom/repack_pair.hpp).
             .def_readwrite("repack_moves", &Solver::Config::repack_moves)
-            // SwitchContainerMove: a load into empty containers of another size or
-            // cost (cpp/cl/move/custom/switch_container.hpp).
             .def_readwrite("switch_container_moves", &Solver::Config::switch_container_moves)
-            // StopOrderMove: a loading order put back in stop blocks, with one
-            // change inside a block (cpp/cl/move/custom/stop_order.hpp).
             .def_readwrite("stop_order_moves", &Solver::Config::stop_order_moves)
-            // Nearby selection by stop, only with unloading orders.
             .def_readwrite("nearby_probability", &Solver::Config::nearby_probability)
             .def_readwrite("nearby_size", &Solver::Config::nearby_size);
 
     py::class_<Solver>(m, "Solver", py::module_local())
             .def(py::init<>())
             .def(py::init<Solver::Config>(), py::arg("config"))
-            // Solves in place: sets the loading orders, the derived fields and
-            // problem.score. The GIL is released so parallel workers can fire
-            // on_new_best.
+            // Without the GIL, so that the workers of a multi-start can call on_new_best.
             .def("solve", py::overload_cast<ContainerLoadingProblem&>(&Solver::solve),
                  py::arg("problem"), py::call_guard<py::gil_scoped_release>())
-            // Same solve, scored by a caller-chosen constraint set (see
-            // optimaru.container_loading.constraints). The picks replace the
-            // defaults; None keeps them. A name may be picked several times:
-            // every pick is its own instance (a fresh copy of the default
-            // component) with its own knobs.
+            // The same solve, scored by the constraints given
+            // (optimaru.container_loading.constraints); None = the default set. A name may be
+            // picked several times, each pick with its own knobs.
             .def(
                     "solve_with_constraints",
                     [](Solver& solver, ContainerLoadingProblem& problem,
@@ -514,14 +470,9 @@ PYBIND11_MODULE(_core, m) {
                     },
                     py::arg("problem"), py::arg("constraints") = py::none());
 
-    // constraint_costs(), list_constraints() and constraint_info(), off the
-    // default assembly. The units of constraint_costs() are the containers.
     opy::bind_constraints<ContainerLoadingProblem>(
             m, "problem", [] { return defaultConstraints(); }, &ScoreCalculator::prepare);
 
-    // recommend_placements() and explain_placements() on the objective of
-    // constraint_costs(). An item is placed alone at a position of a container's loading order; the
-    // decoder turns the order into the item's place, as in a solve.
     opy::PlacementNames<ContainerLoadingProblem> names;
     names.noun = "item";
     names.element = [](const ContainerLoadingProblem& s, int i) {

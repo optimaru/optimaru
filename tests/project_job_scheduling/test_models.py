@@ -1,4 +1,4 @@
-"""pydantic model serialization/validation/engine conversion tests."""
+"""The pydantic model and its engine conversion."""
 
 import pytest
 from pydantic import ValidationError
@@ -27,14 +27,13 @@ def test_to_core_from_core_roundtrip():
     core = model.to_core()
     pj.calculate_score(core)
     solved = ProjectJobScheduleModel.from_core(core)
-    # Structural fields come back intact (including successor lists; order-insensitive).
+    # The facts come back as they were (successor lists in any order).
     assert [p.id for p in solved.projects] == [p.id for p in model.projects]
     assert [r.id for r in solved.resources] == [r.id for r in model.resources]
     assert [j.id for j in solved.jobs] == [j.id for j in model.jobs]
     for original, restored in zip(model.jobs, solved.jobs):
         assert sorted(original.successor_job_ids) == sorted(restored.successor_job_ids)
         assert [m.id for m in original.execution_modes] == [m.id for m in restored.execution_modes]
-    # SOURCE/SINK keep their fixed values (first mode, delay 0).
     for job, allocation in zip(solved.jobs, solved.allocations):
         if job.job_type != "STANDARD":
             assert allocation.execution_mode_id == job.execution_modes[0].id
@@ -49,7 +48,7 @@ def test_mode_delay_encoding():
     value = core.encode_value(7, 2)
     assert core.delay_of_value(value) == 7
     assert core.mode_slot_of_value(value) == 2
-    # SOURCE (one mode) job: slot 2 -> mode index 2 % 1 == 0.
+    # SOURCE has one mode: slot 2 -> mode 2 % 1 = 0.
     assert core.execution_mode_index_of_value(0, value) == 0
     with pytest.raises(ValueError):
         core.encode_value(500, 0)  # delay out of range

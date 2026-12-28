@@ -2,10 +2,10 @@ from ..._constraint import Constraint
 
 
 class FirstAssignmentNotDepartingFromHomeCost(Constraint):
-    """The first assignment not departing from the home airport. Default: soft, weight 1000.
+    """First assignments that do not depart from the home airport. Default: soft, weight 1000.
 
-    It means getting there on one's own time. All ties at the earliest departure
-    time count."""
+    Every assignment at the crew member's earliest departure time counts.
+    """
 
     name = "first_assignment_not_departing_from_home_cost"
     label_en = "First flight not from home"

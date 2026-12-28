@@ -1,11 +1,9 @@
-"""Pydantic v2 mirror of the engine domain — for JSON serialization/deserialization.
+"""The packaging schedule as a pydantic model, the JSON contract, with everything by id.
 
-Mirrors `_core`'s Product/Operator/Line/Job/PackagingSchedule 1:1, but times are
-`datetime.datetime` (naive == UTC, converted to epoch minutes) and cleaning times are a
-"previous product id -> timedelta" map. The line's `job_ids` order is the
-source of truth for the assignment, and each job's line_id / start_cleaning_date_time /
-start_production_date_time / end_date_time are result-only fields
-(ignored by `to_core`)::
+Times are `datetime.datetime` (naive = UTC) and cleaning times a map from the previous product's id to a
+timedelta; the engine object has epoch minutes and a matrix. A line's `job_ids`, in order, are the assignment.
+The jobs' line_id, start_cleaning_date_time, start_production_date_time and end_date_time are results, ignored
+by `to_core`::
 
     from optimaru.food_packaging.models import PackagingScheduleModel
 
@@ -44,14 +42,14 @@ _EPOCH = datetime(1970, 1, 1)
 
 
 def datetime_to_minute(value: datetime) -> int:
-    """naive (=UTC) or tz-aware datetime -> epoch minutes (from 1970-01-01T00:00)."""
+    """Epoch minutes of a datetime (naive = UTC)."""
     if value.tzinfo is not None:
         value = value.astimezone(timezone.utc).replace(tzinfo=None)
     return int((value - _EPOCH).total_seconds()) // 60
 
 
 def minute_to_datetime(minute: int) -> datetime:
-    """epoch minutes -> naive (=UTC) datetime."""
+    """The naive UTC datetime of an epoch minute."""
     return _EPOCH + timedelta(minutes=minute)
 
 
@@ -60,12 +58,11 @@ def _opt_to_datetime(minute: int | None) -> datetime | None:
 
 
 class ProductModel(StrictModel):
-    """A product. cleaning_durations maps a previous product to the cleaning time:
-    keys are the id of the product made on the line 'just before'. A (previous, current)
-    pair without an entry may never be neighbours on a line: scoring such a schedule raises
-    ValueError, and so does solving a problem whose search could put the two next to each
-    other (two unpinned jobs of those products, or the last pinned job of a line and an
-    unpinned one). A negative duration is refused."""
+    """A product. cleaning_durations maps the id of the product made just before it on the line to the cleaning
+    time (>= 0). Two products without an entry may never be neighbours: scoring such a schedule raises
+    ValueError, and so does solving a problem whose search could put them side by side (two unpinned jobs, or
+    the last pinned job of a line and an unpinned one).
+    """
 
     id: str
     name: str
@@ -77,10 +74,9 @@ class OperatorModel(StrictModel):
 
 
 class JobModel(StrictModel):
-    """A packaging job (an element of a line's job list). LineModel.job_ids is the source
-    of truth for the assignment; line_id and start_cleaning/start_production/end are
-    result-only derived fields (ignored by to_core). min_start_time and priority are read
-    by no constraint."""
+    """A packaging job. line_id and the start and end times are results, ignored by to_core: LineModel.job_ids is
+    the assignment. No constraint reads min_start_time and priority.
+    """
 
     id: str
     name: str
@@ -99,8 +95,9 @@ class JobModel(StrictModel):
 
 
 class LineModel(StrictModel):
-    """A production line. job_ids is the decision (the line's jobs, order matters);
-    operator_id is the second decision, the line's operator."""
+    """A production line. job_ids is the decision, in production order; operator_id, the line's operator, is the
+    second one.
+    """
 
     id: str
     name: str
@@ -110,9 +107,9 @@ class LineModel(StrictModel):
 
 
 class PackagingScheduleModel(StrictModel):
-    """The whole schedule. The score is a read-only result, kept as separate fields.
-    Jobs in no line's job_ids are unassigned (the solver leaves pinned unassigned
-    jobs alone, and the rest can get assigned on a re-solve)."""
+    """The whole schedule. The score fields are results. A job in no line's job_ids is unassigned: the solver may
+    place it, unless it is pinned.
+    """
 
     from_date: date  # inclusive
     to_date: date  # exclusive
@@ -125,7 +122,7 @@ class PackagingScheduleModel(StrictModel):
     score_soft: int | None = None
 
     def to_core(self) -> "_core.PackagingSchedule":
-        """pydantic -> engine object."""
+        """The engine object of this model."""
         product_index = {p.id: i for i, p in enumerate(self.products)}
         operator_index = {o.id: i for i, o in enumerate(self.operators)}
         job_index = {j.id: i for i, j in enumerate(self.jobs)}
@@ -191,10 +188,9 @@ class PackagingScheduleModel(StrictModel):
 
     @classmethod
     def from_core(cls, schedule: "_core.PackagingSchedule") -> "PackagingScheduleModel":
-        """engine object -> pydantic (including the current assignment, derived times and score)."""
+        """The model of an engine object, with its assignment, derived times and score."""
         schedule.update_shadow_variables()
-        # Accessing a pybind vector field copies the whole list, so read it
-        # only once.
+        # Reading a field of the engine object copies the whole list: read it once.
         core_products = schedule.products
         core_operators = schedule.operators
         core_lines = schedule.lines
@@ -255,28 +251,18 @@ class PackagingScheduleModel(StrictModel):
 def with_initial_solution(
     problem: PackagingScheduleModel, solution: PackagingScheduleModel | dict
 ) -> PackagingScheduleModel:
-    """Return a copy of `problem` whose search starts from `solution`.
+    """A copy of `problem` whose search starts from `solution`: a solved model, or a dict of that shape.
 
-    `solution` is what a solve returned, as the model or as its JSON dict. Each
-    line's `job_ids` and `operator_id` become the ones it has there, replacing
-    what `problem` had; a line the solution leaves out starts empty, with no
-    operator. Lines and jobs are matched by id. Only those two fields are read:
-    the jobs' pins, the facts and the derived fields stay as `problem` has them.
+    Lines and jobs are matched by id. Each line takes its `job_ids` and `operator_id` from `solution`; a line
+    left out starts empty, with no operator. Jobs on no line are placed by the construction, which may leave
+    them unassigned when that scores best. Everything else stays as on `problem`.
 
-    Jobs in no line are placed by construction, which may also leave them in the
-    unassigned pool when that scores best. A solution that assigns every job is
-    the exact starting point of the job lists.
+    The operators are not fixed: after the search, even one with a time limit of 0, a line moves to another
+    operator when that lowers the cleaning conflicts (with `constraints=`, when it improves the score).
 
-    The operators are not fixed. `improve_operator_assignment` runs after the
-    search even with no time to search, and moves a seeded operator whenever
-    that strictly cuts the cleaning conflict (with `constraints=`, when the
-    schedule then scores better on those picks).
-
-    Pinned jobs stay problem facts: a line in `solution` must start with the
-    pinned jobs it has in `problem`, and no other pinned job may appear. Raises
-    ValueError otherwise, on an unknown line, job or operator, on a line or job
-    given twice, and on a job following another with no cleaning time between
-    their products.
+    Raises ValueError for an unknown line, job or operator, a line or job given twice, two neighbours without a
+    cleaning time between their products, and pinned jobs that differ: each line must start with the pinned jobs
+    it has in `problem`, with no other pinned job anywhere.
     """
     solved: dict[str, LineModel] = {}
     for line in PackagingScheduleModel.model_validate(solution).lines:
@@ -323,8 +309,9 @@ def with_initial_solution(
 def disruption_reference(problem: PackagingScheduleModel, plan) -> "_core.PackagingSchedule":
     """The compiled `problem` holding `plan` (a solved model or its dict): a ``DisruptionCost`` reference.
 
-    Prepared (``calculate_score`` does it): the engine reads the reference's lists through the
-    pinned-job translation that only a prepared schedule has."""
+    ``calculate_score`` prepares it: the engine reads the lists through the translation of the pinned jobs that
+    only a prepared schedule has.
+    """
     core = with_initial_solution(problem, plan).to_core()
     _core.calculate_score(core)
     return core
@@ -333,10 +320,10 @@ def disruption_reference(problem: PackagingScheduleModel, plan) -> "_core.Packag
 def disruption(solved, reference) -> DisruptionReport:
     """How far `solved` moved from `reference`, two solved models (or dicts) matched by line and job id.
 
-    ``changed`` is the jobs on another line than in `reference`, or now unassigned (what
-    `DisruptionCost` counts), ``by_unit`` the same by the line id they left, and ``reordered`` the
-    jobs whose predecessor on their line changed. Pinned jobs never count. `reference` may be a plan
-    of an earlier problem: jobs it does not schedule are new and never count."""
+    ``changed``: the jobs on another line, or now unassigned (what `DisruptionCost` counts). ``by_unit``: the
+    same by the line id they left. ``reordered``: the jobs whose predecessor on their line changed. Pinned jobs
+    never count. Jobs the reference leaves out are new and never count.
+    """
     from .constraints import DisruptionCost
 
     solved = solved if isinstance(solved, PackagingScheduleModel) else PackagingScheduleModel.model_validate(solved)
@@ -348,17 +335,16 @@ def disruption(solved, reference) -> DisruptionReport:
 
 
 class PackagingScheduleRequest(SolveRequest):
-    """The packaging schedule with the settings of one solve (see `SolveRequest` for those)."""
+    """The packaging schedule with the settings of one solve (see `SolveRequest`)."""
 
     model_input: PackagingScheduleModel
 
 
 def solve_request(request: PackagingScheduleRequest, *, constraints=None) -> PackagingScheduleModel:
-    """Solve a pydantic request and return the solved problem model.
+    """Solve a pydantic request and return the solved problem model. The request is not changed.
 
-    This is ``solve(request.model_input, ...)`` with the request's settings as the keywords
-    of the same names (see `SolveRequest`), and ``constraints`` the selection ``solve``
-    takes. The request is not changed.
+    The same as ``solve(request.model_input, ...)`` with the request's settings as keywords (see
+    `SolveRequest`); ``constraints`` is the selection ``solve`` takes.
     """
     from . import SolverConfig, solve
 
@@ -368,9 +354,8 @@ def solve_request(request: PackagingScheduleRequest, *, constraints=None) -> Pac
 def parameter_uses(schedule: PackagingScheduleModel) -> list[ParameterUse]:
     """The parameters `schedule` sets away from their defaults that act only through a cost.
 
-    None in this use case: a job's time window and ideal end are required fields, and a
-    line's operator is a decision. (`JobModel.min_start_time` and `priority` are read by no
-    constraint at all.) `fp.solve` still runs the check, so the rule reads the same in every
-    use case; the table is in docs/input-fields.md."""
+    None in this use case: the time window and ideal end of a job are required fields and the operator is a
+    decision. The table of all use cases is in docs/input-fields.md.
+    """
     del schedule
     return []

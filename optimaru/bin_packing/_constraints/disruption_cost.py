@@ -2,11 +2,12 @@ from ..._constraint import Disruption
 
 
 class DisruptionCost(Disruption):
-    """Items in another bin than in a reference plan (minimal-disruption replanning). Default: soft,
-    weight 1; in no default set.
+    """Items in another bin than in a reference plan (minimal-disruption replanning). Default: soft, weight 1; in
+    no default set.
 
-    ``DisruptionCost(reference=earlier)`` with ``earlier`` a solved `BinPackingProblemModel` (or its
-    dict), matched by item id; per bin, the items it held in the reference that left it."""
+    ``DisruptionCost(reference=earlier)`` takes a solved `BinPackingProblemModel` (or its dict), matched by item
+    id. A unit is a bin: the items that left it.
+    """
 
     description_en = (
         "Items packed into another bin than in the reference plan, counted at the bin they left. "

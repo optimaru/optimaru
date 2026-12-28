@@ -20,18 +20,15 @@
 #include "vrp/score/calculation/score_calculator.hpp"
 #include "vrp/move/custom/visit_insertion.hpp"
 
-// A build's own moves (docs/build-extensions.md, "A build's own moves"): its header
-// registers a MoveExtension for this use case's solution type, which every engine
-// below adds before it solves. This repository has none.
+// A build's own moves (docs/build-extensions.md, "A build's own moves"). This repository has none.
 #if __has_include("vrp/ext/moves.hpp")
 #include "vrp/ext/moves.hpp"
 #endif
 
 namespace vrp {
 
-// What a plan may say about groups and order (see solver.hpp). Anything else
-// could never be served, and the result would be hard-infeasible without a
-// word of why.
+// Anything this refuses could never be served, and the solve would stay hard-infeasible without a
+// reason.
 void checkVisitGroups(const VehicleRoutePlan& plan) {
     const int count = static_cast<int>(plan.visits.size());
     std::vector<int> waitingFor(plan.visits.size(), 0);
@@ -56,7 +53,7 @@ void checkVisitGroups(const VehicleRoutePlan& plan) {
                 throw std::invalid_argument("visit " + visit.id + " comes after visit " + other.id +
                                             ", which is not in its group");
             }
-            // Named twice, the pair would be counted twice by visitOrderCost.
+            // visitOrderCost would count a repeated pair twice.
             if (std::count(visit.afterVisitIndices.begin(), visit.afterVisitIndices.end(),
                            earlier) > 1) {
                 throw std::invalid_argument("visit " + visit.id + " names visit " + other.id +
@@ -65,8 +62,8 @@ void checkVisitGroups(const VehicleRoutePlan& plan) {
             ++waitingFor[static_cast<std::size_t>(v)];
             followers[static_cast<std::size_t>(earlier)].push_back(v);
         }
-        // The load is picked up at a visit this one comes after, so the order
-        // keeps the pickup first and the group keeps both on one vehicle.
+        // The pickup is one of the visits this one comes after, so the order keeps it first and the
+        // group keeps both on one vehicle.
         if (visit.pickupVisitIndex != -1 &&
             std::find(visit.afterVisitIndices.begin(), visit.afterVisitIndices.end(),
                       visit.pickupVisitIndex) == visit.afterVisitIndices.end()) {
@@ -75,8 +72,7 @@ void checkVisitGroups(const VehicleRoutePlan& plan) {
                                         " is not one of the visits it comes after");
         }
     }
-    // Every visit can be listed behind the ones it comes after, or there is a
-    // cycle.
+    // Topological order; a visit it does not reach is on a cycle.
     std::vector<int> ready;
     for (int v = 0; v < count; ++v) {
         if (waitingFor[static_cast<std::size_t>(v)] == 0) ready.push_back(v);
@@ -304,8 +300,7 @@ void checkSchedulesAndLoads(VehicleRoutePlan& plan) {
 
 namespace {
 
-// Which visits travel together, worked out once for the solve: construction
-// and the group operators read the same object.
+// Built once per solve: the construction and the group operators read the same object.
 std::shared_ptr<const VisitGroups> visitGroupsOf(VehicleRoutePlan& plan) {
     checkVisitGroups(plan);
     checkProfileVisits(plan);
@@ -315,13 +310,10 @@ std::shared_ptr<const VisitGroups> visitGroupsOf(VehicleRoutePlan& plan) {
     return groups;
 }
 
-// The use case's own moves (in Python: config.custom_moves), each an entry of the
-// step's move table beside the small moves and the built-in strategies
-// (core/optimaru/move/move_table.hpp). To add a move:
-// write it in move/custom/ and register it here, behind a switch of the Config.
-// Here: the group operators of a solve on a constraint assembly (none for a plan
-// without groups). They read the plan, never the calculator, so a caller's
-// assembly keeps them.
+// The use case's own moves (in Python: config.custom_moves), entries of the step's move table
+// (core/optimaru/move/move_table.hpp). To add one: write it in move/custom/ and register it here,
+// behind a switch of the Config. The group operators read the plan only, so they work with any
+// calculator.
 void registerMoves(optimaru::Solver<VehicleRoutePlan>& engine, const Solver::Config& config,
                    const std::shared_ptr<const VisitGroups>& groups) {
     GroupMoveSettings moves;
@@ -330,12 +322,7 @@ void registerMoves(optimaru::Solver<VehicleRoutePlan>& engine, const Solver::Con
     for (auto& move : makeGroupMoves(moves, groups)) engine.add_move_operator(std::move(move));
 }
 
-// Shared engine wiring for both solve() overloads: what settings_from() takes
-// off the Config's bases (the limits, the acceptance rule, the ALNS knobs),
-// then, among others, the target score, the construction order, the
-// automatic late-acceptance size, the sequence move mix and the driving-time
-// nearby selection (all pure problem-fact lookups, so they apply to the plugin
-// path too).
+// The engine settings of both solve() overloads.
 optimaru::Settings buildEngineConfig(const Solver::Config& config, const VehicleRoutePlan& plan) {
     optimaru::Settings engineConfig = optimaru::settings_from(config);
     engineConfig.run.parallel_starts = 1;
@@ -346,18 +333,14 @@ optimaru::Settings buildEngineConfig(const Solver::Config& config, const Vehicle
         };
     }
 
-    // The "never fires" sentinel is int64 max on every level, which would
-    // overflow the medium*10^9 packing; leave the engine's own never-fires
-    // default in place instead.
+    // The default limit is int64 max on every level, which would overflow the medium * 10^9 fold:
+    // keep the engine's own default instead.
     if (config.target_score.medium != std::numeric_limits<std::int64_t>::max()) {
         engineConfig.stop.target_score = toEngineScoreLimit(config.target_score);
     }
 
-    // First Fit Decreasing: place the hardest visits while the routes are
-    // still empty enough to accommodate them. "Hardest" is the tightest time
-    // window first, with demand as the tie-break — a narrow window is what
-    // actually rules placements out, and a visit inserted late into a full
-    // route is the one that ends up in the unassigned pool.
+    // Hardest visits first, while the routes still have room: the tightest time window, then the
+    // largest demand.
     if (config.first_fit_decreasing) {
         const VehicleRoutePlan* facts = &plan;
         engineConfig.construction.difficulty = [facts](int visitIndex) {
@@ -369,14 +352,8 @@ optimaru::Settings buildEngineConfig(const Solver::Config& config, const Vehicle
     }
 
     auto& acceptor = engineConfig.acceptance;
-    // history_length 0 = auto-scale with the instance (see Config). The
-    // horizon shrinks as the instance grows: steps get slower with route
-    // count/length, and what matters is the horizon in wall-time, not in
-    // steps. Measured on CVRPLIB Set X (10s, 6 seeds, all paired wins 6-0 vs
-    // the old clamp(4*visits, 200, 1600)): n=288 wants ~200 (14.3% vs 32.5%
-    // mean gap), n=491 is flat across 50-200 (6.8% vs 40.7%), n=700 wants
-    // ~100 (8.3% vs 42.5%). The old grow-with-n rule pushed 300+ customer
-    // instances 18-34pp off the pace at fixed budget.
+    // 0 = auto. Shorter for larger instances, because their steps are slower: the history should
+    // cover about the same wall time.
     acceptor.history_length =
             config.history_length != 0
                     ? config.history_length
@@ -401,17 +378,12 @@ optimaru::Settings buildEngineConfig(const Solver::Config& config, const Vehicle
     engineConfig.strategies.route_elimination_weight = config.route_elimination_weight;
     engineConfig.strategies.route_elimination_max_size = config.route_elimination_max_size;
     engineConfig.strategies.ejection_chain_weight = config.ejection_chain_weight;
-    // The virtual unassigned pool is the list after the vehicles: the chains
-    // seed from it, and no repair or descent ever parks a visit in it (on a
-    // tightly loaded fleet that is where a ruin's leftover would go, and the
-    // kick that makes it the incumbent then stalls the search; see
-    // Settings::unassigned_list).
+    // The unassigned visits are the list after the vehicles. Ejection chains start from it, and no
+    // repair or descent puts a visit into it (see Settings::unassigned_list).
     engineConfig.unassigned_list =
             optimaru::SolutionTraits<VehicleRoutePlan>::unassigned_list(plan);
-    // The step's move table learns here (MoveSelectionSettings::adaptation
-    // has the measurements): a move's share follows what it earns per unit
-    // of work, by a factor of a half to two before the shares are brought
-    // back to a sum of 1.
+    // The move shares adapt to what each move gains per unit of work, by a factor of 1/2 to 2
+    // (MoveSelectionSettings::adaptation).
     engineConfig.move_selection.adaptation = 2.0;
     engineConfig.strategies.ejection_chain_max_steps = config.ejection_chain_max_steps;
     engineConfig.strategies.ejection_chain_candidate_lists = config.ejection_chain_candidate_lists;
@@ -424,8 +396,7 @@ optimaru::Settings buildEngineConfig(const Solver::Config& config, const Vehicle
             config.iterated_local_search_max_evaluations;
     engineConfig.strategies.iterated_local_search_near = config.iterated_local_search_near;
     engineConfig.strategies.ejection_chain_max_evaluations = config.ejection_chain_max_evaluations;
-    // The ruin & recreate knobs that are this use case's own (settings_from
-    // set the shared ones).
+    // The ruin and recreate settings that settings_from() does not set.
     auto& lns = engineConfig.ruin_recreate;
     lns.selection_type = config.ruin_recreate_selection_type;
     lns.selection_segment_length = config.ruin_recreate_selection_segment_length;
@@ -437,10 +408,8 @@ optimaru::Settings buildEngineConfig(const Solver::Config& config, const Vehicle
     lns.regret_k = config.regret_k;
     lns.blink_rate = config.blink_rate;
 
-    // Driving-time nearby neighborhoods over the visits. The meter reads a
-    // snapshot of the visits' location indices plus the precomputed matrix —
-    // a pure lookup, safe to share with the engine for the whole solve. With
-    // several profiles, two visits are as near as the fastest profile makes them.
+    // Nearby visits by driving time. The distance function owns copies of the locations and the
+    // matrix, because it outlives this call. With several profiles, the fastest one counts.
     if (config.driving_time_nearby && plan.visits.size() > 1) {
         auto locationOfVisit = std::make_shared<std::vector<int>>();
         locationOfVisit->reserve(plan.visits.size());
@@ -454,14 +423,10 @@ optimaru::Settings buildEngineConfig(const Solver::Config& config, const Vehicle
                 }
             }
         }
-        // Negative or NaN weights count as 0 (std::max keeps its first argument
-        // against NaN): a negative weight would pull visits at opposite ends
-        // of the day together.
+        // Negative or NaN weights count as 0 (std::max keeps its first argument against NaN).
         const double waitWeight = std::max(0.0, config.driving_time_nearby_wait_weight);
         const double lateWeight = std::max(0.0, config.driving_time_nearby_late_weight);
         if (waitWeight > 0.0 || lateWeight > 0.0) {
-            // The visits' windows, copied for the same reason as the location
-            // indices: the meter outlives this call.
             auto windows = std::make_shared<std::vector<NearbyWindow>>();
             windows->reserve(plan.visits.size());
             for (const Visit& visit : plan.visits) windows->push_back(NearbyWindow::of(visit));
@@ -491,9 +456,8 @@ optimaru::Settings buildEngineConfig(const Solver::Config& config, const Vehicle
     return engineConfig;
 }
 
-// A solve's Score: the calculator's three accumulators before the
-// medium fold, each level rounded on its own. Decoding the folded engine soft
-// instead would file a soft total of 10^9 or more under medium.
+// The three levels before medium is folded into soft, each rounded on its own. Unfolding the
+// engine's soft would put a soft total of 10^9 or more on medium.
 Score levelScore(const optimaru::DecomposedObjective<VehicleRoutePlan>& calculator) {
     const auto levels = calculator.level_scores();
     return Score{static_cast<std::int64_t>(levels.hard),
@@ -504,20 +468,14 @@ Score levelScore(const optimaru::DecomposedObjective<VehicleRoutePlan>& calculat
 }  // namespace
 
 void Solver::solve(VehicleRoutePlan& plan) {
-    // Refused before anything in the plan is touched, the pool included: a
-    // group index below -1, a visit that comes after one outside its group, an
-    // order with a cycle.
+    // Check before anything in the plan changes.
     checkVisitGroups(plan);
     checkProfileVisits(plan);
     checkSchedulesAndLoads(plan);
     optimaru::check_config(config_);
-    // Start with an empty pool so the construction heuristic sees every
-    // unrouted visit as uninitialized and places it by cheapest insertion.
-    // Leaving a visit unassigned costs medium, so the heuristic prefers the
-    // pool when every route would violate a hard constraint. Clearing the
-    // pool also lets the heuristic rebuild it from the supplied routes.
+    // With an empty unassigned list the construction places every visit that is in no route. It
+    // leaves one unassigned when every place would cost hard.
     plan.unassignedVisitIndices.clear();
-    // The default constraint assembly, every start on one of its own.
     solve(plan, [] {
         auto calculator = std::make_unique<DecomposedCalculator>();
         addDefaultConstraints(*calculator);
@@ -533,10 +491,8 @@ void Solver::solve(VehicleRoutePlan& plan,
         constructGroups(plan, *groups);
         optimaru::Settings engineConfig = buildEngineConfig(config_, plan);
         if (config_.on_new_best) {
-            // Report the same three levels as the final plan.score below. The
-            // engine calls on_new_best right after the working solution became
-            // the new best, so the calculator's accumulators hold exactly that
-            // solution; the folded engine score it passes is not decoded.
+            // Report the levels of the calculator, which holds the new best solution at this point,
+            // not the folded engine score.
             auto callback = config_.on_new_best;
             engineConfig.run.on_new_best = [callback, &calculator](std::int64_t step,
                                                                    const optimaru::Score&) {
@@ -549,12 +505,8 @@ void Solver::solve(VehicleRoutePlan& plan,
         engine.solve(plan, calculator);
     }
 
-    // Refresh the derived fields (vehicleIndex / arrivalTime) on the best
-    // solution — the plugin components derive their own chain and never write
-    // these — then score it with the caller's constraint assembly, leaving the
-    // calculator primed on it so constraint_totals() explains exactly this
-    // score. The three levels come straight from the calculator's
-    // accumulators (levelScore() above), like every on_new_best report.
+    // The constraints do not write the derived fields (vehicleIndex, arrivalTime). The calculator
+    // stays on the final solution for constraint_totals().
     ScoreCalculator::updateShadowVariables(plan);
     calculator.rebuild(plan);
     calculator.score();
@@ -562,12 +514,12 @@ void Solver::solve(VehicleRoutePlan& plan,
 }
 
 void Solver::solve(VehicleRoutePlan& plan, const CalculatorFactory& makeCalculator) {
-    // Refused before a calculator is made or a start runs.
+    // Check before a calculator is made or a start runs.
     checkVisitGroups(plan);
     checkProfileVisits(plan);
     checkSchedulesAndLoads(plan);
     optimaru::check_config(config_);
-    // Nothing to search in an empty plan: one start scores it.
+    // An empty plan is only scored.
     const bool empty = plan.visits.empty() || plan.vehicles.empty();
     const int starts = empty ? 1 : std::max(1, config_.parallel_solver_count);
     std::vector<std::unique_ptr<optimaru::DecomposedObjective<VehicleRoutePlan>>> calculators;
@@ -577,9 +529,8 @@ void Solver::solve(VehicleRoutePlan& plan, const CalculatorFactory& makeCalculat
         if (!calculators.back())
             throw std::invalid_argument("makeCalculator returned no calculator");
     }
-    // Each start is the single-start solve on its copy of the plan and its own
-    // calculator; solve_parallel_starts keeps the copy with the best
-    // plan.score, which that solve stores from its calculator's three levels.
+    // solve_parallel_starts gives each start its own copy of the plan and keeps the one with the
+    // best plan.score.
     const auto solveOne = [&calculators](const Config& config, VehicleRoutePlan& candidate,
                                          int start) {
         Solver(config).solve(candidate, *calculators[static_cast<std::size_t>(start)]);
@@ -595,8 +546,6 @@ Score calculateScore(VehicleRoutePlan& plan) {
     checkVisitGroups(plan);
     checkProfileVisits(plan);
     checkSchedulesAndLoads(plan);
-    // As solve(plan) ends: the derived fields, then the three levels of the
-    // default assembly.
     ScoreCalculator::updateShadowVariables(plan);
     DecomposedCalculator calculator;
     addDefaultConstraints(calculator);

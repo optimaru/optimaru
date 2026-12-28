@@ -43,8 +43,7 @@ def test_the_report_counts_the_slots_that_lost_their_team(reference):
 @pytest.mark.parametrize("as_dict", [False, True])
 def test_a_heavy_disruption_cost_keeps_the_reference_teams_of_a_grown_problem(reference, as_dict):
     given = reference.model_dump(mode="json") if as_dict else reference
-    # A hard rule: soft weight 1000 does not outweigh this use case's other soft costs
-    # (or its higher levels) on a solve from scratch.
+    # Hard, because a soft weight of 1000 does not outweigh this use case's other costs on a solve from scratch.
     picks = [*get_constraints(), DisruptionCost(reference=given, weight=1000, level="hard")]
     kept = ts.solve(_grown(), time_limit_seconds=0.5, random_seed=2, constraints=picks)
     assert _moved(kept, reference) == []

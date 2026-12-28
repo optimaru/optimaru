@@ -23,7 +23,7 @@ def stop(name: str, service: int = 0) -> StopModel:
     return StopModel(id=name, location=(37.5, 127.0), max_end_time=10**7, service_duration=service)
 
 
-# Service time is what makes an unassigned request cost anything.
+# With service time, so that an unassigned request costs more than the minimum.
 def request(name: str, service: int = 60) -> DeliveryModel:
     return DeliveryModel(
         id=name,
@@ -34,7 +34,7 @@ def request(name: str, service: int = 60) -> DeliveryModel:
 
 
 def line_input(vehicles, deliveries, places: dict[str, int]) -> PdpInput:
-    """Everything sits on a line; `places` gives each vehicle's depot and each stop its position."""
+    """Everything is on a line; `places` gives the position of each vehicle's depot and of each stop."""
     depots = list(dict.fromkeys(v.start_depot for v in vehicles))
     order = list(depots)
     for delivery in deliveries:
@@ -122,7 +122,6 @@ def test_a_pinned_pickup_keeps_its_dropoff_on_the_vehicle():
 
 
 def test_an_initial_route_is_where_the_solve_starts():
-    """With no time to search, the given route comes straight back."""
     model_input = line_input([vehicle("v", ["bp", "bd", "ap", "ad"])], [request("a"), request("b")], NEARBY)
     request_model = PdpRequest(
         model_input=model_input,
@@ -252,7 +251,7 @@ def test_construction_places_a_required_request_before_a_free_one_takes_its_slot
 
 
 def chained_requests(vehicle_count: int, per_vehicle: int, seed: int) -> PdpInput:
-    """Each vehicle has a chain of requests it alone can serve on time, so a solution exists by construction."""
+    """Each vehicle has a chain of requests that it alone can serve on time, so a solution exists."""
     rng = random.Random(seed)
     positions = {f"v{v}": rng.randrange(20000) for v in range(vehicle_count)}
     deliveries = []
@@ -316,7 +315,7 @@ def test_the_search_takes_a_misplaced_required_request_to_its_vehicle():
 
     for seed in range(5):
         solution = solve_request(
-            # The steps end the solve; the time limit is only a safety net.
+            # The time limit is only a safety net.
             PdpRequest(
                 model_input=model_input,
                 timelimit=60,
@@ -348,7 +347,7 @@ def timed_request(name: str, opens: int = 0, closes: int = 10**7, required: str 
 
 
 def search(model_input: PdpInput, seed: int = 0):
-    # The steps end the solve; the time limit is only a safety net.
+    # The time limit is only a safety net.
     return solve_request(
         PdpRequest(
             model_input=model_input,
@@ -363,7 +362,7 @@ ALL_AT_ONE_PLACE = {"v": 0, "w": 0, "ap": 0, "ad": 0, "bp": 0, "bd": 0}
 
 
 def busy_vehicle_and_a_request_bound_to_it(minutes_late: int) -> PdpInput:
-    """`v` is pinned to `a` until 400000 s, so `b` can only reach it that late. `w` could serve `b` on time."""
+    """`v` is pinned to `a` until 400000 s, so it reaches `b` only after that. `w` could serve `b` on time."""
     return line_input(
         [vehicle("v", ["ap", "ad"], pinned=2), vehicle("w")],
         [
@@ -399,8 +398,7 @@ def test_a_required_request_may_run_late_on_its_own_vehicle_when_that_costs_less
 
 @pytest.mark.parametrize("seed", range(5))
 def test_a_pinned_stop_holds_when_breaking_it_would_save_more_lateness(seed):
-    # `b` is thousands of minutes late behind `a`: swapping them would save far more
-    # lateness, but the pin must hold anyway.
+    # `b` is thousands of minutes late behind `a`, so swapping them would save far more lateness.
     deliveries = [
         timed_request("a", opens=400000),
         timed_request("b", closes=1000, required="v"),
@@ -415,7 +413,7 @@ def test_a_pinned_stop_holds_when_breaking_it_would_save_more_lateness(seed):
 
 @pytest.mark.parametrize("seed", range(5))
 def test_pinned_stops_keep_their_order_when_they_are_late_themselves(seed):
-    # On time only the other way round, but the order was pinned.
+    # On time only the other way round, but the order is pinned.
     deliveries = [timed_request("a", opens=400000), timed_request("b", closes=1000)]
     model_input = line_input([vehicle("v", ["ap", "bp", "ad", "bd"], pinned=2)], deliveries, ALL_AT_ONE_PLACE)
 
@@ -471,9 +469,7 @@ def test_a_stop_cannot_start_on_two_vehicles():
 
 
 def test_stop_at_first_feasible_request_sets_the_hard_only_limit(monkeypatch):
-    """solve_request(stop_at_first_feasible=True) hands the engine (0, -(2**63), -(2**63)):
-    INT64_MIN on medium and soft means "no floor", so only hard is compared and no soft
-    score, however low, misses the stop (toEngineScoreLimit, tested in the C++ suite)."""
+    """(0, -(2**63), -(2**63)): INT64_MIN on medium and soft is "no floor", so only hard is compared."""
     from optimaru.pickup_delivery import models
 
     seen = []

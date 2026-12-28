@@ -5,12 +5,9 @@
 
 namespace fab {
 
-// Hard, weight 1: minQueueTimeCost — minimum hold time that is missing
-// between consecutive route steps. Raw cost per lot: for each consecutive
-// pair of assigned steps, max(0, previous min_queue_time - (next start -
-// previous end)). With min_queue_time 0 this also charges a route overlap,
-// which lotRoutePrecedenceCost counts too (on purpose). 0 = every hold
-// time is respected.
+// Hold time missing between consecutive route steps. Per lot: max(0, previous min_queue_time -
+// (next start - previous end)) for each consecutive pair of assigned steps. This also charges a
+// route overlap, in addition to lotRoutePrecedenceCost.
 struct MinQueueTimeCost final : ScheduleViewConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;

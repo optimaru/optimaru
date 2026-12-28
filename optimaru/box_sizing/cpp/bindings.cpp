@@ -1,7 +1,3 @@
-// pybind11 bindings for the box-sizing C++ domain.
-// The Python extension links the bs::* implementations and imports the
-// generic optimaru engine from core/optimaru; the engine itself is not
-// modified here.
 #include <pybind11/functional.h>  // std::function <-> Python callable (on_new_best)
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>  // std::vector / std::string / std::optional conversions
@@ -21,9 +17,7 @@
 #include "optimaru/python/placement_binding.hpp"
 #include "optimaru/python/score_binding.hpp"
 
-// Constraints a build scores beyond the default assembly (optimaru::python::ConstraintExtension,
-// constraint_binding.hpp). This repository has none: the header exists only in builds that add
-// them.
+// A build's own constraints (optimaru::python::ConstraintExtension). This repository has none.
 #if __has_include("bs/ext/constraints.hpp")
 #include "bs/ext/constraints.hpp"
 #endif
@@ -131,7 +125,6 @@ PYBIND11_MODULE(_core, m) {
             .def_readwrite("weight", &Parcel::weight)
             .def_readwrite("quantity", &Parcel::quantity)
             .def_readwrite("zone", &Parcel::zone)
-            // The decision variable: index into problem.boxes, -1 == unassigned.
             .def_readwrite("box", &Parcel::box)
             .def("is_assigned", &Parcel::isAssigned)
             .def("__repr__", &parcelRepr);
@@ -171,8 +164,6 @@ PYBIND11_MODULE(_core, m) {
                  }),
                  py::arg("boxes"), py::arg("parcels"), py::arg("max_box_types") = py::none(),
                  py::arg("warm_start") = false, py::arg("rate_tables") = std::vector<RateTable>{})
-            // NOTE: element access returns copies; use set_assignment for the
-            // parcels' boxes. Replacing a list re-validates on the next use.
             .def_property(
                     "boxes", [](const BoxSizingProblem& problem) { return problem.boxes; },
                     [](BoxSizingProblem& problem, std::vector<Box> boxes) {
@@ -194,13 +185,11 @@ PYBIND11_MODULE(_core, m) {
                     })
             .def_readwrite("max_box_types", &BoxSizingProblem::maxBoxTypes)
             .def_readwrite("warm_start", &BoxSizingProblem::warmStart)
-            // No weight fields: weights come only from constraint selections;
-            // the defaults are the components' kDefaultWeight, reported by
-            // constraint_info().
+            // No weight fields: weights come from the constraint selection (defaults:
+            // constraint_info()).
             .def_readonly("score", &BoxSizingProblem::score)
             .def("box_count", &BoxSizingProblem::boxCount)
             .def("parcel_count", &BoxSizingProblem::parcelCount)
-            // Summary getters.
             .def("box_types_used", &BoxSizingProblem::boxTypesUsed)
             .def("void_volume", &BoxSizingProblem::voidVolume)
             .def("fill_ratio", &BoxSizingProblem::fillRatio)
@@ -239,29 +228,18 @@ PYBIND11_MODULE(_core, m) {
             .def(py::init<>())
             .def_readwrite("change_move_weight", &Solver::Config::change_weight)
             .def_readwrite("swap_move_weight", &Solver::Config::swap_weight)
-            // Share of the steps the built-in strategies leave that may draw one of the moves on
-            // the set of sizes: each has one part in four of it, and change and swap share the
-            // fourth. 1 = every step the built-in strategies leave.
             .def_readwrite("custom_move_probability", &Solver::Config::custom_move_probability)
-            // The moves on the set of sizes (see cpp/bs/move/custom/).
             .def_readwrite("close_box_moves", &Solver::Config::close_box_moves)
             .def_readwrite("open_box_moves", &Solver::Config::open_box_moves)
             .def_readwrite("swap_box_moves", &Solver::Config::swap_box_moves)
-            // Late acceptance that starts over from just below its best when
-            // it stalls (see cpp/bs/accept/reheating_late_acceptance.hpp).
             .def_readwrite("reheat", &Solver::Config::reheat);
 
     py::class_<Solver>(m, "Solver", py::module_local())
             .def(py::init<>())
             .def(py::init<Solver::Config>(), py::arg("config"))
-            // Solves in place: sets parcel.box and problem.score. The GIL is
-            // released so parallel multi-start workers can fire on_new_best.
+            // Without the GIL, so that the workers of a multi-start can call on_new_best.
             .def("solve", py::overload_cast<BoxSizingProblem&>(&Solver::solve), py::arg("problem"),
                  py::call_guard<py::gil_scoped_release>())
-            // Same solve, scored by a caller-chosen constraint set (see
-            // optimaru.box_sizing.constraints). The picks replace the defaults;
-            // None keeps them. A name may be picked several times: every pick
-            // is its own instance with its own knobs.
             .def(
                     "solve_with_constraints",
                     [](Solver& solver, BoxSizingProblem& problem, const py::object& constraints) {
@@ -271,13 +249,9 @@ PYBIND11_MODULE(_core, m) {
                     },
                     py::arg("problem"), py::arg("constraints") = py::none());
 
-    // constraint_costs(), list_constraints() and constraint_info(), off the
-    // default assembly.
     opy::bind_constraints<BoxSizingProblem>(
             m, "problem", [] { return defaultConstraints(); }, &ScoreCalculator::prepare);
 
-    // recommend_placements() and explain_placements() on the objective of
-    // constraint_costs().
     opy::PlacementNames<BoxSizingProblem> names;
     names.noun = "parcel";
     names.element = [](const BoxSizingProblem& s, int i) {

@@ -15,64 +15,43 @@
 
 namespace pdp {
 
-// ---------------------------------------------------------------------------
-// Pickup and Delivery Problem with Time Windows (PDPTW)
-// ---------------------------------------------------------------------------
-// Pickup-and-delivery domain: transport requests, each
-// a (pickup, dropoff) pair of stops that must be served by ONE vehicle, pickup
-// first, without ever exceeding the vehicle's capacity in between.
-//
-// The difference from plain vehicle routing is entirely in those coupling
-// rules. A VRP visit is independent — it can go anywhere. A PDP node cannot:
-// it drags its partner along. That is why this is a separate use case rather
-// than a constraint bolted onto vehicle-routing, and why the solver registers
-// request-level move and ruin operators (see solver.hpp) instead of relying on
-// the engine's element-granular built-ins alone.
+// Pickup and delivery with time windows (PDPTW): requests, each a (pickup, dropoff) pair of stops
+// that one vehicle serves, pickup first, within its capacity all along the route.
 
 using Seconds = std::int64_t;
 using Meters = std::int64_t;
 
 constexpr Seconds NULL_TIME = -1;
 
-// A square matrix over the plan's locations, indexed by Location::index:
-// driving seconds or driving meters from row to column.
+// Driving seconds or meters from row to column, by Location::index.
 using Matrix = std::vector<std::vector<std::int64_t>>;
 
-// ---------------------------------------------------------------------------
-// Score
-// ---------------------------------------------------------------------------
-// Same convention and packing as the vehicle-routing use case: the engine speaks
-// Score(int64 hard, double soft), so medium and soft share the soft
-// level with a 10^9 multiplier. See vrp/model/domain.hpp for the magnitude analysis;
-// the bounds are identical here (|soft| = driving seconds, |medium| = service
-// minutes of unassigned requests).
+// Hard, medium, soft, folded into the engine's Score as in vehicle routing (vrp/model/domain.hpp
+// gives the bounds):
 //
-// The fold is declared ONCE, here: toEngineScore below packs a
-// three-level Score with it, and the MediumFoldOf<PdpRoutePlan> specialization at the end
-// of this header hands the same constant to the decomposed calculator, which
-// keeps a separate medium accumulator. A medium constraint's weight is
-// therefore in medium units (unassignedRequestsCost: 1), never 10^9.
+//   engine.soft = medium * kMediumUnit + soft
+//
+// MediumFoldOf<PdpRoutePlan> at the end of this header gives the same constant to the calculator,
+// so the weight of a medium constraint is in medium units.
 constexpr std::int64_t kMediumUnit = 1000000000LL;  // 10^9
 constexpr optimaru::MediumFold kMediumFold =
         optimaru::MediumFold::into_soft(static_cast<double>(kMediumUnit));
 
 using Score = optimaru::HardMediumSoftScore;
 
-// On the medium or the soft level of Solver::Config::target_score: no floor on
-// the soft side, so only the hard level is compared. stop_at_first_feasible
-// passes (0, kNoLevelFloor, kNoLevelFloor).
+// On the medium or soft level of Solver::Config::target_score: compare hard only.
+// stop_at_first_feasible passes (0, kNoLevelFloor, kNoLevelFloor).
 using optimaru::kNoLevelFloor;
 
 inline optimaru::Score toEngineScore(const Score& s) {
     return optimaru::to_engine_score(kMediumFold, s);
 }
 
-// A best-score limit (Solver::Config::target_score) in engine terms.
+// The engine form of a score limit (Solver::Config::target_score).
 inline optimaru::Score toEngineScoreLimit(const Score& limit) {
     return optimaru::to_engine_score_limit(kMediumFold, limit);
 }
 
-// Inverse of toEngineScore.
 inline Score fromEngineScore(const optimaru::Score& e) {
     return optimaru::from_engine_score(kMediumFold, e);
 }
@@ -83,12 +62,7 @@ struct Location {
     int index = -1;
 };
 
-// ---------------------------------------------------------------------------
-// Node — one stop (a pickup or a dropoff)
-// ---------------------------------------------------------------------------
-// The list *elements* are nodes, not requests: the engine's list variable
-// holds a sequence of stops. `deliveryIndex` links a node back to the request
-// it belongs to, and `pickup` says which half it is.
+// One stop, the element of the routes: the pickup or the dropoff of request `deliveryIndex`.
 struct Node {
     std::string id;
     int locationIndex = -1;
@@ -98,68 +72,51 @@ struct Node {
     int deliveryIndex = -1;  // which Delivery this node belongs to
     bool pickup = false;     // true = pickup, false = dropoff
 
-    // --- derived (recomputed by ScoreCalculator::updateShadowVariables) ---
+    // Derived, written by ScoreCalculator::updateShadowVariables.
     int vehicleIndex = -1;
     Seconds arrivalTime = NULL_TIME;
 };
 
-// ---------------------------------------------------------------------------
-// Delivery — one transport request
-// ---------------------------------------------------------------------------
-// A delivery is a (pickup, dropoff) pair moving `demand` units. The
-// demand is added to the vehicle's load at the pickup and removed at the
-// dropoff, so the binding capacity check is on the running load *between* the
-// two, not on the route total (a vehicle can serve far more than its capacity
-// over a day as long as it never carries too much at once).
+// A request. Its demand is on board from the pickup to the dropoff, so the capacity limits the load
+// at each point of the route, not the route's total.
 struct Delivery {
     std::string id;
     int pickupNodeIndex = -1;
     int dropoffNodeIndex = -1;
     int demand = 0;
-    // When the request was placed, on the plan's clock: negative if it has
-    // already been waiting when the plan starts.
+    // When the request was placed, in plan seconds; negative when before the plan's start.
     Seconds orderTime = 0;
-    // The vehicle this request must ride on, or -1 for any.
+    // -1 = any.
     int requiredVehicleIndex = -1;
-    // The group this request travels in, or -1 for none. The requests of one
-    // group ride one vehicle together, or all wait (requestGroupCost): several
-    // orders the input has merged into one job.
+    // The group (-1 = none). The requests of a group ride one vehicle together, or all stay
+    // unassigned (requestGroupCost).
     int groupIndex = -1;
 };
 
-// ---------------------------------------------------------------------------
-// ProfileRequests
-// ---------------------------------------------------------------------------
-// What one kind of vehicle may carry: the requests it may not
-// (profileForbiddenRequestCost, hard) and the requests it is preferred for
-// (profilePreferredRequestCost, soft). A vehicle names its entry with
-// Vehicle::profileRequestsIndex. Both lists hold indices into
-// PdpRoutePlan::deliveries in strictly increasing order, and no index is in
-// both (checkProfileRequests in solver.hpp refuses anything else).
+// The requests one kind of vehicle may not carry (profileForbiddenRequestCost) and those it is
+// preferred for (profilePreferredRequestCost), named by Vehicle::profileRequestsIndex. Both lists
+// hold indices into PdpRoutePlan::deliveries in strictly increasing order, none in both
+// (checkProfileRequests).
 struct ProfileRequests {
     std::vector<int> forbiddenRequestIndices;
     std::vector<int> preferredRequestIndices;
 };
 
-// ---------------------------------------------------------------------------
-// Vehicle
-// ---------------------------------------------------------------------------
+// A vehicle. nodeIndices, its route, is the decision.
 struct Vehicle {
     std::string id;
     int capacity = 0;
-    // Where the route starts, and where it ends: -1 for an open route, which
-    // ends at its last stop, so no closing leg is driven or counted toward
-    // the route end time. Two vehicles may share a depot's location.
+    // endLocationIndex -1 = an open route: it ends at its last stop, and no closing leg is driven
+    // or timed.
     int startLocationIndex = -1;
     int endLocationIndex = -1;
-    // Which of the plan's matrices this vehicle drives on (its profile).
+    // The matrices this vehicle drives on.
     int profileIndex = 0;
-    // Which entry of PdpRoutePlan::profileRequests says what it may carry;
-    // -1 (the default) for none: it may carry every request and is preferred
-    // for none.
+    // The entry of PdpRoutePlan::profileRequests; -1 = none: it may carry every request and is
+    // preferred for none.
     int profileRequestsIndex = -1;
     Seconds departureTime = 0;
-    // Optional route policies. Non-positive means disabled.
+    // Optional limits; <= 0 = none.
     Seconds maxTravelTime = 0;
     Seconds maxRouteDuration = 0;
     Seconds maxEndTime = 0;
@@ -168,17 +125,14 @@ struct Vehicle {
     double fixedCost = 0.0;
     double maxRouteRadiusMeters = 0.0;
     std::vector<int> nodeIndices;  // ordered route of stops
-    // Stops the route must start with, in order. A solve keeps any route already
-    // in nodeIndices as its starting point, so these are normally its prefix.
+    // Stops the route must start with, in order. A solve starts from the routes in nodeIndices, so
+    // these are normally their first stops.
     std::vector<int> pinnedNodeIndices;
 
     bool returnsToDepot() const { return endLocationIndex >= 0; }
 
-    // The closing leg from the last stop to the end depot in `matrix` (one of
-    // this vehicle's profile), or 0 for an open route. Callers charge it only
-    // for a route with stops: an idle vehicle drives nothing, even when its
-    // two depots differ. The components and the full recompute charge the
-    // closing leg through this one helper, so they cannot drift.
+    // The leg from the last stop to the end depot, 0 for an open route. Charge it only for a route
+    // with stops: an idle vehicle drives nothing, even when its two depots differ.
     std::int64_t endLeg(const Matrix& matrix, int lastLocation) const {
         return returnsToDepot() ? matrix[static_cast<std::size_t>(lastLocation)]
                                         [static_cast<std::size_t>(endLocationIndex)]
@@ -186,9 +140,7 @@ struct Vehicle {
     }
 };
 
-// ---------------------------------------------------------------------------
-// PdpRoutePlan  (the solution)
-// ---------------------------------------------------------------------------
+// The problem and its solution.
 struct PdpRoutePlan {
     std::string name;
     std::vector<Location> locations;
@@ -196,34 +148,29 @@ struct PdpRoutePlan {
     std::vector<Node> nodes;
     std::vector<Delivery> deliveries;
 
-    // The unassigned pool, exactly as in vehicle-routing: one extra virtual
-    // list at index vehicles.size() so that "unassigned" is a real place the
-    // engine's moves can reach. A request is unassigned when BOTH its nodes
-    // sit here; one node here and one on a route is a half-assigned request,
-    // which is hard-penalized (see ScoreCalculator).
+    // The stops in no route, as one extra list at index vehicles.size() (SolutionTraits below), so
+    // that the engine's moves can reach them. A request is unassigned when both its stops are here;
+    // with one here and one on a route it is broken, which costs hard.
     std::vector<int> unassignedNodeIndices;
 
-    // One driving-seconds and one driving-meters matrix per profile
-    // (Vehicle::profileIndex), each square over the locations. Given by the
-    // caller, or filled from the coordinates by HaversineDrivingTimeCalculator.
+    // One matrix per profile (Vehicle::profileIndex), square over the locations: given, or filled
+    // from the coordinates by HaversineDrivingTimeCalculator.
     std::vector<Matrix> durationMatrices;
     std::vector<Matrix> distanceMatrices;
 
-    // The requests each kind of vehicle may not carry or is preferred for (see
-    // ProfileRequests); empty for a plan without such lists.
+    // See ProfileRequests; empty when no vehicle needs one.
     std::vector<ProfileRequests> profileRequests;
 
     Score score;
 
-    // The entry of `vehicle`, or nullptr when it names none.
+    // nullptr when the vehicle names no entry.
     const ProfileRequests* profileRequestsOf(const Vehicle& vehicle) const {
         return vehicle.profileRequestsIndex < 0
                        ? nullptr
                        : &profileRequests[static_cast<std::size_t>(vehicle.profileRequestsIndex)];
     }
-    // Whether vehicle `vehicleIndex` may not carry request `deliveryIndex`: a
-    // binary search of its sorted forbidden list, for the operators that place
-    // requests from the plan (the constraint components keep a table instead).
+    // Whether vehicle `vehicleIndex` may not carry request `deliveryIndex`. A binary search, for
+    // the operators; the constraints keep a table.
     bool forbids(int vehicleIndex, int deliveryIndex) const {
         const ProfileRequests* entry =
                 profileRequestsOf(vehicles[static_cast<std::size_t>(vehicleIndex)]);
@@ -231,9 +178,7 @@ struct PdpRoutePlan {
                std::binary_search(entry->forbiddenRequestIndices.begin(),
                                   entry->forbiddenRequestIndices.end(), deliveryIndex);
     }
-    // Whether some vehicle's entry forbids a request / prefers one. The two
-    // profile request constraints score the lists; ScoreCalculator::score does
-    // not read them.
+    // Whether some vehicle's entry forbids a request / prefers one.
     bool hasForbiddenRequests() const {
         for (const Vehicle& vehicle : vehicles) {
             const ProfileRequests* entry = profileRequestsOf(vehicle);
@@ -261,28 +206,23 @@ struct PdpRoutePlan {
                                    [static_cast<std::size_t>(toLocation)];
     }
 
-    // The partner node of a pickup/dropoff.
+    // The other stop of the same request.
     int partnerOf(int nodeIndex) const {
         const Node& node = nodes[static_cast<std::size_t>(nodeIndex)];
         const Delivery& delivery = deliveries[static_cast<std::size_t>(node.deliveryIndex)];
         return node.pickup ? delivery.dropoffNodeIndex : delivery.pickupNodeIndex;
     }
 
-    // The medium penalty of leaving `delivery` out of every route
-    // (unassignedRequestsCost): its service minutes, pickup plus dropoff,
-    // rounded down, and 1 at least. Without the floor a request whose two
-    // services take under a minute together (the default is 0 seconds) would
-    // cost nothing to leave out, and leaving every request out would beat any
-    // route on the soft level. The component and the full recompute both
-    // read it here, so they cannot drift.
+    // The medium cost of leaving `delivery` unassigned: its service minutes, pickup plus dropoff,
+    // rounded down and at least 1. Without the minimum, a request without service time would cost
+    // nothing to leave out.
     std::int64_t unassignedPenalty(const Delivery& delivery) const {
         const Node& pickup = nodes[static_cast<std::size_t>(delivery.pickupNodeIndex)];
         const Node& dropoff = nodes[static_cast<std::size_t>(delivery.dropoffNodeIndex)];
         return std::max<std::int64_t>(1, (pickup.serviceDuration + dropoff.serviceDuration) / 60);
     }
 
-    // Whether some group (Delivery::groupIndex) holds two requests or more. A
-    // request alone in its group changes nothing.
+    // Whether some group holds two requests or more. A group of one changes nothing.
     bool hasRequestGroups() const {
         std::unordered_set<int> seen;
         for (const Delivery& delivery : deliveries) {
@@ -306,11 +246,8 @@ struct PdpRoutePlan {
 
 }  // namespace pdp
 
-// ---------------------------------------------------------------------------
-// SolutionTraits specialization
-// ---------------------------------------------------------------------------
-// Same shape as vehicle-routing's: vehicles are the list owners, nodes are the
-// elements, and list index vehicles.size() is the virtual unassigned pool.
+// The lists are the vehicles plus one at index vehicles.size() with the unassigned stops; the
+// elements are the stops.
 template <>
 struct optimaru::SolutionTraits<pdp::PdpRoutePlan> {
     static constexpr optimaru::Shape shape = optimaru::Shape::Sequence;
@@ -357,11 +294,7 @@ struct optimaru::SolutionTraits<pdp::PdpRoutePlan> {
     }
 };
 
-// ---------------------------------------------------------------------------
-// Medium fold registration
-// ---------------------------------------------------------------------------
-// The decomposed calculator folds its medium accumulator with the domain's
-// kMediumFold (see the Score adapter above).
+// The decomposed calculator folds the medium level with the domain's kMediumFold.
 template <>
 struct optimaru::MediumFoldOf<pdp::PdpRoutePlan> {
     static constexpr optimaru::MediumFold value = pdp::kMediumFold;

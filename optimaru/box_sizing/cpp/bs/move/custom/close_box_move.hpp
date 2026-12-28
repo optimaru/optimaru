@@ -10,13 +10,12 @@
 
 namespace bs {
 
-// CloseBoxMove: take one size out of use and send each of its parcels to the
-// cheapest remaining size that takes it. The move that brings a solution with
-// too many sizes under maxBoxTypes, and, with a fixed cost per size
-// (boxTypeCost), the one that drops a size that does not pay for itself.
+// Takes one size out of use and sends each of its parcels to the cheapest remaining size that takes
+// it. It brings a solution under maxBoxTypes, and drops a size that is not worth its fixed cost
+// (boxTypeCost).
 //
-// The size is drawn uniformly among those in use that are not required. No
-// move when there is none, or when one of its parcels fits no other candidate.
+// The size is drawn uniformly among those in use and not required. No move when there is none, or
+// when one of its parcels fits no other candidate.
 class CloseBoxMove final : public OpenSetMove {
 public:
     using OpenSetMove::OpenSetMove;

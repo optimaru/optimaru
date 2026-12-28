@@ -1,6 +1,4 @@
-// Demo: builds the demo conference (the
-// tags are drawn from a seeded std::mt19937_64), solves for N seconds and
-// asserts the result is feasible (hard == 0).
+// Demo: solves the demo conference for N seconds and fails when the result is not feasible.
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -16,7 +14,6 @@ using namespace cs;
 
 namespace {
 
-// Seeded, platform-independent draws (see optimaru/utils/random.hpp).
 using DemoRandom = optimaru::PortableRandom;
 
 constexpr int LAB = 0;
@@ -41,7 +38,7 @@ ConferenceSchedule buildDemoConference() {
     c.name = "Conference";
     c.talkTypes = {"Lab", "Breakout"};
 
-    // Six timeslots on one day, in minutes from that day's midnight.
+    // Six timeslots on one day, in minutes from its midnight.
     auto slot = [](const char* id, int startH, int startM, int endH, int endM, int talkType,
                    std::vector<std::string> tags) {
         Timeslot t;

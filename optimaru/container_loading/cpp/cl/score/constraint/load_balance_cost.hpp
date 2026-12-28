@@ -5,11 +5,8 @@
 
 namespace cl {
 
-// Soft, weight 0 (opt-in): loadBalanceCost -- how far a container's load is
-// from being centred. Raw cost per container = the distance of its placed
-// items' centre of gravity from the container's centre in the x-y plane, in
-// thousandths of the half-diagonal: 0 = centred, 1000 = in a corner. 0 for a
-// container whose placed items weigh nothing.
+// How far a load is from being centred. Per container: the distance of its centre of gravity from
+// the centre of the floor, in thousandths of the half-diagonal (balancePerMille).
 struct LoadBalanceCost final : detail::PackedConstraint {
     static constexpr double kDefaultWeight = 0.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;

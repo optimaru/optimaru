@@ -5,20 +5,14 @@
 
 namespace vrp {
 
-// Soft, weight 600: profilePreferredVisitCost -- a visit that some vehicle's
-// profile prefers (ProfileVisits::preferredVisitIndices) is served by a
-// vehicle whose profile does not.
+// Visits that some vehicle's profile entry prefers (ProfileVisits::preferredVisitIndices), served
+// by a vehicle whose entry does not. Per vehicle: the number of such visits. Unassigned visits do
+// not count.
 //
-// Raw cost per vehicle = the visits on its route that the entry of some
-// vehicle prefers and its own entry does not; 0 = every preferred visit
-// rides a vehicle that prefers it (or none is preferred). An unassigned visit
-// is no vehicle's: unassignedVisitsCost prices it. At weight 600 against
-// travelTimeCost's 1 per driving second, a vehicle that does not prefer a
-// visit takes it only when that saves more than ten minutes of driving.
-//
-// A plan that prefers visits needs this component in its constraints: the
-// Python bindings refuse a selection that leaves it out
-// (withAlwaysOnConstraints in constraints.hpp).
+// The weight of 600, against 1 per driving second of travelTimeCost, makes another vehicle take
+// such a visit only when that saves more than ten minutes of driving. The Python bindings refuse a
+// selection without this component on a plan with preferred visits (withAlwaysOnConstraints in
+// constraints.hpp).
 struct ProfilePreferredVisitCost final : detail::PerVehicleConstraint {
     // Reads no more of a vehicle than lists_alike compares (domain.hpp).
     bool tells_alike_lists_apart() const override { return false; }
@@ -47,7 +41,6 @@ struct ProfilePreferredVisitCost final : detail::PerVehicleConstraint {
     }
 
 protected:
-    // A plan whose profiles list no visits costs 0 on every vehicle.
     bool costsNothingOn(const Vehicle& /*vehicle*/) const override { return !table_.active(); }
 
 private:

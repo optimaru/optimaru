@@ -2,10 +2,10 @@ from ..._constraint import Constraint
 
 
 class DayCrossingCost(Constraint):
-    """Meetings whose last grain falls on a different day than the first. Default: hard, weight 1.
+    """Meetings whose last grain is on another day than the first. Default: hard, weight 1.
 
-    Counted per TimeGrain at the last index on another day. Running off the calendar entirely gives 0 — `overtime_cost`
-    values that."""
+    A meeting that runs past the calendar costs 0 here: see `OvertimeCost`.
+    """
 
     name = "day_crossing_cost"
     label_en = "Day crossing"

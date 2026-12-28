@@ -5,13 +5,8 @@
 
 namespace pdp {
 
-// Hard, weight 1: vehicleCapacityCost — the running load along a route
-// exceeding what the vehicle can carry. Load rises at a pickup and falls at
-// the matching dropoff, so what has to fit is the PEAK in between, not the
-// route total — and the overshoot is charged at every node it persists
-// through, exactly like the full recompute. Raw cost per vehicle = the sum
-// over its nodes of max(0, load after the node - capacity), in demand units;
-// 0 = the load never exceeds the capacity (the pool list costs 0).
+// Overload. Per vehicle: the sum over its stops of max(0, load after the stop - capacity), in
+// demand units. The load rises at a pickup and falls at its dropoff.
 struct VehicleCapacityCost final : detail::RouteWalksConstraint<VehicleCapacityCost> {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;

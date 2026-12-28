@@ -5,8 +5,9 @@ from ._common import _Scoped
 
 @dataclass(frozen=True)
 class MaxConsecutiveDaysOffCost(_Scoped):
-    """Interior runs of more than `value` consecutive days off (bounded by work on both
-    sides; off days at the horizon edge are not counted). Default: soft, weight 1."""
+    """Days beyond `value` in a run of days off between two worked days. Days off at the start and end of the
+    schedule are not counted. Default: soft, weight 1.
+    """
 
     name = "max_consecutive_days_off_cost"
     label_en = "Max days off in a row"

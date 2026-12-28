@@ -8,17 +8,10 @@
 
 namespace cl {
 
-// Hard, weight 1: incompleteGroupCost -- a group loaded in part. Raw cost
-// (global) = over the groups whose rule asks for all or none (allOrNone),
-// the smaller of the items placed and the items left out: what it takes to
-// load the group whole or not at all. 0 = every such group is loaded whole or
-// not at all.
+// Groups loaded in part. Global: over the groups with allOrNone, the smaller of the items placed
+// and the items left out.
 //
-// It counts the items the lists hold: an item that found no place is left
-// out. All or none is a choice only for optional items: a required item left
-// out counts in unplacedItemCost and here as well, so for a group of
-// required items taking one more out only trades one hard cost for the
-// other.
+// Meant for optional items: a required item left out counts here and in unplacedItemCost.
 struct IncompleteGroupCost final : detail::PlacedGroupConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;

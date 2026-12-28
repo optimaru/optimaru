@@ -2,14 +2,14 @@ from ..._constraint import ListDisruption
 
 
 class DisruptionCost(ListDisruption):
-    """Jobs on another line than in a reference plan (minimal-disruption replanning). Default: soft,
-    weight 1; in no default set.
+    """Jobs on another line than in a reference plan (minimal-disruption replanning). Default: soft, weight 1; in
+    no default set.
 
-    ``DisruptionCost(reference=earlier)`` with ``earlier`` a solved `PackagingScheduleModel` (or its
-    dict), matched by line and job id: per line, the jobs its reference job list held that left it (to
-    another line, or unassigned). ``predecessor_weight`` adds that much per job whose predecessor on its
-    line changed (0.0 by default). Pinned jobs never count (the engine does not see them), and the
-    line operators, which the default solve also moves, are not compared."""
+    ``DisruptionCost(reference=earlier)`` takes a solved `PackagingScheduleModel` (or its dict), matched by line
+    and job id. A unit is a line: the jobs that left it, to another line or unassigned. ``predecessor_weight``
+    (0.0) adds that much per job whose predecessor on its line changed. Pinned jobs never count, and the
+    operators of the lines are not compared.
+    """
 
     description_en = (
         "Jobs scheduled on another packaging line than in the reference plan, or left unassigned, counted at the "

@@ -1,20 +1,17 @@
-"""Bin packing — Python wrapper of the C++ solver on the optimaru engine.
+"""Bin packing: put every item into one of n identical bins and use as few bins as possible, with optional item
+colours and conflict pairs.
 
-Uniform-capacity one-dimensional bin packing with optional item colours and
-conflict pairs: one assignment-shape decision variable (`Item.bin`, a 0-based bin index,
--1 = unassigned) puts every item in one of n identical bins.
+The decision is `Item.bin`, a 0-based bin index (-1 = unassigned). At the default weights::
 
-Score, at the default weights (1 each):
-  hard = -(load above capacity, per bin          # bin_capacity_cost
-           + items beyond the first of their colour, per bin   # color_conflict_cost
-           + conflict pairs sharing a bin)        # item_conflict_cost
-  soft = -(bins in use)                           # used_bins_cost
-The problem carries no weights: change one through a constraint selection, e.g.
-``solve(problem, constraints=[..., UsedBinsCost(weight=2)])``
-(see `optimaru.bin_packing.constraints`). `constraint_info()` lists every constraint with its
-default level and weight.
+  hard = -(load above the capacity
+           + items beyond the first of their colour in a bin
+           + conflict pairs sharing a bin)
+  soft = -(bins in use)
 
-Basic usage::
+Weights come from the constraints of a solve (`optimaru.bin_packing.constraints`); `constraint_info()` lists
+them with their defaults.
+
+Usage::
 
     import optimaru.bin_packing as bp
 
@@ -22,8 +19,8 @@ Basic usage::
     bp.solve(problem, time_limit_seconds=1.0, random_seed=42)
     print(problem.score, problem.bins_used(), problem.bin_loads())
 
-`problem.items` returns copies: write bins with ``problem.set_assignment([...])``.
-The JSON contract is `optimaru.bin_packing.models` (pydantic).
+`problem.items` returns copies: write bins with ``problem.set_assignment([...])``. The JSON contract is
+`optimaru.bin_packing.models` (pydantic).
 """
 
 from typing import TypeVar
@@ -73,7 +70,7 @@ __all__ = [
 ]
 
 
-# solve() returns what it was given: the compiled problem, or its pydantic model.
+# solve() returns the type it was given: the compiled problem or its pydantic model.
 _Problem = TypeVar("_Problem")
 
 
@@ -90,33 +87,23 @@ def solve(
     config: SolverConfig | None = None,
     constraints=None,
 ) -> _Problem:
-    """High-level API that solves `problem` in place and returns it.
+    """Solve `problem` and return it solved.
 
-    `problem` is a `BinPackingProblem` (solved in place and returned) or a
-    `models.BinPackingProblemModel` (converted, solved, and returned as a new model; the
-    one passed in is left as it was).
+    A `BinPackingProblem` is solved in place; a `models.BinPackingProblemModel` is not changed: a new solved
+    model comes back. The score is ``.score`` (``.hard``, ``.soft``) of the result.
 
-    The score is on the result: ``solve(problem).score`` (``.hard``, ``.soft``).
+    ``config`` holds the base settings (None = the engine's defaults: 30 s); the other keywords override it. A
+    time limit of 0 returns the construction (or a complete warm start) unchanged. ``stop_at_first_feasible``
+    stops as soon as hard is 0. ``on_new_best(step, score)`` is called on every new best solution.
+    ``full_assert`` checks every incremental score against a full recompute (debugging, much slower).
 
-    ``config`` becomes the base settings (None = engine defaults: 30 s budget, ALNS
-    on). Explicit keyword arguments override config. ``stop.time_limit_seconds = 0`` on
-    the config skips the search: the construction (or the seed of a warm start,
-    completed where an item is still -1) comes back as it is.
-    ``stop_at_first_feasible`` stops as soon as hard 0 is reached;
-    ``on_new_best(step, score)`` is called on every new best solution.
-
-    ``full_assert`` re-verifies every incremental score against a full recompute
-    (a debugging aid; much slower).
-
-    ``constraints`` picks the cost function directly (see `optimaru.bin_packing.constraints`).
-    Only the listed constraints are scored, a name picked several times once per pick;
-    None uses all five default constraints at their default weights (load balance: 0)::
+    ``constraints`` is the cost function (see `optimaru.bin_packing.constraints`), None = the defaults::
 
         from optimaru.bin_packing.constraints import get_constraints
         bp.solve(problem, constraints=get_constraints())
 
-    A model that sets a parameter whose costs the selection leaves out is refused with
-    ValueError (`models.parameter_uses`); an engine object is solved as it is.
+    A model that sets a parameter whose costs the selection leaves out is refused with ValueError
+    (`models.parameter_uses`); an engine object is solved as it is.
     """
     cfg = solver_config(
         SolverConfig,

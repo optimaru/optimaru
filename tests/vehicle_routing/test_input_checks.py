@@ -1,5 +1,4 @@
-"""What a plan may not say: large demands are summed in 64 bits, and out-of-range indices and
-negative quantities are refused before the solver or a score reads them."""
+"""Large demands are summed in 64 bits; indices out of range and negative quantities are refused."""
 
 import pytest
 
@@ -28,12 +27,12 @@ def _steps(steps=200):
 
 
 def test_a_route_demand_past_32_bits_is_an_overload_on_every_score_path():
-    """Three visits of 10^9 on a capacity of 2 * 10^9 are 10^9 over: the full score used to wrap."""
+    """Three visits of 10^9 on a capacity of 2 * 10^9: 10^9 over."""
     plan = _plan(demand=10**9, capacity=2 * 10**9)
     assert vrp.calculate_score(plan).hard == -(10**9)
     assert vrp.constraint_costs(plan)["vehicle_capacity_cost"]["costs"][0] == 10**9
 
-    # The search (incremental score) and the reported plan.score agree on a solve from this start.
+    # The incremental score of the search and plan.score agree from this start.
     config = _steps(1)
     bests = []
     config.run.on_new_best = lambda step, score: bests.append(score)
@@ -106,7 +105,7 @@ def _reassigned(change):
     ],
 )
 def test_vehicles_assigned_after_construction_are_checked_at_every_entry(change, message):
-    """`plan.vehicles` is writable, so the constructor's checks are not enough: these were read out of bounds."""
+    """`plan.vehicles` is writable, so the constructor's checks are not enough."""
     for entry in (
         vrp.calculate_score,
         vrp.constraint_costs,
@@ -138,7 +137,7 @@ def test_a_valid_plan_still_solves_after_its_vehicles_are_assigned():
     "call", [lambda plan: vrp.solve(plan, config=_steps(1)), vrp.calculate_score, vrp.explain_placements]
 )
 def test_two_vehicles_with_one_id_are_refused(call):
-    """`routes()` is keyed by vehicle id: two vehicles named alike used to fold into one entry, losing a route."""
+    """`routes()` is keyed by vehicle id."""
     plan = _plan()
     plan.vehicles = [vrp.Vehicle("A", 10, 0), vrp.Vehicle("A", 10, 0)]
     with pytest.raises(ValueError, match="vehicle id 'A' is used more than once"):
@@ -164,7 +163,7 @@ def test_unassigned_reasons_names_the_hard_constraint_in_the_way():
     assert plan.routes() == {"A": ["fine"]}
     assert vrp.unassigned_reasons(plan) == {"heavy": ["vehicle_capacity_cost"], "early": ["max_end_time_cost"]}
 
-    # Nothing in the way: a visit that fits and is not routed yet has no hard reason.
+    # A visit that fits and is not routed yet has no hard reason.
     plan = vrp.VehicleRoutePlan("plan", locations, [vrp.Vehicle("A", 2, 0)], visits[2:])
     assert vrp.unassigned_reasons(plan) == {"fine": []}
     vrp.solve(plan, config=_steps())
@@ -197,7 +196,7 @@ def test_unassigned_reasons_lists_the_larger_breach_first_and_names_a_rule_picke
     from optimaru.vehicle_routing.constraints import MaxEndTimeCost, UnassignedVisitsCost, VehicleCapacityCost
 
     locations = [vrp.Location(37.5, 127.0), vrp.Location(37.5, 127.01)]
-    # Too heavy by 4 and, with a vehicle that leaves at noon, hours late: two hard reasons.
+    # Too heavy by 4, and hours late with a vehicle that leaves at noon: two hard reasons.
     visit = vrp.Visit("both", "both", 1, 5, 0, 3600, 60)
     plan = vrp.VehicleRoutePlan("plan", locations, [vrp.Vehicle("A", 1, 0, departure_time=12 * 3600)], [visit])
     assert vrp.unassigned_reasons(plan) == {"both": ["max_end_time_cost", "vehicle_capacity_cost"]}

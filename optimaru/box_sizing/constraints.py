@@ -1,51 +1,28 @@
-"""Constraint assembly specs — an API for picking the cost function declaratively.
+"""Constraint specs: choose the cost function of a solve.
 
-The default path (`bs.solve(problem)`) searches on the default assembly: the five default
-constraints at their default weights (the other three, `board_area_cost`, `shipping_cost`
-and `box_type_cost`, are opt-in: weight 0). This module is the alternative path next to it:
-pick constraints, change weights, change levels, shape the cost, and pass the list to
-`solve(problem, constraints=...)`.
-
-A constraint list reads one way: one class call per constraint::
+Without ``constraints=``, `bs.solve(problem)` scores every default constraint at its default weight. With a
+list, only the listed constraints are scored::
 
     import optimaru.box_sizing as bs
-    from optimaru.box_sizing.constraints import BoxTypeCost, VoidVolumeCost, get_constraints
+    from optimaru.box_sizing.constraints import (
+        BoxTypeCost, BoxTypeLimitCost, BoxWeightCost, ParcelFitCost, VoidVolumeCost, get_constraints,
+    )
 
-    bs.solve(problem, constraints=get_constraints())               # the defaults as-is
-    bs.solve(problem, constraints=[                                 # one default changed
+    picks = [
         BoxTypeCost(weight=2_000_000) if spec.name == "box_type_cost" else spec
         for spec in get_constraints()
+    ]
+    solved = bs.solve(problem, constraints=picks)                     # one default changed
+    solved = bs.solve(problem, constraints=[                          # picked
+        ParcelFitCost(), BoxWeightCost(), VoidVolumeCost(), BoxTypeLimitCost(),
     ])
 
-Only listed constraints are scored — leave one out and its term disappears from the
-score. (The module also carries ready-made default instances: ``void_volume_cost``
-is ``VoidVolumeCost()``, and so on.)
+Every spec takes ``weight``, ``level``, ``exponent``, ``offset`` and ``clip`` (see `optimaru._constraint`);
+`bs.constraint_info()` reports the defaults. The levels are hard and soft (no medium). A unit is a candidate
+box; BoxTypeLimitCost and BoxTypeCost have one total. BoardAreaCost, ShippingCost and BoxTypeCost have weight 0:
+they score nothing until picked with a weight.
 
-Every spec takes five knobs:
-
-- ``weight``   linear multiplier on the constraint cost. ``None`` = the component
-               default (1, but 0 for BoardAreaCost, ShippingCost and BoxTypeCost:
-               off until picked with a weight). The problem carries no weights;
-               ``bs.constraint_info()`` reports the defaults.
-- ``level``    ``None`` = the default level, otherwise ``Level.HARD`` or
-               ``Level.SOFT`` (or the names ``"hard"`` and ``"soft"``). This use
-               case has no medium level.
-- ``exponent`` sign-preserving power shaping: ``weight * sign(c) * |c| ** exponent``,
-               per box for the six per-box constraints and on the one count for
-               BoxTypeLimitCost and BoxTypeCost.
-- ``offset``   (keyword) shifts that shaping; 0.0 = none.
-- ``clip``     (keyword) ``True`` (the default) counts only what lies beyond the
-               offset, ``max(0, c - offset) ** exponent``; ``False`` shapes
-               ``c - offset`` as it is. With an offset it is refused on hard,
-               because hard 0 must mean no violation.
-
-The same constraint may be picked several times; each pick is scored on its own with
-its own knobs and the picks add up. ``bs.constraint_costs(problem, picks)`` keys the
-second pick ``"void_volume_cost#2"``.
-
-Names (`name`) are the C++ component names in snake_case
-(``VoidVolumeCost`` -> ``void_volume_cost``). The core derives them mechanically, so
-there is no hand-maintained alias table — check them with `bs.list_constraints()`.
+The same constraint may be picked several times, each with its own knobs, and the picks add up.
 """
 
 from .._constraint import Constraint, Level, Score, adopt_spec_classes, score_costs, select
@@ -53,7 +30,7 @@ from .._constraint import Disruption as Disruption
 from .._constraint import EnterpriseConstraint as EnterpriseConstraint
 from .._constraint import enterprise_constraints as _enterprise_constraints
 
-# The spec classes, one per file, in definition order: the order of the reference docs.
+# In definition order, the order of the reference docs.
 # isort: off
 from ._constraints.parcel_fit_cost import ParcelFitCost
 from ._constraints.box_weight_cost import BoxWeightCost
@@ -137,47 +114,36 @@ parcel_clearance_cost = ParcelClearanceCost()
 
 
 def enterprise_constraints() -> list[Constraint]:
-    """The Enterprise edition's constraints of this use case: one ready-made instance each.
+    """The Enterprise edition's constraints of this use case, one ready-made instance each.
 
-    They are named and checked here and solved on the optimaru API by an account with the
-    Enterprise edition; this engine raises `optimaru.EnterpriseOnlyError` for them."""
+    An Enterprise account solves them on the optimaru API; this engine raises `optimaru.EnterpriseOnlyError` for
+    them.
+    """
     return _enterprise_constraints(globals())
 
 
 def get_constraints(constraints: list[Constraint] | None = None) -> list[Constraint]:
-    """Return the cost function. Without arguments, all eight constraints at their defaults
-    (`board_area_cost`, `shipping_cost` and `box_type_cost` at weight 0, so five of them score).
+    """The cost function to solve with: the default constraints, or the list given.
 
-    When `constraints` is given, that list is used as-is — only the listed
-    constraints are scored. To change just one default, list the others as they are::
+    Only the listed constraints are scored, one named several times once per pick. An empty list raises
+    ValueError. To change one default::
 
         [BoxCost(weight=1000) if spec.name == "box_cost" else spec for spec in get_constraints()]
-
-    Same contract as the C++ applyConstraints: an empty list (most likely a filter
-    that came out empty) raises ValueError; a constraint named several times is
-    scored once per pick, each with its own knobs.
     """
     return select(constraints, _DEFAULTS)
 
 
 def score(costs: dict, constraints: list[Constraint] | None = None) -> Score:
-    """Apply specs to raw constraint costs and produce a score — pure Python.
+    """Score raw constraint costs in Python, without a solver.
 
-    ``costs`` is what `bs.constraint_costs(problem)` returns: per constraint, the
-    **raw** cost of each box, or the one count of the two box-type constraints (before
-    weight, exponent, offset and level rounding). Fetch it once and rescore with
-    different weights without re-solving::
+    ``costs`` is what `bs.constraint_costs(problem)` returns. Fetch it once and rescore it with other weights::
 
         raw = bs.constraint_costs(problem)
         score(raw)                                    # default set
         score(raw, [VoidVolumeCost(), BoxTypeCost(weight=2_000_000)])
 
-    No solver and no search are involved. The arithmetic matches the engine —
-    each box contributes ``weight * shape(cost, exponent, offset, clip)`` and
-    hard contributions are **rounded per box** before summing. A second pick of a
-    constraint reads the same raw costs with its own knobs.
-
-    When ``constraints`` is given, only those constraints are scored — the same
-    semantics as `get_constraints`. Unknown names raise ValueError.
+    The result equals the engine's: each unit contributes ``weight * shape(cost, exponent, offset, clip)``, hard
+    contributions rounded per unit. Only the listed constraints are scored (None = the defaults). Unknown names
+    raise ValueError.
     """
     return score_costs(costs, get_constraints(constraints))

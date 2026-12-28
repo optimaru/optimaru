@@ -1,6 +1,4 @@
-// pybind11 bindings for the employee-scheduling C++ domain wrapper.
-// The Python extension links the existing es::* implementation and imports the
-// generic engine from core/optimaru; the engine itself is not modified here.
+// pybind11 bindings of the employee-scheduling solver.
 #include <pybind11/functional.h>  // std::function <-> Python callable (on_new_best)
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>  // std::vector / std::set / std::string conversions
@@ -23,9 +21,9 @@
 #include "optimaru/python/placement_binding.hpp"
 #include "optimaru/python/score_binding.hpp"
 
-// Constraints a build scores beyond the factory below: es::ext::build(name, params, unit,
-// global) in this header builds one by its Python name and returns true, or returns false.
-// This repository has none: the header exists only in builds that add them.
+// Constraints a build scores beyond the factory below: es::ext::build(name, params, unit, global)
+// builds one by its Python name and returns true, or returns false. The header exists only in
+// builds that add them.
 #if __has_include("es/ext/constraints.hpp")
 #include "es/ext/constraints.hpp"
 #define ES_CONSTRAINT_EXTENSION 1
@@ -38,9 +36,8 @@ namespace {
 
 namespace opy = optimaru::python;
 
-// Typed getters for the per-constraint parameter dict (the spec's domain
-// fields, e.g. MaxConsecutiveDaysCost.value). A missing key or None keeps
-// the fallback, which is the C++ component's own constructor default.
+// A domain parameter of a pick. A missing key or None keeps the fallback, the component's own
+// default.
 template <typename T>
 T param(const py::dict& params, const char* key, T fallback) {
     if (!params.contains(key)) return fallback;
@@ -49,8 +46,7 @@ T param(const py::dict& params, const char* key, T fallback) {
     return v.cast<T>();
 }
 
-// One component the factory built, at its kDefaultWeight / kDefaultLevel:
-// a unit constraint or a global one.
+// What the factory built: a unit constraint or a global one.
 struct Built {
     std::unique_ptr<EsUnitConstraint> unit;
     std::unique_ptr<EsGlobalConstraint> global;
@@ -74,12 +70,9 @@ Built globalOf(Args&&... args) {
     return built;
 }
 
-// The constraint factory: Python name -> builder, in CONSTRAINT_NAMES order. ONE
-// table: CONSTRAINT_NAMES, the "available:" list of an unknown name and the
-// lookup all read it, and es::catalogConstraints() holds the same components
-// (tests/employee_scheduling/test_constraint_specs.py checks the two agree). Each builder passes
-// the component's kDefaultWeight and reads the domain parameters after it;
-// the knobs are applied afterwards (apply_knobs), on the outermost component.
+// The constraint factory, in CONSTRAINT_NAMES order: the names, the "available:" list of an error
+// and the lookup all read this table. es::catalogConstraints() must hold the same components
+// (test_constraint_specs.py checks it). The knobs are applied afterwards, by apply_knobs.
 struct FactoryEntry {
     const char* name;
     Built (*build)(const py::dict& params);
@@ -159,7 +152,7 @@ const std::vector<FactoryEntry>& factory() {
              }},
             {"shift_coverage_cost",
              [](const py::dict& p) {
-                 // Scoped natively: its groups derive from the shift set.
+                 // Takes its scope itself: the groups come from the shifts.
                  return globalOf<ShiftCoverageCost>(
                          param<std::string>(p, "worker_skill", std::string()),
                          param<int>(p, "min_count", 0), param<int>(p, "max_count", -1),
@@ -234,9 +227,7 @@ std::vector<std::string> factoryNames() {
     return names;
 }
 
-// The domain parameters of one pick: `params()` (the shared spec base and
-// the pydantic rule models), a plain `params` dict, or none at all (a
-// duck-typed pick that only carries the knobs).
+// The domain parameters of a pick: `params()`, a plain `params` dict, or none.
 py::dict paramsOf(const py::handle& pick) {
     py::object params = py::getattr(pick, "params", py::none());
     if (params.is_none()) return py::dict();
@@ -244,26 +235,17 @@ py::dict paramsOf(const py::handle& pick) {
     return params.cast<py::dict>();
 }
 
-// Builds one pick and adds it to `calc`: the factory component (at its
-// kDefaultWeight / kDefaultLevel and the given parameters), wrapped in a
-// ScopedUnit when the pick has a worker / shift scope, with the pick's
-// knobs re-stated on the outermost component by opy::apply_knobs (weight
-// None keeps kDefaultWeight, level None keeps kDefaultLevel; a reward refuses
-// level='hard'; the type and range checks speak the Python base's words).
+// Builds one pick and adds it to `calc`: the factory component, in a ScopedUnit when the pick has a
+// worker or shift scope, with the pick's knobs set on the outermost component (None keeps the
+// default).
 //
-// The factory may add one constraint several times (other parameters, scope
-// or knobs, or the same ones): each instance is a fresh component, scored on
-// its own and told apart by its label (identical picks share one), and
-// constraint_costs() keys the k-th instance "<name>#<k>". The knobs include
-// offset / clip (readKnobs), which shape each evaluated employee's cost (a
-// worker scope's employees only) or a global rule's total.
+// Every call adds a new instance, scored on its own. constraint_costs() calls the k-th one of a
+// name "<name>#<k>".
 void addConstraintByName(DecomposedCalculator& calc, const py::handle& pick,
                          const py::dict& params) {
     const std::string name = pick.attr("name").cast<std::string>();
     if (name == opy::kDisruptionName) {
-        // The engine's disruption constraint, built from the pick's reference
-        // (opy::disruption_of; a spec's params() and add()'s keywords carry
-        // it): no factory entry, no scope.
+        // disruption_cost is built from the pick's reference: no factory entry, no scope.
         const py::object none = py::none();
         calc.add(opy::disruption_of<EmployeeSchedule>(
                 pick, params.contains("reference") ? py::object(params["reference"]) : none,
@@ -297,10 +279,8 @@ void addConstraintByName(DecomposedCalculator& calc, const py::handle& pick,
                                "'");
     }
 
-    // Optional rule scope (see ScopedUnit): restrict this constraint to a
-    // subset of workers / shifts. Indices are resolved by the caller and
-    // arrive as params "worker_indices" / "shift_indices" (absent or None =
-    // no restriction on that dimension).
+    // The scope: employee and shift indices, resolved by the caller. Absent or None = no
+    // restriction.
     auto hasIdx = [&](const char* key) { return params.contains(key) && !params[key].is_none(); };
     const bool hasWorkerScope = hasIdx("worker_indices");
     const bool hasShiftScope = hasIdx("shift_indices");
@@ -314,9 +294,7 @@ void addConstraintByName(DecomposedCalculator& calc, const py::handle& pick,
                 std::make_unique<ScopedUnit>(std::move(built.unit), std::move(workerIdx),
                                              std::move(shiftIdx), hasWorkerScope, hasShiftScope);
     } else if (built.global && (hasWorkerScope || hasShiftScope) && name != "shift_coverage_cost") {
-        // shift_coverage_cost consumes worker_indices/shift_indices natively
-        // (its groups derive from the shift set); other globals don't
-        // support scope.
+        // shift_coverage_cost has taken its scope already; the other global constraints have none.
         throw py::value_error(
                 "rule scope (worker_indices/shift_indices) is "
                 "not yet supported for "
@@ -331,13 +309,8 @@ void addConstraintByName(DecomposedCalculator& calc, const py::handle& pick,
         calc.add(std::move(built.global));
 }
 
-// A calculator holding exactly `constraints` (each pick added by the
-// factory), or the default assembly for None. The selection rules of the
-// Python get_constraints(): an empty list is an error. A name may be picked
-// several times, with other parameters or scope or with the same ones: every
-// pick is its own instance with its own knobs, scored on its own, and the
-// instances add up (identical picks count twice). constraint_costs() keys
-// the k-th instance of a name "<name>#<k>", in pick order.
+// A calculator with exactly these picks, or the default assembly for None. An empty list is an
+// error.
 std::unique_ptr<DecomposedCalculator> calculatorFor(const py::object& constraints) {
     auto calc = std::make_unique<DecomposedCalculator>();
     if (constraints.is_none()) {
@@ -361,7 +334,6 @@ PYBIND11_MODULE(_core, m) {
             "Employee shift scheduling — optimaru engine-backed C++ wrapper "
             "exposed to Python";
 
-    // Minutes-from-day-0 helper, matching the C++ time convention.
     m.def(
             "minutes",
             [](int day, int hour, int minute) -> Minutes {
@@ -426,7 +398,6 @@ PYBIND11_MODULE(_core, m) {
             .def_readwrite("employees", &EmployeeSchedule::employees)
             .def_readwrite("shifts", &EmployeeSchedule::shifts)
             .def_readonly("score", &EmployeeSchedule::score)
-            // Convenience: the current employee index per shift (the solution).
             .def("assignment", [](const EmployeeSchedule& s) {
                 std::vector<int> a;
                 a.reserve(s.shifts.size());
@@ -438,9 +409,6 @@ PYBIND11_MODULE(_core, m) {
           "Full recompute of the hard/soft score (also stores "
           "schedule.score).");
 
-    // ------------------------------------------------------------------
-    // Plugin-style cost assembly: pick constraints and knobs from Python.
-    // ------------------------------------------------------------------
     py::class_<DecomposedCalculator>(
             m, "DecomposedCalculator", py::module_local(),
             "Pluggable score calculator: assemble constraints — either from a "
@@ -451,13 +419,6 @@ PYBIND11_MODULE(_core, m) {
             "added several times (with other parameters, scope or knobs, or the "
             "same ones): each is its own instance, and the instances add up.")
             .def(py::init<>())
-            // Example: DecomposedCalculator([RequiredSkillCost(weight=2.0), ...]).
-            // Duck-typed: each pick needs .name/.weight/.level/.exponent (and
-            // optionally .offset/.clip), plus an optional params() (or .params
-            // dict) with the domain parameters. The get_constraints() rules: no
-            // empty list (build an empty calculator with DecomposedCalculator()
-            // and add()); a rule may be picked several times, each pick its own
-            // instance.
             .def(py::init([](const py::iterable& constraints) {
                      return calculatorFor(constraints);
                  }),
@@ -470,11 +431,11 @@ PYBIND11_MODULE(_core, m) {
                     [](DecomposedCalculator& calc, const py::object& name, const py::object& weight,
                        const py::object& level, const py::object& exponent,
                        const py::object& offset, const py::object& clip, const py::kwargs& kwargs) {
-                        // kwargs are domain parameters, which the factory reads by name
-                        // and otherwise ignores: hard= must not vanish there.
+                        // The factory ignores a parameter it does not know, so hard= is refused
+                        // here.
                         opy::refuse_hard_keyword(kwargs);
-                        // The same checks as a spec pick: a SimpleNamespace carrying
-                        // the five knobs goes through the one factory path.
+                        // A namespace with the five knobs takes the same path as a spec, with the
+                        // same checks.
                         py::object pick = py::module_::import("types").attr("SimpleNamespace")(
                                 py::arg("name") = name, py::arg("weight") = weight,
                                 py::arg("level") = level, py::arg("exponent") = exponent,
@@ -537,8 +498,6 @@ PYBIND11_MODULE(_core, m) {
                                    "Number of structural delta groups compiled by "
                                    "the last reset/solve.");
 
-    // The names the constraint factory accepts, in factory order: one table (see
-    // factory() above) also behind the "available:" list of an unknown name.
     m.attr("CONSTRAINT_NAMES") = py::tuple(py::cast(factoryNames()));
 
     m.def(
@@ -566,9 +525,8 @@ PYBIND11_MODULE(_core, m) {
             "picked more than once is keyed '<name>#<k>'; a worker-scoped rule "
             "carries the employees it evaluates as 'units'.");
 
-    // recommend_placements() and explain_placements() on the objective of
-    // constraint_costs(). A value is an employee name; a pinned shift is
-    // answered by recommend_placements() and skipped by explain_placements().
+    // A value is an employee name. recommend_placements() answers for a pinned shift,
+    // explain_placements() skips it.
     opy::PlacementNames<EmployeeSchedule> names;
     names.noun = "shift";
     names.element = [](const EmployeeSchedule& schedule, int i) {
@@ -585,13 +543,10 @@ PYBIND11_MODULE(_core, m) {
             },
             names);
 
-    // The constraint catalog: the eight defaults (default_enabled=True),
-    // then every other constraint the factory builds (default_enabled=False),
-    // read off es::defaultConstraints() / es::catalogConstraints().
     opy::bind_constraint_info(
             m, [] { return defaultConstraints(); }, [] { return catalogConstraints(); });
 
-    // No automatic late-acceptance size here: it must be positive.
+    // No automatic history length: it must be positive.
     optimaru::python::bind_solver_config(
             py::class_<Solver::Config>(m, "SolverConfig", py::module_local()),
             /*late_acceptance_auto=*/false)
@@ -680,20 +635,16 @@ PYBIND11_MODULE(_core, m) {
     py::class_<Solver>(m, "Solver", py::module_local())
             .def(py::init<>())
             .def(py::init<Solver::Config>(), py::arg("config"))
-            // Solves in place: sets shift.employee_index and schedule.score. The GIL
-            // is released so other Python threads keep running during the solve.
+            // Without the GIL, so that the workers of a multi-start can call on_new_best.
             .def("solve", py::overload_cast<EmployeeSchedule&>(&Solver::solve), py::arg("schedule"),
                  py::call_guard<py::gil_scoped_release>())
-            // Same, but with a caller-assembled plugin calculator: the search and
-            // the final schedule.score both use that assembly (custom weights).
             .def("solve",
                  py::overload_cast<EmployeeSchedule&,
                                    optimaru::DecomposedObjective<EmployeeSchedule>&>(
                          &Solver::solve),
                  py::arg("schedule"), py::arg("calculator"),
                  py::call_guard<py::gil_scoped_release>())
-            // Same, scored by constraint picks (see optimaru.employee_scheduling.constraints;
-            // None = the defaults): a calculator per parallel start.
+            // A calculator of its own for every parallel start.
             .def(
                     "solve_with_constraints",
                     [](Solver& solver, EmployeeSchedule& schedule, const py::object& constraints) {

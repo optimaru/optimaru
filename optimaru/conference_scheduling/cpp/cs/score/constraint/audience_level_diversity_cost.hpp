@@ -5,12 +5,8 @@
 
 namespace cs {
 
-// Soft, weight 1, REWARD (raw cost <= 0; never hard, not flippable):
-// audienceLevelDiversityCost — one timeslot mixing audience levels, so
-// beginners and experts both have somewhere to be.
-// Raw cost (one global total) = the sum of -(the timeslot's duration) for each
-// pair of talks in the same timeslot with different audience levels; 0 = no
-// reward earned (no timeslot mixes audience levels).
+// Reward: talks in one timeslot with different audience levels. Raw cost = -(slot duration) per
+// such pair.
 struct AudienceLevelDiversityCost final : BreakdownConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;

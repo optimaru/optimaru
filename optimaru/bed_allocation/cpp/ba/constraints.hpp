@@ -1,17 +1,9 @@
 #ifndef BA_CONSTRAINTS_HPP
 #define BA_CONSTRAINTS_HPP
 
-// ---------------------------------------------------------------------------
-// Constraint plugins — umbrella header
-// ---------------------------------------------------------------------------
-// One component per file under score/constraint/, named after its struct
-// (BedConflictCost -> score/constraint/bed_conflict_cost.hpp); common.hpp holds
-// what all of them need (the calculator aliases, the per-stay bases and the
-// "prepare() has run" guard) and carries the pattern's documentation.
-//
-// Including this header still gives the whole set, so nothing that used it has
-// to change. Adding a component is a file plus a line here (and a line in
-// defaultConstraints below when it belongs to the default assembly).
+// All constraint components. Each has its own file under score/constraint/, named after its struct;
+// what they share is in common.hpp. To add one: a file, an include here and, for the default set, a
+// line in defaultConstraints() below.
 
 #include "ba/score/constraint/bed_conflict_cost.hpp"
 #include "ba/score/constraint/common.hpp"
@@ -29,44 +21,14 @@
 
 namespace ba {
 
-// ---------------------------------------------------------------------------
-// Standard assembly
-// ---------------------------------------------------------------------------
-// The full constraint set, every component at its own defaults:
-//
-//   bedConflictCost                   hard,   weight 1000
-//   femaleInMaleRoomCost              hard,   weight 50
-//   maleInFemaleRoomCost              hard,   weight 50
-//   mixedGenderRoomCost               hard,   weight 1000  (global)
-//   departmentMinAgeCost              hard,   weight 100
-//   departmentMaxAgeCost              hard,   weight 100
-//   requiredPatientEquipmentCost      hard,   weight 50
-//   unassignedStaysCost               medium, weight 1 (medium units)
-//   preferredMaxRoomCapacityCost      soft,   weight 8
-//   departmentSpecialtyCost           soft,   weight 10
-//   departmentSpecialtyPriorityCost   soft,   weight 10
-//   preferredPatientEquipmentCost     soft,   weight 50
-//
-// The assembly lists unit constraints first and globals after, so
-// mixedGenderRoomCost comes LAST in names() / info() / list_constraints().
-//
-// This assembly scores bit-for-bit like ScoreCalculator::score (which reads
-// the same kDefaultWeight constants and folds medium with the same
-// kMediumFold). It is also the domain's constraint catalog: constraint_info()
-// reads the defaults off it, so they live in the component constructors and
-// nowhere else.
-//
-// `defaultConstraints()` hands the whole set back as a ConstraintAssembly,
-// so a caller states only what differs from it:
+// The default constraints, each with its own defaults. constraint_info() reads the catalog off this
+// assembly, which lists the global mixedGenderRoomCost last. Change single ones by name:
 //
 //     DecomposedCalculator calc;
 //     defaultConstraints()
 //         .weight("unassignedStaysCost", 2)      // 2 medium per night
 //         .drop("departmentMaxAgeCost")
 //         .into(calc);
-//
-// `addDefaultConstraints(calc)` is the same set poured straight into a
-// calculator, for callers that change nothing.
 inline ConstraintAssembly defaultConstraints() {
     ConstraintAssembly assembly;
     assembly.emplace<BedConflictCost>();

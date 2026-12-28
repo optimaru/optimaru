@@ -11,7 +11,7 @@ class Score:
     @property
     def soft(self) -> float: ...
     def is_feasible(self) -> bool:
-        """True when hard >= 0: no hard constraint is violated."""
+        """True when no hard constraint is violated (hard >= 0)."""
 
 class Timeslot:
     id: str
@@ -162,10 +162,9 @@ def calculate_score(schedule: ConferenceSchedule) -> Score: ...
 def prepare(schedule: ConferenceSchedule) -> None: ...
 
 class SolverConfig:
-    """The solver settings, by stage of the solve: ``stop``, ``perturbation``, ``strategies``, ``custom_moves``, ``moves``, ``selection``, ``acceptance``, ``ruin_recreate``, ``run``.
-
-    Read and write a setting as ``config.<group>.<name>``, or give whole groups when making it:
-    ``SolverConfig(stop={"time_limit_seconds": 10})``. See `optimaru._config`."""
+    """The solver settings, by stage of the solve. Read and write one as ``config.<group>.<name>``, or give whole
+    groups when making it: ``SolverConfig(stop={"time_limit_seconds": 10})``. See `optimaru._config`.
+    """
 
     def __init__(
         self,
@@ -189,17 +188,16 @@ class SolverConfig:
         """``config.construction``: The first solution s0."""
 
         portfolio: str
-        """The construction portfolio: "off" (default), "rotate" (start i of a multi-start
-        run uses construction i mod n) or "best" (every start runs every registered
-        construction and keeps the best). Without a registered construction it changes
-        nothing as long as the construction finishes within the time limit (under a
-        portfolio it stops there and places the rest without a scan: the result may
-        leave elements unassigned or break hard constraints). See
-        docs/build-extensions.md, "Constructions of your own"."""
+        """The construction portfolio: "off" (default), "rotate" (start i of a multi-start run uses construction i
+        mod n) or "best" (every start runs every registered construction and keeps the best). Under a portfolio
+        a construction stops at the time limit, which may leave elements unassigned or hard constraints broken.
+        See docs/build-extensions.md, "Constructions of your own".
+        """
         portfolio_seconds: float
-        """"best": the wall time all constructions of a start may take together. 0 = a
-        tenth of the time limit. "best" depends on the clock, so it is not reproducible for a
-        seed; "rotate" is, as long as the construction finishes within the time limit."""
+        """"best": the wall time all constructions of a start may take together; 0 = a tenth of the time limit.
+        "best" is not reproducible for a seed, "rotate" is (while the construction finishes within the time
+        limit).
+        """
 
     construction: Construction
     """The first solution s0."""
@@ -243,11 +241,11 @@ class SolverConfig:
         """``config.custom_moves``: A step's move: your own moves in C++ (`optimaru.moves`), by their share of all steps."""
 
         libraries: Sequence[MoveLibrary]
-        """Moves of your own in C++: what `optimaru.moves.build` and `optimaru.moves.load`
-        return. None by default. See docs/move-libraries.md."""
+        """Moves of your own in C++, from `optimaru.moves.build` or `optimaru.moves.load`. None by default. See
+        docs/move-libraries.md.
+        """
         library_share: float
-        """The part of all steps, 0 to 1, that the libraries' moves take together (0.1); the
-        other moves share the rest as they would without a library."""
+        """The part of all steps, 0 to 1, that the libraries' moves take together (0.1)."""
 
     custom_moves: CustomMoves
     """A step's move: your own moves in C++ (`optimaru.moves`), by their share of all steps."""
@@ -274,8 +272,9 @@ class SolverConfig:
         """``config.acceptance``: Whether the candidate becomes the current solution."""
 
         late_acceptance_size: int
-        """0 = automatic, with the size of the problem.
-        The automatic length ends on a descent, which takes the last tenth of the limit; one of your own does not."""
+        """0 = clamp(8 * talk count, 800, 3200), with a closing descent over the last tenth of the time limit; a
+        length you set has none.
+        """
         restart_segments: int
 
     acceptance: Acceptance
@@ -305,42 +304,42 @@ class Solver:
     def __init__(self, config: SolverConfig = ...) -> None: ...
     def solve(self, schedule: ConferenceSchedule) -> None: ...
     def solve_with_constraints(self, schedule: ConferenceSchedule, constraints: Iterable[Any] | None = ...) -> None:
-        """Score the same solve with a caller-chosen constraint set
-        (see optimaru.conference_scheduling.constraints). The given list replaces the default
-        set; None keeps the default set. A name may be picked several times: each pick is
-        its own instance with its own knobs, and the instances add up."""
+        """The same solve, scored by `constraints` (see `optimaru.conference_scheduling.constraints`); None = the
+        default set.
+        """
 
 def list_constraints() -> list[str]:
-    """Constraint names scored by this domain (default assembly order, snake_case):
-    talk_type_incompatibility_cost, room_unavailability_cost, room_conflict_cost, ...,
-    language_diversity_cost (37). The same names optimaru.conference_scheduling.constraints uses."""
+    """The constraint names, in catalog order."""
 
 def constraint_costs(
     schedule: ConferenceSchedule, constraints: Iterable[Any] | None = ...
 ) -> dict[str, dict[str, Any]]:
-    """Raw cost of every constraint, before weight/exponent/offset/level: every
-    constraint is global, so "costs" holds one total. {key: {"costs": [total],
-    "weight": float, "exponent": float, "offset": float, "clip": bool,
-    "global": True, "level": "hard" | "soft", "reward": bool, "level_flippable": bool,
-    "name": str, "label": str, "default_weight": float, "default_level": str}}.
-    None = the default constraints; a pick list (as for solve) scores exactly those
-    picks, each entry carrying its pick's knobs, the k-th pick of a name keyed
-    "<name>#<k>" from the second on. The three *_diversity_cost rewards report a
-    total <= 0 (reward=True, level_flippable=False). optimaru.conference_scheduling.constraints.score()
-    turns it into a score. The only per-constraint surface."""
+    """Raw cost of every constraint, before weight, exponent, offset and level, in list_constraints() order: {key:
+    {"costs": [total], "weight": float, "exponent": float, "offset": float, "clip": bool, "global": True,
+    "level": "hard" | "soft", "reward": bool, "level_flippable": bool, "name": str, "label": str,
+    "default_weight": float, "default_level": str}}.
+
+    "costs" has one total. The three *_diversity_cost rewards have a total <= 0.
+
+    None = the default constraints. With a pick list, each entry has its pick's knobs, and the k-th pick of a
+    name, from the second on, has the key "<name>#<k>". `optimaru.conference_scheduling.constraints.score()`
+    turns it into a score.
+    """
 
 def recommend_placements(
     schedule: ConferenceSchedule, target: Any, top: int = 5, constraints: Iterable[Any] | None = None
 ) -> list[dict[str, Any]]:
-    """The best `top` places for a talk code, best first (optimaru._placements): "value" (a (timeslot
-    id, room id) pair), "score", "score_change" and "constraints". Read-only."""
+    """The best `top` places for a talk code, best first: "value" (a (timeslot id, room id) pair), "score",
+    "score_change" and "constraints". Read-only.
+    """
 
 def explain_placements(schedule: ConferenceSchedule, constraints: Iterable[Any] | None = None) -> dict[str, Any]:
-    """Per placed one, the score with the entity moved to its best other value ("alternative"), by
-    constraint; per unplaced one, its best place and "blocked_by". Read-only."""
+    """For each placed one, the score at its best other value ("alternative"), by constraint. For each unplaced
+    one, its best place and "blocked_by". Read-only.
+    """
 
 class ConstraintInfo(NamedTuple):
-    """One constraint-catalog row, read off the C++ default assembly."""
+    """One row of the constraint catalog."""
 
     name: str
     default_level: Literal["hard", "medium", "soft"]
@@ -350,11 +349,6 @@ class ConstraintInfo(NamedTuple):
     default_enabled: bool
 
 def constraint_info() -> list[ConstraintInfo]:
-    """The constraint catalog, in list_constraints() order: 17 hard and 20 soft
-    constraints at their default weights (talk_type_incompatibility_cost hard
-    100000, ..., language_diversity_cost soft 10). Every one is scored by default
-    (default_enabled); the three *_diversity_cost rewards have reward=True and
-    level_flippable=False, every other constraint flips both ways.
-
-    The last row is disruption_cost (soft, 1, default_enabled False; not in list_constraints()),
-    which a pick takes with a reference plan: DisruptionCost(reference=...)."""
+    """The constraint catalog, in list_constraints() order. The last row, disruption_cost, is in no default set: it
+    needs a reference plan.
+    """

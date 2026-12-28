@@ -8,13 +8,8 @@
 
 namespace op {
 
-// Hard, weight 1: trolleyCapacityCost — how many buckets a trolley is short
-// of. Raw cost per
-// trolley = max(0, required buckets - bucketCount), so 0 = the trolley carries
-// enough buckets. Each ORDER on the trolley rounds its own volume up to a
-// whole number of buckets, because buckets are never shared between orders;
-// that rounding is exactly what makes splitting an order across trolleys
-// waste capacity.
+// Buckets a trolley is short of. Per trolley: max(0, required buckets - bucketCount). Each order on
+// the trolley rounds its own volume up to whole buckets, since orders do not share them.
 struct TrolleyCapacityCost final : detail::TrolleyLoadsConstraint<TrolleyCapacityCost> {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;

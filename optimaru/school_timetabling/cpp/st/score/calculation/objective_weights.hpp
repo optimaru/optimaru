@@ -10,16 +10,8 @@
 
 namespace st::canon {
 
-// The soft weights of Solver::solve(table), one per soft constraint and
-// named like it (canon.ObjectiveWeights(teacher_gap_cost=40) in Python).
-// Solver-config-level, never part of the model: the canonical Timetable
-// carries no weights. The defaults are the soft components' kDefaultWeight
-// (20/3/30/10/5/1), so a default-constructed ObjectiveWeights scores exactly
-// like the default assembly. A weight of 0 removes the term; soft
-// score = -(weighted penalty sum).
-//
-// Solver::solve(table, calculator) never reads these: the assembly's
-// components carry their own weights.
+// The soft weights of Solver::solve(table), named like the constraints; the defaults are the
+// components' kDefaultWeight. 0 removes a term. solve(table, calculator) does not read them.
 struct ObjectiveWeights {
     double teacherGapCost = TeacherGapCost::kDefaultWeight;
     double teacherWorkdayCost = TeacherWorkdayCost::kDefaultWeight;

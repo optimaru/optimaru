@@ -2,11 +2,11 @@ from ..._constraint import Constraint
 
 
 class TransferBetweenTwoFlightsCost(Constraint):
-    """Arrival airport differing from the next departure airport. Default: hard, weight 1.
+    """Flights that arrive at another airport than the crew member's next departure. Default: hard, weight 1.
 
-    Someone has to move the crew in between by plane or car. "Next" is by departure
-    time — assignments with the same departure time do not start a pair, and
-    all ties at the later end count."""
+    "Next" is by departure time. Assignments that share a departure time start no pair; as the later side, each
+    of them counts.
+    """
 
     name = "transfer_between_two_flights_cost"
     label_en = "Transfer between two flights"

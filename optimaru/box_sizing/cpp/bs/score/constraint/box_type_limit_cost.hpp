@@ -5,14 +5,9 @@
 
 namespace bs {
 
-// Hard, weight 1: boxTypeLimitCost -- at most maxBoxTypes distinct boxes may
-// be in use. Raw cost = the boxes in use (those a parcel ships in and the
-// required ones) above maxBoxTypes, one global value; 0 = within the limit,
-// and always 0 for a problem without one.
-//
-// A step function of "is this box used at all": moving one parcel cannot take
-// a box out of use while others still ship in it, which is why the solver
-// ships CloseBoxMove, OpenBoxMove and SwapBoxMove (bs/move/custom/).
+// Distinct boxes in use (the required ones included) above maxBoxTypes; one total, 0 without a
+// limit. Moving one parcel rarely takes a box out of use, hence the solver's CloseBoxMove,
+// OpenBoxMove and SwapBoxMove.
 struct BoxTypeLimitCost final : detail::BoxTypeCount {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;

@@ -5,8 +5,9 @@ from ._common import _Scoped
 
 @dataclass(frozen=True)
 class TargetDaysOffCost(_Scoped):
-    """Per employee, the shortfall below `min_count` days off among `target_days` (day
-    indices, e.g. weekends / holidays). Default: soft, weight 1."""
+    """Days off missing to `min_count` among `target_days` (day indices, for example weekends and holidays).
+    Default: soft, weight 1.
+    """
 
     name = "target_days_off_cost"
     label_en = "Target days off"

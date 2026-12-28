@@ -5,12 +5,11 @@
 
 namespace mnt {
 
-// Soft, weight 1: beforeIdealEndDateCost — the calendar days a job finishes
-// EARLY. Raw cost per (start date, crew) cell = the summed days by which its
-// jobs' (exclusive) end date falls before their idealEndDate; 0 = every job
-// there ends on or after its ideal date (or has none). The cheapest of the
-// three soft terms on purpose: doing maintenance ahead of the ideal date
-// wastes remaining life, but only mildly.
+// Calendar days the jobs of a (start date, crew) cell end before their idealEndDate:
+//
+//   cost(cell) = sum over its jobs of max(0, idealEndDate - endDate)
+//
+// Early maintenance wastes a little service life, so it is the cheapest soft cost.
 struct BeforeIdealEndDateCost final : PerJobConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;

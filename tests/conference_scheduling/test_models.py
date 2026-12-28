@@ -1,4 +1,4 @@
-"""Round-trip check of the pydantic mirror serialization."""
+"""Round trips through the pydantic models."""
 
 import pytest
 
@@ -8,7 +8,6 @@ from optimaru.conference_scheduling.models import ConferenceScheduleModel, Solve
 
 def test_roundtrip_preserves_score_semantics():
     schedule = cs.generate_demo_data()
-    # A partially assigned state must survive as well.
     assignment = [-1] * schedule.talk_count()
     assignment[0] = schedule.slot_room_of(0, 4)
     assignment[2] = schedule.slot_room_of(1, 0)

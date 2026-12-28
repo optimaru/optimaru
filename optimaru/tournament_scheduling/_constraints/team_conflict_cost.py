@@ -2,7 +2,7 @@ from ..._constraint import Constraint
 
 
 class TeamConflictCost(Constraint):
-    """Pairs of assignments one team has on the same day (C(c, 2) per team-day cell). Default: hard, weight 1."""
+    """Pairs of slots one team has on one day (c slots = c (c - 1) / 2 pairs). Default: hard, weight 1."""
 
     name = "team_conflict_cost"
     label_en = "Team double-booked on a day"

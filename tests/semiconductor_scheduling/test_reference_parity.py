@@ -1,8 +1,5 @@
-"""The C++ implementation against the pure-Python reference scorer and decoder (the oracle).
-
-Same input and assignment -> the same raw cost per constraint (and the same per-item lists),
-the same default score, the same decoded schedule (order and batch ids included) and the
-same seed conversion — on every sample and on seeded random instances and search states.
+"""The C++ side computes what the Python reference computes: raw costs and per-item lists, default score, decoded
+schedule and seed conversion, on the samples and on random instances and states.
 """
 
 import json
@@ -16,13 +13,13 @@ from optimaru.semiconductor_scheduling.models import SemiconductorScheduleModel
 from . import reference_semiconductor_scheduling as ref
 from .fab_random import instance, search_state
 
-# A copy of the web demo sample (web: src/lib/demo-data/semiconductor-scheduling.json).
+# A copy of the web demo sample.
 WEB_DEMO = Path(__file__).parent / "fixtures" / "web_demo.json"
 RANDOM_INSTANCES = 200
 
 
 def _samples() -> list[tuple[str, dict]]:
-    """The web demo (with a pinned variant) and the package's test fixtures."""
+    """The web demo, also with a pin, and the test fixtures."""
     out = []
     if WEB_DEMO.exists():
         web = json.loads(WEB_DEMO.read_text())
@@ -78,7 +75,7 @@ def test_raw_costs_items_and_score_match_the_oracle(name, data):
 
 @pytest.mark.parametrize(("name", "data"), CASES, ids=[name for name, _ in CASES])
 def test_decoder_matches_the_oracle(name, data):
-    """Random (choices, ranks) states decode to the same schedule; its costs match too."""
+    """Random states decode to the same schedule with the same costs."""
     model = _model(data)
     rows = fab._operation_rows(model)
     counts = [len(operation.eligible_machines) for _lot, _index, operation in rows]
@@ -109,7 +106,7 @@ def test_seed_state_and_default_choices_match_the_oracle(name, data):
 
 @pytest.mark.parametrize(("name", "data"), SAMPLES, ids=[name for name, _ in SAMPLES])
 def test_a_zero_budget_solve_is_the_oracle_start(name, data):
-    """The solve start is the oracle's: the default choices at identity ranks (or the seed), decoded."""
+    """The start: the default choices with the rows ranked in order (or the seed), decoded."""
     model = _model(data)
     rows = fab._operation_rows(model)
     expected = _rows(ref.construct(model, ref.default_choices(model), list(range(len(rows)))))

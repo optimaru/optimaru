@@ -1,29 +1,4 @@
-// Plugin-assembly (fcs/constraints.hpp) tests, engine test/ style: check() + a
-// non-zero exit on any failure.
-//   (a) the default assembly on the engine's DecomposedObjective
-//       reproduces the full recompute bit-for-bit on 500 random
-//       assignments (unassigned seats included)
-//   (b) incremental score == full recompute across 3000 random moves driven
-//       through the engine's Editor protocol (plugin path)
-//   (c) partial assemblies: each component in isolation, hand-computed
-//   (d) weight / level overrides: re-weighted, demoted to soft, promoted to
-//       hard, exponent shaping
-//   (e) constraint_totals() explains exactly the reported score
-//   (f) a 2-second solve(schedule, calculator) under ScoreChecks::Full
-//   (g) the defaultConstraints() builder: named edits == by-hand assembly
-//   (h) each component's raw cost, hand-calculated: a positive and a zero
-//       case per constraint (raw 0 = no violation)
-//   (i) the catalog: info() off the default assembly == the components'
-//       kDefaultWeight / kDefaultLevel; the level/weight guards
-//   (j) repeated components and the offset / clip knobs: a hand-calculated
-//       repeat (conflicts + their square), threshold / literal / negative
-//       offsets by hand (an idle employee counts in literal mode), per-unit
-//       hard rounding, the literal formula refused on hard at reset and kept
-//       on soft, incremental == a fresh recompute over a random walk (hard
-//       and soft components repeated and shifted) and a ScoreChecks::Full
-//       solve with the same assembly
-//   (k) the shared Itineraries context == a fresh walk, over joins, leaves
-//       and undone changes, for the assignment that moved and for others
+// Tests of the constraint components and the assembly (fcs/constraints.hpp).
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -128,9 +103,6 @@ Score scoreWith(DecomposedCalculator& calculator, FlightCrewSchedule& s) {
     return calculator.score();
 }
 
-// -------------------------------------------------------------------------
-// (a) The default assembly == the full recompute.
-// -------------------------------------------------------------------------
 void verifyAssemblyParity() {
     std::printf("== (a) Default assembly == full recompute ==\n");
     FlightCrewSchedule s = buildRandomInstance(/*flights*/ 18, /*employees*/ 8, /*seed*/ 7);
@@ -161,9 +133,6 @@ void verifyAssemblyParity() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (b) Incremental score == full recompute across a random walk.
-// -------------------------------------------------------------------------
 void verifyIncremental() {
     std::printf("== (b) Plugin incremental == full recompute ==\n");
     FlightCrewSchedule s = buildRandomInstance(/*flights*/ 18, /*employees*/ 8, /*seed*/ 7);
@@ -209,9 +178,6 @@ void verifyIncremental() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (c) Single-component assemblies on hand-computed instances.
-// -------------------------------------------------------------------------
 void verifyPartialAssemblies() {
     std::printf("== (c) Single-component assemblies ==\n");
 
@@ -248,7 +214,6 @@ void verifyPartialAssemblies() {
         checkScore("flightConflictCost, back to back", scoreWith(calculator, s), 0, 0.0);
     }
     {  // transferBetweenTwoFlightsCost alone: lands at airport 1, next leaves
-        // from airport 0.
         FlightCrewSchedule s = makeBase(2, 1);
         addAssignment(s, addFlight(s, 0, 0, 1, 10), 0);
         addAssignment(s, addFlight(s, 0, 20, 0, 30), 0);
@@ -265,7 +230,6 @@ void verifyPartialAssemblies() {
         checkScore("transferBetweenTwoFlightsCost, connected", scoreWith(calculator, s), 0, 0.0);
     }
     {  // employeeUnavailabilityCost alone: a day-0 flight on an employee who is
-        // unavailable that day.
         FlightCrewSchedule s = makeBase(2, 1);
         s.employees[0].unavailableDays = {0};
         addAssignment(s, addFlight(s, 0, 0, 1, 60), 0);
@@ -274,7 +238,6 @@ void verifyPartialAssemblies() {
         checkScore("employeeUnavailabilityCost alone", scoreWith(calculator, s), -10, 0.0);
     }
     {  // The two home-airport rules: the single flight is both first and
-        // last, leaving from airport 1 (home is 0) and landing at 1.
         FlightCrewSchedule s = makeBase(2, 1);
         addAssignment(s, addFlight(s, 1, 0, 1, 60), 0);
         DecomposedCalculator first;
@@ -288,9 +251,6 @@ void verifyPartialAssemblies() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (d) Metadata overrides.
-// -------------------------------------------------------------------------
 void verifyOverrides() {
     std::printf("== (d) Weight / level overrides ==\n");
     FlightCrewSchedule s = makeBase(2, 1);
@@ -309,8 +269,7 @@ void verifyOverrides() {
         checkScore("requiredSkillCost demoted to soft", scoreWith(calculator, s), 0, -100.0);
     }
     {
-        // Two violating seats, exponent 2: the raw count (2) is shaped before
-        // the weight -> 4 * 100.
+        // Two violating seats, exponent 2: 2^2 * 100.
         FlightCrewSchedule two = makeBase(2, 1);
         addAssignment(two, addFlight(two, 0, 0, 1, 60), 0, "1");
         addAssignment(two, addFlight(two, 0, 100, 1, 160), 0, "1");
@@ -321,8 +280,8 @@ void verifyOverrides() {
         checkScore("requiredSkillCost with exponent 2", scoreWith(calculator, two), -400, 0.0);
     }
     {
-        // A soft rule promoted to hard keeps its weight in the new level:
-        // the single flight leaves from airport 1 (home 0) -> 1000 hard.
+        // Promoted to hard, the weight stays: one flight leaves from airport 1 (home 0) -> 1000
+        // hard.
         FlightCrewSchedule away = makeBase(2, 1);
         addAssignment(away, addFlight(away, 1, 0, 0, 60), 0);
         DecomposedCalculator calculator;
@@ -335,9 +294,6 @@ void verifyOverrides() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (e) constraint_totals(): the per-constraint breakdown adds up.
-// -------------------------------------------------------------------------
 void verifyConstraintTotals() {
     std::printf("== (e) constraintTotals() explains the score ==\n");
     FlightCrewSchedule s = buildRandomInstance(/*flights*/ 12, /*employees*/ 6, /*seed*/ 13);
@@ -361,9 +317,6 @@ void verifyConstraintTotals() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (f) ScoreChecks::Full solve on the plugin path.
-// -------------------------------------------------------------------------
 void verifyFullAssertSolve() {
     std::printf("== (f) FULL_ASSERT plugin solve ==\n");
     FlightCrewSchedule s = buildRandomInstance(/*flights*/ 12, /*employees*/ 6, /*seed*/ 11);
@@ -394,9 +347,7 @@ void verifyFullAssertSolve() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (g) The defaultConstraints() builder: named edits == by-hand assembly.
-// -------------------------------------------------------------------------
+// The defaultConstraints() builder: edits by name == the same assembly by hand.
 void verifyAssemblyBuilder() {
     std::printf("== (g) defaultConstraints() builder ==\n");
     FlightCrewSchedule s = buildRandomInstance(/*flights*/ 12, /*employees*/ 6, /*seed*/ 17);
@@ -405,8 +356,7 @@ void verifyAssemblyBuilder() {
     for (FlightAssignment& assignment : s.flightAssignments)
         assignment.employee = static_cast<int>(rng() % s.employees.size());
 
-    // By hand: the default set with transfer demoted to soft, unavailability
-    // re-weighted to 2 and the last-not-home rule left out.
+    // By hand: transfer on soft, unavailability at weight 2, no last-not-home cost.
     DecomposedCalculator byHand;
     {
         byHand.emplace<RequiredSkillCost>();
@@ -419,7 +369,7 @@ void verifyAssemblyBuilder() {
     }
     const Score expected = scoreWith(byHand, s);
 
-    // By name: the same three edits, one expression.
+    // By name.
     DecomposedCalculator built;
     defaultConstraints()
             .soft("transferBetweenTwoFlightsCost")
@@ -435,7 +385,7 @@ void verifyAssemblyBuilder() {
     check(sameScore(scoreWith(plain, s), ScoreCalculator::score(s)),
           "defaultConstraints() alone == the full recompute");
 
-    // A typo must not quietly leave the cost function as it was.
+    // A misspelt name throws.
     bool threw = false;
     try {
         defaultConstraints().weight("requiredSkillCosts", 4);  // trailing s
@@ -444,7 +394,7 @@ void verifyAssemblyBuilder() {
     }
     check(threw, "an unknown name is refused (std::invalid_argument)");
 
-    // only() isolates a subset: just the two home-airport rules.
+    // only() keeps the two home-airport constraints.
     DecomposedCalculator isolated;
     defaultConstraints()
             .only({"firstAssignmentNotDepartingFromHomeCost",
@@ -459,11 +409,7 @@ void verifyAssemblyBuilder() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (h) Each component's raw cost on hand-built instances: one violating
-// (positive) case and one clean (zero) case per constraint, read through
-// constraint_costs() — the raw per-employee numbers before weight and level.
-// -------------------------------------------------------------------------
+// Raw costs by hand: one violating and one clean case per constraint.
 std::vector<double> rawCosts(FlightCrewSchedule& schedule, const std::string& name) {
     ScoreCalculator::prepare(schedule);
     DecomposedCalculator calculator;
@@ -480,8 +426,8 @@ void verifyRawCostsByHand() {
     std::printf("== (h) Raw costs by hand, positive and zero ==\n");
     using Costs = std::vector<double>;
     {
-        // E0 holds two seats wanting "Attendant" (it is a Pilot) and one
-        // Pilot seat -> 2; E1 holds one Pilot seat -> 0.
+        // E0 (a Pilot) holds two seats that want "Attendant" and a Pilot seat -> 2; E1 a Pilot seat
+        // -> 0.
         FlightCrewSchedule s = makeBase(2, 2);
         addAssignment(s, addFlight(s, 0, 0, 0, 60), 0, "Attendant");
         addAssignment(s, addFlight(s, 0, 100, 0, 160), 0, "Attendant");
@@ -491,7 +437,6 @@ void verifyRawCostsByHand() {
               "requiredSkillCost: [2, 0] (two unqualified seats on E0)");
     }
     {
-        // Every seat matches the crew member's skill.
         FlightCrewSchedule s = makeBase(2, 2);
         addAssignment(s, addFlight(s, 0, 0, 0, 60), 0, "Pilot");
         addAssignment(s, addFlight(s, 0, 100, 0, 160), 1, "Pilot");
@@ -499,7 +444,7 @@ void verifyRawCostsByHand() {
               "requiredSkillCost: [0, 0] all qualified");
     }
     {
-        // A seat with an empty required skill asks for none, whoever fills it.
+        // A seat with an empty required skill never counts.
         FlightCrewSchedule s = makeBase(2, 2);
         s.employees[1].skills = {};
         addAssignment(s, addFlight(s, 0, 0, 0, 60), 0, "");
@@ -526,8 +471,7 @@ void verifyRawCostsByHand() {
               "flightConflictCost: [0, 0] back to back");
     }
     {
-        // E0 lands at 1 twice and leaves from 0 next: 0->1, 0->1, 0->1 ->
-        // two broken connections; E1 has no flights.
+        // E0 flies 0->1 three times -> two broken connections; E1 has no flights.
         FlightCrewSchedule s = makeBase(2, 2);
         addAssignment(s, addFlight(s, 0, 0, 1, 10), 0);
         addAssignment(s, addFlight(s, 0, 11, 1, 12), 0);
@@ -544,8 +488,8 @@ void verifyRawCostsByHand() {
               "transferBetweenTwoFlightsCost: [0, 0] connected chain");
     }
     {
-        // E1 is unavailable on day 5: one flight departs that day, one
-        // departs day 4 and lands on day 5, one flies on day 6 -> 2.
+        // E1 is unavailable on day 5: one flight departs that day, one lands on it, one flies on
+        // day 6 -> 2.
         FlightCrewSchedule s = makeBase(2, 2);
         s.employees[1].unavailableDays = {5};
         const Minutes day = MINUTES_PER_DAY;
@@ -567,8 +511,8 @@ void verifyRawCostsByHand() {
               "employeeUnavailabilityCost: [0, 0] available");
     }
     {
-        // E0 (home 0): two flights tied on the earliest departure, both
-        // leaving airport 1 -> 2 (ties all count); E1 (home 0) leaves home.
+        // E0 (home 0) has two flights at the earliest departure, both from airport 1 -> 2; E1
+        // leaves from home.
         FlightCrewSchedule s = makeBase(2, 2);
         addAssignment(s, addFlight(s, 1, 0, 0, 10), 0);
         addAssignment(s, addFlight(s, 1, 0, 0, 10), 0);
@@ -585,7 +529,7 @@ void verifyRawCostsByHand() {
               "firstAssignmentNotDepartingFromHomeCost: [0, 0] from home");
     }
     {
-        // E1 (home 0) ends the roster at airport 1; E0 ends at home.
+        // E1 (home 0) ends at airport 1; E0 ends at home.
         FlightCrewSchedule s = makeBase(2, 2);
         addAssignment(s, addFlight(s, 0, 0, 1, 10), 0);
         addAssignment(s, addFlight(s, 1, 20, 0, 30), 0);
@@ -604,10 +548,8 @@ void verifyRawCostsByHand() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (i) The catalog read off the default assembly is exactly the components'
-// constants, and the level/weight guards hold on the domain's assembly.
-// -------------------------------------------------------------------------
+// The catalog of the default assembly holds the components' constants, and its guards on level and
+// weight hold.
 bool throwsInvalid(const std::function<void()>& edit) {
     try {
         edit();
@@ -655,23 +597,17 @@ void verifyCatalog() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (j) Repeated components and offsets. A repeat is a fresh copy of a
-// default component (another defaultConstraints(), the one name kept, its
-// knobs re-stated) appended with add_instances(), as the Python bindings
-// build it from a pick list.
-// -------------------------------------------------------------------------
+// A copy of a default component, for add_instances(): the way the Python bindings build a repeated
+// pick.
 ConstraintAssembly copyOf(const std::string& name) {
     ConstraintAssembly copy = defaultConstraints();
     copy.only({name});
     return copy;
 }
 
-// Three employees at home airport 0: E0 flies three mutually overlapping
-// round trips (3 conflict pairs), E1 one flight from airport 1 home that
-// wants an "Attendant" (1 unqualified seat, 1 first flight not from home),
-// E2 stays idle. Raw per employee: conflicts [3, 0, 0], skill [0, 1, 0],
-// first not home [0, 1, 0].
+// Three employees at home airport 0. E0 flies three overlapping round trips (3 conflicts), E1 one
+// flight from airport 1 home that wants an "Attendant", E2 none. Raw per employee: conflicts [3, 0,
+// 0], skill [0, 1, 0], first not home [0, 1, 0].
 FlightCrewSchedule repeatInstance() {
     FlightCrewSchedule s = makeBase(2, 3);
     addAssignment(s, addFlight(s, 0, 0, 0, 100), 0);
@@ -688,9 +624,8 @@ Score repeatScore(ConstraintAssembly assembly) {
     return scoreWith(calculator, s);
 }
 
-// The four hard components take threshold offsets on hard; their literal
-// copies sit on soft, because hard refuses the literal formula with an
-// offset (hard 0 must mean no violation).
+// The hard components take threshold offsets. Their literal copies are on soft, because hard
+// refuses the literal formula with an offset.
 ConstraintAssembly repeatedAssembly() {
     ConstraintAssembly assembly = defaultConstraints();
     assembly.offset("flightConflictCost", 1.0);
@@ -751,8 +686,7 @@ void verifyRepeatsAndOffsets() {
     checkScore("threshold offset 2 on the conflicts: 10 x 1",
                repeatScore(copyOf("flightConflictCost").offset("flightConflictCost", 2.0)), -10,
                0.0);
-    // The literal formula with an offset is refused on hard (below), so the
-    // literal picks of the hard components are scored on soft.
+    // The literal picks of the hard components, on soft.
     checkScore(
             "literal offset 2 on the conflicts, on soft: 10 x (1 - 2 - 2), the idle E2 "
             "included",
@@ -771,9 +705,8 @@ void verifyRepeatsAndOffsets() {
                                    .clip("requiredSkillCost", false)),
                0, -400.0);
     {
-        // A hard pick rounds per employee: with E1 on two more overlapping
-        // flights the conflicts are [3, 1, 0], and at weight 0.5 llround(1.5)
-        // + llround(0.5) = 3 (a rounded total would give 2).
+        // Hard is rounded per employee: with E1 on two more overlapping flights the conflicts are
+        // [3, 1, 0], at weight 0.5 llround(1.5) + llround(0.5) = 3 (2 if the total were rounded).
         FlightCrewSchedule s = repeatInstance();
         addAssignment(s, addFlight(s, 0, 300, 0, 400), 1);
         addAssignment(s, addFlight(s, 0, 310, 0, 410), 1);
@@ -792,11 +725,9 @@ void verifyRepeatsAndOffsets() {
                        copyOf("requiredSkillCost").add_instances(copyOf("requiredSkillCost")))),
                -200, 0.0);
     {
-        // On hard (the default of the four hard components) the literal
-        // formula with an offset is refused at reset, whichever sign and
-        // setter order: +2 would reward E1 and E2 (+30 hard, so their slack
-        // would cancel E0's conflicts), -1 would charge employees that hold
-        // no violation.
+        // On hard the literal formula with an offset is refused at reset, for either sign and any
+        // setter order: +2 would reward E1 and E2 and cancel E0's conflicts, -1 would charge
+        // employees without a violation.
         auto resetRefusal = [](ConstraintAssembly assembly) {
             try {
                 repeatScore(std::move(assembly));
@@ -896,10 +827,8 @@ void verifyRepeatsAndOffsets() {
 }
 }  // namespace
 
-// -------------------------------------------------------------------------
-// (k) The shared itineraries: kept up over joins, leaves and undone changes,
-// and asked about any assignment, not only the one that moved last.
-// -------------------------------------------------------------------------
+// The shared itineraries equal a fresh walk after joins, leaves and undone changes, for any
+// assignment, also one that did not move last.
 void verifyItineraries() {
     std::printf("== (k) Itineraries == a fresh walk ==\n");
     FlightCrewSchedule s = buildRandomInstance(/*flights*/ 14, /*employees*/ 3, /*seed*/ 23);

@@ -2,7 +2,7 @@ from ..._constraint import Constraint
 
 
 class LocationCapacityCost(Constraint):
-    """Facility demand above a location's capacity. Default: hard, weight 1."""
+    """Demand above a location's capacity. Default: hard, weight 1."""
 
     name = "location_capacity_cost"
     label_en = "Location capacity"

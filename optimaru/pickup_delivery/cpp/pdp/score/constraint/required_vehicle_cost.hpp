@@ -5,16 +5,10 @@
 
 namespace pdp {
 
-// Hard, weight 1000 (ScoreCalculator::kCouplingPenalty): requiredVehicleCost —
-// a request promised to a vehicle (Delivery::requiredVehicleIndex) stays on
-// it. Unassigned counts once and another vehicle twice, so a request with no
-// place on its vehicle waits rather than rides the wrong one. Where on the
-// route it goes is still free, which is what pinning its pickup would take
-// away.
-//
-// Raw cost per list = the sum over the bound pickups it holds that are not on
-// their vehicle: 1 in the pool, 2 on another vehicle; 0 = every bound request
-// rides its vehicle (or nothing is bound).
+// Requests off the vehicle they are bound to (Delivery::requiredVehicleIndex). Per list: 2 per
+// bound pickup on another vehicle, 1 per bound pickup in the unassigned list. So a request with no
+// place on its vehicle stays unassigned rather than ride another one. Its place on the route is
+// free.
 struct RequiredVehicleCost final : PdpUnitConstraint {
     static constexpr double kDefaultWeight = static_cast<double>(ScoreCalculator::kCouplingPenalty);
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;
@@ -22,7 +16,7 @@ struct RequiredVehicleCost final : PdpUnitConstraint {
     explicit RequiredVehicleCost(double weight = kDefaultWeight)
         : PdpUnitConstraint("requiredVehicleCost", weight, kDefaultLevel) {}
 
-    // Nothing to ask on a plan that binds no request.
+    // Not evaluated on a plan that binds no request.
     void on_reset(const PdpRoutePlan& plan) override {
         idle_ = (offset == 0.0 || clip) &&
                 std::none_of(plan.deliveries.begin(), plan.deliveries.end(),

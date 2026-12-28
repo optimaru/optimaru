@@ -5,10 +5,8 @@
 
 namespace ba {
 
-// Soft, weight 50: preferredPatientEquipmentCost — every night, weighed by
-// the number of preferred equipment pieces the room lacks. Raw cost per bed =
-// sum over its stays of nights * (preferred items missing from the room), so
-// 0 = every stay's room has all of its preferred equipment.
+// Preferred equipment the room lacks. Per bed: the sum of nights * (preferred items missing from
+// the room).
 struct PreferredPatientEquipmentCost final : PerStayRoomConstraint {
     static constexpr double kDefaultWeight = 50.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;

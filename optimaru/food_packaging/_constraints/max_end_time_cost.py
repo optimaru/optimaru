@@ -4,7 +4,8 @@ from ..._constraint import Constraint
 class MaxEndTimeCost(Constraint):
     """Minutes by which a job passes the end time it must not miss. Default: hard, weight 1.
 
-    Unassigned jobs are silent here — `unassigned_jobs_cost` prices them."""
+    An unassigned job costs nothing here (see `UnassignedJobsCost`).
+    """
 
     name = "max_end_time_cost"
     label_en = "Job past its latest end time"

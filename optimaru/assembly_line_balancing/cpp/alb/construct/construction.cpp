@@ -34,7 +34,7 @@ std::vector<int> topologicalOrder(const AssemblyLineBalancingProblem& problem) {
         if (level.empty()) throw std::invalid_argument("precedence graph must be acyclic");
         std::sort(level.begin(), level.end(), byId);
         order.insert(order.end(), level.begin(), level.end());
-        // The next level: tasks whose last predecessor sat in this one.
+        // The next level: tasks whose last predecessor is in this one.
         std::vector<int> next;
         for (int t : level) {
             for (int successor : successors[t]) {

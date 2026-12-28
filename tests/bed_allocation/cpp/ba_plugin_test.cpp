@@ -1,28 +1,4 @@
-// Plugin-assembly (ba/constraints.hpp) tests, engine test/ style: check() + a
-// non-zero exit on any failure.
-//   (a) the default assembly on the engine's DecomposedObjective
-//       reproduces the full recompute's score bit-for-bit on 500 random
-//       assignments (uninitialized stays and the "no bed" sentinel included)
-//   (b) incremental score == full recompute across 3000 random moves driven
-//       through the engine's Editor protocol (plugin path)
-//   (c) partial assemblies: removing one component removes exactly that term
-//   (d) weight / level / exponent overrides
-//   (e) constraint_totals() explains exactly the reported score
-//   (f) a 2-second solve(plan, calculator) under ScoreChecks::Full
-//   (g) every component's raw cost by hand (constraint_costs()): one positive
-//       and one zero case each
-//   (h) the catalog read off the default assembly == the components'
-//       kDefaultWeight / kDefaultLevel
-//   (i) the medium level: the fold, hard() / soft() / weight on
-//       unassignedStaysCost, and incremental == full with those overrides
-//   (j) repeated components and the offset / clip knobs: a hand-calculated
-//       repeat, threshold and literal offsets by hand (the per-bed
-//       constraints evaluate the real beds, an empty one included, and never
-//       the "no bed" sentinel, which is the only unit of
-//       unassignedStaysCost), the global's total shaped once, the literal
-//       formula refused on hard at reset and kept on soft (and on the
-//       into_soft medium), incremental == a fresh recompute over a random
-//       walk and a ScoreChecks::Full solve with repeated, shifted components
+// Tests of the constraint components and the assembly (ba/constraints.hpp).
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -60,8 +36,6 @@ void checkScore(const std::string& label, const Score& actual, std::int64_t expe
                 static_cast<long long>(expectedMedium), static_cast<long long>(expectedSoft));
     if (!ok) ++failures;
 }
-
-// --- instance helpers (the ba_test shapes) ---
 
 BedPlan makeBase() {
     BedPlan plan;
@@ -110,8 +84,7 @@ int addStay(BedPlan& plan, int arrivalDay, int departureDay, Gender gender = Gen
     return static_cast<int>(plan.stays.size()) - 1;
 }
 
-// Random mid-size instance (the ba_test shape): two departments with age
-// limits, six rooms covering every gender limitation, mixed equipment.
+// Two departments with age limits, six rooms with every gender limitation, mixed equipment.
 BedPlan buildRandomInstance(int stayCount, std::uint64_t seed) {
     std::mt19937_64 rng(seed);
     BedPlan plan;
@@ -166,18 +139,14 @@ BedPlan buildRandomInstance(int stayCount, std::uint64_t seed) {
     return plan;
 }
 
-// Scores `plan`'s current assignment with a freshly reset assembly, decoded
-// back into the domain's hard / medium / soft levels.
+// The score of the current beds on a fresh calculator, as hard / medium / soft.
 Score scoreWith(DecomposedCalculator& calculator, BedPlan& plan) {
     calculator.rebuild(plan);
     return fromEngineScore(calculator.score());
 }
 
-// -------------------------------------------------------------------------
-// (a) The default assembly == the full recompute, on random
-// assignments over the whole value range (real beds, the "no bed" sentinel
-// and uninitialized).
-// -------------------------------------------------------------------------
+// The default assembly equals the full recompute on random plans, with "no bed" and unassigned
+// stays.
 void verifyAssemblyParity() {
     std::printf("== (a) Default assembly == full recompute ==\n");
     BedPlan plan = buildRandomInstance(/*stayCount*/ 30, /*seed*/ 7);
@@ -213,11 +182,7 @@ void verifyAssemblyParity() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (b) Incremental score == full recompute across a random walk of change and
-// swap moves, driven through the Editor so the plugin path's
-// before/set/after hook contract is exercised exactly like in the engine.
-// -------------------------------------------------------------------------
+// Random change and swap moves through the engine's Editor: incremental == full recompute.
 void verifyIncremental() {
     std::printf("== (b) Plugin incremental == full recompute ==\n");
     BedPlan plan = buildRandomInstance(/*stayCount*/ 30, /*seed*/ 7);
@@ -262,8 +227,8 @@ void verifyIncremental() {
     std::printf("\n");
 }
 
-// The same walk asked before each change: one stay (preview_change) or up to
-// four together (preview_batch), to and from no bed and unassigned too.
+// The same walk asked before each change: one stay (preview_change) or up to four (preview_batch),
+// also to and from "no bed" and unassigned.
 void verifyPreviews() {
     std::printf("== (b) Previews == the score once the change is made ==\n");
     for (const unsigned seed : {7u, 8u, 9u}) {
@@ -303,10 +268,7 @@ void verifyPreviews() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (c) Partial assemblies: each component in isolation on hand-computed
-// instances (6-night stays).
-// -------------------------------------------------------------------------
+// Each component alone, by hand (6-night stays).
 void verifyPartialAssemblies() {
     std::printf("== (c) Single-component assemblies ==\n");
 
@@ -362,10 +324,7 @@ void verifyPartialAssemblies() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (d) Metadata overrides: the level and the weight are assembly-time
-// metadata, not part of the cost.
-// -------------------------------------------------------------------------
+// Weights, levels and exponents changed on the assembly.
 void verifyOverrides() {
     std::printf("== (d) Weight / level overrides ==\n");
     BedPlan plan = makeBase();
@@ -380,8 +339,7 @@ void verifyOverrides() {
                    0);
     }
     {
-        // Demoted to soft: the hard level empties out, the soft level takes
-        // the same 300 penalty units.
+        // Demoted to soft: the same 300 units move from hard to soft.
         DecomposedCalculator calculator;
         auto component = std::make_unique<FemaleInMaleRoomCost>();
         component->level = optimaru::Level::Soft;
@@ -389,8 +347,7 @@ void verifyOverrides() {
         checkScore("femaleInMaleRoomCost demoted to soft", scoreWith(calculator, plan), 0, 0, -300);
     }
     {
-        // exponent 2 shapes the raw cost (6 nights) before the weight:
-        // 50 * 36 = 1800.
+        // The exponent shapes the raw cost (6 nights) before the weight: 50 * 36 = 1800.
         DecomposedCalculator calculator;
         auto component = std::make_unique<FemaleInMaleRoomCost>();
         component->exponent = 2.0;
@@ -401,10 +358,6 @@ void verifyOverrides() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (e) constraint_totals(): the per-constraint breakdown adds up to the score
-// the same assembly reports.
-// -------------------------------------------------------------------------
 void verifyConstraintTotals() {
     std::printf("== (e) constraintTotals() explains the score ==\n");
     BedPlan plan = buildRandomInstance(/*stayCount*/ 24, /*seed*/ 13);
@@ -417,8 +370,7 @@ void verifyConstraintTotals() {
     calculator.rebuild(plan);
     const optimaru::Score score = calculator.score();
 
-    // A medium total is in medium units (cost is not multiplied by the
-    // fold), so it folds into soft the way the score does.
+    // A medium total is in medium units; here it is folded into soft as the score does.
     double hard = 0.0;
     double soft = 0.0;
     for (const optimaru::ConstraintTotal& total : calculator.constraint_totals()) {
@@ -436,10 +388,7 @@ void verifyConstraintTotals() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (f) ScoreChecks::Full solve on the plugin path: the engine cross-checks the
-// incremental score against a full reset + recompute after every move.
-// -------------------------------------------------------------------------
+// Under ScoreChecks::Full the engine compares every incremental score with a full recompute.
 void verifyFullAssertSolve() {
     std::printf("== (f) FULL_ASSERT plugin solve ==\n");
     BedPlan plan = buildRandomInstance(/*stayCount*/ 20, /*seed*/ 11);
@@ -470,12 +419,8 @@ void verifyFullAssertSolve() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (g) Raw costs by hand: every component's per-unit raw cost (beds in order,
-// then the "no bed" sentinel; one entry for the global), read through
-// constraint_costs() off the default assembly. One positive and one zero case
-// per component; the stays span 6 nights ([0, 5]) unless stated otherwise.
-// -------------------------------------------------------------------------
+// One component's raw cost per unit: b0, b1, ..., "no bed", or the one total of the global. Below,
+// one positive and one zero case per component; stays last 6 nights ([0, 5]) unless stated.
 std::vector<double> rawCosts(BedPlan plan, const std::string& name) {
     ScoreCalculator::prepare(plan);
     DecomposedCalculator calculator;
@@ -496,7 +441,7 @@ void byHand(const std::string& name, const std::function<BedPlan()>& positive,
     check(rawCosts(zero(), name) == zeroCosts, name + " zero");
 }
 
-// One room holding two beds (b0, b1) — units {b0, b1, sentinel}.
+// One room with two beds: the units are b0, b1, "no bed".
 BedPlan twoBedRoom(GenderLimitation limitation = GenderLimitation::ANY_GENDER, int capacity = 2,
                    std::vector<std::string> equipment = {}) {
     BedPlan plan = makeBase();
@@ -559,8 +504,8 @@ void verifyRawCostsByHand() {
                 return p;
             },
             none);
-    // The global: a female [0, 5] in b0 and a male [3, 9] in b1 of one
-    // SAME_GENDER room share 3 nights.
+    // The global: a woman [0, 5] in b0 and a man [3, 9] in b1 of one SAME_GENDER room share 3
+    // nights.
     byHand(
             "mixedGenderRoomCost",
             [] {
@@ -611,8 +556,7 @@ void verifyRawCostsByHand() {
                 return p;
             },
             none);
-    // The room has telemetry and oxygen, the stay needs television too: one
-    // item missing, so the charge is the 2 PRESENT items x 6 nights.
+    // The room has telemetry and oxygen, the stay needs television too: 2 items present x 6 nights.
     byHand(
             "requiredPatientEquipmentCost",
             [] {
@@ -629,13 +573,13 @@ void verifyRawCostsByHand() {
                 return p;
             },
             none);
-    {  // The kept quirk: a room with NONE of the required items costs 0.
+    {  // A room with none of the required items costs 0.
         BedPlan p = twoBedRoom();
         p.stays[addStay(p, 0, 5, Gender::MALE, 0)].patientRequiredEquipment = {"television"};
         check(rawCosts(p, "requiredPatientEquipmentCost") == none,
               "requiredPatientEquipmentCost none present (quirk kept)");
     }
-    // Two stays (6 + 3 nights) on the sentinel, one in b0: 9 on the sentinel.
+    // Two stays (6 + 3 nights) without a bed, one in b0.
     byHand(
             "unassignedStaysCost",
             [] {
@@ -724,9 +668,6 @@ void verifyRawCostsByHand() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (h) The catalog read off the default assembly == the components' constants.
-// -------------------------------------------------------------------------
 template <typename Component>
 bool rowIs(const optimaru::ConstraintInfo& row, const char* name, optimaru::Level level,
            double weight, bool is_global) {
@@ -742,8 +683,7 @@ void verifyCatalog() {
     const auto rows = defaultConstraints().info();
     check(rows.size() == 12, "12 catalog rows");
     if (rows.size() != 12) return;
-    // Unit constraints first, then the global, in emplace order: the
-    // list_constraints() order (mixedGenderRoomCost last).
+    // The list_constraints() order: unit constraints, then the globals.
     check(rowIs<BedConflictCost>(rows[0], "bedConflictCost", Level::Hard, 1000.0, false) &&
                   rowIs<FemaleInMaleRoomCost>(rows[1], "femaleInMaleRoomCost", Level::Hard, 50.0,
                                               false) &&
@@ -774,9 +714,7 @@ void verifyCatalog() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (i) The medium level: unassignedStaysCost.
-// -------------------------------------------------------------------------
+// The levels of a plan under an assembly.
 optimaru::DecomposedObjective<BedPlan>::LevelScores levelsWith(ConstraintAssembly assembly,
                                                                BedPlan& plan) {
     DecomposedCalculator calculator;
@@ -788,8 +726,8 @@ optimaru::DecomposedObjective<BedPlan>::LevelScores levelsWith(ConstraintAssembl
 
 void verifyMediumLevel() {
     std::printf("== (i) Medium level ==\n");
-    // One stay (6 nights) on the sentinel, one in b0 missing one preferred
-    // item: 6 medium nights and 50 * 6 = 300 soft.
+    // One stay (6 nights) without a bed, one in b0 missing a preferred item: 6 medium and 50 * 6 =
+    // 300 soft.
     BedPlan plan = twoBedRoom();
     addStay(plan, 0, 5, Gender::MALE, plan.noBedValue());
     plan.stays[addStay(plan, 0, 5, Gender::MALE, 0)].patientPreferredEquipment = {"television"};
@@ -842,10 +780,8 @@ void verifyMediumLevel() {
               "a weight on a moved constraint is in medium units");
     }
     {
-        // solve(plan, calculator) reports the assembly's levels: two
-        // overlapping stays for one bed, unassignedStaysCost demoted to soft.
-        // Sharing costs 6000 hard, so one stay goes without a bed and its 6
-        // nights land on SOFT (not medium).
+        // Two overlapping stays for one bed, unassignedStaysCost on soft. Sharing costs 6000 hard,
+        // so one stay goes without a bed and its 6 nights are soft, not medium.
         BedPlan crowded = makeBase();
         addBed(crowded, addRoom(crowded));
         addStay(crowded, 0, 5);
@@ -865,8 +801,7 @@ void verifyMediumLevel() {
     std::printf("\n");
 }
 
-// Incremental == full recompute with the medium term overridden, through the
-// Editor protocol (change and swap moves over the whole value range).
+// Incremental == full recompute with the medium constraint changed, over change and swap moves.
 void verifyMediumIncremental() {
     std::printf("== (i) Medium overrides: incremental == full ==\n");
     const std::vector<std::pair<std::string, std::function<ConstraintAssembly()>>> variants{
@@ -921,24 +856,17 @@ void verifyMediumIncremental() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (j) Repeated components and offsets. A repeat is a fresh copy of a
-// default component (another defaultConstraints(), the one name kept, its
-// knobs re-stated) appended with add_instances(), as the Python bindings
-// build it from a pick list.
-// -------------------------------------------------------------------------
+// A copy of a default component, for add_instances(): the way the Python bindings build a repeated
+// pick.
 ConstraintAssembly copyOf(const std::string& name) {
     ConstraintAssembly copy = defaultConstraints();
     copy.only({name});
     return copy;
 }
 
-// Three beds (two rooms of capacity 2) and four 6-night stays preferring a
-// single room: s0 in b0, s1 in b1, b2 empty, s2 and s3 on the "no bed"
-// sentinel. Raw per unit (b0, b1, b2, sentinel): preferredMaxRoomCapacityCost
-// [6, 6, 0, 0] (evaluated on b0..b2), unassignedStaysCost [0, 0, 0, 12]
-// (evaluated on the sentinel), every other unit constraint 0,
-// mixedGenderRoomCost 0.
+// Three beds (two rooms of capacity 2) and four 6-night stays that prefer a single room: s0 in b0,
+// s1 in b1, b2 empty, s2 and s3 without a bed. Raw costs (b0, b1, b2, "no bed"):
+// preferredMaxRoomCapacityCost [6, 6, 0, 0], unassignedStaysCost [0, 0, 0, 12], all others 0.
 BedPlan repeatInstance() {
     BedPlan plan = makeBase();
     const int r0 = addRoom(plan, GenderLimitation::ANY_GENDER, 2);
@@ -962,8 +890,7 @@ ConstraintAssembly repeatedAssembly() {
                                              .exponent("preferredMaxRoomCapacityCost", 2.0)
                                              .offset("preferredMaxRoomCapacityCost", 4.0)
                                              .clip("preferredMaxRoomCapacityCost", false)));
-    // The literal bed-conflict copy sits on soft: hard refuses the literal
-    // formula with an offset (hard 0 must mean no violation).
+    // On soft: hard refuses the literal formula with an offset.
     assembly.add_instances(std::move(copyOf("bedConflictCost")
                                              .soft("bedConflictCost")
                                              .weight("bedConflictCost", 2.0)
@@ -1024,8 +951,7 @@ void verifyRepeatsAndOffsets() {
                          plan)
                               .soft == -8.0 * 8,
               "threshold offset 2: 8 x 2 x 4");
-        // Literal: the empty bed b2 (raw 0) is evaluated, so it is rewarded;
-        // the sentinel is no bed and is not.
+        // Literal: the empty bed b2 is evaluated and rewarded, "no bed" is not evaluated.
         check(levelsWith(copyOf("preferredMaxRoomCapacityCost")
                                  .offset("preferredMaxRoomCapacityCost", 2.0)
                                  .clip("preferredMaxRoomCapacityCost", false),
@@ -1038,8 +964,7 @@ void verifyRepeatsAndOffsets() {
                          plan)
                               .soft == -8.0 * 14,
               "threshold offset -1: 8 x 2 x 7, the empty bed stays 0");
-        // The literal bed-conflict pick on soft: (0 - 0.5) x 3 = -1.5 on each
-        // of the three beds, the empty one included: +4.5 soft (not rounded).
+        // (0 - 0.5) x 3 = -1.5 on each of the three beds: +4.5 soft, not rounded.
         const auto conflict = levelsWith(copyOf("bedConflictCost")
                                                  .soft("bedConflictCost")
                                                  .weight("bedConflictCost", 3.0)
@@ -1048,7 +973,7 @@ void verifyRepeatsAndOffsets() {
                                          plan);
         check(conflict.hard == 0 && conflict.medium == 0.0 && conflict.soft == 4.5,
               "bed conflict literal offset 0.5 at weight 3 on soft: 3 beds x (-1.5) -> +4.5 soft");
-        // The scoped medium constraint evaluates the sentinel only: 12 - 20.
+        // Evaluates "no bed" only: 12 - 20.
         const auto scoped = levelsWith(copyOf("unassignedStaysCost")
                                                .offset("unassignedStaysCost", 20.0)
                                                .clip("unassignedStaysCost", false),
@@ -1063,7 +988,7 @@ void verifyRepeatsAndOffsets() {
         check(entries.size() == 1 && entries[0].scoped &&
                       entries[0].units == std::vector<int>{plan.noBedValue()},
               "unassignedStaysCost reports the sentinel as its one evaluated unit");
-        // The global's total (0) is shaped once: (0 - 2) x 1000, on soft.
+        // The one total (0) is shaped once: (0 - 2) x 1000, on soft.
         const auto mixed = levelsWith(copyOf("mixedGenderRoomCost")
                                               .soft("mixedGenderRoomCost")
                                               .offset("mixedGenderRoomCost", 2.0)
@@ -1073,11 +998,9 @@ void verifyRepeatsAndOffsets() {
               "mixed-gender literal offset 2 on the single total, on soft: +2000 soft");
     }
     {
-        // On hard (the default level of bedConflictCost and
-        // mixedGenderRoomCost) the literal formula with an offset is refused
-        // at reset, whichever sign and setter order: +0.5 would reward the
-        // three beds (+6 hard, a feasible-looking score), -0.5 would charge
-        // beds that hold no conflict.
+        // On hard the literal formula with an offset is refused at reset, for either sign and any
+        // setter order: +0.5 would reward the three beds, -0.5 would charge beds without a
+        // conflict.
         auto resetRefusal = [](ConstraintAssembly assembly) {
             BedPlan plan = repeatInstance();
             try {
@@ -1199,8 +1122,7 @@ void verifyRepeatsAndOffsets() {
 
 }  // namespace
 
-// The night counts the pair constraints share end the same whether a move's
-// join or its leave is heard first.
+// NightOccupancy ends the same whether a move's join or its leave arrives first.
 void verifyNightOccupancyOrder() {
     std::printf("== NightOccupancy: join before leave ==\n");
     BedPlan plan = makeBase();

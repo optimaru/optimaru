@@ -1,12 +1,10 @@
-"""Constraint spot checks: the full recompute (`calculate_score`) and the raw
-per-constraint costs (`constraint_costs`, the only per-constraint surface)
-against some hand-computed cases of the C++ tests."""
+"""`calculate_score` and `constraint_costs` against hand-computed cases (more in cpp/sls_test.cpp)."""
 
 import optimaru.sports_league_scheduling as sl
 
 
 def raw_totals(schedule) -> dict[str, float]:
-    """Raw cost per constraint name, summed over its units (a global has one total)."""
+    """The raw cost of every constraint, summed over its units."""
     return {name: sum(entry["costs"]) for name, entry in sl.constraint_costs(schedule).items()}
 
 
@@ -17,7 +15,7 @@ def make_base(team_count: int, round_count: int, distance=None) -> "sl.LeagueSch
 
 
 def with_matches(schedule: "sl.LeagueSchedule", matches) -> "sl.LeagueSchedule":
-    # List attributes can only be assigned wholesale (element access returns copies).
+    # The lists return copies, so build a new schedule.
     return sl.LeagueSchedule(schedule.teams, schedule.rounds, matches, schedule.distance_to_team)
 
 
@@ -31,7 +29,7 @@ def test_team_conflict_cost():
         [sl.Match("a", 0, 1, round=0), sl.Match("b", 0, 1, round=0), sl.Match("c", 0, 1)],
     )
     score = sl.calculate_score(s)
-    assert score.hard == -1  # the unassigned third match contributes nothing
+    assert score.hard == -1  # the third match is unassigned
     assert score.soft == 0
     assert raw_totals(s)["team_conflict_cost"] == 1
 
@@ -65,7 +63,7 @@ def test_repeat_match_on_next_day_cost():
 
 
 def test_hops():
-    # (0,1)@0, (2,0)@1: start d(1,0)=21, homeToAway d(0,2)=13, end d(2,0)=31.
+    # Start d(1,0) = 21, home to away d(0,2) = 13, end d(2,0) = 31.
     s = with_matches(
         make_base(4, 2, distance=synthetic_distance(4)),
         [sl.Match("a", 0, 1, round=0), sl.Match("b", 2, 0, round=1)],
@@ -93,7 +91,7 @@ def test_workday_classic_matches_cost():
     assert score.hard == 0
     assert score.soft == -1000
     assert raw_totals(s)["workday_classic_matches_cost"] == 1
-    # One cost per round position: the weekday round 0 holds the one workday derby.
+    # The one workday derby is in round 0.
     assert sl.constraint_costs(s)["workday_classic_matches_cost"]["costs"] == [1.0, 0.0]
 
 
@@ -103,6 +101,6 @@ def test_demo_schedule_shape():
     assert s.round_count() == 32
     assert s.match_count() == 14 * 13
     classic = sum(1 for m in s.matches if m.classic_match)
-    # 9 drawn + symmetric closure (deterministic: a seeded draw).
+    # 9 drawn, and their 9 return matches.
     assert classic == 18
     assert all(m.round == -1 for m in s.matches)

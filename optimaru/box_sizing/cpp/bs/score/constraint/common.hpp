@@ -12,30 +12,11 @@
 
 namespace bs {
 
-// ---------------------------------------------------------------------------
-// Plugin-style constraint components
-// ---------------------------------------------------------------------------
-// The eight box-sizing constraints, one small component each on the engine's
-// DecomposedObjective. Every solve searches on an assembly of them: the
-// default one (defaultConstraints()) or the caller's.
+// Bases of the eight constraints. A unit is a candidate box and its members are the parcels that
+// ship in it; a box without parcels costs 0. The two constraints on the number of boxes in use are
+// globals with one total.
 //
-// Unit choice: the assignment shape's unit is the VALUE, i.e. one candidate
-// box; members are the parcels that ship in it (order irrelevant). Fit,
-// weight, void, box cost, board area and shipping cost are sums over a box's
-// parcels, so they are UnitConstraints (one cost per candidate, 0 for a box
-// no parcel takes). The two that count the boxes in use, boxTypeLimitCost and
-// boxTypeCost, are GlobalConstraints: one number for the whole solution, and
-// a required box counts without any member.
-//
-// The conventions every use case shares are described once: editing an
-// assembly by name in optimaru/score/constraint/constraint_assembly.hpp; kDefaultWeight /
-// kDefaultLevel, the registry names and the cost sign (positive = penalty, 0 =
-// no violation) in docs/adding-a-cost.md. The full recompute reads the same
-// kDefaultWeight constants, so the default assembly scores like
-// ScoreCalculator::score.
-//
-// Every component requires ScoreCalculator::prepare(problem) to have run
-// (the solve() overloads, the bindings and ScoreCalculator::score call it).
+// Every component needs ScoreCalculator::prepare(problem) to have run.
 
 using DecomposedCalculator = optimaru::DecomposedObjective<BoxSizingProblem>;
 using ConstraintAssembly = optimaru::ConstraintAssembly<BoxSizingProblem>;
@@ -52,21 +33,11 @@ inline void requirePrepared(const BoxSizingProblem& problem) {
     }
 }
 
-// A cost that is a sum over a box's parcels of one (parcel, box) term: the
-// base of parcelFitCost, boxWeightCost, voidVolumeCost and shippingCost
-// (boxCost and boardAreaCost add up the shipments and multiply once). A
-// component writes term(), and cost() adds the terms up.
+// A cost that is a sum over a box's parcels; a component writes term().
 //
-// No delta contract, on purpose. A sum of per-parcel terms could state what
-// one parcel adds (supports_delta / delta_cost), and a change of one parcel
-// would then cost one term instead of a pass over its box. But most of what
-// this search does is moves on the set of sizes, which move hundreds of
-// parcels in one batch: a constraint with cost() alone is asked once per
-// touched box when the batch ends, and its saved costs are put back when the
-// move is turned down, while a delta is asked for every parcel that moves,
-// there and back. Measured on the assembly with 1,000 parcel sizes: 159
-// thousand steps per second with cost() alone, 142 thousand at best with the
-// delta (docs/use-cases/box-sizing/extending.md, step 4).
+// Without a delta: most steps here are moves on the set of sizes, which move many parcels in one
+// batch. cost() alone is asked once per touched box, a delta once per moved parcel, there and back,
+// and that measured slower (docs/use-cases/box-sizing/extending.md, step 4).
 struct PerParcelConstraint : BsUnitConstraint {
     using BsUnitConstraint::BsUnitConstraint;
 
@@ -81,9 +52,8 @@ struct PerParcelConstraint : BsUnitConstraint {
     }
 };
 
-// The count of boxes in use, kept from joins and leaves: a box is in use
-// while a parcel ships in it, and a required box always is. The base of the
-// two globals, which differ in what they make of the count.
+// Base of the two globals: the number of boxes in use, kept from joins and leaves. A box is in use
+// while a parcel ships in it; a required one always is.
 struct BoxTypeCount : BsGlobalConstraint {
     using BsGlobalConstraint::BsGlobalConstraint;
 
@@ -112,7 +82,7 @@ struct BoxTypeCount : BsGlobalConstraint {
                            bool /*joined*/) override {
         on_unit_changed(problem, unit, members);  // `members` is after the change
     }
-    // Nothing but cost() reads the count, and reset() rebuilds all of it.
+    // Only cost() reads the count, and reset() rebuilds it.
     bool idle_at_weight_zero() const override { return true; }
 
 protected:

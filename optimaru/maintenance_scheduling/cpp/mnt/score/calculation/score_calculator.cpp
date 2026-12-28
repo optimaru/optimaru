@@ -19,9 +19,8 @@ namespace mnt {
 
 namespace {
 
-// The full recompute is the default assembly, so it reads the same
-// constants the components carry. Integral, so both levels are computed in
-// int64 exactly.
+// The components' own default weights. They are integral, so the score is computed exactly, in
+// int64.
 constexpr auto kCrewWeight = static_cast<std::int64_t>(CrewConflictCost::kDefaultWeight);
 constexpr auto kMinStartWeight = static_cast<std::int64_t>(MinStartDateCost::kDefaultWeight);
 constexpr auto kMaxEndWeight = static_cast<std::int64_t>(MaxEndDateCost::kDefaultWeight);
@@ -49,13 +48,11 @@ static_assert(CrewConflictCost::kDefaultLevel == optimaru::Level::Hard &&
 void ScoreCalculator::prepare(MaintenanceSchedule& schedule) {
     if (schedule.prepared) return;
 
-    // Results are read by id, so every id names one thing.
     optimaru::require_unique_ids(schedule.crews, "crew");
     optimaru::require_unique_ids(schedule.jobs, "job");
 
-    // Intern tags into dense ids so the scoring loops index flat count
-    // arrays instead of hashing strings. A job's tags are
-    // a set, so the tags vector is deduplicated.
+    // Tags become dense ids, so that the scoring counts in flat arrays. A tag listed twice counts
+    // once.
     std::unordered_map<std::string, int> tagId;
     for (Job& job : schedule.jobs) {
         job.tagIds.clear();
@@ -75,8 +72,6 @@ void ScoreCalculator::prepare(MaintenanceSchedule& schedule) {
     }
     schedule.tagCount = static_cast<int>(tagId.size());
 
-    // The date half of the value range: every non-weekend day in
-    // [fromDate, toDate).
     schedule.startDates.clear();
     for (std::int64_t day = schedule.fromDate; day < schedule.toDate; ++day) {
         if (!isWeekend(day)) schedule.startDates.push_back(day);
@@ -84,7 +79,6 @@ void ScoreCalculator::prepare(MaintenanceSchedule& schedule) {
     optimaru::require_values_in_range(schedule.jobs, &Job::crewDate, schedule.crewDateCount(),
                                       "job", "crew_date");
 
-    // The endDate table: end for every (duration, startDateIndex).
     schedule.maxDuration = 0;
     for (const Job& job : schedule.jobs) {
         schedule.maxDuration = std::max(schedule.maxDuration, job.durationInDays);
@@ -98,9 +92,8 @@ void ScoreCalculator::prepare(MaintenanceSchedule& schedule) {
         }
     }
 
-    // Day horizon: every day any assignment can cover. End dates are
-    // monotonic in both start index and duration, so the horizon ends at the
-    // last start's end under the maximum duration.
+    // End dates grow with the start and with the duration, so the last start with the longest
+    // duration ends the horizon.
     schedule.dayBase = dateCount > 0 ? schedule.startDates.front() : schedule.fromDate;
     const std::int64_t dayEnd = dateCount > 0
                                         ? schedule.endDateFor(schedule.maxDuration, dateCount - 1)
@@ -115,17 +108,17 @@ Score ScoreCalculator::score(MaintenanceSchedule& schedule) {
     Score score;
     const int dayCount = schedule.dayCount;
 
-    // Per-day occupancy counters for the two pairwise constraints.
+    // Jobs per crew and day, and per tag and day.
     std::vector<int> crewDayCnt(static_cast<std::size_t>(schedule.crewCount()) * dayCount, 0);
     std::vector<int> tagDayCnt(static_cast<std::size_t>(schedule.tagCount) * dayCount, 0);
 
-    std::int64_t minStartViolation = 0;  // hard 2: minStartDateCost (days)
-    std::int64_t maxEndViolation = 0;    // hard 3: maxEndDateCost (days)
-    std::int64_t beforeIdeal = 0;        // soft 4: beforeIdealEndDateCost (days)
-    std::int64_t afterIdeal = 0;         // soft 5: afterIdealEndDateCost (days)
+    std::int64_t minStartViolation = 0;
+    std::int64_t maxEndViolation = 0;
+    std::int64_t beforeIdeal = 0;
+    std::int64_t afterIdeal = 0;
 
     for (const Job& job : schedule.jobs) {
-        if (job.crewDate < 0) continue;  // unassigned: contributes nothing
+        if (job.crewDate < 0) continue;
         const int dateIndex = schedule.dateIndexOf(job.crewDate);
         const int crewIndex = schedule.crewIndexOf(job.crewDate);
         const std::int64_t startDate = schedule.startDates[dateIndex];
@@ -151,10 +144,8 @@ Score ScoreCalculator::score(MaintenanceSchedule& schedule) {
         }
     }
 
-    // hard 1: crewConflictCost — summed pairwise overlap in days.
     std::int64_t crewOverlap = 0;
     for (int c : crewDayCnt) crewOverlap += pairs(c);
-    // soft 6: tagConflictCost — summed pairwise overlap in (shared tag, day).
     std::int64_t tagOverlap = 0;
     for (int c : tagDayCnt) tagOverlap += pairs(c);
 

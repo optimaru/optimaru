@@ -18,9 +18,7 @@
 #include "optimaru/settings.hpp"
 #include "optimaru/solver.hpp"
 
-// A build's own moves (docs/build-extensions.md, "A build's own moves"): its header
-// registers a MoveExtension for this use case's solution type, which every engine
-// below adds before it solves. This repository has none.
+// A build's own moves (docs/build-extensions.md, "A build's own moves"). This repository has none.
 #if __has_include("bs/ext/moves.hpp")
 #include "bs/ext/moves.hpp"
 #endif
@@ -29,8 +27,8 @@ namespace bs {
 
 namespace {
 
-// Validates, drops the input boxes of a plain solve and refuses what no
-// assignment can make feasible. Leaves the problem ready for constructGreedy.
+// Checks the problem, clears the boxes unless it is a warm start, and refuses what no assignment
+// can make feasible.
 void prepareSolve(BoxSizingProblem& problem) {
     ScoreCalculator::prepare(problem);
     ScoreCalculator::requireSolvable(problem);
@@ -40,14 +38,10 @@ void prepareSolve(BoxSizingProblem& problem) {
     problem.warmStart = false;  // a seed is used once
 }
 
-// The prices a picked assembly gives the sizes: the weights of its
-// voidVolumeCost, boxCost, boardAreaCost, shippingCost and boxTypeCost picks,
-// each summed over its picks (a constraint left out weighs 0). Only the
-// weights are read: a pick moved to the hard level, or shaped by an exponent
-// or an offset, is priced as if it were soft and linear, which changes which
-// steps are proposed and never how one is judged. An assembly that prices
-// none of the void, the cost, the board and the shipping still orders the
-// sizes by volume: the smaller box first.
+// The prices of the caller's assembly: the weights of its voidVolumeCost, boxCost, boardAreaCost,
+// shippingCost and boxTypeCost, summed over repeated picks. Level, exponent and offset are ignored:
+// they change how a step is judged, not which one is proposed. With none of the first four picked,
+// the smaller box comes first.
 Pricing pricingOf(const optimaru::DecomposedObjective<BoxSizingProblem>& calculator,
                   const BoxSizingProblem& problem) {
     Pricing pricing{0.0, 0.0, 0.0, 0.0, 0.0};
@@ -68,10 +62,9 @@ Pricing pricingOf(const optimaru::DecomposedObjective<BoxSizingProblem>& calcula
     return pricing;
 }
 
-// The use case's own moves (in Python: config.custom_moves), each an entry of the
-// step's move table beside the small moves and the built-in strategies
-// (core/optimaru/move/move_table.hpp). To add a move:
-// write it in move/custom/ and register it here, behind a switch of the Config.
+// The use case's own moves (in Python: config.custom_moves), entries of the step's move table
+// (core/optimaru/move/move_table.hpp). To add one: write it in move/custom/ and register it here,
+// behind a switch of the Config.
 void registerMoves(optimaru::Solver<BoxSizingProblem>& engine, const Solver::Config& config,
                    const BoxSizingProblem& problem,
                    const std::shared_ptr<const BoxRanking>& ranking) {
@@ -81,22 +74,15 @@ void registerMoves(optimaru::Solver<BoxSizingProblem>& engine, const Solver::Con
     if (config.swap_box_moves) engine.add_move_operator(std::make_unique<SwapBoxMove>(ranking));
 }
 
-// Shared engine wiring for both solve() overloads: late-acceptance local
-// search and the domain's moves (and the ALNS kicks when the Config turns
-// them on), driven by the constraint assembly: the default one or the
-// caller's.
-//
-// There is no construction phase in the engine: constructGreedy has assigned
-// every parcel before this is called, so the engine's own construction finds
-// nothing left to place and the search starts at once.
+// The search of both solve() overloads, on the default assembly or the caller's. constructGreedy
+// has already placed every parcel.
 void runEngine(const Solver::Config& config, BoxSizingProblem& problem,
                optimaru::Objective<BoxSizingProblem>& calculator,
                const std::shared_ptr<const BoxRanking>& ranking, bool built) {
     optimaru::Settings engineConfig = optimaru::settings_from(config);
-    // Built by constructGreedy, not seeded by the caller: the construction
-    // portfolio (construct/construction_extension.hpp) may replace it.
+    // Built by constructGreedy, not given by the caller, so the construction portfolio
+    // (construct/construction_extension.hpp) may replace it.
     engineConfig.construction.prebuilt = built;
-    // history_length 0 = auto-scale with the instance (see Config).
     engineConfig.acceptance.history_length =
             config.history_length != 0
                     ? config.history_length
@@ -104,18 +90,13 @@ void runEngine(const Solver::Config& config, BoxSizingProblem& problem,
     engineConfig.moves.change_weight = config.change_weight;
     engineConfig.moves.swap_weight = config.swap_weight;
     engineConfig.custom_moves.share = config.custom_move_probability;
-    // The ruin operators take turns evenly: the defaults were measured with
-    // this value. (The step's moves have fixed shares in every use case, so
-    // a move on the set of sizes, turned down most of the time and still the
-    // only kind that reaches another set, keeps its part.)
+    // The ruin operators take turns evenly; the defaults were tuned with this.
     engineConfig.ruin_recreate.selection_type = optimaru::SelectionScheme::Uniform;
 
     const std::size_t historyLength = engineConfig.acceptance.history_length;
     optimaru::Solver<BoxSizingProblem> engine(std::move(engineConfig));
     if (config.stop_flag) engine.share_stop_flag(config.stop_flag);
-    // Late acceptance that starts over from just below its best when it
-    // stalls (bs/accept/reheating_late_acceptance.hpp): from the greedy
-    // construction, plain late acceptance is a descent and nothing more.
+    // From the greedy construction, plain late acceptance only descends.
     if (config.reheat) {
         engine.set_acceptor_factory([historyLength](const Score& initial) {
             return std::make_unique<ReheatingLateAcceptance>(historyLength, initial);
@@ -125,7 +106,7 @@ void runEngine(const Solver::Config& config, BoxSizingProblem& problem,
     engine.solve(problem, calculator);
 }
 
-// One start on a prepared problem, on the default constraint assembly.
+// One start on a prepared problem, on the default assembly.
 void searchOneStart(const Solver::Config& config, BoxSizingProblem& problem) {
     const auto ranking = std::make_shared<const BoxRanking>(BoxRanking::of(problem, Pricing{}));
     const bool built = optimaru::nothing_placed(problem);
@@ -133,8 +114,7 @@ void searchOneStart(const Solver::Config& config, BoxSizingProblem& problem) {
     DecomposedCalculator calculator;
     addDefaultConstraints(calculator);
     runEngine(config, problem, calculator, ranking, built);
-    // The final score: the full recompute, which scores the default
-    // constraints exactly as the default assembly does.
+    // The final score: a full recompute, equal to the default assembly's.
     problem.score = ScoreCalculator::score(problem);
 }
 
@@ -148,11 +128,9 @@ void Solver::solve(BoxSizingProblem& problem) {
         return;
     }
 
-    // Independent parallel starts of this solver's own construction and
-    // search. The engine's multi-start cannot be used: a registered custom
-    // operator like CloseBoxMove is per-Solver and stateful, so it would
-    // silently vanish in the worker threads. Every start begins from the same
-    // construction (it draws nothing) and searches with its own seed.
+    // Parallel starts of this solver, not the engine's: CloseBoxMove and the others have state and
+    // are registered per engine, so the engine's worker threads would not have them. Every start
+    // has the same construction and its own seed.
     optimaru::solve_parallel_starts(config_, problem,
                                     [](const Config& config, BoxSizingProblem& candidate, int) {
                                         searchOneStart(config, candidate);
@@ -171,9 +149,8 @@ void Solver::solve(BoxSizingProblem& problem,
         runEngine(config_, problem, calculator, ranking, built);
     }
 
-    // Score the final solution with the caller's constraint assembly (custom
-    // weights included) and leave the calculator primed on it, so
-    // constraint_totals() explains exactly that score.
+    // Score the best solution with the caller's assembly. The calculator stays on it, so
+    // constraint_totals() explains this score.
     calculator.rebuild(problem);
     problem.score = calculator.score();
 }

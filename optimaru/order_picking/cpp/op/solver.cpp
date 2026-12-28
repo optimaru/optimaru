@@ -15,9 +15,7 @@
 #include "optimaru/settings.hpp"
 #include "optimaru/move/custom/operators.hpp"
 
-// A build's own moves (docs/build-extensions.md, "A build's own moves"): its header
-// registers a MoveExtension for this use case's solution type, which every engine
-// below adds before it solves. This repository has none.
+// A build's own moves (docs/build-extensions.md, "A build's own moves"). This repository has none.
 #if __has_include("op/ext/moves.hpp")
 #include "op/ext/moves.hpp"
 #endif
@@ -26,37 +24,21 @@ namespace op {
 
 namespace {
 
-// ---------------------------------------------------------------------------
-// OrderConsolidateMove (see Config::order_consolidate_moves)
-// ---------------------------------------------------------------------------
-// The order-level neighborhood the built-in element moves cannot reach. Every
-// move it makes is atomic at whole-order granularity, in three tiers:
+// Moves whole orders between trolleys, which the built-in moves of single picks hardly ever reach.
+// An order on one more trolley costs 1000, and the source keeps its pair until the last pick
+// leaves, so late acceptance rejects the steps in between. In three tiers:
 //
-//  1. Consolidate — a random split order is gathered onto ONE trolley: the
-//     holder with the most of it that still has room, else any other trolley
-//     that can host the whole order, else (nothing can) its smallest holder
-//     alone is folded into its largest. Every relocated pick goes in at its
-//     cheapest-insertion position. Merges that would create a bucket shortage
-//     are gated out in O(1) via the constraints' shared bucket table
-//     rather than being applied and rolled back.
-//  2. Relocate / swap a whole order — the endgame moves, once every order
-//     already sits on a single trolley.
-//  3. Single-pick cheapest-insertion relocate — last resort (see below).
+//  1. Gather a random split order on one trolley: the holder with the most of it
+//     that has room, else any other trolley with room for all of it, else its
+//     smallest holder is folded into its largest.
+//  2. With no order to gather: move a whole order to another trolley, or swap two.
+//  3. Else relocate a single pick.
 //
-// Why tier 1 must be atomic: done with single-element relocates a
-// consolidation has to climb through intermediate +1000 states (the donor
-// keeps its distinct-trolley mark until its last pick leaves), which late
-// acceptance rarely tolerates. Done atomically the move trades a small
-// distance increase for a 1000-point split win, so the acceptor sees the true
-// net effect. Why targets outside the holders matter: the orders still split
-// at the budget's end are the ones whose holders are all bucket-full while
-// several trolleys stand idle — a spare trolley costs one round trip, the
-// split costs 1000 (measured: restricting the target to the holders left
-// every instance 1-2 splits above the floor of one trolley per order, which
-// the full target search reaches on every seed).
+// Every pick goes to its cheapest position. Tiers 1 and 2 check the buckets beforehand, in O(1),
+// from the constraints' shared table.
 class OrderConsolidateMove final : public optimaru::MoveOperator<OrderPickingSolution> {
 public:
-    // `loads` is the calculator's context: it lives as long as the calculator.
+    // `loads` is the calculator's context and lives as long as the calculator.
     explicit OrderConsolidateMove(const detail::TrolleyLoads* loads) : loads_(loads) {}
 
     const char* name() const override { return "orderConsolidate"; }
@@ -71,8 +53,7 @@ public:
         for (int o = 0; o < orderCount; ++o) {
             if (loads_->trolleysOf(o) > 1) candidates_.push_back(o);
         }
-        // Try a few random split orders through the feasibility gate; when
-        // none can be merged anywhere, fall back to the order-level moves.
+        // A few random split orders, then the moves of whole orders.
         for (int attempt = 0; attempt < 4 && !candidates_.empty(); ++attempt) {
             const std::size_t pick = rng() % candidates_.size();
             const int order = candidates_[pick];
@@ -95,7 +76,7 @@ public:
     }
 
 private:
-    // Cheapest-insertion position for `location` in the trolley's route.
+    // The cheapest position for `location` in the trolley's route.
     static int cheapestPosition(const OrderPickingSolution& s, const Trolley& trolley,
                                 const WarehouseLocation& location) {
         const Warehouse& warehouse = s.warehouse;
@@ -119,8 +100,7 @@ private:
         return bestPosition;
     }
 
-    // Whether moving `addedVolume` more of `order` onto `trolley` keeps the
-    // trolley within its buckets — O(1) from the constraints' shared tables.
+    // Whether `trolley` still has enough buckets with `addedVolume` more of `order`.
     bool fits(const OrderPickingSolution& s, int order, int trolley,
               std::int64_t addedVolume) const {
         const Trolley& holder = s.trolleys[trolley];
@@ -132,16 +112,13 @@ private:
         return loads_->bucketsNeeded(trolley) + delta <= holder.bucketCount;
     }
 
-    // Merge the order onto one trolley: the best holder that can take the
-    // whole order, else any other trolley with room, else the smallest donor
-    // folded into the largest holder. False when gated out.
+    // Gathers the order on one trolley (tier 1). False when no trolley has room.
     bool tryConsolidate(optimaru::OperatorContext<OrderPickingSolution>& ctx, std::mt19937_64& rng,
                         std::vector<int>& entities, int order) {
         OrderPickingSolution& s = ctx.editor.solution();
         const int trolleyCount = static_cast<int>(s.trolleys.size());
 
-        // The order's largest-volume holder — the natural merge target and
-        // the anchor of the partial fallback.
+        // The holder of the largest volume, the target when only a part can be merged.
         int largestHolder = -1;
         std::int64_t largestHolderVolume = -1;
         std::int64_t totalVolume = 0;
@@ -155,9 +132,7 @@ private:
             }
         }
 
-        // Full-merge target, best first: the holder with the most of the
-        // order already on it that still has room for the rest. Keeping the
-        // fragments where the bulk already sits is the cheapest merge.
+        // The holder with the most of the order that has room for the rest.
         int target = -1;
         std::int64_t targetVolume = -1;
         for (int t = 0; t < trolleyCount; ++t) {
@@ -169,12 +144,9 @@ private:
             }
         }
 
-        // No holder has room — take any other trolley that can host the whole
-        // order, scanned from a random offset so that repeated invocations
-        // spread over the equivalent spare trolleys. This is what unblocks
-        // the endgame: the orders still split at the 10s mark are the ones
-        // whose holders are all bucket-full, while several trolleys stand
-        // idle (a spare trolley costs one round trip, the split costs 1000).
+        // Any other trolley with room for the whole order, scanned from a random offset so that
+        // repeated calls spread over the spare trolleys. An extra trolley costs a round trip, the
+        // split 1000.
         if (target < 0 && trolleyCount > 0) {
             const int start = static_cast<int>(rng() % static_cast<std::uint64_t>(trolleyCount));
             for (int i = 0; i < trolleyCount; ++i) {
@@ -204,8 +176,7 @@ private:
                 return false;  // no merge is feasible for this order
         }
 
-        // Pull the order's picks out of the donor trolleys, then cheapest-
-        // insert every one of them into the target's route.
+        // Takes the picks out of the other holders and inserts each at its cheapest position.
         moved_.clear();
         saved_.clear();
         for (int t = 0; t < trolleyCount; ++t) {
@@ -220,14 +191,8 @@ private:
         return true;
     }
 
-    // Endgame order-level moves. Once every order sits on a single trolley
-    // the split count is at its floor (one trolley per order), and every
-    // element-granular cross-trolley move the built-in mix can make costs
-    // +1000 — so the built-ins can only polish routes in place and the
-    // assignment itself freezes. These two moves keep the split count exactly
-    // where it is and are the only remaining way to change who carries what:
-    // relocate a whole order onto another trolley with room, or swap two
-    // whole orders between their trolleys.
+    // Tier 2. With every order on a single trolley, these are the only moves that change who picks
+    // what without a new split.
     bool orderMoveFallback(optimaru::OperatorContext<OrderPickingSolution>& ctx,
                            std::mt19937_64& rng, std::vector<int>& entities) {
         OrderPickingSolution& s = ctx.editor.solution();
@@ -243,8 +208,7 @@ private:
             const std::int64_t volume = loads_->volumeOn(order, source);
 
             if ((rng() & 1u) == 0u) {
-                // Relocate: the whole order onto the first trolley with room,
-                // scanned from a random offset.
+                // Move the whole order to the first trolley with room, from a random offset.
                 const int start =
                         static_cast<int>(rng() % static_cast<std::uint64_t>(trolleyCount));
                 for (int i = 0; i < trolleyCount; ++i) {
@@ -261,8 +225,7 @@ private:
                 continue;
             }
 
-            // Swap: exchange this order with another whole order sitting on a
-            // different trolley, when both trolleys can take the exchange.
+            // Swap it with a whole order of another trolley, when both have room for the exchange.
             const int other = static_cast<int>(rng() % static_cast<std::uint64_t>(orderCount));
             if (other == order || loads_->trolleysOf(other) != 1) continue;
             const int otherSource = holderOf(other, trolleyCount);
@@ -285,8 +248,7 @@ private:
         return false;
     }
 
-    // The single trolley holding `order` (only called when it has exactly
-    // one).
+    // The trolley of an order that is on exactly one.
     int holderOf(int order, int trolleyCount) const {
         for (int t = 0; t < trolleyCount; ++t) {
             if (loads_->picksOn(order, t) != 0) return t;
@@ -294,9 +256,8 @@ private:
         return 0;
     }
 
-    // Whether `trolley` still fits its buckets after giving up an order of
-    // `outVolume` and taking one of `inVolume` (both whole orders, so the
-    // bucket demand of each is a single ceil term).
+    // Whether `trolley` has enough buckets after giving up a whole order of `outVolume` and taking
+    // one of `inVolume`.
     bool swapFits(const OrderPickingSolution& s, int trolley, std::int64_t outVolume,
                   std::int64_t inVolume) const {
         const Trolley& holder = s.trolleys[trolley];
@@ -306,8 +267,7 @@ private:
         return loads_->bucketsNeeded(trolley) + delta <= holder.bucketCount;
     }
 
-    // Removes every pick of `order` from `from` into moved_, recording the
-    // trolley's original list for the undo.
+    // Takes every pick of `order` off `from` into moved_ and saves the original list for the undo.
     void detachOrder(optimaru::OperatorContext<OrderPickingSolution>& ctx, int order, int from) {
         OrderPickingSolution& s = ctx.editor.solution();
         std::vector<int>& list = s.trolleys[from].pickTaskIndices;
@@ -325,8 +285,8 @@ private:
         ctx.editor.end_list_edit(from);
     }
 
-    // Cheapest-insertion of moved_[first, last) into `target`'s route. The
-    // caller must already have recorded `target`'s original list.
+    // Inserts moved_[first, last) at the cheapest positions of `target`'s route. The caller has
+    // already saved its original list.
     void attachRange(optimaru::OperatorContext<OrderPickingSolution>& ctx, int target,
                      std::size_t first, std::size_t last) {
         OrderPickingSolution& s = ctx.editor.solution();
@@ -341,10 +301,7 @@ private:
         ctx.editor.end_list_edit(target);
     }
 
-    // Last resort when even the order-level moves find nothing: relocate one
-    // random pick to its cheapest-insertion position on another random
-    // trolley, so the step this operator was drawn on does its own work and
-    // is not handed to a small move.
+    // Tier 3: one random pick to its cheapest position on another random trolley.
     bool relocateFallback(optimaru::OperatorContext<OrderPickingSolution>& ctx,
                           std::mt19937_64& rng, std::vector<int>& entities) {
         OrderPickingSolution& s = ctx.editor.solution();
@@ -387,21 +344,18 @@ private:
 
 namespace {
 
-// Shared engine wiring for both solve() overloads: termination, late
-// acceptance, the sequence move mix, the ALNS knobs and the distance-nearby
-// selection.
+// The engine's settings for a solve, for both solve() overloads.
 optimaru::Settings buildEngineConfig(const Solver::Config& config,
                                      const OrderPickingSolution& solution) {
     optimaru::Settings engineConfig = optimaru::settings_from(config);
     engineConfig.run.parallel_starts = 1;
-    // history_length 0 = auto-scale with the instance (see Config).
     engineConfig.acceptance.history_length =
             config.history_length != 0
                     ? config.history_length
                     : std::clamp<std::size_t>(4 * solution.pickTasks.size(), 200, 1600);
     // A limit that comes before late acceptance has converged ends on a descent
-    // (AcceptanceSettings::closing_descent). A length the caller set may be
-    // the one that converges at the limit, which a descent would cut short.
+    // (AcceptanceSettings::closing_descent). Not for a length the caller set: that one may converge
+    // at the limit.
     if (config.history_length == 0) engineConfig.acceptance.closing_descent = 0.1;
     auto& moves = engineConfig.moves;
     moves.relocate_weight = config.relocate_weight;
@@ -410,12 +364,10 @@ optimaru::Settings buildEngineConfig(const Solver::Config& config,
     moves.or_opt_weight = config.or_opt_weight;
     moves.tail_swap_weight = config.tail_swap_weight;
 
-    // Warehouse-distance nearby neighborhoods over the pick tasks (see
-    // Config::distance_nearby). The meter reads a snapshot of the layout and
-    // of the pick locations — a pure lookup.
+    // Move partners by walking distance (Config::distance_nearby), read from a snapshot of the
+    // layout and the pick locations.
     if (config.distance_nearby) {
-        // The copy of the layout shares the solve's table (Warehouse::active),
-        // which so lives as long as these settings: the engine of one solve.
+        // The copy shares the solve's distance table and keeps it alive as long as these settings.
         auto warehouse = std::make_shared<const Warehouse>(solution.warehouse);
         auto locations = std::make_shared<std::vector<WarehouseLocation>>();
         locations->reserve(solution.pickTasks.size());
@@ -435,14 +387,12 @@ optimaru::Settings buildEngineConfig(const Solver::Config& config,
 
 }  // namespace
 
-// The use case's own moves (in Python: config.custom_moves), each an entry of the
-// step's move table beside the small moves and the built-in strategies
-// (core/optimaru/move/move_table.hpp). To add a move:
-// write it in move/custom/ and register it here, behind a switch of the Config.
+// The use case's own moves (in Python: config.custom_moves), entries of the step's move table
+// (core/optimaru/move/move_table.hpp). To add one: write it in move/custom/ and register it here,
+// behind a switch of the Config.
 static void registerMoves(optimaru::Solver<OrderPickingSolution>& engine,
                           const Solver::Config& config, const DecomposedCalculator& calculator) {
-    // Null when no component of the assembly reads the trolleys' loads (a
-    // caller's own set of others): then nothing keeps the tables the move reads.
+    // Null when the caller's assembly has none of the four components that keep the tables.
     const auto* loads = calculator.shared_context<detail::TrolleyLoads>();
     if (config.order_consolidate_moves && loads != nullptr) {
         engine.add_move_operator(std::make_unique<OrderConsolidateMove>(loads));
@@ -457,18 +407,11 @@ void Solver::solve(OrderPickingSolution& solution) {
     }
     optimaru::check_config(config_);
 
-    // Independent parallel starts (the school-timetabling pattern): the
-    // order-consolidation operator reads its worker's calculator, so the
-    // engine's built-in multi-start — which runs the threads with the
-    // built-in moves only — cannot be used. Each start is a single-start
-    // Solver of its own.
+    // Parallel starts of this solver, not the engine's: the order-consolidation move reads its own
+    // start's calculator.
     if (config_.parallel_solver_count > 1) {
         {
-            // One table for every start: the candidates are copies of the
-            // solution, which share it. A candidate so arrives at its start's
-            // solve with the table set and, on a grid, its locations numbered:
-            // checkLayout takes that for what it is (checkLocation), because
-            // this solution was checked above, before it was numbered.
+            // One distance table for every start; the candidates are copies that share it.
             const ActiveDistances distances(solution);
             optimaru::solve_parallel_starts(
                     config_, solution,
@@ -477,19 +420,15 @@ void Solver::solve(OrderPickingSolution& solution) {
                         worker.solve(candidate);
                     });
         }
-        // As below: the final score off the layout itself.
+        // As below: a full recompute off the layout.
         solution.score = ScoreCalculator::score(solution);
         return;
     }
 
     {
-        // Every distance of the search is a lookup in the solve's table (see
-        // ActiveDistances), whatever the layout.
+        // Every distance of the search is a lookup in the solve's table.
         const ActiveDistances distances(solution);
         optimaru::Settings engineConfig = buildEngineConfig(config_, solution);
-        // Construction heuristic (cheapest insertion) + late-acceptance local
-        // search (+ ALNS kicks), with the order-consolidation operator joining
-        // the built-in move mix under adaptive selection.
         DecomposedCalculator calculator;
         addDefaultConstraints(calculator);
         optimaru::Solver<OrderPickingSolution> engine(std::move(engineConfig));
@@ -498,9 +437,8 @@ void Solver::solve(OrderPickingSolution& solution) {
         engine.solve(solution, calculator);
     }
 
-    // The authoritative final score: a full recompute on the best solution,
-    // off the layout itself and not the solve's table. Also refreshes the
-    // derived fields (trolley / previous / next).
+    // The final score: a full recompute on the best solution, off the layout and not the solve's
+    // table. It also refreshes the derived fields.
     solution.score = ScoreCalculator::score(solution);
 }
 
@@ -516,10 +454,8 @@ void Solver::solve(OrderPickingSolution& solution,
         engine.solve(solution, calculator);
     }
 
-    // Refresh the derived fields (trolley / previous / next) on the best
-    // solution, then score it with the caller's constraint assembly, leaving
-    // the calculator primed on it so constraint_totals() explains exactly this
-    // score.
+    // Score the best solution with the caller's assembly. The calculator stays on it, so
+    // constraint_totals() explains this score.
     ScoreCalculator::updateShadowVariables(solution);
     calculator.rebuild(solution);
     solution.score = calculator.score();

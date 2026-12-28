@@ -5,14 +5,9 @@
 
 namespace cs {
 
-// Hard, weight 100000: talkTypeIncompatibilityCost — a talk in a timeslot or
-// room that does not admit its talk type. The engine's
-// single global value range cannot restrict a talk to its type-compatible
-// cells, so such assignments are forbidden by penalty instead.
-// Raw cost (one global total) = the sum of max(duration, 1) minutes for each
-// talk whose timeslot does not admit its talk type, and again when its room
-// does not; 0 = no violation (every talk sits in a timeslot and a room that
-// admit its type).
+// A talk whose timeslot or room does not accept its talk type. The engine has one value range for
+// all talks, so this is a cost. Raw cost = max(slot duration, 1) per talk for the timeslot, and
+// again for the room.
 struct TalkTypeIncompatibilityCost final : BreakdownConstraint {
     static constexpr double kDefaultWeight = 100000.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;

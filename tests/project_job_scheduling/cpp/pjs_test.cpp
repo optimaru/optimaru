@@ -1,20 +1,4 @@
-// Project-job-scheduling unit tests (engine test/ style: check() + non-zero
-// exit on any failure):
-//   (a) every constraint verified against hand-computed scores (the
-//       derived dates included), plus composite-encoding and pass-through
-//       checks
-//   (b) incremental score == full recompute across a long random walk driven
-//       through the engine's Editor protocol (before/set/after)
-//   (c) a small instance solved under ScoreChecks::ScoreChecks::Full
-//   (d) a demo-sized solve reaches feasibility and keeps pinned allocations
-//   (e) SerialScheduleMove: a hand-computed case; a walk through the engine's
-//       move protocol (incremental == full recompute, undo restores, a
-//       rebuilt schedule is within every renewable capacity, pinned
-//       allocations keep their value); and a solve with the move ends ahead
-//       of one without it
-//   (f) serialScheduleInOrder over a random precedence-feasible list equals
-//       serialSchedule keyed by the places in that list, with and without a
-//       pinned allocation
+// Unit tests of the project job scheduling solver.
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -50,7 +34,7 @@ void checkScore(const std::string& label, const Score& actual, long expectedHard
     if (!ok) ++failures;
 }
 
-// One project, one resource; jobs/allocations appended by the helpers below.
+// One project, one resource; the helpers below append the jobs and allocations.
 ProjectJobSchedule makeBase(int resourceCapacity, bool renewable, int criticalPathDuration) {
     ProjectJobSchedule schedule;
     schedule.projects.push_back({"1", 0, criticalPathDuration});
@@ -58,9 +42,8 @@ ProjectJobSchedule makeBase(int resourceCapacity, bool renewable, int criticalPa
     return schedule;
 }
 
-// Adds a job with a single execution mode (duration, one optional
-// requirement on resource 0) and its 1:1 allocation. Returns the allocation
-// index.
+// Adds a job with one execution mode (and at most one requirement, on resource 0) and its
+// allocation. Returns the allocation index.
 int addJob(ProjectJobSchedule& schedule, JobType jobType, int duration,
            int requirement,  // <= 0: no resource requirement
            const std::vector<int>& predecessors,
@@ -84,30 +67,23 @@ int addJob(ProjectJobSchedule& schedule, JobType jobType, int duration,
     schedule.allocations.push_back(allocation);
     const int index = schedule.allocationCount() - 1;
     if (delay >= 0) {
-        // Single-mode jobs everywhere in these fixtures: maxModeCount == 1,
-        // so the composite value is simply the delay.
+        // Every job has one mode, so the value is the delay.
         schedule.allocations[index].modeDelay = delay;
     }
     return index;
 }
 
-// -------------------------------------------------------------------------
-// (a) Hand-computed constraint cases, checked against the full recompute
-// (which also exercises the derived dates: a duration-1 / duration-2
-// predecessor gives predecessorsDoneDate = 1 / 2).
-// -------------------------------------------------------------------------
+// Scores by hand, the derived dates included.
 void verifyConstraints() {
     std::printf("== (a) Verifying each constraint in isolation ==\n");
 
-    // hard 1: nonRenewableResourceCapacityCost — requirements 7 + 6 against
-    // capacity 10 (dates are irrelevant): penalizes 13 - 10 = 3.
+    // 7 + 6 against a capacity of 10: 3 over.
     {
         ProjectJobSchedule s = makeBase(10, /*renewable*/ false, 0);
         addJob(s, JobType::STANDARD, 10, 7, {}, 100);
         addJob(s, JobType::STANDARD, 10, 6, {}, 100);
         checkScore("nonRenewableResourceCapacityCost", ScoreCalculator::score(s), -3, 0, 0);
     }
-    // hard 1: within capacity costs nothing.
     {
         ProjectJobSchedule s = makeBase(13, /*renewable*/ false, 0);
         addJob(s, JobType::STANDARD, 10, 7, {}, 100);
@@ -115,10 +91,7 @@ void verifyConstraints() {
         checkScore("nonRenewableResourceCapacityCost within capacity", ScoreCalculator::score(s), 0,
                    0, 0);
     }
-    // hard 2: renewableResourceCapacityCost — requirements 7 (days 101..110)
-    // and 5 (days 102..111) against capacity 10: 9 overlap days x 2 = 18.
-    // predecessorsDoneDate 1 / 2 comes from duration-1 / duration-2
-    // predecessors.
+    // 7 on days 101..110 and 5 on days 102..111 against a capacity of 10: 9 shared days x 2 = 18.
     {
         ProjectJobSchedule s = makeBase(10, /*renewable*/ true, 0);
         const int p1 = addJob(s, JobType::STANDARD, 1, 0, {}, 0);
@@ -126,7 +99,6 @@ void verifyConstraints() {
         const int a1 = addJob(s, JobType::STANDARD, 10, 7, {p1}, 100);
         const int a2 = addJob(s, JobType::STANDARD, 10, 5, {p2}, 100);
         checkScore("renewableResourceCapacityCost", ScoreCalculator::score(s), -18, 0, 0);
-        // The derived dates (predecessorsDoneDate -> start -> end).
         check(s.allocations[a1].predecessorsDoneDate == 1 && s.allocations[a1].startDate == 101 &&
                       s.allocations[a1].endDate == 111,
               "derived dates of allocation 1 (done=1, start=101, end=111)");
@@ -134,10 +106,8 @@ void verifyConstraints() {
                       s.allocations[a2].endDate == 112,
               "derived dates of allocation 2 (done=2, start=102, end=112)");
     }
-    // medium 3 + soft 4 (+ hard 2): the project-delay case
-    // (projectDelayCost + makespanCost) — SINK ends 111 and 112 against
-    // criticalPathEndDate 100 -> medium 11 + 12 = 23; makespan
-    // max(111, 112) = 112; the renewable overlap is 18 again.
+    // SINKs end on 111 and 112, the critical path on 100: medium 11 + 12 = 23, makespan 112, the
+    // renewable overlap 18 again.
     {
         ProjectJobSchedule s = makeBase(10, /*renewable*/ true, 100);
         const int p1 = addJob(s, JobType::STANDARD, 1, 0, {}, 0);
@@ -146,8 +116,7 @@ void verifyConstraints() {
         addJob(s, JobType::SINK, 10, 5, {p2}, 100);
         checkScore("projectDelayCost + makespanCost", ScoreCalculator::score(s), -18, -23, -112);
     }
-    // medium 3: no penalty when the sinks end before the critical path end
-    // (the makespan case, makespanCost: criticalPathDuration 155).
+    // The sinks end before the critical path (155): no delay.
     {
         ProjectJobSchedule s = makeBase(10, /*renewable*/ true, 155);
         const int p1 = addJob(s, JobType::STANDARD, 1, 0, {}, 0);
@@ -156,11 +125,10 @@ void verifyConstraints() {
         addJob(s, JobType::SINK, 10, 5, {p2}, 100);
         checkScore("makespanCost (projectDelayCost 0)", ScoreCalculator::score(s), -18, 0, -112);
     }
-    // Composite encoding: a 2-mode job inside a 3-mode schedule decodes the
-    // slot modulo its own mode count (slot 2 -> mode 0).
+    // A 2-mode job among 3-mode ones takes the slot modulo 2.
     {
         ProjectJobSchedule s = makeBase(100, true, 0);
-        // 3-mode job fixes maxModeCount = 3.
+        // Three modes: maxModeCount = 3.
         Job wide;
         wide.id = "wide";
         wide.project = 0;
@@ -169,7 +137,7 @@ void verifyConstraints() {
         s.jobs.push_back(wide);
         s.allocations.push_back({"wide", 0, {}, -1, false, 0, 0, 0});
         s.allocations.back().job = static_cast<int>(s.jobs.size()) - 1;
-        // 2-mode job: durations 3 and 7.
+        // Two modes, of 3 and 7 days.
         Job narrow;
         narrow.id = "narrow";
         narrow.project = 0;
@@ -182,20 +150,19 @@ void verifyConstraints() {
 
         ScoreCalculator::prepare(s);
         check(s.maxModeCount == 3, "maxModeCount over all jobs");
-        // delay 4, slot 2: value = 4 * 3 + 2 = 14 -> mode 2 % 2 = 0 (dur 3).
+        // 4 * 3 + 2 = 14 -> mode 2 % 2 = 0 (3 days).
         s.allocations[narrowAllocation].modeDelay = s.valueOf(4, 2);
         ScoreCalculator::score(s);
         check(s.allocations[narrowAllocation].startDate == 4 &&
                       s.allocations[narrowAllocation].endDate == 7,
               "slot 2 of a 2-mode job decodes to mode 0 (start 4, end 7)");
-        // delay 4, slot 1 -> mode 1 (dur 7).
+        // Slot 1 -> mode 1 (7 days).
         s.allocations[narrowAllocation].modeDelay = s.valueOf(4, 1);
         ScoreCalculator::score(s);
         check(s.allocations[narrowAllocation].endDate == 11,
               "slot 1 of a 2-mode job decodes to mode 1 (end 11)");
     }
-    // Unassigned allocations pass dates through (delay 0 / duration 0) and
-    // contribute no resource usage.
+    // An unassigned allocation takes no time and uses no resource.
     {
         ProjectJobSchedule s = makeBase(1, /*renewable*/ true, 0);
         const int a = addJob(s, JobType::STANDARD, 2, 1, {}, 1);
@@ -206,7 +173,7 @@ void verifyConstraints() {
                       s.allocations[c].startDate == 3 && s.allocations[c].endDate == 6,
               "unassigned passes dates through (b 3-3, c 3-6)");
     }
-    // Pinning: SOURCE/SINK are always pinned, STANDARD only when flagged.
+    // SOURCE and SINK are always pinned, STANDARD only when flagged.
     {
         ProjectJobSchedule s = makeBase(10, true, 0);
         const int source = addJob(s, JobType::SOURCE, 0, 0, {}, 0);
@@ -219,7 +186,6 @@ void verifyConstraints() {
         s.allocations[standard].pinned = true;
         check(Descriptor::is_pinned(s, standard), "user-pinned STANDARD");
     }
-    // prepare() rejects a precedence cycle.
     {
         ProjectJobSchedule s = makeBase(10, true, 0);
         const int a = addJob(s, JobType::STANDARD, 1, 0, {}, 0);
@@ -236,13 +202,8 @@ void verifyConstraints() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// Random mid-size instance for the incremental cross-check and the solves:
-// `projectCount` projects x (source + `standardPerProject` + sink), jobs
-// with 1..3 execution modes (so the composite encoding's modulo decode is
-// exercised), a random precedence DAG and a mix of renewable/non-renewable
-// resources.
-// -------------------------------------------------------------------------
+// A random instance: `projectCount` projects of source + `standardPerProject` + sink, jobs with
+// 1..3 execution modes, a random precedence graph, renewable and non-renewable resources.
 ProjectJobSchedule buildRandomInstance(int projectCount, int standardPerProject, std::uint64_t seed,
                                        int delayRangeSize) {
     std::mt19937_64 rng(seed);
@@ -292,9 +253,8 @@ ProjectJobSchedule buildRandomInstance(int projectCount, int standardPerProject,
                 allocation.modeDelay = 0;  // preassigned (mode 0, delay 0)
             schedule.allocations.push_back(allocation);
         }
-        // Precedence DAG (local indices, edges only forward): the source
-        // feeds the first standards, every standard feeds 1-2 later jobs,
-        // the last standard feeds the sink.
+        // Edges only go forward: the source feeds the first jobs, every STANDARD job 1 or 2 later
+        // ones, the last one the sink.
         for (int i = 1; i < count - 1; ++i) {
             schedule.allocations[base + i].predecessorAllocations.push_back(i <= 2 ? base
                                                                                    : base + i - 1);
@@ -308,13 +268,8 @@ ProjectJobSchedule buildRandomInstance(int projectCount, int standardPerProject,
     return schedule;
 }
 
-// -------------------------------------------------------------------------
-// (b) Incremental score == full recompute across a random walk of change and
-// swap moves (including unassignments), driven through the Editor so
-// the before/set/after hook contract is exercised exactly like in the
-// engine. Every move can shift whole successor subgraphs, so this covers the
-// re-propagation of the derived dates.
-// -------------------------------------------------------------------------
+// A random walk of changes, swaps and unassignments through the Editor: incremental == full
+// recompute.
 void verifyIncremental() {
     std::printf("== (b) Verifying incremental scoring == full recompute ==\n");
     ProjectJobSchedule t = buildRandomInstance(/*projects*/ 2,
@@ -337,13 +292,12 @@ void verifyIncremental() {
     const int steps = 3000;
     for (int step = 0; step < steps; ++step) {
         if (unit(rng) < 0.75) {
-            // ChangeMove; 10% of the time to unassigned (-1), like the ruin
-            // phase and the construction heuristic's starting state.
+            // A change; one in ten unassigns, like a ruin.
             const int allocation = static_cast<int>(rng() % allocationCount);
             const int value = (unit(rng) < 0.10) ? -1 : static_cast<int>(rng() % value_count);
             editor.assign(allocation, value);
         } else {
-            // SwapMove (also across jobs with different mode counts).
+            // A swap, also between jobs with different mode counts.
             const int a = static_cast<int>(rng() % allocationCount);
             const int b = static_cast<int>(rng() % allocationCount);
             const int va = t.allocations[a].modeDelay;
@@ -351,7 +305,6 @@ void verifyIncremental() {
             editor.assign(a, vb);
             editor.assign(b, va);
         }
-        // Full recompute on the same assignment.
         for (int i = 0; i < allocationCount; ++i) {
             shadow.allocations[i].modeDelay = t.allocations[i].modeDelay;
         }
@@ -368,11 +321,8 @@ void verifyIncremental() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (c) ScoreChecks::Full solve: the engine cross-checks the incremental score
-// against a full reset + recompute after every single move and throws
-// ScoreMismatchError on any divergence.
-// -------------------------------------------------------------------------
+// The engine checks every move's incremental score against a full recompute and throws
+// ScoreMismatchError when they differ.
 void verifyFullAssertSolve() {
     std::printf("== (c) FULL_ASSERT solve ==\n");
     ProjectJobSchedule t = buildRandomInstance(/*projects*/ 2,
@@ -384,7 +334,7 @@ void verifyFullAssertSolve() {
     config.time_limit = std::chrono::seconds(2);
     config.seed = 3;
     config.score_checks = optimaru::ScoreChecks::Full;
-    // Kick early so the LNS ruin/recreate path also runs under ScoreChecks::Full.
+    // Kick early, so that ScoreChecks::Full covers ruin and recreate too.
     config.ruin_recreate_unimproved_step_trigger = 200;
     config.ruin_recreate_polish_steps = 100;
 
@@ -406,17 +356,14 @@ void verifyFullAssertSolve() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (d) A demo-sized solve reaches feasibility (hard 0), assigns every
-// allocation and keeps the pinned SOURCE/SINK allocations untouched.
-// -------------------------------------------------------------------------
+// A demo-sized solve is feasible, assigns every allocation and leaves the pinned ones alone.
 void verifySolve() {
     std::printf("== (d) Demo-sized solve ==\n");
     ProjectJobSchedule t = buildRandomInstance(/*projects*/ 2,
                                                /*standardPerProject*/ 10,
                                                /*seed*/ 21,
                                                /*delayRangeSize*/ 500);
-    // Pin one STANDARD allocation to a specific value too.
+    // Pin one STANDARD allocation too.
     ScoreCalculator::prepare(t);
     const int pinnedStandard = 2;  // a STANDARD job of project 0
     const int pinnedValue = t.valueOf(3, 0);
@@ -426,7 +373,7 @@ void verifySolve() {
     Solver::Config config;
     config.time_limit = std::chrono::seconds(5);
     config.seed = 5;
-    // Early exit at feasibility keeps the test fast.
+    // Stops at the first feasible solution, to keep the test fast.
     config.target_score = Score{0, -(1LL << 40), -(1LL << 40)};
     Solver solver(config);
     solver.solve(t);
@@ -447,10 +394,7 @@ void verifySolve() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (e) SerialScheduleMove
-// -------------------------------------------------------------------------
-// One step of the engine's move protocol around a MoveOperator.
+// SerialScheduleMove: one step of the engine's move protocol.
 struct MoveDriver {
     explicit MoveDriver(optimaru::Editor<ProjectJobSchedule>& editor)
         : ctx{editor, nearby, noLists, noLists} {}
@@ -467,8 +411,7 @@ std::vector<int> valuesOf(const ProjectJobSchedule& schedule) {
     return values;
 }
 
-// The days on which a renewable resource is over its capacity, summed over
-// the resources, from the dates of a full recompute.
+// Units over the renewable capacities, summed over the resources and days.
 int renewableExcess(ProjectJobSchedule& schedule) {
     ScoreCalculator::score(schedule);
     int excess = 0;
@@ -496,11 +439,10 @@ int renewableExcess(ProjectJobSchedule& schedule) {
 void verifySerialScheduleMove() {
     std::printf("== (e) Serial schedule move ==\n");
 
-    // By hand. Capacity 3; A lasts 3 days and B 2, and each takes 2 units,
-    // so they cannot overlap. A waits 4 days for no reason: B [0, 2), A
-    // [4, 7), the sink at 7. Whatever the move changes in the order, placing
-    // both again as early as they fit ends at 5: B [0, 2) A [2, 5), or A
-    // [0, 3) B [3, 5). The critical path is 3, so the project is 2 late.
+    // By hand. Capacity 3; A (3 days) and B (2 days) take 2 units each, so they cannot overlap. A
+    // waits for no reason: B [0, 2), A [4, 7). In any order, placing both again as early as they
+    // fit ends at 5: B [0, 2) A [2, 5), or A [0, 3) B [3, 5). The critical path is 3, so the
+    // project is 2 late.
     {
         ProjectJobSchedule s = makeBase(3, /*renewable*/ true, 3);
         const int source = addJob(s, JobType::SOURCE, 0, 0, {}, 0);
@@ -537,12 +479,10 @@ void verifySerialScheduleMove() {
                                            " of 40 draws applied); undo restores");
     }
 
-    // The walk: three projects with several modes, a delay range that no
-    // placement runs out of. Half the steps are single random changes, which
-    // leave the schedule over capacity or with an allocation unassigned. The
-    // second walk pins a STANDARD allocation: it keeps its mode and its
-    // delay, and takes its resources where that puts it, so only the first
-    // walk holds every rebuilt schedule to the capacities.
+    // A walk over three projects with several modes. Half the steps are single random changes,
+    // which leave the schedule over capacity or with an allocation unassigned. The second walk pins
+    // a STANDARD allocation, which takes its resources whatever is left, so only the first one
+    // expects every rebuilt schedule to be within the capacities.
     for (const bool withPinned : {false, true}) {
         const std::string walk = withPinned ? "walk, one allocation pinned: " : "walk: ";
         ProjectJobSchedule t = buildRandomInstance(/*projects*/ 3,
@@ -581,8 +521,8 @@ void verifySerialScheduleMove() {
         int mismatches = 0, badUndo = 0, overCapacity = 0, pinnedMoved = 0, fromOverCapacity = 0;
         for (int step = 0; step < 4000; ++step) {
             if (rng() % 2 == 0) {
-                // A single change; one in ten takes an allocation out, and
-                // the next single change of an unassigned one puts it back.
+                // A single change; one in ten unassigns, and the next change of an unassigned
+                // allocation puts it back.
                 int allocation = static_cast<int>(rng() % count);
                 for (int a = 0; a < count; ++a) {
                     if (t.allocations[a].modeDelay < 0) allocation = a;
@@ -643,13 +583,9 @@ void verifySerialScheduleMove() {
         check(pinnedMoved == 0, walk + "pinned allocations keep their value");
     }
 
-    // A solve on an instance where the resources bind, as in RG30: 30
-    // activities of one project, four renewable resources of capacity 10,
-    // each activity on three of them, a layered network. The same seed and
-    // the same number of steps with and without the move, over three seeds:
-    // the makespans with the move add up to clearly less. (On an instance
-    // the precedences decide, both reach the critical path and the check
-    // would compare nothing.)
+    // An instance where the resources bind: 30 activities in a layered network, four renewable
+    // resources of capacity 10, three per activity. Same seeds, same number of steps, with and
+    // without the move: over three seeds the makespans with it add up to clearly less.
     {
         auto rg30Shaped = []() {
             std::mt19937_64 rng(17);
@@ -722,12 +658,8 @@ void verifySerialScheduleMove() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// stop_at_first_feasible's best-score limit (0, INT64_MIN, INT64_MIN): the
-// engine compares hard only (soft -inf), so no soft score, however low,
-// misses the stop. Through toEngineScore the sentinel folded into a finite
-// engine soft that a soft score below it never reached.
-// -------------------------------------------------------------------------
+// stop_at_first_feasible's limit (0, INT64_MIN, INT64_MIN) compares hard only: no soft score,
+// however low, misses the stop.
 void verifyStopAtFirstFeasibleLimit() {
     std::printf("== stop_at_first_feasible's limit is hard-only ==\n");
     const optimaru::Score limit = toEngineScoreLimit(Score{0, kNoLevelFloor, kNoLevelFloor});
@@ -746,9 +678,8 @@ void verifyStopAtFirstFeasibleLimit() {
     std::printf("\n");
 }
 
-// (f) The list decoder against the keyed one: random topological orders of a
-// random instance (one allocation pinned in the second round), each decoded
-// in order and through the heap with its places as keys.
+// The list decoder against the keyed one, over random topological orders (one allocation pinned in
+// the second round).
 void verifySerialScheduleInOrder() {
     std::printf("== (f) Serial schedule in list order ==\n");
     for (const bool withPinned : {false, true}) {

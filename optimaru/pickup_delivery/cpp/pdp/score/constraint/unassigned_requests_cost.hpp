@@ -5,18 +5,10 @@
 
 namespace pdp {
 
-// Medium, weight 1 (medium units): unassignedRequestsCost — the service
-// minutes of every request with BOTH nodes unrouted, so dropping a long job
-// hurts more than dropping a short one. Raw cost (global) = the sum over
-// fully unrouted requests of max(1, floor((pickup + dropoff service seconds) /
-// 60)) (PdpRoutePlan::unassignedPenalty: a request never costs nothing to
-// leave out); 0 = no request is left out. A half-routed request is not counted here:
-// pairedRequestCost prices that on the hard level instead.
-//
-// The domain folds the medium level into the engine's soft level as
-// `medium * kMediumUnit` (kMediumFold in domain.hpp); the fold lives in the
-// calculator, not in this weight. hard() gives 1 hard per minute, soft() 1
-// soft per minute.
+// Service minutes of the requests with both stops unassigned, at least 1 each
+// (PdpRoutePlan::unassignedPenalty), one total. A half routed request is pairedRequestCost. The
+// weight is in units of the level in effect; the calculator folds medium into soft (kMediumFold in
+// domain.hpp).
 struct UnassignedRequestsCost final : RequestCouplingConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Medium;

@@ -18,9 +18,7 @@
 #include "optimaru/accept/acceptors.hpp"
 #include "optimaru/utils/random.hpp"
 
-// A build's own moves (docs/build-extensions.md, "A build's own moves"): its header
-// registers a MoveExtension for this use case's solution type, which every engine
-// below adds before it solves. This repository has none.
+// A build's own moves (docs/build-extensions.md, "A build's own moves"). This repository has none.
 #if __has_include("fab/ext/moves.hpp")
 #include "fab/ext/moves.hpp"
 #endif
@@ -44,8 +42,8 @@ void beginSearch(SemiconductorSchedule& schedule) {
         schedule.rows[static_cast<std::size_t>(r)].value = schedule.valueOf(
                 ranks[static_cast<std::size_t>(r)], selected[static_cast<std::size_t>(r)]);
     }
-    // A complete seed (every operation assigned; the list is validated
-    // unique) stands for itself while the values stay at the seed state.
+    // A complete seed (every operation assigned) is scored as given while the values stay at the
+    // seed.
     schedule.seedComplete =
             schedule.warmStart && static_cast<int>(schedule.assignments.size()) == n;
     schedule.seedValues.clear();
@@ -72,10 +70,8 @@ void endSearch(SemiconductorSchedule& schedule) {
 
 namespace {
 
-// Leaves search mode without touching the assignment list, for a solve that
-// failed after beginSearch() (for example the decoder giving up). Otherwise
-// the schedule would stay in search mode, and the plugin path would re-decode
-// the decision values while the full recompute scores `assignments`.
+// Leaves search mode after a failed solve, without touching `assignments`. Otherwise a caller's
+// calculator would still decode the values while the full recompute scores the assignments.
 void abandonSearch(SemiconductorSchedule& schedule) {
     schedule.searching = false;
     schedule.seedComplete = false;
@@ -91,8 +87,8 @@ void validate(const Solver::Config& config) {
         throw std::invalid_argument("machine_move_probability must be in [0, 1]");
 }
 
-// The change move's value: another machine for the row (rank kept), or a
-// small priority shift (machine kept). -1 = the engine's uniform draw.
+// The value of a change move: another machine at the same rank, or the same machine with a small
+// shift of the rank. -1 = the engine's uniform draw.
 std::function<int(std::mt19937_64&, int)> value_hint(const SemiconductorSchedule* working,
                                                      double machine_move_probability) {
     return [working, machine_move_probability](std::mt19937_64& rng, int row) -> int {
@@ -119,10 +115,9 @@ std::function<int(std::mt19937_64&, int)> value_hint(const SemiconductorSchedule
 
 }  // namespace
 
-// The use case's own moves (in Python: config.custom_moves), each an entry of the
-// step's move table beside the small moves and the built-in strategies
-// (core/optimaru/move/move_table.hpp). To add a move:
-// write it in move/custom/ and register it here, behind a switch of the Config.
+// The use case's own moves (in Python: config.custom_moves), entries of the step's move table
+// (core/optimaru/move/move_table.hpp). To add one: write it in move/custom/ and register it here,
+// behind a switch of the Config.
 static void registerMoves(optimaru::Solver<SemiconductorSchedule>& engine,
                           const Solver::Config& config) {
     if (config.priority_swap_moves) engine.add_move_operator(std::make_unique<PrioritySwapMove>());
@@ -131,9 +126,9 @@ static void registerMoves(optimaru::Solver<SemiconductorSchedule>& engine,
 void Solver::runSingle(SemiconductorSchedule& schedule,
                        optimaru::Objective<SemiconductorSchedule>& calculator) const {
     optimaru::Settings engineConfig = optimaru::settings_from(config_);
-    // beginSearch() laid out the start (rows ranked in order on their default
-    // machines) unless the caller seeded it: the construction portfolio
-    // (construct/construction_extension.hpp) may replace a laid-out start.
+    // beginSearch() built the start (rows ranked in order, on their default machines) unless the
+    // caller seeded it. Only a built one may be replaced by the construction portfolio
+    // (construct/construction_extension.hpp).
     engineConfig.construction.prebuilt = !schedule.warmStart;
 
     engineConfig.acceptance.history_length =
@@ -144,8 +139,7 @@ void Solver::runSingle(SemiconductorSchedule& schedule,
     engineConfig.moves.change_weight = config_.change_weight;
     engineConfig.moves.swap_weight = config_.swap_weight;
     engineConfig.custom_moves.share = config_.custom_move_probability;
-    // The schedule outlives the engine run: the recommender reads the
-    // working values through it.
+    // The hint reads the working values through `schedule`, which outlives the engine run.
     engineConfig.selection.value_hint = value_hint(&schedule, config_.machine_move_probability);
 
     optimaru::Solver<SemiconductorSchedule> engine(std::move(engineConfig));
@@ -171,10 +165,9 @@ void Solver::searchFromBegun(SemiconductorSchedule& schedule) {
         return;
     }
     if (config_.parallel_solver_count > 1) {
-        // Domain-level starts: the value recommender and the priority swap
-        // read the working schedule, so every start needs its own copy. The
-        // starts are compared by their search-state score, which each leaves
-        // in candidate.score; endSearch() below stores the data-mode score.
+        // Parallel starts of this solver, not the engine's: the hint and the priority swap read the
+        // working schedule, so every start needs its own copy. The starts are compared by their
+        // search-state score; endSearch() then stores the data-mode score.
         optimaru::solve_parallel_starts(
                 config_, schedule, [](const Config& config, SemiconductorSchedule& candidate, int) {
                     DecomposedCalculator calculator;
@@ -201,8 +194,8 @@ void Solver::solve(SemiconductorSchedule& schedule,
         abandonSearch(schedule);
         throw;
     }
-    // Score with the caller's assembly, in data mode, and leave the
-    // calculator primed on the result.
+    // The score comes from the caller's assembly, in data mode, and the calculator stays on the
+    // result.
     calculator.rebuild(schedule);
     schedule.score = calculator.score();
 }

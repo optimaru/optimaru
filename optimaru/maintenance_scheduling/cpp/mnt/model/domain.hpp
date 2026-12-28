@@ -11,36 +11,21 @@
 
 namespace mnt {
 
-// ---------------------------------------------------------------------------
-// Score
-// ---------------------------------------------------------------------------
-// This use case scores hard and soft only, so the engine's
-// Score (int64 hard, double soft) maps 1:1 — no level remapping is
-// needed (no medium level, so no optimaru::MediumFoldOf specialization). The
-// soft weights are:
-// beforeIdealEndDateCost x1, tagConflictCost x1'000, afterIdealEndDateCost
-// x1'000'000 per day — the components' kDefaultWeight
-// (mnt/score/constraint/*_cost.hpp). All contributions are integral, so the
-// double soft field stays exact.
+// The engine's own score, without a medium level. All costs are whole days and the default weights
+// are integral, so soft stays exact.
 using Score = optimaru::Score;
 
-// ---------------------------------------------------------------------------
-// Dates
-// ---------------------------------------------------------------------------
-// A date is an epoch day: days since 1970-01-01 (a Thursday), i.e.
-// Python date.toordinal() - 719163. kNoDate
-// means "not set" on the optional min/max/ideal date fields.
+// Dates are epoch days: days since 1970-01-01, i.e. Python's date.toordinal() - 719163. kNoDate
+// means that an optional date is not set.
 constexpr std::int64_t kNoDate = std::numeric_limits<std::int64_t>::min();
 
-// 0 = Monday .. 6 = Sunday (1970-01-01 is a Thursday, weekday 3).
+// 0 = Monday .. 6 = Sunday (1970-01-01 was a Thursday).
 inline int weekdayOf(std::int64_t epochDay) { return static_cast<int>(((epochDay % 7) + 10) % 7); }
 
 inline bool isWeekend(std::int64_t epochDay) { return weekdayOf(epochDay) >= 5; }
 
-// plusBusinessDays: walk forward from
-// startDate counting only non-weekend days; the result is the EXCLUSIVE end
-// date after `businessDays` working days (it may land on a Saturday).
-// businessDays == 0 -> startDate.
+// The exclusive end date after `businessDays` weekdays from startDate (it may be a Saturday). 0
+// days end on startDate.
 inline std::int64_t plusBusinessDays(std::int64_t startDate, int businessDays) {
     std::int64_t result = startDate;
     int addedDays = 0;
@@ -51,27 +36,17 @@ inline std::int64_t plusBusinessDays(std::int64_t startDate, int businessDays) {
     return result;
 }
 
-// ---------------------------------------------------------------------------
-// Crew  (problem fact, the crew half of the value range)
-// ---------------------------------------------------------------------------
 struct Crew {
     std::string id;
     std::string name;
 };
 
-// ---------------------------------------------------------------------------
-// Job  (the entity the solver assigns)
-// ---------------------------------------------------------------------------
-// A job has TWO decisions (crew, startDate) plus a derived endDate.
-// The engine supports one assignment int variable
-// per entity, so both are composed into a single value (the school-
-// timetabling slotRoom pattern):
-//   crewDate = startDateIndex * crewCount + crewIndex
-// where startDateIndex indexes MaintenanceSchedule::startDates (the business
-// days of the work calendar). -1 means
-// unassigned. The derived endDate is a pure
-// function of (startDate, durationInDays) and is precomputed per (duration,
-// startDateIndex) by ScoreCalculator::prepare.
+// A job has two decisions, the start date and the crew, in one integer:
+//
+//   crewDate = startDateIndex * crewCount + crewIndex     (-1 = unassigned)
+//
+// startDateIndex is an index into MaintenanceSchedule::startDates. The end date follows from the
+// start and the duration (MaintenanceSchedule::endDateFor).
 struct Job {
     std::string id;
     std::string name;
@@ -83,20 +58,16 @@ struct Job {
 
     std::vector<std::string> tags;  // a set; duplicates are ignored
 
-    int crewDate = -1;  // decision variable; -1 == unassigned
+    int crewDate = -1;  // the decision (-1 = unassigned)
 
-    // Engine feature: pinned jobs keep their
-    // crewDate fixed — scored like any job but never moved by the solver.
+    // Keeps crewDate as it is. The job still counts in the score.
     bool pinned = false;
 
-    // Precomputed by ScoreCalculator::prepare (interned, deduplicated tags).
+    // The tags as ids, each once. Filled by ScoreCalculator::prepare.
     std::vector<int> tagIds;
 };
 
-// ---------------------------------------------------------------------------
-// MaintenanceSchedule  (the problem and its solution)
-// ---------------------------------------------------------------------------
-// The work calendar is the [fromDate, toDate) pair.
+// The problem and its solution. The calendar is [fromDate, toDate).
 struct MaintenanceSchedule {
     std::int64_t fromDate = 0;  // inclusive
     std::int64_t toDate = 0;    // exclusive
@@ -106,25 +77,20 @@ struct MaintenanceSchedule {
 
     Score score;
 
-    // Set once by ScoreCalculator::prepare; guards against rebuilding the
-    // derived tables on every score call.
+    // Set by ScoreCalculator::prepare, which fills the fields below.
     bool prepared = false;
 
-    // Filled by ScoreCalculator::prepare:
     int tagCount = 0;
-    // Value range of the date half: every non-weekend day in
-    // [fromDate, toDate).
+    // The start dates: every weekday in [fromDate, toDate).
     std::vector<std::int64_t> startDates;
     int maxDuration = 0;
-    // endDateByDur[dur * dateCount() + i] = plusBusinessDays(startDates[i],
-    // dur): the endDate for any (duration, startDateIndex) pair.
+    // endDateByDur[dur * dateCount() + i] = plusBusinessDays(startDates[i], dur).
     std::vector<std::int64_t> endDateByDur;
-    // Day horizon covered by any possible assignment; occupancy counters are
-    // indexed by (epochDay - dayBase) in [0, dayCount).
+    // The days any job can cover are [dayBase, dayBase + dayCount). The day counters are indexed by
+    // epochDay - dayBase.
     std::int64_t dayBase = 0;
     int dayCount = 0;
 
-    // --- composite crewDate encoding helpers ---
     int crewCount() const { return static_cast<int>(crews.size()); }
     int dateCount() const { return static_cast<int>(startDates.size()); }
     int crewDateCount() const { return dateCount() * crewCount(); }
@@ -134,7 +100,7 @@ struct MaintenanceSchedule {
     int dateIndexOf(int crewDate) const { return crewDate / crewCount(); }
     int crewIndexOf(int crewDate) const { return crewDate % crewCount(); }
 
-    // endDate lookup (valid after prepare).
+    // The end date from the table; needs prepare().
     std::int64_t endDateFor(int durationInDays, int startDateIndex) const {
         return endDateByDur[static_cast<std::size_t>(durationInDays) * dateCount() +
                             startDateIndex];
@@ -143,11 +109,7 @@ struct MaintenanceSchedule {
 
 }  // namespace mnt
 
-// ---------------------------------------------------------------------------
-// SolutionTraits specialization (describes the solution's shape to the
-// engine): entities are jobs, the decision variable is
-// Job::crewDate, the value range is the (startDate x crew) grid.
-// ---------------------------------------------------------------------------
+// Entities are jobs, the variable is Job::crewDate, the values are the (start date, crew) pairs.
 template <>
 struct optimaru::SolutionTraits<mnt::MaintenanceSchedule> {
     static constexpr optimaru::Shape shape = optimaru::Shape::Assignment;

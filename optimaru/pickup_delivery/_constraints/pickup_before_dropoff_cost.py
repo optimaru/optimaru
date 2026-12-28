@@ -2,10 +2,10 @@ from ..._constraint import Constraint
 
 
 class PickupBeforeDropoffCost(Constraint):
-    """Requests whose dropoff precedes the pickup on the same route. Default: hard, weight 1000.
+    """Requests whose dropoff comes before the pickup on the same route. Default: hard, weight 1000.
 
-    Only looks at both nodes on the same vehicle — split cases are valued by
-    `same_vehicle_cost`. Structural on the CP-SAT reference (hard only)."""
+    Two stops on different vehicles are `SameVehicleCost`.
+    """
 
     name = "pickup_before_dropoff_cost"
     label_en = "Pickup before dropoff"

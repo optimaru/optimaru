@@ -6,15 +6,10 @@
 
 namespace cl {
 
-// ---------------------------------------------------------------------------
-// PackingCache
-// ---------------------------------------------------------------------------
-
 namespace {
 
-// A 64-bit hash taken a word at a time: each word is folded in and the state
-// mixed with splitmix64's finalizer (a bijection), so one changed word always
-// changes the state. A reset runs it over every item, so it is kept cheap.
+// A 64-bit hash, a word at a time, mixed with splitmix64's finalizer (a bijection): one changed
+// word always changes the state.
 struct Hash {
     std::uint64_t value = 0x9e3779b97f4a7c15ull;
     void add(std::uint64_t word) {
@@ -68,9 +63,9 @@ std::uint64_t factsOf(const ContainerLoadingProblem& problem) {
                 hash.add(axle.emptyLoad ? *axle.emptyLoad : -1);
             }
         }
-        // An optional item may not take the placed weight above the limit.
+        // The decoder reads the limit for optional items only.
         if (problem.anyOptional) hash.add(container.maxWeight ? *container.maxWeight : -1);
-        // The balance limit's cost is kept with a decode too.
+        // The balance limit's cost is kept with a decode.
         if (container.maxOffsetLength || container.maxOffsetWidth) {
             hash.add(container.maxOffsetLength ? *container.maxOffsetLength : -1.0);
             hash.add(container.maxOffsetWidth ? *container.maxOffsetWidth : -1.0);
@@ -84,8 +79,7 @@ std::uint64_t factsOf(const ContainerLoadingProblem& problem) {
         hash.add(static_cast<int>(item.rotations));
         hash.add(item.weight);
         hash.add(item.maxLoadOnTop ? *item.maxLoadOnTop : std::int64_t{-1});
-        // Whether it has an unloading order, whether it is bottomOnly and its
-        // layer limit (0 = none) in one word: a reset hashes every item.
+        // Three facts in one word: a reset hashes every item.
         hash.add(static_cast<std::int64_t>(item.unloadOrder ? 1 : 0) |
                  static_cast<std::int64_t>(item.bottomOnly ? 2 : 0) |
                  (static_cast<std::int64_t>(item.optional ? 4 : 0)) |

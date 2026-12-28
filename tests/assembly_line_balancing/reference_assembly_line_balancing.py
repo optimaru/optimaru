@@ -1,24 +1,11 @@
-"""An independent pure-Python assembly-line-balancing scorer and construction, a test oracle.
+"""An independent Python scorer and construction, the oracle of the parity tests.
 
-It exists only so the tests can prove that the C++ domain computes the same
-raw costs, the same default score and the same construction. It imports
-nothing from the package: it works on the problem as plain data
-(``AssemblyLineBalancingProblemModel.model_dump()`` or the JSON a client
-sends). Never import it from the package itself.
+It imports nothing from the package and works on plain data (``model_dump()`` or the JSON a client sends). Two
+differences from the C++ side:
 
-The reference has its own constraint names; ``ENGINE_NAME`` maps them to the
-engine's names.
-
-Where the reference differs from the C++ domain:
-
-- an unassigned task (station -1) is scored as if -1 were a station index
-  (bounds cost ``min_station + 1``, an unmet fixed station costs 1, a pair
-  with both tasks at -1 counts 1, an arc into a task at -1 counts as
-  reversed); the C++ domain follows the engine convention instead (an
-  unassigned task contributes 0), so parity is asserted on complete
-  assignments and, for partial ones, against :func:`restricted_to_assigned`;
-- ``score_costs`` rounds the hard total once (the engine rounds per unit; the
-  two agree for integral weights).
+- An unassigned task is scored as if -1 were a station index; the engine charges it nothing. Compare partial
+  assignments through :func:`restricted_to_assigned`.
+- ``score_costs`` rounds the hard total once, the engine per unit. The two agree for integral weights.
 """
 
 from __future__ import annotations
@@ -28,7 +15,7 @@ from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-#: The reference catalog order (the engine catalog order too).
+#: In the engine's catalog order.
 REFERENCE_NAMES = (
     "station_capacity",
     "task_precedence",
@@ -42,7 +29,7 @@ REFERENCE_NAMES = (
     "workload_balance",
 )
 
-#: The reference defaults: name -> (hard, weight).
+#: Name -> (hard, weight).
 REFERENCE_DEFAULTS = {
     "station_capacity": (True, 1.0),
     "task_precedence": (True, 1.0),
@@ -56,7 +43,7 @@ REFERENCE_DEFAULTS = {
     "workload_balance": (False, 0.0),
 }
 
-#: Reference constraint name -> the engine name.
+#: Reference name -> engine name.
 ENGINE_NAME = {
     "station_capacity": "station_capacity_cost",
     "task_precedence": "task_precedence_cost",
@@ -100,7 +87,7 @@ def loads(problem: Mapping[str, Any]) -> list[int]:
 
 
 def constraint_costs(problem: Mapping[str, Any]) -> dict[str, list[int]]:
-    """Raw costs: {reference name: list of raw costs} (per station / task / group / pair)."""
+    """Raw costs by reference name, one per station, task, group or pair."""
     tasks = _tasks(problem)
     cycle_time = problem["cycle_time"]
     max_stations = problem.get("max_stations")
@@ -139,7 +126,7 @@ def constraint_costs(problem: Mapping[str, Any]) -> dict[str, list[int]]:
 
 
 def totals(problem: Mapping[str, Any]) -> dict[str, int]:
-    """Per-constraint raw totals under the engine names (the comparable quantity)."""
+    """Raw totals by engine name."""
     return {ENGINE_NAME[name]: sum(values) for name, values in constraint_costs(problem).items()}
 
 
@@ -147,10 +134,9 @@ def score_costs(
     costs: Mapping[str, Sequence[float]],
     picks: Sequence[tuple[str, float | None, bool | None, float]] | None = None,
 ) -> tuple[int, float]:
-    """Score raw costs: picks are ``(reference name, weight, hard, exponent)``; None = defaults.
+    """Score raw costs. A pick is ``(reference name, weight, hard, exponent)``; None = the defaults.
 
-    Each element is shaped sign-preserving by the exponent, the weighted totals
-    are summed per level, and the hard total is rounded ONCE (half away from zero).
+    Each element is shaped by the exponent and the hard total is rounded once (half away from zero).
     """
     selected = [(name, None, None, 1.0) for name in REFERENCE_NAMES] if picks is None else list(picks)
     if not selected:
@@ -175,12 +161,12 @@ def score_costs(
 
 
 def default_score(problem: Mapping[str, Any]) -> tuple[int, float]:
-    """The score at the default constraint set."""
+    """The score at the default constraints."""
     return score_costs(constraint_costs(problem))
 
 
 def topological_order(problem: Mapping[str, Any]) -> list[str]:
-    """Construction, step 1: level-synchronous Kahn order, ids sorted within a level."""
+    """Construction, step 1: precedence order level by level, ids sorted within a level."""
     tasks = _tasks(problem)
     predecessor_ids: dict[str, list[str]] = {task["id"]: [] for task in tasks}
     for edge in problem.get("precedences") or []:
@@ -199,13 +185,8 @@ def topological_order(problem: Mapping[str, Any]) -> list[str]:
 
 
 def construct(problem: Mapping[str, Any]) -> list[int]:
-    """Construction, step 2: the initial stations a search starts from.
-
-    A warm start (``warm_start=True``) keeps its seeded stations (>= 0); the
-    others go first fit, in topological order, onto a station pointer that
-    never moves down (a seed pushes it up to its station); finally every
-    unseeded task with a ``fixed_station`` is overwritten to it, without
-    updating the loads. Returns the station per task, in task order.
+    """Construction, step 2: first fit in that order, on a station pointer that only moves up. Seeded stations of a
+    warm start stay; tasks with a ``fixed_station`` are moved there at the end. Returns the station per task.
     """
     tasks = _tasks(problem)
     cycle_time = problem["cycle_time"]
@@ -233,13 +214,9 @@ def construct(problem: Mapping[str, Any]) -> list[int]:
 
 
 def restricted_to_assigned(problem: Mapping[str, Any]) -> dict[str, Any]:
-    """The problem with every unassigned task (and what touches it) left out.
+    """The problem without its unassigned tasks and their arcs, pairs and group places.
 
-    The engine convention, stated in the reference's terms: an unassigned task
-    contributes nothing, so its arcs and pairs do not count and it is not a
-    member of any group (a group with no assigned member is left out: it
-    cannot be split). ``constraint_costs`` of the result equals the C++ domain's
-    raw totals on the original, partial assignment.
+    ``constraint_costs`` of the result equals the engine's raw totals on the partial assignment.
     """
     kept = [dict(task) for task in problem["tasks"] if task.get("station", -1) >= 0]
     ids = {task["id"] for task in kept}

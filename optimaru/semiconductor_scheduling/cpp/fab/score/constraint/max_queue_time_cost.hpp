@@ -5,11 +5,8 @@
 
 namespace fab {
 
-// Hard, weight 1: maxQueueTimeCost — waiting time beyond a route step's
-// maximum queue time. Raw cost per lot: for each consecutive pair of assigned
-// steps whose earlier step sets max_queue_time,
-// max(0, (next start - previous end) - max_queue_time). 0 = every lot moves on
-// in time.
+// Waiting beyond a route step's maximum queue time. Per lot: max(0, (next start - previous end) -
+// max_queue_time) for each consecutive pair of assigned steps whose earlier step sets one.
 struct MaxQueueTimeCost final : ScheduleViewConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;

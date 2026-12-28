@@ -5,18 +5,11 @@
 
 namespace cl {
 
-// Hard, weight 1: unplacedItemCost -- the items of a container's list for
-// which the decoder found no place: nowhere inside the container where the
-// item, in one of its allowed orientations, overlaps nothing and has enough
-// of its base supported. A raw cost of 0 means all required items in the
-// list were placed.
+// Items the decoder found no place for. Per container: the priorities of its unplaced items;
+// optional ones count in optionalItemCost.
 //
-// An unplaced item stays in its list. The search moves it to another
-// container or to another place in the order, where the decoder may find
-// room for it.
-//
-// An item counts its priority (1 by default, so the cost is the count); an
-// optional item counts in optionalItemCost instead.
+// An unplaced item stays in its list. The search moves it to another container or to another place
+// in the order.
 struct UnplacedItemCost final : detail::PackedConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;

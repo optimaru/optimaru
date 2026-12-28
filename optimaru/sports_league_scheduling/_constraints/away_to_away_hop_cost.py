@@ -2,8 +2,9 @@ from ..._constraint import Constraint
 
 
 class AwayToAwayHopCost(Constraint):
-    """Km a team on two consecutive away rounds travels from one home ground to the next.
-    Default: soft, weight 1."""
+    """Km a team with two away matches in consecutive rounds travels from one host to the next. One total. Default:
+    soft, weight 1.
+    """
 
     name = "away_to_away_hop_cost"
     label_en = "Away-to-away travel"

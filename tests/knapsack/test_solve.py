@@ -1,4 +1,4 @@
-"""knapsack.solve / Solver / SolverConfig — the engine surface shared with the other C++ packages."""
+"""solve(), Solver and SolverConfig."""
 
 import json
 import time
@@ -63,7 +63,6 @@ def test_solver_config_refuses_invalid_values(attribute, value):
 
 
 def test_unknown_config_knobs_are_refused():
-    """SolverConfig carries the engine's knobs only."""
     config = knapsack.SolverConfig()
     for unknown in ("max_iterations", "stagnation_limit", "temperature", "cooling_rate"):
         assert not hasattr(config, unknown)
@@ -119,7 +118,7 @@ def test_keyword_arguments_override_the_config():
         on_new_best=lambda step, score: calls.append((step, score.hard, score.soft)),
         config=config,
     )
-    # The overrides applied (on_new_best fired) to a copy: the caller's config is unchanged.
+    # The overrides went to a copy: the caller's config is unchanged.
     assert calls and all(isinstance(step, int) for step, _, _ in calls)
     assert (config.stop.time_limit_seconds, config.run.random_seed, config.run.parallel_solver_count) == (30.0, 5, 1)
     assert config.stop.step_limit == 100 and config.run.on_new_best is None
@@ -141,7 +140,7 @@ def test_core_repack_moves_round_trips_and_solves():
     without = (core.score.hard, core.score.soft)
     core = demo().to_core()
     knapsack.solve(core, config=steps(20_000))
-    # The demo is small enough for the built-in moves: the same optimum either way.
+    # The demo is small enough for the built-in moves too.
     assert without == (core.score.hard, core.score.soft) and core.score.hard == 0
 
 
@@ -208,8 +207,9 @@ def _boom(_step, _score):
 
 
 def test_a_raising_on_new_best_raises_from_a_multi_start_solve():
-    """Two parallel starts: the callback's exception reaches Python instead of aborting the process,
-    and the other start stops at once instead of running out its 10 s budget."""
+    """Two parallel starts with a 10 s budget: the callback's exception reaches Python, and the other starts stop
+    at once.
+    """
     started = time.monotonic()
     with pytest.raises(RuntimeError, match="boom"):
         knapsack.solve(
@@ -222,9 +222,7 @@ def test_a_raising_on_new_best_raises_from_a_multi_start_solve():
 
 
 def test_a_worker_thread_that_cannot_start_raises_instead_of_aborting():
-    """Creating worker thread 1 fails (std::system_error, injected through the module's test
-    seam): the worker already running is stopped and joined, and the error reaches the caller
-    at once. A joinable std::thread destroyed on that path would call std::terminate."""
+    """Worker thread 1 fails to start (a test seam): the running worker is joined and the error raised at once."""
     from optimaru.knapsack import _core
 
     _core._fail_worker_thread_start(1)
@@ -238,12 +236,7 @@ def test_a_worker_thread_that_cannot_start_raises_instead_of_aborting():
 
 
 def test_stop_at_first_feasible_has_no_soft_floor(monkeypatch):
-    """stop_at_first_feasible hands the engine best_score_limit (0, -inf): only the hard level
-    is compared, so no soft score, however low, misses the stop. A finite limit such as
-    (0, -1e18) would never be reached by a soft score below -1e18. A soft score that low cannot
-    be built here (its only default soft term is a reward (selected_value_cost)), so the limit
-    itself is checked; the stop is exercised end to end
-    in the other packages' tests."""
+    """The engine gets best_score_limit (0, -inf), so that no soft score, however low, misses the stop."""
     import optimaru.knapsack as package
 
     seen = []

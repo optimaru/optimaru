@@ -2,11 +2,9 @@ from ..._constraint import Constraint
 
 
 class RenewableResourceCapacityCost(Constraint):
-    """Per (renewable resource, date), total demand of allocations busy that day above
-    capacity. Default: hard, weight 1.
-
-    Capacity that recovers daily, so it is purely a question of "when" things run, and
-    it reads the whole date chain."""
+    """Demand on a renewable resource above its capacity, day by day, of the jobs that run that day. One total.
+    Default: hard, weight 1.
+    """
 
     name = "renewable_resource_capacity_cost"
     label_en = "Renewable resource over daily capacity"

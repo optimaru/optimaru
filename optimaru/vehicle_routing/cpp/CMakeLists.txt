@@ -1,5 +1,3 @@
-# vehicle_routing: the C++ core, its demo and its tests. Added by the root CMakeLists.txt,
-# which defines the header-only engine target `optimaru`.
 
 add_library(vrp_core
     vrp/model/haversine.cpp
@@ -24,15 +22,10 @@ add_executable(vrp_test ${OPTIMARU_TESTS_DIR}/vehicle_routing/cpp/vrp_test.cpp)
 target_link_libraries(vrp_test PRIVATE vrp_core)
 target_compile_options(vrp_test PRIVATE -Wall -Wextra)
 
-# The constraint assembly (vrp/constraints.hpp) every solve scores on: one
-# component per constraint on the engine's DecomposedObjective, checked
-# bit-for-bit against the reference ScoreCalculator::score.
 add_executable(vrp_plugin_test ${OPTIMARU_TESTS_DIR}/vehicle_routing/cpp/vrp_plugin_test.cpp)
 target_link_libraries(vrp_plugin_test PRIVATE vrp_core)
 target_compile_options(vrp_plugin_test PRIVATE -Wall -Wextra)
 
-# Visit groups: the insertion scan, the order of a group's visits and the group
-# operator (vrp/move/custom/visit_insertion.hpp, vrp/move/custom/group_moves.hpp).
 add_executable(vrp_group_moves_test ${OPTIMARU_TESTS_DIR}/vehicle_routing/cpp/vrp_group_moves_test.cpp)
 target_link_libraries(vrp_group_moves_test PRIVATE vrp_core)
 target_compile_options(vrp_group_moves_test PRIVATE -Wall -Wextra)

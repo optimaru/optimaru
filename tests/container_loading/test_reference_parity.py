@@ -1,8 +1,5 @@
-"""What the engine returns is a loading, and its costs are the ones the definitions give.
-
-`reference_container_loading` checks a solved model without the decoder: the positions
-are a valid loading (inside, no overlap, enough support, an allowed orientation), and
-every constraint's raw cost recomputed from those positions equals `constraint_costs()`.
+"""Solved models against `reference_container_loading`: the positions are a valid loading, and every raw cost
+recomputed from them equals `constraint_costs()`.
 """
 
 from __future__ import annotations
@@ -35,10 +32,7 @@ def _axles(rng: random.Random) -> dict:
 
 
 def random_problem(seed: int) -> cl.ContainerLoadingProblem:
-    """Boxes with sides of 1 to 6 for a few spaces of two sizes, with every optional field in use
-    (stacking rules, layer limits, bottom_only, stack heights, balance limits, priorities,
-    optional items, group rules, allowed containers, segregation, axle groups, reach,
-    manual unloading, stop zones and shipping by billed weight included)."""
+    """Boxes with sides of 1 to 6 for a few spaces of two sizes, with every optional field in use."""
     rng = random.Random(seed)
     containers = [
         cl.Container(
@@ -100,9 +94,9 @@ def random_problem(seed: int) -> cl.ContainerLoadingProblem:
 
 
 def _shipping(containers: list[cl.Container], rng: random.Random) -> list[cl.RateTable]:
-    """No rate tables, or tables for two zones and none (top breaks of 640 and 1000, above any
-    load here), with dimensional-weight divisors on some containers. Drawn from their own
-    generator, so the other fields stay those of the seed."""
+    """No rate tables, or tables for two zones and none, with top breaks above any load here. Drawn from their own
+    generator, so the other fields stay those of the seed.
+    """
     if rng.random() < 0.3:
         return []
     for container in containers:
@@ -117,7 +111,7 @@ def _shipping(containers: list[cl.Container], rng: random.Random) -> list[cl.Rat
 
 
 def scatter(problem: cl.ContainerLoadingProblem, rng: random.Random) -> None:
-    """Every item into a random list at a random place: a loading no search has tidied."""
+    """Every item into a random list at a random place."""
     lists: list[list[int]] = [[] for _ in problem.containers]
     for item in range(len(problem.items)):
         target = rng.choice(lists)
@@ -163,7 +157,7 @@ def test_the_demo_and_the_fixture_are_valid_loadings():
 
 
 def test_the_reference_notices_a_bad_loading():
-    """The checker is not vacuous: a moved box is an overlap, a lifted one is unsupported."""
+    """A moved box is an overlap, a lifted one is unsupported."""
     problem = cl.ContainerLoadingProblem(
         [cl.Container("c", 10, 10, 10)], [cl.Item("a", 5, 5, 5, rotations=cl.Rotation.FIXED) for _ in range(1)]
     )
@@ -183,8 +177,9 @@ def test_the_reference_notices_a_bad_loading():
 
 
 def test_a_load_exactly_at_an_axle_limit_costs_nothing_at_large_weights():
-    """Forty crates of 12.34 t (in grams) in a row, axle groups 10 m apart: the exact loads are whole
-    grams. A limit set to exactly that load costs nothing, one gram less costs one."""
+    """Forty crates of 12.34 t (in grams) in a row, axle groups 10 m apart: the exact loads are whole grams. A
+    limit of exactly that load costs nothing, one gram less costs one.
+    """
     crates = [cl.Item(f"c{i}", 100, 100, 100, weight=12_340_000, rotations=cl.Rotation.FIXED) for i in range(40)]
 
     def loaded(front_limit, rear_limit):

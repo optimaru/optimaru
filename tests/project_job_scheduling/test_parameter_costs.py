@@ -1,4 +1,4 @@
-"""Project and resource parameters that only a cost reads are refused when the constraints leave it out."""
+"""Project and resource parameters that only a cost reads are refused when the selection leaves it out."""
 
 import pytest
 
@@ -14,7 +14,7 @@ from optimaru.project_job_scheduling.models import ProjectJobScheduleRequest, pa
 
 
 def _bare():
-    """The demo instance with every project at release 0 and critical path 0, every resource renewable."""
+    """The demo with every project at release 0 and critical path 0, every resource renewable."""
     model = generate_demo_data()
     for project in model.projects:
         project.release_date = 0

@@ -64,7 +64,6 @@ void requireSideVector(const MaxCutProblem& problem, const std::vector<int>& val
     }
 }
 
-// CSR from per-vertex lists.
 void toCsr(const std::vector<std::vector<int>>& lists, std::vector<int>& start,
            std::vector<int>& flat) {
     start.assign(lists.size() + 1, 0);
@@ -108,8 +107,7 @@ void ScoreCalculator::prepare(MaxCutProblem& problem) {
         requireVertex(problem, edge.target, where);
         if (edge.weight < 0)
             invalid(where + ": weight must be >= 0, not " + std::to_string(edge.weight));
-        // The weights add up to at most 2^53, so no cut weight can leave int64
-        // (or the integers a double holds) whatever the partition.
+        // At most 2^53, so that every cut weight stays exact in an int64 and a double.
         if (edge.weight > kMaxTotalWeight - totalWeight)
             invalid("the edge weights add up to more than 2^53; use coarser units");
         totalWeight += edge.weight;
@@ -188,7 +186,7 @@ Score ScoreCalculator::scoreOf(const RawCosts& raw) {
     Score score;
     score.hard = -(kFixedWeight * raw.fixedTotal() + kSameWeight * raw.sameTotal() +
                    kDifferentWeight * raw.differentTotal() + kSizeWeight * raw.sizeTotal());
-    // cutWeightCost's raw cost is -cut: -(weight * -cut) = +weight * cut.
+    // A reward: the raw cost is -cut.
     score.soft = static_cast<double>(kCutWeight * raw.cut - kImbalanceWeight * raw.imbalance);
     return score;
 }

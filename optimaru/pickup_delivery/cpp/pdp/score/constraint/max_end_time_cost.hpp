@@ -5,11 +5,9 @@
 
 namespace pdp {
 
-// Hard, weight 1: maxEndTimeCost — the minutes a node's service runs past the
-// end of its time window (Node::maxEndTime), rounded up. Raw cost per vehicle
-// = the sum over its nodes of ceilToMinutes(arrival + serviceDuration -
-// maxEndTime); 0 = every stop finishes inside its window (the pool list
-// costs 0). The vehicle's own end-of-shift bound is vehicleMaxEndTimeCost.
+// Lateness of the stops. Per vehicle: the sum over its stops of ceil(max(0, arrival + service -
+// maxEndTime) / 60 s), measured from the arrival, not the service start. The vehicle's own end time
+// is vehicleMaxEndTimeCost.
 struct MaxEndTimeCost final : detail::RouteWalksConstraint<MaxEndTimeCost> {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;

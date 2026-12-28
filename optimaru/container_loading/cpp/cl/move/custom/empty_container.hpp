@@ -16,42 +16,15 @@
 
 namespace cl {
 
-// ---------------------------------------------------------------------------
-// EmptyContainerMove -- the domain's container-emptying macro move
-// ---------------------------------------------------------------------------
-// usedContainerCost is a step function of "does this container hold
-// anything": a container stops costing only once its LAST item has left, so
-// every single-item move on the way there keeps the score. This operator does
-// the whole step in one move. It takes one of the `candidates` least filled
-// containers in use (uniformly; random among equal fills) and moves its
-// items, largest first (random among equal volumes), each to the fullest
-// other container in use that still takes it: one whose weight limit holds
-// and whose decode, with the item added where its unloading order asks,
-// places the item, leaves no more items unplaced than before, and has no more
-// weight above what an item carries, no more items in the way of an earlier
-// stop and no more stacking rules, layer limits or segregation rules broken
-// than before (not the
-// balance limit, which a load half moved cannot be judged by). (The unplaced count is
-// compared, not the set: an item of the target may trade its place with one that had none. The hard
-// score is the same either way.)
+// Moves all items of one container into the others. A container stops costing only when its last
+// item has left, so moves of one item do not get there.
 //
-// "In use" here means the list is not empty, placed or not; the score's
-// usedContainerCost counts only containers with a placed item. The acceptor
-// judges every move, so the difference only widens what the move tries.
-//
-// Items no other container takes stay where they are. The move is then a
-// partial one: the score usually stays, and the source is nearer to empty for
-// the next try. When no item at all can move, one random item is relocated
-// (relocateOneItem) so that the move is judged like any other.
-//
-// So the move adds no hard violation of its own; what it does to the groups
-// and to the costs a selection adds is judged by the score, through the
-// acceptor, like everything else.
-//
-// The move keeps decodes of its own (a PackingCache): a target is decoded
-// once per move and then one added item at a time. Cost per move: a census of
-// the lists, and for every item of the source a scan of the containers in
-// use with one added item decoded per container tried.
+// The source is one of the `candidates` least filled containers in use. Its items go, largest
+// first, each to the fullest container that takes it: the weight and volume hold, the item gets a
+// place where its unloading order asks for one, and the decode has no more unplaced items, stacking
+// excess, unloading pairs, stacking violations or segregation pairs than before. The other costs
+// are left to the score. What no container takes stays, so the source is nearer to empty for the
+// next try. When nothing moves, one random item is relocated.
 class EmptyContainerMove final : public optimaru::MoveOperator<ContainerLoadingProblem> {
 public:
     EmptyContainerMove(const ContainerLoadingProblem& problem, int candidates)
@@ -67,9 +40,7 @@ public:
         const std::size_t containerCount = problem.containers.size();
         saved_.clear();
 
-        // Census: the containers in use, with the volume and weight of their lists.
-        // A list's volume counts its unplaced items too, so it is not bounded by
-        // the container's and is summed in double (an int64 could overflow).
+        // In double: a list's volume counts its unplaced items too, so it has no bound.
         used_.clear();
         volume_.assign(containerCount, 0.0);
         weight_.assign(containerCount, 0);
@@ -138,7 +109,6 @@ public:
                 const int position = insertPosition(problem, trial_, item);
                 trial_.insert(trial_.begin() + position, item);
                 const Packing& after = cache_.packing(problem, c, trial_);
-                // The item itself has to find a place, and nothing else lose its own.
                 if (after.boxOf[static_cast<std::size_t>(position)] < 0) continue;
                 if (after.unplaced() > unplaced_[index]) continue;
                 // Each kind of violation on its own: no trading one for the other.

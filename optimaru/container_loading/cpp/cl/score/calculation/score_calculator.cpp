@@ -237,12 +237,8 @@ void validate(const ContainerLoadingProblem& problem) {
     }
 }
 
-// The orientations the decoder may use for an item, in its order of
-// preference among those that divide the free room equally well (decode in
-// cl/score/calculation/packing.cpp): the lowest first (the largest base, which rests best
-// and leaves the most to stand on), and of two equally low ones the one that
-// reaches less far towards the door. `Upright` and `Fixed` keep the height as
-// given.
+// The orientations the decoder may use for an item, best first: the lowest, then the one that
+// reaches less far towards the door.
 void appendOrientations(const Item& item, std::vector<Orientation>& out) {
     const std::size_t first = out.size();
     const std::array<int, 3> side = {item.length, item.width, item.height};
@@ -269,11 +265,8 @@ void appendOrientations(const Item& item, std::vector<Orientation>& out) {
                      });
 }
 
-// Per flagged group (all-or-none ones when `allOrNone`, else the
-// single-container ones), how many of its items a container's list holds and
-// how many of those found a place. Written apart from
-// PlacedGroupConstraint::tally on purpose: this full recompute is what the
-// incremental component is checked against.
+// Per flagged group, how many of its items a list holds and how many found a place. Not shared with
+// PlacedGroupConstraint::tally, which the tests check against this.
 void groupTally(const ContainerLoadingProblem& problem, const std::vector<int>& members,
                 const Packing& packing, bool allOrNone, std::vector<detail::GroupTally>& out) {
     out.clear();
@@ -348,8 +341,7 @@ void ScoreCalculator::prepare(ContainerLoadingProblem& problem) {
             }
         }
     }
-    // The stack groups the rules name, numbered densely; an item's group that
-    // no rule names is -1, as no group.
+    // The stack groups the rules name, numbered.
     std::unordered_map<std::string, int> stackGroups;
     for (const StackingRule& rule : problem.stackingRules) {
         for (const std::string* name : {&rule.top, &rule.bottom})
@@ -402,7 +394,6 @@ void ScoreCalculator::prepare(ContainerLoadingProblem& problem) {
             }
         }
     }
-    // Where each item may go.
     problem.allowedIn.clear();
     const std::size_t containerCount = problem.containers.size();
     for (std::size_t i = 0; i < count; ++i) {
@@ -420,10 +411,8 @@ void ScoreCalculator::prepare(ContainerLoadingProblem& problem) {
             problem.allowedIn[i * containerCount + c] = allowed ? 1 : 0;
         }
     }
-    // A container's billed weight may not pass the top break of its rate
-    // table: not its dimensional weight, nor the heaviest load it can hold
-    // within its max_weight (the items allowed in it, all of them at most)
-    // plus its tare.
+    // The largest weight a container can bill within its max_weight may not pass the top break of
+    // its rate table.
     for (std::size_t c = 0; c < containerCount; ++c) {
         const Container& container = problem.containers[c];
         if (container.rateTable < 0) continue;
@@ -452,7 +441,7 @@ void ScoreCalculator::prepare(ContainerLoadingProblem& problem) {
                     std::to_string(std::max<std::int64_t>(top - tare, 0)) + " or extend the table");
         }
     }
-    // The segregation classes the rules name, and what each pair keeps.
+    // The segregation classes the rules name, numbered, and what each pair keeps.
     std::unordered_map<std::string, int> classes;
     for (const SegregationRule& rule : problem.segregationRules) {
         for (const std::string* name : {&rule.a, &rule.b})
@@ -465,7 +454,7 @@ void ScoreCalculator::prepare(ContainerLoadingProblem& problem) {
     for (const SegregationRule& rule : problem.segregationRules) {
         const auto a = static_cast<std::size_t>(classes.at(rule.a));
         const auto b = static_cast<std::size_t>(classes.at(rule.b));
-        // Not in one container outweighs any distance; of two distances the larger holds.
+        // Another container outweighs any distance; of two distances the larger holds.
         int& keep = problem.apart[a * classCount + b];
         const int wanted = rule.minDistance ? *rule.minDistance : -1;
         keep = (keep == -1 || wanted == -1) ? -1 : std::max(keep, wanted);
@@ -577,8 +566,8 @@ ConstraintTotals ScoreCalculator::calculateTotals(ContainerLoadingProblem& probl
             totals.shippingCost += problem.shippingPrice(unit, packing.loadedWeight);
     }
     totals.groupSplitCost = GroupSplitCost::splits(problem);
-    // The group rules, from the tallies: all or none = min(placed, left out); one
-    // container = the containers holding a placed item, beyond the first.
+    // All or none: min(placed, left out). One container: those with a placed item, beyond the
+    // first.
     const auto groups = static_cast<std::size_t>(problem.groupCount);
     std::vector<int> listed(groups, 0), placed(groups, 0), holders(groups, 0);
     for (const auto& unit : allOrNone) {

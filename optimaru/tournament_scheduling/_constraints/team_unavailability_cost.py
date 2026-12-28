@@ -2,10 +2,10 @@ from ..._constraint import Constraint
 
 
 class TeamUnavailabilityCost(Constraint):
-    """(team, day) unavailability facts with at least one assignment on them. Default: hard, weight 1.
+    """Unavailability facts (team, day) on which the team plays. Default: hard, weight 1.
 
-    Counted **per fact**, not per assignment — two facts in one cell give 2, three
-    assignments on one fact still give 1."""
+    Counted per fact: two facts for one day cost 2, three slots on one fact cost 1.
+    """
 
     name = "team_unavailability_cost"
     label_en = "Team plays on an unavailable day"

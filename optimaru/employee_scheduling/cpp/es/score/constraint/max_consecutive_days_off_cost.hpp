@@ -6,15 +6,8 @@
 
 namespace es {
 
-// Soft, weight 1: maxConsecutiveDaysOffCost. Interior runs of consecutive
-// OFF days (days with no work) longer than `value` (default 3). An OFF run is
-// counted only when it sits strictly between two worked days (bounded by
-// work on both sides), so leading/trailing off at the horizon edge — likely
-// an artifact of the planning window — is not penalized. Raw cost per
-// employee = len - value per over-long interior run ("avoid long gaps between
-// worked days": value=3 -> runs of 4+ cost), so 0 = no such gap. A day counts
-// as worked if it holds any shift. Runs without delta_cost (full unit re-cost
-// per touch).
+// The days beyond `value` in every run of days off between two worked days. Days off at the start
+// and end of the schedule are not counted. No delta_cost: a changed employee is costed again.
 struct MaxConsecutiveDaysOffCost final : EsUnitConstraint, DescribesRow {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;

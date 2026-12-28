@@ -60,23 +60,17 @@ struct DayPatternProjectionContext final : optimaru::SharedConstraintContext {
     std::vector<std::int16_t> projectedDayLocation;
 };
 
-// Soft, weight 1: dayPatternCost, a forbidden ordered day pattern (per
-// employee, sliding over the horizon). `pattern` is a comma-separated token
-// list; each token is a location, "OFF" (a day with no work), "*" (any day),
-// "WORK" (any worked day) or "!x" (a worked day not at location x). Raw cost
-// per employee = 1 per horizon window matching the pattern, so 0 = the
-// pattern never occurs. Example: "Location A,OFF,Location B": a day at A, an
-// off day, then a day at B. The default (empty) pattern is one token naming
-// the location "", which no shift with a location matches. Each instance
-// carries the label "Day pattern[<pattern>]"; one calculator may hold several
-// (one per pattern), all sharing one projection context.
+// 1 for every place in the schedule where the employee's days match `pattern`: comma-separated
+// tokens, each a location, "OFF" (no work), "*" (any day), "WORK" (any work) or "!x" (work, but not
+// at location x). Example: "Location A,OFF,Location B". The empty default is one token for the
+// location "". All instances of a calculator share one table of the days.
 struct DayPatternCost final : EsUnitConstraint, DescribesRow {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
 
     explicit DayPatternCost(double weight = kDefaultWeight, std::string pattern = {})
         : EsUnitConstraint("dayPatternCost", weight, kDefaultLevel), context_(&localContext_) {
-        label = "Day pattern[" + pattern + "]";  // display only; never a lookup key
+        label = "Day pattern[" + pattern + "]";  // display only
         std::size_t start = 0;
         while (start <= pattern.size()) {
             std::size_t comma = pattern.find(',', start);

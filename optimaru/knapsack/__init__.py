@@ -1,33 +1,26 @@
-"""Knapsack — Python wrapper of the C++ solver on the optimaru engine.
+"""Knapsack: select the most valuable items that fit the capacity, with extra resource capacities, mandatory and
+forbidden items, selection groups and item dependencies.
 
-The 0/1 knapsack with multidimensional resource capacities, mandatory and
-forbidden items, selection-group bounds and item dependencies: one assignment-shape
-decision variable (`Item.selected`, 1 = selected, 0 = not) per item.
+The decision is `Item.selected` (1 = selected, 0 = not). At the default weights::
 
-Score, at the default weights:
-  hard = -(weight over capacity + resource overflow + unselected mandatory items
-           + selected forbidden items + selection-group shortfall/excess
+  hard = -(weight over the capacity + resource overflow + mandatory items left out
+           + forbidden items selected + selection-group shortfall and excess
            + unmet item dependencies)
-  soft = +(selected value)                       # selected_value_cost is a reward
-The problem carries no weights: change one through a constraint selection, e.g.::
+  soft = +(selected value)
 
-    picks = [SelectedValueCost(weight=2) if spec.name == "selected_value_cost" else spec for spec in get_constraints()]
-    solve(problem, constraints=picks)
+Weights come from the constraints of a solve (`optimaru.knapsack.constraints`); `constraint_info()` lists them
+with their defaults.
 
-See `optimaru.knapsack.constraints`; `constraint_info()` lists every constraint with its
-default level and weight.
-
-Basic usage::
+Usage::
 
     from optimaru import knapsack
     from optimaru.knapsack.models import KnapsackProblemModel
 
     problem = KnapsackProblemModel.model_validate(data)
-    solved = knapsack.solve(problem, time_limit_seconds=5.0, random_seed=42)   # the model: a new, solved model
+    solved = knapsack.solve(problem, time_limit_seconds=5.0, random_seed=42)   # a new, solved model
     core = problem.to_core(); knapsack.solve(core)                     # or the engine object, in place
 
-`solve`, `calculate_score` and `constraint_costs` take the pydantic model or the engine
-object (`KnapsackProblem`, `models.KnapsackProblemModel.to_core()`).
+`solve`, `calculate_score` and `constraint_costs` take the model or the engine object.
 """
 
 from __future__ import annotations
@@ -95,15 +88,13 @@ def _core_of(problem) -> KnapsackProblem:
 
 
 def constraint_costs(problem, constraints=None) -> dict[str, dict[str, Any]]:
-    """Raw cost of every constraint, before weight / exponent / offset / level.
+    """Raw cost of every constraint, before weight, exponent, offset and level, in `list_constraints()` order.
 
-    ``{key: {"costs": [total], "weight", "exponent", "offset", "clip", "global",
-    "level", "reward", "level_flippable", "name", "label", ...}}``: None = the default
-    constraints in `list_constraints()` order; a pick list (as for `solve`) scores exactly
-    those picks, each entry carrying its pick's knobs, the k-th pick of a name keyed
-    ``"<name>#<k>"``. Every knapsack constraint is global, so ``costs`` holds one raw total.
-    `constraints.score()`
-    turns it into a score.
+    ``{key: {"costs": [total], "weight", "exponent", "offset", "clip", "global", "level", "reward",
+    "level_flippable", "name", "label", ...}}``: every knapsack constraint is global and has one total.
+
+    None = the default constraints. With a pick list, each entry has its pick's knobs, and the k-th pick of a
+    name, from the second on, has the key ``"<name>#<k>"``. `constraints.score()` turns it into a score.
     """
     return _constraint_costs(_core_of(problem), constraints)
 
@@ -115,12 +106,11 @@ recommend_placements, explain_placements = _wrap_placements(
 
 
 def calculate_score(problem, constraints=None):
-    """Score the current selection: the default constraints (the C++ full recompute) or a selection.
+    """Score the current selection with the default constraints (`Score`) or with ``constraints``
+    (``constraints.Score``).
 
-    With ``constraints`` the score is ``constraints.score(constraint_costs(problem), constraints)``
-    (a ``constraints.Score(hard, soft)`` named tuple); without, the engine `Score`. A model gets its
-    ``total_weight``, ``total_value``, ``score_hard`` and ``score_soft`` filled in; an engine object
-    its ``score`` (default constraints only).
+    A model gets its ``total_weight``, ``total_value``, ``score_hard`` and ``score_soft`` filled in; an engine
+    object its ``score``, with the default constraints only.
     """
     core = _core_of(problem)
     result = _calculate_score(core) if constraints is None else _score(_constraint_costs(core), constraints)
@@ -131,7 +121,7 @@ def calculate_score(problem, constraints=None):
     return result
 
 
-# solve() returns what it was given: the compiled problem, or its pydantic model.
+# solve() returns the type it was given: the compiled problem or its pydantic model.
 _Problem = TypeVar("_Problem")
 
 
@@ -148,36 +138,24 @@ def solve(
     config: SolverConfig | None = None,
     constraints=None,
 ) -> _Problem:
-    """Solve `problem` and return the solved problem.
+    """Solve `problem` and return it solved.
 
-    `problem` is the engine object (solved in place; the server path is ``to_core()`` ->
-    ``solve`` -> ``from_core()``) or the pydantic model (converted, solved, and returned as a new
-    model with the selection, totals, score and ``warm_start=False`` filled in; the one passed in is left as
-    it was).
+    A `KnapsackProblem` is solved in place; a `models.KnapsackProblemModel` is not changed: a new solved model
+    comes back. The score is ``.score`` (``.hard``, ``.soft``) of the engine object, ``score_hard`` /
+    ``score_soft`` of the model.
 
-    The score is on the result: ``.score`` (`Score`) of the engine
-    object, ``score_hard`` / ``score_soft`` of the model.
+    ``config`` holds the base settings (None = the engine's defaults: 30 s); the other keywords override it. A
+    time limit of 0 returns the construction (or a warm start) unchanged. ``stop_at_first_feasible`` stops as
+    soon as hard is 0. ``on_new_best(step, score)`` is called on every new best solution. ``full_assert`` checks
+    every incremental score against a full recompute (debugging, much slower).
 
-    ``config`` becomes the base settings (None = engine defaults: 30 s budget, ALNS on).
-    Explicit keyword arguments override config. A zero time budget
-    (``time_limit_seconds=0``) returns the greedy construction, or a warm-start seed,
-    unchanged; ``config.stop.step_limit = N`` bounds the search to N steps (0 = no
-    step limit). ``stop_at_first_feasible`` stops as soon as hard 0 is reached.
-    ``on_new_best(step, score)`` is called on every new best solution.
-
-    ``full_assert`` re-verifies every incremental score against a full recompute
-    (a debugging aid; much slower).
-
-    ``constraints`` picks the cost function directly (see `optimaru.knapsack.constraints`); only the
-    listed constraints are scored, a name picked several times once per pick. None uses every
-    default constraint at its default weight::
+    ``constraints`` is the cost function (see `optimaru.knapsack.constraints`), None = the defaults::
 
         from optimaru.knapsack.constraints import get_constraints
         solved = knapsack.solve(problem, constraints=get_constraints())
 
-    A model that sets a parameter whose costs the constraints leave out is refused with
-    ValueError (`models.parameter_uses`): the solve would not score it. An engine object is
-    not checked.
+    A model that sets a parameter whose costs the selection leaves out is refused with ValueError
+    (`models.parameter_uses`); an engine object is not checked.
     """
     cfg = solver_config(
         SolverConfig,
@@ -200,9 +178,8 @@ def solve(
         )
     solve_in_place(Solver(cfg), core, constraints)
     if isinstance(problem, KnapsackProblemModel):
-        # A model is not solved in place: the caller's stays the problem it was. A copy
-        # updated from the core, not from_core(): the copy keeps the model's own fields
-        # and their order, which the core does not carry.
+        # A copy, so that the caller's model stays as it was and the result keeps the fields and the order the
+        # core does not carry.
         solved = problem.model_copy(deep=True)
         solved._update_from_core(core)
         return solved

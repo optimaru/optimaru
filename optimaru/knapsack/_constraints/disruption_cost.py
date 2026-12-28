@@ -2,13 +2,13 @@ from ..._constraint import Disruption
 
 
 class DisruptionCost(Disruption):
-    """Items whose selection differs from a reference plan (minimal-disruption replanning). Default: soft,
-    weight 1; in no default set.
+    """Items whose selection differs from a reference plan (minimal-disruption replanning). Default: soft, weight
+    1; in no default set.
 
-    ``DisruptionCost(reference=earlier)`` with ``earlier`` a solved `KnapsackProblemModel` (or its dict),
-    matched by item id. The unit is the value of `selected`: an item the reference selected that is now
-    left out counts at selected, one the reference left out that is now selected at not selected. Items
-    the reference does not list are new and never count."""
+    ``DisruptionCost(reference=earlier)`` takes a solved `KnapsackProblemModel` (or its dict), matched by item
+    id. A unit is the value of `selected` in the reference: selected items now left out, and left-out items now
+    selected. Items the reference does not list are new and never count.
+    """
 
     description_en = (
         "Items whose selection was flipped from the reference plan: selected there and now left out, or left out "

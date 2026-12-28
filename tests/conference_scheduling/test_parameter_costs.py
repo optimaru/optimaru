@@ -62,7 +62,7 @@ def test_the_default_pause_needs_no_cost_on_its_own():
     data["minimum_consecutive_talks_pause_in_minutes"] = 30
     model = ConferenceScheduleModel.model_validate(data)
     assert "minimum_consecutive_talks_pause_in_minutes" not in {use.field for use in parameter_uses(model)}
-    # The speakers still give the pause cost an effect, but so do the other speaker costs.
+    # The other speaker costs still use the speakers.
     cs.solve(model, time_limit_seconds=0, constraints=without(get_constraints(), "consecutive_talks_pause_cost"))
 
 

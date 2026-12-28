@@ -1,6 +1,3 @@
-"""Demo instance solve test: reaching feasible (hard 0, every task assigned) and result
-consistency."""
-
 import time
 
 import pytest
@@ -19,10 +16,10 @@ def test_demo_solve_reaches_feasible():
     assert isinstance(result, TaskAssigningSolutionModel)
     assert result.score_hard == 0
     assert result.score_soft0 == 0  # every task assigned
-    # Every task is assigned to exactly one employee.
+    # Every task is in exactly one list.
     assigned = [task_id for employee in result.employees for task_id in employee.tasks]
     assert sorted(assigned) == sorted(t.id for t in result.tasks)
-    # The result score must match a rescoring.
+    # The result's score equals a new scoring.
     resolution = result.to_core()
     score = ta.calculate_score(resolution)
     assert (score.hard, score.soft0, score.soft1, score.soft2) == (
@@ -39,7 +36,7 @@ def test_solve_core_solution_in_place():
     assert returned is solution
     assert solution.score.is_feasible()
     assert solution.score.soft0 == 0
-    # The derived start_time must be filled in (the first task gets min_start_time).
+    # start_time is set (the first task of a list starts at min_start_time).
     for task in solution.tasks:
         assert task.employee >= 0
         assert task.start_time >= 0
@@ -63,8 +60,9 @@ def _boom(_step, _score):
 
 
 def test_a_raising_on_new_best_raises_from_a_multi_start_solve():
-    """Two parallel starts: the callback's exception reaches Python instead of aborting the process,
-    and the other start stops at once instead of running out its 10 s budget."""
+    """Two parallel starts with a 10 s budget: the callback's exception reaches Python, and the other starts stop
+    at once.
+    """
     started = time.monotonic()
     with pytest.raises(RuntimeError, match="boom"):
         ta.solve(
@@ -77,9 +75,7 @@ def test_a_raising_on_new_best_raises_from_a_multi_start_solve():
 
 
 def test_a_worker_thread_that_cannot_start_raises_instead_of_aborting():
-    """Creating worker thread 1 fails (std::system_error, injected through the module's test
-    seam): the worker already running is stopped and joined, and the error reaches the caller
-    at once. A joinable std::thread destroyed on that path would call std::terminate."""
+    """Worker thread 1 fails to start (a test seam): the running worker is joined and the error raised at once."""
     from optimaru.task_assigning import _core
 
     _core._fail_worker_thread_start(1)
@@ -93,10 +89,11 @@ def test_a_worker_thread_that_cannot_start_raises_instead_of_aborting():
 
 
 def test_a_hard_total_beyond_the_fold_saturates_instead_of_looking_feasible():
-    """RequiredSkillCost at weight 1e9 on 21 missing skills: 2.1e10 hard units x the 1e9 fold.
+    """21 missing skills at weight 1e9: 2.1e10 hard x the 1e9 fold.
 
-    The engine hard score saturates at -(2**63 - 1) instead of wrapping to a positive,
-    feasible-looking value, and the Score reports the unfolded hard level exactly."""
+    The engine's hard score saturates at -(2**63 - 1) instead of wrapping to a positive value that looks
+    feasible, and the Score reports the unfolded hard level exactly.
+    """
     from optimaru.task_assigning.constraints import RequiredSkillCost, get_constraints, score
 
     model = generate_demo_data()
@@ -114,9 +111,9 @@ def test_a_hard_total_beyond_the_fold_saturates_instead_of_looking_feasible():
 
 
 def test_stop_at_first_feasible_has_no_soft_floor():
-    """-(2**63) (INT64_MIN) on the soft-side levels means "no floor": the engine compares
-    hard and soft0 (unassigned tasks) only, so no soft score, however low, misses the stop (toEngineScoreLimit,
-    tested in the C++ suite)."""
+    """-(2**63) (INT64_MIN) on soft1 and soft2 means no floor: the engine compares hard and soft0 only
+    (toEngineScoreLimit).
+    """
     cfg = ta._build_config(
         time_limit_seconds=None,
         random_seed=None,

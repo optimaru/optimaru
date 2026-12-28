@@ -1,4 +1,4 @@
-"""Serialization/deserialization of the pydantic mirror (models.py) and demo data reproduction checks."""
+"""The pydantic model, its engine conversion and the demo instance."""
 
 import pytest
 
@@ -23,7 +23,7 @@ def test_demo_data_shape():
     assert len(model.days) == 18
     assert len(model.unavailability_penalties) == 12
     assert len(model.team_assignments) == 72
-    # (team, day) pairs must be unique.
+    # Every (team, day) pair once.
     pairs = {(p.team, p.day) for p in model.unavailability_penalties}
     assert len(pairs) == 12
     # 4 slots per day, unique ids.
@@ -49,7 +49,7 @@ def test_core_round_trip():
     assert core.day_count() == 18
     assert core.assignment()[5] == 2
     back = TournamentScheduleModel.from_core(core)
-    # from_core fills score 0 (not computed yet); everything else must match.
+    # from_core fills in score 0 (never scored); everything else is as in the input.
     assert back.score_hard == 0
     back2 = back.model_copy(update={"score_hard": None, "score_soft": None})
     assert back2 == model

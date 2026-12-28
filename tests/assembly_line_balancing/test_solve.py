@@ -1,5 +1,3 @@
-"""End-to-end solves of the C++ engine through the Python surface."""
-
 import json
 import random
 from pathlib import Path
@@ -12,7 +10,7 @@ WEB_DEMO = Path(__file__).parent / "fixtures" / "web_demo.json"
 
 # Also the small problem of tests/_problems.py.
 def salbp(task_count=60, seed=0, cycle_time=30):
-    """A SALBP-1-like instance: a random acyclic precedence graph, durations 1..15."""
+    """A SALBP-1 instance: a random acyclic graph, durations 1..15."""
     rng = random.Random(seed)
     tasks = [alb.Task(f"T{i:03d}", rng.randint(1, 15)) for i in range(task_count)]
     arcs = [alb.Precedence(rng.randrange(t), t) for t in range(1, task_count) for _ in range(rng.randint(0, 2))]
@@ -38,7 +36,7 @@ def test_solve_assigns_everything_feasibly():
 
 
 def test_the_web_demo_reaches_the_lower_bound():
-    """12 tasks, total duration 50 on cycle 12: 5 stations is optimal, with every zoning rule met."""
+    """Total duration 50 on cycle 12: 5 stations is optimal."""
     model = AssemblyLineBalancingProblemModel.model_validate(json.loads(WEB_DEMO.read_text()))
     model = alb.solve(model, time_limit_seconds=0.5, random_seed=42)
     assert (model.score_hard, model.score_soft) == (0, -5.0)
@@ -109,8 +107,9 @@ def test_empty_problem():
 
 
 def test_a_raising_on_new_best_stops_every_parallel_worker():
-    """Four workers and a 30 s budget: the callback's exception (worker 0) stops the other
-    workers too, so it reaches the caller at once instead of after their whole budget."""
+    """Four workers and a 30 s budget: the callback's exception stops the other workers too and reaches the caller
+    at once.
+    """
     import time
 
     import pytest
@@ -125,9 +124,7 @@ def test_a_raising_on_new_best_stops_every_parallel_worker():
 
 
 def test_a_worker_thread_that_cannot_start_raises_instead_of_aborting():
-    """Creating worker thread 1 fails (std::system_error, injected through the module's test
-    seam): the worker already running is stopped and joined, and the error reaches the caller
-    at once. A joinable std::thread destroyed on that path would call std::terminate."""
+    """Worker thread 1 fails to start (a test seam): the running worker is joined and the error raised at once."""
     import time
 
     import pytest
@@ -145,11 +142,8 @@ def test_a_worker_thread_that_cannot_start_raises_instead_of_aborting():
 
 
 def test_stop_at_first_feasible_stops_whatever_the_soft_total():
-    """stop_at_first_feasible compares the hard level only (best_score_limit (0, -inf)).
-
-    Every enabled soft penalty at weight 1e21 puts the soft score far below -1e18 at the
-    first feasible solution: the solve still stops there instead of running its whole
-    30 s. A limit of (0, -1e18) would never be reached by such a score.
+    """Soft weights of 1e21 put the score far below -1e18 at the first feasible solution. The solve must still stop
+    there: only the hard level counts.
     """
     import dataclasses
     import time

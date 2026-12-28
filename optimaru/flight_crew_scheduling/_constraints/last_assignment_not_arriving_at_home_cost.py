@@ -2,10 +2,10 @@ from ..._constraint import Constraint
 
 
 class LastAssignmentNotArrivingAtHomeCost(Constraint):
-    """The last assignment not arriving at the home airport. Default: soft, weight 1000.
+    """Last assignments that do not arrive at the home airport. Default: soft, weight 1000.
 
-    The roster ends with the crew member stuck away from home. All ties at the latest
-    departure time count."""
+    Every assignment at the crew member's latest departure time counts.
+    """
 
     name = "last_assignment_not_arriving_at_home_cost"
     label_en = "Last flight not to home"

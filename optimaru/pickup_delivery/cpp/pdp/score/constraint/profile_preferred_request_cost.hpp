@@ -5,20 +5,13 @@
 
 namespace pdp {
 
-// Soft, weight 300: profilePreferredRequestCost -- a request that some
-// vehicle's profile prefers (ProfileRequests::preferredRequestIndices) rides
-// a vehicle whose profile does not.
+// Stops of requests that some vehicle's profile entry prefers
+// (ProfileRequests::preferredRequestIndices), on a vehicle whose entry does not. Per vehicle: the
+// number of such stops, so a whole request costs 2. Unassigned requests do not count.
 //
-// Raw cost per vehicle = the stops on its route whose request the entry of
-// some vehicle prefers and its own entry does not, so such a request carried
-// whole costs 2; 0 = every preferred request rides a vehicle that prefers it
-// (or none is preferred). An unassigned request is no vehicle's:
-// unassignedRequestsCost prices it. At weight 300 per stop against
-// travelTimeCost's 1 per driving second, a vehicle that does not prefer a
-// request takes it only when that saves more than ten minutes of driving.
-//
-// A plan that prefers requests needs this component in its constraints: the
-// Python bindings refuse a selection that leaves it out
+// The weight of 300 per stop, against 1 per driving second of travelTimeCost, makes another vehicle
+// take such a request only when that saves more than ten minutes of driving. The Python bindings
+// refuse a selection without this component on a plan with preferred requests
 // (withAlwaysOnConstraints in constraints.hpp).
 struct ProfilePreferredRequestCost final : detail::PerVehicleConstraint {
     static constexpr double kDefaultWeight = 300.0;

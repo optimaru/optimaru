@@ -5,8 +5,9 @@ from ._common import _Scoped
 
 @dataclass(frozen=True)
 class MinRestCost(_Scoped):
-    """Rest shortfall below `min_gap_minutes` (default 600 = 10 hours) between two
-    same-employee shifts. Default: hard, weight 1."""
+    """Minutes of rest missing to `min_gap_minutes` (default 600 = 10 hours) between two shifts of one employee.
+    Default: hard, weight 1.
+    """
 
     name = "min_rest_cost"
     label_en = "Minimum rest"

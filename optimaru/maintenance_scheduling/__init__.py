@@ -1,24 +1,19 @@
-"""Maintenance scheduling — Python wrapper of the C++ solver on the optimaru engine.
+"""Maintenance scheduling: give every maintenance job a crew and a start date on a weekday.
 
-Assigns maintenance jobs (Job) a crew and a start date (weekdays only). The two
-decisions (crew, start date) are composite-encoded into one engine assignment-shape variable::
+The decision is `Job.crew_date`, both choices in one integer::
 
-    crew_date = start_date_index * crew_count + crew_index   # -1 == unassigned
+    crew_date = start_date_index * crew_count + crew_index   (-1 = unassigned)
 
-Dates are exchanged as epoch days (days since 1970-01-01).
-The pydantic mirror (`optimaru.maintenance_scheduling.models`) converts to and from `datetime.date`.
+The engine objects hold dates as epoch days (days since 1970-01-01), the pydantic models
+(`optimaru.maintenance_scheduling.models`) as `datetime.date`.
 
-Constraints, at the default weights:
-  hard 1. crew_conflict_cost          -overlapping days per overlapping job pair on the same crew
-  hard 2. min_start_date_cost         -1 per day started before min_start_date
-  hard 3. max_end_date_cost           -1 per day ended after max_end_date
-  soft 4. before_ideal_end_date_cost  -1 per day ended before ideal_end_date
-  soft 5. after_ideal_end_date_cost   -1'000'000 per day ended after ideal_end_date
-  soft 6. tag_conflict_cost           -1'000 per shared tag x overlapping day of overlapping job pairs
-Change a weight or a level through a constraint selection, e.g.
-``solve(schedule, constraints=[..., TagConflictCost(weight=10_000)])``
-(see `optimaru.maintenance_scheduling.constraints`). `constraint_info()` lists every constraint with
-its default level and weight.
+At the default weights::
+
+    hard = -(days two jobs of one crew overlap + days started too early + days ended too late)
+    soft = -(days ended before the ideal date + 1'000'000 x days ended after it
+             + 1'000 x days two jobs overlap, per tag they share)
+
+`constraint_info()` lists the constraints with their default levels and weights.
 
 Usage::
 
@@ -56,7 +51,6 @@ from .models import MaintenanceScheduleModel, disruption, solve_request, with_in
 from .models import disruption_reference as _disruption_reference
 from .models import parameter_uses as _parameter_uses
 
-# The settings by stage of the solve (optimaru._config): config.stop, config.perturbation, ...
 SolverConfig = _grouped(SolverConfig, module=__name__)
 
 __all__ = [
@@ -82,7 +76,7 @@ __all__ = [
 ]
 
 
-# solve() returns what it was given: the compiled problem, or its pydantic model.
+# solve() returns the type it was given: the compiled problem or its pydantic model.
 _Problem = TypeVar("_Problem")
 
 
@@ -99,31 +93,23 @@ def solve(
     config: SolverConfig | None = None,
     constraints=None,
 ) -> _Problem:
-    """High-level API that solves a `MaintenanceSchedule` in place and returns it.
+    """Solve `schedule` and return it solved.
 
-    `schedule` is a `MaintenanceSchedule` (solved in place and returned) or a
-    `models.MaintenanceScheduleModel` (converted, solved, and returned as a new model; the
-    one passed in is left as it was).
+    A `MaintenanceSchedule` is solved in place; a `models.MaintenanceScheduleModel` is not changed: a new solved
+    model comes back.
 
-    ``config`` becomes the base settings (None = engine defaults: 30 s budget, ALNS
-    on). Explicit keyword arguments override config.
-    ``stop_at_first_feasible`` stops as soon as hard 0 is reached
-    (``stop.target_score = (0, -inf)``).
+    ``config`` holds the base settings (None = the engine's defaults: 30 s); the other keywords override it.
+    ``stop_at_first_feasible`` stops as soon as hard is 0. ``full_assert`` checks every incremental score
+    against a full recompute (debugging, much slower).
 
-    ``full_assert`` re-verifies every incremental score against a full recompute
-    (a debugging aid; much slower).
-
-    ``constraints`` picks the cost function directly
-    (see `optimaru.maintenance_scheduling.constraints`). Only the listed constraints are scored,
-    a name picked several times once per pick; None uses all six default constraints at
-    their default weights::
+    ``constraints`` is the cost function (see `optimaru.maintenance_scheduling.constraints`), None = the
+    defaults::
 
         from optimaru.maintenance_scheduling.constraints import get_constraints
         mnt.solve(schedule, constraints=get_constraints())
 
-    A model that sets a parameter whose costs the constraints leave out is refused with
-    ValueError (`models.parameter_uses`): the solve would not score it. A compiled schedule is
-    not checked.
+    A model that sets a parameter whose costs the selection leaves out is refused with ValueError
+    (`models.parameter_uses`). A compiled schedule is not checked.
     """
     cfg = solver_config(
         SolverConfig,

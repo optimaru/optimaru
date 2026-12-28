@@ -4,8 +4,9 @@ from ..._constraint import Constraint
 class ColorConflictCost(Constraint):
     """Items sharing a bin with another item of the same colour. Default: hard, weight 1.
 
-    Per bin: every item beyond the first of its colour. The exponent shapes each bin's
-    sum (red x3 + blue x2 in one bin is 3, so exponent 2 gives 9)."""
+    Per bin: every item beyond the first of its colour. Three red and two blue items in one bin cost 3, with
+    exponent 2 9.
+    """
 
     name = "color_conflict_cost"
     label_en = "Color conflict"

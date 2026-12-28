@@ -1,5 +1,3 @@
-"""optimaru.box_sizing.solve — the search and its settings."""
-
 import itertools
 
 import pytest
@@ -13,8 +11,9 @@ def demo(**arguments) -> BoxSizingProblemModel:
 
 
 def optimum(model: BoxSizingProblemModel) -> float:
-    """The best soft score over every set of at most max_box_types sizes, each parcel in its
-    cheapest box of the set (the default weights)."""
+    """The best soft score over every set of at most max_box_types sizes, each parcel in its cheapest box of the
+    set.
+    """
     core = model.to_core()
     boxes, parcels = core.boxes, core.parcels
 
@@ -47,7 +46,7 @@ def optimum(model: BoxSizingProblemModel) -> float:
 
 
 def small(seed: int, limit: int, cost: float = 0.0) -> BoxSizingProblemModel:
-    """12 of the demo's candidates and 40 parcels: small enough to enumerate every set."""
+    """12 of the demo's candidates and 40 parcels, few enough to enumerate every set."""
     model = demo(seed=seed, parcel_count=40, max_box_types=limit)
     data = model.model_dump()
     data["boxes"] = data["boxes"][::2]
@@ -103,7 +102,6 @@ def test_a_zero_budget_returns_the_greedy_construction_and_the_search_is_never_w
 
 
 def test_the_search_improves_on_the_greedy_construction_somewhere():
-    """On some demo instance the greedy's set of sizes is not the best one, and the moves find a better."""
     config = bs.SolverConfig(stop={"time_limit_seconds": 60, "step_limit": 5000})
     gains = []
     for seed in range(8):
@@ -211,8 +209,7 @@ def test_the_settings_of_this_use_case():
 
 
 def test_reheating_reaches_what_a_plain_descent_does_not():
-    """Late acceptance from the greedy construction is a descent; with the reheats the search
-    leaves the first set of sizes no single move improves. Over the seeds it is never worse."""
+    """The reheats leave the first set of sizes no single move improves. Over the seeds the result is never worse."""
 
     def run(problem, reheat):
         config = bs.SolverConfig(

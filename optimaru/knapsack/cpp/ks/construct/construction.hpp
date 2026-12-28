@@ -7,27 +7,20 @@
 
 namespace ks {
 
-// The items by descending value / weight: the density as a double, equal
-// densities in item order (a stable sort). The order the greedy construction
-// takes them in, and the one CoreRepackMove's windows are cut from.
+// The items by descending value / weight, equal ones in item order. The greedy takes them in this
+// order, and CoreRepackMove cuts its windows from it.
 std::vector<int> densityOrder(const KnapsackProblem& problem);
 
-// The greedy construction (the Python reference's `_greedy_selection`):
-// items in descending value / weight order — the density as a double, equal
-// densities in item order (a stable sort) — are taken while the selected
-// weight stays within the capacity. It looks at the weight capacity only.
+// The greedy construction: takes the items in densityOrder() while the selected weight fits the
+// capacity, and looks at nothing else. The Python reference of the tests does the same.
 //
-// `fixed` holds one entry per item: 0 / 1 = decided (kept as given; the
-// load starts at the weight of the items fixed to 1), -1 = undecided (the
-// greedy decides it). Returns 0 / 1 per item. Requires
-// ScoreCalculator::prepare(problem); throws std::invalid_argument when
-// `fixed` has the wrong length or a value outside {-1, 0, 1}.
+// `fixed` has one entry per item: 0 or 1 is kept, -1 is decided here. Returns 0 or 1 per item.
+// Needs ScoreCalculator::prepare(problem). Throws std::invalid_argument when `fixed` has another
+// length or another value.
 std::vector<int> greedySelection(const KnapsackProblem& problem, const std::vector<int>& fixed);
 
-// The domain construction run by Solver::solve: every item from
-// greedySelection(problem, all -1), or — when problem.warmStart — the current
-// selection kept and only its undecided items (-1) filled in around the
-// seeded load. Leaves every item at 0 or 1.
+// Decides every item; with problem.warmStart only the undecided ones. Every item is 0 or 1
+// afterwards.
 void constructSelection(KnapsackProblem& problem);
 
 }  // namespace ks

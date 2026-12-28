@@ -5,21 +5,11 @@
 
 namespace ba {
 
-// Medium, weight 1: unassignedStaysCost — every night a stay spends in the
-// "no bed" sentinel (the stay is left unassigned). Raw cost (on the sentinel
-// unit only) = the summed nights of the stays left without a bed, so 0 =
-// every stay has a bed. An uninitialized stay (bed == -1) is not on the
-// sentinel and costs nothing.
+// Stays without a bed. Evaluates "no bed" only: the nights of the stays on it. An unassigned stay
+// (bed == -1) costs nothing.
 //
-// The weight is in MEDIUM units: the domain folds the medium level into the
-// engine's soft level as `medium * kMediumUnit` (kMediumFold in domain.hpp),
-// and the decomposed calculator applies that fold, so the component carries
-// no 10^9 factor. hard() makes it 1 hard per night, soft() 1 soft per night
-// (outside the fold), and an explicit weight is in units of the level in
-// effect (medium by default).
-//
-// The only unit this can ever be non-zero for is the sentinel, so it declares
-// that scope and the calculator skips it on every real bed.
+// The weight is in units of the level in effect: 1 medium per night by default (the 10^9 comes from
+// kMediumFold), 1 hard after hard(), 1 soft after soft().
 struct UnassignedStaysCost final : PerStayConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Medium;

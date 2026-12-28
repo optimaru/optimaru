@@ -2,8 +2,7 @@ from ..._constraint import Constraint
 
 
 class ContentAudienceLevelFlowViolationCost(Constraint):
-    """An introductory talk scheduled after (or overlapping) an advanced talk of the same
-    content — the audience cannot follow from easy to hard. Default: soft, weight 10."""
+    """An introductory talk that ends after an advanced talk of the same content starts. Default: soft, weight 10."""
 
     name = "content_audience_level_flow_violation_cost"
     label_en = "Audience level flow violation"

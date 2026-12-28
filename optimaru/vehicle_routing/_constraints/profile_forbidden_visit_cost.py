@@ -2,15 +2,13 @@ from ..._constraint import Constraint
 
 
 class ProfileForbiddenVisitCost(Constraint):
-    """Visits served by a vehicle whose profile forbids them. Default: hard, weight 1000; always on.
+    """Visits served by a vehicle whose profile forbids them (`TravelProfile.forbidden_visits`). Default: hard,
+    weight 1000; always on.
 
-    `TravelProfile.forbidden_visits` names the visits a vehicle on the profile may not
-    serve. Every solve scores this constraint hard, listed or not: on a plan with forbidden
-    visits, a selection without a hard instance of it at a weight above 0 gets one at its
-    defaults, beside any softer or weight-0 pick, which scores as picked but does not
-    switch the rule off (on a plan without forbidden visits nothing is added). Leaving
-    a visit unassigned costs only medium, so one that no vehicle may serve waits.
-    Engine-only (no CP-SAT plugin)."""
+    On a plan with forbidden visits, a selection without a hard instance of it at a weight above 0 gets one at
+    its defaults, beside any softer or weight-0 pick. A visit that no vehicle may serve stays unassigned, which
+    costs only medium.
+    """
 
     name = "profile_forbidden_visit_cost"
     label_en = "Forbidden visits"

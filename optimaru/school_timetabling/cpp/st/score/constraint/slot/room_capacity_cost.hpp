@@ -14,12 +14,8 @@ inline auto roomExcess(const Timetable& table) {
 }
 }  // namespace detail
 
-// roomCapacityCost — hard, weight 1. Raw cost per slot = sum over the
-// special-room types of max(0, demand - owned rooms) (a merged lesson
-// carries the SUM of its member courses' demands), so 0 = every special-room
-// lesson finds a room of its type. Not a per-pair cost, but the marginal
-// cost of one lesson joining/leaving is still exact from the other members'
-// demand.
+// Special-room demand beyond the rooms there are. Per slot: max(0, demand - rooms) summed over the
+// room types.
 struct RoomCapacityCost final : SlotLoadConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;

@@ -5,16 +5,9 @@
 
 namespace ta {
 
-// Medium, weight 1: unassignedTasksCost — the tasks in no employee's list.
-// Raw cost = the number of unassigned tasks, so 0 = every task is assigned.
-// The soft[0] level, the domain's medium level: the below-hard fold
-// (domain.hpp, kMediumFold) reports engine.hard = hard * 10^9 + medium, so it
-// stays lexicographically below the missing-skill count. Its weight is in medium units; hard()
-// makes it 1 hard unit per task, soft() 1 soft unit per task (outside the fold).
-//
-// Global because an unassigned task belongs to no unit (the
-// school-timetabling UnassignedLessonsCost pattern). It tracks each list's
-// size, so a touched list costs O(1).
+// Tasks in no employee's list. One total: their number, reported as soft0. Medium folds in below
+// hard (kMediumFold), so a missing skill always counts more. Global, because an unassigned task is
+// in no unit. It keeps each list's size, so a changed list costs O(1).
 struct UnassignedTasksCost final : TaGlobalConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Medium;
@@ -39,8 +32,7 @@ struct UnassignedTasksCost final : TaGlobalConstraint {
     }
     double cost() const override { return static_cast<double>(taskCount_ - assigned_); }
 
-    // A move preview: the candidate lists' sizes in place of their current
-    // ones.
+    // A preview counts the candidate lists' sizes in place of the current ones.
     bool supports_preview() const override { return true; }
     double preview_cost(const TaskAssigningSolution& /*solution*/,
                         const optimaru::PreviewedUnit* changes, int count) const override {

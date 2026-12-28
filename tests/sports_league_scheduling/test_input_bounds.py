@@ -1,5 +1,4 @@
-"""What the compiled schedule refuses or re-reads: rounds out of range, inputs changed after
-a score, and round indices far apart."""
+"""Rounds out of range, inputs changed after a score, and round indices far apart."""
 
 import pytest
 
@@ -45,7 +44,7 @@ def test_matches_replaced_after_a_score_are_prepared_again():
     schedule = league(range(3), fixtures([0, 1, 1, 2, 2]))
     sl.calculate_score(schedule)
     expected = sl.calculate_score(league(range(3), fixtures([1, 2, 0, 0, 1])))
-    # New Match objects have never been prepared: their pair ids were read as -1.
+    # New matches are not prepared yet: their pair ids are -1.
     schedule.matches = fixtures([1, 2, 0, 0, 1])
     score = sl.calculate_score(schedule)
     assert (score.hard, score.soft) == (expected.hard, expected.soft)
@@ -58,7 +57,7 @@ def test_round_indices_far_apart_score_like_their_dense_layout():
     small = league([0, 1, 3, 5], fixtures(rounds))
     dates = league([20261201, 20261202, 20261204, 2_000_000_000], fixtures(rounds))
     expected = sl.calculate_score(small)
-    assert expected.hard == -1  # the reversed fixture on the next index
+    assert expected.hard == -1  # the reversed match on the next index
     score = sl.calculate_score(dates)
     assert (score.hard, score.soft) == (expected.hard, expected.soft)
     assert {k: v["costs"] for k, v in sl.constraint_costs(dates).items()} == {

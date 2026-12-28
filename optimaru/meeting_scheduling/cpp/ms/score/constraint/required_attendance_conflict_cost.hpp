@@ -5,15 +5,9 @@
 
 namespace ms {
 
-// Hard, weight 1: requiredAttendanceConflictCost — a person REQUIRED at two
-// meetings that overlap. Somebody who must attend two meetings at once makes
-// the schedule impossible, hence hard. Raw cost (global) = overlapping grains
-// x shared required attendees, summed over meeting pairs (person-grains);
-// 0 = nobody required anywhere is double-booked.
-//
-// The same-meeting term (a meeting listing one person as required twice) is
-// folded in here rather than split off, so this component is exactly
-// one rule.
+// A person required in two overlapping meetings. Raw cost = overlapping grains x shared required
+// attendees, summed over the pairs of meetings. A meeting that lists a person as required twice
+// conflicts with itself.
 struct RequiredAttendanceConflictCost final : AttendanceTermConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;

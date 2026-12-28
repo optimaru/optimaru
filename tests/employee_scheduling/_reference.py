@@ -6,13 +6,11 @@ Hard, all on Worker 01 except the skill miss:
     Shift 4 on Worker 01's unavailable day            480
     Shift 1 and Shift 2 overlap from 10:00 to 12:00   120
     Shift 1 and Shift 2 start on the same day           1
-                                                    -----
                                                       602
 
-Soft: desired minutes 480 + 120 (Worker 01, day 1) and 239 (Worker 04, day 4; a
-shift ending at midnight loses its last minute of the day) are rewards, undesired
-minutes 480 (Worker 02, day 2) a penalty, and the shift counts 3, 1, 1, 2 cost an
-unfairness of sqrt(15 - 49 / 4) = 1.65831.
+Soft: rewards for the desired minutes 480 + 120 (Worker 01, day 1) and 239 (Worker 04, day 4; a shift that ends
+at midnight loses its last minute), a penalty for the undesired minutes 480 (Worker 02, day 2), and sqrt(15 - 49
+/ 4) = 1.65831 for the shift counts 3, 1, 1, 2.
 """
 
 import optimaru.employee_scheduling as es

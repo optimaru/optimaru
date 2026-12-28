@@ -5,17 +5,9 @@
 
 namespace fcs {
 
-// Hard, weight 1: transferBetweenTwoFlightsCost — an employee's flight
-// arrives at one airport and their next departure leaves from another, so
-// somebody has to be flown or driven across. Raw cost per employee = the
-// number of such departure-consecutive pairs, so 0 = every itinerary is a
-// connected chain. The weight 1 is deliberately 1/100 of
-// requiredSkillCost.
-//
-// "Next" is by departure time (see ScoreCalculator's header): an
-// assignment sharing its departure time with another never starts a pair,
-// while ties on the later side all count — which is why this goes through
-// itineraryStats instead of a hand-rolled adjacency walk.
+// Flights that land at another airport than the employee's next departure. Per employee: the number
+// of such consecutive pairs. "Next" is by departure time: an assignment that shares its departure
+// time starts no pair, while every tied later one counts.
 struct TransferBetweenTwoFlightsCost final : ItineraryConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;

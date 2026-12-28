@@ -5,17 +5,9 @@
 
 namespace qap {
 
-// Hard, weight 1: pinnedAssignmentsCost — fixed_assignments that are not kept.
-// Raw cost per location = 1 when the location is fixed to a facility that is
-// not standing there (also when the location is empty), else 0; an unfixed
-// location is always 0, so 0 = every pin is kept. Two locations fixed to the
-// same facility cost at least 1 (the facility can stand at only one of them).
-// It lists one term per location with the unfixed ones at 0, so the shaped
-// total equals one 0/1 term per fixed location for every exponent.
-//
-// Delta contract: a facility appears at most once among a location's members,
-// so the cost is 1 - [fixed facility among the members] and the marginal cost
-// of one member is -1 for the fixed facility, 0 for any other.
+// Fixed placements that are not kept. Per location: 1 when it is fixed to a facility that is not
+// there (also when it is empty), else 0. Two locations fixed to the same facility cost at least 1.
+// The delta is -1 for the fixed facility and 0 for any other.
 struct PinnedAssignmentsCost final : QapUnitConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;

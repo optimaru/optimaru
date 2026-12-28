@@ -15,50 +15,16 @@
 
 namespace fp {
 
-// ---------------------------------------------------------------------------
-// Constraint components
-// ---------------------------------------------------------------------------
-// The five constraints of this use case, one small component each on the
-// engine's DecomposedObjective. Every solve scores on an assembly of them:
-// the default one (addDefaultConstraints) or the caller's picks.
+// Bases of the five constraints. A unit is one engine list, a packaging line; its members are the
+// movable jobs in production order, as engine element ids. The three costs per line are unit
+// constraints. The cleaning conflicts pair jobs on different lines and a job may be in no list at
+// all, so those two are globals with one total.
 //
-// Unit choice: with the sequence shape the calculator's unit is one list,
-// i.e. one packaging line; members are its movable jobs IN PRODUCTION ORDER,
-// as engine element ids (the engine does not see a pinned job). Three rules
-// are per-line sums over that ordered chain and run as UnitConstraints over
-// the lines (PerLineConstraint: the unassigned pool list is no line, so it is
-// not one of their units).
-// The other two belong to no single line: operatorCleaningConflictCost pairs
-// jobs whose LINES share an operator (two different lines, generally), and
-// unassignedJobsCost counts the jobs in no list at all: both are
-// GlobalConstraints.
-//
-// A component never reads the Job derived fields (lineIndex,
-// startCleaning/startProduction/endDateTime): the built-in ones read
-// detail::LineTimes, which walks a line once for all five, and a component of
-// one's own can walk one with detail::walkChain. The sequence path re-costs a
-// touched list whole, so no delta contract is needed. A move preview asks
-// cost() for a list the schedule does not hold yet, so a unit constraint
-// reads the `members` it is given and not the schedule's own list.
-//
-// Score levels: the score has three levels (hard / medium / soft), which this
-// domain folds into the engine's Score as
-// `soft = medium * kMediumUnit + soft` (kMediumUnit = 10^10; kMediumFold and
-// the MediumFoldOf<PackagingSchedule> specialization in domain.hpp). The two
-// medium components (afterIdealEndTimeCost, unassignedJobsCost) declare
-// Level::Medium at weight 1, in medium units; the decomposed calculator keeps
-// a separate medium accumulator and applies the fold, so no component carries
-// the 10^10 factor in its weight.
-//
-// The conventions every use case shares are described once: editing an
-// assembly by name in optimaru/score/constraint/constraint_assembly.hpp; kDefaultWeight /
-// kDefaultLevel, the registry names and the cost sign (positive = penalty, 0 =
-// no violation) in docs/adding-a-cost.md. The full recompute, ScoreCalculator, reads the same
-// kDefaultWeight constants, so the default assembly scores bit-for-bit like
-// ScoreCalculator::score.
-//
-// Every component requires ScoreCalculator::prepare(schedule) to have run
-// (both solve() overloads call it).
+// Every component needs ScoreCalculator::prepare(schedule) to have run. A unit constraint reads the
+// `members` it is given and not the schedule's own list: a move preview asks for a list the
+// schedule does not hold yet. Do not read the derived fields of Job, which a search does not
+// update: read LineTimes, one walk of a line for all components, or walk the line with
+// detail::walkChain.
 
 using DecomposedCalculator = optimaru::DecomposedObjective<PackagingSchedule>;
 using ConstraintAssembly = optimaru::ConstraintAssembly<PackagingSchedule>;
@@ -67,13 +33,9 @@ using FpGlobalConstraint = optimaru::GlobalConstraint<PackagingSchedule>;
 
 namespace detail {
 
-// The base of the per-line components: a unit constraint that EVALUATES the
-// packaging lines and not the unassigned pool list (scoped_units() = 0 ..
-// lines - 1, set at reset). The pool's cost is 0 either way, so no score
-// changes; what the scope decides is where the literal offset formula
-// (clip = false) charges shape_cost(0 - offset): every line, an empty one
-// included, and never the pool, which is no line. constraint_costs() reports
-// the scope as "units", so the Python score() charges the same lines.
+// Base of the constraints per line. It evaluates every line, an empty one included, and not the
+// unassigned pool: that decides where the literal offset formula (clip = false) charges a raw 0.
+// constraint_costs() reports the lines as "units".
 struct PerLineConstraint : optimaru::UnitConstraint<PackagingSchedule> {
     using optimaru::UnitConstraint<PackagingSchedule>::UnitConstraint;
 
@@ -88,15 +50,13 @@ private:
     std::vector<int> lines_;
 };
 
-// The job times of one line that holds `members` (engine element ids, as a
-// unit constraint gets them) behind its pinned jobs:
+// The job times of one line that holds `members` behind its pinned jobs:
 //   first job:  startCleaning = startProduction = line.startDateTime
 //   later job:  startCleaning = previous end
 //               startProduction = startCleaning + cleanup(previous, this)
 //   every job:  end = startProduction + duration
-// Calls onJob(jobIndex, startCleaning, startProduction, end) in order, for
-// the pinned jobs too, and returns the end time of the last job (kNoTime for
-// an empty line). For a component of one's own that needs the times; the
+// Calls onJob(jobIndex, startCleaning, startProduction, end) in order, for the pinned jobs too, and
+// returns the end of the last job (kNoTime for an empty line). For components of your own; the
 // built-in ones read LineTimes.
 template <typename F>
 inline Minutes walkChain(const PackagingSchedule& schedule, int lineIndex,
@@ -110,7 +70,6 @@ inline Minutes walkChain(const PackagingSchedule& schedule, int lineIndex,
         Minutes startProduction = line.startDateTime;
         if (previousProduct >= 0) {
             startCleaning = previousEnd;
-            // A pair with no cleanup entry throws, as in the full recompute.
             startProduction = startCleaning + ScoreCalculator::cleanupOrThrow(
                                                       schedule, previousProduct, job.productIndex);
         }
@@ -123,9 +82,8 @@ inline Minutes walkChain(const PackagingSchedule& schedule, int lineIndex,
     return previousEnd;
 }
 
-// A per-line component whose raw cost is read off the line's times
-// (LineTimes): its cost() and its answer to a move preview are Cost::of()
-// the times of the line.
+// A constraint per line whose raw cost is Cost::of() the line's times, for cost() and for a move
+// preview.
 template <typename Cost>
 struct LineTimesConstraint : PerLineConstraint {
     using PerLineConstraint::PerLineConstraint;
@@ -163,7 +121,7 @@ private:
     LineTimes* times_ = nullptr;
 };
 
-// The base of the two globals: a global constraint bound to LineTimes.
+// Base of the two globals.
 struct LineTimesGlobal : FpGlobalConstraint {
     using FpGlobalConstraint::FpGlobalConstraint;
 

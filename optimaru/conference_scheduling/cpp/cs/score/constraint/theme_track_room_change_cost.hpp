@@ -5,12 +5,8 @@
 
 namespace cs {
 
-// Soft, weight 10: themeTrackRoomChangeCost — two talks of one theme track on
-// the same day but in different rooms, so the audience following that track
-// has to move.
-// Raw cost (one global total) = the sum of shared theme tracks x the combined
-// duration for each same-day pair of talks in different rooms; 0 = no
-// violation (every theme track keeps one room per day).
+// Two talks of one theme track on the same day in different rooms. Raw cost = shared themes x both
+// durations per pair.
 struct ThemeTrackRoomChangeCost final : BreakdownConstraint {
     static constexpr double kDefaultWeight = 10.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;

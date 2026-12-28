@@ -1,4 +1,4 @@
-"""pydantic mirror (models.py) serialization/bridge checks."""
+"""The pydantic model and its engine conversion."""
 
 from datetime import date, datetime, timedelta, timezone
 
@@ -69,7 +69,7 @@ def test_datetime_minute_bridge():
     minutes = datetime_to_minutes(dt)
     assert minutes % 60 == 30
     assert minutes_to_datetime(minutes) == dt
-    # tz-aware input is normalized to UTC.
+    # An aware datetime is converted to UTC.
     aware = dt.replace(tzinfo=timezone(timedelta(hours=9)))
     assert datetime_to_minutes(aware) == minutes - 9 * 60
 
@@ -84,7 +84,7 @@ def test_to_core_from_core_round_trip():
     assert schedule.flights[0].arrival_utc - schedule.flights[0].departure_utc == 120
     assert schedule.assignment() == [-1, 1]
     assert [a.pinned for a in schedule.flight_assignments] == [False, True]
-    # E2's unavailable day is the day after the flight (one day apart by day index).
+    # E2 is unavailable on the day after the flight.
     unavailable = next(iter(schedule.employees[1].unavailable_days))
     assert unavailable == datetime_to_minutes(DAY0) // 1440 + 1
 

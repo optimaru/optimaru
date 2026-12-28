@@ -5,19 +5,10 @@
 
 namespace pdp {
 
-// Hard, weight 1e12 (ScoreCalculator::kPinnedPenalty): pinnedStopsCost — a
-// route must start with its vehicle's pinnedNodeIndices, in that order. A move
-// that disturbs them, or slips a stop in among them, scores worse, so no
-// move operator has to know about pinning. The weight keeps that true when the
-// route also breaks other hard constraints: a solve starts with its pinned stops in
-// place, and short of 1e12 minutes of lateness nothing it could gain elsewhere
-// makes a best solution give them up. The rest of the route stays free to
-// change. Pinning a pickup also keeps its request on the vehicle, through
-// sameVehicleCost.
-//
-// Raw cost per vehicle = the number of positions i < pinned count where the
-// route's i-th stop is not the i-th pinned stop; 0 = the pinned prefix is in
-// place, or nothing is pinned (the pool list costs 0).
+// Routes that do not start with their vehicle's pinnedNodeIndices, in order. Per vehicle: the
+// positions i below the pinned count whose stop is not the i-th pinned one. The rest of the route
+// is free. Because of this cost no move operator has to know about pinning. A pinned pickup also
+// keeps its request on the vehicle, through sameVehicleCost.
 struct PinnedStopsCost final : detail::PerVehicleConstraint {
     static constexpr double kDefaultWeight = static_cast<double>(ScoreCalculator::kPinnedPenalty);
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;

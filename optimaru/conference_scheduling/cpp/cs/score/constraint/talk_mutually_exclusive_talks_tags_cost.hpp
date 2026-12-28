@@ -5,12 +5,8 @@
 
 namespace cs {
 
-// Hard, weight 1: talkMutuallyExclusiveTalksTagsCost — two overlapping talks
-// carrying the same mutually-exclusive tag, weighed by shared tags times the
-// overlap.
-// Raw cost (one global total) = the sum of shared mutually-exclusive tags x
-// overlapping minutes for each pair of overlapping talks; 0 = no violation (no
-// overlapping talks share such a tag).
+// Two overlapping talks with the same mutually exclusive tag. Raw cost = shared tags x overlap
+// minutes per pair.
 struct TalkMutuallyExclusiveTalksTagsCost final : BreakdownConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;

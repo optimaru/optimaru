@@ -2,13 +2,13 @@ from ..._constraint import Disruption
 
 
 class DisruptionCost(Disruption):
-    """Match slots given to another team than in a reference plan (minimal-disruption replanning).
-    Default: soft, weight 1; in no default set.
+    """Match slots given to another team than in a reference plan (minimal-disruption replanning). Default: soft,
+    weight 1; in no default set.
 
-    ``DisruptionCost(reference=earlier)`` with ``earlier`` a solved `TournamentScheduleModel` (or its
-    dict), matched by team assignment id (its teams must be the problem's, in the same order); per
-    team, the slots the reference gave it that now hold another team or none. Pinned assignments keep
-    their team, so they never count."""
+    ``DisruptionCost(reference=earlier)`` takes a solved `TournamentScheduleModel` (or its dict) with the same
+    teams in the same order, matched by team assignment id. A unit is a team: the slots it lost, to another team
+    or to none. Pinned assignments keep their team, so they never count.
+    """
 
     description_en = (
         "Match slots holding another team than in the reference plan, or left unassigned, counted at the team "

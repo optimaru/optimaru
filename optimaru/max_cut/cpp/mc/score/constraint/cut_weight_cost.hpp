@@ -8,20 +8,9 @@
 
 namespace mc {
 
-// Soft, weight 1, a REWARD: cutWeightCost — the objective. Raw cost =
-// -(total weight of the edges whose endpoints are on different sides), one
-// total, so it is <= 0 and a larger cut scores better (soft = +cut at the
-// default weight); 0 means no edge is cut, the worst value, not "no
-// violation". A self-loop is never cut; parallel edges add up; an edge with
-// an unassigned endpoint is not cut. It is never hard (reward,
-// level_flippable = false: hard() / set_level(Hard) throw). The shaping is
-// sign-preserving.
-//
-// Keeps its own copy of the sides; a join or leave of vertex e walks e's CSR
-// adjacency, O(degree): an edge (e, w) is cut while both are assigned and on
-// different sides. A flip from one side to the other is one walk, not two
-// (on_member_moved): the edges to the side e leaves become cut, those to the
-// side it joins stop being cut.
+// The weight of the cut, the objective. One total: -(weight of the edges between the sides), a
+// reward, so it can never be hard. An edge with an unassigned end is not cut. Keeps its own copy of
+// the sides. A flip is one walk over the vertex's edges (on_member_moved), O(degree).
 struct CutWeightCost final : detail::MemberChangeConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
@@ -78,7 +67,7 @@ struct CutWeightCost final : detail::MemberChangeConstraint {
         side_[vertex] = to_unit;
     }
 
-    // -cut, with an exact 0.0 (never -0.0) for an empty cut.
+    // 0.0 and not -0.0 for an empty cut.
     double cost() const override { return cut_ == 0 ? 0.0 : -static_cast<double>(cut_); }
 
 private:

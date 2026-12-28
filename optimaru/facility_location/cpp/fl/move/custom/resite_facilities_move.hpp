@@ -15,35 +15,27 @@
 
 namespace fl {
 
-// ---------------------------------------------------------------------------
-// ResiteFacilitiesMove: another set of sites around one consumer
-// ---------------------------------------------------------------------------
-// SwapFacilityMove trades one facility for another. Two things stay out of its
-// reach: a solution with one facility more, and a better set in which two sites
-// change together, each change on its own being worse. This move draws a consumer
-// and changes the sites around it, opening up to two and closing up to two:
-//   1. the kind (how many to open, how many to close) is drawn from kKinds; the
-//      facilities are drawn among the kSpread nearest closed and open ones of the
-//      consumer;
-//   2. the consumers of the closed facilities go, in random order, to the nearest
-//      facility with room (the add step), and the opened ones take the consumers
-//      nearer to them (the pull step);
-//   3. the settle step then improves who goes where around all of them, so that the
-//      acceptor judges a set of sites by a good assignment and not by a first one.
-// A consumer that finds no room = no move.
+// Changes the set of sites around one random consumer. SwapFacilityMove trades one facility for
+// another; this move also reaches one facility more, and sets in which two sites have to change
+// together.
 //
-// Cost per move: a few O(consumers) passes, `reach` consumers looked at for each
-// facility that takes, and at most kSettleLimit improvements in the settle step.
+// 1. Draws how many to open and to close (kKinds, up to two each), and which ones among the kSpread
+//    nearest closed and open facilities.
+// 2. The consumers of the closed facilities go, in random order, to the nearest facility with room;
+//    the opened ones take the consumers nearer to them.
+// 3. settle() improves who goes where, so that a set of sites is judged by a good assignment.
+//
+// No move when a consumer finds no room. A few O(consumers) passes, `reach` consumers per facility
+// that takes and at most kSettleLimit improvements.
 class ResiteFacilitiesMove final : public optimaru::BatchMove<FacilityLocationProblem> {
 public:
-    // How far down a consumer's list of facilities the sites are looked for.
+    // How many of the consumer's nearest facilities are considered.
     static constexpr int kSurroundings = 24;
     static constexpr int kSpread = 6;
     static constexpr int kPullRounds = 2;
     static constexpr int kSettleLimit = 60;
 
-    // `preference`, `keep`, `nearest` and `reach` as for SwapFacilityMove;
-    // `surroundings` is the same list as `preference`, `wide` facilities long.
+    // As for SwapFacilityMove; `surroundings` is the same list as `preference`, `wide` long.
     ResiteFacilitiesMove(std::shared_ptr<std::vector<int>> preference, int keep,
                          std::shared_ptr<std::vector<int>> surroundings, int wide,
                          std::shared_ptr<std::vector<int>> nearest, int reach)
@@ -93,7 +85,7 @@ private:
         int open;
         int close;
     };
-    // One for one half of the time, one more or one fewer, and the pairs.
+    // Half of the time one for one, else one more, one fewer or a pair.
     static constexpr int kKindCount = 12;
     static constexpr Kind kKinds[kKindCount] = {{1, 1}, {1, 1}, {1, 1}, {1, 1}, {1, 0}, {1, 0},
                                                 {0, 1}, {0, 1}, {2, 1}, {1, 2}, {2, 2}, {2, 2}};
@@ -118,8 +110,8 @@ private:
         return true;
     }
 
-    // The nearest open facility of the surroundings with room for the
-    // consumer, for when its shortlist has none; -1 when there is none.
+    // The nearest open facility of the surroundings with room for the consumer, for when its own
+    // list has none; -1 = none.
     int openWithRoom(const FacilityLocationProblem& problem, int consumerIndex) const {
         const int* order = surroundingsOf(consumerIndex);
         const auto demand = problem.consumers[consumerIndex].demand;
@@ -137,7 +129,7 @@ private:
     std::shared_ptr<std::vector<int>> nearest_;
     int reach_;
 
-    // Scratch, reused across moves (no per-move allocation).
+    // Scratch, reused across moves.
     FacilityPlan plan_;
     std::vector<int> opened_;
     std::vector<int> closed_;

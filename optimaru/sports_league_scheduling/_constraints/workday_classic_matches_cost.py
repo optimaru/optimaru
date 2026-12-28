@@ -2,10 +2,9 @@ from ..._constraint import Constraint
 
 
 class WorkdayClassicMatchesCost(Constraint):
-    """Derbies played in a round that is neither a weekend nor a holiday. Default: soft, weight 1000.
-
-    Expensive enough against the km travel terms that the search takes long detours
-    to put a derby on a Saturday."""
+    """Classic matches (derbies) in a round that is neither a weekend nor a holiday. Per round. Default: soft,
+    weight 1000, worth a long detour in km.
+    """
 
     name = "workday_classic_matches_cost"
     label_en = "Derby on a workday"

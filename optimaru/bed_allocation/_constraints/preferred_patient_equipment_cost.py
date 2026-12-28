@@ -2,9 +2,7 @@ from ..._constraint import Constraint
 
 
 class PreferredPatientEquipmentCost(Constraint):
-    """Nights spent in a room missing preferred equipment. Default: soft, weight 50.
-
-    Valued by the number of preferred equipment items the room lacks."""
+    """Nights in a room times the preferred equipment items it lacks. Default: soft, weight 50."""
 
     name = "preferred_patient_equipment_cost"
     label_en = "Preferred equipment"

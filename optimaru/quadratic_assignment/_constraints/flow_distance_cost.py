@@ -2,7 +2,7 @@ from ..._constraint import Constraint
 
 
 class FlowDistanceCost(Constraint):
-    """Facility flow multiplied by the distance between their locations. Default: soft, weight 1."""
+    """Flow between facilities times the distance between their locations. Default: soft, weight 1."""
 
     name = "flow_distance_cost"
     label_en = "Flow-distance cost"

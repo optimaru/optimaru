@@ -2,7 +2,7 @@ from ..._constraint import Constraint
 
 
 class BoxWeightCost(Constraint):
-    """A parcel may not weigh more than its box carries. Default: hard, weight 1."""
+    """Parcel weight above what the box carries. Default: hard, weight 1."""
 
     name = "box_weight_cost"
     label_en = "Box weight limit"

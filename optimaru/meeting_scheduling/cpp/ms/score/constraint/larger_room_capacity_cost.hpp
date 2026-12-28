@@ -5,12 +5,9 @@
 
 namespace ms {
 
-// Soft, weight 1: largerRoomCapacityCost — the capacity left unused in
-// larger rooms. Raw cost per meeting = the sum, over every room strictly
-// larger than the one it got, of the capacity difference (seats; NOT a
-// capacity overflow); 0 = the meeting sits in a largest room. It fills the
-// big rooms first, so the small ones stay free for the meetings that fit only
-// there. The per-room total is precomputed by ScoreCalculator::prepare.
+// Fills large rooms first and leaves small ones for the meetings that fit only there. Raw cost per
+// meeting = the capacity difference to every larger room, summed (computed by
+// ScoreCalculator::prepare).
 struct LargerRoomCapacityCost final : PerAssignmentConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;

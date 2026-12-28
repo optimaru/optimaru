@@ -7,87 +7,48 @@
 
 namespace ms {
 
-// Per-constraint violation totals (raw, unweighted, counted positive).
-// Each member is named after its constraint's registry name
-// (ms/score/constraint/<subject>_cost.hpp). Used by the full recompute, the C++
-// tests (hand-computed per-constraint cases) and the demo output; Python reads the same
-// per-constraint values through constraint_costs().
+// The raw cost of every constraint over the whole schedule. Each member has its constraint's
+// registry name.
 struct Breakdown {
-    // Hard.
     std::int64_t roomConflictCost = 0;                // overlap grains per room pair
     std::int64_t overtimeCost = 0;                    // sum of lastTimeGrainIndex
     std::int64_t requiredAttendanceConflictCost = 0;  // shared-required grains
     std::int64_t roomCapacityCost = 0;                // requiredCapacity - capacity
-    std::int64_t dayCrossingCost = 0;                 // meetings crossing a day border
+    std::int64_t dayCrossingCost = 0;                 // last grains on another day
 
-    // Medium (folded into soft via kMediumFold).
+    // Medium, folded into soft by kMediumFold.
     std::int64_t requiredAndPreferredAttendanceConflictCost = 0;
     std::int64_t preferredAttendanceConflictCost = 0;
 
-    // Soft.
     std::int64_t meetingEndTimeCost = 0;       // sum of lastTimeGrainIndex
     std::int64_t consecutiveMeetingsCost = 0;  // back-to-back pairs, no break
     std::int64_t meetingOverlapCost = 0;       // any-meeting overlap grains
     std::int64_t largerRoomCapacityCost = 0;   // capacity of larger rooms
     std::int64_t roomChangeCost = 0;           // attendee room switches
 
-    // Weighted totals per level at the components' kDefaultWeight (all
-    // integral, so the sums are exact int64; score_calculator.cpp).
+    // The totals at the components' default weights.
     std::int64_t hardTotal() const;
     std::int64_t mediumTotal() const;
     std::int64_t softTotal() const;
 };
 
-// The meeting-scheduling constraints, scored in one pass.
-//
-// score does a full recompute — the reference the incremental
-// calculator is checked against (in the tests and under ScoreChecks::Full).
-//
-// Constraints (level in brackets; default weights per unit, the components'
-// kDefaultWeight):
-//   [hard]   1. roomConflictCost      -1 per overlap grain of two meetings in
-//                                        the same room
-//   [hard]   2. overtimeCost          -lastTimeGrainIndex when no TimeGrain
-//                                        exists at the meeting's last index
-//   [hard]   3. requiredAttendanceConflictCost  -1 per overlap grain per
-//                                        shared required attendee pair
-//   [hard]   4. roomCapacityCost      -(requiredCapacity - capacity) when the
-//                                        room is too small
-//   [hard]   5. dayCrossingCost       -1 when the last grain exists on a
-//                                        different day than the first
-//   [medium] 6. requiredAndPreferredAttendanceConflictCost  -1 per overlap
-//                                        grain per (required, preferred) pair
-//   [medium] 7. preferredAttendanceConflictCost  -1 per overlap grain per
-//                                        shared preferred attendee pair
-//   [soft]   8. meetingEndTimeCost    -lastTimeGrainIndex per meeting
-//   [soft]   9. consecutiveMeetingsCost  -100 per meeting pair scheduled
-//                                        back-to-back (no break)
-//   [soft]  10. meetingOverlapCost    -10 per overlap grain of any two
-//                                        different meetings
-//   [soft]  11. largerRoomCapacityCost  -(capacity(R) - capacity(room)) per
-//                                        strictly larger room R
-//   [soft]  12. roomChangeCost        -1 per shared attendee whose next
-//                                        meeting (gap <= 2 grains) switches
-//                                        rooms
-// Unassigned assignments (grainRoom == -1) contribute nothing: the
-// construction heuristic scores partially initialized solutions. (With the
-// composite encoding a meeting has both its grain and its room or neither,
-// so there is no half-assigned state to score.)
+// The meeting-scheduling score as one full recompute, the reference for the incremental scores.
+// Unassigned meetings contribute nothing. The formulas are at the components
+// (ms/score/constraint/).
 class ScoreCalculator {
 public:
     static Score score(MeetingSchedule& schedule);
 
-    // --- shared building blocks (also used by the plugin components) ---
+    // Shared with the constraint components.
 
-    // Overlap of two grain-index
-    // intervals [start, end) (start inclusive, end exclusive).
+    // The overlap of two intervals [start, end) of grain indices.
     static std::int64_t overlapGrains(int start1, int end1, int start2, int end2) {
         const int lo = start1 > start2 ? start1 : start2;
         const int hi = end1 < end2 ? end1 : end2;
         return hi > lo ? hi - lo : 0;
     }
 
-    // Orders TimeGrains by dayOfYear, then startingMinuteOfDay.
+    // By dayOfYear, then startingMinuteOfDay.
     static int compareTimeGrains(const TimeGrain& a, const TimeGrain& b) {
         if (a.dayOfYear != b.dayOfYear) return a.dayOfYear < b.dayOfYear ? -1 : 1;
         if (a.startingMinuteOfDay != b.startingMinuteOfDay)
@@ -95,25 +56,19 @@ public:
         return 0;
     }
 
-    // Full per-constraint recompute (runs prepare() first).
+    // Runs prepare() first.
     static Breakdown computeBreakdown(MeetingSchedule& schedule);
 
-    // Assembles the engine score from a breakdown, folding medium into soft
-    // with the domain's kMediumFold (engine soft = soft + medium * 1e6,
-    // exact for these integral totals: the old
-    // -(medium * kMediumScale + soft)).
+    // Folds medium into soft with kMediumFold.
     static Score toScore(const Breakdown& breakdown) {
         return kMediumFold.to_engine(-breakdown.hardTotal(),
                                      -static_cast<double>(breakdown.mediumTotal()),
                                      -static_cast<double>(breakdown.softTotal()));
     }
 
-    // Builds the derived tables on MeetingSchedule (grain occupancy span,
-    // larger-room penalties, attendance conflict arcs, 1:1 meeting <->
-    // assignment map). Idempotent (guarded by MeetingSchedule::prepared).
-    // Must run before scoring; score/solve call it. Throws
-    // std::invalid_argument on a malformed instance (bad indices, duration
-    // < 1, or two assignments sharing one meeting).
+    // Checks the schedule and fills the derived tables of MeetingSchedule. Runs once per schedule
+    // and must run before scoring. Throws std::invalid_argument for a bad index, a duration below 1
+    // or two assignments of one meeting.
     static void prepare(MeetingSchedule& schedule);
 };
 

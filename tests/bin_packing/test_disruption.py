@@ -1,5 +1,3 @@
-"""Minimal-disruption replanning: `DisruptionCost` with a reference plan, and `disruption()`."""
-
 import pytest
 
 import optimaru.bin_packing as bp
@@ -41,7 +39,7 @@ def test_a_heavy_disruption_cost_keeps_the_reference_bins_of_a_grown_problem(as_
 
 
 def test_a_new_item_at_the_front_does_not_renumber_the_reference_bins():
-    """The renumbering after a search follows the order of the items, so it must not run here."""
+    """Renumbering the bins follows the order of the items, so it must not run here."""
     weights = [10 + 7 * i % 51 for i in range(30)]
     earlier = bp.BinPackingProblem(bin_capacity=100, items=[bp.Item(f"i{i}", w) for i, w in enumerate(weights)])
     reference = solve(earlier, time_limit_seconds=0.2, random_seed=1).assignment()

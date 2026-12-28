@@ -1,21 +1,10 @@
 #ifndef ST_CANONICAL_CONSTRAINTS_HPP
 #define ST_CANONICAL_CONSTRAINTS_HPP
 
-// ---------------------------------------------------------------------------
-// Canonical constraints — umbrella header
-// ---------------------------------------------------------------------------
-// One component per file under score/constraint/, <subject>_cost.hpp:
-//   slot/     what one slot tells: conflicts, disallowed slots, room capacity,
-//             avoided and non-preferred periods;
-//   teacher/  the shape of a teacher's days and week, each one total of the
-//             shared Occupancy (occupancy.hpp), like class_gap_cost.hpp;
-//   global/   the ones whose state spans slots (per course, block group), the
-//             unassigned-lesson count and the two structural constraints.
-// common.hpp holds what all of them need.
-//
-// Including this header gives the whole set. Adding a component is a
-// file plus a line here (and a line in buildDefaultSet below when it belongs
-// to the default assembly).
+// All constraint components, one file each under score/constraint/: slot/ (costs of one slot),
+// teacher/ and class_gap_cost.hpp (the days and weeks of teachers and classes, read from
+// occupancy.hpp) and global/ (costs over several slots). To add one: a file, an include here and,
+// for the default set, a line in buildDefaultSet() below.
 
 #include <memory>
 #include <string>
@@ -45,16 +34,8 @@
 
 namespace st::canon {
 
-// ---------------------------------------------------------------------------
-// Standard assembly
-// ---------------------------------------------------------------------------
-// The full canonical set, every component at its kDefaultWeight /
-// kDefaultLevel: nine hard constraints at weight 1, the six soft ones at
-// 20/3/30/10/5/1, and the two structural ones (always 0). It scores
-// bit-for-bit like ScoreCalculator::score at the default ObjectiveWeights.
-//
-// `defaultConstraints()` hands the set back as a ConstraintAssembly, so a
-// caller states only what differs from it:
+// The default constraints, each with its own defaults. constraint_info() reads the catalog off this
+// assembly. Change single ones by name:
 //
 //     DecomposedCalculator calc;
 //     defaultConstraints()
@@ -62,9 +43,6 @@ namespace st::canon {
 //         .drop("teacherWorkdayCost")
 //         .soft("unassignedLessonsCost")   // partial timetabling
 //         .into(calc);
-//
-// The members about classes, teachers and rooms read ONE Occupancy, the shared
-// context the calculator they join owns (repeats and later additions included).
 namespace detail {
 
 struct DefaultSet {
@@ -72,11 +50,8 @@ struct DefaultSet {
     std::vector<std::string> order;  // registry names, in emplace order
 };
 
-// The one list of the default set. Its emplace order is the catalog order —
-// the CP-SAT reference's numbering (unassigned lessons, the conflicts, ...,
-// the six soft terms), then the two structural constraints — which
-// ConstraintAssembly itself does not keep (it reports its unit constraints
-// before its global ones), so the order is recorded alongside.
+// The names are recorded in catalog order, because ConstraintAssembly lists its unit constraints
+// before its globals.
 inline DefaultSet buildDefaultSet() {
     DefaultSet set;
     auto add = [&set](auto component) {
@@ -109,12 +84,10 @@ inline ConstraintAssembly defaultConstraints() {
     return std::move(detail::buildDefaultSet().assembly);
 }
 
-// The default set's registry names in catalog order: what list_constraints()
-// and constraint_info() follow (st_canonical_plugin_test checks it names
-// exactly defaultConstraints()).
+// The names of the default set, in catalog order.
 inline std::vector<std::string> constraintOrder() { return detail::buildDefaultSet().order; }
 
-// Pours the default set straight into a calculator.
+// The default constraints, put straight into a calculator.
 inline void addDefaultConstraints(DecomposedCalculator& calculator) {
     defaultConstraints().into(calculator);
 }

@@ -5,20 +5,10 @@
 
 namespace bp {
 
-// Hard, weight 1: colorConflictCost — items sharing a bin with another item
-// of the same colour. Raw cost per bin = sum over colours c of
-// max(0, n_c - 1), with n_c the bin's items of colour c, i.e. every item
-// beyond the first of its colour; items without a colour never count. 0 =
-// no bin holds two items of one colour.
-//
-// Unit granularity: the cost is per BIN, so an exponent != 1 shapes the
-// bin's sum: red x3 + blue x2 in one bin at exponent 2 is 3^2 = 9, not
-// 2^2 + 1^2.
-//
-// Delta contract: a member joining a bin changes max(0, n_c - 1) by exactly
-// 1 when another member already has its colour, else by 0 — so delta_cost is
-// that indicator, O(members) on the precomputed colour classes (O(1) for an
-// item whose colour no other item has).
+// Items sharing a bin with another item of their colour. Per bin: the sum over the colours of
+// max(0, n_c - 1). The exponent shapes the bin's sum: red x3 + blue x2 at exponent 2 is 3^2 = 9. An
+// item adds 1 when another member has its colour, so the delta is O(members), O(1) for a colour no
+// other item has.
 struct ColorConflictCost final : BpUnitConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;
@@ -31,7 +21,7 @@ struct ColorConflictCost final : BpUnitConstraint {
     }
     double cost(const BinPackingProblem& problem, int /*unit*/,
                 const std::vector<int>& members) const override {
-        // coloured members - distinct colours = sum of max(0, n_c - 1).
+        // Coloured members - distinct colours.
         int excess = 0;
         for (int item : members) {
             const int cls = problem.colorClass[item];
@@ -59,7 +49,7 @@ struct ColorConflictCost final : BpUnitConstraint {
     }
 
 private:
-    // Scratch for cost(): one flag per colour class, all 0 between calls.
+    // Scratch for cost(): one flag per colour, all 0 between calls.
     mutable std::vector<char> seen_;
 };
 

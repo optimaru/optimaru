@@ -1,4 +1,4 @@
-"""Room and meeting parameters that only costs read are refused when the constraints leave those costs out."""
+"""Parameters that act only through a cost need that cost in the selection."""
 
 import pytest
 
@@ -13,7 +13,7 @@ from optimaru.meeting_scheduling.models import MeetingScheduleRequest, generate_
 
 
 def _bare():
-    """The demo instance with every room at capacity 0 and every meeting without attendees."""
+    """The demo with rooms of capacity 0 and meetings without attendees."""
     model = generate_demo_data()
     for room in model.rooms:
         room.capacity = 0

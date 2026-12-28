@@ -6,16 +6,11 @@
 
 namespace st::canon {
 
-// blockAdjacencyCost — hard, weight 1. Raw cost = sum over the block groups
-// (a course's block_periods consecutive periods) of: with k assigned
-// members, (k-1) minus the same-day consecutive-period adjacencies, plus one
-// per missing member while 0 < k < groupSize (the shared blockViolation
-// helper — see there for why a half-placed block is not free). 0 = every
-// block sits on one day in consecutive periods (or is not placed at all,
-// which unassignedLessonsCost prices). The moved lesson's whole (small)
-// group is recomputed per touch, from this component's own slot map (the
-// solution's variable already holds the NEW value while the old unit's leave
-// is delivered).
+// Broken blocks. Per block with k assigned lessons: (k - 1) minus the pairs of consecutive periods
+// on one day, plus one per missing lesson while 0 < k < block size
+// (ScoreCalculator::blockViolation). A change recomputes the moved lesson's block from this
+// component's own copy of the slots, because the solution already holds the new slot when the leave
+// arrives.
 struct BlockAdjacencyCost final : MemberChangeGlobalConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;
@@ -68,9 +63,7 @@ struct BlockAdjacencyCost final : MemberChangeGlobalConstraint {
     const optimaru::ViolationSource* violation_source() const override { return &broken_; }
 
 private:
-    // The block's violation once the moves are made. Shared with the full
-    // recompute (ScoreCalculator::blockViolation), missing-member charge
-    // included.
+    // The block's cost once the moves are made.
     std::int64_t violationOf(const Timetable& table, int group, const optimaru::EntityMove* moves,
                              int count) const {
         scratch_.clear();

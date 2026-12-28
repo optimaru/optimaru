@@ -6,11 +6,8 @@
 
 namespace es {
 
-// Hard, weight 1: maxConsecutiveDaysCost. Raw cost per employee = the days
-// beyond `value` (default 6) in each maximal run of consecutive worked days
-// (value=6: "at most 6 days in a row"; a run of 8 costs 2). A day counts once
-// even with several shifts; a run made only of pinned days is skipped. 0 = no
-// run is longer than `value`.
+// The days beyond `value` in every run of consecutive worked days (value 6: a run of 8 costs 2). A
+// run of pinned days only is skipped.
 struct MaxConsecutiveDaysCost final : DayPresenceConstraint, DescribesRow {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;

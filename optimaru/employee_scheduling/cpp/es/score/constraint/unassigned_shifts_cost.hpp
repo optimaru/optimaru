@@ -5,10 +5,8 @@
 
 namespace es {
 
-// Hard, weight 1, global: unassignedShiftsCost (coverage guarantee). Raw
-// cost = the number of shifts with no employee assigned, so 0 = every shift
-// is staffed. Global because unassigned shifts belong to no unit: it tracks
-// the assigned total from the members it is notified about.
+// The number of shifts without an employee. Global, because an open shift belongs to no employee:
+// it keeps a total of the assigned ones.
 struct UnassignedShiftsCost final : EsGlobalConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;

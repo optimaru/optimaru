@@ -17,27 +17,15 @@
 
 namespace es {
 
-// Sets a shift to unassigned (employeeIndex = -1). The generic change/swap
-// moves only ever pick a real employee (the value range is the employee list),
-// so without this the search can never empty a slot. Late Acceptance keeps an
-// unassignment only if it improves the score.
+// Leaves a shift open (employeeIndex = -1), which the change and swap moves never do.
 //
-// Targeted selection: among a random sample of assigned shifts (whose coverage
-// group still has >= 2 assigned, so emptying keeps at least one), prefer the
-// most worthwhile to empty — first any shift falling on the assignee's
-// undesired day (removing a preference penalty), then the most over-staffed
-// coverage group (day + location). Beats blind random unassignment: it aims
-// straight at the slots whose emptying tends to improve the score.
+// From a random sample of assigned shifts whose day and location keep at least one other, it takes
+// first one on an undesired day of its employee, then one of the most overstaffed group.
 //
-// While an employee has a hard violation, one step in twenty empties one of
-// that employee's shifts instead, the last one of its group included: with
-// too few people for the shifts, leaving a shift open is the only way out of
-// the violation. Without such an employee no random number is drawn for this.
-//
-// The solver hands in the calculator's getters (solver.cpp, registerMoves). A
-// build that registers the move itself does not see the calculator and may
-// leave them out, as before the move took them: with the empty getters nobody
-// counts as penalized, so every step is the targeted selection above.
+// While an employee has a hard violation, one step in twenty opens one of that employee's shifts
+// instead, even the last of its group: with too few people an open shift is the only way out.
+// Without such an employee no random number is drawn for this. A build that registers the move
+// without the calculator's getters gets the first selection only.
 class UnassignMove final : public optimaru::MoveOperator<EmployeeSchedule> {
 public:
     explicit UnassignMove(const EmployeeSchedule& schedule,
@@ -106,8 +94,7 @@ public:
     }
 
 private:
-    // -1 when nobody has a hard violation, on the other steps, or when the
-    // drawn shift is pinned.
+    // -1 when nobody has a hard violation, on the other steps, and when the drawn shift is pinned.
     int drawShiftOfPenalizedEmployee(const EmployeeSchedule& schedule, std::mt19937_64& rng) const {
         const std::vector<int>& penalized = penalized_();
         if (penalized.empty() || optimaru::random_unit(rng) >= kPenalizedShare) return -1;
@@ -125,8 +112,8 @@ private:
         entities.push_back(shift);
     }
 
-    // Shares of 0.2 and 0.5 leave more shifts open than the violations need at
-    // a short budget. Shares below 0.05 were not measured.
+    // Larger shares (0.2, 0.5) leave more shifts open than needed at a short budget; smaller ones
+    // were not measured.
     static constexpr double kPenalizedShare = 0.05;
 
     PenalizedGetter penalized_;

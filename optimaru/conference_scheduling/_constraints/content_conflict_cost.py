@@ -2,8 +2,7 @@ from ..._constraint import Constraint
 
 
 class ContentConflictCost(Constraint):
-    """Two overlapping talks of the same content. The most expensive soft constraint — the same
-    audience wants both. Default: soft, weight 100."""
+    """Two overlapping talks of the same content, which the same audience wants to hear. Default: soft, weight 100."""
 
     name = "content_conflict_cost"
     label_en = "Content conflict"

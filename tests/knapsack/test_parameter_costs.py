@@ -98,7 +98,7 @@ def test_a_pick_at_weight_zero_counts():
 
 
 def test_parameters_left_unset_need_no_cost():
-    # A group with neither bound asks nothing.
+    # A group without bounds restricts nothing.
     model = problem(selection_groups=[SelectionGroupModel(id="g", item_ids=["i1", "i2"])])
     assert parameter_uses(model) == []
     solve(model, PLAIN)

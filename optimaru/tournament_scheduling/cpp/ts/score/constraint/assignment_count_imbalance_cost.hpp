@@ -6,21 +6,12 @@
 
 namespace ts {
 
-// Medium, weight 1 (medium units): assignmentCountImbalanceCost — how unevenly
-// the assignments are spread over the teams. Raw cost (global) = the
-// LoadBalance unfairness of the per-team assignment counts,
-// sqrt(sum(load^2) - sum(load)^2 / n) rounded to 6 significant figures, so
-// 0 = every loaded team holds the same number of assignments. Only teams that
-// actually hold an assignment enter the balance (an unloaded team is not
-// counted as load 0), which is why `n` is maintained separately from the team count.
+// How unevenly the assignments are spread over the teams. One total: the unfairness of the
+// assignments per team, sqrt(sum(load^2) - sum(load)^2 / n), rounded to 6 significant digits. Teams
+// without an assignment are left out, so n is the number of loaded teams.
 //
-// Folded into the engine's soft level as `medium * kMediumScale` (1e6) by the
-// calculator (kMediumFold in domain.hpp), not by this weight.
-//
-// Global because an unfairness is a statistic across units, not a sum over
-// them. Its three aggregates (sum, sum of squares, loaded-team count) update
-// in O(1) per join/leave and are exactly reversible, so it rides the
-// member-change fast path.
+// Global, because it is no sum over the teams. Its three aggregates change in O(1) per join or
+// leave and undo exactly.
 struct AssignmentCountImbalanceCost final : MemberChangeGlobalConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Medium;

@@ -1,4 +1,4 @@
-"""Serialization/deserialization checks of the pydantic mirror (models.py)."""
+"""The pydantic model: JSON round trip and engine conversion."""
 
 import pytest
 
@@ -33,7 +33,6 @@ def test_roundtrip_json():
     assert core.assignment() == schedule.assignment()
     assert core.matches[0].classic_match is True
     assert core.distance_to_team == schedule.distance_to_team
-    # The engine recomputes score — same assignment, same score.
     assert sl.calculate_score(core).hard == schedule.score.hard
     assert sl.calculate_score(core).soft == schedule.score.soft
 

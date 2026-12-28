@@ -21,12 +21,12 @@ FIXTURES = Path(__file__).parent / "fixtures"
 PATHS = [pytest.param(lambda: None, id="default"), pytest.param(get_constraints, id="constraints")]
 START = datetime(2026, 1, 5, 6)
 JOBS = ["a1", "a2", "a3", "b1", "b2", "b3"]
-# Operators swapped against the order `assign_missing_operators` would use.
+# Operators swapped against what `assign_missing_operators` would give.
 NOT_GREEDY = {"L1": ("op2", ["b3", "a1", "b2"]), "L2": ("op1", ["a3", "b1", "a2"])}
 
 
 def no_search() -> fp.SolverConfig:
-    """Stops right after construction: any score clears this floor."""
+    """Stops right after the construction: any score reaches this target."""
     config = fp.SolverConfig()
     config.stop.target_score = (-(10**15), -1e18)
     return config
@@ -146,7 +146,7 @@ def test_a_solve_reassigns_a_conflicting_operator_even_without_search(constraint
 
 
 def test_a_list_without_the_conflict_keeps_the_operators():
-    """Nothing scores the operators then, so the ones the plan came with stay."""
+    """Nothing scores the operators then, so the plan's own stay."""
     seeded = with_initial_solution(problem(), seed_of(SHARED))
     picks = [pick for pick in get_constraints() if pick.name != "operator_cleaning_conflict_cost"]
 
@@ -246,22 +246,17 @@ def test_a_short_search_is_not_worse_than_its_seed(constraints):
 
 
 def test_a_restart_from_a_plan_still_gets_its_kicks():
-    """A packed week with 15 jobs pinned, the plan of the week before, and one new job on no
-    line. No single move improves on that start; a ruin-and-recreate kick finds the better plan,
-    which places the new job and leaves out another. In 0.5.0 a solve from a given plan took a
-    late-acceptance stage at every stall in the place of the kick, and with a budget of 200,000
-    steps or more it returned the start on every seed tried.
+    """A packed week from last week's plan: 15 jobs pinned and one new job on no line. No single move improves on
+    that start; a kick finds the better plan, which places the new job and leaves out another. A solve from a
+    given plan must therefore keep its kicks and not take a late-acceptance stage at a stall.
     """
     problem = PackagingScheduleModel.model_validate_json((FIXTURES / "rush_week_problem.json").read_text())
     plan = PackagingScheduleModel.model_validate_json((FIXTURES / "rush_week_plan.json").read_text())
     start = with_initial_solution(problem, plan).to_core()
     fp.solve(start, config=no_search())
     assert (start.score.hard, start.score.medium, start.score.soft) == (0, -1065, -185126625)
-    # Most seeds find it within the steps, not all, and the ones that miss come in runs of
-    # neighbouring seeds that differ a little between platforms (32 of 40 on macOS, 31 of 40 on
-    # Linux; 36 of 40 before the move table had an entry per move). So the test asks for half
-    # of six seeds that find it on both: a low bar on purpose, since the start is returned
-    # unchanged on every seed when the kicks are lost.
+    # Most seeds find it within the steps; which ones differs a little between platforms. The test asks for half
+    # of six seeds that find it on both. Without the kicks no seed does.
     improved = 0
     for seed in range(21, 27):
         restarted = with_initial_solution(problem, plan).to_core()

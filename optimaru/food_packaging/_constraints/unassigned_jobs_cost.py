@@ -2,13 +2,9 @@ from ..._constraint import Constraint
 
 
 class UnassignedJobsCost(Constraint):
-    """Production minutes of jobs on no packaging line. Default: medium, weight 1 (medium units).
-
-    Dropping a long job hurts more than dropping a short one. A job can be in no list
-    at all (the initial state before the construction heuristic), so the condition is
-    "on no line", which is global rather than a property of any single unit. The
-    domain's medium fold (``medium * 10^10`` into soft) lives in the domain, not in the
-    weight."""
+    """Production minutes of the jobs on no packaging line, so a long job is worth more than a short one. One
+    total. Default: medium, weight 1 per minute.
+    """
 
     name = "unassigned_jobs_cost"
     label_en = "Unassigned jobs"

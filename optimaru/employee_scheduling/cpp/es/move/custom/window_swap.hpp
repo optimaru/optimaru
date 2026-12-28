@@ -1,19 +1,13 @@
 #ifndef ES_MOVE_CUSTOM_WINDOW_SWAP_HPP
 #define ES_MOVE_CUSTOM_WINDOW_SWAP_HPP
 
-// The window swap move of employee scheduling (EmployeeWindowSwapMove), in a
-// header so that a move of a build's own (docs/build-extensions.md, "A build's own
-// moves") can register it with options of its own, beside the one the solver
-// registers from Solver::Config (solver.cpp, registerMoves) and without
-// touching the ruin window that shares employee_window_max_days there.
+// The window swap move, in a header so that a build's own moves (docs/build-extensions.md) can
+// register it with other options, beside the one of solver.cpp.
 //
-// The solver hands the move the calculator's employees with a hard violation
-// and their shifts (PenalizedGetter, ShiftsOfGetter). A build's MoveExtension
-// does not see the calculator: noPenalizedEmployees() and noShiftsOf() return
-// an empty list, which makes every seed shift a uniform draw among the movable
-// ones. A getter returns a reference, so one of a build's own must return a
-// list that outlives the call: a lambda that returns a std::vector by value
-// still compiles and leaves the move reading a destroyed temporary.
+// The solver passes getters for the employees with a hard violation and for their shifts. A build
+// that does not see the calculator uses noPenalizedEmployees() and noShiftsOf(): every seed shift
+// is then a uniform draw. A getter returns a reference, so the list must outlive the call: a lambda
+// that returns a vector by value compiles, but the move then reads a destroyed temporary.
 
 #include <algorithm>
 #include <cstdint>
@@ -30,12 +24,11 @@
 
 namespace es {
 
-// The employees with a hard violation now, and the shifts of one employee.
+// The employees with a hard violation, and the shifts of one employee.
 using PenalizedGetter = std::function<const std::vector<int>&()>;
 using ShiftsOfGetter = std::function<const std::vector<int>&(int)>;
 
-// Getters for a move registered without the calculator: no employee has a
-// hard violation, and nobody has shifts (read only when one has).
+// Getters for a move registered without the calculator.
 inline PenalizedGetter noPenalizedEmployees() {
     return []() -> const std::vector<int>& {
         static const std::vector<int> none;
@@ -49,14 +42,13 @@ inline ShiftsOfGetter noShiftsOf() {
     };
 }
 
-// A pinned shift keeps its assignment fixed — moves must never pick one.
+// Moves never pick a pinned shift.
 inline bool pinnedShift(const EmployeeSchedule& schedule, int i) {
     return i >= 0 && schedule.shifts[i].pinned;
 }
 
-// A movable shift: with probability `probability`, one of a random employee
-// with a hard violation (when there is one), else a uniform draw among the
-// shifts; -1 when every shift is pinned.
+// A movable shift: with `probability` one of a random employee with a hard violation, if there is
+// one, else a uniform draw. -1 when every shift is pinned.
 inline int randomShiftFromHotEmployee(const EmployeeSchedule& schedule,
                                       const PenalizedGetter& penalized,
                                       const ShiftsOfGetter& shiftsOf, std::mt19937_64& rng,
@@ -80,30 +72,21 @@ inline int randomShiftFromHotEmployee(const EmployeeSchedule& schedule,
     return -1;  // every shift is pinned
 }
 
-// Swaps two employees' assignments over a window of days around a seed shift
-// (drawn mostly from an employee with a hard violation): every movable shift
-// of A in the window goes to B and every one of B's to A, in one batch.
+// Two employees swap all their movable shifts in a window of days around a seed shift, which mostly
+// belongs to an employee with a hard violation. One batch.
 //
-// The partner B is drawn uniformly among the other employees. Two opt-in
-// options (Solver::Config) change that, both off at their defaults, which
-// draw the same numbers and propose the same swap as without them:
-//   - partnerCount (employee_window_partners) > 1: draw that many distinct
-//     partners, try the swap with each through the editor and propose the
-//     best scoring one (one score evaluation per partner whose swap changes
-//     at least two shifts; a single such partner is proposed unscored);
-//   - eligible (employee_window_eligible_partners): draw the partners from
-//     those eligible for the seed shift (buildEligibleEmployees: its skill,
-//     not on leave on it) instead of from everybody; a seed shift without
-//     such a partner is drawn again. Only the seed shift is checked: the
-//     window's other shifts of A may still go to a partner who lacks their
-//     skill or is on leave on them, which the score then counts.
+// The partner is a uniform draw among the others. Two options change that:
+//   - partnerCount > 1 tries the swap with that many distinct partners and
+//     proposes the best one (one score evaluation per partner whose swap
+//     changes at least two shifts; a single such partner is not scored);
+//   - eligible draws the partners from those who can work the seed shift; a
+//     seed shift without one is drawn again. The other shifts of the window
+//     are not checked, the score counts their violations.
 class EmployeeWindowSwapMove final : public optimaru::MoveOperator<EmployeeSchedule> {
 public:
-    // `eligible`: buildEligibleEmployees of the schedule when partners are
-    // drawn from those eligible for the seed shift, nullptr otherwise.
-    // `schedule` is the one the editor works on (or one with the same shifts:
-    // the move keeps its shifts by day), `eligible` is built from it, and the
-    // getters return valid employee and shift indices of it.
+    // `eligible` is buildEligibleEmployees of the schedule, or nullptr for partners from everyone.
+    // `schedule` has the same shifts as the one the editor works on (the move keeps them by day),
+    // and the getters return valid indices of it.
     EmployeeWindowSwapMove(const EmployeeSchedule& schedule, int maxDays, int partnerCount,
                            std::shared_ptr<const std::vector<std::vector<int>>> eligible,
                            PenalizedGetter penalized, ShiftsOfGetter shiftsOf)
@@ -149,8 +132,7 @@ public:
             const int firstDay = std::max(0, startDay);
             const int lastDay = std::min(endDay, static_cast<int>(shiftsByDay_.size()));
 
-            // The swap with each partner; with one partner that changes at
-            // least two shifts it is proposed as it is, unscored.
+            // A single partner whose swap changes at least two shifts is proposed unscored.
             bool found = false;
             int swaps = 0;
             Score bestScore{};
@@ -195,12 +177,9 @@ public:
     }
 
 private:
-    // Up to partnerCount_ distinct partners for employee A into partners_,
-    // none when there is nobody to draw. Drawn uniformly among the other
-    // employees (one draw each, until partnerCount_ distinct ones or
-    // 4 x partnerCount_ draws), or, with eligible_, among the other employees
-    // eligible for the seed shift (all of them, without a draw, when there
-    // are no more than partnerCount_).
+    // Up to partnerCount_ distinct partners for employee A into partners_, or none. Uniform among
+    // the others, with at most 4 * partnerCount_ draws; with eligible_ among those eligible for the
+    // seed shift, all of them without a draw when they are no more than partnerCount_.
     void drawPartners(int seedShift, int employeeA, int employeeCount, std::mt19937_64& rng) {
         partners_.clear();
         const int wanted = std::min(partnerCount_, employeeCount - 1);
@@ -234,8 +213,8 @@ private:
             partners_.push_back(employee);
     }
 
-    // The movable shifts of A and B starting on [firstDay, lastDay), with
-    // their employee now, sorted by shift.
+    // The movable shifts of A and B that start on [firstDay, lastDay), with their employee, sorted
+    // by shift.
     void collectWindow(const EmployeeSchedule& schedule, int employeeA, int employeeB, int firstDay,
                        int lastDay, std::vector<std::pair<int, int>>& out) const {
         out.clear();
@@ -261,7 +240,7 @@ private:
         ctx.editor.end_batch();
     }
 
-    // The score of the schedule with the swap made, which is then undone.
+    // The score with the swap made; the swap is then undone.
     static Score scoreSwap(optimaru::OperatorContext<EmployeeSchedule>& ctx,
                            const std::vector<std::pair<int, int>>& changes, int employeeA,
                            int employeeB) {

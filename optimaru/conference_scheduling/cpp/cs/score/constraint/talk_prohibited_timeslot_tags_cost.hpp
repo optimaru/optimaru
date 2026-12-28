@@ -5,11 +5,7 @@
 
 namespace cs {
 
-// Hard, weight 1: talkProhibitedTimeslotTagsCost — a timeslot tag the talk
-// forbids and the assigned timeslot carries.
-// Raw cost (one global total) = the sum of prohibited tags the timeslot
-// carries x its duration, per talk; 0 = no violation (no talk sits in a
-// timeslot with a tag it prohibits).
+// Tags a talk prohibits that the timeslot has. Raw cost = such tags x slot duration, per talk.
 struct TalkProhibitedTimeslotTagsCost final : BreakdownConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;

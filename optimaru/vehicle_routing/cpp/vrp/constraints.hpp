@@ -1,16 +1,9 @@
 #ifndef VRP_CONSTRAINTS_HPP
 #define VRP_CONSTRAINTS_HPP
 
-// ---------------------------------------------------------------------------
-// Constraint plugins -- umbrella header
-// ---------------------------------------------------------------------------
-// One component per file under score/constraint/, named after its struct
-// (<subject>_cost.hpp); common.hpp holds what all of them need (the calculator
-// aliases and the route chain walk) and carries the pattern's documentation.
-//
-// Including this header still gives the whole set, so nothing that used it has
-// to change. Adding a component is a file plus a line here (and a line in
-// addDefaultConstraints below when it belongs to the default assembly).
+// All constraint components. Each has its own file under score/constraint/, named after its struct;
+// what they share is in common.hpp. To add one: a file, an include here and, for the default set, a
+// line in defaultConstraints() below.
 
 #include <stdexcept>
 
@@ -44,30 +37,14 @@
 
 namespace vrp {
 
-// ---------------------------------------------------------------------------
-// Standard assembly
-// ---------------------------------------------------------------------------
-// The full provider plus the route policies, each at its component's
-// kDefaultWeight / kDefaultLevel. Solver::solve(plan) and calculateScore
-// score on it. It scores bit-for-bit like the reference ScoreCalculator::score
-// on a plan without route policies other than Vehicle::maxEndTime (which
-// ScoreCalculator scores too), without visit groups and without profile visit
-// lists (the policy, group and profile components cost 0 there, the opt-in
-// objectives weigh 0); the tests hold the two to that. Units come before the globals in
-// list_constraints() / constraint_info(), so visitGroupCost and unassignedVisitsCost are listed
-// last.
-//
-// `defaultConstraints()` hands the whole set back as a ConstraintAssembly,
-// so a caller states only what differs from it:
+// The default constraints, each with its own defaults. constraint_info() reads the catalog off this
+// assembly, which lists the unit constraints before the globals. Change single ones by name:
 //
 //     DecomposedCalculator calc;
 //     defaultConstraints()
 //         .weight("unassignedVisitsCost", 2)
 //         .drop("travelTimeCost")
 //         .into(calc);
-//
-// `addDefaultConstraints(calc)` is the same set poured straight into a
-// calculator, for callers that change nothing.
 inline ConstraintAssembly defaultConstraints() {
     ConstraintAssembly assembly;
     assembly.emplace<VehicleCapacityCost>();
@@ -99,8 +76,7 @@ inline void addDefaultConstraints(DecomposedCalculator& calculator) {
     defaultConstraints().into(calculator);
 }
 
-// Whether some instance of profileForbiddenVisitCost in the assembly scores it as the
-// rule it is: hard, at a weight above 0.
+// Whether the assembly holds a hard instance of profileForbiddenVisitCost at a weight above 0.
 inline bool enforcesForbiddenVisits(const ConstraintAssembly& assembly) {
     for (std::size_t instance = 0;; ++instance) {
         const optimaru::ConstraintMetadata* found =
@@ -110,26 +86,18 @@ inline bool enforcesForbiddenVisits(const ConstraintAssembly& assembly) {
     }
 }
 
-// profileForbiddenVisitCost is always on: on a plan with forbidden visits, a selection that
-// holds no hard instance of it at a weight above 0 gets one at its defaults,
-// beside whatever instance the selection does hold (a soft or weight-0 pick
-// still scores as picked, but no longer switches the rule off). A forbidden
-// visit is no preference to weigh but a job the vehicle cannot do. On a plan
-// without forbidden visits nothing is added. constraint_costs() and every
-// solve of the Python bindings run this. The instance comes after the
-// selection's own, so constraint_costs() keys it "<name>#<k+1>" when the
-// selection holds k (just "<name>" when none): the Python score() reads that
-// key to append the same instance (with_always_on in optimaru/_constraint.py),
-// so keep the two in step.
+// profileForbiddenVisitCost is always on: a plan with forbidden visits gets an instance at its
+// defaults unless the assembly holds a hard one at a weight above 0. The instance comes last, so
+// constraint_costs() gives it the key "<name>#<k+1>" when the assembly holds k. The Python score()
+// reads that key (with_always_on in optimaru/_constraint.py): keep the two in step.
 inline void addAlwaysOnConstraints(ConstraintAssembly& assembly, const VehicleRoutePlan& plan) {
     if (plan.hasForbiddenVisits() && !enforcesForbiddenVisits(assembly))
         assembly.emplace_instance<ProfileForbiddenVisitCost>();
 }
 
-// A caller's selection as every solve scores it: addAlwaysOnConstraints, and
-// a plan that prefers visits needs profilePreferredVisitCost in the selection, the only
-// cost that reads those lists: without it they would be silently ignored, so
-// that throws std::invalid_argument.
+// The caller's assembly as every solve scores it: with addAlwaysOnConstraints(). Throws
+// std::invalid_argument when the plan has preferred visits and the assembly no
+// profilePreferredVisitCost, which would ignore them.
 inline ConstraintAssembly withAlwaysOnConstraints(ConstraintAssembly assembly,
                                                   const VehicleRoutePlan& plan) {
     addAlwaysOnConstraints(assembly, plan);

@@ -14,18 +14,12 @@
 
 namespace st::canon {
 
-// Smart same-class swap (a SmartChangeMove-style pattern): pick a seed lesson,
-// score its swap with up to `candidateCount` random classmates and make the
-// best one. Same-class swaps keep the class occupancy multiset untouched
-// (class-conflict-neutral on dense instances), so this concentrates search
-// effort on the moves that can actually improve. It is an entry of the step's
-// move table (core/optimaru/move/move_table.hpp), drawn on its share of steps
-// beside change and swap.
+// Swaps a lesson with the best of up to `candidateCount` random others of its class. Such swaps
+// never add a class conflict.
 //
-// While a hard constraint is violated the operator makes one plain move of a
-// violating lesson instead (75% a change to an allowed slot, 25% a classmate
-// swap): there the k-fold cost of best-of-k starves the raw move throughput
-// feasibility needs.
+// While a hard constraint is violated it makes one plain move of a violating lesson instead (75% a
+// change to an allowed slot, 25% a swap within the class): speed counts more there than the best of
+// k.
 class SmartClassSwapMove final : public optimaru::BatchMove<Timetable> {
 public:
     SmartClassSwapMove(std::vector<std::vector<int>> lessonsOfClass, std::vector<int> classOf,
@@ -84,7 +78,7 @@ private:
     std::shared_ptr<std::vector<std::vector<int>>> allowedSlots_;
     int candidateCount_;
     const DecomposedCalculator& calculator_;
-    // What the candidates of a step share.
+    // Shared by the candidates of a step.
     int seed_ = -1;
     bool swaps_ = true;        // may swap the seed with a classmate
     bool movesAlone_ = false;  // may move the seed alone

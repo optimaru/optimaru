@@ -1,5 +1,3 @@
-"""Minimal-disruption replanning: `DisruptionCost` with a reference timetable, and `disruption()`."""
-
 import copy
 
 import pytest
@@ -37,8 +35,8 @@ def reference() -> dict:
 def test_the_report_counts_the_periods_at_another_time(reference):
     request = TimetableRequest(model_input=demo_problem())
     assert st.disruption(request, reference, reference) == (0, {}, None)
-    # The earliest Korean period and the latest Math period of C1 trade times: two periods
-    # moved, however the courses' other periods sit around them.
+    # The earliest Korean and the latest Math period of C1 trade times: 2 periods moved, whatever the order of
+    # the courses' other periods.
     korean, math = _slots(reference, "C1-KOR")[0], _slots(reference, "C1-MATH")[-1]
     swapped = copy.deepcopy(reference)
     for lesson in swapped["lessons"]:

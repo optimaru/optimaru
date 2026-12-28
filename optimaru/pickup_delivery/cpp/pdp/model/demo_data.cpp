@@ -15,8 +15,8 @@ int addLocation(PdpRoutePlan& plan, double latitude, double longitude) {
     return index;
 }
 
-// A uniform location in the demo's box, latitude drawn first: two statements,
-// because the order a call's arguments are evaluated in is the compiler's.
+// A uniform location in the demo's box. Two statements, because the evaluation order of call
+// arguments depends on the compiler.
 int addRandomLocation(PdpRoutePlan& plan, std::mt19937_64& rng) {
     const double latitude = optimaru::random_real(rng, 43.751466, 43.809291);
     const double longitude = optimaru::random_real(rng, 11.177210, 11.290195);
@@ -43,8 +43,7 @@ PdpRoutePlan buildRandomInstance(int requestCount, int vehicleCount, std::uint64
         const int pickupLocation = addRandomLocation(plan, rng);
         const int dropoffLocation = addRandomLocation(plan, rng);
 
-        // Both stops of a request share a half-day window: the pickup may
-        // happen any time in it, the dropoff must follow within the same one.
+        // Both stops of a request share a half-day window.
         const bool isMorning = optimaru::random_bool(rng, 0.5);
         const Seconds windowOpen = isMorning ? hourMinute(8, 0) : hourMinute(13, 0);
         const Seconds windowClose = isMorning ? hourMinute(12, 30) : hourMinute(18, 0);

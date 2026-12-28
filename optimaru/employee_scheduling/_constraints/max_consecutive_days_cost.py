@@ -5,8 +5,7 @@ from ._common import _Scoped
 
 @dataclass(frozen=True)
 class MaxConsecutiveDaysCost(_Scoped):
-    """Days beyond `value` in any run of consecutive worked days (value=6: "at most 6
-    days in a row"). Default: hard, weight 1."""
+    """Days beyond `value` in a run of consecutive worked days. Default: hard, weight 1."""
 
     name = "max_consecutive_days_cost"
     label_en = "Max consecutive work days"

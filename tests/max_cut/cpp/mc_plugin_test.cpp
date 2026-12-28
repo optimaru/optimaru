@@ -1,27 +1,4 @@
-// Plugin-assembly tests (mc/constraints.hpp), engine test/ style.
-//   (a) the default assembly == ScoreCalculator (the full recompute) bit for
-//       bit on random assignments (-1 sides included), the score and every
-//       unit cost (== ScoreCalculator::rawCosts)
-//   (b) assembly incremental == full recompute: random moves through the
-//       engine's Editor protocol, with the defaults and with the
-//       opt-in imbalance switched on; after each move the score and every
-//       unit cost equal the full recompute's, and every constraint is
-//       non-zero at some point of the walk
-//   (c) dropping one component removes exactly its term
-//   (d) weight / level / exponent overrides
-//   (e) constraint_totals() explains the score
-//   (f) a ScoreChecks::Full solve(problem, calculator), exact size included
-//   (g) the defaultConstraints() builder: named edits == a by-hand assembly
-//   (h) raw costs by hand through constraint_costs(): positive and zero per
-//       constraint (fixture H), the edge cases, the -1 rules
-//   (i) the catalog (info() == the components' constants) and the guards
-//   (j) repeated components and the offset / clip knobs: a hand-calculated
-//       repeat, a repeat on its own level (hard next to the soft default),
-//       threshold and literal offsets by hand per side (a side of raw 0
-//       counts in literal mode) and on the globals' totals, the literal
-//       formula refused on hard at reset and kept on soft, incremental == a
-//       fresh recompute over a random walk and a ScoreChecks::Full solve with
-//       repeated, shifted components on both levels
+// Tests of the constraint components and the assembly (mc/constraints.hpp).
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -52,9 +29,7 @@ Score scoreWith(DecomposedCalculator& calculator, MaxCutProblem& problem) {
     return calculator.score();
 }
 
-// -------------------------------------------------------------------------
-// (a) The default assembly vs the full recompute.
-// -------------------------------------------------------------------------
+// The default assembly == the full recompute.
 void verifyAssemblyParity() {
     std::printf("== (a) Default assembly == full recompute ==\n");
     int mismatches = 0;
@@ -83,15 +58,11 @@ void verifyAssemblyParity() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (b) Assembly incremental == full recompute, per constraint.
-// -------------------------------------------------------------------------
+// Random walk: incremental == full recompute, per constraint.
 void verifyIncremental() {
     std::printf("== (b) Assembly incremental == full recompute, per constraint ==\n");
-    // Two assemblies: the defaults (compared with the full recompute) and
-    // the opt-in imbalance switched on at weight 1, so its incremental term
-    // also reaches the score: hard -(fixed + same + different + size), soft
-    // cut - imbalance.
+    // The defaults, and the defaults with the imbalance at weight 1, so that its incremental cost
+    // reaches the score too.
     for (const bool imbalanceOn : {false, true}) {
         int nonZero[kConstraintCount] = {};
         int mismatches = 0;
@@ -166,9 +137,6 @@ void verifyIncremental() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (c) Dropping one component removes exactly its term.
-// -------------------------------------------------------------------------
 void verifyPartialAssemblies() {
     std::printf("== (c) Partial assemblies ==\n");
     MaxCutProblem p = fixtureH();
@@ -179,7 +147,7 @@ void verifyPartialAssemblies() {
         const char* name;
         Score expected;
     };
-    // The default score is -5hard/2soft; each line is the score without one.
+    // The default score is -5hard/2soft; each line is the score without one constraint.
     const Case cases[] = {
             {"fixedPartitionCost", {-5 + raw.fixedTotal(), 2.0}},
             {"samePartitionPairsCost", {-5 + raw.sameTotal(), 2.0}},
@@ -198,9 +166,6 @@ void verifyPartialAssemblies() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (d) Overrides.
-// -------------------------------------------------------------------------
 void verifyOverrides() {
     std::printf("== (d) Weight / level / exponent overrides ==\n");
     MaxCutProblem p = fixtureH();
@@ -233,8 +198,8 @@ void verifyOverrides() {
               "partitionImbalanceCost made hard: -5 - 2");
     }
     {
-        // Exponent 2 shapes each side: the size bounds [1, 1] stay 1 + 1; a
-        // side holding two violations becomes 2^2 = 4.
+        // Exponent 2 shapes each side: the size costs [1, 1] stay 1 + 1, and a side with two
+        // violations gives 2^2 = 4.
         DecomposedCalculator calculator;
         defaultConstraints().exponent("partitionSizeBoundsCost", 2).into(calculator);
         check(sameScore(scoreWith(calculator, p), Score{-5, 2.0}),
@@ -253,14 +218,14 @@ void verifyOverrides() {
               "fixedPartitionCost [3, 0]: 3 at exponent 1, 9 at exponent 2 (per side)");
     }
     {
-        // Exponent on the reward is sign-preserving: -(2^2) = -4, soft +4.
+        // The reward keeps its sign: -(2^2) = -4, so soft +4.
         DecomposedCalculator calculator;
         defaultConstraints().exponent("cutWeightCost", 2).into(calculator);
         check(sameScore(scoreWith(calculator, p), Score{-5, 4.0}),
               "cutWeightCost [-2] at exponent 2: soft 4");
     }
     {
-        // Hard is rounded per side: 0.4 on [1, 1] gives round(0.4) * 2 = 0.
+        // Rounded per side: round(0.4) on [1, 1] gives 0.
         DecomposedCalculator calculator;
         defaultConstraints().weight("partitionSizeBoundsCost", 0.4).into(calculator);
         check(scoreWith(calculator, p).hard == -3,
@@ -269,9 +234,6 @@ void verifyOverrides() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (e) constraint_totals() explains the score.
-// -------------------------------------------------------------------------
 void verifyConstraintTotals() {
     std::printf("== (e) constraintTotals() ==\n");
     MaxCutProblem p = randomInstance(30, 41);
@@ -295,9 +257,6 @@ void verifyConstraintTotals() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (f) ScoreChecks::Full solve on the plugin path.
-// -------------------------------------------------------------------------
 bool fullAssertSolve(MaxCutProblem& p, ConstraintAssembly assembly, const std::string& label) {
     Solver::Config config;
     config.time_limit = std::chrono::seconds(10);
@@ -353,9 +312,6 @@ void verifyFullAssertSolve() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (g) The assembly builder.
-// -------------------------------------------------------------------------
 void verifyAssemblyBuilder() {
     std::printf("== (g) defaultConstraints() builder ==\n");
     MaxCutProblem p = randomInstance(25, 17);
@@ -393,9 +349,6 @@ void verifyAssemblyBuilder() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (h) Raw costs by hand, read through constraint_costs().
-// -------------------------------------------------------------------------
 using Costs = std::vector<double>;
 
 Costs rawCosts(MaxCutProblem& problem, const std::string& name) {
@@ -446,7 +399,6 @@ void verifyRawCostsByHand() {
               "cutWeightCost: [-3] (self-loop 5 never cut)");
     }
     {
-        // Self-pairs.
         MaxCutProblem p = graph({"A", "B"}, {});
         p.samePartitionPairs = {{0, 0}};
         p.differentPartitionPairs = {{1, 1}};
@@ -457,7 +409,7 @@ void verifyRawCostsByHand() {
               "a different self-pair: [0, 1]");
     }
     {
-        // The -1 rules, the same as the full recompute's (mc/model/domain.hpp).
+        // Unassigned vertices (mc/model/domain.hpp).
         MaxCutProblem p = graph({"A", "B", "C"}, {{0, 1, 4}, {1, 2, 5}});
         p.fixedSide[2] = 1;
         p.samePartitionPairs = {{0, 1}, {1, 0}};
@@ -475,9 +427,6 @@ void verifyRawCostsByHand() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (i) The catalog and the reward guards.
-// -------------------------------------------------------------------------
 bool throwsInvalid(const std::function<void()>& edit) {
     try {
         edit();
@@ -535,7 +484,7 @@ void verifyCatalog() {
     check(throwsInvalid([] { defaultConstraints().exponent("fixedPartitionCost", 0); }),
           "a zero exponent throws");
     {
-        // A medium level needs a domain medium fold: max-cut declares none.
+        // Max-cut has no medium level.
         MaxCutProblem p = fixtureH();
         p.side = {1, 1, 0, 0};
         ScoreCalculator::prepare(p);
@@ -566,21 +515,16 @@ void verifyCatalog() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (j) Repeated components and offsets. A repeat is a fresh copy of a
-// default component (another defaultConstraints(), the one name kept, its
-// knobs re-stated) appended with add_instances(), as the Python bindings
-// build it from a pick list. The four unit constraints shape each side, the
-// two globals their total.
-// -------------------------------------------------------------------------
+// A fresh copy of one default component, to be appended with add_instances() as the Python bindings
+// do for a pick list.
 ConstraintAssembly copyOf(const std::string& name) {
     ConstraintAssembly copy = defaultConstraints();
     copy.only({name});
     return copy;
 }
 
-// Fixture H positive: fixed [1, 0], same [1, 0], different [0, 1], size
-// [1, 1], imbalance 2, cut -2.
+// Fixture H, positive: fixed [1, 0], same [1, 0], different [0, 1], size [1, 1], imbalance 2, cut
+// -2.
 MaxCutProblem hPositive() {
     MaxCutProblem p = fixtureH();
     p.side = {0, 1, 1, 1};
@@ -593,13 +537,9 @@ Score scoreOf(ConstraintAssembly assembly, MaxCutProblem p) {
     return scoreWith(calculator, p);
 }
 
-// Every kind repeated or shifted at least once: per-member deltas, pair
-// deltas, the O(1) re-cost, both member-change globals, the reward in both
-// modes, a fractional hard weight on a threshold offset (hard refuses the
-// literal formula with an offset, so the literal copies of the hard unit
-// constraints sit on soft); and repeats on the other level than their
-// default: the size bounds demoted to soft, the imbalance promoted to hard
-// (threshold).
+// Every kind of constraint repeated or shifted, the reward in both modes, a fractional hard weight
+// with a threshold, and repeats on another level than the default. Literal copies of the hard
+// constraints are soft: hard refuses the literal formula with an offset.
 ConstraintAssembly repeatedAssembly() {
     ConstraintAssembly assembly = defaultConstraints();
     assembly.weight("partitionImbalanceCost", 2.0).offset("partitionImbalanceCost", 3.0);
@@ -642,7 +582,7 @@ ConstraintAssembly repeatedAssembly() {
 void verifyRepeatsAndOffsets() {
     std::printf("== (j) Repeated components, offset / clip ==\n");
     {
-        // size per side [1, 1]: (1 + 1) + 2 x (1^2 + 1^2) = 6 hard.
+        // Size [1, 1]: (1 + 1) + 2 x (1^2 + 1^2) = 6 hard.
         ConstraintAssembly assembly = copyOf("partitionSizeBoundsCost");
         assembly.add_instances(std::move(copyOf("partitionSizeBoundsCost")
                                                  .weight("partitionSizeBoundsCost", 2.0)
@@ -661,8 +601,7 @@ void verifyRepeatsAndOffsets() {
               "two instances, the same raw costs per side, each with its own knobs");
     }
     {
-        // Each instance on its own level: the soft imbalance (2, at weight 1)
-        // next to a hard repeat, 2 x (2 - 1) beyond its offset.
+        // Each pick on its own level: imbalance 2 on soft, 2 x (2 - 1) on hard.
         ConstraintAssembly assembly = copyOf("partitionImbalanceCost");
         assembly.weight("partitionImbalanceCost", 1.0);
         assembly.add_instances(std::move(copyOf("partitionImbalanceCost")
@@ -688,9 +627,8 @@ void verifyRepeatsAndOffsets() {
     }
     {
         const MaxCutProblem p = hPositive();
-        // The four unit constraints are hard by default, which refuses the
-        // literal formula with an offset, so its numbers are checked on soft
-        // (not rounded); hard rounds a threshold per side.
+        // On soft: hard refuses the literal formula with an offset. Hard rounds a threshold per
+        // side.
         check(sameScore(scoreOf(copyOf("differentPartitionPairsCost")
                                         .soft("differentPartitionPairsCost")
                                         .offset("differentPartitionPairsCost", 1.0)
@@ -782,11 +720,9 @@ void verifyRepeatsAndOffsets() {
               "constraintCosts() reports the offset and clip, the raw side costs unshaped");
     }
     {
-        // On hard the literal formula with an offset is refused at reset,
-        // whichever sign and setter order, for a hard default unit constraint
-        // and for the soft imbalance moved to hard: +1 on different [0, 1]
-        // would reward the clean side and score a violated pair +1 hard, -1
-        // would charge both sides of a clean partition.
+        // On hard the literal formula with an offset is refused at reset, for either sign and any
+        // setter order: +1 on different [0, 1] would reward the clean side, -1 would charge both
+        // sides of a clean partition.
         auto refusal = [](const std::string& name) {
             return "Constraint '" + name +
                    "' cannot use clip=false with a non-zero offset on a level that counts "

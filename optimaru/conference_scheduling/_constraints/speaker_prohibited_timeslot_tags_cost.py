@@ -2,8 +2,7 @@ from ..._constraint import Constraint
 
 
 class SpeakerProhibitedTimeslotTagsCost(Constraint):
-    """Tags a speaker prohibits that the assigned timeslot carries. Valued by tags × duration.
-    Default: hard, weight 1."""
+    """Tags a speaker prohibits that the assigned timeslot has. Valued by tags × duration. Default: hard, weight 1."""
 
     name = "speaker_prohibited_timeslot_tags_cost"
     label_en = "Speaker prohibited timeslot tags"

@@ -20,11 +20,8 @@
 
 namespace es {
 
-// The full recompute is the eight default components at their component
-// defaults (constraints.hpp defaultConstraints()), summed without weights:
-// every default weight is 1 and the levels are the ones below. The plugin
-// tests check the two paths agree; these asserts keep the hand-written sums
-// honest if a default ever moves.
+// The full recompute sums the eight default components without weights. These asserts fail when a
+// default weight or level changes.
 static_assert(RequiredSkillCost::kDefaultWeight == 1.0 &&
                       EmployeeUnavailabilityCost::kDefaultWeight == 1.0 &&
                       ShiftOverlapCost::kDefaultWeight == 1.0 &&
@@ -45,32 +42,31 @@ static_assert(RequiredSkillCost::kDefaultLevel == optimaru::Level::Hard &&
               "the full recompute puts the first five defaults on hard, the rest on soft");
 
 void ScoreCalculator::prepare(EmployeeSchedule& schedule) {
-    // Results are read by shift id and name the employee of each shift, so both name one thing.
+    // Results name shifts and employees by these.
     optimaru::require_unique_ids(schedule.shifts, "shift");
     optimaru::require_unique_keys(schedule.employees, &Employee::name, "employee", "name");
 
     const int employeeCount = static_cast<int>(schedule.employees.size());
     std::unordered_map<std::string, int> skillId;
     for (Shift& sh : schedule.shifts) {
-        // The rules index per-day tables by these day numbers without a check.
+        // The constraints index tables per day by these without a check.
         if (sh.start < 0 || sh.end <= sh.start || dayOf(sh.end) > MAX_DAY) {
             throw std::invalid_argument("shift '" + sh.id + "': need 0 <= start < end up to day " +
                                         std::to_string(MAX_DAY) +
                                         ", got start=" + std::to_string(sh.start) +
                                         ", end=" + std::to_string(sh.end));
         }
-        // Every calculator indexes the employee list by this without a check.
+        // The calculators index the employees by this without a check.
         if (sh.employeeIndex < -1 || sh.employeeIndex >= employeeCount) {
             throw std::invalid_argument("shift '" + sh.id + "': employee_index " +
                                         std::to_string(sh.employeeIndex) + " is out of range -1.." +
                                         std::to_string(employeeCount - 1));
         }
-        // Nothing may place a pinned shift, so it has to arrive placed.
+        // Nothing may place a pinned shift.
         if (sh.pinned && sh.employeeIndex < 0) {
             throw std::invalid_argument("shift '" + sh.id + "' is pinned but has no employee");
         }
-        // Empty requiredSkill == no skill requirement: bit 0 (matches everyone,
-        // never a miss). Don't intern "" as a phantom skill nobody holds.
+        // No skill required: bit 0, which matches everyone.
         sh.requiredSkillBit = 0;
         if (!sh.requiredSkill.empty()) {
             const int id = skillId.emplace(sh.requiredSkill, static_cast<int>(skillId.size()))
@@ -83,7 +79,7 @@ void ScoreCalculator::prepare(EmployeeSchedule& schedule) {
         sh.startDay = static_cast<int>(dayOf(sh.start));
         sh.endDay = static_cast<int>(dayOf(sh.end));
     }
-    // Only required skills get a bit: one no shift asks for cannot change a score.
+    // Only required skills get a bit; the others cannot change a score.
     for (Employee& e : schedule.employees) {
         std::uint64_t mask = 0;
         for (const std::string& sk : e.skills) {
@@ -96,8 +92,7 @@ void ScoreCalculator::prepare(EmployeeSchedule& schedule) {
 
 Minutes ScoreCalculator::minutesOnDay(const Shift& shift, DayIndex day) {
     Minutes dayStart = day * MINUTES_PER_DAY;
-    // Whole minutes are counted up to 23:59, so the usable window ends one minute
-    // short of midnight when a shift reaches or crosses the day boundary.
+    // A day counts up to 23:59: a shift that reaches midnight loses its last minute there.
     Minutes lo = std::max(shift.start, dayStart);
     Minutes hi = std::min(shift.end, dayStart + MINUTES_PER_DAY);
     if (hi >= dayStart + MINUTES_PER_DAY) {
@@ -132,12 +127,12 @@ std::int64_t ScoreCalculator::shiftSoftDelta(const Employee& emp, const Shift& s
 
 std::int64_t ScoreCalculator::pairHardPenalty(const Shift& a, const Shift& b) {
     std::int64_t p = 0;
-    // shiftOverlapCost (overlap minutes).
+    // shiftOverlapCost, in minutes.
     Minutes overlap = std::min(a.end, b.end) - std::max(a.start, b.start);
     if (overlap > 0) p += overlap;
-    // maxOneShiftPerDayCost (precomputed day index avoids a division per pair).
+    // maxOneShiftPerDayCost.
     if (a.startDay == b.startDay) p += 1;
-    // minRestCost at its default 10-hour threshold (a zero gap counts).
+    // minRestCost at 10 hours; a gap of zero counts.
     const Shift& early = (a.start <= b.start) ? a : b;
     const Shift& late = (a.start <= b.start) ? b : a;
     if (early.end <= late.start) {
@@ -168,7 +163,7 @@ Score ScoreCalculator::score(EmployeeSchedule& schedule) {
         if (e >= 0) byEmployee[e].push_back(i);
     }
 
-    // Per-shift constraints (a pinned shift contributes nothing here).
+    // Costs per shift; a pinned one adds nothing.
     for (const Shift& shift : shifts) {
         if (shift.employeeIndex < 0) continue;
         const Employee& emp = employees[shift.employeeIndex];
@@ -176,7 +171,7 @@ Score ScoreCalculator::score(EmployeeSchedule& schedule) {
         score.soft += shiftSoftDelta(emp, shift);
     }
 
-    // Pairwise constraints (same employee; pinned shifts count).
+    // Costs per pair of one employee's shifts; pinned ones count.
     for (const std::vector<int>& group : byEmployee) {
         for (std::size_t a = 0; a < group.size(); ++a) {
             for (std::size_t b = a + 1; b < group.size(); ++b) {
@@ -185,7 +180,7 @@ Score ScoreCalculator::score(EmployeeSchedule& schedule) {
         }
     }
 
-    // Soft: shiftCountImbalanceCost (all employees, including zero).
+    // shiftCountImbalanceCost, over all employees.
     if (!employees.empty()) {
         long sum = 0, sumSq = 0;
         for (const auto& g : byEmployee) {

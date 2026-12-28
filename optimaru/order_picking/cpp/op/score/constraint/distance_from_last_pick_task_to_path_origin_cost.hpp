@@ -5,10 +5,7 @@
 
 namespace op {
 
-// Soft, weight 1: distanceFromLastPickTaskToPathOriginCost — the walk back
-// from the trolley's final pick to where it started. Raw cost per trolley =
-// the warehouse distance (m) from its last pick to its start location; an
-// empty trolley never leaves, so it costs 0.
+// The walk back. Per trolley: the meters from its last pick to its start; 0 for an empty trolley.
 struct DistanceFromLastPickTaskToPathOriginCost final
     : detail::TrolleyLoadsConstraint<DistanceFromLastPickTaskToPathOriginCost> {
     static constexpr double kDefaultWeight = 1.0;

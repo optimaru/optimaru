@@ -5,10 +5,7 @@
 
 namespace st::canon {
 
-// teacherFreeDayCost — soft, weight 30. Raw cost = the worked requested free
-// days: (teacher, day) pairs with any lesson on a day the teacher asked to
-// keep free (preferred_free_days), i.e. teacherWorkdayCost restricted to
-// those days; 0 = every requested free day stays free.
+// (teacher, day) pairs with a lesson on a day the teacher asked to have free (preferred_free_days).
 struct TeacherFreeDayCost final : OccupancyMetricConstraint {
     static constexpr double kDefaultWeight = 30.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;

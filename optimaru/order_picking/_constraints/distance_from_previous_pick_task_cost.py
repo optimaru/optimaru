@@ -2,9 +2,9 @@ from ..._constraint import Constraint
 
 
 class DistanceFromPreviousPickTaskCost(Constraint):
-    """Travel distance from each pick to the next. Default: soft, weight 1.
-
-    For the first pick, the trolley's parking spot stands in as the "previous location"."""
+    """Meters from each pick to the next, from the trolley's start to its first pick included. Default: soft,
+    weight 1.
+    """
 
     name = "distance_from_previous_pick_task_cost"
     label_en = "Distance between picks"

@@ -5,14 +5,8 @@
 
 namespace cs {
 
-// Soft, weight 1, REWARD (raw cost <= 0; never hard, not flippable):
-// audienceTypeDiversityCost — one timeslot serving audiences at once, weighed
-// by audience types times the slot duration. The arithmetic is kept on
-// purpose: it rewards same-timeslot pairs that SHARE
-// an audience type, not pairs of different audiences, despite the name.
-// Raw cost (one global total) = the sum of -(shared audience types x the
-// timeslot's duration) for each pair of talks in the same timeslot; 0 = no
-// reward earned (no same-timeslot pair shares an audience type).
+// Reward: talks in one timeslot that share an audience type (despite the name). Raw cost = -(shared
+// audience types x slot duration) per pair.
 struct AudienceTypeDiversityCost final : BreakdownConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;

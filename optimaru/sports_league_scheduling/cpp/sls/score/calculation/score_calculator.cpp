@@ -17,7 +17,6 @@ namespace sls {
 void ScoreCalculator::prepare(LeagueSchedule& schedule) {
     if (schedule.prepared) return;
 
-    // Results are read by id, so every id names one thing.
     optimaru::require_unique_ids(schedule.teams, "team");
     optimaru::require_unique_ids(schedule.matches, "match");
 
@@ -29,8 +28,7 @@ void ScoreCalculator::prepare(LeagueSchedule& schedule) {
 
     const int teamCount = schedule.teamCount();
 
-    // Distance matrix: empty means "all zero" (handy for constraint tests);
-    // anything else must be a full teamCount x teamCount matrix.
+    // Empty means all 0; otherwise the matrix must be teams x teams.
     if (schedule.distanceToTeam.empty()) {
         schedule.distanceToTeam.assign(teamCount, std::vector<int>(teamCount, 0));
     }
@@ -43,10 +41,7 @@ void ScoreCalculator::prepare(LeagueSchedule& schedule) {
         }
     }
 
-    // Dense numbering of the round indices (see Round in domain.hpp): the
-    // distinct indices in order, consecutive ones one apart and every gap one
-    // unused number, plus the existence table over it (constraints probe
-    // number - 1 / number + 1).
+    // The dense numbers of the round indices (see Round in domain.hpp).
     std::vector<int> indices;
     indices.reserve(schedule.rounds.size());
     for (const Round& round : schedule.rounds) {
@@ -57,8 +52,7 @@ void ScoreCalculator::prepare(LeagueSchedule& schedule) {
     indices.erase(std::unique(indices.begin(), indices.end()), indices.end());
     std::vector<int> denseOf(indices.size(), 0);
     for (std::size_t i = 1; i < indices.size(); ++i) {
-        // Not `indices[i] - indices[i - 1] == 1`: the difference of two ints is
-        // only safe to form this way round.
+        // Written this way round, because `indices[i] - indices[i - 1]` could overflow.
         denseOf[i] = denseOf[i - 1] + (indices[i - 1] == indices[i] - 1 ? 1 : 2);
     }
     schedule.maxRoundIndex = indices.empty() ? -1 : denseOf.back();
@@ -72,9 +66,7 @@ void ScoreCalculator::prepare(LeagueSchedule& schedule) {
         schedule.roundIndexExists[static_cast<std::size_t>(denseOf[at])] = 1;
     }
 
-    // Intern the ordered (home, away) pairs of the matches into dense ids and
-    // resolve each match's reversed pair (repeatMatchOnNextDayCost needs
-    // "does a reversed fixture sit on the next round index").
+    // An id per ordered (home, away) pair, and per match the id of its reversed pair.
     std::unordered_map<int, int> pairIds;
     auto keyOf = [teamCount](int home, int away) { return home * teamCount + away; };
     for (Match& match : schedule.matches) {
@@ -131,10 +123,7 @@ std::int64_t ScoreCalculator::runPenalty(const std::vector<int>& cnt) {
     return penalty;
 }
 
-// The full recompute is the default assembly (sls/constraints.hpp), so the
-// weighted totals read the same kDefaultWeight constants the components carry
-// (kHardWeight / kSoftWeight check that each one is integral and on the level
-// it is summed into).
+// kHardWeight and kSoftWeight check that each default weight is integral and on its level.
 std::int64_t Breakdown::hardTotal() const {
     return kHardWeight<TeamConflictCost> * teamConflictCost +
            kHardWeight<ConsecutiveHomeMatchesCost> * consecutiveHomeMatchesCost +
@@ -153,12 +142,12 @@ std::int64_t Breakdown::softTotal() const {
 
 Breakdown ScoreCalculator::computeBreakdown(LeagueSchedule& schedule) {
     prepare(schedule);
-    requireRoundsInRange(schedule);  // the assignment may be newer than prepare
+    requireRoundsInRange(schedule);  // the rounds may be newer than prepare()
     Breakdown b;
     const int teamCount = schedule.teamCount();
     const int indexCount = schedule.maxRoundIndex + 1;
 
-    // Assigned matches bucketed by round *index* (the constraint key).
+    // The assigned matches per round index.
     std::vector<std::vector<int>> roundMatches(indexCount);
     std::vector<int> homeCnt(static_cast<std::size_t>(teamCount) * indexCount, 0);
     std::vector<int> awayCnt(static_cast<std::size_t>(teamCount) * indexCount, 0);
@@ -166,26 +155,23 @@ Breakdown ScoreCalculator::computeBreakdown(LeagueSchedule& schedule) {
 
     for (int m = 0; m < schedule.matchCount(); ++m) {
         const Match& match = schedule.matches[m];
-        if (match.round < 0) continue;  // unassigned: contributes nothing
+        if (match.round < 0) continue;
         const int ri = schedule.roundIndexOf(match.round);
         roundMatches[ri].push_back(m);
         ++homeCnt[static_cast<std::size_t>(match.homeTeam) * indexCount + ri];
         ++awayCnt[static_cast<std::size_t>(match.awayTeam) * indexCount + ri];
         ++pairCnt[static_cast<std::size_t>(match.pairId) * indexCount + ri];
 
-        // soft 5 + 9: first/last round-index hops.
         if (ri == 0 || !schedule.roundIndexExists[ri - 1])
             b.startToAwayHopCost += schedule.distance(match.awayTeam, match.homeTeam);
         if (ri == schedule.maxRoundIndex || !schedule.roundIndexExists[ri + 1])
             b.awayToEndHopCost += schedule.distance(match.homeTeam, match.awayTeam);
 
-        // soft 10: classic matches outside weekends/holidays.
         if (match.classicMatch && !schedule.rounds[match.round].weekendOrHoliday)
             ++b.workdayClassicMatchesCost;
     }
 
-    // hard 1: same-round pairs sharing at least one team (counted once even
-    // when they share both).
+    // A pair that shares both teams counts once.
     for (const std::vector<int>& bucket : roundMatches) {
         for (std::size_t i = 0; i < bucket.size(); ++i) {
             const Match& a = schedule.matches[bucket[i]];
@@ -199,7 +185,6 @@ Breakdown ScoreCalculator::computeBreakdown(LeagueSchedule& schedule) {
         }
     }
 
-    // hard 2 + 3: consecutive home/away round-index runs per team.
     for (int t = 0; t < teamCount; ++t) {
         const std::size_t base = static_cast<std::size_t>(t) * indexCount;
         std::vector<int> home(homeCnt.begin() + base, homeCnt.begin() + base + indexCount);
@@ -208,7 +193,6 @@ Breakdown ScoreCalculator::computeBreakdown(LeagueSchedule& schedule) {
         b.consecutiveAwayMatchesCost += runPenalty(away);
     }
 
-    // hard 4: reversed fixture on the next round index (once per match).
     for (const Match& match : schedule.matches) {
         if (match.round < 0 || match.reversePairId < 0) continue;
         const int ri = schedule.roundIndexOf(match.round);
@@ -218,7 +202,7 @@ Breakdown ScoreCalculator::computeBreakdown(LeagueSchedule& schedule) {
         }
     }
 
-    // soft 6 + 7 + 8: hops between matches on consecutive round indices.
+    // Hops between matches on consecutive round indices.
     for (int ri = 0; ri + 1 < indexCount; ++ri) {
         for (int mi : roundMatches[ri]) {
             const Match& m1 = schedule.matches[mi];
@@ -241,8 +225,7 @@ Score ScoreCalculator::score(LeagueSchedule& schedule) {
     const Breakdown b = computeBreakdown(schedule);
     Score score;
     score.hard = -b.hardTotal();
-    // Not `0.0 - x`: GCC folds that into a negation for an integer x, which
-    // gives -0.0 for a zero total.
+    // Not `0.0 - x`: GCC turns that into a negation, which gives -0.0 for a zero total.
     score.soft = optimaru::without_negative_zero(-static_cast<double>(b.softTotal()));
     schedule.score = score;
     return score;

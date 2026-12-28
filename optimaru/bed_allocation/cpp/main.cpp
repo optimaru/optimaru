@@ -1,9 +1,6 @@
-// Bed-allocation demo: builds the demo instance (1 department, 10
-// SAME_GENDER rooms with 13 beds, 28 nights, ~75 stays with fixed
-// gender/age/equipment distributions), solves for N seconds and asserts the
-// result is feasible (hard == 0). The instance is derived from the Timefold
-// Quickstarts `bed-allocation` example's demo data (Apache-2.0; see the
-// repository NOTICE).
+// Demo: 1 department, 10 SAME_GENDER rooms with 13 beds, 28 nights and about 75 stays, solved for N
+// seconds. Fails unless hard is 0. Derived from the demo data of the Timefold Quickstarts
+// `bed-allocation` example (Apache-2.0; see the repository NOTICE).
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -22,7 +19,7 @@ namespace {
 const std::vector<std::string> SPECIALTIES = {"Specialty1", "Specialty2", "Specialty3"};
 const std::vector<std::string> EQUIPMENT_TYPES = {"telemetry", "television", "oxygen", "nitrogen"};
 
-// Draws the index of the first cumulative threshold >= a unit draw.
+// The index of the first cumulative threshold >= a random draw.
 int drawIndex(std::mt19937_64& rng, const std::vector<double>& cumulative) {
     const double draw = optimaru::random_unit(rng);
     for (std::size_t i = 0; i < cumulative.size(); ++i) {
@@ -45,15 +42,14 @@ BedPlan generateDemoData() {
     std::mt19937_64 rng(0);
     BedPlan plan;
 
-    // Department: one, offering Specialty1 at priority 1 and the others at 2.
+    // One department: Specialty1 at priority 1, the others at 2.
     Department department;
     department.id = "1";
     department.name = "Department";
     department.specialtyToPriority = {{"Specialty1", 1}, {"Specialty2", 2}, {"Specialty3", 2}};
     plan.departments.push_back(department);
 
-    // Rooms: 10, all SAME_GENDER (the generator applies it to every room);
-    // capacities 80% -> 1, 10% -> 2, 10% -> 3.
+    // 10 rooms, all SAME_GENDER. Capacity: 80% 1, 10% 2, 10% 3.
     const int roomCount = 10;
     for (int r = 0; r < roomCount; ++r) {
         Room room;
@@ -70,8 +66,7 @@ BedPlan generateDemoData() {
         for (int i = 0; i < roomCount; ++i)
             plan.rooms[order[i]].capacity = i < 8 ? 1 : (i == 8 ? 2 : 3);
 
-        // 76% of the rooms carry equipment; count distribution 11% one /
-        // 16% two / 42% three / 31% four.
+        // 76% of the rooms have equipment: 11% one item, 16% two, 42% three, 31% four.
         optimaru::random_shuffle(order.begin(), order.end(), rng);
         for (int i = 0; i < static_cast<int>(0.76 * roomCount); ++i) {
             const int equipmentCount = drawIndex(rng, {0.11, 0.27, 0.69, 1.0}) + 1;
@@ -82,7 +77,7 @@ BedPlan generateDemoData() {
         }
     }
 
-    // Beds: one per unit of room capacity.
+    // One bed per unit of room capacity.
     for (int r = 0; r < roomCount; ++r) {
         for (int i = 0; i < plan.rooms[r].capacity; ++i) {
             Bed bed;
@@ -93,9 +88,8 @@ BedPlan generateDemoData() {
         }
     }
 
-    // Stays: one timeline per room over 28 nights (days 0..27), stay lengths
-    // 5% one night / 25% two / 65% three / 5% four, one free night between
-    // consecutive stays of a timeline.
+    // Each room's 28 nights (days 0..27) are filled with stays one after the other, a free night
+    // between them. Length: 5% 1 night, 25% 2, 65% 3, 5% 4.
     const int lastDay = 27;
     for (int r = 0; r < roomCount; ++r) {
         int currentDay = 0;
@@ -116,10 +110,9 @@ BedPlan generateDemoData() {
         }
     }
 
-    // Patients: 50/50 gender; the age buckets below; preferred maximum
-    // room capacity 34% -> 1 / 34% -> 2 / 32% -> 3; required equipment 12%
-    // none / 47% one / 41% two; preferred equipment 29% one / 53% two /
-    // 16% three / 2% four.
+    // Patients: 50/50 gender, the age buckets below. Preferred maximum room capacity: 34% 1, 34% 2,
+    // 32% 3. Required equipment: 12% none, 47% one, 41% two. Preferred equipment: 29% one, 53% two,
+    // 16% three, 2% four.
     const std::vector<std::pair<int, int>> ageBuckets = {{0, 10},  {11, 20},  {21, 30},  {31, 40},
                                                          {41, 50}, {51, 60},  {61, 70},  {71, 80},
                                                          {81, 90}, {91, 100}, {101, 109}};

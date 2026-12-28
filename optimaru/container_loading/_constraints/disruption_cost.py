@@ -2,16 +2,15 @@ from ..._constraint import ListDisruption
 
 
 class DisruptionCost(ListDisruption):
-    """Items in another container than in a reference plan (minimal-disruption replanning). Default: soft,
-    weight 1; in no default set.
+    """Items in another container than in a reference plan (minimal-disruption replanning). Default: soft, weight
+    1; in no default set.
 
-    ``DisruptionCost(reference=earlier)`` with ``earlier`` a solved `ContainerLoadingProblemModel` (or its
-    dict), matched by container and item id (the instances of a type with a quantity by their position,
-    "id#1", "id#2", ...): per container, the items its reference loading order held that left it (to
-    another container, or out of every loading order). ``predecessor_weight`` adds that much per item
-    whose predecessor in its loading order changed (0.0 by default). It counts loading orders, not
-    placements: an item still in its reference container's order counts 0 there even where the
-    decoder finds it no place."""
+    ``DisruptionCost(reference=earlier)`` takes a solved `ContainerLoadingProblemModel` (or its dict), matched
+    by container and item id (the containers of a type with a quantity as "id#1", "id#2", ...). A unit is a
+    container: the items that left its loading order. ``predecessor_weight`` adds that much per item whose
+    predecessor in its loading order changed (default 0.0). It compares loading orders, so an item still in its
+    container's order counts 0 even when it has no place there.
+    """
 
     description_en = (
         "Items loaded into another container than in the reference plan, or left out of every container, counted "

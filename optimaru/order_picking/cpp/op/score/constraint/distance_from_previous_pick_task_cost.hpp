@@ -5,11 +5,8 @@
 
 namespace op {
 
-// Soft, weight 1: distanceFromPreviousPickTaskCost — the walk from each pick
-// to the next one, with the trolley's own parking spot standing in as the
-// "previous" location of the first pick. Raw cost per trolley = the summed
-// warehouse distance (m) start -> first pick -> ... -> last pick, without the
-// return leg; 0 for an empty trolley (or picks all on its parking spot).
+// The walk to and between the picks. Per trolley: the meters start -> first pick -> ... -> last
+// pick, without the way back; 0 for an empty trolley.
 struct DistanceFromPreviousPickTaskCost final
     : detail::TrolleyLoadsConstraint<DistanceFromPreviousPickTaskCost> {
     static constexpr double kDefaultWeight = 1.0;

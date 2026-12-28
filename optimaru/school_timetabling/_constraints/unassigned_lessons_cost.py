@@ -4,13 +4,11 @@ from ..._constraint import Constraint
 class UnassignedLessonsCost(Constraint):
     """Weekly periods left without a slot. Default: hard, weight 1.
 
-    Demoting it with ``level="soft"`` gives **partial timetabling** (the CP-SAT
-    reference's relaxed weekly-period counts): the search gains unassign moves,
-    so "leave it out" becomes an option, and the unfilled periods are reported
-    as ``penalties["unassigned_lessons_cost"]`` instead of a hard violation.
-    The weight is then the price of one unassigned period: give it
-    :data:`UNASSIGNED_LESSONS_SOFT_WEIGHT` (10000) — at the default 1 a lesson
-    would be dropped to save a single teacher gap."""
+    ``level="soft"`` gives partial timetabling: the search may leave lessons out, and the unfilled periods are
+    reported as ``penalties["unassigned_lessons_cost"]`` instead of a hard violation. Give it the weight
+    :data:`UNASSIGNED_LESSONS_SOFT_WEIGHT` (10000): at the default 1 a lesson would be dropped to save a single
+    teacher gap.
+    """
 
     name = "unassigned_lessons_cost"
     label_en = "Unassigned lessons"

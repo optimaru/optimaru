@@ -5,12 +5,8 @@
 
 namespace cs {
 
-// Hard, weight 1: consecutiveTalksPauseCost — two talks of one speaker
-// scheduled back to back without the minimum pause between them, weighed by
-// their combined duration.
-// Raw cost (one global total) = the sum of the combined duration of both talks
-// for each pair sharing a speaker without the minimum pause between them; 0 =
-// no violation (every speaker gets the minimum pause).
+// Two talks of one speaker without the minimum pause between them. Raw cost = both durations per
+// pair of talks.
 struct ConsecutiveTalksPauseCost final : BreakdownConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;

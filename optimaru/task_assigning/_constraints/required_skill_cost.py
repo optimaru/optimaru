@@ -2,10 +2,10 @@ from ..._constraint import Constraint
 
 
 class RequiredSkillCost(Constraint):
-    """Skills the task type requires that the assigned employee lacks. Default: hard, weight 1.
+    """Skills a task needs and its employee lacks. Default: hard, weight 1.
 
-    hard[0]; the domain's below-hard fold puts one missing skill 10^9 engine-hard
-    units above one unassigned task, so the weight is in plain hard units."""
+    One missing skill outweighs 10^9 unassigned tasks.
+    """
 
     name = "required_skill_cost"
     label_en = "Required skills"

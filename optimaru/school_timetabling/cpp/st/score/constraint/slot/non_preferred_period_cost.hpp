@@ -5,10 +5,8 @@
 
 namespace st::canon {
 
-// nonPreferredPeriodCost — soft, weight 1. Raw cost per slot = one point per
-// preference unit of its lessons whose subject has preferred_periods that do
-// NOT contain the slot's period (a subject without preferences never
-// counts); 0 = every lesson with a preference sits in a preferred period.
+// Lessons outside their subject's preferred periods. Per slot: the preference units of its lessons
+// that have preferred periods without this one.
 struct NonPreferredPeriodCost final : CanonUnitConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;

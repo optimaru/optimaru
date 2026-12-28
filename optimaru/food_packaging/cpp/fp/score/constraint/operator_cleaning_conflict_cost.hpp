@@ -9,26 +9,13 @@
 
 namespace fp {
 
-// Hard, weight 1: operatorCleaningConflictCost — the minutes two cleaning
-// windows overlap on lines that share one operator. A person cannot clean two
-// machines at once. Raw cost (one global total) = the summed overlap, in
-// minutes, of the cleaning windows [startCleaning, startProduction) over every
-// unordered pair of assigned jobs whose lines share an operator, so 0 = no
-// operator has two cleanings at once. The exponent shapes that total.
+// Minutes by which cleaning windows [startCleaning, startProduction) overlap on lines that share an
+// operator, over every pair of jobs. One total, because the two jobs are on different lines (on one
+// line the windows never overlap); the exponent shapes that total.
 //
-// Global because the pairs span units: the conflicting jobs sit on DIFFERENT
-// lines (two jobs on the same line share its operator too, but their windows
-// are strictly sequential, so they can never overlap).
-//
-// The cleaning windows of a line depend on that line's chain alone and come
-// from its shared walk (detail::LineTimes). The component keeps the overlap
-// of every pair of lines sharing an operator. A notified line is marked;
-// cost() re-prices only the marked lines' pairs, two pointers over two
-// sorted window lists (detail::windowOverlap), and a move preview prices the
-// candidate lines' pairs the same way. A move costs the touched lines'
-// lengths and their same-operator partners, not a scan over every pair of
-// jobs. Lines that share no operator cost nothing (costs_nothing): the
-// operators do not change between two resets.
+// Keeps the overlap of every pair of lines sharing an operator. A change prices only the pairs of
+// the touched lines again, with two pointers over two sorted window lists. Lines that share no
+// operator cost nothing (costs_nothing): the operators do not change between two resets.
 struct OperatorCleaningConflictCost final : detail::LineTimesGlobal {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;
@@ -68,12 +55,12 @@ struct OperatorCleaningConflictCost final : detail::LineTimesGlobal {
     }
     bool costs_nothing() const override { return noneShared_; }
 
-    // A move preview: the pairs of the candidate lines re-priced on their
-    // candidate windows, the pair of two candidate lines once.
+    // The pairs of the candidate lines with their candidate windows, the pair of two candidates
+    // once.
     bool supports_preview() const override { return true; }
     double preview_cost(const PackagingSchedule& schedule, const optimaru::PreviewedUnit* changes,
                         int count) const override {
-        // holding() keeps one walk, so the windows are copied out of it.
+        // holding() keeps one walk, so the windows are copied.
         if (candidates_.size() < static_cast<std::size_t>(count)) candidates_.resize(count);
         for (int i = 0; i < count; ++i) {
             const int line = changes[i].unit;
@@ -89,7 +76,7 @@ struct OperatorCleaningConflictCost final : detail::LineTimesGlobal {
     bool piecewise_preview_cost(const PackagingSchedule& schedule,
                                 const optimaru::PreviewedUnit* changes, int count,
                                 double& out) const override {
-        // LineTimes keeps two candidate lines, and those only within a pass.
+        // LineTimes keeps two candidate lines, and only within a pass.
         if (count > 2 || (count == 2 && times_->preview_pass == 0)) return false;
         out = with(schedule, changes, count,
                    [&](const optimaru::PreviewedUnit& change) -> const detail::CleaningWindows& {

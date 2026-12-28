@@ -4,8 +4,8 @@ from ..._constraint import Constraint
 class GroupSplitCost(Constraint):
     """Groups spread over several containers. Default: soft, weight 1.
 
-    Items with the same `group` (the items of an order) belong in one container. A global
-    constraint: a single total, not a cost per container."""
+    Counts the containers a `group` is in beyond its first, as one total over all groups.
+    """
 
     name = "group_split_cost"
     label_en = "Split groups"

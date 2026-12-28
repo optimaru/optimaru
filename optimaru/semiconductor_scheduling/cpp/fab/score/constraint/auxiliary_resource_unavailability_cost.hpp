@@ -5,10 +5,8 @@
 
 namespace fab {
 
-// Hard, weight 1: auxiliaryResourceUnavailabilityCost — use of an auxiliary
-// resource inside its unavailable windows. Raw cost per resource = the sum
-// over the assignments using it (one entry per listing) and its windows of
-// the overlap time. 0 = no resource is used while it is unavailable.
+// Use of an auxiliary resource inside its unavailable windows. Per resource: the overlap time,
+// summed over the assignments that use it (one entry per listing) and its windows.
 struct AuxiliaryResourceUnavailabilityCost final : ScheduleViewConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;

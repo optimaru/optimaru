@@ -1,4 +1,4 @@
-"""optimaru.knapsack.models — the canonical JSON contract and its conversion to the engine object."""
+"""The pydantic model and its engine conversion."""
 
 import json
 from pathlib import Path
@@ -13,7 +13,7 @@ FIXTURES = Path(__file__).parent / "fixtures"
 
 
 def rich() -> KnapsackProblemModel:
-    """Every fact, with repeats, a dict order that is not sorted and a group without a maximum."""
+    """Every feature: repeats, a dict order that is not sorted, a group without a maximum."""
     return KnapsackProblemModel(
         capacity=20,
         resource_capacities={"zeta": 3, "alpha": 1},
@@ -125,7 +125,6 @@ def test_validators_are_unchanged(change, message):
 
 
 def test_the_core_validates_what_a_direct_caller_could_get_wrong():
-    """A core built by hand is checked by the C++ prepare(), as ValueError."""
     core = rich().to_core()
     core.mandatory_items = [7]
     with pytest.raises(ValueError, match="out of range"):

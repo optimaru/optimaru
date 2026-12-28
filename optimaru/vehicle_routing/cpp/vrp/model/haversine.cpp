@@ -11,19 +11,17 @@ struct CartesianCoordinate {
     double x, y, z;
 };
 
-// Same value as POSIX M_PI, which MSVC's <cmath> does not define by default.
+// M_PI is POSIX; MSVC's <cmath> does not define it by default.
 constexpr double kPi = 3.14159265358979323846;
 
 double toRadians(double degrees) { return degrees * kPi / 180.0; }
 
-// Rounds half up: floor(x + 0.5), returned as long. All inputs here
-// are non-negative, for which std::llround (round-half-away-from-zero) agrees.
 long roundToLong(double value) { return static_cast<long>(std::llround(value)); }
 
 CartesianCoordinate locationToCartesian(const Location& location) {
     double latRad = toRadians(location.latitude);
     double lonRad = toRadians(location.longitude);
-    // Cartesian coordinates normalized for a sphere of diameter 1.0.
+    // Cartesian coordinates on a sphere of diameter 1.
     return {0.5 * std::cos(latRad) * std::sin(lonRad), 0.5 * std::cos(latRad) * std::cos(lonRad),
             0.5 * std::sin(latRad)};
 }

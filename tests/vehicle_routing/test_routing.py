@@ -1,7 +1,4 @@
-"""Correctness tests for the optimaru.vehicle_routing package.
-
-Requires the compiled extension: python3 setup.py build_ext --inplace
-"""
+"""Tests of the optimaru.vehicle_routing package: solving, travel profiles and models."""
 
 import random
 
@@ -51,8 +48,8 @@ def _spread_windows_plan(visit_count: int, vehicle_count: int, seed: int) -> vrp
 
 
 def test_time_windows_in_the_nearby_lists_are_public_settings():
-    # Off (0) by default; on, a seeded step-limited solve still reaches a feasible plan,
-    # repeats itself, and searches otherwise than with the weights at 0.
+    # Off by default. On, a seeded step-limited solve is feasible, repeats itself and differs from one with the
+    # weights at 0.
     config = vrp.SolverConfig()
     assert config.selection.driving_time_nearby_wait_weight == 0.0
     assert config.selection.driving_time_nearby_late_weight == 0.0
@@ -77,8 +74,7 @@ def test_time_windows_in_the_nearby_lists_are_public_settings():
 
 @pytest.mark.parametrize("near", [True, False])
 def test_iterated_local_search_near_is_a_public_setting(near):
-    # On by default and can be turned off; either way a seeded step-limited solve reaches a
-    # feasible plan and repeats itself.
+    # On by default. Either way a seeded step-limited solve is feasible and repeats itself.
     config = vrp.SolverConfig()
     assert config.strategies.iterated_local_search_near is True
     models.apply_solver_parameters(config, {"strategies": {"iterated_local_search_near": False}})
@@ -105,7 +101,7 @@ def test_iterated_local_search_near_is_a_public_setting(near):
 
 # Also the small problem of tests/_problems.py.
 def small_plan():
-    """2 vehicles / 6 visits around Seoul; capacities force a split."""
+    """2 vehicles, 6 visits around Seoul; the capacities need both vehicles."""
     locations = [
         vrp.Location(37.5665, 126.9780),  # 0: V1 depot
         vrp.Location(37.4979, 127.0276),  # 1: V2 depot
@@ -143,7 +139,7 @@ def test_solve_assigns_everything_feasibly():
     assert plan.score.medium == 0  # no unassigned visits
     routed = [i for v in plan.vehicles for i in v.visit_indices]
     assert sorted(routed) == list(range(6))
-    # Capacity respected per route (6 visits x demand 2 over capacity 6+6).
+    # 6 visits x demand 2 over capacity 6 + 6.
     for v in plan.vehicles:
         assert sum(plan.visits[i].demand for i in v.visit_indices) <= v.capacity
 
@@ -270,7 +266,7 @@ def test_profiles_become_matrices_and_missing_pairs_cost_the_missing_value():
     assert (plan.driving_time(0, 1, 1), plan.driving_time(1, 0, 1)) == (30, 999)
     assert plan.driving_time(1, 1, 1) == 0  # a place to itself, unless given
     assert (plan.driving_distance(0, 1, 0), plan.driving_distance(1, 0, 0)) == (70, models.MISSING_TRAVEL_VALUE)
-    # The bike gives no distances: straight lines between the coordinates.
+    # The bike gives no distances, so they are straight lines.
     assert plan.driving_distance(0, 1, 1) == plan.driving_distance(1, 0, 1) > 1_000_000
 
 
@@ -324,20 +320,18 @@ def _line(vehicle_fields, durations, *, constraints=None, depots=("S", "E")):
     return models.solve_request(request, constraints=constraints)
 
 
-# start -> A 10, start -> B 30, A <-> B 20, B -> start 100, A -> start 10: one way A,B
-# costs 30 and B,A costs 50; closing the route makes A,B cost 130 and B,A only 60.
+# One way, A,B costs 10 + 20 = 30 and B,A 50; with the way back A,B costs 130 and B,A 60.
 ROUND_TRIP = {"S": {"A": 10, "B": 30}, "A": {"B": 20, "S": 10}, "B": {"A": 20, "S": 100}}
 
 
 def test_routes_are_open_unless_the_vehicle_has_an_end_depot():
-    """One-way by default: the route ends at the last visit and no closing leg is scored."""
+    """The route ends at the last visit, and no closing leg is scored."""
     one_way = _line({}, ROUND_TRIP)
     assert one_way.feasible and not one_way.unassigned
     assert [stop.visit_id for stop in one_way.routes["V"]] == ["A", "B"]
     assert one_way.total_driving_seconds == 30
     assert one_way.score == "0hard/0medium/-30soft"
-    # Post-processed per-vehicle figures: A arrives at 10 and leaves at 70,
-    # B arrives at 90 and leaves at 150; the open route ends there.
+    # A: arrive 10, leave 70. B: arrive 90, leave 150, where the open route ends.
     assert one_way.vehicle_metrics["V"].model_dump() == {
         "stops": 2,
         "trips": 1,
@@ -357,7 +351,7 @@ def test_routes_are_open_unless_the_vehicle_has_an_end_depot():
     assert [stop.visit_id for stop in round_trip.routes["V"]] == ["B", "A"]
     assert round_trip.total_driving_seconds == 60
     assert round_trip.score == "0hard/0medium/-60soft"
-    # B: arrive 30, leave 90; A: arrive 110, leave 170; 10 more back to the start.
+    # B: arrive 30, leave 90. A: arrive 110, leave 170; 10 more back to the start.
     closed = round_trip.vehicle_metrics["V"]
     assert (closed.driving_seconds, closed.end_time) == (60, 180)
 
@@ -368,7 +362,7 @@ def test_routes_are_open_unless_the_vehicle_has_an_end_depot():
 
 
 def test_a_route_may_end_at_another_depot():
-    # The end depot E is 5 from A and 500 from B, so the route turns round: B first.
+    # E is 5 from A and 500 from B, so B goes first.
     durations = ROUND_TRIP | {"A": {"B": 20, "E": 5}, "B": {"A": 20, "E": 500}}
     solution = _line({"end_depot": "E"}, durations)
     assert [stop.visit_id for stop in solution.routes["V"]] == ["B", "A"]
@@ -392,7 +386,7 @@ def test_an_idle_vehicle_drives_nothing_even_between_two_depots():
 
 
 def test_a_missing_pair_is_avoided():
-    # A -> B is not given: it costs the missing value, so B goes first although A is nearer.
+    # A -> B is not given and costs the missing value, so B goes first although A is nearer.
     durations = {"S": {"A": 10, "B": 30}, "B": {"A": 20}}
     solution = _line({}, durations)
     assert [stop.visit_id for stop in solution.routes["V"]] == ["B", "A"]
@@ -400,7 +394,7 @@ def test_a_missing_pair_is_avoided():
 
 
 def test_each_vehicle_drives_on_its_profile():
-    """Two vehicles from one depot: the bike is slow, so the car takes both visits."""
+    """The bike is slow, so the car takes both visits."""
     places = ["D", "A", "B"]
     request = models.RoutePlanRequest(
         timelimit=0.2,
@@ -425,7 +419,7 @@ def test_each_vehicle_drives_on_its_profile():
 
 
 def test_travel_distance_cost_prices_the_distance_matrix():
-    # Seconds prefer A then B (30); meters prefer B then A (2 + 2 against 100 + 2).
+    # By seconds A then B (30); by meters B then A (2 + 2 against 100 + 2).
     meters = {"S": {"A": 100, "B": 2}, "A": {"B": 2}, "B": {"A": 2}}
     picks = [UnassignedVisitsCost(), TravelDistanceCost(weight=1)]
     request = models.RoutePlanRequest(
@@ -447,7 +441,7 @@ def test_travel_distance_cost_prices_the_distance_matrix():
 
 
 def _far_visit_request(hired_cost: float, own_cost: float) -> models.RoutePlanRequest:
-    """Two vehicles from one depot and one visit 100 m away; only their price per meter differs."""
+    """Two vehicles from one depot, one visit 100 m away; only the price per meter differs."""
     places = ["S", "F"]
     return models.RoutePlanRequest(
         timelimit=0.2,
@@ -514,7 +508,7 @@ def test_package_solve_solves_in_place_and_returns_the_plan():
     config = _steps(2000)
     assert vrp.solve(plan, config=config, random_seed=7, full_assert=True) is plan
     assert plan.score.hard == 0
-    # The keyword overrides go to a copy of the caller's config.
+    # The keywords go to a copy of the caller's config.
     assert config.run.full_assert is False
 
 
@@ -578,6 +572,5 @@ def _new_bests(acceptor) -> list:
 
 
 def test_simulated_annealing_is_not_hill_climbing():
-    """Simulated annealing starts at the automatic temperature (1% of the start's soft level):
-    at the engine's own (0, 0) it took no worsening move, which is hill climbing."""
+    """The automatic temperature is 1% of the start's soft level. At (0, 0) the rule would take no worsening move."""
     assert _new_bests(vrp.AcceptorType.SIMULATED_ANNEALING) != _new_bests(vrp.AcceptorType.HILL_CLIMBING)

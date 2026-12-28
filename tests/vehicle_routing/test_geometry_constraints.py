@@ -1,4 +1,4 @@
-"""Geometry constraints with coordinates whose answers are calculable by hand."""
+"""Geometry constraints, with expected values by hand."""
 
 import math
 
@@ -30,8 +30,8 @@ def test_zero_radius_for_fewer_than_two_distinct_points(points):
 
 
 def test_two_points_and_collinear_middle_use_half_the_endpoint_distance():
-    # At the equator, longitude maps to R * radians(lon). The minimum circle
-    # around 0.00° and 0.02° therefore has radius R * radians(0.01°).
+    # At the equator a longitude is R * radians(lon) from 0, so the circle around 0.00° and 0.02° has radius R *
+    # radians(0.01°).
     expected = EARTH_RADIUS * math.radians(0.01)
     assert _cost(_plan([(0.0, 0.0), (0.0, 0.02)])) == pytest.approx(expected)
     assert _cost(_plan([(0.0, 0.0), (0.0, 0.01), (0.0, 0.02)])) == pytest.approx(expected)
@@ -48,8 +48,8 @@ def test_right_triangle_uses_half_its_hypotenuse():
 
 
 def test_enclosing_circle_is_not_depot_radius_and_shaping_is_exact():
-    # Visits are only ~111 m apart near 1°E, while the depot is ~111 km away.
-    # The enclosing circle sees only the visits; max_route_radius_cost sees depot.
+    # The visits are ~111 m apart near 1°E, the depot is ~111 km away: only max_route_radius_cost sees the
+    # depot.
     plan = _plan([(0.0, 1.0), (0.0, 1.001)], max_route_radius_meters=1.0)
     radius = EARTH_RADIUS * math.radians(0.0005)
     assert _cost(plan) == pytest.approx(radius)

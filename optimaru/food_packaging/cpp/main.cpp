@@ -1,7 +1,5 @@
-// Demo: builds the demo plant (5 lines, 100 jobs, seed 37; see
-// fp/model/demo_data.hpp), solves it for N seconds
-// (default 10) and prints the per-line schedule. Exits non-zero unless the
-// solution is feasible (0hard).
+// Demo: the demo plant (fp/model/demo_data.hpp) solved for N seconds (default 10). Prints the
+// schedule per line; fails unless the result is feasible.
 #include <cstdio>
 #include <cstdlib>
 #include <string>
@@ -15,7 +13,7 @@ using namespace fp;
 namespace {
 
 std::string formatTime(Minutes minute) {
-    // Times are relative to the demo's Monday 00:00 == minute 0.
+    // Minute 0 is Monday 00:00.
     char buffer[32];
     std::snprintf(buffer, sizeof(buffer), "d%02lld %02lld:%02lld",
                   static_cast<long long>(minute / (24 * 60)),

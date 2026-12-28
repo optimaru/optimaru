@@ -1,9 +1,6 @@
-"""Shared fixture: a canonical demo problem in API_SPEC.md's shape.
-
-One small demo school — 5 days x 4 periods (20 cells), 2 classes, 6 subjects
-(2 special-room types), 7 teachers (one team-taught course); each class has 20
-weekly periods, so the grid is exactly full. C1-PE is fixed to Wednesday
-period 3 (fixed_slots); Kim (T_KOR) is unavailable Monday period 1.
+"""A small demo problem: 5 days x 4 periods, 2 classes with 20 weekly periods each (a full grid), 6 subjects (2
+special-room types), 7 teachers, one team-taught course. C1-PE is fixed to Wednesday period 3; Kim (T_KOR) is
+unavailable on Monday period 1.
 """
 
 import pytest
@@ -11,9 +8,8 @@ import pytest
 import optimaru.school_timetabling as st
 
 
-# Also the small problem of tests/_problems.py.
+# Also used by tests/_problems.py.
 def demo_problem() -> dict:
-    """Canonical TimetableProblem JSON (as a dict; keys are strings as in JSON)."""
     subjects = [
         {"id": "KOR", "name": "Korean", "required_room_type": None, "preferred_periods": [], "avoided_periods": []},
         {"id": "MATH", "name": "Math", "required_room_type": None, "preferred_periods": [1, 2], "avoided_periods": []},
@@ -37,7 +33,7 @@ def demo_problem() -> dict:
         {"id": "T_MUS", "name": "Han (Music)", "subject_ids": ["MUS"], "unavailable": []},
         {"id": "T_ASSIST", "name": "Assistant (Music)", "subject_ids": ["MUS"], "unavailable": []},
     ]
-    # 20 weekly periods = 5 days x 4 periods: both classes fill the grid.
+    # 20 periods: both classes fill the grid.
     hours = {"KOR": 4, "MATH": 4, "ENG": 4, "SCI": 3, "PE": 3, "MUS": 2}
     teacher_of = {"KOR": "T_KOR", "MATH": "T_MATH", "ENG": "T_ENG", "SCI": "T_SCI", "PE": "T_PE", "MUS": "T_MUS"}
     courses = []
@@ -78,10 +74,9 @@ def demo_problem() -> dict:
 
 
 def solve_dict(problem: dict, *, constraints=None, **fields) -> dict:
-    """`problem` (a `TimetableProblem` dict) through `solve_request`, the result as its JSON dict.
-
-    ``fields`` are the `models.TimetableRequest` fields beside the problem (time_limit_seconds,
-    random_seed, mode, weights, initial_solution, solver_parameters, ...)."""
+    """`problem` (a dict) through `solve_request`, the result as its JSON dict. ``fields`` are the
+    `models.TimetableRequest` fields beside the problem.
+    """
     request = st.models.TimetableRequest(model_input=problem, **fields)
     return st.solve_request(request, constraints=constraints).model_dump(mode="json")
 

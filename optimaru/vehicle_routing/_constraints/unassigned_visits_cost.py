@@ -2,13 +2,10 @@ from ..._constraint import Constraint
 
 
 class UnassignedVisitsCost(Constraint):
-    """Penalty minutes of visits left off every route. Default: medium, weight 1.
+    """Penalty minutes of the visits in no route, one total. Default: medium, weight 1.
 
-    The per-visit penalty defaults to the service time in whole minutes
-    (`Visit.unassigned_penalty`); it is penalty minutes, not a count. Unassigned
-    visits belong to no unit, so this is a global constraint. The weight is in
-    medium units; the domain folds the medium level into the engine soft level
-    as `medium * 10^9`."""
+    A visit's penalty is `unassigned_penalty_minutes`, by default its service time in whole minutes.
+    """
 
     name = "unassigned_visits_cost"
     label_en = "Unassigned visits"

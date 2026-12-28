@@ -1,7 +1,6 @@
-// Assembly-line-balancing demo: a random SALBP-1 instance (a layered
-// precedence graph, durations 1..20, cycle time 50) solved for N seconds
-// (default 5). Reports the stations used against the trivial lower bound
-// ceil(total duration / cycle time) and asserts a feasible (0hard) result.
+// Demo: a random SALBP-1 instance (cycle time 50, durations 1..20) solved for N seconds (default
+// 5). Prints the stations used beside the lower bound ceil(total duration / cycle time); fails
+// unless the result is feasible.
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -27,8 +26,7 @@ AssemblyLineBalancingProblem buildDemoProblem(int taskCount, std::uint64_t seed)
         task.duration = optimaru::random_int(rng, 1, 20);
         problem.tasks.push_back(task);
     }
-    // Each task depends on up to two random earlier tasks: acyclic by
-    // construction.
+    // Up to two random earlier tasks, so the graph has no cycle.
     for (int t = 1; t < taskCount; ++t) {
         const int arcs = static_cast<int>(rng() % 3);
         for (int k = 0; k < arcs; ++k)

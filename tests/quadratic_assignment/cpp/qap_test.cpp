@@ -1,19 +1,4 @@
-// Tests of the full recompute (ScoreCalculator), the default assembly a solve
-// searches on, and the Solver, engine test/ style: check() + a non-zero exit on
-// any failure.
-//   (a) hand-calculated scores: the 2x2 / side-constraint / 3x3 cases
-//   (b) each constraint's raw total, hand-calculated: a positive and a zero
-//       case per constraint (raw 0 = no violation), plus the edge cases
-//       (diagonal flow, repeated forbidden rows, one facility pinned twice,
-//       missing demand / capacity, negative costs, an empty pinned location)
-//   (c) prepare() validation
-//   (d) the default assembly == the full recompute, score and per-constraint
-//       raw totals, across random swaps and unassign / reassign sequences
-//       driven through the engine's Editor; every constraint is non-zero on
-//       some step
-//   (e) the solver: zero budget keeps the start (identity or seed), warm
-//       start rules, n = 0 / 1, bijection after single / parallel / ScoreChecks::Full
-//       solves, brute-force optimum on small instances
+// Tests of the scoring and the default solve.
 #include <algorithm>
 #include <chrono>
 #include <cstdint>
@@ -47,13 +32,10 @@ bool rawIs(const Raw& raw, std::int64_t pinned, std::int64_t forbidden, std::int
            raw.flowDistanceCost == flow;
 }
 
-// -------------------------------------------------------------------------
-// (a) Hand-calculated scores.
-// -------------------------------------------------------------------------
 void verifyHandScores() {
     std::printf("== (a) Hand-calculated scores ==\n");
     {
-        // identity: D[0][1] * F[0][1] + D[1][0] * F[1][0] = 4*3 + 5*2 = 22
+        // Identity: 4*3 + 5*2 = 22.
         QuadraticAssignmentProblem p = twoFacilities();
         identity(p);
         check(!p.score, "a problem never scored has no score");
@@ -63,21 +45,21 @@ void verifyHandScores() {
               "calculateScore stores problem.score");
         check(p.totalCost() == 22 && p.flowDistanceCost() == 22 && p.assignmentCost() == 0,
               "2x2 total cost 22");
-        // swapped: D[0][1] * F[1][0] + D[1][0] * F[0][1] = 4*2 + 5*3 = 23
+        // Swapped: 4*2 + 5*3 = 23.
         place(p, {1, 0});
         check(sameScore(ScoreCalculator::score(p), Score{0, -23.0}),
               "2x2 swapped scores 0hard/-23soft");
     }
     {
-        // L1<-F1, L2<-F2: pin L1->F2 broken (1), F2 at L2 forbidden (1),
-        // L1 carries 5 on 3 (2), direct 7 + 8 = 15, flow 22.
+        // F1 at L1, F2 at L2: L1 should hold F2 (1), F2 at L2 is forbidden (1), L1 holds 5 on 3
+        // (2); direct 7 + 8 = 15, flow 22.
         QuadraticAssignmentProblem p = sideInstance();
         identity(p);
         check(rawIs(ScoreCalculator::rawCosts(p), 1, 1, 2, 15, 22),
               "side instance, identity: raw 1/1/2/15/22");
         check(sameScore(ScoreCalculator::score(p), Score{-4, -37.0}),
               "side instance, identity: -4hard/-37soft");
-        // L1<-F2, L2<-F1: every side constraint kept, direct 2 + 1 = 3, flow 23.
+        // F2 at L1, F1 at L2: no violation, direct 2 + 1 = 3, flow 23.
         place(p, {1, 0});
         check(rawIs(ScoreCalculator::rawCosts(p), 0, 0, 0, 3, 23),
               "side instance, swapped: raw 0/0/0/3/23");
@@ -85,7 +67,7 @@ void verifyHandScores() {
               "side instance, swapped: 0hard/-26soft");
     }
     {
-        // The seed {L3: F1, L1: F2, L2: F3}: 2 * (3*4 + 1*2 + 2*1) = 32.
+        // F2, F3, F1 at L1, L2, L3: 2 * (3*4 + 1*2 + 2*1) = 32.
         QuadraticAssignmentProblem p = threeFacilities();
         place(p, {1, 2, 0});
         check(p.totalCost() == 32, "3x3 seed total cost 32");
@@ -97,9 +79,7 @@ void verifyHandScores() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (b) Each constraint: a positive and a zero case, plus the edge cases.
-// -------------------------------------------------------------------------
+// Each constraint: a positive and a zero case, and the edge cases.
 void verifyConstraintsByHand() {
     std::printf("== (b) Raw cost per constraint, by hand ==\n");
     // pinnedAssignmentsCost
@@ -111,12 +91,12 @@ void verifyConstraintsByHand() {
               "pinned: F1 at L1 instead of L3 -> 1");
         place(p, {1, 2, 0});
         check(ScoreCalculator::rawCosts(p).pinnedAssignmentsCost == 0, "pinned: F1 at L3 -> 0");
-        // An empty pinned location is a broken pin (partial state).
+        // An empty fixed location counts.
         place(p, {1, 2, -1});
         check(ScoreCalculator::rawCosts(p).pinnedAssignmentsCost == 1, "pinned: L3 empty -> 1");
     }
     {
-        // One facility pinned to two locations: at least one is broken.
+        // One facility fixed to two locations: at least one is violated.
         QuadraticAssignmentProblem p = emptyInstance(3);
         p.fixedAssignments.push_back({0, 0});
         p.fixedAssignments.push_back({1, 0});
@@ -188,7 +168,7 @@ void verifyConstraintsByHand() {
         identity(p);
         check(ScoreCalculator::rawCosts(p).flowDistanceCost == 0,
               "flow: diagonal on distance 0 -> 0");
-        // An unassigned facility contributes nothing.
+        // An unassigned facility adds nothing.
         QuadraticAssignmentProblem q = twoFacilities();
         place(q, {0, -1});
         check(ScoreCalculator::rawCosts(q).flowDistanceCost == 0,
@@ -197,9 +177,7 @@ void verifyConstraintsByHand() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (c) prepare() validation.
-// -------------------------------------------------------------------------
+// Whether prepare() refuses the edited instance.
 bool throwsOn(const std::function<void(QuadraticAssignmentProblem&)>& edit) {
     QuadraticAssignmentProblem p = sideInstance();
     edit(p);
@@ -245,17 +223,14 @@ void verifyValidation() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (d) The default assembly == the full recompute through the Editor.
-// -------------------------------------------------------------------------
+// Random walk: the default assembly == full recompute.
 void verifyAssemblyWalk() {
     std::printf("== (d) Default assembly == full recompute ==\n");
     int mismatches = 0;
     int rawMismatches = 0;
     int checks = 0;
-    // Steps on which each constraint's raw total was non-zero: every
-    // constraint must take part in the walk, or its kept total goes
-    // unchecked.
+    // Per constraint, the steps on which its raw cost was non-zero. One that never was fails the
+    // test.
     std::vector<int> nonZero(kConstraintCount, 0);
     for (int round = 0; round < 4; ++round) {
         QuadraticAssignmentProblem p = randomInstance(12, 31 + round);
@@ -272,7 +247,7 @@ void verifyAssemblyWalk() {
             const int b = facility(rng);
             const int what = kind(rng);
             if (what < 7) {
-                // A swap (the solver's only move), batched like the engine does.
+                // A swap, batched as in the engine.
                 const int la = p.facilities[a].location;
                 const int lb = p.facilities[b].location;
                 editor.begin_batch();
@@ -280,7 +255,7 @@ void verifyAssemblyWalk() {
                 editor.assign(b, la);
                 editor.end_batch();
             } else if (what < 9) {
-                // Unassign / reassign (partial states a caller may write).
+                // Unassign or reassign: partial states that a caller may write.
                 const int target = p.facilities[a].location < 0 ? facility(rng) : -1;
                 editor.assign(a, target);
             } else {
@@ -321,9 +296,6 @@ void verifyAssemblyWalk() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (e) The solver.
-// -------------------------------------------------------------------------
 Solver::Config budget(std::int64_t steps, std::uint64_t seed = 1) {
     Solver::Config config;
     config.time_limit = std::chrono::seconds(60);
@@ -364,12 +336,12 @@ Score bruteForceOptimum(QuadraticAssignmentProblem problem) {
 void verifySolver() {
     std::printf("== (e) Solver ==\n");
     {
-        // Zero budget: the identity, whatever the input assignment said.
+        // A zero budget returns the identity, whatever the assignment was.
         QuadraticAssignmentProblem p = threeFacilities();
         place(p, {2, 0, 1});
         Solver(zeroBudget()).solve(p);
         check(p.assignment() == std::vector<int>({0, 1, 2}), "zero budget, no seed: the identity");
-        // Zero budget with a seed: the seed, unchanged, and the seed is consumed.
+        // A zero budget with a seed returns the seed, and the seed is used up.
         QuadraticAssignmentProblem s = threeFacilities();
         place(s, {1, 2, 0});
         s.warmStart = true;
@@ -378,7 +350,7 @@ void verifySolver() {
                       sameScore(*s.score, {0, -32.0}),
               "zero budget, seeded: the seed comes back with its score");
         check(!s.warmStart, "the seed is used once (warmStart reset)");
-        // A seed that breaks a pin survives a zero-budget solve with hard -1.
+        // A seed that breaks a pin comes back with hard -1.
         QuadraticAssignmentProblem b = threeFacilities();
         b.fixedAssignments.push_back({0, 0});
         place(b, {1, 0, 2});
@@ -468,7 +440,7 @@ void verifySolver() {
                       " small instances (n = 4..7) reach the brute-force optimum");
     }
     {
-        // on_new_best fires and the seeded solve is reproducible.
+        // on_new_best is called, and the seeded solve is reproducible.
         int calls = 0;
         Solver::Config config = budget(2000, 21);
         config.on_new_best = [&calls](std::int64_t, const Score&) { ++calls; };

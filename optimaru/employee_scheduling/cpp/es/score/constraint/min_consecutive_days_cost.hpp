@@ -6,11 +6,8 @@
 
 namespace es {
 
-// Soft, weight 1: minConsecutiveDaysCost. Raw cost per employee = the
-// shortfall below `value` (default 2) of each maximal run of consecutive
-// worked days ("if you work, work at least `value` days in a row"); a run
-// reaching the last day of the horizon and a pinned-only run are waived. 0 =
-// every run is at least `value` days long.
+// The days missing to `value` in every run of consecutive worked days. A run that reaches the last
+// day, or has only pinned days, costs nothing.
 struct MinConsecutiveDaysCost final : DayPresenceConstraint, DescribesRow {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
@@ -18,7 +15,7 @@ struct MinConsecutiveDaysCost final : DayPresenceConstraint, DescribesRow {
     explicit MinConsecutiveDaysCost(double weight = kDefaultWeight, int value = 2)
         : DayPresenceConstraint("minConsecutiveDaysCost", weight, kDefaultLevel), value_(value) {}
     double runCost(std::int32_t len, bool touchesEnd) const override {
-        if (touchesEnd) return 0.0;  // C: a run cut by the horizon end may continue past it
+        if (touchesEnd) return 0.0;  // it may continue after the schedule
         return len < value_ ? static_cast<double>(value_ - len) : 0.0;
     }
 

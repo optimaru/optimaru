@@ -1,13 +1,7 @@
 #pragma once
 
-// Portable bit counting for the day/period masks (32-bit unsigned).
-//
-// GCC/Clang: the same __builtin_* calls as before, so codegen is unchanged.
-// MSVC has no __builtin_*: _BitScanForward/_BitScanReverse for the scans and a
-// branch-free SWAR popcount (the POPCNT instruction is not guaranteed on every
-// x64 CPU, and C++17 has no <bit>).
-//
-// Like the builtins, ctz and clz are undefined for 0; callers check first.
+// Bit counting for the day and period masks. MSVC has no __builtin_* functions, and not every x64
+// CPU has POPCNT (C++17 has no <bit>). ctz and clz are undefined for 0.
 
 #include <cstdint>
 
@@ -28,7 +22,7 @@ inline int popcount(std::uint32_t x) {
 #endif
 }
 
-/// Count trailing zeros; x must be non-zero.
+/// Trailing zeros.
 inline int ctz(std::uint32_t x) {
 #if defined(_MSC_VER) && !defined(__clang__)
     unsigned long index;
@@ -39,7 +33,7 @@ inline int ctz(std::uint32_t x) {
 #endif
 }
 
-/// Count leading zeros; x must be non-zero.
+/// Leading zeros.
 inline int clz(std::uint32_t x) {
 #if defined(_MSC_VER) && !defined(__clang__)
     unsigned long index;

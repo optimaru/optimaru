@@ -14,11 +14,8 @@ namespace fcs {
 
 namespace {
 
-// The full recompute is the default assembly (fcs/constraints.hpp), so it
-// reads the constants the components carry, and the checks below fail to
-// compile when one leaves the level it is summed into here. The hard weights
-// are integral, so the hard level is computed exactly, in int64; the soft
-// weights stay doubles.
+// The components' own weights. The checks below fail to compile when a constraint leaves the level
+// it is summed into here.
 constexpr auto kRequiredSkillWeight = static_cast<std::int64_t>(RequiredSkillCost::kDefaultWeight);
 constexpr auto kFlightConflictWeight =
         static_cast<std::int64_t>(FlightConflictCost::kDefaultWeight);
@@ -48,15 +45,14 @@ static_assert(RequiredSkillCost::kDefaultLevel == optimaru::Level::Hard &&
 void ScoreCalculator::prepare(FlightCrewSchedule& schedule) {
     if (schedule.prepared) return;
 
-    // Results are read by id, so every id names one thing.
+    // Results are read by id.
     optimaru::require_unique_ids(schedule.employees, "employee");
     optimaru::require_unique_ids(schedule.flightAssignments, "flight assignment");
     optimaru::require_values_in_range(schedule.flightAssignments, &FlightAssignment::employee,
                                       static_cast<int>(schedule.employees.size()),
                                       "flight assignment", "employee");
 
-    // A flight that arrives before it departs has no interval to overlap and no
-    // day to be unavailable on: every check on it would pass silently.
+    // Such a flight would overlap nothing and touch no day, so every check would pass it.
     for (const Flight& flight : schedule.flights) {
         if (flight.arrivalUTC < flight.departureUTC) {
             throw std::invalid_argument("flight " + flight.flightNumber +
@@ -64,8 +60,8 @@ void ScoreCalculator::prepare(FlightCrewSchedule& schedule) {
         }
     }
 
-    // Intern skills: employee skill sets first, then required skills (any
-    // required skill nobody holds still gets an ID and never matches).
+    // The employees' skills first; a required skill that nobody holds gets an id too and never
+    // matches.
     std::unordered_map<std::string, int> skillIds;
     const auto internSkill = [&](const std::string& skill) {
         auto [it, inserted] = skillIds.emplace(skill, static_cast<int>(skillIds.size()));
@@ -74,7 +70,7 @@ void ScoreCalculator::prepare(FlightCrewSchedule& schedule) {
     for (const Employee& employee : schedule.employees) {
         for (const std::string& skill : employee.skills) internSkill(skill);
     }
-    // An empty required skill (the default) asks for none: id -1, never missing.
+    // An empty required skill (the default) asks for none: id -1.
     for (FlightAssignment& assignment : schedule.flightAssignments) {
         assignment.requiredSkillId =
                 assignment.requiredSkill.empty() ? -1 : internSkill(assignment.requiredSkill);
@@ -89,7 +85,7 @@ void ScoreCalculator::prepare(FlightCrewSchedule& schedule) {
         }
     }
 
-    // Per-flight calendar days + the day window they span.
+    // The days of each flight and the days all flights span.
     const std::size_t flightCount = schedule.flights.size();
     schedule.flightDepDay.resize(flightCount);
     schedule.flightArrDay.resize(flightCount);
@@ -111,8 +107,6 @@ void ScoreCalculator::prepare(FlightCrewSchedule& schedule) {
     schedule.minDay = minDay;
     schedule.dayCount = maxDay < minDay ? 0 : static_cast<int>(maxDay - minDay + 1);
 
-    // Flatten unavailability over the flight-day window (days outside it can
-    // never intersect a flight).
     schedule.employeeUnavailableFlat.assign(employeeCount * schedule.dayCount, 0);
     for (std::size_t e = 0; e < employeeCount; ++e) {
         for (const DayIndex day : schedule.employees[e].unavailableDays) {
@@ -153,8 +147,8 @@ ItineraryStats ScoreCalculator::itineraryStats(int home, const std::vector<Leg>&
     const int n = static_cast<int>(sorted.size());
     if (n == 0) return stats;
 
-    // hard 2: flightConflictCost — overlapping pairs. Sorted by departure, so
-    // the inner loop stops at the first non-overlapping departure.
+    // flightConflictCost. Sorted by departure, so the inner loop ends at the first flight that
+    // departs after this one's arrival.
     for (int i = 0; i < n; ++i) {
         const Minutes arrI = sorted[i].arrival;
         const Minutes depI = sorted[i].departure;
@@ -165,7 +159,7 @@ ItineraryStats ScoreCalculator::itineraryStats(int home, const std::vector<Leg>&
         }
     }
 
-    // Group by equal departure time: [groupStart, groupEnd).
+    // The groups of equal departure time: [groupStart, groupEnd).
     int groupStart = 0;
     int prevGroupStart = -1;  // previous group's bounds
     int prevGroupEnd = -1;
@@ -174,11 +168,8 @@ ItineraryStats ScoreCalculator::itineraryStats(int home, const std::vector<Leg>&
         int groupEnd = groupStart + 1;
         while (groupEnd < n && sorted[groupEnd].departure == dep) ++groupEnd;
 
-        // hard 3: transferBetweenTwoFlightsCost — a pair (a, b) is
-        // departure-consecutive iff a is ALONE on its departure time and b is
-        // in the very next group (any other same-time-as-a assignment `c`
-        // satisfies dep(a) <= dep(c) < dep(b), which rules the
-        // pair out).
+        // transferBetweenTwoFlightsCost: (a, b) is a pair when a is alone on its departure time and
+        // b is in the next group.
         if (prevGroupStart >= 0 && prevGroupEnd - prevGroupStart == 1) {
             const Leg& a = sorted[prevGroupStart];
             const int arrAirport = a.arrivalAirport;
@@ -187,15 +178,13 @@ ItineraryStats ScoreCalculator::itineraryStats(int home, const std::vector<Leg>&
             }
         }
 
-        // soft 5: firstAssignmentNotDepartingFromHomeCost — every member of
-        // the FIRST departure-time group counts.
+        // firstAssignmentNotDepartingFromHomeCost: every member of the first group counts.
         if (groupStart == 0) {
             for (int k = groupStart; k < groupEnd; ++k) {
                 if (sorted[k].departureAirport != home) ++stats.firstNotHome;
             }
         }
-        // soft 6: lastAssignmentNotArrivingAtHomeCost — every member of the
-        // LAST departure-time group counts.
+        // lastAssignmentNotArrivingAtHomeCost: every member of the last group counts.
         if (groupEnd == n) {
             for (int k = groupStart; k < groupEnd; ++k) {
                 if (sorted[k].arrivalAirport != home) ++stats.lastNotHome;

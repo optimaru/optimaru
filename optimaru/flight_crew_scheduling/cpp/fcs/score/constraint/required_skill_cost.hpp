@@ -5,13 +5,8 @@
 
 namespace fcs {
 
-// Hard, weight 100: requiredSkillCost — an assignment whose employee does not
-// hold the skill the seat requires. Raw cost per employee = the number of
-// their assignments whose required skill they lack, so 0 = every seat is
-// flown by a qualified crew member. A seat with an empty required skill asks
-// for none and never counts. The heaviest hard rule
-// (weight 100): a crew member who cannot fly the seat is worse than
-// any schedule awkwardness.
+// Assignments whose employee lacks the skill the seat requires. Per employee: the number of such
+// assignments. A seat with an empty required skill never counts.
 struct RequiredSkillCost final : PerAssignmentConstraint {
     static constexpr double kDefaultWeight = 100.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;

@@ -1,9 +1,3 @@
-// pybind11 bindings for the bed-allocation C++ domain wrappers.
-// The Python extension links the existing ba::* implementations and imports
-// the generic optimaru engine from core/optimaru; the engine itself
-// is not modified here. One domain is exposed
-// (ba::BedPlan, assignment bed variable with a "no bed" sentinel for stays left
-// unassigned), as the module optimaru.bed_allocation._core.
 #include <pybind11/functional.h>  // std::function <-> Python callable (on_new_best)
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>  // std::vector / std::map / std::optional / std::string
@@ -30,10 +24,8 @@ namespace opy = optimaru::python;
 
 namespace {
 
-// prepare() runs once per object (its `prepared` flag), and Python may have changed
-// the problem since the last score or solve: a list hands out its elements in place,
-// and a field can be assigned. Every call from Python that scores or solves therefore
-// prepares again, on the problem as it is now. O(problem size), once per call.
+// Prepares again before every score or solve from Python, which may have changed the problem since
+// the last one. O(problem size).
 void fresh(BedPlan& plan) {
     plan.prepared = false;
     ScoreCalculator::prepare(plan);
@@ -97,7 +89,6 @@ PYBIND11_MODULE(_core, m) {
                  py::arg("equipment") = std::vector<std::string>{})
             .def_readwrite("id", &Room::id)
             .def_readwrite("name", &Room::name)
-            // Index into BedPlan.departments.
             .def_readwrite("department", &Room::department)
             .def_readwrite("capacity", &Room::capacity)
             .def_readwrite("gender_limitation", &Room::genderLimitation)
@@ -113,7 +104,6 @@ PYBIND11_MODULE(_core, m) {
                  }),
                  py::arg("id"), py::arg("room"), py::arg("index_in_room") = 0)
             .def_readwrite("id", &Bed::id)
-            // Index into BedPlan.rooms.
             .def_readwrite("room", &Bed::room)
             .def_readwrite("index_in_room", &Bed::indexInRoom);
 
@@ -156,8 +146,6 @@ PYBIND11_MODULE(_core, m) {
             .def_readwrite("arrival_day", &Stay::arrivalDay)
             .def_readwrite("departure_day", &Stay::departureDay)
             .def_readwrite("specialty", &Stay::specialty)
-            // The decision variable: -1 uninitialized, [0, bed_count) a real
-            // bed, bed_count (== BedPlan.no_bed_value()) the "no bed" sentinel.
             .def_readwrite("bed", &Stay::bed)
             .def("night_count", &Stay::nightCount)
             .def("same_night_count", &Stay::sameNightCount, py::arg("other"));
@@ -176,8 +164,6 @@ PYBIND11_MODULE(_core, m) {
             .def_readonly("departments", &BedPlan::departments)
             .def_readonly("rooms", &BedPlan::rooms)
             .def_readonly("beds", &BedPlan::beds)
-            // NOTE: element access returns copies; use set_assignment for bulk
-            // bed writes.
             .def_readonly("stays", &BedPlan::stays)
             .def_readonly("score", &BedPlan::score)
             .def("bed_count", &BedPlan::bedCount)
@@ -185,7 +171,6 @@ PYBIND11_MODULE(_core, m) {
                  "The \"no bed\" sentinel value (== bed_count()); a stay on it "
                  "is unassigned, penalized per night on the medium "
                  "level (unassigned_stays_cost).")
-            // Convenience: the current bed value per stay (the solution).
             .def("assignment",
                  [](const BedPlan& plan) {
                      std::vector<int> assignment;
@@ -193,8 +178,6 @@ PYBIND11_MODULE(_core, m) {
                      for (const Stay& stay : plan.stays) assignment.push_back(stay.bed);
                      return assignment;
                  })
-            // Bulk write of the decision variable (stay access via .stays
-            // returns copies, so per-stay writes would be lost).
             .def(
                     "set_assignment",
                     [](BedPlan& plan, const std::vector<int>& assignment) {
@@ -220,15 +203,11 @@ PYBIND11_MODULE(_core, m) {
             .def(py::init<>())
             .def_readwrite("change_move_weight", &Solver::Config::change_weight)
             .def_readwrite("swap_move_weight", &Solver::Config::swap_weight)
-            // Nearby selection: two stays are close when their date windows are.
-            // 0 disables it.
             .def_readwrite("nearby_probability", &Solver::Config::nearby_probability)
-            // KempeChainMove: two beds trade the stays that share nights (cpp/ba/move/custom/).
             .def_readwrite("kempe_chain_moves", &Solver::Config::kempe_chain_moves)
             .def_readwrite("nearby_size", &Solver::Config::nearby_size)
-            // Early termination once bestScore >= (hard, medium, soft), e.g.
-            // (0, -2**63, -2**63) stops at the first feasible solution: INT64_MIN
-            // on medium or soft is "no floor" (toEngineScoreLimit, ba/model/domain.hpp).
+            // (hard, medium, soft); INT64_MIN on medium or soft = no floor there
+            // (toEngineScoreLimit).
             .def_property(
                     "best_score_limit",
                     [](const Solver::Config& c) {
@@ -244,8 +223,7 @@ PYBIND11_MODULE(_core, m) {
     py::class_<Solver>(m, "Solver", py::module_local())
             .def(py::init<>())
             .def(py::init<Solver::Config>(), py::arg("config"))
-            // Solves in place: sets stay.bed and plan.score. The GIL is released
-            // so parallel multi-start workers can fire on_new_best.
+            // Without the GIL, so that the workers of a multi-start can call on_new_best.
             .def(
                     "solve",
                     [](Solver& solver, BedPlan& plan) {
@@ -254,11 +232,6 @@ PYBIND11_MODULE(_core, m) {
                         solver.solve(plan);
                     },
                     py::arg("plan"))
-            // Same solve, scored by a caller-chosen constraint set (see
-            // optimaru.bed_allocation.constraints). The picks replace the defaults;
-            // None keeps them. A name may be picked several times: every pick is
-            // its own instance (a fresh copy of the default component) with its
-            // own knobs.
             .def(
                     "solve_with_constraints",
                     [](Solver& solver, BedPlan& plan, const py::object& constraints) {
@@ -268,15 +241,9 @@ PYBIND11_MODULE(_core, m) {
                     },
                     py::arg("plan"), py::arg("constraints") = py::none());
 
-    // constraint_costs(), list_constraints() and constraint_info(), off the
-    // default assembly. The units of constraint_costs() are the assignable values
-    // (the beds in order, then the "no bed" sentinel); "units" lists what a unit
-    // constraint evaluates: the real beds for the per-bed rules, the sentinel for
-    // unassigned_stays_cost.
     opy::bind_constraints<BedPlan>(m, "plan", [] { return defaultConstraints(); }, &fresh);
 
-    // recommend_placements() and explain_placements() on the objective of
-    // constraint_costs(). A stay's values are the beds and "no bed" (None).
+    // The values are the beds and "no bed" (None).
     opy::PlacementNames<BedPlan> names;
     names.noun = "stay";
     names.element = [](const BedPlan& s, int i) {

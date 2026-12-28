@@ -8,13 +8,9 @@
 
 namespace mc {
 
-// Soft, weight 0 (opt-in): partitionImbalanceCost — how far the two sides are
-// from equal size. Raw cost = |n0 - n1| (one total), so 0 = equal sides (or,
-// with an odd vertex count, never 0: at best 1). Weight 0 keeps it out of
-// the default score; pick it with a weight to balance the cut. Counts kept
-// from the joins / leaves: O(1). Nothing but cost() reads them and reset()
-// recounts, so at weight 0 the objective sends this constraint no change
-// (idle_at_weight_zero).
+// How far the sides are from equal size. One total: |n0 - n1|, at best 1 with an odd vertex count.
+// Weight 0 by default: the objective then sends it no change (idle_at_weight_zero), since only
+// cost() reads the counts and reset() rebuilds them. O(1) per change.
 struct PartitionImbalanceCost final : detail::MemberChangeConstraint {
     static constexpr double kDefaultWeight = 0.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;

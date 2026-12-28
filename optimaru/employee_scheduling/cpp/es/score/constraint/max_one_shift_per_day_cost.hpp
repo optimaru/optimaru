@@ -5,9 +5,7 @@
 
 namespace es {
 
-// Hard, weight 1: maxOneShiftPerDayCost. Raw cost per employee = the number
-// of PAIRS of its shifts that start on the same day (three shifts on one day
-// cost 3), so 0 = at most one shift per day.
+// The pairs of the employee's shifts that start on the same day (three on one day cost 3).
 struct MaxOneShiftPerDayCost final : GroupableAssignmentConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;

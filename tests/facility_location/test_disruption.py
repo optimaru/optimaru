@@ -1,5 +1,3 @@
-"""Minimal-disruption replanning: `DisruptionCost` with a reference plan, and `disruption()`."""
-
 import random
 
 import pytest
@@ -58,7 +56,7 @@ def test_a_heavy_disruption_cost_keeps_the_reference_facilities_of_a_grown_probl
     grown = _problem()  # the same facilities and consumers, and one consumer more
     assert [c.id for c in grown.consumers[:15]] == [c.id for c in reference.consumers]
     given = reference.model_dump(mode="json") if as_dict else reference
-    # Each consumer costs 1 on the soft level, where distances are meters: a weight in those units.
+    # A weight in meters, like the other soft costs.
     picks = [*get_constraints(), DisruptionCost(reference=given, weight=10**7)]
     kept = fl.solve(grown, time_limit_seconds=0.3, random_seed=2, constraints=picks)
     assert _moved(kept, reference) == []

@@ -7,16 +7,9 @@
 
 namespace cl {
 
-// Hard, weight 1: containerWeightCost -- the weight of a container's list
-// above the container's maxWeight. Raw cost per container = max(0, the summed
-// weight of its items - maxWeight), in the caller's weight unit; 0 for a
-// container without a limit.
-//
-// It counts the whole list, placed or not: an item that found no place is
-// already an unplacedItemCost, and what it weighs still belongs to the
-// container it was given to. The one exception is an unplaced optional item,
-// which is out of the load: its weight does not count. Without optional items
-// it needs no decode.
+// Weight above a container's maxWeight. Per container: max(0, the weight of its list - maxWeight).
+// Counts items without a place too, except optional ones: those are out of the load. Without
+// optional items it needs no decode.
 struct ContainerWeightCost final : detail::PackedConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;
@@ -24,8 +17,7 @@ struct ContainerWeightCost final : detail::PackedConstraint {
     explicit ContainerWeightCost(double weight = kDefaultWeight)
         : PackedConstraint("containerWeightCost", weight, kDefaultLevel) {}
 
-    // The raw cost, for the component and ScoreCalculator alike. `left` is
-    // the weight of the list's unplaced optional items (0 without them).
+    // `left` is the weight of the list's unplaced optional items.
     static std::int64_t excess(const ContainerLoadingProblem& problem, int unit,
                                const std::vector<int>& members, std::int64_t left = 0) {
         const Container& container = problem.containers[static_cast<std::size_t>(unit)];

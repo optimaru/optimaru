@@ -1,9 +1,3 @@
-// pybind11 bindings for the project-job-scheduling C++ domain wrappers.
-// The Python extension links the existing pjs::* implementations and imports
-// the generic optimaru engine from core/optimaru; the engine itself
-// is not modified here. One domain is exposed
-// (pjs::ProjectJobSchedule, assignment composite (executionMode, delay) variable),
-// as the module optimaru.project_job_scheduling._core.
 #include <pybind11/functional.h>  // std::function <-> Python callable (on_new_best)
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>  // std::vector / std::string
@@ -24,9 +18,7 @@
 #include "optimaru/python/score_binding.hpp"
 #include "optimaru/utils/value_range.hpp"
 
-// Constraints a build scores beyond the default assembly (optimaru::python::ConstraintExtension,
-// constraint_binding.hpp). This repository has none: the header exists only in builds that add
-// them.
+// A build's own constraints (optimaru::python::ConstraintExtension). This repository has none.
 #if __has_include("pjs/ext/constraints.hpp")
 #include "pjs/ext/constraints.hpp"
 #endif
@@ -74,9 +66,7 @@ PYBIND11_MODULE(_core, m) {
                  py::arg("project") = -1)
             .def_readwrite("id", &Resource::id)
             .def_readwrite("capacity", &Resource::capacity)
-            // renewable: capacity per day; non-renewable: over the whole horizon.
             .def_readwrite("renewable", &Resource::renewable)
-            // Index into ProjectJobSchedule.projects, -1 = global (informational).
             .def_readwrite("project", &Resource::project);
 
     py::class_<ResourceRequirement>(m, "ResourceRequirement", py::module_local())
@@ -87,7 +77,6 @@ PYBIND11_MODULE(_core, m) {
                      return r;
                  }),
                  py::arg("resource"), py::arg("requirement"))
-            // Index into ProjectJobSchedule.resources.
             .def_readwrite("resource", &ResourceRequirement::resource)
             .def_readwrite("requirement", &ResourceRequirement::requirement);
 
@@ -119,7 +108,6 @@ PYBIND11_MODULE(_core, m) {
                  py::arg("id"), py::arg("project"), py::arg("job_type") = JobType::STANDARD,
                  py::arg("execution_modes") = std::vector<ExecutionMode>{})
             .def_readwrite("id", &Job::id)
-            // Index into ProjectJobSchedule.projects.
             .def_readwrite("project", &Job::project)
             .def_readwrite("job_type", &Job::jobType)
             .def_readwrite("execution_modes", &Job::executionModes);
@@ -139,16 +127,10 @@ PYBIND11_MODULE(_core, m) {
                  py::arg("predecessor_allocations") = std::vector<int>{},
                  py::arg("mode_delay") = -1, py::arg("pinned") = false)
             .def_readwrite("id", &Allocation::id)
-            // Index into ProjectJobSchedule.jobs (1 allocation per job).
             .def_readwrite("job", &Allocation::job)
             .def_readwrite("predecessor_allocations", &Allocation::predecessorAllocations)
-            // The composite decision variable: -1 unassigned, otherwise
-            // delay * max_mode_count() + mode_slot (see the module docstring).
             .def_readwrite("mode_delay", &Allocation::modeDelay)
-            // SOURCE/SINK allocations are always pinned; this flag additionally
-            // pins a STANDARD allocation.
             .def_readwrite("pinned", &Allocation::pinned)
-            // Derived dates, refreshed by calculate_score / Solver.solve.
             .def_readonly("predecessors_done_date", &Allocation::predecessorsDoneDate)
             .def_readonly("start_date", &Allocation::startDate)
             .def_readonly("end_date", &Allocation::endDate);
@@ -163,9 +145,7 @@ PYBIND11_MODULE(_core, m) {
                      schedule.jobs = std::move(jobs);
                      schedule.allocations = std::move(allocations);
                      schedule.delayRangeSize = delayRangeSize;
-                     // Validates the instance (throws ValueError on bad
-                     // indices, modeless jobs or precedence cycles) and
-                     // computes max_mode_count / the topological order.
+                     // Throws ValueError on a bad instance.
                      ScoreCalculator::prepare(schedule);
                      return schedule;
                  }),
@@ -174,15 +154,12 @@ PYBIND11_MODULE(_core, m) {
             .def_readonly("projects", &ProjectJobSchedule::projects)
             .def_readonly("resources", &ProjectJobSchedule::resources)
             .def_readonly("jobs", &ProjectJobSchedule::jobs)
-            // NOTE: element access returns copies; use set_assignment for bulk
-            // mode_delay writes.
             .def_readonly("allocations", &ProjectJobSchedule::allocations)
             .def_readonly("delay_range_size", &ProjectJobSchedule::delayRangeSize)
             .def_readonly("score", &ProjectJobSchedule::score)
             .def("allocation_count", &ProjectJobSchedule::allocationCount)
             .def_readonly("max_mode_count", &ProjectJobSchedule::maxModeCount)
             .def("value_count", &ProjectJobSchedule::value_count)
-            // --- composite mode_delay encoding helpers ---
             .def(
                     "encode_value",
                     [](const ProjectJobSchedule& s, int delay, int modeSlot) {
@@ -201,7 +178,6 @@ PYBIND11_MODULE(_core, m) {
                  py::arg("allocation"), py::arg("value"),
                  "The decoded execution mode index (slot modulo the job's own "
                  "mode count).")
-            // Convenience: the current mode_delay value per allocation.
             .def("assignment",
                  [](const ProjectJobSchedule& schedule) {
                      std::vector<int> assignment;
@@ -210,16 +186,13 @@ PYBIND11_MODULE(_core, m) {
                          assignment.push_back(allocation.modeDelay);
                      return assignment;
                  })
-            // Bulk write of the decision variable (allocation access via
-            // .allocations returns copies, so per-allocation writes would be
-            // lost).
             .def(
                     "set_assignment",
                     [](ProjectJobSchedule& schedule, const std::vector<int>& assignment) {
                         if (assignment.size() != schedule.allocations.size())
                             throw py::value_error(
                                     "assignment length must equal the allocation count");
-                        // prepare() has run (the constructor), and does not run again.
+                        // prepare() ran in the constructor and does not run again.
                         for (std::size_t i = 0; i < assignment.size(); ++i)
                             optimaru::require_value_in_range(
                                     assignment[i], schedule.value_count(), "allocation",
@@ -240,9 +213,7 @@ PYBIND11_MODULE(_core, m) {
             .def_readwrite("swap_move_weight", &Solver::Config::swap_weight)
             .def_readwrite("serial_schedule_moves", &Solver::Config::serial_schedule_moves)
             .def_readwrite("custom_move_probability", &Solver::Config::custom_move_probability)
-            // Early termination once bestScore >= (hard, medium, soft), e.g.
-            // (0, -2**63, -2**63) stops at the first feasible solution: INT64_MIN
-            // on medium or soft is "no floor" (toEngineScoreLimit, pjs/model/domain.hpp).
+            // INT64_MIN on medium or soft means no floor (toEngineScoreLimit).
             .def_property(
                     "best_score_limit",
                     [](const Solver::Config& c) {
@@ -258,18 +229,9 @@ PYBIND11_MODULE(_core, m) {
     py::class_<Solver>(m, "Solver", py::module_local())
             .def(py::init<>())
             .def(py::init<Solver::Config>(), py::arg("config"))
-            // Solves in place: sets allocation.mode_delay, the derived dates and
-            // schedule.score. The GIL is released so parallel multi-start
-            // workers can fire on_new_best.
+            // Without the GIL, so that the workers of a multi-start can call on_new_best.
             .def("solve", py::overload_cast<ProjectJobSchedule&>(&Solver::solve),
                  py::arg("schedule"), py::call_guard<py::gil_scoped_release>())
-            // Same solve, scored by a caller-chosen constraint set (see
-            // optimaru.project_job_scheduling.constraints). The picks replace the defaults; None
-            // keeps them. A name may be picked several times: every pick is its
-            // own instance (a fresh copy of the default component) with its own
-            // knobs. schedule.score then reports the three levels the assembly
-            // put the terms on (a medium constraint with level='soft' lands on
-            // soft).
             .def(
                     "solve_with_constraints",
                     [](Solver& solver, ProjectJobSchedule& schedule,
@@ -280,15 +242,9 @@ PYBIND11_MODULE(_core, m) {
                     },
                     py::arg("schedule"), py::arg("constraints") = py::none());
 
-    // constraint_costs(), list_constraints() and constraint_info(), off the
-    // default assembly. All four constraints are global, so constraint_costs()
-    // reports one total each.
     opy::bind_constraints<ProjectJobSchedule>(
             m, "schedule", [] { return defaultConstraints(); }, &ScoreCalculator::prepare);
 
-    // recommend_placements() and explain_placements() on the objective of
-    // constraint_costs(). A value is an (execution mode id, delay) pair; the decoder schedules from
-    // it, as in a solve.
     opy::PlacementNames<ProjectJobSchedule> names;
     names.noun = "allocation";
     names.element = [](const ProjectJobSchedule& s, int i) {
@@ -298,8 +254,7 @@ PYBIND11_MODULE(_core, m) {
         (void)e;
         return py::make_tuple(s.executionModeOf(e, v).id, s.delayOfValue(v));
     };
-    // Mode slots past a job's own modes decode to one of them: rank each
-    // (mode, delay) once.
+    // Mode slots past a job's own modes decode to one of them: rank each (mode, delay) once.
     names.canonical_value = [](const ProjectJobSchedule& s, int e, int v) {
         return s.valueOf(s.delayOfValue(v), s.executionModeIndexOfValue(e, v));
     };

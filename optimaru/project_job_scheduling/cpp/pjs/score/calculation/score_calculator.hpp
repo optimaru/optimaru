@@ -5,61 +5,39 @@
 
 namespace pjs {
 
-// The project-job-scheduling constraints as one full recompute.
+// The full recompute, which the tests and ScoreChecks::Full check the default assembly against.
 //
-// score does a full recompute — the reference the incremental
-// calculator is checked against (in the tests and under ScoreChecks::Full).
+//   nonRenewableResourceCapacityCost  per non-renewable resource, max(0, requirement of all
+//                                     assigned modes - capacity)
+//   renewableResourceCapacityCost     per renewable resource and day, max(0, requirement of the
+//                                     allocations busy that day - capacity)
+//   projectDelayCost                  per SINK, max(0, endDate - criticalPathEndDate)
+//   makespanCost                      the latest SINK endDate
 //
-// Constraints (hard / medium / soft, all penalties), at the components'
-// kDefaultWeight (1 each; the medium weight is in medium units):
-//   hard 1. nonRenewableResourceCapacityCost  per non-renewable resource
-//                                             whose total requirement over
-//                                             all assigned execution modes
-//                                             exceeds its capacity:
-//                                             -(total - capacity)
-//   hard 2. renewableResourceCapacityCost     per (renewable resource, day)
-//                                             whose total requirement over
-//                                             the allocations busy that day
-//                                             exceeds its capacity:
-//                                             -(total - capacity)
-//   medium 3. projectDelayCost                per SINK allocation ending
-//                                             after its project's
-//                                             criticalPathEndDate
-//                                             (= releaseDate +
-//                                             criticalPathDuration):
-//                                             -(endDate - criticalPathEndDate)
-//   soft 4. makespanCost                      -(max SINK endDate) — one
-//                                             penalty for the whole schedule
-//
-// The dates are derived, computed in topological order:
-//   predecessorsDoneDate = max(0, max over predecessors of endDate)
-//   startDate            = predecessorsDoneDate + delay      (unassigned: 0)
-//   endDate              = startDate + executionMode.duration (unassigned: 0)
-// An allocation is busy on the days [startDate, endDate). Unassigned
-// allocations (modeDelay == -1) pass dates through with delay 0 / duration 0
-// and contribute no resource usage, so the construction heuristic scores
-// partially initialized solutions consistently.
+// The dates, in topological order:
+//   predecessorsDoneDate = max(0, latest endDate of the predecessors)
+//   startDate            = predecessorsDoneDate + delay
+//   endDate              = startDate + duration of the execution mode
+// An allocation is busy on the days [startDate, endDate). An unassigned one (modeDelay == -1) has
+// delay and duration 0 and uses no resource.
 class ScoreCalculator {
 public:
-    // Full recompute; also refreshes every allocation's derived dates and
-    // stores schedule.score.
+    // The score at the default weights, also stored in schedule.score, with the derived dates
+    // updated.
     static Score score(ProjectJobSchedule& schedule);
 
-    // The same recompute in the engine's score type (see toEngineScore).
+    // The same as an engine score.
     static optimaru::Score calculateEngineScore(ProjectJobSchedule& schedule) {
         return toEngineScore(score(schedule));
     }
 
-    // Validates the instance (indices in range, every job has at least one
-    // execution mode, precedence graph acyclic — throws
-    // std::invalid_argument otherwise), computes maxModeCount, the successor
-    // lists and a topological order. Idempotent (guarded by
-    // ProjectJobSchedule::prepared). Must run before scoring; score
-    // and Solver::solve call it.
+    // Checks the instance and computes maxModeCount, the successor lists and a topological order.
+    // Throws std::invalid_argument on an index or value out of range, an id used twice, a job
+    // without modes, a precedence cycle and resource use that could leave int. Does nothing on a
+    // prepared schedule; score and Solver::solve call it.
     static void prepare(ProjectJobSchedule& schedule);
 
-    // Recomputes predecessorsDoneDate/startDate/endDate for every allocation
-    // in topological order. Requires prepare().
+    // Writes the derived dates of every allocation. Requires prepare().
     static void updateDates(ProjectJobSchedule& schedule);
 };
 

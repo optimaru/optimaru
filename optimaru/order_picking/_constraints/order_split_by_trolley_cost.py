@@ -4,11 +4,9 @@ from ..._constraint import Constraint
 class OrderSplitByTrolleyCost(Constraint):
     """Number of (order, trolley) pairs. Default: soft, weight 1000.
 
-    An order shared by three trolleys costs three times one carried by a single
-    trolley. Deliberately expensive relative to the distance terms — orders arriving
-    in pieces become a packing problem downstream. Unlike the other constraints the
-    raw cost is never 0 while picks are assigned: an order carried whole by one
-    trolley still counts 1."""
+    An order on three trolleys costs three times one on a single trolley. It is not 0 without a split: an order
+    on one trolley counts 1.
+    """
 
     name = "order_split_by_trolley_cost"
     label_en = "Order-trolley pairs (order splits)"

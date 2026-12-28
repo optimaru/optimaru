@@ -8,14 +8,8 @@
 
 namespace cl {
 
-// Hard, weight 1: segregationCost -- items kept apart by a segregation rule
-// that are not. Raw cost per container = the pairs of its placed items whose
-// segregationClasses a rule keeps out of one container, plus the pairs whose
-// classes must keep a distance and stand closer than it in the floor plane;
-// 0 = every rule holds (segregationPairs in cl/score/calculation/packing.hpp).
-//
-// Scoped (scoped_units()) to every container when some item's class is named
-// by a rule, and to none otherwise.
+// Items a segregation rule keeps apart and the load does not. Per container: the pairs that break a
+// rule (segregationPairs). Evaluates nothing when no rule names an item's class.
 struct SegregationCost final : detail::PackedConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;

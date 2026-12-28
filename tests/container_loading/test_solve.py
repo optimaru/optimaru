@@ -53,7 +53,7 @@ def test_the_demo_is_feasible_and_every_box_stands_somewhere():
 
 
 def test_sixteen_cubes_fill_two_spaces():
-    """Eight cubes of 5 fill a space of 10: sixteen need exactly two of the four."""
+    """Eight cubes of 5 fill a space of 10."""
     problem = cubes(16, 4)
     cl.solve(problem, time_limit_seconds=1.0, random_seed=1)
     assert (problem.score.hard, problem.score.soft) == (0, -2.0)
@@ -74,8 +74,7 @@ def test_an_item_that_fits_nowhere_is_reported_as_unplaced():
 
 
 def test_the_van_is_loaded_last_stop_first():
-    """Three stops in one cargo space: nothing may stand between an item and the door, or on
-    it, when its stop comes, and nothing stands on the glass."""
+    """Three stops in one cargo space. Nothing stands on the glass."""
     solved = cl.solve(van_route(), time_limit_seconds=2.0, random_seed=0)
     assert (solved.score_hard, solved.score_soft) == (0, -1.0)
     by_id = {item.id: item for item in solved.items}
@@ -98,8 +97,9 @@ def test_the_van_is_loaded_last_stop_first():
 
 
 def test_a_truck_with_many_stops_comes_out_in_stop_order():
-    """Twelve stops, 96 cartons of four sizes drawn at random, a third of the cargo space: the
-    construction alone loads every stop clear of the later ones, and a short search keeps it."""
+    """Twelve stops, 96 cartons of four sizes, a third of the cargo space: the construction alone loads every stop
+    clear of the later ones, and a short search keeps it.
+    """
     rng = random.Random(4)
     sizes = [(600, 400, 400), (400, 300, 300), (500, 400, 300), (300, 200, 200)]
     items = []
@@ -126,9 +126,7 @@ def test_a_truck_with_many_stops_comes_out_in_stop_order():
 
 
 def test_nearby_selection_by_stop_can_be_switched_off():
-    """The setting reaches the engine: 0 turns nearby selection off, and the same seeded solve then
-    takes another path through the same truck (other improvements, at other steps). On a load
-    that is mostly without orders it is not used."""
+    """With 0 the same seeded solve takes another path through the same truck."""
     rng = random.Random(7)
     sizes = [(600, 400, 400), (400, 300, 300), (500, 400, 300), (300, 200, 200)]
     items = [
@@ -152,7 +150,7 @@ def test_nearby_selection_by_stop_can_be_switched_off():
         return steps
 
     assert path(items, 0.8) != path(items, 0.0)
-    # Where fewer than half the items have an order, the setting is not used at all.
+    # Where fewer than half the items have an order, the setting is not used.
     mostly_free = [
         cl.Item(
             item.id,
@@ -168,8 +166,7 @@ def test_nearby_selection_by_stop_can_be_switched_off():
 
 
 def test_the_cheapest_cartons_that_hold_an_order_are_chosen():
-    """A catalog of three carton sizes, two copies each: the order fits the medium one, which
-    costs less than the large one and less than two small ones."""
+    """The order fits the medium carton, which costs less than the large one and less than two small ones."""
     catalog = {"small": (300, 200, 200, 2.0), "medium": (400, 300, 300, 3.0), "large": (600, 400, 400, 5.0)}
     containers = [
         cl.Container(f"{name}-{copy}", length, width, height, cost=cost)
@@ -247,9 +244,9 @@ def test_the_custom_moves_can_be_switched_off(move):
 
 
 def test_the_domain_moves_close_containers():
-    """Twelve small boxes spread over six spaces by hand fit one. With EmptyContainerMove or
-    RepackPairMove the search packs them into it; with both off, 300 steps of single-item moves
-    do not."""
+    """Twelve small boxes spread over six spaces fit one. EmptyContainerMove or RepackPairMove gets there; with
+    both off, 300 steps of single-item moves do not.
+    """
 
     def solve(**moves: bool) -> float:
         problem = cubes(12, 6, side=2)
@@ -281,8 +278,6 @@ def test_full_assert_solves_without_a_score_mismatch():
 
 
 def test_full_assert_solves_with_every_input_in_use():
-    """Stacking rules, layer limits, bottom_only, stack heights and balance limits, with the
-    load limits, orders and groups: every incremental score and preview against a full recompute."""
     from .test_reference_parity import random_problem
 
     for seed in range(4):
@@ -292,8 +287,9 @@ def test_full_assert_solves_with_every_input_in_use():
 
 
 def test_stacking_rules_and_layers_are_met_where_there_is_room():
-    """Twelve cubes, a third of them chemicals that may not stand on food, every one allowing two
-    layers, one pallet with room for all on two layers: hard 0, and no chemical on food."""
+    """Twelve cubes, a third of them chemicals that may not stand on food, two layers allowed, one pallet with room
+    for all on two layers.
+    """
     items = [
         cl.Item(f"{kind}-{i}", 4, 4, 4, weight=1, stack_group=kind, max_stack_layers=2)
         for i, kind in enumerate(["food", "food", "chem"] * 4)
@@ -334,8 +330,9 @@ def test_optional_items_are_left_out_softly():
 
 
 def test_an_all_or_none_group_is_left_out_whole_rather_than_split():
-    """Two spaces with room for three cubes each, five required cubes and an optional group of two
-    that must go all or none: one cube has to stay out, so the whole group does."""
+    """Two spaces with room for three cubes each, five required cubes and an optional group of two: one cube has to
+    stay out, so the whole group does.
+    """
     items = _cubes(5) + _cubes(2, optional=True, group="g")
     problem = cl.ContainerLoadingProblem(
         [cl.Container("a", 12, 4, 4), cl.Container("b", 12, 4, 4)], items, group_rules=[("g", True, False)]
@@ -346,8 +343,9 @@ def test_an_all_or_none_group_is_left_out_whole_rather_than_split():
 
 
 def test_a_single_container_group_takes_the_dearer_container_that_holds_it():
-    """A group of three cubes: two small containers (room for two, cost 1) or one large (room for
-    four, cost 5). Split, the group costs a soft 1; with single_container the split is hard."""
+    """A group of three cubes: two small containers (room for two, cost 1) or one large (room for four, cost 5).
+    Split, the group costs a soft 1; with single_container the split is hard.
+    """
 
     def solved(rules):
         containers = [cl.Container("s1", 8, 4, 4), cl.Container("s2", 8, 4, 4), cl.Container("big", 16, 4, 4, cost=5)]
@@ -363,8 +361,9 @@ def test_a_single_container_group_takes_the_dearer_container_that_holds_it():
 
 
 def test_segregated_classes_are_kept_apart_and_items_go_where_allowed():
-    """Two vans: chemicals and food may not share one, and the chilled goods may go only in the
-    van tagged "reefer"."""
+    """Two vans: chemicals and food may not share one, and the chilled goods may go only in the van tagged
+    "reefer".
+    """
     items = (
         _cubes(2, segregation_class="chem", group="chem")
         + _cubes(2, segregation_class="food", group="food")
@@ -380,9 +379,9 @@ def test_segregated_classes_are_kept_apart_and_items_go_where_allowed():
 
 
 def test_the_heavy_box_goes_back_when_the_front_axle_is_full():
-    """A truck with its front axle group under the closed end (0) and the rear one at the door
-    (16): a heavy crate loaded first, at the closed end, overloads the front group; the solve
-    puts it further back."""
+    """A truck with its front axle group under the closed end (0) and the rear one at the door (16): a heavy crate
+    at the closed end overloads the front group.
+    """
     items = [cl.Item("crate", 4, 4, 4, weight=1000, rotations=cl.Rotation.FIXED)] + [
         cl.Item(f"light-{i}", 4, 4, 4, weight=10, rotations=cl.Rotation.FIXED) for i in range(3)
     ]
@@ -399,8 +398,7 @@ def test_the_heavy_box_goes_back_when_the_front_axle_is_full():
 
 
 def test_the_constraints_path_scores_with_the_picks():
-    """used_length_cost at a weight: the soft score carries the loading length, and the
-    search packs towards the closed end."""
+    """With used_length_cost weighted, the search packs towards the closed end."""
     picks = replace_default(get_constraints(), "used_length_cost", UsedLengthCost(weight=0.01))
     problem = cubes(4, 1, side=2, space=10)
     cl.solve(problem, time_limit_seconds=0.5, random_seed=1, constraints=picks)
@@ -471,10 +469,10 @@ def test_set_loading_checks_its_lists():
 
 
 def test_the_decoder_weighs_a_blocking_place_by_the_weights_of_the_solve():
-    """Two stop-1 boxes side by side at the closed end, and a stop-2 box whose only place is in
-    front of both. At the default weights two pairs cost more than one unplaced item: the box is
-    left out. Weighted as a warehouse system weights them (an unplaced item 1,000, a pair 10), it
-    is loaded in front of them, and `calculate_score` afterwards decodes it the same way."""
+    """Two stop-1 boxes side by side at the closed end, and a stop-2 box whose only place is in front of both. Two
+    pairs cost more than one unplaced item: it is left out. With an unplaced item at 1,000 and a pair at 10 it
+    is loaded, and `calculate_score` afterwards decodes it the same way.
+    """
     fixed = cl.Rotation.FIXED
 
     def truck() -> cl.ContainerLoadingProblem:
@@ -511,9 +509,10 @@ def test_the_decoder_weighs_a_blocking_place_by_the_weights_of_the_solve():
 
 
 def test_the_decoder_weighs_an_overloading_place_by_the_weights_of_the_solve():
-    """A box that carries nothing fills the floor; a 5 kg box's only place is on it. At the default
-    weights 5,000 g over the limit cost more than one unplaced box: it is left out. With an unplaced
-    box weighted 10,000 it goes on top, and stacking_load_cost counts the 5,000."""
+    """A box that carries nothing fills the floor; a 5 kg box's only place is on it. 5,000 g over the limit cost
+    more than one unplaced box: it is left out. With an unplaced box at 10,000 it goes on top, and
+    stacking_load_cost counts the 5,000.
+    """
     fixed = cl.Rotation.FIXED
 
     def pallet() -> cl.ContainerLoadingProblem:
@@ -539,9 +538,10 @@ def test_the_decoder_weighs_an_overloading_place_by_the_weights_of_the_solve():
 
 
 def test_a_stacking_rule_and_an_optional_item_weigh_as_their_constraints_say():
-    """A chemicals box whose only place is on a food box, against a rule. At the default weights a
-    broken rule (1) costs no more than an unplaced box (1): it is placed. With the rule weighted 5 it
-    is left out. An optional box is left out at the default weights: leaving it out is soft."""
+    """A chemicals box whose only place is on a food box, against a rule. A broken rule (1) costs no more than an
+    unplaced box (1): it is placed. With the rule at 5 it is left out. An optional box is left out at the
+    default weights: that is only soft.
+    """
     fixed = cl.Rotation.FIXED
 
     def stack(optional: bool = False) -> cl.ContainerLoadingProblem:
@@ -570,9 +570,10 @@ def test_a_stacking_rule_and_an_optional_item_weigh_as_their_constraints_say():
 
 
 def test_a_segregation_distance_and_a_place_that_also_blocks_are_priced_as_a_sum():
-    """Hazmat must keep 3 from food; the hazmat box's only place is right beside the food box. A
-    broken distance (1) ties with an unplaced box (1): it is placed; weighted 5, it is left out. If
-    the place also blocks an earlier stop, the two add up (2 > 1): left out at the default weights."""
+    """A hazmat box must keep 3 from food; its only place is beside the food box. A broken distance (1) ties with
+    an unplaced box (1): it is placed; at 5 it is left out. If the place also blocks an earlier stop, the two
+    add up (2 > 1): left out.
+    """
     fixed = cl.Rotation.FIXED
 
     def row(stops: bool = False) -> cl.ContainerLoadingProblem:
@@ -603,10 +604,10 @@ def test_a_segregation_distance_and_a_place_that_also_blocks_are_priced_as_a_sum
 
 
 def test_the_decoder_weighs_level_by_level_and_sums_repeated_picks():
-    """Two stop-1 boxes side by side, a stop-2 box whose only place blocks both. With
-    unloading_order_cost soft, any hard leave-out loses: it is placed. Picked twice at weight 1
-    hard, the two pairs cost 4 > 1: left out; with unplaced_item_cost picked twice too (2), still out
-    (4 > 2); left out of the selection altogether, blocking costs nothing: placed."""
+    """Two stop-1 boxes, a stop-2 box whose only place blocks both. With unloading_order_cost soft it is placed.
+    Picked twice at weight 1 hard, the pairs cost 4 > 1: left out; with unplaced_item_cost picked twice too,
+    still out (4 > 2); without unloading_order_cost, placed.
+    """
     fixed = cl.Rotation.FIXED
 
     def truck() -> cl.ContainerLoadingProblem:
@@ -634,8 +635,9 @@ def test_the_decoder_weighs_level_by_level_and_sums_repeated_picks():
 
 
 def van_with_stops(**fields) -> ContainerLoadingProblemModel:
-    """A van 12 long, three boxes 4 x 4 x 4 for stops 1, 2 and 3, loaded first stop first: each
-    later stop stands in front of the earlier ones."""
+    """A van 12 long, three boxes 4 x 4 x 4 for stops 1, 2 and 3, loaded first stop first: each later stop stands
+    in front of the earlier ones.
+    """
     data = {
         "containers": [{"id": "van", "length": 12, "width": 4, "height": 4, "initial_items": ["s1", "s2", "s3"]}],
         "items": [
@@ -646,7 +648,7 @@ def van_with_stops(**fields) -> ContainerLoadingProblemModel:
     return ContainerLoadingProblemModel.model_validate(data)
 
 
-#: Every box loaded however much it costs (an unplaced box weighs 1,000), so the pairs show.
+#: An unplaced box weighs 1,000, so every box is loaded and the pairs show.
 LOAD_ALL = {
     "time_limit_seconds": 0,
     "constraints": replace_default(get_constraints(), "unplaced_item_cost", UnplacedItemCost(weight=1000)),
@@ -683,8 +685,7 @@ def test_a_parcel_lifted_off_by_hand_may_ride_on_an_earlier_stop():
 
 
 def test_stop_zones_put_each_stop_in_its_band():
-    """Zones of 4 for stops 1 and 2 at the door, stop 3 back to the closed end: a solve puts
-    each box in its band, the same answer the unloading order asks for."""
+    """Zones of 4 for stops 1 and 2 at the door, stop 3 back to the closed end: each box ends in its band."""
     zones = [{"unload_order": 1, "length": 4}, {"unload_order": 2, "length": 4}, {"unload_order": 3, "length": 1}]
     model = van_with_stops(stop_zones=zones)
     seeded = cl.solve(model, **LOAD_ALL)

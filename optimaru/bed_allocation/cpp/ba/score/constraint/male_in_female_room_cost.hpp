@@ -5,10 +5,7 @@
 
 namespace ba {
 
-// Hard, weight 50: maleInFemaleRoomCost — every night a male patient spends
-// in a FEMALE_ONLY room (the mirror of femaleInMaleRoomCost). Raw cost per
-// bed = the nights of its male stays when the bed's room is FEMALE_ONLY, so
-// 0 = no male patient in a female-only room.
+// Men in a FEMALE_ONLY room. Per bed: the nights of its male stays when the room is one.
 struct MaleInFemaleRoomCost final : PerStayRoomConstraint {
     static constexpr double kDefaultWeight = 50.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;

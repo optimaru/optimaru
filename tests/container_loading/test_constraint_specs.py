@@ -1,8 +1,4 @@
-"""optimaru.container_loading.constraints — an API for picking the cost function declaratively.
-
-"Which constraints are on", the catalog, the five knobs (the level included) and repeated
-picks are covered here; what every use case's specs share is in tests/test_constraints_contract.py.
-"""
+"""The constraint specs: selection, the catalog, the five knobs and repeated picks."""
 
 import math
 import random
@@ -92,8 +88,8 @@ CLASSES = (
     SingleContainerCost,
 )
 
-# The balance of hand()'s two loads, in thousandths of the half-diagonal sqrt(29) of a 10 x 4 floor:
-# c0's centre of gravity is at x = (8 * 2 + 7 * 6) / 15, c1's at x = 2; both are centred across.
+# In thousandths of the half-diagonal sqrt(29) of a 10 x 4 floor: c0's centre of gravity is at x = (8 * 2 + 7 *
+# 6) / 15, c1's at x = 2; both are centred across.
 BALANCE = [
     math.floor(1000 * (5 - 58 / 15) / math.sqrt(29) + 0.5),
     math.floor(1000 * 3 / math.sqrt(29) + 0.5),
@@ -103,11 +99,12 @@ BALANCE = [
 def hand() -> cl.ContainerLoadingProblem:
     """Two spaces of 10 x 4 x 4, loaded by hand.
 
-    c0 (cost 2, carries 10): a (weight 8, stop 1, carries 5) then b (weight 7, stop 2) in front of
-    it. c1: c (weight 1) and d, which is too large for it. a and c are one group.
+    c0 (cost 2, carries 10): a (weight 8, stop 1, carries 5) then b (weight 7, stop 2) in front of it. c1: c
+    (weight 1) and d, which is too large for it. a and c are one group.
 
-    Raw: unplaced [0, 1], weight [5, 0], stacking [0, 0], unloading [1, 0], containers [2, 1],
-    length [8, 4], balance BALANCE, one group split."""
+    Raw: unplaced [0, 1], weight [5, 0], stacking [0, 0], unloading [1, 0], containers [2, 1], length [8, 4],
+    balance BALANCE, one group split.
+    """
     fixed = cl.Rotation.FIXED
     problem = cl.ContainerLoadingProblem(
         [cl.Container("c0", 10, 4, 4, max_weight=10, cost=2.0), cl.Container("c1", 10, 4, 4)],
@@ -123,8 +120,7 @@ def hand() -> cl.ContainerLoadingProblem:
 
 
 def engine_score(problem, picks):
-    """Score the loading `problem` holds under `picks` on the engine: no step is taken, and the
-    lists a problem comes with are kept."""
+    """The engine's score of the loading in `problem` under `picks`: a solve with no time returns it unchanged."""
     loading = problem.loading()
     cl.Solver(cl.SolverConfig(stop={"time_limit_seconds": 0})).solve_with_constraints(problem, picks)
     assert problem.loading() == loading
@@ -178,8 +174,7 @@ def test_every_default_instance_is_exported():
 
 
 def test_constraint_info_reports_the_cpp_defaults():
-    """The defaults live in C++ only; constraint_info() reads them off the default assembly."""
-    # Not disruption_cost, the catalog's last row: it is in no default set (it needs a reference plan).
+    # disruption_cost is in no default set: it needs a reference plan.
     rows = [row for row in cl.constraint_info() if row.name != "disruption_cost"]
     assert [row.name for row in rows] == NAMES
     assert [
@@ -227,7 +222,7 @@ def test_constraint_costs_are_the_raw_costs_by_hand():
         "incomplete_group_cost": [0],
         "single_container_cost": [0],
     }
-    # Not disruption_cost, the catalog's last row: it is in no default set (it needs a reference plan).
+    # disruption_cost is in no default set: it needs a reference plan.
     for row in cl.constraint_info():
         if row.name == "disruption_cost":
             continue
@@ -237,7 +232,7 @@ def test_constraint_costs_are_the_raw_costs_by_hand():
         assert entry["global"] is (row.name in GLOBALS)
         assert (entry["name"], entry["label"]) == (row.name, "")
         assert "medium_fold" not in entry  # no medium level in this domain
-    # The two scoped constraints evaluate no container here: nothing sets their inputs.
+    # Nothing sets their inputs, so they evaluate no container.
     assert raw["stacking_rule_cost"]["units"] == [] and raw["balance_limit_cost"]["units"] == []
     assert raw["optional_item_cost"]["units"] == [] and raw["segregation_cost"]["units"] == []
     assert raw["axle_load_cost"]["units"] == [] and raw["shipping_cost"]["units"] == []
@@ -245,8 +240,6 @@ def test_constraint_costs_are_the_raw_costs_by_hand():
 
 
 def test_the_scoped_constraints_evaluate_the_containers_that_use_them():
-    """stacking_rule_cost is scoped to every container once an item can break a rule or a layer
-    limit, balance_limit_cost to the containers with a limit; constraint_costs() names them."""
     problem = hand()
     containers = problem.containers
     containers[1].max_offset_width = 0.1
@@ -273,10 +266,10 @@ def test_the_default_score_by_hand():
 
 
 def test_stacking_on_top_counts_once_the_item_is_under_another():
-    """In a space that is 8 high, b's only place is on top of a, which carries 5 of its 7. At the
-    default weights the decoder leaves b out (2 over the limit and a pair cost more than one
-    unplaced item); once a solve has weighted an unplaced item 1,000, b goes on top and both
-    costs count it."""
+    """In a space 8 high, b's only place is on top of a, which carries 5 of its 7. The decoder leaves b out at the
+    default weights (2 over the limit and a pair against one unplaced item). Once a solve has weighted an
+    unplaced item 1,000, b goes on top and both costs count it.
+    """
     problem = hand()
     containers = problem.containers
     containers[0].height = 8
@@ -341,7 +334,7 @@ def test_exponent_shapes_per_container_and_the_one_total():
 def test_offset_and_clip():
     # A threshold: only the length beyond 5 counts, so c1's 4 costs nothing.
     assert engine_score(hand(), [UsedLengthCost(weight=1, offset=5)]) == (0, -3.0)
-    # The literal formula: every container is shifted, c1 below the offset lowers the cost.
+    # The literal formula: c1 is below the offset and lowers the cost.
     assert engine_score(hand(), [UsedLengthCost(weight=1, offset=5, clip=False)]) == (0, -(3 - 1.0))
     assert engine_score(hand(), [ContainerWeightCost(offset=2)]) == (-3, 0.0)
     with pytest.raises(ValueError, match="clip=False with a non-zero offset cannot be hard"):
@@ -377,8 +370,6 @@ def test_score_is_additive_over_the_picked_constraints():
 
 
 def test_python_score_equals_the_engine_for_random_specs():
-    """For random loadings and random specs (levels, exponents and offsets included): the
-    pure-Python score of the raw costs == the engine's score under the same picks."""
     rng = random.Random(3)
     for _ in range(60):
         problem = cl.generate_demo_data(item_count=18, container_count=3, random_seed=rng.randrange(100))
@@ -408,7 +399,7 @@ def test_a_solve_under_picks_reports_the_picks_score():
     python = score(cl.constraint_costs(problem, picks), picks)
     assert python.hard == problem.score.hard
     assert python.soft == pytest.approx(problem.score.soft)
-    # The model path reports the same score: the selection's, not the one of the defaults.
+    # The model reports the score of the selection, not of the defaults.
     model = cl.models.ContainerLoadingProblemModel.from_core(cl.generate_demo_data(item_count=20, container_count=3))
     config = cl.SolverConfig(stop={"step_limit": 800}, run={"random_seed": 1})
     by_model = cl.solve(model, config=config, constraints=picks)

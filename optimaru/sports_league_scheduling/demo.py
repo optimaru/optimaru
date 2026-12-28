@@ -1,8 +1,6 @@
 """The demo league: 14 South American teams, 32 rounds, 182 matches.
 
-The classic matches are drawn from a seeded ``random.Random``, so the instance is the same
-on every run (it is not the same draw as the C++ demo's). Round 0 is pinned to a Wednesday
-so the weekend rounds do not depend on today's date.
+The classic matches come from a fixed seed, so the instance is always the same. The C++ demo draws other ones.
 """
 
 import random
@@ -46,17 +44,17 @@ _DISTANCE_IN_KM = [
 ]
 
 _ROUNDS = 32
-# Round 0 is pinned to a Wednesday (0=Mon .. 6=Sun), so the weekend rounds are fixed.
+# 0 = Monday .. 6 = Sunday. Fixed, so the weekend rounds are always the same.
 _FIRST_ROUND_DAY_OF_WEEK = 2
 
 
 def _pick(rng: random.Random, n: int) -> int:
-    """An index in [0, n). Built on random(), whose output Python guarantees per seed."""
+    """An index in [0, n). Python guarantees the output of random() per seed."""
     return int(rng.random() * n)
 
 
 def generate_demo_data() -> LeagueSchedule:
-    """The demo instance (deterministic)."""
+    """The demo instance, always the same."""
     rng = random.Random(0)
 
     rounds = [Round(i, weekend_or_holiday=((_FIRST_ROUND_DAY_OF_WEEK + i) % 7) >= 5) for i in range(_ROUNDS)]
@@ -69,8 +67,7 @@ def generate_demo_data() -> LeagueSchedule:
         if i != j
     ]
 
-    # 5% classic draw: pick the k-th remaining non-classic match, k uniform in
-    # [0, size), and shrink size by one.
+    # 5% of the matches are classic: each draw takes a random one of those that are not classic yet.
     picks = int(len(matches) * 0.05)
     size = len(matches)
     for _ in range(picks):
@@ -85,7 +82,7 @@ def generate_demo_data() -> LeagueSchedule:
                 break
             skip -= 1
         size -= 1
-    # Symmetric closure: a match is classic if its reverse fixture is.
+    # The return match of a classic match is classic too.
     classic_pairs = {(m.home_team, m.away_team) for m in matches if m.classic_match}
     for match in matches:
         if (match.away_team, match.home_team) in classic_pairs:

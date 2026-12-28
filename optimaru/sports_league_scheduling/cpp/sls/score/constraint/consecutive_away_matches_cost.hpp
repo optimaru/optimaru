@@ -5,11 +5,9 @@
 
 namespace sls {
 
-// Hard, weight 1: consecutiveAwayMatchesCost — the away-side mirror of
-// consecutiveHomeMatchesCost, and the one that actually keeps teams from
-// living on the road for a week. Raw cost (one global total) = summed over
-// teams, the whole length of every run of 4 or more consecutive away round
-// indices. 0 = no team has an away run of 4 or more.
+// Teams away on four or more consecutive round indices:
+//
+//   cost = sum over teams of the length of every away run of 4 or more
 struct ConsecutiveAwayMatchesCost final : TeamSideRunConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;
