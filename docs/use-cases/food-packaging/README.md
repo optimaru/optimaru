@@ -31,7 +31,7 @@ The solver decides two things per line: `job_ids`, its jobs in the order they ru
 | job `pinned` (False) | the job keeps its line and position. The pinned jobs of a line are its first ones |
 | job `min_start_time`, `priority`, schedule `from_date`, `to_date` | information only: no constraint reads them |
 
-Times are read to the minute. A solved job has its `line_id`, `start_cleaning_date_time`, `start_production_date_time` and `end_date_time`.
+Times are read to the minute; a `datetime` without a zone is read as UTC, one with a zone is converted, and those of the result have none. A solved job has its `line_id`, `start_cleaning_date_time`, `start_production_date_time` and `end_date_time`.
 
 These raise `ValueError`:
 

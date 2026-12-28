@@ -1,6 +1,6 @@
 """Serialization/deserialization of the pydantic mirror and engine object round trips."""
 
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 import pytest
 
@@ -73,6 +73,9 @@ def sample_model() -> PackagingScheduleModel:
 def test_minute_datetime_roundtrip():
     assert datetime_to_minute(MONDAY) == 18659 * 1440  # 2021-02-01 in epoch minutes
     assert minute_to_datetime(datetime_to_minute(MONDAY)) == MONDAY
+    # tz-aware input is normalized to UTC.
+    aware = MONDAY.replace(tzinfo=timezone(timedelta(hours=9)))
+    assert datetime_to_minute(aware) == datetime_to_minute(MONDAY) - 9 * 60
 
 
 def test_to_core_and_score():

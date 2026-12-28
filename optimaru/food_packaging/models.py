@@ -1,7 +1,7 @@
 """Pydantic v2 mirror of the engine domain — for JSON serialization/deserialization.
 
 Mirrors `_core`'s Product/Operator/Line/Job/PackagingSchedule 1:1, but times are
-`datetime.datetime` (naive, converted to epoch minutes) and cleaning times are a
+`datetime.datetime` (naive == UTC, converted to epoch minutes) and cleaning times are a
 "previous product id -> timedelta" map. The line's `job_ids` order is the
 source of truth for the assignment, and each job's line_id / start_cleaning_date_time /
 start_production_date_time / end_date_time are result-only fields
@@ -14,7 +14,7 @@ start_production_date_time / end_date_time are result-only fields
     schedule2 = clone.to_core()                         # pydantic -> engine
 """
 
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from itertools import pairwise
 
 from pydantic import Field
@@ -44,12 +44,14 @@ _EPOCH = datetime(1970, 1, 1)
 
 
 def datetime_to_minute(value: datetime) -> int:
-    """naive datetime -> epoch minutes (from 1970-01-01T00:00)."""
+    """naive (=UTC) or tz-aware datetime -> epoch minutes (from 1970-01-01T00:00)."""
+    if value.tzinfo is not None:
+        value = value.astimezone(timezone.utc).replace(tzinfo=None)
     return int((value - _EPOCH).total_seconds()) // 60
 
 
 def minute_to_datetime(minute: int) -> datetime:
-    """epoch minutes -> naive datetime."""
+    """epoch minutes -> naive (=UTC) datetime."""
     return _EPOCH + timedelta(minutes=minute)
 
 
