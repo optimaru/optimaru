@@ -78,7 +78,7 @@ print(score(raw, picks))                   # the score those picks give this ass
 
 A constraint is a struct in its own header. It returns a **raw cost**: positive for a violation, 0 for none. The engine applies the weight and the level.
 
-Pick its base in [`score/constraint/common.hpp`](../../../optimaru/quadratic_assignment/cpp/qap/score/constraint/common.hpp):
+Pick the base in [`score/constraint/common.hpp`](../../../optimaru/quadratic_assignment/cpp/qap/score/constraint/common.hpp) by what the constraint is:
 
 | The cost is | Base | You write |
 | --- | --- | --- |

@@ -165,7 +165,7 @@ result = pj.solve(schedule, config=config, constraints=picks)
 print(pj.constraint_costs(result.to_core(), picks)["non_renewable_resource_usage_cost"]["costs"])
 ```
 
-On the demo instance this prints 17, with a makespan of 10 days. A default solve of the same length ends at 48 and 7 days (0.20.0).
+On the demo instance this prints 17, with a makespan of 10 days. A default solve of the same length ends at 48 and 7 days (0.20.0): 31 units saved for three more days.
 
 The base runs `evaluate()` over the whole schedule once per score. It does so at weight 0 too, so leave this constraint out of the picks, as `others` does, instead of passing it at weight 0. Step 4 removes both costs.
 

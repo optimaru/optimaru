@@ -228,9 +228,10 @@ Give the constraint a weight here. At weight 0 a stale total scores the same and
 
 A move costs one update of the tallies, whatever was picked. A constraint adds its term to that update, and the example's term is one comparison. Next to the defaults, nothing is cheaper.
 
-A component that keeps its own total does not need the tallies. That pays only in a pick list where **no** constraint reads them. Derive from `optimaru::MemberChangeGlobalConstraint<ConferenceSchedule>` (also in the constructor, without the `Breakdown` member), include `<cstddef>`, `<cstdint>` and `<vector>`, and add:
+A component that keeps its own total does not need the tallies. That pays only in a pick list where **no** constraint reads them. Derive from `optimaru::MemberChangeGlobalConstraint<ConferenceSchedule>` in the struct line and in the constructor, drop the `Breakdown` argument, include `<cstddef>`, `<cstdint>` and `<vector>`, and add:
 
 ```cpp
+    // A unit is one (timeslot, room) cell, its members the talks placed there.
     void reset(const ConferenceSchedule& schedule,
                const std::vector<std::vector<int>>& members_per_unit) override {
         total_ = 0;

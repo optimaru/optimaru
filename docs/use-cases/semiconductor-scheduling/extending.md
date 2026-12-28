@@ -375,7 +375,7 @@ for seed in range(1, 6):
         print(seed, late, result.total_weighted_tardiness, result.makespan)
 ```
 
-Without the constraint the five solves left 6 to 8 lots late; with it at weight 50, 4 each time, at a weighted tardiness of 93 to 111 instead of 82 to 105 (0.20.0).
+Without the constraint the five solves left 6 to 8 lots late; with it at weight 50, 4 each time, at a weighted tardiness of 93 to 111 instead of 82 to 105 (0.20.0): fewer lots are late, by more.
 
 Against CP-SAT: `uv run semiconductor-scheduling-compare --seconds 10 --workers 8` in `benchmarks/semiconductor-scheduling/cpsat` ([README](../../../benchmarks/semiconductor-scheduling/README.md)). It uses the default constraints, so it measures a constraint after step 5.
 

@@ -84,7 +84,7 @@ print(score(raw, picks))                  # the score those picks give this sche
 
 A constraint is a struct in its own header. It returns a **raw cost**: positive for a violation, 0 for none. The engine applies the weight and the level.
 
-Pick its base in [`score/constraint/common.hpp`](../../../optimaru/flight_crew_scheduling/cpp/fcs/score/constraint/common.hpp):
+Pick the base in [`score/constraint/common.hpp`](../../../optimaru/flight_crew_scheduling/cpp/fcs/score/constraint/common.hpp) by what the constraint reads:
 
 | The constraint reads | Base | You write |
 | --- | --- | --- |
