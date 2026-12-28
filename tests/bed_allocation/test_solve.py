@@ -1,6 +1,7 @@
 """Demo instance solve test: reaching feasible (hard 0) and result consistency."""
 
 import optimaru.bed_allocation as ba
+from optimaru.bed_allocation.constraints import get_constraints
 from optimaru.bed_allocation.demo import generate_demo_data
 from optimaru.bed_allocation.models import BedPlanModel
 
@@ -169,3 +170,20 @@ def test_stop_at_first_feasible_has_no_soft_floor():
         config=None,
     )
     assert cfg.stop.target_score == (0, -(2**63), -(2**63))
+
+
+def test_kempe_chain_moves_keep_the_score_exact():
+    """KempeChainMove trades the stays of two beds that share nights. On by default; under
+    full_assert (the score re-checked after every move and undo) on both scoring paths, and from a
+    solved plan."""
+    assert ba.SolverConfig().custom_moves.kempe_chain is True
+    for constraints in (None, get_constraints()):
+        plan = generate_demo_data().to_core()
+        config = ba.SolverConfig()
+        config.stop.step_limit = 3_000
+        config.run.random_seed = 3
+        for _ in range(2):
+            ba.solve(plan, time_limit_seconds=600.0, config=config, constraints=constraints, full_assert=True)
+        recomputed = ba.calculate_score(plan)
+        assert plan.score.hard == 0
+        assert (plan.score.medium, plan.score.soft) == (recomputed.medium, recomputed.soft)

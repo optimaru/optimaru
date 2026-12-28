@@ -3,6 +3,7 @@
 from itertools import pairwise
 
 import optimaru.maintenance_scheduling as mnt
+from optimaru.maintenance_scheduling.constraints import get_constraints
 
 # The demo instance on a fixed Monday (2021-02-01).
 MONDAY = 18659
@@ -185,3 +186,50 @@ def test_stop_at_first_feasible_stops_whatever_the_soft_total():
     )
     assert time.monotonic() - started < 20.0
     assert seen[-1].hard == 0 and seen[-1].soft < -1e18
+
+
+def test_insert_job_moves_keep_the_score_exact_and_help():
+    """InsertJobMove takes a job to another date and pushes the crew's jobs in its way. On by
+    default; under full_assert (the score re-checked after every move and undo) on both scoring
+    paths, and from a solved schedule."""
+    assert mnt.SolverConfig().custom_moves.insert_job is True
+    for constraints in (None, get_constraints()):
+        schedule = mnt.generate_demo_data("SMALL", MONDAY)
+        config = mnt.SolverConfig()
+        config.stop.step_limit = 3_000
+        config.run.random_seed = 3
+        for _ in range(2):
+            mnt.solve(schedule, time_limit_seconds=600.0, config=config, constraints=constraints, full_assert=True)
+        assert schedule.score.hard == 0
+        assert (schedule.score.hard, schedule.score.soft) == (
+            mnt.calculate_score(schedule).hard,
+            mnt.calculate_score(schedule).soft,
+        )
+
+    def soft(insert_job: bool) -> float:
+        total = 0.0
+        for seed in range(1, 5):
+            schedule = mnt.generate_demo_data("LARGE", MONDAY)
+            config = mnt.SolverConfig()
+            config.stop.step_limit = 100_000
+            config.run.random_seed = seed
+            config.custom_moves.insert_job = insert_job
+            mnt.solve(schedule, time_limit_seconds=600.0, config=config)
+            assert schedule.score.hard == 0
+            total += schedule.score.soft
+        return total
+
+    assert soft(True) > soft(False)
+
+
+def test_insert_job_moves_leave_pinned_jobs_alone():
+    schedule = mnt.generate_demo_data("SMALL", MONDAY)
+    config = mnt.SolverConfig()
+    config.stop.step_limit = 10_000
+    mnt.solve(schedule, time_limit_seconds=600.0, config=config, random_seed=1)
+    for index in (0, 5):
+        schedule.jobs[index].pinned = True
+    fixed = {index: schedule.jobs[index].crew_date for index in (0, 5)}
+    mnt.solve(schedule, time_limit_seconds=600.0, config=config, random_seed=2, full_assert=True)
+    assert {index: schedule.jobs[index].crew_date for index in fixed} == fixed
+    assert schedule.score.hard == 0

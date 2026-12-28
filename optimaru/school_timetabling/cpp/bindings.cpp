@@ -540,6 +540,8 @@ void bindCanon(py::module_& canon) {
     config.def_readwrite("smart_class_swap_moves", &cn::Solver::Config::smart_class_swap_moves);
     config.def_readwrite("smart_class_swap_candidates",
                          &cn::Solver::Config::smart_class_swap_candidates);
+    // KempeChainMove: two slots trade a chain of lessons (cpp/st/move/custom/).
+    config.def_readwrite("kempe_chain_moves", &cn::Solver::Config::kempe_chain_moves);
     // Best-of-k width of the re-assign move — only in play when the assembly
     // demotes unassigned_lessons_cost to soft (partial timetabling; see
     // canonical_solver.hpp for the sweep).

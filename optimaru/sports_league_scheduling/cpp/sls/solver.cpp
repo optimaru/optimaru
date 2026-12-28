@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "sls/constraints.hpp"
+#include "sls/move/custom/kempe_chain.hpp"
 #include "sls/score/calculation/score_calculator.hpp"
 #include "optimaru/solver.hpp"
 #include "optimaru/settings.hpp"
@@ -23,6 +24,10 @@
 namespace sls {
 
 namespace {
+
+// Beside the small moves, whose part is 1. More of it slows a league of 18 teams down for the
+// first seconds, and one of 6 teams gains nothing by it.
+constexpr double kKempeChainWeight = 0.1;
 
 // Fills the engine config from the domain config. The nearby distance meter
 // captures `schedule` by pointer, so this must only ever be used on a
@@ -149,6 +154,10 @@ void search(const Solver::Config& config, LeagueSchedule& schedule,
     // Construction heuristic + late-acceptance local search (+ ALNS kicks).
     optimaru::Solver<LeagueSchedule> engine(std::move(engineConfig));
     if (config.stop_flag) engine.share_stop_flag(config.stop_flag);
+    if (config.kempe_chain_moves) {
+        engine.add_move_operator(std::make_unique<KempeChainMove>(SharedTeam(calculator)),
+                                 kKempeChainWeight);
+    }
     engine.solve(schedule, calculator);
     // The caller keeps the calculator, and only the guidance reads the costs.
     if (guided) buckets->trackMatchCosts(false);

@@ -33,8 +33,9 @@ std::vector<int> tieShuffledOrder(const BinPackingProblem& problem, std::mt19937
 void constructBins(BinPackingProblem& problem, const std::vector<int>& order);
 
 // Relabels the bins by first appearance in item order:
-// the bins in use become 0..k-1 without gaps. Score-neutral (every
-// constraint is invariant under relabelling bins). Unassigned items stay -1.
+// the bins in use become 0..k-1 without gaps. Score-neutral, except for a
+// constraint that compares bin numbers (disruption_cost). Unassigned items
+// stay -1.
 void compactBins(BinPackingProblem& problem);
 
 }  // namespace bp

@@ -190,16 +190,15 @@ class SolverConfig:
 
         share: float
         """Share of the steps the built-in strategies leave that may draw one of the macro moves (CloseFacilityMove,
-        SwapFacilityMove) instead of a change or a swap; 1 = all of them, divided equally between each move and the small moves together. A solve that starts from
-        nothing draws them on a tenth of this once late acceptance has started over for the first
-        time."""
+        SwapFacilityMove, ResiteFacilitiesMove) instead of a change or a swap; 1 = all of them, divided equally
+        between each move and the small moves together."""
         close_facility: bool
         """Enable the facility-closing macro move: it empties one used facility in
         a single step, the only way past the setup-cost step function."""
         close_facility_keep: int
-        """How far down a consumer's distance-ordered facility list the two macro
-        moves look for a new home (SwapFacilityMove for the consumers of the
-        facility it closes). 0 switches both moves off."""
+        """How far down a consumer's distance-ordered facility list the macro moves
+        look for a new home for the consumers of a facility they close. 0 switches
+        close_facility, swap_facility and resite_facility off."""
         close_facility_migrate_probability: float
         """Probability that an emptied facility's consumers migrate together to one
         alternative site instead of being redistributed over the open ones."""
@@ -212,8 +211,12 @@ class SolverConfig:
         """Enable OpenFacilityMove (default False): open a closed facility and let it take the
         consumers nearer to it than to their facility while it has room, then let the facilities
         that gave consumers away take theirs. No facility closes in the move, so it reaches a
-        solution with one facility more, which no other move does. Off by default: from nothing it
-        made the cost of a 50-facility, 200-consumer instance worse."""
+        solution with one facility more. Off by default: resite_facility does that too, and settles
+        who goes where afterwards."""
+        resite_facility: bool
+        """Enable ResiteFacilitiesMove: open and close up to two facilities each around one consumer,
+        then let consumers move and trade places while the distance falls, so that a set of sites is
+        judged by a good assignment."""
         libraries: Sequence[MoveLibrary]
         """Moves of your own in C++: what `optimaru.moves.build` and `optimaru.moves.load`
         return. None by default. See docs/move-libraries.md."""

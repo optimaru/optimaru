@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <limits>
 #include <map>
 #include <numeric>
 #include <stdexcept>
@@ -12,6 +13,17 @@ namespace fab {
 namespace {
 
 constexpr int kMaxPasses = 10000;
+constexpr std::int64_t kNoRow = std::numeric_limits<std::int64_t>::max();
+
+// One placed row; the hash of a set is the sum over its rows.
+inline std::uint64_t placementHash(int row, int machine, Time start, Time end) {
+    std::uint64_t x = (static_cast<std::uint64_t>(row) << 32) | static_cast<std::uint32_t>(machine);
+    for (const Time part : {start, end}) {
+        x = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9ULL + static_cast<std::uint64_t>(part);
+        x = (x ^ (x >> 27)) * 0x94d049bb133111ebULL;
+    }
+    return x ^ (x >> 31);
+}
 
 inline Time overlap(Time startA, Time endA, Time startB, Time endB) {
     return std::max<Time>(0, checked::sub(std::min(endA, endB), std::max(startA, startB)));
@@ -23,16 +35,17 @@ void Decoder::bind(const SemiconductorSchedule& schedule) {
     schedule_ = &schedule;
     machineItems_.assign(schedule.machines.size(), {});
     resourceItems_.assign(schedule.auxiliaryResources.size(), {});
+    lastInTime_.assign(schedule.machines.size(), -1);
+    apart_ = false;  // while the pins go in
     pinEntry_.assign(schedule.pinnedAssignments.size(), -1);
     for (std::size_t p = 0; p < schedule.pinnedAssignments.size(); ++p) {
         const Assignment& pin = schedule.pinnedAssignments[p];
         const int row = schedule.rowOf(pin.lot, pin.operation);
         const Operation& operation = schedule.operationOfRow(row);
-        auto& items = machineItems_[static_cast<std::size_t>(pin.machine)];
-        items.push_back({pin.start, pin.end, operation.familyIndex, -1, row});
-        pinEntry_[p] = static_cast<int>(items.size()) - 1;
-        for (int resource : operation.requiredResources)
-            resourceItems_[static_cast<std::size_t>(resource)].push_back({pin.start, pin.end, -1});
+        addMachineItem(pin.machine, pin.start, pin.end, operation.familyIndex, -1, row);
+        pinEntry_[p] =
+                static_cast<int>(machineItems_[static_cast<std::size_t>(pin.machine)].size()) - 1;
+        addResourceItems(operation, pin.start, pin.end, -1);
     }
     const std::size_t n = schedule.rows.size();
     placement_.assign(n, Placement{});
@@ -43,12 +56,85 @@ void Decoder::bind(const SemiconductorSchedule& schedule) {
     nextOperation_.assign(schedule.lots.size(), 0);
     steps_.clear();
     output_.clear();
+    hash_ = 0;
+    decidedSteps_ = 0;
+
+    std::vector<int> order(n);
+    std::iota(order.begin(), order.end(), 0);
+    std::sort(order.begin(), order.end(), [&](int a, int b) {
+        const Lot& lotA = schedule.lotOfRow(a);
+        const Lot& lotB = schedule.lotOfRow(b);
+        return std::make_tuple(-lotA.priority, lotA.idOrder, a) <
+               std::make_tuple(-lotB.priority, lotB.idOrder, b);
+    });
+    rowOfTie_ = order;
+    tieOrder_.resize(n);
+    for (std::size_t i = 0; i < n; ++i)
+        tieOrder_[static_cast<std::size_t>(order[i])] = static_cast<std::int64_t>(i);
+
+    apart_ = schedule.pinnedAssignments.empty();
+    runOption_.clear();
+    firstOption_.resize(n);
+    for (std::size_t r = 0; r < n; ++r) {
+        const Operation& operation = schedule.operationOfRow(static_cast<int>(r));
+        firstOption_[r] = static_cast<int>(runOption_.size());
+        for (const MachineOption& option : operation.eligibleMachines) {
+            runOption_.push_back(operation.lastOptionOn(option.machine));
+            if (option.duration <= 0) apart_ = false;
+        }
+    }
+    lotKey_.assign(schedule.lots.size(), kNoRow);
+    isChanged_.assign(n, 0);
+    reusing_ = false;
+}
+
+void Decoder::addMachineItem(int machine, Time start, Time end, int family, int step, int row) {
+    auto& items = machineItems_[static_cast<std::size_t>(machine)];
+    const int index = static_cast<int>(items.size());
+    int latest = index;
+    if (index > 0) {
+        const int before = items.back().latest;
+        if (items[static_cast<std::size_t>(before)].end >= end) latest = before;
+    }
+    items.push_back({start, end, family, step, row, latest});
+    if (!inTimeOrder(machine)) return;
+    // Most items go last or close to it.
+    int following = -1;
+    int before = lastInTime_[static_cast<std::size_t>(machine)];
+    while (before >= 0 && items[static_cast<std::size_t>(before)].start >= end) {
+        following = before;
+        before = items[static_cast<std::size_t>(before)].previous;
+    }
+    items.back().previous = before;
+    items.back().next = following;
+    linkInTime(machine, before, following, index, index);
+}
+
+// Around a place in the time order, the item before points to `next` and the
+// one after to `previous`.
+void Decoder::linkInTime(int machine, int before, int following, int next, int previous) {
+    auto& items = machineItems_[static_cast<std::size_t>(machine)];
+    if (before >= 0) items[static_cast<std::size_t>(before)].next = next;
+    if (following >= 0)
+        items[static_cast<std::size_t>(following)].previous = previous;
+    else
+        lastInTime_[static_cast<std::size_t>(machine)] = previous;
+}
+
+void Decoder::addResourceItems(const Operation& operation, Time start, Time end, int step) {
+    for (int resource : operation.requiredResources) {
+        auto& items = resourceItems_[static_cast<std::size_t>(resource)];
+        const Time latest = items.empty() ? end : std::max(items.back().latestEnd, end);
+        items.push_back({start, end, step, latest});
+    }
 }
 
 void Decoder::truncate(int step) {
     if (step >= stepCount()) return;
     const SemiconductorSchedule& schedule = *schedule_;
-    const std::size_t first = static_cast<std::size_t>(steps_[static_cast<std::size_t>(step)]);
+    const std::size_t first =
+            static_cast<std::size_t>(steps_[static_cast<std::size_t>(step)].output);
+    hash_ = steps_[static_cast<std::size_t>(step)].hash;
     for (std::size_t i = first; i < output_.size(); ++i) {
         const int row = output_[i];
         const OperationRow& r = schedule.rows[static_cast<std::size_t>(row)];
@@ -61,24 +147,19 @@ void Decoder::truncate(int step) {
     }
     output_.resize(first);
     steps_.resize(static_cast<std::size_t>(step));
-    for (auto& items : machineItems_) {
-        while (!items.empty() && items.back().stamp >= step) items.pop_back();
+    for (std::size_t m = 0; m < machineItems_.size(); ++m) {
+        auto& items = machineItems_[m];
+        const bool linked = inTimeOrder(static_cast<int>(m));
+        while (!items.empty() && items.back().stamp >= step) {
+            const int previous = items.back().previous;
+            const int next = items.back().next;
+            items.pop_back();
+            if (linked) linkInTime(static_cast<int>(m), previous, next, next, previous);
+        }
     }
     for (auto& items : resourceItems_) {
         while (!items.empty() && items.back().stamp >= step) items.pop_back();
     }
-}
-
-// (rank, -lot priority, lot id): the selection key.
-bool Decoder::before(int a, int b, const std::int64_t* rank) const {
-    const std::int64_t rankA = rank[a];
-    const std::int64_t rankB = rank[b];
-    if (rankA != rankB) return rankA < rankB;
-    const Lot& lotA = schedule_->lotOfRow(a);
-    const Lot& lotB = schedule_->lotOfRow(b);
-    if (lotA.priority != lotB.priority) return lotA.priority > lotB.priority;
-    if (lotA.idOrder != lotB.idOrder) return lotA.idOrder < lotB.idOrder;
-    return a < b;
 }
 
 void Decoder::placeRow(int row, int machine, Time start, Time end, bool pinned, int entry,
@@ -94,64 +175,150 @@ void Decoder::placeRow(int row, int machine, Time start, Time end, bool pinned, 
     p.pinned = pinned;
     p.entry = entry;
     output_.push_back(row);
+    hash_ += placementHash(row, machine, start, end);
     nextOperation_[static_cast<std::size_t>(r.lot)] = r.operation + 1;
     const Lot& lot = schedule.lots[static_cast<std::size_t>(r.lot)];
     if (r.operation + 1 < static_cast<int>(lot.operations.size()))
         readyStep_[static_cast<std::size_t>(row + 1)] = step + 1;
 }
 
+// The key orders by (rank, -lot priority, lot id).
+void Decoder::offerLot(int l, const int* option, const std::int64_t* rank) {
+    const Lot& lot = schedule_->lots[static_cast<std::size_t>(l)];
+    const int position = nextOperation_[static_cast<std::size_t>(l)];
+    std::int64_t key = kNoRow;
+    if (position < static_cast<int>(lot.operations.size())) {
+        const std::size_t row = static_cast<std::size_t>(lot.firstRow + position);
+        if (option[row] >= 0)
+            key = rank[row] * static_cast<std::int64_t>(tieOrder_.size()) + tieOrder_[row];
+    }
+    lotKey_[static_cast<std::size_t>(l)] = key;
+}
+
+int Decoder::redecode(int step, const std::vector<int>& changed, const int* option,
+                      const std::int64_t* rank) {
+    previousFrom_ = std::min(step, stepCount());
+    previousStart_ = outputStartOf(step);
+    previousSteps_.assign(steps_.begin() + previousFrom_, steps_.end());
+    previousOutput_.assign(output_.begin() + previousStart_, output_.end());
+    previousPlacement_.clear();
+    for (int row : previousOutput_)
+        previousPlacement_.push_back(placement_[static_cast<std::size_t>(row)]);
+    truncate(step);
+
+    reusing_ = apart_;
+    reusedFrom_ = -1;
+    changedToPlace_ = 0;
+    for (int row : changed) {
+        char& mark = isChanged_[static_cast<std::size_t>(row)];
+        if (!mark) ++changedToPlace_;
+        mark = 1;
+    }
+    run(option, rank);
+    for (int row : changed) isChanged_[static_cast<std::size_t>(row)] = 0;
+    reusing_ = false;
+    return reusedFrom_ < 0 ? static_cast<int>(output_.size()) : reusedFrom_;
+}
+
+void Decoder::restore() {
+    truncate(previousFrom_);
+    reuseFrom(0);
+}
+
+void Decoder::reuseFrom(std::size_t from) {
+    for (std::size_t s = from; s < previousSteps_.size(); ++s) {
+        const int step = stepCount();
+        steps_.push_back({static_cast<int>(output_.size()), hash_});
+        const std::size_t first =
+                static_cast<std::size_t>(previousSteps_[s].output - previousStart_);
+        const std::size_t last =
+                s + 1 < previousSteps_.size()
+                        ? static_cast<std::size_t>(previousSteps_[s + 1].output - previousStart_)
+                        : previousOutput_.size();
+        for (std::size_t i = first; i < last; ++i) {
+            const int row = previousOutput_[i];
+            const Placement& p = previousPlacement_[i];
+            if (p.pinned) {
+                placeRow(row, p.machine, p.start, p.end, true, p.entry, step);
+                continue;
+            }
+            const Operation& operation = schedule_->operationOfRow(row);
+            addMachineItem(p.machine, p.start, p.end, operation.familyIndex, step, row);
+            addResourceItems(operation, p.start, p.end, step);
+            const int entry =
+                    static_cast<int>(machineItems_[static_cast<std::size_t>(p.machine)].size()) - 1;
+            placeRow(row, p.machine, p.start, p.end, false, entry, step);
+        }
+    }
+}
+
 void Decoder::run(const int* option, const std::int64_t* rank) {
     const SemiconductorSchedule& schedule = *schedule_;
+    const int lots = static_cast<int>(schedule.lots.size());
+    for (int l = 0; l < lots; ++l) offerLot(l, option, rank);
+    std::size_t previousStep = 0;
     for (;;) {
-        ready_.clear();
-        for (std::size_t l = 0; l < schedule.lots.size(); ++l) {
-            const Lot& lot = schedule.lots[l];
-            const int position = nextOperation_[l];
-            if (position >= static_cast<int>(lot.operations.size())) continue;
-            const int row = lot.firstRow + position;
-            if (option[row] >= 0) ready_.push_back(row);
+        if (reusing_ && changedToPlace_ == 0) {
+            const int placed = static_cast<int>(output_.size());
+            while (previousStep < previousSteps_.size() &&
+                   previousSteps_[previousStep].output < placed)
+                ++previousStep;
+            if (previousStep < previousSteps_.size() &&
+                previousSteps_[previousStep].output == placed &&
+                previousSteps_[previousStep].hash == hash_) {
+                reusedFrom_ = placed;
+                reuseFrom(previousStep);
+                return;
+            }
         }
-        if (ready_.empty()) return;
-        int selected = ready_.front();
-        for (int row : ready_) {
-            if (before(row, selected, rank)) selected = row;
-        }
+        std::int64_t least = kNoRow;
+        for (const std::int64_t key : lotKey_) least = key < least ? key : least;
+        if (least == kNoRow) return;
+        ++decidedSteps_;
+        const auto nextRow = [&](int l) {
+            return schedule.lots[static_cast<std::size_t>(l)].firstRow +
+                   nextOperation_[static_cast<std::size_t>(l)];
+        };
+        const auto chosenOption = [&](int row) -> const MachineOption& {
+            return *runOption_[static_cast<std::size_t>(
+                    firstOption_[static_cast<std::size_t>(row)] + option[row])];
+        };
+        const int selected = rowOfTie_[static_cast<std::size_t>(
+                least % static_cast<std::int64_t>(rowOfTie_.size()))];
+        const int lot = schedule.rows[static_cast<std::size_t>(selected)].lot;
         const int step = stepCount();
-        steps_.push_back(static_cast<int>(output_.size()));
+        steps_.push_back({static_cast<int>(output_.size()), hash_});
 
         const int pin = schedule.pinOfRow[static_cast<std::size_t>(selected)];
         if (pin >= 0) {
             const Assignment& a = schedule.pinnedAssignments[static_cast<std::size_t>(pin)];
             placeRow(selected, a.machine, a.start, a.end, true,
                      pinEntry_[static_cast<std::size_t>(pin)], step);
+            offerLot(lot, option, rank);
             continue;
         }
         const Operation& operation = schedule.operationOfRow(selected);
-        // The option the scorer reads for the chosen machine: the LAST one that
-        // names it (Operation::lastOptionOn). With a machine listed twice at
-        // different durations, placing the first one's duration would cost
-        // machineEligibilityCost on every such assignment.
-        const MachineOption& chosen = *operation.lastOptionOn(
-                operation.eligibleMachines[static_cast<std::size_t>(option[selected])].machine);
+        const MachineOption& chosen = chosenOption(selected);
         const int m = chosen.machine;
         const Machine& machine = schedule.machines[static_cast<std::size_t>(m)];
 
         batch_.clear();
         batch_.push_back(selected);
         if (machine.isBatch()) {
-            std::stable_sort(ready_.begin(), ready_.end(),
-                             [&](int a, int b) { return before(a, b, rank); });
-            for (int candidate : ready_) {
-                if (candidate == selected) continue;
-                const Operation& other = schedule.operationOfRow(candidate);
-                const MachineOption& otherOption = *other.lastOptionOn(
-                        other.eligibleMachines[static_cast<std::size_t>(option[candidate])]
-                                .machine);
-                if (otherOption.machine == m && other.familyIndex == operation.familyIndex &&
-                    otherOption.duration == chosen.duration) {
-                    batch_.push_back(candidate);
-                }
+            candidates_.clear();
+            for (int l = 0; l < lots; ++l) {
+                const std::int64_t key = lotKey_[static_cast<std::size_t>(l)];
+                if (key == kNoRow || l == lot) continue;
+                const int row = nextRow(l);
+                const MachineOption& other = chosenOption(row);
+                if (other.machine == m && other.duration == chosen.duration &&
+                    schedule.operationOfRow(row).familyIndex == operation.familyIndex)
+                    candidates_.emplace_back(key, row);
+            }
+            std::sort(candidates_.begin(), candidates_.end());
+            for (const auto& [key, row] : candidates_) {
                 if (static_cast<int>(batch_.size()) >= machine.batchCapacity) break;
+                batch_.push_back(row);
             }
         }
 
@@ -177,13 +344,14 @@ void Decoder::run(const int* option, const std::int64_t* rank) {
         }
         const Time start = earliestStart(m, operation, ready, chosen.duration);
         const Time end = checked::add(start, chosen.duration);
-        auto& items = machineItems_[static_cast<std::size_t>(m)];
         for (int row : batch_) {
-            items.push_back({start, end, operation.familyIndex, step, row});
-            const int entry = static_cast<int>(items.size()) - 1;
-            for (int resource : schedule.operationOfRow(row).requiredResources)
-                resourceItems_[static_cast<std::size_t>(resource)].push_back({start, end, step});
+            addMachineItem(m, start, end, operation.familyIndex, step, row);
+            addResourceItems(schedule.operationOfRow(row), start, end, step);
+            const int entry =
+                    static_cast<int>(machineItems_[static_cast<std::size_t>(m)].size()) - 1;
             placeRow(row, m, start, end, false, entry, step);
+            if (reusing_ && isChanged_[static_cast<std::size_t>(row)]) --changedToPlace_;
+            offerLot(schedule.rows[static_cast<std::size_t>(row)].lot, option, rank);
         }
     }
 }
@@ -194,6 +362,15 @@ Time Decoder::earliestStart(int m, const Operation& operation, Time ready, Time 
     const auto& items = machineItems_[static_cast<std::size_t>(m)];
     const int family = operation.familyIndex;
     Time start = std::max<Time>(0, ready);
+    // In time order, the last item that ends by `start`: `start` only grows,
+    // so it only moves on.
+    const bool ordered = inTimeOrder(m);
+    int before = ordered ? lastInTime_[static_cast<std::size_t>(m)] : -1;
+    int following = -1;
+    while (before >= 0 && items[static_cast<std::size_t>(before)].end > start) {
+        following = before;
+        before = items[static_cast<std::size_t>(before)].previous;
+    }
     for (int pass = 0; pass < kMaxPasses; ++pass) {
         // Machine downtime: jump past the first window (by start) in the way,
         // until none is.
@@ -225,7 +402,10 @@ Time Decoder::earliestStart(int m, const Operation& operation, Time ready, Time 
             }
             int users = 0;
             Time firstFree = 0;
-            for (const ResourceItem& item : resourceItems_[static_cast<std::size_t>(r)]) {
+            const auto& used = resourceItems_[static_cast<std::size_t>(r)];
+            const bool idle = used.empty() || used.back().latestEnd <= start;
+            for (std::size_t i = 0; !idle && i < used.size(); ++i) {
+                const ResourceItem& item = used[i];
                 if (overlap(start, end, item.start, item.end) > 0) {
                     firstFree = users == 0 ? item.end : std::min(firstFree, item.end);
                     ++users;
@@ -245,11 +425,40 @@ Time Decoder::earliestStart(int m, const Operation& operation, Time ready, Time 
             continue;
         }
 
-        // The machine's own items.
+        if (ordered) {
+            while (following >= 0 && items[static_cast<std::size_t>(following)].end <= start) {
+                before = following;
+                following = items[static_cast<std::size_t>(following)].next;
+            }
+            // Past every item it would overlap, then past the setup.
+            Time free = start;
+            for (int i = following; i >= 0 && items[static_cast<std::size_t>(i)].start < end;
+                 i = items[static_cast<std::size_t>(i)].next)
+                free = items[static_cast<std::size_t>(i)].end;
+            if (free == start && before >= 0) {
+                const MachineItem& last = items[static_cast<std::size_t>(before)];
+                free = std::max(start,
+                                checked::add(last.end, schedule.setupTime(machine.groupIndex,
+                                                                          last.family, family)));
+            }
+            if (free == start) return start;
+            start = free;
+            continue;
+        }
+
+        // The machine's own items. From the latest end on none is in the way,
+        // and the latest-ending one is the setup's.
+        const MachineItem* previous = nullptr;
+        if (!items.empty()) {
+            const MachineItem& latest = items[static_cast<std::size_t>(items.back().latest)];
+            if (latest.end <= start) previous = &latest;
+        }
+        const bool atTheEnd = items.empty() || previous != nullptr;
         bool overlapping = false;
         Time overlapEnd = 0;
         const MachineItem* incompatible = nullptr;
-        for (const MachineItem& item : items) {
+        for (std::size_t i = 0; !atTheEnd && i < items.size(); ++i) {
+            const MachineItem& item = items[i];
             if (overlap(start, end, item.start, item.end) <= 0) continue;
             overlapEnd = overlapping ? std::max(overlapEnd, item.end) : item.end;
             overlapping = true;
@@ -273,8 +482,8 @@ Time Decoder::earliestStart(int m, const Operation& operation, Time ready, Time 
             }
         }
         // The setup from the latest-ending earlier item (the first such).
-        const MachineItem* previous = nullptr;
-        for (const MachineItem& item : items) {
+        for (std::size_t i = 0; !atTheEnd && i < items.size(); ++i) {
+            const MachineItem& item = items[i];
             if (item.end <= start && (previous == nullptr || item.end > previous->end))
                 previous = &item;
         }
@@ -410,7 +619,14 @@ std::vector<Assignment> decode(const SemiconductorSchedule& schedule,
         throw std::invalid_argument("decode needs one option and one rank per operation row");
     Decoder decoder;
     decoder.bind(schedule);
-    decoder.run(option.data(), rank.data());
+    // Any rank is allowed here; the decoder takes their order.
+    std::vector<std::int64_t> ordered(rank);
+    std::sort(ordered.begin(), ordered.end());
+    ordered.erase(std::unique(ordered.begin(), ordered.end()), ordered.end());
+    std::vector<std::int64_t> position(rank.size());
+    for (std::size_t r = 0; r < rank.size(); ++r)
+        position[r] = std::lower_bound(ordered.begin(), ordered.end(), rank[r]) - ordered.begin();
+    decoder.run(option.data(), position.data());
     return decoder.assignments();
 }
 

@@ -246,4 +246,4 @@ ctest --test-dir build --output-on-failure
 
 ## Benchmark
 
-[`benchmarks/box-sizing`](../../../benchmarks/box-sizing/README.md) runs this use case and OR-Tools CP-SAT (8 workers) on the demo instance and 19 generated warehouses. After 30 s they tie on the 16 instances with up to 3,000 parcel sizes, and the engine ships less air on the four with 8,000 (2026-12-17).
+[`benchmarks/box-sizing`](../../../benchmarks/box-sizing/README.md) runs this use case and OR-Tools CP-SAT (8 workers) on the demo instance and 19 generated warehouses. After 30 s they tie on the 16 instances with up to 3,000 parcel sizes, and on one of the four with 8,000; the engine ships less air on the other three (2026-12-27).

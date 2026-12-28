@@ -366,4 +366,4 @@ ctest --test-dir build --output-on-failure     # cl_test, cl_plugin_test
 
 ## Benchmark
 
-[`benchmarks/container-loading`](../../../benchmarks/container-loading/README.md) runs this use case and an OR-Tools CP-SAT model that places items freely, 30 s each (2026-12-17). Up to 15 items CP-SAT proves the optimum and the engine reaches it. With 32 items the engine uses 5, 5, 5 and 4 containers and CP-SAT 5 on each; 4 is the fewest.
+[`benchmarks/container-loading`](../../../benchmarks/container-loading/README.md) runs this use case and an OR-Tools CP-SAT model that places items freely, 30 s each (2026-12-27). Up to 15 items CP-SAT proves the optimum and the engine reaches it. With 32 items the engine uses 5, 5, 5 and 4 containers and CP-SAT 5 on each; 4 is the fewest.

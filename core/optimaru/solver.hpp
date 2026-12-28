@@ -40,6 +40,7 @@
 #include "optimaru/move/strategies/ruin_recreate/recreate/repair.hpp"
 #include "optimaru/move/strategies/ruin_recreate/recreate/repair_pool.hpp"
 #include "optimaru/perturbation/stagnation_kick.hpp"
+#include "optimaru/perturbation/stall_watch.hpp"
 #include "optimaru/move/strategies/ruin_recreate/ruin/pool.hpp"
 #include "optimaru/move/strategies/ruin_recreate/paired_ruin_recreate_move.hpp"
 #include "optimaru/move/strategies/ruin_recreate/ruin_recreate_move.hpp"
@@ -220,7 +221,11 @@ public:
                                (config_.construction.prebuilt || nothing_placed(solution));
         if (portfolio) {
             // The construction portfolio (construct/construction_extension.hpp).
-            const std::function<bool()> interrupted = [&stop] { return stop.interrupted(); };
+            // As below, a time limit of 0 means construction only: nothing interrupts it.
+            std::function<bool()> interrupted;
+            if (config_.stop.time_limit.count() > 0) {
+                interrupted = [&stop] { return stop.interrupted(); };
+            }
             run_construction_portfolio(editor, config_, nearby_, construction_,
                                        config_.construction.prebuilt, interrupted);
         } else {
@@ -485,7 +490,6 @@ private:
         // the first steps of each move of a library.
         MoveContractCheck<Solution> contract(editor);
         std::int64_t step = 0;
-        std::int64_t steps_since_best_or_lns = 0;
         // The strategies that evaluate thousands of candidates inside one
         // move (the iterated local search's descent, the ejection chain's
         // repair) consult the stop condition between batches of evaluations, so
@@ -496,19 +500,15 @@ private:
             return stop.should_stop(step, best_score, /*force_time_check=*/true);
         };
         operator_context.stop_requested = &stop_requested;
-        // Kick cadence. "Stagnated" must be judged relative to how often this
-        // instance normally improves: on a large instance plain LA improves
-        // every ~10^5-10^6 steps, so a fixed step trigger would kick mid-
-        // progress and turn the search into a perpetual restart. Two guards:
-        //  - dynamic base: 8x the EMA of recent steps-between-new-bests,
-        //    never below the configured trigger;
-        //  - exponential backoff: every kick that fails to reach a new best
-        //    before the next trigger doubles the interval (capped so kicks
-        //    never stop entirely); any new best resets it.
-        std::int64_t lns_trigger = trigger.unimproved_step_trigger;
-        const std::int64_t lns_trigger_cap = trigger.unimproved_step_trigger << 12;
-        std::int64_t last_best_step = 0;
-        std::int64_t ema_best_gap = 0;
+        // The best solution becomes the current one; its score.
+        const auto back_to_best = [&] {
+            Snapshot::restore(editor, best);
+            // restore() writes past the editor's list hooks.
+            if constexpr (Traits::shape == Shape::Sequence) index.build(solution);
+            return editor.score();
+        };
+        // When the run since the last kick or stage counts as stalled.
+        StallWatch stall(trigger.unimproved_step_trigger, item_count(solution), current_score);
         bool force_time_check = false;
         // Late acceptance in stages of growing history
         // (AcceptanceSettings::history_growth).
@@ -536,17 +536,13 @@ private:
                         ext_hook.exchange(best, best_score, [&stop] { return stop.interrupted(); });
                 stop.pause(StopClock::now() - paused);
                 if (replaced) {
-                    Snapshot::restore(editor, best);
-                    // restore() writes past the editor's list hooks.
-                    if constexpr (Traits::shape == Shape::Sequence) index.build(solution);
-                    current_score = editor.score();
+                    current_score = back_to_best();
                     best_score = current_score;
                     acceptor = fresh_acceptor(current_score);
                     stop.on_improvement(step);
                     stages.on_new_best(stop.progress());
-                    steps_since_best_or_lns = 0;
-                    lns_trigger = trigger.unimproved_step_trigger;
-                    last_best_step = step;
+                    stall.start_run(current_score);
+                    stall.on_new_best();
                     if (config_.run.on_new_best) config_.run.on_new_best(step, best_score);
                 }
                 force_time_check = true;
@@ -555,28 +551,28 @@ private:
             // The descent at the end (AcceptanceSettings::closing_descent).
             if (time_checked && !stages.in_later_stage() && closing.starts(stop.progress())) {
                 if (current_score < best_score) {
-                    Snapshot::restore(editor, best);
-                    // restore() writes past the editor's list hooks.
-                    if constexpr (Traits::shape == Shape::Sequence) index.build(solution);
-                    current_score = editor.score();
+                    current_score = back_to_best();
                 }
                 acceptor = fresh_acceptor(current_score);
-                steps_since_best_or_lns = 0;
-                lns_trigger = trigger.unimproved_step_trigger;
+                stall.start_run(current_score);
+                stall.on_new_best();
             }
-            std::int64_t patience = std::max(lns_trigger, 8 * ema_best_gap);
-            // A stage has converged only when a whole history has gone by
-            // without an improving move.
-            if (stages.enabled()) patience = std::max(patience, stages.min_patience());
             // How it solves, 4: stalled? The next stage if one is due, else a
-            // kick (5), else wait.
-            const bool stalled = steps_since_best_or_lns >= patience;
+            // kick (5), else wait. (A stage has converged only when a whole
+            // history has gone by without an improving move.)
+            const bool stalled = stall.stalled(stages.enabled() ? stages.min_patience() : 0);
             if (stalled && stages.enabled() &&
                 stages.on_converged(stop.progress(), !trigger.enabled)) {
                 acceptor = stages.start_next(stop.progress());
-                steps_since_best_or_lns = 0;
+                stall.start_run(current_score);
             } else if (stalled && trigger.enabled) {
-                // How it solves, 5: perturbation.
+                // How it solves, 5: perturbation, of the current solution or of
+                // the best one. The first wanders off from kick to kick, the
+                // second looks around the best again; half the kicks do each.
+                if (current_score < best_score &&
+                    random_bool(rng, StagnationKick<Solution>::kFromBest)) {
+                    current_score = back_to_best();
+                }
                 current_score = kick.apply(operator_context, current_score, best_score, rng);
                 force_time_check = true;
                 // A perturbation kick becomes the new incumbent uncondition-
@@ -587,13 +583,13 @@ private:
                 // (In stages: with the history of the stage the search is in; in the
                 // closing descent, one that takes nothing worse.)
                 acceptor = fresh_acceptor(current_score);
-                steps_since_best_or_lns = 0;
-                lns_trigger = std::min(lns_trigger * 2, lns_trigger_cap);
+                stall.start_run(current_score);
+                stall.on_kick();
             } else if (stalled && stages.enabled()) {
                 // No kicks, and the next stage is not due: wait and ask again.
                 // (Once a stage no longer fits in the budget none will: the
                 // search goes on with the history it has.)
-                steps_since_best_or_lns = 0;
+                stall.wait_again();
             } else {
                 // How it solves, 6: one draw from the move table picks the
                 // step's move: a small move, a built-in strategy or a move
@@ -672,7 +668,7 @@ private:
                         // whose soft level carries rounding noise would see
                         // sideways moves as improving here and never stall.)
                         if (stages.counts_improving_moves() && candidate_score > current_score) {
-                            steps_since_best_or_lns = -1;
+                            stall.wait_again();
                         }
                         current_score = candidate_score;
                         acceptor->on_accepted(entities, entity_count);
@@ -720,6 +716,7 @@ private:
                 }
             }
             acceptor->on_step_end(current_score);
+            stall.on_step(current_score);
 
             // How it solves, 9: a new best.
             if (current_score > best_score) {
@@ -730,19 +727,8 @@ private:
 #endif
                 stop.on_improvement(step);
                 stages.on_new_best(stop.progress());
-                steps_since_best_or_lns = 0;
-                lns_trigger = trigger.unimproved_step_trigger;
-                const std::int64_t gap = step - last_best_step;
-                // The gap that spans a stage's restart is the length of the
-                // restart, not how often this search improves: it stays out
-                // of the average the patience is read from.
-                if (!stages.take_restart()) {
-                    ema_best_gap = ema_best_gap == 0 ? gap : (3 * ema_best_gap + gap) / 4;
-                }
-                last_best_step = step;
+                stall.on_new_best();
                 if (config_.run.on_new_best) config_.run.on_new_best(step, best_score);
-            } else {
-                ++steps_since_best_or_lns;
             }
             ++step;
         }
@@ -778,15 +764,19 @@ private:
         return total;
     }
 
+    // The entities, or in a sequence problem the elements.
+    static int item_count(const Solution& solution) {
+        if constexpr (Traits::shape == Shape::Assignment) {
+            return Traits::entity_count(solution);
+        } else {
+            return Traits::element_count(solution);
+        }
+    }
+
     void build_nearby(const Solution& solution) {
         const NeighborSettings& nearby_config = config_.selection.nearby;
         if (!nearby_config.distance && !nearby_config.position) return;
-        int n = 0;
-        if constexpr (Traits::shape == Shape::Assignment) {
-            n = Traits::entity_count(solution);
-        } else if constexpr (Traits::shape == Shape::Sequence) {
-            n = Traits::element_count(solution);
-        }
+        const int n = item_count(solution);
         if (nearby_config.position)
             nearby_.build_on_line(n, nearby_config.size, nearby_config.position);
         else

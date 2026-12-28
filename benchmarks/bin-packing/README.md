@@ -57,7 +57,7 @@ Falkenauer: instances 00, 10 and 19 of each class. Bins used; lower is better an
 | t60_00 | 60 | 20 | **20** | **20** |
 | t60_10 | 60 | 20 | **20** | **20** |
 | t60_19 | 60 | 20 | **20** | **20** |
-| t120_00 | 120 | 40 | **40** | **40** |
+| t120_00 | 120 | 40 | **40** | 41 |
 | t120_10 | 120 | 40 | **40** | **40** |
 | t120_19 | 120 | 40 | **40** | **40** |
 | t249_00 | 249 | 83 | 83 | not run (size cap) |
@@ -67,7 +67,7 @@ Falkenauer: instances 00, 10 and 19 of each class. Bins used; lower is better an
 | t501_10 | 501 | 167 | 167 | not run (size cap) |
 | t501_19 | 501 | 167 | 167 | not run (size cap) |
 
-CP-SAT runs only up to the exact-model size cap (`--exact-max-size`, 120 items). Measured 2026-12-17 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 1. The engine runs single-threaded; CP-SAT uses 8 workers and its budget starts once its model is built. Single runs — a snapshot, not a statistical study.
+CP-SAT runs only up to the exact-model size cap (`--exact-max-size`, 120 items). Measured 2026-12-27 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 1. The engine runs single-threaded; CP-SAT uses 8 workers and its budget starts once its model is built. Single runs — a snapshot, not a statistical study.
 <!-- results:end -->
 
 "Best known" is the bin count the OR-Library file states. For u120_19 the file states 50;
@@ -97,13 +97,13 @@ uv run bin-packing-public-bench $U --exact-max-size 0 --seconds 10 --json > u.10
 
 | Budget | Complete | Mean gap | Median gap | At best known or better | Within 1% | Within 2% |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| 10 s | 160/160 | -0.03% | 0.00% | 160/160 | 160/160 | 160/160 |
-| 60 s | 160/160 | -0.03% | 0.00% | 160/160 | 160/160 | 160/160 |
+| 10 s | 160/160 | -0.04% | 0.00% | 160/160 | 160/160 | 160/160 |
+| 60 s | 160/160 | -0.04% | 0.00% | 160/160 | 160/160 | 160/160 |
 
 | Class | Instances | 10 s | 60 s |
 | --- | ---: | ---: | ---: |
 | u120 | 20 | -0.20% | -0.20% |
-| u250 | 20 | -0.05% | -0.05% |
+| u250 | 20 | -0.10% | -0.10% |
 | u500 | 20 | 0.00% | 0.00% |
 | u1000 | 20 | 0.00% | 0.00% |
 | t60 | 20 | 0.00% | 0.00% |
@@ -113,7 +113,7 @@ uv run bin-packing-public-bench $U --exact-max-size 0 --seconds 10 --json > u.10
 
 Between budgets, same seed: from 10 s to 60 s no instance's result changed.
 
-Measured 2026-12-03 on one Apple M4 Max Mac (16 cores) with optimaru main at 1122cd3 (after 0.13.0, before 0.14.0): the engine alone, single-threaded, one run per instance and budget (seed 1), at most 4 runs side by side. One seed per row — a snapshot, not a statistical study.
+Measured 2026-12-27 on one Apple M4 Max Mac (16 cores) with optimaru 0.22.0: the engine alone, single-threaded, one run per instance and budget (seed 1), at most 8 runs side by side. One seed per row — a snapshot, not a statistical study.
 <!-- budgets:end -->
 
 ## Search quality against a recorded baseline

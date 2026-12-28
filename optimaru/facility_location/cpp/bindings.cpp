@@ -196,8 +196,7 @@ PYBIND11_MODULE(_core, m) {
             // Assignment best-improvement descent strategy weight. 0 = off.
             .def_readwrite("descent_weight", &Solver::Config::descent_weight)
             // Share of the steps the built-in strategies leave that may draw a macro move
-            // (CloseFacilityMove, SwapFacilityMove). 1 = every step the built-in strategies leave;
-            // a solve in stages draws them on a tenth of it from the first restart on.
+            // (cpp/fl/move/custom/). 1 = every step the built-in strategies leave.
             .def_readwrite("custom_move_probability", &Solver::Config::custom_move_probability)
             // CloseFacilityMove: the domain macro move that takes one facility
             // out of service in a single step (see cpp/fl/solver.cpp).
@@ -208,6 +207,9 @@ PYBIND11_MODULE(_core, m) {
             // SwapFacilityMove: open a closed facility and close the one that
             // serves its surroundings in one step (see cpp/fl/solver.cpp).
             .def_readwrite("swap_facility_moves", &Solver::Config::swap_facility_moves)
+            // ResiteFacilitiesMove: open and close up to two facilities each around a
+            // consumer (see cpp/fl/move/custom/resite_facilities_move.hpp).
+            .def_readwrite("resite_facility_moves", &Solver::Config::resite_facility_moves)
             // OpenFacilityMove: open a closed facility and pull the consumers
             // nearer to it (see cpp/fl/move/custom/open_facility_move.hpp). Off by default.
             .def_readwrite("open_facility_moves", &Solver::Config::open_facility_moves);

@@ -46,7 +46,7 @@ score(raw, [DistanceFromFacilityCost(), DistanceFromFacilityCost(weight=0.01, ex
 config = fl.SolverConfig()
 config.stop.step_limit = 2_000_000           # repeatable with a seed; 0 = no step limit
 config.run.random_seed = 42
-config.custom_moves.open_facility = True     # see "How it searches" in the guide
+config.custom_moves.resite_facility = False  # see "How it searches" in the guide
 solved = fl.solve(problem, config=config)
 ```
 

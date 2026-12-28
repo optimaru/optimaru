@@ -156,9 +156,9 @@ def test_a_restart_from_a_plan_finds_the_same_under_a_larger_budget():
     and on this seed the plan after three million steps was worse (medium -11) than the one
     after a million (-10).
 
-    The comparison holds as long as nothing in a solve from a given plan is timed on its
-    budget. A failure here is not a flaky run: it means some part of the search is (#110 is
-    how that looked in 0.5.0).
+    One part of such a solve is timed on its budget, the descent over its last tenth, so the
+    bests are compared up to there. A failure here is not a flaky run: it means another part of
+    the search is (#110 is how that looked in 0.5.0).
     """
     problem = BedPlanModel.model_validate_json((FIXTURES / "restart_problem.json").read_text())
     plan = BedPlanModel.model_validate_json((FIXTURES / "restart_plan.json").read_text())
@@ -176,6 +176,8 @@ def test_a_restart_from_a_plan_finds_the_same_under_a_larger_budget():
     # The two limits at which 0.5.0 showed it on this seed; together they take a third of a second.
     short, short_score = restart(1_000_000)
     longer, longer_score = restart(3_000_000)
-    assert short
-    assert longer[: len(short)] == short
+    # AcceptanceSettings::closing_descent is 0.1 here (cpp/ba/solver.cpp).
+    before_the_descent = [best for best in short if best[0] < 0.9 * 1_000_000]
+    assert before_the_descent
+    assert longer[: len(before_the_descent)] == before_the_descent
     assert longer_score >= short_score
