@@ -5,14 +5,8 @@
 
 namespace bp {
 
-// Hard, weight 1: binCapacityCost — the load a bin carries beyond the
-// capacity. Raw cost per bin = max(0, summed item weight - binCapacity), so
-// 0 = within capacity (an empty bin costs 0).
-//
-// No delta contract: max(0, load - capacity) is not a sum of per-member
-// terms (the clamp is what makes it non-additive), so the marginal cost of
-// one item depends on the whole bin. cost() is O(members) either way, so the
-// calculator's full re-cost path loses nothing.
+// Load beyond the capacity. Per bin: max(0, summed weight - binCapacity). Without a delta: the
+// clamp makes an item's share depend on the whole bin.
 struct BinCapacityCost final : BpUnitConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;

@@ -1,6 +1,4 @@
-"""The constraint specs of `optimaru.quadratic_assignment`: selection, the catalog, the five knobs and repeated
-picks.
-"""
+"""The constraint specs: selection, the catalog, the five knobs and repeated picks."""
 
 import json
 from pathlib import Path
@@ -37,8 +35,9 @@ NAMES = [
 
 
 def side(assignment=None) -> QuadraticAssignmentProblemModel:
-    """The side-constraint fixture: L1<-F1, L2<-F2 breaks the pin (1), uses the forbidden
-    pair (1), overloads L1 by 2, costs 7 + 8 = 15 directly and 22 in flow-distance."""
+    """F1 at L1, F2 at L2: L1 should hold F2 (1), F2 at L2 is forbidden (1), L1 is 2 over its capacity, direct cost
+    7 + 8 = 15, flow-distance 22.
+    """
     return QuadraticAssignmentProblemModel(
         facilities=["F1", "F2"],
         locations=["L1", "L2"],
@@ -81,7 +80,7 @@ def solved(constraints=None, problem=None) -> QuadraticAssignmentProblemModel:
 
 
 def engine_score(problem: QuadraticAssignmentProblemModel, constraints) -> tuple[int, float]:
-    """The engine's score of the model's assignment as it stands (a warm start, zero budget)."""
+    """The engine's score of the model's assignment: a warm start with a zero budget."""
     core = problem.to_core()
     core.warm_start = True
     qap.Solver(_zero()).solve_with_constraints(core, constraints)
@@ -109,7 +108,6 @@ def test_module_level_instances_keep_every_default():
 
 
 def test_constraint_info_reports_the_cpp_defaults():
-    """The defaults live in C++ only; constraint_info() reads them off the default assembly."""
     # disruption_cost is in no default set: it needs a reference plan.
     rows = [row for row in qap.constraint_info() if row.name != "disruption_cost"]
     assert [row.name for row in rows] == qap.list_constraints()
@@ -119,7 +117,6 @@ def test_constraint_info_reports_the_cpp_defaults():
 
 
 def test_constraint_info_matches_the_raw_cost_metadata():
-    """constraint_costs() reports the same defaults; the side constraints per location, the objectives global."""
     raw = qap.constraint_costs(side())
     assert list(raw) == NAMES
     # disruption_cost is in no default set: it needs a reference plan.
@@ -160,7 +157,6 @@ def test_constraint_costs_match_the_hand_calculation():
 
 
 def test_units_shape_per_location_and_globals_their_total():
-    """The exponent shapes each location of a side constraint and the total of an objective."""
     problem = three()
     problem.assignment = {"L1": "F1", "L2": "F2", "L3": "F3"}
     raw = qap.constraint_costs(problem)
@@ -179,7 +175,6 @@ def test_units_shape_per_location_and_globals_their_total():
 
 
 def test_weight_none_means_the_component_default():
-    """weight=None scores exactly like the explicit default weight 1 everywhere."""
     explicit = [type(spec)(weight=1) for spec in get_constraints()]
     problem = solved()
     raw = qap.constraint_costs(problem)
@@ -201,7 +196,6 @@ def test_picking_a_subset_drops_the_other_terms():
 
 
 def test_level_can_be_flipped():
-    """Demoting a hard constraint moves its cost to the soft level; promoting a soft one, to hard."""
     problem = side()
     flipped = [
         spec if spec.name != "location_capacity_cost" else LocationCapacityCost(level="soft")
@@ -222,14 +216,13 @@ def test_reweighting_scales_only_that_term():
 
 
 def test_weights_steer_the_solve():
-    """A heavy direct cost turns the side instance toward its cheapest direct placement."""
     problem = side()
     problem.fixed_assignments = {}
     problem.forbidden_assignments = []
     problem.location_capacities = {}
     problem.facility_demands = {}
     problem.assignment_costs = None
-    # Flow alone: a selection without assignment_cost is refused while assignment_costs is set.
+    # A selection without assignment_cost is refused while assignment_costs is set.
     problem = qap.solve(problem, time_limit_seconds=0.2, random_seed=1, constraints=[flow_distance_cost])
     assert problem.assignment == {"L1": "F1", "L2": "F2"}  # flow alone prefers 22 over 23
     problem.flows = [[0, 2], [3, 0]]  # now the identity costs 23 in flow, the swap 22
@@ -279,11 +272,10 @@ def test_naming_a_constraint_twice_scores_both_picks():
         [PinnedAssignmentsCost(weight=3), LocationCapacityCost(level="soft"), flow_distance_cost],
         [LocationCapacityCost(exponent=2.0), ForbiddenAssignmentsCost(weight=0.5), FlowDistanceCost(weight=2)],
         [PinnedAssignmentsCost(level="soft", exponent=0.5), FlowDistanceCost(exponent=1.5)],
-        # The direct costs below are negative, so a promoted objective is the flow (whose data
-        # is not): see test_an_objective_that_can_be_negative_is_refused_on_hard.
+        # The direct costs below are negative, so assignment_cost cannot be hard; the flow can.
         [PinnedAssignmentsCost(weight=0.5), ForbiddenAssignmentsCost(weight=0.5), FlowDistanceCost(level="hard")],
         [*get_constraints(), LocationCapacityCost(weight=0.5, exponent=2.0), FlowDistanceCost(weight=0.5)],
-        # The literal formula with an offset is refused on hard; its copies sit on soft.
+        # Literal copies are on soft: hard refuses the literal formula with an offset.
         [
             LocationCapacityCost(offset=1.0),
             LocationCapacityCost(offset=-2.0),
@@ -315,7 +307,7 @@ def test_score_matches_the_engine_for_arbitrary_specs(specs):
 
 
 def test_fractional_hard_weights_round_per_unit():
-    """Each location rounds on its own (half away from zero): two broken pins at 0.5 -> -2, not -1."""
+    """Each location rounds on its own (half away from zero): two broken pins at 0.5 give -2, not -1."""
     problem = three()
     problem.assignment = {"L1": "F1", "L2": "F2", "L3": "F3"}  # both pins on F3 broken
     raw = qap.constraint_costs(problem)
@@ -341,8 +333,9 @@ def test_score_equals_the_engine_for_the_default_assembly():
 
 
 def scoped() -> QuadraticAssignmentProblemModel:
-    """Three locations, one of each scope at the identity, every side constraint 0: L1 pinned
-    to F1, (F3, L2) forbidden, only L2 capacitated."""
+    """Three locations, each evaluated by one side constraint, all at cost 0: L1 fixed to F1, (F3, L2) forbidden, a
+    capacity on L2 only.
+    """
     return QuadraticAssignmentProblemModel(
         facilities=["F1", "F2", "F3"],
         locations=["L1", "L2", "L3"],
@@ -356,7 +349,7 @@ def scoped() -> QuadraticAssignmentProblemModel:
 
 
 def engine_solve(problem: QuadraticAssignmentProblemModel, constraints) -> qap.QuadraticAssignmentProblem:
-    """The engine's zero-budget warm-start solve of the model's assignment (it keeps the assignment)."""
+    """A zero-budget warm start: it keeps the model's assignment."""
     core = problem.to_core()
     core.warm_start = True
     qap.Solver(_zero()).solve_with_constraints(core, constraints)
@@ -367,7 +360,7 @@ REPEAT = [FlowDistanceCost(), FlowDistanceCost(weight=0.5, exponent=2)]
 
 
 def test_a_repeated_pick_by_hand():
-    """flow 22 plus 0.5 x flow^2: 22 + 0.5 x 484 = 264 soft."""
+    """22 + 0.5 x 22^2 = 264 soft."""
     problem = side()
     raw = qap.constraint_costs(problem, REPEAT)
     assert list(raw) == ["flow_distance_cost", "flow_distance_cost#2"]
@@ -379,7 +372,7 @@ def test_a_repeated_pick_by_hand():
     expected = (0, -(22 + 0.5 * 22**2))
     assert expected == (0, -264.0)
     assert score(raw, REPEAT) == expected
-    # The default costs hold the name once; the second pick reads the same raw costs.
+    # The default costs hold the name once; the second pick reads the same costs.
     assert score(qap.constraint_costs(problem), REPEAT) == expected
     assert qap.calculate_score(problem, REPEAT) == expected
     engine = engine_solve(problem, REPEAT)
@@ -417,10 +410,8 @@ def test_the_keys_follow_the_pick_order_of_each_name():
 @pytest.mark.parametrize(
     ("pick", "expected"),
     [
-        # Side constraints, shaped per evaluated location: pinned [1, 0] (L1), forbidden
-        # [0, 1] (L2), capacity [2, 0] (L1 and L2). The three are hard by default, which
-        # refuses the literal formula with an offset, so its numbers are checked on soft
-        # (not rounded).
+        # Shaped per evaluated location: pinned [1, 0] (L1), forbidden [0, 1] (L2), capacity [2, 0] (L1 and L2).
+        # Literal picks are soft, where nothing is rounded: hard refuses the literal formula with an offset.
         (LocationCapacityCost(offset=1), (-1, 0.0)),
         (LocationCapacityCost(offset=1.5), (-1, 0.0)),  # hard rounds per location: 0.5 -> 1, L2 stays 0
         (LocationCapacityCost(level="soft", offset=1, clip=False), (0, 0.0)),  # (2 - 1) + (0 - 1): a raw 0 too
@@ -430,7 +421,7 @@ def test_the_keys_follow_the_pick_order_of_each_name():
         (PinnedAssignmentsCost(level="soft", offset=-1, clip=False), (0, -2.0)),  # still L1 only
         (ForbiddenAssignmentsCost(level="soft", offset=3, clip=False), (0, 2.0)),  # L2 only: 1 - 3
         (ForbiddenAssignmentsCost(level="soft", offset=0.5), (0, -0.5)),
-        # The objectives shape their single total: flow 22, assignment 15.
+        # The objectives shape their one total: flow 22, assignment 15.
         (FlowDistanceCost(offset=20), (0, -2.0)),
         (FlowDistanceCost(offset=30, clip=False), (0, 8.0)),  # 22 - 30 below the offset: a bonus
         (FlowDistanceCost(offset=10, exponent=2), (0, -144.0)),
@@ -456,7 +447,6 @@ def test_offsets_by_hand_on_both_paths(pick, expected):
 
 
 def test_the_scoped_side_constraints_report_their_units():
-    """constraint_costs() carries the evaluated locations of the three side constraints."""
     assert {key: entry.get("units") for key, entry in qap.constraint_costs(side()).items()} == {
         "pinned_assignments_cost": [0],
         "forbidden_assignments_cost": [1],
@@ -477,9 +467,9 @@ def test_the_scoped_side_constraints_report_their_units():
 
 @pytest.mark.parametrize("spec", [PinnedAssignmentsCost, ForbiddenAssignmentsCost, LocationCapacityCost])
 def test_a_literal_offset_charges_only_the_evaluated_locations(spec):
-    """On an all-zero solution a literal offset scores (#evaluated locations) x -offset on both
-    paths: one location each here, so +2, not 3 x 2. On soft: the three are hard by default,
-    which refuses the literal formula with an offset."""
+    """Every raw cost is 0, so a literal offset charges only the evaluated locations: one each here, so +2 and not
+    3 x 2. On soft, because hard refuses it.
+    """
     problem = scoped()
     raw = qap.constraint_costs(problem)
     assert raw[spec.name]["costs"] == [0.0, 0.0, 0.0]
@@ -535,7 +525,6 @@ def test_offset_zero_reproduces_the_plain_scores():
     ids=["repeat", "repeat-and-offsets", "repeats-on-other-levels"],
 )
 def test_full_assert_solves_with_repeats_and_offsets(picks):
-    """ScoreChecks::Full re-checks the incremental score against a full recompute after every move."""
     data = json.loads((Path(__file__).parent / "fixtures" / "web_demo.json").read_text())
     core = QuadraticAssignmentProblemModel.model_validate(data).to_core()
     config = qap.SolverConfig()
@@ -561,11 +550,8 @@ def test_full_assert_solves_with_repeats_and_offsets(picks):
         ([FlowDistanceCost(level=Level.HARD)], (-22, 0.0)),  # the soft objective promoted
         ([AssignmentCost(level="soft")], (0, -15.0)),  # the default level, named
         ([PinnedAssignmentsCost(level=Level.HARD)], (-1, 0.0)),
-        # A repeat carries its own level and shaping. Hard: 2 x (22 - 20) on the flow repeat,
-        # the capacity [2, 0] and the assignment cost beyond 10 (15 - 10; the literal formula
-        # with an offset is refused on hard). Soft: the flow 22,
-        # 3 x ((2 - 2) + (0 - 2)) on the literal capacity repeat and the pinned L1 beyond -1
-        # (1 + 1): -22 + 6 - 2.
+        # Hard: 2 x (22 - 20) on the flow, the capacity 2 and 15 - 10 on the assignment cost. Soft: the flow 22,
+        # 3 x ((2 - 2) + (0 - 2)) on the capacity and 1 + 1 on the pinned L1: -22 + 6 - 2.
         (
             [
                 FlowDistanceCost(),
@@ -636,13 +622,11 @@ def _refusal(call) -> str:
     ids=["capacity-default-hard", "pinned-level-hard", "flow-moved-to-hard"],
 )
 def test_the_literal_offset_is_refused_on_hard_on_every_path(pick, offset):
-    """The side constraints shape each location they evaluate, a raw 0 included. On hard a
-    positive offset would reward the locations below it and cancel another's violation: on
-    side(), LocationCapacityCost(offset=2, clip=False) would score L1's overload of 2 as 0 and
-    L2's slack as a hard reward of 2. A negative one would charge locations without a
-    violation. solve, Solver, constraint_costs, calculate_score and the score() mirror refuse
-    it with the same message, alone and as a repeat; so does the CP-SAT reference (its own
-    tests)."""
+    """A positive offset would reward the locations below it and cancel another one's violation: on side(),
+    LocationCapacityCost(offset=2, clip=False) would score L1's overload as 0 and L2 as +2 hard. A negative one
+    would charge locations without a violation. Every path refuses it with the same message, alone and as a
+    repeat.
+    """
     spec = pick(offset)
     message = HARD_REFUSAL.format(q=repr(spec.name))
     picks = [*get_constraints(), spec]  # a repeat next to the defaults
@@ -658,8 +642,7 @@ def test_the_literal_offset_is_refused_on_hard_on_every_path(pick, offset):
 
 @pytest.mark.parametrize("offset", [3.0, -3.0])
 def test_the_same_literal_pick_on_soft_is_accepted(offset):
-    """capacity [2, 0] minus the offset on L1 and L2, -((2 - offset) + (0 - offset)), on soft,
-    on every path; next to the hard defaults, which keep "hard 0 = no violation" (-4)."""
+    """Capacity [2, 0]: -((2 - offset) + (0 - offset)) on soft. Beside the hard defaults, those still give -4."""
     pick = LocationCapacityCost(level="soft", offset=offset, clip=False)
     expected = (0, 2 * offset - 2)
     problem = side()
@@ -695,7 +678,7 @@ SIGN_REFUSAL = "constraint {q} can have a negative raw cost on this problem (a b
 
 
 def _signed(direct=None, flows=None) -> QuadraticAssignmentProblemModel:
-    """side() with negative data: a broken pin (L1 holds F1, not F2) and a direct cost of -20."""
+    """side() with negative data: L1 holds F1 and not F2, and the direct cost is -20."""
     problem = side()
     problem.assignment_costs = direct or [[-10, -10], [-10, -10]]
     if flows is not None:
@@ -713,10 +696,9 @@ def _signed(direct=None, flows=None) -> QuadraticAssignmentProblemModel:
     ids=["weight", "threshold", "plain"],
 )
 def test_an_objective_that_can_be_negative_is_refused_on_hard(pick):
-    """Negative direct costs make assignment_cost's total negative (-20 here). On hard that
-    would be a hard reward: next to the broken pin (+1) it would score hard 0, or a positive
-    hard score alone. The engine refuses it at reset, on every path, and the score() mirror
-    refuses the same pick from soft costs ("signed" entries), in the same words."""
+    """With a direct cost of -20 on hard, the broken pin (1) would be cancelled. The engine refuses the pick at
+    reset on every path; the score() mirror does so from the "signed" entries, in the same words.
+    """
     message = SIGN_REFUSAL.format(q="'assignment_cost'")
     picks = [PinnedAssignmentsCost(), pick]
     problem = _signed()
@@ -728,7 +710,7 @@ def test_an_objective_that_can_be_negative_is_refused_on_hard(pick):
     assert raw["assignment_cost"]["signed"] is True and raw["assignment_cost"]["costs"] == [-20.0]
     assert "signed" not in raw["flow_distance_cost"]  # the flows and distances are >= 0
     assert _refusal(lambda: score(raw, picks)) == message
-    # On its default soft level the negative total is a bonus, as before, and the pin stays hard.
+    # On soft the negative total is a bonus.
     assert score(raw, [PinnedAssignmentsCost(), AssignmentCost()]) == (-1, 20.0)
     assert engine_score(problem, [PinnedAssignmentsCost(), AssignmentCost()]) == (-1, 20.0)
 
@@ -740,10 +722,10 @@ def test_negative_flows_or_distances_keep_the_flow_off_hard():
     for pick in (FlowDistanceCost(level="hard"), FlowDistanceCost(level="hard", offset=1)):
         assert _refusal(lambda pick=pick: engine_score(problem, [pick])) == message
         assert _refusal(lambda pick=pick: score(qap.constraint_costs(problem), [pick])) == message
-    # The direct costs are >= 0 now, so assignment_cost may move to hard (15 at the identity).
+    # Without negative direct costs assignment_cost may be hard (15 at the identity).
     assert engine_score(problem, [AssignmentCost(level="hard")]) == (-15, 0.0)
     assert score(qap.constraint_costs(problem), [AssignmentCost(level="hard")]) == (-15, 0.0)
-    # The literal-offset rule is asked first, as the engine asks it when the pick is read.
+    # The literal offset is checked first, as in the engine.
     literal = FlowDistanceCost(level="hard", offset=1, clip=False)
     assert _refusal(lambda: engine_score(problem, [literal])) == HARD_REFUSAL.format(q="'flow_distance_cost'")
     assert _refusal(lambda: score(qap.constraint_costs(problem), [literal])) == HARD_REFUSAL.format(

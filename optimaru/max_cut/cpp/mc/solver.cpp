@@ -16,10 +16,8 @@ namespace mc {
 
 namespace {
 
-// The engine configuration of one search, shared by both solve() overloads
-// and every parallel start: late-acceptance local search over the built-in
-// assignment moves, plus the ALNS kicks. The engine's construction heuristic finds
-// nothing left to place: the start partition assigned every vertex.
+// The engine settings of both solve() overloads. The start partition has already placed every
+// vertex.
 optimaru::Settings engineConfigOf(const Solver::Config& config, const MaxCutProblem& problem,
                                   bool seeded) {
     optimaru::Settings engineConfig = optimaru::settings_from(config);
@@ -31,23 +29,18 @@ optimaru::Settings engineConfigOf(const Solver::Config& config, const MaxCutProb
     // (AcceptanceSettings::closing_descent). Not for a length the caller set: that one may converge
     // at the limit.
     if (config.history_length == 0) engineConfig.acceptance.closing_descent = 0.1;
-    // Restart late acceptance with a doubled history when the search stalls
-    // (see AcceptanceSettings::history_growth): measured on every instance of
-    // benchmarks/max-cut, none worse at 30 s on three seeds. A solve that
-    // starts from a partition the caller gave has no stages: the start's score
-    // is then no lower than where the search stands, and a stage would take
-    // the place of the kicks.
+    // A stalled search restarts with twice the history (AcceptanceSettings::history_growth). Not
+    // for a solve that starts from a given solution: a stage would take the place of the kicks.
     if (!seeded) engineConfig.acceptance.history_growth = 2.0;
-    // The start is the domain construction's, not a caller's seed: the
-    // construction portfolio (construct/construction_extension.hpp) may replace it.
+    // Built by construct(), so the construction portfolio (construct/construction_extension.hpp)
+    // may replace it.
     engineConfig.construction.prebuilt = !seeded;
     engineConfig.moves.change_weight = config.change_weight;
     engineConfig.moves.swap_weight = config.swap_weight;
     engineConfig.strategies.descent_weight = config.descent_weight;
 
     if (problem.exactSize()) {
-        // Swaps only: every other move (a flip, a ruin's unassign-and-recreate,
-        // a descent's change) could change a side size.
+        // Swaps only: every other move could change a side size.
         engineConfig.moves.change_weight = 0.0;
         engineConfig.moves.swap_weight = 1.0;
         engineConfig.strategies.descent_weight = 0.0;
@@ -57,8 +50,7 @@ optimaru::Settings engineConfigOf(const Solver::Config& config, const MaxCutProb
     return engineConfig;
 }
 
-// Validates, builds the start partition and consumes the seed. Returns
-// whether there was one.
+// Checks the problem and builds the start partition. Returns whether it was a warm start.
 bool construct(MaxCutProblem& problem) {
     ScoreCalculator::prepare(problem);  // validates the facts and the partition
     const bool seeded = problem.warmStart;
@@ -71,17 +63,15 @@ bool construct(MaxCutProblem& problem) {
     return seeded;
 }
 
-// Whether the search has anything to do: an empty graph has no move, and in
-// exact-size mode a swap needs two free vertices (the engine's fallback
-// for fewer entities is a change move, which would break the size).
+// False when there is nothing to search: an empty graph, or an exact size with fewer than two free
+// vertices. The engine would fall back to a change there, which breaks the size.
 bool searchable(const MaxCutProblem& problem) {
     if (problem.vertexCount() == 0) return false;
     return !problem.exactSize() || problem.movableCount() >= 2;
 }
 
-// One start, scored by the default constraint assembly. It leaves the
-// engine's best score in problem.score: the parallel starts are compared by
-// it, and solve() stores the full recompute over it afterwards.
+// One start on the default assembly. Leaves the engine's best score in problem.score, by which the
+// starts are compared.
 void searchOneStart(const Solver::Config& config, MaxCutProblem& problem, bool seeded) {
     DecomposedCalculator calculator;
     addDefaultConstraints(calculator);
@@ -96,13 +86,8 @@ void Solver::solve(MaxCutProblem& problem) {
     optimaru::check_config(config_);
     const bool seeded = construct(problem);
     if (searchable(problem)) {
-        // Independent parallel starts: start i searches its own copy of the
-        // start partition with seed + i and the full budget (only start 0
-        // reports on_new_best); the best engine score wins, the lowest start
-        // on a tie. A start that throws (a throwing on_new_best, a
-        // ScoreChecks::Full ScoreMismatchError, a bad_alloc) stops the others
-        // early and is rethrown here once every start has joined, instead of
-        // terminating the process.
+        // Start i searches its own copy with seed + i; the best score wins, the lowest start on a
+        // tie. A start that throws stops the others and is rethrown here.
         optimaru::solve_parallel_starts(
                 config_, problem, [seeded](const Config& config, MaxCutProblem& candidate, int) {
                     searchOneStart(config, candidate, seeded);
@@ -117,7 +102,6 @@ void Solver::solve(MaxCutProblem& problem,
     optimaru::check_config(config_);
     const bool seeded = construct(problem);
     if (searchable(problem)) {
-        // Single-start: the caller-owned calculator cannot be cloned.
         optimaru::Solver<MaxCutProblem> engine(engineConfigOf(config_, problem, seeded));
         if (config_.stop_flag) engine.share_stop_flag(config_.stop_flag);
         engine.solve(problem, calculator);

@@ -16,7 +16,6 @@ def _problem() -> KnapsackProblemModel:
 
 
 def _no_search() -> SolverConfig:
-    """The zero time budget: the solve returns the construction (or the seed) unchanged."""
     config = SolverConfig()
     config.stop.time_limit_seconds = 0
     return config

@@ -25,10 +25,7 @@ namespace ks {
 
 namespace {
 
-// The engine configuration shared by both solve() overloads and every parallel
-// start: late-acceptance local search over the built-in assignment moves, plus
-// the ALNS kicks. The engine's construction heuristic finds nothing left to
-// place: the domain construction decided every item.
+// The engine settings of both solve() overloads. The construction has already decided every item.
 optimaru::Settings engineConfigOf(const Solver::Config& config, const KnapsackProblem& problem,
                                   bool seeded) {
     optimaru::Settings engineConfig = optimaru::settings_from(config);
@@ -40,27 +37,20 @@ optimaru::Settings engineConfigOf(const Solver::Config& config, const KnapsackPr
     // (AcceptanceSettings::closing_descent). Not for a length the caller set: that one may converge
     // at the limit.
     if (config.history_length == 0) engineConfig.acceptance.closing_descent = 0.1;
-    // Restart late acceptance with a doubled history when the search stalls
-    // (see AcceptanceSettings::history_growth): measured on every instance of
-    // benchmarks/knapsack at 30 s on three seeds, before CoreRepackMove: one run of 21
-    // worse (by 1 in 17,470). A solve that starts from a selection the caller
-    // gave has no stages: the start's score is then no lower than where the
-    // search stands, and a stage would take the place of the kicks.
+    // A stalled search restarts with twice the history (AcceptanceSettings::history_growth). Not
+    // for a solve that starts from a given solution: a stage would take the place of the kicks.
     if (!seeded) engineConfig.acceptance.history_growth = 2.0;
-    // The start is the domain construction's, not a caller's seed: the
-    // construction portfolio (construct/construction_extension.hpp) may replace it.
+    // Built by constructSelection, so the construction portfolio
+    // (construct/construction_extension.hpp) may replace it.
     engineConfig.construction.prebuilt = !seeded;
     engineConfig.moves.change_weight = config.change_weight;
     engineConfig.moves.swap_weight = config.swap_weight;
     engineConfig.strategies.descent_weight = config.descent_weight;
-    // CoreRepackMove costs a pass over the items and a table per draw, so a
-    // step may draw it only this often: it and the small moves divide this
-    // share in equal parts. (With the move off no operator is
-    // registered and the share has nothing to go to.)
+    // CoreRepackMove costs a pass over the items and a table, so it and the small moves divide only
+    // this share of the steps.
     engineConfig.custom_moves.share = 0.001;
 
-    // Nearby swap partners: items of similar weight. The meter owns a copy of
-    // the weights.
+    // Swap partners of similar weight. The meter has its own copy of the weights.
     if (config.nearby_probability > 0.0 && config.nearby_size > 0) {
         auto weights = std::make_shared<std::vector<std::int64_t>>();
         for (const Item& item : problem.items) weights->push_back(item.weight);
@@ -74,7 +64,7 @@ optimaru::Settings engineConfigOf(const Solver::Config& config, const KnapsackPr
     return engineConfig;
 }
 
-// Validates, constructs and consumes the seed. Returns whether there was one.
+// Checks the problem and runs the construction. Returns whether it was a warm start.
 bool construct(KnapsackProblem& problem) {
     ScoreCalculator::prepare(problem);  // validates the facts and the selection
     const bool seeded = problem.warmStart;
@@ -93,9 +83,8 @@ void registerMoves(optimaru::Solver<KnapsackProblem>& engine, const Solver::Conf
     }
 }
 
-// One single-start search of a constructed problem, with the domain's macro
-// move (ks/move/custom/moves.hpp) registered, driven by whichever calculator the caller
-// brought. Returns the engine's best score.
+// One start on a constructed problem, on the default assembly or the caller's. Returns the engine's
+// best score.
 Score runEngine(const Solver::Config& config, KnapsackProblem& problem,
                 optimaru::Objective<KnapsackProblem>& calculator, bool seeded) {
     optimaru::Solver<KnapsackProblem> engine(engineConfigOf(config, problem, seeded));
@@ -110,12 +99,9 @@ void Solver::solve(KnapsackProblem& problem) {
     optimaru::check_config(config_);
     const bool seeded = construct(problem);
     if (!problem.items.empty()) {
-        // Independent parallel starts of this solver's own search: start i
-        // searches its own copy of the constructed selection with seed + i.
-        // The engine's multi-start cannot be used, because a registered
-        // operator like CoreRepackMove is per-Solver and would be missing in
-        // its worker threads. Each start leaves the engine's best score in
-        // its copy, which is what the starts are compared by.
+        // Parallel starts of this solver, not the engine's: CoreRepackMove has state and is
+        // registered per engine, so the engine's worker threads would not have it. The starts are
+        // compared by the score each leaves in its copy.
         optimaru::solve_parallel_starts(
                 config_, problem, [seeded](const Config& config, KnapsackProblem& candidate, int) {
                     DecomposedCalculator calculator;
@@ -132,7 +118,6 @@ void Solver::solve(KnapsackProblem& problem,
     optimaru::check_config(config_);
     const bool seeded = construct(problem);
     if (!problem.items.empty()) {
-        // Single-start: the caller-owned calculator cannot be cloned.
         runEngine(config_, problem, calculator, seeded);
     }
     // Score the best solution with the caller's assembly. The calculator stays on it, so

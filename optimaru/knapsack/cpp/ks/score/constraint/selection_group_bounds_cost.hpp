@@ -8,15 +8,9 @@
 
 namespace ks {
 
-// Hard, weight 1: selectionGroupBoundsCost — selection groups outside their
-// bounds. With n = the selected items of group g, raw cost = sum over groups
-// of max(0, minSelected - n) + max(0, n - maxSelected) (no maxSelected = the
-// group size, so no excess), one total; 0 = every group is within its
-// bounds. Keeps the count per group and the violation sum, O(the item's
-// groups) per flip.
-//
-// One total (a global constraint): the exponent shapes the summed violation,
-// not each group's.
+// Selection groups outside their bounds. One total: the sum over the groups of max(0, minSelected -
+// n) + max(0, n - maxSelected), n = the selected items of the group. The exponent shapes the sum.
+// O(groups of the item) per flip.
 struct SelectionGroupBoundsCost final : detail::SelectionConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;

@@ -7,17 +7,10 @@
 
 namespace mc {
 
-// Hard, weight 1: samePartitionPairsCost — must-be-together pairs that are
-// split. Raw cost per side u = the pairs whose FIRST endpoint is on side u
-// and whose second endpoint is not, so each split pair is charged once, to
-// its first endpoint's side, and 0 = every pair is together. The two sides
-// sum to the count of split pairs.
-// A self-pair is never split; a repeated pair counts once per entry.
-//
-// cost() is a pure function of (unit, members). delta_cost(e) =
-//   #{pairs (e, w), w != e, w not on side u}  -  #{pairs (w, e), w != e, w on side u}
-// read from the CSR incidence (O(pair degree)); partner sides come from the
-// working solution (see common.hpp for why that is exact).
+// Must-be-together pairs that are split. Per side: the pairs with the first vertex on it and the
+// second not, so a split pair counts once. A self-pair costs nothing; a repeated pair counts once
+// per entry. O(pairs of the vertex) per delta: with v first it adds the pairs whose partner is
+// elsewhere, with v second it removes those whose partner is here.
 struct SamePartitionPairsCost final : McUnitConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;

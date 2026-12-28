@@ -1,4 +1,4 @@
-"""The constraint specs of `optimaru.facility_location`: selection, the catalog, the five knobs and repeated picks."""
+"""The constraint specs: selection, the catalog, the five knobs and repeated picks."""
 
 import random
 from fractions import Fraction
@@ -25,7 +25,7 @@ distance = distance_from_facility_cost
 
 
 def build_problem():
-    """A cheap far facility vs an expensive near one. Which constraints are on decides the answer."""
+    """A cheap far facility against an expensive near one: the constraints decide the answer."""
     return fl.FacilityLocationProblem(
         [
             fl.Facility("near", fl.Location(0.0, 0.0), 1000, 5),
@@ -37,7 +37,7 @@ def build_problem():
 
 def solve(constraints=None):
     problem = build_problem()
-    # A step limit, so that two solves search alike however busy the machine is.
+    # A step limit, so that two solves search alike on a busy machine.
     config = fl.SolverConfig(stop={"step_limit": 100_000})
     fl.solve(problem, config=config, time_limit_seconds=60, random_seed=1, constraints=constraints)
     return problem.score
@@ -56,7 +56,7 @@ def test_list_constraints_matches_the_spec_names():
 
 
 def test_default_solve_equals_explicit_default_constraints():
-    """`constraints=get_constraints()` must score the same as the default path."""
+    """`constraints=get_constraints()` scores the same as the default path."""
     plain = solve()
     explicit = solve(get_constraints())
     assert plain.hard == explicit.hard
@@ -70,7 +70,6 @@ def test_picking_a_subset_drops_the_other_terms():
 
 
 def test_reweighting_one_constraint_scales_only_that_term():
-    """Distance weight x10 only: soft grows while hard stays put."""
     base = solve([capacity, distance])
     heavier = solve([capacity, DistanceFromFacilityCost(weight=60)])
     assert heavier.hard == base.hard
@@ -78,9 +77,8 @@ def test_reweighting_one_constraint_scales_only_that_term():
 
 
 def test_level_can_be_flipped():
-    """Demoting a hard constraint to soft empties the hard level."""
     problem = build_problem()
-    # Push demand 12 into a capacity-5 facility to force a violation.
+    # Demand 12 on a facility of capacity 5.
     for consumer in problem.consumers:
         consumer.facility = 0
     soft_capacity = FacilityCapacityCost(level="soft")
@@ -100,7 +98,6 @@ def test_module_level_instances_keep_every_default():
 
 
 def test_constraint_info_reports_the_cpp_defaults():
-    """The defaults live in C++ only; constraint_info() reads them off the default assembly."""
     # disruption_cost is in no default set: it needs a reference plan.
     rows = [row for row in fl.constraint_info() if row.name != "disruption_cost"]
     assert [row.name for row in rows] == fl.list_constraints()
@@ -114,7 +111,6 @@ def test_constraint_info_reports_the_cpp_defaults():
 
 
 def test_constraint_info_matches_the_raw_cost_metadata():
-    """constraint_costs() reports the same defaults (weight, level) for every constraint."""
     raw = fl.constraint_costs(build_problem())
     # disruption_cost is in no default set: it needs a reference plan.
     for row in fl.constraint_info():
@@ -131,7 +127,7 @@ def test_constraint_info_matches_the_raw_cost_metadata():
 
 
 def test_weight_none_means_the_component_default():
-    """weight=None scores exactly like the explicit default weights 1 / 2 / 6."""
+    """weight=None scores like the explicit default weights."""
     explicit = [
         FacilityCapacityCost(weight=1),
         FacilitySetupCost(weight=2),
@@ -152,12 +148,8 @@ def test_core_accepts_numpy_scalars_like_the_python_base():
 
 
 def test_constraint_costs_match_capacity_setup_and_distance_by_hand():
-    """Each raw component is checked without running a solver.
-
-    Facility 0 carries demand 4 + 3 against capacity 5, is opened once for
-    100, and serves consumers 0.003 and 0.004 degrees away.  With the domain's
-    111,000 m/degree metric those distances are exactly 333 m and 444 m.
-    The unassigned consumer and unused facility contribute nothing.
+    """Facility 0 has demand 4 + 3 on capacity 5, setup cost 100, and consumers 0.003 and 0.004 degrees away: 333 m
+    and 444 m at 111,000 m per degree. The unassigned consumer and the unused facility cost nothing.
     """
     problem = fl.FacilityLocationProblem(
         [
@@ -177,7 +169,7 @@ def test_constraint_costs_match_capacity_setup_and_distance_by_hand():
     assert raw["facility_capacity_cost"]["costs"] == pytest.approx([2.0, 0.0])
     assert raw["facility_setup_cost"]["costs"] == pytest.approx([100.0, 0.0])
     assert raw["distance_from_facility_cost"]["costs"] == pytest.approx([777.0, 0.0])
-    # Default weights: capacity=1 hard, setup=2 soft, distance=6 soft.
+    # Weights 1 (hard), 2 and 6 (soft).
     assert score(raw).hard == -2
     assert score(raw).soft == pytest.approx(-(2 * 100 + 6 * 777))
 
@@ -189,7 +181,6 @@ def _solved(constraints=None):
 
 
 def test_score_equals_the_engine_for_the_default_assembly():
-    """A two-level domain, so hard/soft can be compared directly."""
     problem = _solved()
     engine = fl.calculate_score(problem)
     python = score(fl.constraint_costs(problem))
@@ -247,11 +238,8 @@ def test_naming_a_constraint_twice_scores_both_picks():
     ]
 
 
-# --- The range of a score (an int64 hard level) ---------------------------------
-
-
 def _three_overloaded():
-    """Three facilities of capacity 1, two consumers of demand 2 on each: raw capacity cost [3, 3, 3]."""
+    """Three facilities of capacity 1 with two consumers of demand 2 each: raw capacity cost [3, 3, 3]."""
     problem = fl.FacilityLocationProblem(
         [fl.Facility(f"f{i}", fl.Location(0.0, 0.0), 0, 1) for i in range(3)],
         [fl.Consumer(f"c{i}", fl.Location(0.1, 0.0), 2) for i in range(6)],
@@ -268,7 +256,7 @@ def _zero_budget_solve(problem, picks):
 
 
 def test_a_hard_total_beyond_int64_saturates_on_both_paths():
-    """3 x 4.5e18 must not wrap to a positive, feasible-looking hard score; it saturates."""
+    """3 x 4.5e18 must saturate and not wrap to a positive hard score."""
     picks = [FacilityCapacityCost(weight=1.5e18)]
     assert fl.constraint_costs(_three_overloaded())["facility_capacity_cost"]["costs"] == [3.0, 3.0, 3.0]
     assert score(fl.constraint_costs(_three_overloaded()), picks).hard == -(2**63 - 1)
@@ -287,8 +275,9 @@ def test_a_hard_total_beyond_int64_saturates_on_both_paths():
     ids=["hard-beyond-2^62", "soft-not-finite"],
 )
 def test_an_out_of_range_contribution_raises_overflow_error_on_both_paths(pick):
-    """Python (score) and C++ (the solve) refuse the same contribution with the same message,
-    naming the constraint by its Python name (not by its registry id)."""
+    """`score()` and the solve refuse the same contribution with the same message, which uses the constraint's
+    Python name.
+    """
     with pytest.raises(OverflowError, match=f"^constraint '{pick.name}': ") as in_python:
         score(fl.constraint_costs(_three_overloaded()), [pick])
     with pytest.raises(OverflowError) as in_engine:
@@ -305,8 +294,7 @@ def test_the_overflow_message_reads_the_same_on_both_paths():
     with pytest.raises(OverflowError) as in_engine:
         _zero_budget_solve(_three_overloaded(), hard)
     assert str(in_engine.value) == expected
-    # A weight of 0 is exactly 0 at any exponent on both paths: cost**400 beyond a double is
-    # never computed, so 0 x inf cannot turn an opt-in term left at 0 into nan.
+    # Weight 0 is 0 at any exponent: cost**400 is never computed, so 0 x inf cannot give nan.
     zero = [FacilityCapacityCost(), DistanceFromFacilityCost(weight=0.0, exponent=400)]
     assert score(fl.constraint_costs(_three_overloaded()), zero) == (-9, 0.0)
     solved = _zero_budget_solve(_three_overloaded(), zero)
@@ -314,9 +302,7 @@ def test_the_overflow_message_reads_the_same_on_both_paths():
 
 
 def _two_assigned():
-    """The hand-calculated instance with both consumers on facility 0, facility 1 unused.
-
-    Raw per facility: capacity [2, 0] (demand 7 on capacity 5), setup [100, 0],
+    """Both consumers on facility 0, facility 1 unused. Raw: capacity [2, 0] (demand 7 on 5), setup [100, 0],
     distance [777, 0] (333 m + 444 m).
     """
     problem = fl.FacilityLocationProblem(
@@ -337,7 +323,7 @@ REPEAT = [DistanceFromFacilityCost(), DistanceFromFacilityCost(weight=0.5, expon
 
 
 def test_a_repeated_pick_by_hand():
-    """distance x 6 plus 0.5 x distance^2 per facility: 6 x 777 + 0.5 x 777^2 = 306526.5."""
+    """6 x 777 + 0.5 x 777^2 = 306526.5."""
     raw = fl.constraint_costs(_two_assigned(), REPEAT)
     assert list(raw) == ["distance_from_facility_cost", "distance_from_facility_cost#2"]
     first, second = raw.values()
@@ -348,7 +334,7 @@ def test_a_repeated_pick_by_hand():
     expected = (0, -(6 * 777 + 0.5 * 777**2))
     assert expected == (0, -306526.5)
     assert score(raw, REPEAT) == expected
-    # The default costs hold the name once; the second pick reads the same raw costs.
+    # The default costs hold the name once; the second pick reads the same costs.
     assert score(fl.constraint_costs(_two_assigned()), REPEAT) == expected
     engine = _zero_budget_solve(_two_assigned(), REPEAT)
     assert engine.assignment() == [0, 0]
@@ -386,7 +372,7 @@ def test_the_keys_follow_the_pick_order_of_each_name():
 @pytest.mark.parametrize(
     ("pick", "expected"),
     [
-        # Unit constraints, shaped per facility; facility 1 is unused (raw 0).
+        # Shaped per facility; facility 1 is unused (raw 0).
         (DistanceFromFacilityCost(offset=100), (0, -6 * 677)),
         (DistanceFromFacilityCost(offset=100, clip=False), (0, -6 * (677 - 100))),  # the unused one is rewarded
         (DistanceFromFacilityCost(offset=1000), (0, 0.0)),
@@ -397,8 +383,8 @@ def test_the_keys_follow_the_pick_order_of_each_name():
         (FacilitySetupCost(offset=-10, clip=False), (0, -2 * (110 + 10))),  # ...or to every facility
         (FacilityCapacityCost(offset=1), (-1, 0.0)),
         (FacilityCapacityCost(offset=1.5), (-1, 0.0)),  # hard rounds per facility: 0.5 -> 1, 0 -> 0
-        # The literal formula with an offset is refused on hard; on soft it charges
-        # (2 - 3) + (0 - 3) = -4 (a reward below 3) and 0.5 - 1.5 = -1, not rounded.
+        # On soft, because hard refuses the literal formula with an offset: (2 - 3) + (0 - 3) = -4 and 0.5 - 1.5
+        # = -1, not rounded.
         (FacilityCapacityCost(level="soft", offset=3, clip=False), (0, 4.0)),
         (FacilityCapacityCost(level="soft", offset=1.5, clip=False, weight=1), (0, 1.0)),
     ],
@@ -476,7 +462,6 @@ def _random_instance(seed, facilities=6, consumers=24):
     ids=["repeat", "repeat-and-offsets"],
 )
 def test_full_assert_solves_with_repeats_and_offsets(picks):
-    """ScoreChecks::Full re-checks the incremental score against a full recompute after every move."""
     problem = _random_instance(5)
     config = fl.SolverConfig()
     config.run.full_assert = True
@@ -516,11 +501,9 @@ def _refusal(call):
     ids=["capacity-default-hard", "capacity-level-hard", "distance-moved-to-hard"],
 )
 def test_the_literal_offset_is_refused_on_hard_on_every_path(pick, offset):
-    """A positive offset would reward the facilities below it, so one facility's spare
-    capacity would cancel another's overload and an infeasible solution could score
-    hard 0; a negative one would charge every facility, an unused one included. The
-    engine (solve, Solver, constraint_costs), the score() mirror and the CP-SAT
-    reference refuse it with the same message."""
+    """A positive offset would reward the facilities below it and cancel another's overload, so an infeasible
+    solution could score hard 0. The engine and the `score()` mirror refuse it with the same message.
+    """
     spec = pick(offset)
     message = HARD_REFUSAL.format(q=repr(spec.name))
     picks = [FacilityCapacityCost(), spec] if spec.name == "facility_capacity_cost" else [spec]
@@ -533,7 +516,7 @@ def test_the_literal_offset_is_refused_on_hard_on_every_path(pick, offset):
 
 @pytest.mark.parametrize("offset", [3.0, -3.0])
 def test_the_same_literal_pick_on_soft_is_accepted(offset):
-    """(2 - offset) + (0 - offset) per facility, on soft, on every path."""
+    """(2 - offset) + (0 - offset) over the two facilities."""
     pick = FacilityCapacityCost(level="soft", offset=offset, clip=False)
     expected = (0, -(2 - offset + 0 - offset))
     assert score(fl.constraint_costs(_two_assigned()), [pick]) == expected
@@ -571,9 +554,6 @@ def test_the_refusal_comes_after_every_knob_of_a_duck_typed_pick():
     assert _refusal(lambda: score(fl.constraint_costs(_two_assigned()), [kept])) == message
 
 
-# --- a numeric knob counts as the double the engine reads ---------------------------
-
-
 @pytest.mark.parametrize(
     "offset",
     [
@@ -589,8 +569,7 @@ def test_the_refusal_comes_after_every_knob_of_a_duck_typed_pick():
     ],
 )
 def test_an_offset_that_is_zero_as_a_double_is_no_offset_on_every_path(offset):
-    """The engine reads float(offset) and sees 0.0, so the literal pick on hard is the plain
-    shaping there; score() checks and shapes the same double instead of refusing the pick."""
+    """float(offset) is 0.0, so both paths score the plain shaping instead of refusing the pick."""
     assert offset != 0 and float(offset) == 0.0
     pick = FacilityCapacityCost(offset=offset, clip=False)  # the default level, hard
     expected = (-2, 0.0)
@@ -602,7 +581,7 @@ def test_an_offset_that_is_zero_as_a_double_is_no_offset_on_every_path(offset):
 
 
 def test_numeric_knobs_are_scored_as_doubles():
-    """A numpy.longdouble offset and weight shape like their doubles, on soft too."""
+    """A numpy.longdouble offset and weight score like their doubles."""
     raw = fl.constraint_costs(_two_assigned())
     for kind in (np.longdouble, np.float32):
         pick = FacilityCapacityCost(level="soft", weight=kind("0.1"), offset=kind("0.1"), clip=False)

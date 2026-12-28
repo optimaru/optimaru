@@ -1,31 +1,15 @@
-"""An independent pure-Python quadratic-assignment scorer, kept as a test oracle.
+"""An independent Python scorer, the oracle of the parity tests.
 
-A plain implementation of the constraint costs (``constraint_costs``), the score
-(``score_costs`` / ``calculate_score``) and ``total_cost``, kept only so the tests
-can prove that the C++ engine computes the same raw costs and the same default
-score. It imports nothing
-from the package: it works on the problem as plain data
-(``QuadraticAssignmentProblemModel.model_dump()`` or the JSON a client sends).
-Never import it from the package itself.
+It imports nothing from the package and works on plain data (``model_dump()`` or the JSON a client sends), with
+constraint names of its own. Differences from the C++ side:
 
-It uses its own constraint names; ``ENGINE_NAME`` maps them to the engine's names.
-
-Semantics (the C++ engine differs only where noted in the package README):
-
-- ``constraint_costs`` needs a complete assignment (every location; a missing
-  one raises ``KeyError``), lists ``fixed_assignments`` once per FIXED location
-  (in ``fixed_assignments`` order) and ``forbidden_assignments`` once per entry of
-  ``assignment`` (in its order); the C++ engine lists both per location, in
-  location order, with 0 for the locations that are not fixed / not involved —
-  the same non-zero terms, so the totals agree for every exponent;
-- a non-injective assignment (one facility at two locations) is scored here; the
-  C++ engine cannot represent it (``to_core()`` raises ``ValueError``);
-- duplicate ``forbidden_assignments`` rows collapse (a set), as in the C++ engine;
-- ``score_costs`` rounds the summed hard total once; the C++ engine rounds per
-  unit (location). They differ only when a hard constraint's weighted, shaped
-  per-location value is fractional: a fractional hard weight, or an exponent
-  != 1 on ``location_capacity_cost`` (costs ``[2, 2]`` at exponent 0.5: ``-2`` in
-  the engine, ``-3`` here).
+- ``constraint_costs`` lists ``fixed_assignments`` once per fixed location and ``forbidden_assignments`` once
+  per ``assignment`` entry, in the order of those dicts; the engine lists both per location, with zeros. The
+  non-zero terms are the same, so the totals agree for every exponent. A missing location raises ``KeyError``.
+- One facility at two locations is scored here; ``to_core()`` refuses it with ``ValueError``.
+- ``score_costs`` rounds the hard total once; the engine rounds per location. The two differ only for fractional
+  values: a fractional hard weight, or an exponent on ``location_capacity_cost`` (costs ``[2, 2]`` at exponent
+  0.5: ``-2`` in the engine, ``-3`` here).
 """
 
 from __future__ import annotations
@@ -34,7 +18,7 @@ import math
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-#: The reference catalog, in the engine's list_constraints() order.
+#: In the engine's catalog order.
 REFERENCE_NAMES = (
     "fixed_assignments",
     "forbidden_assignments",
@@ -43,7 +27,7 @@ REFERENCE_NAMES = (
     "minimize_flow_distance",
 )
 
-#: Defaults: name -> (hard, weight).
+#: Name -> (hard, weight).
 REFERENCE_DEFAULTS = {
     "fixed_assignments": (True, 1.0),
     "forbidden_assignments": (True, 1.0),
@@ -63,7 +47,7 @@ ENGINE_NAME = {
 
 
 def constraint_costs(problem: Mapping[str, Any]) -> dict[str, list[int]]:
-    """The raw costs: ``{reference name: [raw terms]}``."""
+    """Raw terms by reference name."""
     facilities = list(problem["facilities"])
     locations = list(problem["locations"])
     flows = problem["flows"]
@@ -108,10 +92,10 @@ def constraint_costs(problem: Mapping[str, Any]) -> dict[str, list[int]]:
 
 
 def score_costs(costs: Mapping[str, Sequence[float]], selection: Sequence[tuple] | None = None) -> tuple[int, float]:
-    """The score of raw costs: ``(hard, soft)``.
+    """Score raw terms as ``(hard, soft)``.
 
-    ``selection`` is a list of ``(reference name, weight | None, hard | None, exponent)``;
-    None = every default at its default weight and level, exponent 1.
+    A pick is ``(reference name, weight | None, hard | None, exponent)``, None = the default; ``selection`` None
+    = every default.
     """
     if selection is None:
         selection = [(name, None, None, 1.0) for name in REFERENCE_NAMES]
@@ -138,11 +122,10 @@ def score_costs(costs: Mapping[str, Sequence[float]], selection: Sequence[tuple]
 
 
 def calculate_score(problem: Mapping[str, Any], selection: Sequence[tuple] | None = None) -> tuple[int, float]:
-    """The score of a problem with an assignment."""
     return score_costs(constraint_costs(problem), selection)
 
 
 def total_cost(problem: Mapping[str, Any]) -> int:
-    """``total_cost`` = flow-distance plus direct assignment cost."""
+    """Flow-distance plus direct cost."""
     costs = constraint_costs(problem)
     return costs["minimize_flow_distance"][0] + costs["minimize_assignment_cost"][0]

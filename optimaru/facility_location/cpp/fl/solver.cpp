@@ -38,7 +38,6 @@ void registerMoves(optimaru::Solver<FacilityLocationProblem>& engine, const Solv
         engine.add_move_operator(std::make_unique<CloseFacilityMove>(
                 preference, preferenceKeep, config.close_facility_migrate_probability));
     }
-    // Enough consumers for a facility to fill itself from (pullReach).
     int reach = 0;
     std::shared_ptr<std::vector<int>> nearest;
     if ((preference && (config.swap_facility_moves || config.resite_facility_moves)) ||
@@ -61,14 +60,11 @@ void registerMoves(optimaru::Solver<FacilityLocationProblem>& engine, const Solv
     }
 }
 
-// Shared engine wiring for both solve() overloads: construction heuristic +
-// late-acceptance local search (+ ALNS kicks), plus the domain's own macro
-// move, on the constraint assembly it is given: the default one or the
-// caller's.
+// The search of both solve() overloads, on the default assembly or the caller's.
 void runEngine(const Solver::Config& config, FacilityLocationProblem& problem,
                optimaru::Objective<FacilityLocationProblem>& calculator) {
     optimaru::Settings engineConfig = optimaru::settings_from(config);
-    // history_length 0 = auto-scale with the instance (see Config).
+    // 0 = scaled with the instance.
     engineConfig.acceptance.history_length =
             config.history_length != 0
                     ? config.history_length
@@ -81,15 +77,12 @@ void runEngine(const Solver::Config& config, FacilityLocationProblem& problem,
     engineConfig.moves.swap_weight = config.swap_weight;
     engineConfig.strategies.descent_weight = config.descent_weight;
     engineConfig.custom_moves.share = config.custom_move_probability;
-    // A solve that the construction starts restarts late acceptance with a
-    // doubled history when it stalls (AcceptanceSettings::history_growth).
-    // A solve from a given assignment has no stages, for there is no worse
-    // score to start over from.
+    // A stalled search restarts with twice the history (AcceptanceSettings::history_growth). Not
+    // for a solve that starts from a given solution: there is no worse score to start over from.
     if (optimaru::nothing_placed(problem)) engineConfig.acceptance.history_growth = 2.0;
 
-    // Nearby selection: consumer-to-consumer Euclidean degree distance (the
-    // ordering is what matters, so the sqrt/meter scaling is skipped). The
-    // problem outlives the engine run, so capturing it by reference is safe.
+    // Squared distance in degrees between consumers: only the order matters. `problem` outlives the
+    // engine.
     if (config.nearby_probability > 0.0 && config.nearby_size > 0) {
         engineConfig.selection.nearby.probability = config.nearby_probability;
         engineConfig.selection.nearby.size = config.nearby_size;
@@ -103,10 +96,8 @@ void runEngine(const Solver::Config& config, FacilityLocationProblem& problem,
         };
     }
 
-    // Distance-ordered facility shortlist per consumer: where
-    // CloseFacilityMove, SwapFacilityMove and ResiteFacilitiesMove look for a
-    // new home for each evicted consumer. A shortlist of 0
-    // (close_facility_keep) leaves the three moves out.
+    // Where the custom moves look for a new facility for a consumer. A list of length 0
+    // (close_facility_keep) leaves them out.
     const int preferenceKeep = std::min(config.close_facility_keep, problem.facilityCount());
     std::shared_ptr<std::vector<int>> preference;
     if ((config.close_facility_moves || config.swap_facility_moves ||
@@ -114,9 +105,8 @@ void runEngine(const Solver::Config& config, FacilityLocationProblem& problem,
         preferenceKeep > 0)
         preference = buildFacilityPreference(problem, preferenceKeep);
 
-    // Guided change-move targets: draw the consumer's new facility from its
-    // k nearest ones with the configured probability (-1 falls back to the
-    // engine's uniform draw).
+    // A change move draws one of the consumer's nearest facilities (-1 = the engine's uniform
+    // draw).
     std::shared_ptr<std::vector<int>> valuePreference;
     const int valueKeep = std::min(config.value_recommender_keep, problem.facilityCount());
     if (config.value_recommender_probability > 0.0 && valueKeep > 0) {
@@ -148,11 +138,8 @@ void Solver::solve(FacilityLocationProblem& problem) {
     }
     optimaru::check_config(config_);
 
-    // Independent parallel starts (the school-timetabling pattern): each start
-    // is a single-start Solver of its own. The engine's own multi-start cannot
-    // be used, because it runs the built-in move mix only — a registered
-    // custom operator like CloseFacilityMove is per-Solver and stateful, so
-    // it would silently vanish in the worker threads.
+    // Parallel starts of this solver, not the engine's: the custom moves have state and are
+    // registered per engine, so the engine's worker threads would not have them.
     if (config_.parallel_solver_count > 1) {
         optimaru::solve_parallel_starts(
                 config_, problem,

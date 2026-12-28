@@ -1,22 +1,9 @@
 #ifndef FL_MOVE_CUSTOM_FACILITY_PLAN_HPP
 #define FL_MOVE_CUSTOM_FACILITY_PLAN_HPP
 
-// What the facility moves stand on, in a header so that a move of a build's own
-// (docs/build-extensions.md, "A build's own moves") can use it as the use case's moves do:
-//   - buildFacilityPreference and buildNearestConsumers, the two distance-ordered
-//     shortlists (per consumer its nearest facilities, per facility its nearest
-//     consumers);
-//   - FacilityPlan, a reassignment planned off the editor: its census, the add step
-//     (a consumer to its nearest facility with room), the pull step (a facility
-//     with room takes the consumers nearer to it) and the settle step (consumers move
-//     and trade places while the distance falls), handed over as the changes it makes.
-// The moves are in headers of their own beside this one: OpenFacilityMove
-// (open_facility_move.hpp) is the pull step on its own: open a closed facility and let
-// it take the consumers nearer to it (Solver::Config::open_facility_moves, off by
-// default); SwapFacilityMove (swap_facility_move.hpp) is the census, the add step for
-// the consumers of the facility it closes and the pull step from the one it opens;
-// ResiteFacilitiesMove (resite_facilities_move.hpp) opens and closes up to two
-// facilities each and uses all three steps.
+// What the facility moves share: the two lists of nearest facilities and consumers, and
+// FacilityPlan, which plans a reassignment before it is made. In a header of its own, so that a
+// move of a build's own can use it too (docs/build-extensions.md).
 
 #include <algorithm>
 #include <cstddef>
@@ -32,12 +19,9 @@
 
 namespace fl {
 
-// Per facility, the `reach` nearest consumers in ascending distance
-// (flattened facilityIndex * reach + rank): whom the pull step looks at
-// for a facility that has room. In meters, like every nearness here: a
-// consumer's distance_weight scales its cost, not where it stands (ranking by
-// weighted distance would change the search, measured on meters). `reach` is
-// at most consumerCount().
+// The `reach` nearest consumers per facility, ascending (facilityIndex * reach + rank). In meters,
+// without distance_weight: the weight scales a cost and says nothing about where a consumer is.
+// `reach` is at most consumerCount().
 inline std::shared_ptr<std::vector<int>> buildNearestConsumers(
         const FacilityLocationProblem& problem, int reach) {
     auto nearest = std::make_shared<std::vector<int>>(
@@ -56,10 +40,8 @@ inline std::shared_ptr<std::vector<int>> buildNearestConsumers(
     return nearest;
 }
 
-// Per consumer, the `keep` nearest facilities in ascending distance
-// (flattened consumerIndex * keep + rank): where CloseFacilityMove and the add
-// step look for a new home for an evicted consumer. `keep` is at most
-// facilityCount().
+// The `keep` nearest facilities per consumer, ascending (consumerIndex * keep + rank). `keep` is at
+// most facilityCount().
 inline std::shared_ptr<std::vector<int>> buildFacilityPreference(
         const FacilityLocationProblem& problem, int keep) {
     auto preference = std::make_shared<std::vector<int>>(
@@ -78,22 +60,20 @@ inline std::shared_ptr<std::vector<int>> buildFacilityPreference(
     return preference;
 }
 
-// How many consumers the pull step looks at around a facility: enough for a
-// facility to fill itself from, eight times its even share, at least 64 (and
-// at most every consumer). The problem has consumers and facilities.
+// How many consumers pull() looks at around a facility: eight times its even share, at least 64.
+// The problem must have consumers and facilities.
 inline int pullReach(const FacilityLocationProblem& problem) {
     return std::min(problem.consumerCount(),
                     std::max(64, 8 * problem.consumerCount() / problem.facilityCount()));
 }
 
-// A reassignment planned off the editor. load() takes the census of the
-// current assignment; place(), addToNearest() and pull() change the plan
-// only; propose() lists what changed. Its vectors are reused from one move to the next (no
-// allocation per move once they have grown).
+// A reassignment planned without changing the solution: load() reads the current assignment, the
+// other steps change the plan, propose() lists what changed. The vectors are reused from move to
+// move.
 class FacilityPlan {
 public:
-    // The census: every consumer where it is now, a facility open when it
-    // serves somebody, and its load. Forgets what the last plan touched.
+    // Reads the current assignment and forgets the last plan. A facility is open when it serves
+    // somebody.
     void load(const FacilityLocationProblem& problem) {
         const int facilityCount = problem.facilityCount();
         const int consumerCount = problem.consumerCount();
@@ -103,8 +83,8 @@ public:
         for (int c : touched_) isTouched_[c] = 0;
         touched_.clear();
         isTouched_.resize(consumerCount, 0);
-        // Through locals: a store in the loop could otherwise change a member
-        // for all the compiler knows, and each would be read again every time.
+        // Local pointers: through the members, the compiler would have to read each one again after
+        // every store.
         std::int64_t smallest = std::numeric_limits<std::int64_t>::max();
         const Consumer* const consumers = problem.consumers.data();
         int* const plan = plan_.data();
@@ -125,13 +105,12 @@ public:
 
     bool isOpen(int facility) const { return open_[facility] != 0; }
     std::int64_t loadOf(int facility) const { return load_[facility]; }
-    // Where the plan puts the consumer (-1: nowhere, inside a ruin).
+    // The planned facility (-1 = none, inside a ruin).
     int facilityOf(int consumerIndex) const { return plan_[consumerIndex]; }
 
-    // Opens a facility in the plan (it takes consumers from now on).
     void open(int facility) { open_[facility] = 1; }
-    // Closes a facility in the plan: it counts as empty, and a consumer
-    // leaving it gives no load back. Its consumers stay until placed.
+    // The facility counts as empty from now on. Its consumers stay until they are placed, and give
+    // no load back.
     void close(int facility) {
         open_[facility] = 0;
         load_[facility] = 0;
@@ -141,7 +120,6 @@ public:
         return load_[facility] + demand <= problem.facilities[facility].capacity;
     }
 
-    // Moves the consumer in the plan.
     void place(const FacilityLocationProblem& problem, int consumerIndex, int facility) {
         const std::int64_t demand = problem.consumers[consumerIndex].demand;
         const int from = plan_[consumerIndex];
@@ -154,14 +132,11 @@ public:
         }
     }
 
-    // The add step's choice: the nearest facility with room for the consumer,
-    // among the open ones of its shortlist (`order`, `keep` facilities in
-    // ascending distance) and `opened`; -1 when none has room.
+    // The nearest facility with room for the consumer, among the open ones of its list (`order`,
+    // `keep` long) and `opened`; -1 when none has room.
     int nearestWithRoom(const FacilityLocationProblem& problem, const int* order, int keep,
                         int consumerIndex, int opened) const {
         const std::int64_t demand = problem.consumers[consumerIndex].demand;
-        // The shortlist is in ascending distance: its first open facility
-        // with room is its nearest one.
         int listed = -1;
         for (int rank = 0; rank < keep && listed < 0; ++rank) {
             const int f = order[rank];
@@ -174,9 +149,7 @@ public:
                        : opened;
     }
 
-    // The add step: the consumer goes to nearestWithRoom (`preference` as
-    // buildFacilityPreference gives it). False, and nothing placed, when no
-    // facility has room.
+    // Moves the consumer to nearestWithRoom(). False when no facility has room.
     bool addToNearest(const FacilityLocationProblem& problem, const std::vector<int>& preference,
                       int keep, int consumerIndex, int opened) {
         const int* order = preference.data() + static_cast<std::size_t>(consumerIndex) * keep;
@@ -186,12 +159,9 @@ public:
         return true;
     }
 
-    // The pull step: a facility that has room takes the consumers that are
-    // nearer to it than to the facility they are at, nearest first, while it
-    // has room. `firstTaker` takes first; then, for `rounds` rounds in all,
-    // the facilities that gave consumers away in the round before.
-    // `nearest` and `reach` as buildNearestConsumers gives them. A consumer
-    // that is nowhere (inside a ruin) is left alone.
+    // A facility with room takes the consumers that are nearer to it than to their own facility,
+    // nearest first. `firstTaker` begins; in each further round (`rounds` in all) the facilities
+    // that gave consumers away do the same. Ignores a consumer without a facility (inside a ruin).
     void pull(const FacilityLocationProblem& problem, const std::vector<int>& nearest, int reach,
               int firstTaker, int rounds) {
         takers_.assign(1, firstTaker);
@@ -201,7 +171,7 @@ public:
                 const int* near = nearest.data() + static_cast<std::size_t>(taker) * reach;
                 const std::int64_t capacity = problem.facilities[taker].capacity;
                 std::int64_t room = capacity - load_[taker];
-                // No consumer at all fits below the smallest demand.
+                // Below the smallest demand nobody fits.
                 for (int rank = 0; rank < reach && room >= smallestDemand_; ++rank) {
                     const int c = near[rank];
                     const int from = plan_[c];
@@ -218,13 +188,10 @@ public:
         }
     }
 
-    // The settle step: who goes where around the facilities the plan touched,
-    // improved until nothing here shortens the weighted distance, or `limit`
-    // improvements were made. A consumer goes to a nearer open facility of its
-    // shortlist with room; into a full one it goes when a member there makes
-    // place, by taking the consumer's old place or by going to the nearest
-    // other facility with room. Every improvement keeps the capacities.
-    // `preference` and `keep` as buildFacilityPreference gives them.
+    // Improves who goes where around the facilities the plan touched, until the weighted distance
+    // no longer falls or after `limit` improvements. A consumer goes to a nearer open facility of
+    // its list with room. Into a full one it goes when a member there makes room, by taking its old
+    // place or by going to the nearest other facility with room. Capacities hold throughout.
     void settle(const FacilityLocationProblem& problem, const std::vector<int>& preference,
                 int keep, int limit) {
         listMembers(problem);
@@ -251,8 +218,7 @@ public:
         }
     }
 
-    // The consumers whose facility the plan changed, with the new one, in the
-    // order they were first placed.
+    // Lists the consumers whose facility the plan changed, in the order they were first placed.
     void propose(const FacilityLocationProblem& problem,
                  std::vector<optimaru::EntityChange>& changes) const {
         for (int c : touched_) {
@@ -261,8 +227,8 @@ public:
     }
 
 private:
-    // What settle() found for a consumer: its new facility (-1: nothing) and,
-    // when that one is full, the member that leaves it and where to.
+    // A consumer's new facility (-1 = none) and, when that one is full, the member that leaves it
+    // and where it goes.
     struct Improvement {
         int to = -1;
         int leaving = -1;
@@ -283,7 +249,7 @@ private:
         queue_.push_back(facility);
     }
 
-    // place(), with the member lists and the queue kept.
+    // place() that also updates the member lists and the queue.
     void relocate(const FacilityLocationProblem& problem, int consumerIndex, int facility) {
         const int from = plan_[consumerIndex];
         std::vector<int>& members = members_[from];
@@ -308,8 +274,7 @@ private:
             const int f = order[rank];
             if (!open_[f]) continue;
             const std::int64_t gain = here - problem.weightedDistanceOf(consumerIndex, f);
-            // Whoever makes place there is best where it is, or near enough
-            // that a trade is found from its side.
+            // A trade that gains only through the other member is found from its side.
             if (gain <= best) continue;
             if (fits(problem, f, demand)) {
                 best = gain;
@@ -352,7 +317,7 @@ private:
     std::vector<char> isTouched_;      // per consumer
     std::vector<int> takers_;
     std::vector<int> givers_;
-    // settle(): the members per facility, and the facilities to look at.
+    // For settle(): the members per facility and the queue of facilities to look at.
     std::vector<std::vector<int>> members_;
     std::vector<int> queue_;
     std::vector<char> queued_;  // per facility: waiting in queue_

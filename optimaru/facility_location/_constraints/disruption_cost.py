@@ -2,14 +2,14 @@ from ..._constraint import Disruption
 
 
 class DisruptionCost(Disruption):
-    """Consumers served by another facility than in a reference plan (minimal-disruption replanning).
-    Default: soft, weight 1; in no default set.
+    """Consumers on another facility than in a reference plan (minimal-disruption replanning). Default: soft,
+    weight 1; in no default set.
 
-    ``DisruptionCost(reference=earlier)`` with ``earlier`` a solved `FacilityLocationProblemModel` (or its
-    dict), matched by consumer id, on the same facilities in the same order: per facility, the consumers
-    it served in the reference that left it. Each consumer costs 1 on the soft level, where the other
-    soft costs are meters and setup costs: give it a weight in those units (what keeping one consumer is
-    worth), or the hard level."""
+    ``DisruptionCost(reference=earlier)`` takes a solved `FacilityLocationProblemModel` (or its dict) with the
+    same facilities in the same order, matched by consumer id. A unit is a facility: the consumers that left it.
+    The other soft costs are meters and setup costs, so give it a weight in those units (what keeping one
+    consumer is worth) or the hard level.
+    """
 
     description_en = (
         "Consumers assigned to another facility than in the reference plan, or now unassigned, counted at the "

@@ -1,16 +1,11 @@
-"""Pydantic models of the quadratic assignment problem — the canonical JSON contract.
+"""The quadratic assignment problem as a pydantic model, the JSON contract, with facilities and locations by id.
 
-`QuadraticAssignmentProblemModel` is the JSON contract (facilities and locations
-by id); `to_core()` builds the engine object
-(`optimaru.quadratic_assignment._core.QuadraticAssignmentProblem`, by index) and
-`from_core()` builds the model back, assignment and results included::
+`to_core()` builds the engine's `QuadraticAssignmentProblem` (by index), `from_core()` the model back, with
+assignment and results::
 
     core = QuadraticAssignmentProblemModel.model_validate(data).to_core()
     quadratic_assignment.solve(core, time_limit_seconds=5)
     result = QuadraticAssignmentProblemModel.from_core(core)
-
-`quadratic_assignment.solve(model)` does the same round trip and returns the result
-as a new model; the model passed in is not changed.
 """
 
 from __future__ import annotations
@@ -99,21 +94,13 @@ class QuadraticAssignmentProblemModel(StrictModel):
         return self
 
     def missing_locations(self) -> list[str]:
-        """The locations `assignment` leaves empty, in location order."""
+        """The empty locations of `assignment`, in location order."""
         return [location for location in self.locations if location not in self.assignment]
 
     def to_core(self) -> _core.QuadraticAssignmentProblem:
-        """pydantic -> engine object: ids become indices.
-
-        `facility_demands` / `location_capacities` become the facility's `demand` /
-        the location's `capacity` (None where the dict has no key: demand 0 / no
-        limit), `fixed_assignments` a `FixedAssignment` list in dict order,
-        `forbidden_assignments` a `ForbiddenAssignment` list as given (repeated rows
-        kept; scoring counts a pair once). `assignment` is written into the
-        facilities' `location` (a location it leaves out stays empty); an unknown
-        id or a facility at two locations raises ValueError, with the words of
-        `with_initial_solution`. `warm_start` is copied; the result fields are
-        ignored (the engine recomputes them).
+        """The engine object of this model, with its assignment (a location left out stays empty) and `warm_start`.
+        The results are not passed on: the engine recomputes them. Raises ValueError for an unknown id or a
+        facility at two locations.
         """
         self.square_matrices()  # the fields stay mutable after validation
         facility_index = {facility: index for index, facility in enumerate(self.facilities)}
@@ -148,11 +135,10 @@ class QuadraticAssignmentProblemModel(StrictModel):
 
     @classmethod
     def from_core(cls, problem: _core.QuadraticAssignmentProblem) -> QuadraticAssignmentProblemModel:
-        """engine object -> pydantic: the facts, the assignment (in location order;
-        an empty location is left out), `warm_start` and — when the assignment is a
-        full bijection — the results: `total_cost` from the assignment, and
-        `score_hard` / `score_soft` from the score last computed on the core (None
-        while the core has not been scored)."""
+        """The model of an engine object, with its assignment (empty locations are left out) and `warm_start`.
+        ``total_cost`` and the score are filled in for a full assignment only; the score is None if it was never
+        computed.
+        """
         facilities = problem.facilities
         locations = problem.locations
         model = cls(
@@ -180,7 +166,7 @@ class QuadraticAssignmentProblemModel(StrictModel):
         return model
 
     def _update_from_core(self, problem: _core.QuadraticAssignmentProblem) -> None:
-        """Write a core's assignment, results and `warm_start` into this model, in place."""
+        """Write a core's assignment, results and `warm_start` into this model."""
         ids = [facility.id for facility in problem.facilities]
         self.assignment = {
             location: ids[facility]
@@ -197,7 +183,7 @@ class QuadraticAssignmentProblemModel(StrictModel):
         self.warm_start = problem.warm_start
 
 
-# The parameters that act only through a cost: (model field, default, the costs that read it).
+# (problem field, default, the costs that read it).
 _PROBLEM_COSTS = (
     ("assignment_costs", None, ("assignment_cost",)),
     ("fixed_assignments", {}, ("pinned_assignments_cost",)),
@@ -219,10 +205,10 @@ def parameter_uses(problem: QuadraticAssignmentProblemModel) -> list[ParameterUs
 
 
 def with_initial_solution(problem, solution):
-    """Return a copy of `problem` whose search starts from `solution`.
+    """A copy of `problem` whose search starts from `solution`: a solved model, or a dict of that shape.
 
-    `solution` is a solved problem model or a dict of the same shape. Its `assignment` must map every location to a
-    different facility: the search only swaps facilities, so a partial assignment raises ValueError.
+    Its `assignment` must map every location to a different facility (else ValueError), because the search only
+    swaps.
     """
     if isinstance(solution, BaseModel):
         solution = solution.model_dump(mode="json")
@@ -250,11 +236,10 @@ def with_initial_solution(problem, solution):
 
 
 def disruption_reference(problem: QuadraticAssignmentProblemModel, reference) -> _core.QuadraticAssignmentProblem:
-    """The engine object of `problem` holding the assignment of `reference` (a solved model or its dict).
-
-    Unlike `with_initial_solution`, the assignment may leave locations empty (those of a
-    reference from an earlier, smaller problem): `DisruptionCost` reads it, nothing searches
-    from it. Unknown ids and a facility at two locations raise ValueError (`to_core`)."""
+    """The compiled `problem` with the assignment of `reference` (a solved model or its dict), for
+    ``DisruptionCost``. Locations may be left out. Raises ValueError for an unknown id or a facility at two
+    locations.
+    """
     if isinstance(reference, BaseModel):
         reference = reference.model_dump(mode="json")
     if not isinstance(reference, dict) or not isinstance(reference.get("assignment"), dict):
@@ -265,9 +250,9 @@ def disruption_reference(problem: QuadraticAssignmentProblemModel, reference) ->
 def disruption(solved: QuadraticAssignmentProblemModel, reference) -> DisruptionReport:
     """How far `solved` moved from `reference`, two solved models (or dicts) matched by location and facility id.
 
-    ``changed`` is the facilities at another location than in `reference` (what
-    `DisruptionCost` counts), ``by_unit`` the same by the location id they left. `reference`
-    may be a plan of an earlier problem: facilities it does not place are new and never count."""
+    ``changed``: the facilities at another location (what `DisruptionCost` counts). ``by_unit``: the same by the
+    location they left. Facilities the reference leaves out are new and never count.
+    """
     from .constraints import DisruptionCost
 
     plan = disruption_reference(solved, solved)
@@ -276,7 +261,7 @@ def disruption(solved: QuadraticAssignmentProblemModel, reference) -> Disruption
 
 
 class QuadraticAssignmentRequest(SolveRequest):
-    """The quadratic assignment problem with the settings of one solve (see `SolveRequest` for those)."""
+    """The quadratic assignment problem with the settings of one solve (see `SolveRequest`)."""
 
     model_input: QuadraticAssignmentProblemModel
 

@@ -2,13 +2,13 @@ from ..._constraint import Disruption
 
 
 class DisruptionCost(Disruption):
-    """Vertices on the other side than in a reference plan (minimal-disruption replanning). Default: soft,
-    weight 1; in no default set.
+    """Vertices on the other side than in a reference plan (minimal-disruption replanning). Default: soft, weight
+    1; in no default set.
 
-    ``DisruptionCost(reference=earlier)`` with ``earlier`` a solved `MaxCutProblemModel` (or its dict),
-    matched by vertex id; per side (0, 1), the vertices the reference put there that are now on the other
-    side. Vertices the reference partition leaves out never count. The two sides are compared as they
-    are: the same cut with its sides swapped moves every vertex."""
+    ``DisruptionCost(reference=earlier)`` takes a solved `MaxCutProblemModel` (or its dict), matched by vertex
+    id. A unit is a side: the vertices that left it. Vertices the reference leaves out never count. The same cut
+    with its sides swapped moves every vertex.
+    """
 
     description_en = (
         "Vertices on the other side of the partition than in the reference plan, counted at the side they left. "

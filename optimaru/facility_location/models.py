@@ -1,14 +1,12 @@
-"""Pydantic v2 mirror of the engine domain — for JSON serialization/deserialization.
+"""The facility-location problem as a pydantic model, the JSON contract.
 
-Mirrors `_core`'s Location/Facility/Consumer/FacilityLocationProblem 1:1. Use it
-to store or transfer the engine shape as-is (debug dumps, regression snapshots,
-...)::
+`from_core()` builds the model of an engine object, `to_core()` the engine object back::
 
     from optimaru.facility_location.models import FacilityLocationProblemModel
 
-    model = FacilityLocationProblemModel.from_core(problem)  # engine -> pydantic
+    model = FacilityLocationProblemModel.from_core(problem)
     clone = FacilityLocationProblemModel.model_validate_json(model.model_dump_json())
-    problem2 = clone.to_core()                               # pydantic -> engine
+    problem2 = clone.to_core()
 """
 
 from typing import Annotated
@@ -34,13 +32,13 @@ __all__ = [
 ]
 
 
-#: The largest given distance, in meters: 2^53, where the score stops holding every integer. The engine also
+#: The largest given distance, in meters: above 2^53 the score does not hold every integer. The engine also
 #: refuses a distance x `distance_weight` above it.
 MAX_EXACT_METERS = 2**53
 
 
 class LocationModel(StrictModel):
-    """Latitude/longitude (degrees). Distance uses the 1 degree = 111 km Euclidean approximation."""
+    """Latitude and longitude in degrees. Distances are Euclidean, with 1 degree = 111 km."""
 
     latitude: float
     longitude: float
@@ -54,7 +52,7 @@ class LocationModel(StrictModel):
 
 
 class FacilityModel(StrictModel):
-    """Candidate facility: a problem fact with a setup cost and a capacity."""
+    """A candidate site with a setup cost and a capacity."""
 
     id: str
     location: LocationModel
@@ -63,11 +61,11 @@ class FacilityModel(StrictModel):
 
 
 class ConsumerModel(StrictModel):
-    """Facility is a facility index (-1 = unassigned).
+    """A consumer; `facility` is an index into the facilities (-1 = unassigned).
 
-    `distance_weight` is what one meter of this consumer's distance costs in
-    `distance_from_facility_cost` (1 = plain meters): a volume or a number of trips per
-    period makes that cost volume x distance."""
+    `distance_weight` is what one meter of this consumer's distance costs in `distance_from_facility_cost` (1 =
+    plain meters), for example a volume or trips per period.
+    """
 
     id: str
     location: LocationModel
@@ -77,28 +75,27 @@ class ConsumerModel(StrictModel):
 
 
 class FacilityLocationProblemModel(StrictModel):
-    """Solution mirror. score is a read-only result, kept as a separate field.
+    """The problem, its solution and the last score.
 
-    The canonical problem carries no constraint weights: weights
-    come only from constraint selections, and the defaults (setup 2, distance 6)
-    are the C++ components' (``facility_location.constraint_info()``).
+    It has no constraint weights: they come from the constraints of a solve
+    (``facility_location.constraint_info()`` lists the defaults).
     """
 
     facilities: list[FacilityModel]
     consumers: list[ConsumerModel]
     south_west_corner: LocationModel = Field(default_factory=lambda: LocationModel(latitude=-90.0, longitude=-180.0))
     north_east_corner: LocationModel = Field(default_factory=lambda: LocationModel(latitude=90.0, longitude=180.0))
-    #: Consumer-to-facility meters, consumer-major (`distances[consumer][facility]`), such as road
-    #: distances. Empty: the Euclidean `Location.distance_to`.
-    #: At most 2^53 m each (where the score stops being exact).
+    #: Consumer-to-facility meters (`distances[consumer][facility]`), such as road distances, at most 2^53 each.
+    #: Empty: the Euclidean `Location.distance_to`.
     distances: list[list[Annotated[int, Field(ge=0, le=MAX_EXACT_METERS)]]] = Field(default_factory=list)
     score_hard: int | None = None
     score_soft: float | None = None
 
     @model_validator(mode="after")
     def _check_indices(self):
-        """`facility` is a raw position (the engine refuses one out of range too); `distances`, when
-        given, needs one row per consumer and one value per facility (the field bounds each value)."""
+        """`facility` must be a valid index, and `distances`, when given, needs one row per consumer and one value
+        per facility.
+        """
         value_count = len(self.facilities)
         for consumer in self.consumers:
             if not -1 <= consumer.facility < value_count:
@@ -170,9 +167,8 @@ def parameter_uses(problem: FacilityLocationProblemModel) -> list[ParameterUse]:
     """The parameters `problem` sets that act only through a cost (docs/input-fields.md). A selection without any
     of their costs is refused.
 
-    Only a consumer's `distance_weight` other than 1 counts: setup costs, capacities, demands and locations are
-    required, `distances` also gives the reported meters (`total_distance_meters`), and the two corners are read
-    by nothing.
+    Only a `distance_weight` other than 1 counts: the other inputs are required, `distances` also gives the
+    reported meters, and nothing reads the two corners.
     """
     return [
         ParameterUse(f"consumer {consumer.id}", "distance_weight", 1.0, ("distance_from_facility_cost",))
@@ -182,19 +178,13 @@ def parameter_uses(problem: FacilityLocationProblemModel) -> list[ParameterUse]:
 
 
 def with_initial_solution(problem, solution):
-    """Return a copy of `problem` whose search starts from `solution`.
+    """A copy of `problem` whose search starts from `solution`: a solved model, or a dict of that shape.
 
-    `solution` is a solved problem (`FacilityLocationProblemModel.from_core`), or a
-    plain dict of that shape (the JSON the API returned). Consumers are matched by id.
-    A consumer left out becomes unassigned and the construction heuristic places it,
-    and only it, so a complete solution starts the search exactly from it. `problem`
-    is not mutated.
+    Consumers are matched by id. One left out is unassigned and placed by the construction.
 
-    `facility` is a position in `facilities`, so it is only valid for the same
-    facilities in the same order: ValueError if `solution` lists different ones.
-
-    Raises ValueError naming the consumer for an unknown or repeated id and for a
-    `facility` outside -1..facility_count - 1.
+    `facility` is an index into `facilities`, so it is only valid for the same facilities in the same order.
+    Raises ValueError for other facilities, an unknown or repeated consumer id and a `facility` outside
+    -1..facility_count - 1.
     """
     if not isinstance(problem, FacilityLocationProblemModel):
         raise TypeError(f"problem must be a FacilityLocationProblemModel: {type(problem)!r}")
@@ -213,11 +203,12 @@ def with_initial_solution(problem, solution):
 
 
 def disruption(solved, reference) -> DisruptionReport:
-    """How far `solved` (a solved model) moved from `reference` (another, or its dict), matched by consumer id.
+    """How far `solved` moved from `reference`, two solved models (or dicts) matched by consumer id.
 
-    ``changed`` is the consumers on another facility than in `reference`, or now unassigned (what
-    `DisruptionCost` counts), ``by_unit`` the same by the facility id they left. `reference` may be a
-    plan of an earlier problem on the same facilities: consumers it leaves out are new and never count."""
+    ``changed``: the consumers on another facility, or now unassigned (what `DisruptionCost` counts).
+    ``by_unit``: the same by the facility id they left. Consumers the reference leaves out are new and never
+    count.
+    """
     from .constraints import DisruptionCost
 
     plan = with_initial_solution(solved, solved).to_core()
@@ -227,7 +218,7 @@ def disruption(solved, reference) -> DisruptionReport:
 
 
 class FacilityLocationRequest(SolveRequest):
-    """The facility location problem with the settings of one solve (see `SolveRequest` for those)."""
+    """The facility location problem with the settings of one solve (see `SolveRequest`)."""
 
     model_input: FacilityLocationProblemModel
 

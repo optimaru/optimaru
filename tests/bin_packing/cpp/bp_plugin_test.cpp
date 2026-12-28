@@ -1,39 +1,4 @@
-// Plugin-assembly (bp/constraints.hpp) tests, engine test/ style: check() + a
-// non-zero exit on any failure.
-//   (a) the default assembly on the engine's DecomposedObjective
-//       reproduces the full recompute bit for bit on 500 random
-//       assignments (unassigned items, colours, duplicated conflicts), and
-//       each constraint's unit costs sum to the full recompute's raw total
-//   (b) incremental == full recompute across 5000 random moves driven
-//       through the engine's Editor protocol (plugin path), for the
-//       default assembly and for one with exponents != 1 on the delta-path
-//       components and fractional hard weights: after every move the score
-//       and every unit cost equal a fresh assembly's, and every constraint
-//       is non-zero during the walk
-//   (c) partial assemblies: removing one component removes exactly that term
-//   (d) weight / level / exponent overrides against hand calculation,
-//       including the documented per-bin exponent granularity
-//   (e) constraint_totals() explains exactly the reported score
-//   (f) solve(problem, calculator) under ScoreChecks::Full, every component shaped
-//       or re-weighted
-//   (g) the defaultConstraints() builder: named edits == by-hand assembly
-//   (h) each component's raw cost, hand-calculated: a positive and a zero
-//       case per constraint (raw 0 = no violation), and the costs shapes
-//       (n entries per unit constraint, one for usedBinsCost)
-//   (i) the catalog: info() off the default assembly == the components'
-//       kDefaultWeight / kDefaultLevel; the knob guards
-//   (j) the macro moves (bp/move/custom/moves.hpp) on the plugin path: EmptyBinMove,
-//       RepackMove and TradeMove driven through the engine's move protocol (apply, score,
-//       keep or roll back) on the default and the shaped assembly; after
-//       every apply and every undo the score and every unit cost equal a
-//       fresh assembly's
-//   (k) repeated components and the offset / clip knobs: hand-calculated
-//       repeats of a per-bin and the global rule, threshold and literal
-//       offsets by hand (literal mode charges every bin 0..n-1, an empty one
-//       included; the global shapes its one count), the literal formula
-//       refused on hard at reset and kept on soft, incremental == a fresh
-//       recompute over random variable and macro moves, and a ScoreChecks::Full
-//       solve with repeated, shifted components
+// Tests of the constraint components and the assembly (bp/constraints.hpp).
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -110,16 +75,15 @@ Score scoreWith(DecomposedCalculator& calculator, BinPackingProblem& p) {
     return calculator.score();
 }
 
-// The raw unit costs of every component, in assembly (catalog) order.
+// The raw unit costs of every component, in catalog order.
 std::vector<std::vector<double>> unit_costs(const DecomposedCalculator& calculator) {
     std::vector<std::vector<double>> costs;
     for (const auto& entry : calculator.constraint_costs()) costs.push_back(entry.unit_costs);
     return costs;
 }
 
-// The defaults, or the defaults shaped so that the two delta-path components
-// (colour, conflicts) run at exponent != 1 and two hard weights are
-// fractional (rounded per bin).
+// The defaults, or the defaults with an exponent on the two components that have a delta (colour,
+// conflicts) and two fractional hard weights (rounded per bin).
 void assemble(DecomposedCalculator& calculator, bool shaped) {
     if (!shaped) {
         addDefaultConstraints(calculator);
@@ -159,9 +123,7 @@ void verifyAssemblyParity() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (b) plugin incremental == full recompute
-// -------------------------------------------------------------------------
+// Random walk: incremental == a fresh calculator of the same assembly.
 void walkIncremental(bool shaped) {
     const std::string label = shaped ? "shaped assembly" : "default assembly";
     BinPackingProblem p = randomInstance(30, 17, 4, 25);
@@ -206,7 +168,7 @@ void walkIncremental(bool shaped) {
         assemble(fresh, shaped);
         const Score full = scoreWith(fresh, shadow);
         const Score incremental = editor.score();
-        // The default assembly must also match ScoreCalculator's full recompute.
+        // The default assembly must also match the full recompute.
         const bool recomputeAgrees = shaped || sameScore(full, ScoreCalculator::score(shadow));
         if ((!sameScore(full, incremental) || !recomputeAgrees) && ++mismatches <= 3) {
             std::printf("  MISMATCH @step %d: incremental=%s full=%s\n", step,
@@ -243,11 +205,7 @@ void verifyIncremental() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (c) partial assemblies
-// -------------------------------------------------------------------------
-// C = 10: bin 0 = A8(red) B7(red) C3 -> over 8, one extra red; bin 1 = D2;
-// conflict A-B together -> 1; 2 bins.
+// C = 10: bin 0 = A8(red) B7(red) C3, 8 over and one extra red; bin 1 = D2; conflict A-B; 2 bins.
 BinPackingProblem everyTermPositive() {
     BinPackingProblem p;
     p.binCapacity = 10;
@@ -287,14 +245,10 @@ void verifyPartialAssemblies() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (d) overrides
-// -------------------------------------------------------------------------
 void verifyOverrides() {
     std::printf("== (d) weight / level / exponent overrides ==\n");
     {
-        // A hand calculation: {A8, B7}, {C3, D2}; capacity soft x3,
-        // usedBins hard x2 -> (-4, -15).
+        // {A8, B7}, {C3, D2}; capacity soft x3, usedBins hard x2: (-4, -15).
         BinPackingProblem p;
         p.binCapacity = 10;
         p.items = {makeItem("A", 8, 0), makeItem("B", 7, 0), makeItem("C", 3, 1),
@@ -310,8 +264,7 @@ void verifyOverrides() {
               "capacity soft x3 + usedBins hard x2 -> -4hard/-15soft");
     }
     {
-        // Per-bin exponent granularity: red x3 + blue x2 in ONE bin is a
-        // raw 3 for that bin, so exponent 2 gives 9 (not 2^2 + 1^2 = 5).
+        // Red x3 + blue x2 in one bin is 3 for that bin, so exponent 2 gives 9.
         BinPackingProblem p;
         p.binCapacity = 100;
         p.items = {makeItem("R1", 1, 0, "red"),  makeItem("R2", 1, 0, "red"),
@@ -327,7 +280,7 @@ void verifyOverrides() {
               "colorConflictCost exponent 2: bin 0 -> 9, bin 1 -> 1");
     }
     {
-        // Two violated pairs in one bin: raw 2 for the bin -> 4 at exponent 2.
+        // Two violated pairs in one bin: 2^2 = 4.
         BinPackingProblem p;
         p.binCapacity = 100;
         p.items = {makeItem("A", 1, 0), makeItem("B", 1, 0), makeItem("C", 1, 0)};
@@ -341,7 +294,7 @@ void verifyOverrides() {
               "itemConflictCost exponent 2: two pairs in one bin -> 4");
     }
     {
-        // The global: exponent 2 shapes the bin COUNT (3 ** 2 = 9).
+        // The exponent shapes the number of bins: 3^2 = 9.
         BinPackingProblem p;
         p.binCapacity = 100;
         p.items = {makeItem("A", 1, 0), makeItem("B", 1, 1), makeItem("C", 1, 2)};
@@ -351,8 +304,7 @@ void verifyOverrides() {
               "usedBinsCost exponent 2: 3 bins -> 9");
     }
     {
-        // Hard rounding per bin: weight 0.5 on bins over by 1 and 3 rounds
-        // each bin half away from zero: round(0.5) + round(1.5) = 1 + 2.
+        // Weight 0.5 on bins 1 and 3 over, rounded per bin: round(0.5) + round(1.5) = 1 + 2.
         BinPackingProblem p;
         p.binCapacity = 10;
         p.items = {makeItem("A", 11, 0), makeItem("B", 13, 1)};
@@ -366,9 +318,6 @@ void verifyOverrides() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (e) constraint_totals()
-// -------------------------------------------------------------------------
 void verifyConstraintTotals() {
     std::printf("== (e) constraintTotals() explains the score ==\n");
     BinPackingProblem p = randomInstance(24, 13, 3, 12);
@@ -388,15 +337,11 @@ void verifyConstraintTotals() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (f) ScoreChecks::Full plugin solve
-// -------------------------------------------------------------------------
 void verifyFullAssertSolve() {
     std::printf("== (f) FULL_ASSERT plugin solve ==\n");
     BinPackingProblem p = randomInstance(18, 23, 3, 8);
     ScoreCalculator::prepare(p);
-    // Every component off its defaults; the delta-path ones (colour,
-    // conflicts) at exponent != 1.
+    // Every component off its defaults; colour and conflicts at exponent != 1.
     auto shaped = [] {
         return defaultConstraints()
                 .weight("usedBinsCost", 2)
@@ -433,9 +378,6 @@ void verifyFullAssertSolve() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (g) builder
-// -------------------------------------------------------------------------
 void verifyAssemblyBuilder() {
     std::printf("== (g) defaultConstraints() builder ==\n");
     BinPackingProblem p = randomInstance(20, 41, 3, 10);
@@ -483,12 +425,10 @@ BinPackingProblem fourItems(const std::vector<int>& bins) {
 
 void verifyRawCostsByHand() {
     std::printf("== (h) raw costs by hand ==\n");
-    // binCapacityCost: one entry per bin 0..n-1.
     check(rawCosts(fourItems({0, 0, 1, 1}), "binCapacityCost") == std::vector<double>{5, 0, 0, 0},
           "binCapacityCost: {A8,B7} over by 5 -> [5, 0, 0, 0]");
     check(rawCosts(fourItems({0, 1, 1, 0}), "binCapacityCost") == std::vector<double>{0, 0, 0, 0},
           "binCapacityCost: both bins exactly full -> [0, 0, 0, 0]");
-    // usedBinsCost: one global entry.
     check(rawCosts(fourItems({0, 0, 1, 1}), "usedBinsCost") == std::vector<double>{2},
           "usedBinsCost: 2 bins -> [2]");
     check(rawCosts(fourItems({-1, -1, -1, -1}), "usedBinsCost") == std::vector<double>{0},
@@ -524,9 +464,6 @@ void verifyRawCostsByHand() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (i) catalog and guards
-// -------------------------------------------------------------------------
 bool throwsInvalid(const std::function<void()>& edit) {
     try {
         edit();
@@ -570,9 +507,6 @@ void verifyCatalog() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (j) the macro moves on the plugin path
-// -------------------------------------------------------------------------
 template <typename Move>
 void walkMacroMove(Move& move, const std::string& label, bool shaped) {
     BinPackingProblem p = randomInstance(40, 43, 5, 30);
@@ -656,13 +590,9 @@ Score scoreOf(ConstraintAssembly assembly, BinPackingProblem p) {
     return scoreWith(calculator, p);
 }
 
-// The defaults with two of them shifted, plus repeats of the no-delta
-// capacity rule (squared), the delta-path colour and conflict rules (a
-// fractional hard threshold, and literal copies on soft: hard refuses the
-// literal formula with an offset) and the global bin count (threshold), and
-// two repeats on the other level than their default: the conflict rule
-// demoted to soft (literal, fractional weight) and the bin count promoted to
-// hard (threshold).
+// The defaults with two of them shifted, plus repeats of every kind of constraint (without a delta,
+// with one, global) and repeats on another level than the default. Literal copies are soft: hard
+// refuses the literal formula with an offset.
 ConstraintAssembly repeatedAssembly() {
     ConstraintAssembly assembly = defaultConstraints();
     assembly.offset("binCapacityCost", 2.0);
@@ -700,8 +630,8 @@ ConstraintAssembly repeatedAssembly() {
 void verifyRepeatsAndOffsets() {
     std::printf("== (k) Repeated components, offset / clip ==\n");
     {
-        // everyTermPositive(), n = 4 bins: capacity [8, 0, 0, 0], colour
-        // [1, 0, 0, 0], conflicts [1, 0, 0, 0], 2 bins used.
+        // everyTermPositive(): capacity [8, 0, 0, 0], colour [1, 0, 0, 0], conflicts [1, 0, 0, 0],
+        // 2 bins.
         ConstraintAssembly assembly = copyOf("usedBinsCost");
         assembly.add_instances(std::move(
                 copyOf("usedBinsCost").weight("usedBinsCost", 10.0).offset("usedBinsCost", 1.0)));
@@ -723,8 +653,7 @@ void verifyRepeatsAndOffsets() {
               "capacity + 0.5 x capacity^2 per bin: -(8 + 32)");
     }
     {
-        // Each instance on its own level: the soft default bin count (2) next
-        // to a hard repeat, 2 x (2 - 1) beyond its offset.
+        // Each pick on its own level: 2 bins on soft, 2 x (2 - 1) on hard.
         ConstraintAssembly assembly = copyOf("usedBinsCost");
         assembly.add_instances(std::move(copyOf("usedBinsCost")
                                                  .hard("usedBinsCost")
@@ -740,8 +669,8 @@ void verifyRepeatsAndOffsets() {
                       entries[1].level == optimaru::Level::Hard &&
                       entries[1].default_level == optimaru::Level::Soft,
               "the repeat reports its own level, the default stays soft");
-        // The hard colour rule with a soft literal repeat: 0.5 x (x - 1) per
-        // bin, 0 on bin 0 and -0.5 on each of the three others.
+        // Colour hard, with a soft literal repeat 0.5 x (x - 1) per bin: 0 on bin 0, -0.5 on the
+        // three others.
         ConstraintAssembly colour = copyOf("colorConflictCost");
         colour.add_instances(std::move(copyOf("colorConflictCost")
                                                .soft("colorConflictCost")
@@ -756,8 +685,7 @@ void verifyRepeatsAndOffsets() {
         check(sameScore(scoreOf(copyOf("binCapacityCost").offset("binCapacityCost", 3.0), p),
                         Score{-5, 0.0}),
               "capacity threshold offset 3: 8 - 3");
-        // The literal formula with an offset is refused on hard (the per-bin
-        // rules' default), so its numbers are checked on soft.
+        // On soft: hard refuses the literal formula with an offset.
         check(sameScore(scoreOf(copyOf("binCapacityCost")
                                         .soft("binCapacityCost")
                                         .offset("binCapacityCost", 3.0)
@@ -775,8 +703,7 @@ void verifyRepeatsAndOffsets() {
                                 p),
                         Score{0, -12.0}),
               "soft capacity literal offset -1 adds to every bin: 9 + 3");
-        // A hard threshold offset rounds per bin: (1 - 0.5) x 3 = 1.5 -> 2,
-        // the empty bins stay 0. The literal pick on soft is not rounded:
+        // Hard threshold, rounded per bin: (1 - 0.5) x 3 = 1.5 -> 2. Literal on soft, not rounded:
         // 1.5 + 3 x (0 - 0.5) x 3.
         check(sameScore(scoreOf(copyOf("colorConflictCost")
                                         .weight("colorConflictCost", 3.0)
@@ -800,11 +727,9 @@ void verifyRepeatsAndOffsets() {
               "used bins literal offset 5: 2 - 5, a reward");
     }
     {
-        // On hard the literal formula with an offset is refused at reset,
-        // whichever sign and setter order, for a hard default per-bin rule
-        // and for the soft bin count moved to hard: +3 would reward the three
-        // empty bins (+4 hard on an overloaded bin, a feasible-looking
-        // score), -1 would charge bins that hold no violation.
+        // On hard the literal formula with an offset is refused at reset, for either sign and any
+        // setter order: +3 would reward the three empty bins and cancel an overload, -1 would
+        // charge bins without a violation.
         auto refusal = [](const std::string& name) {
             return "Constraint '" + name +
                    "' cannot use clip=false with a non-zero offset on a level that counts "
@@ -853,9 +778,8 @@ void verifyRepeatsAndOffsets() {
               "offset on soft, are allowed");
     }
     {
-        // Random walk over variable changes, swaps, bin merges and the two
-        // macro moves (kept or rolled back): incremental == a fresh
-        // calculator of the same assembly after every step.
+        // Random walk over changes, swaps, bin merges and the custom moves (kept or rolled back):
+        // incremental == a fresh calculator of the same assembly.
         BinPackingProblem p = randomInstance(30, 17, 4, 25);
         std::mt19937_64 rng(77);
         randomize(p, rng, 8, 0.0);
@@ -902,7 +826,7 @@ void verifyRepeatsAndOffsets() {
                 editor.assign(b, va);
                 editor.end_batch();
             } else {
-                // Macro moves need every item placed.
+                // The custom moves need every item placed.
                 for (int i = 0; i < n; ++i) {
                     if (p.items[i].bin < 0) editor.assign(i, static_cast<int>(rng() % n));
                 }

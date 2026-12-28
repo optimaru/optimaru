@@ -5,14 +5,9 @@
 
 namespace fl {
 
-// Soft, weight 6: distanceFromFacilityCost — the meters every assigned
-// consumer stands from its facility, times the consumer's distanceWeight
-// (1 by default; a volume or trips per period make it volume x distance).
-// Raw cost per facility = the summed weighted distance of its consumers,
-// each term rounded to an integer (0 for an unused facility).
-//
-// A pure sum of per-member terms, each a fact of the problem, so a move reads
-// it from the engine's table (sums_member_facts).
+// Meters from each consumer to its facility, times its distanceWeight. Per facility: the sum over
+// its consumers, each term rounded to an integer. A sum of facts of the problem, so the engine
+// reads a move from its table (sums_member_facts).
 struct DistanceFromFacilityCost final : FlUnitConstraint {
     static constexpr double kDefaultWeight = 6.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;

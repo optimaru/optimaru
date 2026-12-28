@@ -1,4 +1,4 @@
-"""with_initial_solution: a seed reaches the search untouched and bad input never reaches C++."""
+"""A seed reaches the search unchanged, and a bad one is refused."""
 
 import random
 
@@ -48,7 +48,7 @@ def _construct(model):
 
 
 def _non_greedy_seed(problem):
-    """Every consumer one facility along from where construction puts it."""
+    """Every consumer one facility further than where the construction puts it."""
     seed = _construct(problem)
     for consumer in seed.consumers:
         consumer.facility = (consumer.facility + 1) % len(problem.facilities)

@@ -29,7 +29,6 @@ namespace bp {
 
 namespace {
 
-// The problem checks, in a fixed order and wording.
 void validate(const BinPackingProblem& problem) {
     if (problem.binCapacity <= 0) throw std::invalid_argument("bin_capacity must be positive");
     std::unordered_set<std::string> ids;
@@ -41,8 +40,7 @@ void validate(const BinPackingProblem& problem) {
     }
 }
 
-// Validates, drops the input bins of a plain solve and builds the derived
-// lookups. Leaves the problem ready for constructBins.
+// Checks the problem, clears the input bins unless it is a warm start and builds the lookups.
 void prepareSolve(BinPackingProblem& problem) {
     validate(problem);
     if (!problem.warmStart) {
@@ -66,19 +64,15 @@ void registerMoves(optimaru::Solver<BinPackingProblem>& engine, const Solver::Co
         engine.add_move_operator(std::make_unique<TradeMove>(config.empty_bin_candidates));
 }
 
-// Shared engine wiring for both solve() overloads: late-acceptance local
-// search (+ ALNS kicks), plus the domain's macro moves (bp/move/custom/moves.hpp), its
-// rule for steps that keep the score (bp/accept/fill_late_acceptance.hpp) and
-// value recommender, driven by the constraint assembly: the default one or the
-// caller's. The engine's construction heuristic
-// finds nothing left to place: constructBins assigned every item.
+// The search of both solve() overloads, on the default assembly or the caller's. The construction
+// has already placed every item.
 void runEngine(const Solver::Config& config, BinPackingProblem& problem,
                optimaru::Objective<BinPackingProblem>& calculator, bool built) {
     optimaru::Settings engineConfig = optimaru::settings_from(config);
-    // Built by constructBins, not given by the caller, so the construction portfolio
-    // (construct/construction_extension.hpp) may replace it.
+    // Built by constructBins, so the construction portfolio (construct/construction_extension.hpp)
+    // may replace it.
     engineConfig.construction.prebuilt = built;
-    // history_length 0 = auto-scale with the instance (see Config).
+    // 0 = scaled with the instance.
     engineConfig.acceptance.history_length =
             config.history_length != 0
                     ? config.history_length
@@ -88,10 +82,8 @@ void runEngine(const Solver::Config& config, BinPackingProblem& problem,
     engineConfig.custom_moves.share = config.custom_move_probability;
     engineConfig.strategies.descent_weight = config.descent_weight;
 
-    // Guided change-move targets: the bin of a uniformly drawn other item (a
-    // bin in use; -1 falls back to the engine's uniform draw over all n
-    // bins). The engine solves in place, so the problem captured here IS the
-    // working solution and the recommender reads the live bins.
+    // A change move draws the bin of a random other item (-1 = the engine's uniform draw over all n
+    // bins). The engine solves in place, so `problem` is the working solution here.
     if (config.value_recommender_probability > 0.0 && problem.itemCount() >= 2) {
         const BinPackingProblem& live = problem;
         const double p = config.value_recommender_probability;
@@ -107,15 +99,9 @@ void runEngine(const Solver::Config& config, BinPackingProblem& problem,
     const std::size_t historyLength = engineConfig.acceptance.history_length;
     optimaru::Solver<BinPackingProblem> engine(std::move(engineConfig));
     if (config.stop_flag) engine.share_stop_flag(config.stop_flag);
-    // Late acceptance that compares equal scores by how full the bins are.
-    // The engine solves in place, so the acceptor reads the working solution.
-    // A caller's acceptor takes the place of the configured rule and of
-    // history_growth: bin packing lets the caller choose neither, and one
-    // that ever does has to leave this factory out for any rule but plain
-    // late acceptance. The factory reads this start's own problem, which is
-    // right as long as every start has its own engine (solve_parallel_starts
-    // above): the engine's multi-start would hand one factory to the copies
-    // it solves, and every acceptor would read the caller's packing.
+    // Reads this start's own problem, so every start needs its own engine (solve_parallel_starts
+    // below); the engine's multi-start would give all its copies this one. It takes the place of
+    // the configured acceptance and history_growth, neither of which a caller can choose here.
     if (config.fill_tie_break) {
         const BinPackingProblem& live = problem;
         engine.set_acceptor_factory([&live, historyLength](const Score& initial) {
@@ -126,10 +112,8 @@ void runEngine(const Solver::Config& config, BinPackingProblem& problem,
     engine.solve(problem, calculator);
 }
 
-// Relabels the bins 0..k-1, unless a constraint of the caller's compares bin
-// numbers (disruption_cost's reference): then the score changes with the
-// labels, and the bins keep theirs. The tolerance is for sums of fractions
-// added up in another order.
+// Relabels the bins 0..k-1, unless a constraint compares bin numbers (disruption_cost) and the
+// score would change. The tolerance is for fractions summed in another order.
 void compactIfNeutral(BinPackingProblem& problem,
                       optimaru::Objective<BinPackingProblem>& calculator) {
     calculator.rebuild(problem);
@@ -143,9 +127,7 @@ void compactIfNeutral(BinPackingProblem& problem,
         problem.setAssignment(labels);
 }
 
-// The order the construction takes the items in: the heaviest first. Start
-// i > 0 (Config::start_index) shuffles the items of equal weight, with an rng of
-// its own seed, unless the run is seeded.
+// Heaviest first. Start i > 0 shuffles the items of equal weight, unless the run is seeded.
 std::vector<int> constructionOrder(const Solver::Config& config, const BinPackingProblem& problem) {
     if (config.start_index == 0 || !optimaru::nothing_placed(problem))
         return descendingOrder(problem);
@@ -160,7 +142,8 @@ void searchOneStart(const Solver::Config& config, BinPackingProblem& problem,
     constructBins(problem, constructionOrder(config, problem));
     const std::vector<int> start = problem.assignment();
     runEngine(config, problem, calculator, built);
-    // A caller's start keeps its bin numbers, and so does a start the search left as it was.
+    // A caller's start keeps its bin numbers, and so does a construction the search did not
+    // improve.
     if (built && problem.assignment() != start) compactIfNeutral(problem, calculator);
 }
 
@@ -175,10 +158,8 @@ void Solver::solve(BinPackingProblem& problem) {
         return;
     }
 
-    // Independent parallel starts of this solver's own construction and
-    // search. The engine's multi-start cannot be used: a registered custom
-    // operator like EmptyBinMove is per-Solver and stateful, so it would
-    // silently vanish in the worker threads.
+    // Parallel starts of this solver, not the engine's: the custom moves have state and are
+    // registered per engine, so the engine's worker threads would not have them.
     optimaru::solve_parallel_starts(config_, problem,
                                     [](const Config& config, BinPackingProblem& candidate, int) {
                                         DecomposedCalculator calculator;

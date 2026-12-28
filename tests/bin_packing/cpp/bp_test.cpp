@@ -1,42 +1,4 @@
-// Bin-packing unit tests (engine test/ style: check() + non-zero exit on any
-// failure):
-//   (a) every constraint verified in isolation against hand-computed scores,
-//       a violating (positive) and a clean (zero) case each, through the
-//       full recompute (ScoreCalculator) AND the default assembly, at the
-//       components' kDefaultWeight (all 1)
-//   (b) the default assembly == full recompute across a long random walk of
-//       change / swap / unassign moves driven through the engine's
-//       Editor protocol, with colours and (duplicated) conflicts:
-//       the score and each constraint's raw total after every move, every
-//       constraint non-zero during the walk
-//   (c) the construction's best fit (plain, partial seed, gapped seed), as the
-//       pure-Python reference builds it, staying inside the value range
-//   (d) zero budget: a complete gapped seed comes back unchanged; a plain
-//       solve ignores the input bins and is deterministic under a step
-//       limit; warmStart is cleared by every solve
-//   (e) a small coloured / conflicting instance solved under ScoreChecks::Full,
-//       with EmptyBinMove and the ALNS kicks on
-//   (f) the 20-item samples reach the 8-bin lower bound at 0hard
-//   (g) the parallel multi-start returns a consistent best solution
-//   (h) compaction is score-neutral and leaves contiguous labels
-//   (i) the fact checks (capacity, ids, weights, conflicts, bin range)
-//   (j) the macro moves (bp/move/custom/moves.hpp): RepackMove empties a bin that
-//       EmptyBinMove can only empty into a clash, with and without partner
-//       bins; driven by hand through the engine's move protocol for
-//       thousands of applied and undone moves, the assembly's score and
-//       every raw total equal a full recompute after each apply and each
-//       undo (no calculator reset in between), an undo restores the
-//       assignment exactly, RepackMove never adds a hard violation, and the
-//       same walk passes under a ScoreChecks::Full editor; TradeMove closes
-//       a bin, fills one, trades between two full bins and finds no trade
-//       where there is none, and never adds a hard violation on a plain
-//       instance
-//   (k) FillLateAcceptance (bp/accept/fill_late_acceptance.hpp): a step that keeps
-//       the score is taken when the fill does not fall and about one time
-//       in eight when it does, a refusal leaves the acceptor's copy as it
-//       was, a step that changes the score follows late acceptance, an
-//       unreported change is caught up with after n steps, and a capacity
-//       of 2^40 stays within the int64
+// Tests of the scoring, the construction, the custom moves, the tie-break and the default solve.
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -74,8 +36,7 @@ bool sameScore(const Score& a, const Score& b) {
     return a.hard == b.hard && std::fabs(a.soft - b.soft) < 1e-9;
 }
 
-// The full recompute and the default assembly must agree with the hand
-// calculation, and with each other bit for bit.
+// The full recompute and the default assembly must both give the hand calculation.
 void checkScore(const std::string& label, BinPackingProblem problem, long expectedHard,
                 double expectedSoft) {
     const Score full = ScoreCalculator::score(problem);
@@ -101,7 +62,7 @@ Item makeItem(const std::string& id, std::int64_t weight, int bin = -1,
     return item;
 }
 
-// C = 10, A8 B7 C3 D2 (the hand-calculation fixture).
+// C = 10, A8 B7 C3 D2.
 BinPackingProblem abcd(const std::vector<int>& bins) {
     BinPackingProblem p;
     p.binCapacity = 10;
@@ -112,8 +73,7 @@ BinPackingProblem abcd(const std::vector<int>& bins) {
 
 std::vector<int> binsOf(const BinPackingProblem& p) { return p.assignment(); }
 
-// The packing whatever its bins are called: the weights in each non-empty
-// bin, sorted, and the bins sorted.
+// The packing whatever its bins are called: the weights in each non-empty bin, all sorted.
 std::vector<std::vector<std::int64_t>> packingOf(const BinPackingProblem& p) {
     std::vector<std::vector<std::int64_t>> bins(p.items.size());
     for (const Item& item : p.items) {
@@ -127,14 +87,10 @@ std::vector<std::vector<std::int64_t>> packingOf(const BinPackingProblem& p) {
     return bins;
 }
 
-// -------------------------------------------------------------------------
-// (a) hand-calculated positive and zero cases
-// -------------------------------------------------------------------------
 void verifyConstraintsByHand() {
     std::printf("== (a) hand-calculated constraint scores ==\n");
 
-    // binCapacityCost: {A8, B7} = 15 on capacity 10 -> 5; {C3, D2} -> 0.
-    // usedBinsCost: 2 bins in use.
+    // {A8, B7} = 15 on capacity 10: 5. {C3, D2}: 0. 2 bins in use.
     checkScore("binCapacityCost positive: {A,B} 15/10 -> 5", abcd({0, 0, 1, 1}), -5, -2.0);
     checkScore("binCapacityCost zero: {A,D} {B,C} exactly full", abcd({0, 1, 1, 0}), 0, -2.0);
     checkScore("usedBinsCost positive: 4 singleton bins", abcd({0, 1, 2, 3}), 0, -4.0);
@@ -145,7 +101,6 @@ void verifyConstraintsByHand() {
         checkScore("usedBinsCost zero: no items", empty, 0, 0.0);
     }
 
-    // colorConflictCost.
     {
         BinPackingProblem p;
         p.binCapacity = 100;
@@ -166,7 +121,6 @@ void verifyConstraintsByHand() {
         checkScore("colorConflictCost zero: no colours", p, 0, -1.0);
     }
 
-    // itemConflictCost.
     {
         BinPackingProblem p;
         p.binCapacity = 100;
@@ -185,9 +139,6 @@ void verifyConstraintsByHand() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (b) the default assembly == full recompute over a random walk
-// -------------------------------------------------------------------------
 BinPackingProblem randomInstance(int n, std::uint64_t seed, int colors, int conflicts) {
     std::mt19937_64 rng(seed);
     BinPackingProblem p;
@@ -209,9 +160,8 @@ BinPackingProblem randomInstance(int n, std::uint64_t seed, int colors, int conf
     return p;
 }
 
-// After every move the default assembly's score AND each constraint's
-// running raw total must equal the full recompute's, and every constraint
-// must be non-zero at some point (so none of the four is compared at 0 only).
+// After every move the default assembly must match the full recompute in the score and in each raw
+// total, and every constraint must be non-zero at some point.
 void verifyIncremental() {
     std::printf("== (b) the default assembly == full recompute, per constraint ==\n");
     const std::string label = "the default assembly";
@@ -232,7 +182,7 @@ void verifyIncremental() {
     for (int step = 0; step < steps; ++step) {
         const double r = unit(rng);
         if (r < 0.6) {
-            // ChangeMove; 10% of the time to unassigned (-1).
+            // A change; one time in ten to unassigned.
             const int item = static_cast<int>(rng() % n);
             const int bin = unit(rng) < 0.10 ? -1 : static_cast<int>(rng() % 6);
             editor.assign(item, bin);
@@ -246,7 +196,7 @@ void verifyIncremental() {
             editor.assign(b, va);
             editor.end_batch();
         } else {
-            // Move a whole bin's items to another bin (EmptyBinMove's shape).
+            // Move all items of a bin to another one, as EmptyBinMove does.
             const int from = static_cast<int>(rng() % 6);
             const int to = static_cast<int>(rng() % 6);
             editor.begin_batch();
@@ -290,9 +240,6 @@ void verifyIncremental() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (c) construction == best fit decreasing
-// -------------------------------------------------------------------------
 std::vector<int> constructed(BinPackingProblem p) {
     ScoreCalculator::prepare(p);
     constructBins(p, descendingOrder(p));
@@ -308,8 +255,8 @@ void verifyConstruction() {
     check(constructed(abcd({3, -1, -1, -1})) == std::vector<int>{3, 0, 0, 3},
           "gapped seed {A:3}: B:0, C:0, D:3");
     {
-        // n = 2, A seeded at 1, B heavier than the capacity: bin 2 would be
-        // out of range, so the construction opens the lowest empty bin.
+        // A is seeded at 1 and B is heavier than the capacity: bin 2 would be out of range, so the
+        // construction opens the lowest empty bin.
         BinPackingProblem p;
         p.binCapacity = 5;
         p.items = {makeItem("A", 2, 1), makeItem("B", 9)};
@@ -331,9 +278,6 @@ void verifyConstruction() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (d) zero budget and warm start
-// -------------------------------------------------------------------------
 Solver::Config zeroBudget() {
     Solver::Config config;
     config.time_limit = std::chrono::milliseconds(0);
@@ -395,9 +339,6 @@ void verifyZeroBudgetAndWarmStart() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (e) ScoreChecks::Full
-// -------------------------------------------------------------------------
 void verifyFullAssertSolve() {
     std::printf("== (e) FULL_ASSERT solve ==\n");
     BinPackingProblem p = randomInstance(18, 11, 3, 8);
@@ -429,9 +370,6 @@ void verifyFullAssertSolve() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (f) the samples reach the lower bound
-// -------------------------------------------------------------------------
 BinPackingProblem twentyItems(bool colored) {
     const std::int64_t weights[] = {48, 30, 19, 36, 36, 27, 42, 42, 42, 42,
                                     42, 42, 24, 24, 51, 49, 55, 45, 33, 17};
@@ -471,9 +409,6 @@ void verifySamples() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (g) parallel multi-start
-// -------------------------------------------------------------------------
 void verifyParallel() {
     std::printf("== (g) parallel multi-start ==\n");
     BinPackingProblem p = twentyItems(true);
@@ -490,9 +425,6 @@ void verifyParallel() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (h) compaction
-// -------------------------------------------------------------------------
 void verifyCompaction() {
     std::printf("== (h) compaction ==\n");
     BinPackingProblem p = randomInstance(20, 21, 3, 10);
@@ -513,9 +445,6 @@ void verifyCompaction() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (i) the fact checks
-// -------------------------------------------------------------------------
 bool throwsInvalid(const std::function<void()>& action, const std::string& needle) {
     try {
         action();
@@ -600,11 +529,8 @@ void verifyChecks() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (j) the macro moves
-// -------------------------------------------------------------------------
-// One step of the engine's move protocol around a MoveOperator: begin the
-// evaluation, apply, score, then keep it or roll it back with undo_last.
+// One step of the engine's move protocol: begin the evaluation, apply, score, then keep the move or
+// roll it back with undo_last.
 struct MoveDriver {
     explicit MoveDriver(optimaru::Editor<BinPackingProblem>& editor)
         : ctx{editor, nearby, noLists, noLists} {}
@@ -614,9 +540,8 @@ struct MoveDriver {
     std::vector<int> entities;
 };
 
-// C = 10. bin 0 = A4 (the lightest), bin 1 = B3 C2, bin 2 = D5; A conflicts
-// with B and with D. A fits by capacity into bin 1 and bin 2 (room 1 each),
-// but each holds one of its conflict partners.
+// C = 10. bin 0 = A4 (the lightest), bin 1 = B3 C2, bin 2 = D5; A conflicts with B and D. A has
+// room in bin 1 and bin 2, but each holds a conflict partner.
 BinPackingProblem conflictedTriple() {
     BinPackingProblem p;
     p.binCapacity = 10;
@@ -628,10 +553,9 @@ BinPackingProblem conflictedTriple() {
 
 void verifyMacroMovesByHand() {
     {
-        // C = 10: bin 0 = A3 red (the lightest), bin 1 = B5 red + C2,
-        // bin 2 = D4. EmptyBinMove takes the best fit by capacity, bin 1
-        // (room 0), and lands A on B's colour; RepackMove skips bin 1 and
-        // takes bin 2 (room 3).
+        // C = 10: bin 0 = A3 red (the lightest), bin 1 = B5 red + C2, bin 2 = D4. EmptyBinMove
+        // takes the best fit, bin 1 (room 0), and puts A beside another red item; RepackMove takes
+        // bin 2 (room 3).
         auto build = [] {
             BinPackingProblem p;
             p.binCapacity = 10;
@@ -670,13 +594,10 @@ void verifyMacroMovesByHand() {
               "RepackMove undo restores the three bins");
     }
     {
-        // conflictedTriple: A fits no other bin clear of a conflict, so the
-        // source alone cannot be emptied (no move). With a partner it can,
-        // whichever of the two is drawn, heaviest first into the fullest bin
-        // that takes the item:
-        //   bin 1: A4 -> emptied bin 1, B3 -> bin 2, C2 -> bin 2 (room 0)
-        //          = {1, 2, 2, 2};
-        //   bin 2: D5 -> bin 1 (room 0), A4 -> emptied bin 2 = {2, 1, 1, 1}.
+        // A fits no other bin without a conflict, so the source alone cannot be emptied. With a
+        // partner it can, whichever is drawn:
+        //   bin 1: A4 -> emptied bin 1, B3 -> bin 2, C2 -> bin 2 (room 0) = {1, 2, 2, 2}
+        //   bin 2: D5 -> bin 1 (room 0), A4 -> emptied bin 2 = {2, 1, 1, 1}
         // Either way bin 0 ends empty at 0hard/-2soft.
         BinPackingProblem p = conflictedTriple();
         ScoreCalculator::prepare(p);
@@ -728,8 +649,8 @@ void verifyMacroMovesByHand() {
                       binsOf(e) == std::vector<int>{1, 1, 1, 2} && director2.score().hard == -1,
               "EmptyBinMove on the same state: A next to its partner B -> -1hard");
     }
-    // TradeMove, C = 10. Which of the two bins comes first is drawn, so each
-    // case is tried from several draws and has to end the same way.
+    // TradeMove, C = 10. The first bin is drawn, so each case is tried with several draws and must
+    // always end the same way.
     struct TradeCase {
         const char* label;
         std::vector<Item> items;
@@ -738,33 +659,31 @@ void verifyMacroMovesByHand() {
         Score score;                                     // expected, when it trades
     };
     const std::vector<TradeCase> cases = {
-            // A4 | B3 C3: everything fits one bin, the trade that fills a bin most.
+            // Everything fits one bin.
             {"closes a bin: A4 | B3 C3 -> one bin of 10",
              {makeItem("A", 4, 0), makeItem("B", 3, 1), makeItem("C", 3, 1)},
              true,
              {{3, 3, 4}},
              Score{0, -1.0}},
-            // A4 B1 | C6 D3 (5 and 9): B to the second bin, or A for C and D,
-            // both leave 4 and 10.
+            // Loads 5 and 9: B to the second bin, or A for C and D, both leave 4 and 10.
             {"fills a bin: A4 B1 | C6 D3 -> loads 4 and 10",
              {makeItem("A", 4, 0), makeItem("B", 1, 0), makeItem("C", 6, 1), makeItem("D", 3, 1)},
              true,
              {},  // two packings; the loads are checked below
              Score{0, -2.0}},
-            // Two full bins: A4 for E2 F2, or B3 C3 for D6, the same packing.
+            // A4 for E2 F2, or B3 C3 for D6: the same packing.
             {"two full bins trade: A4 B3 C3 | D6 E2 F2 -> A4 D6 | B3 C3 E2 F2",
              {makeItem("A", 4, 0), makeItem("B", 3, 0), makeItem("C", 3, 0), makeItem("D", 6, 1),
               makeItem("E", 2, 1), makeItem("F", 2, 1)},
              true,
              {{2, 2, 3, 3}, {4, 6}},
              Score{0, -2.0}},
-            // Two full bins of the same weights: every trade is the same packing.
+            // Both bins hold the same weights, so every trade gives the same packing.
             {"no trade: A5 B5 | C5 D5",
              {makeItem("A", 5, 0), makeItem("B", 5, 0), makeItem("C", 5, 1), makeItem("D", 5, 1)},
              false,
              {},
              Score{0, -2.0}},
-            // Every item in one bin: no second bin.
             {"no trade: one bin",
              {makeItem("A", 5, 0), makeItem("B", 5, 0)},
              false,
@@ -810,11 +729,9 @@ void verifyMacroMovesByHand() {
     }
 }
 
-// Random walk: ordinary change moves (to reach infeasible and lopsided
-// states) interleaved with the macro move, half of them kept and half rolled
-// back. ScoreChecks::Off checks against a shadow full recompute with no
-// calculator reset in between; ScoreChecks::Full lets the editor check every
-// score itself (a ScoreMismatchError fails the walk).
+// Random walk: changes (to reach infeasible and lopsided states) between the custom moves, half of
+// them rolled back. With ScoreChecks::Off a shadow full recompute checks every score, with
+// ScoreChecks::Full the editor does (ScoreMismatchError).
 template <typename Move>
 void walkMacroMove(Move& move, const std::string& label, optimaru::ScoreChecks mode,
                    bool requireHardNoWorse, int colors = 5, int conflicts = 30) {
@@ -911,17 +828,14 @@ void verifyMacroMoves() {
         walkMacroMove(alone, "RepackMove(1, 0)" + tag, mode, true);
         TradeMove trade(3);
         walkMacroMove(trade, "TradeMove" + tag, mode, false);
-        // Without colours and conflicts the capacity is the only hard
-        // constraint, and a trade keeps both bins within it.
+        // Without colours and conflicts, the capacity is the only hard constraint, and a trade
+        // respects it.
         TradeMove plain(3);
         walkMacroMove(plain, "TradeMove, plain instance" + tag, mode, true, 0, 0);
     }
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (k) fill late acceptance
-// -------------------------------------------------------------------------
 // C = 10: bin 0 = A4 B1, bin 1 = C6 D3. Fill 5^2 + 9^2 = 106.
 BinPackingProblem fiveAndNine() {
     BinPackingProblem p;
@@ -947,8 +861,8 @@ void verifyFillLateAcceptance() {
               "a step that keeps the score and raises the fill is taken");
         acceptor.on_step_end(two);
 
-        // D joins bin 0: loads 7 and 7, fill 98. Taken one time in eight; the
-        // way back raises the fill and is always taken.
+        // D joins bin 0: loads 7 and 7, fill 98. Taken one time in eight; the way back raises the
+        // fill and is always taken.
         int taken = 0;
         bool consistent = true;
         for (int trial = 0; trial < 4000; ++trial) {
@@ -979,8 +893,8 @@ void verifyFillLateAcceptance() {
               "a better score is taken although the fill falls");
     }
     {
-        // Loads 4 and 10 (fill 116, higher) at a worse score: late acceptance
-        // decides, by the score its history holds.
+        // Loads 4 and 10 (fill 116, higher) at a worse score: late acceptance decides, by its
+        // history.
         BinPackingProblem p = fiveAndNine();
         FillLateAcceptance strict(4, two, p);
         p.items[b].bin = 1;
@@ -992,8 +906,8 @@ void verifyFillLateAcceptance() {
               "the same step is taken with a history at that worse score");
     }
     {
-        // A change the acceptor is not told about: the copy catches up when
-        // it is rebuilt, n = 4 steps after the last rebuild.
+        // A change the acceptor is not told about: its copy catches up at the next rebuild, after n
+        // = 4 steps.
         BinPackingProblem p = fiveAndNine();
         FillLateAcceptance acceptor(4, two, p);
         p.items[b].bin = 1;
@@ -1004,8 +918,8 @@ void verifyFillLateAcceptance() {
               "an unreported change is caught up with after n steps (106, then 116)");
     }
     {
-        // Capacity 2^40, three items: loads count in units of 2^10, so that
-        // n * (capacity / unit)^2 = 3 * 2^60 stays below 2^62.
+        // Capacity 2^40, three items: loads count in units of 2^10, so that 3 * (2^30)^2 stays
+        // below 2^62.
         BinPackingProblem p;
         p.binCapacity = std::int64_t{1} << 40;
         p.items = {makeItem("A", std::int64_t{1} << 39, 0), makeItem("B", std::int64_t{1} << 39, 1),

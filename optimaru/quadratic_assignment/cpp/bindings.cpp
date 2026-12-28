@@ -1,4 +1,3 @@
-// Python bindings of the quadratic-assignment use case.
 #include <pybind11/functional.h>  // std::function <-> Python callable (on_new_best)
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>  // std::vector / std::optional conversions
@@ -27,15 +26,14 @@ namespace {
 
 using Matrix = std::vector<std::vector<std::int64_t>>;
 
-// A fact setter: write the value and drop the prepared caches, so the next
-// score / solve re-validates and rebuilds them.
+// A fact setter: it drops the prepared caches, so the next score or solve checks the problem again.
 template <typename T, T QuadraticAssignmentProblem::* Member>
 void setFact(QuadraticAssignmentProblem& problem, T value) {
     problem.*Member = std::move(value);
     problem.prepared = false;
 }
 
-// Validated facts, then a read (the totals index the matrices directly).
+// For the totals, which index the matrices unchecked.
 QuadraticAssignmentProblem& prepared(QuadraticAssignmentProblem& problem) {
     ScoreCalculator::prepare(problem);
     return problem;
@@ -68,8 +66,8 @@ void setAssignment(QuadraticAssignmentProblem& problem, const std::vector<int>& 
 PYBIND11_MODULE(_core, m) {
     m.doc() = "Quadratic assignment — optimaru engine-backed C++ wrapper exposed to Python";
 
-    // Every class is module_local: the server's isolated runtime loads several
-    // domains whose classes share names (Score, Settings, Solver).
+    // module_local: the server loads several use cases whose classes share names (Score, Settings,
+    // Solver).
     opy::bind_score<Score>(m);
 
     py::class_<Facility>(m, "Facility", py::module_local())
@@ -78,9 +76,7 @@ PYBIND11_MODULE(_core, m) {
                  }),
                  py::arg("id"), py::arg("demand") = py::none(), py::arg("location") = -1)
             .def_readwrite("id", &Facility::id)
-            // facility_demands[id]; None = not listed (scored as demand 0).
             .def_readwrite("demand", &Facility::demand)
-            // The decision variable: index into problem.locations; -1 == unassigned.
             .def_readwrite("location", &Facility::location)
             .def("is_assigned", &Facility::isAssigned);
 
@@ -90,7 +86,6 @@ PYBIND11_MODULE(_core, m) {
                  }),
                  py::arg("id"), py::arg("capacity") = py::none())
             .def_readwrite("id", &Location::id)
-            // location_capacities[id]; None = no capacity limit.
             .def_readwrite("capacity", &Location::capacity);
 
     py::class_<FixedAssignment>(m, "FixedAssignment", py::module_local())
@@ -131,8 +126,6 @@ PYBIND11_MODULE(_core, m) {
                  py::arg("fixed_assignments") = std::vector<FixedAssignment>{},
                  py::arg("forbidden_assignments") = std::vector<ForbiddenAssignment>{},
                  py::arg("warm_start") = false)
-            // NOTE: element access returns copies; use set_assignment for bulk
-            // location writes. Assigning a fact drops the prepared caches.
             .def_property(
                     "facilities", [](const QuadraticAssignmentProblem& p) { return p.facilities; },
                     &setFact<std::vector<Facility>, &QuadraticAssignmentProblem::facilities>)
@@ -159,8 +152,6 @@ PYBIND11_MODULE(_core, m) {
                     [](const QuadraticAssignmentProblem& p) { return p.forbiddenAssignments; },
                     &setFact<std::vector<ForbiddenAssignment>,
                              &QuadraticAssignmentProblem::forbiddenAssignments>)
-            // Start the next solve from the current assignment (a full bijection);
-            // the solve resets it to False.
             .def_readwrite("warm_start", &QuadraticAssignmentProblem::warmStart)
             // No weight fields: weights come from the constraint selection (defaults:
             // constraint_info()).
@@ -176,7 +167,6 @@ PYBIND11_MODULE(_core, m) {
                  [](QuadraticAssignmentProblem& p) { return prepared(p).assignmentCost(); })
             .def("total_cost",
                  [](QuadraticAssignmentProblem& p) { return prepared(p).totalCost(); })
-            // Per location: the index of the facility standing there (-1 = empty).
             .def("assignment", &QuadraticAssignmentProblem::assignment)
             .def("set_assignment", &setAssignment, py::arg("assignment"));
 
@@ -196,15 +186,9 @@ PYBIND11_MODULE(_core, m) {
     py::class_<Solver>(m, "Solver", py::module_local())
             .def(py::init<>())
             .def(py::init<Solver::Config>(), py::arg("config"))
-            // Solves in place: starts from the identity (or the warm-start
-            // bijection), searches with swaps, sets facility.location,
-            // problem.score and warm_start = False. The GIL is released so
-            // parallel multi-start workers can fire on_new_best.
+            // Without the GIL, so that the workers of a multi-start can call on_new_best.
             .def("solve", py::overload_cast<QuadraticAssignmentProblem&>(&Solver::solve),
                  py::arg("problem"), py::call_guard<py::gil_scoped_release>())
-            // The same solve, scored by the constraints given
-            // (optimaru.quadratic_assignment.constraints); None = the default set. A name may be
-            // picked several times, each pick with its own knobs.
             .def(
                     "solve_with_constraints",
                     [](Solver& solver, QuadraticAssignmentProblem& problem,
@@ -214,8 +198,6 @@ PYBIND11_MODULE(_core, m) {
                     },
                     py::arg("problem"), py::arg("constraints") = py::none());
 
-    // constraint_costs() reports the three side constraints per location (each also lists the
-    // locations it evaluates as "units") and the two objectives as one total each.
     opy::bind_constraints<QuadraticAssignmentProblem>(
             m, "problem", [] { return defaultConstraints(); }, &ScoreCalculator::prepare);
 

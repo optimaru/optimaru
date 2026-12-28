@@ -1,26 +1,16 @@
-"""Max-Cut — Python wrapper of the C++ solver on the optimaru engine.
+"""Max-Cut: split the vertices of a graph into two sides so that the edges between them weigh as much as possible,
+with fixed vertices, pairs that belong together or apart, side-size bounds and an optional balance term.
 
-Weighted Max-Cut with fixed vertex sides, same-side and different-side pairs,
-side-size bounds and an optional balance term: one assignment-shape decision variable (the
-side, 0 or 1) per vertex; a fixed vertex is pinned and never moves.
+The decision is the side of every vertex, 0 or 1. A fixed vertex never moves. At the default weights::
 
-Score, at the default weights:
   hard = -(fixed vertices off their side + split same-side pairs
-           + different-side pairs left together + side-size shortfall/excess)
-  soft = +(cut weight)                         # cut_weight_cost is a reward
-(`partition_imbalance_cost` is an opt-in objective: default weight 0.) The
-problem carries no weights: change one through a constraint selection, e.g.::
+           + different-side pairs left together + side-size shortfall and excess)
+  soft = +(cut weight)
 
-    picks = [
-        PartitionImbalanceCost(weight=2) if spec.name == "partition_imbalance_cost" else spec
-        for spec in get_constraints()
-    ]
-    solve(problem, constraints=picks)
+Weights come from the constraints of a solve (`optimaru.max_cut.constraints`); `constraint_info()` lists them
+with their defaults. `partition_imbalance_cost` has weight 0: give it one to balance the sides.
 
-See `optimaru.max_cut.constraints`; `constraint_info()` lists every constraint with its
-default level and weight.
-
-Basic usage::
+Usage::
 
     from optimaru import max_cut
     from optimaru.max_cut.models import MaxCutProblemModel
@@ -29,10 +19,8 @@ Basic usage::
     problem = max_cut.solve(problem, time_limit_seconds=5.0, random_seed=42)   # a new, solved model
     core = problem.to_core(); max_cut.solve(core)   # or the engine object, solved in place
 
-`solve`, `calculate_score` and `constraint_costs` take the pydantic model or the engine
-object (`MaxCutProblem`, `models.MaxCutProblemModel.to_core()`). `calculate_score` and
-`constraint_costs` need a complete partition (every vertex on side 0 or 1) and raise
-ValueError on a partial one; `solve` fills in the missing sides.
+`solve`, `calculate_score` and `constraint_costs` take the model or the engine object. The last two raise
+ValueError for a partial partition; `solve` fills in the missing sides.
 """
 
 from __future__ import annotations
@@ -98,11 +86,8 @@ def _core_of(problem) -> MaxCutProblem:
 
 
 def _complete_core_of(problem) -> MaxCutProblem:
-    """The engine object of `problem`, refusing a partial partition.
-
-    The engine stores -1 for a vertex missing from `partition`, which has its own
-    rules (it is in no side); rather than score such a partition in a way a caller may
-    not expect, scoring needs every vertex on a side.
+    """The engine object of `problem`; ValueError when a vertex has no side. The engine has a rule of its own for
+    those (`_core.calculate_score`), which a caller may not expect.
     """
     core = _core_of(problem)
     if not core.is_complete():
@@ -116,15 +101,14 @@ def _complete_core_of(problem) -> MaxCutProblem:
 
 
 def constraint_costs(problem, constraints=None) -> dict[str, dict[str, Any]]:
-    """Raw cost of every constraint, before weight / exponent / offset / level.
+    """Raw cost of every constraint, before weight, exponent, offset and level, in `list_constraints()` order.
 
-    ``{key: {"costs": [...], "weight", "exponent", "offset", "clip", "global",
-    "level", "reward", "level_flippable", "name", "label", ...}}``: None = the default
-    constraints in `list_constraints()` order; a pick list (as for `solve`) scores exactly
-    those picks, each entry carrying its pick's knobs, the k-th pick of a name keyed
-    ``"<name>#<k>"``. The four unit constraints (fixed, same-side, different-side, size
-    bounds) report ``[side 0, side 1]``; the imbalance and the cut one total each. `constraints.score()`
-    turns it into a score. Raises ValueError on a partial partition.
+    ``{key: {"costs": [...], "weight", "exponent", "offset", "clip", "global", "level", "reward",
+    "level_flippable", "name", "label", ...}}``: ``[side 0, side 1]`` for the fixed, same-side, different-side
+    and size constraints, one total for the imbalance and the cut. Raises ValueError for a partial partition.
+
+    None = the default constraints. With a pick list, each entry has its pick's knobs, and the k-th pick of a
+    name, from the second on, has the key ``"<name>#<k>"``. `constraints.score()` turns it into a score.
     """
     return _constraint_costs(_complete_core_of(problem), constraints)
 
@@ -136,12 +120,11 @@ recommend_placements, explain_placements = _wrap_placements(
 
 
 def calculate_score(problem, constraints=None):
-    """Score the current partition: the default constraints (the C++ full recompute) or a selection.
+    """Score the current partition with the default constraints (`Score`) or with ``constraints``
+    (``constraints.Score``).
 
-    With ``constraints`` the score is ``constraints.score(constraint_costs(problem), constraints)``
-    (a ``constraints.Score(hard, soft)`` named tuple); without, the engine `Score`. A model gets its
-    ``cut_weight``, ``score_hard`` and ``score_soft`` filled in; an engine object its ``score``
-    (default constraints only). Raises ValueError on a partial partition.
+    A model gets its ``cut_weight``, ``score_hard`` and ``score_soft`` filled in; an engine object its
+    ``score``, with the default constraints only. Raises ValueError for a partial partition.
     """
     core = _complete_core_of(problem)
     result = _calculate_score(core) if constraints is None else _score(_constraint_costs(core), constraints)
@@ -168,41 +151,28 @@ def solve(
     config: SolverConfig | None = None,
     constraints=None,
 ) -> _Problem:
-    """Solve `problem` and return it, solved.
+    """Solve `problem` and return it solved.
 
-    `problem` is the engine object (solved in place; the server path is ``to_core()`` ->
-    ``solve`` -> ``from_core()``) or the pydantic model (converted, solved, and returned as a
-    new model with the partition, cut weight, score and ``warm_start=False`` filled in; the one
-    passed in is left as it was).
+    A `MaxCutProblem` is solved in place; a `models.MaxCutProblemModel` is not changed: a new solved model comes
+    back. The score is ``.score`` (``.hard``, ``.soft``) of the engine object, ``score_hard`` / ``score_soft``
+    of the model.
 
-    The score is on the result: ``problem.score`` (`Score`) on the engine object,
-    ``score_hard`` / ``score_soft`` on the model.
+    The search starts with vertex i on side ``i % 2`` and every fixed vertex on its side; with ``warm_start``
+    the given sides are kept (see `with_initial_solution`). With exact size bounds (``min_partition_size ==
+    max_partition_size``) the search only swaps, so the side sizes of the start stay.
 
-    The start partition: vertex i takes side ``i % 2``, a fixed vertex its
-    fixed side, and with ``warm_start`` the given partition overrides both (see
-    `with_initial_solution`). Under exact size bounds (``min_partition_size ==
-    max_partition_size``) the search only swaps sides, so the start's side sizes are kept.
+    ``config`` holds the base settings (None = the engine's defaults: 30 s); the other keywords override it. A
+    time limit of 0 returns the start partition unchanged. ``stop_at_first_feasible`` stops as soon as hard is
+    0. ``on_new_best(step, score)`` is called on every new best solution. ``full_assert`` checks every
+    incremental score against a full recompute (debugging, much slower).
 
-    ``config`` becomes the base settings (None = engine defaults: 30 s budget, ALNS on).
-    Explicit keyword arguments override config. A zero time budget
-    (``time_limit_seconds=0``) returns the start partition unchanged, scored;
-    ``config.stop.step_limit = N`` bounds the search to N steps (0 = no step
-    limit). ``stop_at_first_feasible`` stops as soon as hard 0 is reached.
-    ``on_new_best(step, score)`` is called on every new best solution.
-
-    ``full_assert`` re-verifies every incremental score against a full recompute
-    (a debugging aid; much slower).
-
-    ``constraints`` picks the cost function directly (see `optimaru.max_cut.constraints`); only the
-    listed constraints are scored, a name picked several times once per pick. None uses every
-    default constraint at its default weight::
+    ``constraints`` is the cost function (see `optimaru.max_cut.constraints`), None = the defaults::
 
         from optimaru.max_cut.constraints import get_constraints
         problem = max_cut.solve(problem, constraints=get_constraints())
 
-    A model that sets a parameter whose costs the constraints leave out is refused with
-    ValueError (`models.parameter_uses`): the solve would not score it. A compiled problem is
-    not checked.
+    A model that sets a parameter whose costs the selection leaves out is refused with ValueError
+    (`models.parameter_uses`); an engine object is not checked.
     """
     cfg = solver_config(
         SolverConfig,

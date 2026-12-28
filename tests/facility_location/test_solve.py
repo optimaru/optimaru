@@ -1,9 +1,3 @@
-"""End-to-end solve tests for the facility_location package.
-
-Requires the compiled extension: uv pip install -e . (or
-python setup.py build_ext --inplace).
-"""
-
 import random
 
 import pytest
@@ -13,9 +7,9 @@ import optimaru.facility_location as fl
 
 # Also the small problem of tests/_problems.py.
 def demo_problem(facility_count=15, consumer_count=30, seed=0):
-    """The demo instance shape at half scale: uniform locations over
-    the London box, equal capacity/demand shares (5x capacity slack),
-    setup cost ~ N(50000, 10000^2)."""
+    """Uniform locations over London, equal shares of capacity and demand (capacity 5 times the demand), setup
+    costs ~ N(50000, 10000^2).
+    """
     rng = random.Random(seed)
     facilities = [
         fl.Facility(
@@ -44,7 +38,6 @@ def test_solve_assigns_everything_feasibly():
     assert score.hard == 0
     assignment = problem.assignment()
     assert all(f >= 0 for f in assignment)
-    # Capacity respected per facility.
     used = [0] * problem.facility_count()
     for consumer, facility in zip(problem.consumers, assignment):
         used[facility] += consumer.demand
@@ -57,7 +50,6 @@ def test_solver_score_matches_recompute():
     score = fl.solve(problem, time_limit_seconds=1.0, random_seed=7).score
     recomputed = fl.calculate_score(problem)
     assert (score.hard, score.soft) == (recomputed.hard, recomputed.soft)
-    # Summary getters agree with the score's soft breakdown.
     assert score.soft == -(2 * problem.total_cost() + 6 * problem.total_distance_meters())
 
 
@@ -156,10 +148,9 @@ def test_stop_at_first_feasible_stops_whatever_the_soft_total():
 
 
 def test_swap_facility_moves_find_the_better_set_of_facilities():
-    """50 facilities and 200 consumers: the search settles on about a dozen facilities, and
-    which dozen is most of the score. With SwapFacilityMove (the default) the cost after
-    50,000 steps was 3.08 to 3.14 million over ten seeds; with the move off it was 3.19 to 3.28
-    million, the search keeping the facilities it first settled on."""
+    """50 facilities and 200 consumers. The cost after 50,000 steps is 3.08 to 3.14 million over ten seeds with
+    SwapFacilityMove, and 3.19 to 3.28 million without it.
+    """
     problem = demo_problem(50, 200, seed=1)
     config = fl.SolverConfig()
     assert config.custom_moves.swap_facility is True
@@ -183,10 +174,9 @@ def test_swap_facility_moves_can_be_switched_off():
 
 
 def test_a_solve_from_a_partial_assignment_passes_full_assert():
-    """From a given assignment the search has no stages and draws the two macro moves at the
-    full gate. ScoreChecks::Full re-checks the score after every move: the construction of the
-    consumers left out, SwapFacilityMove and its undo, and the kicks, whose ruins leave
-    consumers on no facility while a move looks at them."""
+    """Checks the score after every move: the construction of the consumers left out, the custom moves and their
+    undo, and the kicks, whose ruins leave consumers on no facility while a move looks at them.
+    """
     problem = demo_problem()
     config = fl.SolverConfig()
     config.stop.step_limit = 3_000
@@ -210,9 +200,7 @@ def test_a_solve_from_a_partial_assignment_passes_full_assert():
 
 
 def test_open_facility_moves_are_off_by_default_and_keep_the_score_exact():
-    """OpenFacilityMove opens a closed facility and pulls the consumers nearer to it. Off by
-    default; on, under full_assert (the score re-checked after every move and undo), on both
-    scoring paths and from a solved assignment, whose search draws the move at the full share."""
+    """Checks the score after every move and undo, on both scoring paths and from a solved assignment."""
     from optimaru.facility_location.constraints import get_constraints
 
     assert fl.SolverConfig().custom_moves.open_facility is False
@@ -231,9 +219,7 @@ def test_open_facility_moves_are_off_by_default_and_keep_the_score_exact():
 
 
 def test_resite_facility_moves_keep_the_score_exact_and_help():
-    """ResiteFacilitiesMove opens and closes up to two facilities each around a consumer and
-    settles who goes where. On by default; under full_assert (the score re-checked after every move
-    and undo) on both scoring paths, and from a solved assignment."""
+    """Checks the score after every move and undo, on both scoring paths and from a solved assignment."""
     from optimaru.facility_location.constraints import get_constraints
 
     assert fl.SolverConfig().custom_moves.resite_facility is True

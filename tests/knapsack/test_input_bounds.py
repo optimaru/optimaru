@@ -6,7 +6,7 @@ from optimaru import knapsack
 
 
 def test_weights_that_add_up_past_2_53_are_refused():
-    # Two items of weight 2^62 wrapped the load negative: both selected scored as feasible.
+    # The sum of two weights of 2^62 overflows an int64.
     items = [knapsack.Item("a", 2**62, 1, selected=1), knapsack.Item("b", 2**62, 1, selected=1)]
     problem = knapsack.KnapsackProblem(10, items)
     with pytest.raises(ValueError, match="item weights add up to more than 2\\^53"):

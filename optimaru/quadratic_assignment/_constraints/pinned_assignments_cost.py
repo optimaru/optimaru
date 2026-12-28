@@ -2,7 +2,7 @@ from ..._constraint import Constraint
 
 
 class PinnedAssignmentsCost(Constraint):
-    """Fixed locations that do not hold their facility. Default: hard, weight 1."""
+    """Fixed locations without their facility. Default: hard, weight 1."""
 
     name = "pinned_assignments_cost"
     label_en = "Pinned assignments"

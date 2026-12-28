@@ -1,18 +1,8 @@
-"""The C++ domain computes exactly what the pure-Python reference computes.
+"""The C++ solver against `reference_knapsack`, an independent Python scorer and greedy construction.
 
-`reference_knapsack` is an independent pure-Python scorer and greedy construction
-(an oracle, plain data in and out). On every sample — the web demo
-(`fixtures/web_demo.json`, a copy of the web app's sample) and the package's own
-test fixtures — and on seeded random instances, the C++ `constraint_costs`
-totals equal the oracle's per constraint (mapped to the engine names), the default
-score equals the oracle's, and the greedy construction (the zero-budget solve and
-`with_initial_solution`'s fill) returns the oracle's selection.
-
-The reference lists one term per resource / entry / group / pair; the engine
-reports one total per constraint (every knapsack constraint is global). The totals
-are what must match; where the two differ by design (the engine's exponent shapes
-the total, hard rounds per constraint, a hard reward is refused) there are tests
-below.
+On the web demo (`fixtures/web_demo.json`), the package's own fixtures and seeded random instances, the raw
+totals, the default score and the greedy construction must be equal. The last tests check the differences by
+design.
 """
 
 from __future__ import annotations
@@ -49,7 +39,7 @@ def _samples() -> dict[str, dict]:
     ]
     return {
         "web-demo": json.loads((FIXTURES / "web_demo.json").read_text()),
-        # test_knapsack.py / test_initial_solution.py
+        # From test_knapsack.py and test_initial_solution.py.
         "basic": {"capacity": 10, "items": abc},
         "extended": {
             "capacity": 10,
@@ -77,7 +67,7 @@ def _samples() -> dict[str, dict]:
             "mandatory_items": ["A"],
             "items": [{"id": "A", "weight": 5, "value": 1}, {"id": "B", "weight": 1, "value": 1}],
         },
-        # external-solver's tests/knapsack/test_exact.py
+        # From external-solver's tests/knapsack/test_exact.py.
         "exact": {
             "capacity": 8,
             "resource_capacities": {"labor": 3},
@@ -137,7 +127,6 @@ def _cpp_score(data: dict) -> tuple[int, float]:
 
 
 def _assert_parity(data: dict) -> None:
-    """Per-constraint raw totals, the order and the default score equal the oracle."""
     totals = _cpp_totals(data)
     expected = _ref_totals(data)
     assert list(totals) == list(expected)
@@ -162,9 +151,6 @@ def test_the_catalog_maps_one_to_one():
     assert [ref.ENGINE_NAME[name] for name in ref.REFERENCE_NAMES] == knapsack.list_constraints()
 
 
-# ----------------------------------------------------------------------------- samples
-
-
 @pytest.mark.parametrize("name", list(_samples()))
 def test_every_sample_matches_the_oracle(name):
     problem = _samples()[name]
@@ -186,12 +172,12 @@ def test_every_sample_constructs_like_the_oracle(name):
     assert _constructed(_with_selection(problem, [False] * len(problem["items"]))) == ref.greedy_selection(problem)
     rng = random.Random(f"construct:{name}")
     for _ in range(10):
-        # A partial warm start: some items decided, the rest filled in around the seeded load.
+        # Some items decided, the rest filled in around them.
         decided = {item["id"]: rng.random() < 0.5 for item in problem["items"] if rng.random() < 0.5}
         solution = {"items": [{"id": item_id, "selected": chosen} for item_id, chosen in decided.items()]}
         seeded = with_initial_solution(Model.model_validate(problem), solution)
         assert [item.selected for item in seeded.items] == ref.greedy_selection(problem, decided)
-        # ... and a zero-budget solve hands the seed back unchanged.
+        # A zero-budget solve returns the seed unchanged.
         assert _constructed(seeded.model_dump()) == ref.greedy_selection(problem, decided)
 
 
@@ -209,7 +195,7 @@ def test_a_solved_sample_matches_the_oracle(name):
 
 
 def test_undecided_items_score_as_not_selected():
-    """The core may hold -1 (undecided); it scores like the oracle with those items left out."""
+    """Undecided items (-1) score like the oracle without them."""
     problem = _samples()["repeats"]
     rng = random.Random("undecided")
     for _ in range(20):
@@ -221,9 +207,6 @@ def test_undecided_items_score_as_not_selected():
         assert totals == _ref_totals(data)
         result = knapsack.calculate_score(core)
         assert (result.hard, result.soft) == ref.calculate_score(_dump(data))
-
-
-# ----------------------------------------------------------------------------- random instances
 
 
 def _random_instance(rng: random.Random) -> dict:
@@ -287,10 +270,7 @@ def test_random_instances_match_the_oracle(seed):
 
 @pytest.mark.parametrize("seed", SEEDS)
 def test_scores_match_the_oracle_at_integer_weights(seed):
-    """score() re-prices like the reference score_costs at integer weights and exponent 1, whatever the levels.
-
-    (level="hard" on the selected_value_cost reward is left out: the reference scores it as a positive
-    hard term, the engine refuses it — see test_a_hard_reward_is_refused.)"""
+    """Exponent 1, any levels. Without level="hard" on the reward, which the engine refuses."""
     rng = random.Random(1000 + seed)
     problem = _random_instance(rng)
     data = _with_selection(problem, _random_selection(problem, rng))
@@ -312,7 +292,7 @@ def test_scores_match_the_oracle_at_integer_weights(seed):
         ],
     )
     assert tuple(score(raw, picked)) == pytest.approx(expected)
-    # ... and the engine scores the same picks the same way.
+    # The engine gives the same score.
     core = Model.model_validate(data).to_core()
     zero = knapsack.SolverConfig()
     zero.stop.time_limit_seconds = 0
@@ -324,8 +304,7 @@ def test_scores_match_the_oracle_at_integer_weights(seed):
 @pytest.mark.parametrize("seed", range(20))
 @pytest.mark.parametrize("exponent", [0.5, 2.0, 3.0])
 def test_single_term_constraints_shape_like_the_oracle(seed, exponent):
-    """knapsack_capacity_cost and selected_value_cost are one term in the reference too, so
-    any exponent gives the same score."""
+    """These two are one term in the reference too, so any exponent gives the same score."""
     rng = random.Random(3000 + seed)
     problem = _random_instance(rng)
     data = _with_selection(problem, _random_selection(problem, rng))
@@ -336,11 +315,8 @@ def test_single_term_constraints_shape_like_the_oracle(seed, exponent):
     assert tuple(score(raw, picked)) == pytest.approx(expected)
 
 
-# ----------------------------------------------------------------------------- differences by design
-
-
 def test_the_exponent_shapes_each_total():
-    """The reference shapes every term ([1, 1, 1] -> 3 at any exponent); the engine shapes the total (3 -> 9)."""
+    """The reference shapes every term ([1, 1, 1] gives 3 at any exponent), the engine the total (3 gives 9)."""
     data = _with_selection(
         {
             "capacity": 50,
@@ -358,7 +334,7 @@ def test_the_exponent_shapes_each_total():
 
 
 def test_fractional_hard_weights_round_per_constraint():
-    """The reference rounds the hard total once (0.5 + 0.5 -> -1); the engine rounds each constraint (-2)."""
+    """0.5 + 0.5: the reference rounds the sum (-1), the engine each constraint (-2)."""
     data = _samples()["extended"]  # A selected: mandatory 1, forbidden 1
     reference = ref.constraint_costs(_dump(data))
     assert ref.score_costs(reference, [("mandatory_items", 0.5, None, 1.0), ("forbidden_items", 0.5, None, 1.0)]) == (
@@ -370,7 +346,7 @@ def test_fractional_hard_weights_round_per_constraint():
 
 
 def test_a_hard_reward_is_refused():
-    """The reference scores maximize_value with hard=True as a positive hard score; the engine raises."""
+    """The reference gives a positive hard score."""
     data = _samples()["extended"]
     reference = ref.constraint_costs(_dump(data))
     assert ref.score_costs(reference, [("maximize_value", None, True, 1.0)]) == (5, 0.0)

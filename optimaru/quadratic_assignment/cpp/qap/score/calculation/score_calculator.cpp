@@ -71,10 +71,8 @@ std::int64_t maxAbs(const std::vector<std::vector<std::int64_t>>& matrix) {
     return best;
 }
 
-// The worst-case magnitudes of the two objectives must stay inside int64:
-// sum |flow| * max |distance| and sum over facilities of max |direct cost|.
-// Python ints are unbounded; the C++ totals are not, so refuse what could
-// wrap instead of scoring it wrong.
+// Refuses matrices whose worst case (sum |flow| * max |distance| plus the largest |direct cost| of
+// every facility) could overflow int64.
 void requireNoOverflow(const QuadraticAssignmentProblem& problem) {
     const long double limit =
             static_cast<long double>(std::numeric_limits<std::int64_t>::max()) / 4;
@@ -104,7 +102,6 @@ void requireNoOverflow(const QuadraticAssignmentProblem& problem) {
 void ScoreCalculator::prepare(QuadraticAssignmentProblem& problem) {
     if (problem.prepared) return;
 
-    // Results are read by id, so every id names one thing.
     optimaru::require_unique_ids(problem.facilities, "facility");
     optimaru::require_unique_ids(problem.locations, "location");
 
@@ -178,7 +175,6 @@ void ScoreCalculator::prepare(QuadraticAssignmentProblem& problem) {
         if (problem.fixedFacilityOf[l] >= 0) problem.fixedLocations.push_back(l);
     }
 
-    // The rows are a set: a pair listed twice is forbidden once.
     problem.forbidden.assign(cells, 0);
     std::vector<char> involved(static_cast<std::size_t>(n), 0);
     for (const ForbiddenAssignment& row : problem.forbiddenAssignments) {
@@ -200,7 +196,6 @@ ScoreCalculator::RawCosts ScoreCalculator::rawCosts(QuadraticAssignmentProblem& 
     const int n = problem.n;
     RawCosts raw;
 
-    // hard 1: pinnedAssignmentsCost — per fixed location, its facility elsewhere.
     for (int l : problem.fixedLocations) {
         if (problem.facilities[problem.fixedFacilityOf[l]].location != l)
             ++raw.pinnedAssignmentsCost;
@@ -210,18 +205,14 @@ ScoreCalculator::RawCosts ScoreCalculator::rawCosts(QuadraticAssignmentProblem& 
     for (int f = 0; f < n; ++f) {
         const int l = problem.facilities[f].location;
         if (l < 0) continue;  // unassigned: contributes nothing
-        // hard 2: forbiddenAssignmentsCost.
         if (problem.isForbidden(f, l)) ++raw.forbiddenAssignmentsCost;
         load[l] += problem.demandOf[f];
-        // soft 4: assignmentCost.
         raw.assignmentCost += problem.directCostOf(f, l);
-        // soft 5: flowDistanceCost (diagonal included).
         for (int g = 0; g < n; ++g) {
             const int m = problem.facilities[g].location;
             if (m >= 0) raw.flowDistanceCost += problem.flowOf(f, g) * problem.distanceOf(l, m);
         }
     }
-    // hard 3: locationCapacityCost — capacitated locations only.
     for (int l : problem.capacitatedLocations)
         raw.locationCapacityCost += std::max<std::int64_t>(0, load[l] - problem.capacityOf[l]);
     return raw;
@@ -233,7 +224,7 @@ Score ScoreCalculator::score(QuadraticAssignmentProblem& problem) {
     score.hard = -(kPinnedWeight * raw.pinnedAssignmentsCost +
                    kForbiddenWeight * raw.forbiddenAssignmentsCost +
                    kCapacityWeight * raw.locationCapacityCost);
-    // Negate in integer space so a zero penalty prints as 0, not -0.
+    // Negated as an integer, so that 0 stays 0 and not -0.
     score.soft = static_cast<double>(
             -(kAssignmentWeight * raw.assignmentCost + kFlowWeight * raw.flowDistanceCost));
     problem.score = score;

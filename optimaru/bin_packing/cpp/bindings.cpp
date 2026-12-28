@@ -1,4 +1,3 @@
-// Python bindings of the bin-packing use case.
 #include <pybind11/functional.h>  // std::function <-> Python callable (on_new_best)
 #include <pybind11/operators.h>
 #include <pybind11/pybind11.h>
@@ -70,7 +69,6 @@ PYBIND11_MODULE(_core, m) {
                  py::arg("color") = py::none())
             .def_readwrite("id", &Item::id)
             .def_readwrite("weight", &Item::weight)
-            // The decision variable: a 0-based bin index, -1 == unassigned.
             .def_readwrite("bin", &Item::bin)
             .def_readwrite("color", &Item::color)
             .def("is_assigned", &Item::isAssigned)
@@ -91,10 +89,6 @@ PYBIND11_MODULE(_core, m) {
                  py::arg("conflicts") = std::vector<std::pair<std::string, std::string>>{},
                  py::arg("warm_start") = false)
             .def_readwrite("bin_capacity", &BinPackingProblem::binCapacity)
-            // NOTE: element access returns copies (item.bin = x on
-            // problem.items[i] is lost); use set_assignment for bin writes.
-            // Replacing the list (or `conflicts`) rebuilds the derived lookups at
-            // the next scoring / solving call.
             .def_property(
                     "items", [](const BinPackingProblem& problem) { return problem.items; },
                     [](BinPackingProblem& problem, std::vector<Item> items) {
@@ -108,8 +102,6 @@ PYBIND11_MODULE(_core, m) {
                         problem.conflicts = std::move(conflicts);
                         problem.prepared = false;
                     })
-            // true = the next solve starts from the items' bins (a seed); every
-            // solve clears it.
             .def_readwrite("warm_start", &BinPackingProblem::warmStart)
             // No weight fields: weights come from the constraint selection (defaults:
             // constraint_info()).
@@ -117,10 +109,7 @@ PYBIND11_MODULE(_core, m) {
             .def("item_count", &BinPackingProblem::itemCount)
             .def("bins_used", &BinPackingProblem::binsUsed)
             .def("bin_loads", &BinPackingProblem::binLoads)
-            // Convenience: the current bin per item (the solution).
             .def("assignment", &BinPackingProblem::assignment)
-            // Bulk write of the decision variable (item access via .items
-            // returns copies, so per-item writes would be lost).
             .def(
                     "set_assignment",
                     [](BinPackingProblem& problem, const std::vector<int>& bins) {
@@ -130,11 +119,6 @@ PYBIND11_MODULE(_core, m) {
                     },
                     py::arg("assignment"));
 
-    // Full recompute of the Score (also stores problem.score).
-    // constraints=None scores the default set (the full recompute,
-    // which knows the default picks only); a list scores exactly those picks
-    // on the assembly path (see optimaru.bin_packing.constraints), a name picked
-    // several times once per pick.
     m.def(
             "calculate_score",
             [](BinPackingProblem& problem, const py::object& constraints) {
@@ -155,18 +139,11 @@ PYBIND11_MODULE(_core, m) {
             .def(py::init<>())
             .def_readwrite("change_move_weight", &Solver::Config::change_weight)
             .def_readwrite("swap_move_weight", &Solver::Config::swap_weight)
-            // Guided change-move targets: the bin of a random other item (a bin
-            // in use). probability 0 = off (uniform over all n bins).
             .def_readwrite("value_recommender_probability",
                            &Solver::Config::value_recommender_probability)
             // Weight of the best-improvement descent. 0 = off.
             .def_readwrite("descent_weight", &Solver::Config::descent_weight)
-            // Share of the steps the built-in strategies leave that may draw a macro move
-            // (EmptyBinMove, RepackMove, TradeMove). 1 = engine default, every step the built-in
-            // strategies leave.
             .def_readwrite("custom_move_probability", &Solver::Config::custom_move_probability)
-            // EmptyBinMove: the domain macro move that empties one light bin in a
-            // single step (see cpp/bp/move/custom/moves.hpp).
             .def_readwrite("empty_bin_moves", &Solver::Config::empty_bin_moves)
             .def_property(
                     "empty_bin_candidates",
@@ -176,15 +153,8 @@ PYBIND11_MODULE(_core, m) {
                             throw py::value_error("empty_bin_candidates must be positive");
                         c.empty_bin_candidates = count;
                     })
-            // RepackMove: empty a light bin with up to repack_partner_bins other
-            // light bins and re-place their items best fit decreasing without a
-            // capacity, colour or conflict clash (cpp/bp/move/custom/moves.hpp).
             .def_readwrite("repack_moves", &Solver::Config::repack_moves)
-            // TradeMove: a trade of up to two items a side between two bins that
-            // leaves the fuller one fuller (cpp/bp/move/custom/moves.hpp).
             .def_readwrite("trade_moves", &Solver::Config::trade_moves)
-            // Steps that keep the score: taken when the bins get no less full,
-            // else one time in eight (cpp/bp/accept/fill_late_acceptance.hpp).
             .def_readwrite("fill_tie_break", &Solver::Config::fill_tie_break)
             .def_property(
                     "repack_partner_bins",
@@ -197,13 +167,9 @@ PYBIND11_MODULE(_core, m) {
     py::class_<Solver>(m, "Solver", py::module_local())
             .def(py::init<>())
             .def(py::init<Solver::Config>(), py::arg("config"))
-            // Solves in place: sets item bins, problem.score, clears warm_start.
-            // The GIL is released so parallel workers can fire on_new_best.
+            // Without the GIL, so that the workers of a multi-start can call on_new_best.
             .def("solve", py::overload_cast<BinPackingProblem&>(&Solver::solve), py::arg("problem"),
                  py::call_guard<py::gil_scoped_release>())
-            // The same solve, scored by the constraints given (optimaru.bin_packing.constraints);
-            // None = the default set. A name may be picked several times, each pick with its own
-            // knobs.
             .def(
                     "solve_with_constraints",
                     [](Solver& solver, BinPackingProblem& problem, const py::object& constraints) {

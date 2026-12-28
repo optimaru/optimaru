@@ -8,28 +8,16 @@
 
 namespace qap {
 
-// Soft, weight 1: flowDistanceCost — the quadratic objective. Raw cost = sum
-// over assigned facilities a, b of flows[a][b] * distances[loc a][loc b],
-// including a == b (the diagonal term flows[a][a] * distances[l][l]); on a
-// bijection this is the sum over location pairs i, j of
-// distances[i][j] * flows[p_i][p_j]. One number for the whole assignment (a
-// GlobalConstraint, so the exponent shapes the total). Flows and distances are
-// not validated >= 0, so the total may be negative (scored as a bonus). When
-// either matrix holds a negative entry, raw_cost_can_be_negative() says so, and
-// the calculator refuses the instance on the hard level
-// (SignedCostLevelError); without one, the total is >= 0.
+// The quadratic objective. One total: the sum over assigned facilities a, b of flows[a][b] *
+// distances[loc a][loc b], a == b included. Flows and distances may be negative, and so may the
+// total (a bonus). With a negative entry the constraint cannot be hard (SignedCostLevelError).
 //
-// Member-change fast path with its own location mirror: a facility f leaving
-// location l retracts contrib(f, l), then leaves the mirror; joining enters the
-// mirror, then adds contrib(f, l), where
-//   contrib(f, l) = sum over assigned g != f of
-//                   flows[f][g] * distances[l][loc g] + flows[g][f] * distances[loc g][l]
-//                 + flows[f][f] * distances[l][l].
-// The total is a function of the mirror alone, so the transient states inside
-// a swap (two facilities on one location) stay exact. A facility that moves
-// from one location to another (on_member_moved) is one O(n) pass,
-// contrib(f, to) - contrib(f, from) over the same mirror, so a swap is two
-// passes; a lone leave or join is one.
+// Keeps its own copy of the locations. A facility f at location l contributes
+//   sum over assigned g != f of
+//       flows[f][g] * distances[l][loc g] + flows[g][f] * distances[loc g][l]
+//   + flows[f][f] * distances[l][l].
+// The total depends only on that copy, so it is exact in the middle of a swap too, with two
+// facilities on one location. O(n) per join, leave or move.
 struct FlowDistanceCost final : QapMemberChangeGlobalConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
@@ -64,9 +52,7 @@ struct FlowDistanceCost final : QapMemberChangeGlobalConstraint {
             location_[entity] = -1;
         }
     }
-    // A facility that moves from one location to another: what it adds at
-    // `to_unit` minus what it added at `from_unit`, the other facilities
-    // where they stand, in one pass over them instead of two.
+    // The contribution at `to_unit` minus the one at `from_unit`, in one pass instead of two.
     void on_member_moved(const QuadraticAssignmentProblem& problem, int entity, int from_unit,
                          const std::vector<int>& /*from_members*/, int to_unit,
                          const std::vector<int>& /*to_members*/) override {

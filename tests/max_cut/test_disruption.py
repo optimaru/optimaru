@@ -1,5 +1,3 @@
-"""Minimal-disruption replanning: `DisruptionCost` with a reference plan, and `disruption()`."""
-
 import pytest
 
 from optimaru import max_cut
@@ -10,7 +8,7 @@ from .test_solve import demo
 
 
 def _grown():
-    """The demo with two new vertices (one per side, so the exact size bounds grow by one)."""
+    """The demo with two new vertices, one per side, so that the exact size grows by one."""
     problem = demo()
     problem.vertices += ["X", "Y"]
     problem.edges += [EdgeModel(source="X", target="A", weight=3), EdgeModel(source="Y", target="B", weight=2)]

@@ -1,4 +1,4 @@
-"""Facility location's one parameter that acts only through a cost: a consumer's `distance_weight`."""
+"""`distance_weight` is the one parameter that acts only through a cost."""
 
 import pytest
 

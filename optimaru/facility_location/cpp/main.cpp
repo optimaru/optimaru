@@ -1,7 +1,5 @@
-// Facility-location demo: 30 facilities / 60 consumers spread
-// uniformly over a London bounding box, total capacity 4500 vs total demand
-// 900, setup cost ~ N(50000, 10000^2). Solves for N seconds (default 10) and
-// asserts a feasible (0hard) result.
+// Demo: 30 facilities and 60 consumers spread over London, total capacity 4500 for a demand of 900,
+// solved for N seconds (default 10). Fails unless the result is feasible.
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -17,7 +15,6 @@ using namespace fl;
 
 namespace {
 
-// Demo instance parameters.
 constexpr std::int64_t kTotalCapacity = 4500;
 constexpr std::int64_t kTotalDemand = 900;
 constexpr int kFacilityCount = 30;
@@ -27,9 +24,7 @@ constexpr std::int64_t kSetupCostStdDev = 10000;
 const Location kSouthWest{51.44, -0.16};
 const Location kNorthEast{51.56, -0.01};
 
-// Uniform locations inside the
-// bounding box, equal capacity/demand shares, Gaussian setup costs, drawn
-// from a seeded std::mt19937_64.
+// Uniform locations, equal shares of capacity and demand, setup costs ~ N(50000, 10000^2).
 FacilityLocationProblem buildDemoProblem() {
     std::mt19937_64 rng(0);
 
@@ -63,7 +58,6 @@ FacilityLocationProblem buildDemoProblem() {
 }
 
 void printSummary(const FacilityLocationProblem& problem) {
-    // Per-facility usage (only used facilities are listed).
     std::vector<std::int64_t> usedDemand(problem.facilities.size(), 0);
     std::vector<int> consumerCnt(problem.facilities.size(), 0);
     for (const Consumer& consumer : problem.consumers) {

@@ -16,22 +16,15 @@
 
 namespace fl {
 
-// The pull step on its own: open a closed facility, drawn uniformly, and let
-// it take the consumers nearer to it than to their facility while it has
-// room, then (kPullRounds rounds in all) the facilities that gave consumers
-// away. No facility closes in this move: one empties only when the pull takes
-// all its consumers. It is what neither CloseFacilityMove nor
-// SwapFacilityMove does, a solution with one facility more; the acceptor
-// judges the setup cost against the distance saved in one score evaluation.
-// Off by default (Solver::Config::open_facility_moves).
-//
-// Cost per move: one O(consumers + facilities) census and `reach` consumers
-// looked at for each facility that takes.
+// Opens a random closed facility and lets it take the consumers nearer to it (FacilityPlan::pull).
+// It closes none, unless the pull takes all consumers of one, so it reaches a solution with one
+// facility more. Off by default. O(consumers + facilities) plus `reach` consumers per facility that
+// takes.
 class OpenFacilityMove final : public optimaru::BatchMove<FacilityLocationProblem> {
 public:
     static constexpr int kPullRounds = 2;
 
-    // `nearest` and `reach` as buildNearestConsumers gives them, reach >= 1.
+    // `nearest` and `reach` as in buildNearestConsumers(), reach >= 1.
     OpenFacilityMove(std::shared_ptr<std::vector<int>> nearest, int reach)
         : nearest_(std::move(nearest)), reach_(reach) {}
 

@@ -14,45 +14,19 @@
 
 namespace bp {
 
-// ---------------------------------------------------------------------------
-// TradeMove — a trade between two bins that leaves one of them fuller
-// ---------------------------------------------------------------------------
-// usedBinsCost counts bins, so every packing with the same number of bins has
-// the same score, and a bin closes only once the other bins have taken up its
-// whole load. Nothing in the change and swap moves leads there: on
-// Falkenauer's triplets, where the best packing fills every bin exactly, the
-// search stayed one bin above it.
+// Trades items between two bins so that one of them gets fuller. A bin closes only once the other
+// bins have taken up its whole load, and no change or swap leads there, because the score counts
+// bins only.
 //
-// This move takes one bin (with probability 1/2 one of the `candidates`
-// lightest, as in the other two moves, else any non-empty bin) and up to
-// kMaxPartners other non-empty bins. Against each partner it looks at every
-// trade of none, one or two items of the first bin for none, one or two of
-// the partner that keeps both within the capacity and leaves the fuller of
-// the two at least as full as the fuller one was. It makes the trade that
-// raises the two bins' sum of squared loads most, random among equal ones.
-// A trade that raises nothing still changes which items make up the two bins
-// (two full bins stay full, or the two bins swap loads), and is made when no
-// trade raises the sum: it is how items get from a full bin to the bins that
-// need them. Not counted as a trade: the same weights changing hands, and all
-// of one bin for all of the other. No trade with any of the partners = no
-// move.
+// Takes one bin (every second time one of the `candidates` lightest, else any) and up to
+// kMaxPartners others. With each partner it tries every trade of up to two items against up to two
+// that keeps both bins within the capacity and the fuller one at least as full. It makes the trade
+// that raises the sum of squared loads most, ties random. A trade that raises nothing is made too
+// when there is no better: that is how items get out of a full bin.
 //
-// The move cannot hold what it gains on its own: plain late acceptance takes
-// every step that keeps the score, and the change and swap moves undo the
-// trades as fast as they are made. FillLateAcceptance
-// (bp/accept/fill_late_acceptance.hpp) compares equal scores by the same sum of
-// squared loads; the two are meant to run together.
-//
-// It checks the capacity only; colours and conflicts are judged by the
-// score, through the acceptor, like everything else. A bin above the
-// capacity takes part in no trade (none leaves it both within the capacity
-// and no less full); the change and swap moves bring it back.
-//
-// Cost per move: an O(n) census, and per partner at most 37 x 37 trades
-// (kMaxItems items of a bin are looked at; a bin of three items has 7 x 7).
-// The census is the larger part from a few thousand items up; the three
-// macro moves each take their own, and the selector that draws them counts
-// outcomes, not time.
+// FillLateAcceptance has to run with it: plain late acceptance lets the change and swap moves undo
+// the trades. Checks the capacity only; an overfull bin takes part in no trade. O(n) plus at most
+// 37 x 37 trades per partner (kMaxItems items of a bin).
 class TradeMove final : public optimaru::MoveOperator<BinPackingProblem> {
 public:
     static constexpr std::size_t kMaxItems = 8;
@@ -68,7 +42,7 @@ public:
         const int n = problem.itemCount();
         const std::int64_t capacity = problem.binCapacity;
 
-        // Census: load and items per bin.
+        // Load and items per bin.
         load_.assign(static_cast<std::size_t>(n), 0);
         if (members_.size() < static_cast<std::size_t>(n))
             members_.resize(static_cast<std::size_t>(n));
@@ -113,8 +87,7 @@ public:
             const std::int64_t lighter = std::min(load_[first], load_[other]);
             for (const Part& given : give_) {
                 for (const Part& taken : take_) {
-                    // Nothing would change: the same weights change hands, or
-                    // the two bins change contents.
+                    // The same weights change hands, or the two bins swap their whole contents.
                     if (given.weight == taken.weight && sameWeights(problem, given, taken))
                         continue;
                     if (count(given) == members_[first].size() &&
@@ -122,8 +95,6 @@ public:
                         continue;
                     const std::int64_t change = given.weight - taken.weight;
                     const std::int64_t top = std::max(load_[first] - change, load_[other] + change);
-                    // Both stay within the capacity, and the fuller one of
-                    // the two is no less full than before.
                     if (top > capacity || top < fuller) continue;
                     // Half the rise of the two squared loads.
                     const double gain =
@@ -182,8 +153,8 @@ private:
         std::int64_t weight = 0;
     };
 
-    // Every part of a bin: nothing, each item, each pair. Of a bin with more
-    // than kMaxItems items, a uniform sample of that many.
+    // Every part of a bin: nothing, each item, each pair. A bin with more than kMaxItems items
+    // gives a uniform sample of that many.
     static void parts(const BinPackingProblem& problem, std::vector<int>& items,
                       std::mt19937_64& rng, std::vector<Part>& out) {
         std::size_t count = items.size();
@@ -207,8 +178,7 @@ private:
                static_cast<std::size_t>(part.second >= 0);
     }
 
-    // Two parts of equal weight: do the same weights change hands (nothing
-    // for nothing, an item for one as heavy, a pair for the same two weights)?
+    // Whether two parts of equal weight consist of the same weights.
     static bool sameWeights(const BinPackingProblem& problem, const Part& a, const Part& b) {
         if (a.first < 0 || b.first < 0) return true;         // weights are positive: both are empty
         if ((a.second < 0) != (b.second < 0)) return false;  // one item for two

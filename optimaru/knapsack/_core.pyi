@@ -1,14 +1,7 @@
-"""Type stubs for `optimaru.knapsack._core` — the knapsack C++ solver.
+"""Type stubs of the knapsack C++ solver.
 
-The problem object holds the solution: each item's `selected` (1 = selected,
-0 = not, -1 = undecided, counted as not selected) is the single assignment-shape
-decision variable.
-
-Score (hard/soft, lexicographic), at the default weights: hard =
--(weight over capacity + resource overflow + unselected mandatory entries +
-selected forbidden entries + selection-group shortfall/excess + unmet item
-dependencies), soft = +(selected value), a reward. The weights are the C++
-components' defaults (constraint_info()); the problem carries none.
+The problem object holds the solution: each item's `selected` (1 = selected, 0 = not, -1 = undecided, counted as
+not selected).
 """
 
 from collections.abc import Callable, Iterable, Sequence
@@ -25,15 +18,13 @@ class Score:
         """True when no hard constraint is violated (hard >= 0)."""
 
 class Resource:
-    """Problem fact: one additional capacity dimension (a resource_capacities entry)."""
+    """An extra capacity."""
 
     def __init__(self, id: str, capacity: int) -> None: ...
     id: str
     capacity: int
 
 class Item:
-    """One candidate item."""
-
     def __init__(
         self,
         id: str,
@@ -49,14 +40,15 @@ class Item:
     resource_usage: dict[str, int]
     """Usage per resource id; ids without a declared Resource are ignored."""
     required_items: list[int]
-    """Indices of the items that must be selected with this one (the model's
-    `requires`); repeats count separately, a self-dependency never counts."""
+    """Indices of the items that must be selected with this one. A repeat counts again; an item that requires
+    itself never counts.
+    """
     selected: int
-    """The decision variable: 1 = selected, 0 = not selected, -1 = undecided."""
+    """The decision: 1 = selected, 0 = not, -1 = undecided."""
     def is_selected(self) -> bool: ...
 
 class SelectionGroup:
-    """Problem fact: between min_selected and max_selected of `items` must be selected."""
+    """Between min_selected and max_selected of `items` must be selected."""
 
     def __init__(self, id: str, items: list[int], min_selected: int = 0, max_selected: int | None = None) -> None: ...
     id: str
@@ -66,8 +58,9 @@ class SelectionGroup:
     """None = the group size."""
 
 class KnapsackProblem:
-    """Problem and solution in one object. NOTE: `items` (and the other lists) element access
-    returns copies; use set_assignment for bulk selection writes."""
+    """The problem and its solution. Element access of the lists returns copies; write many items with
+    set_assignment.
+    """
 
     def __init__(
         self,
@@ -82,13 +75,14 @@ class KnapsackProblem:
     capacity: int
     items: list[Item]
     resources: list[Resource]
-    """In declaration order (the order of the model's resource_capacities)."""
+    """In the order of the model's resource_capacities."""
     mandatory_items: list[int]
     forbidden_items: list[int]
     selection_groups: list[SelectionGroup]
     warm_start: bool
-    """Start the next solve from the current selection (undecided items go
-    through the greedy construction); the solve resets it to False."""
+    """Start the next solve from the current selection; undecided items are placed by the construction. Every solve
+    resets it to False.
+    """
     @property
     def score(self) -> Score: ...
     def item_count(self) -> int: ...
@@ -97,19 +91,17 @@ class KnapsackProblem:
     def total_value(self) -> int:
         """Value of the selected items."""
     def assignment(self) -> list[int]:
-        """The decision variable per item (1 / 0 / -1)."""
+        """The current value per item (1, 0 or -1)."""
     def set_assignment(self, assignment: list[int]) -> None:
-        """Bulk write of the decision variable (each value -1, 0 or 1)."""
+        """Write every item's value (-1, 0 or 1)."""
 
 def calculate_score(problem: KnapsackProblem) -> Score:
-    """Full recompute of the score at the default constraints (also stores
-    problem.score). Raises ValueError on invalid facts."""
+    """The score at the default constraints, also stored in problem.score. Raises ValueError on an invalid problem."""
 
 def greedy_selection(problem: KnapsackProblem, fixed: list[int]) -> list[bool]:
-    """The greedy construction: items by descending value / weight (ties in item
-    order) while the weight fits the capacity. `fixed` holds one entry per item:
-    0 / 1 kept as given (the load starts at the items fixed to 1), -1 decided by
-    the greedy."""
+    """The construction: items by descending value / weight (ties in item order) while the weight fits the
+    capacity. `fixed` has one entry per item: 0 or 1 is kept, -1 is decided here.
+    """
 
 class SolverConfig:
     """The solver settings, by stage of the solve. Read and write one as ``config.<group>.<name>``, or give whole
@@ -156,8 +148,7 @@ class SolverConfig:
         """``config.stop``: When the search stops: the first limit reached."""
 
         time_limit_seconds: float
-        """Wall-clock budget (30 s by default). 0 returns the construction (or a
-        warm-start seed) unchanged."""
+        """Wall-clock budget (30 s). 0 returns the construction (or a warm start) unchanged."""
         unimproved_time_limit_seconds: float
         step_limit: int
         """0 = no step limit."""
@@ -185,7 +176,7 @@ class SolverConfig:
         """``config.strategies``: A step's move: built-in strategies, each with its weight as its share of steps."""
 
         ruin_recreate_weight: float
-        """Ruin and recreate as an ordinary move, judged by the acceptance rule; 0.05 by default, 0 = off."""
+        """Ruin and recreate as an ordinary move, judged by the acceptance rule (0.05). 0 = off."""
         ruin_recreate_max_ruin: int
         descent_weight: float
         """Weight of the best-improvement descent. 0 = off."""
@@ -197,10 +188,10 @@ class SolverConfig:
         """``config.custom_moves``: A step's move: this use case's own moves, each with an equal part of their share of steps (one part stays with the small moves); and your own in C++ (`libraries`)."""
 
         core_repack: bool
-        """Re-decide a window of the value / weight order around the break item
-        exactly, by dynamic programming over the weight (on by default): the
-        exchanges at the capacity boundary that no single flip or swap reaches. It
-        looks at the capacity only; the score judges everything else."""
+        """CoreRepackMove: select anew, by dynamic programming over the weight, the best items of a window around
+        the break item of the value / weight order. It finds the exchanges at the capacity that no flip or swap
+        reaches, and looks at the capacity only.
+        """
         libraries: Sequence[MoveLibrary]
         """Moves of your own in C++, from `optimaru.moves.build` or `optimaru.moves.load`. None by default. See
         docs/move-libraries.md.
@@ -226,8 +217,9 @@ class SolverConfig:
         """``config.selection``: What a small move moves: nearby candidates and this use case's hints."""
 
         nearby_probability: float
-        """Bias swap partners toward items of similar weight with this
-        probability. 0 = off (uniform-random)."""
+        """The probability that a swap draws its partner among items of similar weight instead of among all. 0 =
+        off.
+        """
         nearby_size: int
 
     selection: Selection
@@ -237,9 +229,9 @@ class SolverConfig:
         """``config.acceptance``: Whether the candidate becomes the current solution."""
 
         late_acceptance_size: int
-        """0 = auto: clamp(8 * item count, 400, 3200). It is the first stage's length: a stalled search restarts
-        with twice the history while the next stage fits in the budget, unless the solve starts from a given
-        solution. The automatic length ends on a descent over the last tenth of the limit; one you set does not.
+        """0 = auto: clamp(8 * item count, 400, 3200), ending on a descent over the last tenth of the limit (a
+        length you set does not). A stalled search restarts with twice the length while the next stage fits in
+        the budget, unless the solve starts from a given solution.
         """
 
     acceptance: Acceptance
@@ -267,42 +259,39 @@ class SolverConfig:
     """Seeds, parallel starts and debugging aids."""
 
 class Solver:
-    """Greedy construction + Late Acceptance local search with the core repack
-    move (+ adaptive ruin-and-recreate). Solves IN PLACE: sets item.selected,
-    problem.score and warm_start = False."""
+    """Greedy construction, then late acceptance with ruin and recreate and CoreRepackMove. Solves in place: sets
+    item.selected and problem.score and resets warm_start to False.
+    """
 
     def __init__(self, config: SolverConfig = ...) -> None: ...
     def solve(self, problem: KnapsackProblem) -> None: ...
     def solve_with_constraints(self, problem: KnapsackProblem, constraints: Iterable[Any] | None = ...) -> None:
-        """Score the same solve with a caller-chosen constraint set
-        (see optimaru.knapsack.constraints). The given list replaces the default set; None
-        keeps the default set. A name may be picked several times: each
-        pick is its own instance with its own knobs (its level included), and the
-        instances add up. There is no medium level: level="medium" raises ValueError."""
+        """The same solve, scored by the constraints given (see optimaru.knapsack.constraints), None = the
+        defaults. There is no medium level: level="medium" raises ValueError.
+        """
 
 def list_constraints() -> list[str]:
-    """Constraint names scored by this domain (default assembly order, snake_case):
-    knapsack_capacity_cost, resource_capacity_cost, mandatory_items_cost,
-    forbidden_items_cost, selection_group_bounds_cost, item_dependency_cost,
-    selected_value_cost. The same names optimaru.knapsack.constraints uses."""
+    """The constraint names, in catalog order."""
 
 def constraint_costs(problem: KnapsackProblem, constraints: Iterable[Any] | None = ...) -> dict[str, dict[str, Any]]:
-    """Raw cost of every constraint, before weight/exponent/offset/level:
-    {key: {"costs": [total], "weight": float, "exponent": float, "offset": float,
-    "clip": bool, "global": bool, "level": "hard" | "soft",
-    "reward": bool, "level_flippable": bool, "name": str, "label": str,
-    "default_weight": float, "default_level": str}}, "level" being the level in
-    effect (the pick's, or the default) and "hard" the same as level == "hard".
-    Every knapsack constraint is global, so "costs" holds one raw total. None = the
-    default constraints; a pick list (as for solve) scores exactly those picks, each
-    entry carrying its pick's knobs, the k-th pick of a name keyed "<name>#<k>" from
-    the second on. optimaru.knapsack.constraints.score() turns it into a score."""
+    """Raw cost of every constraint, before weight, exponent, offset and level, in list_constraints() order: {key:
+    {"costs": [total], "weight": float, "exponent": float, "offset": float, "clip": bool, "global": bool,
+    "level": "hard" | "soft", "reward": bool, "level_flippable": bool, "name": str, "label": str,
+    "default_weight": float, "default_level": str}}.
+
+    "costs" has one total: every knapsack constraint is global.
+
+    None = the default constraints. With a pick list, each entry has its pick's knobs, and the k-th pick of a
+    name, from the second on, has the key "<name>#<k>". `optimaru.knapsack.constraints.score()` turns it into a
+    score.
+    """
 
 def recommend_placements(
     problem: KnapsackProblem, target: Any, top: int = 5, constraints: Iterable[Any] | None = None
 ) -> list[dict[str, Any]]:
-    """The best `top` places for an item id, best first (optimaru._placements): "value" (True
-    (selected) or False), "score", "score_change" and "constraints". Read-only."""
+    """The best `top` places for an item id, best first: "value" (True = selected), "score", "score_change" and
+    "constraints". Read-only.
+    """
 
 def explain_placements(problem: KnapsackProblem, constraints: Iterable[Any] | None = None) -> dict[str, Any]:
     """For each placed one, the score at its best other value ("alternative"), by constraint. For each unplaced
@@ -320,10 +309,6 @@ class ConstraintInfo(NamedTuple):
     default_enabled: bool
 
 def constraint_info() -> list[ConstraintInfo]:
-    """The constraint catalog, in list_constraints() order: the six hard
-    constraints at weight 1 (flippable), then selected_value_cost (soft, weight 1,
-    a reward: level="hard" is refused and its level cannot change); all scored by
-    default (default_enabled).
-
-    The last row is disruption_cost (soft, 1, default_enabled False; not in list_constraints()),
-    which a pick takes with a reference plan: DisruptionCost(reference=...)."""
+    """The constraint catalog, in list_constraints() order. The last row, disruption_cost, is in no default set: it
+    needs a reference plan.
+    """

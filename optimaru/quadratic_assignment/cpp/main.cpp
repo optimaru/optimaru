@@ -1,7 +1,6 @@
-// Quadratic-assignment demo: the web demo's six-site plant layout (with a
-// pinned Office, a forbidden Assembly/Annex pair and location capacities),
-// then a random 25-facility instance. Solves each for N seconds (default 2)
-// and asserts a feasible bijection.
+// Demo: the web demo's six-site plant layout (Office fixed, Assembly forbidden at Annex, location
+// capacities), then a random 25-facility instance. Solves each for N seconds (default 2) and checks
+// that the result is a feasible bijection.
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>

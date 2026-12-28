@@ -8,15 +8,10 @@
 
 namespace ks {
 
-// Hard, weight 1: itemDependencyCost — selected items whose required item is
-// left out. Raw cost = the number of (item, required) pairs — every entry of
-// every item's requiredItems, duplicates separately — with the item selected
-// and the required item not (undecided = not selected), one total; a
-// self-dependency never counts; 0 = every dependency is met. Keeps its own
-// copy of the selection and re-evaluates the pairs of the flipped item,
-// O(the item's dependencies) per flip.
-//
-// One total (a global constraint): the exponent shapes the count.
+// Selected items whose required item is left out. One total: the (item, required) pairs with the
+// item selected and the required one not; a repeated pair counts per copy, a self-dependency never.
+// Reads the pairs of the flipped item against its own copy of the selection, O(dependencies of the
+// item) per flip.
 struct ItemDependencyCost final : detail::SelectionConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;

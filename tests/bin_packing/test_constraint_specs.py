@@ -1,4 +1,4 @@
-"""The constraint specs of `optimaru.bin_packing`: selection, the catalog, the five knobs and repeated picks."""
+"""The constraint specs: selection, the catalog, the five knobs and repeated picks."""
 
 import random
 from types import SimpleNamespace
@@ -26,7 +26,7 @@ PER_BIN = {"bin_capacity_cost", "color_conflict_cost", "item_conflict_cost"}  # 
 
 
 def build_problem() -> bp.BinPackingProblem:
-    """Two reds and a conflict pair that would rather share a bin: the constraints on decide."""
+    """Two reds and a conflict pair that would rather share a bin."""
     return bp.BinPackingProblem(
         10,
         [
@@ -72,7 +72,7 @@ def test_get_constraints_defaults_to_the_full_set():
 
 
 def test_default_solve_equals_explicit_default_constraints():
-    """`constraints=get_constraints()` must score the same as the default path."""
+    """`constraints=get_constraints()` scores the same as the default path."""
     plain = solve()
     explicit = solve(get_constraints())
     assert plain == explicit
@@ -93,7 +93,6 @@ def test_reweighting_one_constraint_scales_only_that_term():
 
 
 def test_level_can_be_flipped():
-    """Demoting a hard constraint to soft empties the hard level."""
     problem = build_problem()
     problem.set_assignment([0, 0, 0, 0, 0])  # 20 into a capacity-10 bin, two reds, C-D together
     assert bp.calculate_score(problem).hard == -(10 + 1 + 1)
@@ -130,7 +129,6 @@ def test_every_default_instance_is_exported():
 
 
 def test_constraint_info_reports_the_cpp_defaults():
-    """The defaults live in C++ only; constraint_info() reads them off the default assembly."""
     # disruption_cost is in no default set: it needs a reference plan.
     rows = [row for row in bp.constraint_info() if row.name != "disruption_cost"]
     assert [row.name for row in rows] == bp.list_constraints()
@@ -145,7 +143,6 @@ def test_constraint_info_reports_the_cpp_defaults():
 
 
 def test_constraint_info_matches_the_raw_cost_metadata():
-    """constraint_costs() reports the same defaults (weight, level) for every constraint."""
     raw = bp.constraint_costs(build_problem())
     assert list(raw) == NAMES
     # disruption_cost is in no default set: it needs a reference plan.
@@ -164,7 +161,6 @@ def test_constraint_info_matches_the_raw_cost_metadata():
 
 
 def test_constraint_costs_shapes():
-    """Three per-bin constraints (one entry per bin 0..n-1) and the global bin count."""
     problem = build_problem()
     problem.set_assignment([0, 0, 1, 1, 4])
     raw = bp.constraint_costs(problem)
@@ -177,7 +173,7 @@ def test_constraint_costs_shapes():
 
 
 def test_weight_none_means_the_component_default():
-    """weight=None scores exactly like the explicit default weights (1 each)."""
+    """weight=None scores like the explicit default weights."""
     explicit = [
         BinCapacityCost(weight=1),
         ColorConflictCost(weight=1),
@@ -208,7 +204,7 @@ def test_score_equals_the_engine_for_the_default_assembly():
         [BinCapacityCost(weight=0.5), UsedBinsCost(level="hard", weight=0.5, exponent=2.0)],
         [*get_constraints(), UsedBinsCost(weight=100, offset=1), BinCapacityCost(exponent=2)],
         [
-            # The literal formula with an offset is refused on hard; its copies sit on soft.
+            # Literal copies are on soft: hard refuses the literal formula with an offset.
             BinCapacityCost(offset=1),
             BinCapacityCost(level="soft", offset=0.5, clip=False, weight=3),
             ColorConflictCost(offset=-1),
@@ -228,7 +224,6 @@ def test_score_matches_the_engine_for_arbitrary_specs(specs):
 
 
 def test_python_score_equals_cpp_calculate_score_for_random_specs():
-    """For random assignments and random specs (exponents included): Python == C++."""
     rng = random.Random(3)
     classes = (BinCapacityCost, ColorConflictCost, ItemConflictCost, UsedBinsCost)
     for _ in range(60):
@@ -250,7 +245,6 @@ def test_python_score_equals_cpp_calculate_score_for_random_specs():
 
 
 def test_exponent_shapes_per_bin_and_the_bin_count():
-    """The unit granularity: per bin for colours/conflicts, on the count for used bins."""
     problem = bp.BinPackingProblem(
         100,
         [bp.Item(f"R{k}", 1, color="red") for k in range(3)] + [bp.Item(f"B{k}", 1, color="blue") for k in range(2)],
@@ -295,16 +289,16 @@ def _refusal(call):
 
 
 def _hand() -> bp.BinPackingProblem:
-    """build_problem() placed by hand, n = 5 bins: bin 0 = A5 B5 E3 (13 on 10, two reds),
-    bin 1 = C4 D3 (the conflict pair). Raw: capacity [3, 0, 0, 0, 0], colour
-    [1, 0, 0, 0, 0], conflicts [0, 1, 0, 0, 0], 2 bins used."""
+    """n = 5: bin 0 = A5 B5 E3 (13 on 10, two reds), bin 1 = C4 D3 (the conflict pair). Raw: capacity [3, 0, 0, 0,
+    0], colour [1, 0, 0, 0, 0], conflicts [0, 1, 0, 0, 0], 2 bins.
+    """
     problem = build_problem()
     problem.set_assignment([0, 0, 1, 1, 0])
     return problem
 
 
 def _zero_budget_solve(problem, picks):
-    """Score a complete assignment under ``picks`` on the engine: a warm start, no step taken."""
+    """The engine's score of a complete assignment under ``picks``: a warm start, no step taken."""
     config = bp.SolverConfig()
     config.stop.time_limit_seconds = 0
     assignment = problem.assignment()
@@ -315,7 +309,7 @@ def _zero_budget_solve(problem, picks):
 
 
 def _engine(picks):
-    """Both engine paths: calculate_score with the picks and a zero-budget solve."""
+    """calculate_score with the picks and a zero-budget solve."""
     calculated = bp.calculate_score(_hand(), picks)
     solved = _zero_budget_solve(_hand(), picks).score
     assert (calculated.hard, calculated.soft) == (solved.hard, solved.soft)
@@ -337,7 +331,7 @@ def test_the_hand_instance():
 
 
 def test_a_repeated_pick_by_hand():
-    """2 bins, plus 100 x (2 - 1) for the bins beyond the first: -102."""
+    """2 bins, plus 100 x (2 - 1) beyond the first."""
     raw = bp.constraint_costs(_hand(), REPEAT)
     assert list(raw) == ["used_bins_cost", "used_bins_cost#2"]
     first, second = raw.values()
@@ -347,13 +341,13 @@ def test_a_repeated_pick_by_hand():
     assert second["default_weight"] == 1.0
     expected = (0, -(2 + 100 * 1))
     assert score(raw, REPEAT) == expected
-    # The default costs hold the name once; the second pick reads the same raw costs.
+    # The default costs hold the name once; the second pick reads the same costs.
     assert score(bp.constraint_costs(_hand()), REPEAT) == expected
     assert _engine(REPEAT) == expected
 
 
 def test_a_repeated_unit_pick_by_hand():
-    """capacity per bin plus 2 x its square: -(3 + 2 x 9) on bin 0."""
+    """Capacity plus 2 x its square: -(3 + 2 x 9) on bin 0."""
     picks = [BinCapacityCost(), BinCapacityCost(weight=2, exponent=2)]
     raw = bp.constraint_costs(_hand(), picks)
     assert list(raw) == ["bin_capacity_cost", "bin_capacity_cost#2"]
@@ -393,9 +387,8 @@ def test_the_keys_follow_the_pick_order_of_each_name():
 @pytest.mark.parametrize(
     ("pick", "expected"),
     [
-        # Per-bin constraints, shaped per bin 0..4; an empty bin (raw 0) counts in literal mode.
-        # The three per-bin constraints are hard by default, which refuses the literal
-        # formula with an offset, so its numbers are checked on soft (not rounded).
+        # Shaped per bin; an empty one (raw 0) counts in literal mode. Literal picks are soft, where nothing is
+        # rounded.
         (BinCapacityCost(offset=1), (-2, 0.0)),
         (BinCapacityCost(level="soft", offset=1, clip=False), (0, -(2 - 4.0))),  # the four other bins are rewarded
         (BinCapacityCost(offset=5), (0, 0.0)),
@@ -408,7 +401,7 @@ def test_the_keys_follow_the_pick_order_of_each_name():
             ColorConflictCost(level="soft", offset=2, exponent=2, clip=False),
             (0, -(-1 - 4 * 4.0)),
         ),  # (1 - 2)^2, 4 x (0 - 2)^2, signs kept
-        # The global shapes its one count.
+        # The global shapes its one total.
         (UsedBinsCost(offset=1, exponent=2), (0, -1.0)),
         (UsedBinsCost(offset=5, exponent=3, clip=False), (0, 27.0)),  # (2 - 5)^3: a reward below 5 bins
         (UsedBinsCost(offset=-1), (0, -3.0)),
@@ -447,11 +440,11 @@ def test_offset_zero_reproduces_the_plain_scores():
 
 
 def test_python_score_equals_cpp_calculate_score_for_random_repeats_and_offsets():
-    """Random assignments, random pick lists with repeats, offsets of both signs and both clip modes.
+    """Random picks with repeats, offsets of both signs and both clip modes.
 
-    A list with a literal offset on hard (the pick's level, or the default) is refused by
-    both paths with the same message, naming its first such pick; moved to soft, the same
-    picks score alike."""
+    Both paths refuse a literal offset on hard with the same message, which names the first such pick. Moved to
+    soft, the same picks score alike.
+    """
     rng = random.Random(11)
     classes = (BinCapacityCost, ColorConflictCost, ItemConflictCost, UsedBinsCost)
     default_level = {row.name: row.default_level for row in bp.constraint_info()}
@@ -530,7 +523,6 @@ def _random_problem(seed: int, items: int = 30) -> bp.BinPackingProblem:
     ids=["repeat", "repeat-and-offsets", "repeats-on-other-levels"],
 )
 def test_full_assert_solves_with_repeats_and_offsets(picks):
-    """ScoreChecks::Full re-checks the incremental score against a full recompute after every move."""
     problem = _random_problem(5)
     config = bp.SolverConfig()
     config.run.full_assert = True
@@ -557,9 +549,8 @@ def test_full_assert_solves_with_repeats_and_offsets(picks):
         ([BinCapacityCost(level=Level.SOFT, weight=2)], (0, -6.0)),
         ([ItemConflictCost(level="soft", offset=1, clip=False)], (0, 4.0)),  # (0 - 1) on four bins, 0 on one
         ([ColorConflictCost(level="hard")], (-1, 0.0)),  # the default level, named
-        # A repeat carries its own level and shaping. Hard: the capacity [3, 0, 0, 0, 0] and
-        # the bins beyond the first (2 - 1). Soft: the 2 bins and 3 x (x - 1) per bin on
-        # the capacity, 3 x (2 - 1 - 1 - 1 - 1) = -6: -2 + 6.
+        # Hard: capacity 3 and the bins beyond the first (2 - 1). Soft: 2 bins and 3 x (2 - 1 - 1 - 1 - 1) = -6
+        # on the capacity, together +4.
         (
             [
                 UsedBinsCost(),
@@ -611,11 +602,9 @@ def test_medium_is_refused_without_a_medium_level(level):
     ids=["capacity-default-hard", "capacity-level-hard", "item-conflict-default-hard", "used-bins-moved-to-hard"],
 )
 def test_the_literal_offset_is_refused_on_hard_on_every_path(pick, offset):
-    """A positive offset would reward every bin below it, an empty one included, so the
-    four bins with room would cancel bin 0's overload and an infeasible packing could
-    score hard 0 (or above); a negative one would charge every bin. The engine (solve,
-    Solver, calculate_score, constraint_costs) and the score() mirror refuse it with the
-    same message, alone and as a repeat; so does the CP-SAT reference (its own tests)."""
+    """A positive offset would reward the four bins with room and cancel bin 0's overload, so an infeasible packing
+    could score hard 0. The engine and the `score()` mirror refuse it with the same message.
+    """
     spec = pick(offset)
     message = HARD_REFUSAL.format(q=repr(spec.name))
     picks = [*get_constraints(), spec]  # a repeat next to the defaults
@@ -630,7 +619,7 @@ def test_the_literal_offset_is_refused_on_hard_on_every_path(pick, offset):
 
 @pytest.mark.parametrize("offset", [3.0, -3.0])
 def test_the_same_literal_pick_on_soft_is_accepted(offset):
-    """Capacity [3, 0, 0, 0, 0] minus the offset on each of the five bins, on soft, on every path."""
+    """Capacity [3, 0, 0, 0, 0] minus the offset on each of the five bins."""
     pick = BinCapacityCost(level="soft", offset=offset, clip=False)
     expected = (0, -(3 - 5 * offset))
     assert score(bp.constraint_costs(_hand()), [pick]) == expected
@@ -638,7 +627,7 @@ def test_the_same_literal_pick_on_soft_is_accepted(offset):
     assert (raw["bin_capacity_cost"]["level"], raw["bin_capacity_cost"]["clip"]) == ("soft", False)
     assert score(raw, [pick]) == expected
     assert _engine([pick]) == expected
-    # Next to the hard default, which keeps "hard 0 = no violation": -3 hard.
+    # Beside the hard default: still -3 hard.
     assert _engine([BinCapacityCost(), pick]) == (-3, expected[1])
 
 

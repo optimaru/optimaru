@@ -13,57 +13,29 @@
 
 namespace bp {
 
-// ---------------------------------------------------------------------------
-// FillLateAcceptance — late acceptance that tells equal scores apart
-// ---------------------------------------------------------------------------
-// usedBinsCost counts bins, so most steps of a search keep the score, and
-// plain late acceptance takes every one of them: the packing drifts, while a
-// bin closes only once the other bins have taken up its whole load.
+// Late acceptance that tells equal scores apart. usedBinsCost counts bins, so most steps keep the
+// score, and plain late acceptance takes them all: the packing drifts, while a bin closes only once
+// the others have taken up its whole load.
 //
-// This is late acceptance with one more rule, for a candidate whose score
-// equals the current one. The fill of a packing is the sum over its bins of
-// the squared load (a load counts up to the capacity): of two packings with
-// the same score, the one with the higher fill has its weight in fuller bins
-// and the rest in lighter ones. A step that keeps the score is taken when it
-// does not lower the fill, and otherwise one time in kLosingTieOdds, which is
-// what lets the search take a full bin apart again. A step that changes the
-// score is judged by late acceptance alone, so the fill never trades against
-// the score. It is not part of the score either: the engine's best score, its
-// limits and on_new_best see the score alone.
+// The fill of a packing is the sum of its squared bin loads (each counted up to the capacity); the
+// higher it is, the more weight is in full bins. A step that keeps the score is taken when it does
+// not lower the fill, and otherwise one time in kLosingTieOdds, so that the search can take a full
+// bin apart again. Other steps are judged by late acceptance alone. The fill is no part of the
+// score. kLosingTieOdds was tuned on Falkenauer's triplets at 10 s; 4 and 8 do the same.
 //
-// The odds, measured with TradeMove on Falkenauer's triplets (three instances
-// of 60, 120, 249 and 501 items, two seeds, 10 s; benchmarks/bin-packing,
-// 2026-11-12), as runs that end one bin above the capacity bound, of 24:
-//   never   12 (all six of 60 items, five of 120, one of 501)
-//   1 in 2   5 (all of 501 items: the full bins do not hold)
-//   1 in 4   0
-//   1 in 8   0
-//   1 in 16  1, 1 in 32  2, 1 in 128  8 (60 and 120 items)
-// The odds are a constant and not a setting: 4 and 8 do the same, and the
-// range that works is too narrow to ask a caller to find.
+// accepts() reads the move from the solution, so it needs the assignment shape, where the engine
+// applies a candidate before it asks. It updates its own copy of the bins and takes that back when
+// it refuses. The copy is rebuilt every n steps, in case a move reported fewer items than it moved.
 //
-// The acceptor keeps its own copy of the assignment and the loads. accepts()
-// is called with the move in place and the items it moved: it brings the
-// copy to the candidate, and takes that back when it refuses. That relies on
-// the assignment shape, where the engine applies every candidate before it
-// asks; on a sequence solution a move can be scored from a preview without
-// being made, and this acceptor would see no change. Every n steps
-// the copy is rebuilt from the solution, so a move that reports fewer items
-// than it moved costs some misjudged ties and nothing else. The engine asks
-// for a new acceptor after every kick, which starts from the solution as it
-// then is.
-//
-// The fill is exact while n * capacity^2 < 2^62. Above that the loads are
-// counted in units of 2^shift, the smallest shift that keeps the sum in an
-// int64.
+// The fill is exact while n * capacity^2 < 2^62. Above that, loads are counted in units of 2^shift,
+// the smallest shift that keeps the sum in an int64.
 class FillLateAcceptance final : public optimaru::Acceptor {
 public:
     static constexpr std::uint64_t kLosingTieOdds = 8;
     static_assert((kLosingTieOdds & (kLosingTieOdds - 1)) == 0,
                   "a power of two, so that rng() % kLosingTieOdds has no bias");
 
-    // `live` is the solution the engine searches in place; it outlives the
-    // acceptor.
+    // `live` is the solution the engine searches in place; it must outlive the acceptor.
     FillLateAcceptance(std::size_t historyLength, const Score& initialScore,
                        const BinPackingProblem& live)
         : live_(live), history_(std::max<std::size_t>(historyLength, 1), initialScore) {
@@ -104,7 +76,6 @@ public:
         pos_ = (pos_ + 1) % history_.size();
     }
 
-    // The fill of the acceptor's copy of the packing.
     std::int64_t fill() const { return fill_; }
 
 private:
@@ -149,4 +120,4 @@ private:
 
 }  // namespace bp
 
-#endif  // BP_FILL_LATE_ACCEPTANCE_HPP
+#endif  // BP_ACCEPT_FILL_LATE_ACCEPTANCE_HPP

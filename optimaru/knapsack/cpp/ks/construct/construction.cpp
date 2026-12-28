@@ -11,9 +11,7 @@ namespace ks {
 
 std::vector<int> densityOrder(const KnapsackProblem& problem) {
     const int n = problem.itemCount();
-    // The density as Python computed it (value / weight as a double); a
-    // stable sort keeps equal densities in item order, like sorted(...,
-    // reverse=True).
+    // As a double with a stable sort, like the Python reference of the tests.
     std::vector<double> density(static_cast<std::size_t>(n));
     for (int i = 0; i < n; ++i) {
         density[i] = static_cast<double>(problem.items[i].value) /

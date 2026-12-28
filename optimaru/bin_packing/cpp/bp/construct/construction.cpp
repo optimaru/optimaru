@@ -61,8 +61,8 @@ void constructBins(BinPackingProblem& problem, const std::vector<int>& order) {
                 selected = static_cast<int>(loads.size());
                 loads.push_back(0);
             } else {
-                // Fewer than n items are placed while this one is not, so an
-                // empty bin exists (weights are > 0: empty == load 0).
+                // An empty bin exists: fewer than n items are placed, and load 0 means empty
+                // because weights are > 0.
                 selected =
                         static_cast<int>(std::find(loads.begin(), loads.end(), 0) - loads.begin());
             }

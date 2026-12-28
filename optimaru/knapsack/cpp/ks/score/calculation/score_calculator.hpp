@@ -7,32 +7,20 @@
 
 namespace ks {
 
-// The knapsack score, written out by hand.
+// The full recompute: the final score of a default solve, and what the tests check the default
+// assembly against. It reads none of the derived lookups. Undecided items (selected == -1) count as
+// not selected.
 //
-// score does a full recompute straight from the facts (it reads none
-// of the derived indexes): the reference the default constraint assembly is
-// checked against in the tests, and the final score of solve(problem).
-//
-// Constraints (Score), the default assembly of ks/constraints.hpp at
-// the components' kDefaultWeight (every one 1):
-//   hard 1. knapsackCapacityCost        max(0, selected weight - capacity)
-//   hard 2. resourceCapacityCost        sum over declared resources of
-//                                       max(0, selected usage - capacity)
-//   hard 3. mandatoryItemsCost          mandatory entries not selected
-//   hard 4. forbiddenItemsCost          forbidden entries selected
-//   hard 5. selectionGroupBoundsCost    sum over groups of
-//                                       max(0, min - n) + max(0, n - max)
-//   hard 6. itemDependencyCost          (item, required) pairs with the item
-//                                       selected and the required one not
-//   soft 7. selectedValueCost           a reward: -(selected value), so the
-//                                       soft score is +selected value
-// Undecided items (selected == -1) count as not selected.
+//   knapsackCapacityCost      max(0, selected weight - capacity)
+//   resourceCapacityCost      per declared resource, max(0, selected usage - capacity)
+//   mandatoryItemsCost        mandatory entries not selected
+//   forbiddenItemsCost        forbidden entries selected
+//   selectionGroupBoundsCost  per group, max(0, min - n) + max(0, n - max)
+//   itemDependencyCost        (item, required) pairs with only the item selected
+//   selectedValueCost         -(selected value), a reward
 
-// The raw cost of every default constraint, all >= 0 (signs and weights are
-// applied in the score): the selected weight over capacity, the summed
-// resource overflow, the unselected mandatory and selected forbidden
-// entries, the summed group violation, the unmet dependencies, and the
-// selected value (+value; selectedValueCost is -value).
+// The raw total of every default constraint, before weight and level, all >= 0. `value` is the
+// selected value; selectedValueCost is its negative.
 struct RawCosts {
     std::int64_t capacityOverflow = 0;   // knapsackCapacityCost
     std::int64_t resourceOverflow = 0;   // resourceCapacityCost
@@ -54,20 +42,17 @@ struct RawCosts {
 
 class ScoreCalculator {
 public:
-    // Runs prepare(), then the full recompute; stores problem.score.
+    // The score at the default weights, also stored in problem.score. Prepares the problem first.
     static Score score(KnapsackProblem& problem);
 
-    // Runs prepare(), then the full recompute of every raw cost (what
-    // score weighs); leaves problem.score alone.
+    // The raw totals. Prepares the problem first; leaves problem.score alone.
     static RawCosts rawCosts(KnapsackProblem& problem);
 
-    // Validates the facts and the selection and (re)builds the derived
-    // indexes (KnapsackProblem's "derived data"). Throws std::invalid_argument
-    // naming the offending fact: an index out of range, weight <= 0, a
-    // negative value / capacity / usage, a duplicate item or resource id, a
-    // group listing an item twice or with bounds outside 0 <= min <= max <=
-    // size, an item both mandatory and forbidden, or a selection outside
-    // {-1, 0, 1}. Always rebuilds (cheap, O(items + references)).
+    // Checks the problem and rebuilds the derived lookups on every call, O(items + references).
+    // Throws std::invalid_argument on an index out of range, a weight <= 0, a negative value,
+    // capacity or usage, a repeated item or resource id, a group that lists an item twice or has
+    // bounds outside 0 <= min <= max <= size, an item both mandatory and forbidden, or a selection
+    // outside -1..1.
     static void prepare(KnapsackProblem& problem);
 };
 
