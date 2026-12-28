@@ -2,11 +2,7 @@ from ..._constraint import Constraint
 
 
 class CrewConflictCost(Constraint):
-    """Calendar days two jobs of the same crew overlap. Default: hard, weight 1.
-
-    Each crew owns one row, so a job occupies exactly one row for the days it runs.
-    Two jobs of the same crew can sit in different (start date, crew) cells, so this is
-    a global constraint."""
+    """Calendar days two jobs of the same crew overlap, summed over all pairs. One total. Default: hard, weight 1."""
 
     name = "crew_conflict_cost"
     label_en = "Crew conflict"

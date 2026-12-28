@@ -20,49 +20,16 @@
 
 namespace ba {
 
-// ---------------------------------------------------------------------------
-// Plugin-style constraint components (the school-timetabling pattern)
-// ---------------------------------------------------------------------------
-// The twelve bed-allocation constraints, one small component each on the
-// engine's DecomposedObjective, which every solve searches on. All of them
-// price a change, or several at once, before it is made
-// (supports_change_preview, supports_batch_preview).
+// Bases of the twelve constraints. A unit is a value a stay can have, a bed or "no bed"
+// (BedPlan::noBedValue()), and its members are the stays on it; an unassigned stay (bed == -1) is
+// in no unit and costs nothing.
 //
-// Unit choice: with the assignment shape the calculator's unit is the VALUE,
-// i.e. one assignable value — a real bed, or the "no bed" sentinel
-// (BedPlan::noBedValue()); members are the stays currently assigned to it.
-// Uninitialized stays (bed == -1) belong to no unit and so contribute
-// nothing, exactly like in the full recompute. The per-bed rules evaluate
-// the real beds (detail::RealBeds), unassignedStaysCost the sentinel only;
-// that scope is where a literal offset (clip = false) charges a raw 0.
+// Ten constraints are a sum over single stays (PerStayConstraint). bedConflictCost sums over the
+// pairs in one bed. mixedGenderRoomCost pairs stays of one room, which has several beds, so it is a
+// global. Both read NightOccupancy.
 //
-// Ten of the twelve rules are a sum of independent per-(stay, value) terms —
-// they derive from PerStayConstraint below and only write that one term; the
-// engine reads all ten from one table (UnitConstraint::sums_member_facts).
-// bedConflictCost is a sum over pairs INSIDE one bed, so it is a unit
-// constraint with an exact delta. Only mixedGenderRoomCost spans units (its
-// pairs share a ROOM, and a room holds several beds), so it is a global. Both
-// read the per-night counts of one shared context (NightOccupancy), which
-// hears every join and leave itself.
-//
-// Score levels: the domain scores on hard / medium / soft levels, which it
-// folds into the engine's Score as
-// `soft = medium * kMediumUnit + soft` (kMediumFold in domain.hpp, registered
-// as optimaru::MediumFoldOf<BedPlan>). The decomposed calculator keeps a
-// separate medium accumulator and applies that fold itself, so a medium
-// component declares optimaru::Level::Medium and a weight in MEDIUM units —
-// unassignedStaysCost (weight 1) is the only one. No weight carries the
-// 10^9 factor.
-//
-// The conventions every use case shares are described once: editing an
-// assembly by name in optimaru/score/constraint/constraint_assembly.hpp; kDefaultWeight /
-// kDefaultLevel, the registry names and the cost sign (positive = penalty, 0 =
-// no violation) in docs/adding-a-cost.md. The full recompute reads the same
-// kDefaultWeight constants, so the default assembly scores bit-for-bit like
-// ScoreCalculator::score.
-//
-// Every component requires ScoreCalculator::prepare(plan) to have run (every
-// solve and constraint_costs() call it).
+// Every component needs ScoreCalculator::prepare(plan) to have run. The weight of a medium
+// constraint is in medium units: the calculator applies the 10^9 of kMediumFold.
 
 using DecomposedCalculator = optimaru::DecomposedObjective<BedPlan>;
 using ConstraintAssembly = optimaru::ConstraintAssembly<BedPlan>;
@@ -78,18 +45,13 @@ inline void requirePrepared(const BedPlan& plan) {
     }
 }
 
-// Is this value a real bed (rather than the "no bed" sentinel)?
+// A bed, as opposed to "no bed" or unassigned.
 inline bool isRealBed(const BedPlan& plan, int value) {
     return value >= 0 && value < plan.bedCount();
 }
 
-// The units a per-bed component EVALUATES: the real beds 0 .. bedCount - 1,
-// set at reset (its scoped_units()). The "no bed" sentinel is no bed, so it is
-// not one of them. Its cost is 0 either way, so no score changes; what the
-// scope decides is where the literal offset formula (clip = false) charges
-// shape_cost(0 - offset): every real bed, an empty one included, and never the
-// sentinel. constraint_costs() reports the scope as "units", so the Python
-// score() charges the same beds.
+// The units a per-bed constraint evaluates: the beds, without "no bed". Its cost there is 0 anyway,
+// but a literal offset (clip = false) charges every evaluated unit, empty beds included.
 class RealBeds {
 public:
     void reset(const BedPlan& plan) {
@@ -104,17 +66,12 @@ private:
 
 }  // namespace detail
 
-// ---------------------------------------------------------------------------
-// Per-stay unit constraints
-// ---------------------------------------------------------------------------
-// Shared base of the ten rules whose cost is a sum of independent
-// per-(stay, value) terms: the subclass writes `stayCost` only, and both the
-// full re-cost and the exact O(1) delta follow from it.
+// A cost that is a sum over the stays of a unit. The subclass writes `stayCost`; the cost and the
+// exact O(1) delta follow.
 struct PerStayConstraint : BaUnitConstraint {
     using BaUnitConstraint::BaUnitConstraint;
 
-    // The penalty units stay `stayIndex` incurs while assigned to
-    // value `unit`, in this constraint's own (unweighted) unit of account.
+    // What stay `stayIndex` costs while it is on `unit`, before the weight.
     virtual double stayCost(const BedPlan& plan, int unit, int stayIndex) const = 0;
 
     void on_reset(const BedPlan& plan) override { detail::requirePrepared(plan); }
@@ -123,8 +80,7 @@ struct PerStayConstraint : BaUnitConstraint {
         for (int stayIndex : members) total += stayCost(plan, unit, stayIndex);
         return total;
     }
-    // One term per stay, a fact of the problem: the engine keeps these
-    // constraints in one table (UnitConstraint::sums_member_facts).
+    // A fact of the problem per stay, so the engine keeps these constraints in one table.
     bool sums_member_facts() const override { return true; }
     double delta_cost(const BedPlan& plan, int unit, const std::vector<int>& /*members*/,
                       int entity) const override {
@@ -132,9 +88,7 @@ struct PerStayConstraint : BaUnitConstraint {
     }
 };
 
-// Shared base of the per-stay rules that read the bed's ROOM: the "no bed"
-// sentinel has none, so they are silent there, and they evaluate the real
-// beds only (detail::RealBeds).
+// A per-stay cost that depends on the room of the bed. Evaluates the beds only.
 struct PerStayRoomConstraint : PerStayConstraint {
     using PerStayConstraint::PerStayConstraint;
 
@@ -144,11 +98,9 @@ struct PerStayRoomConstraint : PerStayConstraint {
     }
     const std::vector<int>* scoped_units() const override { return beds_.units(); }
 
-    // The penalty units stay `stayIndex` incurs in `room` (already resolved
-    // from the bed), never called for the sentinel. A function of the
-    // problem's facts only: the engine reads it once per solve. Every
-    // other way to a cost is final, so a move and a full re-cost always read
-    // the same roomCost.
+    // What stay `stayIndex` costs in the room, before the weight. It may read facts of the problem
+    // only, because the engine reads it once per solve. The other ways to a cost are final, so a
+    // move and a full recompute read the same numbers.
     virtual double roomCost(const BedPlan& plan, int roomIndex, int stayIndex) const = 0;
 
     double stayCost(const BedPlan& plan, int unit, int stayIndex) const final {
@@ -167,21 +119,15 @@ private:
     detail::RealBeds beds_;
 };
 
-// ---------------------------------------------------------------------------
-// Occupancy per night
-// ---------------------------------------------------------------------------
-// The shared context of the two pair rules (bedConflictCost,
-// mixedGenderRoomCost): per-night occupant counts of every real bed and, per
-// gender, of every SAME_GENDER room, kept up from the joins and leaves it
-// hears itself, before the constraints. A stay joining a bed meets on each of
-// its nights the occupants counted there, so a pair sum moves by O(nights)
-// instead of a walk over every occupant of the bed or room (which grows with
-// the horizon). It also keeps the mixed-gender pair total.
+// Occupants per night of every bed and, per gender, of every SAME_GENDER room, plus the total of
+// the mixed-gender pairs. bedConflictCost and mixedGenderRoomCost share it. It follows joins and
+// leaves before the constraints do. A stay that joins a bed meets the occupants counted on its
+// nights, so a pair sum changes in O(nights) instead of a walk over all stays of the bed.
 class NightOccupancy final : public optimaru::ResetOnceContext {
 public:
     static constexpr const char* kKey = "ba.nights";
 
-    // Rebuilt once per calculator reset, from the stays' current beds.
+    // Built once per calculator reset, from the current beds.
     void resetOnce(const BedPlan& plan) {
         detail::requirePrepared(plan);
         if (!claimReset()) return;
@@ -218,9 +164,8 @@ public:
         }
     }
     bool hears_member_changes() const override { return true; }
-    // A join first takes the stay out of the bed it is counted in, and a
-    // leave counts only while the stay is counted in that bed, so the order
-    // in which a move's join and leave arrive does not matter.
+    // A join first takes the stay out of the bed it is counted in, and a leave counts only while
+    // the stay is counted there, so a move's join and leave may arrive in either order.
     void on_member_changed(int unit, int stay, bool joined) override {
         if (!joined) {
             if (bedOf_[stay] == unit) apply(unit, stay, -1);
@@ -230,20 +175,17 @@ public:
         if (detail::isRealBed(*plan_, unit)) apply(unit, stay, +1);
     }
 
-    // The nights `stay` shares with the OTHER stays counted in `bed`.
+    // The nights `stay` shares with the other stays of `bed`.
     std::int64_t othersInBed(int bed, int stay) const {
         const Nights& s = nights_[stay];
         const std::int64_t shared = beds_.sum(bed, s.first, s.end);
         return bedOf_[stay] == bed ? shared - (s.end - s.first) : shared;
     }
-    // The summed shared nights of every opposite-gender pair of stays in one
-    // SAME_GENDER room.
+    // Shared nights over every mixed-gender pair in one SAME_GENDER room.
     std::int64_t mixedPairs() const { return mixedPairs_; }
 
-    // --- Changes that have not been made (previews) ---
-    // What bedConflictCost of `bed` changes by when the stays of `batch` leave
-    // and join it: each against the others counted there now, then every pair
-    // of the batch put right.
+    // The change of bedConflictCost of `bed` if the stays of `batch` leave and join it: each
+    // against the others there now, then every pair of the batch corrected.
     std::int64_t bedNightsChange(int bed, const optimaru::UnitBatch& batch) const {
         std::int64_t change = 0;
         for (int i = 0; i < batch.left_count; ++i) {
@@ -258,7 +200,7 @@ public:
         }
         return change;
     }
-    // mixedPairs() once the stays have moved.
+    // mixedPairs() after these moves.
     std::int64_t mixedPairsAfter(const optimaru::EntityMove* moves, int count) const {
         std::int64_t pairs = mixedPairs_;
         for (int i = 0; i < count; ++i) {
@@ -269,7 +211,7 @@ public:
             for (int j = 0; j < i; ++j) {
                 const optimaru::EntityMove& b = moves[j];
                 if (nights_[a.entity].gender == nights_[b.entity].gender) continue;
-                // The two were each counted against where the other is now.
+                // Each of the two was counted against where the other is now.
                 const int bFrom = sharedRoomOf(b.from_unit);
                 const int bTo = sharedRoomOf(b.to_unit);
                 const int together = (to >= 0 && to == bTo) + (from >= 0 && from == bFrom) -
@@ -281,8 +223,8 @@ public:
     }
 
 private:
-    // What the grids need of a stay: the days [first, end) it occupies, none
-    // when it departs before it arrives, and the row of its gender in a room.
+    // The days [first, end) a stay occupies (none when it departs before it arrives) and its
+    // gender's row in a room.
     struct Nights {
         int first;
         int end;
@@ -292,13 +234,13 @@ private:
         return std::max(0, std::min(nights_[a].end, nights_[b].end) -
                                    std::max(nights_[a].first, nights_[b].first));
     }
-    // The SAME_GENDER room of a bed, or -1 (another room, no bed, unassigned).
+    // The SAME_GENDER room of a bed, or -1 (another room, "no bed", unassigned).
     int sharedRoomOf(int value) const {
         return value >= 0 && value < static_cast<int>(sharedRoomOfBed_.size())
                        ? sharedRoomOfBed_[value]
                        : -1;
     }
-    // The nights `stay` shares with the opposite-gender stays counted in `room`.
+    // The nights `stay` shares with the other gender in `room`.
     std::int64_t partnersIn(int room, int stay) const {
         const Nights& s = nights_[stay];
         return room < 0 ? 0 : roomGenders_.sum(room * 2 + 1 - s.gender, s.first, s.end);
@@ -334,10 +276,6 @@ private:
     std::int64_t mixedPairs_ = 0;
 };
 
-// ---------------------------------------------------------------------------
-// Cross-unit global constraints
-// ---------------------------------------------------------------------------
-// Shared base: the aggregates are kept from joins and leaves alone.
 using MemberChangeGlobalConstraint = optimaru::MemberChangeGlobalConstraint<BedPlan>;
 
 }  // namespace ba

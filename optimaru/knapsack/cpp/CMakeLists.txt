@@ -1,5 +1,4 @@
-# knapsack: the C++ core, its demo and its tests. Added by the root CMakeLists.txt,
-# which defines the header-only engine target `optimaru`.
+# knapsack: the C++ core, its demo and its tests. Added by the root CMakeLists.txt.
 
 add_library(ks_core
     ks/score/calculation/score_calculator.cpp
@@ -21,9 +20,6 @@ add_executable(ks_test ${OPTIMARU_TESTS_DIR}/knapsack/cpp/ks_test.cpp)
 target_link_libraries(ks_test PRIVATE ks_core)
 target_compile_options(ks_test PRIVATE -Wall -Wextra)
 
-# Plugin-assembly path (ks/constraints.hpp): the same score decomposed into
-# one component per constraint on the engine's DecomposedObjective,
-# checked bit-for-bit against the full recompute.
 add_executable(ks_plugin_test ${OPTIMARU_TESTS_DIR}/knapsack/cpp/ks_plugin_test.cpp)
 target_link_libraries(ks_plugin_test PRIVATE ks_core)
 target_compile_options(ks_plugin_test PRIVATE -Wall -Wextra)

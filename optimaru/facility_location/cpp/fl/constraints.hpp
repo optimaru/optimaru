@@ -1,17 +1,9 @@
 #ifndef FL_CONSTRAINTS_HPP
 #define FL_CONSTRAINTS_HPP
 
-// ---------------------------------------------------------------------------
-// Constraint plugins — umbrella header
-// ---------------------------------------------------------------------------
-// One component per file under score/constraint/, named after its struct
-// (FacilityCapacityCost -> score/constraint/facility_capacity_cost.hpp); common.hpp
-// holds what all of them need (the calculator aliases and the "prepare() has
-// run" guard) and carries the pattern's documentation.
-//
-// Including this header still gives the whole set, so nothing that used it has
-// to change. Adding a component is a file plus a line here (and a line in
-// defaultConstraints below when it belongs to the default assembly).
+// All constraint components. Each has its own file under score/constraint/, named after its struct;
+// what they share is in common.hpp. To add one: a file, an include here and, for the default set, a
+// line in defaultConstraints() below.
 
 #include "fl/score/constraint/common.hpp"
 #include "fl/score/constraint/distance_from_facility_cost.hpp"
@@ -20,23 +12,8 @@
 
 namespace fl {
 
-// ---------------------------------------------------------------------------
-// Standard assembly
-// ---------------------------------------------------------------------------
-// The full constraint set, every component at its own defaults:
-//
-//   facilityCapacityCost       hard, weight 1
-//   facilitySetupCost          soft, weight 2
-//   distanceFromFacilityCost   soft, weight 6
-//
-// A default solve searches on this assembly, and it scores bit-for-bit like
-// ScoreCalculator::score (which reads the same kDefaultWeight constants). It
-// is also the domain's constraint catalog: constraint_info() reads the
-// defaults off it, so they live in the component constructors and nowhere
-// else.
-//
-// `defaultConstraints()` hands the whole set back as a ConstraintAssembly, so
-// a caller states only what differs from it:
+// The default constraints, each with its own defaults. constraint_info() reads the catalog off this
+// assembly. Change single ones by name:
 //
 //     DecomposedCalculator calc;
 //     defaultConstraints()
@@ -44,9 +21,6 @@ namespace fl {
 //         .soft("facilityCapacityCost")
 //         .drop("distanceFromFacilityCost")
 //         .into(calc);
-//
-// `addDefaultConstraints(calc)` is the same set poured straight into a
-// calculator, for callers that change nothing.
 inline ConstraintAssembly defaultConstraints() {
     ConstraintAssembly assembly;
     assembly.emplace<FacilityCapacityCost>();

@@ -2,10 +2,7 @@ from ..._constraint import Constraint
 
 
 class PairedRequestCost(Constraint):
-    """Requests with only one node on a route. Default: hard, weight 1000.
-
-    Half a delivery is worse than none — goods get loaded and never dropped off,
-    or dropped off from nowhere. Structural on the CP-SAT reference (hard only)."""
+    """Requests with only one of their two stops on a route. Default: hard, weight 1000."""
 
     name = "paired_request_cost"
     label_en = "Paired request"

@@ -1,4 +1,4 @@
-"""Jobs with no crew or no working day to go to, and fields assigned after a score."""
+"""Jobs without a crew or a working day, and fields changed after a score."""
 
 from datetime import date
 
@@ -22,7 +22,7 @@ JOBS = [JobModel(id="j", name="Job", duration_in_days=1)]
     ],
 )
 def test_jobs_with_nowhere_to_go_are_refused(fields):
-    """They used to come back unassigned under a perfect (0, 0) score: unassigned jobs cost nothing."""
+    """Unassigned jobs cost nothing: they would come back unassigned under a perfect score."""
     model = MaintenanceScheduleModel(jobs=JOBS, **fields)
     for constraints in (None, get_constraints()):
         with pytest.raises(ValueError, match="jobs but no crew or no working day"):

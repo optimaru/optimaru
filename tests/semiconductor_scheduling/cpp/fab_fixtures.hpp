@@ -1,8 +1,7 @@
 #ifndef FAB_TEST_FIXTURES_HPP
 #define FAB_TEST_FIXTURES_HPP
 
-// Shared by fab_test.cpp and fab_plugin_test.cpp: check(), a fixture
-// builder addressing everything by id, and seeded random instances.
+// Shared by the C++ tests: check(), a fixture builder by ids and random instances.
 
 #include <algorithm>
 #include <array>
@@ -28,8 +27,8 @@ using namespace fab;
 
 inline int failures = 0;
 
-// Not optimaru/testing/check.hpp on purpose: these tests loop over thousands
-// of expectations, so this check() prints the failures only.
+// Prints only the failures, unlike optimaru/testing/check.hpp: these tests check thousands of
+// times.
 inline void check(bool condition, const std::string& what) {
     if (!condition) {
         ++failures;
@@ -51,7 +50,7 @@ struct Option {
     std::int64_t preference = 0;
 };
 
-// Builds a SemiconductorSchedule by ids, like the Python models do.
+// Builds a SemiconductorSchedule by ids.
 struct Builder {
     SemiconductorSchedule s;
     std::map<std::string, int> machines;
@@ -93,7 +92,7 @@ struct Builder {
         s.lots.push_back(std::move(l));
         return *this;
     }
-    // Appends a route step to the LAST lot added.
+    // Appends a route step to the last lot added.
     Builder& op(const std::string& id, const std::string& family, std::vector<Option> options,
                 std::vector<std::string> required = {}, Time minQueue = 0,
                 std::optional<Time> maxQueue = std::nullopt) {
@@ -148,7 +147,7 @@ struct Builder {
 
 inline std::int64_t raw(const RawTotals& totals, Term term) { return totals[termIndex(term)]; }
 
-// The registry names, in Term order.
+// The constraint names, in Term order.
 inline const char* const kTermNames[kTermCount] = {
         "machineEligibilityCost",
         "lotRoutePrecedenceCost",
@@ -172,8 +171,8 @@ inline const char* const kTermNames[kTermCount] = {
         "makespanCost",
 };
 
-// The raw cost of every constraint of `calculator` (one global each), in
-// Term order; a constraint the assembly lacks reads -1.
+// The raw cost of every constraint of `calculator`, in Term order; -1 for one the assembly does not
+// have.
 inline RawTotals rawOfAssembly(const DecomposedCalculator& calculator) {
     RawTotals out;
     out.fill(-1);
@@ -186,8 +185,7 @@ inline RawTotals rawOfAssembly(const DecomposedCalculator& calculator) {
     return out;
 }
 
-// True while every row holds the values of a complete warm-start seed: the
-// score is then that of the supplied assignments, not of a decode.
+// True while every row holds the values of a complete seed, which is scored as given.
 inline bool atSeed(const SemiconductorSchedule& s) {
     if (!s.seedComplete || s.seedValues.size() != s.rows.size()) return false;
     for (std::size_t r = 0; r < s.rows.size(); ++r) {
@@ -196,9 +194,8 @@ inline bool atSeed(const SemiconductorSchedule& s) {
     return true;
 }
 
-// How often each term was non-zero over the decoded states of a walk: a
-// full-vs-incremental walk only proves a term's incremental update if the
-// term actually moved away from 0.
+// How often each term was non-zero during a walk: the walk only proves a term's incremental update
+// if the term moved away from 0.
 struct TermHits {
     std::array<std::int64_t, kTermCount> hits{};
 
@@ -206,7 +203,7 @@ struct TermHits {
         for (int t = 0; t < kTermCount; ++t)
             hits[static_cast<std::size_t>(t)] += totals[static_cast<std::size_t>(t)] != 0 ? 1 : 0;
     }
-    // The terms never seen non-zero, comma-separated ("" = none).
+    // The terms that were never non-zero, comma-separated.
     std::string missing() const {
         std::string out;
         for (int t = 0; t < kTermCount; ++t) {
@@ -218,9 +215,9 @@ struct TermHits {
     std::int64_t fewest() const { return *std::min_element(hits.begin(), hits.end()); }
 };
 
-// A seeded random instance with a random (not decoded) assignment list:
-// re-entrant routes, repeated machine options, batch tools, duplicate setup
-// and transport entries, downtime, duplicated required resources, 0-4 pins.
+// A random instance with a random assignment list (not decoded): re-entrant routes, repeated
+// machine options, batch tools, duplicate setup and transport entries, downtime, resources listed
+// twice, 0-4 pins.
 inline SemiconductorSchedule randomInstance(std::uint64_t seed) {
     std::mt19937_64 rng(seed);
     auto pick = [&rng](int low, int high) {
@@ -281,12 +278,10 @@ inline SemiconductorSchedule randomInstance(std::uint64_t seed) {
         b.setup(groups[pick(0, 2)], families[pick(0, 2)], families[pick(0, 2)], pick(0, 4));
     for (int k = pick(0, 5); k > 0; --k)
         b.transport(groups[pick(0, 2)], groups[pick(0, 2)], pick(0, 4));
-    // Pins: on the last option of a machine, with its duration. Pins are
-    // fixed obstacles to the decoder, so in a decoded state only pins that
-    // overlap each other make the unary overload, the batch overload and the
-    // family conflict non-zero. Half the instances therefore cluster their
-    // pins on one machine within a few time units (adding that machine as an
-    // option where an operation lacks it).
+    // Pins are on the last option of a machine, with its duration. In a decoded schedule only pins
+    // that overlap each other make the two overloads and the family conflict non-zero, so half the
+    // instances put their pins on one machine within a few time units (adding it as an option where
+    // needed).
     std::vector<std::pair<int, int>> keys;
     for (int l = 0; l < lotCount; ++l) {
         for (int o = 0;
@@ -324,7 +319,6 @@ inline SemiconductorSchedule randomInstance(std::uint64_t seed) {
         b.s.pinnedAssignments.push_back(
                 {l, o, machine, start, start + last->duration, std::nullopt});
     }
-    // A random assignment list (data mode).
     const char* ids[] = {"", "RUN1", "RUN2", "B001", "B002"};
     for (const auto& [l, o] : keys) {
         if (pick(0, 6) == 0) continue;
@@ -349,7 +343,7 @@ inline SemiconductorSchedule randomInstance(std::uint64_t seed) {
     return b.build();
 }
 
-// A random decision value per row: (rank, slot) with ties, occasionally -1.
+// A random value: (rank, slot) with ties, now and then -1.
 inline int randomValue(const SemiconductorSchedule& s, std::mt19937_64& rng, bool allowUnassigned) {
     if (allowUnassigned && rng() % 25 == 0) return -1;
     const int rank = static_cast<int>(rng() % static_cast<std::uint64_t>(s.rowCount()));

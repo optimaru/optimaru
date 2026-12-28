@@ -1,20 +1,12 @@
-"""Constraint catalog — a plugin registry with one class per constraint.
+"""Constraint catalog: a registry with one class per constraint.
 
-Each built-in constraint is a subclass of the engine's spec of the same
-constraint (`optimaru.school_timetabling.constraints`): one name per constraint across the
-engine, this CP-SAT reference, the server and the timetable penalties
-(`unassigned_lessons_cost`, `class_conflict_cost`, ... `parallel_groups_cost`),
-and the same five knobs, ``(weight=None, level=None, exponent=1.0, *,
-offset=0.0, clip=True)``. The defaults (level, weight, flippability) are the
-engine's — read from
-`optimaru.school_timetabling.constraint_info()`, the C++ components' kDefaultLevel /
-kDefaultWeight — never restated here.
+Each built-in constraint is a subclass of the engine's spec of the same name
+(`optimaru.school_timetabling.constraints`), with the same five knobs, ``(weight=None, level=None, exponent=1.0,
+*, offset=0.0, clip=True)``. The default levels and weights are read from
+`optimaru.school_timetabling.constraint_info()`.
 
-`solve()` takes a single list of these objects — no separate hard and soft
-lists; each constraint decides itself whether to block with `model.add()`
-(hard) or return a penalty expression (soft). When `build()` returns None it
-acted as a hard constraint only; an expression it returns becomes the penalty
-term named `name`.
+`solve()` takes one list of these objects. `build()` either blocks with `model.add()` (hard) and returns None,
+or returns a penalty expression (soft), which becomes the penalty term named `name`.
 
     from teacher_scheduling.solver.registry import UnassignedLessonsCost, default_constraints, merge
 
@@ -25,49 +17,33 @@ term named `name`.
         constraints=merge(default_constraints(), UnassignedLessonsCost(level="soft", weight=10_000)),
     )
 
-The knobs on the CP-SAT path:
+The knobs in CP-SAT:
 
 - ``weight``   ``None`` = the engine default; otherwise a non-negative integer
-               (CP-SAT objectives are integral). On a hard constraint the
-               weight only switches it: 0 leaves it out, anything else
-               enforces it.
+               (CP-SAT objectives are integral). On a hard constraint 0
+               leaves it out and anything else enforces it.
 - ``level``    ``None`` = the default level. ``"hard"`` on a soft constraint
-               forbids every violation (``model.add(expr == 0)``); ``"soft"``
-               on ``unassigned_lessons_cost`` is partial timetabling (at most
-               the weekly periods, the shortfall a penalty). The other hard
-               constraints are model constraints here and refuse ``"soft"``;
-               ``fixed_slots_cost`` / ``parallel_groups_cost`` are never
-               flippable (the engine refuses it too).
-- ``exponent`` only 1.0 (a documented CP-SAT limitation: the objective is
-               linear).
-- ``offset`` / ``clip``  an integral offset on a SOFT constraint, shaped as the
-               engine shapes it: the one total of a global constraint, or each
-               calendar slot of `avoided_period_cost` / `non_preferred_period_cost`
-               (every slot, an empty one included — the literal formula charges
-               it). ``clip=True`` counts only what lies beyond the offset,
-               ``clip=False`` shifts the penalty as it is. A hard constraint
-               (a model constraint here) and a fractional offset refuse a
-               non-zero offset. ``clip=False`` with a non-zero offset on the
-               hard level (the knob's, or the default) is refused first, in the
-               engine's words: hard 0 must mean no violation.
+               forbids every violation (``model.add(expr == 0)``). ``"soft"``
+               works on ``unassigned_lessons_cost`` only (partial
+               timetabling: the shortfall is a penalty); the other hard
+               constraints refuse it.
+- ``exponent`` only 1.0: the objective is linear.
+- ``offset`` / ``clip``  an integral offset on a soft constraint, shaped as in
+               the engine: on the one total of a global constraint, or on
+               each calendar slot of `avoided_period_cost` /
+               `non_preferred_period_cost`, empty ones included. A fractional
+               offset, and any offset on a hard constraint, are refused.
 
-A constraint may be listed several times in `solve(constraints=...)`: each
-entry is its own instance with its own knobs, adding its own objective term
-(``Timetable.penalties`` reports each name's raw count once). `merge` keeps
-its replace-by-name semantics.
+The same constraint may be listed several times in `solve(constraints=...)`: each entry adds its own objective
+term (``Timetable.penalties`` reports each name's raw count once). `merge` replaces by name.
 
-A custom constraint without `weight` is looked up with
-`ObjectiveWeights.weight_for(name)`, and defaults to 1 if not found there
-either.
+A custom constraint without `weight` takes `ObjectiveWeights.weight_for(name)`, or 1 if that has none.
 
-The catalog (`CONSTRAINT_TYPES` / `constraint_specs()`) is the single source a
-caller reads to learn "which constraints can be switched on, with which
-parameters". A separately maintained list of names would drift from the
-solver, so read it from here rather than copying it by hand.
+`CONSTRAINT_TYPES` / `constraint_specs()` list the constraints and their parameters; read them instead of
+copying the names.
 
-Note: `validate.validate_timetable` / `compute_penalties` check against the
-default configuration only. Whether a solution obtained with relaxed or
-injected custom constraints respects those rules is for the caller to verify.
+`validate.validate_timetable` and `compute_penalties` check the default configuration only. With relaxed or
+custom constraints, the caller has to check those.
 """
 
 from collections.abc import Iterable, Sequence
@@ -93,16 +69,11 @@ ENGINE_DEFAULTS: dict[str, Any] = {row.name: row for row in _engine_constraint_i
 
 
 def _check_literal_offset(name: str, level: str, offset: float, clip: bool) -> None:
-    """``clip=False`` with an offset != 0 stays off the hard level, in the engine's words.
+    """Refuse ``clip=False`` with an offset != 0 on the hard level, in the engine's words.
 
-    The rule of the engine (python::checkLiteralOffset) and of the
-    ``optimaru.school_timetabling`` score() mirror, word for word: the literal formula
-    charges every evaluated unit ``shape(x - offset)``, a raw 0 included, so on
-    hard it would reward slack (one unit's slack cancelling another's
-    violation) or charge units without a violation, and hard 0 must mean no
-    violation. This use case has no medium level, so only hard refuses it.
-    ``level`` is the effective one, and the offset is compared as the double
-    the engine reads (an offset of ``Fraction(1, 10**400)`` is 0.0).
+    Without the clip every unit is charged ``shape(x - offset)``, also at a raw cost of 0, so one unit's slack
+    could cancel another's violation, and hard 0 must mean no violation. ``level`` is the effective one. The
+    offset is compared as the double the engine reads (``Fraction(1, 10**400)`` is 0.0).
     """
     if clip or float(offset) == 0.0:
         return

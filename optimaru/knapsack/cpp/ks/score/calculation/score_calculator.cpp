@@ -45,9 +45,8 @@ static_assert(KnapsackCapacityCost::kDefaultLevel == optimaru::Level::Hard &&
 
 [[noreturn]] void invalid(const std::string& message) { throw std::invalid_argument(message); }
 
-// The weights, the values and every resource's usages each add up to at most
-// 2^53, so no load, usage or value total can leave int64 (or the integers a
-// double holds) whatever the selection.
+// The weights, the values and the usages of a resource each add up to at most 2^53, so that every
+// total stays exact in an int64 and a double.
 constexpr std::int64_t kMaxTotal = std::int64_t{1} << 53;
 
 void addBounded(std::int64_t& total, std::int64_t amount, const std::string& what) {
@@ -159,7 +158,6 @@ RawCosts ScoreCalculator::rawCosts(KnapsackProblem& problem) {
     const int n = problem.itemCount();
     auto selected = [&problem](int i) { return problem.items[i].isSelected(); };
 
-    // hard 1. knapsackCapacityCost
     std::int64_t load = 0;
     std::int64_t value = 0;
     for (int i = 0; i < n; ++i) {
@@ -170,7 +168,6 @@ RawCosts ScoreCalculator::rawCosts(KnapsackProblem& problem) {
     }
     const std::int64_t capacityOverflow = load > problem.capacity ? load - problem.capacity : 0;
 
-    // hard 2. resourceCapacityCost (declared resources only)
     std::int64_t resourceOverflow = 0;
     for (const Resource& resource : problem.resources) {
         std::int64_t usage = 0;
@@ -182,13 +179,11 @@ RawCosts ScoreCalculator::rawCosts(KnapsackProblem& problem) {
         if (usage > resource.capacity) resourceOverflow += usage - resource.capacity;
     }
 
-    // hard 3. / 4. mandatoryItemsCost / forbiddenItemsCost (per entry)
     std::int64_t missingMandatory = 0;
     for (int index : problem.mandatoryItems) missingMandatory += selected(index) ? 0 : 1;
     std::int64_t chosenForbidden = 0;
     for (int index : problem.forbiddenItems) chosenForbidden += selected(index) ? 1 : 0;
 
-    // hard 5. selectionGroupBoundsCost
     std::int64_t groupViolation = 0;
     for (const SelectionGroup& group : problem.selectionGroups) {
         std::int64_t count = 0;
@@ -198,7 +193,6 @@ RawCosts ScoreCalculator::rawCosts(KnapsackProblem& problem) {
         groupViolation += (under > 0 ? under : 0) + (over > 0 ? over : 0);
     }
 
-    // hard 6. itemDependencyCost
     std::int64_t unmetDependencies = 0;
     for (int i = 0; i < n; ++i) {
         if (!selected(i)) continue;
@@ -224,7 +218,6 @@ Score ScoreCalculator::score(KnapsackProblem& problem) {
             -(kCapacityWeight * raw.capacityOverflow + kResourceWeight * raw.resourceOverflow +
               kMandatoryWeight * raw.missingMandatory + kForbiddenWeight * raw.chosenForbidden +
               kGroupWeight * raw.groupViolation + kDependencyWeight * raw.unmetDependencies);
-    // soft 7. selectedValueCost: raw -(value), so the soft score is +value.
     score.soft = static_cast<double>(kValueWeight * raw.value);
     problem.score = score;
     return score;

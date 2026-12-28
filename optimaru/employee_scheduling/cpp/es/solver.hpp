@@ -9,95 +9,53 @@
 
 namespace es {
 
-// Thin domain-side wrapper around the generic engine. It wires up the domain
-// pieces (the constraint assembly of es/constraints.hpp and the guided
-// move-selection heuristics) and delegates solving to
-// optimaru::Solver<EmployeeSchedule>.
+// Solves a roster with optimaru::Solver: the default constraints, a construction and the moves
+// below.
 class Solver {
 public:
-    // The limits, the seed, the parallel starts, the callback and the ruin &
-    // recreate knobs are the shared ones of optimaru/solver_config.hpp. Here:
-    //   history_length         400 by default. There is no automatic size: 0
-    //                          is refused
-    //   parallel_solver_count  solve(schedule) runs that many;
-    //                          solve(schedule, calculator) runs one. In Python
-    //                          Solver.solve_with_constraints runs that many
-    //                          with a calculator each, and only solve_request
-    //                          puts its starts in separate processes
+    // Shared settings: optimaru/solver_config.hpp. history_length is 400, without an automatic
+    // size: 0 is refused. parallel_solver_count holds for solve(schedule); solve(schedule,
+    // calculator) runs one start.
     struct Config : optimaru::SolverConfigBase<Score>, optimaru::RuinRecreateConfig {
         Config() { history_length = 400; }
 
-        // Fraction of the total time budget reserved for the post-local-search
-        // greedy hard-repair. Local search runs for time_limit*(1-fraction) and
-        // the repair gets the rest, so total wall time still respects
-        // time_limit. Clamped to [0, 0.9).
-        //
-        // Default 0 (off): local search already returns its best-so-far — the
-        // least-infeasible solution it found. The extra greedy pass was measured
-        // not to improve on that best (a single relocation cannot dent
-        // violations spread over a worker's whole run) and its reserve only
-        // costs local-search time. Kept as a knob for instances where local
-        // search ends a few points short of feasible and a final greedy push
-        // closes the gap.
+        // The share of the time budget, in [0, 0.9), kept for a greedy repair of hard violations
+        // after the local search. The total stays within time_limit. Off by default, because the
+        // search already returns its best solution; useful when it ends a few points short of
+        // feasible.
         double greedy_repair_budget_fraction = 0.0;
 
-        // Guided move selection (A: pick a skill-capable, available target
-        // employee; B: bias the shift toward employees with hard violations).
-        // Set false for plain uniform-random move selection.
+        // Prefer employees who have the skill and are available, and shifts of employees with a
+        // hard violation. False = uniform random moves.
         bool guided_moves = true;
         bool employee_greedy_construction = true;
 
-        // Destroy-and-repair as an ORDINARY acceptor-judged move, on top of
-        // the stagnation kick (engine
-        // StrategySettings::ruin_recreate_weight). Probability that a step is a
-        // small ruin + greedy repair instead of a sampled change/swap; a
-        // rejected one is rolled back like any other move. It draws from the
-        // same adaptive ruin-operator pool as the kick, so with
-        // employee_ruin_moves on the domain's own employeeHotRuin is one of the
-        // operators it can pick — the difference from the kick is the
-        // cadence (every step by weight, not on stagnation) and that the
-        // acceptor gets a veto.
+        // The probability that a step is a small ruin and recreate, judged by the acceptance rule
+        // and rolled back when rejected. It draws from the same ruin operators as the kick, which
+        // runs only on stagnation.
         double ruin_recreate_as_move_weight = 0.0;
         int ruin_recreate_as_move_max_ruin = 12;
 
-        // Best-improvement descent over one nearby shift pair (engine
-        // StrategySettings::descent_weight): enumerate every employee for
-        // both shifts plus their swap, apply the best improving one, repeat
-        // until the pair is locally optimal. Always improving, so it bypasses
-        // the acceptor. Picks its first shift through the same violation
-        // guidance as the change moves when guided_moves is on.
-        //
-        // One descent costs ~2 * employeeCount score evaluations, which is
-        // what makes it affordable HERE: the value range is the employee
-        // list, usually orders of magnitude smaller than a routing domain's
-        // positions or a timetable's slot x room grid. A sweep picked 0.02:
-        // a clear gain on large rosters, a wash on small ones. Past ~0.05 the
-        // descent starts starving the ordinary move mix and the gain shrinks.
+        // The probability that a step is a best-improvement descent over a pair of nearby shifts:
+        // every employee for each, and their swap, until nothing improves. About 2 * employees
+        // evaluations. It only improves, so it skips the acceptance rule. Tuned on the benchmark;
+        // above about 0.05 it takes too much time from the other moves.
         double descent_weight = 0.02;
         int descent_max_sweeps = 4;
 
-        // Temporal nearby selection (engine NeighborSettings): distance
-        // between two shifts is |start - start| in minutes, so swap partners,
-        // descent pairs and the LNS related-ruin cluster stay inside the time
-        // window where the pairwise hard constraints (overlap, one-per-day,
-        // min-rest) actually interact. Neighbor-list size is auto-derived from
-        // the densest 24h window of the instance. Same pattern as
-        // school-timetabling's adopted same-group nearby.
+        // Prefer shifts that start at about the same time (|start - start| in minutes) for swap
+        // partners, descent pairs and the related ruin: that is where overlap, one shift a day and
+        // rest matter. The list size follows from the busiest 24 hours.
         bool nearby_shifts = true;
-        // Default 0.65: measured best compromise across roster sizes. 0.8 wins
-        // bigger on rosters of ~1000 shifts but costs small rosters their soft
-        // budget once hard converges (same-day swaps cannot move the date-based
-        // soft terms). For large-only workloads prefer 0.8.
+        // Tuned on the benchmark. 0.8 is better for about 1000 shifts and more, but worse for small
+        // rosters: swaps within a day cannot change the costs on dates.
         double nearby_shifts_probability = 0.65;
 
-        // Assignment move mix. Weights are relative; 0 disables a move.
+        // Relative weights of the moves; 0 turns one off.
         double change_weight = 0.75;
         double swap_weight = 0.25;
 
-        // Employee-scheduling-specific assignment operators registered through the
-        // engine's custom move hooks. They complement the generic change/swap
-        // moves with stronger domain moves while keeping the same score
-        // calculator and acceptor protocol.
+        // Moves of this use case, beside change and swap.
         bool smart_change_moves = false;
         int smart_change_candidate_count = 6;
         bool employee_day_repair_moves = true;
@@ -105,38 +63,24 @@ public:
         int employee_run_repair_max_days = 3;
         bool employee_window_moves = true;
         int employee_window_max_days = 3;
-        // EmployeeWindowSwapMove's partners (es/move/custom/window_swap.hpp). How many partners a
-        // window move tries: more than 1 swaps the window with each through
-        // the editor and proposes the best scoring swap (a score evaluation
-        // per partner). 1, the default, draws one partner and proposes its
-        // swap unscored, as the move always has.
+        // How many partners a window move tries (move/custom/window_swap.hpp). More than 1: each
+        // swap is scored and the best proposed. 1: proposed unscored.
         int employee_window_partners = 1;
-        // Draw the partners among the employees eligible for the seed shift
-        // (its skill, not on leave on it) instead of among all employees.
-        // Only the seed shift is checked, not the window's other shifts.
-        // Default off.
+        // Draw the partners from the employees eligible for the seed shift. The window's other
+        // shifts are not checked.
         bool employee_window_eligible_partners = false;
-        // Cap how often the adaptive custom-operator pool gets a turn. Window
-        // swaps are much costlier than sampled change/swap moves and can
-        // otherwise monopolize the selector after one reward. 0.30-0.40 is a
-        // plateau in interleaved A/B runs across roster sizes. Re-measure if
-        // move economics shift.
+        // How often the use case's own moves get a step. Window swaps cost much more than change
+        // and swap and would otherwise take over. Tuned on the benchmark.
         double custom_move_probability = 0.30;
         bool employee_ruin_moves = true;
 
-        // Allow the search to leave a shift UNASSIGNED (employeeIndex = -1).
-        // The default fills every shift (the value range is the employee list,
-        // so no move ever produces -1); enable this to let local search empty a
-        // slot when that improves the score — needed when shifts are optional
-        // coverage slots (staffing floor via shift_coverage_cost) rather than
-        // fixed demand, or when there may be too few people for the shifts and
-        // unassigned_shifts_cost is soft. Default off: with the
-        // unassigned_shifts_cost hard rule (the usual setup) an empty slot is
-        // penalized and refilled anyway.
+        // Let the search leave a shift open (employeeIndex = -1). Useful when shifts are optional
+        // cover (shift_coverage_cost as a minimum) or there may be too few people, with
+        // unassigned_shifts_cost on soft. With that cost on hard an open shift is filled again
+        // anyway.
         bool employee_unassign_moves = false;
 
-        // Sequence move mix. Exposed for parity with the generic engine; employee
-        // scheduling is assignment-shaped, so these do not affect this domain.
+        // For ordered lists; unused here.
         double relocate_weight = 0.5;
         double list_swap_weight = 0.3;
         double two_opt_weight = 0.2;
@@ -147,20 +91,13 @@ public:
     Solver() = default;
     explicit Solver(Config config) : config_(std::move(config)) {}
 
-    // Solves on the default constraint assembly (addDefaultConstraints: the
-    // eight defaults), each parallel start on an assembly of its own. The
-    // final schedule.score is the full recompute, ScoreCalculator::score.
+    // Solves at the default constraints, each parallel start with a calculator of its own. The
+    // final schedule.score is ScoreCalculator::score.
     void solve(EmployeeSchedule& schedule);
 
-    // Solves with a caller-assembled plugin calculator (see es/constraints.hpp):
-    // pick constraints and weights, then pass the assembly here. The same
-    // guided move selection applies — violation guidance comes from the
-    // calculator's penalized_units(). The final schedule.score is computed by
-    // THIS calculator (custom weights included), and the calculator is left
-    // primed on the final solution so constraint_totals() explains the score.
-    // Structurally compatible delta constraints are grouped automatically;
-    // unsupported constraints remain on the individual generic delta path.
-    // Always one search: Config::parallel_solver_count is ignored here.
+    // The same solve, scored by the caller's assembly (es/constraints.hpp). The calculator stays on
+    // the final solution, so constraint_totals() explains schedule.score. One start only:
+    // parallel_solver_count is ignored. The moves are guided by the calculator's penalized_units().
     void solve(EmployeeSchedule& schedule,
                optimaru::DecomposedObjective<EmployeeSchedule>& calculator);
 

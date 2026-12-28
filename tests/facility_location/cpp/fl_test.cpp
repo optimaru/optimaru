@@ -1,16 +1,4 @@
-// Facility-location unit tests (engine test/ style: check() + non-zero exit on
-// any failure):
-//   (a) every constraint verified in isolation against hand-computed scores,
-//       a violating (positive) and a clean (zero) case each, at the
-//       components' kDefaultWeight (1 / 2 / 6)
-//   (b) incremental score == full recompute across a long random walk driven
-//       through the engine's Editor protocol (before/set/after)
-//   (c) a small instance solved under ScoreChecks::ScoreChecks::Full
-//   (d) a demo-scale instance reaches 0hard with every consumer assigned
-//   (e) the parallel multi-start path (its own workers, so CloseFacilityMove
-//       is registered in each) returns a consistent best solution
-//   (f) consumer distance weights and a given distance matrix: hand-computed
-//       scores, refused shapes, and (b) and (c) again with both set
+// Tests of the scoring, distance weights, given distances and the default solve.
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -62,16 +50,12 @@ void addConsumer(FacilityLocationProblem& problem, double latitude, double longi
     problem.consumers.push_back(consumer);
 }
 
-// -------------------------------------------------------------------------
-// (a) Each constraint in isolation, full recompute vs hand-computed scores.
-// Degree offsets are chosen binary-exact (0.25, 0.75, 1.0) so the expected
-// meter distances are unambiguous: 0.25 deg = 27750 m, and the (0.75, 1.0)
-// right triangle gives 1.25 deg = 138750 m.
-// -------------------------------------------------------------------------
+// Each constraint against hand-calculated scores. The offsets in degrees are exact in binary: 0.25
+// deg = 27750 m, and (0.75, 1.0) is 1.25 deg = 138750 m.
 void verifyConstraints() {
     std::printf("== (a) Verifying each constraint in isolation ==\n");
 
-    // hard 1: facilityCapacityCost — demand 30 on capacity 20 -> -10.
+    // Demand 30 on capacity 20: 10 over.
     {
         FacilityLocationProblem p;
         addFacility(p, 0, 0, /*setupCost*/ 0, /*capacity*/ 20);
@@ -79,15 +63,13 @@ void verifyConstraints() {
         addConsumer(p, 0, 0, /*demand*/ 15, /*facility*/ 0);
         checkScore("facilityCapacityCost overflow", ScoreCalculator::score(p), -10, 0);
     }
-    // hard 1: demand within capacity costs nothing.
     {
         FacilityLocationProblem p;
         addFacility(p, 0, 0, 0, 20);
         addConsumer(p, 0, 0, 15, 0);
         checkScore("facilityCapacityCost within (zero)", ScoreCalculator::score(p), 0, 0);
     }
-    // hard 1: a facility no consumer
-    // uses is never penalized — even with a pathological negative capacity.
+    // A facility without consumers costs nothing, even with a negative capacity.
     {
         FacilityLocationProblem p;
         addFacility(p, 0, 0, 0, -5);  // unused
@@ -95,14 +77,14 @@ void verifyConstraints() {
         addConsumer(p, 0, 0, 15, 1);
         checkScore("facilityCapacityCost ignores unused", ScoreCalculator::score(p), 0, 0);
     }
-    // soft 2: facilitySetupCost — one used facility, weight 2.
+    // Setup cost, weight 2.
     {
         FacilityLocationProblem p;
         addFacility(p, 0, 0, /*setupCost*/ 1000, /*capacity*/ 100);
         addConsumer(p, 0, 0, 1, 0);
         checkScore("setupCost used once", ScoreCalculator::score(p), 0, -2000);
     }
-    // soft 2: a second consumer on the same facility adds no setup cost.
+    // A second consumer on the same facility adds no setup cost.
     {
         FacilityLocationProblem p;
         addFacility(p, 0, 0, 1000, 100);
@@ -110,7 +92,6 @@ void verifyConstraints() {
         addConsumer(p, 0, 0, 1, 0);
         checkScore("setupCost not repeated", ScoreCalculator::score(p), 0, -2000);
     }
-    // soft 2: every used facility pays its own setup cost.
     {
         FacilityLocationProblem p;
         addFacility(p, 0, 0, 1000, 100);
@@ -119,7 +100,7 @@ void verifyConstraints() {
         addConsumer(p, 0, 0, 1, 1);
         checkScore("setupCost per used facility", ScoreCalculator::score(p), 0, -3000);
     }
-    // soft 2: an unused facility costs no setup, however expensive.
+    // An unused facility costs no setup.
     {
         FacilityLocationProblem p;
         addFacility(p, 0, 0, /*setupCost*/ 5000, /*capacity*/ 100);  // unused
@@ -127,37 +108,36 @@ void verifyConstraints() {
         addConsumer(p, 0, 0, 1, 1);
         checkScore("setupCost unused facility (zero)", ScoreCalculator::score(p), 0, 0);
     }
-    // soft 3: distanceFromFacilityCost — 0.25 deg = 27750 m, weight 6.
+    // 0.25 deg = 27750 m, weight 6.
     {
         FacilityLocationProblem p;
         addFacility(p, 0, 0, 0, 100);
         addConsumer(p, 0, 0.25, 1, 0);
         checkScore("distance 0.25 deg x weight 6", ScoreCalculator::score(p), 0, -166500);
     }
-    // soft 3: Euclidean composition — (0.75, 1.0) -> 1.25 deg = 138750 m.
+    // (0.75, 1.0) is 1.25 deg = 138750 m.
     {
         FacilityLocationProblem p;
         addFacility(p, 0, 0, 0, 100);
         addConsumer(p, 0.75, 1.0, 1, 0);
         checkScore("distance 3-4-5 triangle", ScoreCalculator::score(p), 0, -832500);
     }
-    // soft 3: a consumer standing on its facility costs no distance.
     {
         FacilityLocationProblem p;
         addFacility(p, 0.5, 0.5, 0, 100);
         addConsumer(p, 0.5, 0.5, 1, 0);
         checkScore("distance on the facility (zero)", ScoreCalculator::score(p), 0, 0);
     }
-    // Unassigned consumers contribute nothing (no setup, distance, demand).
+    // An unassigned consumer costs nothing.
     {
         FacilityLocationProblem p;
         addFacility(p, 0, 0, 1000, 5);
         addConsumer(p, 0, 0.25, 10);  // unassigned
         checkScore("unassigned contributes nothing", ScoreCalculator::score(p), 0, 0);
     }
-    // All three constraints at once, hand-computed:
-    //   A(setup 100, cap 10) serves demand 8 + 7 -> hard -5
-    //   B(setup 200, cap 50) serves one consumer 0.25 deg away -> 27750 m
+    // All three at once:
+    //   A (setup 100, capacity 10) has demand 8 + 7: hard -5
+    //   B (setup 200, capacity 50) has one consumer 0.25 deg away: 27750 m
     //   soft = -(2 * (100 + 200) + 6 * 27750) = -167100
     {
         FacilityLocationProblem p;
@@ -171,10 +151,7 @@ void verifyConstraints() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// Random mid-size instance for the incremental cross-check and the solves.
-// Total capacity `slack` times the total demand, spread evenly.
-// -------------------------------------------------------------------------
+// A random instance: total capacity `slack` times the total demand, spread evenly.
 FacilityLocationProblem buildRandomInstance(int facilityCount, int consumerCount,
                                             std::uint64_t seed, std::int64_t demandEach = 15,
                                             std::int64_t slack = 5) {
@@ -196,13 +173,7 @@ FacilityLocationProblem buildRandomInstance(int facilityCount, int consumerCount
     return problem;
 }
 
-// -------------------------------------------------------------------------
-// (b) Incremental score == full recompute across a random walk of change and
-// swap moves (including unassignments), driven through the Editor so
-// the before/set/after hook contract is exercised exactly like in the
-// engine.
-// -------------------------------------------------------------------------
-// Random weights in [0, 40) (some zero) and a random given matrix on `p`.
+// Random weights in [0, 40), some 0, and a random distance matrix.
 void weighAndGiveDistances(FacilityLocationProblem& p, std::uint64_t seed) {
     std::mt19937_64 rng(seed);
     std::uniform_real_distribution<double> weight(0.0, 40.0);
@@ -240,13 +211,11 @@ void verifyIncremental(bool weighted = false) {
     const int steps = 3000;
     for (int step = 0; step < steps; ++step) {
         if (unit(rng) < 0.75) {
-            // ChangeMove; 10% of the time to unassigned (-1), like the
-            // construction heuristic's starting state.
+            // A change; one time in ten to unassigned.
             const int consumer = static_cast<int>(rng() % consumerCount);
             const int value = (unit(rng) < 0.10) ? -1 : static_cast<int>(rng() % value_count);
             editor.assign(consumer, value);
         } else {
-            // SwapMove.
             const int a = static_cast<int>(rng() % consumerCount);
             const int b = static_cast<int>(rng() % consumerCount);
             const int va = p.consumers[a].facility;
@@ -254,7 +223,6 @@ void verifyIncremental(bool weighted = false) {
             editor.assign(a, vb);
             editor.assign(b, va);
         }
-        // Full recompute on the same assignment.
         for (int i = 0; i < consumerCount; ++i) {
             shadow.consumers[i].facility = p.consumers[i].facility;
         }
@@ -271,11 +239,8 @@ void verifyIncremental(bool weighted = false) {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (c) ScoreChecks::Full solve: the engine cross-checks the incremental score
-// against a full reset + recompute after every single move and throws
-// ScoreMismatchError on any divergence.
-// -------------------------------------------------------------------------
+// The engine checks every move's incremental score against a full recompute and throws
+// ScoreMismatchError when they differ.
 void verifyFullAssertSolve() {
     std::printf("== (c) FULL_ASSERT solve ==\n");
     FacilityLocationProblem p = buildRandomInstance(/*facilities*/ 6,
@@ -288,7 +253,7 @@ void verifyFullAssertSolve() {
     config.time_limit = std::chrono::seconds(2);
     config.seed = 3;
     config.score_checks = optimaru::ScoreChecks::Full;
-    // Kick early so the LNS ruin/recreate path also runs under ScoreChecks::Full.
+    // Kick early, so that ScoreChecks::Full covers ruin and recreate too.
     config.ruin_recreate_unimproved_step_trigger = 200;
     config.ruin_recreate_polish_steps = 100;
 
@@ -311,11 +276,8 @@ void verifyFullAssertSolve() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (d) Demo-scale solve: the demo instance shape (30 facilities x 150
-// capacity, 60 consumers x 15 demand) must reach 0hard with every consumer
-// assigned, well inside a few seconds.
-// -------------------------------------------------------------------------
+// 30 facilities of capacity 150 and 60 consumers of demand 15 must reach hard 0 with every consumer
+// assigned.
 void verifyDemoScaleSolve() {
     std::printf("== (d) Demo-scale solve reaches 0hard ==\n");
     FacilityLocationProblem p = buildRandomInstance(/*facilities*/ 30,
@@ -342,12 +304,7 @@ void verifyDemoScaleSolve() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (e) Parallel multi-start: parallel_solver_count > 1 runs one worker Solver
-// per start (rather than the engine's built-in multi-start, which would drop
-// the registered CloseFacilityMove), so this guards that the winning copy is
-// returned intact and its reported score is the real one.
-// -------------------------------------------------------------------------
+// With parallel starts the winner comes back complete, with its own score.
 void verifyParallelSolve() {
     std::printf("== (e) Parallel multi-start solve ==\n");
     FacilityLocationProblem p = buildRandomInstance(/*facilities*/ 20,
@@ -375,13 +332,10 @@ void verifyParallelSolve() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (f) Consumer distance weights and a given distance matrix.
-// -------------------------------------------------------------------------
 void verifyWeightsAndMatrix() {
     std::printf("== (f) Distance weights and a given distance matrix ==\n");
     {
-        // 0.25 deg = 27750 m; weight 2.5 -> 69375 weighted meters.
+        // 0.25 deg = 27750 m; weight 2.5 gives 69375.
         FacilityLocationProblem p;
         addFacility(p, 0.0, 0.0, 100, 10);
         addConsumer(p, 0.25, 0.0, 5, 0);
@@ -396,7 +350,7 @@ void verifyWeightsAndMatrix() {
         addConsumer(p, 0.25, 0.0, 5, 0);
         p.consumers[0].distanceWeight = 2.5;
         p.distances = {{1001}};
-        // llround(1001 x 2.5) = 2503 (2502.5 rounds away from zero).
+        // llround(1001 x 2.5) = 2503: 2502.5 rounds away from zero.
         checkScore("weighted distance (given matrix)", ScoreCalculator::score(p), 0,
                    -(2.0 * 100 + 6.0 * 2503));
         check(p.totalDistanceMeters() == 1001, "total_distance_meters reads the given matrix");
@@ -458,9 +412,8 @@ void verifyWeightsAndMatrix() {
     std::printf("\n");
 }
 
-// OpenFacilityMove (Config::open_facility_moves, off by default): a
-// ScoreChecks::Full solve from nothing and then from its own solution (no
-// stages, the full share), the score re-checked after every move and undo.
+// OpenFacilityMove (off by default): ScoreChecks::Full solves from nothing and from the solution
+// found.
 void verifyOpenFacilityMove() {
     std::printf("== OpenFacilityMove under FULL_ASSERT ==\n");
     check(!Solver::Config{}.open_facility_moves, "open_facility_moves is off by default");

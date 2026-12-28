@@ -13,37 +13,22 @@
 
 namespace cl {
 
-// ---------------------------------------------------------------------------
-// Score
-// ---------------------------------------------------------------------------
-// Two levels. hard = items that found no place, weight above a container's
-// limit, weight resting on an item above what it carries, items standing on
-// each other against a stacking rule or above a layer limit, items that block
-// one that leaves earlier, and a load's centre of gravity beyond its limit.
-// soft = the cost of the containers in use and
-// the groups spread over more than one container (plus the opt-in loading
-// length, load balance and shipping cost). The engine's optimaru::Score(int64 hard, double
-// soft).
+// The engine's own score, without a medium level.
 using Score = optimaru::Score;
 
-// Lengths and weights are whole numbers in the caller's unit (the guide's
-// examples use mm and g). The bounds keep one item's or one container's
-// volume inside an int64 (and so the volume of what a container holds, which
-// cannot exceed its own), and a hard cost far below the engine's limit for one
-// contribution. Sums over a whole list (unplaced items included) or a group
-// are taken in double where the moves and the construction compare them.
+// Lengths and weights are whole numbers in the caller's unit. The bounds keep the volume of an
+// item, a container and a load inside an int64, and a hard cost far below the engine's limit for
+// one contribution. A list's items may add up to more than its container: such sums are taken in
+// double.
 constexpr int kMaxLength = 1'000'000;
 constexpr std::int64_t kMaxWeight = 1'000'000'000;
-// The largest axle load, tare or empty load (a weight limit's bound, kept so
-// that a sum over the items stays far inside an int64).
+// The largest axle load, tare or empty load: a sum over the items stays far inside an int64.
 constexpr std::int64_t kMaxLimit = 1'000'000'000'000'000;
-// The largest Item::maxStackLayers (the JSON model's bound).
+// The largest Item::maxStackLayers.
 constexpr int kMaxLayers = 1'000'000'000;
-// The largest Item::priority: an unplaced item's cost stays far below the
-// engine's limit for one contribution however many there are.
+// The largest Item::priority.
 constexpr int kMaxPriority = 1'000'000;
-// The largest rate-table break and the largest dimDivisor (a billed weight is
-// a weight plus a tare, or a volume divided: it stays inside an int64).
+// The largest rate-table break and dimDivisor.
 constexpr std::int64_t kMaxBreak = std::int64_t{1} << 62;
 
 // Which of an item's orientations the decoder may use.
@@ -52,20 +37,15 @@ constexpr std::int64_t kMaxBreak = std::int64_t{1} << 62;
 //   Fixed    as given
 enum class Rotation { All = 0, Upright = 1, Fixed = 2 };
 
-// One orientation of an item: its size along x (the container's length), y
-// (its width) and z (up).
+// One orientation of an item: its size along x (the container's length), y (its width) and z (up).
 struct Orientation {
     int length = 0;
     int width = 0;
     int height = 0;
 };
 
-// ---------------------------------------------------------------------------
-// Item  (the list element)
-// ---------------------------------------------------------------------------
-// One box. The Solver puts every item at a position of one container's
-// loading order; where it then stands is derived from that order by the
-// decoder (cl/score/calculation/packing.hpp).
+// One box. The Solver puts it at a position of one container's loading order; the decoder derives
+// where it stands (cl/score/calculation/packing.hpp).
 struct Item {
     std::string id;
     int length = 0;  // as given: along x, y and z before any rotation
@@ -73,7 +53,7 @@ struct Item {
     int height = 0;
     std::int64_t weight = 0;
     Rotation rotations = Rotation::All;
-    // Weight this item can carry on top of it; 0 = nothing. Unset = no limit.
+    // Weight this item can carry; 0 = nothing. Unset = no limit.
     std::optional<std::int64_t> maxLoadOnTop;
     // Lower leaves first (a route's stop number). Unset = no order.
     std::optional<int> unloadOrder;
@@ -81,31 +61,23 @@ struct Item {
     std::optional<std::string> group;
     // Only on the floor (z = 0); other items may stand on it.
     bool bottomOnly = false;
-    // At most this many items in a column through this item, itself included:
-    // the items under it down to the floor and those on top of it. Unset = no
-    // limit.
+    // At most this many items in a column through this one, itself included. Unset = no limit.
     std::optional<int> maxStackLayers;
-    // The group the stacking rules name (ContainerLoadingProblem::stackingRules).
     std::optional<std::string> stackGroup;
-    // What leaving it out costs: unplacedItemCost (optionalItemCost for an
-    // optional item) counts an unplaced item `priority` times. 1 to 1'000'000.
+    // What leaving it out costs, 1 to 1'000'000.
     int priority = 1;
-    // Loaded where there is room, left out freely: an unplaced optional item
-    // is not an unplacedItemCost but an optionalItemCost (soft), and its
-    // weight does not count against its container's maxWeight. The decoder
-    // also leaves it out where its weight would put the items placed so far
-    // above that limit.
+    // Loaded where there is room. Left out, it counts in optionalItemCost (soft) instead of
+    // unplacedItemCost, and not against maxWeight. The decoder leaves it out where it would put the
+    // placed weight above maxWeight.
     bool optional = false;
-    // The containers it may be loaded in, by id or by one of their tags;
-    // empty = any. In another container's list it finds no place.
+    // The containers it may go in, by id or tag; empty = any. In another container it finds no
+    // place.
     std::vector<std::string> allowedContainers;
-    // The class the segregation rules name (ContainerLoadingProblem::segregationRules).
     std::optional<std::string> segregationClass;
-    // Light enough to be lifted off by hand: standing on an item that leaves
-    // earlier, it is not counted in that item's way (unloadingOrderCost).
+    // Lifted off by hand: on top of an item that leaves earlier, it is not in that item's way.
     bool manualUnload = false;
 
-    // --- derived by ScoreCalculator::updateDerived (calculate_score, solve) ---
+    // Derived by ScoreCalculator::updateDerived.
     int container = -1;  // index into containers; -1 = not placed
     int sequence = -1;   // 0-based place among the container's placed items
     int x = 0;
@@ -121,9 +93,8 @@ struct Item {
     }
 };
 
-// One axle group of a vehicle: where it is, measured along x from the
-// container's closed end (0; ahead of it is negative: a tractor's or a cab's
-// axle), what it may carry, and what it carries when the vehicle is empty.
+// One axle group of a vehicle: where it is along x from the container's closed end (negative =
+// ahead of it), what it may carry, and what it carries when the vehicle is empty.
 struct AxleGroup {
     std::string id;
     int position = 0;
@@ -131,20 +102,16 @@ struct AxleGroup {
     std::optional<std::int64_t> emptyLoad;
 };
 
-// The axle loads of a container at one stage of its route: at departure
-// (afterStop unset) and after each stop's items are unloaded. One load per
-// axle group, in the order of Container::axleGroups.
+// The axle loads at one stage of the route: at departure (afterStop unset) or after that stop is
+// unloaded. One load per axle group, in the order of Container::axleGroups.
 struct AxleStage {
     std::optional<int> afterStop;
     std::vector<double> loads;
 };
 
-// ---------------------------------------------------------------------------
-// Container  (the list owner)
-// ---------------------------------------------------------------------------
-// One physical space: a pallet, a rack bay, a cargo space, one carton. x runs
-// along `length` from the closed end (0) to the door (`length`), y along
-// `width`, z up. `items` is the decision: the item indices in loading order.
+// One physical space: a pallet, a rack bay, a cargo space, a carton. x runs along `length` from the
+// closed end (0) to the door, y along `width`, z up. `items` is the decision: the item indices in
+// loading order.
 struct Container {
     std::string id;
     int length = 0;
@@ -152,52 +119,46 @@ struct Container {
     int height = 0;
     std::optional<std::int64_t> maxWeight;
     double cost = 1.0;  // what using this container costs
-    // How high the load may reach (a hand's height), below `height`. Unset =
-    // up to `height`.
+    // How high the load may reach, if less than `height`. Unset = up to `height`.
     std::optional<int> maxStackHeight;
-    // How far the placed items' centre of gravity may lie from the
-    // container's centre, as a share of half the length (along x) and of half
-    // the width (along y). Unset = no limit.
+    // How far the load's centre of gravity may be from the container's centre, as a share of half
+    // the length (x) and half the width (y). Unset = no limit.
     std::optional<double> maxOffsetLength;
     std::optional<double> maxOffsetWidth;
-    // What items' allowedContainers may name besides the id (a reefer, a
-    // vehicle type).
+    // What allowedContainers may name besides the id (a reefer, a vehicle type).
     std::vector<std::string> tags;
-    // The vehicle's empty weight, taken at the middle of the cargo space; not
-    // with the axle groups' emptyLoad (both groups or neither). Unset = 0.
+    // The vehicle's empty weight, taken at the middle of the cargo space; not together with the
+    // axle groups' emptyLoad. Unset = 0.
     std::optional<std::int64_t> tareWeight;
-    // Two axle groups (front, rear) or none: the load each carries follows
-    // from the lever rule (axleLoadCost).
+    // Two axle groups, front then rear, or none (axleLoadCost).
     std::vector<AxleGroup> axleGroups;
-    // Shipping by billed weight (shippingCost): a used container bills at
-    // least ceil(volume / dimDivisor) (unset = its weight alone), priced by
-    // the rate table of its zone (unset = the table without a zone).
+    // For shippingCost: a container in use bills at least ceil(volume / dimDivisor) (unset = its
+    // weight alone), at the rate table of its zone (unset = the table without a zone).
     std::optional<std::int64_t> dimDivisor;
     std::optional<std::string> zone;
     std::vector<int> items;  // loading order (indices into ContainerLoadingProblem::items)
 
-    // --- derived by ScoreCalculator::updateDerived (calculate_score, solve) ---
+    // Derived by ScoreCalculator::updateDerived.
     std::vector<int> placedItems;      // the items of the list that found a place, in order
     std::vector<int> unplacedItems;    // the items of the list that found none
     std::int64_t loadedWeight = 0;     // weight of the placed items
     std::int64_t loadedVolume = 0;     // volume of the placed items
     int usedLength = 0;                // largest x + placed length; 0 when empty
     std::vector<AxleStage> axleLoads;  // with axle groups: per stage, the load on each
-    // The unloading pairs left, as unloadingOrderCost counts them: `item`
-    // (leaves later) stands in the way of `blocks` (leaves earlier), between
-    // it and the door (top = false) or on top of it (top = true).
+    // A pair unloadingOrderCost counts: `item` leaves later and is in the way of `blocks`, on top
+    // of it (top) or between it and the door.
     struct UnloadingViolation {
         int item = -1;
         int blocks = -1;
         bool top = false;
     };
     std::vector<UnloadingViolation> unloadingViolations;
-    // With a placed item: max(loadedWeight + tareWeight, dimWeight); else 0.
+    // max(loadedWeight + tareWeight, dimWeight); 0 without a placed item.
     std::int64_t billedWeight = 0;
-    // With rate tables and a placed item: the price of billedWeight; else 0.
+    // The price of billedWeight; 0 without rate tables or a placed item.
     double shippingCost = 0.0;
 
-    // --- derived by ScoreCalculator::prepare ---
+    // Derived by ScoreCalculator::prepare.
     int fillHeight = 0;  // what the decoder fills up to: maxStackHeight, at most height
     int rateTable = -1;  // index into ContainerLoadingProblem::rateTables; -1 without tables
     std::int64_t dimWeight = 0;  // ceil(volume / dimDivisor); 0 without a divisor
@@ -210,59 +171,51 @@ struct Container {
     }
 };
 
-// How the items of one group (Item::group) are to be loaded: all of them or
-// none (incompleteGroupCost), and all in one container (singleContainerCost).
+// How a group's items are loaded: all or none (incompleteGroupCost), and in one container
+// (singleContainerCost).
 struct GroupRule {
     std::string id;
     bool allOrNone = false;
     bool singleContainer = false;
 };
 
-// One segregation rule: items of classes `a` and `b` (the same class when
-// a == b) may not share a container (minDistance unset), or must stand at
-// least minDistance apart in the floor plane.
+// Items of classes `a` and `b` (which may be the same) go in different containers (minDistance
+// unset) or at least minDistance apart in the floor plane.
 struct SegregationRule {
     std::string a;
     std::string b;
     std::optional<int> minDistance;
 };
 
-// One stacking rule: items whose stackGroup is `top` may not stand on items
-// whose stackGroup is `bottom` (rest on them, base on top). Anything not
-// forbidden is allowed.
+// Items whose stackGroup is `top` may not stand on items whose stackGroup is `bottom`. Everything
+// else is allowed.
 struct StackingRule {
     std::string top;
     std::string bottom;
 };
 
-// One stop's zone along a container's length: the items whose unloadOrder is
-// `unloadOrder` belong in a band `length` long. The zones are listed door
-// side first: the first ends at the door, each next one where the one before
-// it starts, and the last reaches back to the closed end whatever its length
-// (stopZoneCost).
+// One stop's zone along a container's length: the items with this unloadOrder belong in a band
+// `length` long. The first zone listed ends at the door, each next one where the one before it
+// starts, and the last reaches back to the closed end (stopZoneCost).
 struct StopZone {
     int unloadOrder = 0;
     int length = 0;
 };
 
-// One weight break of a rate table: a shipment billed at most maxWeight
-// costs price.
+// A shipment billed at most maxWeight costs price.
 struct RateBreak {
     std::int64_t maxWeight = 0;
     double price = 0.0;
 };
 
-// What one shipment costs to ship, by its billed weight: the price of the
-// first break whose maxWeight is at least the billed weight. One table per
-// zone; the table without a zone prices the containers without one.
+// What one used container costs to ship: the price of the first break whose maxWeight is at least
+// the billed weight. One table per zone; the one without a zone prices the containers without one.
 struct RateTable {
     std::optional<std::string> zone;
     std::vector<RateBreak> breaks;  // at least one, maxWeight strictly ascending
 
-    // The price of a billed weight: the first break that covers it, the last
-    // one above them all (prepare refuses a container whose billed weight can
-    // pass the top break within its weight limit, so only a load above its
-    // max_weight reads that).
+    // Above the last break: the last price. prepare() refuses a container that can bill that much
+    // within its maxWeight, so only an overloaded one gets there.
     double priceOf(std::int64_t billed) const {
         for (const RateBreak& rateBreak : breaks) {
             if (billed <= rateBreak.maxWeight) return rateBreak.price;
@@ -271,26 +224,17 @@ struct RateTable {
     }
 };
 
-// What the moves and the construction weigh when they compare containers
-// (SwitchContainerMove, the construction's order of the empty containers):
-// the soft weights of usedContainerCost and shippingCost the solve scores
-// with. With shipping 0 (the default) or no rate tables they compare the
-// containers' cost alone, as without shipping prices.
+// How the moves and the construction weigh a container's cost against its shipping price: the soft
+// weights of usedContainerCost and shippingCost in this solve.
 struct ContainerPricing {
     double used = 1.0;
     double shipping = 0.0;
 };
 
-// ---------------------------------------------------------------------------
-// ContainerLoadingProblem
-// ---------------------------------------------------------------------------
-// What the decoder weighs when every place left for an item breaks an
-// unloading order, a load limit or a stacking rule (cl/score/calculation/packing.hpp): per
-// constraint, its weight at each level (hard, medium, soft), 0 where it is not
-// counted. The solver sets them from the constraints it scores with
-// (unplacedItemCost, unloadingOrderCost, stackingLoadCost, stackingRuleCost,
-// optionalItemCost, segregationCost, stopZoneCost); the defaults are the default
-// constraints'. Leaving an item out counts its priority times.
+// What the decoder weighs when every place left for an item breaks something
+// (cl/score/calculation/packing.hpp): per kind of violation, its weight at each level (hard,
+// medium, soft). The solver sets them from its constraints (breakWeightsOf); these are the default
+// constraints' weights. Leaving an item out counts its priority times.
 struct BreakWeights {
     double unplaced[3] = {1.0, 0.0, 0.0};     // per item left out
     double blocking[3] = {1.0, 0.0, 0.0};     // per unloading pair
@@ -304,31 +248,27 @@ struct BreakWeights {
 struct ContainerLoadingProblem {
     std::vector<Container> containers;
     std::vector<Item> items;
-    // The share of an item's base that must rest on the floor or on other
-    // items, in (0, 1].
+    // The share of an item's base that must rest on the floor or on other items, in (0, 1].
     double minSupportRatio = 0.8;
     std::vector<StackingRule> stackingRules;
     std::vector<GroupRule> groupRules;
     std::vector<SegregationRule> segregationRules;
-    // How unloadingOrderCost reads "in the way" towards the door: 0 = any
-    // item that leaves later between an item and the door (strict); > 0 = not
-    // one that lies wholly within this distance of the item's door-side face,
-    // which a worker reaches past (reach).
+    // 0 = strict. Above 0, an item that leaves later is not in the way when it is wholly within
+    // this distance of the earlier item's door-side face (unloadingOrderCost).
     int reachLength = 0;
-    // One zone per stop along every container's length, door side first
-    // (stopZoneCost); empty = none.
+    // One zone per stop, door side first (stopZoneCost); empty = none.
     std::vector<StopZone> stopZones;
-    // What a used container costs to ship by its billed weight, one table per
-    // zone (shippingCost); empty = no shipping prices.
+    // Shipping prices by billed weight, one table per zone (shippingCost); empty = none.
     std::vector<RateTable> rateTables;
     BreakWeights breakWeights;
     ContainerPricing pricing;
 
     Score score;
 
-    // --- derived by ScoreCalculator::prepare (every solve and every scoring call) ---
-    // The orientations the decoder tries for item i, in the order it tries
-    // them: orientations[orientationStart[i] .. orientationStart[i + 1]).
+    // Everything below is derived by ScoreCalculator::prepare.
+    //
+    // The orientations the decoder tries for item i, in order: orientations[orientationStart[i] ..
+    // orientationStart[i + 1]).
     std::vector<Orientation> orientations;
     std::vector<int> orientationStart;
     std::vector<int> smallestSide;  // per item: its shortest side
@@ -337,29 +277,23 @@ struct ContainerLoadingProblem {
     bool anyLoadLimit = false;    // some item sets maxLoadOnTop
     bool anyUnloadOrder = false;  // some item sets unloadOrder
     bool anyLayerLimit = false;   // some item sets maxStackLayers
-    // Per item: its stackGroup numbered densely among the groups the rules
-    // name (-1 = none, or one no rule names), and whether items of group t may
-    // stand on items of group b: forbidden[t * stackGroupCount + b].
+    // Per item: its stackGroup, numbered among the groups the rules name (-1 = none). Items of
+    // group t may not stand on items of group b when forbidden[t * stackGroupCount + b] is set.
     std::vector<int> stackGroupOf;
     int stackGroupCount = 0;
     std::vector<char> forbidden;
     bool anyStackRule = false;  // some rule names the groups of two items
     bool anyOptional = false;   // some item is optional
     bool anyPriority = false;   // some item has a priority other than 1
-    // Per group (groupOf): whether its rule asks for all or none, and for one
-    // container.
     std::vector<char> groupAllOrNone;
     std::vector<char> groupSingleContainer;
     bool anyAllOrNone = false;
     bool anySingleContainer = false;
-    // Per item and container: whether the item may go in it,
-    // allowedIn[item * containers + container]; empty when every item may go
-    // anywhere.
+    // allowedIn[item * containers + container]; empty when every item may go anywhere.
     std::vector<char> allowedIn;
-    // Per item: its segregation class numbered densely among the classes the
-    // rules name (-1 = none); per pair of classes, the distance they must
-    // keep: 0 = none, -1 = not in one container, else the distance:
-    // apart[a * segregationClassCount + b].
+    // Per item: its segregation class, numbered among the classes the rules name (-1 = none).
+    // apart[a * segregationClassCount + b] is what classes a and b must keep, as separation()
+    // returns it.
     std::vector<int> segregationOf;
     int segregationClassCount = 0;
     std::vector<int> apart;
@@ -371,8 +305,7 @@ struct ContainerLoadingProblem {
         return allowedIn.empty() || allowedIn[static_cast<std::size_t>(item) * containers.size() +
                                               static_cast<std::size_t>(container)] != 0;
     }
-    // What items a and b must keep: 0 nothing, -1 another container, d > 0 a
-    // distance of d.
+    // What items a and b must keep: 0 nothing, -1 another container, d > 0 a distance of d.
     int separation(int a, int b) const {
         const int ca = segregationOf[static_cast<std::size_t>(a)];
         const int cb = segregationOf[static_cast<std::size_t>(b)];
@@ -385,9 +318,8 @@ struct ContainerLoadingProblem {
     std::vector<int> zoneOf;
     bool anyStopZone = false;  // some item has a zone
 
-    // Where the zone of item `item` lies along container `container`: [low,
-    // high), the door at high. False when the item has none. The last zone,
-    // and one that would start before the closed end, starts at 0.
+    // The zone of `item` along `container`: [low, high), the door at high. False when the item has
+    // none. Clipped at the closed end.
     bool zoneRange(int container, int item, int& low, int& high) const {
         const int zone = zoneOf[static_cast<std::size_t>(item)];
         if (zone < 0) return false;
@@ -400,7 +332,6 @@ struct ContainerLoadingProblem {
         return true;
     }
 
-    // Whether item `top` standing on item `bottom` breaks a stacking rule.
     bool forbids(int top, int bottom) const {
         const int t = stackGroupOf[static_cast<std::size_t>(top)];
         const int b = stackGroupOf[static_cast<std::size_t>(bottom)];
@@ -408,28 +339,24 @@ struct ContainerLoadingProblem {
                forbidden[static_cast<std::size_t>(t) * static_cast<std::size_t>(stackGroupCount) +
                          static_cast<std::size_t>(b)];
     }
-    // Whether the decode keeps what every box stands on.
     bool trackSupports() const { return anyLoadLimit || anyLayerLimit; }
 
-    // What container c bills for a load of `weight` placed in it: the weight
-    // plus its tare, or its dimensional weight when that is more.
+    // What container c bills with a placed weight of `weight`: that plus its tare, or its
+    // dimensional weight when that is more.
     std::int64_t billedWeight(int c, std::int64_t weight) const {
         const Container& container = containers[static_cast<std::size_t>(c)];
         return std::max(weight + container.tareWeight.value_or(0), container.dimWeight);
     }
-    // What container c costs to ship with `weight` placed in it; 0 without
-    // rate tables.
+    // What container c costs to ship with `weight` placed in it; 0 without rate tables.
     double shippingPrice(int c, std::int64_t weight) const {
         const int table = containers[static_cast<std::size_t>(c)].rateTable;
         return table < 0 ? 0.0
                          : rateTables[static_cast<std::size_t>(table)].priceOf(
                                    billedWeight(c, weight));
     }
-    // Whether the moves price the containers with their shipping (pricing).
     bool pricesShipping() const { return pricing.shipping > 0.0 && !rateTables.empty(); }
-    // What the moves and the construction count container c as costing with
-    // `weight` in it: its cost, or with shipping prices the weighted sum of
-    // its cost and its shipping price.
+    // What container c costs with `weight` in it, for the moves and the construction: its cost, or
+    // with shipping prices the weighted sum of its cost and its shipping price.
     double containerPrice(int c, std::int64_t weight) const {
         const Container& container = containers[static_cast<std::size_t>(c)];
         if (!pricesShipping()) return container.cost;
@@ -445,12 +372,8 @@ struct ContainerLoadingProblem {
 
 }  // namespace cl
 
-// ---------------------------------------------------------------------------
-// SolutionTraits: the containers are the list owners, the items the elements.
-// An item is in at most one container's list; one in no list is unassigned,
-// which happens only while the solution is being constructed or a ruin is
-// being rebuilt.
-// ---------------------------------------------------------------------------
+// The containers are the list owners, the items the elements. An item in no list is unassigned,
+// which happens only during the construction and a ruin.
 template <>
 struct optimaru::SolutionTraits<cl::ContainerLoadingProblem> {
     static constexpr optimaru::Shape shape = optimaru::Shape::Sequence;

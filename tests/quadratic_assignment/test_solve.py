@@ -1,4 +1,4 @@
-"""quadratic_assignment.solve / Solver / SolverConfig — the engine surface shared with the other C++ packages."""
+"""solve(), Solver and SolverConfig."""
 
 import itertools
 import json
@@ -63,7 +63,7 @@ def test_solver_config_refuses_invalid_values(attribute, value):
 
 
 def test_no_permutation_breaking_knob_is_exposed():
-    """Nothing that could break the permutation (change moves, ruin-and-recreate, descent) is exposed."""
+    """Change moves, ruin and recreate and descent would break the permutation."""
     config = qap.SolverConfig()
     breaking = (
         "moves.change_weight",
@@ -126,11 +126,10 @@ def test_a_step_limit_reproduces_the_same_solve():
 
 
 def test_late_acceptance_goes_on_in_stages_after_it_converges():
-    """One history of 400 entries converges within some ten thousand swaps on 14 facilities, and
-    swaps alone never leave that layout (no ruin and recreate here). The default search starts
-    over with a doubled history each time it converges, so a long solve still finds new bests
-    long after: on at least one of five seeds (a seed whose first stage is already at the
-    optimum has nothing left to find)."""
+    """A history of 400 converges within some ten thousand swaps on 14 facilities, and swaps alone never leave that
+    layout. The search then restarts with twice the history, so new bests still come late, on at least one of
+    five seeds (a first stage that reaches the optimum leaves nothing to find).
+    """
     rng = random.Random(3)
     size = 14
     flows = [[0] * size for _ in range(size)]
@@ -166,7 +165,7 @@ def test_keyword_arguments_override_the_config():
         on_new_best=lambda step, score: calls.append((step, score.hard, score.soft)),
         config=config,
     )
-    # The overrides applied (on_new_best fired) to a copy: the caller's config is unchanged.
+    # The overrides went to a copy: the caller's config is unchanged.
     assert calls and all(isinstance(step, int) for step, _, _ in calls)
     assert (config.stop.time_limit_seconds, config.run.random_seed, config.run.parallel_solver_count) == (30.0, 5, 1)
     assert config.stop.step_limit == 100 and config.run.on_new_best is None
@@ -257,8 +256,9 @@ def _boom(_step, _score):
 
 
 def test_a_raising_on_new_best_raises_from_a_multi_start_solve():
-    """Two parallel starts: the callback's exception reaches Python instead of aborting the process,
-    and the other start stops at once instead of running out its 10 s budget."""
+    """Two parallel starts with a 10 s budget: the callback's exception reaches Python, and the other starts stop
+    at once.
+    """
     started = time.monotonic()
     with pytest.raises(RuntimeError, match="boom"):
         qap.solve(
@@ -271,9 +271,7 @@ def test_a_raising_on_new_best_raises_from_a_multi_start_solve():
 
 
 def test_a_worker_thread_that_cannot_start_raises_instead_of_aborting():
-    """Creating worker thread 1 fails (std::system_error, injected through the module's test
-    seam): the worker already running is stopped and joined, and the error reaches the caller
-    at once. A joinable std::thread destroyed on that path would call std::terminate."""
+    """Worker thread 1 fails to start (a test seam): the running worker is joined and the error raised at once."""
     from optimaru.quadratic_assignment import _core
 
     _core._fail_worker_thread_start(1)
@@ -311,7 +309,7 @@ def _new_bests(acceptor, **knobs) -> list:
 
 
 def test_simulated_annealing_is_not_hill_climbing():
-    """SA gets an automatic starting temperature (the engine default (0, 0) made it hill climbing)."""
+    """SA picks its own starting temperature; at temperature 0 it would be hill climbing."""
     config = qap.SolverConfig()
     assert config.acceptance.simulated_annealing_starting_temperature == (0, 0.0)
     assert config.acceptance.simulated_annealing_temperature_fraction == pytest.approx(0.01)
@@ -321,8 +319,9 @@ def test_simulated_annealing_is_not_hill_climbing():
 
 
 def test_great_deluge_rises_by_its_water_level_step():
-    """The water level starts at the start's score and stays there at the default step (0, 0);
-    with a step it rises, and the search is another one."""
+    """By default the water level stays at the start's score. With a step it rises, and the search takes another
+    path.
+    """
     great_deluge = qap.AcceptorType.GREAT_DELUGE
     assert _new_bests(great_deluge) == _new_bests(great_deluge, great_deluge_water_level_step=(0, 0.0))
     assert _new_bests(great_deluge) != _new_bests(great_deluge, great_deluge_water_level_step=(0, 0.5))
@@ -335,11 +334,8 @@ def test_step_counting_hill_climbing_reads_its_size():
 
 
 def test_stop_at_first_feasible_stops_whatever_the_soft_total():
-    """stop_at_first_feasible compares the hard level only (best_score_limit (0, -inf)).
-
-    Every enabled soft penalty at weight 1e21 puts the soft score far below -1e18 at the
-    first feasible solution: the solve still stops there instead of running its whole
-    30 s. A limit of (0, -1e18) would never be reached by such a score.
+    """Soft weights of 1e21 put the score far below -1e18 at the first feasible solution. The solve must still stop
+    there: only the hard level counts.
     """
     import dataclasses
     import time

@@ -9,16 +9,9 @@
 
 namespace alb {
 
-// Hard, weight 1: sameStationGroupsCost — same-station groups split over
-// several stations. A group costs max(0, distinct stations of its assigned
-// members - 1) (a task listed twice counts once); raw cost = the sum over the
-// groups, so 0 = every group on one station. One total (a global), so the
-// exponent shapes that sum (the pure-Python reference shapes each group's
-// term; the two agree at exponent 1).
-//
-// Member-change fast path: per group a small station -> member-count tally
-// and its distinct-station count; a join or leave updates every group of the
-// task, O(groups of the task * group size).
+// Same-station groups split over several stations. A group costs max(0, distinct stations of its
+// assigned members - 1); the exponent shapes the sum over the groups. Keeps the members per station
+// of every group, so a change costs O(groups of the task * group size).
 struct SameStationGroupsCost final : MemberChangeGlobalConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;
@@ -72,7 +65,7 @@ private:
         }
     }
 
-    // Per group: (station, assigned members on it) for the stations in use.
+    // Per group: (station, assigned members on it).
     std::vector<std::vector<std::pair<int, int>>> tally_;
     std::vector<int> distinct_;  // per group: stations in use
     std::int64_t extra_ = 0;     // sum of max(0, distinct - 1)

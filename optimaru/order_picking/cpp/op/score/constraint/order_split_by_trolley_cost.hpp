@@ -5,20 +5,10 @@
 
 namespace op {
 
-// Soft, weight 1'000: orderSplitByTrolleyCost — one point per (order,
-// trolley) pairing, so an order carried by three trolleys costs three times as
-// much as one carried by a single trolley. Expensive against the distance
-// terms on purpose: an order arriving in pieces is a packing problem
-// downstream.
-//
-// Raw cost per trolley = the number of distinct orders with a pick on it.
-// NOT "0 = no split": an order carried
-// whole by one trolley still costs 1, so the total is never below the number
-// of orders that have assigned picks; only an empty trolley costs 0.
-//
-// Counted per trolley here (distinct orders on this trolley) rather than per
-// order (distinct trolleys of this order); both sum to the same number of
-// (order, trolley) pairs, and the per-trolley form is the one that decomposes.
+// Orders split over trolleys: the number of (order, trolley) pairs. Per trolley: the distinct
+// orders with a pick on it, which sums to the same as the trolleys per order. An order on one
+// trolley still counts 1, so the total is 0 only without assigned picks. The default weight is high
+// against the meters walked.
 struct OrderSplitByTrolleyCost final : detail::TrolleyLoadsConstraint<OrderSplitByTrolleyCost> {
     static constexpr double kDefaultWeight = 1000.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;

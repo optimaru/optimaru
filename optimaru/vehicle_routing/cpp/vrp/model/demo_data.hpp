@@ -7,21 +7,18 @@
 
 namespace vrp {
 
-// Seconds from midnight, so "07:30" == hourMinute(7, 30).
+// Seconds from midnight: "07:30" = hourMinute(7, 30).
 inline Seconds hourMinute(int hour, int minute) {
     return static_cast<Seconds>(hour) * 3600 + static_cast<Seconds>(minute) * 60;
 }
 
-// Registers a location in the plan and returns its assigned index.
+// Adds a location to the plan and returns its index.
 int addLocation(VehicleRoutePlan& plan, double latitude, double longitude);
 
-// Three Brno locations for the test fixtures,
-// with the driving-time matrix already initialized. The test fixtures assert
-// the documented driving times 843 / 639 / 941 seconds against it.
+// Three locations in Brno for the tests, with driving times of 843, 639 and 941 seconds.
 VehicleRoutePlan buildFixturePlan();
 
-// A randomly generated instance in a Firenze-like bounding box, used by the demo and the
-// benchmarks.
+// A random instance around Firenze, for the demo and the benchmarks.
 VehicleRoutePlan buildRandomInstance(int visitCount, int vehicleCount, std::uint64_t seed);
 
 }  // namespace vrp

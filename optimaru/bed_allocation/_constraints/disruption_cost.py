@@ -2,12 +2,13 @@ from ..._constraint import Disruption
 
 
 class DisruptionCost(Disruption):
-    """Stays in another bed than in a reference plan (minimal-disruption replanning). Default: soft,
-    weight 1; in no default set.
+    """Stays in another bed than in a reference plan (minimal-disruption replanning). Default: soft, weight 1; in
+    no default set.
 
-    ``DisruptionCost(reference=earlier)`` with ``earlier`` a solved `BedPlanModel` (or its dict), matched by
-    stay id: per bed, the stays it held in the reference that left it (to another bed, or to "no bed").
-    A stay the reference left without a bed (bed_id None) never counts."""
+    ``DisruptionCost(reference=earlier)`` takes a solved `BedPlanModel` (or its dict), matched by stay id. A
+    unit is a bed: the stays that left it, for another bed or for "no bed". A stay without a bed in the
+    reference never counts.
+    """
 
     description_en = (
         "Stays given another bed than in the reference plan, or now left without a bed, counted at the bed they "

@@ -8,15 +8,9 @@
 
 namespace ks {
 
-// Hard, weight 1: resourceCapacityCost — the selected usage beyond each
-// declared resource's capacity (the multidimensional knapsack). Raw cost =
-// sum over declared resources r of max(0, selected usage of r - capacity of
-// r), one total; usage of an undeclared resource is ignored; 0 = every
-// resource fits. Keeps the usage per resource and the overflow sum, O(the
-// item's resources) per flip.
-//
-// One total (a global constraint): the exponent shapes the summed overflow,
-// not each resource's.
+// Selected usage beyond the capacity of each declared resource. One total: the sum over the
+// resources of max(0, selected usage - capacity). The exponent shapes the sum. O(resources of the
+// item) per flip.
 struct ResourceCapacityCost final : detail::SelectionConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;

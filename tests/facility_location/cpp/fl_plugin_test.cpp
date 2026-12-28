@@ -1,26 +1,4 @@
-// Plugin-assembly (fl/constraints.hpp) tests, engine test/ style: check() + a
-// non-zero exit on any failure.
-//   (a) the default assembly on the engine's DecomposedObjective
-//       reproduces the full recompute bit-for-bit on 500 random
-//       assignments (including unassigned consumers)
-//   (b) incremental score == full recompute across 3000 random moves driven
-//       through the engine's Editor protocol (plugin path)
-//   (c) partial assemblies: removing one component removes exactly that term
-//   (d) weight / level overrides: capacity demoted to soft, setup weight
-//       doubled, exponent shaping
-//   (e) constraint_totals() explains exactly the reported score
-//   (f) a 2-second solve(problem, calculator) under ScoreChecks::Full
-//   (g) the defaultConstraints() builder: named edits == by-hand assembly
-//   (h) each component's raw cost, hand-calculated: a positive and a zero
-//       case per constraint (raw 0 = no violation)
-//   (i) the catalog: info() off the default assembly == the components'
-//       kDefaultWeight / kDefaultLevel; the level guards
-//   (j) repeated components and the offset / clip knobs: a hand-calculated
-//       repeat (distance + 0.5 x distance^2), threshold and literal offsets
-//       by hand (an unused facility counts in literal mode), the literal
-//       formula refused on hard at reset and kept on soft, incremental == a
-//       fresh recompute over a random walk and a ScoreChecks::Full solve with
-//       repeated, shifted components
+// Tests of the constraint components and the assembly (fl/constraints.hpp).
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -50,8 +28,8 @@ bool sameScore(const Score& a, const Score& b) {
     return a.hard == b.hard && std::fabs(a.soft - b.soft) < 1e-9;
 }
 
-// Random mid-size instance, the fl_test shape: total capacity `slack` times
-// the total demand, spread evenly over the facilities.
+// A random instance: total capacity `slack` times the total demand, spread evenly over the
+// facilities.
 FacilityLocationProblem buildRandomInstance(int facilityCount, int consumerCount,
                                             std::uint64_t seed, std::int64_t demandEach = 15,
                                             std::int64_t slack = 5) {
@@ -82,17 +60,14 @@ FacilityLocationProblem buildRandomInstance(int facilityCount, int consumerCount
     return problem;
 }
 
-// Scores `problem`'s current assignment with a freshly reset assembly.
+// The score of the current assignment on a freshly reset assembly.
 Score scoreWith(DecomposedCalculator& calculator, FacilityLocationProblem& problem) {
     calculator.rebuild(problem);
     return calculator.score();
 }
 
-// -------------------------------------------------------------------------
-// (a) The default assembly == the full recompute, on random
-// assignments (10% of the consumers left unassigned, like a partially
-// initialized solution).
-// -------------------------------------------------------------------------
+// The default assembly == the full recompute on random assignments, 10% of the consumers
+// unassigned.
 void verifyAssemblyParity() {
     std::printf("== (a) Default assembly == full recompute ==\n");
     FacilityLocationProblem p = buildRandomInstance(/*facilities*/ 8,
@@ -126,11 +101,7 @@ void verifyAssemblyParity() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (b) Incremental score == full recompute across a random walk of change and
-// swap moves, driven through the Editor so the plugin path's
-// before/set/after hook contract is exercised exactly like in the engine.
-// -------------------------------------------------------------------------
+// Random walk of changes and swaps: incremental == full recompute.
 void verifyIncremental() {
     std::printf("== (b) Plugin incremental == full recompute ==\n");
     FacilityLocationProblem p = buildRandomInstance(/*facilities*/ 8,
@@ -157,7 +128,6 @@ void verifyIncremental() {
         if (unit(rng) < 0.75) {
             const int consumer = static_cast<int>(rng() % consumerCount);
             const int value = (unit(rng) < 0.10) ? -1 : static_cast<int>(rng() % value_count);
-            // The preview prices the change before it is made.
             Score previewed;
             const bool served = calculator.preview_change(consumer, value, previewed);
             editor.assign(consumer, value);
@@ -186,10 +156,6 @@ void verifyIncremental() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (c) Partial assemblies: dropping one component drops exactly that term.
-// Hand-computed on a two-facility instance.
-// -------------------------------------------------------------------------
 void verifyPartialAssemblies() {
     std::printf("== (c) Partial assemblies ==\n");
     FacilityLocationProblem p;
@@ -215,7 +181,7 @@ void verifyPartialAssemblies() {
     }
     ScoreCalculator::prepare(p);
 
-    // 18 demand on a capacity of 10 -> 8 over; setup 1000; distance 0.
+    // Demand 18 on a capacity of 10: 8 over; setup 1000; distance 0.
     {
         DecomposedCalculator calculator;
         addDefaultConstraints(calculator);
@@ -242,10 +208,6 @@ void verifyPartialAssemblies() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (d) Metadata overrides: the level and the weight are assembly-time
-// metadata, not part of the cost.
-// -------------------------------------------------------------------------
 void verifyOverrides() {
     std::printf("== (d) Weight / level overrides ==\n");
     FacilityLocationProblem p;
@@ -264,8 +226,7 @@ void verifyOverrides() {
     ScoreCalculator::prepare(p);
 
     {
-        // Capacity demoted to soft at weight 3: 4 over -> 12 soft, and the
-        // hard level empties out.
+        // Capacity on soft at weight 3: 4 over costs 12, and hard is 0.
         DecomposedCalculator calculator;
         auto capacity = std::make_unique<FacilityCapacityCost>(3.0);
         capacity->level = optimaru::Level::Soft;
@@ -275,7 +236,6 @@ void verifyOverrides() {
               "FacilityCapacityCost demoted to soft at weight 3");
     }
     {
-        // Doubling the setup weight doubles exactly that term.
         DecomposedCalculator calculator;
         calculator.emplace<FacilitySetupCost>(4.0);
         const Score score = scoreWith(calculator, p);
@@ -283,7 +243,7 @@ void verifyOverrides() {
               "FacilitySetupCost at weight 4");
     }
     {
-        // exponent 2 shapes the raw cost before the weight: 4^2 = 16.
+        // 4^2 = 16.
         DecomposedCalculator calculator;
         auto capacity = std::make_unique<FacilityCapacityCost>();
         capacity->exponent = 2.0;
@@ -294,10 +254,6 @@ void verifyOverrides() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (e) constraint_totals(): the per-constraint breakdown adds up to the score
-// the same assembly reports.
-// -------------------------------------------------------------------------
 void verifyConstraintTotals() {
     std::printf("== (e) constraintTotals() explains the score ==\n");
     FacilityLocationProblem p = buildRandomInstance(/*facilities*/ 6,
@@ -326,10 +282,6 @@ void verifyConstraintTotals() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (f) ScoreChecks::Full solve on the plugin path: the engine cross-checks the
-// incremental score against a full reset + recompute after every move.
-// -------------------------------------------------------------------------
 void verifyFullAssertSolve() {
     std::printf("== (f) FULL_ASSERT plugin solve ==\n");
     FacilityLocationProblem p = buildRandomInstance(/*facilities*/ 6,
@@ -365,11 +317,7 @@ void verifyFullAssertSolve() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (g) The assembly builder: stating the cost function by name produces the
-// same calculator as listing the components by hand — and says it in one
-// expression instead of five.
-// -------------------------------------------------------------------------
+// The builder gives the same calculator as listing the components by hand.
 void verifyAssemblyBuilder() {
     std::printf("== (g) defaultConstraints() builder ==\n");
     FacilityLocationProblem p = buildRandomInstance(/*facilities*/ 6,
@@ -382,7 +330,6 @@ void verifyAssemblyBuilder() {
     for (Consumer& consumer : p.consumers)
         consumer.facility = static_cast<int>(rng() % p.facilityCount());
 
-    // By hand: the way the same edit reads without the builder.
     DecomposedCalculator byHand;
     {
         auto capacity = std::make_unique<FacilityCapacityCost>();
@@ -392,7 +339,6 @@ void verifyAssemblyBuilder() {
     }
     const Score expected = scoreWith(byHand, p);
 
-    // By name: same three edits, one expression.
     DecomposedCalculator built;
     defaultConstraints()
             .soft("facilityCapacityCost")
@@ -402,13 +348,12 @@ void verifyAssemblyBuilder() {
     check(sameScore(scoreWith(built, p), expected),
           "named edits == the same assembly listed by hand");
 
-    // The default assembly, untouched, still matches the full recompute.
     DecomposedCalculator plain;
     defaultConstraints().into(plain);
     check(sameScore(scoreWith(plain, p), ScoreCalculator::score(p)),
           "defaultConstraints() alone == the full recompute");
 
-    // A typo must not quietly leave the cost function as it was.
+    // A wrong name must throw.
     bool threw = false;
     try {
         defaultConstraints().weight("facilitySetupCosts", 4);  // trailing s
@@ -417,7 +362,6 @@ void verifyAssemblyBuilder() {
     }
     check(threw, "a misspelled constraint name throws instead of doing nothing");
 
-    // only() isolates a subset: just the hard rule, nothing else scored.
     DecomposedCalculator isolated;
     defaultConstraints().only({"facilityCapacityCost"}).into(isolated);
     const Score hardOnly = scoreWith(isolated, p);
@@ -425,12 +369,7 @@ void verifyAssemblyBuilder() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (h) Each component's raw cost on hand-built instances: one violating
-// (positive) case and one clean (zero) case per constraint, read through
-// constraint_costs() — the raw per-unit numbers before weight and level.
-// Degree offsets are binary-exact (0.25 deg = 27750 m, see fl_test).
-// -------------------------------------------------------------------------
+// The raw costs of one constraint. 0.25 deg = 27750 m, exact in binary.
 std::vector<double> rawCosts(FacilityLocationProblem& problem, const std::string& name) {
     ScoreCalculator::prepare(problem);
     DecomposedCalculator calculator;
@@ -443,8 +382,8 @@ std::vector<double> rawCosts(FacilityLocationProblem& problem, const std::string
     return {};
 }
 
-// F0 at the origin (setup 100, capacity 10), F1 0.25 deg east (setup 40,
-// capacity 50); each case places its own consumers.
+// F0 at the origin (setup 100, capacity 10), F1 0.25 deg east (setup 40, capacity 50). Each case
+// places its own consumers.
 FacilityLocationProblem twoFacilities() {
     FacilityLocationProblem p;
     for (int f = 0; f < 2; ++f) {
@@ -471,7 +410,7 @@ void addConsumerAt(FacilityLocationProblem& p, double longitude, std::int64_t de
 void verifyRawCostsByHand() {
     std::printf("== (h) Raw costs by hand, positive and zero ==\n");
     {
-        // F0 carries 8 + 7 = 15 on capacity 10 -> 5; F1 carries 3 on 50 -> 0.
+        // F0 has 8 + 7 = 15 on capacity 10: 5. F1 has 3 on 50: 0.
         FacilityLocationProblem p = twoFacilities();
         addConsumerAt(p, 0.0, 8, 0);
         addConsumerAt(p, 0.0, 7, 0);
@@ -480,7 +419,6 @@ void verifyRawCostsByHand() {
               "facilityCapacityCost: [5, 0] (15 on 10; 3 on 50)");
     }
     {
-        // Exactly at capacity on both facilities.
         FacilityLocationProblem p = twoFacilities();
         addConsumerAt(p, 0.0, 10, 0);
         addConsumerAt(p, 0.25, 50, 1);
@@ -488,7 +426,7 @@ void verifyRawCostsByHand() {
               "facilityCapacityCost: [0, 0] exactly at capacity");
     }
     {
-        // Only F1 is used, by two consumers: its setup is paid once.
+        // Only F1 is used, by two consumers: its setup counts once.
         FacilityLocationProblem p = twoFacilities();
         addConsumerAt(p, 0.25, 1, 1);
         addConsumerAt(p, 0.25, 1, 1);
@@ -496,15 +434,13 @@ void verifyRawCostsByHand() {
               "facilitySetupCost: [0, 40] (F1 used twice, paid once)");
     }
     {
-        // Nothing assigned, nothing open.
         FacilityLocationProblem p = twoFacilities();
         addConsumerAt(p, 0.0, 1, -1);
         check(rawCosts(p, "facilitySetupCost") == std::vector<double>{0.0, 0.0},
               "facilitySetupCost: [0, 0] with every consumer unassigned");
     }
     {
-        // A consumer at the origin served by F1 (0.25 deg away) -> 27750 m
-        // on F1; F0's own consumer stands on it.
+        // A consumer at the origin on F1: 27750 m. F0's own consumer is at distance 0.
         FacilityLocationProblem p = twoFacilities();
         addConsumerAt(p, 0.0, 1, 0);
         addConsumerAt(p, 0.0, 1, 1);
@@ -512,7 +448,6 @@ void verifyRawCostsByHand() {
               "distanceFromFacilityCost: [0, 27750]");
     }
     {
-        // Every consumer on top of its facility.
         FacilityLocationProblem p = twoFacilities();
         addConsumerAt(p, 0.0, 1, 0);
         addConsumerAt(p, 0.25, 1, 1);
@@ -522,10 +457,8 @@ void verifyRawCostsByHand() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (i) The catalog read off the default assembly is exactly the components'
-// constants, and the level/weight guards hold on the domain's assembly.
-// -------------------------------------------------------------------------
+// The catalog of the default assembly holds the components' constants, and its guards on level and
+// weight hold.
 bool throwsInvalid(const std::function<void()>& edit) {
     try {
         edit();
@@ -566,22 +499,16 @@ void verifyCatalog() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (j) Repeated components and offsets. A repeat is a fresh copy of a
-// default component (another defaultConstraints(), the one name kept, its
-// knobs re-stated) appended with add_instances(), as the Python bindings
-// build it from a pick list.
-// -------------------------------------------------------------------------
+// A copy of a default component, for add_instances(): the way the Python bindings build a repeated
+// pick.
 ConstraintAssembly copyOf(const std::string& name) {
     ConstraintAssembly copy = defaultConstraints();
     copy.only({name});
     return copy;
 }
 
-// Both consumers of twoFacilities() on F1, which carries 3 + 4 = 7 on its
-// capacity 50; F0 unused. Raw: capacity [0, 0], setup [0, 40], distance
-// [27750, 0 + 27750 - 27750 = 0]: consumer 0 at the origin is 27750 m from
-// F1, consumer 1 stands on it.
+// Both consumers on F1 (demand 3 + 4 = 7 on capacity 50), F0 unused. Raw: capacity [0, 0], setup
+// [0, 40], distance [0, 27750].
 FacilityLocationProblem repeatInstance() {
     FacilityLocationProblem p = twoFacilities();
     addConsumerAt(p, 0.0, 3, 1);
@@ -598,8 +525,7 @@ ConstraintAssembly repeatedAssembly() {
                                              .exponent("distanceFromFacilityCost", 2.0)
                                              .offset("distanceFromFacilityCost", 4000.0)
                                              .clip("distanceFromFacilityCost", false)));
-    // The literal capacity copy sits on soft: hard refuses the literal
-    // formula with an offset (hard 0 must mean no violation).
+    // On soft: hard refuses the literal formula with an offset.
     assembly.add_instances(std::move(copyOf("facilityCapacityCost")
                                              .soft("facilityCapacityCost")
                                              .weight("facilityCapacityCost", 2.0)
@@ -635,13 +561,13 @@ void verifyRepeatsAndOffsets() {
     }
     {
         FacilityLocationProblem p = repeatInstance();
-        // Threshold at 20000 m: only F1's 27750 - 20000 = 7750 counts.
+        // Threshold 20000: only F1's 27750 - 20000 = 7750 counts.
         DecomposedCalculator threshold;
         copyOf("distanceFromFacilityCost")
                 .offset("distanceFromFacilityCost", 20000.0)
                 .into(threshold);
         check(scoreWith(threshold, p).soft == -6.0 * 7750, "threshold offset 20000: 6 x 7750");
-        // Literal: F0 (unused, raw 0) is rewarded 6 x 20000 too.
+        // Literal: the unused F0 (raw 0) is rewarded with 6 x 20000 too.
         DecomposedCalculator literal;
         copyOf("distanceFromFacilityCost")
                 .offset("distanceFromFacilityCost", 20000.0)
@@ -649,13 +575,13 @@ void verifyRepeatsAndOffsets() {
                 .into(literal);
         check(scoreWith(literal, p).soft == -6.0 * (7750 - 20000),
               "literal offset 20000: 6 x (7750 - 20000), the unused facility included");
-        // A negative threshold offset adds to the non-zero facility only.
+        // A negative threshold offset adds to F1 only.
         DecomposedCalculator negative;
         copyOf("facilitySetupCost").offset("facilitySetupCost", -10.0).into(negative);
         check(scoreWith(negative, p).soft == -2.0 * 50,
               "setup threshold offset -10: 2 x (40 + 10), F0 stays 0");
-        // The literal capacity pick on soft: (0 - 0.5) x 3 = -1.5 on both
-        // facilities, an unused one included: +3 soft (not rounded).
+        // Literal capacity on soft: (0 - 0.5) x 3 = -1.5 on each facility, together +3 soft, not
+        // rounded.
         DecomposedCalculator soft;
         copyOf("facilityCapacityCost")
                 .soft("facilityCapacityCost")
@@ -668,10 +594,9 @@ void verifyRepeatsAndOffsets() {
               "capacity literal offset 0.5 at weight 3 on soft: 2 x (-1.5) -> +3 soft");
     }
     {
-        // On hard (its default level) the literal formula with an offset is
-        // refused at reset, whichever sign and setter order: +0.5 would
-        // reward both facilities (+4 hard, a feasible-looking score), -0.5
-        // would charge two facilities that hold no violation.
+        // On hard the literal formula with an offset is refused at reset, for either sign and any
+        // setter order: +0.5 would reward both facilities, -0.5 would charge both without a
+        // violation.
         const std::string refusal =
                 "Constraint 'facilityCapacityCost' cannot use clip=false with a non-zero offset on "
                 "a "
@@ -731,9 +656,8 @@ void verifyRepeatsAndOffsets() {
             const Score full = scoreWith(fresh, shadow);
             const Score incremental = editor.score();
             drift = std::max(drift, std::fabs(full.soft - incremental.soft));
-            // The engine's ScoreChecks::Full rule (scores_agree): hard exact, soft
-            // within 1e-6. The fractional weights (0.001 x distance^2,
-            // 0.25 x setup) leave a few ulps of accumulation drift.
+            // As ScoreChecks::Full compares: hard exact, soft within 1e-6 (fractional weights leave
+            // rounding errors).
             if (!optimaru::scores_agree(incremental, full)) ++mismatches;
         }
         std::printf("    largest soft drift %.3g\n", drift);

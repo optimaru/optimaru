@@ -1,17 +1,9 @@
 #ifndef ALB_CONSTRAINTS_HPP
 #define ALB_CONSTRAINTS_HPP
 
-// ---------------------------------------------------------------------------
-// Constraint plugins — umbrella header
-// ---------------------------------------------------------------------------
-// One component per file under score/constraint/, named after its struct
-// (StationCapacityCost -> score/constraint/station_capacity_cost.hpp); common.hpp
-// holds what all of them need (the calculator aliases, the "prepare() has
-// run" guard, the PerTaskConstraint / MemberChangeGlobalConstraint bases) and
-// carries the pattern's documentation.
-//
-// Adding a component is a file plus a line here (and a line in
-// forEachDefaultConstraint below when it belongs to the default assembly).
+// All constraint components. Each has its own file under score/constraint/, named after its struct;
+// what they share is in common.hpp. To add one: a file, an include here and, for the default set, a
+// line in forEachDefaultConstraint() below.
 
 #include <memory>
 #include <string>
@@ -32,42 +24,15 @@
 
 namespace alb {
 
-// ---------------------------------------------------------------------------
-// Standard assembly
-// ---------------------------------------------------------------------------
-// Every component at its own defaults, in list_constraints() order:
-//
-//   stationCapacityCost         hard, weight 1   (per station)
-//   taskPrecedenceCost          hard, weight 1   (global)
-//   maxStationsCost             hard, weight 1   (per station)
-//   taskStationBoundsCost       hard, weight 1   (per station)
-//   fixedTaskStationsCost       hard, weight 1   (per station)
-//   forbiddenTaskStationsCost   hard, weight 1   (per station)
-//   sameStationGroupsCost       hard, weight 1   (global)
-//   differentStationPairsCost   hard, weight 1   (per station)
-//   usedStationsCost            soft, weight 1   (global)
-//   workloadImbalanceCost       soft, weight 0   (global; opt-in objective)
-//
-// This assembly scores bit for bit like ScoreCalculator::score (both read
-// the same kDefaultWeight constants), and every solve searches on it or the
-// caller's. It is also the domain's constraint catalog: constraint_info()
-// reads the defaults off it, so they live in the component constructors and
-// nowhere else. It needs no problem to be built.
+// Calls `visit` with every default constraint, in catalog order. defaultConstraints() and
+// catalogNames() are both built from it, because an assembly lists its unit constraints before its
+// globals and the catalog mixes them. Change single defaults by name:
 //
 //     DecomposedCalculator calc;
 //     defaultConstraints()
 //         .weight("workloadImbalanceCost", 1)
 //         .soft("maxStationsCost")
 //         .into(calc);
-//
-// `addDefaultConstraints(calc)` is the same set poured straight into a
-// calculator, for callers that change nothing.
-//
-// Catalog order: an assembly keeps its unit and global components apart
-// (names() / info() list the units first), but this domain's catalog order —
-// list_constraints(), constraint_info(), the CP-SAT registry — interleaves
-// them (the reference's catalog order). The order is stated ONCE, here:
-// defaultConstraints() and catalogNames() are both built from it.
 template <typename Visit>
 void forEachDefaultConstraint(Visit&& visit) {
     visit(std::make_unique<StationCapacityCost>());
@@ -92,15 +57,14 @@ inline void addDefaultConstraints(DecomposedCalculator& calculator) {
     defaultConstraints().into(calculator);
 }
 
-// The registry names of the default set, in catalog order.
+// The names of the default set, in catalog order.
 inline std::vector<std::string> catalogNames() {
     std::vector<std::string> names;
     forEachDefaultConstraint([&names](auto component) { names.push_back(component->name); });
     return names;
 }
 
-// defaultConstraints().info() rows, in catalog order: the constraint catalog
-// constraint_info() reports.
+// The rows of constraint_info(), in catalog order.
 inline std::vector<optimaru::ConstraintInfo> catalogRows() {
     const std::vector<optimaru::ConstraintInfo> rows = defaultConstraints().info();
     std::vector<optimaru::ConstraintInfo> ordered;

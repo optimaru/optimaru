@@ -1,4 +1,4 @@
-"""Minimal-disruption replanning: `DisruptionCost` with a reference plan, and `disruption()`."""
+"""Replanning with few changes: `DisruptionCost` and `disruption()`."""
 
 import pytest
 
@@ -33,7 +33,7 @@ def test_the_report_counts_the_talks_that_left_their_timeslot_and_room():
     reference = cs.solve(_problem(), time_limit_seconds=0.2, random_seed=1)
     assert cs.disruption(reference, reference) == (0, {}, None)
     changed = reference.model_copy(deep=True)
-    # A pinned talk keeps the problem's value, whatever the plan says.
+    # A pinned talk keeps the problem's value.
     free = [talk for talk in changed.talks if not talk.pinned and talk.slot_room >= 0]
     first = free[0]
     second = next(talk for talk in free if talk.slot_room != first.slot_room)

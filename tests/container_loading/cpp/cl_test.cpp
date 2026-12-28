@@ -1,37 +1,4 @@
-// Container-loading tests, engine test/ style: check() + a non-zero exit on any failure.
-//   (a) the decoder by hand: the (x, z, y) order of the points, the support
-//       rule, the rotations, which orientation is taken, an item that finds
-//       no place, bottomOnly, maxStackHeight, stacking rules and layer
-//       limits, an optional item above the weight limit, allowed containers,
-//       a segregation distance
-//   (b) the decoder on random lists, short and long, a third of them with
-//       stacking rules, layer limits, bottomOnly items and a stack height:
-//       every decode is a valid loading (inside the container and below its
-//       stack height, no overlap, enough support, bottomOnly on the floor), a decode
-//       resumed from any shared prefix equals a decode from scratch, and the
-//       room every free point keeps equals the room measured afresh
-//   (b2) the decoder's blocking check, which looks only at the cells that can
-//       hold a blocking box, against a count over every box;
-//   (c) the costs of one decoded container by hand: stacking load (passed
-//       down, shared by contact area, exact at loads of 5.6e10), unloading
-//       order (in front, on top),
-//       used length, load balance, stacking rules and layer limits, the
-//       balance limit, priorities and optional items, all-or-none and
-//       single-container groups, segregation, axle loads (departure and
-//       after a stop, tare and empty loads), billed weight and shipping cost
-//   (d) PackingCache: what it returns is decode()'s result, a repeated list
-//       is a hit, changed facts drop the decodes
-//   (e) ScoreCalculator: prepare's refusals, the derived fields, the totals
-//   (f) the construction: every item listed once, largest first, a seeded
-//       list kept, later stops loaded first, deterministic
-//   (g) the moves: EmptyContainerMove empties a container, RepackPairMove
-//       gathers the groups two containers share, SwitchContainerMove moves a
-//       load to a cheaper container or splits it over two (never over ones
-//       that cost more together; with shipping prices, to the carton that
-//       costs less with its freight), StopOrderMove puts a load back in stop
-//       blocks, all undo exactly
-//   (h) the solver: the demo under ScoreChecks::Full, a zero budget returns the
-//       construction, parallel starts return the best single start
+// Unit tests of the container-loading solver.
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -116,7 +83,6 @@ bool sameBoxes(const Packing& a, const Packing& b) {
            a.usedLength == b.usedLength;
 }
 
-// The free points of a decode, which are what the next item would see.
 std::vector<std::vector<int>> freePoints(const Packing& packing) {
     std::vector<std::vector<int>> points;
     for (const Point& point : packing.points) {
@@ -125,8 +91,7 @@ std::vector<std::vector<int>> freePoints(const Packing& packing) {
     return points;
 }
 
-// The free points whose kept room (Point::room, once measured) differs from
-// the room measured afresh: 0 when the decoder's cache is current.
+// The free points whose kept room (Point::room) differs from the room measured afresh.
 int staleRooms(const ContainerLoadingProblem& p, int container, const Packing& packing) {
     int stale = 0;
     for (const Point& point : packing.points) {
@@ -143,9 +108,8 @@ int overlap(int a, int la, int b, int lb) {
     return std::max(0, std::min(a + la, b + lb) - std::max(a, b));
 }
 
-// A loading checked without the decoder: inside the walls and below the
-// stack height, no two items overlapping, every base supported by at least
-// the problem's ratio, every bottomOnly item on the floor.
+// A loading checked without the decoder: inside the walls and below the stack height, no overlap,
+// every base supported by at least the problem's ratio, every bottomOnly item on the floor.
 bool validLoading(const ContainerLoadingProblem& p, int container, const Packing& packing) {
     const Container& space = p.containers[static_cast<std::size_t>(container)];
     const int top =
@@ -181,8 +145,7 @@ bool throwsInvalid(const std::function<void()>& call) {
     return false;
 }
 
-// A random problem: `containers` spaces of 12 x 8 x 10 and `items` boxes with
-// sides of 1 to 6, mixed rotations.
+// `containers` spaces of 12 x 8 x 10 and `items` boxes with sides of 1 to 6, mixed rotations.
 ContainerLoadingProblem randomProblem(std::mt19937_64& rng, int containers, int items) {
     ContainerLoadingProblem p;
     for (int c = 0; c < containers; ++c) addContainer(p, 12, 8, 10);
@@ -203,9 +166,8 @@ ContainerLoadingProblem randomProblem(std::mt19937_64& rng, int containers, int 
     return p;
 }
 
-// Stacking facts on a random problem, drawn from their own generator:
-// bottomOnly items, layer limits, stack groups with two rules among them, and
-// now and then a stack height.
+// bottomOnly items, layer limits, stack groups with two rules among them, and now and then a stack
+// height. From a generator of their own.
 void addStacking(ContainerLoadingProblem& p, std::mt19937_64& rng) {
     for (Item& item : p.items) {
         item.bottomOnly = rng() % 8 == 0;
@@ -219,15 +181,11 @@ void addStacking(ContainerLoadingProblem& p, std::mt19937_64& rng) {
     ScoreCalculator::prepare(p);
 }
 
-// -------------------------------------------------------------------------
-// (a) The decoder by hand.
-// -------------------------------------------------------------------------
 void verifyDecoderByHand() {
     std::printf("== (a) The decoder by hand ==\n");
     {
-        // Eight cubes of 5 fill a 10 x 10 x 10 space; the ninth finds no
-        // place. Points go by (x, z, y): across first, then up, then towards
-        // the door.
+        // Eight cubes of 5 fill a 10 x 10 x 10 space; the ninth finds no place. Points go by (x, z,
+        // y): across first, then up, then towards the door.
         ContainerLoadingProblem p;
         addContainer(p, 10, 10, 10);
         for (int i = 0; i < 9; ++i) addItem(p, 5, 5, 5);
@@ -248,8 +206,8 @@ void verifyDecoderByHand() {
               "sequence, container, loaded volume, used length and fill ratio are derived");
     }
     {
-        // A base of 4 x 4 carries 16 of the 36 of a 6 x 6 item: not enough at
-        // the default 0.8, enough at 0.4.
+        // A base of 4 x 4 carries 16 of the 36 of a 6 x 6 item: not enough at the default 0.8,
+        // enough at 0.4.
         ContainerLoadingProblem p;
         addContainer(p, 6, 6, 10);
         addItem(p, 4, 4, 4);
@@ -289,8 +247,7 @@ void verifyDecoderByHand() {
               "rotations upright: the base is turned by 90 degrees");
     }
     {
-        // The order of the orientations: the lowest first, and of two equally
-        // low ones the one that reaches less far towards the door.
+        // The orientations: the lowest first, then the one that reaches less far towards the door.
         ContainerLoadingProblem p;
         addContainer(p, 10, 10, 10);
         addItem(p, 2, 3, 5, Rotation::All);
@@ -309,9 +266,8 @@ void verifyDecoderByHand() {
               "equal orientations are kept once");
     }
     {
-        // Of the feasible orientations, the one that divides the free room
-        // best: eight boxes of 2 x 3 x 3 fill a space of 4 x 6 x 6 only laid
-        // 2 long, which is not the lowest orientation.
+        // The orientation that divides the free room best: eight boxes of 2 x 3 x 3 fill a space of
+        // 4 x 6 x 6 only laid 2 long, which is not the lowest.
         ContainerLoadingProblem p;
         addContainer(p, 4, 6, 6);
         for (int i = 0; i < 8; ++i) addItem(p, 3, 3, 2, Rotation::All);
@@ -329,9 +285,8 @@ void verifyDecoderByHand() {
         check(sized(q.items[0], 3, 3, 2), "without a better fit, the lowest orientation is taken");
     }
     {
-        // A stop-1 box finds the hole at the closed end beside the stop-2
-        // box, but that hole is behind the stop-2 box in front: it is
-        // skipped for the floor in front of everything.
+        // The stop-1 box fits the hole at the closed end, but that is behind the stop-2 box: it
+        // goes on the floor in front of everything.
         ContainerLoadingProblem p;
         addContainer(p, 12, 4, 4);
         const int back = addItem(p, 2, 2, 4);
@@ -363,11 +318,9 @@ void verifyDecoderByHand() {
                       ScoreCalculator::calculateTotals(q).unloadingOrderCost == 1,
               "with no place that keeps the order, the first feasible one is taken (one pair "
               "costs no more than one item left out)");
-        // A stop fills the depth it has reached first: the stop-1 box beside
-        // the first one would have to lie lengthwise and reach 5 deep, where
-        // the stop reaches 4; on top of the first one (half its base
-        // supported) it lies crosswise within that depth, though the point is
-        // later in the decoder's order.
+        // A stop fills the depth it has reached first. Beside the first stop-1 box the second would
+        // have to lie lengthwise and reach 5 deep, where the stop reaches 4. On top of the first
+        // one it lies crosswise within that depth, though that point comes later.
         ContainerLoadingProblem d;
         addContainer(d, 10, 6, 4);
         d.minSupportRatio = 0.5;
@@ -386,8 +339,8 @@ void verifyDecoderByHand() {
         ScoreCalculator::score(d);
         check(at(d.items[static_cast<std::size_t>(crate)], 0, 3, 0),
               "without orders it takes the first point, beside the first box");
-        // Two pairs cost more than an item left out at the default weights;
-        // with leaving it out weighted 1,000 the item is placed.
+        // Two pairs cost more than an item left out at the default weights; with leaving it out
+        // weighted 1,000 the item is placed.
         ContainerLoadingProblem r;
         addContainer(r, 4, 4, 4);
         const int left = addItem(r, 2, 2, 4, Rotation::Fixed);
@@ -408,9 +361,8 @@ void verifyDecoderByHand() {
               "with leaving it out weighted 1,000, it blocks the two");
     }
     {
-        // Load limits: a box that carries nothing on the floor, then a heavy
-        // box that fits on top of it or beside it. It goes beside it; once
-        // the floor is full, on top (an item is not left out for a limit).
+        // Load limits: a heavy box goes beside a box that carries nothing. Once the floor is full
+        // it goes on top.
         ContainerLoadingProblem p;
         addContainer(p, 4, 2, 4);
         const int fragile = addItem(p, 2, 2, 2, Rotation::Fixed, 1);
@@ -431,8 +383,8 @@ void verifyDecoderByHand() {
         ScoreCalculator::score(p);
         check(at(p.items[3], 0, 0, 2) && ScoreCalculator::calculateTotals(p).stackingLoadCost == 5,
               "when leaving it out costs more, it goes on the fragile box, and the cost counts it");
-        // A limit of 6 on the box under the heavy pair: the third box's
-        // weight passed down through the second would exceed it.
+        // A limit of 6 on the bottom box: the third box's weight, passed down through the second,
+        // would exceed it.
         ContainerLoadingProblem q;
         addContainer(q, 4, 2, 6);
         const int base = addItem(q, 2, 2, 2, Rotation::Fixed, 1);
@@ -440,16 +392,16 @@ void verifyDecoderByHand() {
         addItem(q, 2, 2, 2, Rotation::Fixed, 5);
         q.items[static_cast<std::size_t>(base)].maxLoadOnTop = 6;
         q.containers[0].items = {base, 1, 2};
-        // Point order: the second goes on the base (5 <= 6), so the third,
-        // which would make it 10, goes to the floor beside them.
+        // The second goes on the base (5 <= 6); the third would make it 10, so it goes to the floor
+        // beside them.
         ScoreCalculator::score(q);
         check(at(q.items[1], 0, 0, 2) && at(q.items[2], 2, 0, 0) &&
                       ScoreCalculator::calculateTotals(q).stackingLoadCost == 0,
               "a load passed down through another box counts against the limit below");
     }
     {
-        // bottomOnly: the second box would go on the first; bottomOnly sends
-        // it to the floor beside it, and leaves it out when there is none.
+        // bottomOnly sends the second box to the floor beside the first, and leaves it out when
+        // there is no floor.
         ContainerLoadingProblem p;
         addContainer(p, 8, 4, 8);
         addItem(p, 4, 4, 4);
@@ -475,9 +427,8 @@ void verifyDecoderByHand() {
               "maxStackHeight 6: no room for a second layer of 4");
     }
     {
-        // Stacking rules: "chem" may not stand on "food". The chem box goes
-        // beside the food box; with no room beside it, on it, and the cost
-        // counts the pair.
+        // "chem" may not stand on "food": it goes beside it. With no room there it goes on it, and
+        // the cost counts the pair.
         ContainerLoadingProblem p;
         addContainer(p, 8, 4, 8);
         const int food = addItem(p, 4, 4, 4);
@@ -497,9 +448,8 @@ void verifyDecoderByHand() {
         ScoreCalculator::score(p);
         check(at(p.items[1], 0, 0, 4) && ScoreCalculator::calculateTotals(p).stackingRuleCost == 1,
               "no other place: on top all the same, and one pair counted");
-        // Layer limits: the bottom box allows 2 layers, so the third box goes
-        // to the floor beside the column; in a space without a floor left,
-        // on top, one layer too many.
+        // The bottom box allows 2 layers, so the third box goes to the floor beside the column;
+        // without floor left, on top, one layer too many.
         ContainerLoadingProblem q;
         addContainer(q, 8, 4, 12);
         const int base = addItem(q, 4, 4, 4);
@@ -524,9 +474,8 @@ void verifyDecoderByHand() {
               "a box that allows one layer stays on the floor, and nothing on it");
     }
     {
-        // Optional items and the weight limit: 6 + 6 against 10. A second
-        // required item is placed (and overweight); a second optional one is
-        // left out although there is room.
+        // Optional items and the weight limit, 6 + 6 against 10: a second required item is placed
+        // (and overweight), a second optional one is left out although there is room.
         ContainerLoadingProblem p;
         addContainer(p, 8, 4, 4);
         p.containers[0].maxWeight = 10;
@@ -547,8 +496,8 @@ void verifyDecoderByHand() {
         check(p.items[1].isPlaced(), "within the limit it is loaded");
     }
     {
-        // Allowed containers: an item for "reefer" containers only finds no
-        // place in a dry one, and one in a container tagged "reefer".
+        // An item for "reefer" containers only finds no place in a dry one, and one in a container
+        // tagged "reefer".
         ContainerLoadingProblem p;
         addContainer(p, 8, 4, 4);
         addContainer(p, 8, 4, 4);
@@ -569,9 +518,9 @@ void verifyDecoderByHand() {
         check(p.items[0].isPlaced(), "allowed containers: an id names a container too");
     }
     {
-        // A segregation distance of 4: chemicals, a box without a class, then
-        // food. Without the rule the food box takes the corner beside the
-        // chemicals; with it, the corner past the other box, 4 away.
+        // A segregation distance of 4: chemicals, a box without a class, then food. Without the
+        // rule the food box takes the corner beside the chemicals; with it, the corner past the
+        // other box, 4 away.
         ContainerLoadingProblem p;
         addContainer(p, 12, 8, 4);
         addItem(p, 4, 4, 4);
@@ -595,9 +544,8 @@ void verifyDecoderByHand() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (b) The decoder on random lists.
-// -------------------------------------------------------------------------
+// Every decode of a random list is a valid loading, and one resumed from a shared prefix equals one
+// from scratch.
 void verifyDecoderProperties() {
     std::printf("== (b) Random decodes: valid loadings, resumable from any prefix ==\n");
     std::mt19937_64 rng(11);
@@ -607,8 +555,8 @@ void verifyDecoderProperties() {
     int staleRoomCount = 0;
     int placed = 0;
     int unplaced = 0;
-    // 300 short lists, then 40 long ones in a longer space (100 to 300 items,
-    // so the decode files the boxes in 6 to 18 cells and boxes span several).
+    // 300 short lists, then 40 long ones in a longer space (100 to 300 items: 6 to 18 cells, and
+    // boxes that span several).
     const int rounds = 340;
     for (int round = 0; round < rounds; ++round) {
         const bool longList = round >= 300;
@@ -622,8 +570,8 @@ void verifyDecoderProperties() {
         }
         p.minSupportRatio = round % 3 == 0 ? 1.0 : round % 3 == 1 ? 0.8 : 0.5;
         if (round % 3 == 2) addStacking(p, stackRng);
-        // Every fifth list under weights that make leaving an item out dear,
-        // so the decoder prices places that break something.
+        // Leaving an item out is dear in every fifth list, so the decoder prices places that break
+        // something.
         if (round % 5 == 0) p.breakWeights.unplaced[0] = 1000.0;
         std::vector<int> list(p.items.size());
         for (std::size_t i = 0; i < list.size(); ++i) list[i] = static_cast<int>(i);
@@ -635,14 +583,14 @@ void verifyDecoderProperties() {
         placed += static_cast<int>(base.boxes.size());
         unplaced += base.unplaced();
 
-        // Another list that shares a prefix with it: decoded from scratch, and
-        // resumed from every length up to the shared one.
+        // Another list that shares a prefix: decoded from scratch, and resumed from every length up
+        // to the shared one.
         std::vector<int> other = list;
         const std::size_t cut = rng() % (list.size() + 1);
         std::shuffle(other.begin() + static_cast<std::ptrdiff_t>(cut), other.end(), rng);
         if (rng() % 2 == 0 && other.size() > cut) other.pop_back();
-        // Now and then one item fewer than a multiple of 16, so the cells are
-        // filed again between the two decodes.
+        // Now and then one item fewer than a multiple of 16, so the cells are filed again between
+        // the two decodes.
         if (longList && round % 4 == 0 && other.size() % 16 == 0 && other.size() > cut)
             other.pop_back();
         std::size_t common = 0;
@@ -674,9 +622,7 @@ void verifyDecoderProperties() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (b2) The unloading-order check that skips cells, against counting every box.
-// -------------------------------------------------------------------------
+// The unloading-order check that skips cells, against counting every box.
 void verifyBlockingCheck() {
     std::printf("== (b2) The cell-pruned blocking check equals a count over every box ==\n");
     std::mt19937_64 rng(23);
@@ -684,7 +630,7 @@ void verifyBlockingCheck() {
     long long checked = 0;
     long long blocking = 0;
     for (int round = 0; round < 30; ++round) {
-        // 48 to 200 items, so the decode files the boxes in 3 to 12 cells.
+        // 48 to 200 items: 3 to 12 cells.
         ContainerLoadingProblem p = randomProblem(rng, 1, 48 + static_cast<int>(rng() % 153));
         p.containers[0].length = 60;
         p.containers[0].width = 10;
@@ -693,14 +639,13 @@ void verifyBlockingCheck() {
             item.unloadOrder = static_cast<int>(rng() % 8);
             item.manualUnload = rng() % 4 == 0;
         }
-        // Every other round under a reach of 6.
         p.reachLength = round % 2 == 0 ? 0 : 6;
         ScoreCalculator::prepare(p);
         std::vector<int> list(p.items.size());
         for (std::size_t i = 0; i < list.size(); ++i) list[i] = static_cast<int>(i);
         std::shuffle(list.begin(), list.end(), rng);
-        // Decode the first part of the list, then ask about every free point
-        // and orientation of every item left.
+        // Decode the first part of the list, then ask about every free point and orientation of
+        // every item left.
         list.resize(list.size() * 2 / 3);
         Packing packing;
         decode(p, 0, list, packing);
@@ -727,14 +672,10 @@ void verifyBlockingCheck() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (c) The costs of one decoded container by hand.
-// -------------------------------------------------------------------------
 void verifyCostsByHand() {
     std::printf("== (c) Costs of a decoded container by hand ==\n");
     {
-        // A column: a (10, carries 5) under b (8) under c (2). The load on a
-        // is 10, on b 2.
+        // A column: a (10, carries 5) under b (8) under c (2). The load on a is 10, on b 2.
         ContainerLoadingProblem p;
         addContainer(p, 4, 4, 12);
         const int a = addItem(p, 4, 4, 4, Rotation::Fixed, 10);
@@ -770,10 +711,9 @@ void verifyCostsByHand() {
               "stacking: the load is shared by contact area, an excess of 0.5 counts 1");
     }
     {
-        // Heavy loads: 56 slabs of 997,041,038 on five supports of widths
-        // 6, 9, 8, 9 and 5 over a base that carries exactly their weight. The
-        // shares are not whole numbers, and in double they add up to about
-        // 8e-6 more than the total: the tolerance has to grow with the load.
+        // 56 slabs of 997,041,038 on five supports of widths 6, 9, 8, 9 and 5, over a base that
+        // carries exactly their weight. The shares are not whole: in double they add up to about
+        // 8e-6 more than the total, so the tolerance has to grow with the load.
         constexpr int kSlabs = 56;
         constexpr std::int64_t kSlabWeight = 997'041'038;
         const int widths[] = {6, 9, 8, 9, 5};
@@ -829,8 +769,8 @@ void verifyCostsByHand() {
               "unloading: the same stop blocks nobody");
     }
     {
-        // One item of 4 x 4 x 4 in the corner of an 8 x 8 space: its centre
-        // (2, 2) is half the half-diagonal away from the centre (4, 4).
+        // One item of 4 x 4 x 4 in the corner of an 8 x 8 space: its centre (2, 2) is half the
+        // half-diagonal away from (4, 4).
         ContainerLoadingProblem p;
         addContainer(p, 8, 8, 8);
         addItem(p, 4, 4, 4, Rotation::Fixed, 7);
@@ -848,8 +788,8 @@ void verifyCostsByHand() {
               "balance: a load that weighs nothing costs 0");
     }
     {
-        // A column food, chem, chem: "chem" may not stand on "food" (one
-        // pair); with chem on chem forbidden too, two.
+        // A column food, chem, chem: "chem" may not stand on "food" (one pair); with chem on chem
+        // forbidden too, two.
         ContainerLoadingProblem p;
         addContainer(p, 4, 4, 12);
         addItem(p, 4, 4, 4);
@@ -867,8 +807,8 @@ void verifyCostsByHand() {
         p.stackingRules = {{"food", "chem"}};
         check(ScoreCalculator::calculateTotals(p).stackingRuleCost == 0,
               "stacking rules: only the direction named counts");
-        // Layers: the column is 3 high. A limit of 2 on the bottom box and
-        // on the middle one: one layer too many each.
+        // The column is 3 high. A limit of 2 on the bottom box and on the middle one: one layer too
+        // many each.
         p.stackingRules.clear();
         p.items[0].maxStackLayers = 2;
         p.items[1].maxStackLayers = 2;
@@ -881,8 +821,8 @@ void verifyCostsByHand() {
               "layers: a box that allows 1 under two more: two too many; 3 at the top holds");
     }
     {
-        // Two bases side by side under one box across both: each base is in
-        // a column of 2, and a limit of 1 on both counts 1 each.
+        // Two bases under one box across both: each is in a column of 2, and a limit of 1 on both
+        // counts 1 each.
         ContainerLoadingProblem p;
         addContainer(p, 4, 4, 6);
         addItem(p, 4, 2, 4);
@@ -895,9 +835,8 @@ void verifyCostsByHand() {
               "layers: a box across two bases tops both columns");
     }
     {
-        // Priorities: three cubes for room for two; the third, of priority 5,
-        // costs 5. Optional, it costs 5 in optionalItemCost and nothing in
-        // unplacedItemCost, and its weight leaves the list's.
+        // Three cubes for room for two; the third, of priority 5, costs 5. Optional, it costs 5 in
+        // optionalItemCost, nothing in unplacedItemCost, and its weight leaves the list's.
         ContainerLoadingProblem p;
         addContainer(p, 8, 4, 4);
         addItem(p, 4, 4, 4, Rotation::Fixed, 1);
@@ -916,9 +855,8 @@ void verifyCostsByHand() {
               "optional: counted soft, its weight out of the load");
     }
     {
-        // Groups: "order" of three cubes in containers with room for one
-        // each. All or none: 2 placed and 1 left out cost 1; one container:
-        // two hold it, so 1.
+        // A group of three cubes in containers with room for one each: 2 placed and 1 left out cost
+        // 1 (all or none); two containers hold it, so 1 (one container).
         ContainerLoadingProblem p;
         addContainer(p, 4, 4, 4);
         addContainer(p, 4, 4, 4);
@@ -941,9 +879,9 @@ void verifyCostsByHand() {
               "groups: a rule that asks for nothing costs nothing");
     }
     {
-        // Segregation: two hazmat cubes and a food cube in one container that
-        // may not share it: two pairs. With a distance of 4 instead, the food
-        // cube next to one hazmat cube and 4 from the other: one pair.
+        // Two hazmat cubes and a food cube that may not share a container: two pairs. With a
+        // distance of 4 instead, the food cube beside one hazmat cube and 4 from the other: one
+        // pair.
         ContainerLoadingProblem p;
         addContainer(p, 12, 4, 4);
         for (int i = 0; i < 3; ++i) addItem(p, 4, 4, 4);
@@ -962,8 +900,8 @@ void verifyCostsByHand() {
         p.segregationRules = {{"hazmat", "hazmat", std::nullopt}};
         check(ScoreCalculator::calculateTotals(p).segregationCost == 1,
               "segregation: a class kept from itself");
-        // Two rules for one pair of classes: "not in one container" holds,
-        // whichever comes first; a class kept from itself counts each pair once.
+        // Two rules for one pair of classes: "not in one container" holds, whichever comes first. A
+        // class kept from itself counts each pair once.
         p.containers[0].items = {0, 1, 2};
         for (const auto& rules : {std::vector<SegregationRule>{{"hazmat", "food", 100},
                                                                {"food", "hazmat", std::nullopt}},
@@ -981,11 +919,9 @@ void verifyCostsByHand() {
               "segregation: no rule, no cost");
     }
     {
-        // Axle loads, a truck 10 long: the front group 2 ahead of the closed
-        // end, the rear one at 8, so a weight w with its middle at x puts
-        // w (8 - x) / 10 on the front. A (100, middle 1, stays): 70 front, 30
-        // rear. B (50, middle 9, behind the rear group, stop 1): -5 front, 55
-        // rear. Departure: 65 / 85; after stop 1: 70 / 30.
+        // Axle loads, a truck 10 long, groups at -2 and 8: w with its middle at x puts w (8 - x) /
+        // 10 on the front. A (100, middle 1, stays): 70 front, 30 rear. B (50, middle 9, stop 1):
+        // -5 front, 55 rear. Departure: 65 / 85; after stop 1: 70 / 30.
         ContainerLoadingProblem p;
         addContainer(p, 10, 2, 2);
         addItem(p, 2, 2, 2, Rotation::Fixed, 100);
@@ -1007,8 +943,8 @@ void verifyCostsByHand() {
               "axles: the front group over its 68 only once the rear item is off (70)");
         p.containers[0].axleGroups[0].maxLoad = 70;
         check(ScoreCalculator::calculateTotals(p).axleLoadCost == 0, "axles: within the limits");
-        // A tare of 100, taken at the middle (x 5): 30 front, 70 rear. The
-        // worst stage is now departure: 95 against 70 and 155 against 100.
+        // A tare of 100, at the middle (x 5): 30 front, 70 rear. The worst stage is departure: 95
+        // against 70 and 155 against 100.
         p.containers[0].tareWeight = 100;
         check(ScoreCalculator::calculateTotals(p).axleLoadCost == 80,
               "axles: the tare taken at the middle; the worst stage's excesses add up (25 + 55)");
@@ -1024,10 +960,9 @@ void verifyCostsByHand() {
               "axles: none, no cost");
     }
     {
-        // Billed weight and shipping cost. A carton 10 x 10 x 10 with a
-        // divisor of 50 bills at least 20; a tare of 3. One item of 12: 15 is
-        // below 20, so 20, priced 6 by the table (up to 10: 4, up to 30: 6).
-        // An item of 25: 28, priced 6. Without a divisor, 15: priced 6.
+        // A carton 10 x 10 x 10 with a divisor of 50 bills at least 20; a tare of 3. An item of 12:
+        // 15 < 20, so 20, priced 6 (up to 10: 4, up to 30: 6). An item of 25: 28, priced 6. Without
+        // a divisor, 15: priced 6.
         ContainerLoadingProblem p;
         addContainer(p, 10, 10, 10);
         addContainer(p, 10, 10, 10);
@@ -1053,9 +988,8 @@ void verifyCostsByHand() {
         ScoreCalculator::score(p);
         check(p.containers[0].billedWeight == 9 && p.containers[0].shippingCost == 4.0,
               "shipping: the first break that covers the billed weight");
-        // A load above max_weight (25; a containerWeightCost) passes the top
-        // break (30): it is priced at the top break. (The empty carton gets a
-        // limit too, or it could bill 35 itself and prepare would refuse.)
+        // A load above maxWeight (25) bills more than the top break (30): it gets the top break's
+        // price. The empty carton has a limit too, or it could bill 35 and prepare would refuse.
         p.containers[1].maxWeight = 25;
         p.items[0].weight = 35;
         ScoreCalculator::score(p);
@@ -1071,9 +1005,8 @@ void verifyCostsByHand() {
               "shipping: no price without rate tables");
     }
     {
-        // The balance limit. One item of 4 x 4 in the corner of an 8 x 8
-        // floor: its centre (2, 2) is half of the half size off along both
-        // axes. Limits 0.2 along and 0.5 across: 30 percent over.
+        // One item of 4 x 4 in the corner of an 8 x 8 floor: its centre (2, 2) is half of the half
+        // size off along both axes. Limits 0.2 along and 0.5 across: 30 percent over.
         ContainerLoadingProblem p;
         addContainer(p, 8, 8, 8);
         addItem(p, 4, 4, 4, Rotation::Fixed, 7);
@@ -1098,9 +1031,6 @@ void verifyCostsByHand() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (d) PackingCache.
-// -------------------------------------------------------------------------
 void verifyCache() {
     std::printf("== (d) PackingCache ==\n");
     std::mt19937_64 rng(5);
@@ -1150,9 +1080,8 @@ void verifyCache() {
     cache.reset(p);
     check(cache.decodes() >= before, "a reset with the same facts keeps the decodes");
     {
-        // pin() of a list no slot holds keeps THAT list once it is decoded,
-        // not whatever is decoded next: pin A, decode other lists, then A,
-        // then more lists than there are slots; A is still a hit.
+        // pin() of a list no slot holds keeps that list once it is decoded: pin A, decode other
+        // lists, then A, then more lists than there are slots; A is still a hit.
         PackingCache pinning;
         pinning.reset(p);
         std::vector<int> a = list;
@@ -1199,9 +1128,6 @@ void verifyCache() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (e) ScoreCalculator.
-// -------------------------------------------------------------------------
 void verifyScoreCalculator() {
     std::printf("== (e) ScoreCalculator ==\n");
     const auto broken = [](const std::function<void(ContainerLoadingProblem&)>& damage) {
@@ -1317,8 +1243,8 @@ void verifyScoreCalculator() {
               p.containers[0].dimDivisor = 5000;
               for (Container& container : p.containers) container.maxWeight = 100'000;
           }) && broken([](ContainerLoadingProblem& p) {
-              // The six items weigh 44 kg, below the pallets' 600 kg: one
-              // pallet may hold them all, above a top break of 40 kg.
+              // The six items weigh 44 kg and one pallet may hold them all: above a top break of 40
+              // kg.
               p.rateTables = {{std::nullopt, {{40'000, 1.0}}}};
           }) && !broken([](ContainerLoadingProblem& p) {
               p.rateTables = {{std::nullopt, {{40'000, 1.0}}}};
@@ -1328,8 +1254,7 @@ void verifyScoreCalculator() {
           "a billed weight that can pass the top break is refused: the dimensional weight, or "
           "the load within max_weight plus the tare");
 
-    // Two pallets, hand-built: weight above the limit, a group over both, a
-    // container cost.
+    // Two pallets, by hand: weight above the limit, a group over both, a container cost.
     ContainerLoadingProblem p;
     addContainer(p, 10, 10, 10);
     addContainer(p, 10, 10, 10);
@@ -1354,9 +1279,6 @@ void verifyScoreCalculator() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (f) The construction.
-// -------------------------------------------------------------------------
 void verifyConstruction() {
     std::printf("== (f) Construction ==\n");
     {
@@ -1448,14 +1370,11 @@ void verifyConstruction() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (g) The moves.
-// -------------------------------------------------------------------------
 struct MoveHarness {
     explicit MoveHarness(ContainerLoadingProblem& problem)
         : editor(problem, calculator, optimaru::ScoreChecks::Full) {}
 
-    // Apply `move` once; returns whether it moved.
+    // Applies `move` once; returns whether it moved.
     bool apply(optimaru::MoveOperator<ContainerLoadingProblem>& move, std::mt19937_64& rng) {
         ContainerLoadingProblem& p = editor.solution();
         elementList.assign(p.items.size(), -1);
@@ -1499,10 +1418,9 @@ std::vector<std::vector<int>> listsOf(const ContainerLoadingProblem& p) {
 void verifyMoves() {
     std::printf("== (g) The moves ==\n");
     {
-        // One container with three stops, loaded in a mixed order, and one
-        // item without an order. The move puts the stops back in blocks,
-        // latest first, leaves the unordered item where it is, changes
-        // something inside one block, and undoes exactly.
+        // StopOrderMove: one container, three stops in a mixed order and one item without an order.
+        // The stops come back in blocks, latest first, the unordered item keeps its place, and one
+        // block changes inside.
         ContainerLoadingProblem p;
         addContainer(p, 20, 4, 4);
         std::vector<int> mixed;
@@ -1625,9 +1543,8 @@ void verifyMoves() {
         RepackPairMove move(p);
         std::mt19937_64 rng(6);
         const bool moved = harness.apply(move, rng);
-        // Eight cubes of 5 fill one space of 10. A group goes whole to the
-        // first container with room for all of it, so either both groups
-        // share the first (-1) or each has its own (-2); neither is split.
+        // Eight cubes of 5 fill one space of 10. Either both groups share the first (-1) or each
+        // has its own (-2); neither is split.
         const Score after = harness.editor.score();
         check(moved && before == Score{0, -4.0} && after.hard == 0 && after.soft >= -2.0 &&
                       ScoreCalculator::calculateTotals(p).groupSplitCost == 0,
@@ -1637,8 +1554,8 @@ void verifyMoves() {
               "undo_last puts the lists and the score back");
     }
     {
-        // A group for the reefer only, half in the dry container (unplaced
-        // there): repacked, it goes whole to the reefer.
+        // A group for the reefer only, half in the dry container (unplaced there): repacked, it
+        // goes whole to the reefer.
         ContainerLoadingProblem p;
         for (int c = 0; c < 2; ++c) addContainer(p, 10, 10, 10);
         p.containers[1].tags = {"reefer"};
@@ -1658,10 +1575,8 @@ void verifyMoves() {
               "RepackPairMove deals a group only to a container it may go in");
     }
     {
-        // What does not fit the two containers again is left as it is: two
-        // spaces each full with one cube, loaded with a second that found no
-        // place. The move changes one item's place at most (the fallback) and
-        // undoes it.
+        // Two spaces each full with one cube, and a second cube without a place in both. Repacking
+        // does not fit either, so the fallback moves one item at most.
         ContainerLoadingProblem p;
         for (int c = 0; c < 2; ++c) addContainer(p, 4, 4, 4);
         for (int i = 0; i < 4; ++i)
@@ -1726,8 +1641,8 @@ void verifyMoves() {
         check(!SwitchContainerMove::applies(p), "and does not apply when all containers are alike");
     }
     {
-        // Two boxes in a large carton (cost 3.5) that weigh more than a small
-        // one carries: two small cartons (cost 1 each) are cheaper.
+        // Two boxes in a large carton (cost 3.5) that weigh more than a small one carries: two
+        // small cartons (cost 1 each) are cheaper.
         ContainerLoadingProblem p;
         addContainer(p, 4, 2, 2);
         addContainer(p, 4, 2, 2);
@@ -1749,10 +1664,9 @@ void verifyMoves() {
         check(listsOf(p) == lists, "and the split is undone exactly");
     }
     {
-        // The same load, but the small cartons cost 2 each: the split would
-        // open 4 for a carton of 3.5 and stops there, and the whole load does
-        // not fit one small carton's weight limit. Nothing is in use besides
-        // the large carton, so the fallback has nowhere to go either.
+        // At 2 each, two small cartons cost more than the 3.5 of the large one, so no split; at
+        // 1.75 there is one. One small carton cannot carry the load, and the fallback has no other
+        // container in use.
         for (const double smallCost : {2.0, 1.75}) {
             ContainerLoadingProblem p;
             addContainer(p, 4, 2, 2);
@@ -1787,10 +1701,9 @@ void verifyMoves() {
         }
     }
     {
-        // A light load in a large carton that costs 1 but bills its size
-        // (1000 / 10 = 100: 20 to ship), and a small one that costs 3 and
-        // bills 7 (1 to ship). By cost alone the small carton is dearer and
-        // no target; priced with the freight it costs 4 against 21.
+        // A light load in a large carton that costs 1 but bills its size (1000 / 10 = 100: 20 to
+        // ship), and a small one that costs 3 and bills 7 (1 to ship). By cost alone the small
+        // carton is dearer; with the freight it costs 4 against 21.
         for (const double shipping : {0.0, 1.0}) {
             ContainerLoadingProblem p;
             addContainer(p, 10, 10, 10);
@@ -1822,9 +1735,6 @@ void verifyMoves() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (h) The solver.
-// -------------------------------------------------------------------------
 void verifySolver() {
     std::printf("== (h) The solver ==\n");
     {

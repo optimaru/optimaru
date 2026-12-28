@@ -1,18 +1,4 @@
-// Assembly-line-balancing unit tests, default path (engine test/ style:
-// check() + non-zero exit on any failure):
-//   (a) every constraint against hand-computed raw totals: a positive case
-//       (fixture H) and a zero case (fixture Z / an empty line) each, plus the
-//       default score
-//   (b) edge cases: empty problem, empty middle stations, stations at or
-//       above the task count, absent limits, duplicate arcs, unassigned tasks
-//   (c) the construction, as the pure-Python reference builds it (plain, seeds, fixed
-//       override, overflow past the task count, cycles)
-//   (d) the default assembly's score and every raw total == full recompute
-//       across a long random walk of change / swap / unassign / batch moves
-//       through the Editor, each constraint non-zero at least once
-//   (e) ScoreChecks::Full solves (CloseStationMove, value recommender, ALNS)
-//   (f) seeded determinism, the parallel multi-start, a SALBP-like instance
-//       reaching 0hard, a complete seed surviving a zero budget
+// Tests of the scoring, the construction and the default solve.
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
@@ -45,9 +31,6 @@ Score scoreOf(AssemblyLineBalancingProblem p) {
     return ScoreCalculator::score(p);
 }
 
-// -------------------------------------------------------------------------
-// (a) Per-constraint hand checks.
-// -------------------------------------------------------------------------
 void verifyConstraints() {
     std::printf("== (a) Per-constraint raw costs by hand ==\n");
     const RawCosts h = rawOf(fixtureH());
@@ -92,9 +75,6 @@ void verifyConstraints() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (b) Edge cases.
-// -------------------------------------------------------------------------
 void verifyEdgeCases() {
     std::printf("== (b) Edge cases ==\n");
     AssemblyLineBalancingProblem none;
@@ -106,7 +86,7 @@ void verifyEdgeCases() {
         check(p.stationCount == 0, "empty problem: station count 0");
     }
 
-    // A station far above the task count: V follows it, no limit applies.
+    // A station far above the task count: the value range follows it.
     AssemblyLineBalancingProblem far;
     far.cycleTime = 5;
     far.tasks = {task("A", 3, 7), task("B", 3, 0)};
@@ -148,8 +128,7 @@ void verifyEdgeCases() {
     overlap.sameStationGroups = {{"x", {0, 1}}, {"y", {1, 2, 0}}};
     check(rawOf(overlap).sameStationGroupsCost == 3, "groups {A, B} -> 1 and {B, C, A} -> 2");
 
-    // Invalid facts are refused by prepare(); with `message`, the error must
-    // name the field exactly.
+    // prepare() refuses an invalid problem; with `message`, with exactly that text.
     auto refuses = [](AssemblyLineBalancingProblem p, const std::string& message = "") {
         try {
             ScoreCalculator::prepare(p);
@@ -170,7 +149,7 @@ void verifyEdgeCases() {
     bad = fixtureH();
     bad.cycleTime = 0;
     check(refuses(bad), "cycle time 0 is refused");
-    // The station-domain rules of the pydantic model, for direct core users.
+    // What the pydantic model checks, for direct users of the core.
     bad = fixtureH();
     bad.tasks[1].fixedStation = -3;  // B
     check(refuses(bad, "task 'B': fixed_station must be >= 0"),
@@ -192,9 +171,6 @@ void verifyEdgeCases() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (c) The construction, as the pure-Python reference builds it.
-// -------------------------------------------------------------------------
 AssemblyLineBalancingProblem threeTasks() {
     AssemblyLineBalancingProblem p;
     p.cycleTime = 5;
@@ -265,8 +241,7 @@ void verifyConstruction() {
               "a complete seed comes back unchanged, its broken fixed station a hard penalty");
     }
     {
-        // Refused before the construction copies the fixed station into
-        // Task::station, so the message names the field.
+        // Refused before the construction copies the fixed station, so the message names the field.
         AssemblyLineBalancingProblem p = threeTasks();
         p.tasks[0].fixedStation = -3;
         bool named = false;
@@ -298,13 +273,9 @@ void verifyConstruction() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (d) The default assembly == full recompute over a random walk.
-// -------------------------------------------------------------------------
-// Returns the number of states whose score differs; `totalMismatches`
-// counts the states where some constraint's raw total on the assembly differs
-// from ScoreCalculator::rawCosts, `nonZeroStates` the states per constraint
-// with a non-zero raw total.
+// Walks the default assembly and compares it with the full recompute after every move. Returns the
+// states whose score differs; `totalMismatches` counts the states with a different raw total,
+// `nonZeroStates` those where a constraint is non-zero.
 int randomWalk(AssemblyLineBalancingProblem& p, DecomposedCalculator& calculator, int steps,
                std::uint64_t seed, int& totalMismatches,
                std::map<std::string, int>& nonZeroStates) {
@@ -331,7 +302,7 @@ int randomWalk(AssemblyLineBalancingProblem& p, DecomposedCalculator& calculator
             editor.assign(b, va);
             editor.end_batch();
         } else {
-            // CloseStationMove-like batch: empty one station.
+            // Empty one station in a batch, as CloseStationMove does.
             const int victim = static_cast<int>(rng() % values);
             editor.begin_batch();
             for (int t = 0; t < n; ++t) {
@@ -369,16 +340,12 @@ void verifyIncremental() {
     check(mismatches == 0, "3600 random change / swap / unassign / batch moves, assembly == full");
     check(totalMismatches == 0,
           "after every move each constraint's raw total on the assembly == rawCosts()");
-    // workloadImbalanceCost (default weight 0) adds nothing to the score;
-    // its raw total is compared here too.
+    // workloadImbalanceCost has weight 0, but its raw total is compared too.
     check(everyConstraintNonZero(nonZeroStates, kNames),
           "every constraint is non-zero at least once in the walk");
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (e) ScoreChecks::Full solves.
-// -------------------------------------------------------------------------
 bool fullAssertSolve(AssemblyLineBalancingProblem p, const std::string& label) {
     Solver::Config config;
     config.time_limit = std::chrono::seconds(30);
@@ -414,9 +381,6 @@ void verifyFullAssertSolve() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (f) Determinism, multi-start, quality, zero budget.
-// -------------------------------------------------------------------------
 void verifySolves() {
     std::printf("== (f) Solves ==\n");
     Solver::Config config;

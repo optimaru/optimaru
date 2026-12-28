@@ -1,72 +1,45 @@
-"""Vehicle routing — C++ core with Python helpers.
+"""Vehicle routing: assign the visits to vehicles and order each route, with time windows, capacities, breaks and
+visit groups.
 
-`Location`, `Visit`, `Vehicle`, `Break`, `VehicleRoutePlan`, `Score`, `Solver`,
-`SolverConfig`, `AcceptorType`, `OperatorSelectionType` and `calculate_score`
-come from the compiled C++ core (`_core`). Each vehicle's ordered
-`visit_indices` list (its route) is the decision; a visit
-missing from every route is unassigned (penalized on the medium score level)
-and ends up in `plan.unassigned_visit_indices` after solving. `solve(plan, ...)`
-solves a plan in place and returns it; `solve_request` does the same for a
-`models` request.
+The decision is each vehicle's `visit_indices`, its route in order. A visit in no route is unassigned: it costs
+medium points and is listed in `plan.unassigned_visit_indices` after a solve. At the default weights::
 
-The solver is the shared engine in `core/optimaru/`: a cheapest-insertion construction
-heuristic, then local search over relocate / swap / 2-opt / or-opt / tail-swap
-moves, interleaved with adaptive ruin & recreate (ALNS) — random, related,
-worst, SISR substring and whole-route ruins under an adaptive operator
-selection scheme, repaired by regret-k insertion. Every ALNS knob is on
-`SolverConfig`. Destroy-and-repair runs as an acceptor-judged move by default;
-the unconditional stagnation kick is off (`perturbation.enabled = True` turns it on —
-on a tightly loaded fleet it stalls the search, see `Solver::Config`). Two more
-strategies run by default on top of the move mix: an ejection chain
-(`strategies.ejection_chain_weight`) for the slack shifts a tightly loaded fleet needs,
-and an iterated local search (`strategies.iterated_local_search_weight`: ruin a few
-visits, repair, descend to a local optimum) that does most of the work on
-large instances; with it the nearby neighbourhood is 25 visits
-(`selection.driving_time_nearby_size`). See `Solver::Config` for the measurements behind
-each default.
+  hard   = -(capacity excess + time-window lateness + late breaks + excess over the vehicle limits
+             + 1000 * (split groups + broken visit orders + misplaced backhauls + forbidden visits))
+  medium = -(penalty minutes of the unassigned visits)
+  soft   = -(driving seconds + missing minimum load + vehicle fixed costs
+             + 600 * preferred visits on another vehicle)
 
-Score convention (hard / medium / soft), at the default weights:
+Hard comes before medium, medium before soft (the engine folds medium into soft as ``medium * 10^9``).
+`constraint_info()` lists every constraint with its level and weight; `optimaru.vehicle_routing.constraints`
+picks and re-weights them.
 
-* **hard** — capacity excess (`vehicle_capacity_cost`, `vehicle_capacities_cost`) +
-  time-window lateness (`max_end_time_cost`) + late breaks (`vehicle_break_cost`), plus
-  the optional route policies
-  (`max_travel_time_cost`, `max_route_duration_cost`,
-  `vehicle_max_end_time_cost`, `max_stops_cost`, `max_route_radius_cost`).
-  0 = feasible.
-* **medium** — -(penalty minutes of unassigned visits)
-  (`unassigned_visits_cost`); the engine folds it into soft as
-  ``medium * 10^9``.
-* **soft** — -(total driving seconds) (`travel_time_cost`), plus
-  `min_capacity_utilization_cost`, `vehicle_fixed_cost` and the opt-in
-  weight-0 objectives.
+Usage::
 
-Visits that share a `group` (`Visit.group_index`, `VisitModel.group`) are one job:
-they ride one vehicle together or all stay unassigned (`visit_group_cost`, hard),
-and `after` (`Visit.after_visit_indices`) puts a partial order on them
-(`visit_order_cost`, hard). A group operator moves a group between vehicles as one
-unit (`ruin_recreate.group_ruin`). A visit's load may be picked up at an earlier visit
-of its group (`Visit.pickup_visit_index`, `VisitModel.picked_up_at`) instead of at the
-depot: a pickup-and-delivery order is two such visits, and the capacity costs then hold
-the most a route carries at any one point. A backhaul visit (`Visit.backhaul`,
-`VisitModel.backhaul`) collects a load and carries it to the end of its trip; on a
-rear-loaded vehicle (`Vehicle.backhauls_last`) every backhaul of a trip comes after its
-deliveries (`backhaul_order_cost`, hard).
+    import optimaru.vehicle_routing as vrp
+    from optimaru.vehicle_routing.models import RoutingInput
 
-A visit may have several time windows (`Visit.time_windows`; `max_end_time_cost`
-measures lateness against the last), a vehicle extra capacity dimensions such as
-weight and volume (`Vehicle.capacities` against `Visit.demands`;
-`vehicle_capacities_cost`, hard) and driver breaks (`Vehicle.breaks`, taken inside
-their windows where the route allows; `vehicle_break_cost`, hard, for one that starts
-late).
+    problem = RoutingInput.model_validate(data)
+    solution = vrp.solve(problem, time_limit_seconds=5.0)   # a models.RouteSolution
 
-A vehicle's profile may list visits it may not serve (`ProfileVisits`,
-`TravelProfile.forbidden_visits`; `profile_forbidden_visit_cost`, hard and always on)
-and visits it is preferred for (`TravelProfile.preferred_visits`;
-`profile_preferred_visit_cost`, soft).
+`solve` also solves an engine object (`VehicleRoutePlan`) in place, and `solve_request` a
+`models.RoutePlanRequest`. The search is a cheapest insertion, then local search with ruin and recreate; its
+settings are on `SolverConfig`.
 
-Compared lexicographically: hard dominates medium dominates soft.
-`constraint_info()` lists every constraint with its default level and weight;
-`optimaru.vehicle_routing.constraints` picks and re-weights them.
+What a problem may hold beside a vehicle's capacity and a visit's time window (engine object, model field where
+the name differs):
+
+- Groups (`Visit.group_index`, `VisitModel.group`): the visits ride one vehicle or all stay unassigned.
+  `Visit.after_visit_indices` (`after`) orders them.
+- Pickups (`Visit.pickup_visit_index`, `picked_up_at`): the load comes from an earlier visit of the group
+  instead of the depot. The capacity costs then count the most a route carries at any one point.
+- Backhauls (`Visit.backhaul`): a load collected and carried to the end of the trip, after the deliveries on a
+  vehicle with `backhauls_last`.
+- Reload stops (`Visit.reload`): the vehicle loads again, so a route makes several trips.
+- Several time windows (`Visit.time_windows`), extra capacity dimensions (`Vehicle.capacities` against
+  `Visit.demands`) and driver breaks (`Vehicle.breaks`).
+- Profiles (`TravelProfile`): driving times and distances, the visits a vehicle may not serve and those it is
+  preferred for.
 """
 
 from .. import _api
@@ -165,44 +138,28 @@ def solve(
     config: SolverConfig | None = None,
     constraints=None,
 ) -> "VehicleRoutePlan | RouteSolution":
-    """High-level API that solves `plan` in place and returns it.
+    """Solve `plan` in place and return it.
 
-    `plan` may also be the problem as a pydantic model, a `models.RoutingInput`: it is solved as
-    `solve_request` solves the request these keywords describe, and the solution comes back
-    as a new `models.RouteSolution`; the model is not changed. ``config`` then travels as the
-    settings that differ from the defaults, and ``on_new_best`` is refused (a request has
-    no callback). With an optimaru API key set, a model is solved on the API.
+    `plan` may also be a `models.RoutingInput`: it is not changed, and a new `models.RouteSolution` comes back,
+    as from `solve_request`. ``config`` then travels as the settings that differ from the defaults, and
+    ``on_new_best`` is refused. With an optimaru API key set, a model is solved on the API.
 
-    ``config`` becomes the base settings (`SolverConfig`; None = engine defaults,
-    a 30 s budget). Explicit keyword arguments override config.
-    ``stop_at_first_feasible`` stops as soon as hard 0 is reached, ``full_assert``
-    re-verifies every incremental score against a full recompute (a debugging aid,
-    much slower), and ``on_new_best(step, score)`` is called on every new best.
+    ``config`` holds the base settings (None = the engine's defaults: 30 s); the other keywords override it.
+    ``stop_at_first_feasible`` stops as soon as hard is 0. ``on_new_best(step, score)`` is called on every new
+    best solution. ``full_assert`` checks every incremental score against a full recompute (debugging, much
+    slower).
 
-    ``constraints`` picks the cost function directly (see
-    `optimaru.vehicle_routing.constraints`). Only the listed constraints are scored;
-    None uses the default constraints at their default weights::
+    ``constraints`` is the cost function (see `optimaru.vehicle_routing.constraints`), None = the defaults::
 
         from optimaru.vehicle_routing.constraints import get_constraints
         vrp.solve(plan, constraints=get_constraints())
 
-    With ``constraints`` None every plan is scored on the whole default set, the vehicle
-    limits (`max_stops`, `max_travel_time`, `max_route_duration`, `min_load_ratio`,
-    `fixed_cost`, `max_route_radius_meters`, `max_end_time`), visit groups, profile visit
-    lists, several time windows, breaks, capacity dimensions, reload stops and backhauls
-    included. ``parallel_solver_count`` applies with and without ``constraints``: every
-    start scores on its own copy of the constraints.
+    A list is used as given, with one exception: `profile_forbidden_visit_cost` is always scored on a plan with
+    forbidden visits. A plan with preferred visits needs `profile_preferred_visit_cost` in the list (ValueError
+    otherwise).
 
-    A list passed as ``constraints`` is used as it is, with one exception:
-    `profile_forbidden_visit_cost` is scored on a plan with forbidden visits whether the list
-    holds it or not, and a plan with preferred visits needs `profile_preferred_visit_cost` in
-    the list (ValueError otherwise).
-
-    The score is on the result: ``plan.score``. `solve_request` is the same solve for
-    a `models` request (JSON in, JSON out). A visit the solve leaves unassigned costs medium
-    points and raises nothing: `unassigned_reasons(plan)` names the rules in its way.
-
-    Two vehicles or two visits with one id are refused (ValueError): results are read by id.
+    The score is ``plan.score``. `unassigned_reasons(plan)` names the constraints that keep a visit unassigned.
+    Two vehicles or two visits with one id are refused (ValueError).
     """
     if not isinstance(plan, VehicleRoutePlan):
         raise TypeError(
@@ -217,7 +174,7 @@ def solve(
         stop_at_first_feasible=stop_at_first_feasible,
         full_assert=full_assert,
         on_new_best=on_new_best,
-        # Hard 0: -(2**63) on medium/soft is "no floor" (the engine compares hard only).
+        # Hard 0; -(2**63) on medium and soft is "no floor".
         first_feasible_limit=(0, -(2**63), -(2**63)),
     )
     solve_in_place(Solver(cfg), plan, constraints)

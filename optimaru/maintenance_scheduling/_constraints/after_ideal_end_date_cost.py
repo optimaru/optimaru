@@ -2,10 +2,9 @@ from ..._constraint import Constraint
 
 
 class AfterIdealEndDateCost(Constraint):
-    """Calendar days a job ends **after** its ideal end date. Default: soft, weight 10^6.
-
-    A thousand times a tag conflict and a million times early completion — which is why
-    this is the soft term the search clears first."""
+    """Calendar days a job ends after its ideal end date. Default: soft, weight 1'000'000, so the search clears it
+    first among the soft costs.
+    """
 
     name = "after_ideal_end_date_cost"
     label_en = "Finished after the ideal date"

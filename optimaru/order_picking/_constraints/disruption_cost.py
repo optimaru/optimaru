@@ -5,10 +5,10 @@ class DisruptionCost(ListDisruption):
     """Pick tasks on another trolley than in a reference plan (minimal-disruption replanning). Default: soft,
     weight 1; in no default set.
 
-    ``DisruptionCost(reference=earlier)`` with ``earlier`` an `OrderPickingResponse` (or its dict), matched by
-    trolley and pick task id: per trolley, the pick tasks its reference route held that left it (to another
-    trolley, or unassigned). ``predecessor_weight`` adds that much per pick task whose predecessor on its
-    route changed (0.0 by default)."""
+    ``DisruptionCost(reference=earlier)`` takes an `OrderPickingResponse` (or its dict), matched by trolley and
+    pick task id. A unit is a trolley: the pick tasks that left it. ``predecessor_weight`` adds that much per
+    pick task whose predecessor on its route changed (default 0.0).
+    """
 
     description_en = (
         "Pick tasks on another trolley than in the reference plan, or left unassigned, counted at the trolley "

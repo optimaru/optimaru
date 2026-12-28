@@ -4,9 +4,8 @@ from ..._constraint import Constraint
 class VehicleBreakCost(Constraint):
     """Minutes (rounded up) by which a driver's break starts after its latest start. Default: hard, weight 1.
 
-    The route takes each of ``Vehicle.breaks`` inside its window wherever it can; this
-    counts the breaks it reaches too late. Evaluates only the vehicles that list breaks.
-    Engine-only (no CP-SAT plugin)."""
+    Evaluates only the vehicles that list ``breaks``.
+    """
 
     name = "vehicle_break_cost"
     label_en = "Driver breaks"

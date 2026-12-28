@@ -8,14 +8,8 @@
 
 namespace cl {
 
-// Soft, weight 1: optionalItemCost -- optional items left out. Raw cost per
-// container = over the optional items of its list that found no place, their
-// priorities (1 each by default); 0 = every optional item is loaded.
-//
-// An optional item counts here and not in unplacedItemCost: it is loaded
-// where there is room, and what is left out costs as much as the weight
-// says. Scoped (scoped_units()) to every container when some item is
-// optional, and to none otherwise.
+// Optional items left out. Per container: the priorities of its unplaced optional items. Evaluates
+// nothing when no item is optional.
 struct OptionalItemCost final : detail::PackedConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;

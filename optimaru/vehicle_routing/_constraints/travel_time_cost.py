@@ -2,9 +2,9 @@ from ..._constraint import Constraint
 
 
 class TravelTimeCost(Constraint):
-    """Driving seconds per vehicle, start depot -> visits (-> end depot). Default: soft, weight 1.
-
-    An idle vehicle drives nothing, so it costs nothing."""
+    """Driving seconds per vehicle, start depot -> visits (-> end depot). An idle vehicle costs nothing. Default:
+    soft, weight 1.
+    """
 
     name = "travel_time_cost"
     label_en = "Travel time"

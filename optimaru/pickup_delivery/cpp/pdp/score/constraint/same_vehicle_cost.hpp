@@ -5,15 +5,8 @@
 
 namespace pdp {
 
-// Hard, weight 1000 (ScoreCalculator::kCouplingPenalty): sameVehicleCost — a
-// request whose pickup and dropoff are routed on two DIFFERENT vehicles.
-// Nobody hands the goods over mid-route, so the two nodes have to travel
-// together. Raw cost (global) = the number of such split requests, so 0 =
-// every fully routed request rides one vehicle.
-//
-// Silent when the request is half-routed or fully unrouted: pairedRequestCost
-// and unassignedRequestsCost price those cases, so each rule stays one term.
-// Structural on the CP-SAT path only (its plugin refuses level='soft').
+// Requests whose pickup and dropoff are on two different vehicles. One total: their number. Half
+// routed and unassigned requests are pairedRequestCost and unassignedRequestsCost.
 struct SameVehicleCost final : RequestCouplingConstraint {
     static constexpr double kDefaultWeight = static_cast<double>(ScoreCalculator::kCouplingPenalty);
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;

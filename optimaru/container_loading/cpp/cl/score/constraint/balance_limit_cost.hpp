@@ -8,13 +8,9 @@
 
 namespace cl {
 
-// Hard, weight 1: balanceLimitCost -- a load's centre of gravity beyond the
-// container's limits. Raw cost per container = how far its placed items'
-// centre of gravity lies from the container's centre beyond maxOffsetLength
-// (along x, in percent of half the length) plus beyond maxOffsetWidth
-// (along y, in percent of half the width), each rounded up; 0 for a
-// container without the limits, within them, or whose placed items weigh
-// nothing. Scoped (scoped_units()) to the containers that set a limit.
+// A load's centre of gravity beyond the container's limits. Per container: the percent beyond
+// maxOffsetLength plus the percent beyond maxOffsetWidth (balanceExcess). Evaluates only the
+// containers with a limit.
 struct BalanceLimitCost final : detail::PackedConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;
@@ -22,7 +18,6 @@ struct BalanceLimitCost final : detail::PackedConstraint {
     explicit BalanceLimitCost(double weight = kDefaultWeight)
         : PackedConstraint("balanceLimitCost", weight, kDefaultLevel) {}
 
-    // Scoped to the containers that set a limit.
     void on_reset(const ContainerLoadingProblem& problem) override {
         PackedConstraint::on_reset(problem);
         scoped_.clear();

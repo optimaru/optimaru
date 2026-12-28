@@ -1,28 +1,5 @@
-// Plugin-assembly (cs/constraints.hpp) tests, engine test/ style: check() + a
-// non-zero exit on any failure.
-//   (a) the default assembly on the engine's DecomposedObjective
-//       reproduces the full recompute's score bit-for-bit on 150 random
-//       assignments (unassigned talks included)
-//   (b) incremental score == full recompute across 400 random moves driven
-//       through the engine's Editor protocol (plugin path)
-//   (c) every component in isolation carries exactly its own breakdown term,
-//       at its own weight and level (all 37 of them), and the same table is
-//       the catalog: constraint_costs() metadata and defaultConstraints().info()
-//       rows equal it, in catalog order
-//   (d) weight / level overrides
-//   (e) constraint_totals() explains exactly the reported score
-//   (f) a 2-second solve(schedule, calculator) under ScoreChecks::Full
-//   (g) each component's raw cost, hand-calculated through constraint_costs():
-//       a positive and a zero case per constraint (raw 0 = no violation; the
-//       three rewards report raw <= 0)
-//   (h) the knob guards: the three rewards refuse hard() and any level
-//       change, every other constraint flips both ways
-//   (i) repeated components and the offset / clip knobs: a hand-calculated
-//       repeat (content x 100 + 0.5 x content^2), threshold and literal
-//       offsets on the one total by hand (a total of 0 counts in literal
-//       mode), the literal formula refused on hard at reset and kept on
-//       soft, incremental == a fresh recompute over a random walk and a
-//       ScoreChecks::Full solve with repeated, shifted components
+// Tests of the constraint assembly (cs/constraints.hpp): scores, incremental updates,
+// hand-calculated raw costs, repeats and knobs.
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -78,8 +55,7 @@ ConferenceSchedule buildRandomInstance(int talkCount, std::uint64_t seed) {
         for (int p = 0; p < 4; ++p) {
             Timeslot t;
             t.id = "s" + std::to_string(d * 4 + p);
-            // 540 + 50p keeps 10-minute gaps between 40-minute slots so the
-            // pause constraint has near misses.
+            // 10-minute gaps between 40-minute slots: near misses for the pause.
             t.startMinute = d * 1440 + 540 + 50 * p;
             t.endMinute = t.startMinute + 40;
             t.talkTypes = (p == 3) ? std::vector<int>{1} : std::vector<int>{0, 1};
@@ -136,9 +112,6 @@ ConferenceSchedule buildRandomInstance(int talkCount, std::uint64_t seed) {
     return c;
 }
 
-// -------------------------------------------------------------------------
-// (a) The default assembly == the full recompute.
-// -------------------------------------------------------------------------
 void verifyAssemblyParity() {
     std::printf("== (a) Default assembly == full recompute ==\n");
     ConferenceSchedule c = buildRandomInstance(/*talkCount*/ 24, /*seed*/ 7);
@@ -168,9 +141,6 @@ void verifyAssemblyParity() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (b) Incremental score == full recompute across a random walk.
-// -------------------------------------------------------------------------
 void verifyIncremental() {
     std::printf("== (b) Plugin incremental == full recompute ==\n");
     ConferenceSchedule c = buildRandomInstance(/*talkCount*/ 18, /*seed*/ 11);
@@ -215,13 +185,7 @@ void verifyIncremental() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (c) Every component in isolation carries exactly its own breakdown term:
-// the hard ones on the hard level at their own weight, the soft penalties as
-// a negative soft, and the three diversity rules as a POSITIVE soft (they are
-// rewards). The same table is the catalog: each component's constraint_costs()
-// metadata and the defaultConstraints().info() row at the same position.
-// -------------------------------------------------------------------------
+// Every component alone scores exactly its own Breakdown term. The rewards raise the soft score.
 void verifyPartialAssemblies() {
     std::printf("== (c) Every component in isolation ==\n");
     ConferenceSchedule c = buildRandomInstance(/*talkCount*/ 24, /*seed*/ 13);
@@ -230,9 +194,7 @@ void verifyPartialAssemblies() {
     for (Talk& talk : c.talks) talk.slotRoom = static_cast<int>(rng() % c.slotRoomCount());
     const Breakdown b = ScoreCalculator::computeBreakdown(c);
 
-    // One row per component, in catalog order (defaultConstraints()); the
-    // label is the struct name, the weight / hard / reward columns its
-    // defaults (checked against constraint_costs() and info() below).
+    // One row per component, in catalog order, with its default weight, level and reward flag.
     struct Case {
         const char* label;
         std::int64_t units;  // the Breakdown member of the same name
@@ -339,10 +301,7 @@ void verifyPartialAssemblies() {
         item.add(calculator);
         const Score score = scoreWith(calculator, c);
 
-        // The component's own metadata (constraint_costs) and the catalog row
-        // at the same position equal the table: registry name = the struct
-        // name with a lower-case first letter, default weight and level, the
-        // reward flag, flippable unless a reward, raw = +-units.
+        // constraint_costs() and info() report the values of the table.
         std::string name = item.label;
         name[0] = static_cast<char>(name[0] - 'A' + 'a');
         const auto entries = calculator.constraint_costs();
@@ -388,9 +347,6 @@ void verifyPartialAssemblies() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (d) Metadata overrides.
-// -------------------------------------------------------------------------
 void verifyOverrides() {
     std::printf("== (d) Weight / level overrides ==\n");
     ConferenceSchedule c = buildRandomInstance(/*talkCount*/ 18, /*seed*/ 17);
@@ -416,7 +372,7 @@ void verifyOverrides() {
               "roomConflictCost demoted to soft");
     }
     {
-        // A reward re-weighted stays a reward: the soft level goes UP.
+        // A reward with another weight stays a reward.
         DecomposedCalculator calculator;
         calculator.emplace<LanguageDiversityCost>(20.0);
         const Score score = scoreWith(calculator, c);
@@ -426,9 +382,6 @@ void verifyOverrides() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (e) constraint_totals(): the per-constraint breakdown adds up.
-// -------------------------------------------------------------------------
 void verifyConstraintTotals() {
     std::printf("== (e) constraintTotals() explains the score ==\n");
     ConferenceSchedule c = buildRandomInstance(/*talkCount*/ 18, /*seed*/ 19);
@@ -451,9 +404,6 @@ void verifyConstraintTotals() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (f) ScoreChecks::Full solve on the plugin path.
-// -------------------------------------------------------------------------
 void verifyFullAssertSolve() {
     std::printf("== (f) FULL_ASSERT plugin solve ==\n");
     ConferenceSchedule c = buildRandomInstance(/*talkCount*/ 12, /*seed*/ 11);
@@ -484,20 +434,13 @@ void verifyFullAssertSolve() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (g) Each component's raw cost on hand-built instances, read through
-// constraint_costs() — the raw numbers before weight, exponent and level. Every
-// fixture states the non-zero raw costs it expects; every other constraint of
-// the default assembly must read exactly 0 on it. Each constraint gets one
-// violating (positive) fixture and one near-miss (zero) fixture.
+// One talk type, three rooms (capacity 100 / 200 / 300) and six timeslots. A fixture lists its
+// non-zero raw costs; every other constraint must read 0.
 //
-// Base: one talk type "B" (0), three rooms (capacity 100 / 200 / 300) and six
-// timeslots (minutes; day = minute / 1440):
-//   s0 540-600 (day 0)          s1 540-600 (day 0, distinct slot, same time)
+//   s0 540-600 (day 0)          s1 540-600 (day 0, the same time)
 //   s2 570-630 (overlaps s0/s1 by 30)
-//   s3 630-690 (30 minutes after s0, touches s2)
+//   s3 630-690 (touches s2)
 //   s4 1980-2040 (day 1)        s5 3420-3480 (day 2)
-// -------------------------------------------------------------------------
 ConferenceSchedule rawBase() {
     ConferenceSchedule c;
     c.name = "raw";
@@ -539,8 +482,7 @@ Talk& placeTalk(ConferenceSchedule& c, std::vector<int> speakers, int slot, int 
     return c.talks.back();
 }
 
-// Raw cost of every default constraint (all global: one value each), by
-// registry name.
+// The raw cost of every default constraint, by registry name.
 std::map<std::string, double> rawCosts(ConferenceSchedule& c) {
     ScoreCalculator::prepare(c);
     DecomposedCalculator calculator;
@@ -578,8 +520,7 @@ void verifyRawCostsByHand() {
         placeTalk(c, {1}, 3, 1);
         checkRaw(c, {}, "a quiet schedule: all 37 raw costs are 0");
     }
-    // talkTypeIncompatibilityCost: an "L" talk in a "B"-only slot and room
-    // violates both halves, max(60, 1) each; admitted everywhere -> 0.
+    // An "L" talk in a "B"-only slot and room: max(60, 1) for each.
     {
         ConferenceSchedule c = rawBase();
         c.talkTypes.push_back("L");
@@ -590,7 +531,7 @@ void verifyRawCostsByHand() {
         c.rooms[0].talkTypes = {0, 1};
         checkRaw(c, {}, "talkTypeIncompatibilityCost: 0 once both admit L");
     }
-    // roomUnavailabilityCost: r0 is closed in s0.
+    // r0 is closed in s0.
     {
         ConferenceSchedule c = rawBase();
         c.rooms[0].unavailableTimeslots = {0};
@@ -600,7 +541,7 @@ void verifyRawCostsByHand() {
         c.talks[0].slotRoom = c.slotRoomOf(3, 0);
         checkRaw(c, {}, "roomUnavailabilityCost: 0 in an open slot");
     }
-    // roomConflictCost: s0 / s2 overlap by 30 minutes in r0.
+    // s0 and s2 overlap by 30 minutes in r0.
     {
         ConferenceSchedule c = rawBase();
         placeTalk(c, {0}, 0, 0);
@@ -609,7 +550,7 @@ void verifyRawCostsByHand() {
         c.talks[1].slotRoom = c.slotRoomOf(3, 0);
         checkRaw(c, {}, "roomConflictCost: 0 back to back in one room");
     }
-    // speakerUnavailabilityCost: both speakers unavailable in s0.
+    // Both speakers are unavailable in s0.
     {
         ConferenceSchedule c = rawBase();
         c.speakers[0].unavailableTimeslots = {0};
@@ -621,8 +562,7 @@ void verifyRawCostsByHand() {
         c.speakers[1].unavailableTimeslots = {1};
         checkRaw(c, {}, "speakerUnavailabilityCost: 0 when they are free");
     }
-    // speakerConflictCost: two shared speakers, 60 minutes of overlap; the
-    // pair also lacks the consecutive pause (combined 120).
+    // Two shared speakers, 60 minutes of overlap. The pair also lacks the pause (60 + 60).
     {
         ConferenceSchedule c = rawBase();
         placeTalk(c, {0, 1}, 0, 0);
@@ -632,8 +572,7 @@ void verifyRawCostsByHand() {
         c.talks[1].slotRoom = c.slotRoomOf(4, 1);  // the next day
         checkRaw(c, {}, "speakerConflictCost: 0 on different days");
     }
-    // talkPrerequisiteTalksCost: the prerequisite (s3) ends after its
-    // dependent (s0) starts: combined 120.
+    // The prerequisite (s3) ends after the talk that needs it (s0) starts: 60 + 60.
     {
         ConferenceSchedule c = rawBase();
         placeTalk(c, {0}, 3, 0);
@@ -644,7 +583,7 @@ void verifyRawCostsByHand() {
         c.talks[1].slotRoom = c.slotRoomOf(3, 1);
         checkRaw(c, {}, "talkPrerequisiteTalksCost: 0 in order");
     }
-    // talkMutuallyExclusiveTalksTagsCost: 2 shared tags x 60 overlap.
+    // 2 shared tags x 60.
     {
         ConferenceSchedule c = rawBase();
         placeTalk(c, {0}, 0, 0).mutuallyExclusiveTalksTags = {"M", "N"};
@@ -654,7 +593,7 @@ void verifyRawCostsByHand() {
         c.talks[1].slotRoom = c.slotRoomOf(3, 1);
         checkRaw(c, {}, "talkMutuallyExclusiveTalksTagsCost: 0 apart");
     }
-    // consecutiveTalksPauseCost: s2 ends where s3 starts (gap 0 < 30).
+    // s3 starts when s2 ends (gap 0 < 30).
     {
         ConferenceSchedule c = rawBase();
         placeTalk(c, {0}, 2, 0);
@@ -664,7 +603,7 @@ void verifyRawCostsByHand() {
         c.talks[0].slotRoom = c.slotRoomOf(0, 0);  // gap 30 == the minimum
         checkRaw(c, {}, "consecutiveTalksPauseCost: 0 with a 30-minute gap");
     }
-    // crowdControlRiskCost: three risky talks in s0 -> 3 x 60; two are fine.
+    // Three risky talks in s0: 3 x 60. Two are fine.
     {
         ConferenceSchedule c = rawBase();
         for (int r = 0; r < 3; ++r) placeTalk(c, {r}, 0, r).crowdControlRisk = 1;
@@ -673,9 +612,8 @@ void verifyRawCostsByHand() {
         c.talks[2].crowdControlRisk = 0;
         checkRaw(c, {}, "crowdControlRiskCost: 0 with two risky talks");
     }
-    // The sixteen tag constraints: s0 carries {TS}, r0 carries {RM}. Each
-    // missing (required / preferred) or present (prohibited / undesired) tag
-    // costs the slot's 60 minutes; k1 misses two required room tags.
+    // The sixteen tag constraints: s0 has {TS}, r0 has {RM}. Each missing or unwanted tag costs 60.
+    // k1 misses two required room tags.
     {
         ConferenceSchedule c = rawBase();
         c.timeslots[0].tags = {"TS"};
@@ -719,8 +657,7 @@ void verifyRawCostsByHand() {
                  "the 16 tag constraints: 60 each, 120 for 2 missing tags");
     }
     {
-        // Every tag wish met: required/preferred present, the prohibited and
-        // undesired ones absent.
+        // Every tag wish is met.
         ConferenceSchedule c = rawBase();
         c.timeslots[0].tags = {"TS"};
         c.rooms[0].tags = {"RM"};
@@ -736,9 +673,8 @@ void verifyRawCostsByHand() {
         t.undesiredRoomTags = k.undesiredRoomTags = {"X"};
         checkRaw(c, {}, "the 16 tag constraints: 0 when every wish is met");
     }
-    // Theme / audience on one overlapping same-day pair in different rooms:
-    // themeTrackConflictCost 1 x 60, themeTrackRoomChangeCost 1 x 120,
-    // audienceTypeThemeTrackConflictCost 1 x 1 x 60.
+    // One overlapping pair in different rooms: theme conflict 1 x 60, room change 1 x 120, theme
+    // and audience 1 x 1 x 60.
     {
         ConferenceSchedule c = rawBase();
         for (int slot = 0; slot < 2; ++slot) {
@@ -755,13 +691,13 @@ void verifyRawCostsByHand() {
         checkRaw(c, {}, "the theme constraints: 0 on different themes");
     }
     {
-        // Same theme, same day, same room, back to back: no room change.
+        // Same theme, day and room, back to back.
         ConferenceSchedule c = rawBase();
         placeTalk(c, {0}, 0, 0).themeTrackTags = {"AI"};
         placeTalk(c, {1}, 3, 0).themeTrackTags = {"AI"};
         checkRaw(c, {}, "themeTrackRoomChangeCost: 0 in one room");
     }
-    // sectorConflictCost: 2 shared sectors x 30 minutes of overlap.
+    // 2 shared sectors x 30.
     {
         ConferenceSchedule c = rawBase();
         placeTalk(c, {0}, 0, 0).sectorTags = {"Fin", "Gov"};
@@ -770,8 +706,7 @@ void verifyRawCostsByHand() {
         c.talks[1].slotRoom = c.slotRoomOf(3, 1);
         checkRaw(c, {}, "sectorConflictCost: 0 without overlap");
     }
-    // contentAudienceLevelFlowViolationCost: the level-1 talk (s3) ends after
-    // the level-2 talk (s0) starts; combined 120.
+    // The level-1 talk (s3) ends after the level-2 talk (s0) starts: 60 + 60.
     {
         ConferenceSchedule c = rawBase();
         Talk& low = placeTalk(c, {0}, 3, 0);
@@ -786,7 +721,7 @@ void verifyRawCostsByHand() {
         c.talks[1].slotRoom = c.slotRoomOf(3, 1);
         checkRaw(c, {}, "contentAudienceLevelFlowViolationCost: 0 in order");
     }
-    // contentConflictCost: one shared content x 60 overlap (equal levels).
+    // One shared content tag x 60, at equal levels.
     {
         ConferenceSchedule c = rawBase();
         placeTalk(c, {0}, 0, 0).contentTags = {"CT"};
@@ -795,8 +730,7 @@ void verifyRawCostsByHand() {
         c.talks[1].slotRoom = c.slotRoomOf(3, 1);
         checkRaw(c, {}, "contentConflictCost: 0 without overlap");
     }
-    // differentDayTalksCost: shared content + theme on days 0 and 1:
-    // (1 + 1) x combined 120.
+    // Shared content and theme on days 0 and 1: (1 + 1) x 120.
     {
         ConferenceSchedule c = rawBase();
         for (int k = 0; k < 2; ++k) {
@@ -808,8 +742,7 @@ void verifyRawCostsByHand() {
         c.talks[1].slotRoom = c.slotRoomOf(3, 0);  // same day, same room
         checkRaw(c, {}, "differentDayTalksCost: 0 on the same day");
     }
-    // popularTalksRoomSizeCost: the talk with fewer favorites (10) has the
-    // larger room (300 vs 100); combined 120.
+    // The talk with fewer favorites has the larger room (300 vs 100): 60 + 60.
     {
         ConferenceSchedule c = rawBase();
         placeTalk(c, {0}, 0, 2).favoriteCount = 10;
@@ -820,7 +753,7 @@ void verifyRawCostsByHand() {
         c.talks[1].slotRoom = c.slotRoomOf(3, 2);
         checkRaw(c, {}, "popularTalksRoomSizeCost: 0 when sizes follow");
     }
-    // speakerMakespanCost: one speaker on days 0 and 2 -> (2 - 1) x 480.
+    // One speaker on days 0 and 2: (2 - 1) x 480.
     {
         ConferenceSchedule c = rawBase();
         placeTalk(c, {0}, 0, 0);
@@ -829,8 +762,8 @@ void verifyRawCostsByHand() {
         c.talks[1].slotRoom = c.slotRoomOf(4, 1);  // days 0 and 1
         checkRaw(c, {}, "speakerMakespanCost: 0 within two days");
     }
-    // The three rewards on one same-slot pair: a shared audience type, two
-    // levels and two languages -> raw -60 each (raw <= 0, a reward).
+    // The three rewards on one pair in one slot: a shared audience type, two levels, two languages.
+    // Raw -60 each.
     {
         ConferenceSchedule c = rawBase();
         Talk& a = placeTalk(c, {0}, 0, 0);
@@ -845,7 +778,7 @@ void verifyRawCostsByHand() {
                   {"audienceLevelDiversityCost", -60.0},
                   {"languageDiversityCost", -60.0}},
                  "the 3 diversity rewards: raw -60 each");
-        // Same slot, but no shared audience, one level, one language.
+        // One slot, but no shared audience type, one level, one language.
         c.talks[1].audienceTypes = {"Ops"};
         c.talks[1].audienceLevel = 1;
         c.talks[1].language = "en";
@@ -854,11 +787,7 @@ void verifyRawCostsByHand() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (h) The knob guards on the domain's assembly. The three *DiversityCost
-// rewards (raw <= 0) refuse hard() and every level change; re-stating their
-// soft level is a no-op. Every other constraint flips both ways.
-// -------------------------------------------------------------------------
+// The rewards refuse hard() and any other level; every other constraint can change its level.
 bool throwsInvalid(const std::function<void()>& edit) {
     try {
         edit();
@@ -898,7 +827,7 @@ void verifyGuards() {
     }
     check(othersFlip && flips == 34, "the other 34 constraints flip both ways");
     {
-        // A demoted hard constraint scores on the soft level at its weight.
+        // A hard constraint moved to soft.
         ConferenceSchedule c = rawBase();
         placeTalk(c, {0}, 0, 0);
         placeTalk(c, {1}, 2, 0);  // roomConflictCost raw 30
@@ -918,22 +847,15 @@ void verifyGuards() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (i) Repeated components and offsets. A repeat is a fresh copy of a
-// default component (another defaultConstraints(), the one name kept, its
-// knobs re-stated) appended with add_instances(), as the Python bindings
-// build it from a pick list. Every component reads the one shared
-// BreakdownProjection ("cs.breakdown"), so the copies share it too.
-// -------------------------------------------------------------------------
+// A fresh copy of one default component. The Python bindings build repeats the same way.
 ConstraintAssembly copyOf(const std::string& name) {
     ConstraintAssembly copy = defaultConstraints();
     copy.only({name});
     return copy;
 }
 
-// A (speaker 0, content C) at s0 r0 and B (speaker 1, content C) at s1 r0:
-// the same 60 minutes in the same room. Raw: roomConflictCost 60,
-// contentConflictCost 60 (one shared tag x 60), every other total 0.
+// A (speaker 0, content C) at s0 r0 and B (speaker 1, content C) at s1 r0. Raw: roomConflictCost
+// 60, contentConflictCost 60, all others 0.
 ConferenceSchedule repeatInstance() {
     ConferenceSchedule c = rawBase();
     placeTalk(c, {0}, 0, 0).contentTags = {"C"};
@@ -950,9 +872,7 @@ ConstraintAssembly repeatedAssembly() {
                                              .exponent("contentConflictCost", 2.0)
                                              .offset("contentConflictCost", 120.0)
                                              .clip("contentConflictCost", false)));
-    // The literal room copy sits on soft: hard refuses the literal formula
-    // with an offset (hard 0 must mean no violation). The hard copy is a
-    // threshold.
+    // An offset without clip is refused on hard, so that copy is soft; the hard copy is clipped.
     assembly.add_instances(std::move(copyOf("roomConflictCost")
                                              .soft("roomConflictCost")
                                              .weight("roomConflictCost", 2.0)
@@ -970,8 +890,7 @@ ConstraintAssembly repeatedAssembly() {
     assembly.add_instances(std::move(copyOf("speakerMakespanCost")
                                              .offset("speakerMakespanCost", 100.0)
                                              .clip("speakerMakespanCost", false)));
-    // Repeats on another level than their default: a hard one soft, a soft
-    // one hard (a threshold there), each shifted.
+    // Repeats on another level than their default, each with an offset.
     assembly.add_instances(std::move(copyOf("roomConflictCost")
                                              .soft("roomConflictCost")
                                              .weight("roomConflictCost", 3.0)
@@ -1004,11 +923,11 @@ void verifyRepeatsAndOffsets() {
     }
     {
         ConferenceSchedule c = repeatInstance();
-        // Threshold at 20 minutes: only 60 - 20 = 40 counts.
+        // Only what lies beyond 20 counts: 60 - 20 = 40.
         DecomposedCalculator threshold;
         copyOf("contentConflictCost").offset("contentConflictCost", 20.0).into(threshold);
         check(scoreWith(threshold, c).soft == -100.0 * 40, "threshold offset 20: 100 x 40");
-        // Literal at 100: 60 - 100 = -40, a reward.
+        // Without clip: 60 - 100 = -40, a reward.
         DecomposedCalculator literal;
         copyOf("contentConflictCost")
                 .offset("contentConflictCost", 100.0)
@@ -1016,8 +935,7 @@ void verifyRepeatsAndOffsets() {
                 .into(literal);
         check(scoreWith(literal, c).soft == 100.0 * 40,
               "literal offset 100: 100 x (60 - 100), a reward");
-        // A total of 0 (speakerMakespanCost): the threshold keeps it at 0,
-        // the literal formula charges it.
+        // A total of 0 stays 0 with clip and is charged without it.
         DecomposedCalculator zeroThreshold;
         copyOf("speakerMakespanCost").offset("speakerMakespanCost", -10.0).into(zeroThreshold);
         DecomposedCalculator zeroLiteral;
@@ -1033,8 +951,7 @@ void verifyRepeatsAndOffsets() {
         copyOf("contentConflictCost").offset("contentConflictCost", -10.0).into(negative);
         check(scoreWith(negative, c).soft == -100.0 * 70,
               "content threshold offset -10: 100 x (60 + 10)");
-        // A hard threshold offset rounds the one total: 3 x (60 - 59.5) =
-        // 1.5 -> 2.
+        // Hard rounds the one total: 3 x (60 - 59.5) = 1.5 -> 2.
         DecomposedCalculator hard;
         copyOf("roomConflictCost")
                 .weight("roomConflictCost", 3.0)
@@ -1042,8 +959,7 @@ void verifyRepeatsAndOffsets() {
                 .into(hard);
         check(scoreWith(hard, c).hard == -2,
               "room threshold offset 59.5 at weight 3: llround(1.5) = 2 hard");
-        // The literal room pick on soft: 1000 x (60 - 100) = -40000, a
-        // reward, and 3 x (60 - 59.5) = 1.5 is not rounded.
+        // Soft without clip: 1000 x (60 - 100) = -40000, and 3 x (60 - 59.5) = 1.5 is not rounded.
         DecomposedCalculator softReward;
         copyOf("roomConflictCost")
                 .soft("roomConflictCost")
@@ -1064,10 +980,8 @@ void verifyRepeatsAndOffsets() {
               "-1.5 (not rounded)");
     }
     {
-        // On hard (its default level, or moved there) the literal formula
-        // with an offset is refused at reset, whichever sign and setter
-        // order: +100 would reward a schedule without room conflicts (+40000
-        // hard, cancelling other hard violations), -20 would charge one.
+        // On hard, an offset without clip is refused at reset, whatever its sign and the order of
+        // the setters: +100 would reward a schedule without room conflicts, -20 would charge one.
         auto resetRefusal = [](ConstraintAssembly assembly) {
             ConferenceSchedule c = repeatInstance();
             DecomposedCalculator calculator;

@@ -5,11 +5,10 @@
 
 namespace sls {
 
-// Soft, weight 1: awayToEndHopCost — the kilometres the away team travels
-// home after a match played on a round index with no round index right after
-// it (the season's last round, or the last round before a gap in the
-// indices). Raw cost per round position = the summed dist(home, away) of its
-// matches when round index + 1 does not exist, else 0.
+// Km the away team travels home after a match on a round index with none right after it (the last
+// round, or the last before a gap):
+//
+//   cost(round) = sum over its matches of dist(home, away) if index + 1 does not exist, else 0
 struct AwayToEndHopCost final : PerMatchConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;

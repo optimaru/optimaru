@@ -6,10 +6,11 @@ from ._common import _EsConstraint
 
 @dataclass(frozen=True)
 class LocationImbalanceCost(_EsConstraint):
-    """Fairness of a per-employee count across employees holding `worker_skill` (empty =
-    all): `location` shifts (empty = all work), or the days off among
-    `off_target_days` when given. `metric` "ssd" (sqrt of squared deviations) or
-    "gap" (max - min beyond `tolerance`; global). Default: soft, weight 1."""
+    """How unevenly a count is spread over the employees with `worker_skill` (empty = all): their shifts at
+    `location` (empty = all work), or their days off among `off_target_days` when given. `metric` is "ssd"
+    (square root of the summed squared deviations) or "gap" (max - min beyond `tolerance`). One total. Default:
+    soft, weight 1.
+    """
 
     name = "location_imbalance_cost"
     label_en = "Location imbalance"

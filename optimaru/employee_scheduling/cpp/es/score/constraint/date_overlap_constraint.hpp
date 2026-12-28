@@ -5,11 +5,8 @@
 
 namespace es {
 
-// Shared base for the three date-overlap costs (EmployeeUnavailabilityCost /
-// UndesiredDayCost / DesiredDayCost): a per-(employee, shift) minute table
-// selected by an Employee date set, added with a sign (+1 penalty, -1 reward).
-// Not a component itself: each subclass passes its own registry name and
-// kDefaultWeight / kDefaultLevel.
+// Base of the three costs on dates (unavailable, undesired, desired): the minutes per (employee,
+// shift) on the employee's date set, times a sign (-1 for the reward).
 struct DateOverlapConstraint : GroupableAssignmentConstraint {
     DateOverlapConstraint(std::string name, double weight, optimaru::Level level,
                           std::set<DayIndex> Employee::* dates, double sign, bool perDay = false)
@@ -26,9 +23,8 @@ struct DateOverlapConstraint : GroupableAssignmentConstraint {
             for (std::size_t i = 0; i < s.shifts.size(); ++i) {
                 const std::int32_t ov = static_cast<std::int32_t>(
                         ScoreCalculator::overlapWithDates(s.shifts[i], dates));
-                // perDay: count a matching shift as 1 (unit-normalized) instead
-                // of its overlap minutes, so preference cost is comparable to the
-                // count-based soft rules.
+                // perDay: 1 for a matching shift instead of its minutes, comparable to costs that
+                // count.
                 minutes_[e * s.shifts.size() + i] = perDay_ ? (ov > 0 ? 1 : 0) : ov;
             }
         }

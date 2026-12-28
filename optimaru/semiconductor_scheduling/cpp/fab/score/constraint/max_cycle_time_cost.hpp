@@ -5,10 +5,8 @@
 
 namespace fab {
 
-// Hard, weight 1: maxCycleTimeCost — lot cycle time beyond its maximum.
-// Raw cost per lot with max_cycle_time set and its last route step assigned =
-// max(0, last end - release time - max_cycle_time). 0 = every lot completes
-// within its maximum cycle time.
+// Cycle time beyond a lot's maximum. Per lot with a max_cycle_time and its last step assigned:
+// max(0, last end - release time - max_cycle_time).
 struct MaxCycleTimeCost final : ScheduleViewConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;

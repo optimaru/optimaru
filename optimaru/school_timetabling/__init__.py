@@ -1,14 +1,9 @@
-"""School timetabling — Python wrapper of the C++ solver on the optimaru engine.
+"""School timetabling: give every weekly period of every course a time slot, without clashes of classes, teachers
+or special rooms and with few gaps.
 
-`Lesson`, `Timetable`, `ObjectiveWeights`, `Score`, `Solver`, `SolverConfig`,
-`DecomposedCalculator`, `calculate_score`, `constraint_costs` and `prepare` come from
-the compiled C++ core: the canonical domain (`st::canon`), which implements every hard
-and soft constraint of the CP-SAT reference (benchmarks/school-timetabling/cpsat) with
-its validator's semantics, under the same names. A `Timetable` is problem and solution
-in one object; each lesson's ``slot`` is the decision. `convert_problem` builds one
-from API_SPEC.md's `TimetableProblem` JSON, `solve(table, ...)` solves it in place and
-returns it, and `convert_solution` turns the result back into the canonical
-`Timetable` JSON::
+A `Timetable` is problem and solution in one object, and each lesson's ``slot`` is the decision (-1 =
+unassigned). `convert_problem` builds one from the `TimetableProblem` JSON, `solve` solves it in place, and
+`convert_solution` turns it back into the `Timetable` JSON::
 
     import optimaru.school_timetabling as st
 
@@ -17,12 +12,11 @@ returns it, and `convert_solution` turns the result back into the canonical
     result = st.convert_solution(converted)
     print(result["status"], result["penalties"], result["notes"])
 
-`solve_request` does all of it for a pydantic request (`models.TimetableRequest`: the
-problem with the settings of one solve) and returns a `models.TimetableResultModel`;
-`with_initial_solution(request, result)` resumes from an earlier result.
+`solve_request` does all of it for a pydantic request (`models.TimetableRequest`) and returns a
+`models.TimetableResultModel`; `with_initial_solution(request, result)` resumes from an earlier result.
 
-The cost function is the default constraints (each at its default weight;
-`config.cost.weights` re-weights the soft ones); ``constraints=`` picks it instead (see `optimaru.school_timetabling.constraints`)::
+The cost function is the default constraints; `config.cost.weights` changes the weights of the soft ones,
+``constraints=`` picks others (see `optimaru.school_timetabling.constraints`)::
 
     from optimaru.school_timetabling.constraints import TeacherGapCost, get_constraints
 
@@ -30,12 +24,11 @@ The cost function is the default constraints (each at its default weight;
     st.solve(converted.table, constraints=picks)
     result = st.convert_solution(converted, constraints=picks)
 
-`constraint_info()` lists every constraint with its default level and weight, and
-`constraint_costs(table)` the raw per-constraint costs of a `Timetable`.
+`constraint_info()` lists every constraint with its default level and weight.
 
-The approximate quickstart domain (7 teacher/class/room terms, slotRoom composite
-encoding) has its own classes and `solve` in `optimaru.school_timetabling.quickstart`;
-a request reaches it with ``mode="quickstart"``.
+This is the canonical domain: the same constraints, under the same names, as the CP-SAT reference in
+benchmarks/school-timetabling/cpsat. `optimaru.school_timetabling.quickstart` is a smaller, approximate model
+with its own classes and `solve`; a request reaches it with ``mode="quickstart"``.
 """
 
 from .. import _api
@@ -98,13 +91,12 @@ Timetable = canon.Timetable
 calculate_score = canon.calculate_score
 default_calculator = canon.default_calculator
 prepare = canon.prepare
-#: The raw per-constraint costs of a `Timetable`:
-#: ``{name: {costs, weight, exponent, hard, global, level, reward,
-#: level_flippable, name, label}}``, in list_constraints() order.
+#: The raw cost of every constraint of a `Timetable`, before weight, exponent, offset and level, by name in
+#: list_constraints() order.
 constraint_costs = canon.constraint_costs
 explain_placements = canon.explain_placements
 recommend_placements = canon.recommend_placements
-# The settings by stage of the solve (optimaru._config): config.stop, config.cost, ...
+# The settings by stage of the solve (optimaru._config).
 SolverConfig = _grouped(canon.SolverConfig, module=__name__)
 del canon
 
@@ -163,9 +155,8 @@ __all__ = [
 
 
 def _check_selection_weights(constraints, weights) -> None:
-    """Refuse `config.cost.weights` other than the defaults next to a selection: a selection carries its own.
-
-    `weights` is a `ObjectiveWeights` (`config.cost.weights`), or None.
+    """Refuse changed `config.cost.weights` (an `ObjectiveWeights` or None) next to a selection, which has its own
+    weights.
     """
     if constraints is None or weights is None:
         return
@@ -178,10 +169,8 @@ def _check_selection_weights(constraints, weights) -> None:
 def _request_of(model, fields) -> TimetableRequest:
     """The request for `model` with the settings of a ``solve`` call (`optimaru._models.request_settings`).
 
-    Changed ``config.cost.weights`` come among the solver parameters as the compiled
-    `ObjectiveWeights`, which JSON cannot carry: a request that holds it solves here and
-    cannot be sent to the optimaru API. They become the request's ``weights``, which say
-    the same: each weight that differs from its default, by constraint name.
+    Changed ``config.cost.weights`` arrive as the compiled `ObjectiveWeights`, which JSON cannot hold. They
+    become the request's ``weights``: each weight that differs from its default, by constraint name.
     """
     parameters = fields.pop("solver_parameters", {})
     weights = parameters.get("cost", {}).pop("weights", None)
@@ -195,7 +184,7 @@ def _request_of(model, fields) -> TimetableRequest:
 
 
 def _solve_model(problem, **keywords):
-    """`solve` for the problem model: the request these keywords describe, through `solve_request`."""
+    """`solve` for the problem model, through `solve_request`."""
     return _solve_as_request(solve_request, _request_of, problem, **keywords)
 
 
@@ -212,45 +201,30 @@ def solve(
     config: SolverConfig | None = None,
     constraints=None,
 ) -> "Timetable | TimetableResultModel":
-    """High-level API that solves `table` (a `Timetable`, as `convert_problem` builds it) in place and returns it.
+    """Solve `table` and return it solved.
 
-    `table` may also be the problem as a pydantic model, a `models.TimetableProblemModel`: it is solved as
-    `solve_request` solves the request these keywords describe, and the solution comes back
-    as a new `models.TimetableResultModel`; the model is not changed. ``config`` then travels as the
-    settings that differ from the defaults (changed ``config.cost.weights`` as the request's
-    ``weights``), and ``on_new_best`` is refused (a request has
-    no callback). With an optimaru API key set, a model is solved on the API.
+    A `Timetable` (from `convert_problem`) is solved in place; its score is ``table.score``. A
+    `models.TimetableProblemModel` is not changed: it is solved as a request (`solve_request`) and a new
+    `models.TimetableResultModel` comes back. ``on_new_best`` is refused for a model, and with an optimaru API
+    key set a model is solved on the API.
 
-    ``config`` becomes the base settings (`SolverConfig`; None = engine defaults, a 30 s
-    budget). Explicit keyword arguments override config. ``stop_at_first_feasible`` stops
-    as soon as hard 0 is reached (``stop.target_score = (0, -inf)``), ``full_assert``
-    re-verifies every incremental score against a full recompute (a debugging aid, much
-    slower), and ``on_new_best(step, score)`` is called on every new best.
+    ``config`` holds the base settings (None = the engine's defaults: 30 s); the other keywords override it.
+    ``stop_at_first_feasible`` stops as soon as hard is 0. ``on_new_best(step, score)`` is called on every new
+    best solution. ``full_assert`` checks every incremental score against a full recompute (debugging, much
+    slower).
 
-    Lessons that already hold a slot are where the search starts (a warm start:
-    `inject_solution` writes an earlier result onto the table); the others are placed by
-    construction. Pinned lessons (`fixed_slots`) are never moved.
+    Lessons that already have a slot are where the search starts (`inject_solution` writes an earlier result
+    onto the table); the others are placed by the construction. Pinned lessons (`fixed_slots`) never move.
 
-    ``constraints`` picks the cost function (see
-    `optimaru.school_timetabling.constraints`): a list of specs, such as
-    ``get_constraints([...])``; only the listed constraints are scored, an empty list
-    raises ValueError, and a constraint picked several times is one instance per pick.
-    None takes the default set: every constraint at its default weight (the soft
-    ones at ``config.cost.weights``). With a
-    selection the search runs on the assembled `DecomposedCalculator`: a pick's
-    ``weight=None`` is the component default (``config.cost.weights`` must then stay at
-    the defaults: ValueError otherwise). `convert_solution(converted, constraints=...)`
-    reports the result at the selection's weights.
+    ``constraints`` is the cost function (see `optimaru.school_timetabling.constraints`): only the listed ones
+    are scored, and an empty list raises ValueError. None = the defaults, the soft ones at
+    ``config.cost.weights``. With a selection those weights must stay at their defaults (ValueError), because
+    each pick has its own. Pass the same selection to `convert_solution`.
 
-    Only a selection that demotes `unassigned_lessons_cost` to soft can leave lessons
-    unassigned (partial timetabling, the CP-SAT reference's relaxed weekly-period
-    counts): the search gains unassign moves. Give that pick
-    `UNASSIGNED_LESSONS_SOFT_WEIGHT` (10000), above the sum of the other soft terms, so
-    every period that can be filled is filled, and do not combine it with
-    ``stop_at_first_feasible``: a solution that drops every lesson is hard 0 too.
-
-    The score is on the result: ``table.score``. `solve_request` is the same solve for a
-    `models.TimetableRequest` (JSON in, JSON out), and the one the optimaru API takes.
+    Lessons can end unassigned only when the selection makes `unassigned_lessons_cost` soft (partial
+    timetabling) or leaves it out. Give a soft pick `UNASSIGNED_LESSONS_SOFT_WEIGHT` (10000), above the other
+    soft costs, so that every period that fits is placed. Do not combine it with ``stop_at_first_feasible``: a
+    timetable without any lesson has hard 0 too.
     """
     if not isinstance(table, Timetable):
         hint = " (pass converted.table)" if isinstance(table, ConvertedProblem) else ""

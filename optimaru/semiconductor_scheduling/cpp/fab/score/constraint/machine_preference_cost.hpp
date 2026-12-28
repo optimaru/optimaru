@@ -5,12 +5,9 @@
 
 namespace fab {
 
-// Soft, weight 1: machinePreferenceCost — qualification, yield or operating
-// preference cost of the chosen equipment. Raw cost per operation row = the
-// preference cost of the LAST eligible option on its assigned machine
-// (charged even when the duration does not match), 0 when it has no
-// assignment or the machine is not eligible. 0 = only zero-cost tools are
-// used.
+// Preference cost of the chosen equipment. Per operation: the preference cost of the last eligible
+// option on its machine, also when the duration does not match; 0 without an assignment or on a
+// machine that is not eligible.
 struct MachinePreferenceCost final : ScheduleViewConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;

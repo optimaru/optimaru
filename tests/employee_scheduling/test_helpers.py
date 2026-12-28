@@ -1,4 +1,4 @@
-"""optimaru.employee_scheduling.helpers: the random roster and its text summary."""
+"""The random roster and its text summary."""
 
 from optimaru.employee_scheduling.helpers import make_random_roster, summary
 

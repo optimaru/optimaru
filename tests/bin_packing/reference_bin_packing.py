@@ -1,28 +1,14 @@
-"""An independent pure-Python bin-packing scorer and construction, a test oracle.
+"""An independent Python scorer and construction, the oracle of the parity tests.
 
-It exists only so the tests can prove that the C++ domain computes the same raw
-costs, the same default score and the same construction. It imports nothing from the package: it works
-on the problem as plain data (``BinPackingProblemModel.model_dump()`` or the
-JSON a client sends: ``bin_capacity``, ``items`` with ``id`` / ``weight`` /
-``bin`` / ``color``, ``conflicts`` with ``first`` / ``second``, and optional
-per-constraint weight fields of its own). Never import it from the package itself.
+It imports nothing from the package and works on plain data (``model_dump()`` or the JSON a client sends), with
+constraint names and optional weight fields of its own. Differences from the C++ side:
 
-The reference has its own constraint names; ``ENGINE_NAME`` maps them to the
-engine's names.
-
-Where the reference differs from the C++ domain, so the parity tests compare
-totals, not lists:
-
-- unit granularity: the reference lists ``bin_capacity`` per bin 0..max bin,
-  ``color_compatibility`` per present (bin, colour) and ``item_conflicts`` per
-  listed pair; the C++ domain lists every constraint per bin 0..n-1 (the
-  ``used_bins_cost`` global stays a one-element list). The totals are equal for
-  every assignment; at exponent 1 the scores are equal too;
-- ``score`` here shapes and rounds per reference entry; the engine shapes per bin
-  (equal at exponent 1, and for integral weights the hard rounding agrees);
-- ``first_fit`` can return a bin >= n for a seed that leaves an item that fits
-  nowhere; the C++ construction opens the lowest empty bin
-  instead, so parity is asserted only where the oracle stays in range.
+- Units: ``bin_capacity`` is listed per bin 0..max bin, ``color_compatibility`` per (bin, colour) and
+  ``item_conflicts`` per pair; the engine lists all three per bin 0..n-1. The totals are equal, and at exponent
+  1 the scores.
+- ``score`` shapes and rounds per entry, the engine per bin.
+- ``first_fit`` can return a bin >= n for a seed that leaves an item that fits nowhere; the engine opens the
+  lowest empty bin instead.
 """
 
 from __future__ import annotations
@@ -31,10 +17,10 @@ import math
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-#: The reference catalog order (the engine catalog order too).
+#: In the engine's catalog order.
 REFERENCE_NAMES = ("bin_capacity", "color_compatibility", "item_conflicts", "minimize_bins")
 
-#: Reference name -> the engine name.
+#: Reference name -> engine name.
 ENGINE_NAME = {
     "bin_capacity": "bin_capacity_cost",
     "color_compatibility": "color_conflict_cost",
@@ -63,12 +49,11 @@ def _pairs(problem: Mapping[str, Any]) -> list[tuple[str, str]]:
 
 
 def bins_used(problem: Mapping[str, Any]) -> int:
-    """Bins used: distinct bins >= 0."""
     return len({_bin(item) for item in _items(problem) if _bin(item) >= 0})
 
 
 def bin_loads(problem: Mapping[str, Any]) -> list[int]:
-    """Bin loads: [] when nothing is assigned, else bins 0..max bin."""
+    """The load of every bin 0..max bin, [] when nothing is assigned."""
     items = _items(problem)
     if not items or all(_bin(item) < 0 for item in items):
         return []
@@ -80,7 +65,7 @@ def bin_loads(problem: Mapping[str, Any]) -> list[int]:
 
 
 def constraint_costs(problem: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
-    """Raw costs: {reference name: {hard, weight, costs}}."""
+    """Raw costs: ``{reference name: {hard, weight, costs}}``."""
     items = _items(problem)
     capacity = problem["bin_capacity"]
     loads = bin_loads(problem)
@@ -122,7 +107,7 @@ def constraint_costs(problem: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
 
 
 def totals(problem: Mapping[str, Any]) -> dict[str, float]:
-    """Raw total per constraint under the engine names (exponent 1, unweighted)."""
+    """Raw totals by engine name."""
     return {ENGINE_NAME[name]: sum(entry["costs"]) for name, entry in constraint_costs(problem).items()}
 
 
@@ -142,9 +127,9 @@ def score(
     costs: Mapping[str, Mapping[str, Any]],
     picks: Sequence[tuple[str, float | None, bool | None, float]] | None = None,
 ) -> tuple[int, float]:
-    """Score raw costs: ``picks`` = (reference name, weight, hard, exponent); None = all four defaults.
+    """Score raw costs. A pick is ``(reference name, weight, hard, exponent)``; None = the defaults.
 
-    Each reference entry is shaped, weighted and (on the hard level) rounded half away from zero on its own.
+    Each entry is shaped and weighted, and on hard rounded half away from zero.
     """
     if picks is None:
         picks = [(name, None, None, 1.0) for name in REFERENCE_NAMES]
@@ -169,7 +154,7 @@ def default_score(problem: Mapping[str, Any]) -> tuple[int, float]:
 
 
 def descending_order(weights: Sequence[int]) -> list[int]:
-    """The start-0 construction order: weight descending, then index."""
+    """Weight descending, then index: the order of the first start."""
     return sorted(range(len(weights)), key=lambda index: (-weights[index], index))
 
 
@@ -200,7 +185,7 @@ def first_fit(
 
 
 def construct(problem: Mapping[str, Any], *, warm_start: bool | None = None) -> list[int]:
-    """The start-0 construction (a seed completed when warm)."""
+    """The construction of the first start; a warm start is completed."""
     items = _items(problem)
     weights = [item["weight"] for item in items]
     warm = problem.get("warm_start", False) if warm_start is None else warm_start

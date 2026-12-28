@@ -1,10 +1,8 @@
-"""The demo instance, derived from the Timefold Quickstarts `bed-allocation` example's
-demo data (Apache-2.0; see the repository NOTICE).
+"""The demo instance, derived from the demo data of the Timefold Quickstarts `bed-allocation` example (Apache-2.0;
+see the repository NOTICE).
 
-Builds a demo instance of the same scale and distributions: 1 department (3 specialties),
-10 SAME_GENDER rooms (capacity 8x1 + 1x2 + 1x3 = 13 beds), 28 nights, ~75 sequential
-stays per room timeline (gender 50/50, age buckets, preferred capacity, required/preferred
-equipment distributions), drawn from a seeded ``random.Random``.
+1 department with 3 specialties, 10 SAME_GENDER rooms with 13 beds, 28 nights and about 75 stays, drawn from a
+seeded ``random.Random``.
 """
 
 import random
@@ -17,12 +15,12 @@ __all__ = ["generate_demo_data"]
 SPECIALTIES = ("Specialty1", "Specialty2", "Specialty3")
 EQUIPMENT_TYPES = ("telemetry", "television", "oxygen", "nitrogen")
 
-# Fixed reference date, so the instance does not depend on today's date.
+# Fixed, so that the instance does not depend on today's date.
 BASE_DATE = date(2026, 8, 3)
 
 
 def _draw_index(rng: random.Random, cumulative: list[float]) -> int:
-    """Pick an index from a cumulative distribution table with one unit random draw."""
+    """Pick an index from a cumulative distribution with one random draw."""
     draw = rng.random()
     for i, threshold in enumerate(cumulative):
         if draw <= threshold:
@@ -40,7 +38,7 @@ def _distinct_equipment(rng: random.Random, cumulative: list[float], count: int)
 
 
 def generate_demo_data(seed: int = 0) -> BedPlanModel:
-    """Build the demo `BedPlanModel` (every bed_id None — the unsolved state)."""
+    """Build the demo `BedPlanModel`, with every bed_id None."""
     rng = random.Random(seed)
 
     departments = [
@@ -51,7 +49,7 @@ def generate_demo_data(seed: int = 0) -> BedPlanModel:
         )
     ]
 
-    # 10 rooms, all SAME_GENDER; capacity 80% -> 1, 10% -> 2, 10% -> 3.
+    # Capacity: 80% 1, 10% 2, 10% 3.
     room_count = 10
     capacities = [1] * 8 + [2, 3]
     rng.shuffle(capacities)
@@ -65,7 +63,7 @@ def generate_demo_data(seed: int = 0) -> BedPlanModel:
         )
         for r in range(room_count)
     ]
-    # Equipment in 76% of rooms: count distribution 11% one / 16% two / 42% three / 31% four.
+    # 76% of the rooms have equipment: 11% one item, 16% two, 42% three, 31% four.
     for room in rng.sample(rooms, int(0.76 * room_count)):
         equipment_count = _draw_index(rng, [0.11, 0.27, 0.69, 1.0]) + 1
         room.equipment = rng.sample(EQUIPMENT_TYPES, equipment_count)
@@ -76,8 +74,8 @@ def generate_demo_data(seed: int = 0) -> BedPlanModel:
         for i in range(room.capacity)
     ]
 
-    # Stays: fill 28 nights (days 0..27) per room timeline with sequential stays.
-    # Length 5% 1 night / 25% 2 / 65% 3 / 5% 4, with a 1-day gap between stays.
+    # Each room's 28 nights (days 0..27) are filled with stays one after the other, a free day between them.
+    # Length: 5% 1 night, 25% 2, 65% 3, 5% 4.
     last_day = 27
     stays: list[StayModel] = []
     for _ in range(room_count):
@@ -126,7 +124,7 @@ def _draw_age(rng: random.Random) -> int:
 
 
 def _draw_required(rng: random.Random) -> list[str]:
-    """Required equipment: 12% none / 47% one / 41% two."""
+    """Required equipment: 12% none, 47% one, 41% two."""
     count = _draw_index(rng, [0.12, 0.59, 1.0])
     if count == 0:
         return []
@@ -136,6 +134,6 @@ def _draw_required(rng: random.Random) -> list[str]:
 
 
 def _draw_preferred(rng: random.Random) -> list[str]:
-    """Preferred equipment: 29% one / 53% two / 16% three / 2% four."""
+    """Preferred equipment: 29% one, 53% two, 16% three, 2% four."""
     count = _draw_index(rng, [0.29, 0.82, 0.98, 1.0]) + 1
     return _distinct_equipment(rng, [0.32, 0.62, 0.90, 1.0], count)

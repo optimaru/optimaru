@@ -17,8 +17,7 @@ def schedule(first_index: int = 0, grains: int = 4, duration: int = 2) -> ms.Mee
 
 
 def test_a_negative_grain_index_is_refused():
-    """overtime_cost charges the last grain index of a meeting that runs past the calendar: with
-    negative indices that was free (index 0) or a reward that lifted the hard score above 0."""
+    """overtime_cost charges the last grain index, so a negative one would be a reward."""
     with pytest.raises(ValueError, match="greater than or equal to 0"):
         TimeGrainModel(id="g", grain_index=-1, day_of_year=1, starting_minute_of_day=480)
     TimeGrainModel(id="g", grain_index=0, day_of_year=1, starting_minute_of_day=480)

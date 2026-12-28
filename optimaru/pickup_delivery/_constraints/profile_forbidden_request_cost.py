@@ -2,14 +2,13 @@ from ..._constraint import Constraint
 
 
 class ProfileForbiddenRequestCost(Constraint):
-    """Stops of requests carried by a vehicle whose profile forbids them. Default: hard, weight 1000; always on.
+    """Stops of requests on a vehicle whose profile forbids them (`TravelProfile.forbidden_requests`); a whole
+    request costs 2. Default: hard, weight 1000; always on.
 
-    `TravelProfile.forbidden_requests` names the requests a vehicle on the profile may not
-    carry. A forbidden request carried whole costs 2, one unit per stop. Every solve scores
-    this constraint hard, listed or not: on a plan with forbidden requests, a selection
-    without a hard instance of it at a weight above 0 gets one at its defaults, beside any
-    softer or weight-0 pick, which scores as picked but does not switch the rule off. Leaving a request unassigned costs
-    only medium, so one that no vehicle may carry waits. Engine-only (no CP-SAT plugin)."""
+    On a plan with forbidden requests, a selection without a hard instance of it at a weight above 0 gets one at
+    its defaults, beside any softer or weight-0 pick. A request that no vehicle may carry stays unassigned,
+    which costs only medium.
+    """
 
     name = "profile_forbidden_request_cost"
     label_en = "Forbidden requests"

@@ -5,12 +5,11 @@ from ._common import _EsConstraint
 
 @dataclass(frozen=True)
 class WorkerPairingCost(_EsConstraint):
-    """A directional worker pairing over the (``bucket_days``, ``bucket_locations``)
-    buckets both workers are eligible for. ``penalty=False``: they should share the
-    same shift, so a bucket where exactly one works it costs 1; ``penalty=True``:
-    they should not, so a bucket where both work it costs 1. Raw >= 0 in both modes
-    (not a reward). ``anchor`` / ``paired`` are engine worker indices (global).
-    Default: soft, weight 1."""
+    """Two workers who should, or should not, work together, over the (day, location) pairs of ``bucket_days`` and
+    ``bucket_locations``. ``penalty=False``: 1 for every pair where only one of them works. ``penalty=True``: 1
+    for every pair where both work. ``anchor`` and ``paired`` are employee indices; list only pairs both could
+    work. One total. Default: soft, weight 1.
+    """
 
     name = "worker_pairing_cost"
     label_en = "Worker pairing"

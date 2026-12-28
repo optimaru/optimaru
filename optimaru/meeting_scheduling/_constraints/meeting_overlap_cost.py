@@ -2,10 +2,10 @@ from ..._constraint import Constraint
 
 
 class MeetingOverlapCost(Constraint):
-    """Grains in which any two meetings run at once. Default: soft, weight 10.
+    """Grains in which any two meetings run at once, whatever their rooms and attendees. Default: soft, weight 10.
 
-    Regardless of room or attendees. Spreads the calendar so meetings someone might
-    want to attend both of do not overlap."""
+    Spreads the meetings, so that people can attend more of them.
+    """
 
     name = "meeting_overlap_cost"
     label_en = "Meeting overlap"

@@ -7,25 +7,18 @@
 
 namespace alb {
 
-// The domain-side construction the Solver runs before the engine — identical
-// to the pure-Python reference's construction
-// (tests/assembly_line_balancing/reference_assembly_line_balancing.py), so a zero-budget solve
-// returns exactly the stations the reference returns.
+// The construction the Solver runs before the engine. The Python reference of the tests builds the
+// same stations (tests/assembly_line_balancing/reference_assembly_line_balancing.py).
 
-// Level-synchronous Kahn order of the task indices: every task whose
-// predecessors are all in earlier levels forms the next level, sorted by
-// Task::id (std::string order is UTF-8 byte order, which equals Python's
-// code-point order). A duplicate arc counts once per copy. Throws
-// std::invalid_argument("precedence graph must be acyclic") when some tasks
-// remain but none is ready (a cycle, a self-arc included).
+// The task indices in precedence order, level by level: a level holds the tasks whose predecessors
+// are all in earlier ones, sorted by Task::id. Throws std::invalid_argument when the precedences
+// have a cycle (a self-arc is one).
 std::vector<int> topologicalOrder(const AssemblyLineBalancingProblem& problem);
 
-// First fit along `order`: tasks already assigned (station >= 0) are seeds and
-// keep their station; the others go, in order, onto a station pointer that
-// never moves down — it advances while the station is non-empty and the task
-// would push it beyond the cycle time, and a seed pushes it up to its own
-// station. Finally every unseeded task with a fixed_station is overwritten to
-// it (without updating the loads). Writes Task::station; does not prepare.
+// First fit along `order`, on a station pointer that only moves up: past a station the task would
+// push beyond the cycle time, and to the station of an already assigned task, which keeps its
+// place. At the end every other task with a fixed_station is moved there. Writes Task::station;
+// does not prepare.
 void constructStations(AssemblyLineBalancingProblem& problem, const std::vector<int>& order);
 
 }  // namespace alb

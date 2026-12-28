@@ -1,4 +1,4 @@
-"""fixed_slots -> pinned conversion (fixed_slots_cost) and pins kept after solve (canonical domain)."""
+"""fixed_slots become pinned lessons and stay where they are."""
 
 import pytest
 
@@ -14,7 +14,6 @@ def test_fixed_slot_becomes_pinned_lesson(problem):
     pe1 = next(l for l in lessons if l.id == "C1-PE#1")
     assert pe1.pinned
     assert pe1.slot == conv.slot_index[(2, 3)]
-    # The other PE lessons are free (they start unassigned).
     pe2 = next(l for l in lessons if l.id == "C1-PE#2")
     assert not pe2.pinned
     assert pe2.slot == -1
@@ -33,7 +32,7 @@ def test_pinned_lesson_survives_solve(problem):
 
     assert conv.table.assignment()[pinned_index] == expected
 
-    # The cell shows up in the canonical output too (gym matched -> room_id filled).
+    # The gym is assigned too.
     result = st.convert_solution(conv)
     pe = [l for l in result["lessons"] if l["course_id"] == "C1-PE"]
     assert {"day": 2, "period": 3} in [l["slot"] for l in pe]
@@ -42,7 +41,7 @@ def test_pinned_lesson_survives_solve(problem):
 
 
 def _solved_table(problem, pin):
-    """The lessons at reversed slots, so moving a pin would improve the score."""
+    """The lessons in reversed slots, so moving a pin would improve the score."""
     conv = convert_problem(problem)
     cfg = st.SolverConfig()
     cfg.stop.time_limit_seconds = 0.1
@@ -78,11 +77,8 @@ def test_a_pinned_lesson_without_a_slot_is_refused(problem):
         st.Solver(cfg).solve(conv.table)
 
 
-# ---------------------------------------------------------------- fixed_slots of a course with a block
-
-
 def one_course(fixed, periods_per_week, block, **changes) -> dict:
-    """A school of one class with one course on 5 days x 4 periods; ``fixed`` are its fixed (day, period)s."""
+    """One class with one course on 5 days x 4 periods; ``fixed`` are its fixed (day, period)s."""
     course = {
         "id": "C1-ART",
         "class_group_id": "C1",
@@ -110,7 +106,7 @@ def times(lessons) -> list[tuple[int, int]]:
 
 
 def pins(converted) -> tuple[list[tuple[int, int]], list[tuple[int, int]]]:
-    """The times pinned to the block's lessons and those pinned to the other lessons."""
+    """The times pinned to lessons of the block, and those pinned to the others."""
     pinned = [lesson for lesson in converted.table.lessons if lesson.pinned]
     in_block, outside = (
         sorted(converted.timeslots[lesson.slot] for lesson in pinned if (lesson.block_group >= 0) == wanted)
@@ -150,7 +146,7 @@ def test_a_fixed_block_is_the_block(fixed, periods_per_week, block, in_block):
 
 
 def test_three_fixed_periods_in_a_row_hold_a_block_of_two():
-    """Either half will do for the block; the daily cap has to allow the third period."""
+    """Either half will do; the daily cap has to allow the third period."""
     fixed = [(0, 1), (0, 2), (0, 3)]
     problem = one_course(fixed, 3, 2, max_periods_per_day=3)
     assert pins(convert_problem(problem)) == ([(0, 2), (0, 3)], [(0, 1)])
@@ -163,7 +159,7 @@ def test_fixed_slots_the_other_lessons_can_hold_leave_the_block_free(fixed, peri
 
 
 def test_the_block_is_built_where_the_course_may_be():
-    """Wednesday's periods next to the fixed one are closed, so Monday's fixed period starts the block."""
+    """Wednesday's periods beside the fixed one are closed, so the block starts at Monday's fixed period."""
     problem = one_course([(0, 1), (2, 3)], 3, 2, forbidden_slots=slots([(2, 2), (2, 4)]))
     assert pins(convert_problem(problem)) == ([(0, 1)], [(2, 3)])
     result = solve_dict(problem, time_limit_seconds=5.0, stop_at_first_feasible=True)
@@ -204,7 +200,7 @@ def test_a_timetable_with_a_fixed_block_comes_back_as_it_went_in():
 
 
 def test_fixing_every_period_of_a_solved_timetable_keeps_it(problem):
-    """What a school does that only wants to change a few classes: every other lesson is fixed."""
+    """A school that wants to change a few classes fixes every other lesson."""
     for course in problem["courses"]:
         if course["periods_per_week"] >= 3:
             course |= {"block_periods": 2, "max_periods_per_day": 2}

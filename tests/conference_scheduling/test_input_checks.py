@@ -26,7 +26,7 @@ def test_a_timeslot_ending_before_it_starts_is_refused():
         timeslots=[TimeslotModel(id="s0", start_minute=600, end_minute=600, talk_types=[0])],
         rooms=[RoomModel(id="r0")],
     )
-    # On the engine object too: its negative duration would turn penalties into rewards.
+    # A negative duration would turn penalties into rewards.
     reversed_slot = conference(600, 540)
     for call in (cs.calculate_score, cs.constraint_costs, cs.prepare, lambda c: cs.solve(c, time_limit_seconds=0.05)):
         with pytest.raises(ValueError, match="timeslot s0: end is before start"):
@@ -64,15 +64,14 @@ def test_a_field_assigned_after_a_score_is_prepared_again():
     schedule.talks = [cs.Talk(code=code, speakers=[0], slot_room=0) for code in "AB"]
     first = cs.calculate_score(schedule)
     assert schedule.prepared
-    # Twice as long a timeslot: twice the overlap of the two talks.
+    # Twice as long, so twice the overlap.
     schedule.timeslots = [cs.Timeslot(id="s0", start_minute=540, end_minute=660, talk_types=[0])]
     assert cs.calculate_score(schedule).hard == 2 * first.hard
-    # More talks than the tables of the first score held.
+    # More talks than the tables of the first score hold.
     schedule.talks = [cs.Talk(code=f"T{i}", speakers=[0], slot_room=0) for i in range(50)]
     fresh = conference(540, 660)
     fresh.talks = schedule.talks
     assert cs.calculate_score(schedule).hard == cs.calculate_score(fresh).hard < first.hard
-    # A talk that no longer fits the speakers is caught, not read out of range.
     schedule.speakers = []
     with pytest.raises(ValueError, match="speaker index out of range"):
         cs.calculate_score(schedule)

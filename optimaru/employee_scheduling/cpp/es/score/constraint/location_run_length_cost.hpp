@@ -6,15 +6,8 @@
 
 namespace es {
 
-// Soft, weight 1: locationRunLengthCost, consecutive-run bounds on a
-// location (empty = any work). Each maximal run of `minRun..maxRun`
-// consecutive days holding the location is fine; raw cost per employee = the
-// shortfall of each shorter run plus the excess of each longer one (maxRun <
-// 0 = no upper bound), so 0 = every run is within bounds (the defaults
-// 0..inf never cost anything). Example: ("Location B", 3, 6): forbid runs
-// shorter than 3 days or longer than 6 at Location B. ("", 0, 6) soft:
-// discourage 7+ days of any work in a row. Each instance carries the label
-// "Location run[<location|work> <min>..<max|inf>]".
+// Per run of consecutive days at the location (empty = any work), the days missing to `minRun` or
+// beyond `maxRun` (< 0 = no cap). The defaults never cost.
 struct LocationRunLengthCost final : LocationPresenceBase, DescribesRow {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
@@ -27,8 +20,7 @@ struct LocationRunLengthCost final : LocationPresenceBase, DescribesRow {
           waiveMinAtEnd_(waiveMinAtEnd) {
         label = "Location run[" + (loc_.empty() ? std::string("work") : loc_) + " " +
                 std::to_string(min_) + ".." +
-                (max_ < 0 ? std::string("inf") : std::to_string(max_)) +
-                "]";  // display only; never a lookup key
+                (max_ < 0 ? std::string("inf") : std::to_string(max_)) + "]";  // display only
     }
     double cost(const EmployeeSchedule& s, int, const std::vector<int>& members) const override {
         for (int i : members)
@@ -64,12 +56,9 @@ struct LocationRunLengthCost final : LocationPresenceBase, DescribesRow {
     }
 
 private:
-    // B: pinned-only runs are skipped by the caller. C: a run reaching the end of
-    // the horizon may waive its shortfall (min side) — it can continue past the
-    // schedule — but only when waiveMinAtEnd_ is set. A caller whose rule stays
-    // in force past the last scheduled day passes waiveMinAtEnd_=false: the day
-    // after the last shift then CLOSES the run, so an end run of length < min IS
-    // a violation. Excess (max side) always counts regardless.
+    // A run that reaches the last day may continue after it, so with waiveMinAtEnd_ it is not
+    // charged for being short. Without it, the last day closes the run. The caller skips runs of
+    // pinned days.
     double runCost(std::int32_t len, bool touchesEnd) const {
         double c = 0;
         if (!(touchesEnd && waiveMinAtEnd_) && len < min_) c += min_ - len;

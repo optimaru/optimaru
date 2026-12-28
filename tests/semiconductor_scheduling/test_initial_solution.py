@@ -25,7 +25,7 @@ def _config(**groups) -> SolverConfig:
 
 
 def _no_search() -> SolverConfig:
-    """The zero-budget idiom: the solve returns its start."""
+    """A time limit of 0: the solve returns its start."""
     return _config(stop={"time_limit_seconds": 0})
 
 
@@ -42,7 +42,7 @@ def _assignment(lot_id: str, operation_id: str, machine_id: str, start: int, end
 
 
 def _queue_problem(**fields) -> SemiconductorScheduleModel:
-    """L1 must start B within one time unit of finishing A, and L2 holds M2 first."""
+    """L1 must start B within one time unit after A, and L2 holds M2 first."""
     return SemiconductorScheduleModel(
         machines=[MachineModel(id="M1", group="A"), MachineModel(id="M2", group="B")],
         lots=[
@@ -74,7 +74,7 @@ QUEUE_SEED = [
 
 
 def _choice_problem(**fields) -> SemiconductorScheduleModel:
-    """Two independent one-step lots; M1 is the preferred tool for both."""
+    """Two one-step lots; both prefer M1."""
     return SemiconductorScheduleModel(
         machines=[MachineModel(id="M1", group="A"), MachineModel(id="M2", group="A")],
         lots=[
@@ -125,7 +125,7 @@ def test_complete_seed_comes_back_unchanged_with_zero_budget():
 
 
 def test_decoder_turns_a_feasible_seed_into_a_worse_schedule():
-    # This is why solve scores a complete seed directly: decoding left-shifts A to 0-2, and B then waits 8.
+    # Decoding starts A earlier, at 0-2, and B then waits 8: a complete seed must be scored as given.
     seeded = with_initial_solution(_queue_problem(), {"assignments": QUEUE_SEED})
     assert _raw(seeded, "max_queue_time_cost") == 0
     decoded = seeded.model_copy(update={"assignments": _decoded(seeded)})
@@ -266,7 +266,7 @@ def test_hard_infeasible_result_feeds_back_unchanged():
 
 
 def test_result_on_a_repeated_machine_option_feeds_back_with_its_own_choice():
-    # The scorer and the decoder both read the last option of a machine, whichever one was chosen.
+    # The scorer and the decoder both read the last option of a machine.
     problem = SemiconductorScheduleModel(
         machines=[MachineModel(id="M1", group="A")],
         lots=[

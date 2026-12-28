@@ -1,5 +1,4 @@
-// Shared test fixtures for qap_test and qap_plugin_test: the check() harness,
-// the hand-calculated instances and a seeded random instance generator.
+// Helpers and instances shared by the C++ tests.
 #ifndef QAP_TEST_FIXTURES_HPP
 #define QAP_TEST_FIXTURES_HPP
 
@@ -30,23 +29,20 @@ inline bool sameScore(const Score& a, const Score& b) {
     return a.hard == b.hard && std::fabs(a.soft - b.soft) < 1e-9;
 }
 
-// The five constraints in catalog order: the order of perConstraint() and of
-// assemblyTotals(), which the tests compare by.
+// In catalog order.
 inline constexpr std::array<const char*, 5> kConstraintNames = {
         "pinnedAssignmentsCost", "forbiddenAssignmentsCost", "locationCapacityCost",
         "assignmentCost", "flowDistanceCost"};
 inline constexpr std::size_t kConstraintCount = kConstraintNames.size();
 
-// The full recompute's raw totals in catalog order.
+// The full recompute's raw costs, in catalog order.
 inline std::vector<std::int64_t> perConstraint(const ScoreCalculator::RawCosts& raw) {
     return {raw.pinnedAssignmentsCost, raw.forbiddenAssignmentsCost, raw.locationCapacityCost,
             raw.assignmentCost, raw.flowDistanceCost};
 }
 
-// Each component's unit costs summed, in the assembly's order: what
-// perConstraint(ScoreCalculator::rawCosts()) gives for the default assembly,
-// whose order is the catalog's. A constraint missing from kConstraintNames and
-// RawCosts makes the two lists differ in length.
+// Each component's unit costs summed, in assembly order. Equal to perConstraint() for the default
+// assembly; a constraint missing from kConstraintNames makes the lengths differ.
 inline std::vector<std::int64_t> assemblyTotals(const DecomposedCalculator& calculator) {
     std::vector<std::int64_t> totals;
     for (const auto& entry : calculator.constraint_costs()) {
@@ -57,7 +53,7 @@ inline std::vector<std::int64_t> assemblyTotals(const DecomposedCalculator& calc
     return totals;
 }
 
-// n facilities F1..Fn and locations L1..Ln, no side data, nothing placed.
+// Facilities F1..Fn and locations L1..Ln, all matrices 0, nothing placed.
 inline QuadraticAssignmentProblem emptyInstance(int n) {
     QuadraticAssignmentProblem problem;
     for (int i = 0; i < n; ++i) {
@@ -69,9 +65,7 @@ inline QuadraticAssignmentProblem emptyInstance(int n) {
     return problem;
 }
 
-// assignment[l] = the facility standing at location l (-1 = empty); every
-// facility not named is unassigned. Resets `prepared` only for the variable
-// (facts unchanged), as the bindings' set_assignment does.
+// Puts facility assignment[l] at location l (-1 = empty). Facilities not named become unassigned.
 inline void place(QuadraticAssignmentProblem& problem, const std::vector<int>& assignment) {
     for (Facility& facility : problem.facilities) facility.location = -1;
     for (std::size_t l = 0; l < assignment.size(); ++l) {
@@ -83,8 +77,7 @@ inline void identity(QuadraticAssignmentProblem& problem) {
     for (int f = 0; f < problem.facilityCount(); ++f) problem.facilities[f].location = f;
 }
 
-// The 2x2 hand-calculation instance:
-// flows [[0,3],[2,0]], distances [[0,4],[5,0]]; identity costs 4*3 + 5*2 = 22.
+// Flows [[0, 3], [2, 0]], distances [[0, 4], [5, 0]]. The identity costs 4*3 + 5*2 = 22.
 inline QuadraticAssignmentProblem twoFacilities() {
     QuadraticAssignmentProblem problem = emptyInstance(2);
     problem.flows = {{0, 3}, {2, 0}};
@@ -92,9 +85,8 @@ inline QuadraticAssignmentProblem twoFacilities() {
     return problem;
 }
 
-// The side-constraint instance: the 2x2 flows and
-// distances plus assignment costs [[7,1],[2,8]], L1 fixed to F2, (F2, L2)
-// forbidden, demands F1=5 F2=2, capacities L1=3 L2=10.
+// twoFacilities() with direct costs [[7, 1], [2, 8]], L1 fixed to F2, (F2, L2) forbidden, demands
+// F1 5 and F2 2, capacities L1 3 and L2 10.
 inline QuadraticAssignmentProblem sideInstance() {
     QuadraticAssignmentProblem problem = twoFacilities();
     problem.assignmentCosts = std::vector<std::vector<std::int64_t>>{{7, 1}, {2, 8}};
@@ -107,7 +99,6 @@ inline QuadraticAssignmentProblem sideInstance() {
     return problem;
 }
 
-// The 3x3 initial-solution instance.
 inline QuadraticAssignmentProblem threeFacilities() {
     QuadraticAssignmentProblem problem = emptyInstance(3);
     problem.flows = {{0, 3, 1}, {3, 0, 2}, {1, 2, 0}};
@@ -115,11 +106,9 @@ inline QuadraticAssignmentProblem threeFacilities() {
     return problem;
 }
 
-// A seeded random instance with every kind of side data: optional direct
-// costs (some negative), fixed locations (sometimes two on one facility),
-// forbidden rows (with repeats), partial demand / capacity maps, flows and
-// distances including the diagonal and negative entries. `negatives` = 0
-// keeps every number >= 0 (the CP-SAT-friendly regime).
+// A random instance with every feature: direct costs or none, fixed locations (sometimes two for
+// one facility), forbidden rows with repeats, partial demands and capacities, non-zero diagonals.
+// `negatives` allows negative matrix entries.
 inline QuadraticAssignmentProblem randomInstance(int n, std::uint64_t seed, bool negatives = true) {
     std::mt19937_64 rng(seed);
     auto uniform = [&rng](int lo, int hi) {
@@ -161,7 +150,7 @@ inline QuadraticAssignmentProblem randomInstance(int n, std::uint64_t seed, bool
     return problem;
 }
 
-// A uniformly random permutation: facility perm[l] at location l.
+// A random permutation: facility perm[l] at location l.
 inline std::vector<int> randomPermutation(int n, std::mt19937_64& rng) {
     std::vector<int> perm(n);
     std::iota(perm.begin(), perm.end(), 0);

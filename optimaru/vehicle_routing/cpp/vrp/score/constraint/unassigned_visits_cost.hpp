@@ -5,23 +5,11 @@
 
 namespace vrp {
 
-// Medium, weight 1 (medium units): unassignedVisitsCost -- the per-visit
-// penalty of every visit left in no route (by default its service duration
-// in whole minutes; see Visit::unassignedPenalty). Raw cost (global) = the
-// summed penalty minutes of the unrouted visits -- penalty minutes, not a
-// count; 0 = every visit is routed (or every unrouted one carries penalty 0).
+// Penalty minutes (Visit::unassignedPenalty) of the visits in no route, one total. The weight is in
+// units of the level in effect; the calculator folds medium into soft (kMediumFold in domain.hpp).
 //
-// Global because an unrouted visit belongs to no unit. It keeps the routed
-// penalty per vehicle, so a touched route costs O(its visits) and the total is
-// one subtraction; the same per-vehicle table plus the shared penalty sums
-// answer the engine's move previews in O(pieces), which is what lets the
-// whole default assembly serve them without writing a candidate route out.
-//
-// The domain folds the medium level into the engine's soft level as
-// `medium * kMediumUnit` (kMediumFold in domain.hpp); the fold lives in the
-// calculator, not in this weight. hard() gives 1 hard per penalty minute,
-// soft() 1 soft per penalty minute, and an explicit weight stays in medium
-// units.
+// Keeps the penalty of the routed visits per vehicle, so a changed route costs O(its visits) and
+// the total is one subtraction. Previews read the shared penalty sums, O(pieces).
 struct UnassignedVisitsCost final : detail::SummedGlobalConstraint {
     // Reads no more of a vehicle than lists_alike compares (domain.hpp).
     bool tells_alike_lists_apart() const override { return false; }
@@ -47,8 +35,7 @@ struct UnassignedVisitsCost final : detail::SummedGlobalConstraint {
 
     void on_unit_changed(const VehicleRoutePlan& plan, int unit,
                          const std::vector<int>& members) override {
-        // A visit sitting in the pool is unrouted, exactly like one in no list
-        // at all, so the pool's own contents never count as routed.
+        // The unassigned list never counts as routed.
         if (detail::isPool(plan, unit)) return;
         const std::int64_t routed = penaltyOf(plan, members);
         routedPenalty_ += routed - routedPerVehicle_[unit];
@@ -57,15 +44,13 @@ struct UnassignedVisitsCost final : detail::SummedGlobalConstraint {
 
     double cost() const override { return static_cast<double>(totalPenalty_ - routedPenalty_); }
 
-    // The cost is the total penalty minus every vehicle's routed penalty, so a
-    // preview reads the candidate routes' routed penalties from the pass the
-    // shared sums make over them anyway (GlobalConstraint::preview_part_term).
+    // The cost is the total penalty minus every vehicle's routed penalty, which the shared pass
+    // over the candidate routes adds up anyway (GlobalConstraint::preview_part_term).
     int preview_part_term() const override { return detail::RouteSumsContext::kRoutedPenaltyTerm; }
     double preview_part_factor() const override { return -1.0; }
     const std::int64_t* preview_unit_parts() const override { return routedPerVehicle_.data(); }
 
-    // Preview contract: the routed penalty with each previewed vehicle's
-    // candidate members in place of its current ones. O(touched visits).
+    // The routed penalty with the candidate members of the previewed vehicles. O(touched visits).
     bool supports_preview() const override { return true; }
     double preview_cost(const VehicleRoutePlan& plan, const optimaru::PreviewedUnit* changes,
                         int count) const override {
@@ -77,7 +62,7 @@ struct UnassignedVisitsCost final : detail::SummedGlobalConstraint {
         }
         return static_cast<double>(totalPenalty_ - routed);
     }
-    // The same from the shared penalty sums, O(pieces).
+    // The same from the shared sums, O(pieces).
     bool piecewise_preview_cost(const VehicleRoutePlan& plan,
                                 const optimaru::PreviewedUnit* changes, int count,
                                 double& out) const override {

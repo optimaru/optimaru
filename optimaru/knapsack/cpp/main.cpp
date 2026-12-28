@@ -1,8 +1,7 @@
-// Demo: the web app's knapsack sample (camping trip, 12 items, capacity 60,
-// two fragile slots, a mandatory first-aid kit, at most one of tent / drone,
-// and the drone needs its battery), solved for two seconds.
+// Demo: a camping trip with 12 items, capacity 60, two fragile slots, a mandatory first-aid kit, at
+// most one of tent and drone, and a drone that needs its battery.
 //
-//   ks_demo [seconds]
+//   ks_demo [seconds]    (default 2)
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -70,7 +69,7 @@ int main(int argc, char** argv) {
     }
     std::printf("\n");
 
-    // The same solution explained per constraint by the default assembly.
+    // The score per constraint.
     DecomposedCalculator calculator;
     addDefaultConstraints(calculator);
     calculator.rebuild(problem);

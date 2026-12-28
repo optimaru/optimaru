@@ -2,11 +2,10 @@ from ..._constraint import Constraint
 
 
 class UnassignedStaysCost(Constraint):
-    """Nights spent on the "no bed" sentinel. Default: medium, weight 1 (medium units).
+    """Nights of the stays without a bed. Default: medium, weight 1.
 
-    The domain folds medium into the engine soft level as ``medium * 10^9``; the fold
-    belongs to the domain (every ``constraint_costs()`` entry carries it as
-    ``medium_fold``), so the weight carries no 10^9 factor."""
+    The weight is in units of its level: the factor 10^9 that folds medium into soft is added later.
+    """
 
     name = "unassigned_stays_cost"
     label_en = "Unassigned stays"

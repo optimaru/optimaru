@@ -2,8 +2,9 @@ from ..._constraint import Constraint
 
 
 class SpeakerUnavailabilityCost(Constraint):
-    """Talks placed in a timeslot where one of their speakers is unavailable. Valued per
-    unavailable speaker. Default: hard, weight 100."""
+    """Talks in a timeslot where a speaker is unavailable. Valued by the duration per unavailable speaker. Default:
+    hard, weight 100.
+    """
 
     name = "speaker_unavailability_cost"
     label_en = "Speaker unavailability"

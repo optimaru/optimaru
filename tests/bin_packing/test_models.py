@@ -1,4 +1,4 @@
-"""The canonical model and its engine conversion (optimaru.bin_packing.models)."""
+"""The pydantic model and its engine conversion."""
 
 import json
 from pathlib import Path
@@ -62,7 +62,6 @@ def test_from_core_reports_the_solved_outputs():
 
 @pytest.mark.parametrize("field", ["capacity_weight", "used_bin_weight", "color_weight", "conflict_weight"])
 def test_weight_fields_are_refused(field):
-    """The canonical problem carries no weights; extra="forbid" refuses weight fields."""
     data = BinPackingProblemModel.from_core(rich_model().to_core()).model_dump()
     assert field not in data
     data[field] = 2
@@ -89,7 +88,7 @@ def test_the_model_validates_the_facts(change, message):
 
 
 def test_the_core_checks_the_facts_the_model_cannot_see():
-    """Core-only construction: the C++ prepare() refuses what would index past the per-bin data."""
+    """prepare() refuses what would index past the per-bin data."""
     problem = bp.BinPackingProblem(10, [bp.Item("A", 3, 5), bp.Item("B", 4)])
     with pytest.raises(ValueError, match="item 'A' has bin 5, outside -1..1"):
         bp.calculate_score(problem)
@@ -107,11 +106,7 @@ def test_the_core_checks_the_facts_the_model_cannot_see():
 
 @pytest.mark.parametrize("capacity", [0, -3])
 def test_every_scoring_entry_point_refuses_a_non_positive_capacity(capacity):
-    """Core-only construction: scoring checks bin_capacity too, not only solve().
-
-    Without the check a negative capacity would score -7hard through the full recompute and
-    -13hard through the plugin assembly (which also charges the empty bins); both raise.
-    """
+    """Scoring checks bin_capacity too: with a negative one the full recompute and the assembly would disagree."""
     problem = bp.BinPackingProblem(capacity, [bp.Item("A", 2, 0), bp.Item("B", 2, 0), bp.Item("C", 1)])
     with pytest.raises(ValueError, match="bin_capacity must be positive"):
         bp.calculate_score(problem)
@@ -132,7 +127,7 @@ def test_a_capacity_edited_after_scoring_is_refused():
 
 
 def test_a_bin_beyond_the_items_is_accepted_by_the_model_and_ignored_by_a_plain_solve():
-    """The model only bounds bin >= -1; a plain solve ignores the input bins anyway."""
+    """The model only checks bin >= -1; a plain solve ignores the input bins."""
     model = BinPackingProblemModel(bin_capacity=10, items=[ItemModel(id="A", weight=3, bin=9)])
     core = model.to_core()
     bp.solve(core, time_limit_seconds=0.0)

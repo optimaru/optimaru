@@ -2,10 +2,9 @@ from ..._constraint import Constraint
 
 
 class BeforeIdealEndDateCost(Constraint):
-    """Calendar days a job ends **before** its ideal end date. Default: soft, weight 1.
-
-    The cheapest of the three soft terms by design — bringing maintenance forward
-    throws away remaining service life, but that loss is light."""
+    """Calendar days a job ends before its ideal end date: early maintenance wastes a little service life. Default:
+    soft, weight 1.
+    """
 
     name = "before_ideal_end_date_cost"
     label_en = "Finished before the ideal date"

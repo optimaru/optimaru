@@ -1,5 +1,3 @@
-"""solve(): the engine knobs, the samples and the callbacks."""
-
 import json
 import random
 from pathlib import Path
@@ -28,7 +26,7 @@ def web_demo() -> bp.BinPackingProblem:
 
 
 def test_web_sample_reaches_the_eight_bin_lower_bound():
-    """746 total weight on capacity 100: 8 bins, with every colour and conflict respected."""
+    """746 total weight on capacity 100 needs 8 bins."""
     problem = web_demo()
     assert sum(item.weight for item in problem.items) == 746
     config = bp.SolverConfig()
@@ -117,8 +115,9 @@ def test_solver_config_takes_its_settings_by_group():
 
 
 def test_a_raising_on_new_best_stops_every_parallel_worker():
-    """Four workers and a 30 s budget: the callback's exception (worker 0) stops the other
-    workers too, so it reaches the caller at once instead of after their whole budget."""
+    """Four workers and a 30 s budget: the callback's exception stops the other workers too and reaches the caller
+    at once.
+    """
     import time
 
     def boom(_step, _score):
@@ -131,9 +130,7 @@ def test_a_raising_on_new_best_stops_every_parallel_worker():
 
 
 def test_a_worker_thread_that_cannot_start_raises_instead_of_aborting():
-    """Creating worker thread 1 fails (std::system_error, injected through the module's test
-    seam): the worker already running is stopped and joined, and the error reaches the caller
-    at once. A joinable std::thread destroyed on that path would call std::terminate."""
+    """Worker thread 1 fails to start (a test seam): the running worker is joined and the error raised at once."""
     import time
 
     from optimaru.bin_packing import _core
@@ -149,9 +146,9 @@ def test_a_worker_thread_that_cannot_start_raises_instead_of_aborting():
 
 
 def coloured_instance(seed: int = 20261031, count: int = 120) -> bp.BinPackingProblem:
-    """A coloured instance: weights 10..60 on capacity 100, about 40% of the items in one
-    of 4 colours, 10 conflict pairs. Seed 20261031 has a weight lower bound of 43 bins
-    (4288 / 100)."""
+    """Weights 10..60 on capacity 100, about 40% of the items in one of 4 colours, 10 conflict pairs. Seed 20261031
+    needs at least 43 bins (4288 / 100).
+    """
     rng = random.Random(seed)
     for _ in range(60):  # a burn-in, kept so the instance stays the same
         rng.randint(1, 10)
@@ -172,9 +169,9 @@ def coloured_instance(seed: int = 20261031, count: int = 120) -> bp.BinPackingPr
 
 
 def test_repack_moves_close_the_bins_colours_and_conflicts_keep_open():
-    """EmptyBinMove alone ends at 45-46 bins on this instance at 2-30 s; with RepackMove the
-    step-limited search gets to 44 or fewer. TradeMove is off here: it closes these bins
-    too, with or without RepackMove."""
+    """EmptyBinMove alone ends at 45 or 46 bins on this instance. TradeMove is off, because it closes these bins
+    too.
+    """
     bins = {}
     for repack in (True, False):
         problem = coloured_instance()
@@ -192,8 +189,9 @@ def test_repack_moves_close_the_bins_colours_and_conflicts_keep_open():
 
 
 def triplets(triples: int, seed: int) -> bp.BinPackingProblem:
-    """`triples` bins' worth of items that fill capacity 1000 three at a time, drawn as
-    Falkenauer's triplet class draws them: 380..490, then 250..half of the rest, then the rest."""
+    """Items that fill `triples` bins of capacity 1000 three at a time, as in Falkenauer's triplets: 380..490, then
+    250..half of the rest, then the rest.
+    """
     rng = random.Random(seed)
     weights = []
     for _ in range(triples):
@@ -206,10 +204,7 @@ def triplets(triples: int, seed: int) -> bp.BinPackingProblem:
 
 
 def test_trades_and_the_fill_tie_break_fill_every_bin_of_a_triplet_instance():
-    """Ten bins' worth of triplets: with TradeMove and the fill tie-break the search gets to
-    the 10 full bins. With both switched off it ended at 11, where the construction ends, at
-    this step limit and at twenty times it on five seeds; that is a measurement of the search
-    as it was, and not asserted here."""
+    """Without TradeMove and the fill tie-break the search stays at 11 bins, where the construction ends."""
     problem = triplets(10, seed=1)
     config = bp.SolverConfig()
     config.stop.step_limit = 20_000
@@ -219,8 +214,7 @@ def test_trades_and_the_fill_tie_break_fill_every_bin_of_a_triplet_instance():
 
 
 def test_parallel_starts_each_follow_their_own_packing():
-    """The fill tie-break reads the packing its start searches: with two starts each has its
-    own, and the solve ends feasible at the 10 bins."""
+    """The tie-break reads the packing its own start searches."""
     problem = triplets(10, seed=1)
     config = bp.SolverConfig()
     config.stop.step_limit = 20_000
@@ -231,8 +225,7 @@ def test_parallel_starts_each_follow_their_own_packing():
 
 
 def test_parallel_starts_construct_their_own_packing_with_and_without_a_list():
-    """Start i > 0 shuffles the items of equal weight before it constructs, so four starts with no
-    time to search can return a better packing than one. A list of the defaults changes nothing."""
+    """Start i > 0 shuffles the items of equal weight, so four starts without a search can beat one."""
 
     def constructed(seed, starts, constraints=None):
         problem = web_demo()
@@ -247,8 +240,9 @@ def test_parallel_starts_construct_their_own_packing_with_and_without_a_list():
 
 
 def test_the_fill_tie_break_keeps_on_new_best_to_the_score():
-    """The fill decides between equal scores inside the search only: every reported score is
-    a whole number of bins, each better than the one before."""
+    """The fill decides between equal scores inside the search only: every reported score is a whole number of
+    bins, better than the one before.
+    """
     seen = []
     problem = triplets(10, seed=1)
     config = bp.SolverConfig()
@@ -263,8 +257,7 @@ def test_the_fill_tie_break_keeps_on_new_best_to_the_score():
 
 @pytest.mark.parametrize("shaped", [False, True])
 def test_full_assert_solve_with_the_macro_moves(shaped):
-    """ScoreChecks::Full re-checks the incremental score after every move, the three macro
-    moves included, on the default calculator and on a re-weighted assembly."""
+    """Checks the incremental score after every move, on the default and on a re-weighted assembly."""
     problem = coloured_instance(seed=7, count=40)
     picks = (
         [BinCapacityCost(weight=2), ColorConflictCost(exponent=2.0), ItemConflictCost(), UsedBinsCost(weight=3)]
@@ -281,11 +274,8 @@ def test_full_assert_solve_with_the_macro_moves(shaped):
 
 
 def test_stop_at_first_feasible_stops_whatever_the_soft_total():
-    """stop_at_first_feasible compares the hard level only (best_score_limit (0, -inf)).
-
-    Every enabled soft penalty at weight 1e21 puts the soft score far below -1e18 at the
-    first feasible solution: the solve still stops there instead of running its whole
-    30 s. A limit of (0, -1e18) would never be reached by such a score.
+    """Soft weights of 1e21 put the score far below -1e18 at the first feasible solution. The solve must still stop
+    there: only the hard level counts.
     """
     import dataclasses
     import time

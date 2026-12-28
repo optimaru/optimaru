@@ -17,14 +17,12 @@ def _problem() -> BinPackingProblemModel:
 
 
 def _no_search() -> SolverConfig:
-    """Zero budget: the engine stops before its first step."""
     config = SolverConfig()
     config.stop.time_limit_seconds = 0
     return config
 
 
 def _steps(count: int, seed: int) -> SolverConfig:
-    """A deterministic search of `count` steps."""
     config = SolverConfig()
     config.stop.step_limit = count
     config.run.random_seed = seed
@@ -89,12 +87,7 @@ def test_partial_seed_is_completed_by_best_fit_before_the_search():
 
 
 def test_partial_seed_never_reaches_the_search_with_minus_one():
-    """The construction completes a partial seed before the engine starts.
-
-    (The C++ moves are covered by bp_test.cpp's construction and ScoreChecks::Full
-    checks.) A zero-budget solve returns exactly
-    what the search would start from.
-    """
+    """A zero-budget solve returns what the search would start from."""
     seeded = with_initial_solution(_problem(), {"items": [{"id": "A", "bin": 0}]}).to_core()
     solve(seeded, config=_no_search())
     assert all(item.bin >= 0 for item in seeded.items)
@@ -104,7 +97,7 @@ def test_partial_seed_never_reaches_the_search_with_minus_one():
 
 
 def test_seeded_zero_budget_result_stays_inside_the_bins_and_feeds_back():
-    """An item that fits nowhere when bin n would be next goes to the lowest empty bin."""
+    """An item that fits nowhere goes to the lowest empty bin when the next one would be bin n."""
     problem = BinPackingProblemModel(bin_capacity=5, items=[{"id": "A", "weight": 2}, {"id": "B", "weight": 9}])
     seeded = with_initial_solution(problem, {"items": [{"id": "A", "bin": 1}]}).to_core()
     solve(seeded, config=_no_search())
@@ -194,7 +187,7 @@ def test_plain_solve_still_ignores_input_bins():
     fresh = BinPackingProblem(10, [Item("A", 8), Item("B", 7), Item("C", 3), Item("D", 2)])
     preset = BinPackingProblem(10, [Item("A", 8, 0), Item("B", 7, 0), Item("C", 3, 0), Item("D", 2, 0)])
     assert preset.warm_start is False
-    # A step limit, not a wall clock, so the two searches are identical.
+    # A step limit, so that the two searches are identical.
     assert solve(fresh, config=_steps(2000, 5)).score == solve(preset, config=_steps(2000, 5)).score
     assert _bins(fresh) == _bins(preset)
 

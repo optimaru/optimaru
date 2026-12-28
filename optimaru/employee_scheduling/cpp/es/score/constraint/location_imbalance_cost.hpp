@@ -6,18 +6,11 @@
 
 namespace es {
 
-// Soft, weight 1, global: locationImbalanceCost, the fairness of a
-// per-employee count across employees that have `workerSkill` (empty = all).
-// The counted quantity is either shifts of a `location` (empty = all work),
-// or — when `offTargetDays` is non-empty — the number of those target days
-// each employee has OFF. `metric` selects "ssd" (sqrt of the sum of squared
-// deviations, rounded like ShiftCountImbalanceCost) or "gap" (max - min
-// beyond `tolerance`). Raw cost = that statistic over the applicable
-// employees (0 with fewer than two), so 0 = the counts are even (within
-// `tolerance` for "gap"). Covers balance per location, a gap on one
-// location's count, and balance of days off over a set of target days. Each
-// instance carries the label "Balance[<off-target|location|work> <skill|all>
-// <metric>]".
+// How unevenly a count is spread over the employees with `workerSkill` (empty = all), as one total.
+// The count is their shifts at `location` (empty = all work), or their days off among
+// `offTargetDays` when that is not empty. `metric` "ssd" is the square root of the summed squared
+// deviations, rounded as in ShiftCountImbalanceCost; "gap" is max - min beyond `tolerance`. 0 with
+// fewer than two employees.
 struct LocationImbalanceCost final : EsGlobalConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
@@ -35,7 +28,7 @@ struct LocationImbalanceCost final : EsGlobalConstraint {
                 (!target_.empty() ? std::string("off-target")
                                   : (loc_.empty() ? std::string("work") : loc_)) +
                 " " + (skill_.empty() ? std::string("all") : skill_) + " " + metric_ +
-                "]";  // display only; never a lookup key
+                "]";  // display only
     }
     void reset(const EmployeeSchedule& s,
                const std::vector<std::vector<int>>& members_per_unit) override {

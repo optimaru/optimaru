@@ -2,10 +2,10 @@ from ..._constraint import Constraint
 
 
 class RequiredAttendanceConflictCost(Constraint):
-    """Overlapping grains of a person **required in both** meetings. Default: hard, weight 1.
+    """Overlapping grains of a person required in both meetings. Default: hard, weight 1.
 
-    Someone who must be in two meetings at once makes the schedule impossible, so it
-    is hard. A meeting listing the same person as required twice folds in here too."""
+    A meeting that lists a person as required twice counts too.
+    """
 
     name = "required_attendance_conflict_cost"
     label_en = "Required attendance conflict"

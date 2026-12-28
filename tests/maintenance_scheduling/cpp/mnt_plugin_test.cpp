@@ -1,28 +1,4 @@
-// Plugin-assembly (mnt/constraints.hpp) tests, engine test/ style: check() + a
-// non-zero exit on any failure.
-//   (a) the default assembly on the engine's DecomposedObjective
-//       reproduces the full recompute bit-for-bit on 400 random
-//       assignments (unassigned jobs included)
-//   (b) incremental score == full recompute across 3000 random moves driven
-//       through the engine's Editor protocol, and the preview of each change
-//       (to and from no cell, and within one crew onto days the job is on)
-//       == the score once it is made
-//   (c) partial assemblies: each component in isolation, hand-computed
-//   (d) weight / level overrides
-//   (e) constraint_totals() explains exactly the reported score
-//   (f) a 2-second solve(schedule, calculator) under ScoreChecks::Full
-//   (g) the defaultConstraints() builder: named edits == by-hand assembly
-//   (h) each component's raw cost, hand-calculated: a positive and a zero
-//       case per constraint (raw 0 = no violation)
-//   (i) the catalog: info() off the default assembly == the components'
-//       kDefaultWeight / kDefaultLevel; the level and knob guards
-//   (j) repeated components and the offset / clip knobs: hand-calculated
-//       repeats of a per-job and a global rule, threshold and literal
-//       offsets by hand (in literal mode every (start date, crew) cell
-//       counts, an empty one included; a global shapes its one total), the
-//       literal formula refused on hard at reset and kept on soft,
-//       incremental == a fresh recompute over a random walk and a
-//       ScoreChecks::Full solve with repeated, shifted components
+// Tests of the constraint components and the assembly (mnt/constraints.hpp).
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -49,7 +25,7 @@ namespace {
 using optimaru::testing::check;
 using optimaru::testing::failures;
 
-// 2021-02-01 (a Monday) == epoch day 18659.
+// 2021-02-01 (a Monday) as an epoch day.
 constexpr std::int64_t DAY_1 = 18659;
 
 void checkScore(const std::string& label, const Score& actual, long long expectedHard,
@@ -64,7 +40,7 @@ bool sameScore(const Score& a, const Score& b) {
     return a.hard == b.hard && std::fabs(a.soft - b.soft) < 1e-9;
 }
 
-// Two crews over an 8-week calendar, no jobs yet.
+// Two crews over 8 weeks, no jobs.
 MaintenanceSchedule makeBase() {
     MaintenanceSchedule s;
     s.fromDate = DAY_1;
@@ -119,9 +95,6 @@ Score scoreWith(DecomposedCalculator& calculator, MaintenanceSchedule& s) {
     return calculator.score();
 }
 
-// -------------------------------------------------------------------------
-// (a) The default assembly == the full recompute.
-// -------------------------------------------------------------------------
 void verifyAssemblyParity() {
     std::printf("== (a) Default assembly == full recompute ==\n");
     MaintenanceSchedule s = buildRandomInstance(/*jobCount*/ 24, /*seed*/ 7);
@@ -151,9 +124,6 @@ void verifyAssemblyParity() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (b) Incremental score == full recompute across a random walk.
-// -------------------------------------------------------------------------
 void verifyIncremental() {
     std::printf("== (b) Plugin incremental == full recompute ==\n");
     MaintenanceSchedule s = buildRandomInstance(/*jobCount*/ 24, /*seed*/ 7);
@@ -210,28 +180,22 @@ void verifyIncremental() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (c) Single-component assemblies on hand-computed instances.
-// -------------------------------------------------------------------------
 void verifyPartialAssemblies() {
     std::printf("== (c) Single-component assemblies ==\n");
 
-    {  // crewConflictCost alone: two 5-business-day jobs on the same crew
-        // and start date overlap on all 5 calendar days they span
-        // ([Mon, Sat)).
+    {  // Two jobs over [Mon, Sat) on one crew: 5 days.
         MaintenanceSchedule s = makeBase();
         addJob(s, 5);
         addJob(s, 5);
         ScoreCalculator::prepare(s);
         s.jobs[0].crewDate = s.crewDateOf(0, 0);
         s.jobs[1].crewDate = s.crewDateOf(0, 0);
-        // 5 business days from a Monday -> 5
         const std::int64_t days = s.endDateFor(5, 0) - s.startDates[0];
         DecomposedCalculator calculator;
         calculator.emplace<CrewConflictCost>();
         checkScore("crewConflictCost alone", scoreWith(calculator, s), -days, 0.0);
     }
-    {  // Same two jobs on DIFFERENT crews: no conflict at all.
+    {  // The same jobs on different crews.
         MaintenanceSchedule s = makeBase();
         addJob(s, 5);
         addJob(s, 5);
@@ -242,8 +206,7 @@ void verifyPartialAssemblies() {
         calculator.emplace<CrewConflictCost>();
         checkScore("crewConflictCost silent across crews", scoreWith(calculator, s), 0, 0.0);
     }
-    {  // tagConflictCost alone: the same two jobs on different crews,
-        // sharing one tag, at 1'000 per overlapping day.
+    {  // The same jobs with one shared tag, 1'000 per day.
         MaintenanceSchedule s = makeBase();
         addJob(s, 5, {"Downtown"});
         addJob(s, 5, {"Downtown"});
@@ -256,7 +219,7 @@ void verifyPartialAssemblies() {
         checkScore("tagConflictCost alone", scoreWith(calculator, s), 0,
                    -1000.0 * static_cast<double>(days));
     }
-    {  // minStartDateCost alone: starting 3 days early costs 3.
+    {  // Starts 3 days early.
         MaintenanceSchedule s = makeBase();
         addJob(s, 2, {}, /*minStartDate*/ DAY_1 + 3);
         ScoreCalculator::prepare(s);
@@ -265,8 +228,7 @@ void verifyPartialAssemblies() {
         calculator.emplace<MinStartDateCost>();
         checkScore("minStartDateCost alone", scoreWith(calculator, s), -3, 0.0);
     }
-    {  // maxEndDateCost alone: a 2-business-day job from DAY_1 ends on
-        // DAY_1 + 2, one day past a DAY_1 + 1 deadline.
+    {  // Ends on DAY_1 + 2, one day after maxEndDate.
         MaintenanceSchedule s = makeBase();
         addJob(s, 2, {}, kNoDate, /*maxEndDate*/ DAY_1 + 1);
         ScoreCalculator::prepare(s);
@@ -275,8 +237,7 @@ void verifyPartialAssemblies() {
         calculator.emplace<MaxEndDateCost>();
         checkScore("maxEndDateCost alone", scoreWith(calculator, s), -1, 0.0);
     }
-    {  // beforeIdealEndDateCost alone: ending on DAY_1 + 2 with an ideal of
-        // DAY_1 + 5 is 3 days early, at weight 1.
+    {  // Ends on DAY_1 + 2, 3 days before the ideal date.
         MaintenanceSchedule s = makeBase();
         addJob(s, 2, {}, kNoDate, kNoDate, /*idealEndDate*/ DAY_1 + 5);
         ScoreCalculator::prepare(s);
@@ -285,8 +246,7 @@ void verifyPartialAssemblies() {
         calculator.emplace<BeforeIdealEndDateCost>();
         checkScore("beforeIdealEndDateCost alone", scoreWith(calculator, s), 0, -3.0);
     }
-    {  // afterIdealEndDateCost alone: the same job one day late costs
-        // 1'000'000.
+    {  // Ends one day after the ideal date.
         MaintenanceSchedule s = makeBase();
         addJob(s, 2, {}, kNoDate, kNoDate, /*idealEndDate*/ DAY_1 + 1);
         ScoreCalculator::prepare(s);
@@ -298,9 +258,6 @@ void verifyPartialAssemblies() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (d) Metadata overrides.
-// -------------------------------------------------------------------------
 void verifyOverrides() {
     std::printf("== (d) Weight / level overrides ==\n");
     MaintenanceSchedule s = makeBase();
@@ -321,7 +278,7 @@ void verifyOverrides() {
         checkScore("minStartDateCost demoted to soft", scoreWith(calculator, s), 0, -3.0);
     }
     {
-        // exponent 2 shapes the raw day count (3) before the weight.
+        // The square is taken of the 3 days, before the weight.
         DecomposedCalculator calculator;
         auto component = std::make_unique<MinStartDateCost>();
         component->exponent = 2.0;
@@ -331,9 +288,6 @@ void verifyOverrides() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (e) constraint_totals(): the per-constraint breakdown adds up.
-// -------------------------------------------------------------------------
 void verifyConstraintTotals() {
     std::printf("== (e) constraintTotals() explains the score ==\n");
     MaintenanceSchedule s = buildRandomInstance(/*jobCount*/ 16, /*seed*/ 13);
@@ -356,9 +310,6 @@ void verifyConstraintTotals() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (f) ScoreChecks::Full solve on the plugin path.
-// -------------------------------------------------------------------------
 void verifyFullAssertSolve() {
     std::printf("== (f) FULL_ASSERT plugin solve ==\n");
     MaintenanceSchedule s = buildRandomInstance(/*jobCount*/ 16, /*seed*/ 11);
@@ -389,9 +340,6 @@ void verifyFullAssertSolve() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (g) defaultConstraints(): named edits on the default set.
-// -------------------------------------------------------------------------
 void verifyAssemblyBuilder() {
     std::printf("== (g) defaultConstraints() builder ==\n");
     MaintenanceSchedule s = buildRandomInstance(/*jobCount*/ 16, /*seed*/ 21);
@@ -399,8 +347,7 @@ void verifyAssemblyBuilder() {
     std::mt19937_64 rng(8);
     for (Job& job : s.jobs) job.crewDate = static_cast<int>(rng() % s.crewDateCount());
 
-    // By hand: maxEndDateCost demoted to soft, afterIdealEndDateCost at
-    // weight 2, beforeIdealEndDateCost dropped, the rest at their defaults.
+    // maxEndDateCost on soft, afterIdealEndDateCost at weight 2, no beforeIdealEndDateCost.
     DecomposedCalculator byHand;
     {
         byHand.emplace<CrewConflictCost>();
@@ -413,7 +360,7 @@ void verifyAssemblyBuilder() {
     }
     const Score expected = scoreWith(byHand, s);
 
-    // By name: the same three edits, one expression.
+    // The same three edits by name.
     DecomposedCalculator built;
     defaultConstraints()
             .soft("maxEndDateCost")
@@ -423,13 +370,12 @@ void verifyAssemblyBuilder() {
     check(sameScore(scoreWith(built, s), expected),
           "named edits == the same assembly listed by hand");
 
-    // The default assembly, untouched, still matches the full recompute.
     DecomposedCalculator plain;
     defaultConstraints().into(plain);
     check(sameScore(scoreWith(plain, s), ScoreCalculator::score(s)),
           "defaultConstraints() alone == the full recompute");
 
-    // A typo must not quietly leave the cost function as it was.
+    // A misspelt name is an error.
     bool threw = false;
     try {
         defaultConstraints().weight("tagConflictCosts", 4);  // trailing s
@@ -438,7 +384,6 @@ void verifyAssemblyBuilder() {
     }
     check(threw, "an unknown name is refused (std::invalid_argument)");
 
-    // only() isolates a subset: just the crew rule, nothing else scored.
     DecomposedCalculator isolated;
     defaultConstraints().only({"crewConflictCost"}).into(isolated);
     DecomposedCalculator crewOnly;
@@ -448,13 +393,8 @@ void verifyAssemblyBuilder() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (h) Each component's raw cost on hand-built instances: one violating
-// (positive) case and one clean (zero) case per constraint, read through
-// constraint_costs() — the raw numbers before weight, exponent and level.
-// Per-job rules report one cost per (start date, crew) cell; the two
-// pairwise rules are global and report a single total.
-// -------------------------------------------------------------------------
+// Raw costs by hand, one violating and one clean case per constraint. The date constraints have one
+// cost per (start date, crew) cell, the two conflict constraints one total.
 DecomposedCalculator::ConstraintCosts rawCosts(MaintenanceSchedule& schedule,
                                                const std::string& name) {
     ScoreCalculator::prepare(schedule);
@@ -468,8 +408,7 @@ DecomposedCalculator::ConstraintCosts rawCosts(MaintenanceSchedule& schedule,
     throw std::logic_error("no constraint named " + name);
 }
 
-// The per-cell list of a per-job rule with `value` in cell `crewDate` and 0
-// everywhere else.
+// `value` in cell `crewDate`, 0 everywhere else.
 std::vector<double> oneCell(const MaintenanceSchedule& schedule, int crewDate, double value) {
     std::vector<double> costs(static_cast<std::size_t>(schedule.crewDateCount()), 0.0);
     costs[static_cast<std::size_t>(crewDate)] = value;
@@ -479,9 +418,7 @@ std::vector<double> oneCell(const MaintenanceSchedule& schedule, int crewDate, d
 void verifyRawCostsByHand() {
     std::printf("== (h) Raw costs by hand, positive and zero ==\n");
     {
-        // Two 5-business-day jobs, both on crew 0 from DAY_1 (a Monday):
-        // [Mon, Sat) = [DAY_1, DAY_1 + 5) each (the exclusive end may land
-        // on a Saturday), so they overlap on 5 calendar days.
+        // Both jobs run [DAY_1, DAY_1 + 5) on crew 0, Monday to Saturday: 5 days of overlap.
         MaintenanceSchedule s = makeBase();
         addJob(s, 5);
         addJob(s, 5);
@@ -504,8 +441,7 @@ void verifyRawCostsByHand() {
               "crewConflictCost: [0] on different crews");
     }
     {
-        // Two 1-day jobs on different crews on DAY_1, sharing BOTH tags:
-        // 1 shared day x 2 shared tags = 2.
+        // One shared day x 2 shared tags = 2.
         MaintenanceSchedule s = makeBase();
         addJob(s, 1, {"Downtown", "Park"});
         addJob(s, 1, {"Park", "Downtown", "Airport"});
@@ -517,7 +453,7 @@ void verifyRawCostsByHand() {
               "tagConflictCost: [2] (2 shared tags x 1 day)");
     }
     {
-        // Shared tag, but the second job runs the next day: no overlap.
+        // The second job runs the day after.
         MaintenanceSchedule s = makeBase();
         addJob(s, 1, {"Downtown"});
         addJob(s, 1, {"Downtown"});
@@ -528,7 +464,7 @@ void verifyRawCostsByHand() {
               "tagConflictCost: [0] on consecutive days");
     }
     {
-        // Starts on DAY_1, may start on DAY_1 + 3 at the earliest.
+        // 3 days before minStartDate.
         MaintenanceSchedule s = makeBase();
         addJob(s, 2, {}, /*minStartDate*/ DAY_1 + 3);
         ScoreCalculator::prepare(s);
@@ -537,7 +473,7 @@ void verifyRawCostsByHand() {
               "minStartDateCost: 3 in the job's cell, 0 elsewhere");
     }
     {
-        // Starts exactly on its minStartDate.
+        // Starts on its minStartDate.
         MaintenanceSchedule s = makeBase();
         addJob(s, 2, {}, /*minStartDate*/ DAY_1);
         ScoreCalculator::prepare(s);
@@ -546,8 +482,7 @@ void verifyRawCostsByHand() {
               "minStartDateCost: all 0 when starting on minStartDate");
     }
     {
-        // 2 business days from DAY_1 ends (exclusive) on DAY_1 + 2, one day
-        // past a DAY_1 + 1 maxEndDate.
+        // Ends on DAY_1 + 2, one day after maxEndDate.
         MaintenanceSchedule s = makeBase();
         addJob(s, 2, {}, kNoDate, /*maxEndDate*/ DAY_1 + 1);
         ScoreCalculator::prepare(s);
@@ -556,7 +491,7 @@ void verifyRawCostsByHand() {
               "maxEndDateCost: 1 in the job's cell, 0 elsewhere");
     }
     {
-        // The same job with maxEndDate DAY_1 + 2: ends exactly in time.
+        // Ends on its maxEndDate.
         MaintenanceSchedule s = makeBase();
         addJob(s, 2, {}, kNoDate, /*maxEndDate*/ DAY_1 + 2);
         ScoreCalculator::prepare(s);
@@ -565,7 +500,7 @@ void verifyRawCostsByHand() {
               "maxEndDateCost: all 0 when ending on maxEndDate");
     }
     {
-        // Ends on DAY_1 + 2, ideally on DAY_1 + 5: 3 days early.
+        // Ends on DAY_1 + 2, 3 days before the ideal date.
         MaintenanceSchedule s = makeBase();
         addJob(s, 2, {}, kNoDate, kNoDate, /*idealEndDate*/ DAY_1 + 5);
         ScoreCalculator::prepare(s);
@@ -578,7 +513,7 @@ void verifyRawCostsByHand() {
               "afterIdealEndDateCost: all 0 when ending early");
     }
     {
-        // Ends on DAY_1 + 2, ideally on DAY_1 + 1: 1 day late.
+        // Ends on DAY_1 + 2, one day after the ideal date.
         MaintenanceSchedule s = makeBase();
         addJob(s, 2, {}, kNoDate, kNoDate, /*idealEndDate*/ DAY_1 + 1);
         ScoreCalculator::prepare(s);
@@ -591,7 +526,7 @@ void verifyRawCostsByHand() {
               "beforeIdealEndDateCost: all 0 when ending late");
     }
     {
-        // Ends exactly on its idealEndDate: neither side fires.
+        // Ends on its ideal date.
         MaintenanceSchedule s = makeBase();
         addJob(s, 2, {}, kNoDate, kNoDate, /*idealEndDate*/ DAY_1 + 2);
         ScoreCalculator::prepare(s);
@@ -605,10 +540,8 @@ void verifyRawCostsByHand() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (i) The catalog read off the default assembly is exactly the components'
-// constants, and the level/weight guards hold on the domain's assembly.
-// -------------------------------------------------------------------------
+// The catalog of the default assembly holds the components' constants, and its guards on level and
+// weight hold.
 bool throwsInvalid(const std::function<void()>& edit) {
     try {
         edit();
@@ -631,8 +564,7 @@ void verifyCatalog() {
     std::printf("== (i) Catalog and guards ==\n");
     using optimaru::Level;
     const auto rows = defaultConstraints().info();
-    // Unit constraints first, then the globals: the list_constraints()
-    // order.
+    // The per-cell constraints first, then the globals.
     check(rows.size() == 6 &&
                   rowIs<MinStartDateCost>(rows[0], "minStartDateCost", Level::Hard, 1.0, false) &&
                   rowIs<MaxEndDateCost>(rows[1], "maxEndDateCost", Level::Hard, 1.0, false) &&
@@ -656,23 +588,17 @@ void verifyCatalog() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (j) Repeated components and offsets. A repeat is a fresh copy of a
-// default component (another defaultConstraints(), the one name kept, its
-// knobs re-stated) appended with add_instances(), as the Python bindings
-// build it from a pick list.
-// -------------------------------------------------------------------------
+// A copy of a default component, for add_instances(): the way the Python bindings build a repeated
+// pick.
 ConstraintAssembly copyOf(const std::string& name) {
     ConstraintAssembly copy = defaultConstraints();
     copy.only({name});
     return copy;
 }
 
-// Two 5-business-day jobs from DAY_1 on crew 0, both tagged Downtown: they
-// overlap on all 5 calendar days they span ([Mon, Sat)), so crewConflictCost
-// and tagConflictCost both total 5. Job 0 may start on DAY_1 + 3 only, so
-// minStartDateCost is 3 on cell (date 0, crew 0) and 0 on the other 79 cells
-// (40 business days x 2 crews).
+// Two 5-day jobs from DAY_1 on crew 0 with one shared tag: crew conflict 5 and tag conflict 5. Job
+// 0 may start on DAY_1 + 3 at the earliest: min start 3 on cell (date 0, crew 0) and 0 on the other
+// 79 (40 working days x 2 crews).
 MaintenanceSchedule repeatInstance() {
     MaintenanceSchedule s = makeBase();
     addJob(s, 5, {"Downtown"}, /*minStartDate*/ DAY_1 + 3);
@@ -683,13 +609,9 @@ MaintenanceSchedule repeatInstance() {
     return s;
 }
 
-// The defaults, two of them shifted (crew conflict by a threshold: hard
-// refuses the literal formula with an offset), plus repeats of a per-job
-// delta rule (literal on soft, fractional weight), a global member-change
-// rule (threshold, squared; and literal on soft) and a soft per-job rule
-// (negative offset), and two repeats on the other level than their default:
-// max end demoted to soft (literal, fractional weight) and tag conflict
-// promoted to hard (threshold).
+// The defaults, two of them with a threshold, plus repeats of per-cell and global constraints:
+// literal offsets on soft, thresholds, fractional weights, a negative offset and two repeats on the
+// other level.
 ConstraintAssembly repeatedAssembly() {
     ConstraintAssembly assembly = defaultConstraints();
     assembly.offset("afterIdealEndDateCost", 2.0);
@@ -754,8 +676,7 @@ void verifyRepeatsAndOffsets() {
                    0.0);
     }
     {
-        // Each instance on its own level: the soft default tag conflict
-        // (1000 x 5) next to a hard repeat, 2 x (5 - 1) beyond its offset.
+        // Soft: the default 1000 x 5. Hard: 2 x (5 - 1).
         MaintenanceSchedule s = repeatInstance();
         ConstraintAssembly assembly = copyOf("tagConflictCost");
         assembly.add_instances(std::move(copyOf("tagConflictCost")
@@ -773,8 +694,7 @@ void verifyRepeatsAndOffsets() {
               "the repeat reports its own level, the default stays soft");
     }
     {
-        // A hard per-cell rule with a soft literal repeat: 0.5 x (3 - 1) on
-        // the early cell, 0.5 x (0 - 1) on each of the 79 others.
+        // The soft literal repeat: 0.5 x (3 - 1) on the early cell, 0.5 x (0 - 1) on the 79 others.
         MaintenanceSchedule s = repeatInstance();
         ConstraintAssembly assembly = copyOf("minStartDateCost");
         assembly.add_instances(std::move(copyOf("minStartDateCost")
@@ -792,8 +712,7 @@ void verifyRepeatsAndOffsets() {
         DecomposedCalculator threshold;
         copyOf("minStartDateCost").offset("minStartDateCost", 1.0).into(threshold);
         checkScore("threshold offset 1: max(0, 3 - 1)", scoreWith(threshold, s), -2, 0.0);
-        // Literal, on soft (hard refuses it with an offset): the 79 empty
-        // cells are each rewarded 1.
+        // The 79 empty cells are rewarded 1 each.
         DecomposedCalculator literal;
         copyOf("minStartDateCost")
                 .soft("minStartDateCost")
@@ -814,8 +733,7 @@ void verifyRepeatsAndOffsets() {
                 .into(negativeLiteral);
         checkScore("soft literal offset -2 adds to every cell: 5 + 79 x 2",
                    scoreWith(negativeLiteral, s), 0, -163.0);
-        // A hard threshold offset rounds per cell: (3 - 0.5) x 3 = 7.5 -> 8,
-        // and the empty cells stay 0.
+        // Hard rounds per cell: (3 - 0.5) x 3 = 7.5 -> 8. The empty cells stay 0.
         DecomposedCalculator hard;
         copyOf("minStartDateCost")
                 .weight("minStartDateCost", 3.0)
@@ -823,7 +741,7 @@ void verifyRepeatsAndOffsets() {
                 .into(hard);
         checkScore("hard threshold offset 0.5 at weight 3, rounded per cell", scoreWith(hard, s),
                    -8, 0.0);
-        // The same literal pick on soft is not rounded: 7.5 - 79 x 1.5.
+        // Soft is not rounded: 7.5 - 79 x 1.5.
         DecomposedCalculator soft;
         copyOf("minStartDateCost")
                 .soft("minStartDateCost")
@@ -833,7 +751,6 @@ void verifyRepeatsAndOffsets() {
                 .into(soft);
         checkScore("soft literal offset 0.5 at weight 3: -(7.5 - 118.5)", scoreWith(soft, s), 0,
                    111.0);
-        // A global shapes its one total.
         DecomposedCalculator tagThreshold;
         copyOf("tagConflictCost").offset("tagConflictCost", 2.0).into(tagThreshold);
         checkScore("tag threshold offset 2: 1000 x (5 - 2)", scoreWith(tagThreshold, s), 0,
@@ -847,12 +764,9 @@ void verifyRepeatsAndOffsets() {
                    3000.0);
     }
     {
-        // On hard the literal formula with an offset is refused at reset,
-        // whichever sign and setter order, for a hard default (a per-cell
-        // and a global rule) and for a soft rule moved to hard: +1 would
-        // reward the 79 empty cells (+77 hard, a feasible-looking score for
-        // a job that starts too early), -1 would charge 80 cells that hold
-        // no violation.
+        // On hard the literal formula with an offset is refused at reset, for either sign and any
+        // setter order: +1 would reward the 79 empty cells and hide the early start, -1 would
+        // charge cells without a violation.
         auto refusal = [](const std::string& name) {
             return "Constraint '" + name +
                    "' cannot use clip=false with a non-zero offset on a level "
@@ -938,8 +852,8 @@ void verifyRepeatsAndOffsets() {
             const Score full = scoreWith(fresh, shadow);
             const Score incremental = editor.score();
             drift = std::max(drift, std::fabs(full.soft - incremental.soft));
-            // The engine's ScoreChecks::Full rule (scores_agree): hard exact, soft
-            // within 1e-6 (the fractional weights accumulate a few ulps).
+            // As ScoreChecks::Full compares: hard exact, soft within 1e-6 (fractional weights leave
+            // rounding errors).
             if (!optimaru::scores_agree(incremental, full)) {
                 if (++mismatches <= 3) {
                     std::printf("  MISMATCH @step %d: incremental=%s full=%s\n", step,

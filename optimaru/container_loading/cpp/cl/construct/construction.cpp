@@ -21,7 +21,7 @@ int insertPosition(const ContainerLoadingProblem& problem, const std::vector<int
 
 namespace {
 
-// No unloading order sorts with the latest: nothing has to wait for it.
+// Items without an unloading order go with the latest: nothing waits for them.
 int unloadRank(const Item& item) {
     return item.unloadOrder ? *item.unloadOrder : std::numeric_limits<int>::max();
 }
@@ -56,11 +56,8 @@ void constructLoading(ContainerLoadingProblem& problem) {
         if (!listed[i]) pending.push_back(static_cast<int>(i));
     }
     if (pending.empty()) return;
-    // A group's items go one after the other, the group with the most volume
-    // first: what belongs together then fills the same containers. An item
-    // without a group stands for itself.
-    // Summed in double: a group's volume is not bounded by a container's, and
-    // an int64 sum of items near the size limits could overflow.
+    // A group's items go one after the other, so that they fill the same containers. In double: a
+    // group's volume has no bound, and an int64 sum could overflow.
     std::vector<double> groupVolume(static_cast<std::size_t>(problem.groupCount), 0.0);
     for (int item : pending) {
         const int group = problem.groupOf[static_cast<std::size_t>(item)];
@@ -112,9 +109,7 @@ void constructLoading(ContainerLoadingProblem& problem) {
         rules[c] = stackingViolations(problem, packing);
         apart[c] = segregationPairs(problem, packing);
     }
-    // The empty containers, cheapest per volume first (with shipping prices,
-    // by what they cost empty: their cost and the price of their tare or
-    // dimensional weight, as the solve weighs them).
+    // The empty containers, cheapest per volume first.
     std::vector<int> byPrice(containerCount);
     for (std::size_t c = 0; c < containerCount; ++c) byPrice[c] = static_cast<int>(c);
     std::stable_sort(byPrice.begin(), byPrice.end(), [&problem](int a, int b) {
@@ -173,8 +168,8 @@ void constructLoading(ContainerLoadingProblem& problem) {
             break;
         }
         if (chosen < 0) {
-            // The one with the most free volume, of those it may go in (always some once the
-            // problem is validated: every allowed name is some container's; kept as a guard).
+            // The one with the most free volume, of those it may go in. prepare() makes sure there
+            // is one; anyAllowed is a guard.
             bool anyAllowed = false;
             for (std::size_t c = 0; c < containerCount; ++c)
                 anyAllowed = anyAllowed || problem.allowed(item, static_cast<int>(c));

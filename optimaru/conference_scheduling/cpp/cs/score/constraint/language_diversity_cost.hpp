@@ -5,11 +5,7 @@
 
 namespace cs {
 
-// Soft, weight 10, REWARD (raw cost <= 0; never hard, not flippable):
-// languageDiversityCost — one timeslot offering talks in different languages.
-// Raw cost (one global total) = the sum of -(the timeslot's duration) for each
-// pair of talks in the same timeslot with different languages; 0 = no reward
-// earned (no timeslot mixes languages).
+// Reward: talks in one timeslot in different languages. Raw cost = -(slot duration) per such pair.
 struct LanguageDiversityCost final : BreakdownConstraint {
     static constexpr double kDefaultWeight = 10.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;

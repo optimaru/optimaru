@@ -11,39 +11,12 @@
 
 namespace alb {
 
-// ---------------------------------------------------------------------------
-// Plugin-style constraint components
-// ---------------------------------------------------------------------------
-// The ten assembly-line-balancing constraints, one small component each on the
-// engine's DecomposedObjective. Every solve searches on an assembly of them:
-// the default one (constraints.hpp) or the caller's.
+// Bases of the ten constraints. A unit is a station and its members are the tasks on it; an
+// unassigned task is in no unit and costs nothing. Costs per station are unit constraints; costs
+// across stations are globals with one total, updated per task that joins or leaves a station.
 //
-// Unit choice: the assignment shape's unit is the VALUE, i.e. one station;
-// members are the tasks currently on it. Unassigned tasks (station == -1)
-// belong to no unit and so contribute nothing (the engine convention).
-//
-//   - Per-station costs (stationCapacityCost, differentStationPairsCost) and
-//     the four per-task terms (maxStationsCost, taskStationBoundsCost,
-//     fixedTaskStationsCost, forbiddenTaskStationsCost, on PerTaskConstraint
-//     below) are UnitConstraints: the exponent shapes each station's raw cost.
-//   - The cross-station costs (taskPrecedenceCost, sameStationGroupsCost,
-//     usedStationsCost, workloadImbalanceCost) are GlobalConstraints on the
-//     on_member_changed fast path: the exponent shapes their single total.
-//
-// The conventions every use case shares are described once: editing an
-// assembly by name in optimaru/score/constraint/constraint_assembly.hpp; kDefaultWeight /
-// kDefaultLevel, the registry names and the cost sign (positive = penalty, 0 =
-// no violation) in docs/adding-a-cost.md. The full recompute reads the same
-// kDefaultWeight constants, so the default assembly scores bit for bit like
-// ScoreCalculator::score.
-//
-// Every component requires ScoreCalculator::prepare(problem) to have run
-// (the Solver and the Python calculate_score / constraint_costs call it).
-//
-// Reading the solution: a component may read another task's `station` from
-// the solution. For assignment-shaped solutions the calculator updates its member lists
-// on every single variable change (also inside a batch), so the solution's
-// decision variables and the member lists agree at every call.
+// Every component needs ScoreCalculator::prepare(problem) to have run. It may read other tasks'
+// `station` from the solution: the calculator's member lists follow every single change.
 
 using DecomposedCalculator = optimaru::DecomposedObjective<AssemblyLineBalancingProblem>;
 using ConstraintAssembly = optimaru::ConstraintAssembly<AssemblyLineBalancingProblem>;
@@ -61,19 +34,12 @@ inline void requirePrepared(const AssemblyLineBalancingProblem& problem) {
 
 }  // namespace detail
 
-// ---------------------------------------------------------------------------
-// Per-task unit constraints
-// ---------------------------------------------------------------------------
-// Shared base of the four station-domain rules: their cost on a station is a
-// sum of independent per-(task, station) terms, so the subclass writes
-// `taskCost` only and both the full re-cost and the exact O(1) delta follow
-// from it. The raw cost of a station is the sum over its tasks, so the
-// exponent shapes that per-station sum (the pure-Python reference shapes
-// each task's term; the two agree at exponent 1).
+// A cost that is a sum over the tasks of a station. The subclass writes `taskCost`; the cost and
+// the exact O(1) delta follow. The exponent shapes the sum per station.
 struct PerTaskConstraint : AlbUnitConstraint {
     using AlbUnitConstraint::AlbUnitConstraint;
 
-    // The raw cost task `task` incurs while it sits on `station`.
+    // What `task` costs while it is on `station`.
     virtual double taskCost(const AssemblyLineBalancingProblem& problem, int station,
                             int task) const = 0;
 
@@ -93,11 +59,7 @@ struct PerTaskConstraint : AlbUnitConstraint {
     }
 };
 
-// ---------------------------------------------------------------------------
-// Cross-station global constraints
-// ---------------------------------------------------------------------------
-// Shared base of the four globals: all of them keep their aggregates from
-// joins and leaves alone.
+// Base of the four globals: their totals follow from joins and leaves alone.
 using MemberChangeGlobalConstraint =
         optimaru::MemberChangeGlobalConstraint<AssemblyLineBalancingProblem>;
 

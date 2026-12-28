@@ -2,16 +2,14 @@ from ..._constraint import Constraint
 
 
 class ProfilePreferredVisitCost(Constraint):
-    """Preferred visits served by a vehicle whose profile does not prefer them. Default: soft, weight 600.
+    """Visits that some vehicle's profile prefers (`TravelProfile.preferred_visits`), served by a vehicle whose
+    profile does not. Default: soft, weight 600.
 
-    `TravelProfile.preferred_visits` names the visits that should go to a vehicle on the
-    profile. A visit some vehicle's profile prefers costs one unit when a vehicle whose
-    profile does not prefer it serves it; an unassigned visit is left to
-    `unassigned_visits_cost`. At weight 600 against `travel_time_cost`'s 1 per driving
-    second, a vehicle that does not prefer a visit takes it only when that saves more than
-    ten minutes of driving. A request whose vehicles drive on a profile with preferred visits
-    needs this constraint among its constraints (ValueError otherwise); a profile no vehicle
-    drives on prefers nothing. Engine-only (no CP-SAT plugin)."""
+    At weight 600, against 1 per driving second of `travel_time_cost`, another vehicle takes such a visit only
+    when that saves more than ten minutes of driving. An unassigned visit costs nothing here, and a profile no
+    vehicle drives on prefers nothing. A request with preferred visits needs this constraint among its
+    constraints (ValueError otherwise).
+    """
 
     name = "profile_preferred_visit_cost"
     label_en = "Preferred visits"

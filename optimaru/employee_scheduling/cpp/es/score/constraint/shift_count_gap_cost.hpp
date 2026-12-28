@@ -5,11 +5,8 @@
 
 namespace es {
 
-// Soft, weight 1, global: shiftCountGapCost, fairness as the min-max gap of
-// the per-employee shift counts. Raw cost = max(0, busiest count - least busy
-// count - `tolerance`) (default tolerance 0; every employee counts), so 0 =
-// the counts are within `tolerance` of each other. Amortized constant-time
-// maintenance via a count histogram.
+// The shifts of the busiest employee minus those of the least busy, beyond `tolerance`, as one
+// total over all employees. A histogram of the counts keeps it cheap.
 struct ShiftCountGapCost final : EsGlobalConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;

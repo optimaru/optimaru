@@ -5,9 +5,9 @@ from ._common import _EsConstraint
 
 @dataclass(frozen=True)
 class WeeklyMinutesGapCost(_EsConstraint):
-    """Per calendar week, the busiest-vs-least-busy gap of assigned minutes beyond
-    `tolerance_minutes`, in HOURS (global; all employees compared). Default: soft,
-    weight 1."""
+    """Per calendar week, the minutes of the busiest employee minus those of the least busy, beyond
+    `tolerance_minutes`, in hours. Everyone is compared; one total. Default: soft, weight 1.
+    """
 
     name = "weekly_minutes_gap_cost"
     label_en = "Weekly hours gap"

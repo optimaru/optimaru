@@ -1,4 +1,4 @@
-"""with_initial_solution: a seed reaches the search untouched and bad input never reaches C++."""
+"""Solves that start from a given solution, and the refusal of bad ones."""
 
 import pytest
 
@@ -29,12 +29,12 @@ def _solve(model, seconds):
 
 
 def _construct(model):
-    """Construction only: step_count_limit = 0 means "no limit", a zero time budget stops before the first step."""
+    """Construction only: a zero time budget stops before the first step (a step limit of 0 means none)."""
     return _solve(model, 0)
 
 
 def _non_greedy_seed(problem):
-    """Every talk one composite value along from where construction puts it."""
+    """Every talk one value further than the construction puts it."""
     seed = _construct(problem)
     for talk in seed.talks:
         talk.slot_room = (talk.slot_room + 1) % _value_count(problem)

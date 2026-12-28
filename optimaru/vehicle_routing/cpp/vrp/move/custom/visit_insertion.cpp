@@ -7,15 +7,11 @@ namespace vrp {
 
 namespace {
 
-// Far enough from the int64 range that a few subtractions never wrap.
+// Far enough from the int64 limits that a few subtractions never wrap.
 constexpr Seconds kNoLimit = std::numeric_limits<Seconds>::max() / 4;
 constexpr Seconds kNever = std::numeric_limits<Seconds>::min() / 4;
 
 }  // namespace
-
-// ---------------------------------------------------------------------------
-// RouteTimeline
-// ---------------------------------------------------------------------------
 
 void RouteTimeline::rebuild(const VehicleRoutePlan& plan, int vehicleIndex,
                             const std::vector<int>& route) {
@@ -56,9 +52,8 @@ void RouteTimeline::rebuild(const VehicleRoutePlan& plan, int vehicleIndex,
     const Seconds endLeg = vehicle.endLeg(drive, location);
     travel_ += endLeg;
 
-    // Backwards: how late each stop may be reached. A stop never starts before
-    // its window opens, so one whose earliest finish is already too late for
-    // what follows cannot be saved by arriving early.
+    // Backwards: how late each stop may be reached. A stop whose earliest finish is already too
+    // late for what follows cannot be saved by an early arrival.
     Seconds latestDeparture = endLimit_ == kNoLimit ? kNoLimit : endLimit_ - endLeg;
     for (std::size_t i = stops_.size(); i-- > 0;) {
         Stop& stop = stops_[i];
@@ -78,10 +73,9 @@ void RouteTimeline::rebuild(const VehicleRoutePlan& plan, int vehicleIndex,
 }
 
 void RouteTimeline::rebuildLoads(const VehicleRoutePlan& plan, const std::vector<int>& route) {
-    // The rule of detail::PeakLoad: loaded at the depot (at the start of the
-    // trip, after the reload stop before it) unless the pickup is earlier on
-    // this route; each stop drops its own load, then takes on the loads picked
-    // up there; a reload stop takes on the depot loads of the next trip.
+    // As detail::PeakLoad: loaded at the depot (at the start of the trip) unless the pickup is
+    // earlier on this route. Each stop drops its load, then takes on the loads picked up there; a
+    // reload stop takes on the depot loads of the next trip.
     if (position_.size() != plan.visits.size()) {
         position_.assign(plan.visits.size(), 0);
         stamp_.assign(plan.visits.size(), 0);
@@ -131,8 +125,8 @@ void RouteTimeline::rebuildLoads(const VehicleRoutePlan& plan, const std::vector
         onBoard_[i + 1] = load;
         peak_ = std::max(peak_, load);
     }
-    // Backwards: the most on board up to the end of each slot's trip; the leg
-    // into a reload stop is the last of its trip.
+    // Backwards: the most on board from each slot to the end of its trip. The leg into a reload
+    // stop is the last of its trip.
     restOfTrip_.assign(n + 1, 0);
     restOfTrip_[n] = onBoard_[n];
     for (std::size_t k = n; k-- > 0;) {
@@ -158,12 +152,11 @@ void RouteTimeline::improve(const VehicleRoutePlan& plan, const Visit& visit, in
     const Vehicle& vehicle = plan.vehicles[static_cast<std::size_t>(vehicle_)];
     const int count = size();
     if (!visit.reload && vehicle.maxStops > 0 && stopsCounted_ + 1 > vehicle.maxStops) return;
-    // A reload stop carries no load and lowers the load on the legs behind it,
-    // so only its schedule is checked.
+    // A reload stop has no load and only lowers the load behind it, so only its schedule is
+    // checked.
     const bool loads = plan.loadProfiles && !visit.reload;
-    // The legs that carry the visit's load: from the depot (or the reload stop
-    // that starts the slot's trip), or from its pickup when that is earlier on
-    // the route (`from`), up to the leg into the visit's slot.
+    // The legs that carry the visit's load: from the start of the slot's trip, or from its pickup
+    // (`from`) when that is earlier on the route, to the slot.
     int from = 0;
     if (loads) {
         if (peak_ > vehicle.capacity) return;
@@ -187,8 +180,8 @@ void RouteTimeline::improve(const VehicleRoutePlan& plan, const Visit& visit, in
             vehicle.maxTravelTime > 0 ? vehicle.maxTravelTime - travel_ : kNoLimit;
     const Matrix& drive = plan.durationsOf(vehicle);
     const auto here = static_cast<std::size_t>(visit.locationIndex);
-    // On a rear-loaded vehicle a backhaul waits behind the deliveries of its
-    // trip, and a delivery goes in front of its backhauls.
+    // On a rear-loaded vehicle a backhaul goes behind the deliveries of its trip, and a delivery in
+    // front of its backhauls.
     const bool behindDeliveries = loads && backhaulsLast_ && visit.backhaul;
     const bool beforeBackhauls = loads && backhaulsLast_ && visit.deliversDepotLoad();
     for (int i = firstSlot; i <= std::min(last, count); ++i) {
@@ -196,7 +189,7 @@ void RouteTimeline::improve(const VehicleRoutePlan& plan, const Visit& visit, in
         if (loads) {
             const std::int64_t extra = visit.demand;
             if (visit.backhaul) {
-                // Taken on here and carried to the end of the slot's trip.
+                // Taken on here and carried to the end of the trip.
                 if (restOfTrip_[slot] + extra > vehicle.capacity) continue;
             } else if (reloads_) {
                 // Loaded at the start of the slot's trip, or at its pickup.
@@ -217,7 +210,7 @@ void RouteTimeline::improve(const VehicleRoutePlan& plan, const Visit& visit, in
                 if (carried + extra > vehicle.capacity) continue;
             }
         }
-        // After the load check, which keeps the most carried so far up to date.
+        // After the load check, which keeps `most` up to date.
         if (behindDeliveries && deliveryFrom_[slot]) continue;
         if (beforeBackhauls && backhaulBefore_[slot]) continue;
         const bool front = i == 0;
@@ -252,10 +245,6 @@ void RouteTimeline::improve(const VehicleRoutePlan& plan, const Visit& visit, in
     }
 }
 
-// ---------------------------------------------------------------------------
-// VisitGroups
-// ---------------------------------------------------------------------------
-
 void VisitGroups::build(const VehicleRoutePlan& plan) {
     const std::size_t count = plan.visits.size();
     leader_.resize(count);
@@ -287,9 +276,8 @@ void VisitGroups::build(const VehicleRoutePlan& plan) {
             ++last;
         }
         if (last - first > 1) {
-            // The group in an order that names no visit before one it comes
-            // after: the lowest index among the visits whose earlier ones are
-            // all listed goes next.
+            // The group in an order that respects afterVisitIndices: next is the lowest index whose
+            // earlier visits are all listed.
             ready.clear();
             order.clear();
             for (std::size_t i = first; i < last; ++i) {
@@ -307,9 +295,8 @@ void VisitGroups::build(const VehicleRoutePlan& plan) {
                         ready.push_back(follower);
                 }
             }
-            // A cycle (refused before a solve) leaves visits unlisted: list
-            // them as they come, so every visit is in one unit whatever the
-            // input.
+            // A cycle (refused before a solve) leaves visits unlisted: append them, so that every
+            // visit is in one unit.
             if (order.size() < last - first) {
                 for (std::size_t i = first; i < last; ++i) {
                     if (std::find(order.begin(), order.end(), grouped[i]) == order.end())
@@ -329,10 +316,6 @@ void VisitGroups::build(const VehicleRoutePlan& plan) {
     }
 }
 
-// ---------------------------------------------------------------------------
-// UnitPlanner
-// ---------------------------------------------------------------------------
-
 bool UnitPlanner::plan(const VehicleRoutePlan& plan, const VisitGroups& groups,
                        const RouteTimeline& timeline, const std::vector<int>& route,
                        const std::vector<int>& visits, std::vector<UnitStep>& steps,
@@ -347,8 +330,8 @@ bool UnitPlanner::plan(const VehicleRoutePlan& plan, const VisitGroups& groups,
     Seconds total = 0;
     for (std::size_t r = 0; r < visits.size(); ++r) {
         const Visit& visit = plan.visits[static_cast<std::size_t>(visits[r])];
-        // The slots its order leaves it: behind the visits it comes after,
-        // in front of the ones that come after it, as far as they are here.
+        // The slots its order allows: behind the visits it comes after, in front of those that come
+        // after it, as far as they are here.
         int first = 0;
         int last = static_cast<int>(working->size());
         const std::vector<int>& followers = groups.followersOf(visits[r]);
@@ -377,7 +360,7 @@ bool UnitPlanner::plan(const VehicleRoutePlan& plan, const VisitGroups& groups,
         steps.push_back({visits[r], slot});
         total += slot.addedTravel;
         if (r + 1 == visits.size()) break;
-        // The next visit sees the route with this one in.
+        // The next visit sees the route with this one in it.
         if (r == 0) route_ = route;
         route_.insert(route_.begin() + slot.position, visits[r]);
         working = &route_;

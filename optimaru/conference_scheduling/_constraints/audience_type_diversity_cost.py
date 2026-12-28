@@ -2,10 +2,9 @@ from ..._constraint import Constraint
 
 
 class AudienceTypeDiversityCost(Constraint):
-    """**Reward**: talks in one timeslot that share an audience type. Valued by shared
-    audience types × slot duration (a negative cost, so it raises the score). Despite the
-    name it rewards SHARED audience types.
-    Default: soft, weight 1; a reward, so never hard."""
+    """**Reward**: talks in one timeslot that share an audience type (despite the name). Valued by shared types ×
+    slot duration, as a negative cost. Default: soft, weight 1; a reward, so never hard.
+    """
 
     name = "audience_type_diversity_cost"
     label_en = "Audience type diversity (reward)"

@@ -2,11 +2,10 @@ from ..._constraint import Constraint
 
 
 class VehicleCapacitiesCost(Constraint):
-    """Demand loaded beyond the vehicle's extra capacity dimensions. Default: hard, weight 1.
+    """Demand loaded beyond the vehicle's extra capacity dimensions (weight, volume, ...). Default: hard, weight 1.
 
-    ``Vehicle.capacities`` against ``Visit.demands`` (weight, volume, ...), beside the one
-    dimension of `VehicleCapacityCost`. Evaluates only the vehicles that list capacities.
-    Engine-only (no CP-SAT plugin)."""
+    ``Vehicle.capacities`` against ``Visit.demands``. Evaluates only the vehicles that list capacities.
+    """
 
     name = "vehicle_capacities_cost"
     label_en = "Vehicle capacities"

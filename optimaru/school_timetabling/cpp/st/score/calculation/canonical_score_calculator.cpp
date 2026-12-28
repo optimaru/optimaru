@@ -18,9 +18,7 @@ void fail(const std::string& message) {
     throw std::invalid_argument("st::canon::prepare: " + message);
 }
 
-// The hard default weights, read off the components: the full recompute
-// reads kDefaultWeight instead of re-typing the numbers, so it cannot drift
-// from the assembly. Integral, so the hard total stays integer arithmetic.
+// A component's kDefaultWeight as an integer, for the full recompute in int64.
 template <typename Component>
 constexpr std::int64_t hardWeight() {
     static_assert(Component::kDefaultLevel == optimaru::Level::Hard,
@@ -87,7 +85,7 @@ void ScoreCalculator::prepare(Timetable& table) {
     if (table.periodOfSlot.size() != table.dayOfSlot.size())
         fail("dayOfSlot and periodOfSlot must have the same length");
 
-    // Slot geometry: derive dayCount / maxPeriod, validate ranges.
+    // The number of days and periods, and the ranges.
     table.dayCount = 0;
     table.maxPeriod = 0;
     for (int s = 0; s < slotCount; ++s) {
@@ -101,7 +99,7 @@ void ScoreCalculator::prepare(Timetable& table) {
     if (table.maxPeriod > 16) fail("periods per day must fit a 16-bit mask (period <= 16)");
     if (table.dayCount > 8) fail("days must fit an 8-bit mask (day < 8)");
 
-    // (day, period) -> slot, rejecting duplicates.
+    // (day, period) -> slot; a repeated pair is refused.
     table.slotOfDayPeriod.assign(static_cast<std::size_t>(table.dayCount) * table.maxPeriod, -1);
     for (int s = 0; s < slotCount; ++s) {
         int& cell = table.slotOfDayPeriod[static_cast<std::size_t>(table.dayOfSlot[s]) *
@@ -111,7 +109,7 @@ void ScoreCalculator::prepare(Timetable& table) {
         cell = s;
     }
 
-    // Derive id ranges from the lessons.
+    // The id ranges from the lessons.
     int maxTeacher = table.teacherCount - 1;
     int maxClass = table.classCount - 1;
     int maxCourse = static_cast<int>(table.courseDailyLimit.size()) - 1;
@@ -143,9 +141,8 @@ void ScoreCalculator::prepare(Timetable& table) {
     table.blockGroupCount = maxBlockGroup + 1;
     table.roomTypeCount = static_cast<int>(maxRoomTypes);
 
-    // Size the per-id vectors with the CP-SAT defaults (Teacher:
-    // max_periods_per_day=6, max_consecutive_periods=4, unlimited weekly;
-    // Course: max_periods_per_day=1; no period preferences; capacity 0).
+    // The defaults of the CP-SAT reference: 6 periods a day and 4 in a row per teacher, no weekly
+    // limit, 1 period a day per course.
     table.teacherMaxPerDay.resize(table.teacherCount, 6);
     table.teacherMaxPerWeek.resize(table.teacherCount, -1);
     table.teacherMaxConsecutive.resize(table.teacherCount, 4);
@@ -155,21 +152,17 @@ void ScoreCalculator::prepare(Timetable& table) {
     table.coursePreferredPeriodMask.resize(table.courseCount, 0);
     table.roomCapacityByType.resize(table.roomTypeCount, 0);
 
-    // Normalize per-lesson vectors to fixed sizes for the scoring hot paths.
+    // Per-lesson vectors at their full size.
     for (Lesson& lesson : table.lessons) {
         lesson.roomTypeDemand.resize(table.roomTypeCount, 0);
         if (lesson.allowedSlot.empty()) lesson.allowedSlot.assign(slotCount, 1);
-        // Default avoided/preferred-period unit: the courseKey's period
-        // masks. Merged lessons arrive with one explicit unit per member
-        // course instead.
+        // One unit from the courseKey's masks. Merged lessons bring one per member course.
         if (lesson.preferenceUnits.empty()) {
             lesson.preferenceUnits.emplace_back(table.courseAvoidedPeriodMask[lesson.courseKey],
                                                 table.coursePreferredPeriodMask[lesson.courseKey]);
         }
     }
 
-    // Block-group member lists (blockAdjacencyCost recomputes one group at
-    // a time).
     table.blockMembers.assign(table.blockGroupCount, {});
     for (int i = 0; i < static_cast<int>(table.lessons.size()); ++i) {
         const int group = table.lessons[i].blockGroup;
@@ -185,8 +178,6 @@ Breakdown ScoreCalculator::computeBreakdown(Timetable& table) {
     const int slotCount = table.slotCount();
     const int dayCount = table.dayCount;
 
-    // Occupancy counters (the shared Occupancy maintains the same
-    // shapes move by move).
     std::vector<int> classSlotCnt(static_cast<std::size_t>(table.classCount) * slotCount, 0);
     std::vector<int> teacherSlotCnt(static_cast<std::size_t>(table.teacherCount) * slotCount, 0);
     std::vector<int> roomDemand(static_cast<std::size_t>(table.roomTypeCount) * slotCount, 0);
@@ -219,20 +210,16 @@ Breakdown ScoreCalculator::computeBreakdown(Timetable& table) {
         }
         courseDayCnt[static_cast<std::size_t>(lesson.courseKey) * dayCount + day] += 1;
 
-        // avoidedPeriodCost / nonPreferredPeriodCost: every preference unit
-        // (one per member course) counts on its own, so merged lessons
-        // penalize once per member like validate.py.
+        // Every member course of a merged lesson counts.
         for (const auto& [avoided, preferred] : lesson.preferenceUnits) {
             if ((avoided & bit) != 0) ++b.avoidedPeriodCost;
             if (preferred != 0 && (preferred & bit) == 0) ++b.nonPreferredPeriodCost;
         }
     }
 
-    // classConflictCost / teacherConflictCost: pairs per occupancy cell.
     for (int c : classSlotCnt) b.classConflictCost += pairs(c);
     for (int c : teacherSlotCnt) b.teacherConflictCost += pairs(c);
 
-    // roomCapacityCost: demand excess per (roomType, slot).
     for (int type = 0; type < table.roomTypeCount; ++type) {
         const int capacity = table.roomCapacityByType[type];
         const std::size_t base = static_cast<std::size_t>(type) * slotCount;
@@ -240,7 +227,6 @@ Breakdown ScoreCalculator::computeBreakdown(Timetable& table) {
             b.roomCapacityCost += max0(roomDemand[base + s] - capacity);
     }
 
-    // courseMaxPeriodsPerDayCost: per-course daily excess.
     for (int course = 0; course < table.courseCount; ++course) {
         const int limit = table.courseDailyLimit[course];
         const std::size_t base = static_cast<std::size_t>(course) * dayCount;
@@ -248,7 +234,6 @@ Breakdown ScoreCalculator::computeBreakdown(Timetable& table) {
             b.courseMaxPeriodsPerDayCost += max0(courseDayCnt[base + day] - limit);
     }
 
-    // blockAdjacencyCost: block groups.
     std::vector<std::pair<int, int>> dayPeriods;
     for (const std::vector<int>& members : table.blockMembers) {
         dayPeriods.clear();
@@ -259,7 +244,6 @@ Breakdown ScoreCalculator::computeBreakdown(Timetable& table) {
         b.blockAdjacencyCost += blockViolation(dayPeriods, members.size());
     }
 
-    // The teacher-mask family from the per-(teacher, day) busy masks.
     for (int t = 0; t < table.teacherCount; ++t) {
         const std::size_t base = static_cast<std::size_t>(t) * dayCount;
         int weekly = 0;
@@ -279,11 +263,9 @@ Breakdown ScoreCalculator::computeBreakdown(Timetable& table) {
         }
     }
 
-    // classGapCost from the per-(class, day) busy masks.
     for (std::uint16_t mask : classDayMask) b.classGapCost += gapOf(mask);
 
-    // fixedSlotsCost / parallelGroupsCost stay 0: pinned lessons never move
-    // and a merged parallel group is one lesson.
+    // fixedSlotsCost and parallelGroupsCost stay 0.
 
     return b;
 }

@@ -1,9 +1,4 @@
-"""Starting a solve from an earlier timetable: a request's ``initial_solution`` (`with_initial_solution`).
-
-`solve_request` writes it onto the compiled `Timetable` with `inject_solution`, and `solve`
-starts from the placements a table holds. A zero time limit runs construction and no
-search step.
-"""
+"""Starting a solve from an earlier timetable. A time limit of 0 runs the construction and no step."""
 
 import copy
 import json
@@ -27,7 +22,7 @@ def lessons_of(entries: list[tuple[str, int, int]]) -> list[dict]:
 
 
 def swap_days(result: dict, first: int, second: int) -> dict:
-    """A complete timetable no construction would pick: two whole days trade places."""
+    """Two whole days trade places: complete, and nothing the construction would give."""
     days = {first: second, second: first}
     seed = copy.deepcopy(result)
     for lesson in seed["lessons"]:
@@ -177,7 +172,6 @@ def test_with_initial_solution_is_the_requests_starting_solution(problem, solved
 
 
 def test_a_table_that_holds_placements_is_where_solve_starts(problem, solved):
-    """The compiled warm start: what inject_solution wrote, a zero time limit keeps."""
     seed = swap_days(solved, 0, 1)
     converted = st.convert_problem(problem)
     st.inject_solution(converted, seed["lessons"])
@@ -188,7 +182,7 @@ def test_a_table_that_holds_placements_is_where_solve_starts(problem, solved):
 
 
 def test_a_forbidden_time_is_scored_not_refused(problem):
-    """Teacher Kim is away on Monday period 1: a violation the search can still repair."""
+    """Kim is away on Monday period 1: a violation the search can repair."""
     result = solve_dict(problem, time_limit_seconds=0, initial_solution={"lessons": lessons_of([("C1-KOR", 0, 1)])})
 
     assert ("C1-KOR", 0, 1) in slots(result)
@@ -208,7 +202,7 @@ def parallel_problem(problem: dict) -> dict:
 
 
 def times_construction_avoids(problem: dict, course_id: str) -> list[tuple[int, int]]:
-    """Seeding these proves the seed was read: construction would not land there by chance."""
+    """Times the construction would not choose, so finding them shows that the start was read."""
     constructed = {
         (day, period) for c, day, period in slots(solve_dict(problem, time_limit_seconds=0)) if c == course_id
     }

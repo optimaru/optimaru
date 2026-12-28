@@ -4,8 +4,9 @@ from ..._constraint import Constraint
 class StackingLoadCost(Constraint):
     """Weight resting on an item above its `max_load_on_top`. Default: hard, weight 1.
 
-    Every item passes its own weight and what rests on it down to the items right under
-    it, shared by contact area. `max_load_on_top=0` means nothing may stand on the item."""
+    Every item passes its own weight and what rests on it to the items right under it, shared by contact area.
+    `max_load_on_top=0` means nothing may stand on the item.
+    """
 
     name = "stacking_load_cost"
     label_en = "Stacking load limit"

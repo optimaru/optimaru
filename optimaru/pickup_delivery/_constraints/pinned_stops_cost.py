@@ -2,10 +2,12 @@ from ..._constraint import Constraint
 
 
 class PinnedStopsCost(Constraint):
-    """Routes that do not start with their vehicle's pinned stops. Default: hard, weight 1e12.
+    """Routes that do not start with their vehicle's pinned stops; each displaced stop counts once. Default: hard,
+    weight 1e12.
 
-    Each misplaced stop counts once. Silent for a vehicle that pins nothing. The weight is far above
-    what the other hard constraints total on real input, so no trade between them moves a pinned stop."""
+    The weight is far above what the other hard constraints total on real input, so no solve gives up a pinned
+    stop.
+    """
 
     name = "pinned_stops_cost"
     label_en = "Pinned stops"

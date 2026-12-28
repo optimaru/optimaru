@@ -12,15 +12,11 @@ namespace op {
 
 namespace {
 
-// Seeded, platform-independent draws (see optimaru/utils/random.hpp).
+// Seeded draws, the same on every platform.
 using DemoRandom = optimaru::PortableRandom;
 
-// ---------------------------------------------------------------------------
-// The demo catalog: the products with their ProductFamily, in
-// declaration order (product ids "0".."36" follow that order), and the
-// family -> candidate shelvings map (column 0..4 = A..E, row 0..2 = 1..3;
-// the list order matters, buildProducts draws an index).
-// ---------------------------------------------------------------------------
+// The demo catalog. Product ids "0".."36" follow the declaration order. The candidate shelvings of
+// a family are listed in draw order: buildProducts draws an index.
 enum class ProductFamily {
     GENERAL_FOOD,
     FRESH_FOOD,
@@ -84,7 +80,6 @@ struct Shelf {
     int row;
 };
 
-// The candidate shelvings of each family, in draw order.
 const std::vector<Shelf>& shelvingsFor(ProductFamily family) {
     static const std::vector<Shelf> FRUITS = {{0, 0}, {0, 1}};  // (A,1) (A,2)
     static const std::vector<Shelf> FRESH = {{0, 2}};           // (A,3)
@@ -126,8 +121,8 @@ struct PlacedProduct {
     WarehouseLocation location;
 };
 
-// Place each catalog product on a random
-// shelving of its family, random side, random row 1..ROWS_SIZE.
+// Puts each product on a random shelving of its family, a random side and a row from 1 to
+// ROWS_SIZE.
 std::vector<PlacedProduct> buildProducts(DemoRandom& random) {
     std::vector<PlacedProduct> products;
     products.reserve(CATALOG.size());
@@ -172,14 +167,13 @@ OrderPickingSolution buildDemoData(int trolleysCount, int bucketCount, int bucke
     DemoRandom random(seed);
     OrderPickingSolution solution;
 
-    // START_LOCATION: shelving (A,1), LEFT side, row 0.
+    // Shelving (A,1), LEFT side, row 0.
     WarehouseLocation startLocation;
     startLocation.column = 0;
     startLocation.shelvingRow = 0;
     startLocation.side = Side::LEFT;
     startLocation.row = 0;
 
-    // buildTrolleys: ids "1".."N".
     for (int i = 1; i <= trolleysCount; ++i) {
         Trolley trolley;
         trolley.id = std::to_string(i);
@@ -189,7 +183,7 @@ OrderPickingSolution buildDemoData(int trolleysCount, int bucketCount, int bucke
         solution.trolleys.push_back(trolley);
     }
 
-    // buildOrders: draws products first, then the orders (same Random).
+    // The products are drawn before the orders, from the same generator.
     const std::vector<PlacedProduct> products = buildProducts(random);
     const int productCount = static_cast<int>(products.size());
     for (int orderNumber = 1; orderNumber <= ordersCount; ++orderNumber) {
@@ -197,9 +191,8 @@ OrderPickingSolution buildDemoData(int trolleysCount, int bucketCount, int bucke
         const int orderIndex = static_cast<int>(solution.orders.size());
         solution.orders.push_back({std::to_string(orderNumber)});
 
-        // Draw orderItemsSize products, skipping repeats (a repeat still
-        // uses up a draw) — then one PickTask per kept item
-        // (ids "<order>-0", "<order>-1", ...).
+        // A repeated product is skipped but still uses up a draw. Every kept item becomes a pick
+        // task "<order>-<i>".
         std::vector<char> taken(productCount, 0);
         int pickIdx = 0;
         for (int i = 0; i < orderItemsSize; ++i) {

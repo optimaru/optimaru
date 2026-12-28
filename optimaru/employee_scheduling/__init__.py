@@ -1,20 +1,21 @@
-"""Employee shift scheduling — C++ wrapper on the optimaru engine, with Python helpers.
+"""Employee scheduling: give every shift to an employee with the right skill, within working-time limits and close
+to what people asked for.
 
-`Employee`, `Shift`, `EmployeeSchedule`, `Score`, `Solver`, `SolverConfig`,
-`calculate_score`, `constraint_costs`, `constraint_info` and `minutes` come from
-the compiled pybind11 module (`_core`). The cost function is assembled from
-constraint specs (see `constraints.py`, one class per constraint):
-`DecomposedCalculator([RequiredSkillCost(), UndesiredDayCost(weight=2.0), ...])`
-— or by name via `DecomposedCalculator().add("undesired_day_cost", weight=2.0)` /
-`default_calculator()`. `constraint_info()` lists all 30 constraints with their
-C++ default level and weight (the eight defaults first); `list_constraints()`
-the names the constraint factory accepts. `solve(schedule, ...)` solves a schedule in
-place and returns it; `make_random_roster`, `summary` and `to_dataframe` are
-pure-Python conveniences.
+The decision is `Shift.employee_index`, an employee's position in the list (-1 = unassigned). hard counts the
+violations (0 = feasible), soft holds the preferences and the fairness.
 
-The JSON-friendly request/solution layer is `optimaru.employee_scheduling.models` (pydantic);
-`optimaru.employee_scheduling.demo.generate_demo_data` builds a sample request and
-`with_initial_solution` restarts a solve from an earlier result.
+Usage::
+
+    import optimaru.employee_scheduling as es
+
+    schedule = es.make_random_roster(days=5, employees=6)
+    es.solve(schedule, time_limit_seconds=5.0, random_seed=42)
+    print(es.summary(schedule))
+
+The cost function is a list of constraint specs (`optimaru.employee_scheduling.constraints`);
+`constraint_info()` lists all of them with their default level and weight. `optimaru.employee_scheduling.models`
+holds the JSON request and solution models, `optimaru.employee_scheduling.demo.generate_demo_data` builds a
+sample request, and `with_initial_solution` starts a solve from an earlier result.
 """
 
 from .. import _api
@@ -174,30 +175,24 @@ def solve(
     config: SolverConfig | None = None,
     constraints=None,
 ) -> "EmployeeSchedule | ScheduleSolution":
-    """High-level API that solves `schedule` in place and returns it.
+    """Solve `schedule` and return it solved.
 
-    `schedule` may also be the problem as a pydantic model, a `models.SchedulingInput`: it is solved as
-    `solve_request` solves the request these keywords describe, and the solution comes back
-    as a new `models.ScheduleSolution`; the model is not changed. ``config`` then travels as the
-    settings that differ from the defaults, and ``on_new_best`` is refused (a request has
-    no callback). With an optimaru API key set, a model is solved on the API.
+    An `EmployeeSchedule` is solved in place; its score is ``schedule.score``. A `models.SchedulingInput` is not
+    changed: it is solved as a request (`solve_request`) and a new `models.ScheduleSolution` comes back.
+    ``on_new_best`` is refused for a model, because a request has no callback. With an optimaru API key set, a
+    model is solved on the API.
 
-    ``config`` becomes the base settings (`SolverConfig`; None = engine defaults,
-    a 30 s budget). Explicit keyword arguments override config.
-    ``stop_at_first_feasible`` stops as soon as hard 0 is reached, ``full_assert``
-    re-verifies every incremental score against a full recompute (a debugging aid,
-    much slower), and ``on_new_best(step, score)`` is called on every new best.
+    ``config`` holds the base settings (None = the engine's defaults: 30 s); the other keywords override it.
+    ``stop_at_first_feasible`` stops as soon as hard is 0. ``on_new_best(step, score)`` is called on every new
+    best solution. ``full_assert`` checks every incremental score against a full recompute (debugging, much
+    slower).
 
-    ``constraints`` picks the cost function directly: a list of constraint specs
-    (see `optimaru.employee_scheduling.constraints`) or a `DecomposedCalculator`.
-    Only the listed constraints are scored; None uses the eight default constraints at
-    their default weights. A `DecomposedCalculator` keeps the state of one search, so a
-    solve on one runs one start whatever ``parallel_solver_count`` says::
+    ``constraints`` is the cost function, None = the eight defaults: a list of specs (see
+    `optimaru.employee_scheduling.constraints`) or a `DecomposedCalculator`. A calculator holds the state of one
+    search, so it runs one start whatever ``parallel_solver_count`` says::
 
         from optimaru.employee_scheduling.constraints import get_constraints
         es.solve(schedule, constraints=get_constraints())
-
-    The score is on the result: ``schedule.score``.
     """
     if not isinstance(schedule, EmployeeSchedule):
         raise TypeError(

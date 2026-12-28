@@ -1,4 +1,4 @@
-"""with_initial_solution: a seed reaches the search untouched and bad input never reaches C++."""
+"""Solves that start from a given solution, and the refusal of bad ones."""
 
 import pytest
 
@@ -19,12 +19,12 @@ def _value_count(model):
 
 
 def _construct(model):
-    """Construction only: step_count_limit = 0 means "no limit", a zero time budget stops before the first step."""
+    """Construction only: a zero time budget stops before the first step (a step limit of 0 means none)."""
     return ms.solve(model, time_limit_seconds=0, random_seed=1)
 
 
 def _non_greedy_seed(problem):
-    """Every assignment one composite value along from where construction puts it."""
+    """Every assignment one value further than the construction puts it."""
     seed = _construct(problem)
     for assignment in seed.meeting_assignments:
         assignment.grain_room = (assignment.grain_room + 1) % _value_count(problem)
@@ -83,7 +83,7 @@ def test_unknown_assignment_raises_naming_it():
 
 
 def test_composite_is_over_the_position_in_time_grains():
-    """grain_index starts at 1 in the demo data; the composite counts list positions from 0."""
+    """grain_index starts at 1 in the demo; grain_room counts positions from 0."""
     problem = generate_demo_data()
     assert problem.time_grains[0].grain_index == 1
     assignment_id = problem.meeting_assignments[0].id

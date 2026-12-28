@@ -17,61 +17,21 @@
 
 namespace cs {
 
-// ---------------------------------------------------------------------------
-// Plugin-style constraint components (the school-timetabling pattern)
-// ---------------------------------------------------------------------------
-// The 37 conference-scheduling constraints (17 hard + 20 soft), one small
-// component each on the engine's DecomposedObjective, next to
-// ConferenceSchedulingIncrementalScoreCalculator, which folds the same
-// tallies at the default weights.
+// The base of the constraint components. Most conference constraints relate pairs of talks, so each
+// component reads one term of a shared Breakdown instead of computing its own: BreakdownProjection
+// holds ConferenceTallies, which follows every move in O(timeslots x tags of the talk). A component
+// names its Breakdown member and adds a weight and a level.
 //
-// Decomposition strategy: BY PROJECTION, not by re-derivation.
-// -------------------------------------------------------------------------
-// Most of these 37 constraints relate talks PAIRWISE — same room, same speaker,
-// overlapping timeslots, shared tags, prerequisite chains, same-day grouping,
-// per-speaker makespans — so almost none of them decomposes per decision
-// value, and the pair semantics (which of `overlap`, `combined duration`,
-// `prevailing tags` a constraint weighs, and over which join) are intricate enough
-// that re-deriving each one independently would be 37 chances to drift from
-// the reference.
-//
-// So every component here is a thin PROJECTION of one term out of
-// ScoreCalculator::Breakdown — the very structure the full recompute produces.
-// The components share ONE BreakdownProjection (the engine's shared-context
-// contract): ConferenceTallies, which hears every join and leave itself
-// (hears_member_changes) and keeps each term up from them, in
-// O(timeslots x tags) per change rather than a full O(talks^2) recompute. A
-// component selects its own field and applies its own weight and level, and
-// is sent no change itself (notified_through_context).
-//
-// What that buys, which the default-weight calculator cannot offer:
-//   - assemble any SUBSET of the 37 constraints;
-//   - re-weight or re-level any of them per instance;
-//   - read exact per-constraint totals through constraint_totals().
-//
-// The conventions every use case shares are described once: editing an
-// assembly by name in optimaru/score/constraint/constraint_assembly.hpp; kDefaultWeight /
-// kDefaultLevel, the registry names and the cost sign (positive = penalty, 0 =
-// no violation) in docs/adding-a-cost.md. The monolithic calculators read the same
-// kDefaultWeight constants, so the default assembly scores bit-for-bit like
-// ScoreCalculator::score. Each Breakdown member carries its component's
-// registry name. The three *DiversityCost constraints are rewards: they return
-// negative costs and are marked `reward = true; level_flippable = false;`, so
-// hard() and any level change are refused.
-//
-// Every component requires ScoreCalculator::prepare(schedule) to have run
-// (the solve() overload and the monolithic path both call it).
+// A positive cost is a penalty; the three *DiversityCost rewards are negative.
+// ScoreCalculator::prepare must have run.
 
 using DecomposedCalculator = optimaru::DecomposedObjective<ConferenceSchedule>;
 using ConstraintAssembly = optimaru::ConstraintAssembly<ConferenceSchedule>;
 using CsUnitConstraint = optimaru::UnitConstraint<ConferenceSchedule>;
 using CsGlobalConstraint = optimaru::GlobalConstraint<ConferenceSchedule>;
 
-// A component's kDefaultWeight as an exact integer, for the monolithic
-// calculators (Breakdown's weighted totals and the incremental calculator),
-// which are the default assembly computed exactly, in
-// int64. Fails to compile if a default weight stops being integral or if
-// a component leaves the level the monolith sums it into.
+// A component's kDefaultWeight as an integer, for the full recompute in int64. Fails to compile
+// when a default weight is not integral or the component is on another level.
 template <typename Component, optimaru::Level kLevel>
 constexpr std::int64_t monolithicWeight() {
     static_assert(Component::kDefaultLevel == kLevel,
@@ -100,8 +60,7 @@ inline void requirePrepared(const ConferenceSchedule& schedule) {
 
 }  // namespace detail
 
-// The shared projection: the tallies of every constraint, kept up from the
-// joins and leaves the context hears itself, rebuilt once per calculator
+// The tallies of every constraint, updated at every join and leave and rebuilt once per calculator
 // reset.
 struct BreakdownProjection final : optimaru::ResetOnceContext {
     static constexpr const char* kKey = "cs.breakdown";
@@ -112,8 +71,8 @@ struct BreakdownProjection final : optimaru::ResetOnceContext {
         tallies_.reset(schedule);
     }
     bool hears_member_changes() const override { return true; }
-    // A leave counts only while the talk still holds that value, so the
-    // order in which a move's join and leave arrive does not matter.
+    // A leave counts only while the talk still holds that value, so a move's join and leave may
+    // arrive in either order.
     void on_member_changed(int slotRoom, int talk, bool joined) override {
         if (joined) {
             tallies_.insert(talk, slotRoom);
@@ -122,26 +81,19 @@ struct BreakdownProjection final : optimaru::ResetOnceContext {
         }
     }
     const Breakdown& breakdown() const { return tallies_.breakdown(); }
-    // ConferenceTallies::isHotTalk: the solver's selection bias.
     bool isHotTalk(int talk) const { return tallies_.isHotTalk(talk); }
 
 private:
     ConferenceTallies tallies_;
 };
 
-// ---------------------------------------------------------------------------
-// Breakdown-projection constraints
-// ---------------------------------------------------------------------------
-// Shared base of all 37 components: the subclass names the member of the
-// breakdown it owns (with -1 for a reward); everything else (the shared
-// projection, the level and the weight) comes from here.
+// The base of all components: cost = sign * breakdown.*term.
 struct BreakdownConstraint
     : optimaru::ContextGlobalConstraint<ConferenceSchedule, BreakdownProjection> {
     using Term = std::int64_t Breakdown::*;
 
-    // A component whose raw cost is sign * breakdown.*term. The tallies keep
-    // that member current at every join and leave, so the score reads it
-    // directly (raw_source) instead of calling cost().
+    // `sign` is -1 for a reward. The score reads the member directly (raw_source) instead of
+    // calling cost().
     BreakdownConstraint(std::string constraint_name, double constraintWeight,
                         optimaru::Level constraintLevel, Term term, std::int64_t sign = 1)
         : ContextGlobalConstraint(std::move(constraint_name), constraintWeight, constraintLevel),
@@ -150,8 +102,6 @@ struct BreakdownConstraint
         if (term_ == nullptr) throw std::logic_error(name + ": names no Breakdown member");
     }
 
-    // The raw penalty units: the member, negated for a reward (see the sign
-    // convention above).
     double cost() const override {
         return static_cast<double>(sign_ * (context().breakdown().*term_));
     }

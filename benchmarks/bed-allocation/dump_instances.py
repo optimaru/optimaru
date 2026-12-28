@@ -1,18 +1,14 @@
-"""Dump the engine/CP-SAT comparison instances to a plain-text format.
+"""Write the engine/CP-SAT comparison instances as plain text for the C++ bench.
 
-The three deterministic instances the ``bed-allocation-compare`` harness
-builds in Python (``bed_allocation_cpsat.benchmark.instances``) are written to
-``<outdir>/<name>.batxt`` so the C++ engine-only bench
-(``benchmarks/bed-allocation/cpp/ba_quality_bench.cpp``) can solve EXACTLY the same problems
-without a Python round-trip per run.
+The three instances of ``bed_allocation_cpsat.benchmark.instances`` go to ``<outdir>/<name>.batxt``, so
+``benchmarks/bed-allocation/cpp/ba_quality_bench.cpp`` solves the same problems.
 
 Run from the repo root:
 
     uv run --project benchmarks/bed-allocation/cpsat \
         python benchmarks/bed-allocation/dump_instances.py <outdir>
 
-Format (whitespace-separated tokens; every name in these instances is a
-single token, which the dumper asserts):
+Format (tokens separated by whitespace; every name must be a single token, which this script asserts):
 
     BA1
     departments <n>

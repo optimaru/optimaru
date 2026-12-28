@@ -7,9 +7,7 @@
 
 namespace vrp {
 
-// Soft, weight 1: vehicleFixedCost -- the price of putting a vehicle on the
-// road. Raw cost per vehicle = Vehicle::fixedCost when it serves at least one
-// visit; 0 = an unused vehicle (and the pool list).
+// The price of using a vehicle. Per vehicle with at least one visit: Vehicle::fixedCost.
 struct VehicleFixedCost final : detail::MeasuredUnitConstraint<VehicleFixedCost> {
     // Reads no more of a vehicle than lists_alike compares (domain.hpp).
     bool tells_alike_lists_apart() const override { return false; }
@@ -24,8 +22,8 @@ protected:
     bool costsNothingOn(const Vehicle& vehicle) const override { return vehicle.fixedCost == 0; }
 
 public:
-    // No measure when some fixed cost is no whole number (below 2^53): such
-    // a plan prices the routes from the pieces alone (piecewise_cost()).
+    // A measure is a whole number: with a fractional fixed cost (or one from 2^53 on)
+    // piecewise_cost() prices the routes.
     bool measurable(const VehicleRoutePlan& plan) const {
         for (const Vehicle& vehicle : plan.vehicles) {
             if (!wholeCost(vehicle.fixedCost)) return false;
@@ -36,10 +34,6 @@ public:
         return std::trunc(fixed) == fixed && std::fabs(fixed) < 0x1p53;
     }
 
-    // A route's cost is its vehicle's fixed cost when it holds a visit,
-    // which the pieces of a preview tell without writing it out. A fixed
-    // cost with a fraction is no whole raw cost: the measure declines, and
-    // piecewise_cost() answers from the pieces alone.
     bool measure(const detail::RouteSumsContext::Route& route, std::int64_t& out) const {
         const double fixed = route.vehicle().fixedCost;
         if (route.empty() || fixed == 0.0) {

@@ -5,13 +5,8 @@
 
 namespace pjs {
 
-// Soft, weight 1: makespanCost — the latest SINK end date, i.e. when the
-// last project finishes. Raw cost (one global value, a max rather than a
-// total) = max over SINK allocations of endDate, a day index counted from
-// day 0 (release dates do not move it), so 0 = every project ends on day 0
-// (or there is no SINK at all). One penalty for the whole schedule, not one
-// per project, so shortening any project other than the last one is free on
-// this term. The exponent shapes that value.
+// The latest SINK end date: the day the last project ends, counted from day 0 and not from the
+// release dates. One value for the whole schedule (a max), which the exponent shapes.
 struct MakespanCost final : ScheduleDatesConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;

@@ -14,10 +14,9 @@ _CHECKS = {
 
 @dataclass(frozen=True)
 class _EsConstraint(Constraint, abstract=True):
-    """ES specs: the shared knobs plus domain parameters with declared bounds."""
+    """The shared knobs plus domain parameters with bounds."""
 
-    # {field: {"ge": 1}}: declared ONCE; enforced here and turned into pydantic
-    # bounds (and JSON-schema minimum/maximum) by models.py.
+    # {field: {"ge": 1}}: checked here, and turned into pydantic bounds by models.py.
     bounds: ClassVar[dict[str, dict[str, float]]] = {}
 
     def __post_init__(self):
@@ -32,14 +31,11 @@ class _EsConstraint(Constraint, abstract=True):
 
 @dataclass(frozen=True)
 class _Scoped(_EsConstraint, abstract=True):
-    """A unit constraint that may be restricted to workers / shifts.
+    """A constraint that may be limited to some workers or shifts.
 
-    ``worker_indices`` / ``shift_indices`` are engine indices (positions in the
-    schedule's employee / shift lists); ``None`` = no restriction on that
-    dimension, an empty tuple = nobody / no shift. A worker scope skips the
-    other employees entirely; a shift scope counts only the listed shifts.
-    An index named more than once counts once, and one that is no position in
-    the list is ignored.
+    ``worker_indices`` / ``shift_indices`` are positions in the schedule's employee / shift lists. None =
+    everyone, an empty tuple = nobody. Other employees are skipped, other shifts not counted. A repeated index
+    counts once, one out of range is ignored.
     """
 
     worker_indices: tuple[int, ...] | None = None

@@ -5,10 +5,8 @@
 
 namespace ba {
 
-// Hard, weight 100: departmentMinAgeCost — every night a patient younger
-// than the department's minimum age spends there. Raw cost per bed = the
-// nights of its stays below the minimum age of the bed's department (no
-// minimum = silent), so 0 = every patient is old enough for their department.
+// Patients below the minimum age of their department. Per bed: the nights of such stays (no minimum
+// = 0).
 struct DepartmentMinAgeCost final : PerStayRoomConstraint {
     static constexpr double kDefaultWeight = 100.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;

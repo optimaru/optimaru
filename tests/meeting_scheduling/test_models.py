@@ -1,4 +1,4 @@
-"""Serialization round-trip of the pydantic mirror and generate_demo_data reproduction."""
+"""Round trips through the pydantic models, and the demo instance."""
 
 import pytest
 
@@ -15,9 +15,8 @@ def test_demo_data_shape():
     assert len(model.meeting_assignments) == 24
     durations = sorted(m.duration_in_grains for m in model.meetings)
     assert durations == [8] * 10 + [12] * 7 + [16] * 7
-    # Grain indices are consecutive and 1-based.
     assert [g.grain_index for g in model.time_grains] == list(range(1, 161))
-    # Required/preferred attendees are within the people index range, no duplicates within a meeting.
+    # Attendees are valid positions, each at most once per meeting.
     for meeting in model.meetings:
         assert len(set(meeting.required_attendees)) == len(meeting.required_attendees)
         assert len(set(meeting.preferred_attendees)) == len(meeting.preferred_attendees)
@@ -33,7 +32,7 @@ def test_json_round_trip():
     assert core.time_grain_count() == 160
     assert core.grain_room_count() == 480
     back = MeetingScheduleModel.from_core(core)
-    # score is (0, 0) before scoring, so compare only assignments/facts.
+    # The engine object's score is (0, 0) before scoring, so only the problem is compared.
     assert back.meetings == model.meetings
     assert back.meeting_assignments == model.meeting_assignments
     assert back.people == model.people

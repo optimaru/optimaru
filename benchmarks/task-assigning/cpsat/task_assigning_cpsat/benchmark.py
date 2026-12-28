@@ -1,7 +1,6 @@
 """Engine vs CP-SAT comparison for task-assigning.
 
-Both solvers get the same instances and wall-clock budget; both answers are
-rescored by the use case's own evaluator (`task_assigning.constraint_costs`).
+Both solvers get the same instances and the same time; `task_assigning.constraint_costs` scores both answers.
 Run: `uv run python -m task_assigning_cpsat.benchmark --seconds 10`.
 """
 

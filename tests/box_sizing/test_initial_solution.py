@@ -1,5 +1,3 @@
-"""with_initial_solution: a solve that starts from a given assignment."""
-
 import pytest
 
 import optimaru.box_sizing as bs
@@ -46,7 +44,7 @@ def test_a_partial_seed_keeps_its_part_and_fills_the_rest(nested):
     problem = nested()
     seeded = with_initial_solution(problem, {"parcels": [{"id": "small", "box": "M"}]})
     solved = bs.solve(seeded, time_limit_seconds=0)
-    # M is open through the seed, so the medium parcel uses it; the large one needs L.
+    # The seed has M open, so the medium parcel goes there; the large one needs L.
     assert boxes_of(solved) == {"small": "M", "medium": "M", "large": "L"}
 
 
@@ -59,8 +57,9 @@ def test_a_seeded_solve_is_not_worse_than_its_seed(nested):
 
 
 def test_a_seed_with_more_sizes_than_the_limit_is_brought_under_it(nested):
-    """The construction keeps every box a seed ships in, so a seed can start above
-    max_box_types. Closing a size is a move, and the search returns a plan within the limit."""
+    """The construction keeps every box of a seed, so the start can be above max_box_types; the search closes sizes
+    until the limit holds.
+    """
     problem = nested(max_box_types=2)
     seed = {"parcels": [{"id": "small", "box": "S"}, {"id": "medium", "box": "M"}, {"id": "large", "box": "L"}]}
     seeded = with_initial_solution(problem, seed)

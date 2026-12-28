@@ -1,16 +1,8 @@
-"""The C++ domain computes exactly what the pure-Python reference computes.
+"""The C++ solver against `reference_bin_packing`, an independent Python scorer and construction.
 
-`reference_bin_packing` is an independent scorer and construction (an oracle,
-plain data in and out). On every sample — the web demo (`fixtures/web_demo.json`,
-a copy of the web app's sample) and the package's own test fixtures — and on
-seeded random instances and assignments, the C++ `constraint_costs` totals equal
-the oracle's per constraint (under the engine names), the default score equals the
-oracle's, and the zero-budget construction returns the oracle's bins.
-
-The per-unit lists differ by design (the engine lists every constraint per bin
-0..n-1; the reference lists capacity per bin 0..max bin, colour excess per
-(bin, colour) and conflicts per pair), so they are compared as totals; at exponent 1 the
-scores are identical.
+On the web demo (`fixtures/web_demo.json`), the package's own fixtures and seeded random instances, the raw
+totals, the default score and the zero-budget construction must be equal. Costs are compared as totals, because
+the two sides list different units.
 """
 
 from __future__ import annotations
@@ -47,7 +39,7 @@ def _samples() -> dict[str, dict]:
     twenty = [48, 30, 19, 36, 36, 27, 42, 42, 42, 42, 42, 42, 24, 24, 51, 49, 55, 45, 33, 17]
     return {
         "web-demo": json.loads((FIXTURES / "web_demo.json").read_text()),
-        # test_bin_packing.py
+        # From test_bin_packing.py.
         "abcd": {"bin_capacity": 10, "items": abcd},
         "abcd-manual": {
             "bin_capacity": 10,
@@ -63,7 +55,7 @@ def _samples() -> dict[str, dict]:
             "conflicts": [{"first": "A", "second": "C"}],
         },
         "twenty": {"bin_capacity": 100, "items": [{"id": str(i), "weight": w} for i, w in enumerate(twenty)]},
-        # test_initial_solution.py
+        # From test_initial_solution.py.
         "infeasible": {"bin_capacity": 5, "items": [{"id": "A", "weight": 9}, {"id": "B", "weight": 2}]},
         "partial-seed": {
             "bin_capacity": 10,
@@ -75,7 +67,7 @@ def _samples() -> dict[str, dict]:
             "items": [dict(item, bin=b) for item, b in zip(abcd, [3, 1, 1, 3], strict=True)],
             "warm_start": True,
         },
-        # bp_test.cpp / bp_plugin_test.cpp: every constraint positive at once
+        # Every constraint positive at once, from the C++ tests.
         "every-term": {
             "bin_capacity": 10,
             "items": [
@@ -151,7 +143,6 @@ def test_seeded_random_instances_and_assignments():
 
 
 def test_the_score_at_the_default_weights_on_solved_states():
-    """A short C++ solve of every sample: its stored score is the oracle's default score."""
     for name, problem in _samples().items():
         core = Model.model_validate(problem).to_core()
         config = bp.SolverConfig()
@@ -164,7 +155,7 @@ def test_the_score_at_the_default_weights_on_solved_states():
 
 
 def test_exponent_one_scores_equal_for_any_selection():
-    """At exponent 1 the regrouped units cannot change a score: any weights / levels, both sides."""
+    """At exponent 1 the units do not matter, whatever the weights and levels."""
     rng = random.Random(7)
     for _ in range(100):
         problem = _random_instance(rng)
@@ -180,7 +171,6 @@ def test_exponent_one_scores_equal_for_any_selection():
 
 @pytest.mark.parametrize("name", list(_samples()))
 def test_zero_budget_construction_matches_the_oracle(name):
-    """A zero-budget solve returns the reference's best-fit construction (plain, or the completed seed)."""
     problem = _samples()[name]
     for warm in (False, True):
         data = dict(problem, warm_start=warm)

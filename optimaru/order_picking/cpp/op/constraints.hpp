@@ -1,16 +1,9 @@
 #ifndef OP_CONSTRAINTS_HPP
 #define OP_CONSTRAINTS_HPP
 
-// ---------------------------------------------------------------------------
-// Constraint plugins — umbrella header
-// ---------------------------------------------------------------------------
-// One component per file under score/constraint/, named after its struct
-// (TrolleyCapacityCost -> score/constraint/trolley_capacity_cost.hpp); common.hpp
-// holds what all of them need (the calculator aliases) and carries the
-// pattern's documentation.
-//
-// Adding a component is a file plus an include here (and an `emplace` in
-// defaultConstraints() below when it belongs to the default assembly).
+// All constraint components. Each has its own file under score/constraint/, named after its struct;
+// what they share is in common.hpp. To add one: a file, an include here and, for the default set, a
+// line in defaultConstraints() below.
 
 #include "op/score/constraint/common.hpp"
 #include "op/score/constraint/distance_from_last_pick_task_to_path_origin_cost.hpp"
@@ -20,32 +13,14 @@
 
 namespace op {
 
-// ---------------------------------------------------------------------------
-// Standard assembly
-// ---------------------------------------------------------------------------
-// The full provider, every component at its own defaults:
-//
-//   trolleyCapacityCost                        hard, weight 1
-//   distanceFromPreviousPickTaskCost           soft, weight 1
-//   distanceFromLastPickTaskToPathOriginCost   soft, weight 1
-//   orderSplitByTrolleyCost                    soft, weight 1000
-//
-// This assembly scores bit-for-bit like ScoreCalculator::score, which reads
-// the same kDefaultWeight constants. It is also the domain's constraint catalog: constraint_info()
-// reads the defaults off it, so they live in the component constructors and
-// nowhere else.
-//
-// `defaultConstraints()` hands the whole set back as a ConstraintAssembly,
-// so a caller states only what differs from it:
+// The default constraints, each with its own defaults. constraint_info() reads the catalog off this
+// assembly. Change single ones by name:
 //
 //     DecomposedCalculator calc;
 //     defaultConstraints()
 //         .weight("distanceFromLastPickTaskToPathOriginCost", 2)
 //         .drop("distanceFromPreviousPickTaskCost")
 //         .into(calc);
-//
-// `addDefaultConstraints(calc)` is the same set poured straight into a
-// calculator, for callers that change nothing.
 inline ConstraintAssembly defaultConstraints() {
     ConstraintAssembly assembly;
     assembly.emplace<TrolleyCapacityCost>();

@@ -5,12 +5,7 @@
 
 namespace cs {
 
-// Hard, weight 10: speakerConflictCost — two overlapping talks sharing a
-// speaker, weighed by the overlapping minutes per shared speaker. Nobody can
-// be in two rooms at once.
-// Raw cost (one global total) = the sum of shared speakers x overlapping
-// minutes for each pair of overlapping talks; 0 = no violation (nobody has to
-// be in two rooms at once).
+// Two overlapping talks sharing a speaker. Raw cost = shared speakers x overlap minutes per pair.
 struct SpeakerConflictCost final : BreakdownConstraint {
     static constexpr double kDefaultWeight = 10.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;

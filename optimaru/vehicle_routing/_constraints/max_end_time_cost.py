@@ -4,9 +4,10 @@ from ..._constraint import Constraint
 class MaxEndTimeCost(Constraint):
     """Minutes (rounded up) by which a visit's service ends after its time window. Default: hard, weight 1.
 
-    Measured from **arrival** + service duration, not service start. A visit with several
-    windows (``time_windows``) is late against the last when its arrival meets no window's end.
-    The vehicle's own end time is `VehicleMaxEndTimeCost`."""
+    Measured from **arrival** + service duration, not from the service start. A visit with several windows
+    (``time_windows``) that meets none is late against the last. The vehicle's own end time is
+    `VehicleMaxEndTimeCost`.
+    """
 
     name = "max_end_time_cost"
     label_en = "Time window end"

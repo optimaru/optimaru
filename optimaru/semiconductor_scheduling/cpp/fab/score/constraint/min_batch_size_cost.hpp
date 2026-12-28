@@ -5,12 +5,9 @@
 
 namespace fab {
 
-// Soft, weight 1: minBatchSizeCost — lots missing below a batch tool's
-// preferred minimum run size. Raw cost per batch machine: its assignments, in
-// machine order, are grouped by (family, batch id) — the start time standing
-// in for a missing or empty batch id — and each group adds
-// max(0, minimum_batch_size - group size). 0 = every batch run is full
-// enough.
+// Lots missing for a batch tool's preferred minimum run. Per batch machine: max(0,
+// minimum_batch_size - size) for each group of assignments with the same family and batch id (the
+// start time when the id is missing or empty).
 struct MinBatchSizeCost final : ScheduleViewConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
@@ -23,7 +20,7 @@ struct MinBatchSizeCost final : ScheduleViewConstraint {
                                     const PlacementList& rows, std::vector<std::int64_t>* items) {
         const Machine& m = schedule.machines[static_cast<std::size_t>(machine)];
         if (!m.isBatch()) return 0;
-        // (family, key) -> size, in first-appearance order.
+        // (family, key) -> size, by first appearance.
         std::vector<std::pair<std::pair<int, BatchKey>, std::int64_t>> groups;
         for (const ScorePlacement* p : rows) {
             const std::pair<int, BatchKey> key{terms::familyOf(schedule, p), p->batchKey};

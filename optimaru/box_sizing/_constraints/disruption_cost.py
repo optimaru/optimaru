@@ -2,12 +2,12 @@ from ..._constraint import Disruption
 
 
 class DisruptionCost(Disruption):
-    """Parcels in another box than in a reference plan (minimal-disruption replanning). Default: soft,
-    weight 1; in no default set.
+    """Parcels in another box than in a reference plan (minimal-disruption replanning). Default: soft, weight 1; in
+    no default set.
 
-    ``DisruptionCost(reference=earlier)`` with ``earlier`` a solved `BoxSizingProblemModel` (or its dict),
-    matched by parcel id: per candidate box, the parcels it took in the reference that now ship in another
-    box (each parcel 1, whatever its quantity)."""
+    ``DisruptionCost(reference=earlier)`` takes a solved `BoxSizingProblemModel` (or its dict), matched by
+    parcel id. A unit is a candidate box: the parcels that left it, 1 each whatever their quantity.
+    """
 
     description_en = (
         "Parcels that ship in another box than in the reference plan, counted at the box they left; each parcel "

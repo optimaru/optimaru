@@ -1,9 +1,8 @@
 #ifndef TA_DEMO_DATA_HPP
 #define TA_DEMO_DATA_HPP
 
-// The demo instance: 4 task types,
-// 4 customers, 8 employees with skill sets and per-customer affinities, and
-// 28 tasks. Shared by the demo executable and the tests.
+// The demo instance: 4 task types, 4 customers, 8 employees and 28 tasks. The demo and the tests
+// use it.
 
 #include <string>
 #include <utility>
@@ -14,7 +13,6 @@
 namespace ta {
 namespace demo {
 
-// Skill names.
 inline const char* const kProblemSolving = "Problem Solving";
 inline const char* const kTeamBuilding = "Team Building";
 inline const char* const kBusinessStorytelling = "Business Storytelling";
@@ -65,7 +63,7 @@ inline TaskAssigningSolution generateDemoData() {
     solution.customers = {
             {"1", "Steel Inc"}, {"2", "Paper Corp"}, {"3", "Stone Limited"}, {"4", "Wood Express"}};
 
-    // Employees (affinities ordered Steel, Paper, Stone, Wood).
+    // Employees, with their affinities for Steel, Paper, Stone, Wood.
     using A = Affinity;
     addEmployee(solution, "Amy", {kProblemSolving, kBusinessStorytelling, kTeamBuilding},
                 {A::HIGH, A::MEDIUM, A::HIGH, A::MEDIUM});
@@ -84,7 +82,6 @@ inline TaskAssigningSolution generateDemoData() {
     addEmployee(solution, "Hugo", {kStrategicPlanning, kProblemSolving, kTeamBuilding},
                 {A::NONE, A::MEDIUM, A::NONE, A::LOW});
 
-    // Tasks 1..28.
     addTask(solution, kShrinkVat, 1, kPaperCorp, Priority::MINOR);
     addTask(solution, kApproveLegal, 1, kWoodExpress, Priority::MAJOR);
     addTask(solution, kShrinkVat, 2, kWoodExpress, Priority::MAJOR);

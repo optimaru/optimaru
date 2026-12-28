@@ -5,10 +5,7 @@
 
 namespace ba {
 
-// Soft, weight 10: departmentSpecialtyCost — every night a stay spends in a
-// department that does not offer its specialty at all. Raw cost per bed = the
-// nights of its stays whose specialty the bed's department does not list, so
-// 0 = every stay is in a department offering its specialty.
+// Stays in a department that does not offer their specialty. Per bed: the nights of such stays.
 struct DepartmentSpecialtyCost final : PerStayRoomConstraint {
     static constexpr double kDefaultWeight = 10.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;

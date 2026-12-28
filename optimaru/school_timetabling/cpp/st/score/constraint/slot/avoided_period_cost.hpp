@@ -5,10 +5,8 @@
 
 namespace st::canon {
 
-// avoidedPeriodCost — soft, weight 5. Raw cost per slot = one point per
-// preference unit of its lessons whose subject avoids the slot's period
-// (avoided_periods; a merged lesson counts once per member course, like
-// validate.py); 0 = no lesson sits in an avoided period.
+// Lessons in a period their subject avoids. Per slot: the preference units of its lessons that
+// avoid the period (a merged lesson has one per member course).
 struct AvoidedPeriodCost final : CanonUnitConstraint {
     static constexpr double kDefaultWeight = 5.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;

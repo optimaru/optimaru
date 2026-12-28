@@ -8,12 +8,8 @@
 
 namespace ks {
 
-// Hard, weight 1: mandatoryItemsCost — mandatory items left out. Raw cost =
-// the number of mandatoryItems entries whose item is not selected (an item
-// listed twice counts twice; undecided counts as not selected), one total;
-// 0 = every mandatory item is selected. O(1) per flip.
-//
-// One total (a global constraint): the exponent shapes the count.
+// Mandatory items left out. One total: the mandatoryItems entries whose item is not selected (an
+// item listed twice counts twice). O(1) per flip.
 struct MandatoryItemsCost final : detail::SelectionConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;

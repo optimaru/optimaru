@@ -20,9 +20,9 @@ using Descriptor = optimaru::SolutionTraits<VehicleRoutePlan>;
 using Context = optimaru::OperatorContext<VehicleRoutePlan>;
 using optimaru::random_index;
 
-// A visit taken out of its route and not placed yet.
+// Taken out of its route and not placed yet.
 constexpr int kDetached = -2;
-// Groups of the unassigned pool one reinsertion tries to route.
+// Unassigned groups one reinsertion tries to route.
 constexpr int kWaitingPerRepair = 2;
 
 bool sameBreaks(const std::vector<Break>& a, const std::vector<Break>& b) {
@@ -32,10 +32,8 @@ bool sameBreaks(const std::vector<Break>& a, const std::vector<Break>& b) {
     });
 }
 
-// Whether two vehicles serve any visit identically while they are idle: the
-// same limits, the same depots, the same profile and the same profile visits. (Vehicles that share
-// a depot share its location entry; two entries at one point count as two depots here, which only
-// offers both vehicles.)
+// Whether two idle vehicles serve any visit the same: same limits, depots, profile and profile
+// visits.
 bool sameService(const Vehicle& a, const Vehicle& b) {
     return a.capacity == b.capacity && a.departureTime == b.departureTime &&
            a.maxTravelTime == b.maxTravelTime && a.maxRouteDuration == b.maxRouteDuration &&
@@ -49,8 +47,8 @@ bool sameService(const Vehicle& a, const Vehicle& b) {
            sameBreaks(a.breaks, b.breaks);
 }
 
-// The vehicles worth offering a unit to: every vehicle with a route and, of
-// the idle vehicles that would serve it identically, only the first.
+// The vehicles worth trying for a unit: every one with a route and, of the idle ones that serve
+// alike, only the first.
 class Fleet {
 public:
     void classify(const VehicleRoutePlan& plan) {
@@ -91,9 +89,9 @@ private:
     std::vector<char> seen_;
 };
 
-// The cheapest way to put `visits` on one of `candidates`, each a route of
-// `routes` with its timeline in `timelines`, skipping a vehicle whose profile
-// forbids one of them. Leaves `steps` empty when no vehicle takes all of them.
+// The cheapest way to put `visits` on one of `candidates`, each a route of `routes` with its
+// timeline in `timelines`. Skips a vehicle whose profile forbids one of them. `steps` stays empty
+// when no vehicle takes all of them.
 void bestPlan(const VehicleRoutePlan& plan, const VisitGroups& groups, UnitPlanner& planner,
               const std::vector<RouteTimeline>& timelines,
               const std::vector<std::vector<int>>& routes, const std::vector<int>& candidates,
@@ -102,7 +100,6 @@ void bestPlan(const VehicleRoutePlan& plan, const VisitGroups& groups, UnitPlann
     steps.clear();
     Seconds least = std::numeric_limits<Seconds>::max();
     for (int v : candidates) {
-        // A vehicle whose profile forbids one of the visits is no place for them.
         if (std::any_of(visits.begin(), visits.end(),
                         [&plan, v](int visit) { return plan.forbids(v, visit); }))
             continue;
@@ -117,18 +114,12 @@ void bestPlan(const VehicleRoutePlan& plan, const VisitGroups& groups, UnitPlann
     }
 }
 
-// ---------------------------------------------------------------------------
-// GroupWorkspace
-// ---------------------------------------------------------------------------
-// Working copies of the routes with their timelines, and the plan-then-commit
-// protocol: a move takes units out and puts them back on the copies, where
-// every candidate slot is judged from the timelines, and nothing reaches the
-// objective until commit() writes each changed route through the editor, once.
-// undo() writes the old routes back.
+// Working copies of the routes with their timelines. A move takes units out and puts them back on
+// the copies; commit() then writes each changed route through the editor, once, and undo() writes
+// the old ones back.
 //
-// The copies survive between moves and are compared with the plan when the
-// next one begins, so whatever else changed the plan in between (the engine's
-// own moves, a rejected move's undo) is picked up there.
+// The copies stay between moves and are compared with the plan when the next one begins, which
+// picks up every other change of the plan.
 class GroupWorkspace {
 public:
     GroupWorkspace(const GroupMoveSettings& settings, std::shared_ptr<const VisitGroups> groups)
@@ -181,9 +172,7 @@ public:
     }
     bool onVehicle(int list) const { return list >= 0 && list < vehicleCount_; }
 
-    // --- choosing what to take out ------------------------------------------
-
-    // The visit's unit joins pending(), once.
+    // Adds the visit's unit to pending(), once.
     bool take(int visitIndex) {
         const int unit = groups_->leaderOf(visitIndex);
         char& taken = taken_[static_cast<std::size_t>(unit)];
@@ -194,8 +183,8 @@ public:
         return true;
     }
 
-    // The units of the routed stops nearest to the visits of `seed`'s unit,
-    // groups and single visits alike, until `extra` more visits are pending.
+    // Adds the units of the routed stops nearest to `seed`'s unit until `extra` more visits are
+    // pending.
     void takeNear(int seed, int extra, std::mt19937_64& rng) {
         if (!ctx_->nearby.enabled()) return takeGroups(extra, rng);
         const int limit = pendingVisits_ + extra;
@@ -210,7 +199,7 @@ public:
         }
     }
 
-    // Other groups, picked at random, until `extra` more visits are pending.
+    // Adds random other groups until `extra` more visits are pending.
     void takeGroups(int extra, std::mt19937_64& rng) {
         const std::vector<int>& leaders = groups_->groups();
         const int limit = pendingVisits_ + extra;
@@ -222,7 +211,7 @@ public:
         }
     }
 
-    // Up to `limit` groups that wait whole in the unassigned pool.
+    // Adds up to `limit` groups that are unassigned as a whole.
     void takeWaitingGroups(int limit, std::mt19937_64& rng) {
         const std::vector<int>& pool = plan_->unassignedVisitIndices;
         if (pool.empty()) return;
@@ -238,17 +227,15 @@ public:
         }
     }
 
-    // --- taking out and putting back ------------------------------------------
-
     void detachPending() {
         for (int unit : pending_) {
             for (int visit = unit; visit >= 0; visit = groups_->nextOf(visit)) detach(visit);
         }
     }
 
-    // Puts every pending unit back at its cheapest place, the larger units
-    // first (they need the most room on one vehicle), the rest in random
-    // order. A unit no vehicle takes whole ends the move in the pool.
+    // Puts every pending unit back at its cheapest place: larger units first (they need the most
+    // room on one vehicle), equal ones in random order. A unit that no vehicle takes whole becomes
+    // unassigned.
     void reinsert(std::mt19937_64& rng) {
         optimaru::random_shuffle(pending_.begin(), pending_.end(), rng);
         std::stable_sort(pending_.begin(), pending_.end(),
@@ -277,10 +264,8 @@ public:
         }
     }
 
-    // --- commit / undo --------------------------------------------------------
-
-    // Writes the changed routes (and the pool) through the editor. Returns
-    // false, with the plan untouched, when the move changed nothing.
+    // Writes the changed routes and the unassigned list through the editor. Returns false, with the
+    // plan untouched, when nothing changed.
     bool commit(Context& ctx, std::vector<int>& entities) {
         VehicleRoutePlan& plan = ctx.editor.solution();
         const int pool = vehicleCount_;
@@ -397,7 +382,6 @@ private:
     std::vector<int> moved_;    // visits detached by this move
     std::vector<std::pair<int, std::vector<int>>> saved_;  // lists as they were, for undo
 
-    // Scratch.
     UnitPlanner planner_;
     std::vector<int> candidates_;
     std::vector<int> members_;
@@ -405,9 +389,6 @@ private:
     std::vector<UnitStep> trial_;
 };
 
-// ---------------------------------------------------------------------------
-// GroupRuinRecreateMove
-// ---------------------------------------------------------------------------
 class GroupRuinRecreateMove final : public optimaru::MoveOperator<VehicleRoutePlan> {
 public:
     explicit GroupRuinRecreateMove(std::shared_ptr<GroupWorkspace> workspace)
@@ -472,8 +453,8 @@ void constructGroups(VehicleRoutePlan& plan, const VisitGroups& groups) {
         timelines[v].rebuild(plan, static_cast<int>(v), routes[v]);
     }
 
-    // The larger groups first: they need the most room on one vehicle. Among
-    // equals, the one whose tightest window is narrowest.
+    // Larger groups first, because they need the most room on one vehicle; among equals, the
+    // narrowest time window.
     std::vector<int> order = groups.groups();
     const auto tightest = [&](int leader) {
         Seconds narrowest = std::numeric_limits<Seconds>::max();
@@ -499,11 +480,9 @@ void constructGroups(VehicleRoutePlan& plan, const VisitGroups& groups) {
     std::vector<char> parked(plan.visits.size(), 0);
     for (int visit : plan.unassignedVisitIndices) parked[static_cast<std::size_t>(visit)] = 1;
     for (int leader : order) {
-        // The visits still to place, and the vehicle that carries most of the
-        // others (the first such when they start on several). A visit the
-        // caller parked in the pool stays there, as it does for the engine's
-        // construction, and the rest of its group that is on no route waits
-        // with it: the group operator routes the group whole.
+        // The visits still to place, and the vehicle with most of the others (the first on ties). A
+        // visit the caller put in the unassigned list stays there, and the unrouted rest of its
+        // group with it: the group operator routes the group whole.
         waiting.clear();
         riding.clear();
         bool parkedByCaller = false;
@@ -545,11 +524,9 @@ void constructGroups(VehicleRoutePlan& plan, const VisitGroups& groups) {
         }
         bestPlan(plan, groups, planner, timelines, routes, candidates, waiting, steps, trial);
         if (steps.empty()) {
-            // No vehicle takes them: they wait together in the pool, where
-            // construction leaves them alone. A group with visits already
-            // on a route was only offered that vehicle, so it starts split
-            // when the rest does not fit there, and the group operator
-            // moves it whole.
+            // No vehicle takes them, so they become unassigned and the construction leaves them
+            // alone. A group with some visits on a route was only offered that vehicle: it starts
+            // split, and the group operator moves it whole.
             for (int visit : waiting) {
                 if (!parked[static_cast<std::size_t>(visit)]) {
                     parked[static_cast<std::size_t>(visit)] = 1;
@@ -567,7 +544,6 @@ void constructGroups(VehicleRoutePlan& plan, const VisitGroups& groups) {
         timelines[static_cast<std::size_t>(vehicle)].rebuild(plan, vehicle, route);
     }
     for (std::size_t v = 0; v < vehicles; ++v) plan.vehicles[v].visitIndices = routes[v];
-    // A visit that went onto a route no longer waits.
     auto& pool = plan.unassignedVisitIndices;
     pool.erase(std::remove_if(pool.begin(), pool.end(),
                               [&routedOn](int visit) {

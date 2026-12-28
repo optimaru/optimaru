@@ -2,11 +2,10 @@ from ..._constraint import Constraint
 
 
 class OvertimeCost(Constraint):
-    """Meetings ending past the end of the calendar. Default: hard, weight 1.
+    """Meetings that end after the last time grain. Default: hard, weight 1.
 
-    The case where no TimeGrain exists at the last grain index. The raw cost is
-    that index, not the overrun, so
-    running further over costs more."""
+    The raw cost is the meeting's last grain index, not the overrun, so running further over costs more.
+    """
 
     name = "overtime_cost"
     label_en = "Overtime"

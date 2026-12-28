@@ -1,15 +1,13 @@
-"""Pydantic models of the max-cut problem — the canonical JSON contract.
+"""The max-cut problem as a pydantic model, the JSON contract, with vertices by id.
 
-`MaxCutProblemModel` is the JSON contract (vertices by id); `to_core()` builds the
-engine object (`optimaru.max_cut._core.MaxCutProblem`, vertices by index) and
-`from_core()` builds the model back, partition and results included::
+`to_core()` builds the engine's `MaxCutProblem` (vertices by index), `from_core()` the model back, with
+partition and results::
+
+    from optimaru.max_cut.models import MaxCutProblemModel
 
     core = MaxCutProblemModel.model_validate(data).to_core()
-    max_cut.solve(core, time_limit_seconds=5)
+    max_cut.solve(core, time_limit_seconds=5)                # in place
     result = MaxCutProblemModel.from_core(core)
-
-`max_cut.solve(model)` does the same round trip and returns the result as a new
-model; the model passed in is not changed.
 """
 
 from __future__ import annotations
@@ -86,8 +84,6 @@ class MaxCutProblemModel(StrictModel):
         minimum = 0 if self.min_partition_size is None else self.min_partition_size
         if minimum > maximum or maximum > len(self.vertices):
             raise ValueError("partition size bounds must fit the vertex count")
-        # The engine stores one side per vertex, so a partition entry must name
-        # a vertex and hold side 0 or 1.
         if stray := set(self.partition) - known:
             raise ValueError(f"partition references unknown vertices: {sorted(stray)}")
         if any(side not in (0, 1) for side in self.partition.values()):
@@ -95,16 +91,12 @@ class MaxCutProblemModel(StrictModel):
         return self
 
     def is_complete(self) -> bool:
-        """Whether `partition` gives every vertex a side (scoring needs a complete partition)."""
+        """Whether every vertex has a side (scoring needs that)."""
         return set(self.partition) >= set(self.vertices)
 
     def to_core(self) -> _core.MaxCutProblem:
-        """pydantic -> engine object: ids become vertex indices (positions in `vertices`).
-
-        `fixed_partition` becomes the per-vertex `fixed_side` (-1 = free), `partition`
-        the per-vertex side (`assignment()`, -1 = left out), the size bounds stay None
-        when not given, repeated edges and pairs stay repeated; `warm_start` is copied.
-        The result fields are ignored (the engine recomputes them).
+        """The engine object of this model, with its partition (-1 = left out) and `warm_start`. The results are
+        not passed on: the engine recomputes them.
         """
         self.valid_graph()  # the fields stay mutable after validation
         index = {vertex: position for position, vertex in enumerate(self.vertices)}
@@ -122,9 +114,9 @@ class MaxCutProblemModel(StrictModel):
 
     @classmethod
     def from_core(cls, problem: _core.MaxCutProblem) -> MaxCutProblemModel:
-        """engine object -> pydantic: the facts, the partition (vertices on side -1 are
-        left out), `warm_start` and the results (`cut_weight` and the score once the core
-        was scored by `calculate_score` or a solve, else None)."""
+        """The model of an engine object, with its partition (vertices at -1 are left out), `warm_start`, cut
+        weight and score (None if it was never scored).
+        """
         ids = list(problem.vertex_ids)
         model = cls(
             vertices=ids,
@@ -147,7 +139,7 @@ class MaxCutProblemModel(StrictModel):
         return model
 
     def _update_from_core(self, problem: _core.MaxCutProblem) -> None:
-        """Write a core's partition, results and `warm_start` back into this model, in place."""
+        """Write a solved core's partition, results and `warm_start` into this model."""
         self.partition = {
             vertex: side for vertex, side in zip(self.vertices, problem.assignment(), strict=True) if side >= 0
         }
@@ -161,13 +153,12 @@ class MaxCutProblemModel(StrictModel):
 
 
 def with_initial_solution(problem, solution):
-    """Return a copy of `problem` whose search starts from `solution`.
+    """A copy of `problem` whose search starts from `solution`: a solved model, or a dict of that shape.
 
-    `solution` is a solved problem model or a dict of the same shape; vertices are matched by id. A vertex the
-    solution leaves out takes the default start: its `fixed_partition` side, otherwise the alternating side. Anything
-    `solve` returns is accepted, feasible or not. With exact size bounds the search only swaps sides, so a seed of the
-    wrong size, complete or filled in, keeps that size and its hard penalty. A side that contradicts `fixed_partition`
-    raises ValueError: `solve` never returns one, and the search never moves a fixed vertex.
+    Vertices are matched by id. One left out takes its `fixed_partition` side, else the alternating one. The
+    solution may be infeasible; with exact size bounds a seed of the wrong size keeps its size and its hard
+    cost. Raises ValueError for a side that contradicts `fixed_partition`, because the search never moves a
+    fixed vertex.
     """
     if isinstance(solution, BaseModel):
         solution = solution.model_dump(mode="json")
@@ -191,8 +182,8 @@ def with_initial_solution(problem, solution):
     return seeded
 
 
-# The parameters that act only through a cost: (problem field, default, the costs that read it).
-# fixed_partition is not here: its vertices are pinned, so it holds whatever the selection.
+# (problem field, default, the costs that read it). fixed_partition is not here: its vertices are pinned, so it
+# holds with any constraints.
 _PROBLEM_COSTS = (
     ("same_partition_pairs", [], ("same_partition_pairs_cost",)),
     ("different_partition_pairs", [], ("different_partition_pairs_cost",)),
@@ -202,11 +193,9 @@ _PROBLEM_COSTS = (
 
 
 def parameter_uses(model: MaxCutProblemModel) -> list[ParameterUse]:
-    """The parameters `model` sets away from their defaults that act only through a cost.
-
-    `solve` refuses a selection that holds none of a parameter's costs
-    (`optimaru._constraint.require_costs`); the table is in
-    docs/input-fields.md."""
+    """The parameters `model` sets that act only through a cost (docs/input-fields.md). A selection without any of
+    their costs is refused.
+    """
     return [
         ParameterUse("the problem", field, default, costs)
         for field, default, costs in _PROBLEM_COSTS
@@ -215,19 +204,19 @@ def parameter_uses(model: MaxCutProblemModel) -> list[ParameterUse]:
 
 
 def disruption_reference(problem: MaxCutProblemModel, plan) -> _core.MaxCutProblem:
-    """The compiled `problem` holding `plan` (a solved model or its dict): a ``DisruptionCost`` reference.
-
-    A vertex `plan` leaves out has side -1 there (new: it never counts)."""
+    """The compiled `problem` with the partition of `plan` (a solved model or its dict), as a ``DisruptionCost``
+    reference. A vertex `plan` leaves out has side -1 (new: it never counts).
+    """
     return with_initial_solution(problem, plan).to_core()
 
 
 def disruption(solved, reference) -> DisruptionReport:
     """How far `solved` moved from `reference`, two solved models (or dicts) matched by vertex id.
 
-    ``changed`` is the vertices on the other side than in `reference` (what `DisruptionCost`
-    counts), ``by_unit`` the same by the side (0, 1) they left. The sides are compared as they are:
-    the same cut with its sides swapped moves every vertex. `reference` may be a plan of an earlier
-    problem: vertices its partition leaves out are new and never count."""
+    ``changed``: the vertices on the other side (what `DisruptionCost` counts). ``by_unit``: the same by the
+    side they left. The same cut with its sides swapped moves every vertex. Vertices the reference leaves out
+    are new and never count.
+    """
     from .constraints import DisruptionCost
 
     solved = solved if isinstance(solved, MaxCutProblemModel) else MaxCutProblemModel.model_validate(solved)
@@ -236,17 +225,16 @@ def disruption(solved, reference) -> DisruptionReport:
 
 
 class MaxCutRequest(SolveRequest):
-    """The max-cut problem with the settings of one solve (see `SolveRequest` for those)."""
+    """The max-cut problem with the settings of one solve (see `SolveRequest`)."""
 
     model_input: MaxCutProblemModel
 
 
 def solve_request(request: MaxCutRequest, *, constraints=None) -> MaxCutProblemModel:
-    """Solve a pydantic request and return the solved problem model.
+    """Solve a pydantic request and return the solved problem model. The request is not changed.
 
-    This is ``solve(request.model_input, ...)`` with the request's settings as the keywords
-    of the same names (see `SolveRequest`), and ``constraints`` the selection ``solve``
-    takes. The request is not changed.
+    The same as ``solve(request.model_input, ...)`` with the request's settings as keywords (see
+    `SolveRequest`); ``constraints`` is the selection ``solve`` takes.
     """
     from . import SolverConfig, solve
 

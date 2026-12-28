@@ -1,7 +1,6 @@
-"""The demo conference: 15 talks / 6 timeslots / 5 rooms.
-
-The theme/sector/audience/content tags are drawn from a seeded ``random.Random``, so the
-instance is the same on every run (it is not the same draw as cpp/main.cpp's)."""
+"""The demo conference: 15 talks, 6 timeslots and 5 rooms. The tags are drawn from a seeded ``random.Random``, so
+every run gives the same instance (another one than cpp/main.cpp's).
+"""
 
 import random
 
@@ -19,12 +18,12 @@ CONTENT_TAGS = ["Optimization", "Constraints", "Metaheuristics", "Kubernetes"]
 
 
 def _pick(rng: random.Random, n: int) -> int:
-    """An index in [0, n). Built on random(), whose output Python guarantees per seed."""
+    """An index in [0, n), from random(), whose output Python guarantees per seed."""
     return int(rng.random() * n)
 
 
 def generate_demo_data() -> ConferenceSchedule:
-    """The demo instance: 15 talks / 6 timeslots / 5 rooms."""
+    """The demo instance: 15 talks, 6 timeslots and 5 rooms."""
     rng = random.Random(0)
 
     def slot(sid, sh, sm, eh, em, talk_type, tags=()):

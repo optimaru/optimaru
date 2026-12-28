@@ -2,12 +2,13 @@ from ..._constraint import Disruption
 
 
 class DisruptionCost(Disruption):
-    """Facilities at another location than in a reference plan (minimal-disruption replanning). Default:
-    soft, weight 1; in no default set.
+    """Facilities at another location than in a reference plan (minimal-disruption replanning). Default: soft,
+    weight 1; in no default set.
 
-    ``DisruptionCost(reference=earlier)`` with ``earlier`` a solved `QuadraticAssignmentProblemModel` (or
-    its dict), matched by location and facility id; the reference's ``assignment`` may leave locations
-    out (new ones). Per location, 1 when the facility the reference put there now stands elsewhere."""
+    ``DisruptionCost(reference=earlier)`` takes a solved `QuadraticAssignmentProblemModel` (or its dict),
+    matched by location and facility id. A unit is a location: 1 when the facility the reference put there is
+    now elsewhere. The reference may leave locations out (new ones).
+    """
 
     description_en = (
         "Facilities placed at another location than in the reference plan, counted at the location they left. "

@@ -1,7 +1,5 @@
-// Meeting-scheduling demo: builds the demo instance (see
-// ms/model/demo_data.hpp), solves for N seconds (default 10) and prints the
-// resulting schedule. Exits non-zero unless the solution is feasible
-// (hard == 0).
+// Demo: solves the demo instance for N seconds (default 10), prints the schedule and fails when it
+// is not feasible.
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
@@ -25,7 +23,7 @@ std::string minuteToString(int minuteOfDay) {
 }
 
 void printSchedule(const MeetingSchedule& schedule) {
-    // Sort assignments by (grain position, room) for a readable listing.
+    // By (grain position, room).
     std::vector<int> order;
     for (int i = 0; i < static_cast<int>(schedule.meetingAssignments.size()); ++i) {
         order.push_back(i);
@@ -58,8 +56,7 @@ void printSchedule(const MeetingSchedule& schedule) {
 }
 
 void printBreakdown(const Breakdown& b) {
-    // Raw per-constraint totals, labelled with the registry names (the
-    // default weight of each soft term in brackets).
+    // Raw totals, with the default weight of each soft term in brackets.
     const struct {
         const char* level;
         const char* name;

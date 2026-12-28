@@ -8,21 +8,11 @@
 
 namespace vrp {
 
-// Hard, weight 1000: visitGroupCost -- the visits of one group
-// (Visit::groupIndex) ride one vehicle together, or all wait. Orders the input
-// has merged into one job stay one job.
-//
-// Raw cost (global) = over the groups, the visits that are not where most of
-// their group is (on a vehicle, or on none), so 0 = every group is whole (or
-// nothing is grouped). A group split 2 + 1 costs 1, one spread over three
-// places 2: every visit that joins the others takes 1 off, which is the slope
-// the engine's one-visit moves follow back to a whole group. The weight is
-// far above a typical lateness or overload, so a split group is mended before
-// windows are polished.
-//
-// Global because a group spans routes. The counting is the engine's
-// optimaru::GroupPlacement, which also answers the move previews from the
-// candidate routes, so an assembly with this constraint still serves them.
+// Visit groups (Visit::groupIndex) split over several vehicles, or between a vehicle and the
+// unassigned visits. One total: the visits that are not where most of their group is. A group split
+// 2 + 1 costs 1, one over three places 2, so every visit that joins the others lowers the cost by 1
+// and single-visit moves can repair a group. optimaru::GroupPlacement does the counting and answers
+// the previews.
 struct VisitGroupCost final : VrpGlobalConstraint {
     // Reads no more of a vehicle than lists_alike compares (domain.hpp).
     bool tells_alike_lists_apart() const override { return false; }
@@ -37,7 +27,7 @@ struct VisitGroupCost final : VrpGlobalConstraint {
                const std::vector<std::vector<int>>& members_per_unit) override {
         std::vector<int> groupOf(plan.visits.size(), -1);
         for (std::size_t v = 0; v < plan.visits.size(); ++v) groupOf[v] = plan.visits[v].groupIndex;
-        // The vehicles are the places; the pool after them is "on no vehicle".
+        // The vehicles are the places; the list after them is "on no vehicle".
         placement_.reset(groupOf, members_per_unit, static_cast<int>(plan.vehicles.size()));
     }
 
@@ -48,7 +38,6 @@ struct VisitGroupCost final : VrpGlobalConstraint {
 
     double cost() const override { return static_cast<double>(placement_.apart()); }
 
-    // A plan with no group.
     bool costs_nothing() const override { return placement_.empty(); }
 
     bool supports_preview() const override { return true; }
@@ -56,9 +45,8 @@ struct VisitGroupCost final : VrpGlobalConstraint {
                         int count) const override {
         return static_cast<double>(placement_.preview(changes, count));
     }
-    // A plan with no group costs nothing whatever the candidate routes are,
-    // so its previews need none written out. With groups the candidate
-    // members are read (preview_cost() above).
+    // Costs nothing on a plan without groups; else preview_cost() above reads the candidate
+    // members.
     bool supports_piecewise_preview() const override { return true; }
     bool piecewise_preview_cost(const VehicleRoutePlan& /*plan*/,
                                 const optimaru::PreviewedUnit* /*changes*/, int /*count*/,

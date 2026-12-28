@@ -5,9 +5,7 @@
 
 namespace es {
 
-// Hard, weight 1: shiftOverlapCost. Raw cost per employee = the overlap
-// minutes summed over every pair of its shifts, so 0 = none of its shifts
-// overlap in time.
+// The overlap in minutes, over every pair of the employee's shifts.
 struct ShiftOverlapCost final : GroupableAssignmentConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;

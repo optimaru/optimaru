@@ -2,11 +2,12 @@ from ..._constraint import Constraint
 
 
 class LargerRoomCapacityCost(Constraint):
-    """For every room strictly larger than the assigned one, the capacity difference. Default: soft, weight 1.
+    """The extra seats of every room larger than the assigned one, summed over those rooms. Default: soft, weight
+    1.
 
-    Fills big rooms first and leaves small rooms for meetings that only fit there.
-    Per-room totals are precomputed by `ScoreCalculator::prepare`. Not a capacity
-    overflow (that is `room_capacity_cost`)."""
+    Fills large rooms first and leaves small ones for the meetings that fit only there. Missing seats are
+    `RoomCapacityCost`.
+    """
 
     name = "larger_room_capacity_cost"
     label_en = "Larger rooms left free"

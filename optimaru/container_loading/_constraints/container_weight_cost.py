@@ -4,8 +4,8 @@ from ..._constraint import Constraint
 class ContainerWeightCost(Constraint):
     """Weight above a container's `max_weight`. Default: hard, weight 1.
 
-    Counts the whole loading order of the container, in the caller's weight unit. A
-    container without `max_weight` costs nothing."""
+    Counts the container's whole loading order, in the caller's weight unit.
+    """
 
     name = "container_weight_cost"
     label_en = "Container weight limit"

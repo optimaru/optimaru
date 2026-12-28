@@ -5,10 +5,8 @@
 
 namespace fab {
 
-// Hard, weight 1: batchCapacityCost — capacity-time above the simultaneous
-// lot limit of a batch tool. Raw cost per batch machine = the time-integrated
-// excess of its assignments over its batch capacity (the overload area of
-// MachineCapacityCost). 0 = no batch tool ever runs more lots than it holds.
+// Time a batch tool runs more lots than it holds. Per batch machine: the time-integrated excess of
+// its assignments over the batch capacity.
 struct BatchCapacityCost final : ScheduleViewConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;

@@ -4,8 +4,8 @@ from ..._constraint import Constraint
 class BoxCost(Constraint):
     """What the boxes shipped cost. Default: soft, weight 1.
 
-    It shares the soft level with the void volume, so its weight says how much
-    volume one unit of cost is worth."""
+    It shares the soft level with the void volume: the weight is the volume one unit of cost is worth.
+    """
 
     name = "box_cost"
     label_en = "Box cost"

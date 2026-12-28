@@ -10,57 +10,36 @@
 
 namespace cs {
 
-// ---------------------------------------------------------------------------
-// Score
-// ---------------------------------------------------------------------------
-// The domain scores with the engine's Score(int64 hard, double soft)
-// directly: hard is
-// the weighted violation-minute sum (0 == feasible), soft is the (always
-// integral) weighted preference/diversity balance stored in the engine's
-// double field.
+// Hard: weighted violation minutes. Soft: weighted preferences and rewards, always integral.
 using Score = optimaru::Score;
 
-// ---------------------------------------------------------------------------
-// Timeslot  (problem fact, half of the decision value)
-// ---------------------------------------------------------------------------
-// A start/end pair plus the talk types and tags the slot carries,
-// with the date-times flattened to minutes since an arbitrary common origin
-// whose day boundaries fall on multiples of 1440 (e.g. minutes since the
-// conference's first midnight). Day-of assertions ("same day", makespan day
-// spans) are startMinute / 1440.
+// A timeslot in minutes from a common origin; midnights are multiples of 1440.
 struct Timeslot {
     std::string id;
     std::int64_t startMinute = 0;
     std::int64_t endMinute = 0;
-    // Indices into ConferenceSchedule::talkTypes: which talk types this slot
-    // may host (see the talkTypeIncompatibilityCost note on ScoreCalculator).
+    // Indices into ConferenceSchedule::talkTypes: the talk types the slot accepts.
     std::vector<int> talkTypes;
     std::vector<std::string> tags;
 
     int durationInMinutes() const { return static_cast<int>(endMinute - startMinute); }
 };
 
-// ---------------------------------------------------------------------------
-// Room  (problem fact, the other half of the decision value)
-// ---------------------------------------------------------------------------
 struct Room {
     std::string id;
     std::string name;
     int capacity = 0;
-    // Indices into ConferenceSchedule::talkTypes (compatible-room range).
+    // Indices into ConferenceSchedule::talkTypes: the talk types the room accepts.
     std::vector<int> talkTypes;
-    // Timeslot indices where the room cannot be used (hard).
+    // Timeslot indices.
     std::vector<int> unavailableTimeslots;
     std::vector<std::string> tags;
 };
 
-// ---------------------------------------------------------------------------
-// Speaker  (problem fact)
-// ---------------------------------------------------------------------------
 struct Speaker {
     std::string id;
     std::string name;
-    // Timeslot indices where the speaker is unavailable (hard).
+    // Timeslot indices.
     std::vector<int> unavailableTimeslots;
     std::vector<std::string> requiredTimeslotTags;
     std::vector<std::string> preferredTimeslotTags;
@@ -72,15 +51,8 @@ struct Speaker {
     std::vector<std::string> undesiredRoomTags;
 };
 
-// ---------------------------------------------------------------------------
-// Talk  (entity)
-// ---------------------------------------------------------------------------
-// slotRoom is the only decision variable. The engine supports one assignment int
-// variable per entity, so the two decisions per talk (timeslot, room)
-// are composed into a single value (the school-timetabling encoding):
-//   slotRoom = timeslotIndex * roomCount + roomIndex
-// -1 means unassigned (no timeslot and no room). Decoding helpers
-// live on ConferenceSchedule, which knows roomCount.
+// The entity. slotRoom is the decision: timeslotIndex * roomCount + roomIndex (-1 = unassigned).
+// ConferenceSchedule has the helpers that decode it.
 struct Talk {
     std::string code;
     std::string title;
@@ -107,14 +79,11 @@ struct Talk {
 
     int slotRoom = -1;  // decision variable; -1 == unassigned
 
-    // Pinned
-    // talks keep their slotRoom fixed — scored like any talk but never
-    // moved/swapped/ruined by the solver.
+    // A pinned talk is scored but never changes.
     bool pinned = false;
 };
 
-// Interned (sorted, deduplicated) tag-id mirrors of the eight preference tag
-// sets shared by Talk and Speaker. Filled by ScoreCalculator::prepare.
+// The eight tag sets of a talk or speaker as sorted ids, filled by ScoreCalculator::prepare.
 struct PreferenceTagIds {
     std::vector<int> requiredTimeslot;
     std::vector<int> preferredTimeslot;
@@ -126,9 +95,6 @@ struct PreferenceTagIds {
     std::vector<int> undesiredRoom;
 };
 
-// ---------------------------------------------------------------------------
-// ConferenceSchedule  (solution)
-// ---------------------------------------------------------------------------
 struct ConferenceSchedule {
     std::string name;
     std::vector<std::string> talkTypes;  // e.g. {"Breakout", "Lab"}
@@ -137,17 +103,14 @@ struct ConferenceSchedule {
     std::vector<Speaker> speakers;
     std::vector<Talk> talks;
 
-    // Constraint parameters of the conference.
     int minimumConsecutiveTalksPauseInMinutes = 30;
 
     Score score;
 
-    // Set once by ScoreCalculator::prepare; guards against re-interning the
-    // tag/day tables on every score call.
+    // Set by ScoreCalculator::prepare, which fills the rest once.
     bool prepared = false;
 
-    // --- filled by ScoreCalculator::prepare -------------------------------
-    // Flat per-timeslot copies (indexable without touching the structs):
+    // Per timeslot.
     std::vector<std::int64_t> slotStart;
     std::vector<std::int64_t> slotEnd;
     std::vector<int> slotDur;
@@ -155,14 +118,13 @@ struct ConferenceSchedule {
     std::vector<int> slotDayIndex;         // dense 0..dayCount-1
     std::vector<std::int64_t> daysSorted;  // dense day index -> calendar day
     int dayCount = 0;
-    // Compatibility tables: talkType t may use slot s / room r.
+    // Whether talk type t may use slot s / room r.
     std::vector<char> typeSlotAllowed;  // t * timeslotCount + s
     std::vector<char> typeRoomAllowed;  // t * roomCount + r
-    // Availability tables (1 == unavailable):
+    // 1 = unavailable.
     std::vector<char> roomUnavailableFlat;     // r * timeslotCount + s
     std::vector<char> speakerUnavailableFlat;  // k * timeslotCount + s
-    // Interned sorted tag ids (one shared string pool; comparisons always
-    // stay within one tag family, so sharing the pool cannot collide):
+    // Sorted tag ids. All tag families share one pool of ids; only sets of one family are compared.
     std::vector<std::vector<int>> slotTagIds;    // per timeslot
     std::vector<std::vector<int>> roomTagIds;    // per room
     std::vector<std::vector<int>> talkThemeIds;  // per talk
@@ -176,7 +138,6 @@ struct ConferenceSchedule {
     std::vector<PreferenceTagIds> talkPrefIds;         // per talk
     std::vector<PreferenceTagIds> speakerPrefIds;      // per speaker
 
-    // --- composite slotRoom encoding helpers ------------------------------
     int timeslotCount() const { return static_cast<int>(timeslots.size()); }
     int roomCount() const { return static_cast<int>(rooms.size()); }
     int talkCount() const { return static_cast<int>(talks.size()); }
@@ -190,16 +151,8 @@ struct ConferenceSchedule {
 
 }  // namespace cs
 
-// ---------------------------------------------------------------------------
-// SolutionTraits specialization: entities are talks, the decision variable
-// is Talk::slotRoom, the value range is the (timeslot x room) grid.
-//
-// NOTE on value ranges: a talk may only use the timeslots/rooms compatible
-// with its TalkType. The engine's assignment variable has one global range, so
-// compatibility is enforced with the hard constraint
-// talkTypeIncompatibilityCost instead (see cs/score/calculation/score_calculator.hpp) and biases
-// the search toward compatible values (see cs/solver.hpp).
-// ---------------------------------------------------------------------------
+// Every talk's value range is the whole (timeslot x room) grid. talkTypeIncompatibilityCost
+// penalizes the cells that do not accept the talk's type.
 template <>
 struct optimaru::SolutionTraits<cs::ConferenceSchedule> {
     static constexpr optimaru::Shape shape = optimaru::Shape::Assignment;

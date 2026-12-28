@@ -7,10 +7,8 @@
 namespace ta {
 
 namespace {
-// The full recompute scores every level at the components' default weights: the
-// priority factors come from priorityWeight() (constraints.hpp), the hard,
-// medium and soft[1] levels count one unit per raw unit, and the Score
-// adapter (toEngineScore) applies the medium fold and the soft[1] packing.
+// This recompute counts one per raw unit on hard, medium and soft1, so the components' default
+// weights have to be these.
 static_assert(RequiredSkillCost::kDefaultWeight == 1.0 &&
                       UnassignedTasksCost::kDefaultWeight == 1.0 &&
                       SquaredMakespanCost::kDefaultWeight == static_cast<double>(kMakespanUnit),
@@ -33,8 +31,6 @@ void ScoreCalculator::updateShadowVariables(TaskAssigningSolution& solution) {
         for (int taskIndex : employee.tasks) {
             Task& task = solution.tasks[taskIndex];
             task.employee = static_cast<int>(e);
-            // Start time: the first task starts at its own
-            // minStartTime; later tasks wait for the previous end.
             task.startTime =
                     first ? task.minStartTime : std::max(previousEndTime, task.minStartTime);
             previousEndTime = task.startTime + solution.taskDuration(task, static_cast<int>(e));
@@ -60,8 +56,7 @@ Score ScoreCalculator::score(TaskAssigningSolution& solution) {
             weightedEndTimeTotal += priorityWeight(task.priority) * endTime;
             employeeEndTime = endTime;  // the LAST task's end time
         }
-        // squaredMakespanCost: every employee penalizes endTime^2 (0 for an
-        // employee without tasks).
+        // 0 for an employee without tasks.
         makespanSquaredTotal += employeeEndTime * employeeEndTime;
     }
     for (const Task& task : solution.tasks) {

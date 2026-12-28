@@ -15,7 +15,7 @@ from optimaru.semiconductor_scheduling.models import (
 )
 
 
-# Also the small problem of tests/_problems.py.
+# Also used by tests/_problems.py.
 def _fab_problem(*, with_assignments: bool) -> SemiconductorScheduleModel:
     lots = [
         LotModel(
@@ -93,7 +93,6 @@ def _fab_problem(*, with_assignments: bool) -> SemiconductorScheduleModel:
 
 
 def _raw(costs: dict, name: str) -> float:
-    """A constraint's raw total (every constraint is global: one element)."""
     return sum(costs[name]["costs"])
 
 
@@ -202,8 +201,9 @@ def test_fab_resource_pin_and_cycle_constraints_match_manual_values():
 
 
 def test_a_raising_on_new_best_stops_every_parallel_worker():
-    """Four workers and a 30 s budget: the callback's exception (worker 0) stops the other
-    workers too, so it reaches the caller at once instead of after their whole budget."""
+    """Four workers and a 30 s budget: the callback's exception stops the other workers too and reaches the caller
+    at once.
+    """
     import time
 
     import pytest
@@ -223,9 +223,7 @@ def test_a_raising_on_new_best_stops_every_parallel_worker():
 
 
 def test_a_worker_thread_that_cannot_start_raises_instead_of_aborting():
-    """Creating worker thread 1 fails (std::system_error, injected through the module's test
-    seam): the worker already running is stopped and joined, and the error reaches the caller
-    at once. A joinable std::thread destroyed on that path would call std::terminate."""
+    """Worker thread 1 fails to start (a test seam): the running worker is joined and the error raised at once."""
     import time
 
     import pytest
@@ -243,11 +241,8 @@ def test_a_worker_thread_that_cannot_start_raises_instead_of_aborting():
 
 
 def test_stop_at_first_feasible_stops_whatever_the_soft_total():
-    """stop_at_first_feasible compares the hard level only (best_score_limit (0, -inf)).
-
-    Every enabled soft penalty at weight 1e21 puts the soft score far below -1e18 at the
-    first feasible solution: the solve still stops there instead of running its whole
-    30 s. A fixed limit such as (0, -1e18) would never be reached by such a score.
+    """Soft weights of 1e21 put the score far below -1e18 at the first feasible solution. The solve must still stop
+    there: only the hard level counts.
     """
     import dataclasses
     import time
@@ -289,8 +284,8 @@ def test_inputs_of_the_wrong_type_are_refused():
 
 
 def test_a_machine_listed_twice_is_decoded_with_the_option_the_scorer_reads():
-    # The scorer reads the LAST option naming a machine; the decoder used to place the chosen
-    # one, so the first option's duration cost machine_eligibility_cost on every assignment.
+    # The decoder must run the last option that names a machine, as the scorer reads it. The first one's
+    # duration would cost machine_eligibility_cost on every assignment.
     problem = SemiconductorScheduleModel(
         machines=[MachineModel(id="M1", group="G")],
         lots=[

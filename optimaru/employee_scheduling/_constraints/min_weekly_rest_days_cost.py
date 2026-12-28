@@ -5,8 +5,9 @@ from ._common import _Scoped
 
 @dataclass(frozen=True)
 class MinWeeklyRestDaysCost(_Scoped):
-    """Worked days beyond ``7 - value`` in any calendar week (7-day blocks from day 0) —
-    "at least `value` rest days per week". Default: hard, weight 1."""
+    """Worked days beyond ``7 - value`` in a calendar week (7-day blocks from day 0), so that `value` days are
+    free. Default: hard, weight 1.
+    """
 
     name = "min_weekly_rest_days_cost"
     label_en = "Min rest days per week"

@@ -1,7 +1,5 @@
-// Request-level search: the two-slot insertion scan against a brute-force
-// enumeration, the request moves (requestRuinRecreate, bundleRelocate,
-// bundleExchange) inside a solve, and request groups (requests that ride one
-// vehicle together).
+// The insertion scan against trying every slot pair, the request moves inside a solve, and request
+// groups.
 #include <algorithm>
 #include <chrono>
 #include <cstdint>
@@ -30,8 +28,7 @@ namespace {
 using optimaru::testing::check;
 using optimaru::testing::failures;
 
-// The route as the constraints see it, computed the slow way: one walk, every
-// limit checked on the way.
+// The route computed the slow way: one walk that checks every limit.
 struct Walk {
     bool feasible = true;
     Seconds travel = 0;
@@ -80,7 +77,7 @@ std::vector<int> withRequest(const std::vector<int>& route, const Delivery& deli
     return candidate;
 }
 
-// The cheapest feasible slot pair by trying every one.
+// The cheapest feasible slot pair, by trying every one.
 RequestInsertion bruteForce(const PdpRoutePlan& plan, int vehicleIndex,
                             const std::vector<int>& route, const Delivery& delivery) {
     RequestInsertion best;
@@ -114,7 +111,7 @@ struct Variant {
     Seconds maxTravelTime;
     int maxStops;
     int capacity;  // 0 keeps the generator's
-    // Vehicle 1 on a second, slower matrix and ending at vehicle 2's depot.
+    // Vehicle 1 on a second, slower matrix, ending at vehicle 2's depot.
     bool profiles = false;
 };
 
@@ -183,7 +180,7 @@ void testScanMatchesBruteForce() {
                         continue;
                     }
                     if (!scanned.found()) continue;
-                    // Same cost, and the slots it names really cost that.
+                    // Same cost, and its slots really cost that.
                     const Walk placed = walk(plan, v,
                                              withRequest(route, delivery, scanned.pickupPosition,
                                                          scanned.dropoffPosition));
@@ -192,8 +189,8 @@ void testScanMatchesBruteForce() {
                         agree = false;
                     }
                 }
-                // Route two requests in three, so later scans see busy routes
-                // and the pin check below has requests left to place.
+                // Route two of three requests, so that later scans see busy routes and the pin
+                // check below has requests left to place.
                 if (d % 3 == 2) continue;
                 const RequestInsertion best = timelines.best(plan, delivery, every);
                 if (!best.found()) continue;
@@ -227,7 +224,7 @@ void testScanMatchesBruteForce() {
                 }
             }
 
-            // A pinned prefix closes the slots in front of it.
+            // No slot before a pinned stop.
             for (int v = 0; v < static_cast<int>(plan.vehicles.size()); ++v) {
                 Vehicle& vehicle = plan.vehicles[static_cast<std::size_t>(v)];
                 const std::size_t pinned = std::min<std::size_t>(2, vehicle.nodeIndices.size());
@@ -264,7 +261,7 @@ void testScanMatchesBruteForce() {
 void testCandidateVehicles() {
     std::printf("== Candidate vehicles ==\n");
     PdpRoutePlan plan = buildRandomInstance(4, 1, /*seed=*/3);
-    // Three vehicles of one depot: the same home, the same limits.
+    // Three vehicles of one depot with the same limits.
     plan.vehicles.push_back(plan.vehicles[0]);
     plan.vehicles.push_back(plan.vehicles[0]);
     plan.vehicles[1].id = "2";
@@ -288,7 +285,7 @@ void testCandidateVehicles() {
     check(timelines.best(plan, plan.deliveries[0], every).vehicle == 2,
           "and its cheapest insertion is on that vehicle");
 
-    // A different shift end is a different vehicle.
+    // Another shift end makes a different vehicle.
     PdpRoutePlan mixed = buildRandomInstance(4, 1, /*seed=*/3);
     mixed.vehicles.push_back(mixed.vehicles[0]);
     mixed.vehicles[1].maxEndTime = hourMinute(20, 0);
@@ -298,8 +295,8 @@ void testCandidateVehicles() {
     check(offered == std::vector<int>({0, 1}),
           "idle vehicles with different limits are both offered");
 
-    // Two vehicles of one depot share its location entry: one class. Another
-    // profile, or another end depot, makes two.
+    // Two vehicles of one depot share its location entry: one class. Another profile or end depot
+    // makes two.
     PdpRoutePlan depot = buildRandomInstance(4, 1, /*seed=*/3);
     depot.vehicles.push_back(depot.vehicles[0]);
     PlanTimelines depotTimelines;
@@ -343,8 +340,7 @@ void testBlinker() {
     std::printf("    rate 0.1: %d of %d skipped\n", skips, draws);
     check(skips > draws * 9 / 100 && skips < draws * 11 / 100, "rate 0.1 skips about one in ten");
 
-    // The edges of the knob: a rate too small to ever fire, one past 1, and
-    // a value that is no rate at all.
+    // Edge rates: too small to ever fire, above 1, and NaN.
     Blinker tiny(1e-30, rng);
     Blinker denormal(std::numeric_limits<double>::denorm_min(), rng);
     Blinker invalid(std::numeric_limits<double>::quiet_NaN(), rng);
@@ -359,8 +355,7 @@ void testBlinker() {
     std::printf("\n");
 }
 
-// Tightens an instance until requests have to be left out: fewer seats and
-// narrower windows than the generator's defaults.
+// Lower capacity and narrower windows, until some requests have to stay unassigned.
 PdpRoutePlan tighten(PdpRoutePlan plan, int capacity, Seconds windowMinutes) {
     for (Vehicle& vehicle : plan.vehicles) {
         vehicle.capacity = capacity;
@@ -379,7 +374,7 @@ bool everyStopOnce(const PdpRoutePlan& plan) {
     return std::all_of(seen.begin(), seen.end(), [](int count) { return count == 1; });
 }
 
-// Only the operators under test: no element-granular kick, no older pair move.
+// Only the operators under test: no kick and no pair moves.
 Solver::Config requestMovesOnly(bool ruinRecreate, bool bundles) {
     Solver::Config config;
     config.time_limit = std::chrono::minutes(1);  // safety net: the step limit ends the solve
@@ -437,8 +432,7 @@ void testMovesKeepTheScoreExact() {
     std::printf("\n");
 }
 
-// A request split across two vehicles is hard-infeasible; taking it out and
-// putting it back whole is the only way these operators have to fix it.
+// A request split over two vehicles is repaired by taking it out and putting it back whole.
 void testSplitRequestIsMended() {
     std::printf("== A split request ==\n");
     PdpRoutePlan plan = buildRandomInstance(6, 2, /*seed=*/4);
@@ -462,13 +456,12 @@ void testSplitRequestIsMended() {
     std::printf("\n");
 }
 
-// On a large fleet a request is first offered to the routes of its nearby
-// stops. Here those are all full and the one route with room is far away: the
-// request has to be offered to the rest of the fleet before it is given up.
+// On a large fleet a request is first offered to the routes of its nearby stops. Here those are
+// full and the one route with room is far away, so the rest of the fleet has to be asked.
 void testFarRouteIsOfferedWhenNearOnesAreFull() {
     std::printf("== A large fleet: room only on a far route ==\n");
-    // Enough vehicles that the offer stays narrowed whatever a move takes out:
-    // emptied routes are idle vehicles, which are offered once between them.
+    // Enough vehicles that the offer stays narrowed whatever a move takes out: the idle ones it
+    // empties count as one candidate.
     constexpr int kVehicles = 60;
     PdpRoutePlan plan;
     plan.name = "far-route";
@@ -500,7 +493,7 @@ void testFarRouteIsOfferedWhenNearOnesAreFull() {
         return deliveryIndex;
     };
     const auto route = [&](int vehicle, int deliveryIndex) {
-        // By value: addRequest grows the vectors these would point into.
+        // By value: addRequest grows the vectors.
         const Delivery delivery = plan.deliveries[static_cast<std::size_t>(deliveryIndex)];
         std::vector<int>& stops = plan.vehicles[static_cast<std::size_t>(vehicle)].nodeIndices;
         stops.push_back(delivery.pickupNodeIndex);
@@ -511,21 +504,19 @@ void testFarRouteIsOfferedWhenNearOnesAreFull() {
         route(v, addRequest(43.77, 11.25));
         route(v, addRequest(43.77, 11.25));
     }
-    // The last one serves a single request an hour's drive away, so none of its
-    // stops is near anything in town. Its pickup is pinned: the request stays,
-    // so that vehicle is never idle (an idle vehicle is offered to everyone).
+    // The last one serves a single request an hour's drive away. Its pickup is pinned, so the
+    // vehicle never becomes idle (an idle vehicle is offered every request).
     route(kVehicles - 1, addRequest(44.20, 11.90));
     plan.vehicles.back().pinnedNodeIndices = {plan.vehicles.back().nodeIndices.front()};
-    // One more request in town, waiting in the pool. Construction would ask
-    // every vehicle, so it is off: the search has to route the request.
+    // One more request in town, unassigned. The construction would ask every vehicle, so it is off.
     addRequest(43.77, 11.25);
     plan.rebuildUnassignedPool();
     HaversineDrivingTimeCalculator::fillMissingMatrices(plan);
 
     Solver::Config config = requestMovesOnly(/*ruinRecreate=*/true, /*bundles=*/false);
     config.pair_construction_heuristic = false;
-    // The engine's own segment moves can carry both stops out of the pool in
-    // one step; without them only the request move can route the request.
+    // The engine's segment moves could route both stops in one step; without them only the request
+    // move can.
     config.or_opt_weight = 0.0;
     config.tail_swap_weight = 0.0;
     config.step_limit = 3000;
@@ -539,13 +530,13 @@ void testFarRouteIsOfferedWhenNearOnesAreFull() {
     std::printf("\n");
 }
 
-// A start that breaks time windows. Routes that are late take no request in
-// front of the late stop, but requests can be taken off them.
+// A start that breaks time windows. A late route takes no request before its late stops, but
+// requests can leave it.
 void testInfeasibleStartIsMended() {
     std::printf("== An infeasible start ==\n");
     PdpRoutePlan plan = buildRandomInstance(12, 4, /*seed=*/8);
-    // Every request on the first vehicle, in input order: the morning requests
-    // it reaches in the afternoon are late.
+    // Every request on the first vehicle, in input order: some morning requests are reached in the
+    // afternoon.
     for (const Delivery& delivery : plan.deliveries) {
         plan.vehicles[0].nodeIndices.push_back(delivery.pickupNodeIndex);
         plan.vehicles[0].nodeIndices.push_back(delivery.dropoffNodeIndex);
@@ -566,8 +557,8 @@ void testInfeasibleStartIsMended() {
     check(plan.score.feasible(),
           "taking requests off the late route makes the plan feasible (" + plan.score.str() + ")");
 
-    // No stop can be reached in time at all: the request moves have nothing to
-    // offer, and the solve still ends with every stop in place and no worse.
+    // No stop can be reached in time: the request moves find nothing, and the solve still ends no
+    // worse, with every stop in place.
     PdpRoutePlan hopeless = buildRandomInstance(6, 2, /*seed=*/8);
     for (Node& node : hopeless.nodes) node.maxEndTime = hourMinute(7, 0);  // before any departure
     for (const Delivery& delivery : hopeless.deliveries) {
@@ -582,8 +573,7 @@ void testInfeasibleStartIsMended() {
     std::printf("\n");
 }
 
-// A request with a pinned stop is not the request moves' to take: its route has
-// to keep starting with that stop.
+// The request moves never take a request with a pinned stop: its route has to start with that stop.
 void testPinnedRequestsStay() {
     std::printf("== Pinned stops ==\n");
     PdpRoutePlan plan = buildRandomInstance(12, 2, /*seed=*/21);
@@ -609,10 +599,6 @@ void testPinnedRequestsStay() {
     std::printf("\n");
 }
 
-// ---------------------------------------------------------------------------
-// Request groups
-// ---------------------------------------------------------------------------
-
 // Groups the requests `size` at a time, in input order.
 void groupInOrder(PdpRoutePlan& plan, int size) {
     for (std::size_t d = 0; d < plan.deliveries.size(); ++d) {
@@ -620,7 +606,7 @@ void groupInOrder(PdpRoutePlan& plan, int size) {
     }
 }
 
-// The vehicle each request's pickup rides, or -1.
+// The vehicle of each request's pickup, or -1.
 std::vector<int> vehicleOfRequests(const PdpRoutePlan& plan) {
     std::vector<int> onNode(plan.nodes.size(), -1);
     for (std::size_t v = 0; v < plan.vehicles.size(); ++v) {
@@ -633,7 +619,7 @@ std::vector<int> vehicleOfRequests(const PdpRoutePlan& plan) {
     return on;
 }
 
-// Whether every group is whole: on one vehicle, or waiting together.
+// Whether every group is on one vehicle or all unassigned.
 bool groupsWhole(const PdpRoutePlan& plan) {
     const std::vector<int> on = vehicleOfRequests(plan);
     std::map<int, int> place;
@@ -676,15 +662,14 @@ void testGroupsAreRead() {
           "a group of one and a request in no group are units of one");
     check(groups.vehicleOf(0) == -1 && groups.vehicleOf(3) == -1, "nothing is bound to a vehicle");
 
-    // One request of the group requires a vehicle: the whole group is bound.
+    // One request of the group requires a vehicle, which binds the whole group.
     plan.deliveries[2].requiredVehicleIndex = 1;
     groups.build(plan);
     check(groups.vehicleOf(0) == 1 && groups.vehicleOf(2) == 1 && groups.vehicleOf(4) == 1 &&
                   groups.vehicleOf(1) == -1,
           "a required vehicle binds every request of the group");
 
-    // A request with a pinned stop stays on its route; the rest of the group
-    // follows it there.
+    // A request with a pinned stop stays on its route, and the rest of the group is bound to it.
     plan.deliveries[2].requiredVehicleIndex = -1;
     plan.vehicles[2].nodeIndices = {plan.deliveries[0].pickupNodeIndex,
                                     plan.deliveries[0].dropoffNodeIndex};
@@ -702,7 +687,7 @@ void testGroupsAreRead() {
                   groups.groupPinnedOn(3) == -1,
           "and knows the vehicle its pinned peer rides");
 
-    // Two requests of one group cannot be promised to two vehicles.
+    // Two requests of one group cannot require two vehicles.
     PdpRoutePlan clash = buildRandomInstance(4, 2, /*seed=*/2);
     clash.deliveries[0].groupIndex = clash.deliveries[1].groupIndex = 0;
     clash.deliveries[0].requiredVehicleIndex = 0;
@@ -715,7 +700,7 @@ void testGroupsAreRead() {
     }
     check(refused, "a group whose requests require different vehicles is refused");
 
-    // Nor held on two by pinned stops, or by a pinned stop and a required vehicle.
+    // Nor be held on two by pinned stops, or by a pinned stop and a required vehicle.
     const auto refuses = [](PdpRoutePlan plan) {
         try {
             Solver::Config config;
@@ -750,9 +735,8 @@ void testGroupsAreRead() {
     std::printf("\n");
 }
 
-// The planner's steps, applied one after another, give a route that keeps
-// every limit and drives exactly what the planner said: the same plan as
-// placing each request at its cheapest slot pair the slow way.
+// The planner's steps, applied in order, give a route within every limit that drives what the
+// planner said: the plan of placing each request at its cheapest slot pair the slow way.
 void testUnitPlanner() {
     std::printf("== Request groups: room for several requests on one route ==\n");
     int planned = 0;
@@ -824,8 +808,8 @@ void testUnitPlanner() {
     std::printf("\n");
 }
 
-// Groups under the whole search: the request moves carry a group as one unit,
-// and the stop-granular moves and the kick are priced by requestGroupCost.
+// Groups under the whole search: the request moves keep a group together, the moves of single stops
+// and the kick are scored by requestGroupCost.
 void testGroupsRideTogether() {
     std::printf("== Request groups in a solve ==\n");
     struct Case {
@@ -873,8 +857,7 @@ void testGroupsRideTogether() {
     std::printf("\n");
 }
 
-// A start with a group spread over the fleet: taking the group out and putting
-// it back on one vehicle is how it is mended.
+// A start with a group spread over the fleet.
 void testScatteredGroupIsMended() {
     std::printf("== Request groups: a scattered start ==\n");
     PdpRoutePlan plan = buildRandomInstance(12, 4, /*seed=*/6);
@@ -892,8 +875,7 @@ void testScatteredGroupIsMended() {
         PdpRoutePlan work = plan;
         Solver::Config config = requestMoves == 1 ? requestMovesOnly(true, true) : Solver::Config{};
         if (requestMoves == 0) {
-            // The stop-granular search alone: one request at a time has to
-            // find its way to the others.
+            // Without the request moves: one request at a time has to find its way to the others.
             config.request_ruin_recreate = false;
             config.bundle_moves = false;
         }
@@ -910,8 +892,8 @@ void testScatteredGroupIsMended() {
     std::printf("\n");
 }
 
-// What binds a group to a vehicle: a required vehicle on one of its requests,
-// a pinned stop, or a request of it that already rides a route.
+// A group is bound by a required vehicle or a pinned stop of one of its requests, or by a request
+// already on a route.
 void testGroupsFollowTheirVehicle() {
     std::printf("== Request groups bound to a vehicle ==\n");
     const auto solved = [](PdpRoutePlan plan) {
@@ -948,8 +930,8 @@ void testGroupsFollowTheirVehicle() {
               "a pinned stop keeps its group on its vehicle");
     }
     {
-        // Construction alone: the two waiting requests join the one that
-        // already rides, though another vehicle is as good for them.
+        // Construction alone: the two unassigned requests join the routed one, though another
+        // vehicle is as good for them.
         PdpRoutePlan plan = buildRandomInstance(9, 3, /*seed=*/5);
         for (int d : {0, 1, 2}) plan.deliveries[static_cast<std::size_t>(d)].groupIndex = 0;
         const Delivery& first = plan.deliveries[0];
@@ -967,9 +949,8 @@ void testGroupsFollowTheirVehicle() {
     std::printf("\n");
 }
 
-// One request of a group rides while the rest of the group cannot: the pair
-// move may drop it, so the group waits whole. (The request moves do this as a
-// unit; here they are off.)
+// One request of a group rides while the others cannot: the pair move may unassign it, so that the
+// whole group is unassigned. The request moves are off here.
 void testStrayRequestRejoinsItsWaitingGroup() {
     std::printf("== Request groups: one request riding, the rest waiting ==\n");
     PdpRoutePlan plan = buildRandomInstance(4, 2, /*seed=*/3);
@@ -998,7 +979,7 @@ void testStrayRequestRejoinsItsWaitingGroup() {
     config.pair_exchange_moves = false;
     config.pair_ruin = false;
     config.ruin_recreate = false;
-    // Only the pair move can take both stops of a request to the pool at once.
+    // Only the pair move can unassign both stops of a request at once.
     config.or_opt_weight = 0.0;
     config.tail_swap_weight = 0.0;
     config.pair_assignment_probability = 0.5;
@@ -1011,10 +992,8 @@ void testStrayRequestRejoinsItsWaitingGroup() {
     std::printf("\n");
 }
 
-// A group bound to a vehicle by a required vehicle, all of it waiting: the pair
-// move does not take one request onto that vehicle alone. The group rule is
-// left out of the score here, so nothing would refuse such a move: if the pair
-// move made it, the request would ride.
+// A group bound to a vehicle, all of it unassigned: the pair move does not route one request of it
+// alone. requestGroupCost is left out of the score, so nothing else would refuse such a move.
 void testPairMoveDoesNotRouteABoundGroupInParts() {
     std::printf("== Request groups: the pair move and a waiting bound group ==\n");
     PdpRoutePlan plan = buildRandomInstance(6, 2, /*seed=*/7);
@@ -1036,7 +1015,7 @@ void testPairMoveDoesNotRouteABoundGroupInParts() {
     config.pair_exchange_moves = false;
     config.pair_ruin = false;
     config.ruin_recreate = false;
-    // No engine move that carries a stop out of the pool: only the pair move could.
+    // No engine move that could route a stop: only the pair move could.
     config.relocate_weight = 0.0;
     config.list_swap_weight = 0.0;
     config.or_opt_weight = 0.0;
@@ -1051,11 +1030,8 @@ void testPairMoveDoesNotRouteABoundGroupInParts() {
     std::printf("\n");
 }
 
-// Parallel starts each build their own groups and operators on their copy of
-// the plan.
-// Parallel starts on the constraint assembly: every start gets a calculator of
-// its own, start i searches with seed + i, and the best plan wins. Step
-// limits, so each start is the same search wherever it runs.
+// Every parallel start gets its own calculator and searches with seed + i, and the best plan wins.
+// Step limits make each start repeatable.
 void testParallelStartsOnTheAssembly() {
     std::printf("== Request groups: parallel starts, a calculator each ==\n");
     const auto grouped = [] {
@@ -1076,7 +1052,7 @@ void testParallelStartsOnTheAssembly() {
         config.parallel_solver_count = starts;
         return config;
     };
-    // What each seed reaches alone, through solve(plan) and the default set.
+    // What each seed reaches alone.
     std::vector<Score> alone;
     for (std::uint64_t seed = 5; seed < 8; ++seed) {
         PdpRoutePlan plan = grouped();
@@ -1085,15 +1061,14 @@ void testParallelStartsOnTheAssembly() {
     }
     const Score best = *std::max_element(alone.begin(), alone.end());
 
-    // solve(plan) with three starts asked for: the best of the three.
+    // Three starts: the best of the three.
     PdpRoutePlan plan = grouped();
     Solver(stepLimited(5, 3)).solve(plan);
     check(plan.score == best && everyStopOnce(plan) && groupsWhole(plan),
           "solve(plan) on a grouped plan returns the best of its three starts (" +
                   plan.score.str() + ")");
 
-    // The factory overload: one calculator per start, made on the calling
-    // thread before any start runs.
+    // One calculator per start, made on the calling thread before any start runs.
     PdpRoutePlan made = grouped();
     int calls = 0;
     bool onCaller = true;
@@ -1122,8 +1097,7 @@ void testParallelStartsOnTheAssembly() {
     }
     check(refused, "a factory that makes nothing is refused");
 
-    // A config check_config refuses, on every path: nothing in the plan moves
-    // (the pair construction used to route the plan before the check).
+    // A refused config leaves the plan untouched on every path.
     for (const bool withGroups : {false, true}) {
         PdpRoutePlan start = buildRandomInstance(18, 3, /*seed=*/13);
         if (withGroups) groupInOrder(start, 3);
@@ -1154,8 +1128,7 @@ void testParallelStartsOnTheAssembly() {
     std::printf("\n");
 }
 
-// A group no vehicle can take whole waits whole: its requests are not routed
-// one by one.
+// A group that fits on no vehicle whole stays unassigned whole.
 void testGroupWithNoRoomWaits() {
     std::printf("== Request groups: no vehicle takes the whole group ==\n");
     PdpRoutePlan plan = buildRandomInstance(8, 3, /*seed=*/9);
@@ -1174,14 +1147,13 @@ void testGroupWithNoRoomWaits() {
     check(plan.unassignedNodeIndices.size() == 6 && everyStopOnce(plan),
           "and the five other requests are routed");
 
-    // The same through solve(plan), which has no calculator to be told about:
-    // the same default assembly there. Without requestGroupCost the three
-    // requests would be routed apart and look fine.
+    // solve(plan) uses the same default assembly. Without requestGroupCost the three requests would
+    // be routed apart.
     PdpRoutePlan core = buildRandomInstance(8, 3, /*seed=*/9);
     for (Vehicle& vehicle : core.vehicles) vehicle.maxStops = 4;
     for (int d : {0, 1, 2}) core.deliveries[static_cast<std::size_t>(d)].groupIndex = 0;
-    // Without the score checks, which only verify and never steer the search:
-    // the same seed and step budget give the same plan.
+    // The score checks never steer the search: without them the same seed and step limit give the
+    // same plan.
     config.score_checks = optimaru::ScoreChecks::Off;
     Solver(config).solve(core);
     const std::vector<int> coreOn = vehicleOfRequests(core);
@@ -1190,7 +1162,7 @@ void testGroupWithNoRoomWaits() {
     std::printf("\n");
 }
 
-// calculateScore() reads a plan the way solve(plan) scores it, groups included.
+// calculateScore() scores as solve(plan) does, groups included.
 void testCalculateScore() {
     std::printf("== Request groups: calculateScore ==\n");
     PdpRoutePlan plan = buildRandomInstance(18, 3, /*seed=*/13);
@@ -1231,9 +1203,8 @@ void testCalculateScore() {
     std::printf("\n");
 }
 
-// What the request moves are for. Step budgets, so the same seed gives the
-// same result on every machine: the plans are compared after equally many
-// moves, of which a request move is the far more expensive one.
+// Step limits, so the same seed gives the same result on every machine. A request move takes far
+// more time than another step.
 void testRequestMovesMatter() {
     std::printf("== Request moves vs the stop-granular search ==\n");
     int wins = 0;

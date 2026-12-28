@@ -17,7 +17,6 @@ def _problem(**fields) -> MaxCutProblemModel:
 
 
 def _no_search() -> SolverConfig:
-    """The zero time budget: the solve returns the start partition (or the seed) unchanged."""
     config = SolverConfig()
     config.stop.time_limit_seconds = 0
     return config
@@ -112,10 +111,10 @@ def test_partial_seed_that_completes_to_the_wrong_size_is_accepted():
 
 
 def test_unbalanced_default_start_stays_infeasible_under_exact_size_bounds():
-    """Pins the exact-size contract: with exact bounds even an unseeded solve keeps the start's sizes.
+    """With exact bounds the search only swaps, so the sizes of the start stay.
 
-    The fixed A on side 1 turns the ``i % 2`` start into 1 + 3, so the swap-only search
-    cannot reach a feasible 2 + 2 partition (CP-SAT finds one); a right-size seed does.
+    The fixed A on side 1 turns the ``i % 2`` start into 1 + 3, from which 2 + 2 is out of reach. A seed of the
+    right size gets there.
     """
     problem = _problem(fixed_partition={"A": 1}, min_partition_size=2, max_partition_size=2)
     plain = problem.model_copy(deep=True)

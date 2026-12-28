@@ -1,4 +1,4 @@
-"""A parameter that acts only through a cost needs that cost among the request's constraints."""
+"""A parameter that acts only through a cost needs that cost among the constraints."""
 
 import pytest
 
@@ -72,7 +72,7 @@ def test_a_selection_without_the_cost_is_refused(fields, skill, field, cost):
     model_input = scheduling(skill, **fields)
     with pytest.raises(ValueError, match=f"sets {field}, but the constraints leave out {cost}"):
         solve_request(request(model_input), constraints=[ShiftOverlapCost()])
-    # The selection inside the request is the one checked when none is passed.
+    # Without an argument, the request's own constraints are checked.
     with pytest.raises(ValueError, match=cost):
         solve_request(request(scheduling(skill, constraints=[ShiftOverlapCost()], **fields)))
 

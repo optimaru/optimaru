@@ -8,20 +8,13 @@
 
 namespace pdp {
 
-// Hard, weight 1000 (ScoreCalculator::kCouplingPenalty): requestGroupCost — the
-// requests of one group (Delivery::groupIndex) ride one vehicle together, or
-// all wait. Orders the input has merged into one job stay one job.
+// Request groups (Delivery::groupIndex) split over several vehicles, or between a vehicle and the
+// unassigned requests. One total: the requests that are not where most of their group is. A request
+// is where its pickup is. A group split 2 + 1 costs 1, one over three places 2, so every request
+// that joins the others lowers the cost by 1. optimaru::GroupPlacement does the counting, over the
+// pickups.
 //
-// A request is where its pickup is: on a vehicle, or on none (the unassigned
-// pool). Raw cost (global) = over the groups, the requests that are not where
-// most of their group is, so 0 = every group is whole (or nothing is grouped).
-// A group split 2 + 1 costs 1, one spread over three places 2: every request
-// that joins the others takes 1 off, which is the slope a stop-by-stop repair
-// follows back to a whole group. The counting is the engine's
-// optimaru::GroupPlacement, over the pickups.
-//
-// Silent about a request whose own pickup and dropoff are apart:
-// pairedRequestCost and sameVehicleCost price that.
+// A request whose own two stops are apart is pairedRequestCost or sameVehicleCost.
 struct RequestGroupCost final : PdpGlobalConstraint {
     static constexpr double kDefaultWeight = static_cast<double>(ScoreCalculator::kCouplingPenalty);
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;
@@ -36,7 +29,7 @@ struct RequestGroupCost final : PdpGlobalConstraint {
             if (delivery.groupIndex >= 0)
                 groupOf[static_cast<std::size_t>(delivery.pickupNodeIndex)] = delivery.groupIndex;
         }
-        // The vehicles are the places; the pool after them is "on no vehicle".
+        // The vehicles are the places; the list after them is "on no vehicle".
         placement_.reset(groupOf, members_per_unit, static_cast<int>(plan.vehicles.size()));
     }
 
@@ -54,9 +47,8 @@ struct RequestGroupCost final : PdpGlobalConstraint {
                         int count) const override {
         return static_cast<double>(placement_.preview(changes, count));
     }
-    // A plan with no group costs nothing whatever the candidate routes are,
-    // so its previews need none written out. With groups the candidate
-    // members are read (preview_cost() above).
+    // Costs nothing on a plan without groups; else preview_cost() above reads the candidate
+    // members.
     bool supports_piecewise_preview() const override { return true; }
     bool piecewise_preview_cost(const PdpRoutePlan& /*plan*/,
                                 const optimaru::PreviewedUnit* /*changes*/, int /*count*/,

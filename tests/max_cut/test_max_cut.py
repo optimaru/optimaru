@@ -36,7 +36,6 @@ def _contract() -> MaxCutProblemModel:
 
 def test_partition_contract_costs_match_manual_values():
     costs = constraint_costs(_contract())
-    # The unit constraints report [side 0, side 1].
     assert sum(costs["fixed_partition_cost"]["costs"]) == 1
     assert sum(costs["same_partition_pairs_cost"]["costs"]) == 1
     assert sum(costs["different_partition_pairs_cost"]["costs"]) == 1
@@ -49,7 +48,6 @@ def test_partition_contract_costs_match_manual_values():
 
 
 def test_a_partial_partition_is_not_scored():
-    """Scoring needs every vertex on a side."""
     problem = _contract()
     problem.partition = {"A": 0, "B": 1}
     with pytest.raises(ValueError, match="partition is partial"):

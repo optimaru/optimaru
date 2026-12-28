@@ -11,25 +11,15 @@
 
 namespace vrp {
 
-// A lateness curve per visit: raw cost per vehicle = the sum over its visits
-// of curve(late minutes), the late minutes as maxEndTimeCost counts them
-// (lateMinutesAt). maxEndTimeCost is the curve f(m) = m; a curve weighs
-// lateness the way the problem does, f(m) = m * m for the sum of squares,
-// a scaled exponential, a fixed charge per late visit (f(m) = 1). The curve
-// is asked only for a late visit (m >= 1); a visit on time adds nothing. It
-// may capture parameters (a scale, free minutes, a cap). It must return the
-// same value for the same minutes, and keep a route's sum within int64: cap
-// a curve that grows fast (a cube, an exponential) at a delay that cannot
-// occur. A component holds one curve, and a name per curve keeps several
-// apart in one assembly.
+// A cost per late visit as a function of its late minutes. Per vehicle: the sum over its visits of
+// curve(m), with m as maxEndTimeCost counts it: f(m) = m * m for squares, f(m) = 1 for a fixed
+// charge. The curve is asked only for m >= 1, must return the same value for the same minutes, and
+// must keep a route's sum within int64 (cap one that grows fast). One component holds one curve;
+// give each its own name.
 //
-// Not in the default set: an assembly adds it (ConstraintAssembly::emplace).
-// Previewed from the shared sums like maxEndTimeCost: the candidate route's
-// timing pass adds the curve up on the visits it times one by one and reads
-// it from the lists' schedules where their times are kept, so the preview
-// stays O(pieces) for a route on time. Up to LateCurves::kMax curves an
-// assembly are previewed so; past that, and on a plan with breaks or with
-// several windows on a visit, the written-out route is walked.
+// In no default set: add it with ConstraintAssembly::emplace. Previews read the shared sums, like
+// maxEndTimeCost, for up to LateCurves::kMax curves; past that, and on a plan with breaks or
+// several windows on a visit, they walk the written-out route.
 struct LateCurveCost final : detail::SummedUnitConstraint {
     using Curve = std::function<std::int64_t(std::int64_t lateMinutes)>;
 
@@ -43,9 +33,7 @@ struct LateCurveCost final : detail::SummedUnitConstraint {
 
     void on_reset(const VehicleRoutePlan& plan) override {
         SummedUnitConstraint::on_reset(plan);
-        // At weight 0 the component is never asked: it takes no curve slot
-        // and adds nothing to the timing pass. (A pick repeated at a weight
-        // then walks the route through cost(), as past LateCurves::kMax.)
+        // At weight 0 the component is never asked, so it takes no curve slot.
         term_ = weight != 0.0 ? sums_->addLateCurve(&apply, this) : -1;
     }
 

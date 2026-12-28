@@ -1,18 +1,8 @@
-"""The C++ domain computes exactly what the pure-Python reference computes.
+"""The C++ solver against `reference_max_cut`, an independent Python scorer and start partition.
 
-`reference_max_cut` is an independent pure-Python scorer and start partition (an
-oracle, plain data in and out). On every sample — the web demo (`fixtures/web_demo.json`,
-a copy of the web app's sample) and the package's own test fixtures — and on
-seeded random instances, the C++ `constraint_costs` totals equal the oracle's per
-constraint (mapped to the engine names), the default score equals the oracle's, a
-selection at integral weights scores like the oracle, and the zero-budget solve
-returns the oracle's start partition.
-
-The reference lists one 0/1 term per fixed vertex / same-side pair / different-side
-pair; the engine reports one cost per side for those (the size bounds have two terms,
-the imbalance and the cut one). The totals are what must match; where the two differ
-by design (the exponent shapes per side, hard rounds per side, a hard reward is
-refused, a partial partition is not scored) there are tests below.
+On the web demo (`fixtures/web_demo.json`), the package's own fixtures and seeded random instances, the raw
+totals, the default score, the score of picks with integral weights and the zero-budget start must be equal. The
+last tests check the differences by design.
 """
 
 from __future__ import annotations
@@ -47,7 +37,7 @@ def _samples() -> dict[str, dict]:
     path = [{"source": "A", "target": "B", "weight": 2}, {"source": "B", "target": "C", "weight": 3}]
     return {
         "web-demo": json.loads((FIXTURES / "web_demo.json").read_text()),
-        # test_max_cut.py
+        # From test_max_cut.py.
         "triangle": {
             "vertices": ["A", "B", "C"],
             "edges": [*path, {"source": "A", "target": "C", "weight": 4}],
@@ -63,7 +53,7 @@ def _samples() -> dict[str, dict]:
             "min_partition_size": 1,
             "max_partition_size": 2,
         },
-        # test_initial_solution.py
+        # From test_initial_solution.py.
         "path": {
             "vertices": ["A", "B", "C", "D"],
             "edges": [*path, {"source": "C", "target": "D", "weight": 4}],
@@ -71,7 +61,7 @@ def _samples() -> dict[str, dict]:
             "min_partition_size": 2,
             "max_partition_size": 2,
         },
-        # external-solver's tests/max_cut/test_exact.py
+        # From external-solver's tests/max_cut/test_exact.py.
         "exact": {
             "vertices": ["A", "B", "C", "D"],
             "edges": [{"source": "A", "target": "C", "weight": 5}, {"source": "B", "target": "D", "weight": 4}],
@@ -81,7 +71,7 @@ def _samples() -> dict[str, dict]:
             "min_partition_size": 2,
             "max_partition_size": 2,
         },
-        # Self-loops, parallel and zero-weight edges, self-pairs, repeats, a one-sided bound.
+        # Self-loops, parallel and zero-weight edges, self-pairs, repeats, one bound only.
         "edge-cases": {
             "vertices": ["A", "B", "C", "D", "E"],
             "edges": [
@@ -154,7 +144,7 @@ def _random_instance(rng: random.Random) -> dict:
 
 
 def _cases() -> list[tuple[str, dict]]:
-    """Every sample under several partitions, plus 60 seeded random instances x 6 partitions."""
+    """Every sample under several partitions, plus 60 random instances with 6 partitions each."""
     rng = random.Random(20261031)
     cases = []
     for name, problem in _samples().items():
@@ -187,7 +177,7 @@ def test_constraint_costs_and_default_score_equal_the_oracle(name, data):
     for engine_name, entry in raw.items():
         terms = expected[REFERENCE_NAME[engine_name]]
         assert sum(entry["costs"]) == sum(terms), f"{name}: {engine_name}"
-    # Same length and order where the reference has per-unit lists too.
+    # Here the reference has the same units.
     for engine_name in ("partition_size_bounds_cost", "partition_imbalance_cost", "cut_weight_cost"):
         assert raw[engine_name]["costs"] == [float(value) for value in expected[REFERENCE_NAME[engine_name]]]
     result = max_cut.calculate_score(model)
@@ -209,7 +199,7 @@ def _reference_selection(specs: list[Constraint]) -> list[dict]:
 
 
 def _random_selection(rng: random.Random) -> list[Constraint]:
-    """A random subset with integral weights and level flips (exponent 1: where the reference and the engine agree)."""
+    """Random picks with integral weights, any level and exponent 1, where the two sides agree."""
     picked = [spec for spec in get_constraints() if rng.random() < 0.7] or only(get_constraints(), "cut_weight_cost")
     selection = []
     for spec in picked:
@@ -220,7 +210,6 @@ def _random_selection(rng: random.Random) -> list[Constraint]:
 
 
 def test_selections_at_integral_weights_score_like_the_oracle():
-    """Integral weights, any level, exponent 1: the per-side rounding cannot differ from the reference's."""
     rng = random.Random(7)
     checked = 0
     for name, data in CASES[::3]:
@@ -240,7 +229,7 @@ def test_selections_at_integral_weights_score_like_the_oracle():
 
 @pytest.mark.parametrize("name", list(_samples()))
 def test_the_zero_budget_solve_returns_the_oracle_start(name):
-    """No warm start, a complete warm start and a partial one: the reference start partition."""
+    """Without a warm start, with a complete one and with a partial one."""
     problem = _samples()[name]
     plain = Model.model_validate({**problem, "partition": {}})
     plain = max_cut.solve(plain, time_limit_seconds=0)
@@ -259,7 +248,7 @@ def test_the_zero_budget_solve_returns_the_oracle_start(name):
 
 
 def test_a_warm_start_against_a_fixed_side_is_kept_like_the_reference():
-    """A raw body (not with_initial_solution) may seed a fixed vertex on the other side: kept, penalized."""
+    """A raw body may put a fixed vertex on the other side: it stays there and is charged."""
     problem = _samples()["exact"]
     data = _with_partition(problem, [0, 0, 1, 1], warm_start=True)  # A is fixed to 1
     model = Model.model_validate(data)
@@ -269,11 +258,8 @@ def test_a_warm_start_against_a_fixed_side_is_kept_like_the_reference():
     assert (model.score_hard, model.score_soft) == ref.calculate_score(model.model_dump())
 
 
-# --- Differences by design ---------------------------------------------------
-
-
 def test_the_exponent_shapes_each_side_not_each_term():
-    """The reference shapes every 0/1 term (an exponent has no effect); the engine shapes each side's count."""
+    """The reference shapes every 0/1 term, so an exponent has no effect; the engine shapes the count per side."""
     data = _with_partition(_samples()["path"], [0, 0, 0, 1])  # A, B, C fixed to 1, all on side 0
     dumped = _dump(data)
     raw = max_cut.constraint_costs(Model.model_validate(data))
@@ -301,8 +287,8 @@ def test_a_hard_reward_is_refused_where_the_reference_scores_it():
 
 def test_a_partial_partition_is_refused_where_the_reference_scores_it():
     data = _samples()["web-demo"]  # no partition at all
-    # The reference: a missing vertex is its own "side" for the pairs and side 0 for the sizes:
-    # fixed A 1 + different (C, F) 1 + sizes (8 - 4) + (4 - 0) = 10.
+    # In the reference a missing vertex is a side of its own for the pairs and on side 0 for the sizes: fixed A
+    # 1 + different (C, F) 1 + sizes (8 - 4) + (4 - 0) = 10.
     assert ref.calculate_score(_dump(data)) == (-10, 0.0)
     with pytest.raises(ValueError, match="partition is partial"):
         max_cut.calculate_score(Model.model_validate(data))

@@ -39,7 +39,7 @@ def test_a_selection_without_the_cost_is_refused(field, cost):
 
 
 def test_a_minor_task_needs_no_minor_cost():
-    # MINOR is the default priority: it is not checked.
+    # MINOR is the default priority, so it is not checked.
     ta.solve(generate_demo_data(), constraints=without("minor_priority_task_end_time_cost"), **QUICK)
 
 

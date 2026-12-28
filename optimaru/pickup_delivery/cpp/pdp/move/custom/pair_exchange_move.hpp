@@ -19,9 +19,7 @@
 
 namespace pdp {
 
-// Swaps two complete requests between routes. Doing the exchange at request
-// granularity preserves both
-// same-vehicle and pickup-before-dropoff throughout the candidate move.
+// Swaps two whole requests between two routes, pickup before dropoff on both.
 class PairExchangeMove final : public optimaru::MoveOperator<PdpRoutePlan> {
     using Descriptor = optimaru::SolutionTraits<PdpRoutePlan>;
 
@@ -95,8 +93,8 @@ private:
                            int dropoffPosition) {
         auto& route = Descriptor::list_of(plan, list);
         const int p = std::clamp(pickupPosition, 0, static_cast<int>(route.size()));
-        // Preserve roughly the replaced request's span while guaranteeing
-        // strict pickup-before-dropoff after the first insertion shifts it.
+        // About where the replaced dropoff was, and always after the new pickup, whose insertion
+        // shifts it.
         const int d = std::clamp(dropoffPosition, p + 1, static_cast<int>(route.size()) + 1);
         ctx.editor.begin_list_edit(list);
         route.insert(route.begin() + p, delivery.pickupNodeIndex);

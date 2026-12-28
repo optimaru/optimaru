@@ -1,5 +1,3 @@
-"""Minimal-disruption replanning: `DisruptionCost` with a reference plan, and `disruption()`."""
-
 import pytest
 
 from optimaru import knapsack
@@ -10,7 +8,7 @@ from .test_solve import demo
 
 
 def _grown():
-    """The demo with one more item, light and valuable: new, so choosing it never counts."""
+    """The demo with one more item, light and valuable: new, so selecting it never counts."""
     problem = demo()
     problem.items.append(ItemModel(id="new-item", weight=1, value=5))
     return problem

@@ -8,9 +8,8 @@
 
 namespace ks {
 
-// Hard, weight 1: knapsackCapacityCost — the selected weight beyond the
-// knapsack's capacity. Raw cost = max(0, sum of selected weights - capacity),
-// one total; 0 = the selection fits. Keeps the selected load, O(1) per flip.
+// Selected weight beyond the capacity. One total: max(0, selected weight - capacity). O(1) per
+// flip.
 struct KnapsackCapacityCost final : detail::SelectionConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;

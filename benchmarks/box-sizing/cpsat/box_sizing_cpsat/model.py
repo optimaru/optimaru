@@ -1,8 +1,8 @@
 """The OR-Tools CP-SAT model of box sizing: the exact reference the engine is compared with.
 
-Parcels that fit the same candidate boxes (by size and by weight) pay the same for a box
-up to a constant, so in an optimum they ship together: they form one group. The model has
-one boolean per (group, box) pair that fits and one per box that says the box is in use::
+Parcels that fit the same candidate boxes pay the same for a box up to a constant, so some optimum ships them
+together. Each such group is one unit of the model, with one boolean per (group, box) pair that fits and one per
+box that says the box is in use::
 
     every group ships in exactly one box that takes it
     a group ships only in a box in use; a required box is in use
@@ -11,29 +11,19 @@ one boolean per (group, box) pair that fits and one per box that says the box is
               sum over the group's parcels of
               quantity * (box volume - parcel volume) + quantity * box cost
 
-Grouping loses nothing: the cost of a group in a box is the sum of its parcels' costs
-there, and a solution that splits a group can move all of it to the cheaper of the boxes
-it uses without using another box.
+`board_area_weight` and `shipping_weight` (both 0 by default) add two opt-in costs of the use case: quantity x
+the box's board 2 (lw + lh + wh), and quantity x the price of the billed weight (max(parcel weight, ceil(box
+volume / dim_divisor))) in the rate table of the parcel's zone. With a shipping weight, the parcels of a group
+also pay the same price in each box.
 
-Two opt-in costs of the use case can be added to the objective with their weights
-(`board_area_weight`, `shipping_weight`, both 0 by default, as the engine's
-`board_area_cost` and `shipping_cost` are): quantity x the box's board 2 (lw + lh + wh), and
-quantity x the price of the billed weight (max(parcel weight, ceil(box volume /
-dim_divisor))) in the rate table of the parcel's zone. A shipping price depends on the
-parcel, so with a shipping weight the groups are the parcels that fit the same boxes and
-pay the same price in each of them.
+The three hard constraints (`parcel_fit_cost`, `box_weight_cost`, `box_type_limit_cost`) are part of the model,
+so every solution has hard 0. The objective is `void_volume_cost` + `box_cost` at weight 1; `box_type_cost`, off
+by default, is not modelled. A box's `cost`, a weighted board area and a weighted shipping price must be
+multiples of 0.001: CP-SAT's objective is integral, so the costs are scaled by the smallest power of ten that
+makes them whole.
 
-The three hard constraints of the use case (`parcel_fit_cost`, `box_weight_cost`,
-`box_type_limit_cost`) are structural here: a pair that does not fit has no variable, and
-the limit is a linear constraint, so a solution of the model has hard 0. The objective is
-`void_volume_cost` + `box_cost` at their default weights (1 each); `box_type_cost`, off by
-default, is not modelled. A box's `cost` (and a weighted board area or shipping price) must
-be a multiple of 0.001: CP-SAT's objective is integral, and the costs are scaled by the
-smallest power of ten that makes them whole.
-
-`solve` takes and returns the use case's own model
-(`optimaru.box_sizing.models.BoxSizingProblemModel`), so its answer is rescored by the
-engine's evaluator.
+`solve` takes and returns `optimaru.box_sizing.models.BoxSizingProblemModel`, so the engine's evaluator scores
+its answer.
 """
 
 from __future__ import annotations

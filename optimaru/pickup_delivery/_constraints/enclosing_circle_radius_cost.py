@@ -2,9 +2,11 @@ from ..._constraint import Constraint
 
 
 class EnclosingCircleRadiusCost(Constraint):
-    """Radius (meters) of the minimum enclosing circle of a route's stops. Default: soft, weight 0 (opt-in).
+    """Radius (meters) of the smallest circle around a route's stops, without the depots. Default: soft, weight 0
+    (opt-in).
 
-    The depots are excluded; give it a weight to prefer compact routes."""
+    Give it a weight to prefer compact routes.
+    """
 
     name = "enclosing_circle_radius_cost"
     label_en = "Enclosing circle radius"

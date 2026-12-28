@@ -1,4 +1,4 @@
-"""A stay without a specialty (the default "") asks for none: no department is charged for it."""
+"""A stay without a specialty (the default "") is never charged for its department."""
 
 from datetime import date
 

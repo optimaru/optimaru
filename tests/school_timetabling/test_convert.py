@@ -1,4 +1,4 @@
-"""convert.py: round-trip consistency of canonical -> st::canon unfolding and engine -> canonical regrouping."""
+"""`convert_problem` and `convert_solution`."""
 
 import pytest
 
@@ -10,7 +10,6 @@ def test_course_expansion(problem):
     conv = convert_problem(problem)
     table = conv.table
 
-    # One course = periods_per_week Lessons, ids "{course_id}#k".
     assert len(table.lessons) == 40  # 2 classes x 20 weekly periods
     ids = [lesson.id for lesson in table.lessons]
     assert "C1-KOR#1" in ids and "C1-KOR#4" in ids
@@ -21,19 +20,18 @@ def test_course_expansion(problem):
     for course_id, course in conv.courses_by_id.items():
         assert per_group[course_id] == course["periods_per_week"]
 
-    # Lessons of one course share course_key; class occupancy is 1 (dense id).
     kor = [l for l in table.lessons if l.id.startswith("C1-KOR#")]
     assert len({l.course_key for l in kor}) == 1
     assert all(l.class_group_id == 0 for l in kor)  # C1 is the first class
 
-    # Team teaching: teachers holds the co-teachers too (no [0] restriction any more).
+    # Team teaching: every teacher counts.
     mus = next(l for l in table.lessons if l.id == "C1-MUS#1")
     assert len(mus.teachers) == 2
     assert conv.notes == []  # the canonical conversion has no 'unsupported' notes
 
 
 def test_the_table_carries_the_problems_ids(problem):
-    """Teacher, class, subject and course ids by dense index, for constraints whose parameters name them."""
+    """Constraints whose parameters name teachers, classes, subjects or courses read these."""
     conv = convert_problem(problem)
     table = conv.table
     assert table.teacher_ids == [teacher["id"] for teacher in problem["teachers"]]
@@ -50,7 +48,7 @@ def test_special_room_demand_and_capacity(problem):
     conv = convert_problem(problem)
     table = conv.table
 
-    # Only the needed types get a dense index: science lab / gym (no demand for the music room).
+    # Only the types some course needs, so no music room.
     assert {"science lab", "gym"} <= set(conv.room_ids_by_type)
     assert table.room_capacity_by_type == [1, 1]
 
@@ -61,7 +59,7 @@ def test_special_room_demand_and_capacity(problem):
 
 
 def test_unavailable_and_forbidden_become_allowed_slot(problem):
-    # Kim (T_KOR) unavailable Monday period 1 + C1-KOR forbidden time + C1 class unavailability.
+    # Kim is unavailable on Monday period 1; add a forbidden slot of C1-KOR and a time C1 is unavailable.
     problem["courses"][0]["forbidden_slots"] = [{"day": 1, "period": 2}]
     problem["class_groups"][0]["unavailable"] = [{"day": 4, "period": 4}]
     conv = convert_problem(problem)
@@ -70,7 +68,7 @@ def test_unavailable_and_forbidden_become_allowed_slot(problem):
     blocked = {conv.slot_index[(0, 1)], conv.slot_index[(1, 2)], conv.slot_index[(4, 4)]}
     assert [i for i, ok in enumerate(kor.allowed_slot) if not ok] == sorted(blocked)
 
-    # Other courses of the same class drop only the class unavailability.
+    # Other courses of the class lose only the class's time.
     math = next(l for l in conv.table.lessons if l.id == "C1-MATH#1")
     assert [i for i, ok in enumerate(math.allowed_slot) if not ok] == [conv.slot_index[(4, 4)]]
 
@@ -82,7 +80,7 @@ def test_fixed_slot_pins_and_conflict_raises(problem):
     pe2 = next(l for l in conv.table.lessons if l.id == "C1-PE#2")
     assert not pe2.pinned and pe2.slot == -1
 
-    # A fixed time contradicting a forbidden/unavailable one fails at the same layer as cpsat (ValueError).
+    # A time at which T_KOR is unavailable.
     problem["courses"][0]["fixed_slots"] = [{"day": 0, "period": 1}]  # T_KOR unavailable time
     with pytest.raises(ValueError, match="clashes"):
         convert_problem(problem)
@@ -92,16 +90,15 @@ def test_block_periods_assign_block_group(problem):
     problem["courses"][1]["block_periods"] = 2  # C1-MATH, 4 periods a week
     conv = convert_problem(problem)
     math = [l for l in conv.table.lessons if l.id.startswith("C1-MATH#")]
-    # Only the last block_periods lessons get a blockGroup.
+    # The last block_periods lessons are the block.
     assert [l.block_group for l in math] == [-1, -1, 0, 0]
-    # The course_max_periods_per_day_cost cap rises to at least the block size (a block must fit in one day).
+    # The daily cap rises to the block size.
     group_index = next(i for i, g in enumerate(conv.groups) if g.key == "C1-MATH")
     assert conv.table.course_daily_limit[group_index] == 2
 
 
 def test_parallel_group_merges_into_one_lesson(problem):
-    # C1 technology/home-economics split: technology (special room) and home
-    # economics (preferred periods) run at the same time.
+    # Two parallel sections of C1: technology (special room) and home economics (preferred periods).
     problem["subjects"] += [
         {"id": "TECH", "name": "Technology", "required_room_type": "tech room", "avoided_periods": [4]},
         {"id": "HOME", "name": "Home economics", "preferred_periods": [1, 2]},
@@ -124,24 +121,22 @@ def test_parallel_group_merges_into_one_lesson(problem):
         )
     conv = convert_problem(problem)
 
-    # A parallel group folds into one merged lesson per weekly period: teacher
-    # union, summed special-room demand, class occupancy 1 (the lesson itself is one).
+    # One merged lesson per weekly period, with both teachers and the summed room demand.
     merged = [l for l in conv.table.lessons if l.id.startswith("C1-split#")]
     assert len(merged) == 2
     assert len(merged[0].teachers) == 2
     assert sum(merged[0].room_type_demand) == 1  # one tech room (home economics uses the class room)
-    # avoided/non-preferred periods: one preference unit per member course (technology avoids / home
-    # economics prefers).
+    # One preference unit per member course.
     assert merged[0].preference_units == [(1 << 3, 0), (0, (1 << 0) | (1 << 1))]
 
     group = next(g for g in conv.groups if g.key == "C1-split")
     assert group.course_ids == ["C1-TECH", "C1-HOME"]
 
-    # Reverse conversion: one merged lesson unfolds into two canonical lessons, one per member course.
+    # One merged lesson becomes two lessons, one per member course.
     assignment = conv.table.assignment()
     for k, index in enumerate(group.lesson_indices):
         assignment[index] = conv.slot_index[(3, k + 1)]
-    # Fill the remaining lessons anywhere to remove unassigned noise (only the shape matters here).
+    # Place the remaining lessons anywhere: only the shape matters here.
     for i, slot in enumerate(assignment):
         if slot < 0:
             assignment[i] = i % conv.table.slot_count()
@@ -186,11 +181,11 @@ def test_weights_and_caps_forwarded(problem):
 
 
 def test_round_trip_rooms_and_penalties(problem):
-    """Builds an engine assignment by hand to check canonical regrouping / the special-room greedy / penalties."""
+    """A hand-made assignment: courses, special rooms and penalties of the result."""
     conv = convert_problem(problem)
     table = conv.table
 
-    # C1 takes slots 0..19 in order, C2 shifted by 4: no class or teacher clash.
+    # C1 takes the slots in order and C2 is shifted by 4, so nothing clashes.
     assignment = [-1] * len(table.lessons)
     next_slot = {"C1": 0, "C2": 0}
     for group in conv.groups:
@@ -211,7 +206,6 @@ def test_round_trip_rooms_and_penalties(problem):
     assert result["wall_time_seconds"] == 1.5
     assert len(result["lessons"]) == 40
 
-    # Per-course regrouping matches periods_per_week and the fields restore the source.
     per_course: dict[str, list[dict]] = {}
     for lesson in result["lessons"]:
         per_course.setdefault(lesson["course_id"], []).append(lesson)
@@ -223,17 +217,15 @@ def test_round_trip_rooms_and_penalties(problem):
             assert lesson["subject_id"] == course["subject_id"]
             assert lesson["teacher_ids"] == list(course["teacher_ids"])
 
-    # Team-taught courses get their full teacher_ids back.
     assert per_course["C1-MUS"][0]["teacher_ids"] == ["T_MUS", "T_ASSIST"]
 
-    # room_id convention: null for regular lessons, special-room lessons get a room from the greedy pass.
+    # Special-room lessons get a room, the others null.
     for lesson in per_course["C1-KOR"]:
         assert lesson["room_id"] is None
     assert all(l["room_id"] == "R_SCI" for l in per_course["C1-SCI"] + per_course["C2-SCI"])
     assert all(l["room_id"] == "R_GYM" for l in per_course["C1-PE"] + per_course["C2-PE"])
 
-    # penalties are the raw soft costs keyed by the soft constraint names, objective_value the
-    # weighted sum at the default weights (cpsat units).
+    # The raw soft costs, and their sum at the default weights.
     costs = st.constraint_costs(table)
     soft = [name for name, entry in costs.items() if entry["level"] == "soft"]
     assert (

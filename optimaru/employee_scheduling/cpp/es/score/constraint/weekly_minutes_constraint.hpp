@@ -6,10 +6,8 @@
 
 namespace es {
 
-// Shared base: per-employee minutes per calendar week (7-day blocks from day
-// 0, or from `weekAnchor`; a shift's whole duration counts in its start
-// week). MaxWeeklyMinutesCost and MinWeeklyMinutesCost pass their own
-// registry name and defaults.
+// Base of the costs on minutes per calendar week: 7-day blocks from `weekAnchor`; a shift counts
+// fully in the week it starts.
 struct WeeklyMinutesConstraint : EsUnitConstraint {
     WeeklyMinutesConstraint(std::string name, double weight, optimaru::Level level, Minutes minutes,
                             int weekAnchor = 0)
@@ -20,11 +18,8 @@ struct WeeklyMinutesConstraint : EsUnitConstraint {
         const std::size_t n = s.shifts.size();
         week_.resize(n);
         duration_.resize(n);
-        // Week index = floor((startDay - weekAnchor) / 7), then shifted so the
-        // smallest is 0. weekAnchor aligns the 7-day blocks to a calendar week
-        // boundary (an engine day that starts a week); default 0 keeps the
-        // plain day-0-anchored blocks. Floor division (not C++ truncation)
-        // so days before the anchor land in the correct earlier week.
+        // floor((startDay - weekAnchor) / 7), then shifted so that the smallest is 0. Floor, so
+        // that days before the anchor fall in the earlier week.
         std::vector<std::int32_t> raw(n);
         std::int32_t minRaw = 0, maxRaw = 0;
         bool any = false;
@@ -55,8 +50,8 @@ struct WeeklyMinutesConstraint : EsUnitConstraint {
         }
         double c = 0;
         for (std::int32_t w = 0; w < weeks_; ++w)
-            // B: skip a week whose shifts are all pinned (fixed history); an idle
-            // week (no shift at all) is still scored so guaranteed-hours holds.
+            // A week of pinned shifts only is skipped; one without shifts still counts, for the
+            // minimum.
             if (!(pinned_[w] && !movable_[w])) c += weekCost(total_[w]);
         for (int i : members) {
             total_[week_[i]] = 0;
@@ -68,9 +63,8 @@ struct WeeklyMinutesConstraint : EsUnitConstraint {
     virtual double weekCost(std::int64_t totalMinutes) const = 0;
 
 protected:
-    // One total of minutes per calendar week. The first week starts at day 0
-    // at the earliest; the last keeps its seventh day, which may lie past the
-    // horizon (RowRules::Total).
+    // One total per calendar week. The first starts at day 0 at the earliest; the last keeps its
+    // seventh day, which may be past the schedule (RowRules::Total).
     void describe_weeks(int horizon, std::int64_t min, std::int64_t max, RowRules& rules) const {
         const int offset = ((weekAnchor_ % 7) + 7) % 7;
         for (int first = offset > 0 ? offset - 7 : 0; first < horizon; first += 7)

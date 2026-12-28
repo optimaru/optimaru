@@ -2,16 +2,12 @@ from ..._constraint import Constraint
 
 
 class SquaredMakespanCost(Constraint):
-    """The **square** of each employee's end time. Default: soft, weight 10^7.
+    """The square of each employee's end time, in minutes. Default: soft, weight 10^7.
 
-    Squaring pushes toward taking work off the busiest employee rather than just
-    shrinking the total. An employee without tasks ends at 0 and costs nothing. Level
-    soft[1]: the default weight 10^7 keeps it above the priority end-time terms on the
-    shared soft level.
-
-    The square lives inside cost() rather than in `exponent` on purpose: the exponent
-    shapes each unit's raw cost before the weight; here the square is the constraint's
-    own definition, so a caller can still shape it further."""
+    The square takes work off the busiest employee. An employee without tasks costs nothing. The weight keeps
+    this cost above the priority end times, which are on the same level. An ``exponent`` shapes the squared
+    value.
+    """
 
     name = "squared_makespan_cost"
     label_en = "Squared makespan"

@@ -1,4 +1,4 @@
-"""Pure-Python conveniences on top of the C++ core (no C++ changes)."""
+"""Helpers in Python on top of the C++ core."""
 
 import random
 
@@ -13,19 +13,16 @@ __all__ = [
 
 
 def list_constraints():
-    """Every constraint name the constraint factory accepts (`DecomposedCalculator.add`,
-    the spec classes), in factory order — the eight defaults and the 22 opt-in
-    constraints. `constraint_info()` has one row per name, the defaults first and
-    marked ``default_enabled``, and then ``disruption_cost``, which needs a reference
-    plan; `constraints.get_constraints()` is the default set."""
+    """Every constraint name `DecomposedCalculator.add` accepts. `constraint_info()` has their defaults, and one
+    more row for ``disruption_cost``, which needs a reference plan.
+    """
     return list(CONSTRAINT_NAMES)
 
 
 def make_random_roster(days=5, shifts_per_day=4, employees=6, skills=("Skill A", "Skill B", "Skill C"), seed=0):
-    """Build a random (unassigned) EmployeeSchedule for demos and testing.
+    """A random unassigned EmployeeSchedule for demos and tests.
 
-    Each employee gets a random subset of `skills` plus a few unavailable /
-    desired days; each shift requires one skill. The solver assigns employees.
+    Each employee has some of the `skills` and a few unavailable and desired days; each shift needs one skill.
     """
     rng = random.Random(seed)
     emps = []
@@ -50,7 +47,7 @@ def make_random_roster(days=5, shifts_per_day=4, employees=6, skills=("Skill A",
 
 
 def summary(schedule):
-    """Human-readable summary: score plus shift count per employee."""
+    """The score and the number of shifts per employee, as text."""
     load = [0] * len(schedule.employees)
     for shift in schedule.shifts:
         if shift.employee_index >= 0:
@@ -62,7 +59,7 @@ def summary(schedule):
 
 
 def to_dataframe(schedule):
-    """Return the roster as a pandas DataFrame (one row per shift)."""
+    """The roster as a pandas DataFrame, one row per shift."""
     try:
         import pandas as pd
     except ImportError as exc:  # pragma: no cover

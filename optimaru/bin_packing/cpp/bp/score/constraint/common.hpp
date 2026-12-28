@@ -12,29 +12,9 @@
 
 namespace bp {
 
-// ---------------------------------------------------------------------------
-// Plugin-style constraint components
-// ---------------------------------------------------------------------------
-// The four bin-packing constraints, one small component each on the engine's
-// DecomposedObjective. Every solve searches on an assembly of them: the
-// default one (constraints.hpp) or the caller's.
-//
-// Unit choice: the assignment shape's unit is the VALUE, i.e. one bin;
-// members are the items currently in it (order irrelevant). Capacity, colour
-// and conflict violations all decompose per bin, so they are UnitConstraints
-// (one cost per bin 0..n-1, an empty bin costs 0). usedBinsCost is a
-// GlobalConstraint instead: its exponent shapes the bin COUNT (count ** e),
-// which per-bin units (sum of 1 ** e) could not express.
-//
-// The conventions every use case shares are described once: editing an
-// assembly by name in optimaru/score/constraint/constraint_assembly.hpp; kDefaultWeight /
-// kDefaultLevel, the registry names and the cost sign (positive = penalty, 0 =
-// no violation) in docs/adding-a-cost.md. The full recompute reads the same
-// kDefaultWeight constants, so the default assembly scores bit for bit like
-// ScoreCalculator::score.
-//
-// Every component requires ScoreCalculator::prepare(problem) to have run
-// (the solve() overloads and the bindings call it).
+// Bases of the four constraints. A unit is a bin and its members are the items in it. usedBinsCost
+// is a global with one total, so that its exponent shapes the number of bins. Every component needs
+// ScoreCalculator::prepare(problem) to have run.
 
 using DecomposedCalculator = optimaru::DecomposedObjective<BinPackingProblem>;
 using ConstraintAssembly = optimaru::ConstraintAssembly<BinPackingProblem>;

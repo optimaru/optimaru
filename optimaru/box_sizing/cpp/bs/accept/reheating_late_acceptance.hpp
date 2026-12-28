@@ -14,36 +14,22 @@
 
 namespace bs {
 
-// ---------------------------------------------------------------------------
-// Late acceptance that starts over from just below its best
-// ---------------------------------------------------------------------------
-// Late acceptance keeps a candidate that is not worse than the current score
-// or than the score `history` steps ago. It explores for as long as the
-// history holds scores worse than the current one, which it does on the way
-// down from a poor start. Box sizing starts from the greedy construction, a
-// good solution: the history is that score from the first step, nothing worse
-// is ever taken, and the search is a plain descent that ends in the first set
-// of sizes no single close, open or swap improves.
+// Late acceptance that starts over from just below its best when it stalls.
 //
-// So when the search has gone two histories without an improving step, this
-// acceptor refills its history with a score a little below the best one seen:
-// the search may then walk through sets that are worse by up to that gap, and
-// descends again as the history fills with what it finds. The gap is a
-// fraction of the best soft score and goes round kGaps, so narrow and wide
-// walks alternate. The hard level of the bar is the best one seen: a walk
-// never trades feasibility for volume.
+// Late acceptance keeps a candidate that is not worse than the current score or the score `history`
+// steps ago. From the greedy construction, a good solution, the history never holds anything worse,
+// so the search only descends and ends in the first set of sizes no single close, open or swap
+// improves.
 //
-// An improving step is one that ends on a better score than the step before
-// it, not one that beats the best: a walk below the best that still climbs is
-// a descent that is not over, and refilling the history then would cut it
-// short. So the two histories are counted from the last step up, and a walk
-// that goes up and down inside its band puts the next refill off for as long
-// as it does (the figures of the guide were measured with this rule).
+// So after two histories without an improving step this acceptor refills its history with a score a
+// little below the best one seen. The search may then walk through sets worse by up to that gap,
+// and descends again as the history fills. The gap is a fraction of the best soft score and goes
+// round kGaps. The hard level of the bar is the best one seen, so a walk never gives up
+// feasibility.
 //
-// Everything is counted in steps (the engine calls on_step_end after every
-// step, whether the move was taken, turned down or not made), so a seeded
-// solve with a step limit is reproducible. The engine keeps the best solution,
-// whatever the walks do.
+// An improving step ends on a better score than the step before it, also below the best: a walk
+// that still climbs is not cut short. All counts are in steps, so a seeded solve with a step limit
+// is reproducible.
 class ReheatingLateAcceptance final : public optimaru::Acceptor {
 public:
     static constexpr double kGaps[] = {0.005, 0.01, 0.02, 0.04, 0.08};
@@ -72,9 +58,8 @@ public:
     std::int64_t reheats() const { return reheats_; }
 
 private:
-    // With a best soft score of 0 (every parcel fills its box) the bar is the
-    // best score itself and the refill changes nothing: there is nothing
-    // below the best to walk through that could lead anywhere better.
+    // With a best soft score of 0 (every parcel fills its box) the bar is the best score itself:
+    // nothing can be better.
     void reheat() {
         const double gap = kGaps[static_cast<std::size_t>(reheats_) % std::size(kGaps)];
         const Score bar{best_.hard, best_.soft - gap * std::fabs(best_.soft)};

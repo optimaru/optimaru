@@ -2,10 +2,11 @@ from ..._constraint import Constraint
 
 
 class RoomChangeCost(Constraint):
-    """Shared attendees whose next meeting starts within two grains in a different room. Default: soft, weight 1.
+    """Shared attendees of two meetings in different rooms, the later one starting at most two grains after the
+    earlier one ends. Default: soft, weight 1.
 
-    Unlike the three conflict constraints, this is not about overlap — it fires
-    precisely when meetings do **not** overlap much (people have to pack up and walk)."""
+    Overlapping meetings count too, unless they start at the same time.
+    """
 
     name = "room_change_cost"
     label_en = "Room change"

@@ -1,11 +1,7 @@
-"""Pydantic v2 mirror of the engine domain — for JSON serialization/deserialization.
+"""The project job schedule as a pydantic model, the JSON contract, with everything by id.
 
-Mirrors `_core`'s Project/Resource/Job(ExecutionMode)/Allocation/ProjectJobSchedule
-1:1, but references are id strings
-(`project_id`/`resource_id`/`job_id`/`execution_mode_id`), and precedence lives in each
-job's `successor_job_ids`. The engine conversion (`to_core`) turns ids into indices, successor lists into the allocations'
-predecessor lists, and (execution_mode_id, delay) into the composite decision
-value::
+`to_core()` builds the engine's `ProjectJobSchedule`: ids become indices, each job's `successor_job_ids` the
+predecessors of the allocations, and (execution_mode_id, delay) one integer. `from_core()` goes back::
 
     from optimaru.project_job_scheduling.models import ProjectJobScheduleModel
 
@@ -14,10 +10,8 @@ value::
     ...solve...
     solved = ProjectJobScheduleModel.from_core(schedule)  # engine -> pydantic
 
-Allocations must be 1:1 with jobs.
-`allocations[i].execution_mode_id` None means uninitialized (delay must be None
-too); the solver decides (mode, delay). SOURCE/SINK allocations are always
-pinned, and when passed uninitialized the solver fixes them to (first mode, delay 0).
+Every job has exactly one allocation. An unassigned one has `execution_mode_id` and `delay` None. SOURCE and
+SINK allocations are always pinned; unassigned, they are set to (first mode, delay 0) by the solver.
 """
 
 from pydantic import Field, model_validator
@@ -48,9 +42,9 @@ JOB_TYPES = ("SOURCE", "STANDARD", "SINK")
 
 
 class ProjectModel(StrictModel):
-    """A project. release_date is only the reference of the project_delay_cost
-    constraint (critical_path_end = release_date + critical_path_duration) and does
-    not force the start."""
+    """A project. release_date only shifts the end of its critical path (release_date + critical_path_duration, for
+    project_delay_cost); it does not hold back the start.
+    """
 
     id: str
     release_date: int = 0
@@ -58,8 +52,9 @@ class ProjectModel(StrictModel):
 
 
 class ResourceModel(StrictModel):
-    """A resource. Renewable capacity is 'per day', otherwise 'summed over the whole horizon'.
-    project_id None == global resource (always renewable)."""
+    """A resource. The capacity of a renewable one is per day, of any other over the whole horizon. project_id None
+    = global (always renewable).
+    """
 
     id: str
     capacity: int = Field(ge=0)
@@ -74,14 +69,14 @@ class ResourceModel(StrictModel):
 
 
 class ResourceRequirementModel(StrictModel):
-    """How much of one resource one execution mode uses."""
+    """What an execution mode takes of a resource."""
 
     resource_id: str
     requirement: int = Field(ge=0)
 
 
 class ExecutionModeModel(StrictModel):
-    """One execution mode of a job (duration + resource demand)."""
+    """One execution mode of a job: its duration in days and its resource demand."""
 
     id: str
     duration: int = Field(default=0, ge=0)
@@ -89,9 +84,9 @@ class ExecutionModeModel(StrictModel):
 
 
 class JobModel(StrictModel):
-    """A job. SOURCE/SINK are the project's start/end milestones, by convention with one
-    execution mode (duration 0). `successor_job_ids` defines
-    precedence (successor jobs can start once this job ends)."""
+    """A job. `successor_job_ids` can start once it ends. SOURCE and SINK are the start and end of the project, by
+    convention with one execution mode of duration 0.
+    """
 
     id: str
     project_id: str
@@ -114,9 +109,9 @@ class JobModel(StrictModel):
 
 
 class AllocationModel(StrictModel):
-    """The allocation of one job (1:1 with jobs).
-    (execution_mode_id, delay) is the decision pair (both None ==
-    uninitialized). start_date/end_date are read-only derived results."""
+    """The allocation of one job. (execution_mode_id, delay) is the decision, both None = unassigned. start_date
+    and end_date are results.
+    """
 
     id: str
     job_id: str
@@ -134,7 +129,7 @@ class AllocationModel(StrictModel):
 
 
 class ProjectJobScheduleModel(StrictModel):
-    """The problem and its solution. score_* are read-only results, kept as separate fields."""
+    """The problem and its solution. The score_* fields are results."""
 
     projects: list[ProjectModel]
     resources: list[ResourceModel]
@@ -171,7 +166,6 @@ class ProjectJobScheduleModel(StrictModel):
                 for req in mode.resource_requirements:
                     if req.resource_id not in resource_ids:
                         raise ValueError(f"mode {mode.id!r} has unknown resource_id {req.resource_id!r}")
-        # Allocations are 1:1 with jobs.
         allocated_jobs = [a.job_id for a in self.allocations]
         if sorted(allocated_jobs) != sorted(job_ids):
             raise ValueError("allocations must be exactly 1:1 with jobs")
@@ -189,10 +183,9 @@ class ProjectJobScheduleModel(StrictModel):
         return self
 
     def to_core(self) -> "_core.ProjectJobSchedule":
-        """pydantic -> engine object: id references to indices, job successor lists to
-        allocation predecessor lists, (execution_mode_id, delay) to the composite decision
-        value (ValueError if the predecessor graph has a cycle). score/start/end fields
-        are ignored since the engine recomputes them."""
+        """The engine object of this model. The dates and the score are not passed on: the engine recomputes them.
+        Raises ValueError for a precedence cycle.
+        """
         project_index = {p.id: i for i, p in enumerate(self.projects)}
         resource_index = {r.id: i for i, r in enumerate(self.resources)}
         job_index = {j.id: i for i, j in enumerate(self.jobs)}
@@ -258,10 +251,8 @@ class ProjectJobScheduleModel(StrictModel):
 
     @classmethod
     def from_core(cls, schedule: "_core.ProjectJobSchedule") -> "ProjectJobScheduleModel":
-        """engine object -> pydantic (including the current assignment, derived dates and
-        score). Uninitialized (-1) allocations get execution_mode_id/delay None. Each job's
-        successor_job_ids are filled by inverting the allocation predecessor lists."""
-        # Read once: each read copies the whole list out of the engine.
+        """The model of an engine object, with its assignment, dates and score."""
+        # Reading a field of the engine object copies the whole list: read it once.
         jobs, projects, resources = schedule.jobs, schedule.projects, schedule.resources
         successor_ids: dict[int, list[str]] = {i: [] for i in range(len(schedule.jobs))}
         allocations = schedule.allocations
@@ -339,19 +330,13 @@ class ProjectJobScheduleModel(StrictModel):
 
 
 def with_initial_solution(problem, solution):
-    """Return a copy of `problem` whose search starts from `solution`.
+    """A copy of `problem` whose search starts from `solution`: a solved model, or a dict of that shape.
 
-    `solution` is what a solve returns: a `ProjectJobScheduleModel`, or a plain dict of
-    that shape (the JSON the API returned). A dict may list only some allocations.
-    Allocations are matched by id. An allocation left out becomes unassigned and the
-    construction heuristic places it, and only it, so a complete solution starts the
-    search exactly from it. `problem` is not mutated. Pinned allocations, which always
-    include SOURCE and SINK, keep their value on `problem`, whatever `solution` says.
+    Allocations are matched by id. One left out is unassigned and placed by the construction. Pinned
+    allocations, SOURCE and SINK included, keep their value on `problem`.
 
-    Raises ValueError naming the allocation for an unknown or repeated id, for an
-    execution mode that is not one of the job's, for a delay without a mode and for a
-    delay outside 0..delay_range_size - 1 (the engine does not range-check). The
-    derived start_date/end_date are cleared here and the solve fills them in again.
+    Raises ValueError naming the allocation for an unknown or repeated id, an execution mode of another job, a
+    delay without a mode and a delay outside 0..delay_range_size - 1.
     """
     if not isinstance(problem, ProjectJobScheduleModel):
         raise TypeError(f"problem must be a ProjectJobScheduleModel: {type(problem)!r}")
@@ -381,13 +366,12 @@ def with_initial_solution(problem, solution):
 
 
 def disruption(solved, reference) -> DisruptionReport:
-    """How far `solved` moved from `reference`, two solved models (or dicts) matched by allocation id.
+    """How far `solved` moved from `reference`, a solved model or its dict, matched by allocation id.
 
-    ``changed`` is the allocations whose (execution mode, delay) differs from `reference` (what
-    `DisruptionCost` counts), ``by_unit`` the same by the engine's (mode, delay) value index they
-    left (``delay * max_mode_count + mode_slot``). `reference` may be a plan of an earlier problem:
-    allocations it leaves out are new and never count. SOURCE/SINK and pinned allocations keep the
-    value `solved` gives them, so they never count either."""
+    ``changed``: the allocations with another (execution mode, delay) (what `DisruptionCost` counts).
+    ``by_unit``: the same by the engine value they left (``delay * max_mode_count + mode_slot``). Allocations
+    the reference leaves out are new and never count, nor do SOURCE, SINK and pinned ones.
+    """
     from .constraints import DisruptionCost
 
     plan = with_initial_solution(solved, solved).to_core()
@@ -395,7 +379,7 @@ def disruption(solved, reference) -> DisruptionReport:
     return disruption_report(_core.constraint_costs, DisruptionCost, plan, earlier)
 
 
-# The parameters that act only through a cost: (field, default, the costs that read it).
+# Parameters that act only through a cost: (field, default, the costs that read it).
 _PROJECT_COSTS = (
     ("release_date", 0, ("project_delay_cost",)),
     ("critical_path_duration", 0, ("project_delay_cost",)),
@@ -404,12 +388,9 @@ _RESOURCE_COSTS = (("renewable", True, ("non_renewable_resource_capacity_cost",)
 
 
 def parameter_uses(model: ProjectJobScheduleModel) -> list[ParameterUse]:
-    """The parameters `model` sets away from their defaults that act only through a cost.
-
-    `solve` refuses a selection that holds none of a parameter's costs
-    (`optimaru._constraint.require_costs`); the table is in
-    docs/input-fields.md. A resource with ``renewable=False`` is read by
-    non_renewable_resource_capacity_cost alone."""
+    """The parameters `model` sets that act only through a cost (docs/input-fields.md). A selection without any of
+    their costs is refused.
+    """
     uses = [
         ParameterUse(f"project {project.id}", field, default, costs)
         for project in model.projects
@@ -426,17 +407,16 @@ def parameter_uses(model: ProjectJobScheduleModel) -> list[ParameterUse]:
 
 
 class ProjectJobScheduleRequest(SolveRequest):
-    """The project job schedule with the settings of one solve (see `SolveRequest` for those)."""
+    """The project job schedule with the settings of one solve (see `SolveRequest`)."""
 
     model_input: ProjectJobScheduleModel
 
 
 def solve_request(request: ProjectJobScheduleRequest, *, constraints=None) -> ProjectJobScheduleModel:
-    """Solve a pydantic request and return the solved problem model.
+    """Solve a pydantic request and return the solved problem model. The request is not changed.
 
-    This is ``solve(request.model_input, ...)`` with the request's settings as the keywords
-    of the same names (see `SolveRequest`), and ``constraints`` the selection ``solve``
-    takes. The request is not changed.
+    The same as ``solve(request.model_input, ...)`` with the request's settings as keywords (see
+    `SolveRequest`); ``constraints`` is the selection ``solve`` takes.
     """
     from . import SolverConfig, solve
 
@@ -444,9 +424,8 @@ def solve_request(request: ProjectJobScheduleRequest, *, constraints=None) -> Pr
 
 
 def disruption_reference(problem, plan):
-    """The reference of a ``DisruptionCost`` pick on `problem`: `plan` (a solved model or its dict) as the engine reads it.
+    """`plan` (a solved model or its dict) as a ``DisruptionCost`` reference on `problem`, matched by id.
 
-    Matched by id like `with_initial_solution`. ``solve()`` of a model calls it for a reference
-    given as a model or dict; call it to give the reference with a compiled problem (the
-    optimaru API does)."""
+    ``solve()`` of a model converts its reference itself; call this for a compiled problem.
+    """
     return with_initial_solution(problem, plan).to_core()

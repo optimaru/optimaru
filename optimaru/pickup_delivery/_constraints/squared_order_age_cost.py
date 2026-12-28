@@ -2,14 +2,12 @@ from ..._constraint import Constraint
 
 
 class SquaredOrderAgeCost(Constraint):
-    """Squared seconds from each order to its dropoff finishing. Default: soft, weight 0 (opt-in).
+    """Squared seconds from each order (`order_time`) to the end of its dropoff. Default: soft, weight 0 (opt-in).
 
-    Only dropoffs count, and each request counts on its own, so one very late
-    order costs more than several slightly late ones. An unassigned request is
-    charged as if finished an hour into the plan: otherwise leaving out the
-    oldest orders would be the cheapest thing to do. It is an order *age*, not
-    lateness past a due time. The square is part of the raw cost, so an
-    exponent compounds it (exponent 2 gives a 4th power)."""
+    Each request counts on its own, so one very late order costs more than several slightly late ones. An
+    unassigned request counts as finished one hour into the plan; otherwise leaving out the oldest orders would
+    be cheapest. The square is part of the raw cost, so exponent 2 gives a 4th power.
+    """
 
     name = "squared_order_age_cost"
     label_en = "Squared order age"

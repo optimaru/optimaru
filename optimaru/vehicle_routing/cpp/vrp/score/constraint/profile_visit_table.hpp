@@ -10,22 +10,13 @@
 namespace vrp {
 namespace detail {
 
-// ---------------------------------------------------------------------------
-// ProfileVisitTable -- one flag per (profile entry, visit)
-// ---------------------------------------------------------------------------
-// What the two profile visit components count, as a table read in O(1) per
-// visit: one row per entry of VehicleRoutePlan::profileVisits plus one for the
-// vehicles that name none, one column per visit. Built at reset, from the
-// plan's lists: O(rows * visits), the size of a memset at the instance sizes
-// this use case runs. A plan without lists leaves it inactive, and the
-// components then answer 0 without reading it.
-//
-// The previews hand the candidate route over as pieces of the current lists
-// (optimaru::ListPiece); count() reads them in place, one table lookup per
-// visit, so the candidate route is never written out for this component.
+// What the two profile visit constraints count, as one flag per (profile entry, visit): a row per
+// entry of VehicleRoutePlan::profileVisits plus one for the vehicles without an entry. Built at
+// reset, O(rows * visits); inactive on a plan without lists. A candidate route in pieces is counted
+// in place, without writing it out.
 class ProfileVisitTable {
 public:
-    // kind: which flag a row holds.
+    // Which flag a row holds.
     enum class Kind {
         Forbidden,  // the entry forbids the visit
         Unmatched,  // some vehicle's entry prefers the visit, this one does not
@@ -51,8 +42,8 @@ public:
             }
             return;
         }
-        // Unmatched: the visits some vehicle's entry prefers, in every row,
-        // then each entry's own preferences taken back out of its row.
+        // Unmatched: every row starts with the visits some vehicle prefers, minus the entry's own
+        // preferred ones.
         std::vector<char> referenced(entries, 0);
         for (const Vehicle& vehicle : plan.vehicles) {
             if (vehicle.profileVisitsIndex >= 0)
@@ -75,7 +66,7 @@ public:
 
     bool active() const { return active_; }
 
-    // The flagged visits among `members` on vehicle `vehicleIndex`.
+    // The flagged visits among `members`.
     double count(int vehicleIndex, const std::vector<int>& members) const {
         const char* row = rowFor(vehicleIndex);
         int flagged = 0;
@@ -83,7 +74,7 @@ public:
         return static_cast<double>(flagged);
     }
 
-    // The same for a candidate route given as pieces of the current lists.
+    // The same for a candidate route in pieces.
     double count(int vehicleIndex, const optimaru::ListPiece* pieces, int pieceCount) const {
         const char* row = rowFor(vehicleIndex);
         int flagged = 0;

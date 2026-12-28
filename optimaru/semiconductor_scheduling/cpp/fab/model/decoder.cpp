@@ -15,7 +15,7 @@ namespace {
 constexpr int kMaxPasses = 10000;
 constexpr std::int64_t kNoRow = std::numeric_limits<std::int64_t>::max();
 
-// One placed row; the hash of a set is the sum over its rows.
+// One placed row. The hash of a set of rows is the sum of these.
 inline std::uint64_t placementHash(int row, int machine, Time start, Time end) {
     std::uint64_t x = (static_cast<std::uint64_t>(row) << 32) | static_cast<std::uint32_t>(machine);
     for (const Time part : {start, end}) {
@@ -110,8 +110,7 @@ void Decoder::addMachineItem(int machine, Time start, Time end, int family, int 
     linkInTime(machine, before, following, index, index);
 }
 
-// Around a place in the time order, the item before points to `next` and the
-// one after to `previous`.
+// Links an item into the time order: the one before points to `next`, the one after to `previous`.
 void Decoder::linkInTime(int machine, int before, int following, int next, int previous) {
     auto& items = machineItems_[static_cast<std::size_t>(machine)];
     if (before >= 0) items[static_cast<std::size_t>(before)].next = next;
@@ -362,8 +361,7 @@ Time Decoder::earliestStart(int m, const Operation& operation, Time ready, Time 
     const auto& items = machineItems_[static_cast<std::size_t>(m)];
     const int family = operation.familyIndex;
     Time start = std::max<Time>(0, ready);
-    // In time order, the last item that ends by `start`: `start` only grows,
-    // so it only moves on.
+    // In time order: the last item that ends by `start`. `start` only grows, so this only moves on.
     const bool ordered = inTimeOrder(m);
     int before = ordered ? lastInTime_[static_cast<std::size_t>(m)] : -1;
     int following = -1;
@@ -372,8 +370,7 @@ Time Decoder::earliestStart(int m, const Operation& operation, Time ready, Time 
         before = items[static_cast<std::size_t>(before)].previous;
     }
     for (int pass = 0; pass < kMaxPasses; ++pass) {
-        // Machine downtime: jump past the first window (by start) in the way,
-        // until none is.
+        // Past every downtime window in the way.
         for (bool moved = true; moved;) {
             moved = false;
             for (const TimeWindow& window : machine.unavailableByStart) {
@@ -386,7 +383,7 @@ Time Decoder::earliestStart(int m, const Operation& operation, Time ready, Time 
         }
         const Time end = checked::add(start, duration);
 
-        // The selected operation's resources: downtime, then capacity.
+        // The resources of the selected operation: downtime, then capacity.
         bool conflict = false;
         Time conflictEnd = 0;
         for (int r : operation.requiredResources) {
@@ -446,8 +443,8 @@ Time Decoder::earliestStart(int m, const Operation& operation, Time ready, Time 
             continue;
         }
 
-        // The machine's own items. From the latest end on none is in the way,
-        // and the latest-ending one is the setup's.
+        // The machine's own items. From the latest end on none is in the way, and the latest-ending
+        // one decides the setup.
         const MachineItem* previous = nullptr;
         if (!items.empty()) {
             const MachineItem& latest = items[static_cast<std::size_t>(items.back().latest)];
@@ -522,9 +519,8 @@ std::vector<Assignment> Decoder::assignments() const {
         out.push_back(std::move(a));
     }
 
-    // Batch ids: per batch machine (machine order), its items stably sorted
-    // by (start, end), grouped by (family, start, end) in first-appearance
-    // order, numbered by one counter over all machines. Pin items count.
+    // Batch ids: per batch machine, its items (pins included) in stable (start, end) order, grouped
+    // by (family, start, end) and numbered by one counter over all machines.
     std::vector<std::vector<int>> groupOfItem(schedule.machines.size());
     std::vector<std::vector<int>> idOfGroup(schedule.machines.size());
     int counter = 0;
@@ -619,7 +615,7 @@ std::vector<Assignment> decode(const SemiconductorSchedule& schedule,
         throw std::invalid_argument("decode needs one option and one rank per operation row");
     Decoder decoder;
     decoder.bind(schedule);
-    // Any rank is allowed here; the decoder takes their order.
+    // Any rank is allowed here; the decoder needs only their order.
     std::vector<std::int64_t> ordered(rank);
     std::sort(ordered.begin(), ordered.end());
     ordered.erase(std::unique(ordered.begin(), ordered.end()), ordered.end());

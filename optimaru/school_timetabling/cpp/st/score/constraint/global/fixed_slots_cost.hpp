@@ -5,18 +5,9 @@
 
 namespace st::canon {
 
-// fixedSlotsCost — hard, weight 1, NOT level-flippable (structural). The
-// CP-SAT reference's rule for the fixed_slots field: a course's lessons off its fixed
-// (day, period) slots. Raw cost = 0 by construction in this domain: the
-// conversion layer turns every fixed slot into a pinned Lesson holding that
-// slot (Lesson::pinned), and the engine never moves a pinned lesson, so no
-// lesson can leave its fixed slot. (A pinned lesson without any slot is an
-// unplaced period, which unassignedLessonsCost charges.)
-//
-// It is a real component so the catalog, the weight/level/exponent knobs and
-// constraint_costs() cover fixed_slots_cost like every other constraint:
-// level='soft' is refused (soft() throws), level='hard' is a no-op, a weight or
-// an exponent are accepted and scale a zero.
+// Lessons off their course's fixed slots. Always 0: a fixed slot is a pinned lesson, which the
+// engine never moves. It is a component so that the catalog and the knobs cover it like any other;
+// it stays hard (soft() throws).
 struct FixedSlotsCost final : MemberChangeGlobalConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;

@@ -5,8 +5,9 @@ from ._common import _Scoped
 
 @dataclass(frozen=True)
 class UndesiredDayCost(_Scoped):
-    """Minutes on the employee's undesired days, or 1 per such shift with `per_day`.
-    Default: soft, weight 1."""
+    """Minutes worked on the employee's undesired days, or 1 per such shift with `per_day`. Default: soft, weight
+    1.
+    """
 
     name = "undesired_day_cost"
     label_en = "Undesired day"

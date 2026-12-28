@@ -5,9 +5,7 @@
 
 namespace es {
 
-// Hard, weight 1: requiredSkillCost. Raw cost per employee = the number of
-// its assigned, non-pinned shifts whose required skill it lacks (1 per
-// shift), so 0 = every such shift is staffed by a holder of its skill.
+// 1 per assigned shift whose required skill the employee lacks. Pinned shifts are left out.
 struct RequiredSkillCost final : GroupableAssignmentConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;
@@ -32,7 +30,7 @@ struct RequiredSkillCost final : GroupableAssignmentConstraint {
         const std::uint8_t* row = miss_.data() + static_cast<std::size_t>(unit) * shiftCount_;
         double c = 0;
         for (int i : members)
-            if (!s.shifts[i].pinned) c += row[i];  // pinned = settled history, not re-judged
+            if (!s.shifts[i].pinned) c += row[i];  // pinned shifts are not judged
         return c;
     }
     bool supports_delta() const override { return true; }

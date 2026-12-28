@@ -5,13 +5,12 @@ from ._common import _EsConstraint
 
 @dataclass(frozen=True)
 class ShiftCoverageCost(_EsConstraint):
-    """Per (day, location) group, the count of assignees holding `worker_skill` (empty =
-    anyone) outside [`min_count`, `max_count`] (max_count < 0 = no cap; global).
-    Default: soft, weight 1.
+    """Per day and location, how far the number of assigned employees with `worker_skill` (empty = anyone) is
+    outside [`min_count`, `max_count`] (max_count < 0 = no cap), as one total. Default: soft, weight 1.
 
-    Scoped natively: ``shift_indices`` restrict which shifts form groups and
-    ``worker_indices`` which employees count; here ``None`` OR an empty tuple
-    means everyone / every shift."""
+    ``shift_indices`` limit the shifts that form the groups, ``worker_indices`` the employees that count. Here
+    None and an empty tuple both mean all.
+    """
 
     name = "shift_coverage_cost"
     label_en = "Shift coverage"

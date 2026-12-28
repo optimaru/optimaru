@@ -5,11 +5,7 @@
 
 namespace cs {
 
-// Hard, weight 1: talkRequiredTimeslotTagsCost — a timeslot tag the talk
-// requires and the assigned timeslot lacks.
-// Raw cost (one global total) = the sum of required tags the timeslot lacks x
-// its duration, per talk; 0 = no violation (every talk's required timeslot
-// tags are present).
+// Tags a talk requires that the timeslot lacks. Raw cost = such tags x slot duration, per talk.
 struct TalkRequiredTimeslotTagsCost final : BreakdownConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;

@@ -1,4 +1,4 @@
-"""with_initial_solution: a solve starts from an earlier result, matched by id."""
+"""A solve that starts from an earlier result."""
 
 import copy
 import json
@@ -22,15 +22,14 @@ def assignment_of(solution):
 
 
 def zero_step(request):
-    """No time budget: construction runs, local search and repair do not."""
+    """Without a time budget only the construction runs."""
     limited = request.model_copy(deep=True)
     limited.timelimit = 0
     return limited
 
 
 def as_solution(request, assignment):
-    """A `ScheduleSolution` holding `assignment` ({shift id: worker id}), with the
-    rest of the shifts left out."""
+    """A `ScheduleSolution` with `assignment` ({shift id: worker id}); the other shifts are left out."""
     schedule = {worker.id: [] for worker in request.model_input.workers}
     for shift in request.model_input.shifts:
         if shift.id in assignment:
@@ -41,8 +40,9 @@ def as_solution(request, assignment):
 
 
 def round_robin_seed(request):
-    """A complete assignment no construction heuristic would produce: backwards
-    through the workers, whatever their skills and days off."""
+    """A complete assignment no construction would make: backwards through the workers, whatever their skills and
+    days off.
+    """
     workers = [worker.id for worker in request.model_input.workers]
     return {shift.id: workers[-1 - i % len(workers)] for i, shift in enumerate(request.model_input.shifts)}
 
@@ -123,7 +123,6 @@ def test_a_partial_seed_keeps_its_part_and_fills_the_rest(request_, greedy):
 
 
 def test_only_the_left_out_shifts_are_constructed(request_):
-    """Construction with one shift left out touches that shift and no other."""
     seed = round_robin_seed(request_)
     left_out = next(iter(seed))
     partial = {shift_id: worker for shift_id, worker in seed.items() if shift_id != left_out}
@@ -188,8 +187,7 @@ def test_a_pinned_shift_cannot_be_moved_or_unassigned(request_):
 
 
 def test_a_heavily_pinned_roster_keeps_every_pinned_shift():
-    """Every move, ruin and repair path on, and pins that keep the roster
-    infeasible so the repair pass runs too."""
+    """With every move, ruin and repair on, and pins that keep the roster infeasible, so that the repair runs too."""
     request = generate_demo_data(seed=3, workers=12, days=14)
     seed = round_robin_seed(request)
     for index, shift in enumerate(request.model_input.shifts):
@@ -231,8 +229,9 @@ def test_parallel_starts_each_start_from_the_given_solution(request_):
 
 
 def test_repair_stops_at_the_time_limit_on_a_large_infeasible_roster():
-    """Two blocks of workers each work half the horizon without a day off, so a
-    single repair scan has millions of swaps to score."""
+    """Two groups of workers each work half the schedule without a day off, so one repair scan has millions of
+    swaps to score.
+    """
     days, workers = 60, 300
     request = generate_demo_data(seed=3, workers=workers, days=days)
     worker_ids = [worker.id for worker in request.model_input.workers]
@@ -257,7 +256,7 @@ def test_repair_stops_at_the_time_limit_on_a_large_infeasible_roster():
 
 
 def test_a_fully_pinned_roster_comes_back_unchanged(request_):
-    """All on one worker, so moving any of them would improve the balance constraint."""
+    """All on one worker, so any move would improve the balance."""
     worker = request_.model_input.workers[0].id
     for shift in request_.model_input.shifts:
         shift.worker, shift.pinned = worker, True
@@ -311,8 +310,9 @@ def test_a_shift_both_assigned_and_unassigned_is_refused(request_):
 
 
 def test_nothing_out_of_range_reaches_the_core(request_):
-    """The core does no bounds check of its own: an employee index only ever comes
-    from a worker id that `with_initial_solution` has already found."""
+    """The core checks no bounds, so an employee index may only come from a worker id that `with_initial_solution`
+    found.
+    """
     seeded = with_initial_solution(request_, as_solution(request_, round_robin_seed(request_)))
     worker_ids = {worker.id for worker in seeded.model_input.workers}
     assert all(shift.worker in worker_ids for shift in seeded.model_input.shifts)

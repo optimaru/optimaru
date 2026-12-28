@@ -4,11 +4,11 @@ from ..._constraint import Constraint
 class AxleLoadCost(Constraint):
     """Axle groups loaded above their `max_load`. Default: hard, weight 1.
 
-    For a container with two `axle_groups`, the load on each follows from the lever rule: a
-    placed item of weight w whose middle is at x puts w (rear - x) / (rear - front) on the
-    front group, the rest on the rear, plus each group's `empty_load` or share of
-    `tare_weight`. Checked at departure and after each stop's items are unloaded; the worst
-    stage counts, each group's excess rounded up to a whole weight unit and the two added."""
+    Only containers with two `axle_groups`. A placed item of weight w with its middle at x puts w (rear - x) /
+    (rear - front) on the front group and the rest on the rear; each group's `empty_load`, or its share of
+    `tare_weight`, comes on top. The loads are checked at departure and after each stop's items are unloaded.
+    The worst stage counts: each group's excess, rounded up to a whole weight unit, added up.
+    """
 
     name = "axle_load_cost"
     label_en = "Axle loads"

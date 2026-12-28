@@ -10,10 +10,7 @@
 
 namespace ts {
 
-// The full recompute is the default assembly (ts/constraints.hpp), so it
-// reads the same kDefaultWeight constants the components carry (kHardWeight /
-// kMediumWeight / kSoftWeight check that each one is integral and on the
-// level it is summed into).
+// The components' default weights, checked to be integral and on the level they are summed into.
 
 double ScoreCalculator::unfairnessFromAggregates(std::int64_t sumOfLoads, std::int64_t sumOfSquares,
                                                  int itemCount) {
@@ -25,7 +22,7 @@ double ScoreCalculator::unfairness(const std::vector<std::int64_t>& loads) {
 }
 
 void ScoreCalculator::validate(const TournamentSchedule& schedule) {
-    // Results are read by team assignment id and name the team of each, so both name one thing.
+    // Results are read by id and name the team, so both must be unique.
     optimaru::require_unique_ids(schedule.teamAssignments, "team assignment");
     optimaru::require_unique_keys(schedule.teams, &Team::name, "team", "name");
 
@@ -59,7 +56,7 @@ Score ScoreCalculator::score(TournamentSchedule& schedule) {
     const int dayCount = schedule.dayCount();
     Score score;
 
-    // Occupancy per (team, day) cell.
+    // Assignments per (team, day).
     std::vector<int> cellCnt(static_cast<std::size_t>(teamCount) * dayCount, 0);
     std::vector<std::int64_t> teamLoad(teamCount, 0);
     for (const TeamAssignment& assignment : schedule.teamAssignments) {
@@ -68,19 +65,18 @@ Score ScoreCalculator::score(TournamentSchedule& schedule) {
         ++teamLoad[assignment.team];
     }
 
-    // hard 1: teamConflictCost — C(c, 2) per cell.
+    // teamConflictCost: C(c, 2) per cell.
     std::int64_t teamConflicts = 0;
     for (int c : cellCnt) teamConflicts += pairs(c);
 
-    // hard 2: teamUnavailabilityCost — one per fact with a hit cell.
+    // teamUnavailabilityCost: one per fact whose cell is in use.
     std::int64_t unavailableHits = 0;
     for (const UnavailabilityPenalty& penalty : schedule.unavailabilityPenalties) {
         if (cellCnt[static_cast<std::size_t>(penalty.team) * dayCount + penalty.day] > 0)
             ++unavailableHits;
     }
 
-    // medium 3: assignmentCountImbalanceCost — unfairness of the loads of the
-    // teams with >= 1 assignment (unloaded teams are left out).
+    // assignmentCountImbalanceCost: teams without an assignment are left out.
     std::int64_t balSum = 0, balSumSq = 0;
     int balN = 0;
     for (int t = 0; t < teamCount; ++t) {
@@ -91,10 +87,8 @@ Score ScoreCalculator::score(TournamentSchedule& schedule) {
     }
     const double medium = unfairnessFromAggregates(balSum, balSumSq, balN);
 
-    // soft 4: confrontationCountImbalanceCost — per day, each assignment pair
-    // with teamId1 < teamId2 is one confrontation of that team pair;
-    // unfairness of the per-pair confrontation counts (pairs with >= 1
-    // confrontation).
+    // confrontationCountImbalanceCost: every pair of assignments of two different teams on a day is
+    // one confrontation; pairs without any are left out.
     std::int64_t confSum = 0, confSumSq = 0;
     int confN = 0;
     for (int t1 = 0; t1 < teamCount; ++t1) {

@@ -2,10 +2,7 @@ from ..._constraint import Constraint
 
 
 class BoxTypeLimitCost(Constraint):
-    """At most max_box_types distinct boxes may be in use. Default: hard, weight 1.
-
-    A step function of "is this box used at all", which is why the solver has
-    its own moves that close, open and swap a size."""
+    """Distinct boxes in use above max_box_types. Default: hard, weight 1."""
 
     name = "box_type_limit_cost"
     label_en = "Box type limit"

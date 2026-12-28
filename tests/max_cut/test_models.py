@@ -1,4 +1,4 @@
-"""optimaru.max_cut.models — the canonical JSON contract and its conversion to the engine object."""
+"""The pydantic model and its engine conversion."""
 
 import json
 from pathlib import Path
@@ -13,7 +13,7 @@ FIXTURES = Path(__file__).parent / "fixtures"
 
 
 def rich() -> MaxCutProblemModel:
-    """Every fact, with repeats, a self-loop, a self-pair and a fixed_partition dict order that is not sorted."""
+    """Every feature: repeats, a self-loop, a self-pair, a fixed_partition that is not sorted."""
     return MaxCutProblemModel(
         vertices=["A", "B", "C", "D"],
         edges=[
@@ -66,7 +66,7 @@ def test_from_core_round_trips_the_facts_and_fills_the_results_once_scored():
     max_cut.calculate_score(core)
     back = MaxCutProblemModel.from_core(core)
     expected = model.model_dump()
-    # A-B 3 and B-A 1 cut (the self-loop C-C never is, C-D 1 is, B-D weighs 0).
+    # A-B 3, B-A 1 and C-D 1 are cut; the self-loop C-C never is, and B-D weighs 0.
     expected.update(cut_weight=5, score_hard=core.score.hard, score_soft=core.score.soft)
     assert back.model_dump() == expected
     assert back.score_soft == 5.0
@@ -113,7 +113,7 @@ def test_solving_the_model_returns_a_new_solved_model_and_leaves_the_input_alone
 
 
 def test_the_json_schema_fields():
-    """The OpenAPI components and the web sample depend on this field set."""
+    """The OpenAPI schema and the web sample depend on these fields."""
     schema = MaxCutProblemModel.model_json_schema()
     assert set(schema["properties"]) == {
         "vertices",
@@ -166,7 +166,6 @@ def test_validators_are_unchanged(change, message):
     ],
 )
 def test_the_partition_is_validated(partition, message):
-    """The engine keeps one side per vertex, so stray entries are refused."""
     data = rich().model_dump()
     data["partition"] = partition
     with pytest.raises(ValidationError, match=message):
@@ -178,7 +177,6 @@ def test_the_partition_is_validated(partition, message):
 
 
 def test_the_core_validates_what_a_direct_caller_could_get_wrong():
-    """A core built by hand is checked by the C++ prepare(), as ValueError."""
     core = rich().to_core()
     core.edges = [max_cut.Edge(0, 7)]
     with pytest.raises(ValueError, match="out of range"):

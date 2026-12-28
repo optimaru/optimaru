@@ -5,11 +5,8 @@
 
 namespace es {
 
-// Hard, weight 1: minRestCost. Raw cost per employee = the rest shortfall in
-// minutes below `minGapMinutes` (default 600 = 10 hours), summed over every
-// pair of its non-overlapping shifts (a zero gap counts), so 0 = every two
-// shifts are at least `minGapMinutes` apart. The default threshold matches
-// the full recompute (ScoreCalculator) bit-for-bit.
+// The minutes missing to `minGapMinutes` (default 600 = 10 hours) between the employee's shifts,
+// over every pair that does not overlap. A gap of zero counts.
 struct MinRestCost final : GroupableAssignmentConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;

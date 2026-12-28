@@ -2,11 +2,9 @@ from ..._constraint import Constraint
 
 
 class ConsecutiveMeetingsCost(Constraint):
-    """Two meetings back to back without a single grain between. Default: soft, weight 100.
-
-    The most expensive soft term of the provider — a day packed with gapless meetings
-    is what attendees actually complain about. Any two adjacent meetings count,
-    whatever their rooms and attendees."""
+    """Pairs of meetings without a single grain between them, whatever their rooms and attendees. Default: soft,
+    weight 100.
+    """
 
     name = "consecutive_meetings_cost"
     label_en = "Back-to-back meetings"

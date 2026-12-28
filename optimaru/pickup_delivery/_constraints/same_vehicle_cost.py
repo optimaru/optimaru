@@ -2,11 +2,10 @@ from ..._constraint import Constraint
 
 
 class SameVehicleCost(Constraint):
-    """Requests whose pickup and dropoff ride on **different** vehicles. Default: hard, weight 1000.
+    """Requests whose pickup and dropoff are on **different** vehicles. Default: hard, weight 1000.
 
-    Nobody hands goods over midway, so both nodes must travel together.
-    Silent when only one or neither is assigned — `paired_request_cost` and
-    `unassigned_requests_cost` value those. Structural on the CP-SAT reference (hard only)."""
+    A request with one stop or none on a route is `PairedRequestCost` or `UnassignedRequestsCost`.
+    """
 
     name = "same_vehicle_cost"
     label_en = "Same vehicle"

@@ -1,26 +1,21 @@
-"""Dump the engine/CP-SAT comparison instances to a plain-text format.
+"""Write the engine/CP-SAT comparison instances as plain text for the C++ bench.
 
-The instances the ``conference-scheduling-compare`` harness builds in Python
-(``conference_scheduling_cpsat.benchmark.instances``: the demo conference and the seeded
-generator's rungs) are written to ``<outdir>/<name>.cstxt`` so the C++ engine-only bench
-(``benchmarks/conference-scheduling/cpp/cs_quality_bench.cpp``) solves EXACTLY the same
-problems; the bench has no generator of its own.
+The instances of ``conference_scheduling_cpsat.benchmark.instances`` go to ``<outdir>/<name>.cstxt``, so
+``benchmarks/conference-scheduling/cpp/cs_quality_bench.cpp`` solves the same problems.
 
 Run from the repo root:
 
     uv run --project benchmarks/conference-scheduling/cpsat \
         python benchmarks/conference-scheduling/dump_instances.py <outdir> [--check <cs_quality_bench>]
 
-Each line it prints ends with the score of the fixed assignment ``talk i -> slotRoom
-(7 * i) % slotRoomCount`` under the use case's own scorer; ``cs_quality_bench crosscheck <file>``
-prints the C++ score of the same assignment, which must be equal. ``--check`` with the path of
-the built bench runs it on every file and fails on a difference in the total or in any
-constraint's raw cost (CI does, so the writer here
-and the reader in the bench cannot drift apart).
+Each line it prints ends with the Python score of the fixed assignment ``talk i -> slotRoom (7 * i) %
+slotRoomCount``. ``cs_quality_bench crosscheck <file>`` prints the C++ score of the same assignment. ``--check``
+with the path of the built bench compares the two on every file, in total and per constraint, and fails on a
+difference (CI does this).
 
-Format (whitespace-separated tokens): a string is double-quoted, with ``\\`` before a
-quote or a backslash inside it (C++ ``std::quoted``); a list is its length and then its
-items; ``ints`` is a list of integers and ``strs`` a list of strings.
+Format (tokens separated by whitespace): a string is in double quotes, with ``\\`` before a quote or a backslash
+inside it (C++ ``std::quoted``); a list is its length and then its items; ``ints`` is a list of integers and
+``strs`` a list of strings.
 
     CS1
     name <string>
@@ -38,8 +33,8 @@ items; ``ints`` is a list of integers and ``strs`` a list of strings.
       <strs mutuallyExclusiveTalksTags> <ints prerequisiteTalks> <favoriteCount>
       <crowdControlRisk> <slotRoom|-1> <pinned 0|1>
 
-The ``eight strs`` are the required, preferred, prohibited and undesired timeslot tags and
-then the required, preferred, prohibited and undesired room tags.
+The ``eight strs`` are the required, preferred, prohibited and undesired timeslot tags and then the same four
+for the room tags.
 """
 
 from __future__ import annotations

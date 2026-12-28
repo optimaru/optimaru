@@ -16,31 +16,15 @@
 
 namespace fl {
 
-// ---------------------------------------------------------------------------
-// CloseFacilityMove — the domain's missing macro move
-// ---------------------------------------------------------------------------
-// facilitySetupCost is a step function of "does this facility serve anybody",
-// and it is about half of the soft score. No built-in move can cross that
-// step: a facility only stops costing its setup once its LAST consumer
-// leaves, so every single-consumer change on the way there is strictly worse
-// and the late-acceptance search rejects it. That is why the plain solver
-// converges within a tenth of a second and then never improves again.
+// Empties one used facility in a single move. facilitySetupCost falls only when the last consumer
+// of a facility leaves, so no change of one consumer gets there.
 //
-// This operator does the whole step in one move: pick a used facility and
-// empty it, either by redistributing its consumers over the facilities that
-// are already open (so the move pays no new setup cost at all) or by
-// migrating them together to one alternative site. The acceptor then judges
-// the complete trade, priced once as a whole, not a sequence of
-// individually-worse ones.
-//
-// Cost is O(consumers + facilities) per move (one census plus a short walk
-// down each moved consumer's distance-ordered facility list), roughly 10x a
-// built-in change move; Config::custom_move_probability sets how often it is
-// drawn.
+// The consumers go to open facilities near them (no new setup cost), or, with the migrate
+// probability, all together to one other site. O(consumers + facilities) per move, about 10 times a
+// change move.
 class CloseFacilityMove final : public optimaru::BatchMove<FacilityLocationProblem> {
 public:
-    // `preference` holds, per consumer, the `keep` nearest facilities in
-    // ascending distance (flattened consumerIndex * keep + rank).
+    // `preference`: the `keep` nearest facilities per consumer (buildFacilityPreference).
     CloseFacilityMove(std::shared_ptr<std::vector<int>> preference, int keep,
                       double migrateProbability)
         : preference_(std::move(preference)),
@@ -54,9 +38,8 @@ public:
         const int facilityCount = problem.facilityCount();
         const int consumerCount = problem.consumerCount();
 
-        // Census: consumer count, used demand and chain of consumers per
-        // facility, plus the list of currently used facilities. Backwards, so
-        // that a chain lists its consumers in ascending order.
+        // Per facility: consumers, load and a chain of its consumers. Backwards, so that a chain is
+        // in ascending order.
         count_.assign(facilityCount, 0);
         load_.assign(facilityCount, 0);
         first_.assign(facilityCount, -1);
@@ -84,8 +67,7 @@ public:
 
         const bool migrate = optimaru::random_unit(rng) < migrateProbability_;
 
-        // The victim is being emptied: its residual capacity is irrelevant
-        // and it must never be picked as a target.
+        // The victim is never a target.
         count_[victim] = 0;
         load_[victim] = 0;
 
@@ -109,9 +91,8 @@ private:
         return load_[facility] + demand <= problem.facilities[facility].capacity;
     }
 
-    // Where one evicted consumer goes: the closest already-open facility with
-    // room (no new setup cost), else the closest facility with room at all,
-    // else the closest facility, period.
+    // The closest open facility with room, else the closest closed one with room, else the closest
+    // one.
     int pickTarget(const FacilityLocationProblem& problem, int consumerIndex, int victim) const {
         const std::int64_t demand = problem.consumers[consumerIndex].demand;
         const int* order = preference_->data() + static_cast<std::size_t>(consumerIndex) * keep_;
@@ -127,8 +108,8 @@ private:
         return order[0] == victim ? order[1 % keep_] : order[0];
     }
 
-    // Where the whole facility moves: the closest alternative site that can
-    // absorb the victim's entire load, seen from one of its consumers.
+    // The closest other facility with room for the victim's whole load, seen from one of its
+    // consumers.
     int pickMigrationTarget(const FacilityLocationProblem& problem, int victim,
                             std::mt19937_64& rng) const {
         std::int64_t demand = 0;
@@ -146,7 +127,7 @@ private:
     int keep_;
     double migrateProbability_;
 
-    // Scratch, reused across moves (no per-move allocation).
+    // Scratch, reused across moves.
     std::vector<int> count_;
     std::vector<std::int64_t> load_;
     std::vector<int> first_;  // facility -> its first consumer, or -1

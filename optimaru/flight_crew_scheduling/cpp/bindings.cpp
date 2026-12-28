@@ -1,7 +1,3 @@
-// pybind11 bindings for the flight-crew-scheduling C++ domain wrappers.
-// The Python extension links the existing fcs::* implementations and imports
-// the generic optimaru engine from core/optimaru; the engine itself
-// is not modified here.
 #include <pybind11/functional.h>  // std::function <-> Python callable (on_new_best)
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>  // std::vector / std::set / std::string conversions
@@ -25,10 +21,8 @@ namespace opy = optimaru::python;
 
 namespace {
 
-// prepare() runs once per object (its `prepared` flag), and Python may have changed
-// the problem since the last score or solve: a list hands out its elements in place,
-// and a field can be assigned. Every call from Python that scores or solves therefore
-// prepares again, on the problem as it is now. O(problem size), once per call.
+// Prepares again before every score or solve from Python, which may have changed the problem since
+// the last one. O(problem size).
 void fresh(FlightCrewSchedule& schedule) {
     schedule.prepared = false;
     ScoreCalculator::prepare(schedule);
@@ -76,10 +70,8 @@ PYBIND11_MODULE(_core, m) {
                  py::arg("unavailable_days") = std::set<DayIndex>{})
             .def_readwrite("id", &Employee::id)
             .def_readwrite("name", &Employee::name)
-            // Index into FlightCrewSchedule.airports.
             .def_readwrite("home_airport", &Employee::homeAirport)
             .def_readwrite("skills", &Employee::skills)
-            // Calendar-day indices (floor(minutes / 1440)).
             .def_readwrite("unavailable_days", &Employee::unavailableDays);
 
     py::class_<Flight>(m, "Flight", py::module_local())
@@ -97,7 +89,6 @@ PYBIND11_MODULE(_core, m) {
                  py::arg("arrival_airport"), py::arg("arrival_utc"))
             .def_readwrite("flight_number", &Flight::flightNumber)
             .def_readwrite("departure_airport", &Flight::departureAirport)
-            // Minutes from the reference epoch (the Python models use Unix).
             .def_readwrite("departure_utc", &Flight::departureUTC)
             .def_readwrite("arrival_airport", &Flight::arrivalAirport)
             .def_readwrite("arrival_utc", &Flight::arrivalUTC);
@@ -121,7 +112,6 @@ PYBIND11_MODULE(_core, m) {
             .def_readwrite("flight", &FlightAssignment::flight)
             .def_readwrite("index_in_flight", &FlightAssignment::indexInFlight)
             .def_readwrite("required_skill", &FlightAssignment::requiredSkill)
-            // The decision variable: index into employees; -1 == unassigned.
             .def_readwrite("employee", &FlightAssignment::employee)
             .def_readwrite("pinned", &FlightAssignment::pinned);
 
@@ -141,12 +131,9 @@ PYBIND11_MODULE(_core, m) {
             .def_readwrite("airports", &FlightCrewSchedule::airports)
             .def_readwrite("employees", &FlightCrewSchedule::employees)
             .def_readwrite("flights", &FlightCrewSchedule::flights)
-            // NOTE: element access returns copies; use set_assignment for bulk
-            // employee writes.
             .def_readwrite("flight_assignments", &FlightCrewSchedule::flightAssignments)
             .def_readonly("score", &FlightCrewSchedule::score)
             .def_readonly("prepared", &FlightCrewSchedule::prepared)
-            // Convenience: the current employee per assignment (the solution).
             .def("assignment",
                  [](const FlightCrewSchedule& s) {
                      std::vector<int> a;
@@ -155,9 +142,6 @@ PYBIND11_MODULE(_core, m) {
                          a.push_back(assignment.employee);
                      return a;
                  })
-            // Bulk write of the decision variable (assignment access via
-            // .flight_assignments returns copies, so per-item writes would be
-            // lost).
             .def(
                     "set_assignment",
                     [](FlightCrewSchedule& s, const std::vector<int>& a) {
@@ -187,9 +171,7 @@ PYBIND11_MODULE(_core, m) {
     py::class_<Solver>(m, "Solver", py::module_local())
             .def(py::init<>())
             .def(py::init<Solver::Config>(), py::arg("config"))
-            // Solves in place: sets flight_assignments[*].employee and
-            // schedule.score. The GIL is released so parallel multi-start workers
-            // can fire on_new_best.
+            // Without the GIL, so that the workers of a multi-start can call on_new_best.
             .def(
                     "solve",
                     [](Solver& solver, FlightCrewSchedule& schedule) {
@@ -198,10 +180,6 @@ PYBIND11_MODULE(_core, m) {
                         solver.solve(schedule);
                     },
                     py::arg("schedule"))
-            // Same solve, scored by a caller-chosen constraint set (see
-            // optimaru.flight_crew_scheduling.constraints). The picks replace the defaults; None
-            // keeps them. A name may be picked several times: every pick is its own instance (a
-            // fresh copy of the default component) with its own knobs.
             .def(
                     "solve_with_constraints",
                     [](Solver& solver, FlightCrewSchedule& schedule,
@@ -212,13 +190,10 @@ PYBIND11_MODULE(_core, m) {
                     },
                     py::arg("schedule"), py::arg("constraints") = py::none());
 
-    // constraint_costs(), list_constraints() and constraint_info(), off the
-    // default assembly. The units of constraint_costs() are the employees.
+    // The units of constraint_costs() are the employees.
     opy::bind_constraints<FlightCrewSchedule>(
             m, "schedule", [] { return defaultConstraints(); }, &fresh);
 
-    // recommend_placements() and explain_placements() on the objective of
-    // constraint_costs().
     opy::PlacementNames<FlightCrewSchedule> names;
     names.noun = "flight assignment";
     names.element = [](const FlightCrewSchedule& s, int i) {

@@ -1,4 +1,4 @@
-"""Minimal-disruption replanning: `DisruptionCost` with a reference plan, and `disruption()`."""
+"""Replanning with few changes: `DisruptionCost` and `disruption()`."""
 
 import pytest
 
@@ -8,7 +8,7 @@ from optimaru.meeting_scheduling.models import MeetingAssignmentModel, MeetingMo
 
 
 def _grown():
-    """The demo with one more short meeting: new, so where it goes never counts."""
+    """The demo with one more short meeting, which is new and never counts."""
     problem = generate_demo_data()
     problem.meetings.append(MeetingModel(id="new-meeting", duration_in_grains=2, required_attendees=[0]))
     problem.meeting_assignments.append(MeetingAssignmentModel(id="new-assignment", meeting=len(problem.meetings) - 1))

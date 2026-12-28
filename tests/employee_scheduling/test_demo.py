@@ -1,4 +1,4 @@
-"""optimaru.employee_scheduling.demo: the sample request is deterministic and solvable."""
+"""The demo request is the same on every call and solvable."""
 
 import pytest
 

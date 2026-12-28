@@ -1,9 +1,7 @@
-"""Use-case-local engine/CP-SAT comparison on generated bin-packing instances.
+"""Engine vs CP-SAT comparison on generated bin-packing instances.
 
-The formulation, deterministic comparison instances, and CLI entry point live
-together in this use-case package. Falkenauer's public instances run
-through ``public_benchmark.py`` (downloaded on demand); these instances need no
-download, so CI can smoke-test both solvers.
+These instances need no download, so CI can run both solvers on them. Falkenauer's public instances run through
+``public_benchmark.py``.
 """
 
 from __future__ import annotations

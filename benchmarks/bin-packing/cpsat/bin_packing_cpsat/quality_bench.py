@@ -1,21 +1,14 @@
 """Search-quality regression check on generated instances (no download needed).
 
-A search review (finding SQ-1) found the C++ search 1-2 bins behind a pure-Python
-simulated-annealing baseline on instances with colours and conflicts: EmptyBinMove
-checks the capacity only, so emptying a bin into the others nearly always broke a
-colour or a conflict, and late acceptance rejected the move. RepackMove closes that
-gap. This script keeps the review's instances and, with ``--check``, fails when the
-engine uses more bins than the recorded baseline on one of them or ends infeasible
-anywhere.
+With ``--check`` it fails when the engine uses more bins than the recorded baseline on an instance, or ends
+infeasible anywhere.
 
     uv run bin-packing-quality-bench --seconds 2 --seeds 1,2,3 --check
     uv run bin-packing-quality-bench --extra --seconds 10   # the full table
 
-The default set is the review's four coloured instances and their plain twins
-(the same weights, no colours or conflicts), so a change that helps the coloured
-ones at the plain ones' expense shows too. ``--extra`` adds the instances the
-README table also covers: the web demo, the web demo six times over, the
-benchmark's generated instances and larger ones.
+The default set is four instances with colours and conflicts, and the same four without them, so that a change
+that helps one kind at the cost of the other shows. ``--extra`` adds the other instances of the README table:
+the web demo, the web demo six times over, the benchmark's generated instances and larger ones.
 """
 
 from __future__ import annotations

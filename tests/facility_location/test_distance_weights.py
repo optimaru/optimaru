@@ -11,9 +11,8 @@ from optimaru.facility_location.constraints import (
 )
 from optimaru.facility_location.models import FacilityLocationProblemModel
 
-# Two facilities 1 degree apart; a small consumer next to F0, a big one next to F1. One facility
-# must close (setup costs dominate unless distance is weighted), and which one depends on who is
-# heavier.
+# Two facilities 1 degree apart, a small consumer next to F0 and a big one next to F1. The setup costs leave
+# room for one facility; the heavier consumer decides which.
 _FACILITIES = [
     {"id": "F0", "location": {"latitude": 0.0, "longitude": 0.0}, "setup_cost": 1_000_000, "capacity": 100},
     {"id": "F1", "location": {"latitude": 1.0, "longitude": 0.0}, "setup_cost": 1_000_000, "capacity": 100},
@@ -49,8 +48,7 @@ def _open(model):
 
 
 def test_weights_pick_the_facility_near_the_heavy_consumer():
-    # Unweighted, 0.8 deg (88,800 m x 6) is cheaper than a second setup (1M x 2): one facility,
-    # either. Weighted, the heavy consumer pulls everything to its side.
+    # Unweighted, 0.8 deg (88,800 m x 6) is cheaper than a second setup (1M x 2): one facility, either one.
     assert _open(_model(small_weight=1.0, big_weight=1.0)) in ({"F0"}, {"F1"})
     assert _open(_model(small_weight=0.01, big_weight=1.0)) == {"F1"}
     assert _open(_model(small_weight=1.0, big_weight=0.01)) == {"F0"}
@@ -73,7 +71,7 @@ def test_the_default_weight_scores_as_before():
 
 
 def test_a_given_matrix_replaces_the_euclidean_distance():
-    # The matrix says F0 is far from both consumers: everything goes to F1.
+    # By the matrix, F0 is far from both consumers.
     model = _model(distances=[[500_000, 1_000], [500_000, 1_000]])
     assert _open(model) == {"F1"}
     core = model.to_core()
@@ -169,7 +167,7 @@ def test_magnitudes_that_lose_exactness_are_refused():
     with pytest.raises(ValueError, match="2\\^53"):
         fl.calculate_score(_model(big_weight=1e12).to_core())  # 88,800 m x 1e12 > 2^53
     with pytest.raises(ValueError, match="2\\^53"):
-        # Each cell fits, their sum does not.
+        # Each distance fits, their sum does not.
         fl.calculate_score(_model(distances=[[2**52, 0], [2**52 + 4096, 0]]).to_core())
     with pytest.raises(ValidationError):
         _model(distances=[[2**53 + 1, 0], [0, 0]])

@@ -5,19 +5,9 @@
 
 namespace fp {
 
-// Medium, weight 1: afterIdealEndTimeCost — the minutes a job runs past the
-// time it should ideally be done by (Job::idealEndTime). Raw cost per line =
-// the sum over its jobs of max(0, end - idealEndTime), so 0 = every job on
-// the line ends by its ideal time. Missing the ideal time is a cost, missing
-// maxEndTime is a violation, which is why the two sit on different levels
-// with otherwise identical shapes.
-//
-// The weight is in MEDIUM units: the domain folds the medium level into the
-// engine's soft level as `medium * kMediumUnit` (kMediumUnit = 10^10,
-// kMediumFold in domain.hpp), and the decomposed calculator applies that
-// fold, so the component carries no 10^10 factor. hard() makes it 1 hard per
-// minute, soft() 1 soft per minute (outside the fold), and an explicit weight
-// is in units of the level in effect (medium by default).
+// Minutes past the ideal end time. Per line: the sum over its jobs of max(0, end - idealEndTime).
+// The weight is in units of the level in effect: medium minutes by default, without the fold's
+// 10^10.
 struct AfterIdealEndTimeCost final : detail::LineTimesConstraint<AfterIdealEndTimeCost> {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Medium;

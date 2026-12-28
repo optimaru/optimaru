@@ -16,9 +16,7 @@
 #include "ts/move/custom/team_count_targets.hpp"
 #include "optimaru/utils/random.hpp"
 
-// A build's own moves (docs/build-extensions.md, "A build's own moves"): its header
-// registers a MoveExtension for this use case's solution type, which every engine
-// below adds before it solves. This repository has none.
+// A build's own moves (docs/build-extensions.md, "A build's own moves"). This repository has none.
 #if __has_include("ts/ext/moves.hpp")
 #include "ts/ext/moves.hpp"
 #endif
@@ -27,10 +25,8 @@ namespace ts {
 
 namespace {
 
-// The counts TeamCountMove steers by, read off the assembly's shared TeamDays
-// (both hard constraints bind it, so the default assembly always has it):
-// nothing to keep in step, every read O(1). The context hears every
-// assignment, inside a batch too, so it is current at every read.
+// The counts TeamCountMove reads, from the assembly's TeamDays. Always current, also inside a
+// batch: the context hears every assignment.
 class ContextCounts {
 public:
     static constexpr bool kOwned = false;
@@ -47,13 +43,9 @@ private:
     const TeamDays* days_;
 };
 
-// The same counts kept by the operator itself, for an assembly without
-// TeamDays (picks that leave out both hard constraints). The
-// unavailability-fact counts are problem data, counted once; the loads, the
-// loaded-team count and the occupancy are recounted from a solution by sync()
-// and follow the owner's own assignments through moved(). They are defined as
-// in TeamDays: an unassigned slot (team -1) counts nowhere, and a team is
-// loaded when it holds at least one slot.
+// The same counts kept by the move itself, for an assembly without TeamDays (picks without the two
+// hard constraints). sync() counts them from a solution, moved() follows the move's own
+// assignments. Defined as in TeamDays.
 class OwnedCounts {
 public:
     static constexpr bool kOwned = true;
@@ -77,7 +69,7 @@ public:
         }
     }
 
-    // One slot on `day` went from team `from` to team `to` (either may be -1).
+    // A slot on `day` went from team `from` to team `to` (either may be -1).
     void moved(int from, int to, int day) {
         if (from >= 0) {
             --cellCnt_[cellOffset(from, day)];
@@ -106,47 +98,22 @@ private:
     int loaded_ = 0;
 };
 
-// ---------------------------------------------------------------------------
-// TeamCountMove — the domain macro move (adopted on the quality bench)
-// ---------------------------------------------------------------------------
-// Why a macro move: medium 3 (assignmentCountImbalanceCost) is
-// LoadBalance::unfairness over the teams that currently hold at least one
-// assignment — an unloaded team
-// drops out of the balance. With A assignments over n loaded teams the
-// best reachable unfairness is sqrt(r * (n - r) / n), r = A mod n: ZERO
-// whenever n divides A. On the demo (72 assignments, 7 teams) the 7-team
-// optimum is sqrt(10/7) = 1.19523 medium — 1.19523e6 of engine soft — while a
-// 6-team schedule with 12 assignments each scores medium 0. Change/swap moves
-// can never cross that gap: emptying a team walks through states like
-// {12,12,12,12,12,11,1} (unfairness ~10), an order of magnitude WORSE than
-// either end, so late acceptance rejects every step of the path.
+// Changes the number of loaded teams in one move. Teams without an assignment are left out of
+// assignmentCountImbalanceCost, so its best value depends on the number n of loaded teams: with A
+// assignments it is 0 when n divides A. The demo (72 assignments, 7 teams) reaches 1.19523 medium
+// with 7 teams and 0 with 6. Change and swap moves cannot get there: emptying a team passes through
+// loads like {12,12,12,12,12,11,1}, about ten times worse than either end, and late acceptance
+// rejects every step.
 //
-// So this operator walks it in one candidate move: pick a target loaded-team
-// count n (biased toward the counts whose theoretical optimum is best) and
-// reshape the schedule to load exactly n teams — draining teams into the
-// least-loaded free ones when n is below the current count, activating spare
-// teams by pulling assignments off the fullest ones when it is above. The
-// result is scored and accepted/rejected as a single move like any other; the
-// operator never bypasses the score, and a reshape that breaks a hard
-// constraint or lands worse is rolled back.
+// The move draws a target n, the counts with the lowest bound first, and reshapes the schedule: it
+// drains teams into the least loaded others, or fills idle teams from the fullest ones. Both
+// directions are needed: with drains alone the search stays on the first count that improved. The
+// result is accepted or undone like any move. When no target is better than the current count, or
+// the reshape is not possible, it makes a random change move.
 //
-// Both directions are needed: draining is what escapes the initial all-teams
-// state, but drains alone strand the search on the first count that happened
-// to improve — the demo's 12-team scale-up settles on 8 loaded teams
-// (medium 1.22474) and can no longer reach the 10-team layout that scores
-// medium 0, because every path there is uphill (measured: R1 vs R2 on M).
-//
-// When no target beats the current count the operator falls back to a
-// builtin-equivalent random change move, so the step it was drawn on does
-// something.
-//
-// The operator steers by four counts: the per-team loads, the loaded-team
-// count, and the per-(team, day) occupancy and unavailability-fact counts.
-// `Counts` supplies them: ContextCounts reads the assembly's TeamDays;
-// OwnedCounts keeps its own copy, recounted from the working solution at the
-// start of every apply() and updated at every assignment the operator makes,
-// which is exactly when TeamDays hears it. Both give the same answers at every
-// read, so both propose the same reshapes from the same state and rng.
+// `Counts` supplies loads, loaded teams, assignments and facts per (team, day): ContextCounts from
+// TeamDays, or OwnedCounts, counted at the start of every apply(). Both give the same answers, so
+// both propose the same reshapes.
 template <typename Counts>
 class TeamCountMove final : public optimaru::MoveOperator<TournamentSchedule> {
 public:
@@ -172,9 +139,6 @@ public:
         counts_.sync(ctx.editor.solution());
         const int loaded = counts_.loadedTeamCount();
 
-        // Targets worth trying: loaded-team counts whose theoretical optimum
-        // beats the current count's, drawn best-first
-        // (move/custom/team_count_targets.hpp).
         const int target =
                 drawTeamCountTarget(targetOrder_, idealPenalty_, loaded, rng, candidates_);
         if (target < 0) return applyRandomChange(ctx, rng, entities);
@@ -212,11 +176,9 @@ public:
     }
 
 private:
-    // The teams to empty: `count` of the currently loaded, drainable ones.
-    // Half the time a random draw, half the time the coverage-greedy pick
-    // below — the random draw alone rarely finds a workable subset (dropping
-    // 4 of 12 teams is 495 subsets, only a few of which keep every day
-    // coverable), and a deterministic pick would propose the same subset
+    // The teams to empty: `count` of the loaded ones without a pinned assignment. Half the time
+    // random, half the time by the greedy choice below: a random draw rarely leaves every day
+    // coverable (4 of 12 teams are 495 subsets), and a fixed choice would propose the same teams
     // forever.
     bool selectDrainSet(int count, std::mt19937_64& rng) {
         if (count <= 0) return false;
@@ -229,12 +191,9 @@ private:
         optimaru::random_shuffle(pool_.begin(), pool_.end(), rng);
         if ((rng() & 1U) == 0U) return markDrainSet(count);
 
-        // Coverage-greedy: a day holding c assignments needs c teams that are
-        // both kept and available on it, or the drain cannot come back
-        // hard-feasible. Remove teams one at a time, each time the one that
-        // costs the fewest such coverage slots (ties: the team with the most
-        // unavailable days, then the shuffle order), tracking how much slack
-        // every day has left.
+        // A day with c assignments needs c teams that stay and are available. Remove one team at a
+        // time, each time the one that costs the fewest such places (ties: the most unavailable
+        // days, then the shuffled order); slack_ is what each day has to spare.
         slack_.assign(assignmentsOfDay_.size(), 0);
         for (std::size_t d = 0; d < assignmentsOfDay_.size(); ++d) {
             int available = 0;
@@ -282,10 +241,9 @@ private:
         drainSetSize_ = 0;
     }
 
-    // The opposite direction: bring (target - loaded) idle teams back in, each
-    // filled up to the target's fair share by taking assignments off the
-    // fullest team playing that day. Donors never fall below the fair share,
-    // so the reshape lands on an evenly balanced layout in one move.
+    // Brings (target - loaded) idle teams back in and fills each to the target's fair share, taking
+    // slots from the fullest team that plays that day. No donor falls below the fair share, so the
+    // move ends evenly balanced.
     bool applyGrow(optimaru::OperatorContext<TournamentSchedule>& ctx, std::mt19937_64& rng,
                    std::vector<int>& entities, int target) {
         TournamentSchedule& schedule = ctx.editor.solution();
@@ -334,11 +292,8 @@ private:
         return !touched_.empty();
     }
 
-    // Least-loaded kept team that keeps the move hard-feasible: not already
-    // playing that day (teamConflictCost) and not unavailable on it
-    // (teamUnavailabilityCost). Falls back to ignoring the unavailability so
-    // a drain is completed and judged by the acceptor rather than left
-    // half-done.
+    // The least loaded remaining team that does not play that day and is available. Without one, an
+    // unavailable team, so that the drain is complete and the acceptance rule judges it.
     int bestReplacement(int team, int day, std::mt19937_64& rng) const {
         const std::vector<std::int64_t>& loads = counts_.teamLoads();
         const int teamCount = static_cast<int>(loads.size());
@@ -372,7 +327,7 @@ private:
         return best >= 0 ? best : relaxed;
     }
 
-    // Builtin-equivalent change move (see the class comment).
+    // The engine's uniform change move.
     bool applyRandomChange(optimaru::OperatorContext<TournamentSchedule>& ctx, std::mt19937_64& rng,
                            std::vector<int>& entities) {
         TournamentSchedule& schedule = ctx.editor.solution();
@@ -398,10 +353,8 @@ private:
         return true;
     }
 
-    // Every assignment the operator makes goes through here, so owned counts
-    // follow it within the batch (bestReplacement() and applyGrow() read
-    // them between assignments). undo_last() bypasses it: the counts are
-    // recounted at the next apply() anyway.
+    // All assignments of the move go through here, so that OwnedCounts follows them within the
+    // batch. undo_last() does not: the next apply() counts again.
     void assign(optimaru::OperatorContext<TournamentSchedule>& ctx, int assignmentIndex, int team) {
         if constexpr (Counts::kOwned) {
             const TeamAssignment& assignment =
@@ -430,32 +383,25 @@ private:
     int drainSetSize_ = 0;
 };
 
-// TeamCountMove's part of the use-case share, against 1 for change and swap
-// together (optimaru::Solver::add_move_operator): a fiftieth of those steps.
-// The move pays on few steps, and at an equal part it took the steps that
-// settle the schedule: at 30 s on the benchmark instances an equal part was
-// worse on 3 of 12 runs and better on none, this one level on 11 and worse
-// on 1.
+// TeamCountMove's weight beside 1 for change and swap together: one step in fifty (tuned on the
+// benchmark at 30 s). At a higher weight it takes the steps that settle the schedule.
 constexpr double kTeamCountWeight = 0.02;
 
-// Engine configuration shared by every start.
+// The engine configuration of every start.
 void configureEngine(const Solver::Config& config, const TournamentSchedule& schedule,
                      optimaru::Settings& engineConfig) {
     engineConfig = optimaru::settings_from(config);
-    // history_length 0 = auto-scale with the instance (see Config).
     engineConfig.acceptance.history_length =
             config.history_length != 0
                     ? config.history_length
                     : std::clamp<std::size_t>(8 * schedule.teamAssignments.size(), 400, 3200);
     // A limit that comes before late acceptance has converged ends on a descent
-    // (AcceptanceSettings::closing_descent). A length the caller set may be
-    // the one that converges at the limit, which a descent would cut short.
+    // (AcceptanceSettings::closing_descent). Not for a length the caller set: that one may converge
+    // at the limit.
     if (config.history_length == 0) engineConfig.acceptance.closing_descent = 0.1;
-    // Restart late acceptance with a doubled history when the search stalls
-    // (see AcceptanceSettings::history_growth). A schedule that TeamCountMove has
-    // brought to another number of teams starts out with uneven confrontations: a
-    // converged search never takes it, the start of a stage does. A solve that
-    // starts from a schedule the caller gave has no worse score to start over from.
+    // A stalled search restarts with twice the history (AcceptanceSettings::history_growth). After
+    // TeamCountMove a schedule starts out with uneven confrontations: a converged search rejects
+    // it, the start of a stage does not. Not for a solve that starts from a given solution.
     if (optimaru::nothing_placed(schedule)) engineConfig.acceptance.history_growth = 2.0;
     engineConfig.moves.change_weight = config.change_weight;
     engineConfig.moves.swap_weight = config.swap_weight;
@@ -463,9 +409,7 @@ void configureEngine(const Solver::Config& config, const TournamentSchedule& sch
     engineConfig.custom_moves.share = config.custom_move_probability;
 }
 
-// Builds the macro-move operator for this instance, or nullptr when reshaping
-// can never pay off (no room below the team count, or every team pinned in
-// place).
+// nullptr when no reshape can help: every team is needed, or every team has a pinned assignment.
 template <typename Counts>
 std::unique_ptr<TeamCountMove<Counts>> makeTeamCountMove(const TournamentSchedule& schedule,
                                                          Counts counts) {
@@ -488,8 +432,7 @@ std::unique_ptr<TeamCountMove<Counts>> makeTeamCountMove(const TournamentSchedul
         confrontations += ScoreCalculator::pairs(count);
         maxPerDay = std::max(maxPerDay, count);
     }
-    // A day with c assignments needs c distinct teams to stay hard-feasible
-    // and no team can play twice a day, so no schedule loads fewer than
+    // A day with c assignments needs c teams, and no team plays twice a day: at least
     // max(maxPerDay, ceil(assignments / days)) teams.
     const int minTeams = static_cast<int>(
             std::max(maxPerDay,
@@ -512,14 +455,9 @@ std::unique_ptr<TeamCountMove<Counts>> makeTeamCountMove(const TournamentSchedul
             std::move(drainable), std::move(penaltyDays), std::move(assignmentsOfDay));
 }
 
-// Guided change values for an assembly without TeamDays: the pick of
-// contextValueHint() below (uniform among the teams neither playing that day
-// nor unavailable on it, drawn in the same order with the same rng calls, so
-// the same team from the same state), with the day's occupancy counted off
-// the working solution instead of read from TeamDays. The engine edits that
-// solution in place, so the hint always sees the current schedule, whatever
-// move changed it last. O(slots that day + teams) per call. It keeps one
-// scratch vector, so one hint serves one search thread.
+// Change values for an assembly without TeamDays: the same draws as contextValueHint() below, with
+// the day's teams counted from the working solution, which the engine edits in place. O(slots of
+// the day + teams) per call. It has a scratch vector, so one hint serves one search thread.
 std::function<int(std::mt19937_64&, int)> solutionValueHint(const TournamentSchedule& schedule) {
     struct State {
         const TournamentSchedule* solution;
@@ -562,11 +500,9 @@ std::function<int(std::mt19937_64&, int)> solutionValueHint(const TournamentSche
     };
 }
 
-// The use case's own moves (in Python: config.custom_moves), each an entry of the
-// step's move table beside the small moves and the built-in strategies
-// (core/optimaru/move/move_table.hpp). To add a move:
-// write it in move/custom/ and register it here, behind a switch of the Config.
-// `counts` are the team counts the macro move reads.
+// Registers the use case's own moves (config.custom_moves in Python). To add one: write it in
+// move/custom/ and register it here, behind a switch of the Config. `counts` are what the team
+// count move reads.
 template <typename Counts>
 void registerMoves(optimaru::Solver<TournamentSchedule>& engine, const Solver::Config& config,
                    const TournamentSchedule& schedule, Counts counts) {
@@ -576,12 +512,9 @@ void registerMoves(optimaru::Solver<TournamentSchedule>& engine, const Solver::C
     }
 }
 
-// Guided change values off the assembly's TeamDays: uniform among the teams
-// that can take this assignment's day without breaking a hard constraint (not
-// already playing it, not unavailable on it). The current team occupies its
-// own cell, so it is excluded automatically; -1 falls back to the engine's
-// uniform draw when no feasible team exists. It draws exactly as
-// solutionValueHint() above, which ts_plugin_test (k) checks: change both.
+// Change values from TeamDays: uniform among the teams that are available on the assignment's day
+// and do not play it (so never the current team). -1 leaves the draw to the engine when there is
+// none. Draws exactly as solutionValueHint() above, which ts_plugin_test checks: change both.
 std::function<int(std::mt19937_64&, int)> contextValueHint(const TournamentSchedule& schedule,
                                                            const TeamDays* days) {
     const TournamentSchedule* solution = &schedule;
@@ -598,11 +531,8 @@ std::function<int(std::mt19937_64&, int)> contextValueHint(const TournamentSched
     };
 }
 
-// The search of both solve() overloads, on the calculator given. The guided
-// moves read the assembly's TeamDays; an assembly without it (picks that leave
-// out both hard constraints) gets the same counts kept by the moves (the
-// macro move's OwnedCounts, and change values counted off the working
-// solution, which the engine edits in place).
+// The search of both solve() overloads. The guided moves read the assembly's TeamDays; without it
+// (picks without the two hard constraints) they keep the same counts themselves.
 void search(const Solver::Config& config, TournamentSchedule& schedule,
             optimaru::DecomposedObjective<TournamentSchedule>& calculator) {
     const TeamDays* days = calculator.shared_context<TeamDays>();
@@ -632,10 +562,9 @@ void Solver::solve(TournamentSchedule& schedule) {
     }
     optimaru::check_config(config_);
 
-    // Independent parallel starts: each start is a single-start Solver of its
-    // own, with its own calculator — the guided move operator and the value
-    // hint read the start's working solution, so the engine's built-in
-    // multi-start (which shares one config across threads) cannot be used.
+    // Each start is a Solver of its own, with its own calculator: the move and the value hint read
+    // their start's solution, so the engine's multi-start, which shares one config, does not work
+    // here.
     if (config_.parallel_solver_count > 1) {
         optimaru::solve_parallel_starts(
                 config_, schedule, [](const Config& config, TournamentSchedule& candidate, int) {
@@ -645,12 +574,11 @@ void Solver::solve(TournamentSchedule& schedule) {
         return;
     }
 
-    // The default constraint assembly, searched like a solve with picks.
     DecomposedCalculator calculator;
     addDefaultConstraints(calculator);
     search(config_, schedule, calculator);
 
-    // The authoritative final score: a full recompute on the best solution.
+    // The final score: a full recompute on the best solution.
     schedule.score = ScoreCalculator::score(schedule);
 }
 
@@ -662,9 +590,8 @@ void Solver::solve(TournamentSchedule& schedule,
         search(config_, schedule, calculator);
     }
 
-    // Score the final solution with the caller's constraint assembly (custom
-    // weights included) and leave the calculator primed on it, so
-    // constraint_totals() explains exactly this score.
+    // Score the best solution with the caller's assembly. The calculator stays on it, so
+    // constraint_totals() explains this score.
     calculator.rebuild(schedule);
     schedule.score = calculator.score();
 }

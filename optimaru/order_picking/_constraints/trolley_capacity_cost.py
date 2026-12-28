@@ -4,9 +4,8 @@ from ..._constraint import Constraint
 class TrolleyCapacityCost(Constraint):
     """Buckets a trolley is short of. Default: hard, weight 1.
 
-    Orders never share buckets, so bucket counts round up the volume of **each
-    order** on the trolley — that rounding is exactly why splitting an order over
-    several trolleys wastes capacity."""
+    Orders do not share buckets: the volume of each order on the trolley is rounded up to whole buckets.
+    """
 
     name = "trolley_capacity_cost"
     label_en = "Trolley bucket capacity"

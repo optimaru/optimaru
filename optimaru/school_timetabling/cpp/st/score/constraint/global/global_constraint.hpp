@@ -5,13 +5,8 @@
 
 namespace st::canon {
 
-// ---------------------------------------------------------------------------
-// Cross-slot global constraints (kept from member changes: the
-// calculator delivers every lesson join/leave, including the inverse writes
-// of a rolled-back move, so exactly reversible aggregates stay consistent)
-// ---------------------------------------------------------------------------
-
-// Shared base: the aggregates are kept from joins and leaves alone.
+// Base of the globals over several slots: their totals follow from joins and leaves alone, also
+// those of a move that is taken back.
 using MemberChangeGlobalConstraint = optimaru::MemberChangeGlobalConstraint<Timetable>;
 
 }  // namespace st::canon

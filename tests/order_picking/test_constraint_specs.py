@@ -1,9 +1,4 @@
-"""optimaru.order_picking.constraints — an API for picking the cost function declaratively.
-
-"Which constraints are on", the five knobs (the level included) and repeated picks are
-covered here.
-Per-constraint values are covered by `test_order_picking.py` and the C++ tests.
-"""
+"""The constraint specs: selection, the catalog, the five knobs and repeated picks."""
 
 from types import SimpleNamespace
 
@@ -39,7 +34,7 @@ def solve(constraints=None):
 
 
 def test_list_constraints_matches_the_spec_names():
-    """Names carried by specs must be names the core actually knows."""
+    """The core knows every spec's name."""
     available = op.list_constraints()
     assert available == [
         "trolley_capacity_cost",
@@ -52,8 +47,7 @@ def test_list_constraints_matches_the_spec_names():
 
 
 def test_default_constraints_reproduce_the_default_solve():
-    """All default specs picked by hand are the default cost function: with one seed and
-    step count both solves make the same moves (the order-level ones included)."""
+    """All default specs picked by hand: with one seed and step count both solves make the same moves."""
     solutions = []
     for picks in (None, get_constraints()):
         config = op.SolverConfig()
@@ -71,7 +65,7 @@ def test_default_constraints_reproduce_the_default_solve():
 
 
 def test_picking_a_subset_drops_the_other_terms():
-    """Unlisted constraints are not scored — the split term disappears entirely."""
+    """Constraints left out are not scored."""
     baseline = solve()
     assert baseline.soft < 0
 
@@ -82,12 +76,11 @@ def test_picking_a_subset_drops_the_other_terms():
             distance_from_last_pick_task_to_path_origin_cost,
         ]
     )
-    # The split penalty (weight 1000) is gone, so soft is much less negative.
+    # Without the split cost (weight 1000) soft is much higher.
     assert distance_only.soft > baseline.soft
 
 
 def test_reweighting_one_constraint_scales_only_that_term():
-    """Raising only the split weight grows soft only; hard stays put."""
     picks = [trolley_capacity_cost]
     base = solve([*picks, order_split_by_trolley_cost])
     heavier = solve([*picks, OrderSplitByTrolleyCost(weight=100_000)])
@@ -96,10 +89,9 @@ def test_reweighting_one_constraint_scales_only_that_term():
 
 
 def test_level_can_be_flipped():
-    """Promoting a soft constraint to hard moves its penalty to the hard level.
-
-    Every pick has to ride somewhere, so (order, trolley) pairs can never be 0 —
-    raising the level always lands on hard."""
+    """Promoting a soft constraint to hard moves its cost to the hard level. (order, trolley) pairs are never 0, so
+    hard is below 0.
+    """
     soft_level = solve([trolley_capacity_cost, order_split_by_trolley_cost])
     assert soft_level.hard == 0 and soft_level.soft < 0
 
@@ -109,10 +101,7 @@ def test_level_can_be_flipped():
 
 
 def test_naming_a_constraint_twice_scores_both_picks():
-    """A constraint may be picked several times: each pick is scored on its own.
-
-    The later pick does not replace the earlier one, nor is it an error: both are
-    instances with their own knobs, and they add up."""
+    """Each pick of a constraint is scored on its own, and the picks add up."""
     twice = [TrolleyCapacityCost(), OrderSplitByTrolleyCost(), OrderSplitByTrolleyCost(weight=10)]
     assert _zero_budget(twice) == (-1, -(1000 + 10) * 3.0)
     assert get_constraints(twice) == twice
@@ -123,7 +112,6 @@ def test_naming_a_constraint_twice_scores_both_picks():
 
 
 def test_default_instance_carries_no_overrides():
-    """Module-level instances must keep the defaults (weight=None, level=None, exponent=1)."""
     for spec in get_constraints():
         assert (spec.weight, spec.level, spec.exponent) == (None, None, 1.0)
     assert get_constraints() == [
@@ -134,12 +122,8 @@ def test_default_instance_carries_no_overrides():
     ]
 
 
-# --- The catalog (constraint_info) -------------------------------------------
-
-
 def test_constraint_info_reports_the_cpp_defaults():
-    """The defaults live in C++ only; constraint_info() reads them off the default assembly."""
-    # disruption_cost (last, needs a reference plan) is in no default set.
+    # disruption_cost is in no default set.
     rows = [row for row in op.constraint_info() if row.name != "disruption_cost"]
     assert [row.name for row in rows] == op.list_constraints()
     assert [
@@ -153,9 +137,8 @@ def test_constraint_info_reports_the_cpp_defaults():
 
 
 def test_constraint_info_matches_the_raw_cost_metadata():
-    """constraint_costs() reports the same defaults (weight, level) for every constraint."""
     raw = op.constraint_costs(build_solution())
-    # disruption_cost (last, needs a reference plan) is in no default set.
+    # disruption_cost is in no default set.
     for row in [row for row in op.constraint_info() if row.name != "disruption_cost"]:
         entry = raw[row.name]
         assert (entry["weight"], entry["level"]) == (
@@ -167,11 +150,8 @@ def test_constraint_info_matches_the_raw_cost_metadata():
         assert "medium_fold" not in entry  # no medium level in this domain
 
 
-# --- The knobs ------------------------------------------------------------------
-
-
 def test_weight_none_means_the_component_default():
-    """weight=None scores exactly like the explicit default weights 1 / 1 / 1 / 1000."""
+    """weight=None scores like the explicit default weights."""
     explicit = [
         TrolleyCapacityCost(weight=1),
         DistanceFromPreviousPickTaskCost(weight=1),
@@ -184,22 +164,14 @@ def test_weight_none_means_the_component_default():
     assert score(raw) == (engine.hard, engine.soft)
 
 
-# --- Pure-Python scoring (constraint_costs -> score) ------------------------
-
-
 def _raw(constraints=None):
-    """Raw per-constraint costs of one solved solution."""
     solution = build_solution()
     op.solve(solution, time_limit_seconds=0.4, random_seed=1, constraints=constraints)
     return op.constraint_costs(solution), solution
 
 
 def test_score_reproduces_the_engine_score_exactly():
-    """Python scoring must match the engine's hard/soft exactly.
-
-    This domain has only two levels, so the comparison needs no folding. This
-    assertion pins down, in this package, that `score()` reproduces the engine's
-    applyRaw arithmetic (weights, shaping, per-unit hard rounding)."""
+    """Python scoring must match the engine's hard and soft exactly."""
     raw, solution = _raw()
     engine = op.calculate_score(solution)
     python = score(raw)
@@ -230,9 +202,7 @@ def test_score_reproduces_the_engine_score_exactly():
     ids=["demoted", "squared-split", "shaped", "repeat", "repeat-and-offsets"],
 )
 def test_score_matches_the_engine_for_arbitrary_specs(specs):
-    """Rescoring a solution solved with arbitrary specs under those specs must equal the engine score.
-
-    exponent applies per trolley, so reproducing it needs the per-unit raw costs."""
+    """Rescoring a solve with the specs it was made with gives the engine's score."""
     raw, solution = _raw(specs)
     python = score(raw, specs)
     assert python.hard == solution.score.hard
@@ -243,11 +213,7 @@ def test_score_matches_the_engine_for_arbitrary_specs(specs):
 
 
 def test_score_is_additive_over_the_picked_constraints():
-    """The total score is the sum of per-constraint scores — unlisted terms simply drop out.
-
-    Hard rounding happens per unit contribution, so splitting by constraint and
-    summing gives the same value. "How much does this term add to the score"
-    can be read without rescoring."""
+    """The total is the sum of the single constraints' scores."""
     raw, _ = _raw()
     specs = get_constraints()
     full = score(raw, specs)
@@ -257,7 +223,7 @@ def test_score_is_additive_over_the_picked_constraints():
 
 
 def test_score_reweighting_is_linear_without_rescoring():
-    """Changing only the weight scales that term linearly — no rescoring."""
+    """Changing a weight scales its term linearly."""
     raw, _ = _raw()
     base = score(raw, [order_split_by_trolley_cost])
     ten = score(raw, [OrderSplitByTrolleyCost(weight=10)])
@@ -269,16 +235,11 @@ def test_score_reweighting_is_linear_without_rescoring():
         assert ten.soft == pytest.approx(base.soft * factor, rel=1e-9)
 
 
-# --- repeated picks and the offset / clip knobs ------------------------------------
-
-
 def _hand_solution():
-    """Two orders, three trolleys parked at A1L0: t0 (2 buckets of 10) picks order 0 at
-    A1L2 (6) then order 1 at A1L5 (7); t1 (1 bucket of 10) picks order 0 at A1L5 (15,
-    two buckets); t2 stays empty.
+    """Two orders, three trolleys at A1L0. t0 (2 buckets of 10) picks order 0 at A1L2 (6), then order 1 at A1L5
+    (7); t1 (1 bucket of 10) picks order 0 at A1L5 (15, two buckets); t2 is empty.
 
-    Raw per trolley: walk [5, 5, 0], walk back [5, 5, 0], orders [2, 1, 0], buckets
-    short [0, 1, 0].
+    Raw per trolley: walk [5, 5, 0], way back [5, 5, 0], orders [2, 1, 0], buckets short [0, 1, 0].
     """
     origin = op.WarehouseLocation(0, 0, op.Side.LEFT, 0)
     trolleys = [op.Trolley(f"t{i}", buckets, 10, origin) for i, buckets in enumerate((2, 1, 1))]
@@ -294,7 +255,7 @@ def _hand_solution():
 
 
 def _zero_budget(picks):
-    """The engine's score of the hand solution under `picks`: a solve with no time keeps it."""
+    """The engine's score of the hand solution under `picks`: a solve with no time returns it unchanged."""
     solution = op.solve(_hand_solution(), time_limit_seconds=0, random_seed=1, constraints=picks)
     assert [list(trolley.pick_task_indices) for trolley in solution.trolleys] == [[0, 1], [2], []]
     return solution.score.hard, solution.score.soft
@@ -304,7 +265,7 @@ REPEAT = [DistanceFromPreviousPickTaskCost(), DistanceFromPreviousPickTaskCost(w
 
 
 def test_a_repeated_pick_by_hand():
-    """walk plus 0.5 x walk^2 per trolley: 10 + 0.5 x (25 + 25) = 35."""
+    """The walk plus 0.5 x its square per trolley: 10 + 0.5 x (25 + 25) = 35."""
     raw = op.constraint_costs(_hand_solution(), REPEAT)
     assert list(raw) == ["distance_from_previous_pick_task_cost", "distance_from_previous_pick_task_cost#2"]
     first, second = raw.values()
@@ -314,7 +275,7 @@ def test_a_repeated_pick_by_hand():
     assert "units" not in first  # every trolley is evaluated, an empty one included
     expected = (0, -35.0)
     assert score(raw, REPEAT) == expected
-    # The default costs hold the name once; the second pick reads the same raw costs.
+    # The second pick reads the same raw costs.
     assert score(op.constraint_costs(_hand_solution()), REPEAT) == expected
     assert _zero_budget(REPEAT) == expected
 
@@ -367,16 +328,18 @@ def test_the_keys_follow_the_pick_order_of_each_name():
         (OrderSplitByTrolleyCost(offset=-1, clip=False), (0, -6000.0)),  # ...or to every trolley
         (OrderSplitByTrolleyCost(offset=1, exponent=3), (0, -1000.0)),  # (2 - 1)^3 on t0 only
         (TrolleyCapacityCost(offset=-0.5), (-2, 0.0)),  # hard rounds per trolley: 1.5 -> 2, the zeros stay 0
-        # Hard rounds per trolley: 0.5 x (5 - 2) = 1.5 -> 2 on t0 and t1 (a rounded total gives 3).
+        # Hard rounds per trolley: 0.5 x (5 - 2) = 1.5 -> 2 on t0 and t1 (3 if the total were rounded).
         (DistanceFromPreviousPickTaskCost(level="hard", weight=0.5, offset=2), (-4, 0.0)),
-        # The literal formula with an offset is refused on hard; on soft it charges
-        # -3 - 2 - 3 = -8 (a reward below 3) and 2 x (-1.5 - 0.5 - 1.5) = -7.
+        # On soft, since hard refuses the literal formula with an offset: -3 - 2 - 3 = -8, and 2 x (-1.5 - 0.5 -
+        # 1.5) = -7.
         (TrolleyCapacityCost(level="soft", offset=3, clip=False), (0, 8.0)),
         (TrolleyCapacityCost(level="soft", offset=1.5, clip=False, weight=2), (0, 7.0)),
     ],
 )
 def test_offsets_by_hand_on_both_paths(pick, expected):
-    """threshold sign(x) max(0, |x| - offset)^e and literal (x - offset)^e: Python mirror == engine == hand."""
+    """Threshold sign(x) max(0, |x| - offset)^e and literal (x - offset)^e by hand: the mirror and the engine
+    agree.
+    """
     assert score(op.constraint_costs(_hand_solution()), [pick]) == expected
     raw = op.constraint_costs(_hand_solution(), [pick])
     entry = next(iter(raw.values()))
@@ -386,7 +349,7 @@ def test_offsets_by_hand_on_both_paths(pick, expected):
 
 
 def test_offset_zero_reproduces_the_plain_scores():
-    """offset 0 is the plain shaping in both modes, so a selection scores the same with or without it."""
+    """With offset 0 both modes give the plain shaping."""
     plain = [TrolleyCapacityCost(), OrderSplitByTrolleyCost(), DistanceFromPreviousPickTaskCost(exponent=2)]
     shifted = [
         TrolleyCapacityCost(offset=0.0, clip=False),
@@ -418,7 +381,6 @@ def test_offset_zero_reproduces_the_plain_scores():
     ids=["repeat", "repeat-and-offsets"],
 )
 def test_full_assert_solves_with_repeats_and_offsets(picks):
-    """ScoreChecks::Full re-checks the incremental score against a full recompute after every move."""
     solution = build_solution()
     config = op.SolverConfig()
     config.run.full_assert = True
@@ -435,9 +397,6 @@ def test_full_assert_solves_with_repeats_and_offsets(picks):
     assert score(op.constraint_costs(solution), picks) == python  # the default costs score the repeats too
 
 
-# --- Levels: hard and soft, each pick (a repeat included) on the level it names ------
-
-
 @pytest.mark.parametrize(
     ("picks", "expected"),
     [
@@ -445,9 +404,8 @@ def test_full_assert_solves_with_repeats_and_offsets(picks):
         ([TrolleyCapacityCost(level=Level.SOFT, weight=5)], (0, -5.0)),
         ([DistanceFromPreviousPickTaskCost(level=Level.HARD, weight=2)], (-20, 0.0)),
         ([TrolleyCapacityCost(level="hard")], (-1, 0.0)),  # the default level, named
-        # A repeat carries its own level and shaping: the soft walk, the hard meters beyond
-        # 3 per trolley (2 + 2), hard 2 x max(0, x - 4) (2 x (1 + 1)), and a literal copy
-        # 2 x (x - 6) per trolley, 2 x (-1 - 1 - 6) = -16, which may sit on soft but not on hard.
+        # Soft: the walk, and a literal copy 2 x (x - 6) = 2 x (-1 - 1 - 6) = -16. Hard: the meters beyond 3 (2
+        # + 2) and 2 x max(0, x - 4) = 2 x (1 + 1).
         (
             [
                 DistanceFromPreviousPickTaskCost(),
@@ -460,7 +418,7 @@ def test_full_assert_solves_with_repeats_and_offsets(picks):
     ],
 )
 def test_levels_by_hand_on_both_paths(picks, expected):
-    """A pick's level moves its term, with the weight in units of that level: engine == mirror == hand."""
+    """A pick's level moves its term; the weight is in units of that level."""
     assert score(op.constraint_costs(_hand_solution()), picks) == expected
     raw = op.constraint_costs(_hand_solution(), picks)
     for pick, key in zip(picks, instance_keys(picks)):
@@ -471,7 +429,7 @@ def test_levels_by_hand_on_both_paths(picks, expected):
 
 @pytest.mark.parametrize("level", ["medium", Level.MEDIUM])
 def test_medium_is_refused_without_a_medium_level(level):
-    """The domain has no medium level: every path refuses the pick before scoring, a repeat too."""
+    """The use case has no medium level: every path refuses the pick, a repeat too."""
     message = "constraint 'order_split_by_trolley_cost': this use case has no medium level"
     pick = OrderSplitByTrolleyCost(level=level)  # the spec cannot know the domain
     for picks in ([pick], [OrderSplitByTrolleyCost(), pick]):
@@ -482,8 +440,6 @@ def test_medium_is_refused_without_a_medium_level(level):
         with pytest.raises(ValueError, match=message):
             score(op.constraint_costs(_hand_solution()), picks)
 
-
-# --- clip=False with an offset stays off the hard score -------------------------------
 
 HARD_REFUSAL = (
     "constraint {q}: clip=False with a non-zero offset cannot be hard, because hard 0 must mean no "
@@ -508,11 +464,9 @@ def _refusal(call):
     ids=["buckets-default-hard", "buckets-level-hard", "walk-moved-to-hard"],
 )
 def test_the_literal_offset_is_refused_on_hard_on_every_path(pick, offset):
-    """A positive offset would reward the trolleys below it, so one trolley's spare buckets
-    would cancel another's shortage and an infeasible solution could score hard 0; a
-    negative one would charge every trolley, an empty one included. The engine (solve,
-    Solver, constraint_costs) and the score() mirror refuse it with the same message; the
-    CP-SAT reference's test_solve.py checks the same words."""
+    """One unit's slack could cancel another's violation, and an infeasible solution could score hard 0. The engine
+    and the `score()` mirror refuse it with the same message.
+    """
     spec = pick(offset)
     message = HARD_REFUSAL.format(q=repr(spec.name))
     repeated = [type(spec)(), spec]  # a refused repeat next to its accepted first instance
@@ -529,7 +483,7 @@ def test_the_literal_offset_is_refused_on_hard_on_every_path(pick, offset):
 
 @pytest.mark.parametrize("offset", [3.0, -3.0])
 def test_the_same_literal_pick_on_soft_is_accepted(offset):
-    """(0 - offset) + (1 - offset) + (0 - offset) per trolley, on soft, on every path."""
+    """(0 - offset) + (1 - offset) + (0 - offset)."""
     pick = TrolleyCapacityCost(level="soft", offset=offset, clip=False)
     expected = (0, -(1 - 3 * offset))
     assert score(op.constraint_costs(_hand_solution()), [pick]) == expected
@@ -554,7 +508,7 @@ def test_the_allowed_combinations_on_hard(pick, expected):
 
 
 def test_the_refusal_comes_after_every_knob_of_a_duck_typed_pick():
-    """The engine checks once a pick's knobs are all re-stated: the level a pick moves to decides."""
+    """The check runs after all knobs of a pick are read: the level it ends on decides."""
     moved = SimpleNamespace(
         name="trolley_capacity_cost", weight=None, level="soft", exponent=1.0, offset=3.0, clip=False
     )

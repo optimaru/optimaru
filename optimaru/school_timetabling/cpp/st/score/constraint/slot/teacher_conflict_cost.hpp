@@ -7,9 +7,7 @@ namespace st::canon {
 
 namespace detail {
 
-// Number of teachers standing in both lessons (teacherConflictCost counts one
-// conflict pair per shared teacher; teacher lists are tiny). A teacher listed
-// several times counts once per listing, as in the per-(teacher, slot) counts.
+// The teachers two lessons share. A teacher listed several times counts once per listing.
 inline int sharedTeachers(const Lesson& a, const Lesson& b) {
     int shared = 0;
     for (int x : a.teachers) {
@@ -18,9 +16,8 @@ inline int sharedTeachers(const Lesson& a, const Lesson& b) {
     return shared;
 }
 
-// Conflict pairs inside one lesson: a merged parallel group lists a teacher
-// once per section they take, and two sections at once is a clash wherever
-// the lesson sits (C(n, 2) per teacher listed n times).
+// Conflict pairs inside one lesson: C(n, 2) for a teacher listed n times, as when a merged parallel
+// group has two sections with one teacher.
 inline int repeatedTeachers(const Lesson& lesson) {
     int pairs = 0;
     for (std::size_t a = 0; a < lesson.teachers.size(); ++a) {
@@ -32,12 +29,8 @@ inline int repeatedTeachers(const Lesson& lesson) {
 
 }  // namespace detail
 
-// teacherConflictCost — hard, weight 1. Raw cost per slot = one point per
-// shared teacher per pair of lessons on it (team teaching occupies the slot
-// once per teacher, like per-(teacher, slot) counts:
-// C(n, 2) per (teacher, slot)), so 0 = no teacher stands in two lessons at
-// once. A lesson that lists one teacher twice (a merged parallel group whose
-// sections share a teacher) pairs with itself.
+// Pairs of one teacher's lessons at the same time: C(n, 2) per teacher and slot, with every teacher
+// of a lesson counted. A lesson that lists a teacher twice clashes with itself.
 struct TeacherConflictCost final : SlotLoadConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;

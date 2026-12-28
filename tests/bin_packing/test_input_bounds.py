@@ -16,7 +16,7 @@ def test_weights_that_add_up_past_2_53_are_refused():
 
 def test_bin_loads_refuses_a_bin_out_of_range():
     problem = bin_packing.BinPackingProblem(10, [bin_packing.Item("a", 3), bin_packing.Item("b", 4)])
-    problem.set_assignment([2_000_000_000, 0])  # sized the vector before: ~16 GB
+    problem.set_assignment([2_000_000_000, 0])  # would size a vector of ~16 GB
     with pytest.raises(ValueError, match="item 'a' has bin 2000000000, outside -1..1"):
         problem.bin_loads()
     problem.set_assignment([1, 1])

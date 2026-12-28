@@ -10,56 +10,35 @@
 
 namespace vrp {
 
-// ---------------------------------------------------------------------------
-// Group move operators
-// ---------------------------------------------------------------------------
-// The engine's moves carry one visit, or a run of one route, at a time. The
-// visits of a group (Visit::groupIndex) ride one vehicle together, so moving
-// one of them to another vehicle splits the group, and every plan on the way
-// to having moved all of them is infeasible. These operators move a group as
-// one unit instead: its visits leave their routes together and go back on one
-// vehicle, each at its cheapest feasible slot (visit_insertion.hpp) in an
-// order that respects Visit::afterVisitIndices, or stay out together when no
-// vehicle has room for all of them. No candidate ever holds a split group.
+// Moves that take a visit group (Visit::groupIndex) as one unit. The engine's moves carry one visit
+// or a run of one route, so moving a group with them goes through infeasible split states. Here the
+// visits of a group leave their routes together and go back on one vehicle, each at its cheapest
+// feasible slot in an order that respects Visit::afterVisitIndices (visit_insertion.hpp), or stay
+// unassigned together.
 //
-//   groupRuinRecreate  Takes one group out, alone or with a few more units
-//                      (the groups and single visits of nearby stops, or
-//                      other groups picked at random), and puts them back,
-//                      the larger units first. Alone, it is the relocation of
-//                      a group to its best vehicle, which also mends a group
-//                      that is split; with others, it lets groups trade places
-//                      and makes room for a group on a full vehicle. Groups
-//                      waiting whole in the unassigned pool join the
-//                      reinsertion, which is how they get routed.
+// groupRuinRecreate takes one group out, alone or with units of nearby stops or other random
+// groups, and puts them back, larger units first. Unassigned groups join the reinsertion, which is
+// how they get routed.
 //
-// The operators only read the plan (the visits, the windows, the vehicle
-// limits, the groups), never the objective, so they serve the default
-// calculator and a caller's constraint assembly alike. They are registered
-// only when the plan has a group of two or more visits.
+// The operators read only the plan, never the objective, so they work with any calculator.
+// Registered only for a plan with a group of two or more visits.
 struct GroupMoveSettings {
     bool ruinRecreate = true;
-    // The most visits one groupRuinRecreate takes out beside its first group
-    // (at least 0).
+    // The most visits taken out beside the first group (>= 0).
     int ruinMaxVisits = 30;
 };
 
-// The operators the settings turn on, to register with
-// optimaru::Solver::add_move_operator. `groups` is built from the plan of the
-// solve they are registered for. They share one workspace that holds the state
-// of that solve: make a new set for every engine solve, and never hand one set
-// to two threads.
+// The operators the settings turn on, for optimaru::Solver::add_move_operator. `groups` must come
+// from the same plan. They share one workspace with the state of the solve: make a new set for
+// every engine solve, and never share one between threads.
 std::vector<std::unique_ptr<optimaru::MoveOperator<VehicleRoutePlan>>> makeGroupMoves(
         const GroupMoveSettings& settings, std::shared_ptr<const VisitGroups> groups);
 
-// Places the groups no route holds whole yet, each on the one vehicle that
-// takes its waiting visits for the least driving: the vehicle that already
-// carries most of the group when some of it is routed, any vehicle otherwise.
-// A group no vehicle takes is parked in the unassigned pool, whole. Visits
-// the caller routed or parked stay where they are: when the vehicle carrying
-// part of a group has no room for the rest, or the caller parked one of its
-// visits, the rest waits in the pool and the group starts split, for the
-// group operator to move whole. Visits in no group are left to the engine's
-// construction.
+// Places the groups that are not on a route as a whole: on the vehicle that already has most of the
+// group, or else on the one with the least added driving. A group no vehicle takes becomes
+// unassigned, whole. Visits the caller routed or put in the unassigned list stay there; when the
+// rest of their group does not fit beside them it is unassigned, and the group starts split. Visits
+// in no group are left to the engine's construction.
 void constructGroups(VehicleRoutePlan& plan, const VisitGroups& groups);
 
 }  // namespace vrp

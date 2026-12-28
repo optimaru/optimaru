@@ -1,14 +1,7 @@
-"""Type stubs for `optimaru.facility_location._core` — the facility-location C++
-solver.
+"""Type stubs of the facility-location C++ solver.
 
-The problem object holds the solution: each consumer's `facility` (an index
-into `problem.facilities`, -1 == unassigned) is the single assignment-shape decision
-variable.
-
-Score (hard/soft, lexicographic), at the default weights: hard =
--(over-capacity demand summed over used facilities), soft = -(2 * used
-facilities' setup cost + 6 * consumer->facility meters). The weights are the
-C++ components' defaults (constraint_info()); the problem carries none.
+The problem object holds the solution: each consumer's `facility`, an index into `problem.facilities` (-1 =
+unassigned).
 """
 
 from collections.abc import Callable, Iterable, Sequence
@@ -22,17 +15,17 @@ class Score:
     @property
     def soft(self) -> float: ...
     def is_feasible(self) -> bool:
-        """True when hard >= 0: no hard constraint is violated."""
+        """True when no hard constraint is violated (hard >= 0)."""
 
 class Location:
     def __init__(self, latitude: float, longitude: float) -> None: ...
     latitude: float
     longitude: float
     def distance_to(self, other: Location) -> int:
-        """Meters: ceil(Euclidean degree distance * 111 km)."""
+        """Meters: the Euclidean distance in degrees x 111 km, rounded up."""
 
 class Facility:
-    """Problem fact: a candidate facility with a setup cost and capacity."""
+    """A candidate site with a setup cost and a capacity."""
 
     def __init__(self, id: str, location: Location, setup_cost: int, capacity: int) -> None: ...
     id: str
@@ -41,25 +34,23 @@ class Facility:
     capacity: int
 
 class Consumer:
-    """Demand served by exactly one facility."""
-
     def __init__(self, id: str, location: Location, demand: int, distance_weight: float = 1.0) -> None: ...
     id: str
     location: Location
     demand: int
     distance_weight: float
-    """What one meter of this consumer's distance costs in distance_from_facility_cost (default 1):
-    a volume or a number of trips per period makes that cost volume x distance. Finite, >= 0."""
+    """What one meter of this consumer's distance costs in distance_from_facility_cost (1), for example a volume or
+    trips per period. Finite, >= 0.
+    """
     facility: int
-    """The decision variable: index into problem.facilities; -1 == unassigned."""
+    """The decision: an index into problem.facilities; -1 = unassigned."""
     def is_assigned(self) -> bool: ...
 
 class FacilityLocationProblem:
-    """Problem and solution in one object. NOTE: `facilities` / `consumers` element access
-    returns copies; use set_assignment for bulk facility writes. `distances` returns a copy:
-    assign the whole matrix. Every score and solve reads the inputs as they are then.
-    Every facility and every consumer needs an id of its own: scoring and solving raise
-    ValueError for two facilities or two consumers with one id."""
+    """The problem and its solution. `facilities`, `consumers` and `distances` return copies: write facilities with
+    set_assignment, and assign a whole matrix to `distances`. Every score and solve reads the inputs as they are
+    then, and raises ValueError for two facilities or two consumers with one id.
+    """
 
     def __init__(
         self,
@@ -74,36 +65,34 @@ class FacilityLocationProblem:
     south_west_corner: Location
     north_east_corner: Location
     distances: list[list[int]]
-    """Consumer-to-facility meters, consumer-major (`distances[consumer][facility]`), such as road
-    distances; empty (the default) uses `Location.distance_to`. When given it must be
-    consumer_count x facility_count with values in 0..2^53: scoring, solving and
-    `total_distance_meters()` raise ValueError otherwise. The getter returns a copy; assign the
-    whole matrix back. A distance x `distance_weight` above 2^53, or weighted distances that can
-    sum above it, are refused the same way."""
+    """Consumer-to-facility meters (`distances[consumer][facility]`), such as road distances. Empty (the default) =
+    `Location.distance_to`. Otherwise consumer_count x facility_count values in 0..2^53. Scoring, solving and
+    `total_distance_meters()` raise ValueError for another shape or value, and when a distance x
+    `distance_weight`, or a sum of them, could exceed 2^53.
+    """
     @property
     def score(self) -> Score: ...
     def facility_count(self) -> int: ...
     def consumer_count(self) -> int: ...
     def total_cost(self) -> int:
-        """Setup cost of the used facilities."""
+        """Setup cost of the facilities in use."""
     def potential_cost(self) -> int:
         """Setup cost of every facility."""
     def total_distance_meters(self) -> int:
-        """Total consumer->facility distance in meters (from `distances` when given), unweighted."""
+        """Total consumer-to-facility meters (from `distances` when given), without distance_weight."""
     def used_facility_count(self) -> int: ...
     def assignment(self) -> list[int]:
-        """The current facility index per consumer (-1 == unassigned)."""
+        """The current facility index per consumer (-1 = unassigned)."""
     def set_assignment(self, assignment: list[int]) -> None:
-        """Bulk write of the decision variable."""
+        """Write every consumer's facility."""
 
 def calculate_score(problem: FacilityLocationProblem) -> Score:
-    """Full recompute of the score (also stores problem.score)."""
+    """The score at the default constraints, also stored in problem.score."""
 
 class SolverConfig:
-    """The solver settings, by stage of the solve: ``stop``, ``perturbation``, ``strategies``, ``custom_moves``, ``moves``, ``selection``, ``acceptance``, ``ruin_recreate``, ``run``.
-
-    Read and write a setting as ``config.<group>.<name>``, or give whole groups when making it:
-    ``SolverConfig(stop={"time_limit_seconds": 10})``. See `optimaru._config`."""
+    """The solver settings, by stage of the solve. Read and write one as ``config.<group>.<name>``, or give whole
+    groups when making it: ``SolverConfig(stop={"time_limit_seconds": 10})``. See `optimaru._config`.
+    """
 
     def __init__(
         self,
@@ -127,17 +116,16 @@ class SolverConfig:
         """``config.construction``: The first solution s0."""
 
         portfolio: str
-        """The construction portfolio: "off" (default), "rotate" (start i of a multi-start
-        run uses construction i mod n) or "best" (every start runs every registered
-        construction and keeps the best). Without a registered construction it changes
-        nothing as long as the construction finishes within the time limit (under a
-        portfolio it stops there and places the rest without a scan: the result may
-        leave elements unassigned or break hard constraints). See
-        docs/build-extensions.md, "Constructions of your own"."""
+        """The construction portfolio: "off" (default), "rotate" (start i of a multi-start run uses construction i
+        mod n) or "best" (every start runs every registered construction and keeps the best). Under a portfolio
+        a construction stops at the time limit, which may leave elements unassigned or hard constraints broken.
+        See docs/build-extensions.md, "Constructions of your own".
+        """
         portfolio_seconds: float
-        """"best": the wall time all constructions of a start may take together. 0 = a
-        tenth of the time limit. "best" depends on the clock, so it is not reproducible for a
-        seed; "rotate" is, as long as the construction finishes within the time limit."""
+        """"best": the wall time all constructions of a start may take together; 0 = a tenth of the time limit.
+        "best" is not reproducible for a seed, "rotate" is (while the construction finishes within the time
+        limit).
+        """
 
     construction: Construction
     """The first solution s0."""
@@ -150,8 +138,7 @@ class SolverConfig:
         step_limit: int
         unimproved_step_limit: int
         target_score: tuple[int, float]
-        """(hard, soft): stop early once bestScore >= this. (0, -inf) stops at
-        the first feasible solution."""
+        """(hard, soft): stop once the best score reaches this. (0, -inf) stops at the first feasible solution."""
 
     stop: Stop
     """When the search stops: the first limit reached."""
@@ -173,14 +160,14 @@ class SolverConfig:
         """``config.strategies``: A step's move: built-in strategies, each with its weight as its share of steps."""
 
         ruin_recreate_weight: float
-        """Destroy-and-repair as an ordinary acceptor-judged move (the engine's
-        strategies.ruin_recreate_weight); one such move costs ~ruinCount * facility
-        count score evaluations. 0 = off."""
+        """Ruin and recreate as an ordinary move, judged by the acceptance rule; one costs ~ruinCount * facility
+        count evaluations. 0 = off.
+        """
         ruin_recreate_max_ruin: int
         descent_weight: float
-        """Assignment-shape best-improvement descent strategy: probability a step runs a
-        full nearby-pair descent (~2 * facility count evaluations per sweep)
-        instead of one sampled move. 0 = off."""
+        """The probability that a step runs a best-improvement descent over nearby pairs (~2 * facility count
+        evaluations per sweep) instead of one move. 0 = off.
+        """
 
     strategies: Strategies
     """A step's move: built-in strategies, each with its weight as its share of steps."""
@@ -189,40 +176,38 @@ class SolverConfig:
         """``config.custom_moves``: A step's move: this use case's own moves, each with an equal part of their share of steps (one part stays with the small moves); and your own in C++ (`libraries`)."""
 
         share: float
-        """Share of the steps the built-in strategies leave that may draw one of the macro moves (CloseFacilityMove,
-        SwapFacilityMove, ResiteFacilitiesMove) instead of a change or a swap; 1 = all of them, divided equally
-        between each move and the small moves together."""
+        """The share of the steps left by the built-in strategies that the custom moves below and the small moves
+        divide equally (1 = all of them).
+        """
         close_facility: bool
-        """Enable the facility-closing macro move: it empties one used facility in
-        a single step, the only way past the setup-cost step function."""
+        """CloseFacilityMove: empty one used facility in a single step."""
         close_facility_keep: int
-        """How far down a consumer's distance-ordered facility list the macro moves
-        look for a new home for the consumers of a facility they close. 0 switches
-        close_facility, swap_facility and resite_facility off."""
+        """How many of a consumer's nearest facilities the custom moves look at when they close its facility. 0
+        switches close_facility, swap_facility and resite_facility off.
+        """
         close_facility_migrate_probability: float
-        """Probability that an emptied facility's consumers migrate together to one
-        alternative site instead of being redistributed over the open ones."""
+        """The probability that the consumers of an emptied facility go together to one other site instead of being
+        spread over the open ones.
+        """
         swap_facility: bool
-        """Enable SwapFacilityMove: open a closed facility and close the one that serves its
-        surroundings in a single step; the closed one's consumers go to their nearest facility with
-        room, and the facilities with room take the consumers nearer to them. Without it the search
-        keeps the facilities it first settles on."""
+        """SwapFacilityMove: open a closed facility and close the one that serves its surroundings in a single
+        step. Without it the search keeps the facilities it first settles on.
+        """
         open_facility: bool
-        """Enable OpenFacilityMove (default False): open a closed facility and let it take the
-        consumers nearer to it than to their facility while it has room, then let the facilities
-        that gave consumers away take theirs. No facility closes in the move, so it reaches a
-        solution with one facility more. Off by default: resite_facility does that too, and settles
-        who goes where afterwards."""
+        """OpenFacilityMove (off by default): open a closed facility and let it take the consumers nearer to it
+        while it has room. No facility closes, so it reaches a solution with one facility more. resite_facility
+        does that too.
+        """
         resite_facility: bool
-        """Enable ResiteFacilitiesMove: open and close up to two facilities each around one consumer,
-        then let consumers move and trade places while the distance falls, so that a set of sites is
-        judged by a good assignment."""
+        """ResiteFacilitiesMove: open and close up to two facilities each around one consumer, then let consumers
+        move and trade places while the distance falls.
+        """
         libraries: Sequence[MoveLibrary]
-        """Moves of your own in C++: what `optimaru.moves.build` and `optimaru.moves.load`
-        return. None by default. See docs/move-libraries.md."""
+        """Moves of your own in C++, from `optimaru.moves.build` or `optimaru.moves.load`. None by default. See
+        docs/move-libraries.md.
+        """
         library_share: float
-        """The part of all steps, 0 to 1, that the libraries' moves take together (0.1); the
-        other moves share the rest as they would without a library."""
+        """The part of all steps, 0 to 1, that the libraries' moves take together (0.1)."""
 
     custom_moves: CustomMoves
     """A step's move: this use case's own moves, each with an equal part of their share of steps (one part stays with the small moves); and your own in C++ (`libraries`)."""
@@ -240,12 +225,14 @@ class SolverConfig:
         """``config.selection``: What a small move moves: nearby candidates and this use case's hints."""
 
         nearby_probability: float
-        """Bias swap partners (and the LNS related ruin) toward geographically
-        close consumers with this probability. 0 = off (uniform-random)."""
+        """The probability that a swap partner (and the LNS related ruin) is drawn among nearby consumers instead
+        of among all. 0 = off.
+        """
         nearby_size: int
         value_recommender_probability: float
-        """Probability that a change move draws the consumer's new facility from
-        its value_recommender_keep nearest facilities instead of uniformly."""
+        """The probability that a change move draws the new facility from the consumer's value_recommender_keep
+        nearest instead of from all.
+        """
         value_recommender_keep: int
 
     selection: Selection
@@ -255,10 +242,10 @@ class SolverConfig:
         """``config.acceptance``: Whether the candidate becomes the current solution."""
 
         late_acceptance_size: int
-        """0 = auto: clamp(8 * consumer count, 400, 3200). The first stage's length: the search restarts with
-        a doubled history when it stalls and the next stage fits in the budget. A solve that starts
-        from a given solution keeps this one length.
-        The automatic length ends on a descent, which takes the last tenth of the limit; one of your own does not."""
+        """0 = auto: clamp(8 * consumer count, 400, 3200), ending on a descent over the last tenth of the limit (a
+        length you set does not). A stalled search restarts with twice the length while the next stage fits in
+        the budget, unless the solve starts from a given solution.
+        """
 
     acceptance: Acceptance
     """Whether the candidate becomes the current solution."""
@@ -284,49 +271,49 @@ class SolverConfig:
     """Seeds, parallel starts and debugging aids."""
 
 class Solver:
-    """Construction heuristic + Late Acceptance local search (+ adaptive
-    ruin-and-recreate). Solves IN PLACE: fills consumer.facility and
-    problem.score."""
+    """Construction, then late acceptance with ruin and recreate and the facility moves. Solves in place: sets
+    consumer.facility and problem.score.
+    """
 
     def __init__(self, config: SolverConfig = ...) -> None: ...
     def solve(self, problem: FacilityLocationProblem) -> None: ...
     def solve_with_constraints(self, problem: FacilityLocationProblem, constraints: Iterable[Any] | None = ...) -> None:
-        """Score the same solve with a caller-chosen constraint set
-        (see optimaru.facility_location.constraints). The given list replaces the default set; None
-        keeps the default set. A name may be picked several times: each pick is its own
-        instance with its own knobs, and the instances add up."""
+        """The same solve, scored by the constraints given (see `optimaru.facility_location.constraints`), None =
+        the defaults.
+        """
 
 def list_constraints() -> list[str]:
-    """Constraint names scored by this domain (default assembly order, snake_case):
-    facility_capacity_cost, facility_setup_cost, distance_from_facility_cost.
-    The same names optimaru.facility_location.constraints uses."""
+    """The constraint names, in catalog order."""
 
 def constraint_costs(
     problem: FacilityLocationProblem, constraints: Iterable[Any] | None = ...
 ) -> dict[str, dict[str, Any]]:
-    """Raw per-facility cost of every constraint, before weight/exponent/offset/level:
-    {key: {"costs": [...], "weight": float, "exponent": float, "offset": float,
-    "clip": bool, "global": bool, "level": "hard" | "medium" | "soft",
-    "reward": bool, "level_flippable": bool, "name": str, "label": str,
-    "default_weight": float, "default_level": str}}. None = the default constraints;
-    a pick list (as for solve) scores exactly those picks, each entry carrying its
-    pick's knobs, the k-th pick of a name keyed "<name>#<k>" from the second on.
-    optimaru.facility_location.constraints.score() turns it into a score. (A domain with a
-    medium level adds "medium_fold" to every entry, a scoped constraint its evaluated
-    "units".)"""
+    """Raw cost of every constraint, before weight, exponent, offset and level, in list_constraints() order: {key:
+    {"costs": [...], "weight": float, "exponent": float, "offset": float, "clip": bool, "global": bool, "level":
+    "hard" | "medium" | "soft", "reward": bool, "level_flippable": bool, "name": str, "label": str,
+    "default_weight": float, "default_level": str}}.
+
+    "costs" has one entry per facility.
+
+    None = the default constraints. With a pick list, each entry has its pick's knobs, and the k-th pick of a
+    name, from the second on, has the key "<name>#<k>". `optimaru.facility_location.constraints.score()` turns
+    it into a score.
+    """
 
 def recommend_placements(
     problem: FacilityLocationProblem, target: Any, top: int = 5, constraints: Iterable[Any] | None = None
 ) -> list[dict[str, Any]]:
-    """The best `top` places for a consumer id, best first (optimaru._placements): "value" (a facility
-    id), "score", "score_change" and "constraints". Read-only."""
+    """The best `top` places for a consumer id, best first: "value" (a facility id), "score", "score_change" and
+    "constraints". Read-only.
+    """
 
 def explain_placements(problem: FacilityLocationProblem, constraints: Iterable[Any] | None = None) -> dict[str, Any]:
-    """Per placed one, the score with the entity moved to its best other value ("alternative"), by
-    constraint; per unplaced one, its best place and "blocked_by". Read-only."""
+    """For each placed one, the score at its best other value ("alternative"), by constraint. For each unplaced
+    one, its best place and "blocked_by". Read-only.
+    """
 
 class ConstraintInfo(NamedTuple):
-    """One constraint-catalog row, read off the C++ default assembly."""
+    """One row of the constraint catalog."""
 
     name: str
     default_level: Literal["hard", "medium", "soft"]
@@ -336,10 +323,6 @@ class ConstraintInfo(NamedTuple):
     default_enabled: bool
 
 def constraint_info() -> list[ConstraintInfo]:
-    """The constraint catalog, in list_constraints() order:
-    facility_capacity_cost (hard, 1), facility_setup_cost (soft, 2),
-    distance_from_facility_cost (soft, 6); all flippable, none a reward, all
-    scored by default (default_enabled).
-
-    The last row is disruption_cost (soft, 1, default_enabled False; not in list_constraints()),
-    which a pick takes with a reference plan: DisruptionCost(reference=...)."""
+    """The constraint catalog, in list_constraints() order. The last row, disruption_cost, is in no default set: it
+    needs a reference plan.
+    """

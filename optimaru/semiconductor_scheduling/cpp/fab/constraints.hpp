@@ -1,17 +1,10 @@
 #ifndef FAB_CONSTRAINTS_HPP
 #define FAB_CONSTRAINTS_HPP
 
-// ---------------------------------------------------------------------------
-// Constraint plugins — umbrella header
-// ---------------------------------------------------------------------------
-// One component per file under score/constraint/, named after its struct
-// (MachineCapacityCost -> score/constraint/machine_capacity_cost.hpp); common.hpp
-// holds what all of them need (the calculator aliases, the shared schedule
-// view and its global base) and carries the pattern's documentation.
-//
-// Adding a component is a file, a Term, a line here (and an `emplace` in
-// defaultConstraints() below when it belongs to the default assembly), and
-// its unit formula in the evaluator and rawCostsOf (fab/score/calculation/).
+// All constraint components. Each has its own file under score/constraint/, named after its struct;
+// what they share is in common.hpp. To add one: a file with its formula for one unit, a Term, its
+// unit in the evaluator and in rawCostsOf (fab/score/calculation/), an include here and, for the
+// default set, a line in defaultConstraints() below.
 
 #include "fab/score/constraint/auxiliary_resource_capacity_cost.hpp"
 #include "fab/score/constraint/auxiliary_resource_unavailability_cost.hpp"
@@ -37,37 +30,8 @@
 
 namespace fab {
 
-// ---------------------------------------------------------------------------
-// Standard assembly
-// ---------------------------------------------------------------------------
-// Every component at its own defaults, in list_constraints() order:
-//
-//   machineEligibilityCost               hard, 1
-//   lotRoutePrecedenceCost               hard, 1
-//   machineCapacityCost                  hard, 1
-//   batchCapacityCost                    hard, 1
-//   batchFamilyConflictCost              hard, 1
-//   missingSetupTimeCost                 hard, 1
-//   machineUnavailabilityCost            hard, 1
-//   maxQueueTimeCost                     hard, 1
-//   minQueueTimeCost                     hard, 1
-//   missingTransportTimeCost             hard, 1
-//   auxiliaryResourceCapacityCost        hard, 1
-//   auxiliaryResourceUnavailabilityCost  hard, 1
-//   pinnedAssignmentsCost                hard, 1
-//   maxCycleTimeCost                     hard, 1
-//   machinePreferenceCost                soft, 1
-//   minBatchSizeCost                     soft, 1
-//   machineLoadImbalanceCost             soft, 1
-//   weightedTardinessCost                soft, 10
-//   cycleTimeCost                        soft, 1
-//   makespanCost                         soft, 1
-//
-// This assembly is what solve(schedule) scores with, and it scores
-// bit-for-bit like ScoreCalculator (both read the same kDefaultWeight
-// constants). It is also the domain's constraint catalog: constraint_info()
-// reads the defaults off it, so they live in the component constructors and
-// nowhere else.
+// The default constraints, each with its own defaults. constraint_info() reads the catalog off this
+// assembly. Change single ones by name:
 //
 //     DecomposedCalculator calc;
 //     defaultConstraints()

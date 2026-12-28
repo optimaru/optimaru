@@ -1,10 +1,8 @@
 """Engine vs CP-SAT comparison for quadratic assignment.
 
-Both solvers get the same instances and wall-clock budget; both answers are
-rescored by the use case's own evaluator (`quadratic_assignment.constraint_costs`).
-The CP-SAT reference model is O(n^4), so the instances stay small (QAPLIB-size
-runs live in `public_benchmark.py`).
-Run: `uv run python -m quadratic_assignment_cpsat.benchmark --seconds 10`.
+Both solvers get the same instances and the same time; `quadratic_assignment.constraint_costs` scores both
+answers. The CP-SAT reference model is O(n^4), so the instances stay small (QAPLIB-size runs live in
+`public_benchmark.py`). Run: `uv run python -m quadratic_assignment_cpsat.benchmark --seconds 10`.
 """
 
 from __future__ import annotations

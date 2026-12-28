@@ -1,4 +1,4 @@
-"""optimaru.quadratic_assignment.models — the canonical JSON contract and its conversion to the engine object."""
+"""The pydantic model and its engine conversion."""
 
 import json
 from pathlib import Path
@@ -13,8 +13,9 @@ FIXTURES = Path(__file__).parent / "fixtures"
 
 
 def rich(assignment=None) -> QuadraticAssignmentProblemModel:
-    """Every fact: unsorted dict orders, a facility pinned twice, a repeated forbidden row, partial
-    demand / capacity maps, a direct-cost matrix with a negative entry."""
+    """Every feature: unsorted dicts, a facility fixed twice, a repeated forbidden row, partial demands and
+    capacities, a negative direct cost.
+    """
     return QuadraticAssignmentProblemModel(
         facilities=["Fa", "Fb", "Fc", "Fd"],
         locations=["Lw", "Lx", "Ly", "Lz"],
@@ -87,7 +88,7 @@ def test_from_core_of_a_partial_assignment_leaves_the_results_empty():
 
 
 def test_from_core_of_an_unscored_core_leaves_the_score_empty():
-    """A core that was never scored has no score (not 0hard/0soft); total_cost comes from the assignment."""
+    """No score, instead of 0hard/0soft; total_cost comes from the assignment."""
     model = QuadraticAssignmentProblemModel(
         facilities=["a", "b"],
         locations=["x", "y"],
@@ -148,19 +149,17 @@ def test_solving_the_model_returns_a_new_solved_model_and_leaves_the_input_alone
     ],
 )
 def test_to_core_refuses_an_assignment_it_cannot_represent(assignment, message):
-    """One facility per location and one location per facility: a non-injective map raises."""
     with pytest.raises(ValueError, match=message):
         rich(assignment).to_core()
 
 
 def test_model_level_scoring_needs_a_complete_assignment():
-    """On a model, calculate_score / constraint_costs need every location."""
     model = rich({"Lw": "Fd", "Lx": "Fa"})
     with pytest.raises(ValueError, match=r"missing: \['Ly', 'Lz'\]"):
         qap.calculate_score(model)
     with pytest.raises(ValueError, match=r"missing: \['Ly', 'Lz'\]"):
         qap.constraint_costs(model)
-    # The engine object scores the partial state (an unassigned facility contributes nothing).
+    # The engine object may be partial: an unassigned facility adds nothing.
     core = model.to_core()
     raw = qap.constraint_costs(core)
     assert raw["pinned_assignments_cost"]["costs"] == [1.0, 0.0, 0.0, 1.0]  # Lw holds Fd, Lz is empty
@@ -199,7 +198,6 @@ def test_validators_are_unchanged(change, message):
 
 
 def test_negative_matrix_entries_stay_accepted():
-    """There is no sign validation: negative flows, distances and direct costs are scored as given."""
     model = QuadraticAssignmentProblemModel(
         facilities=["A", "B"],
         locations=["X", "Y"],
@@ -215,7 +213,7 @@ def test_negative_matrix_entries_stay_accepted():
 
 
 def test_the_core_validates_what_a_direct_caller_could_get_wrong():
-    """A core built by hand is checked by the C++ prepare(), as ValueError."""
+    """prepare() checks a core built by hand; its errors arrive as ValueError."""
     core = rich().to_core()
     core.fixed_assignments = [qap.FixedAssignment(0, 1), qap.FixedAssignment(0, 2)]
     with pytest.raises(ValueError, match="fixed more than once"):
@@ -244,7 +242,7 @@ def test_the_core_validates_what_a_direct_caller_could_get_wrong():
 
 
 def test_a_fact_written_after_scoring_is_picked_up():
-    """Fact setters drop the prepared caches, so the next score sees the new numbers."""
+    """Fact setters drop the prepared caches."""
     core = rich().to_core()
     before = qap.calculate_score(core).soft
     core.flows = [[row_value * 2 for row_value in row] for row in core.flows]

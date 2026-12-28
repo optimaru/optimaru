@@ -137,7 +137,7 @@ def test_without_the_parameters_no_cost_is_needed():
 
 
 def test_a_compiled_problem_is_solved_as_it_is():
-    """The check is the model's: an engine object carries no record of what was set on purpose."""
+    """The check is the model's: an engine object does not know what the caller set."""
     core = problem().to_core()
     cl.solve(core, time_limit_seconds=0, constraints=without(get_constraints(), "group_split_cost"))
 
@@ -158,7 +158,6 @@ def test_a_priority_needs_one_of_the_costs_that_count_left_out_items():
 
 
 def shipped(**container) -> ContainerLoadingProblemModel:
-    """A carton with shipping terms: rate tables, a dim_divisor, a zone and a tare."""
     return ContainerLoadingProblemModel.model_validate(
         {
             "containers": [

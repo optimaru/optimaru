@@ -8,13 +8,9 @@
 
 namespace mc {
 
-// Hard, weight 1: partitionSizeBoundsCost — the vertices a side has fewer
-// than min_partition_size or more than max_partition_size. Raw cost per side
-// u = max(0, min - n_u) + max(0, n_u - max) with n_u the side's size (min
-// defaults to 0, max to |V|), so 0 = both sides within the bounds. The clamp is not
-// additive per member, but its delta is exact all the same: the side's size with and
-// without the vertex, both read off members.size() (the vertex is a member right
-// after a join and no longer one after a leave; problem.side says which).
+// Vertices below the minimum or above the maximum size of a side. Per side: max(0, min - n) +
+// max(0, n - max). The delta compares the side with and without the vertex, which is a member right
+// after a join and none after a leave; problem.side says which.
 struct PartitionSizeBoundsCost final : McUnitConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;

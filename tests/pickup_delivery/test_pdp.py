@@ -1,9 +1,4 @@
-"""Tests for the optimaru.pickup_delivery bindings.
-
-The constraint semantics are covered exhaustively in the C++ suite
-(`cpp/pdp_test.cpp`); these check that the Python surface exposes them
-faithfully and that solving through the bindings produces a coherent plan.
-"""
+"""The Python bindings of optimaru.pickup_delivery. The constraints are tested in C++ (`cpp/pdp_test.cpp`)."""
 
 from __future__ import annotations
 
@@ -38,7 +33,7 @@ def hour_minute(hour: int, minute: int) -> int:
 
 
 def build_two_request_plan(demand: int = 4, capacity: int = 10) -> pdp.PdpRoutePlan:
-    """One vehicle, two requests, laid out so every expectation is exact."""
+    """One vehicle, two requests, with every cost easy to compute by hand."""
     locations = [
         pdp.Location(43.77, 11.25),  # 0 depot
         pdp.Location(43.78, 11.26),  # 1 pickup 1
@@ -97,7 +92,6 @@ def test_fully_dropped_request_is_medium_not_hard():
 
 
 def test_capacity_is_a_running_peak_not_a_route_total():
-    """Two overlapping requests break capacity; the same two in sequence do not."""
     overlapping = build_two_request_plan(demand=6)
     overlapping.vehicles[0].node_indices = [0, 2, 1, 3]  # p1 p2 d1 d2
     overlapping.rebuild_unassigned_pool()
@@ -119,14 +113,14 @@ def test_solve_produces_a_feasible_coherent_plan():
 
     assert plan.score.is_feasible()
 
-    # Every stop is routed exactly once, or sits in the unassigned pool.
+    # Every stop is on one route or in the unassigned list, once.
     seen: list[int] = []
     for vehicle in plan.vehicles:
         seen.extend(vehicle.node_indices)
     seen.extend(plan.unassigned_node_indices)
     assert sorted(seen) == list(range(len(plan.nodes)))
 
-    # The reported score survives a from-scratch recompute.
+    # The reported score equals a full recompute.
     reported = (plan.score.hard, plan.score.medium, plan.score.soft)
     recomputed = pdp.calculate_score(plan)
     assert (recomputed.hard, recomputed.medium, recomputed.soft) == reported
@@ -169,7 +163,7 @@ def test_request_move_knobs_are_settable():
     ],
 )
 def test_request_moves_alone_keep_every_request_whole(switches):
-    """Only the operators under test: no stop-granular kick, no older pair move."""
+    """Only the operators under test: no kick and no pair moves."""
     plan = pdp.build_random_instance(request_count=20, vehicle_count=3, seed=7)
     config = pdp.SolverConfig()
     config.stop.step_limit = 3000
@@ -198,10 +192,10 @@ def test_request_moves_alone_keep_every_request_whole(switches):
 
 
 def test_soft_time_windows_are_broken_by_the_stop_moves_not_the_request_moves():
-    """The request moves only place a request inside its windows, whatever level they are scored on.
+    """The request moves place a request only inside its windows, whatever level these are scored on.
 
-    Here no stop can be reached in time. With the windows soft, routing a request late
-    beats leaving it out, and the plan that does so comes from the engine's own moves.
+    Here no stop can be reached in time. With the windows on soft, routing a request late beats leaving it out,
+    and the engine's own moves find that plan.
     """
     from optimaru.pickup_delivery.constraints import MaxEndTimeCost, get_constraints
 
@@ -221,7 +215,7 @@ def test_soft_time_windows_are_broken_by_the_stop_moves_not_the_request_moves():
 
     assert plan.unassigned_node_indices == []
     assert (plan.score.hard, plan.score.medium) == (0, 0)
-    # The default constraints call the same plan late.
+    # On the default constraints the same plan is late.
     assert pdp.calculate_score(plan).hard < 0
 
 
@@ -229,7 +223,6 @@ def _request(name="R", pickup="P", dropoff="D"):
     return models.DeliveryModel(
         id=name,
         demand=1,
-        # Service minutes make dropping the request cost medium.
         pickup=models.StopModel(id=pickup, location=(0, 1), service_duration=60),
         dropoff=models.StopModel(id=dropoff, location=(0, 2), service_duration=60),
     )
@@ -279,7 +272,7 @@ def test_profiles_become_matrices_over_depots_then_stops():
 
 
 def test_json_vehicles_default_to_twenty_stops_and_open_routes():
-    """JSON contract defaults: 20-stop limit, one-way. C++ vehicles have both off."""
+    """JSON defaults: 20 stops, one way. C++ vehicles have no stop limit."""
     vehicle = models.VehicleModel(id="V", capacity=1, start_depot="H")
     assert vehicle.max_stops == 20
     assert vehicle.end_depot is None
@@ -302,19 +295,18 @@ def _solve(vehicle_fields, durations, *, depots=("H",), distances=None, constrai
     return models.solve_request(request, constraints=constraints)
 
 
-# start -> P 10, P -> D 20, D -> start 100 (asymmetric on purpose).
+# start -> P 10, P -> D 20, D -> start 100 (asymmetric).
 LEGS = {"H": {"P": 10, "D": 30}, "P": {"H": 10, "D": 20}, "D": {"H": 100, "P": 20}}
 
 
 def test_routes_are_open_unless_the_vehicle_has_an_end_depot():
-    """One-way by default: the route ends at the dropoff and no closing leg is scored."""
+    """The route ends at the dropoff, and no closing leg is scored."""
     one_way = _solve({}, LEGS)
     assert one_way.feasible and not one_way.unassigned
     assert [stop.stop_id for stop in one_way.routes["V"]] == ["P", "D"]
     assert one_way.total_driving_seconds == 30
     assert one_way.score == "0hard/0medium/-30soft"
-    # Post-processed per-vehicle figures: P arrives at 10 and leaves at 70,
-    # D arrives at 90 and leaves at 150; the open route ends there.
+    # P is reached at 10 and left at 70, D reached at 90 and left at 150, where the open route ends.
     assert one_way.vehicle_metrics["V"].model_dump() == {
         "stops": 2,
         "requests": 1,
@@ -351,8 +343,8 @@ def test_a_route_may_end_at_another_depot():
 
 
 def test_a_request_reachable_only_over_a_missing_pair_stays_unassigned():
-    # P -> D is not given: it costs the missing value, which no time window of the day
-    # survives, so the request waits rather than arrive days late.
+    # P -> D is not given and takes the missing value, which no time window of the day allows, so the request
+    # stays unassigned.
     solution = _solve({}, {"H": {"P": 10}})
     assert solution.feasible and solution.unassigned == ["R"]
 
@@ -460,8 +452,8 @@ def test_package_solve_reports_new_bests():
 
 
 def _new_bests(acceptor) -> list:
-    # A step limit only: the 4,000 steps end long before the default 30 s, so the cooling
-    # follows the step count and a seed repeats.
+    # A step limit, so that the cooling follows the step count and a seed repeats. It ends long before the
+    # default 30 s.
     config = pdp.SolverConfig()
     config.stop.step_limit = 4000
     config.run.random_seed = 5
@@ -473,6 +465,7 @@ def _new_bests(acceptor) -> list:
 
 
 def test_simulated_annealing_is_not_hill_climbing():
-    """Simulated annealing starts at the automatic temperature (1% of the start's soft level):
-    at the engine's own (0, 0) it took no worsening move, which is hill climbing."""
+    """The automatic temperature (1% of the start's soft level) accepts worsening moves; a temperature of 0 would
+    be hill climbing.
+    """
     assert _new_bests(pdp.AcceptorType.SIMULATED_ANNEALING) != _new_bests(pdp.AcceptorType.HILL_CLIMBING)

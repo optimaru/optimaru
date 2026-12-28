@@ -1,7 +1,6 @@
-// Bin-packing demo: the web demo instance (20 items, capacity 100, four
-// colours and three conflict pairs). The weights sum to 746, so at least
-// ceil(746 / 100) = 8 bins are needed. Solves for N seconds (default 2) and
-// asserts a feasible (0hard) result.
+// Demo: 20 items, capacity 100, four colours and three conflict pairs, solved for N seconds
+// (default 2). The weights sum to 746, so 8 bins are the least. Fails unless the result is
+// feasible.
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>

@@ -1,4 +1,4 @@
-"""Loads picked up on the route (`picked_up_at`): pickup-and-delivery orders beside depot deliveries."""
+"""Loads picked up on the route (`picked_up_at`), beside depot deliveries."""
 
 import pytest
 
@@ -37,7 +37,6 @@ def visit(visit_id, **fields) -> VisitModel:
 
 
 def order(pickup, dropoff, demand, **dropoff_fields) -> list[VisitModel]:
-    """A pickup-and-delivery order: picked up at `pickup`, delivered at `dropoff`."""
     group = f"{pickup}{dropoff}"
     return [
         visit(pickup, demand=0, group=group),
@@ -68,14 +67,14 @@ def test_the_load_rises_at_the_pickup_and_falls_at_the_delivery():
     plan = routed(model_input, ["P", "A", "Q"])
     assert vrp.constraint_costs(plan)["vehicle_capacity_cost"]["costs"][0] == 1
     assert vrp.calculate_score(plan).hard == -1
-    # A first: 5, then 0, then 6.
+    # A first: 5, 0, then 6.
     plan = routed(model_input, ["A", "P", "Q"])
     assert vrp.constraint_costs(plan)["vehicle_capacity_cost"]["costs"][0] == 0
     assert vrp.calculate_score(plan).hard == 0
 
 
 def test_the_summed_demand_still_holds_without_pickups():
-    # The same route with the order loaded at the depot: 11 summed, one over wherever P goes.
+    # The same order loaded at the depot: 11, one over wherever P goes.
     model_input = line(
         [VehicleModel(id="V", capacity=10, start_depot="D")],
         [visit("A", demand=5), visit("P", demand=0, group="g"), visit("Q", demand=6, group="g", after=["P"])],
@@ -120,7 +119,7 @@ def test_a_split_or_reversed_order_counts_as_loaded_at_the_depot():
 
 
 def test_several_orders_share_the_vehicle_when_they_do_not_overlap():
-    # Three orders of 10 in a vehicle of 10: one at a time on the line, never two on board.
+    # Three orders of 10 in a vehicle of 10: one at a time.
     model_input = line(
         [VehicleModel(id="V", capacity=10, start_depot="D", end_depot="D")],
         [*order("P", "A", 10), *order("Q", "B", 10), *order("R", "S", 10)],
@@ -189,8 +188,8 @@ def test_picked_up_at_needs_a_capacity_cost():
 
 
 def test_orders_beyond_the_summed_capacity_are_all_routed():
-    # Two vehicles of 10, each with depot deliveries of 5 + 5 and four orders of 10: 60 summed
-    # per vehicle, never more than 10 on board when every order is delivered before the next.
+    # Two vehicles of 10, each with depot deliveries of 5 + 5 and four orders of 10: never over 10 on board when
+    # each order is delivered before the next.
     visits = [
         VisitModel(id=f"shop{k}", location=(37.5 + 0.01 * k, 127.0), demand=5, service_duration=60) for k in range(4)
     ]

@@ -1,32 +1,31 @@
-"""Container loading — Python wrapper of the C++ solver on the optimaru engine.
+"""Container loading: which box goes into which container (pallet, rack bay, vehicle, carton), and where it stands.
 
-Three-dimensional loading of boxes into containers: pallets, rack bays, a vehicle's cargo
-space, shipping cartons. The decision is an order: every container has a list of items,
-its loading order (`Container.items`, item indices). Where each item then stands is
-derived from that order by a placement decoder, so positions are outputs:
-`Item.container`, `x`, `y`, `z` and the placed size.
+The decision is each container's loading order, `Container.items` (item indices). A decoder derives from it
+where every item stands: `Item.container`, `x`, `y`, `z` and the placed size are outputs. At the default
+weights::
 
-Score, at the default weights (1 each; the three opt-in costs at 0):
-  hard = -(items that found no place                    # unplaced_item_cost
-           + weight above a container's max_weight      # container_weight_cost
-           + weight on an item above max_load_on_top    # stacking_load_cost
-           + stacking rules and layer limits broken     # stacking_rule_cost
-           + items blocking one that leaves earlier     # unloading_order_cost
-           + centre of gravity beyond its limits        # balance_limit_cost
-           + pairs a segregation rule keeps apart       # segregation_cost
-           + axle loads above their limits              # axle_load_cost
-           + all-or-none groups loaded in part          # incomplete_group_cost
-           + one-container groups in several)           # single_container_cost
-  (an unplaced item counts its priority, an optional one in optional_item_cost)
-  soft = -(cost of the containers in use                # used_container_cost
-           + optional items left out                    # optional_item_cost
-           + containers a group is in beyond its first) # group_split_cost
-           (+ used_length_cost, load_balance_cost, shipping_cost when given a weight)
-hard 0 == feasible. The problem carries no weights: change one through a constraint
-selection (see `optimaru.container_loading.constraints`). `constraint_info()` lists every
-constraint with its default level and weight.
+  hard = -(required items without a place, by priority
+           + weight above a container's max_weight
+           + weight on an item above its max_load_on_top
+           + broken stacking rules and layer limits
+           + items blocking one that leaves earlier
+           + items outside their stop's zone
+           + centre of gravity beyond its limits, in percent
+           + pairs a segregation rule keeps apart
+           + axle loads above their limits
+           + all-or-none groups loaded in part
+           + one-container groups in several containers)
+  soft = -(cost of the containers in use
+           + optional items left out, by priority
+           + containers a group is in beyond its first)
 
-Basic usage::
+Three soft costs are off until picked with a weight: `used_length_cost`, `load_balance_cost` and
+`shipping_cost`.
+
+Weights come from the constraints of a solve (`optimaru.container_loading.constraints`); `constraint_info()`
+lists them with their defaults.
+
+Usage::
 
     import optimaru.container_loading as cl
 
@@ -40,8 +39,8 @@ Basic usage::
         print(item.id, item.container, (item.x, item.y, item.z))
 
 `problem.items` and `problem.containers` return copies: write loading orders with
-``problem.set_loading([...])``. The JSON contract is `optimaru.container_loading.models`
-(pydantic).
+``problem.set_loading([...])``. The pydantic models (JSON in and out) are in
+`optimaru.container_loading.models`.
 """
 
 from typing import TypeVar
@@ -103,7 +102,7 @@ __all__ = [
 ]
 
 
-# solve() returns what it was given: the compiled problem, or its pydantic model.
+# solve() returns the type it was given: the compiled problem or its pydantic model.
 _Problem = TypeVar("_Problem")
 
 
@@ -120,38 +119,27 @@ def solve(
     config: SolverConfig | None = None,
     constraints=None,
 ) -> _Problem:
-    """High-level API that solves `problem` and returns it.
+    """Solve `problem` and return it solved.
 
-    `problem` is a `ContainerLoadingProblem` (solved in place and returned) or a
-    `models.ContainerLoadingProblemModel` (converted, solved, and returned as a new model;
-    the one passed in is left as it was).
+    A `ContainerLoadingProblem` is solved in place; a `models.ContainerLoadingProblemModel` is not changed: a
+    new solved model comes back. The score is ``.score`` (``.hard``, ``.soft``) of the engine object,
+    ``score_hard`` / ``score_soft`` of the model.
 
-    The score is on the result: ``solve(problem).score`` (``.hard``, ``.soft``), or
-    ``score_hard`` and ``score_soft`` on a model.
+    The solve starts from the loading orders of the problem (a model's `initial_items`, or the `items` of a
+    solved model) and constructs only the items no container lists.
 
-    The loading orders the problem comes with are the starting point: the solve keeps them
-    and constructs only the items no container lists (a model's `initial_items`, or the
-    `items` of a solved model).
+    ``config`` holds the base settings (None = the engine's defaults: 30 s); the other keywords override it. A
+    time limit of 0 returns the construction unchanged. ``stop_at_first_feasible`` stops as soon as hard is 0.
+    ``on_new_best(step, score)`` is called on every new best solution. ``full_assert`` checks every incremental
+    score against a full recompute (debugging, much slower).
 
-    ``config`` becomes the base settings (None = engine defaults: 30 s budget, ALNS
-    on). Explicit keyword arguments override config. ``stop.time_limit_seconds = 0`` on
-    the config skips the search: the construction comes back as it is.
-    ``stop_at_first_feasible`` stops as soon as hard 0 is reached;
-    ``on_new_best(step, score)`` is called on every new best solution.
-
-    ``full_assert`` re-verifies every incremental score against a full recompute
-    (a debugging aid; much slower).
-
-    ``constraints`` picks the cost function directly (see
-    `optimaru.container_loading.constraints`). Only the listed constraints are scored, a
-    name picked several times once per pick; None uses all seventeen default constraints at
-    their default weights::
+    ``constraints`` is the cost function (see `optimaru.container_loading.constraints`), None = the defaults::
 
         from optimaru.container_loading.constraints import get_constraints
         cl.solve(problem, constraints=get_constraints())
 
-    A model that sets a parameter whose costs the selection leaves out is refused with
-    ValueError (`models.parameter_uses`); an engine object is solved as it is.
+    A model that sets a parameter whose costs the selection leaves out is refused with ValueError
+    (`models.parameter_uses`).
     """
     cfg = solver_config(
         SolverConfig,

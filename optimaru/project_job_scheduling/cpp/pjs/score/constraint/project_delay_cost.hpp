@@ -5,18 +5,10 @@
 
 namespace pjs {
 
-// Medium, weight 1: projectDelayCost — the days each project's SINK
-// allocation ends past that project's critical-path end date
-// (releaseDate + criticalPathDuration). Raw cost (one global total) = sum
-// over projects of max(0, SINK endDate - criticalPathEndDate), in days, so
-// 0 = every project ends on or before its critical-path end date. Projects
-// finishing early cost nothing; only lateness counts. The exponent shapes
-// the total.
-//
-// The weight is in MEDIUM units (kMediumFold in domain.hpp folds medium into
-// the engine's soft level as `medium * 10^9`); hard() makes it 1 hard per
-// day, soft() 1 soft per day (outside the fold), and an explicit weight
-// is in units of the level in effect (medium by default).
+// Days by which the projects end after their critical path (releaseDate + criticalPathDuration).
+// One total: the sum over the projects of max(0, SINK endDate - criticalPathEndDate). The exponent
+// shapes the total. The weight is in units of the level in effect: medium days by default, without
+// the fold's 10^9.
 struct ProjectDelayCost final : ScheduleDatesConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Medium;

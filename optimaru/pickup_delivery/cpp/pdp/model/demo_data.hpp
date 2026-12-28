@@ -13,10 +13,8 @@ inline Seconds hourMinute(int hour, int minute) {
 
 int addLocation(PdpRoutePlan& plan, double latitude, double longitude);
 
-// A randomly generated PDPTW instance in a Firenze-like bounding box: each
-// request is a pickup somewhere in the box and a dropoff elsewhere in it, with
-// a shared time window wide enough that the instance is solvable but tight
-// enough that sequencing matters.
+// A random instance around Firenze. Both stops of a request share a time window, wide enough to be
+// solvable and tight enough that the order matters.
 PdpRoutePlan buildRandomInstance(int requestCount, int vehicleCount, std::uint64_t seed);
 
 }  // namespace pdp

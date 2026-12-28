@@ -5,12 +5,10 @@
 
 namespace fab {
 
-// Hard, weight 1: missingSetupTimeCost — sequence-dependent setup time that
-// is missing between consecutive runs on a machine. Raw cost per machine:
-// for each consecutive pair (p, c) in machine order, skipping same-family
-// pairs on a batch tool, with s = the setup time of (machine group, p's
-// family, c's family) (the last setup_times entry wins, none = 0) and s > 0:
-// max(0, p.end + s - c.start). 0 = every required setup fits.
+// Setup time missing between consecutive runs on a machine. Per machine: max(0, p.end + s -
+// c.start) for each consecutive pair (p, c) in machine order with a setup time s > 0 from p's
+// family to c's. Pairs of one family on a batch tool are skipped. The last setup_times entry wins;
+// none = 0.
 struct MissingSetupTimeCost final : ScheduleViewConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;

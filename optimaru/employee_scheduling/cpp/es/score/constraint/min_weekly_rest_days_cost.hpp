@@ -6,14 +6,9 @@
 
 namespace es {
 
-// Hard, weight 1: minWeeklyRestDaysCost. Raw cost per employee = the worked
-// days beyond (7 - value) in each calendar week (7-day blocks from day 0,
-// matching WeeklyMinutesConstraint) — i.e. "at least `value` (default 1)
-// rest days per week" — so 0 = every week leaves that much rest. A day
-// counts once even with several shifts. value=1 -> at most 6 worked days per
-// 7-day week. A trailing partial week can never exceed the cap, so it is
-// never forced to yield rest days it has no room for; a week worked only on
-// pinned days is skipped.
+// The worked days beyond 7 - `value` in each week (7-day blocks from day 0). A day counts once; a
+// week worked only on pinned days is skipped. A last week cut short is not asked for more days off
+// than fit.
 struct MinWeeklyRestDaysCost final : EsUnitConstraint, DescribesRow {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;
@@ -38,7 +33,6 @@ struct MinWeeklyRestDaysCost final : EsUnitConstraint, DescribesRow {
     }
     double cost(const EmployeeSchedule& s, int /*unit*/,
                 const std::vector<int>& members) const override {
-        // Tally each distinct worked day into its week (a day counts once).
         for (int i : members) {
             if (!worked_[day_[i]]) {
                 worked_[day_[i]] = 1;
@@ -48,7 +42,7 @@ struct MinWeeklyRestDaysCost final : EsUnitConstraint, DescribesRow {
         }
         double c = 0;
         for (std::int32_t w = 0; w < weeks_; ++w) {
-            // B: a week worked entirely on pinned (fixed) days is not penalized.
+            // A week of pinned days only is skipped.
             if (movable_[w] && weekDays_[w] > maxWorkDays_) c += weekDays_[w] - maxWorkDays_;
             weekDays_[w] = 0;  // restore the scratch
             movable_[w] = 0;

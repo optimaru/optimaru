@@ -5,11 +5,7 @@
 
 namespace cs {
 
-// Soft, weight 20: talkPreferredRoomTagsCost — a room tag the talk prefers and
-// the assigned room lacks.
-// Raw cost (one global total) = the sum of preferred tags the room lacks x the
-// timeslot's duration, per talk; 0 = no violation (every talk's preferred room
-// tags are present).
+// Tags a talk prefers that the room lacks. Raw cost = such tags x slot duration, per talk.
 struct TalkPreferredRoomTagsCost final : BreakdownConstraint {
     static constexpr double kDefaultWeight = 20.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;

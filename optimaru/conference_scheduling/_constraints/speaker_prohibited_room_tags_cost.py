@@ -2,7 +2,7 @@ from ..._constraint import Constraint
 
 
 class SpeakerProhibitedRoomTagsCost(Constraint):
-    """Tags a speaker prohibits that the assigned room carries. Valued by tags × duration. Default: hard, weight 1."""
+    """Tags a speaker prohibits that the assigned room has. Valued by tags × duration. Default: hard, weight 1."""
 
     name = "speaker_prohibited_room_tags_cost"
     label_en = "Speaker prohibited room tags"

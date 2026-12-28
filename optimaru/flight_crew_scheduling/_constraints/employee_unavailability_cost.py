@@ -2,10 +2,9 @@ from ..._constraint import Constraint
 
 
 class EmployeeUnavailabilityCost(Constraint):
-    """Assignments touching a date the crew member is unavailable. Default: hard, weight 10.
-
-    Caught if any calendar date the flight spans, from departure date to arrival date
-    inclusive, is unavailable."""
+    """Assignments on a date the crew member is unavailable: any date from the flight's departure to its arrival,
+    both included. Default: hard, weight 10.
+    """
 
     name = "employee_unavailability_cost"
     label_en = "Crew unavailability"

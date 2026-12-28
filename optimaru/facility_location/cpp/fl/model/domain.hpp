@@ -12,42 +12,23 @@
 
 namespace fl {
 
-// ---------------------------------------------------------------------------
-// Score
-// ---------------------------------------------------------------------------
-// The domain scores with the engine's hard/soft Score directly, so there is
-// no mapping and no medium level (no
-// optimaru::MediumFoldOf specialization; a domain WITH a medium level declares
-// its fold next to its Score adapter, see optimaru/score/levels.hpp):
-//   hard = -(sum over used facilities of max(0, usedDemand - capacity))
-//   soft = -(2 * sum of used facilities' setup cost
-//            + 6 * sum of consumer->facility meters x the consumer's
-//                  distance_weight, rounded per pair; see weightedDistanceOf)
-// The weights are the components' kDefaultWeight (fl/score/constraint/*.hpp); the
-// problem carries none. Both levels are integral; the engine
-// stores soft in a double, which is exact for these magnitudes (< 2^53).
+// The engine's own score, without a medium level. Both levels are integers; soft is a double, exact
+// for these magnitudes (< 2^53).
 using Score = optimaru::Score;
 
-// ---------------------------------------------------------------------------
-// Location  (problem fact)
-// ---------------------------------------------------------------------------
-// Latitude and longitude in degrees, distance approximated with 1 degree = 111 km.
+// Latitude and longitude in degrees.
 struct Location {
-    // Approximate metric equivalent of one degree (valid for latitude
-    // anywhere and for longitude at the equator): 1 deg = 111 km.
+    // One degree, taken as 111 km for both axes.
     static constexpr double kMetersPerDegree = 111000.0;
 
     double latitude = 0.0;
     double longitude = 0.0;
 
-    // Largest distance kept: 2^53 m, where doubles stop holding every integer
-    // (FacilityLocationProblem::kMaxExactCost).
+    // 2^53 m: above it a double does not hold every integer.
     static constexpr double kMaxMeters = 9007199254740992.0;
 
-    // Distance in meters: ceil of the Euclidean degree-distance scaled to
-    // meters. Throws std::invalid_argument for a coordinate that is not a
-    // number or so large that the distance is above 2^53 m (converting such a
-    // value to an integer is undefined).
+    // Meters: the Euclidean distance in degrees x kMetersPerDegree, rounded up. Throws
+    // std::invalid_argument for a coordinate that is not a number or a distance above 2^53 m.
     std::int64_t distanceTo(const Location& other) const {
         const double latitudeDiff = other.latitude - latitude;
         const double longitudeDiff = other.longitude - longitude;
@@ -63,12 +44,7 @@ struct Location {
     }
 };
 
-// ---------------------------------------------------------------------------
-// Facility  (problem fact)
-// ---------------------------------------------------------------------------
-// A plain fact: the per-facility aggregates the capacity/setup-cost
-// constraints need (used demand, consumer count) live in the score
-// calculators, not here.
+// A candidate site.
 struct Facility {
     std::string id;
     Location location;
@@ -76,18 +52,14 @@ struct Facility {
     std::int64_t capacity = 0;
 };
 
-// ---------------------------------------------------------------------------
-// Consumer  (entity)
-// ---------------------------------------------------------------------------
-// `facility` is the single assignment decision variable: the index into
-// FacilityLocationProblem::facilities, -1 == unassigned.
+// A consumer. `facility` is the decision variable: an index into
+// FacilityLocationProblem::facilities, -1 = unassigned.
 struct Consumer {
     std::string id;
     Location location;
     std::int64_t demand = 0;
-    // What one meter of this consumer's distance costs in distance_from_facility_cost:
-    // 1 counts plain meters; a volume or a number of trips per period makes that cost
-    // volume x distance. Non-negative and finite (ScoreCalculator::prepare checks).
+    // What one meter of this consumer's distance costs, for example a volume or trips per period.
+    // Finite, >= 0.
     double distanceWeight = 1.0;
 
     int facility = -1;  // decision variable; -1 == unassigned
@@ -95,42 +67,32 @@ struct Consumer {
     bool isAssigned() const { return facility >= 0; }
 };
 
-// ---------------------------------------------------------------------------
-// FacilityLocationProblem  (solution)
-// ---------------------------------------------------------------------------
 struct FacilityLocationProblem {
     std::vector<Facility> facilities;
     std::vector<Consumer> consumers;
 
-    // Bounding box (informational; not used by any constraint).
+    // The bounding box. No constraint reads it.
     Location southWestCorner{-90.0, -180.0};
     Location northEastCorner{90.0, 180.0};
 
-    // Consumer->facility distances in meters, consumer-major
-    // (distances[consumer][facility]), e.g. road distances from a routing service.
-    // Empty = the Euclidean Location::distanceTo. When given it must be
-    // consumerCount() x facilityCount() with values in 0..kMaxExactCost (checkDistances).
-    // Changing it, the consumers or the facilities after a score or a solve needs
-    // `prepared = false` (the Python setters do that), or the old matrices stay in use.
+    // Consumer-to-facility meters (distances[consumer][facility]), such as road distances. Empty =
+    // Location::distanceTo. Otherwise consumerCount() x facilityCount() values in 0..kMaxExactCost.
+    // After changing it, the consumers or the facilities, set `prepared = false` (the Python entry
+    // points do), or the old matrices stay in use.
     std::vector<std::vector<std::int64_t>> distances;
 
-    // No constraint weights here: the defaults are the
-    // components' kDefaultWeight (setup 2, distance 6), and a caller
-    // re-weights through a constraint assembly instead.
+    // No weights here: the defaults are the components' kDefaultWeight, and a caller changes them
+    // in the constraint assembly.
 
     Score score;
 
-    // Set once by ScoreCalculator::prepare; guards against rebuilding the
-    // distance matrix on every score call.
+    // Set by ScoreCalculator::prepare(), which builds the matrices below only while it is false.
     bool prepared = false;
 
-    // Filled by ScoreCalculator::prepare: consumer->facility meters,
-    // flattened as consumerIndex * facilityCount() + facilityIndex.
+    // Meters, as consumerIndex * facilityCount() + facilityIndex.
     std::vector<std::int64_t> distanceMeters;
-    // Filled by ScoreCalculator::prepare, same layout: llround(meters x the
-    // consumer's distanceWeight), what distance_from_facility_cost sums. Integral so
-    // the incremental and the full score add exactly; equal to distanceMeters when
-    // every weight is 1.
+    // Same layout: llround(meters x distanceWeight), what distance_from_facility_cost sums.
+    // Integers, so that the incremental and the full score add up exactly.
     std::vector<std::int64_t> weightedDistance;
 
     int facilityCount() const { return static_cast<int>(facilities.size()); }
@@ -146,14 +108,12 @@ struct FacilityLocationProblem {
                                 facilityIndex];
     }
 
-    // Largest magnitude the scores keep exact: a given distance, a weighted cell, and the
-    // weighted distances of one consumer at its farthest facility summed over consumers
-    // must stay at or below it (2^53, where doubles stop holding every integer).
+    // 2^53, up to which a double holds every integer. The bound of a given distance, of a weighted
+    // one and of the sum of every consumer's farthest weighted distance.
     static constexpr std::int64_t kMaxExactCost = std::int64_t{1} << 53;
 
-    // Throws std::invalid_argument unless `distances` is empty or consumerCount() x
-    // facilityCount() with values in 0..kMaxExactCost. ScoreCalculator::prepare and
-    // totalDistanceMeters() call it, so a wrong matrix is refused, never read out of bounds.
+    // Throws std::invalid_argument unless `distances` is empty or has the right shape with values
+    // in 0..kMaxExactCost.
     void checkDistances() const {
         if (distances.empty()) return;
         if (distances.size() != consumers.size()) {
@@ -178,9 +138,8 @@ struct FacilityLocationProblem {
         }
     }
 
-    // Throws std::invalid_argument naming the consumer unless every Consumer::facility is -1
-    // or a position in `facilities`. ScoreCalculator::prepare and the summary getters call it,
-    // so a wrong index is refused, never used as one.
+    // Throws std::invalid_argument naming the consumer unless every Consumer::facility is -1 or an
+    // index into `facilities`.
     void checkAssignment() const {
         const int count = facilityCount();
         for (const Consumer& consumer : consumers) {
@@ -192,8 +151,7 @@ struct FacilityLocationProblem {
         }
     }
 
-    // Meters from consumer c to facility f: the given matrix, else the Euclidean distance.
-    // Reads the inputs, so it holds before prepare too (the summary getters use it); the
+    // Meters from a consumer to a facility, read from the inputs, so it works before prepare(). The
     // caller has run checkDistances().
     std::int64_t metersBetween(int consumerIndex, int facilityIndex) const {
         if (!distances.empty()) {
@@ -203,9 +161,7 @@ struct FacilityLocationProblem {
         return facilities[facilityIndex].location.distanceTo(consumers[consumerIndex].location);
     }
 
-    // --- summary getters ---
-
-    // Sum of the setup costs of facilities serving at least one consumer.
+    // Setup cost of the facilities in use.
     std::int64_t totalCost() const {
         checkAssignment();
         std::vector<char> used(facilities.size(), 0);
@@ -219,15 +175,14 @@ struct FacilityLocationProblem {
         return cost;
     }
 
-    // Sum of every facility's setup cost.
+    // Setup cost of every facility.
     std::int64_t potentialCost() const {
         std::int64_t cost = 0;
         for (const Facility& facility : facilities) cost += facility.setupCost;
         return cost;
     }
 
-    // Total consumer->facility distance in meters (the given `distances` when set),
-    // unweighted.
+    // Total consumer-to-facility meters, without distanceWeight.
     std::int64_t totalDistanceMeters() const {
         checkDistances();
         checkAssignment();
@@ -252,11 +207,7 @@ struct FacilityLocationProblem {
 
 }  // namespace fl
 
-// ---------------------------------------------------------------------------
-// SolutionTraits specialization: entities are consumers, the decision
-// variable is Consumer::facility, the value range is the facility list
-// (FacilityLocationProblem::facilities).
-// ---------------------------------------------------------------------------
+// Entities are consumers, the variable is Consumer::facility, the values are the facilities.
 template <>
 struct optimaru::SolutionTraits<fl::FacilityLocationProblem> {
     static constexpr optimaru::Shape shape = optimaru::Shape::Assignment;

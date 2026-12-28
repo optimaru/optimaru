@@ -5,12 +5,8 @@
 
 namespace st::canon {
 
-// disallowedSlotCost — hard, weight 1. Raw cost per slot = the lessons on it
-// that their allowedSlot table forbids (calendar holes, course
-// forbidden_slots, teacher and class unavailability are pre-baked into that
-// table by the conversion layer), so 0 = every lesson sits on a time it may
-// use. Engine-only: the CP-SAT reference never creates a variable for a
-// forbidden time.
+// Lessons on a slot their allowedSlot table forbids (forbidden slots, teacher and class
+// unavailability). Per slot: the number of such lessons.
 struct DisallowedSlotCost final : SlotLoadConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;

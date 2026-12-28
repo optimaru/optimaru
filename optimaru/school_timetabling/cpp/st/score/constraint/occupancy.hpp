@@ -15,8 +15,8 @@
 
 namespace st::canon {
 
-// How much each lesson takes of its owners (its class, its teachers, the
-// special rooms it needs) and how much of each owner every slot takes.
+// How much each lesson takes of its owners (its class, its teachers, the room types it needs), and
+// how much of each owner every slot takes.
 class SlotLoads {
 public:
     struct Share {
@@ -38,8 +38,8 @@ public:
         loads_.assign(static_cast<std::size_t>(owners) * static_cast<std::size_t>(slots), 0);
         lessonsOf_.assign(static_cast<std::size_t>(owners), {});
     }
-    // Lesson by lesson: its shares, then end_lesson(). An owner named twice
-    // is one share of twice the amount.
+    // Call it for every share of a lesson, then end_lesson(). An owner named twice is one share of
+    // twice the amount.
     void share(int owner, int amount) {
         const auto lesson = offset_.size() - 1;
         for (std::size_t k = offset_.back(); k < shares_.size(); ++k) {
@@ -73,14 +73,14 @@ private:
     std::vector<std::vector<int>> lessonsOf_;
 };
 
-// Violated places keyed owner * width + place, where a place is a slot, a day
-// or (width 1) the whole week. The lesson to move is one of the owner's there.
+// The violated places of owners, keyed owner * width + place; a place is a slot, a day or (width 1)
+// the whole week. The lesson to move is one of the owner's at that place.
 class OwnerViolations final : public optimaru::ViolationSource {
 public:
     enum class Place { Slot, Day, Week };
 
-    // `slotOf` (per lesson, -1 = unassigned) and `lessonsOf` (per owner) are the
-    // caller's, kept current by it, and must outlive the source.
+    // `slotOf` (per lesson, -1 = unassigned) and `lessonsOf` (per owner) belong to the caller, who
+    // keeps them current; they must outlive the source.
     void reset(const Timetable& table, Place place, const std::vector<int>& slotOf,
                const std::vector<std::vector<int>>& lessonsOf) {
         table_ = &table;
@@ -114,8 +114,7 @@ public:
     }
 
 private:
-    // One of the lessons whose slot is `there`, at random; counted first, so
-    // that one draw decides.
+    // A random one of the lessons whose slot is `there`, with a single draw.
     template <typename There>
     int pick(const std::vector<int>& lessons, std::mt19937_64& rng, There there) const {
         const int* slotOf = slotOf_->data();
@@ -137,7 +136,7 @@ private:
     optimaru::ViolatedKeys keys_;
 };
 
-// The lessons on a slot they may not use: each names itself.
+// The lessons on a slot they may not use.
 class LessonViolations final : public optimaru::ViolationSource {
 public:
     void reset(std::size_t lessons) { keys_.reset(lessons); }
@@ -171,21 +170,19 @@ private:
     const optimaru::ViolationSource& b_;
 };
 
-// ---------------------------------------------------------------------------
-// Occupancy: who is busy when
-// ---------------------------------------------------------------------------
-// The shared context of every constraint about classes, teachers and rooms.
-// It hears each join and leave once and keeps
-//   - what each slot takes of every class, teacher and room type (SlotLoads):
-//     the conflict and capacity constraints price a change from these counts,
-//     without a walk over the slot's lessons;
-//   - the periods each class and teacher is busy in, one bit mask per day, and
-//     over them the totals of the constraints on a day's or a week's shape
-//     (Metric). A bit flips only when the first lesson arrives or the last one
-//     leaves, so team teaching and merged lessons count a period once;
-//   - which of these places are violated, for the guided moves.
-// A preview (preview_pass) works all the totals out once, for every
-// constraint that asks.
+// Who is busy when: the shared context of the constraints about classes, teachers and rooms. It
+// keeps
+//
+//   - what each slot takes of every class, teacher and room type, from which the conflict and
+//     capacity
+//     constraints price a change without a walk over the slot;
+//   - the busy periods of each class and teacher, one bit mask per day, and the totals over them
+//     (Metric). A bit flips with the first lesson in and the last one out, so team teaching and
+//     merged
+//     lessons count a period once;
+//   - the violated places, for the guided moves.
+//
+// A preview (preview_pass) computes all totals once, for every constraint that asks.
 class Occupancy final : public optimaru::ResetOnceContext {
 public:
     static constexpr const char* kKey = "st.occupancy";
@@ -254,8 +251,7 @@ public:
     }
 
     bool hears_member_changes() const override { return true; }
-    // A lesson is counted in one slot at a time, whichever of a move's join
-    // and leave arrives first.
+    // A lesson counts in one slot at a time, whether its join or its leave arrives first.
     void on_member_changed(int slot, int lesson, bool joined) override {
         const int counted = slotOf_[static_cast<std::size_t>(lesson)];
         if (!joined) {
@@ -266,10 +262,9 @@ public:
         count(slot, lesson, +1);
     }
 
-    // The current total of a metric (its address stays the same).
+    // The total of a metric. Its address stays the same.
     const std::int64_t& total(Metric metric) const { return totals_[metric]; }
-    // The total once the moves of preview_moves() are made (its address stays
-    // the same).
+    // The total once the moves of preview_moves() are made. Its address stays the same.
     const std::int64_t& previewed(Metric metric) const { return previewed_[metric]; }
     void preview_moves(const optimaru::EntityMove* moves, int count) override {
         if (preview_pass != 0 && pass_ == preview_pass) return;
@@ -277,8 +272,8 @@ public:
         preview(moves, count);
     }
 
-    // What `lesson` adds to a slot next to the others there, for a cost that
-    // is cellCost(owner, load) summed over the slot's owners.
+    // What `lesson` adds to a slot beside the others there, when the cost is cellCost(owner, load)
+    // summed over the slot's owners.
     template <typename CellCost>
     std::int64_t marginal(const SlotLoads& loads, int slot, int lesson, CellCost cellCost) const {
         const bool counted = slotOf_[static_cast<std::size_t>(lesson)] == slot;
@@ -460,8 +455,8 @@ private:
             if ((now > 0) != (now + net.amount > 0)) flip(masks, net.owner, net.slot, 0);
         }
     }
-    // A period of the owner turns busy or free: its day is one entry of days_,
-    // looked for from `first` on.
+    // One period of the owner turns busy or free: updates its day in days_, searched from `first`
+    // on.
     void flip(const std::vector<std::uint16_t>& masks, int owner, int slot,
               std::size_t first) const {
         const int day = slotDay_[slot];

@@ -2,9 +2,9 @@ from ..._constraint import Constraint
 
 
 class ConsecutiveAwayMatchesCost(Constraint):
-    """The away mirror of `consecutive_home_matches_cost`. Default: hard, weight 1.
-
-    This is the one that actually keeps teams from living on the road for weeks."""
+    """Teams playing away in four or more rounds in a row, counted like `consecutive_home_matches_cost`. Default:
+    hard, weight 1.
+    """
 
     name = "consecutive_away_matches_cost"
     label_en = "Consecutive away matches"

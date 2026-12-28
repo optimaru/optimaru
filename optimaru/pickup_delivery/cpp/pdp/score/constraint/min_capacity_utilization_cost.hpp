@@ -5,11 +5,8 @@
 
 namespace pdp {
 
-// Soft, weight 1: minCapacityUtilizationCost — a used vehicle carrying less
-// than its Vehicle::minLoadRatio share of its capacity. Raw cost per vehicle
-// = max(0, capacity * minLoadRatio - delivered demand), where delivered demand
-// is the sum of its pickups' demand, while the vehicle is used and the ratio
-// > 0; 0 = on target, unused, or no target set (the pool list costs 0).
+// Load missing to the target minimum. Per used vehicle with minLoadRatio > 0: max(0, capacity *
+// minLoadRatio - summed demand of its pickups), in demand units.
 struct MinCapacityUtilizationCost final : detail::RouteWalksConstraint<MinCapacityUtilizationCost> {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;

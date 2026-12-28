@@ -2,10 +2,11 @@ from ..._constraint import Constraint
 
 
 class RequestGroupCost(Constraint):
-    """Grouped requests that are apart from the rest of their group. Default: hard, weight 1000.
+    """Grouped requests that are apart from the rest of their group, one total. Default: hard, weight 1000.
 
-    The requests of a `group` are one job: they ride one vehicle together, or all wait.
-    A request is where its pickup is — on a vehicle, or on none. Engine-only (no CP-SAT plugin)."""
+    The requests of a `group` ride one vehicle together, or all stay unassigned. A request is where its pickup
+    is.
+    """
 
     name = "request_group_cost"
     label_en = "Request group"

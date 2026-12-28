@@ -5,10 +5,9 @@
 
 namespace mnt {
 
-// Hard, weight 1: minStartDateCost — the calendar days a job starts before
-// the earliest date it may start on. Raw cost per (start date, crew) cell =
-// the summed days by which its jobs' start date falls before their
-// minStartDate; 0 = every job there starts in time (or has no minStartDate).
+// Calendar days the jobs of a (start date, crew) cell start before their minStartDate:
+//
+//   cost(cell) = sum over its jobs of max(0, minStartDate - startDate)
 struct MinStartDateCost final : PerJobConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;

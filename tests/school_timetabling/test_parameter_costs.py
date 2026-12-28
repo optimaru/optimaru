@@ -1,5 +1,3 @@
-"""A parameter that acts only through a cost needs that cost in a constraints= selection."""
-
 import pytest
 
 from optimaru.school_timetabling.constraints import AvoidedPeriodCost, get_constraints

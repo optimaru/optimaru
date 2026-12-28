@@ -1,25 +1,13 @@
-"""An independent pure-Python knapsack scorer and greedy construction, kept as a test oracle.
+"""An independent Python scorer and greedy construction, the oracle of the parity tests.
 
-``constraint_costs`` / ``calculate_score``, ``score_costs`` and
-``greedy_selection`` are written without the C++ domain, so the tests can prove
-that the C++ domain computes the same raw costs, the same default score and the
-same greedy start. It imports nothing from the package: it works on the problem
-as plain data (``KnapsackProblemModel.model_dump()`` or the JSON a client
-sends). Never import it from the package itself.
+It imports nothing from the package and works on plain data (``model_dump()`` or the JSON a client sends), with
+constraint names of its own. Differences from the C++ side:
 
-The reference uses its own constraint names; ``ENGINE_NAME`` maps them to the
-engine names.
-
-Where it differs from the C++ domain by design:
-
-- ``constraint_costs`` lists one term per resource / mandatory entry /
-  forbidden entry / group / dependency pair; the C++ domain reports one total
-  per constraint (a global constraint), equal to the sum of these terms;
-- ``score_costs`` shapes every TERM with the exponent and rounds the hard total
-  once; the C++ domain shapes each constraint's total and rounds per constraint
-  (identical at exponent 1 and integral weights);
-- ``maximize_value`` with ``hard=True`` gives a positive hard score here; the
-  engine refuses a hard reward.
+- ``constraint_costs`` lists one term per resource, entry, group or dependency; the engine has one total per
+  constraint, their sum.
+- ``score_costs`` shapes every term and rounds the hard total once; the engine shapes each constraint's total
+  and rounds per constraint. The two agree at exponent 1 and integral weights.
+- ``maximize_value`` with ``hard=True`` gives a positive hard score; the engine refuses a hard reward.
 """
 
 from __future__ import annotations
@@ -28,7 +16,7 @@ import math
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-#: The reference catalog order (the engine's list_constraints() order).
+#: In the engine's catalog order.
 REFERENCE_NAMES = (
     "capacity",
     "resource_capacities",
@@ -39,7 +27,7 @@ REFERENCE_NAMES = (
     "maximize_value",
 )
 
-#: The reference defaults: name -> (hard, weight).
+#: Name -> (hard, weight).
 REFERENCE_DEFAULTS = {
     "capacity": (True, 1.0),
     "resource_capacities": (True, 1.0),
@@ -67,7 +55,7 @@ def _items(problem: Mapping[str, Any]) -> list[Mapping[str, Any]]:
 
 
 def constraint_costs(problem: Mapping[str, Any]) -> dict[str, list]:
-    """The reference ``constraint_costs``: ``{reference name: [raw terms]}``."""
+    """Raw terms by reference name."""
     items = _items(problem)
     weight = sum(item["weight"] for item in items if item.get("selected", False))
     value = sum(item["value"] for item in items if item.get("selected", False))
@@ -102,10 +90,10 @@ def constraint_costs(problem: Mapping[str, Any]) -> dict[str, list]:
 
 
 def score_costs(costs: Mapping[str, Sequence[float]], selection: Sequence[tuple] | None = None) -> tuple[int, float]:
-    """The reference ``score_costs``: ``(hard, soft)``.
+    """Score raw terms as ``(hard, soft)``.
 
-    ``selection`` is a list of ``(reference name, weight | None, hard | None, exponent)``;
-    None = every default at its default weight and level, exponent 1.
+    A pick is ``(reference name, weight | None, hard | None, exponent)``, None = the default; ``selection`` None
+    = every default.
     """
     if selection is None:
         selection = [(name, None, None, 1.0) for name in REFERENCE_NAMES]
@@ -132,12 +120,11 @@ def score_costs(costs: Mapping[str, Sequence[float]], selection: Sequence[tuple]
 
 
 def calculate_score(problem: Mapping[str, Any], selection: Sequence[tuple] | None = None) -> tuple[int, float]:
-    """The reference ``calculate_score`` (the score part)."""
     return score_costs(constraint_costs(problem), selection)
 
 
 def totals(problem: Mapping[str, Any]) -> tuple[int, int]:
-    """The reference ``calculate_score`` side effects: ``(total_weight, total_value)`` of the selection."""
+    """``(total_weight, total_value)`` of the selection."""
     items = _items(problem)
     return (
         sum(item["weight"] for item in items if item.get("selected", False)),
@@ -146,10 +133,8 @@ def totals(problem: Mapping[str, Any]) -> tuple[int, int]:
 
 
 def greedy_selection(problem: Mapping[str, Any], decided: Mapping[str, bool] | None = None) -> list[bool]:
-    """The reference ``_greedy_selection``: value density order, weight capacity only.
-
-    Items in ``decided`` keep their value; the others are taken in descending
-    value/weight order (ties in item order) while the load fits the capacity.
+    """Items by descending value / weight (ties in item order) while the weight fits the capacity. Items in
+    ``decided`` keep their value.
     """
     items = _items(problem)
     decided = decided or {}

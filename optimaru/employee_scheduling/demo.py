@@ -1,8 +1,5 @@
-"""A small made-up roster for trying the solver.
-
-Every name and number here is invented for this file: numbered workers, lettered
-locations and skills, three eight-hour shift codes and round demand. Seeded, so
-the same arguments always give the same request.
+"""A small made-up roster: numbered workers, lettered locations and skills, three eight-hour shift codes. The same
+arguments always give the same request.
 """
 
 import random
@@ -25,7 +22,7 @@ SKILLS = ("Skill A", "Skill B", "Skill C")
 START_HOURS = {"Night": 0, "Morning": 8, "Evening": 16}
 SHIFT_MINUTES = 8 * 60
 
-# (shift code, location, required skill), cycled until a day's demand is met.
+# (shift code, location, required skill), repeated until the day's demand is met.
 DAILY_DEMAND = (
     ("Morning", "Location A", "Skill A"),
     ("Evening", "Location A", "Skill A"),
@@ -36,8 +33,7 @@ DAILY_DEMAND = (
 
 
 def _worker(index: int, days: int, rng: random.Random, unavailable_on: Counter, max_unavailable: int) -> WorkerModel:
-    # Everyone holds two of the three skills, so each skill has spare holders
-    # whatever the seed; a few workers also pick up the third.
+    # Everyone has two of the three skills, so every skill has spare holders; a few workers have all three.
     skills = [skill for position, skill in enumerate(SKILLS) if position != (index + 1) % len(SKILLS)]
     if rng.random() < 0.25:
         skills = list(SKILLS)
@@ -76,11 +72,9 @@ def _shifts(day: int, count: int) -> list[ShiftModel]:
 def generate_demo_data(seed: int = 7, workers: int = 12, days: int = 14) -> ScheduleRequest:
     """A `ScheduleRequest` for `workers` people over `days` days, nothing assigned.
 
-    Half as many shifts as workers per day, with skills, unavailable days and
-    desired and undesired days drawn from `seed`. The constraints are the defaults
-    plus full coverage, caps on consecutive days and weekly hours, and a soft
-    wish for a Skill A holder at every location each day. Solves to hard 0 at
-    the default size.
+    Half as many shifts as workers per day, with skills and days drawn from `seed`. The constraints are the
+    defaults, no open shift, caps on consecutive days and weekly hours, and softly a Skill A holder at every
+    location each day. Solves to hard 0 at the default size.
     """
     if workers < 1 or days < 1:
         raise ValueError(f"workers and days must be positive, got workers={workers}, days={days}")

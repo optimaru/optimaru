@@ -7,12 +7,8 @@
 
 namespace alb {
 
-// Hard, weight 1: fixedTaskStationsCost — tasks with a fixed_station placed
-// anywhere else. A task costs 1 while it is assigned to a station other than
-// its fixed_station (a task without one never costs). Raw cost per station =
-// the number of such tasks on it; 0 = every fixed task on its station.
-//
-// A penalty, not a pin: a seed may break it and its level can be flipped.
+// Tasks on another station than their fixed_station. Per station: the number of such tasks. It is a
+// cost, not a pin: a start may break it.
 struct FixedTaskStationsCost final : PerTaskConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;

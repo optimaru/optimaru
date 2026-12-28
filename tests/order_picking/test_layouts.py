@@ -1,5 +1,4 @@
-"""Order picking on a warehouse that is not the default one: a grid of another size, and named
-locations with a walking-distance table."""
+"""Layouts other than the default grid: a grid of another size, and named locations with a walking-distance table."""
 
 import json
 
@@ -22,10 +21,8 @@ from optimaru.order_picking.models import (
 
 PATHS = [pytest.param(lambda: None, id="default"), pytest.param(get_constraints, id="constraints")]
 
-# ---------------------------------------------------------------------------
-# A grid of another size: 30 columns (A..AD) x 2 shelving rows, shelvings 4 m wide and 6 m
-# tall, 2 m apart. A shelving is 6 m from the next one to the right and 8 m from the one below.
-# ---------------------------------------------------------------------------
+# A grid of 30 columns (A..AD) x 2 shelving rows, shelvings 4 m wide and 6 m tall, 2 m apart: 6 m from a
+# shelving to the next, 8 m to the one below.
 
 GRID = WarehouseModel(column_count=30, shelving_row_count=2, shelving_width=4, shelving_height=6, shelving_padding=2)
 START = LocationModel(column="A", shelving_row=1, side="LEFT", row=0)  # x 0, y 0
@@ -76,7 +73,7 @@ def test_a_grid_request_solves_and_reports_its_locations(constraints):
     )
 
     assert solved.feasible and not solved.unassigned
-    # Three stops and the start: both directions of the one best cycle walk 362 m.
+    # The best cycle walks 362 m in both directions.
     assert solved.total_distance == solved.distance_by_trolley["1"] == 362
     assert solved.score == "0hard/-1362soft"
     assert sorted(stop.location.column for stop in solved.routes["1"]) == ["AA", "AB", "AB"]
@@ -89,8 +86,7 @@ def test_column_letters_are_spreadsheet_columns():
     assert [column_of(letters) for letters in ("A", "E", "Z", "AA", "AZ", "BA", "ZZ", "AAA", "ZZZ")] == [
         0, 4, 25, 26, 51, 52, 701, 702, 18277,
     ]  # fmt: skip
-    # Every column there is: the model's letters come back as the column, and they are the
-    # letters the compiled side writes.
+    # The model and the engine write the same letters for every column.
     for column in range(op.Warehouse.MAX_COLUMN_COUNT):
         place = op.WarehouseLocation(column, 0, op.Side.LEFT, 0)
         model = LocationModel.from_core(place)
@@ -119,7 +115,7 @@ def test_the_default_warehouse_is_the_grid_requests_always_had():
     demo = op.generate_demo_data()
     assert demo.warehouse.is_grid and demo.warehouse.column_count == 5
 
-    # A request that spells the default out solves as one that leaves it out.
+    # A request with the default layout written out solves like one without it.
     def request(**layout):
         spots = [("B", 2, 3), ("C", 3, 1), ("D", 1, 9), ("D", 2, 4), ("E", 1, 10), ("A", 3, 0), ("E", 3, 7)]
         items = [
@@ -141,20 +137,19 @@ def test_the_default_warehouse_is_the_grid_requests_always_had():
 
     assert solve_request(request(warehouse=WarehouseModel())) == solve_request(request())
 
-    # And it is sent as it always was: without the layout fields it leaves out.
+    # And its dump leaves out the layout fields it does not set.
     for dumped in (request().model_dump(), request().model_dump(mode="json")):
         assert not {"warehouse", "locations", "distances"} & dumped.keys()
     assert "warehouse" in request(warehouse=WarehouseModel()).model_dump()
     assert {"locations", "distances"} <= table_request().model_dump(mode="json").keys()
     assert "warehouse" not in table_request().model_dump()
-    # The schema of what is sent still names every field.
+    # The schema of the dump still names every field.
     sent = OrderPickingRequest.model_json_schema(mode="serialization")["properties"]
     assert {"trolleys", "orders", "warehouse", "locations", "distances", "time_limit_seconds"} <= sent.keys()
 
 
 def test_a_seeded_demo_solve_is_the_same_with_the_warehouse_given():
-    """The solve reads its distances from a table over the locations in use; the result is the
-    one the grid arithmetic gives (the final score is recomputed without the table)."""
+    """The solve reads distances from a table; the result equals the grid arithmetic's."""
 
     def run(solution):
         config = op.SolverConfig()
@@ -169,7 +164,7 @@ def test_a_seeded_demo_solve_is_the_same_with_the_warehouse_given():
     assert str(explicit.score) == str(demo.score)
     assert explicit.routes() == demo.routes()
     assert str(op.calculate_score(demo)) == str(demo.score)
-    # Nothing of the solve's table is left on the solution, whichever way it was solved.
+    # No part of the solve's table stays on the solution.
     parallel = op.solve(op.generate_demo_data(), time_limit_seconds=0.3, parallel_solver_count=2)
     picked = op.solve(op.generate_demo_data(), time_limit_seconds=0.3, constraints=get_constraints())
     for solved in (demo, explicit, parallel, picked):
@@ -244,7 +239,7 @@ def test_a_solution_checks_its_locations_against_its_warehouse():
     with pytest.raises(ValueError, match="pick task 'p': column 27 is outside the warehouse's columns 0..4 \\(A..E\\)"):
         solution_in(None)
 
-    # A location swapped in afterwards is caught by the solve.
+    # The solve checks a location that was replaced afterwards.
     solution = solution_in(GRID.to_core())
     solution.trolleys = [op.Trolley("1", 1, 10, op.WarehouseLocation(40, 0, op.Side.LEFT, 0))]
     for measure in (
@@ -256,7 +251,7 @@ def test_a_solution_checks_its_locations_against_its_warehouse():
         with pytest.raises(ValueError, match="trolley '1': column 40 is outside"):
             measure()
 
-    # And so are the two locations of a distance.
+    # calculate_distance checks both locations.
     grid = GRID.to_core()
     with pytest.raises(ValueError, match="end: column 27 is outside the warehouse's columns 0..4"):
         op.calculate_distance(start, far)
@@ -265,21 +260,19 @@ def test_a_solution_checks_its_locations_against_its_warehouse():
     assert op.calculate_distance(start, far, grid) == 177
 
 
-# ---------------------------------------------------------------------------
 # Named locations with a distance table.
-# ---------------------------------------------------------------------------
 
 LOCATIONS = ["dock", "a", "b", "c"]
-# One way where the other is missing (a -> dock is dock -> a), two ways where they differ (a <-> b).
+# a -> dock is missing and so equals dock -> a; a <-> b differ.
 DISTANCES = {
     "dock": {"a": 5, "b": 9, "c": 10},
     "a": {"b": 7, "c": 4},
     "b": {"a": 3, "c": 2},
     "c": {"dock": 11},
 }
-# dock -> a -> b -> c -> dock = 5 + 7 + 2 + 11 = 25. The six orders of the three stops walk
-# 25, 20 (a c b: 5 + 4 + 2 + 9), 27 (b a c: 9 + 3 + 4 + 11), 20 (b c a: 9 + 2 + 4 + 5),
-# 30 (c a b: 10 + 4 + 7 + 9) and 20 (c b a: 10 + 2 + 3 + 5).
+# dock -> a -> b -> c -> dock = 5 + 7 + 2 + 11 = 25. The other orders of the three stops walk 20 (a c b: 5 + 4 +
+# 2 + 9), 27 (b a c: 9 + 3 + 4 + 11), 20 (b c a: 9 + 2 + 4 + 5), 30 (c a b: 10 + 4 + 7 + 9) and 20 (c b a: 10 +
+# 2 + 3 + 5).
 TABLE_ROUTE = ["order-0", "order-1", "order-2"]
 
 
@@ -333,9 +326,9 @@ def test_a_table_request_solves_to_the_shortest_walk(constraints):
 
 @pytest.mark.parametrize("constraints", PATHS)
 def test_a_one_way_loop_is_walked_forwards(constraints):
-    """A pack station and six bays on a one-way loop, 8 m a step: from a stop to another is the
-    rest of the lap. The table read the wrong way round anywhere would send the trolley
-    backwards, several laps; forwards it walks one lap, 56 m."""
+    """A pack station and six bays on a one-way loop, 8 m a step: from one stop to another is the rest of the lap.
+    Read the wrong way round, the table would cost several laps; forwards it is one, 56 m.
+    """
     stops = ["pack", *(f"bay-{i}" for i in range(1, 7))]
     one_way = {a: {b: 8 * ((j - i) % 7) for j, b in enumerate(stops) if b != a} for i, a in enumerate(stops)}
     request = OrderPickingRequest(
@@ -358,8 +351,9 @@ def test_a_one_way_loop_is_walked_forwards(constraints):
 
 
 def test_a_larger_table_request_solves_every_way():
-    """Twelve places on a line, 3 m apart, the walk between two of them their gap: several
-    trolleys, parallel starts, the order-level moves and a solve with picks all read the table."""
+    """Twelve places on a line, 3 m apart: several trolleys, parallel starts and a solve with picks all read the
+    table.
+    """
     names = [f"bay-{i:02d}" for i in range(12)]
     distances = {a: {b: 3 * (j - i) for j, b in enumerate(names) if j > i} for i, a in enumerate(names)}
     orders = [
@@ -392,13 +386,13 @@ def test_a_larger_table_request_solves_every_way():
     ):
         solved = solve_request(request(**settings), constraints=constraints)
         assert solved.feasible and not solved.unassigned
-        # A trolley walking out to its farthest bay and back walks twice that far at least.
+        # A trolley walks at least to its farthest bay and back.
         for trolley, stops in solved.routes.items():
             farthest = max((names.index(stop.location) for stop in stops), default=0)
             assert solved.distance_by_trolley[trolley] >= 2 * 3 * farthest
         assert solved.total_distance == sum(solved.distance_by_trolley.values())
 
-    # Seeded and step-limited, it is the same solve twice.
+    # Seeded and with a step limit, two solves are the same.
     limited = {"solver_parameters": {"stop": {"step_limit": 3000}}}
     assert solve_request(request(**limited)) == solve_request(request(**limited))
 
@@ -422,7 +416,7 @@ def test_a_larger_table_request_solves_every_way():
         ({"distances": DISTANCES | {"c": {"dock": 1.5}}}, "valid integer"),
         ({"locations": []}, "at least 1 item"),
         ({"locations": [f"l{i}" for i in range(2049)]}, "at most 2048 items"),
-        # Seven places and one distance: 20 pairs are missing, five are named.
+        # Seven places and one distance: 20 pairs are missing, five of them are named.
         (
             {"locations": LOCATIONS + ["d", "e", "f"], "distances": DISTANCES | {"d": {"e": 1}}},
             "no distance between 'dock' and 'd', 'dock' and 'e', 'dock' and 'f', 'a' and 'd', 'a' and 'e' "
@@ -499,7 +493,7 @@ def test_the_compiled_warehouse_of_named_locations_checks_its_table():
     with pytest.raises(ValueError, match="end: its location is not one of the warehouse's 2 named locations"):
         op.calculate_distance(a, grid_place, warehouse)
 
-    # One solution, one kind of layout.
+    # A grid location in a warehouse of named ones.
     with pytest.raises(ValueError, match="pick task 'p': its location is not one of the warehouse's 2 named"):
         op.OrderPickingSolution(
             [op.Order("o")], [op.Trolley("1", 1, 10, a)], [op.PickTask("p", 0, 1, grid_place)], warehouse
@@ -511,7 +505,7 @@ def test_the_compiled_warehouse_of_named_locations_checks_its_table():
         op.OrderPickingSolution(
             [op.Order("o")], [op.Trolley("1", 1, 10, other.location("a"))], [op.PickTask("p", 0, 1, b)], other
         )
-    # A location belongs to the warehouse that made it, also where the other one has its index.
+    # A location belongs to its warehouse, even when the other one has its index.
     twin = op.Warehouse.from_distances(["a", "b"], [[0, 60], [20, 0]])
     with pytest.raises(ValueError, match="trolley '1': its location is a named location of another warehouse"):
         op.OrderPickingSolution([op.Order("o")], [op.Trolley("1", 1, 10, a)], [op.PickTask("p", 0, 1, b)], twin)
@@ -521,7 +515,7 @@ def test_the_compiled_warehouse_of_named_locations_checks_its_table():
     with pytest.raises(ValueError, match="from 'a' to 'b' must be 0..1000000, not 3000000000"):
         op.Warehouse.from_distances(["a", "b"], [[0, 3_000_000_000], [1, 0]])
 
-    # The compiled solve on named locations, checked step by step.
+    # A solve of the engine object on named locations.
     solution = op.OrderPickingSolution(
         [op.Order("o")],
         [op.Trolley("1", 1, 10, a)],
@@ -533,9 +527,7 @@ def test_the_compiled_warehouse_of_named_locations_checks_its_table():
     assert str(solution.score) == "0hard/-1008soft"
 
 
-# ---------------------------------------------------------------------------
 # Both layouts: warm start and the JSON round trip.
-# ---------------------------------------------------------------------------
 
 LAYOUTS = [
     pytest.param(grid_request, GRID_ROUTE, 362, id="grid"),
@@ -546,7 +538,7 @@ LAYOUTS = [
 @pytest.mark.parametrize("request_of, route, walked", LAYOUTS)
 @pytest.mark.parametrize("constraints", PATHS)
 def test_a_seed_comes_back_unchanged_on_both_layouts(request_of, route, walked, constraints):
-    """With no time to search, the routes given are the routes returned, at their own distance."""
+    """With no time to search, the given routes come back with their distance."""
     seeded = request_of(time_limit_seconds=0)
     seeded.trolleys[0].initial_route = route
     start = solve_request(OrderPickingRequest.model_validate(seeded.model_dump()), constraints=constraints())

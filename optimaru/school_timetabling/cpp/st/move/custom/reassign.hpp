@@ -13,24 +13,12 @@
 
 namespace st::canon {
 
-// Re-assign move — the way back in, and the reason partial solving converges
-// at all (only registered together with UnassignMove).
+// Puts an unassigned lesson back, at the best of up to `candidateCount` placements. Registered
+// together with UnassignMove. Unassigned lessons do not show up in violating_entity(), and a change
+// move tries one random slot, which clashes in a full timetable.
 //
-// Dropping is easy to steer: a lesson that carries a hard violation is a hot
-// lesson, so the guidance points straight at it. Coming back has no such signal
-// — unassignedLessonsCost is a global constraint, so an unassigned lesson never
-// shows up in violating_entity(), and once the search reaches hard 0 (which the
-// relaxed model does almost immediately, by dropping) nothing points at the
-// lessons waiting outside. The builtin change move can place them, but it draws
-// one random allowed slot: on a dense timetable that lands on a conflict almost
-// every time and the step is rejected, so the run ends with far more unassigned
-// than the instance requires.
-//
-// This operator closes that loop: seed on an UNASSIGNED lesson and evaluate up
-// to `candidateCount` placements, keeping the best (the SmartClassSwapMove
-// best-of-k pattern). Blocks move as a unit — a whole
-// consecutive run on one day — because blockAdjacencyCost prices a half-placed
-// block as a violation, so putting one member back alone would never survive.
+// A block goes back as a whole, on consecutive periods of one day: blockAdjacencyCost charges a
+// half-placed one.
 class ReassignMove final : public optimaru::BatchMove<Timetable> {
 public:
     ReassignMove(std::shared_ptr<std::vector<std::vector<int>>> allowedSlots, int candidateCount)
@@ -53,9 +41,8 @@ public:
     }
 
 private:
-    // An unassigned, movable lesson. The walk starts at a random lesson and is
-    // bounded: when almost everything is placed it finds no candidate and the
-    // operator yields its turn (cheap).
+    // An unassigned lesson that is not pinned, from a random start and after at most 64 looks; -1 =
+    // none found.
     static int seedUnassigned(const Timetable& table, std::mt19937_64& rng) {
         const int lessonCount = static_cast<int>(table.lessons.size());
         if (lessonCount == 0) return -1;
@@ -68,9 +55,7 @@ private:
         return -1;
     }
 
-    // One candidate placement. A loose lesson takes one allowed slot; a block
-    // group takes a consecutive run on one day, which is the only shape
-    // blockAdjacencyCost accepts.
+    // One placement: an allowed slot, or consecutive allowed periods of one day for a block.
     bool drawPlacement(const Timetable& table, int group, std::mt19937_64& rng,
                        std::vector<optimaru::EntityChange>& out) const {
         out.clear();

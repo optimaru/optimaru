@@ -5,11 +5,8 @@
 
 namespace cs {
 
-// Soft, weight 10: popularTalksRoomSizeCost — a less popular talk given a
-// bigger room than a more popular one.
-// Raw cost (one global total) = the sum of the combined duration for each pair
-// where the talk with fewer favorites has the larger room; 0 = no violation
-// (room sizes follow popularity).
+// A talk with fewer favorites in a larger room than a talk with more. Raw cost = both durations per
+// pair.
 struct PopularTalksRoomSizeCost final : BreakdownConstraint {
     static constexpr double kDefaultWeight = 10.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;

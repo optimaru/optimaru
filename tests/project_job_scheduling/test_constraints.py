@@ -1,5 +1,4 @@
-"""Constraint spot checks: hand-computed cases run through the pydantic model -> engine
-conversion, and reads the same cases' raw per-constraint costs through constraint_costs()."""
+"""Hand-computed cases, from the pydantic model through the engine's score and constraint_costs()."""
 
 import pytest
 
@@ -27,7 +26,7 @@ def _job(job_id, duration, requirement, successors=(), job_type="STANDARD"):
 
 
 def _schedule(jobs, delays, renewable, critical_path_duration=0, capacity=10):
-    """Single-resource/project schedule. delays[job_id] None means uninitialized."""
+    """One project, one resource. delays[job_id] None = unassigned."""
     allocations = [
         AllocationModel(
             id=j.id,
@@ -48,12 +47,12 @@ def _schedule(jobs, delays, renewable, critical_path_duration=0, capacity=10):
 
 
 def _raw(core):
-    """{name: the single raw total} — all four constraints are global."""
+    """{name: raw total}."""
     return {name: entry["costs"] for name, entry in pj.constraint_costs(core).items()}
 
 
 def test_non_renewable_resource_capacity_cost():
-    # Demand 7 + 6, capacity 10 (non-renewable, date-independent) -> hard -3.
+    # Demand 7 + 6 on a non-renewable capacity of 10: 3 over.
     model = _schedule(
         [_job("1", 10, 7), _job("2", 10, 6)],
         {"1": 100, "2": 100},
@@ -78,8 +77,8 @@ def test_non_renewable_resource_capacity_cost_within_capacity():
 
 
 def test_renewable_resource_capacity_cost():
-    # predecessorsDoneDate 1/2 (predecessor jobs of duration 1/2), delay
-    # 100, duration 10, demand 7/5, capacity 10 -> 9 overlapping days x 2 = hard -18.
+    # Two jobs of 10 days at delay 100, after predecessors of 1 and 2 days, demand 7 / 5 on a capacity of 10: 9
+    # shared days x 2 = 18.
     model = _schedule(
         [
             _job("p1", 1, 0, successors=["1"]),
@@ -94,7 +93,6 @@ def test_renewable_resource_capacity_cost():
     score = pj.calculate_score(core)
     assert (score.hard, score.medium, score.soft) == (-18, 0, 0)
     assert _raw(core)["renewable_resource_capacity_cost"] == [18.0]
-    # The derived dates: predecessorsDoneDate -> startDate -> endDate.
     solved = type(model).from_core(core)
     by_id = {a.id: a for a in solved.allocations}
     assert (by_id["1"].start_date, by_id["1"].end_date) == (101, 111)
@@ -102,9 +100,8 @@ def test_renewable_resource_capacity_cost():
 
 
 def test_project_delay_cost_and_makespan_cost():
-    # The project-delay case (project_delay_cost): SINK end 111/112,
-    # critical path end 100 -> medium -(11 + 12) = -23; makespan_cost: soft -112;
-    # renewable overlap is hard -18 as above.
+    # SINKs end on 111 / 112, the critical path on 100: medium 11 + 12 = 23, soft 112, and the renewable overlap
+    # of 18 as above.
     model = _schedule(
         [
             _job("p1", 1, 0, successors=["1"]),
@@ -128,8 +125,7 @@ def test_project_delay_cost_and_makespan_cost():
 
 
 def test_project_delay_cost_not_positive():
-    # The makespan case (criticalPathDuration 155): a negative delay gives
-    # no medium penalty (project_delay_cost 0); the makespan stays.
+    # The critical path ends later (155): no delay, the makespan stays.
     model = _schedule(
         [
             _job("p1", 1, 0, successors=["1"]),
@@ -149,7 +145,7 @@ def test_project_delay_cost_not_positive():
 
 
 def test_makespan_cost_zero():
-    # Only zero-duration milestones: the last (only) project ends on day 0.
+    # Only milestones of duration 0: the project ends on day 0.
     model = _schedule(
         [_job("s", 0, 0, successors=["t"], job_type="SOURCE"), _job("t", 0, 0, job_type="SINK")],
         {"s": 0, "t": 0},
@@ -162,7 +158,7 @@ def test_makespan_cost_zero():
 
 
 def test_unassigned_contributes_nothing():
-    # Uninitialized allocations use no resources and only pass dates through.
+    # An unassigned allocation uses no resource and takes no time.
     model = _schedule(
         [_job("a", 2, 1, successors=["b"]), _job("b", 5, 9), _job("c", 3, 9)],
         {"a": 1, "b": None, "c": None},
@@ -178,12 +174,12 @@ def test_unassigned_contributes_nothing():
 
 
 def test_requirements_that_could_overflow_the_daily_sum_are_refused():
-    # Two jobs of 2^30 + 1 on the same days wrapped the 32-bit sum negative: no violation.
+    # Two jobs of 2^30 + 1 on the same days would overflow a 32-bit sum.
     big = 2**30 + 1
     model = _schedule([_job("1", 10, big), _job("2", 10, big)], {"1": 0, "2": 0}, renewable=True, capacity=10)
     with pytest.raises(ValueError, match="resource R: .*add up to more than 2\\^31 - 1"):
         model.to_core()  # the compiled schedule is prepared when it is built
-    # The same requirements one below the bound are scored, and exactly.
+    # One below the bound, the requirements are scored exactly.
     half = 2**30 - 6
     core = _schedule(
         [_job("1", 10, half), _job("2", 10, half)], {"1": 0, "2": 0}, renewable=True, capacity=10

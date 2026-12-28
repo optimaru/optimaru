@@ -12,9 +12,8 @@ namespace op {
 
 namespace {
 
-// The full recompute is the default assembly, so it reads the same
-// constants the components carry (integral and on the summed level, checked
-// at compile time by kHardWeight / kSoftWeight).
+// The components' own weights; kHardWeight and kSoftWeight check at compile time that each is
+// integral and on the level it is summed into here.
 constexpr std::int64_t kCapacityWeight = kHardWeight<TrolleyCapacityCost>;
 constexpr std::int64_t kPreviousWeight = kSoftWeight<DistanceFromPreviousPickTaskCost>;
 constexpr std::int64_t kReturnWeight = kSoftWeight<DistanceFromLastPickTaskToPathOriginCost>;
@@ -47,7 +46,7 @@ ConstraintTotals ScoreCalculator::calculateTotals(OrderPickingSolution& solution
     const Warehouse& warehouse = solution.warehouse;
     ConstraintTotals totals;
 
-    // --- soft: distance constraints, reading the derived fields -----------
+    // The distances, from the derived fields.
     for (const PickTask& task : solution.pickTasks) {
         if (task.trolleyIndex == -1) continue;  // unassigned: contributes nothing
         const Trolley& trolley = solution.trolleys[task.trolleyIndex];
@@ -66,9 +65,8 @@ ConstraintTotals ScoreCalculator::calculateTotals(OrderPickingSolution& solution
         }
     }
 
-    // --- hard: trolleyCapacityCost, soft: orderSplitByTrolleyCost ---------
-    // volume[trolley][order] = raw total volume of the order's picks on the
-    // trolley.
+    // trolleyCapacityCost and orderSplitByTrolleyCost, from volume[trolley][order], the total
+    // volume of the order's picks on the trolley.
     std::vector<std::int64_t> volume(static_cast<std::size_t>(trolleyCount) * orderCount, 0);
     std::vector<char> orderOnTrolley(static_cast<std::size_t>(trolleyCount) * orderCount, 0);
     for (int t = 0; t < trolleyCount; ++t) {

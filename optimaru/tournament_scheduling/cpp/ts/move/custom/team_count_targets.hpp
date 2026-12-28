@@ -1,12 +1,8 @@
 #ifndef TS_MOVE_CUSTOM_TEAM_COUNT_TARGETS_HPP
 #define TS_MOVE_CUSTOM_TEAM_COUNT_TARGETS_HPP
 
-// The loaded-team counts TeamCountMove (solver.cpp) steers toward, in a header
-// so that a move of a build's own (docs/build-extensions.md, "A build's own moves")
-// can rank and draw them as the use case's move does: idealPenaltyFor, the
-// lower bound of a count; teamCountTargets, every reachable count with its
-// bound, best first; and drawTeamCountTarget, the move's best-first pick
-// among the counts that beat the current one.
+// The numbers of loaded teams TeamCountMove (solver.cpp) steers toward. A header of its own, so
+// that a build's own move (docs/build-extensions.md) can use them too.
 
 #include <algorithm>
 #include <cmath>
@@ -20,15 +16,11 @@
 
 namespace ts {
 
-// The theoretical best engine soft penalty of a schedule that loads exactly
-// n teams, assuming a hard-feasible layout: both levels are
-// LoadBalance::unfairness values whose minimum over integer loads is
-// sqrt(r * (k - r) / k) with r = total mod k over k bins. The medium level
-// spreads `assignmentCount` over n teams; the soft level spreads the
-// instance's confrontations — sum of C(assignments on a day, 2), the count
-// reached when no team plays twice a day — over C(n, 2) team pairs. It is
-// only a lower bound (unavailability may put it out of reach), which is
-// exactly what it is used for: ordering which drains are worth proposing.
+// A lower bound of the engine's soft penalty when exactly n teams are loaded and hard is 0. The
+// unfairness of `total` spread over k bins is at least sqrt(r * (k - r) / k), r = total mod k.
+// Medium spreads `assignmentCount` over the n teams, soft the confrontations (the sum of
+// C(assignments on a day, 2)) over the C(n, 2) pairs. Unavailable days may put it out of reach; it
+// only ranks the targets.
 inline double idealPenaltyFor(int loadedTeams, std::int64_t assignmentCount,
                               std::int64_t confrontations) {
     const auto minUnfairness = [](std::int64_t total, std::int64_t bins) {
@@ -40,16 +32,14 @@ inline double idealPenaltyFor(int loadedTeams, std::int64_t assignmentCount,
            minUnfairness(confrontations, ScoreCalculator::pairs(loadedTeams));
 }
 
-// The loaded-team counts a schedule may take and their bounds.
 struct TeamCountTargets {
-    // Loaded-team count (0..teamCount) -> idealPenaltyFor it; 0 below minTeams.
+    // By number of loaded teams (0..teamCount); 0 below minTeams.
     std::vector<double> idealPenalty;
-    // The counts minTeams..teamCount, the best ideal first (ties: fewer teams first).
+    // minTeams..teamCount, the lowest bound first (ties: fewer teams first).
     std::vector<int> order;
 };
 
-// Every count from minTeams to teamCount with its idealPenaltyFor, ranked
-// best first by a stable sort.
+// Every count from minTeams to teamCount with its bound, ranked.
 inline TeamCountTargets teamCountTargets(int minTeams, int teamCount, std::int64_t assignmentCount,
                                          std::int64_t confrontations) {
     TeamCountTargets targets;
@@ -64,12 +54,9 @@ inline TeamCountTargets teamCountTargets(int minTeams, int teamCount, std::int64
     return targets;
 }
 
-// TeamCountMove's pick: among the counts of `order` whose ideal beats the
-// one of `loaded` (collected into `candidates`, best first), the best with
-// probability 1/2, the next with 1/4, and so on, the last taking what is
-// left: the best target dominates while the rest stay reachable (the best
-// may be unreachable under the instance's unavailability pattern). -1, and
-// no draw, when no count beats `loaded`.
+// Among the counts of `order` with a lower bound than `loaded` has (collected in `candidates`), the
+// best with probability 1/2, the next with 1/4 and so on, the last with what is left: the best one
+// may be out of reach. -1, without a draw, when there is none.
 inline int drawTeamCountTarget(const std::vector<int>& order,
                                const std::vector<double>& idealPenalty, int loaded,
                                std::mt19937_64& rng, std::vector<int>& candidates) {

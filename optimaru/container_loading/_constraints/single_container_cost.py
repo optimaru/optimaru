@@ -2,10 +2,11 @@ from ..._constraint import Constraint
 
 
 class SingleContainerCost(Constraint):
-    """Groups that must ship in one container spread over several. Default: hard, weight 1.
+    """Groups that must ship in one container but are in several. Default: hard, weight 1.
 
-    For each group whose `group_rules` entry sets `single_container`, the containers holding a
-    placed item of the group beyond the first. A global constraint: a single total."""
+    For each group with `single_container` in `group_rules`: the containers with a placed item of it beyond the
+    first. One total over all groups.
+    """
 
     name = "single_container_cost"
     label_en = "Groups in one container"

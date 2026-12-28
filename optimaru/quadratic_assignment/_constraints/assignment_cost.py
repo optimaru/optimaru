@@ -2,7 +2,7 @@ from ..._constraint import Constraint
 
 
 class AssignmentCost(Constraint):
-    """Direct facility-to-location assignment cost. Default: soft, weight 1."""
+    """Direct cost of the placements. Default: soft, weight 1."""
 
     name = "assignment_cost"
     label_en = "Assignment cost"

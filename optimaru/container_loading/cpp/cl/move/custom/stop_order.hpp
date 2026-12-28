@@ -14,43 +14,21 @@
 
 namespace cl {
 
-// ---------------------------------------------------------------------------
-// StopOrderMove -- one container's loading order, kept in stop blocks
-// ---------------------------------------------------------------------------
-// A vehicle load is one container with items for many stops, and the order
-// it is loaded in decides where every stop ends up. The decoder keeps a stop
-// out of an earlier stop's way where the room allows, but only a loading
-// order in stop blocks (what leaves last first) lets it fill the room behind
-// each stop before the next is loaded. The engine's sequence moves know
-// nothing of stops: a relocate or a swap mixes the blocks, and once mixed the
-// load is rarely put back in order one item at a time.
+// Puts one container's loading order back in stop blocks and changes one of them. The decoder fills
+// the room behind a stop before the next is loaded only when the order is in blocks, and the
+// engine's moves mix them.
 //
-// This operator takes a container whose list holds items with an unloading
-// order and rewrites its list:
+//   1. The items with an unloadOrder are sorted into stop blocks, the latest
+//      stop first. The items without one keep their places.
+//   2. One change inside one block, drawn uniformly: move one item, swap two,
+//      or sort the block by volume, height, base area, depth or at random.
 //
-//   1. The items with an unloadOrder are put back in stop blocks, the latest
-//      stop first (a stable sort; the items without an order keep their
-//      places, since they are in nobody's way).
-//   2. Then, drawn uniformly, one change inside one stop's block:
-//        - move one item to another place in its block;
-//        - swap two items of the block;
-//        - order the block afresh by one of the keys a wall is built by:
-//          largest first, tallest first, largest base first, deepest first,
-//          or at random.
-//
-// So a container mixed by other moves comes back in blocks, and a container
-// in blocks tries another way to build one stop's wall. What the change does
-// to the costs is the acceptor's to judge. A container with one stop and one
-// item has nothing to change; when no container has an order to work on,
-// the move relocates one random item instead (relocateOneItem), so that it is
-// judged like any other.
-//
-// Cost per move: a decode of the container from the first place it changes.
+// When no container has such items, one random item is relocated.
 class StopOrderMove final : public optimaru::MoveOperator<ContainerLoadingProblem> {
 public:
     const char* name() const override { return "stopOrder"; }
 
-    // Registered only when at least two items set an unloadOrder.
+    // Whether at least two items have an unloadOrder.
     static bool applies(const ContainerLoadingProblem& problem) {
         int ordered = 0;
         for (const Item& item : problem.items) ordered += item.unloadOrder ? 1 : 0;
@@ -74,8 +52,7 @@ public:
         const std::vector<int>& current =
                 problem.containers[static_cast<std::size_t>(container)].items;
 
-        // 1. Stop blocks: the ordered items, latest stop first, into the
-        // places ordered items held.
+        // 1. Stop blocks: the ordered items go into the places ordered items held.
         list_ = current;
         places_.clear();
         ordered_.clear();
@@ -88,9 +65,8 @@ public:
             return orderOf(problem, a) > orderOf(problem, b);
         });
 
-        // 2. One change inside one block: [first, last) of ordered_. A draw
-        // that changes nothing (a block of one, an order the block already
-        // has) is drawn again, a few times.
+        // 2. One change inside one block: [first, last) of ordered_. A draw that changes nothing is
+        //    drawn again, a few times.
         blocks_ = ordered_;
         std::size_t first = 0;
         std::size_t last = 0;
@@ -107,7 +83,7 @@ public:
             if (list_ != current) break;
         }
         if (list_ == current) return relocateOneItem(ctx, rng, entities, saved_);
-        // Every item whose place changed, the sort back into blocks included.
+        // Every item whose place changed, by the sort into blocks too.
         for (std::size_t position = 0; position < list_.size(); ++position) {
             if (list_[position] != current[position]) entities.push_back(list_[position]);
         }
@@ -129,7 +105,6 @@ private:
         const auto end = ordered_.begin() + static_cast<std::ptrdiff_t>(last);
         const int kind = optimaru::random_index(rng, 3);
         if (kind == 0) {
-            // Move one item to another place of its block.
             const int from = optimaru::random_index(rng, size);
             int to = optimaru::random_index(rng, size - 1);
             if (to >= from) ++to;
@@ -156,12 +131,11 @@ private:
     static bool hasOrder(const ContainerLoadingProblem& problem, int item) {
         return problem.items[static_cast<std::size_t>(item)].unloadOrder.has_value();
     }
-    // The unloadOrder of an item that has one.
     static int orderOf(const ContainerLoadingProblem& problem, int item) {
         return *problem.items[static_cast<std::size_t>(item)].unloadOrder;
     }
 
-    // The keys a block is ordered by, larger first.
+    // The keys a block is sorted by, larger first.
     static std::int64_t keyOf(const ContainerLoadingProblem& problem, int item, int key) {
         const Item& box = problem.items[static_cast<std::size_t>(item)];
         switch (key) {

@@ -1,10 +1,7 @@
 #ifndef MS_DEMO_DATA_HPP
 #define MS_DEMO_DATA_HPP
 
-// The demo instance, shared by the
-// C++ demo executable and the Python bindings. Durations and attendees are
-// drawn from a seeded std::mt19937_64, and the four days are fixed to
-// dayOfYear 200..203, so the instance is the same on every run and platform.
+// The demo instance of the C++ demo and the Python bindings, the same on every run and platform.
 
 #include <cstdint>
 #include <functional>
@@ -17,14 +14,11 @@
 
 namespace ms {
 
-// Seeded, platform-independent draws (see optimaru/utils/random.hpp).
 using DemoRandom = optimaru::PortableRandom;
 
 namespace demo_detail {
 
-// Apply `consumer` to `count`
-// random elements still matching `filter` (each drawn uniformly among the
-// remaining matches).
+// Applies `consumer` to `count` random elements that match `filter` at that moment.
 inline void applyRandomValue(int count, std::vector<Meeting>& meetings, DemoRandom& random,
                              const std::function<bool(const Meeting&)>& filter,
                              const std::function<void(Meeting&)>& consumer) {
@@ -55,10 +49,8 @@ inline bool contains(const std::vector<int>& values, int value) {
 
 }  // namespace demo_detail
 
-// The demo instance (seed 0): 20
-// people, 4 days x 40 grains (08:00-17:45, grainIndex 1..160), 3 rooms
-// (30/20/16 seats), 24 meetings (10x8 + 7x12 + 7x16 grains) with the same
-// required/preferred attendee draws, one MeetingAssignment per meeting.
+// 20 people, 4 days x 40 grains (08:00-17:45, grainIndex 1..160), 3 rooms (30/20/16 seats) and 24
+// meetings (10 of 8 grains, 7 of 12 and 7 of 16).
 inline MeetingSchedule buildDemoData() {
     static const char* kFirstNames[] = {"Amy",  "Beth", "Carl", "Dan",  "Elsa", "Flo",  "Gus",
                                         "Hugo", "Ivy",  "Jay",  "Jeri", "Hope", "Avis", "Lino",
@@ -97,9 +89,8 @@ inline MeetingSchedule buildDemoData() {
     DemoRandom random(0);
     MeetingSchedule schedule;
 
-    // People (two draws per person: first name, then last name).
-    // static: lambdas below read it without capturing; MSVC rejects that for a
-    // non-static local (C3493) even though it is constexpr.
+    // static, because the lambdas below read it without a capture, which MSVC refuses for a
+    // non-static local (C3493).
     static constexpr int kPersonCount = 20;
     for (int i = 0; i < kPersonCount; ++i) {
         const std::string first = kFirstNames[random.next_int(27)];
@@ -107,8 +98,6 @@ inline MeetingSchedule buildDemoData() {
         schedule.people.push_back({std::to_string(i), first + " " + last});
     }
 
-    // Time grains: 4 days x (08:00 .. 17:45 step 15) = 160, grainIndex 1..160
-    // (consecutive, 1-based).
     static constexpr int kFirstDayOfYear = 200;
     int count = 0;
     for (int day = 0; day < 4; ++day) {
@@ -123,7 +112,6 @@ inline MeetingSchedule buildDemoData() {
     schedule.rooms.push_back({"R2", "Room 2", 20});
     schedule.rooms.push_back({"R3", "Room 3", 16});
 
-    // Meetings.
     static constexpr int kMeetingCount = 24;
     for (int i = 0; i < kMeetingCount; ++i) {
         Meeting meeting;
@@ -133,7 +121,7 @@ inline MeetingSchedule buildDemoData() {
         schedule.meetings.push_back(meeting);
     }
 
-    // Durations: thirds of 8 / 12 / 16 grains, leftovers 8.
+    // A third each of 8, 12 and 16 grains; the rest get 8.
     const std::pair<float, int> durationShares[] = {{0.33F, 8}, {0.33F, 12}, {0.33F, 16}};
     for (const auto& [share, grains] : durationShares) {
         const int duration = grains;
@@ -146,7 +134,7 @@ inline MeetingSchedule buildDemoData() {
         if (meeting.durationInGrains == 0) meeting.durationInGrains = 8;
     }
 
-    // Required attendees: draw distinct people until the target size.
+    // Distinct people.
     const auto requiredConsumer = [&random](Meeting& meeting, int size) {
         do {
             const int person = random.next_int(kPersonCount);
@@ -165,7 +153,7 @@ inline MeetingSchedule buildDemoData() {
                 [&](Meeting& m) { requiredConsumer(m, target); });
     }
 
-    // Preferred attendees: distinct people not already required.
+    // Distinct people who are not required.
     const auto preferredConsumer = [&random](Meeting& meeting, int size) {
         do {
             const int person = random.next_int(kPersonCount);
@@ -186,7 +174,6 @@ inline MeetingSchedule buildDemoData() {
                 [&](Meeting& m) { preferredConsumer(m, target); });
     }
 
-    // Meeting assignments, 1:1 with meetings.
     for (int i = 0; i < kMeetingCount; ++i) {
         MeetingAssignment assignment;
         assignment.id = std::to_string(i);

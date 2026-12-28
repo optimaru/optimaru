@@ -5,10 +5,8 @@
 
 namespace pdp {
 
-// Soft, weight 0 (opt-in, default_enabled = false): routeDurationCost — the
-// working time of each used vehicle. Raw cost per vehicle = endTime -
-// departureTime in seconds (waiting and service included; the leg to the end
-// depot when there is one); 0 for an unused vehicle (and for the pool list).
+// How long each route takes. Per used vehicle: route end - departure time, in seconds. The end is
+// the arrival at the end depot, or the departure from the last stop.
 struct RouteDurationCost final : detail::RouteWalksConstraint<RouteDurationCost> {
     static constexpr double kDefaultWeight = 0.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;

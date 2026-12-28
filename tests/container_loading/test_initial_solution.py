@@ -13,7 +13,6 @@ def _problem() -> ContainerLoadingProblemModel:
 
 
 def _no_search() -> cl.SolverConfig:
-    """Zero budget: the engine stops before its first step."""
     return cl.SolverConfig(stop={"time_limit_seconds": 0})
 
 

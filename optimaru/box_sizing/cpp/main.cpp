@@ -1,6 +1,5 @@
-// Box-sizing demo: 12 candidate box sizes, 36 parcel sizes (630 shipments) and
-// room on the shelf for 4 sizes. Solves for N seconds (default 2), prints the
-// sizes to stock and asserts a feasible (0hard) result.
+// Demo: 12 candidate box sizes, 36 parcel sizes (630 shipments) and room for 4 sizes, solved for N
+// seconds (default 2). Prints the sizes to stock; fails unless the result is feasible.
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
@@ -37,8 +36,7 @@ BoxSizingProblem buildDemoProblem() {
         box.maxWeight = 30000;
         problem.boxes.push_back(box);
     }
-    // 36 parcel sizes from a small linear congruential generator: the same
-    // instance on every platform.
+    // 36 parcel sizes from a small generator of its own: the same instance on every platform.
     std::uint64_t state = 20261128;
     const auto draw = [&state](std::int64_t low, std::int64_t high) {
         state = state * 6364136223846793005ULL + 1442695040888963407ULL;

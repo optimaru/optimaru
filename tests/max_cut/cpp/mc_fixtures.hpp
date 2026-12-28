@@ -1,6 +1,4 @@
-// Shared test fixtures for mc_test and mc_plugin_test: the check() harness,
-// the catalog names and unit costs of the default assembly, the
-// hand-calculated instances and a seeded random instance generator.
+// Helpers and instances shared by the C++ tests.
 #ifndef MC_TEST_FIXTURES_HPP
 #define MC_TEST_FIXTURES_HPP
 
@@ -30,23 +28,21 @@ inline bool sameScore(const Score& a, const Score& b) {
     return a.hard == b.hard && a.soft == b.soft;
 }
 
-// The catalog order, which is the default assembly's.
+// In catalog order.
 inline const char* const kConstraintNames[] = {
         "fixedPartitionCost",      "samePartitionPairsCost", "differentPartitionPairsCost",
         "partitionSizeBoundsCost", "partitionImbalanceCost", "cutWeightCost"};
 inline constexpr std::size_t kConstraintCount = std::size(kConstraintNames);
 
-// Each component's unit costs, in the assembly's order.
+// Each component's unit costs, in assembly order.
 inline std::vector<std::vector<double>> unitCosts(const DecomposedCalculator& calculator) {
     std::vector<std::vector<double>> costs;
     for (const auto& entry : calculator.constraint_costs()) costs.push_back(entry.unit_costs);
     return costs;
 }
 
-// The unit costs the default assembly must report for `raw` (the full
-// recompute), in catalog order: [side 0, side 1] for the four unit
-// constraints, one total for the imbalance and the cut reward (-cut). A
-// constraint missing here makes the list differ from unitCosts() in length.
+// The unit costs the default assembly must report, in catalog order: [side 0, side 1], or one total
+// for the imbalance and the cut (-cut).
 inline std::vector<std::vector<double>> expectedUnitCosts(const RawCosts& raw) {
     auto sides = [](const std::int64_t (&costs)[kSideCount]) {
         return std::vector<double>{static_cast<double>(costs[0]), static_cast<double>(costs[1])};
@@ -68,12 +64,11 @@ inline MaxCutProblem graph(std::vector<std::string> ids, std::vector<Edge> edges
     return problem;
 }
 
-// Fixture H (the hand-calculated instance of both C++ tests): A-B 2, B-C 3,
-// C-D 4; A fixed to side 1; same pair (A, B); different pair (B, C);
+// Fixture H: A-B 2, B-C 3, C-D 4; A fixed to side 1; same pair (A, B); different pair (B, C);
 // exactly 2 vertices per side.
-//   zero     [1, 1, 0, 0]: every hard cost 0, imbalance 0, cut 3  -> 0hard/3soft
+//   zero     [1, 1, 0, 0]: every hard cost 0, imbalance 0, cut 3: 0hard/3soft
 //   positive [0, 1, 1, 1]: fixed [1, 0], same [1, 0], different [0, 1],
-//            size [1, 1], imbalance 2, cut 2                     -> -5hard/2soft
+//            size [1, 1], imbalance 2, cut 2: -5hard/2soft
 inline MaxCutProblem fixtureH() {
     MaxCutProblem problem = graph({"A", "B", "C", "D"}, {{0, 1, 2}, {1, 2, 3}, {2, 3, 4}});
     problem.fixedSide[0] = 1;
@@ -84,15 +79,13 @@ inline MaxCutProblem fixtureH() {
     return problem;
 }
 
-// The triangle: A-B 2, B-C 3, A-C 4. Sides 0, 1, 0 cut 5; the optimum
-// is 7 (C alone).
+// A-B 2, B-C 3, A-C 4. Sides 0, 1, 0 cut 5; the optimum is 7 (C alone).
 inline MaxCutProblem triangle() {
     return graph({"A", "B", "C"}, {{0, 1, 2}, {1, 2, 3}, {0, 2, 4}});
 }
 
-// The contract instance (test_max_cut.py): no edges, A0 B1 C1, A fixed
-// to 1, same (A, B), different (B, C), bounds 1..2. Every pair / fixed cost
-// sums to 1, the size bounds to 0, the imbalance is 1 and the cut 0.
+// No edges; A on 0, B and C on 1; A fixed to 1, same (A, B), different (B, C), bounds 1..2. Fixed
+// and pair costs 1 each, size 0, imbalance 1, cut 0.
 inline MaxCutProblem contractInstance() {
     MaxCutProblem problem = graph({"A", "B", "C"}, {});
     problem.fixedSide[0] = 1;
@@ -104,11 +97,9 @@ inline MaxCutProblem contractInstance() {
     return problem;
 }
 
-// A seeded random instance using every fact: weighted edges (zero weights,
-// self-loops and parallel edges included), fixed vertices, same / different
-// pairs (self-pairs and repeats included) and size bounds. The sides are
-// random 0 / 1 (fixed vertices on their side unless `offFixed`), -1 with
-// probability `unassigned`.
+// A random instance with every feature: zero weights, self-loops, parallel edges, self-pairs,
+// repeated pairs, size bounds. Sides are random, -1 with probability `unassigned`; fixed vertices
+// are on their side unless `offFixed`.
 inline MaxCutProblem randomInstance(int n, std::uint64_t seed, double unassigned = 0.0,
                                     bool bounds = true, bool offFixed = true) {
     std::mt19937_64 rng(seed);
@@ -157,8 +148,8 @@ inline MaxCutProblem randomInstance(int n, std::uint64_t seed, double unassigned
     return problem;
 }
 
-// The best default score over every complete partition that keeps the
-// pinned vertices on their fixed side (n <= ~16).
+// The best default score over every complete partition with the fixed vertices on their side (n <=
+// ~16).
 inline Score bruteForceOptimum(MaxCutProblem problem) {
     const int n = problem.vertexCount();
     Score best{std::numeric_limits<std::int64_t>::min(), -std::numeric_limits<double>::infinity()};

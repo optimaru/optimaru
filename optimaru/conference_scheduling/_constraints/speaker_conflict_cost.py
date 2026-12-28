@@ -2,8 +2,9 @@ from ..._constraint import Constraint
 
 
 class SpeakerConflictCost(Constraint):
-    """Two overlapping talks sharing a speaker. Valued by overlapping minutes per
-    shared speaker — one person cannot be in two places at once. Default: hard, weight 10."""
+    """Two overlapping talks sharing a speaker. Valued by overlapping minutes per shared speaker. Default: hard,
+    weight 10.
+    """
 
     name = "speaker_conflict_cost"
     label_en = "Speaker conflict"

@@ -5,30 +5,19 @@
 
 namespace fl {
 
-// The facility-location score as one function.
+// The full recompute: the final score of a default solve, and what the tests check the default
+// assembly against. Unassigned consumers (facility == -1) contribute nothing.
 //
-// score does a full recompute: the reference the default constraint assembly
-// is checked against, the final score of a default solve and calculate_score.
-//
-// Constraints (Score), the default assembly of fl/constraints.hpp at
-// the components' kDefaultWeight:
-//   hard 1. facilityCapacityCost       -(usedDemand - capacity) per used
-//                                      facility whose assigned demand exceeds
-//                                      its capacity (only facilities with
-//                                      >= 1 consumer count)
-//   soft 2. facilitySetupCost          -2 * setupCost per facility serving at
-//                                      least one consumer
-//   soft 3. distanceFromFacilityCost   -6 * meters per assigned consumer
-// Unassigned consumers (facility == -1) contribute nothing: the construction
-// heuristic scores partially initialized solutions.
+//   facilityCapacityCost      per used facility, max(0, demand - capacity)
+//   facilitySetupCost         per used facility, its setup cost
+//   distanceFromFacilityCost  per consumer, llround(meters x distanceWeight)
 class ScoreCalculator {
 public:
     static Score score(FacilityLocationProblem& problem);
 
-    // Precomputes the consumer->facility distance matrix so scoring reads
-    // are O(1) integer lookups. Idempotent (guarded by
-    // FacilityLocationProblem::prepared). Must run before scoring;
-    // score/solve call it.
+    // Checks the problem and builds the distance matrices (only while
+    // FacilityLocationProblem::prepared is false; the assignment is checked on every call). Must
+    // run before scoring; score() and solve() call it.
     static void prepare(FacilityLocationProblem& problem);
 };
 

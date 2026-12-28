@@ -5,10 +5,8 @@
 
 namespace fab {
 
-// Soft, weight 10: weightedTardinessCost — lot tardiness multiplied by its
-// business priority. Raw cost per lot with its last route step assigned =
-// priority * max(0, last end - due time); the sum is also the schedule's
-// total_weighted_tardiness. 0 = every lot is on time.
+// Tardiness weighted by the lot's priority. Per lot with its last step assigned: priority * max(0,
+// last end - due time). The sum is the schedule's total_weighted_tardiness.
 struct WeightedTardinessCost final : ScheduleViewConstraint {
     static constexpr double kDefaultWeight = 10.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;

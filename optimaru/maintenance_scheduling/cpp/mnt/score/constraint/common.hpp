@@ -17,38 +17,15 @@
 
 namespace mnt {
 
-// ---------------------------------------------------------------------------
-// Plugin-style constraint components (the school-timetabling pattern)
-// ---------------------------------------------------------------------------
-// The six constraints of this use case, split into one small component each
-// on the engine's DecomposedObjective. Every solve scores on an assembly of
-// them: the default one (defaultConstraints()) or the caller's picks.
+// What the constraint components share. A unit is a value: one (start date, crew) cell, whose
+// members are the jobs placed there. Unassigned jobs belong to no unit and cost nothing.
 //
-// Unit choice: with the assignment shape the calculator's unit is the VALUE,
-// i.e. one composite crewDate — a (start date, crew) cell of the grid;
-// members are the jobs placed there. Unassigned jobs (crewDate == -1) belong
-// to no unit and so contribute nothing.
+// The four date constraints add up a cost per job and derive from PerJobConstraint. The two
+// conflict constraints compare jobs of different cells, so they are global: each reads its total
+// off a shared context, CrewDays or TagDays, which counts the jobs per day. The solver's guided
+// moves read the same contexts.
 //
-// The four date constraints are per-job terms of that cell and derive from
-// PerJobConstraint below. The two pairwise constraints (crewConflictCost,
-// tagConflictCost) compare jobs that share a crew or a tag on some DAY,
-// which spans cells — two jobs of one crew starting on different dates sit
-// in different units — so they are global. Each reads its total off a shared
-// context that hears every change and counts the jobs on every (crew, day) or
-// (tag, day): CrewDays and TagDays below. The solver's guided moves read the
-// same two contexts.
-//
-// The conventions every use case shares are described once: editing an
-// assembly by name in optimaru/score/constraint/constraint_assembly.hpp; kDefaultWeight /
-// kDefaultLevel, the registry names and the cost sign (positive = penalty, 0 =
-// no violation) in docs/adding-a-cost.md. The full recompute reads the same
-// kDefaultWeight constants, so the default assembly scores bit-for-bit like
-// ScoreCalculator::score. The soft weights (x 1 beforeIdealEndDateCost, x
-// 1'000 tagConflictCost, x 1'000'000 afterIdealEndDateCost) are exactly these
-// defaults, so re-pricing a term is a one-argument change.
-//
-// Every component requires ScoreCalculator::prepare(schedule) to have run
-// (both solve() overloads call it).
+// ScoreCalculator::prepare must have run. See docs/adding-a-cost.md for a component of your own.
 
 using DecomposedCalculator = optimaru::DecomposedObjective<MaintenanceSchedule>;
 using ConstraintAssembly = optimaru::ConstraintAssembly<MaintenanceSchedule>;
@@ -64,14 +41,12 @@ inline void requirePrepared(const MaintenanceSchedule& schedule) {
     }
 }
 
-// The [start, end) epoch-day interval a job occupies while placed in `unit`
-// (a composite crewDate). end is exclusive.
+// The epoch days [start, end) of a job placed in `unit`.
 struct JobDays {
     std::int64_t start;
     std::int64_t end;
 
     std::int64_t length() const { return end - start; }
-    // The days both cover.
     std::int64_t shared(const JobDays& other) const {
         return std::max<std::int64_t>(0, std::min(end, other.end) - std::max(start, other.start));
     }
@@ -84,24 +59,19 @@ inline JobDays daysOf(const MaintenanceSchedule& schedule, int unit, int jobInde
 
 }  // namespace detail
 
-// ---------------------------------------------------------------------------
-// Per-job unit constraints
-// ---------------------------------------------------------------------------
 struct PerJobConstraint;
 
-// Prices every per-job constraint of an assembly in one call per join or
-// leave, with the job's dates looked up once: a compiled delta group
-// (optimaru::UnitConstraintDeltaGroup). A new PerJobConstraint joins it by
-// itself.
+// Prices every PerJobConstraint of an assembly in one call per join or leave, looking the job's
+// dates up once. A new PerJobConstraint is included by itself.
 class JobDeltaGroup final : public optimaru::UnitConstraintDeltaGroup<MaintenanceSchedule> {
 public:
     static constexpr const char* kKey = "mnt.job_deltas";
 
     void add(std::size_t index, const MntUnitConstraint& constraint) override;
     const std::vector<std::size_t>& indexes() const override { return indexes_; }
-    // Days.
+    // Whole days.
     bool has_integral_raw_deltas() const override { return true; }
-    // A job's days cost the same before and after it moves.
+    // A job costs the same whatever else moves.
     bool supports_change_preview() const override { return true; }
     void on_reset(const MaintenanceSchedule& /*schedule*/) override {}
     void evaluate(const MaintenanceSchedule& schedule, int unit, const std::vector<int>& members,
@@ -112,14 +82,12 @@ private:
     std::vector<const PerJobConstraint*> constraints_;  // parallel to indexes_
 };
 
-// Shared base of the four date constraints: their cost is a sum of independent
-// per-(job, cell) terms, so the subclass writes `jobCost` only and both the
-// full re-cost and the exact O(1) delta follow from it.
+// Base of the four date constraints. The subclass writes jobCost(); the cost of a cell and its O(1)
+// delta follow from it.
 struct PerJobConstraint : MntUnitConstraint {
     using MntUnitConstraint::MntUnitConstraint;
 
-    // The days the job is charged for while it runs over `days`. Whole days,
-    // so that every total stays exact.
+    // The cost of the job on `days`, in whole days, so that the totals stay exact.
     virtual std::int64_t jobCost(const Job& job, detail::JobDays days) const = 0;
 
     void on_reset(const MaintenanceSchedule& schedule) override {
@@ -164,16 +132,11 @@ inline void JobDeltaGroup::evaluate(const MaintenanceSchedule& schedule, int uni
     }
 }
 
-// ---------------------------------------------------------------------------
-// The jobs on every day, per crew and per tag
-// ---------------------------------------------------------------------------
-// A job joining or leaving a cell adds or removes, per day it covers, exactly
-// as many overlapping pairs as there are other jobs on that (crew, day) or
-// (tag, day), so both contexts keep their total of overlapping days move by
-// move. Summed over the days, C(jobs on the day, 2) is the pairwise overlap
-// because a job's days are contiguous.
+// The jobs on every day, per crew and per tag. A job that joins or leaves a cell adds or removes,
+// on each of its days, one overlapping pair per other job there, so the contexts keep the total
+// overlap change by change.
 
-// The jobs of each crew on each day; the overlap is crewConflictCost.
+// The jobs of each crew on each day. The overlap is crewConflictCost.
 class CrewDays final : public optimaru::ResetOnceContext {
 public:
     static constexpr const char* kKey = "mnt.crew_days";
@@ -212,13 +175,12 @@ public:
             const detail::JobDays joined = detail::daysOf(*schedule_, to, job);
             const int crew = schedule_->crewIndexOf(to);
             total += others(crew, joined);
-            // The job itself is still counted on the days it has now.
+            // The job is still counted on its present days.
             if (from >= 0 && crew == schedule_->crewIndexOf(from)) total -= joined.shared(left);
         }
         return total;
     }
-    // No job of `crew` on any day of [first, end), counted from dayBase: a job
-    // placed there adds no crewConflictCost.
+    // No job of `crew` on any day of [first, end), counted from dayBase.
     bool isFree(int crew, int first, int end) const { return jobs_.sum(crew, first, end) == 0; }
 
 private:
@@ -232,9 +194,8 @@ private:
     std::int64_t overlap_ = 0;      // summed pairwise overlap in days
 };
 
-// The jobs carrying each tag on each day; the overlap is tagConflictCost. It
-// also keeps the set of hot cells: the (tag, day) pairs with two jobs or more,
-// the ones that cost something, packed as tag * dayCount + (day - dayBase).
+// The jobs with each tag on each day. The overlap is tagConflictCost. It also keeps the hot cells:
+// the (tag, day) pairs with two jobs or more, as tag * dayCount + (day - dayBase).
 class TagDays final : public optimaru::ResetOnceContext {
 public:
     static constexpr const char* kKey = "mnt.tag_days";
@@ -280,13 +241,13 @@ public:
                 from >= 0 ? detail::daysOf(*schedule_, from, job) : detail::JobDays{0, 0};
         const detail::JobDays joined =
                 to >= 0 ? detail::daysOf(*schedule_, to, job) : detail::JobDays{0, 0};
-        // Per tag, the job itself is counted on the days it has now.
+        // The job is still counted on its present days, once per tag.
         std::int64_t total = overlap_ + static_cast<std::int64_t>(tags.size()) *
                                                 (left.length() - joined.shared(left));
         for (int tag : tags) total += counted(tag, joined) - counted(tag, left);
         return total;
     }
-    // Every hot cell, in no particular order.
+    // In no particular order.
     const std::vector<int>& hotCells() const { return hot_; }
 
 private:
@@ -299,8 +260,8 @@ private:
         }
         return total;
     }
-    // Both count the run in one plain pass and look for the cells that turned
-    // hot, or stopped being hot, only when there is one: often there is none.
+    // Both count in one plain pass and look for the cells that turned hot, or stopped being hot,
+    // only when there is one.
     void join(int first, int end) {
         int* const jobs = jobs_.data();
         std::int64_t others = 0;
@@ -351,7 +312,7 @@ private:
     std::vector<int> hotPlace_;  // per cell: where it stands in hot_, -1 = not hot
 };
 
-// A global whose raw cost is the overlap one of the two contexts keeps.
+// A global whose raw cost is the overlap that one of the two contexts keeps.
 template <typename Days>
 struct DayOverlapConstraint : optimaru::ContextGlobalConstraint<MaintenanceSchedule, Days> {
     using optimaru::ContextGlobalConstraint<MaintenanceSchedule, Days>::ContextGlobalConstraint;

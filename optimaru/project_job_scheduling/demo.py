@@ -1,11 +1,9 @@
-"""The demo instance, derived from the Timefold Quickstarts `project-job-scheduling`
-example's demo data (Apache-2.0; see the repository NOTICE).
+"""The demo instance, derived from the demo data of the Timefold Quickstarts `project-job-scheduling` example
+(Apache-2.0; see the repository NOTICE).
 
-Builds a demo instance of the same scale and distributions: 2 projects (release 0/4,
-critical path 10/19), 7 resources (global renewable with capacity 16 + per project one
-renewable / two non-renewable), 12 jobs per project (SOURCE + 10 STANDARD + SINK),
-STANDARD jobs with 3 execution modes (duration 1..5, demand on 1..3 resources x 1..5),
-1 (54%) / 2 (27%) / 3 (19%) successor jobs, drawn from a seeded ``random.Random``.
+2 projects (release 0 / 4, critical path 10 / 19), 7 resources (one global renewable of capacity 16; one
+renewable and two non-renewable per project) and 12 jobs per project: SOURCE, 10 STANDARD, SINK. A STANDARD job
+has 3 execution modes (duration 1..5, 1..5 units of 1..3 resources) and 1 (54%), 2 (27%) or 3 (19%) successors.
 """
 
 import random
@@ -26,7 +24,7 @@ JOBS_PER_PROJECT = 12
 
 
 def _draw_index(rng: random.Random, cumulative: list[float]) -> int:
-    """Pick an index from a cumulative distribution table with one unit random draw."""
+    """Draw an index from a table of cumulative probabilities."""
     draw = rng.random()
     for i, threshold in enumerate(cumulative):
         if draw <= threshold:
@@ -35,9 +33,9 @@ def _draw_index(rng: random.Random, cumulative: list[float]) -> int:
 
 
 def generate_demo_data(seed: int = 0) -> ProjectJobScheduleModel:
-    """Build the demo `ProjectJobScheduleModel` (every STANDARD allocation
-    uninitialized — the unsolved state; SOURCE/SINK allocations are fixed to the
-    zero-duration mode + delay 0)."""
+    """The demo `ProjectJobScheduleModel` with every STANDARD allocation unassigned; SOURCE and SINK are set to
+    (their one mode, delay 0).
+    """
     rng = random.Random(seed)
 
     projects = [
@@ -58,19 +56,19 @@ def generate_demo_data(seed: int = 0) -> ProjectJobScheduleModel:
     mode_counter = 0
     for p, project in enumerate(projects):
         base = p * JOBS_PER_PROJECT
-        # The resource pool this project draws from: [global, local renewable, local non x2].
+        # What the project's jobs draw from: global, local renewable, two local non-renewable.
         pool = ["0", str(3 * p + 1), str(3 * p + 2), str(3 * p + 3)]
         project_jobs: list[JobModel] = []
         for i in range(JOBS_PER_PROJECT):
             job_type = "SOURCE" if i == 0 else "SINK" if i == JOBS_PER_PROJECT - 1 else "STANDARD"
             if job_type == "STANDARD":
-                # The number of required resources is drawn once per job, not per mode.
+                # Drawn once per job, not per mode.
                 requirements_size = rng.randint(1, 3)
                 modes = []
                 for _ in range(3):
                     requirements: list[ResourceRequirementModel] = []
                     while len(requirements) < requirements_size:
-                        # 40% global, 20%/15%/25% local.
+                        # 40% global, 20% / 15% / 25% the project's own.
                         resource_id = pool[_draw_index(rng, [0.4, 0.6, 0.75, 1.0])]
                         if all(req.resource_id != resource_id for req in requirements):
                             requirements.append(
@@ -88,8 +86,8 @@ def generate_demo_data(seed: int = 0) -> ProjectJobScheduleModel:
             project_jobs.append(
                 JobModel(id=str(base + i), project_id=project.id, job_type=job_type, execution_modes=modes)
             )
-        # Successors: SOURCE gets the first 3 STANDARD jobs, others get 1 (54%) / 2 (27%) / 3 (19%)
-        # later jobs, the last STANDARD gets SINK, SINK gets none.
+        # SOURCE feeds the first 3 STANDARD jobs, the last STANDARD job feeds SINK, every other one 1 to 3 later
+        # jobs.
         project_jobs[0].successor_job_ids = [str(base + 1), str(base + 2), str(base + 3)]
         for i in range(1, JOBS_PER_PROJECT):
             count = min(_draw_index(rng, [0.54, 0.81, 1.0]) + 1, JOBS_PER_PROJECT - i - 1)
@@ -107,7 +105,6 @@ def generate_demo_data(seed: int = 0) -> ProjectJobScheduleModel:
         AllocationModel(
             id=job.id,
             job_id=job.id,
-            # SOURCE/SINK are fixed to (zero-duration mode, delay 0).
             execution_mode_id=None if job.job_type == "STANDARD" else job.execution_modes[0].id,
             delay=None if job.job_type == "STANDARD" else 0,
         )

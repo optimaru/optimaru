@@ -18,7 +18,7 @@ from optimaru.pickup_delivery.models import (
 )
 
 PLACES = {"v": 0, "w": 0, "ap": 100, "ad": 200, "bp": 300, "bd": 400, "cp": 500, "cd": 600, "ep": 150, "ed": 250}
-# Not what a solve finds by itself: both vehicles start at 0 and one would take the line in order.
+# A solve would not find this by itself: both vehicles start at 0, and one would take the line in order.
 REFERENCE = {"v": ["cp", "ap", "cd", "ad"], "w": ["bp", "bd"]}
 
 
@@ -27,7 +27,7 @@ def _stop(name: str) -> StopModel:
 
 
 def _request(requests: str = "abc", seed: int = 1) -> PdpRequest:
-    """Everything sits on a line."""
+    """Everything is on a line."""
     order = ["v", "w", *(f"{name}{end}" for name in requests for end in "pd")]
     return PdpRequest(
         time_limit_seconds=0.3,
@@ -70,11 +70,10 @@ def test_the_report_counts_the_stops_that_left_their_vehicle():
     report = disruption(request, moved, reference)
     assert report.changed == 2  # ap and ad left v
     assert report.by_unit == {"v": 2}
-    # Only cp keeps its predecessor (the start of v): cd now follows cp, ap starts w, bp
-    # follows ap, ad follows bp and bd follows ad.
+    # Only cp keeps its predecessor (the start of v).
     assert report.reordered == 5
     dropped = _solution({"v": ["ap", "ad"], "w": ["bp", "bd"]}, unassigned=["c"])
-    # cp, cd unassigned (their predecessors changed too); ap first now, ad after it
+    # cp and cd are unassigned (so their predecessors changed); ap is first now, ad comes after it.
     assert disruption(request, dropped, reference) == (2, {"v": 2}, 4)
 
 

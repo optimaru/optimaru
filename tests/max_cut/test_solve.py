@@ -1,4 +1,4 @@
-"""max_cut.solve / Solver / SolverConfig — the engine surface shared with the other C++ packages."""
+"""solve(), Solver and SolverConfig."""
 
 import json
 from dataclasses import replace
@@ -30,7 +30,7 @@ def steps(count: int, seed: int = 1) -> max_cut.SolverConfig:
 
 @pytest.mark.parametrize("seed", range(3))
 def test_a_perturbation_leaves_the_local_optimum_of_a_small_graph(seed):
-    # No move of one or two nodes improves the cut of 30, and 30 % of 6 nodes is one.
+    # No move of one or two vertices improves the cut of 30, and 30 % of 6 vertices is one.
     edges = [
         ("harbour", "station", 8),
         ("station", "market", 9),
@@ -82,7 +82,6 @@ def test_solver_config_refuses_invalid_values(attribute, value):
 
 
 def test_unknown_config_knobs_are_refused():
-    """SolverConfig carries the engine's knobs only."""
     config = max_cut.SolverConfig()
     for unknown in ("max_iterations", "stagnation_limit", "temperature", "cooling_rate"):
         assert not hasattr(config, unknown)
@@ -106,7 +105,7 @@ def test_solve_on_the_engine_object_and_on_the_model_agree():
 
 
 def test_the_web_demo_solves_to_a_feasible_partition():
-    """The sample has min = max = 4: the exact-size swap-only path."""
+    """The demo has min = max = 4, so the search only swaps."""
     model = max_cut.solve(demo(), time_limit_seconds=1.0, random_seed=1)
     assert model.score_hard >= 0  # feasible
     sides = model.partition
@@ -139,7 +138,7 @@ def test_keyword_arguments_override_the_config():
         on_new_best=lambda step, score: calls.append((step, score.hard, score.soft)),
         config=config,
     )
-    # The overrides applied (on_new_best fired) to a copy: the caller's config is unchanged.
+    # The overrides went to a copy: the caller's config is unchanged.
     assert calls and all(isinstance(step, int) for step, _, _ in calls)
     assert (config.stop.time_limit_seconds, config.run.random_seed, config.run.parallel_solver_count) == (30.0, 5, 1)
     assert config.stop.step_limit == 100 and config.run.on_new_best is None
@@ -163,7 +162,7 @@ def test_multi_start_returns_a_consistent_best():
 
 @pytest.mark.parametrize("parallel_solver_count", [1, 2])
 def test_a_raising_on_new_best_raises_from_solve(parallel_solver_count):
-    """The callback's exception reaches the caller, also from a parallel worker thread (no process abort)."""
+    """Also from a parallel start."""
 
     def fail(step, score):
         raise RuntimeError("on_new_best failed")
@@ -175,9 +174,7 @@ def test_a_raising_on_new_best_raises_from_solve(parallel_solver_count):
 
 
 def test_a_worker_thread_that_cannot_start_raises_instead_of_aborting():
-    """Creating worker thread 1 fails (std::system_error, injected through the module's test
-    seam): the worker already running is stopped and joined, and the error reaches the caller
-    at once. A joinable std::thread destroyed on that path would call std::terminate."""
+    """Worker thread 1 fails to start (a test seam): the running worker is joined and the error raised at once."""
     import time
 
     from optimaru.max_cut import _core
@@ -216,7 +213,7 @@ def test_the_constraints_path_scores_with_the_picks():
 
 
 def test_the_server_flow_round_trips_with_a_reweighted_selection():
-    """engine._solve_metaheuristics: to_core -> solve(core, constraints=[replace(spec, ...)]) -> from_core."""
+    """As the server does it: to_core -> solve(core, constraints=...) -> from_core."""
     core = demo().to_core()
     selection = replace_default(
         get_constraints(), "partition_size_bounds_cost", replace(partition_size_bounds_cost, weight=2.0)
@@ -231,7 +228,7 @@ def test_the_server_flow_round_trips_with_a_reweighted_selection():
 
 
 def test_zero_budget_returns_the_start_partition():
-    """No warm start: vertex i on side i % 2, a fixed vertex on its side (the default start)."""
+    """Vertex i on side i % 2, a fixed vertex on its side."""
     model = demo()
     model = max_cut.solve(model, time_limit_seconds=0)
     assert model.partition == {vertex: index % 2 for index, vertex in enumerate(model.vertices)}  # A fixed to 0
@@ -265,12 +262,7 @@ def test_inputs_of_the_wrong_type_are_refused():
 
 
 def test_stop_at_first_feasible_has_no_soft_floor(monkeypatch):
-    """stop_at_first_feasible hands the engine best_score_limit (0, -inf): only the hard level
-    is compared, so no soft score, however low, misses the stop. A finite limit such as
-    (0, -1e18) would never be reached by a soft score below -1e18. A soft score that low cannot
-    be built here (its default soft terms are a reward (cut_weight_cost) and an opt-in term at
-    weight 0), so the limit itself is checked; the stop is exercised end to end
-    in the other packages' tests."""
+    """The engine gets best_score_limit (0, -inf), so that no soft score, however low, misses the stop."""
     import optimaru.max_cut as package
 
     seen = []

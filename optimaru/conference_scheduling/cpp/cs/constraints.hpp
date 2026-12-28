@@ -1,19 +1,9 @@
 #ifndef CS_CONSTRAINTS_HPP
 #define CS_CONSTRAINTS_HPP
 
-// ---------------------------------------------------------------------------
-// Constraint plugins — umbrella header
-// ---------------------------------------------------------------------------
-// One component per file under score/constraint/ (<subject>_cost.hpp, the struct
-// name in snake_case); common.hpp holds what all of them
-// need (the calculator aliases, the shared breakdown projection and the base
-// every component derives from) and carries the pattern's documentation —
-// including WHY this domain decomposes by projection rather than by
-// re-deriving 36 pairwise cost functions.
-//
-// Including this header still gives the whole set, so nothing that used it has
-// to change. Adding a component is a file plus a line here (and a line in
-// defaultConstraints() below when it belongs to the default assembly).
+// All constraint components. Each has its own file under score/constraint/, named after its struct;
+// what they share is in common.hpp. To add one: a file, an include here and, for the default set, a
+// line in defaultConstraints() below.
 
 #include "cs/score/constraint/audience_level_diversity_cost.hpp"
 #include "cs/score/constraint/audience_type_diversity_cost.hpp"
@@ -56,17 +46,8 @@
 
 namespace cs {
 
-// ---------------------------------------------------------------------------
-// Standard assembly
-// ---------------------------------------------------------------------------
-// All 37 constraints, each at its component default (kDefaultWeight /
-// kDefaultLevel). This assembly scores
-// bit-for-bit like ScoreCalculator::score and the monolithic
-// incremental calculator, rewards included: both read the same constants.
-// The order is the catalog order (list_constraints() / constraint_info()).
-//
-// `defaultConstraints()` hands the whole set back as a ConstraintAssembly,
-// so a caller states only what differs from it:
+// The default constraints, each with its own defaults. constraint_info() reads the catalog off this
+// assembly. Change single ones by name:
 //
 //     DecomposedCalculator calc;
 //     defaultConstraints()
@@ -74,12 +55,6 @@ namespace cs {
 //         .soft("roomConflictCost")
 //         .drop("audienceTypeDiversityCost")
 //         .into(calc);
-//
-// The three *DiversityCost rewards refuse .hard(...) and any level change
-// (reward, not level-flippable); every other constraint flips both ways.
-//
-// `addDefaultConstraints(calc)` is the same set poured straight into a
-// calculator, for callers that change nothing.
 inline ConstraintAssembly defaultConstraints() {
     ConstraintAssembly assembly;
     assembly.emplace<TalkTypeIncompatibilityCost>();

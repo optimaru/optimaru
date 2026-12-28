@@ -1,16 +1,11 @@
 #ifndef PJS_MOVE_CUSTOM_SERIAL_SCHEDULE_HPP
 #define PJS_MOVE_CUSTOM_SERIAL_SCHEDULE_HPP
 
-// The serial schedule generation scheme as a free decoder, in a header so that
-// a move of a build's own (docs/build-extensions.md, "A build's own moves") can turn
-// an order of the allocations into a schedule exactly as SerialScheduleMove
-// (moves.hpp) does: serialSchedule places the allocations in the order of a
-// key, each as early as its predecessors and the renewable resources allow
-// (serialScheduleInOrder: in the order of a precedence-feasible list);
-// justifyRight gives the order of the schedule pushed to the right (the
-// backward half of a forward-backward pass). Both work on a RenewableUsage
-// profile, read with earliestDelay / latestStart and written with occupy.
-// Non-renewable resources depend on the modes only and are left to the score.
+// The serial schedule generation scheme, in a header so that your own moves can use it as
+// SerialScheduleMove does (docs/build-extensions.md). serialSchedule places the allocations by a
+// key, serialScheduleInOrder by a list, each as early as its predecessors and the renewable
+// resources allow; justifyRight gives the order of the schedule pushed to the right. Non-renewable
+// resources depend on the modes only and are left to the score.
 
 #include <algorithm>
 #include <cassert>
@@ -22,20 +17,18 @@
 
 namespace pjs {
 
-// What the placed allocations take of each renewable resource, per day:
-// [resource][day]. A day past the end of a resource's vector takes nothing.
+// What the placed allocations take of each renewable resource: [resource][day]. A day past the end
+// of a vector takes nothing.
 using RenewableUsage = std::vector<std::vector<int>>;
 
-// Empties the profile for the schedule's resources (keeps the days it has
-// grown to, all at 0).
+// Empties the profile but keeps its size.
 inline void clearUsage(const ProjectJobSchedule& schedule, RenewableUsage& usage) {
     const int resourceCount = static_cast<int>(schedule.resources.size());
     if (static_cast<int>(usage.size()) != resourceCount) usage.assign(resourceCount, {});
     for (std::vector<int>& days : usage) std::fill(days.begin(), days.end(), 0);
 }
 
-// What the mode takes of the resource: it may name it in several
-// requirements, and the score adds them.
+// What the mode takes of the resource, summed: it may name it in several requirements.
 inline int resourceNeedOf(const ExecutionMode& mode, int resource) {
     int need = 0;
     for (const ResourceRequirement& requirement : mode.resourceRequirements) {
@@ -44,8 +37,7 @@ inline int resourceNeedOf(const ExecutionMode& mode, int resource) {
     return need;
 }
 
-// Adds the mode's renewable requirements to the profile on the days
-// [start, end).
+// Adds the mode's renewable requirements on the days [start, end).
 inline void occupy(const ProjectJobSchedule& schedule, RenewableUsage& usage,
                    const ExecutionMode& mode, int start, int end) {
     if (end <= start) return;
@@ -57,10 +49,9 @@ inline void occupy(const ProjectJobSchedule& schedule, RenewableUsage& usage,
     }
 }
 
-// The smallest delay, up to lastDelay, at which the mode fits the
-// renewable profile for its whole duration from `done` on; lastDelay
-// when none does. A requirement above its capacity fits nowhere and is
-// not looked at: the score counts it wherever the allocation goes.
+// The smallest delay, up to lastDelay, at which the mode fits the profile for its whole duration
+// from `done` on; lastDelay when none does. A requirement above the capacity fits nowhere and is
+// ignored: the score counts it wherever the allocation goes.
 inline int earliestDelay(const ProjectJobSchedule& schedule, const RenewableUsage& usage,
                          const ExecutionMode& mode, int done, int lastDelay) {
     if (mode.duration == 0) return 0;
@@ -88,8 +79,8 @@ inline int earliestDelay(const ProjectJobSchedule& schedule, const RenewableUsag
     return lastDelay;
 }
 
-// The latest start in [earliest, latest] at which the mode fits the
-// renewable profile for its whole duration; `earliest` when none does.
+// The latest start in [earliest, latest] at which the mode fits the profile for its whole duration;
+// `earliest` when none does.
 inline int latestStart(const ProjectJobSchedule& schedule, const RenewableUsage& usage,
                        const ExecutionMode& mode, int earliest, int latest) {
     if (mode.duration == 0) return std::max(earliest, latest);
@@ -116,8 +107,7 @@ inline int latestStart(const ProjectJobSchedule& schedule, const RenewableUsage&
     return earliest;
 }
 
-// Scratch of the decoder, reused from one call to the next (no allocation
-// per call once it has grown).
+// Buffers of the decoder, kept from one call to the next.
 struct SerialScheduleScratch {
     RenewableUsage usage;      // the renewable profile
     std::vector<int> pending;  // per allocation: predecessors not placed yet
@@ -128,9 +118,8 @@ struct SerialScheduleScratch {
 
 namespace detail {
 
-// Places allocation `a` as early as its predecessors (all placed) and the
-// renewable profile allow, or at the delay of its value when it is pinned, and
-// takes its resources: the step serialSchedule and serialScheduleInOrder share.
+// Places allocation `a` as early as its predecessors (all placed) and the profile allow, or at the
+// delay of its value when it is pinned, and takes its resources.
 inline void placeSerially(const ProjectJobSchedule& schedule, const std::vector<int>& value, int a,
                           int lastDelay, std::vector<int>& start, std::vector<int>& end,
                           std::vector<int>& planned, RenewableUsage& usage) {
@@ -151,18 +140,15 @@ inline void placeSerially(const ProjectJobSchedule& schedule, const std::vector<
 
 }  // namespace detail
 
-// The serial schedule generation scheme. Among the allocations whose
-// predecessors are all placed, the one first in the order (the smallest
-// `key`, ties: the smallest `position`, the allocation's place in
-// schedule.topologicalOrder) goes next, as early as its predecessors and the
-// renewable resources allow: at the smallest delay from the end of its
-// predecessors at which its mode fits the profile (earliestDelay, up to the
-// last delay of the range). A pinned allocation keeps the delay of its value
-// and takes its resources whatever is left. `value` gives each allocation's
-// value (its mode; its delay for a pinned one). Writes per allocation its
-// `start`, `end` and `planned`, the value that holds its mode and new delay
-// (all three resized to the allocation count). A schedule within capacity,
-// placed again in the order of its own starts, ends nowhere later.
+// Of the allocations whose predecessors are all placed, the one with the smallest `key` goes next
+// (ties: the smallest `position`, its place in schedule.topologicalOrder), at the smallest delay at
+// which its mode fits the profile (earliestDelay). A pinned allocation keeps its delay and takes
+// its resources whatever is left.
+//
+// `value` gives the mode of each allocation, and the delay of a pinned one. Writes per allocation
+// its `start`, `end` and `planned`, the value with its mode and new delay (resized to the
+// allocation count). A schedule within capacity, placed again in the order of its starts, never
+// ends later.
 inline void serialSchedule(const ProjectJobSchedule& schedule, const std::vector<int>& value,
                            const std::vector<std::int64_t>& key, const std::vector<int>& position,
                            std::vector<int>& start, std::vector<int>& end,
@@ -199,18 +185,12 @@ inline void serialSchedule(const ProjectJobSchedule& schedule, const std::vector
     }
 }
 
-// The serial schedule generation scheme over a list: `order` names every
-// allocation once, each after all its predecessors (a precedence-feasible
-// list, such as an activity list), and the allocations are placed in that
-// order, each as serialSchedule places it. The same schedule as serialSchedule
-// with each allocation's place in `order` as its key, without the heap of
-// ready allocations and the keys (cheaper when a search keeps a list).
-// Writes `start`, `end` and `planned` (resized to the allocation count). The
-// order is checked only in debug builds (asserts that it names every
-// allocation once, each after its predecessors): in a release build an
-// allocation listed before one of its predecessors reads that predecessor's
-// `end` from before the call, and one left out keeps its `start`, `end` and
-// `planned` from before the call.
+// The same with a list instead of keys: `order` names every allocation once, each after all its
+// predecessors. Cheaper, without the heap of ready allocations.
+//
+// Only debug builds check the order. In a release build an allocation listed before a predecessor
+// reads that predecessor's `end` from before the call, and one left out keeps its `start`, `end`
+// and `planned`.
 inline void serialScheduleInOrder(const ProjectJobSchedule& schedule, const std::vector<int>& value,
                                   const std::vector<int>& order, std::vector<int>& start,
                                   std::vector<int>& end, std::vector<int>& planned,
@@ -235,16 +215,13 @@ inline void serialScheduleInOrder(const ProjectJobSchedule& schedule, const std:
     }
 }
 
-// The order of the schedule pushed to the right: from the last end back,
-// each allocation that is not pinned goes as late as its successors and
-// the renewable resources allow, never earlier than it is. Placing the
-// allocations again in the order of those starts (serialSchedule) is the
-// second half of a forward-backward pass: the schedule ends no later, and
-// often earlier, since what was started early for no reason now waits behind
-// what the end depends on. `start` and `end` are the schedule's dates under
-// `value` (each allocation after its predecessors); adds to each `key` twice
-// the days its start moves, so a key that ranks by twice the start (and puts
-// a late project first by a constant) ranks by the pushed starts.
+// Pushes the schedule to the right: from the last end back, each allocation that is not pinned goes
+// as late as its successors and the renewable resources allow. Placing the allocations again in the
+// order of those starts (serialSchedule) completes a forward-backward pass: the schedule ends no
+// later, and often earlier.
+//
+// `start` and `end` are the dates under `value`. Adds twice the days its start moves to each `key`,
+// so a key of twice the start ranks by the pushed starts.
 inline void justifyRight(const ProjectJobSchedule& schedule, const std::vector<int>& value,
                          const std::vector<int>& start, const std::vector<int>& end,
                          const std::vector<int>& position, std::vector<std::int64_t>& key,
@@ -260,11 +237,10 @@ inline void justifyRight(const ProjectJobSchedule& schedule, const std::vector<i
     });
     clearUsage(schedule, scratch.usage);
     late.resize(count);
-    // Every successor comes before its predecessors here: a successor starts no earlier
-    // than its predecessor ends (a delay is never negative), so it ends no earlier either,
-    // and on equal ends the later topological position goes first. Its late start is
-    // therefore written when a predecessor reads it, and `limit - duration` is never
-    // before the predecessor's current start.
+    // Successors come before their predecessors here: a successor starts no earlier than its
+    // predecessor ends, and on equal ends the later topological position goes first. So its late
+    // start is written when a predecessor reads it, and `limit - duration` is never before the
+    // predecessor's current start.
     for (int a : byEnd) {
         const ExecutionMode& mode = schedule.executionModeOf(a, value[a]);
         int pushed = start[a];
