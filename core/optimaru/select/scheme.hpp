@@ -12,22 +12,16 @@
 
 namespace optimaru {
 
-// ---------------------------------------------------------------------------
-// Adaptive operator selection for LNS (the "A" in ALNS)
-// ---------------------------------------------------------------------------
-// One abstract selection scheme with four implementations, all fed the same
-// four-outcome reward vector:
+// Adaptive operator selection (the "A" in ALNS): one interface, four implementations, all fed the
+// same four-outcome reward vector.
 //
-//   select(rng)                -> which operator to apply this iteration
-//   update(index, outcome)     -> observed outcome of that application
-//   reset()                    -> forget everything (used after a perturbation)
-//
-// The outcome enum is shared with the engine's move/ruin bookkeeping.
+//   select(rng)              -> which operator to apply this iteration
+//   update(index, outcome)   -> what that application achieved
+//   reset()                  -> forget everything (after a perturbation)
 
 enum class MoveOutcome { NewBest = 0, Better = 1, Accepted = 2, Rejected = 3 };
 
-// How a candidate fared against the current and the best score, given the
-// acceptor's ruling.
+// How a candidate fared against the current and the best score, given the acceptor's ruling.
 inline MoveOutcome classify_outcome(const Score& candidate, const Score& current, const Score& best,
                                     bool accepted) {
     return candidate > best      ? MoveOutcome::NewBest
@@ -36,8 +30,7 @@ inline MoveOutcome classify_outcome(const Score& candidate, const Score& current
                                  : MoveOutcome::Rejected;
 }
 
-// Which adaptation strategy the ruin/move selection uses; one class per value
-// in this directory.
+// Which selection scheme to use; one class per value in this directory.
 enum class SelectionScheme {
     RouletteWheel,           // roulette_wheel.hpp
     SegmentedRouletteWheel,  // segmented_roulette_wheel.hpp
@@ -45,9 +38,6 @@ enum class SelectionScheme {
     Uniform,                 // uniform.hpp
 };
 
-// ---------------------------------------------------------------------------
-// OperatorSelectionScheme
-// ---------------------------------------------------------------------------
 class OperatorSelectionScheme {
 public:
     explicit OperatorSelectionScheme(int operator_count) : operator_count_(operator_count) {}

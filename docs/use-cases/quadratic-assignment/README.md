@@ -17,7 +17,7 @@ print(solved.score_hard, solved.score_soft)      # 0 -22.0
 print(solved.assignment, solved.total_cost)      # {'L1': 'F1', 'L2': 'F2'} 22
 ```
 
-The keywords of `solve` and what it returns are the same in every use case: [One way to solve](../README.md#one-way-to-solve). [python.md](python.md) has the rest of the Python API.
+The keywords of `solve` and what it returns are the same in every use case: [One way to solve](../../solving.md). [python.md](python.md) has the rest of the Python API.
 
 ## Model
 
@@ -46,11 +46,11 @@ The matrices may hold negative numbers. Values too large to score in 64-bit inte
 | `location_capacity_cost` | `LocationCapacityCost` | hard | 1 | per location: `max(0, demand of its facility - capacity)` for a location with a capacity, else 0 |
 | `assignment_cost` | `AssignmentCost` | soft | 1 | one total: `sum assignment_costs[f][location of f]` (0 without a matrix) |
 | `flow_distance_cost` | `FlowDistanceCost` | soft | 1 | one total: `sum over facilities a, b of flows[a][b] * distances[loc a][loc b]` (the diagonal `a == b` included) |
-| `disruption_cost` | `DisruptionCost` | soft | 1 (needs a reference plan; in no default set) | per location: 1 when the facility the reference plan put there now stands elsewhere ([Replanning](../README.md#replanning-with-minimal-disruption)) |
+| `disruption_cost` | `DisruptionCost` | soft | 1 (needs a reference plan; in no default set) | per location: 1 when the facility the reference plan put there now stands elsewhere ([Replanning](../../solving.md#replanning-with-minimal-disruption)) |
 
 All are on by default except `disruption_cost`. Each can be hard or soft (`level=`). There is no medium level: `level="medium"` raises `ValueError`. None is a reward.
 
-Weights, `exponent`, `offset`, `clip` and picking a constraint twice work as in every use case: [Constraints: names and knobs](../README.md#constraints-names-and-knobs). Here:
+Weights, `exponent`, `offset`, `clip` and picking a constraint twice work as in every use case: [Constraints: names and knobs](../../constraints.md). Here:
 
 - The knobs shape each location's cost for the three side constraints, and the one total for the two objectives.
 - Hard contributions are rounded per location: two broken pins at weight 0.5 cost 2.
@@ -71,7 +71,7 @@ solved = qap.solve(problem, constraints=[
 
 - **Start**: facility `i` at location `i`, or the assignment you give.
 - **Moves**: swaps only. Two facilities exchange their locations, so every state is a complete assignment.
-- **Acceptance**: late acceptance [in stages](../README.md#late-acceptance-in-stages). The first history has 8 entries per facility, at least 400 and at most 3,200.
+- **Acceptance**: late acceptance [in stages](../../solving.md#late-acceptance-in-stages). The first history has 8 entries per facility, at least 400 and at most 3,200.
 
 Settings to try when the result stops improving:
 
@@ -80,11 +80,11 @@ Settings to try when the result stops improving:
 | `parallel_solver_count` | independent starts with different seeds, from the same first assignment |
 | `acceptance.rule` = `SIMULATED_ANNEALING` or `RECORD_TO_RECORD_TRAVEL` | other ways out of a local optimum. `ENTITY_TABU` accepts only swaps that make nothing worse |
 
-[Choosing the acceptance rule](../README.md#choosing-the-acceptance-rule) lists the rules and their parameters.
+[Choosing the acceptance rule](../../solving.md#choosing-the-acceptance-rule) lists the rules and their parameters.
 
 ## Starting from an existing solution
 
-`with_initial_solution(problem, solution)` starts the search from a solved model or its JSON ([the shared contract](../README.md#starting-from-an-existing-solution)). Two things differ here:
+`with_initial_solution(problem, solution)` starts the search from a solved model or its JSON ([the shared contract](../../solving.md#starting-from-an-existing-solution)). Two things differ here:
 
 - The assignment must be complete. A missing location, an unknown id or a facility used twice raises `ValueError`.
 - The search runs without stages, so from a local optimum it rarely improves.
@@ -95,7 +95,7 @@ from optimaru.quadratic_assignment import with_initial_solution
 again = qap.solve(with_initial_solution(problem, solved), time_limit_seconds=1.0)
 ```
 
-`recommend_placements` and `explain_placements` say what each location would score for a facility, and what each placement costs: [Recommend and explain placements](../README.md#recommend-and-explain-placements).
+`recommend_placements` and `explain_placements` say what each location would score for a facility, and what each placement costs: [Recommend and explain placements](../../explaining.md).
 
 ## Extending
 

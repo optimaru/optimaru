@@ -83,7 +83,7 @@ cache-keys = [
 testpaths = ["tests"]
 
 # `uv run pytest --cov --cov-report=lcov:coverage/python.info`: line and function coverage of the
-# package's Python (CI's coverage job; CONTRIBUTING.md has the commands).
+# package's Python (CI's coverage job; docs/testing.md has the commands).
 [tool.coverage.run]
 source = ["optimaru"]
 

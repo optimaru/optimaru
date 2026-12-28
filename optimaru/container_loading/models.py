@@ -942,8 +942,8 @@ def parameter_uses(problem: ContainerLoadingProblemModel) -> list[ParameterUse]:
     """The parameters `problem` sets away from their defaults that act only through a cost.
 
     `solve` refuses a model whose selection holds none of a parameter's costs
-    (`optimaru._constraint.require_costs`); the table is "Parameters and their costs" in
-    docs/use-cases/README.md. The sizes and `min_support_ratio` are read by the decoder,
+    (`optimaru._constraint.require_costs`); the table is in
+    docs/input-fields.md. The sizes and `min_support_ratio` are read by the decoder,
     whatever the selection, and so are `bottom_only` and `max_stack_height`; `cost` is
     `used_container_cost`'s own scale. `optional` needs optional_item_cost although it also
     changes what unplaced_item_cost and container_weight_cost count and what the decoder leaves

@@ -1,30 +1,14 @@
-# Head-to-head solution-quality benchmark for the school-timetabling use case
+# Solution quality of school timetabling against OR-Tools CP-SAT. Run by hand; the tables go to the
+# job summary.
 #
+# Gates (ci.yml runs both too): the C++ domain tests, and the same score for the cross-check
+# instance on the C++ side and in the shared evaluator.
 #
-# Gates:
-#   1. C++ domain tests must pass (st_test + st_canonical_test, including the
-#      incremental-vs-full and hot-set consistency checks).
-#   2. Score-calculator parity: the fixed cross-check instance
-#      (school_timetabling_cpsat.gen_quickstart) must produce the same score on the C++ side
-#      and in the shared evaluator (school_timetabling_cpsat.evaluate). Track 1 runs it first.
-# Both gates also run in ci.yml on every pull request that touches school timetabling (the
-# use-case C++ job and the school-timetabling CP-SAT benchmark job), so this workflow is run
-# by hand, for the report.
-# Report (not a gate), published to the job summary:
-#   Track 1 (school-timetabling-quickstart-compare) — the quickstart model's six constraints,
-#     identical instances (generated in Python by gen_quickstart) solved by this repo's C++
-#     engine and OR-Tools CP-SAT;
-#     every solution is re-scored by the shared evaluator
-#     (benchmarks/school-timetabling/cpsat/school_timetabling_cpsat/evaluate.py).
-#   Track 2 (school-timetabling-compare, the shared runner of every comparison) — the canonical
-#     full-constraint model (H1~H10 + S1~S6), the C++ canonical solver
-#     (optimaru.school_timetabling) vs CP-SAT (teacher_scheduling); both solutions are
-#     re-scored by the CP-SAT package's validate.py.
-#   Track 3 (school-timetabling-partial-compare) — the same model with
-#     unassigned_lessons_cost relaxed (partial timetabling): a day is removed so the periods no longer fit, and both
-#     solvers may leave lessons unassigned. Track 2 asks "who packs a solvable instance better", track 3
-#     asks "who gives up better" — the two regimes rank the solvers
-#     differently, so both are reported.
+# Tracks (tracks 2 and 3 are re-scored by the CP-SAT package's validate.py):
+#   1. school-timetabling-quickstart-compare: the quickstart model's six constraints.
+#   2. school-timetabling-compare: the canonical full-constraint model (H1~H10 + S1~S6).
+#   3. school-timetabling-partial-compare: the same with a day removed, so that both solvers
+#      must leave lessons unassigned (unassigned_lessons_cost relaxed).
 name: school-timetabling-bench
 
 on:
@@ -48,12 +32,10 @@ jobs:
     env:
       SECONDS_BUDGET: ${{ github.event.inputs.seconds || '10' }}
       QBENCH_DIR: ${{ github.workspace }}/qbench
-      # Both the bench venv and the in-place pybind extension must use the
-      # same interpreter ABI (the extension is imported from the source tree).
+      # The bench venv and the in-place extension must use the same interpreter ABI.
       UV_PYTHON: "3.14"
-      # The comparison project installs this checkout's optimaru; setup.py builds only this
-      # use case's extension, and uv rebuilds it whenever the variable changes, so every
-      # uv step sees the same value.
+      # setup.py builds only this use case. uv rebuilds whenever the variable changes, so it is set
+      # for every step.
       OPTIMARU_USE_CASES: school_timetabling
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -85,8 +67,8 @@ jobs:
         run: uv python install 3.14
 
       - name: Sync the comparison project (CP-SAT models, comparison, this checkout's optimaru)
-        # optimaru is an editable path dependency of the project: the sync builds the
-        # school_timetabling extension (tracks 2 and 3 run the engine through it).
+        # optimaru is an editable path dependency, so the sync builds the extension (tracks 2 and 3
+        # use it).
         working-directory: benchmarks/school-timetabling/cpsat
         run: uv sync --frozen
         env:
@@ -94,9 +76,8 @@ jobs:
           CXX: ccache c++
 
       - name: Track 1 — quickstart six constraints (C++ / CP-SAT)
-        # Runs the cross-check parity gate first (scores in $QBENCH_DIR/crosscheck.txt),
-        # then generates the S/M/L instances, solves them with both solvers and
-        # re-scores every solution with the shared evaluator.
+        # Checks the score parity first ($QBENCH_DIR/crosscheck.txt), then solves the S/M/L
+        # instances with both solvers and re-scores every solution.
         working-directory: benchmarks/school-timetabling/cpsat
         run: |
           uv run school-timetabling-quickstart-compare --sizes S,M,L --seconds "$SECONDS_BUDGET" \

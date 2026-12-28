@@ -55,7 +55,7 @@ raw = bp.constraint_costs(problem, picks)  # raw cost of every constraint, per b
 print(score(raw, picks))                   # the score those picks give this packing
 ```
 
-[Constraints: names and knobs](../README.md#constraints-names-and-knobs) explains `weight`, `level`, `exponent`, `offset` and `clip`.
+[Constraints: names and knobs](../../constraints.md) explains `weight`, `level`, `exponent`, `offset` and `clip`.
 
 ## 2. A new constraint from one function
 

@@ -29,7 +29,7 @@ raw = max_cut.constraint_costs(result, picks)      # raw costs, [side 0, side 1]
 score(raw, picks)                                  # the score of those costs, without solving
 ```
 
-[Constraints: names and knobs](../README.md#constraints-names-and-knobs) explains the knobs and the fields of `constraint_costs`.
+[Constraints: names and knobs](../../constraints.md) explains the knobs and the fields of `constraint_costs`.
 
 ## The engine object
 
@@ -67,11 +67,11 @@ request = MaxCutRequest.model_validate_json(text)  # or MaxCutRequest(model_inpu
 solved = solve_request(request)
 ```
 
-[One way to solve](../README.md#one-way-to-solve) lists the fields of a request.
+[One way to solve](../../solving.md) lists the fields of a request.
 
 ## Replanning
 
-Pick `DisruptionCost` with the earlier plan to change as little of it as possible ([how it counts](../README.md#replanning-with-minimal-disruption)):
+Pick `DisruptionCost` with the earlier plan to change as little of it as possible ([how it counts](../../solving.md#replanning-with-minimal-disruption)):
 
 ```python
 from optimaru.max_cut import disruption, solve
@@ -85,4 +85,4 @@ disruption(again, first)  # DisruptionReport(changed=..., by_unit={...}, reorder
 
 ## Parameters and their costs
 
-The pairs and the size bounds act only through a cost. Setting one while your `constraints=` leave that cost out raises `ValueError`: [Parameters and their costs](../README.md#parameters-and-their-costs). `fixed_partition` always holds, because its vertices are pinned.
+The pairs and the size bounds act only through a cost. Setting one while your `constraints=` leave that cost out raises `ValueError`: [Parameters and their costs](../../input-fields.md). `fixed_partition` always holds, because its vertices are pinned.

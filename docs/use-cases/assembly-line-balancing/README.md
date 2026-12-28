@@ -17,7 +17,7 @@ result = alb.solve(problem, time_limit_seconds=1.0, random_seed=42)   # a new, s
 print({task.id: task.station for task in result.tasks}, result.stations_used)
 ```
 
-The keywords of `solve` and what it returns are the same in every use case: [One way to solve](../README.md#one-way-to-solve). [python.md](python.md) has the rest of the Python API.
+The keywords of `solve` and what it returns are the same in every use case: [One way to solve](../../solving.md). [python.md](python.md) has the rest of the Python API.
 
 ## Model
 
@@ -59,11 +59,11 @@ These raise `ValueError`:
 | `different_station_pairs_cost` | `DifferentStationPairsCost` | hard | 1 | 1 per pair sharing a station (a pair of a task with itself always) | per station |
 | `used_stations_cost` | `UsedStationsCost` | soft | 1 | stations with a load > 0 (the SALBP-1 objective) | global |
 | `workload_imbalance_cost` | `WorkloadImbalanceCost` | soft | **0** (off) | max - min load over the used stations | global |
-| `disruption_cost` | `DisruptionCost` | soft | 1 (needs a reference plan; in no default set) | tasks the reference plan put on the station that are now on another station or unassigned ([Replanning](../README.md#replanning-with-minimal-disruption)) | per station |
+| `disruption_cost` | `DisruptionCost` | soft | 1 (needs a reference plan; in no default set) | tasks the reference plan put on the station that are now on another station or unassigned ([Replanning](../../solving.md#replanning-with-minimal-disruption)) | per station |
 
 All are on by default except `workload_imbalance_cost` and `disruption_cost`. Any of them can be hard or soft, and none is a reward. There is no medium level: `level="medium"` raises `ValueError`. An unassigned task costs nothing.
 
-Weights, levels, `exponent`, `offset`, `clip` and picking a constraint twice work as in every use case: [Constraints: names and knobs](../README.md#constraints-names-and-knobs). Here they shape the cost of each station, or the one total of a global:
+Weights, levels, `exponent`, `offset`, `clip` and picking a constraint twice work as in every use case: [Constraints: names and knobs](../../constraints.md). Here they shape the cost of each station, or the one total of a global:
 
 ```python
 from optimaru.assembly_line_balancing.constraints import UsedStationsCost, get_constraints
@@ -90,7 +90,7 @@ The solver may use as many stations as there are tasks, or as the start needed i
 
 ## Starting from an existing solution
 
-`with_initial_solution(problem, solution)` starts the search from a solved model or its JSON ([the shared contract](../README.md#starting-from-an-existing-solution)). Tasks are matched by id; one that is left out, or at -1, is placed by the start.
+`with_initial_solution(problem, solution)` starts the search from a solved model or its JSON ([the shared contract](../../solving.md#starting-from-an-existing-solution)). Tasks are matched by id; one that is left out, or at -1, is placed by the start.
 
 - The solution may break rules: `max_stations`, the allowed stations and `fixed_station` stay penalties.
 - A station at or above max(number of tasks, 2^20) raises `ValueError`.
@@ -101,7 +101,7 @@ from optimaru.assembly_line_balancing import with_initial_solution
 warm = alb.solve(with_initial_solution(problem, result), time_limit_seconds=1.0)
 ```
 
-`recommend_placements` scores a task at each station, and `explain_placements` breaks a score down by task: [Recommend and explain placements](../README.md#recommend-and-explain-placements).
+`recommend_placements` scores a task at each station, and `explain_placements` breaks a score down by task: [Recommend and explain placements](../../explaining.md).
 
 ## Extending
 

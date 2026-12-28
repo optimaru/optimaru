@@ -1,12 +1,10 @@
 """A C++ source file of the caller's, compiled to a shared library and loaded into this process.
 
-`compile_library` runs this machine's C++ compiler and keeps what it made, `open_library`
-loads it. Neither knows what is in the library: `optimaru.moves` builds move libraries on
-them.
+`compile_library` runs this machine's C++ compiler and caches the result, `open_library` loads it.
+`optimaru.moves` builds move libraries on them.
 
-A library stays loaded until the process ends, since the objects it made run its code. So a
-library in the cache is never written over: its place there is named by the hash of all that
-went into it. Once loaded it does not need its file any more, which may be moved or deleted.
+A library stays loaded until the process ends, since the objects it made run its code. So a cached library is
+never written over: its file is named by the hash of all that went into it.
 """
 
 import ctypes
@@ -35,9 +33,8 @@ __all__ = [
 #: Where compiled libraries are kept; the default is ``optimaru/native`` in the user's cache directory.
 CACHE_VARIABLE = "OPTIMARU_NATIVE_CACHE"
 
-#: What every library is compiled with, before the caller's flags (which may take any of it back:
-#: ``-O0``, ``-UNDEBUG``). Hidden visibility: a library exports what its source marks and nothing
-#: else, so neither two libraries nor a library and an extension module ever share a symbol.
+#: Before the caller's flags, which may take any of it back (``-O0``, ``-UNDEBUG``). Hidden visibility: a
+#: library exports only what its source marks, so it shares no symbol with another library or an extension.
 _COMPILE = ("-std=c++17", "-O3", "-DNDEBUG", "-fPIC", "-fvisibility=hidden", "-fvisibility-inlines-hidden")
 #: A name the library uses and nobody defines is an error of the build and not of the load.
 _LINK = ("-shared",) if sys.platform == "darwin" else ("-shared", "-Wl,--no-undefined")
@@ -89,16 +86,14 @@ def compile_library(
 ) -> Path:
     """Compile one C++ source file to a shared library and return the library's path in the cache.
 
-    ``flags`` follow the source on the command line, so they can name what it is linked with.
-    ``headers`` are include directories in ``flags`` whose headers have to come from there: another
-    copy of one that is found first, beside the source or in an earlier directory, is a ValueError.
-    ``compiler`` is a command (``"g++-14"``, ``"ccache clang++"``), by default the one in
-    ``$CXX`` or ``c++``. ``output`` is a file to copy the library to.
+    ``flags`` follow the source on the command line, so they can name what it is linked with. ``headers`` are
+    include directories in ``flags`` whose headers must come from there: another copy found first is a
+    ValueError. ``compiler`` is a command (``"g++-14"``, ``"ccache clang++"``), by default ``$CXX`` or ``c++``.
+    ``output`` is a file to copy the library to.
 
-    The library is kept in the cache under the hash of all it is made from (the preprocessed
-    source, the command, the files among the flags, the compiler and the machine it compiles
-    for) and compiled only when it is not there yet. A library that a flag names without its
-    file (``-lm``) is not looked at: one that changes is named by its path.
+    It is compiled only when the cache has none for the hash of the preprocessed source, the command, the files
+    among the flags, the compiler and the target machine. A library named as ``-lm`` is not part of the hash:
+    name one that changes by its path.
     """
     refuse_windows()
     driver = shlex.split(compiler or os.environ.get("CXX") or "c++")
@@ -107,12 +102,11 @@ def compile_library(
     command = [*driver, *_COMPILE]
     if sys.platform == "darwin":  # the architecture of this process, which may run translated
         command += ["-arch", platform.machine()]
-    # Without warnings (-w), which -Werror among the flags would make errors: nothing is linked here,
-    # so a library among them is unused. The build itself has them all.
+    # -w: nothing is linked here, so -Werror among the flags would make an unused library an error.
     text = _run(source, [*command, "-E", str(source), *flags, "-w"])
     _refuse_other_copies(_files_in(text), headers)
-    # The predefined macros tell apart what one command makes on two machines (-march=native) or
-    # under two environments (macOS's deployment target).
+    # The predefined macros differ between machines (-march=native) and environments (macOS's deployment
+    # target).
     macros = _run(source, [*command, *flags, "-w", "-dM", "-E", "-x", "c++", os.devnull])
     command += [*_LINK, str(source), *flags]
     digest = hashlib.sha256()
@@ -130,8 +124,8 @@ def compile_library(
             try:
                 made.rename(library.parent)  # whole, and never over one that is there
             except OSError:
-                # Another process was faster, and may have loaded its own already. Or something took the
-                # library out of the cache and left what lay beside it.
+                # Another process may have been faster and loaded its own already. Or the library was removed
+                # from the cache and what lay beside it was left.
                 if not library.exists():
                     os.replace(made / library.name, library)
     if output is not None:
@@ -148,10 +142,8 @@ def _copy(library: Path, output: Path) -> None:
 
 
 def _files_in(preprocessed: str) -> set[str]:
-    """The files whose text is in ``preprocessed``.
-
-    Their names are C strings there: a quote has a backslash before it, and clang writes every byte
-    that is not ASCII as one and three digits.
+    """The files whose text is in ``preprocessed``. Their names are C strings there: a quote is escaped, and clang
+    writes a non-ASCII byte as a backslash and three octal digits.
     """
     names = set(_MARKER.findall(preprocessed))
     return {os.fsdecode(name.encode().decode("unicode_escape").encode("latin-1")) for name in names}
@@ -173,9 +165,8 @@ def _refuse_other_copies(files: Iterable[str], headers: Sequence[Path]) -> None:
 
 
 def _version(driver: list[str]) -> str:
-    """What the compiler says it is; `CompilerNotFoundError` when there is none.
-
-    A command that is there is not enough: macOS has a ``c++`` that only asks for the developer tools.
+    """What the compiler says it is; `CompilerNotFoundError` when there is none (macOS has a ``c++`` that only asks
+    for the developer tools).
     """
     said = ""
     if driver and shutil.which(driver[0]):
@@ -198,8 +189,9 @@ def _run(source: Path, command: list[str]) -> str:
 
 
 def _capture(command: list[str]) -> subprocess.CompletedProcess[str]:
-    """Run ``command``. A byte in what it prints that is not UTF-8 is kept as an escape, so two sources that
-    differ in one stay two."""
+    """Run ``command``. A byte of its output that is not UTF-8 is kept as an escape, so two different sources stay
+    different.
+    """
     return subprocess.run(
         command, stdin=subprocess.DEVNULL, capture_output=True, encoding="utf-8", errors="backslashreplace"
     )
@@ -238,10 +230,11 @@ _entries: set[Path] = set()
 
 
 def open_library(path: Path) -> ctypes.CDLL:
-    """Load the shared library at ``path``, or return it when this process has it already, from there or from a copy.
+    """Load the shared library at ``path``, or return it when this process has it already, from there or from a
+    copy.
 
-    Raises OSError when it does not load, and RuntimeError when this process has loaded another
-    library from ``path``: the loader knows a library by its path, and would return that one.
+    Raises OSError when it does not load, and RuntimeError when this process has loaded another library from
+    ``path``, which the loader would return instead.
     """
     refuse_windows()
     path = path.resolve(strict=True)

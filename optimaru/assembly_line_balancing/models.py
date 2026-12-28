@@ -214,8 +214,8 @@ def parameter_uses(problem: AssemblyLineBalancingProblemModel) -> list[Parameter
     """The parameters `problem` sets away from their defaults that act only through a cost.
 
     `solve` refuses a model whose selection holds none of a parameter's costs
-    (`optimaru._constraint.require_costs`); the table is "Parameters and their costs" in
-    docs/use-cases/README.md. `cycle_time` and the durations are required, so never "set"."""
+    (`optimaru._constraint.require_costs`); the table is in
+    docs/input-fields.md. `cycle_time` and the durations are required, so never "set"."""
     uses = [
         ParameterUse("the problem", field, default, costs)
         for field, default, costs in _PROBLEM_COSTS

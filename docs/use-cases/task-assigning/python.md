@@ -31,7 +31,7 @@ raw = ta.constraint_costs(result.to_core(), picks)     # raw costs per employee;
 score(raw, picks)                                      # the score of those costs, without solving
 ```
 
-[Constraints: names and knobs](../README.md#constraints-names-and-knobs) explains the knobs and the fields of `constraint_costs`.
+[Constraints: names and knobs](../../constraints.md) explains the knobs and the fields of `constraint_costs`.
 
 ## The four levels in one score
 
@@ -83,11 +83,11 @@ request = TaskAssigningRequest.model_validate_json(text)  # or TaskAssigningRequ
 solved = solve_request(request)
 ```
 
-[One way to solve](../README.md#one-way-to-solve) lists the fields of a request.
+[One way to solve](../../solving.md) lists the fields of a request.
 
 ## Replanning
 
-Pick `DisruptionCost` with the earlier plan to change as little of it as possible ([how it counts](../README.md#replanning-with-minimal-disruption)). `predecessor_weight` also keeps the order of the tasks:
+Pick `DisruptionCost` with the earlier plan to change as little of it as possible ([how it counts](../../solving.md#replanning-with-minimal-disruption)). `predecessor_weight` also keeps the order of the tasks:
 
 ```python
 from optimaru.task_assigning.constraints import DisruptionCost
@@ -99,4 +99,4 @@ ta.disruption(again, result)        # DisruptionReport(changed=..., by_unit={emp
 
 ## Parameters and their costs
 
-A task type's `required_skills` and a task's `priority` of `"MAJOR"` or `"CRITICAL"` act only through a cost. Setting one while your `constraints=` leave that cost out raises `ValueError`: [Parameters and their costs](../README.md#parameters-and-their-costs).
+A task type's `required_skills` and a task's `priority` of `"MAJOR"` or `"CRITICAL"` act only through a cost. Setting one while your `constraints=` leave that cost out raises `ValueError`: [Parameters and their costs](../../input-fields.md).

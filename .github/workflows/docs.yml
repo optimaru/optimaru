@@ -1,10 +1,7 @@
-# The documentation site: mkdocs.yml, built from docs/ plus an API reference
-# generated from the sources and the _core.pyi stubs (no compiled extension is
-# needed), once for main (dev, strictly) and once per release minor, with a
-# version selector (scripts/build_versioned_docs.py). A push to main also
-# publishes it on GitHub Pages (Settings > Pages > Source: GitHub Actions), and
-# so does a finished release: wheels.yml tags it after the release commit's
-# push, so that push builds the site before the new tag exists.
+# The documentation site: docs/ plus an API reference generated from the sources and the _core.pyi
+# stubs, for main (dev) and for each release minor (scripts/build_versioned_docs.py). Published on
+# GitHub Pages by a push to main and by a finished release, whose tag wheels.yml creates only after
+# the push has built the site.
 name: docs
 
 on:
@@ -54,9 +51,8 @@ env:
 
 jobs:
   build:
-    # After wheels.yml only when a push to main ran it to the end (it runs whenever pyproject.toml
-    # changes, also on PRs, and publishes only when the version's tag is missing; a run that did not
-    # publish just redeploys the same site).
+    # After wheels.yml only when a push to main ran it to the end. A run that published no release
+    # redeploys the same site.
     if: >-
       github.event_name != 'workflow_run' ||
       (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')

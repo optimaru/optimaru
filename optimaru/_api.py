@@ -1,21 +1,10 @@
 """Solving on the optimaru API instead of on this machine.
 
-This package solves where it is installed. The optimaru API is the same engine run as a
-hosted service (optimaru Engine Enterprise), and the body of its solve request is the
-Python call: the first argument and the keywords of ``solve()`` or ``solve_request()``,
-as JSON. So a program that already uses this package moves onto the API with one
-setting, an API key, given in the environment or in code::
+The API runs the same engine as a hosted service. With a key, from ``OPTIMARU_API_KEY`` or `use_api`,
+``solve(model, ...)`` and ``solve_request(request, ...)`` send the problem, wait for the job and return what
+they return on this machine.
 
-    export OPTIMARU_API_KEY=om_live_...
-
-    import optimaru
-    optimaru.use_api("om_live_...")
-
-With a key, ``optimaru.<use case>.solve(model, ...)`` and ``solve_request(request, ...)``
-send the problem to the API, wait for the solve job and return what they return on this
-machine: a new solved model, or the response model. Without one nothing changes.
-
-What a use case's ``__init__.py`` and ``models.py`` do with this module::
+A use case decorates its entry points::
 
     from .. import _api
 
@@ -25,14 +14,11 @@ What a use case's ``__init__.py`` and ``models.py`` do with this module::
     @_api.request_solve("vehicle-routing", "RouteSolution")
     def solve_request(request, *, constraints=None): ...
 
-`model_solve` is for a ``solve()`` that takes the use case's pydantic model (the API calls
-``solve``), `request_solve` for a ``solve_request()`` that the API calls itself, and
-`compiled_solve` for a ``solve()`` that solves a compiled problem here and passes the
-request's problem model on to ``solve_request()``. The decorated function is unchanged while
-no key is set, and ``__wrapped__`` is the function that always solves here.
+`compiled_solve` is for a ``solve()`` that takes a compiled problem and passes the request's problem model on to
+``solve_request()``. ``__wrapped__`` of a decorated function always solves here.
 
-Only the standard library and pydantic are used, and both are imported when a solve is
-sent, so ``import optimaru`` stays as light as it was.
+Only the standard library and pydantic are used, imported when a solve is sent, to keep ``import optimaru``
+light.
 """
 
 import functools
@@ -64,9 +50,8 @@ DEFAULT_API_URL = "https://app.optimaru.com"
 _P = ParamSpec("_P")
 _R = TypeVar("_R")
 
-# What the program chose in code: (on, key, url). `on` None = it did not choose, and the environment
-# decides: the API when `API_KEY_VARIABLE` is set, this machine otherwise. One tuple, replaced as a
-# whole, so that a solve in another thread never pairs one call's key with another's URL.
+# What the program chose in code: (on, key, url). `on` None = no choice, so `API_KEY_VARIABLE` decides. One
+# tuple, replaced as a whole, so that another thread never pairs one call's key with another's URL.
 _state: tuple[bool | None, str | None, str | None] = (None, None, None)
 
 #: Seconds one HTTP request may take. A solve is a job that is polled, so no request waits for the search.
@@ -75,13 +60,12 @@ _REQUEST_TIMEOUT = 60.0
 _CANCEL_TIMEOUT = 5.0
 #: Seconds between two looks at a job: the first, and the longest the wait grows to.
 _POLL_FIRST, _POLL_LONGEST = 0.2, 2.0
-#: Seconds a look at a job, or the read of its result, keeps being tried while it fails for a reason
-#: that passes (the network, a 5xx, a 408, a 429): a job that runs is not given up for a bad moment.
+#: Seconds to keep retrying a job's status or result after a temporary failure (network, 5xx, 408, 429).
 _POLL_PATIENCE = 60.0
 #: The longest a ``Retry-After`` is waited for between two tries, in seconds.
 _RETRY_AFTER_LONGEST = 30.0
-#: Seconds past twice its time limit a job may take to finish, for the queue and the overhead. A job
-#: the API still reports as unfinished then is given up and cancelled (`_wait_limit`).
+#: Seconds past twice its time limit that a job may take, for the queue and the overhead. Then it is cancelled
+#: (`_wait_limit`).
 _WAIT_MARGIN = 600.0
 #: The time limit of a solve that names none: the engine's default.
 _DEFAULT_TIME_LIMIT = 30.0
@@ -100,16 +84,14 @@ _SOLVE_KEYWORDS = (
 class ApiError(RuntimeError):
     """The optimaru API refused a solve, or failed at it.
 
-    ``status`` is the HTTP status of the API's error response, or None for any other error:
-    the API could not be reached or answered with something other than a solve job or a
-    result this version can read, or a job that was accepted then failed, was cancelled or
-    did not finish in time. ``code`` is the API's error code, such as
-    ``"INVALID_CREDENTIALS"``, ``"PLAN_LIMIT_EXCEEDED"`` or ``"VALIDATION_ERROR"``;
-    ``"JOB_FAILED"``, ``"JOB_CANCELLED"`` and ``"JOB_TIMEOUT"`` are a job that ended without
-    a result, and ``"BAD_ANSWER"`` an answer that is not the API's JSON. ``detail`` is what
-    the API sent with the error: for a plan limit, a dict with the ``reason`` and the plan's
-    ``entitlements``. ``retry_after`` is the number of seconds the API asked to wait before
-    trying again (its ``Retry-After``), or None.
+    - ``status``: the HTTP status of the error response, or None when there was none (no connection,
+      an unreadable answer, a job that failed, was cancelled or timed out).
+    - ``code``: the API's error code, such as ``"INVALID_CREDENTIALS"``, ``"PLAN_LIMIT_EXCEEDED"`` or
+      ``"VALIDATION_ERROR"``; ``"JOB_FAILED"``, ``"JOB_CANCELLED"`` or ``"JOB_TIMEOUT"`` for a job without a
+      result; ``"BAD_ANSWER"`` for an answer that is not the API's JSON.
+    - ``detail``: what the API sent with the error; for a plan limit, a dict with ``reason`` and
+      ``entitlements``.
+    - ``retry_after``: seconds to wait before trying again (``Retry-After``), or None.
     """
 
     def __init__(
@@ -131,33 +113,20 @@ class ApiError(RuntimeError):
 def use_api(key: str | None = None, *, url: str | None = None) -> None:
     """Solve on the optimaru API from now on, in this process.
 
-    ``key`` is the API key (it starts with ``om_``); None reads the environment variable
-    ``OPTIMARU_API_KEY`` at each solve. ``url`` is the API to call when it is not the
-    default one, ``https://app.optimaru.com``; None reads ``OPTIMARU_API_URL``, then the
-    default. It must be an https URL (http is accepted for localhost). It may have a path
-    (an API behind a prefix): every address of a solve, the job's included, is that URL
-    and a path.
+    ``key`` is the API key (it starts with ``om_``); None reads ``OPTIMARU_API_KEY`` at each solve. ``url`` is
+    an https URL, with or without a path (http only for localhost); None reads ``OPTIMARU_API_URL``, then uses
+    ``https://app.optimaru.com``. This call wins over the environment; `use_local` turns the API off again.
 
-    Setting ``OPTIMARU_API_KEY`` alone does the same without a line of code; this call is
-    for a key that comes from somewhere else, and it wins over the environment.
-    `use_local` turns the API off again.
+    Only the settings you changed are sent; the others take the defaults of the engine the API runs. A solve
+    waits at most twice its time limit (times its parallel starts, for a request) plus ten minutes, then cancels
+    the job. The first solve sent to an API is logged at INFO on the ``optimaru`` logger.
 
-    With the API on, ``solve(model, ...)`` and ``solve_request(request, ...)`` send the
-    problem and return what they return on this machine. The settings travel as what was
-    given: a keyword or a ``SolverConfig`` field left at its default takes the default of
-    the engine the API runs; a request carries all its own fields. A solve waits for its
-    job, from when the job is created, for at most twice its time limit (times its parallel
-    starts, for a request) and ten minutes more, then cancels it. The first solve
-    sent to an API is logged at INFO on the ``optimaru`` logger. What cannot be sent is
-    refused instead of being solved here without notice: a compiled problem (pass its
-    model), a callback (``on_new_best``, ``select``), a move library
-    (``config.custom_moves.libraries``) and a non-finite number. The compiled
-    ``Solver`` class used directly keeps solving on this machine: the setting moves
-    ``solve`` and ``solve_request``. The setting applies to this process: a worker process that
-    starts fresh needs its own call, or the environment variable.
+    Refused with an error, because they cannot be sent: a compiled problem (pass its model), a callback
+    (``on_new_best``, ``select``), a move library (``config.custom_moves.libraries``) and a non-finite number.
+    The compiled ``Solver`` class always solves on this machine. A worker process that starts fresh needs its
+    own call or the environment variable.
 
-    Raises ValueError for an empty key, a missing one (no ``key`` and no
-    ``OPTIMARU_API_KEY``) and a ``url`` that is not accepted.
+    Raises ValueError for an empty or missing key and a ``url`` that is not accepted.
     """
     global _state
     if key is not None:
@@ -184,9 +153,8 @@ def _environment(name: str) -> str:
 
 
 def _checked_key(key: str, where: str) -> str:
-    """`key` without surrounding blanks. Refuses one that is empty or holds a blank or a non-ASCII character.
-
-    Such a key cannot go into an HTTP header as it is, and the error says so without showing it.
+    """`key` without surrounding blanks. Refuses an empty key and one with a blank or a non-ASCII character, which
+    no HTTP header can carry; the error does not show the key.
     """
     import re
 
@@ -236,26 +204,19 @@ def _settings() -> tuple[str, str] | None:
 
 
 def _api_on() -> bool:
-    """Whether solves go to the API, without checking the key or the URL.
-
-    For a decorator that sends nothing: a setting it would never use must not make it fail.
-    """
+    """Whether solves go to the API, without checking the key or the URL."""
     chosen = _state[0]
     if chosen is not None:
         return chosen
     return bool(_environment(API_KEY_VARIABLE))
 
 
-# ---------------------------------------------------------------------------
 # The Python call as the JSON the API takes
-# ---------------------------------------------------------------------------
 
 
 def _plain(value: Any, where: str) -> Any:
-    """`value` as JSON can carry it and the API reads it back: `where` names it in an error.
-
-    A member of a compiled enum goes by its name and a tuple as a list, which is how the
-    API sets a ``SolverConfig`` field and a constraint parameter from JSON.
+    """`value` as JSON the API reads back; `where` names it in an error. A compiled enum member becomes its name, a
+    tuple a list.
     """
     import decimal
     import enum
@@ -296,13 +257,11 @@ def _plain(value: Any, where: str) -> Any:
 
 
 def _model_json(model: Any) -> dict[str, Any]:
-    """A problem model or a request as the JSON it is sent as.
+    """A problem model or a request as JSON.
 
-    A request's free-form fields (``solver_parameters``, and the ``portfolio`` of employee
-    scheduling's ``settings``) are made plain first. pydantic writes a non-finite number
-    in such a field as null, which the API reads as "leave the field as it is", and cannot
-    write a compiled enum member at all; `_plain` refuses the one and names the other. A
-    non-finite number in a typed field stays one and is refused when the body is encoded.
+    Free-form fields (``solver_parameters``, employee scheduling's ``portfolio``) go through `_plain` first:
+    pydantic would write a non-finite number there as null, which the API reads as "unchanged", and cannot write
+    a compiled enum member.
     """
     from pydantic_core import PydanticSerializationError
 
@@ -325,12 +284,9 @@ def _model_json(model: Any) -> dict[str, Any]:
 
 
 def _constraints_json(constraints: Any) -> list[dict[str, Any]]:
-    """A ``constraints=`` selection as the API's list: one object per pick, in order.
+    """A ``constraints=`` selection as the API's list, in order: ``{"name": ..., <knob>: ..., <parameter>: ...}``.
 
-    ``{"name": ..., <knob>: ..., <parameter>: ...}``, as the API builds each pick back with
-    ``dataclasses.replace(<the default spec of that name>, **the rest)``. A None knob or
-    parameter is left out: on both sides it is the default. That holds as long as a spec
-    field whose value may be None also defaults to None, which every spec does today.
+    A None knob or parameter is left out, so a spec field that may be None must also default to None.
     """
     import dataclasses
 
@@ -352,11 +308,8 @@ def _constraints_json(constraints: Any) -> list[dict[str, Any]]:
 
 
 def _config_json(config: Any) -> dict[str, Any]:
-    """A compiled ``SolverConfig`` as the API's ``config``: the settings that differ from the defaults, by group.
-
-    The API sets each one on a ``SolverConfig()`` of its own (``{"perturbation": {"min_ruin_fraction": 0.05}}``),
-    so the defaults need not travel, and the ones that JSON cannot carry (``stop.target_score``
-    is infinite by default) stay at home unless they were changed.
+    """A compiled ``SolverConfig`` as the API's ``config``: the settings that differ from the defaults, by group
+    (``{"perturbation": {"min_ruin_fraction": 0.05}}``).
     """
     if config.run.on_new_best is not None:
         raise ValueError("on_new_best is a callback, which cannot be sent to the optimaru API")
@@ -389,10 +342,8 @@ def _refuse_move_libraries(libraries: tuple | None) -> None:
 
 
 def _solve_body(keywords: dict[str, Any]) -> dict[str, Any]:
-    """The keywords of a ``solve()`` call as the top-level fields of the API's body.
-
-    A keyword left at its default is left out, as the API's default is the same one.
-    ``config`` travels as the fields that were changed, and ``constraints`` as a list.
+    """The keywords of a ``solve()`` call as the top-level fields of the API's body, without the ones left at their
+    default.
     """
     keywords = dict(keywords)
     if keywords.pop("on_new_best", None) is not None:
@@ -409,10 +360,8 @@ def _solve_body(keywords: dict[str, Any]) -> dict[str, Any]:
         and limit[1:]
         and all(level == float("-inf") for level in limit[1:])
     ):
-        # Hard 0 and no floor below is what stop_at_first_feasible sets on a float-scored use case,
-        # and JSON has no infinity: the limit travels as the keyword, which the API turns into the
-        # same limit. (The integer-scored ones use -(2**63), which is finite and travels as it is.)
-        # A compiled SolverConfig supports copy.copy (bind_config_copy in the engine's bindings).
+        # stop_at_first_feasible sets hard 0 with a floor of -inf on a float-scored use case, which JSON cannot
+        # carry: send the keyword instead. (The floor of the integer-scored ones is -(2**63), which is finite.)
         import copy
 
         config = copy.copy(config)
@@ -425,8 +374,8 @@ def _solve_body(keywords: dict[str, Any]) -> dict[str, Any]:
         if value is None or value is False:
             continue
         if name == "time_limit_seconds" and value == 0:
-            # The API takes a budget of 0 (the construction, or the warm start, as it is) only as
-            # the config field, like a search that is switched off in config.
+            # The API takes a budget of 0 (return the construction or the warm start as it is) only as the
+            # config field.
             fields.setdefault("stop", {})["time_limit_seconds"] = 0
             continue
         body[name] = _plain(value, name)
@@ -440,13 +389,11 @@ def _solve_body(keywords: dict[str, Any]) -> dict[str, Any]:
     return body
 
 
-# ---------------------------------------------------------------------------
 # HTTP: one solve is a job that is created, polled and read
-# ---------------------------------------------------------------------------
 
 
-#: What an error means, by the plan limit's reason, the API's error code, or the HTTP status when the
-#: answer is not the API's own (a proxy in between).
+#: What an error means, by the plan limit's reason, the API's error code, or the HTTP status when a proxy
+#: answered.
 _ERROR_HINTS: dict[Any, str] = {
     "quota_exceeded": "the plan's included solver time is used up",
     "payment_overdue": "an invoice is overdue",
@@ -533,11 +480,8 @@ def _error_of(status: int, text: str, headers: Any) -> ApiError:
 def _opener(direct: bool) -> Any:
     """What every request is sent with: it follows no redirect, and with `direct` it uses no proxy.
 
-    urllib would send the request's headers, the key among them, to wherever a redirect
-    points. The API does not redirect, so one is an error, and it names the address.
-    A plain-http request (to localhost only) goes direct: through a proxy from the
-    environment, its key and problem would cross the network in the clear. An https one
-    may use a proxy, which only tunnels the encrypted connection.
+    urllib would send the key to wherever a redirect points. A plain-http request (localhost only) goes direct,
+    because a proxy would see its key and problem in the clear.
     """
     import urllib.request
 
@@ -605,11 +549,8 @@ def _job_of(answer: Any, url: str) -> dict[str, Any]:
 
 
 def _patiently(method: str, url: str, key: str, patience: float = _POLL_PATIENCE) -> Any:
-    """`_send` for a job that exists: a failure that passes is tried again, for `patience` seconds.
-
-    The network, a 5xx, a 408 and a 429 say nothing about the job, which runs on and is
-    paid for; giving it up for one of them would throw the solve away. What the API says
-    about the request itself (a 401, a 404) is raised at once.
+    """`_send` for a job that exists: a network failure, 5xx, 408 or 429 is tried again for `patience` seconds,
+    since the job runs on. Any other error is raised at once.
     """
     import time
 
@@ -632,8 +573,7 @@ def _patiently(method: str, url: str, key: str, patience: float = _POLL_PATIENCE
             wait = min(wait * 1.5, _POLL_LONGEST)
 
 
-#: The APIs solves were sent to in this process, each logged once. No lock: two threads at once can
-#: at worst log one twice.
+#: The APIs solves were sent to in this process, each logged once. No lock: a race logs one twice at worst.
 _said: set[str] = set()
 
 
@@ -647,10 +587,8 @@ def _say_once(base: str) -> None:
 
 
 def _wait_limit(body: dict[str, Any]) -> float:
-    """Seconds to wait for the job of `body` before giving it up: twice its time limit, and a margin.
-
-    The time limit is the one the call asks for (the engine's default when it names none),
-    and for a request, times its parallel starts, which can run one after another.
+    """Seconds to wait for the job of `body`: twice its time limit (the engine's default when it names none), times
+    a request's parallel starts, which can run one after another, plus a margin.
     """
 
     def seconds(*values: Any) -> float:
@@ -692,8 +630,8 @@ def _solve_job(settings: tuple[str, str], slug: str, body: dict[str, Any]) -> An
             ) from error
         if error.status is not None:
             raise
-        # No answer: the API may have taken the job before the connection failed, and it runs to its
-        # time limit. Creating it again could solve it twice, so it is not tried again.
+        # Not tried again: the API may have taken the job before the connection failed, and would solve it
+        # twice.
         raise ApiError(
             f"{error}; if the request reached the API, a solve job was created and runs to its time limit",
             status=None,
@@ -723,8 +661,8 @@ def _solve_job(settings: tuple[str, str], slug: str, body: dict[str, Any]) -> An
         if job["status"] == "succeeded":
             return _patiently("GET", base + job["result_url"], key, patience)
     except BaseException:
-        # Interrupted (Ctrl-C), given up or past its time: do not leave the job running on the account.
-        # Cancelling a job that has ended changes nothing.
+        # Interrupted, given up or timed out: do not leave the job running on the account. Cancelling an ended
+        # job does nothing.
         try:
             _send("POST", f"{status_url}/cancel", key, timeout=_CANCEL_TIMEOUT)
         except Exception:
@@ -753,16 +691,12 @@ def _read(model: Any, result: Any, slug: str, base: Any = None) -> Any:
         ) from error
 
 
-# ---------------------------------------------------------------------------
 # What a use case decorates its entry points with
-# ---------------------------------------------------------------------------
 
 
 def _check_settings(package: str, keywords: dict[str, Any]) -> None:
-    """Refuse here what the use case's ``SolverConfig`` refuses, before a job exists.
-
-    The API's request model takes any integer as a seed, and the engine then fails the
-    job without naming it; here the setter names it at once, as a local solve would.
+    """Refuse here what the use case's ``SolverConfig`` refuses, such as a seed out of range: the API would accept
+    the job and fail it without naming the setting.
     """
     import sys
 
@@ -787,9 +721,7 @@ def _check_settings(package: str, keywords: dict[str, Any]) -> None:
 def _stub(function: Any) -> Any:
     """A function with `function`'s name and parameters and an empty body.
 
-    Called with the arguments a wrong call gave, it raises Python's own TypeError, which names
-    the function and the argument, and it can solve nothing: the real function never runs on a
-    call the API was meant to take.
+    Called with wrong arguments, it raises Python's own TypeError without running the real function.
     """
     import inspect
 
@@ -826,12 +758,9 @@ def _bound(function: Any, signature: Any, args: tuple, keywords: dict) -> tuple[
 def model_solve(slug: str, model: type, *, dicts: bool = False) -> Callable[[Callable[_P, _R]], Callable[_P, _R]]:
     """The ``solve()`` of a use case the API solves with ``solve``: its problem is `model` or the compiled twin.
 
-    With the API on, a `model` goes to ``POST /api/use-cases/<slug>/solve/jobs`` as
-    ``{"problem": <the model>, <keyword>: ...}`` and the result comes back as a new
-    `model`, which is what ``solve(model)`` returns here too. A compiled problem is
-    solved in place, which a result that comes back as JSON cannot do: it is refused,
-    naming the way out. `dicts` is for a ``solve()`` that also takes a dict of the
-    model's shape and returns the solved model for it. The decorated function's
+    With the API on, a `model` goes to ``POST /api/use-cases/<slug>/solve/jobs`` as ``{"problem": <the model>,
+    <keyword>: ...}`` and comes back as a new `model`. A compiled problem is refused, since it is solved in
+    place. `dicts` is for a ``solve()`` that also takes a dict of the model's shape. The decorated function's
     ``problem_model`` attribute is `model`.
     """
 
@@ -876,13 +805,11 @@ def request_solve(
 ) -> Callable[[Callable[_P, _R]], Callable[_P, _R]]:
     """The ``solve_request()`` of a use case the API solves with ``solve_request``.
 
-    With the API on, the request goes to ``POST /api/use-cases/<slug>/solve/jobs`` as
-    ``{"request": <the request>, "constraints": [...]}`` and the result comes back as the
-    model named `result` in the function's module, its response model.
+    With the API on, the request goes to ``POST /api/use-cases/<slug>/solve/jobs`` as ``{"request": <the
+    request>, "constraints": [...]}`` and comes back as the model named `result` in the function's module.
 
-    `prepare` is for a use case whose selection travels inside the request (employee
-    scheduling): a function ``(request, constraints) -> request`` that returns the request
-    to send, with a ``constraints=`` selection (or None) put where the API reads it.
+    `prepare(request, constraints)` is for a use case whose selection travels inside the request (employee
+    scheduling): it returns the request to send, with the selection (or None) in it.
     """
 
     def decorate(solve_request: Callable[_P, _R]) -> Callable[_P, _R]:
@@ -890,10 +817,8 @@ def request_solve(
         import sys
 
         signature = inspect.signature(solve_request)
-        # Every solve_request is defined in <this package>.<use case>.models; its package holds the
-        # SolverConfig. This package is the one this module is in, read from its name and not
-        # written out, so the rule also holds for a copy of the package under another name, at
-        # any depth.
+        # solve_request is defined in <this package>.<use case>.models, whose package holds the SolverConfig.
+        # The name is read, not written out, so a copy of the package under another name works too.
         package, _, module = solve_request.__module__.rpartition(".")
         root = __name__.rpartition(".")[0]
         if module != "models" or package.rpartition(".")[0] != root:
@@ -925,8 +850,8 @@ def request_solve(
             elif picked is not None:
                 body["constraints"] = _constraints_json(picked)
             body = {"request": _model_json(request), **body}
-            # The seed as sent, which is the one it solves with (employee scheduling's request writes
-            # the seed of its settings there while its own is not given).
+            # The seed as sent: employee scheduling's request copies the seed of its settings there when it has
+            # none of its own.
             _check_settings(package, {"random_seed": body["request"].get("random_seed")})
             answer = _solve_job(settings, slug, body)
             return _read(getattr(sys.modules[solve_request.__module__], result), answer, slug)
@@ -939,12 +864,9 @@ def request_solve(
 def compiled_solve(model: type, through: Callable[..., Any]) -> Callable[[Callable[_P, _R]], Callable[_P, _R]]:
     """The ``solve()`` of a use case the API solves with ``solve_request``.
 
-    Its ``solve()`` takes the compiled problem, solved in place, or `model`, the pydantic
-    problem of the use case's request. A `model` is handed to ``through(model, **keywords)``
-    with the other arguments of the call as keywords; `through` builds the request those
-    keywords describe and calls the use case's ``solve_request``, which solves here or on
-    the API as that function does, and returns its response model. A compiled problem has
-    no JSON to send, so with the API on it is refused, naming the two calls the API does solve.
+    It takes the compiled problem, solved in place, or `model`, the problem of the use case's request. A `model`
+    goes to ``through(model, **keywords)``, which builds the request and calls ``solve_request``, here or on the
+    API, and returns its response model. With the API on a compiled problem is refused.
     """
 
     def decorate(solve: Callable[_P, _R]) -> Callable[_P, _R]:

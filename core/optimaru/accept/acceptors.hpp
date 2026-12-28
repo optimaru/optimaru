@@ -4,8 +4,7 @@
 #ifndef OPTIMARU_ACCEPT_ACCEPTORS_HPP
 #define OPTIMARU_ACCEPT_ACCEPTORS_HPP
 
-// The Acceptor interface and every built-in acceptance rule, one per file,
-// plus the factory.
+// Every built-in acceptance rule, one per file, plus the factory.
 
 #include <cstdint>
 #include <memory>
@@ -24,9 +23,8 @@
 
 namespace optimaru {
 
-// Builds the configured rule (AcceptanceSettings::rule) for a search that
-// starts at `initial_score`. Adding a rule is a file here, a line above, an
-// enum value and a case below.
+// Builds the configured rule (AcceptanceSettings::rule) for a search that starts at
+// `initial_score`. A new rule is a file here, an include above, an enum value and a case below.
 template <typename Solution>
 std::unique_ptr<Acceptor> make_acceptor(const Settings& config, const Score& initial_score) {
     const AcceptanceSettings& c = config.acceptance;
@@ -48,11 +46,9 @@ std::unique_ptr<Acceptor> make_acceptor(const Settings& config, const Score& ini
         case AcceptanceRule::StepCountingHillClimbing:
             return std::make_unique<StepCountingHillClimbing>(c.recount_interval, initial_score);
         case AcceptanceRule::RecordToRecordTravel: {
-            // The threshold schedule spans the whole solve, so it needs a
-            // step count. Prefer the configured limit; otherwise assume a
-            // long run (10^6 steps) — overshooting only makes the
-            // threshold decay more slowly, which RRT tolerates, whereas
-            // undershooting collapses it to hill climbing immediately.
+            // The threshold shrinks over the whole solve, so it needs a step count. Without a limit
+            // assume a long run (10^6 steps): too many only slows the decay, too few turns this
+            // into hill climbing.
             const std::int64_t steps =
                     config.stop.step_limit > 0 ? config.stop.step_limit : 1000000;
             return std::make_unique<RecordToRecordTravel>(RecordToRecordTravel::autofit(

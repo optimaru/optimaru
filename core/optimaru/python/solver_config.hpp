@@ -4,22 +4,14 @@
 #ifndef OPTIMARU_PYTHON_SOLVER_CONFIG_HPP
 #define OPTIMARU_PYTHON_SOLVER_CONFIG_HPP
 
-// Shared rules for every package's Python SolverConfig binding.
+// What every package's Python SolverConfig binding shares.
 //
 //   seconds_to_millis(s, "spent_limit_seconds")
-//       A time limit in seconds (spent_limit_seconds,
-//       unimproved_spent_limit_seconds, ...) must be finite and >= 0, and at
-//       most kMaxTimeLimitSeconds (1e9 s, about 31.7 years), else
-//       ValueError. NaN, inf and huge finite limits would take
-//       duration_cast or the clock arithmetic out of range (undefined
-//       behaviour; inf, 1e16 or sys.maxsize would read back as a negative or
-//       zero budget, so the solve would stop after construction). 0 is a
-//       valid limit (construction only).
+//       A time limit in seconds: finite, >= 0 and at most kMaxTimeLimitSeconds, else ValueError.
+//       0 is valid (construction only).
 //
 //   bind_config_copy(py::class_<Config>(m, "SolverConfig", ...))
-//       SolverConfig.__copy__ / __deepcopy__ (the C++ copy, on_new_best
-//       included), so a package's solve(config=cfg, ...) can apply its
-//       keyword overrides to a copy and leave the caller's config alone.
+//       __copy__ / __deepcopy__, so that solve(config=cfg, ...) applies its overrides to a copy.
 
 #include <pybind11/functional.h>  // std::function <-> Python callable (on_new_best)
 #include <pybind11/pybind11.h>
@@ -38,11 +30,9 @@
 #include "optimaru/score/score.hpp"
 #include "optimaru/solver_config.hpp"
 
-// Extension point: a build may put `optimaru/ext/python_config.hpp` on the
-// include path. Its ext::bind_config(cls) binds the build's own settings at the
-// end of bind_solver_config, for a Config that carries the build's run settings (see
-// optimaru/settings.hpp for the C++ side, and
-// `_optimaru_fields` in optimaru/_config.py for their groups). This repository
+// Extension point: a build may put `optimaru/ext/python_config.hpp` on the include path. Its
+// ext::bind_config(cls) binds the build's own settings at the end of bind_solver_config (C++ side
+// in optimaru/settings.hpp, groups in `_optimaru_fields` of optimaru/_config.py). This repository
 // has no such header.
 #if __has_include("optimaru/ext/python_config.hpp")
 #include "optimaru/ext/python_config.hpp"
@@ -52,12 +42,8 @@
 namespace optimaru {
 namespace python {
 
-// The largest time limit a SolverConfig accepts. The engine compares a limit
-// with steady_clock durations (nanoseconds on the usual platforms) and some
-// packages add it to steady_clock::now() for a deadline, so the limit in
-// nanoseconds plus the clock's own reading (time since boot) must fit an
-// int64 (2^63 ns is about 292 years). 1e9 s leaves over 250 years of headroom
-// and is still far beyond any real budget.
+// The largest time limit a SolverConfig accepts, about 31.7 years. A limit in nanoseconds plus the
+// clock's own reading must fit an int64; larger values would wrap to a negative budget.
 inline constexpr double kMaxTimeLimitSeconds = 1e9;
 
 inline std::chrono::milliseconds seconds_to_millis(double seconds, const char* name) {
@@ -102,8 +88,7 @@ struct HasRuinRecreateRewards<Config,
                               std::void_t<decltype(std::declval<Config&>().ruin_recreate_rewards)>>
     : std::true_type {};
 
-// A (hard, soft) amount an acceptance rule works with (a temperature, a water
-// level step): both finite and >= 0.
+// A (hard, soft) amount for an acceptance rule: both finite and >= 0.
 inline Score non_negative_score(const std::pair<std::int64_t, double>& value, const char* name) {
     if (value.first < 0 || !(value.second >= 0.0) || !std::isfinite(value.second)) {
         throw pybind11::value_error(std::string(name) + " must be finite and >= 0");
@@ -120,8 +105,7 @@ inline double non_negative_gap(double gap, const char* name) {
 
 }  // namespace detail
 
-// `<pkg>._core.AcceptorType`: the engine's acceptance rules, for a use case
-// whose SolverConfig is built on AcceptanceConfig (its `acceptor_type`). Call
+// `<pkg>._core.AcceptorType`, for a use case whose SolverConfig is built on AcceptanceConfig. Call
 // it before bind_solver_config.
 inline void bind_acceptor_type(pybind11::module_& m) {
     pybind11::enum_<AcceptanceRule>(m, "AcceptorType", pybind11::module_local())
@@ -134,8 +118,7 @@ inline void bind_acceptor_type(pybind11::module_& m) {
             .value("RECORD_TO_RECORD_TRAVEL", AcceptanceRule::RecordToRecordTravel);
 }
 
-// The part of SolverConfig that is the same in every use case, bound once so
-// the names, the range checks and their messages cannot drift apart:
+// The part of SolverConfig that is the same in every use case:
 //
 //   __copy__ / __deepcopy__          bind_config_copy
 //   spent_limit_seconds              Config::time_limit         (seconds_to_millis)
@@ -144,9 +127,8 @@ inline void bind_acceptor_type(pybind11::module_& m) {
 //   unimproved_step_count_limit      Config::stall_step_limit   (0 = no limit)
 //   random_seed                      Config::seed
 //   parallel_solver_count            > 0
-//   late_acceptance_size             Config::history_length, >= 0 with 0 = auto;
-//                                    > 0 when `late_acceptance_auto` is false
-//                                    (a use case without an automatic size)
+//   late_acceptance_size             Config::history_length, >= 0 with 0 = auto; > 0 when
+//                                    `late_acceptance_auto` is false
 //   full_assert                      Config::score_checks == ScoreChecks::Full
 //   ruin_recreate_rewards            exactly 4 values (only where the Config has it)
 //
@@ -158,28 +140,19 @@ inline void bind_acceptor_type(pybind11::module_& m) {
 //                                    optimaru/_solve.py stamp_start)
 //   construction_portfolio           "off", "rotate" or "best"
 //   construction_portfolio_seconds   finite and >= 0 (0 = automatic)
-//                                    (both on SolverConfigBase, or where the
-//                                    Config declares them)
-//   move_libraries                   the addresses of the caller's move
-//                                    libraries, read without a further look
-//                                    (internal: optimaru/_config.py puts the
-//                                    objects of optimaru.moves in their place)
+//   move_libraries                   the addresses of the caller's move libraries (internal:
+//                                    optimaru/_config.py puts the objects of optimaru.moves in
+//                                    their place)
 //   move_library_share               0 to 1
-//   _move_library_build              what a library must be built as
-//                                    (internal, optimaru/moves.py)
-//                                    (the three on SolverConfigBase, or where
-//                                    the Config declares the two settings)
-//   best_score_limit                 SolverConfigBase<Score>::target_score as
-//                                    (hard, soft); a use case with a Score of
-//                                    its own binds it in that Score's shape
-//   ruin_recreate, ruin_recreate_*   RuinRecreateConfig, and the two
-//                                    ruin_recreate_as_move_* knobs where the
-//                                    Config has them
-//   acceptor_type and the rules'     AcceptanceConfig (bind_acceptor_type
-//   parameters                       binds the enum, see there)
+//   _move_library_build              what a library must be built as (internal, optimaru/moves.py)
+//   best_score_limit                 target_score as (hard, soft); a use case with a Score of its
+//                                    own binds it itself
+//   ruin_recreate, ruin_recreate_*   RuinRecreateConfig, and the two ruin_recreate_as_move_* knobs
+//                                    where the Config has them
+//   acceptor_type and the rules'
+//   parameters                       AcceptanceConfig (bind_acceptor_type binds the enum)
 //
-// A use case binds its own fields (move weights, nearby settings, ...) on
-// the class this returns.
+// A use case binds its own fields (move weights, nearby settings, ...) on the class this returns.
 template <typename Class>
 Class& bind_solver_config(Class& cls, bool late_acceptance_auto = true) {
     using Config = typename Class::type;
@@ -234,11 +207,8 @@ Class& bind_solver_config(Class& cls, bool late_acceptance_auto = true) {
                 });
     }
     if constexpr (optimaru::detail::HasSolverConfigBase<Config>::value) {
-        // pybind11's std::function caster re-acquires the GIL around the call,
-        // so the callback is safe from a parallel start's thread too. An
-        // exception it raises there is caught on that thread, stops the other
-        // starts and is rethrown to Python by the pool that runs them
-        // (solve_parallel_starts or the engine's solve_multistart).
+        // pybind11 takes the GIL around the call, so this is safe from a parallel start's thread.
+        // An exception stops the other starts and is rethrown to Python.
         cls.def_readwrite("on_new_best", &Config::on_new_best);
         if constexpr (std::is_base_of_v<SolverConfigBase<Score>, Config>) {
             // (0, -inf) stops at the first feasible solution.
@@ -253,11 +223,9 @@ Class& bind_solver_config(Class& cls, bool late_acceptance_auto = true) {
         }
     }
     if constexpr (optimaru::detail::HasStartedAt<Config>::value) {
-        // When the time limit starts counting (SolverConfigBase::started_at),
-        // as nanoseconds on the engine's steady clock (0 = the start of the
-        // engine's solve). Internal: optimaru/_solve.py sets it to the moment
-        // solve() or solve_request() was called (stamp_start), reading the
-        // clock with _clock_ns. Not a setting, so not in the groups.
+        // SolverConfigBase::started_at as nanoseconds on the engine's steady clock (0 = the start
+        // of the engine's solve). Internal: set by optimaru/_solve.py stamp_start, so not in the
+        // groups.
         cls.def("_started_at_ns", [](const Config& c) -> std::int64_t {
             return std::chrono::duration_cast<std::chrono::nanoseconds>(
                            c.started_at.time_since_epoch())
@@ -320,9 +288,9 @@ Class& bind_solver_config(Class& cls, bool late_acceptance_auto = true) {
                     }
                     return addresses;
                 },
-                // Trusts its caller: nothing tells here whether an address is a library's. So
-                // optimaru/_config.py takes this name off the class, and gives it only what
-                // optimaru.moves has loaded.
+                // Trusts its caller: nothing here can tell whether an address is a library's.
+                // optimaru/_config.py hides this name and passes only what optimaru.moves has
+                // loaded.
                 [](Config& c, const std::vector<std::uintptr_t>& addresses) {
                     std::vector<const MoveLibrary*> libraries;
                     for (std::uintptr_t address : addresses) {

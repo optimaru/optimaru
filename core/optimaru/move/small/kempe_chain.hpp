@@ -23,89 +23,47 @@
 
 namespace optimaru {
 
-// ---------------------------------------------------------------------------
-// Kempe chain (assignment shape, opt-in)
-// ---------------------------------------------------------------------------
-// The classic graph-colouring move, for any assignment solution whose entities
-// conflict pairwise when they hold the same value: a timeslot, a round, a
-// room, a colour. Draw an entity e holding value a and a second value b. The
-// Kempe chain is the connected component of e in the graph whose nodes are the
-// entities holding a or b and whose edges join two of them that conflict (one
-// at a, the other at b). Swapping a <-> b on the whole component keeps every
-// pair that did not conflict conflict-free: a solution that starts without a
-// conflict ends without one, where a plain change would create some.
+// Kempe chain (assignment shape): the graph-colouring move, for entities that conflict in pairs
+// when they hold the same value (a timeslot, a room, a colour). It draws an entity holding a and a
+// second value b, collects every entity reachable from it through conflicts between holders of a
+// and of b, and swaps a <-> b on all of them. Pairs that did not conflict before still do not.
 //
-// The engine draws no Kempe chain by itself: a use case (or a build's
-// MoveExtension) registers one with
+// The engine never draws it by itself. A use case registers it with its own conflict relation:
 //
 //   engine.add_move_operator(
 //       std::make_unique<optimaru::KempeChainMove<Problem, MyRelation>>(MyRelation{...}));
 //
-// and the search of every use case that does not stays as it was.
+// MyRelation derives from KempeRelation<Solution> and defines
 //
-// The relation is the use case's. It is a type with
-//
-//   // Append to `out` the entities that hold `value` and conflict with
-//   // `entity` (which holds another value). Entities that do not hold
-//   // `value` may be appended too: the move skips them.
+//   // Append to `out` every entity that holds `value` and conflicts with `entity`. Others may be
+//   // appended too; the move skips them. Must be symmetric and complete: a conflict left out may
+//   // appear after a swap.
 //   void neighbours(const Solution&, int entity, int value, std::vector<int>& out) const;
 //
-//   // Whether values a and b (a != b, both in [0, value_count)) may be
-//   // exchanged. Optional: KempeRelation's default answers true.
+// and, optionally:
+//
+//   // Whether values a and b (a != b) may be exchanged. Default: always.
 //   bool exchangeable(const Solution&, int a, int b) const;
 //
-//   // Optional: propose the second value b for the drawn entity, which
-//   // holds a, drawing only from `rng`; -1 refuses the step. Without it the
-//   // move draws b uniformly among the other values, up to value_attempts
-//   // times, until `exchangeable` accepts one, which wastes steps when it
-//   // accepts few of them (a day's slots out of a week's): then propose b
-//   // here instead. `exchangeable` is not asked about a proposed b. The
-//   // three-argument form, without the entity, is read too (when both are
-//   // there, this one).
+//   // Propose the second value for `entity`, which holds a, drawing only from `rng`; -1 gives
+//   // up the step. Worth writing when `exchangeable` accepts few values; it is not asked about a
+//   // proposed one. The form without `entity` works too.
 //   int draw_partner(const Solution&, int entity, int a, std::mt19937_64& rng) const;
 //   int draw_partner(const Solution&, int a, std::mt19937_64& rng) const;
 //
-//   // Optional: whether `entity` may be in a component that holds it at
-//   // `value` and moves it to `other` (a lesson that may not go to that
-//   // slot, a member of a block that only moves as a whole). Asked of the
-//   // drawn entity and of every member the search reaches, before it joins;
-//   // one refusal refuses the step, before anything is applied. Without it
-//   // every entity that is not pinned may join.
+//   // Whether `entity` may move from `value` to `other`. Asked of every member; one refusal
+//   // gives up the step. Default: every entity that is not pinned.
 //   bool admit(const Solution&, int entity, int value, int other) const;
 //
-// Derive it from KempeRelation<Solution> to take the default `exchangeable`.
-// The conflict relation must be symmetric (x conflicts with y exactly when y
-// conflicts with x), or the component depends on where the search started.
-// It must also be complete: `neighbours` returns every entity holding `value`
-// that conflicts with `entity`. An incomplete relation (hard clashes only, a
-// nearby list) still gives a valid move, but a swap may then create conflicts
-// with the entities it left out.
-// The relation is read on the solver's thread only; the starts of a
-// multi-start run each register a move of their own.
-//
-// A component that holds a pinned entity (SolutionTraits::is_pinned) or an
-// entity the relation does not admit is not swapped, and neither is one
-// larger than KempeChainSettings::max_component:
-// apply() then returns false, having changed nothing, and the step goes to a
-// small move. The swap is one editor batch, so the objective scores it as one
-// change, and undo_last() restores every value exactly.
-//
-// Cost: the breadth-first search reads `neighbours` once per member of the
-// component, so a step costs O(component * neighbours). It asks the solver's
-// stop condition through StopThrottle, counting the entries `neighbours`
-// returned, so a dense relation under a large cap still stops on time.
-// Buffers are kept between steps; a step allocates nothing once they have
-// grown.
+// apply() returns false, having changed nothing, when a member is pinned or not admitted, or when
+// the component outgrows KempeChainSettings::max_component. A step costs one `neighbours` call per
+// member. The relation is read on the solver's thread only.
 
 // Where the move's knobs live.
 struct KempeChainSettings {
-    // The largest component the move swaps, at least 1. A larger one is
-    // refused (the search stops as soon as it is reached). 1 makes the move a
-    // change move that never creates a conflict.
+    // The largest component the move swaps, at least 1. The search stops as soon as it is exceeded.
     int max_component = 64;
-    // Draws of the second value b before the move gives up on a step when
-    // the relation refuses every value drawn (unused when the relation
-    // proposes b itself through draw_partner).
+    // Draws of the second value before the step is given up. Unused with draw_partner.
     int value_attempts = 8;
 };
 
@@ -213,9 +171,8 @@ public:
         applied_ = false;
     }
 
-    // The component of the last apply(), in the order the search reached it
-    // (the drawn entity first), and the value each member held before. After
-    // a refused apply() it holds what was found before the refusal.
+    // The component of the last apply(), in the order it was reached (the drawn entity first), and
+    // the value each member held before. After a refused apply(): what was found until then.
     const std::vector<int>& last_component() const { return component_; }
     const std::vector<int>& last_previous_values() const { return previous_; }
 
@@ -223,9 +180,8 @@ public:
     const KempeChainSettings& settings() const { return settings_; }
 
 private:
-    // The second value for entity `e` holding a: the relation's proposal when
-    // it makes one, else a uniform draw that `exchangeable` accepts. -1 when
-    // there is none.
+    // The second value for `e`, which holds a: the relation's proposal, else a uniform draw that
+    // `exchangeable` accepts. -1 when there is none.
     int draw_partner(const Solution& solution, int e, int a, int value_count,
                      std::mt19937_64& rng) {
         if constexpr (detail::has_kempe_entity_draw_partner<Relation, Solution>::value) {
@@ -245,8 +201,6 @@ private:
         }
     }
 
-    // Whether the relation lets `entity` (at `value`) join a component that
-    // moves it to `other`; every entity when it does not say.
     bool admit(const Solution& solution, int entity, int value, int other) const {
         if constexpr (detail::has_kempe_admit<Relation, Solution>::value) {
             return relation_.admit(solution, entity, value, other);
@@ -267,9 +221,8 @@ private:
         }
     }
 
-    // Breadth-first search from `start` (holding a) over the entities holding
-    // a or b. False when the component holds a pinned entity or one the
-    // relation does not admit, outgrows max_component or the solver asks to
+    // Breadth-first search from `start` (holding a) over the entities holding a or b. False when a
+    // member is pinned or not admitted, when it outgrows max_component, or when the solver asks to
     // stop.
     bool build_component(const Solution& solution, int start, int a, int b,
                          const std::function<bool()>* stop_requested) {

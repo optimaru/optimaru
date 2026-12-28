@@ -1,10 +1,9 @@
-// pybind11 bindings of the generic modeling layer: optimaru.modeling._engine.
-// The Python package (optimaru/modeling/__init__.py) checks a model and hands
-// it over as a dict (ModelSpec below); this file turns that into the engine's
-// objects (modeling/solver.hpp) and the answers back into Python values.
+// pybind11 bindings of the modeling layer: optimaru.modeling._engine. The Python package checks a
+// model and hands it over as a dict (ModelSpec below), which becomes the engine's objects here
+// (modeling/solver.hpp).
 //
-// The spec holds the references to the Python objects of a call: it is made and
-// destroyed here, with the GIL. solve() releases the GIL in between when it can.
+// The spec holds references to Python objects, so it is made and destroyed with the GIL held.
+// solve() releases the GIL in between when it can.
 #include <pybind11/functional.h>
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
@@ -48,8 +47,8 @@ Risk risk_of(const std::string& kind, double alpha) {
     return risk;
 }
 
-// A function of the model, and its native copy: a NativeCost
-// (optimaru/modeling/_native_cost.py) or None.
+// A function of the model and its native copy: a NativeCost (optimaru/modeling/_native_cost.py) or
+// None.
 CostFunction function_of(const std::string& name, const py::object& fn, const py::object& native) {
     CostFunction function;
     function.name = name;
@@ -92,8 +91,8 @@ ModelSpec spec_of(const py::dict& d) {
     return spec;
 }
 
-// values: one per entity, -1 = construct it; the "none" value (= the model's
-// value count) = unassigned. pinned: entity indices.
+// values: one per entity, -1 = construct it, the model's value count = unassigned. pinned: entity
+// indices.
 AssignmentSolution assignment_of(const ModelSpec& spec, const std::vector<int>& values,
                                  const std::vector<int>& pinned) {
     AssignmentSolution s;

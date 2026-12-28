@@ -8,9 +8,8 @@
 
 namespace optimaru {
 
-// Stop once the caller asked (Solver::request_stop) or a run-scoped flag was
-// raised (a multi-start run raises it when one start fails or reaches the
-// target). Either flag may be null.
+// Stops once the caller asked (Solver::request_stop) or a run-scoped flag was raised (a start of a
+// multi-start run failed or reached the target). Either flag may be null.
 class StopRequested {
 public:
     StopRequested(const std::atomic<bool>* requested, const std::atomic<bool>* run_stop)

@@ -1,10 +1,10 @@
-"""numpy's arrays: the caller's, read where they are used, and those that are computed from them.
+"""numpy's arrays: the caller's, and those that are computed from them.
 
-An array is not computed when its expression is reached: it knows how each of its elements is, and a sum
-over ``np.maximum(0, load - capacity)`` is one loop. One that a variable keeps is put in memory first,
-unless reading an element is only reading memory (``demand[members]``).
+An array is evaluated lazily, element by element, so a sum over ``np.maximum(0, load - capacity)`` is one loop.
+One that a variable keeps is put in memory first, unless reading an element is only reading memory
+(``demand[members]``).
 
-numpy itself is never imported here. Its functions are known by their names, its arrays by their type.
+numpy is never imported here: its functions are known by name, its arrays by type.
 """
 
 from __future__ import annotations

@@ -1,20 +1,7 @@
-// optimaru::KempeChainMove, the generic Kempe chain move of the assignment shape, on
-// graph colouring (hard: -1 per edge whose ends share a colour; soft: a cost per node
-// and colour):
-//   (a) the component equals a brute-force search from the same entity and values,
-//       and the move changes exactly its members, a <-> b
-//   (b) from a proper colouring, every swap keeps the colouring proper
-//   (c) undo restores every value and the score exactly
-//   (d) the incremental score equals a full recompute after every apply and undo
-//       (ScoreChecks::Full)
-//   (e) the size cap and pinned entities are honoured; exchangeable() and
-//       draw_partner() are obeyed; a relation that appends other values,
-//       duplicates and the entity itself gives the same components; nothing
-//       movable (all pinned, all unassigned) means no move and no change
-//   (e') draw_partner() with the drawn entity is preferred to the form without
-//       it; admit() refuses an entity before anything is applied
-//   (f) a stop request ends a dense search, counted on the entries examined
-//   (g) a solve with the move registered, under ScoreChecks::Full
+// Tests of optimaru::KempeChainMove on graph colouring (hard: -1 per edge whose ends share a
+// colour; soft: a cost per node and colour). The component must equal a brute-force search, a
+// proper colouring stays proper, undo restores everything, and the relation's rules, pins, the size
+// cap and a stop request are obeyed. Scores are checked in full after every apply and undo.
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
@@ -95,9 +82,8 @@ private:
     long cost_ = 0;
 };
 
-// Two nodes conflict when an edge joins them. `loose` appends every neighbour,
-// whatever its colour; `messy` also appends each one twice and the node itself.
-// The move must skip what does not hold the value and what it has seen.
+// Two nodes conflict when an edge joins them. `loose` appends every neighbour, whatever its colour;
+// `messy` also appends each twice and the node itself. The move must skip those.
 struct EdgeRelation : optimaru::KempeRelation<Colouring> {
     bool loose = false;
     bool messy = false;
@@ -112,9 +98,8 @@ struct EdgeRelation : optimaru::KempeRelation<Colouring> {
     }
 };
 
-// The second value proposed by the relation: colours pair up as {0, 1}, {2, 3},
-// ..., and a node only trades within its pair. exchangeable() refuses everything,
-// so a move that asked it would never happen.
+// The second value from the relation: colours pair up as {0, 1}, {2, 3}, ... exchangeable() refuses
+// everything, so a move that asked it would never happen.
 struct PairedColours : EdgeRelation {
     bool exchangeable(const Colouring&, int, int) const { return false; }
     int draw_partner(const Colouring& s, int a, std::mt19937_64&) const {
@@ -132,9 +117,8 @@ struct KeepColourZero : EdgeRelation {
     bool exchangeable(const Colouring&, int a, int b) const { return a != 0 && b != 0; }
 };
 
-// The second value from the drawn entity: node x trades colour a for a ^ 1 when
-// x is even, and refuses when it is odd. It records the entity and value it was
-// asked about. The three-argument form is there too and must not be used.
+// The second value from the drawn entity: node x trades colour a for a ^ 1 when x is even and
+// refuses when it is odd. It records what it was asked. The three-argument form must not be used.
 struct EntityPartner : EdgeRelation {
     mutable int askedEntity = -1;
     mutable int askedValue = -1;
@@ -147,9 +131,8 @@ struct EntityPartner : EdgeRelation {
     int draw_partner(const Colouring&, int, std::mt19937_64&) const { return -1; }
 };
 
-// Nodes divisible by 3 never move, and no node goes to colour 0: admit() says so
-// for every entity the search reaches. It records any call whose value or other
-// value was not the entity's own colour and the pair's other one.
+// Nodes divisible by 3 never move and none goes to colour 0. It records any call with a value that
+// is not the entity's own colour or the pair's other one.
 struct AdmitSome : EdgeRelation {
     mutable bool consistent = true;
     mutable int calls = 0;
@@ -195,8 +178,7 @@ Colouring randomGraph(int n, double density, unsigned seed) {
     return s;
 }
 
-// A path 0 - 1 - ... - (n-1), coloured 0, 1, 0, 1, ...: every Kempe chain is the
-// whole path.
+// A path coloured 0, 1, 0, 1, ...: every Kempe chain is the whole path.
 Colouring path(int n) {
     Colouring s;
     s.colours = 2;
@@ -210,8 +192,7 @@ Colouring path(int n) {
     return s;
 }
 
-// The component by brute force: every node reachable from `start` along edges
-// whose ends hold a and b.
+// Every node reachable from `start` along edges whose ends hold a and b, by brute force.
 std::set<int> bruteComponent(const Colouring& s, int start, int a, int b) {
     std::set<int> seen{start};
     std::vector<int> stack{start};
@@ -543,8 +524,8 @@ void testEntityPartnerAndAdmit() {
     }
 }
 
-// Two groups of 40 joined completely: every chain is all 80 nodes and the search
-// reads 80 * 40 entries, past the throttle's interval.
+// Two groups of 40 joined completely: every chain is all 80 nodes, and the search reads 80 * 40
+// entries, past the interval between two stop checks.
 void testThrottle() {
     std::printf("== Kempe chain: the stop condition ==\n");
     const int half = 40;

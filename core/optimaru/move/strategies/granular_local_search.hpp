@@ -22,26 +22,14 @@
 
 namespace optimaru {
 
-// ---------------------------------------------------------------------------
-// GranularLocalSearch — first-improvement descent to a local optimum (sequence)
-// ---------------------------------------------------------------------------
-// The neighbourhood of the HGS / SISR / AILS family of VRP solvers: for every
-// element u and every nearby v, the handful of moves that reconnect u next to
-// v — relocate (before/after), swap, 2-opt within a list, 2-opt* across lists,
-// Or-opt segments and small CROSS exchanges — plus the relocation of u into an
-// empty list. The first improving move (by more than rounding noise:
-// `improves` in score.hpp) is applied and the search goes on
-// until no element has one left ("don't look bits": an element is only
-// re-examined after one of the lists it touches has changed).
+// First-improvement descent to a local optimum (sequence shape), with the neighbourhood of the HGS
+// / SISR / AILS solvers: for every element u and every nearby v the moves that reconnect u next to
+// v (relocate, swap, 2-opt, 2-opt*, Or-opt, small CROSS exchanges), plus u into an empty list. It
+// goes on until no element has an improving move; an element is looked at again only after one of
+// its lists has changed ("don't look bits").
 //
-// Every candidate is scored through the objective's previews, so one
-// evaluation is O(1) on an objective that implements them, and the whole
-// descent is O(elements x nearby) per pass. Without previews it still works
-// (apply / score / undo), just slowly.
-//
-// The excluded list (an unassigned pool) is neither a source nor a target:
-// moving elements in or out of it is the repair's and the ejection chain's
-// job, where hard feasibility is judged as a whole.
+// With previews an evaluation is O(1) and a pass O(elements x nearby); without, it works but
+// slowly. The excluded list (an unassigned pool) is neither source nor target.
 template <typename Solution>
 class GranularLocalSearch {
     using Traits = SolutionTraits<Solution>;
@@ -57,9 +45,8 @@ public:
         dirty_.assign(static_cast<std::size_t>(Traits::element_count(solution)), 1);
     }
 
-    // Mark only the elements next to a change (the ones a change gave a new predecessor or
-    // successor, mark_changed) instead of whole lists: the "promising nodes" of the localized
-    // local searches of the routing literature (selective vertex caching, Accorsi & Vigo 2021).
+    // Mark only the elements next to a change (mark_changed) instead of whole lists (selective
+    // vertex caching, Accorsi & Vigo 2021).
     void set_mark_near(bool on) { mark_near_ = on; }
     bool mark_near() const { return mark_near_; }
 
@@ -71,9 +58,8 @@ public:
         dirty_.assign(static_cast<std::size_t>(Traits::element_count(solution)), 0);
     }
 
-    // The elements of list `l` whose predecessor or successor differs from `old` (the list's
-    // earlier contents), and the ones new to it, are re-examined on the next run(): every element
-    // a change gave a new neighbour, whatever the change was.
+    // Marks for the next run() the elements of list `l` whose predecessor or successor differs from
+    // `old`, the list's earlier contents, and the ones new to it.
     void mark_changed(const Solution& solution, const std::vector<int>& old, int l) {
         if (l < 0) return;
         const std::size_t count = static_cast<std::size_t>(Traits::element_count(solution));
@@ -120,12 +106,9 @@ public:
         }
     }
 
-    // Descend until no marked element has an improving move, or the
-    // evaluation budget is spent. Returns the number of moves applied.
-    // `stop_requested` (may be null) is the solver's stop condition, consulted
-    // through a StopThrottle: a preview on a plan with waiting or on a
-    // decomposed objective costs O(route), so the evaluation budget alone
-    // would let one descent run seconds past the time limit.
+    // Descends until no marked element has an improving move or the evaluation budget is spent;
+    // returns the number of moves applied. `stop_requested` (may be null) is asked through a
+    // StopThrottle, because the budget alone can take seconds where a preview costs O(route).
     int run(Editor<Solution>& editor, std::mt19937_64& rng, int exclude_list,
             std::int64_t max_evaluations, const std::function<bool()>* stop_requested = nullptr) {
         if constexpr (Traits::shape != Shape::Sequence) {
@@ -147,11 +130,8 @@ public:
             exclude_list_ = exclude_list;
             int applied = 0;
             bool any = true;
-            // Declined previews are scored by applying the move, O(list) each;
-            // a descent that keeps hitting them stops early so one iteration
-            // cannot run far past the time limit, which is only read between
-            // steps. The stop condition itself is asked through the throttle
-            // for the same reason.
+            // A declined preview is scored by applying the move, O(list) each, so a descent that
+            // keeps hitting them stops early.
             throttle_.reset(stop_requested);
             auto exhausted = [&] {
                 return throttle_.reached(evaluations_) || evaluations_ >= max_evaluations ||
@@ -178,16 +158,13 @@ public:
 
     std::int64_t declined() const { return declined_; }
 
-    // Slow-path (declined-preview) evaluations one run() tolerates: at an
-    // O(list) apply/score/undo each this is on the order of a tenth of a
-    // second on 25-stop routes.
+    // Declined previews one run() tolerates: about a tenth of a second on 25-stop routes.
     static constexpr std::int64_t kMaxDeclined = 20000;
 
 private:
     using Moves = ListMoves<Solution>;
 
-    // Score of the solution after `m` (see ListMoves::evaluate); a declined
-    // preview is counted against kMaxDeclined.
+    // Score of the solution after `m`; a declined preview is counted against kMaxDeclined.
     Score evaluate(Editor<Solution>& editor, const ListMove& m) {
         ++evaluations_;
         bool served = false;
@@ -196,8 +173,7 @@ private:
         return score;
     }
 
-    // The first improving move around u, applied. Both lists it touched are
-    // marked so their elements get another look.
+    // Applies the first improving move around u and marks both lists it touched.
     bool improve_around(Editor<Solution>& editor, int u) {
         const Solution& solution = editor.solution();
         const Score current = editor.score();
@@ -223,11 +199,9 @@ private:
             return false;
         };
 
-        // Into an empty list: the one move no neighbour of u suggests. One
-        // empty list of each kind is tried (lists_alike in solution_traits.hpp)
-        // when the objective scores alike lists alike: lists need not be
-        // interchangeable (a heterogeneous fleet), but the empty lists of one
-        // kind then all give the move the same score.
+        // Into an empty list, which no neighbour of u suggests. One empty list of each kind
+        // (lists_alike in solution_traits.hpp) is enough when the objective scores alike lists
+        // alike.
         bool moved = false;
         const bool grouped = editor.objective().alike_lists_score_alike();
         empty_kinds_.for_each_empty(solution, lu, exclude_list_, grouped, [&](int l) {

@@ -28,7 +28,7 @@ print([stop.stop_id for stop in solution.routes["V1"]])                 # ['R1-p
 print(solution.score, solution.unassigned, solution.total_driving_seconds)
 ```
 
-`pdp.build_random_instance(request_count=20, vehicle_count=3, seed=7)` makes a problem to try. The keywords of `solve` are the same in every use case: [One way to solve](../README.md#one-way-to-solve). [python.md](python.md) has the rest of the Python API.
+`pdp.build_random_instance(request_count=20, vehicle_count=3, seed=7)` makes a problem to try. The keywords of `solve` are the same in every use case: [One way to solve](../../solving.md). [python.md](python.md) has the rest of the Python API.
 
 ## Features
 
@@ -105,11 +105,11 @@ The default of 20 stops is the JSON model's. A compiled `Vehicle` has no cap.
 | `pickup_before_dropoff_cost` | `PickupBeforeDropoffCost` | hard | 1000 | requests whose dropoff comes before the pickup in one route |
 | `request_group_cost` | `RequestGroupCost` | hard | 1000 | grouped requests that are not where most of their `group` is: on another vehicle, or unassigned while the others ride ([Request groups](#request-groups)) |
 | `unassigned_requests_cost` | `UnassignedRequestsCost` | medium | 1 | service minutes (pickup plus dropoff, rounded down, 1 per request at least) of the requests left entirely unrouted |
-| `disruption_cost` | `DisruptionCost` | soft | 1 (needs a reference plan; in no default set) | per vehicle: stops (pickups and dropoffs) its reference route held that are on another vehicle or unassigned, plus `predecessor_weight` per stop whose predecessor changed ([Replanning](../README.md#replanning-with-minimal-disruption)) |
+| `disruption_cost` | `DisruptionCost` | soft | 1 (needs a reference plan; in no default set) | per vehicle: stops (pickups and dropoffs) its reference route held that are on another vehicle or unassigned, plus `predecessor_weight` per stop whose predecessor changed ([Replanning](../../solving.md#replanning-with-minimal-disruption)) |
 
 This is the order of `list_constraints()`. All with a weight above 0 are on by default. The five with weight 0 are opt-in: give them a weight. The limits cost nothing while their field is 0. Each constraint can be hard, medium or soft (`level=`), and none is a reward.
 
-Weights, `exponent`, `offset`, `clip` and picking a constraint twice work as in every use case: [Constraints: names and knobs](../README.md#constraints-names-and-knobs). Here the knobs shape each vehicle's cost, and the single total of the last five before `disruption_cost`. With `clip=False` an idle vehicle counts too. The unassigned requests are priced only by `required_vehicle_cost`, `squared_order_age_cost` and `unassigned_requests_cost`.
+Weights, `exponent`, `offset`, `clip` and picking a constraint twice work as in every use case: [Constraints: names and knobs](../../constraints.md). Here the knobs shape each vehicle's cost, and the single total of the last five before `disruption_cost`. With `clip=False` an idle vehicle counts too. The unassigned requests are priced only by `required_vehicle_cost`, `squared_order_age_cost` and `unassigned_requests_cost`.
 
 ```python
 from optimaru.pickup_delivery.constraints import TravelTimeCost, get_constraints
@@ -133,7 +133,7 @@ It raises nothing and costs medium points. `pdp.unassigned_reasons(plan)` return
 - An empty list: it fits, but costs more to serve than to leave, or the search had no time.
 - `None`: there is no place to try, as in a plan without vehicles.
 
-`recommend_placements` and `explain_placements` give the details. They place a request as a whole, pickup and dropoff in one vehicle. A request in a group of several is refused or skipped: [Recommend and explain placements](../README.md#recommend-and-explain-placements).
+`recommend_placements` and `explain_placements` give the details. They place a request as a whole, pickup and dropoff in one vehicle. A request in a group of several is refused or skipped: [Recommend and explain placements](../../explaining.md).
 
 ## Request groups
 
@@ -186,13 +186,13 @@ All are on by default. The engine's moves of single stops polish the order withi
 
 - **Start**: requests with the tightest pickup window first, each at its cheapest feasible pair of places. Bound requests and groups go before the others.
 - **Limits hold in these moves whatever you pick.** They only propose places that keep windows, capacity and vehicle limits, even when you make such a constraint soft or leave it out. Only the moves of single stops try plans that break one.
-- The rule for accepting moves is `acceptance.rule`: [Choosing the acceptance rule](../README.md#choosing-the-acceptance-rule).
+- The rule for accepting moves is `acceptance.rule`: [Choosing the acceptance rule](../../solving.md#choosing-the-acceptance-rule).
 
 The insertion follows Shaw (1998), Ropke & Pisinger (2006) and Christiaens & Vanden Berghe (2020).
 
 ## Enterprise constraints
 
-These 18 constraints belong to the optimaru Enterprise edition. You can name them here, check their parameters and send them to the optimaru API. This engine does not score them: a local solve, `constraint_costs()` or `score()` with one raises `optimaru.EnterpriseOnlyError`. The level below is the one with `level=None`. Indices are positions in the problem's lists. More: [Enterprise constraints](../README.md#enterprise-constraints).
+These 18 constraints belong to the optimaru Enterprise edition. You can name them here, check their parameters and send them to the optimaru API. This engine does not score them: a local solve, `constraint_costs()` or `score()` with one raises `optimaru.EnterpriseOnlyError`. The level below is the one with `level=None`. Indices are positions in the problem's lists. More: [Enterprise constraints](../../constraints.md#enterprise-constraints).
 
 | Constraint | Default level | Parameters | What one unit of cost is |
 | --- | --- | --- | --- |
@@ -217,7 +217,7 @@ These 18 constraints belong to the optimaru Enterprise edition. You can name the
 
 ## Starting from an existing solution
 
-`with_initial_solution(request, solution)` starts the search from a solution or its JSON ([the shared contract](../README.md#starting-from-an-existing-solution)):
+`with_initial_solution(request, solution)` starts the search from a solution or its JSON ([the shared contract](../../solving.md#starting-from-an-existing-solution)):
 
 ```python
 from optimaru.pickup_delivery.models import PdpRequest, solve_request, with_initial_solution
@@ -245,7 +245,7 @@ It writes each vehicle's `initial_route`, a list of stop ids, which you can also
 - Goods already on board have no pickup left. Give them one at the vehicle's position with no service time, and pin it.
 - A request cannot require one vehicle and be pinned on another (`ValueError`).
 
-To replan with few changes, pick `DisruptionCost(reference=solution)` next to the other constraints. `pdp.disruption(request, new_solution, solution)` counts the stops that left their vehicle: [Replanning](../README.md#replanning-with-minimal-disruption).
+To replan with few changes, pick `DisruptionCost(reference=solution)` next to the other constraints. `pdp.disruption(request, new_solution, solution)` counts the stops that left their vehicle: [Replanning](../../solving.md#replanning-with-minimal-disruption).
 
 ## Extending
 

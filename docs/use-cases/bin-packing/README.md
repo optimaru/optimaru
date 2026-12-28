@@ -17,7 +17,7 @@ print(problem.score, problem.bins_used())                       # 0hard/-3soft 3
 print(problem.assignment(), problem.bin_loads())
 ```
 
-The keywords of `solve` and what it returns are the same in every use case: [One way to solve](../README.md#one-way-to-solve). [python.md](python.md) has the rest of the Python API, with JSON models.
+The keywords of `solve` and what it returns are the same in every use case: [One way to solve](../../solving.md). [python.md](python.md) has the rest of the Python API, with JSON models.
 
 ## Model
 
@@ -44,12 +44,12 @@ The solver decides one thing per item: `bin`, a position from 0. There are as ma
 | `item_conflict_cost` | `ItemConflictCost` | hard | 1 | per bin: the listed conflict pairs with both items in it |
 | `load_balance_cost` | `LoadBalanceCost` | soft | 0 (opt-in) | per bin in use: how far its load is below the even share, `max(0, share - load)`; the share is the total weight divided by the fewest bins that could hold it, rounded down |
 | `used_bins_cost` | `UsedBinsCost` | soft | 1 | one total: the number of bins holding at least one item |
-| `disruption_cost` | `DisruptionCost` | soft | 1 (needs a reference plan; in no default set) | per bin: items the reference plan packed there that are now in another bin or unpacked ([Replanning](../README.md#replanning-with-minimal-disruption)) |
+| `disruption_cost` | `DisruptionCost` | soft | 1 (needs a reference plan; in no default set) | per bin: items the reference plan packed there that are now in another bin or unpacked ([Replanning](../../solving.md#replanning-with-minimal-disruption)) |
 
 - All are on by default except `disruption_cost`, and `load_balance_cost` is in the default set at weight 0: it scores nothing until you give it a weight. None is a reward.
 - Each can be `level="hard"` or `level="soft"`. There is no medium level: `level="medium"` raises `ValueError`.
 
-Weights, levels, `exponent`, `offset`, `clip` and picking a constraint twice work as in every use case: [Constraints: names and knobs](../README.md#constraints-names-and-knobs). They shape the cost of each bin, and the bin count for `used_bins_cost`. With `clip=False` and an offset, an empty bin counts too.
+Weights, levels, `exponent`, `offset`, `clip` and picking a constraint twice work as in every use case: [Constraints: names and knobs](../../constraints.md). They shape the cost of each bin, and the bin count for `used_bins_cost`. With `clip=False` and an offset, an empty bin counts too.
 
 ```python
 from optimaru.bin_packing.constraints import UsedBinsCost, get_constraints
@@ -78,7 +78,7 @@ Leave all of them on. On 24 of Falkenauer's instances (two seeds, 10 s, 2026-11-
 
 ## Enterprise constraints
 
-These 9 constraints belong to the optimaru Enterprise edition. `optimaru.bin_packing.constraints` declares them (`enterprise_constraints()` lists them), so you can pick them, check their parameters and send them to the optimaru API. This engine does not score them: a local solve, `constraint_costs()` or `score()` with one raises `optimaru.EnterpriseOnlyError`. The level is the one they get with `level=None`, and indices are positions in the problem's lists. [Enterprise constraints](../README.md#enterprise-constraints) has the rest.
+These 9 constraints belong to the optimaru Enterprise edition. `optimaru.bin_packing.constraints` declares them (`enterprise_constraints()` lists them), so you can pick them, check their parameters and send them to the optimaru API. This engine does not score them: a local solve, `constraint_costs()` or `score()` with one raises `optimaru.EnterpriseOnlyError`. The level is the one they get with `level=None`, and indices are positions in the problem's lists. [Enterprise constraints](../../constraints.md#enterprise-constraints) has the rest.
 
 | Constraint | Default level | Parameters | What one unit of cost is |
 | --- | --- | --- | --- |
@@ -94,7 +94,7 @@ These 9 constraints belong to the optimaru Enterprise edition. `optimaru.bin_pac
 
 ## Starting from an existing solution
 
-`with_initial_solution(problem, solution)` takes JSON models and starts the search from a solved one ([the shared contract](../README.md#starting-from-an-existing-solution)):
+`with_initial_solution(problem, solution)` takes JSON models and starts the search from a solved one ([the shared contract](../../solving.md#starting-from-an-existing-solution)):
 
 ```python
 from optimaru.bin_packing import with_initial_solution
@@ -110,7 +110,7 @@ print(again.bins_used, again.bin_loads)
 - `ValueError`: an unknown or repeated id, or a bin outside the item count.
 - A search from an existing solution keeps its bin numbers, so a bin it empties below the highest one in use stays in `bin_loads` with 0, and `disruption` counts only the items that changed bins.
 
-`recommend_placements` ranks the bins for an item and `explain_placements` breaks the score down: [Recommend and explain placements](../README.md#recommend-and-explain-placements).
+`recommend_placements` ranks the bins for an item and `explain_placements` breaks the score down: [Recommend and explain placements](../../explaining.md).
 
 ## Extending
 

@@ -28,7 +28,7 @@ print(solution.score, solution.total_distance)
 print({trolley: [stop.pick_task_id for stop in stops] for trolley, stops in solution.routes.items()})
 ```
 
-`op.generate_demo_data()` builds a demo warehouse to try. The keywords of `solve` are the same in every use case: [One way to solve](../README.md#one-way-to-solve). [python.md](python.md) has the rest of the Python API, [cpp.md](cpp.md) the C++ side.
+`op.generate_demo_data()` builds a demo warehouse to try. The keywords of `solve` are the same in every use case: [One way to solve](../../solving.md). [python.md](python.md) has the rest of the Python API, [cpp.md](cpp.md) the C++ side.
 
 ## Model
 
@@ -103,11 +103,11 @@ request = OrderPickingRequest(
 | `distance_from_previous_pick_task_cost` | `DistanceFromPreviousPickTaskCost` | soft | 1 | meters start -> first pick -> ... -> last pick |
 | `distance_from_last_pick_task_to_path_origin_cost` | `DistanceFromLastPickTaskToPathOriginCost` | soft | 1 | meters from the last pick back to the start; 0 for an empty trolley |
 | `order_split_by_trolley_cost` | `OrderSplitByTrolleyCost` | soft | 1000 | orders with a pick on the trolley. **Not** 0 for an unsplit order: the least possible total is the number of orders |
-| `disruption_cost` | `DisruptionCost` | soft | 1 (needs a reference plan; in no default set) | pick tasks the reference plan put on the trolley that are now on another trolley or unassigned, plus `predecessor_weight` per pick task whose predecessor changed ([Replanning](../README.md#replanning-with-minimal-disruption)) |
+| `disruption_cost` | `DisruptionCost` | soft | 1 (needs a reference plan; in no default set) | pick tasks the reference plan put on the trolley that are now on another trolley or unassigned, plus `predecessor_weight` per pick task whose predecessor changed ([Replanning](../../solving.md#replanning-with-minimal-disruption)) |
 
 All are on by default except `disruption_cost`. Each can be hard or soft (`level=`). There is no medium level: `level="medium"` raises `ValueError`. None is a reward.
 
-Weights, `exponent`, `offset`, `clip` and picking a constraint twice work as in every use case: [Constraints: names and knobs](../README.md#constraints-names-and-knobs). Here the knobs shape each trolley's cost. With `clip=False` an empty trolley counts too.
+Weights, `exponent`, `offset`, `clip` and picking a constraint twice work as in every use case: [Constraints: names and knobs](../../constraints.md). Here the knobs shape each trolley's cost. With `clip=False` an empty trolley counts too.
 
 ```python
 from optimaru.order_picking.constraints import DistanceFromPreviousPickTaskCost, get_constraints
@@ -127,7 +127,7 @@ solution = op.solve(request, time_limit_seconds=2, constraints=[
 
 ## Enterprise constraints
 
-These 13 constraints belong to the optimaru Enterprise edition. You can name them here, check their parameters and send them to the optimaru API. This engine does not score them: a local solve, `constraint_costs()` or `score()` with one raises `optimaru.EnterpriseOnlyError`. The level below is the one with `level=None`. Indices are positions in the problem's lists. More: [Enterprise constraints](../README.md#enterprise-constraints).
+These 13 constraints belong to the optimaru Enterprise edition. You can name them here, check their parameters and send them to the optimaru API. This engine does not score them: a local solve, `constraint_costs()` or `score()` with one raises `optimaru.EnterpriseOnlyError`. The level below is the one with `level=None`. Indices are positions in the problem's lists. More: [Enterprise constraints](../../constraints.md#enterprise-constraints).
 
 | Constraint | Default level | Parameters | What one unit of cost is |
 | --- | --- | --- | --- |
@@ -147,7 +147,7 @@ These 13 constraints belong to the optimaru Enterprise edition. You can name the
 
 ## Starting from an existing solution
 
-`with_initial_solution(request, solution)` starts the search from a response or its JSON ([the shared contract](../README.md#starting-from-an-existing-solution)):
+`with_initial_solution(request, solution)` starts the search from a response or its JSON ([the shared contract](../../solving.md#starting-from-an-existing-solution)):
 
 ```python
 from optimaru.order_picking.models import solve_request, with_initial_solution
@@ -160,9 +160,9 @@ better = solve_request(with_initial_solution(request, solution))
 - An unknown id or an item routed twice raises `ValueError`.
 - Keep the order of each order's `items`: an item that moved gets another pick task id.
 
-To replan with few changes, pick `DisruptionCost(reference=solution)` next to the other constraints. `disruption(request, new_solution, solution)` counts the items that left their trolley: [Replanning](../README.md#replanning-with-minimal-disruption).
+To replan with few changes, pick `DisruptionCost(reference=solution)` next to the other constraints. `disruption(request, new_solution, solution)` counts the items that left their trolley: [Replanning](../../solving.md#replanning-with-minimal-disruption).
 
-`recommend_placements` and `explain_placements` say where an item would fit best and what each one costs. They take the compiled problem, `models.to_solution(request)`: [Recommend and explain placements](../README.md#recommend-and-explain-placements).
+`recommend_placements` and `explain_placements` say where an item would fit best and what each one costs. They take the compiled problem, `models.to_solution(request)`: [Recommend and explain placements](../../explaining.md).
 
 ## Extending
 

@@ -143,10 +143,7 @@ def _vrp_group_table(by_instance: dict[str, dict[str, dict]], series: str) -> li
 
 
 def _vrp_footer(what: str, protocols: list[dict], args: argparse.Namespace) -> str:
-    """The footer of a routing results block, whose files share one seed and one `--jobs`.
-
-    `seconds` is checked per file against --seconds (check_vrp); seed and jobs have no flag to check against.
-    """
+    """The footer of a routing results block, whose files share one seed and one `--jobs`."""
     for key, default in (("seed", None), ("jobs", 1)):
         values = sorted({protocol.get(key, default) for protocol in protocols})
         if len(values) > 1:

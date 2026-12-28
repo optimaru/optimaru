@@ -36,41 +36,23 @@
 
 namespace optimaru {
 
-// ---------------------------------------------------------------------------
-// Decomposed score calculation
-// ---------------------------------------------------------------------------
-// Cost contract generalized over both solution shapes:
-// a constraint declares that its cost decomposes as a sum over "units", and
-// only writes the per-unit evaluation — the objective below turns that into
-// a correct Objective by caching per-unit contributions and
-// recomputing only the units a move touched.
+// An Objective made of constraints. Each constraint says what one unit costs; this class caches the
+// costs per unit and recomputes only what a move touched.
 //
-//   sequence shape:  unit = one list (a route); members = its elements in order.
-//               A route-level recalculation hook.
-//   assignment shape: unit = one value (e.g. an employee); members = the entities
-//               currently assigned to it (order NOT meaningful).
+//   sequence shape:   unit = one list (a route); members = its elements in order
+//   assignment shape: unit = one value (an employee); members = the entities on it, in no order
 //
-// Cost sign convention: positive = penalty, negative = reward (raw 0 = no
-// violation), total score component = -(weight * cost). `level` routes the
-// contribution into the hard accumulator (rounded per unit contribution —
-// hard costs should be integral), the medium accumulator or the soft one.
-// The objective keeps the three apart and folds medium into the engine's
-// Score with the domain's MediumFoldOf<Solution> (see levels.hpp)
-// when it reports a score. Contributions and totals follow "The range of a
-// score" (levels.hpp): a non-finite contribution, or a hard one of 2^62 or
-// more, throws std::overflow_error; the hard total is summed exactly
-// (HardTotal) and saturates at +-INT64_MAX instead of wrapping.
+// Sign: a positive cost is a penalty, a negative one a reward; a constraint adds -(weight * cost)
+// to its level. The hard, medium and soft levels are kept apart, and medium is folded into the
+// engine's Score when a score is reported (MediumFoldOf<Solution>, levels.hpp). Hard costs should
+// be whole numbers: they are rounded per unit. "The range of a score" in levels.hpp says what
+// happens to very large ones.
 //
-// By default a touched unit is re-costed from scratch (correct for any
-// cost()). A constraint that also implements the optional delta_cost() —
-// the marginal cost of one member joining/leaving its unit — is maintained
-// incrementally instead, which brings an assembly within a small constant
-// factor of a fully hand-written objective while keeping cost definitions
-// one small class each — and per-constraint score totals for free.
+// A touched unit is costed again from scratch, unless the constraint has a delta_cost() (the cost
+// of one member joining or leaving), which is then folded in.
 
-// One entry of the per-constraint score breakdown (the seed of a score
-// analysis / constraint-match view). `cost` is in units of `level`: a medium
-// total is NOT multiplied by the domain's medium fold.
+// One entry of the per-constraint score breakdown. `cost` is in units of `level`; a medium total is
+// not multiplied by the medium fold.
 struct ConstraintTotal {
     std::string name;
     double cost;   // weighted, sign as defined above (positive = penalizing)
@@ -84,8 +66,7 @@ class DecomposedObjective final : public Objective<Solution> {
     using Traits = SolutionTraits<Solution>;
 
 public:
-    // How this domain folds its medium accumulator into Score (see
-    // levels.hpp). MediumFold::none() unless the domain specializes
+    // How this domain folds its medium level into Score; MediumFold::none() unless it specializes
     // MediumFoldOf<Solution>.
     static constexpr MediumFold kMediumFold = MediumFoldOf<Solution>::value;
 
@@ -134,17 +115,11 @@ public:
             (void)key;
             context->begin_reset();
         }
-        // Preview capabilities, sampled once like the dispatch metadata. A
-        // unit constraint at weight 0 (an opt-in objective left off) is not
-        // asked on a move at all, previewed or applied: its contribution is 0
-        // whatever it answers, and some such costs are the most expensive in
-        // an assembly (compile_unit_dispatch puts its entries behind the ones
-        // a move visits). This reset costs it, and constraint_costs() costs it
-        // again once a move has passed, so its raw cost is still reported. An
-        // instance whose shaping jumps at 0 previews through cost() on the
-        // written-out candidate, never its piecewise answer (see
-        // UnitConstraint::piecewise_cost), so a preview's raw is the applied
-        // one exactly.
+        // What can be previewed, sampled once. A unit constraint at weight 0 is not asked on a move
+        // at all: only this reset costs it, and constraint_costs() once a move has passed. An
+        // instance whose shaping jumps at 0 previews through cost() on the written-out candidate
+        // (see UnitConstraint::piecewise_cost), so that a preview's raw cost is exactly the applied
+        // one.
         piecewise_.resize(unit_constraints_.size());
         for (std::size_t c = 0; c < unit_constraints_.size(); ++c) {
             const UnitConstraint<Solution>& constraint = *unit_constraints_[c];
@@ -165,17 +140,10 @@ public:
             if (global_knobs(g).weight != 0.0 && global_constraints_[g]->tells_alike_lists_apart())
                 alike_lists_score_alike_ = false;
         }
-        // Global dispatch partition: supports_member_change() is a capability
-        // query (stable within one solve, like supports_delta()/scoped_units()),
-        // so it is sampled once here instead of twice per member-change event.
-        // Score-time metadata (weight/exponent/offset/clip/level) is sampled here too —
-        // metadata overrides take effect at reset, when the cached per-unit
-        // contributions are rebuilt against them anyway.
-        // A global that is idle at weight 0 (GlobalConstraint::
-        // idle_at_weight_zero) is in none of the three notification lists,
-        // nor is one notified through its context (notified_through_context).
-        // A context that hears member changes hears them whether or not its
-        // readers are idle.
+        // Which globals hear what, sampled once per reset together with their knobs. A global that
+        // is idle at weight 0 (idle_at_weight_zero) or notified through its context
+        // (notified_through_context) is in none of the three lists. A context hears member changes
+        // even when its readers are idle.
         member_change_globals_.clear();
         unit_change_globals_.clear();
         notified_globals_.clear();
@@ -232,8 +200,8 @@ public:
             sources_.push_back({entry.source.value, entry.source.sign,
                                 level == 1 ? 0 : whole_weight_of(entry), &entry, level, at});
         }
-        // A medium level anywhere: the globals' medium contributions are
-        // added in registration order only (see totals_with_globals).
+        // A medium level anywhere: the globals are then added in registration order only
+        // (totals_with_globals).
         mixed_medium_ = std::any_of(sources_.begin(), sources_.end(),
                                     [](const SourceSlot& slot) { return slot.level == 1; }) ||
                         std::any_of(unsourced_.begin(), unsourced_.end(),
@@ -266,8 +234,8 @@ public:
             }
         }
         plan_fact_table();
-        // Without a unit constraint (every cost spans the units), a move has no
-        // cell to keep, save or put back: only the globals and contexts hear it.
+        // Without a unit constraint a move has no cell to save; only the globals and contexts hear
+        // it.
         units_idle_ = unit_constraints_.empty() && unit_change_globals_.empty();
         this->set_previews_changes(changes_can_be_previewed());
         this->set_previews_batches(this->previews_changes() && batches_can_be_previewed());
@@ -302,8 +270,8 @@ public:
         for (const auto& g : global_constraints_) g->reset(solution, members_);
         compile_preview_globals();
         moved_since_reset_ = false;
-        // Every constraint, unit and global, has seen the solution: the shared
-        // contexts may now build whatever they keep per list.
+        // Every constraint has seen the solution, so the shared contexts may build what they keep
+        // per list.
         if constexpr (Traits::shape == Shape::Sequence) {
             for (SharedConstraintContext* context : shared_context_list_) {
                 for (int l = 0; l < unit_count_; ++l) context->on_list_changed(l);
@@ -311,13 +279,10 @@ public:
         }
     }
 
-    // assignment: the entity leaves its old value's unit and joins the new one.
-    // Delta-capable constraints fold the change into the cached raw cost;
-    // the rest re-cost the touched unit from scratch.
+    // Assignment: the entity leaves its old unit and joins the new one.
     //
-    // The bodies are behind `if constexpr` because these are virtuals: the
-    // vtable instantiates them even for a sequence solution, whose traits have
-    // no value_of at all. The engine never calls this pair for a sequence shape.
+    // Behind `if constexpr` because virtuals are instantiated for a sequence solution too, whose
+    // traits have no value_of. The engine never calls this pair there.
     void before_assign(int entity_index) override {
         if constexpr (Traits::shape == Shape::Assignment) {
             pending_old_unit_ = Traits::value_of(*solution_, entity_index);
@@ -333,13 +298,11 @@ public:
             const int new_unit = Traits::value_of(*solution_, entity_index);
             if (new_unit == pending_old_unit_) return;
             if (facts_pending_) build_fact_table();
-            // A move between two units reaches the member-change globals as one
-            // on_member_moved, after both touches; a lone leave or join as
-            // on_member_changed, inside its touch.
+            // A move between two units reaches the member-change globals as one on_member_moved,
+            // after both touches; a lone leave or join as on_member_changed.
             const bool moved = pending_old_unit_ >= 0 && new_unit >= 0;
             if (pending_old_unit_ >= 0) {
-                // Swap-remove via the tracked position (member order carries no
-                // meaning for assignment units).
+                // Swap-remove at the tracked position (the members have no order).
                 std::vector<int>& m = members_[pending_old_unit_];
                 const int pos = entity_pos_[entity_index];
                 const int last = m.back();
@@ -366,9 +329,8 @@ public:
         }
     }
 
-    // The medium and soft contributions as the reset left them. A level whose
-    // contributions are all whole numbers, below 2^53 in all, adds up exactly
-    // and counts as 0.
+    // As the last reset left them. Whole contributions below 2^53 in all add up exactly and count
+    // as 0.
     double soft_magnitude() const override {
         double medium = 0.0, soft = 0.0;
         bool medium_whole = true, soft_whole = true;
@@ -399,8 +361,6 @@ public:
         return soft + medium * kMediumFold.unit;
     }
 
-    // The unit the entity leaves and the one it joins, each priced by the
-    // deltas a real change would fold, and every global by its own preview.
     bool preview_change(int entity_index, int value, Score& out) override {
         if constexpr (Traits::shape != Shape::Assignment) {
             (void)entity_index, (void)value, (void)out;
@@ -429,8 +389,7 @@ public:
         }
     }
 
-    // Every touched unit priced once, whatever the number of its members that
-    // come and go, and every global once.
+    // Prices every touched unit once, however many members come and go, and every global once.
     bool preview_batch(const EntityChange* changes, int count, Score& out) override {
         if constexpr (Traits::shape != Shape::Assignment) {
             (void)changes, (void)count, (void)out;
@@ -475,11 +434,9 @@ public:
     void begin_batch() override { ++batch_depth_; }
 
     void begin_trial() override {
-        // Assignment shape: always, so that a rejected move puts the saved
-        // cells back and evaluates no unit constraint a second time. Sequence
-        // shape: only when a constraint is re-costed in full; the others
-        // restore themselves through the inverse list notifications, and a
-        // snapshot beside them would only duplicate that work.
+        // Assignment: always, so that a rejected move puts the saved cells back without evaluating
+        // anything. Sequence: only when a constraint is costed from scratch; the others are
+        // restored by the inverse list notifications.
         if (Traits::shape != Shape::Assignment && !has_full_recost_) return;
         if (facts_pending_) build_fact_table();
         trial_active_ = true;
@@ -563,10 +520,8 @@ public:
         return fold_score(totals.hard, totals.medium, totals.soft);
     }
 
-    // The three accumulators as score levels (penalties negative), BEFORE the
-    // medium fold: what score() folds into its Score. The
-    // domain's 3-level Score adapter reads this instead of decoding the fold.
-    // The hard level saturates at +-INT64_MAX like score()'s.
+    // The three levels before the medium fold (penalties negative). A domain's three-level Score
+    // reads this instead of decoding the fold. The hard level saturates like score()'s.
     struct LevelScores {
         long long hard;
         double medium;
@@ -580,32 +535,20 @@ public:
                 totals.soft == 0.0 ? 0.0 : -totals.soft};
     }
 
-    // Previews answer on a sequence domain whenever every global constraint can
-    // preview (see GlobalConstraint::supports_preview) and the working
-    // solution is set.
+    // True on a sequence domain when every global can preview and the working solution is set.
     bool has_previews() const override { return previews_served(); }
 
-    // Alike lists score alike unless a constraint at a non-zero weight tells them apart, as
-    // sampled at the last reset (false before the first).
+    // As sampled at the last reset (false before the first): no constraint with a weight tells
+    // alike lists apart.
     bool alike_lists_score_alike() const override { return alike_lists_score_alike_; }
 
-    // --- sequence shape: move previews -----------------------------------------
-    // Generic, for every assembly: the move's candidate list contents are
-    // described as pieces of the current lists (see ListPiece) and every unit
-    // constraint is asked what it would cost on them, exactly as
-    // after_list_edit() would after the move, so the preview equals the
-    // applied score by construction. A constraint with the piecewise contract
-    // answers from its prefix sums in O(pieces); any other has the candidate
-    // list written into a scratch vector and is asked cost() on it, O(list)
-    // — for a cost() that keeps its contract and derives everything from
-    // (solution facts, unit, members); one that read a derived values would
-    // see the pre-move derived values here, which ScoreChecks::Full reports. Either way a
-    // preview is cheaper than the apply/score/undo cycle it replaces (no list
-    // mutations, no second re-cost on undo, no derived-state refreshes) and, more
-    // importantly, lets the preview-only strategies (iterated local search)
-    // run on an assembly at all. Global constraints take part through their
-    // preview contract; an assembly with a global that lacks it declines
-    // every preview (see GlobalConstraint::supports_preview).
+    // Sequence shape. The candidate lists are described as pieces of the current ones (ListPiece),
+    // and every unit constraint is asked what it would cost on them, so a preview equals the
+    // applied score. A constraint with the piecewise contract answers in O(pieces); any other gets
+    // the candidate list written out and is asked cost(), O(list). That needs a cost() that reads
+    // only the solution's facts, the unit and the members: derived values still describe the old
+    // lists here (ScoreChecks::Full reports it). A global that cannot preview turns every preview
+    // off.
     bool preview_segment_move(int from_list, int start, int len, int to_list, int insert_at,
                               Score& out) override {
         if (!previews_served() || len <= 0) return false;
@@ -713,18 +656,13 @@ public:
         return true;
     }
 
-    // The most (entity, unit) pairs the table of member facts may have; above
-    // it those constraints go by their deltas. 0 turns the table off. Read at
-    // the next reset.
+    // The most (entity, unit) pairs the fact table may have; above it those constraints go by their
+    // deltas. 0 turns the table off. Read at the next reset.
     void set_max_fact_cells(std::size_t cells) { max_fact_cells_ = cells; }
 
-    // Weighted total per constraint, for score explanation ("which constraint
-    // costs how much"). Sums the existing cache; a constraint in the fact table
-    // keeps none during a solve, so after a move it is re-costed on every unit.
-    // Like score()
-    // and constraint_costs(), it uses the knobs sampled at the last reset
-    // (SampledKnobs): an edit to a component after the reset takes effect,
-    // and is checked (validate_level), at the next one.
+    // Weighted total per constraint, to explain a score. Uses the knobs sampled at the last reset,
+    // like score() and constraint_costs(). A constraint in the fact table is costed again on every
+    // unit.
     std::vector<ConstraintTotal> constraint_totals() const {
         std::vector<ConstraintTotal> totals;
         const std::size_t C = unit_constraints_.size();
@@ -749,8 +687,7 @@ public:
         for (std::size_t g = 0; g < global_constraints_.size(); ++g) {
             const GlobalConstraint<Solution>& global = *global_constraints_[g];
             const SampledKnobs knobs = global_knobs(g);
-            // At weight 0 the total is 0 whatever cost() says, and an idle
-            // global's cost() is not current: not asked.
+            // At weight 0 the total is 0, and an idle global's cost() is out of date: not asked.
             totals.push_back({global.name,
                               knobs.weight == 0.0
                                       ? 0.0
@@ -761,48 +698,21 @@ public:
         return totals;
     }
 
-    // RAW per-unit costs per constraint — what cost() returned, before the
-    // weight, the exponent and the hard rounding. constraint_totals() reports
-    // the weighted result; this reports the input to it.
+    // Raw cost per unit and constraint: what cost() returned before the shaping, the weight and the
+    // hard rounding. From these numbers a caller can price other weights, levels and exponents
+    // without scoring again (the Python packages' score()). They are per unit because the exponent
+    // applies per unit; a global reports its single cost() as a one-element list.
     //
-    // It is what lets a caller re-price an assembly WITHOUT re-scoring: the
-    // weight/level/exponent arithmetic is a pure function of these numbers
-    // (see the Python packages' `score()`), so one scoring pass answers every
-    // "what would this cost at weight 10 / as a soft term" question. The raw
-    // cost has no weight baked in, so it stays valid as the metadata changes.
+    // `units`: the units a scoped constraint evaluates (scoped_units(), ascending, each once), with
+    // `scoped` true. The other cells are 0 and never evaluated. The literal offset formula (clip =
+    // false) charges every evaluated unit, so re-pricing needs the set.
     //
-    // Per-unit rather than summed because the exponent shapes each unit's cost
-    // BEFORE the weight (see apply_raw): a different exponent cannot be
-    // recovered from a total. Global constraints own no unit, so they report
-    // their single cost() as a one-element list.
+    // The knobs are those sampled at the last reset. `signed_cost`: raw_cost_can_be_negative() on
+    // this solution's data (false before the first reset).
     //
-    // `units` names the units a SCOPED unit constraint evaluates
-    // (scoped_units() != nullptr: the in-range indices, ascending, each once);
-    // the other cells of unit_costs are 0 and never evaluated. The literal
-    // offset formula (clip = false) charges every EVALUATED unit, a raw 0
-    // included, so a re-pricing caller needs that set: `scoped` is false and
-    // `units` empty for a constraint that evaluates every unit (and for every
-    // global).
-    //
-    // weight, exponent, level, offset and clip are the knobs the score uses,
-    // sampled at the last reset (SampledKnobs), as constraint_totals() reports
-    // them. `signed_cost` is raw_cost_can_be_negative() on the working solution's
-    // data (false before the first reset): the Python mirror refuses such an
-    // entry on a level that counts toward the hard score, as the objective
-    // does at reset.
-    //
-    // A unit constraint at weight 0 and a global that is idle at weight 0 are
-    // left out of the moves, so after a move their cells and aggregates are
-    // those of the last reset; and a member of a group with integral deltas
-    // on the direct hard fold (kGroupedHardInt) keeps its hard cell current
-    // but not its raw one; a constraint in the fact table keeps neither. Their
-    // raw costs are computed here instead, on the
-    // current members: cost() per evaluated unit, and a reset() of the global
-    // (its own aggregates only, which is why a const report may do it). So
-    // the report describes the current solution for every constraint. Right
-    // after a reset nothing is recomputed; after a move every report
-    // computes them again. Because of that reset this is not a call for
-    // another thread to make while a solve runs on this objective.
+    // What a move leaves out of date (constraints at weight 0, in the fact table or on the direct
+    // hard fold) is computed here on the current members, which resets such a global. So do not
+    // call this from another thread while a solve runs on this objective.
     struct ConstraintCosts {
         std::string name;
         double weight;  // the weight in effect (sampled at the last reset)
@@ -815,8 +725,7 @@ public:
         bool level_flippable;
         std::string label;  // ConstraintMetadata::label (empty = none)
         // What weight=None / level=None mean for this component
-        // (ConstraintMetadata::default_weight / default_level): equal to
-        // weight / level unless the assembly re-stated them.
+        // (ConstraintMetadata::default_weight).
         double default_weight;
         Level default_level;
         double offset = 0.0;  // the offset / clip in effect (sampled at the last reset)
@@ -833,8 +742,7 @@ public:
             const UnitConstraint<Solution>& constraint = *unit_constraints_[c];
             const SampledKnobs knobs = unit_knobs(c);
             std::vector<double> costs;
-            // c < unit_knobs_.size(): sampled at the last reset, so the cells
-            // below exist (a constraint added since has none yet).
+            // A constraint added since the last reset has no cells yet.
             if (cells_are_stale(c) ||
                 (moved_since_reset_ && solution_ != nullptr && c < unit_knobs_.size() &&
                  (knobs.weight == 0.0 || (grouped_delta_[c] && direct_grouped_hard_delta_[c])))) {
@@ -906,8 +814,7 @@ public:
     const std::vector<std::vector<int>>& members_per_unit() const { return members_; }
     std::size_t delta_group_count() const { return delta_groups_.size(); }
 
-    // Read-only view of the assembly, so a domain can inspect it (e.g. for
-    // score explanation or configuration dumps).
+    // Read-only view of the constraints, for score explanation or configuration dumps.
     const std::vector<std::unique_ptr<UnitConstraint<Solution>>>& unit_constraint_list() const {
         return unit_constraints_;
     }
@@ -915,39 +822,34 @@ public:
         return global_constraints_;
     }
 
-    // The shared context its key (Context::kKey) names, as the components
-    // added so far bound it, or nullptr when none asked for it. For a domain
-    // that reads what the context keeps, such as a selection bias of the
-    // search; it lives as long as this objective and follows every change.
+    // The shared context under Context::kKey, or nullptr when no component asked for it. For a
+    // domain that reads what the context keeps (a selection bias, say). Lives as long as this
+    // objective and follows every change.
     template <typename Context>
     Context* shared_context() const {
         const auto it = shared_contexts_.find(Context::kKey);
         return it == shared_contexts_.end() ? nullptr : dynamic_cast<Context*>(it->second.get());
     }
 
-    // Units whose weighted hard cost is currently > 0, as an unordered list,
-    // for violation-guided move selection. O(1) maintenance per touched unit.
+    // Units whose weighted hard cost is above 0, in no order, for violation-guided move selection.
     const std::vector<int>& penalized_units() const { return penalized_; }
 
-    // One entry of members_per_unit(): who is on a unit now, the entities on a value (in no order),
-    // the elements of a list (in order). For a move that asks between two steps, such as a Kempe
-    // chain's relation; valid until the solution changes.
+    // Who is on a unit now: the entities on a value (in no order) or the elements of a list (in
+    // order). Valid until the solution changes.
     const std::vector<int>& members_of(int unit) const {
         return members_[static_cast<std::size_t>(unit)];
     }
 
-    // Whether a hard constraint is violated somewhere violating_entity() can
-    // draw from: a place a constraint names, or a penalized unit.
+    // Whether violating_entity() has something to draw from.
     bool names_violations() const {
         if (!penalized_.empty()) return true;
         return std::any_of(
                 violation_sources_.begin(), violation_sources_.end(),
                 [](const ViolationSource* source) { return source->violation_count() > 0; });
     }
-    // An entity behind a hard violation, for violation-guided move selection:
-    // of one place drawn among those the hard constraints name
-    // (UnitConstraint / GlobalConstraint::violation_source), or while they
-    // name none, a member of a penalized unit. -1 when there is none.
+    // An entity behind a hard violation, for violation-guided move selection: from one of the
+    // places the hard constraints name (violation_source), else a member of a penalized unit. -1
+    // when there is none.
     int violating_entity(std::mt19937_64& rng) const {
         std::size_t total = 0;
         for (const ViolationSource* source : violation_sources_) total += source->violation_count();
@@ -965,16 +867,10 @@ public:
     }
 
 private:
-    // Level sanity, checked at every reset because the metadata is mutable
-    // until then (ConstraintAssembly::level / offset / clip, or the setters,
-    // in any order): a medium constraint needs a domain medium fold; a
-    // reward can never be hard (its raw cost is <= 0, so a hard reward would
-    // push the hard score above 0); the hard-0 rule (python::
-    // check_literal_offset): no clip false with an offset != 0 on a level that
-    // counts toward the hard score; and the sign rule (SignedCostLevelError):
-    // no instance whose raw cost can be negative on this problem
-    // (raw_cost_can_be_negative) on such a level. The last one reads the data, so
-    // it is asked only of an instance that sits on such a level.
+    // Checked at every reset, because the metadata can change until then. Refused: a medium
+    // constraint without a medium fold; and on a level that counts toward the hard score, a reward,
+    // an offset with clip false (python::check_literal_offset) and a raw cost that can be negative
+    // on this problem (SignedCostLevelError).
     template <typename Constraint>
     static void validate_level(const Constraint& constraint, const Solution& solution) {
         if (constraint.level == Level::Medium && !kMediumFold.has_medium()) {
@@ -1002,9 +898,8 @@ private:
         for (const auto& constraint : global_constraints_) validate_level(*constraint, solution);
     }
 
-    // Folds one weighted contribution into the right accumulator (positive =
-    // penalty). Hard rounds per contribution; medium rounds too when the fold
-    // lands it in the hard level. Both check the range rule of levels.hpp.
+    // Folds one weighted contribution into its level (positive = penalty). Hard is rounded per
+    // contribution, medium too when it folds into the hard level.
     template <typename Entry>
     static void accumulate(const Entry& entry, double value, HardTotal& hard, double& medium,
                            double& soft) {
@@ -1018,16 +913,14 @@ private:
         }
     }
 
-    // One medium contribution: rounded like a hard one when the fold lands
-    // medium in the hard level, range-checked like a soft one otherwise.
+    // One medium contribution: rounded when it folds into the hard level, range-checked otherwise.
     static double medium_contribution(double value, const std::string& name) {
         return kMediumFold.rounds_medium()
                        ? static_cast<double>(round_hard_contribution(value, name))
                        : checked_soft_contribution(value, name);
     }
 
-    // The unit totals plus every global's contribution, per level, as
-    // penalties (positive = worse) and before the medium fold.
+    // The unit totals plus every global's contribution, as penalties and before the medium fold.
     struct Totals {
         HardTotal hard;
         double medium;
@@ -1039,12 +932,9 @@ private:
         std::int64_t magnitude = 0;
         const bool exact = source_totals(totals, magnitude);
         if (unsourced_.empty()) return totals;
-        // Globals without a source next to the sources: asked for their
-        // cost() as usual. When the sources' soft sum was exact and every
-        // other soft contribution is whole too, with all the magnitudes
-        // below 2^53, the registration-order sum is that same integer, so
-        // the others are added after the sources. Otherwise, or with a
-        // medium level, every global is summed in registration order.
+        // Globals without a source are asked for their cost(). When all soft contributions are
+        // whole and below 2^53 in all, the order of adding does not matter, so they come after the
+        // sources. Otherwise every global is summed in registration order.
         if (exact && !mixed_medium_) {
             HardTotal hard;
             double soft = 0.0;
@@ -1075,10 +965,7 @@ private:
     Totals ordered_totals() const {
         Totals totals{hard_units_, medium_units_, soft_units_};
         for (const GlobalScoreEntry& entry : global_score_) {
-            // An idle global's aggregates are not current: not asked. Any
-            // other global at weight 0 is asked as it always was (its
-            // contribution is an exact 0): only one that declares itself
-            // idle is treated differently from before.
+            // An idle global's aggregates are out of date: not asked.
             if (entry.idle) continue;
             accumulate(entry, global_contribution(entry, entry.constraint->cost()), totals.hard,
                        totals.medium, totals.soft);
@@ -1086,10 +973,9 @@ private:
         return totals;
     }
 
-    // The sources' contributions added to `totals`, which holds the unit
-    // totals. True when the soft part was summed exactly, as an integer with
-    // the unit total, `magnitude` then the sum of the sources' soft
-    // magnitudes; false when it is the registration-order double sum.
+    // Adds the sources' contributions to `totals`. True when the soft part was summed exactly, as
+    // an integer with the unit total; `magnitude` is then the sum of the sources' soft magnitudes.
+    // False when it is a double sum in registration order.
     bool source_totals(Totals& totals, std::int64_t& magnitude) const {
 #ifndef NDEBUG
         // A source must be what cost() reports, on either path below.
@@ -1106,10 +992,8 @@ private:
         }
         for (const double value : source_medium_) totals.medium += value;
         totals.hard.add(source_hard_);
-        // Whole contributions whose magnitudes add up below 2^53, after a
-        // whole unit total below that too: every partial sum of the ordered
-        // loop is a whole number a double holds exactly, so that loop gives
-        // exactly the integer sum, kept as the values move.
+        // Whole numbers whose magnitudes add up below 2^53: the double sum would give exactly the
+        // integer sum, which is kept as the values move.
         const double units = totals.soft;
         if (source_soft_fractional_ == 0 && std::floor(units) == units &&
             std::fabs(units) + static_cast<double>(source_soft_magnitude_) < kExactDoubleLimit) {
@@ -1129,10 +1013,8 @@ private:
         }
     }
 
-    // Accumulated penalties -> the engine score, through the domain's medium
-    // fold. The hard level saturates at +-INT64_MAX (levels.hpp, rule 2).
-    // Normalizes -0.0 to 0.0: a penalty-free assembly should report the
-    // same "0soft" a hand-written objective does, not "-0".
+    // Penalties -> the engine score, through the medium fold. The hard level saturates (levels.hpp,
+    // rule 2); -0.0 becomes 0.0, so that a penalty-free score prints "0soft".
     static Score fold_score(const HardTotal& hard, double medium, double soft) {
         std::int64_t penalty;
         if constexpr (kMediumFold.kind == MediumFold::Kind::IntoSoft) {
@@ -1149,9 +1031,8 @@ private:
         return {-penalty, soft == 0.0 ? 0.0 : -soft};
     }
 
-    // Hands `constraint` the context its key names, creating it on first use.
-    // Shared by both add() overloads, so a unit and a global constraint asking
-    // for the same key get the very same instance.
+    // Hands `constraint` the context its key names, creating it on first use. Unit and global
+    // constraints with the same key get the same instance.
     template <typename Constraint>
     SharedConstraintContext* bind_shared_context(Constraint& constraint) {
         const char* context_key = constraint.shared_context_key();
@@ -1167,19 +1048,15 @@ private:
         return it->second.get();
     }
 
-    // How one (unit, constraint) pair is handled on the member-change hot
-    // path, decided once per reset (capability queries and metadata are
-    // sampled at rebuild, like delta_capable_ always was).
+    // How one (unit, constraint) pair is handled when a member changes, decided once per reset.
     enum DispatchKind : std::uint8_t {
         kGroupedHardInt = 0,  // grouped delta, hard, integral weight: direct fold
         kGroupedApply = 1,    // grouped delta folded through apply_raw (soft/shaped)
         kVirtualDelta = 2,    // per-constraint delta_cost() call
         kFullRecost = 3,      // cost() re-run, in a batch once per touched unit at its
-                              // end: no delta contract, a raw that must be exact
+                              // no delta contract, a raw that must be exact
                               // (shaping_jumps_at_zero), or a constant-time cost()
-        // The same two for an instance of a share class ("Repeats share the
-        // raw cost" below): the delta or the cost is asked of one instance
-        // per unit event and reused by the others.
+        // The same two for an instance of a share class ("Repeats share the raw cost" below).
         kSharedVirtualDelta = 4,
         kSharedFullRecost = 5,
     };
@@ -1187,9 +1064,7 @@ private:
         return kind == kFullRecost || kind == kSharedFullRecost;
     }
     static bool is_shared(std::uint8_t kind) { return kind >= kSharedVirtualDelta; }
-    // One compiled dispatch entry: everything the hot path needs, contiguous
-    // (the constraint pointer for the virtual call, the classification, and
-    // the reset-sampled metadata apply_raw uses).
+    // One dispatch entry: everything the hot path needs, contiguous.
     struct UnitDispatchEntry {
         UnitConstraint<Solution>* constraint;
         double weight;
@@ -1198,9 +1073,8 @@ private:
         std::uint8_t kind;
         bool is_hard;
         bool is_medium;
-        // offset != 0: the shaping reads unit_offset_[c] / unit_clip_[c]. A flag
-        // in the entry's padding, so an unshifted assembly
-        // keeps its 32-byte entries and its plain weighted_cost().
+        // offset != 0: the shaping reads unit_offset_[c] / unit_clip_[c]. In the entry's padding,
+        // which keeps an entry at 32 bytes.
         bool shifted;
     };
 
@@ -1211,27 +1085,20 @@ private:
     const UnitDispatchEntry* dispatch_end(int unit) const {
         return dispatch_.data() + dispatch_start_[unit + 1];
     }
-    // The end of the entries a move visits: [dispatch_begin, dispatch_live_end)
-    // are the unit's constraints with a weight, [dispatch_live_end,
-    // dispatch_end) the ones at weight 0, which only a reset costs.
+    // [dispatch_begin, dispatch_live_end) are the unit's constraints with a weight, which a move
+    // visits; [dispatch_live_end, dispatch_end) the ones at weight 0, which only a reset costs.
     const UnitDispatchEntry* dispatch_live_end(int unit) const {
         return dispatch_.data() + dispatch_live_end_[unit];
     }
 
-    // --- Repeats share the raw cost ----------------------------------------
-    // A constraint picked several times is several components that differ
-    // only in their knobs (ConstraintMetadata::repeats_first), so they all
-    // have the same raw cost and the same delta. compile_unit_dispatch puts
-    // such instances into a share class, and within one pass over a unit's
-    // dispatch entries (a member change, a re-cost, a batch end, one list of
-    // a preview) the first entry of a class that needs the value asks its
-    // component and the others reuse the answer: N picks cost one cost() or
-    // delta_cost() call instead of N. Every instance still keeps its own
-    // cells (raw, hard, soft) and its own shaping, so nothing else changes:
-    // the score is bit for bit the one N independent components give.
+    // --- Repeats share the raw cost ---
+    // A constraint picked several times is several components that differ only in their knobs
+    // (ConstraintMetadata::repeats_first), so their raw costs and deltas are equal. Within one pass
+    // over a unit's entries, the first instance of such a share class asks its component and the
+    // others reuse the answer. Every instance keeps its own cells and shaping, so the score is bit
+    // for bit that of independent components.
     //
-    // A pass is identified by share_pass_; share_stamp_[k] says whether class
-    // k already holds this pass's value in share_value_[k].
+    // share_stamp_[k] == share_pass_: class k already holds this pass's value in share_value_[k].
     void begin_share_pass() const { ++share_pass_; }
     template <typename Compute>
     double shared_value(const UnitDispatchEntry& entry, Compute&& compute) const {
@@ -1250,27 +1117,17 @@ private:
                             [&] { return entry.constraint->cost(*solution_, unit, members); });
     }
 
-    // The share class of every unit constraint: the index of the earliest
-    // instance it shares with (itself when it shares with none). Instance c
-    // joins the class of the first earlier instance f of its name that is the
-    // name's first instance or another repeat, and that the objective handles
-    // the same way, so one answer serves both:
-    //   - the same dispatch kind, kVirtualDelta or kFullRecost (a repeat
-    //     whose shaping jumps at 0 re-costs while a plain one takes deltas,
-    //     and the members of a compiled delta group are evaluated together
-    //     by the group already);
+    // The share class of every unit constraint: the index of the earliest instance it shares with
+    // (itself when none). A repeat joins an earlier instance of its name that has
+    //   - the same dispatch kind, kVirtualDelta or kFullRecost (a compiled delta group already
+    //     evaluates its members together);
     //   - the same preview path (piecewise_);
-    //   - the same scope (scoped_units()), so both sit in the same units'
-    //     dispatch entries.
-    // Instances that match no earlier one stay on their own, as before.
-    // Declaring a repeat whose first instance is a component of another type
-    // is a programming error and throws (other instances of the name that
-    // are neither the first nor repeats are simply not shared with). A repeat
-    // of the right type built with other domain parameters is caught by
-    // verify_share_classes at every reset.
+    //   - the same scope (scoped_units()).
+    // A repeat whose first instance is a component of another type throws; one built with other
+    // domain parameters is caught by verify_share_classes.
     //
-    // Runs after has_full_recost_ was read off the unshared kinds, and turns
-    // kFullRecost into kSharedFullRecost: test a kind with is_full_recost().
+    // Runs after has_full_recost_ was set, and turns kFullRecost into kSharedFullRecost: test a
+    // kind with is_full_recost().
     void compile_share_classes(std::vector<UnitDispatchEntry>& metas) {
         const std::size_t C = unit_constraints_.size();
         share_class_.resize(C);
@@ -1317,13 +1174,8 @@ private:
         }
     }
 
-    // The check behind the sharing, at every reset (after the units were
-    // re-costed): each instance of a share class is asked its own cost() and
-    // must return the raw cost its class computed, bit for bit. A component
-    // declared a repeat although its parameters differ from the first
-    // instance's fails here on the first solution where they matter, which
-    // ScoreChecks::Full (a reset per check) turns into a check of every step.
-    // A reset costs every instance once, as it did before sharing.
+    // At every reset, each instance of a share class must return the raw cost its class computed,
+    // bit for bit. Catches a component declared a repeat although its parameters differ.
     void verify_share_classes() const {
         for (int unit = 0; unit < unit_count_; ++unit) {
             const std::size_t base = static_cast<std::size_t>(unit) * unit_constraints_.size();
@@ -1353,49 +1205,18 @@ private:
                              unit_clip_[entry.c] != 0);
     }
 
-    // Compiles the per-unit dispatch table: one contiguous, pre-classified
-    // entry per (unit, applicable constraint), so the per-event hot path is
-    // one switch on `kind` instead of per-constraint capability probes and
-    // scattered metadata loads. A unit visits every "applies-to-all"
-    // constraint (scoped_units()==nullptr) plus the ones explicitly scoped to
-    // it. Constraints scoped to a subset of units are thereby skipped on the
-    // ~all other units they can only contribute 0 to — the dominant waste
-    // when many per-worker rules exist. All cost/save/restore loops iterate
-    // this instead of [0,C), so scoped-out (unit,c) cells stay at their reset
-    // value (0) forever, which is exactly their true cost. A unit has one
-    // entry per constraint, however often the constraint's list names it (a
-    // list handed in by a caller may repeat a unit): a second entry would
-    // fold every delta of the unit twice. An index that is no unit has none.
+    // Builds the per-unit dispatch table: one entry per (unit, constraint that applies to it), so
+    // that the hot path is one switch on `kind`. A scoped constraint (scoped_units()) has entries
+    // only in its units; the cells elsewhere stay 0. A unit listed twice in a scope still gets one
+    // entry, and an index that is no unit gets none.
     //
-    // Within a unit the entries of constraints at weight 0 (and, once the fact
-    // table is built, of the constraints in it) come last, behind
-    // dispatch_live_end: a move (a member change, a list edit, a batch end, a
-    // preview, the trial snapshot) visits only the entries before it, in the
-    // order they always had. A weight-0 entry adds an exact 0 to every total
-    // (weighted_cost), so leaving it out changes no score, bit for bit; its
-    // raw cell then describes the last reset, and constraint_costs() costs
-    // such a constraint itself once a move has passed. A full re-cost at
-    // weight 0 does not count for has_full_recost_ either: no trial snapshot
-    // is taken for cells no move writes. One thing a move still does for a
-    // constraint at weight 0: a member of a compiled delta group is evaluated
-    // with its group (the group computes all its members' deltas in one
-    // pass), and only its fold is left out.
+    // Within a unit, the constraints at weight 0 and those in the fact table come last, behind
+    // dispatch_live_end: a move does not visit them, and constraint_costs() costs them itself. A
+    // compiled delta group still evaluates its members at weight 0; only the fold is left out.
     //
-    // An instance whose shaping jumps at 0 (shaping_jumps_at_zero: the threshold
-    // with a negative offset) needs its raw exactly as cost() gives it: a
-    // raw accumulated as cache_raw_ + sign * delta (kGroupedApply,
-    // kVirtualDelta) can keep a residue of 1e-16 where it should be back at
-    // 0, which the shaping charges the whole |offset|^exponent. Such an
-    // instance takes kFullRecost instead, on the applies, in a batch
-    // (end_batch) and through the trial snapshot (a rejected move
-    // restores the saved exact cells), like a constraint without a delta
-    // contract. The one exception is a member of a compiled group with
-    // integral raw deltas (has_integral_raw_deltas: school timetabling's slot
-    // group, employee scheduling's assignment group): integral deltas below
-    // 2^53 accumulate exactly, so it keeps kGroupedApply. kGroupedHardInt
-    // never meets the case (it needs offset 0). Every other combination
-    // keeps its dispatch: clip=false with any offset and the threshold with
-    // offset >= 0 are continuous at 0, so a residue there stays a residue.
+    // An instance whose shaping jumps at 0 (shaping_jumps_at_zero) needs its raw cost exactly: a
+    // rounding residue of 1e-16 left by deltas would be charged in full. It takes kFullRecost,
+    // except in a compiled group with integral raw deltas, which add up exactly below 2^53.
     void compile_unit_dispatch() {
         const std::size_t C = unit_constraints_.size();
         std::vector<UnitDispatchEntry> metas(C);
@@ -1426,8 +1247,8 @@ private:
             }
             if (meta.kind == kFullRecost && meta.weight != 0.0) {
                 has_full_recost_ = true;
-                // A preview prices the change by the delta, which an exact raw
-                // or a constraint without one does not offer.
+                // A preview needs a delta, which an exact raw or a constraint without one does not
+                // offer.
                 recost_blocks_previews_ |= exact_raw || !delta_capable_[c];
             }
             meta.is_hard = constraint.level == Level::Hard;
@@ -1436,8 +1257,8 @@ private:
             unit_offset_[c] = constraint.offset;
             unit_clip_[c] = constraint.clip ? 1 : 0;
             unit_knobs_.push_back(live_knobs(constraint));
-            // A hard contribution is rounded per unit: linear only at a whole
-            // weight, and until a raw cost that is not whole is stored.
+            // Rounded per unit: linear only at a whole weight, until a raw cost that is not whole
+            // is stored.
             const bool rounded = meta.is_hard || (meta.is_medium && kMediumFold.rounds_medium());
             linear_[c] = meta.exponent == 1.0 && !meta.shifted && std::isfinite(meta.weight) &&
                          (!rounded || (meta.is_hard && std::trunc(meta.weight) == meta.weight));
@@ -1446,8 +1267,8 @@ private:
         std::vector<std::size_t> apply_all;
         for (std::size_t c = 0; c < C; ++c)
             if (unit_constraints_[c]->scoped_units() == nullptr) apply_all.push_back(c);
-        // A scope is a set of units: listed_by[u] is the constraint that
-        // listed unit u last, so a list that names a unit again adds nothing.
+        // listed_by[u]: the constraint that listed unit u last, so that naming a unit twice adds
+        // nothing.
         std::vector<std::size_t> listed_by(static_cast<std::size_t>(unit_count_), C);
         const auto lists_first = [&](std::size_t c, int u) {
             if (u < 0 || u >= unit_count_ || listed_by[u] == c) return false;
@@ -1471,8 +1292,7 @@ private:
         dispatch_live_end_.assign(static_cast<std::size_t>(unit_count_), 0);
         std::vector<std::size_t> cursor(unit_count_);
         for (int u = 0; u < unit_count_; ++u) cursor[u] = dispatch_start_[u];
-        // Two passes in the same order: the constraints with a weight, then
-        // the ones at weight 0.
+        // First the constraints with a weight, then the ones at weight 0.
         for (const bool live : {true, false}) {
             for (int u = 0; u < unit_count_; ++u) {
                 for (std::size_t c : apply_all) {
@@ -1492,38 +1312,28 @@ private:
         compile_preview_terms();
     }
 
-    // --- Preview terms ------------------------------------------------------
-    // Components that name a term of their shared context (UnitConstraint::
-    // preview_term) are priced together in a preview: one
-    // SharedConstraintContext::preview_unit() call per candidate unit instead
-    // of one piecewise_cost() call per component. A unit's terms are the live
-    // entries of one context (the first that has a term there), in dispatch
-    // order. An instance of a share class or one without the piecewise preview
-    // keeps its own path.
+    // Preview terms: components that name a term of their shared context
+    // (UnitConstraint::preview_term) are priced by one SharedConstraintContext::preview_unit() call
+    // per candidate unit. A unit's terms belong to one context (the first that has a term there),
+    // in dispatch order. Repeats and constraints without a piecewise preview keep their own path.
     struct UnitPreviewTerms {
         // The context that serves the unit (bind_preview_terms said so), or null.
         SharedConstraintContext* context = nullptr;
-        // Every live entry of the unit is a plain term (none, on a unit no
-        // constraint with a weight applies to): bound with its weight, so
-        // preview_unit() returns the unit's contributions and the parts of
-        // the part globals. Otherwise the terms are bound Raw, entry by entry.
+        // Every live entry of the unit is a plain term: preview_unit() then returns the unit's
+        // whole contributions. Otherwise the terms are bound Raw, entry by entry.
         bool plain = false;
         bool parts = false;  // the answer carries every part global's part
-        // Into preview_cells_: the cache cells of its Soft terms, in dispatch
-        // order. A preview subtracts their current values, read cell by cell
-        // as the applied path adds its changes, so no running total of the
-        // unit can drift away from them.
+        // Into preview_cells_: the cache cells of its Soft terms, in dispatch order. A preview
+        // subtracts their current values cell by cell, as the applied path does, so no running
+        // total can drift.
         std::uint32_t soft_start = 0;
         std::uint32_t soft_count = 0;
     };
-    // How a preview turns the term of one dispatch entry into its
-    // contribution. Two plain cases are worked out without the general path
-    // (unit_contribution and the level's rounding), with the very arithmetic
-    // it comes to for them.
+    // How a preview turns a term into its contribution. Two plain cases skip the general path and
+    // give the same result.
     enum PreviewTermKind : std::uint8_t {
         kTermGeneral = 0,
-        // Hard, no exponent, no offset, a whole weight: weight * raw in
-        // integers, exact while |raw| <= limit keeps it below 2^53.
+        // Hard, unshaped, a whole weight: weight * raw in integers, exact while |raw| <= limit.
         kTermWholeHard = 1,
         // Soft, no exponent, no offset: weight * raw, finite for any term.
         kTermPlainSoft = 2,
@@ -1535,8 +1345,7 @@ private:
         std::int8_t slot = -1;  // the entry's place among its unit's terms, or -1
         std::uint8_t kind = kTermGeneral;
     };
-    // A global whose preview cost follows from the candidate units' parts
-    // (GlobalConstraint::preview_part_term).
+    // A global whose preview follows from the candidate units' parts (preview_part_term).
     struct PartGlobal {
         std::uint32_t g = 0;  // into global_score_
         int term = -1;
@@ -1586,8 +1395,7 @@ private:
                 if (entry.exponent != 1.0 || entry.shifted || !std::isfinite(entry.weight)) {
                     // shaped: the general path
                 } else if (entry.is_hard) {
-                    // A live entry has a weight (dispatch_live_end_), so
-                    // magnitude >= 1 here; the test keeps the division safe.
+                    // Live entries have magnitude >= 1 here; the test keeps the division safe.
                     if (std::trunc(entry.weight) == entry.weight && magnitude >= 1.0 &&
                         magnitude < 0x1p31) {
                         compiled.kind = kTermWholeHard;
@@ -1603,18 +1411,16 @@ private:
         }
     }
 
-    // After every global's reset(): the globals a preview asks (the ones with
-    // a weight that do not say they cost nothing on this solution), which of
-    // them follow from the units' parts, and the terms each unit's shared
-    // context is to answer (SharedConstraintContext::bind_preview_terms).
+    // After every global's reset(): which globals a preview asks, which of them follow from the
+    // units' parts, and which terms each unit's shared context answers (bind_preview_terms).
     void compile_preview_globals() {
         preview_globals_.clear();
         part_globals_.clear();
         preview_cells_.clear();
         preview_globals_piecewise_ = true;
         const bool sequence = !preview_terms_.empty();
-        // The one context every unit with terms reads, if there is such a one:
-        // only its globals can be part globals (a unit has one answer).
+        // The one context that every unit with terms reads, if there is one: only its globals can
+        // be part globals.
         SharedConstraintContext* everywhere = nullptr;
         bool one_context = sequence;
         for (int u = 0; sequence && u < unit_count_ && one_context; ++u) {
@@ -1726,8 +1532,7 @@ private:
             for (std::size_t index : group->indexes()) {
                 const UnitConstraint<Solution>& constraint = *unit_constraints_[index];
                 integral_grouped_delta_[index] = 1;
-                // The direct fold adds weight * raw delta: exact only for an
-                // unshaped contribution (exponent 1, no offset).
+                // Exact only for an unshaped contribution.
                 direct_grouped_hard_delta_[index] =
                         constraint.level == Level::Hard && constraint.exponent == 1.0 &&
                         constraint.offset == 0.0 && std::isfinite(constraint.weight) &&
@@ -1774,8 +1579,7 @@ private:
         refresh_direct_grouped_hard_deltas();
     }
 
-    // The sequence shape traits calls are behind `if constexpr` so an assignment
-    // solution (whose traits have no list operations) still compiles.
+    // Behind `if constexpr`, so that an assignment solution, whose traits have no lists, compiles.
     int list_count_of(const Solution& solution) const {
         if constexpr (Traits::shape == Shape::Sequence) {
             return Traits::list_count(solution);
@@ -1797,12 +1601,9 @@ private:
         }
     }
 
-    // Store a unit's new raw cost for one constraint (cell `idx` = unit row
-    // base + entry.c) and fold the weighted, shaped (and, for hard, rounded)
-    // difference into the running totals.
-    // A soft cost without shaping, the common case on every move, is folded
-    // here; the rest in apply_shaped_raw. Both do the same arithmetic
-    // (weighted_cost at exponent 1 is weight * raw).
+    // Stores a unit's new raw cost for one constraint (cell `idx` = unit row base + entry.c) and
+    // folds the difference into the running totals. An unshaped soft cost, the common case, is
+    // folded here; the rest in apply_shaped_raw, with the same arithmetic.
     void apply_raw(int unit, const UnitDispatchEntry& entry, std::size_t idx, double raw) {
         if (entry.is_hard || entry.is_medium || entry.shifted || entry.exponent != 1.0 ||
             entry.weight == 0.0) {
@@ -1837,8 +1638,8 @@ private:
         }
     }
 
-    // Re-cost one unit against its unit constraints up to `end`: dispatch_end
-    // at a reset (every constraint), dispatch_live_end on a move.
+    // Costs one unit from scratch, for its constraints up to `end`: dispatch_end at a reset,
+    // dispatch_live_end on a move.
     void refresh_unit(int unit, const UnitDispatchEntry* end) {
         const std::vector<int>& m = members_[unit];
         const std::size_t base = static_cast<std::size_t>(unit) * unit_constraints_.size();
@@ -1855,9 +1656,8 @@ private:
             global->on_unit_changed(*solution_, unit, members_[unit]);
         }
     }
-    // assignment move path: `entity` just joined/left `unit` (members_ already
-    // updated). Delta-capable constraints adjust the cached raw cost by the
-    // marginal term; the rest fall back to a full unit re-cost.
+    // Assignment: `entity` just joined or left `unit` (members_ is updated). Deltas are folded;
+    // constraints without one are costed from scratch.
     void touch_unit_member_changed(int unit, int entity, bool joined, bool notify_globals) {
         moved_since_reset_ = true;
         if (!units_idle_) save_unit_for_trial(unit);
@@ -1874,10 +1674,9 @@ private:
             return;
         }
         if (rollback_active_) {
-            // end_trial() puts the unit's cells and the totals back as they
-            // were saved. The globals fold the inverse themselves, and so does
-            // a group that may count the changes it is asked about; its
-            // answer is not needed.
+            // end_trial() restores the unit's cells and totals. The globals, and a group that
+            // counts the changes it is asked about, need the inverse change; its answer is not
+            // used.
             for (UnitConstraintDeltaGroup<Solution>* group : counting_groups_) {
                 group->evaluate(*solution_, unit, m, entity, grouped_delta_buffer_.data());
             }
@@ -1903,24 +1702,18 @@ private:
         const double* const grouped_deltas = grouped_delta_buffer_.data();
         long long* const cache_hard = cache_hard_.data();
         const double sign = joined ? 1.0 : -1.0;
-        // Hard totals are integral, so folding the loop's contributions
-        // through one local accumulator is exact (unlike the soft doubles,
-        // which keep their original accumulation order through apply_raw).
+        // Hard contributions are whole, so summing them in a local first is exact. Soft doubles
+        // keep their order through apply_raw.
         HardTotal hard_acc;
         const UnitDispatchEntry* const end = dispatch_live_end(unit);
         begin_share_pass();
         for (const UnitDispatchEntry* entry = dispatch_begin(unit); entry != end; ++entry) {
             switch (entry->kind) {
                 case kGroupedHardInt: {
-                    // Grouped, hard, integral raw delta and weight: fold the
-                    // weighted delta directly, no rounding/shaping needed.
-                    // Branchless on purpose: a zero delta folds zeros, which
-                    // beats an unpredictable data-dependent branch here.
-                    // (The cell's cache_raw_ is intentionally left stale: for a
-                    // grouped-hard constraint nothing reads it until the next
-                    // reset rebuilds every cell from cost().) The cell stays
-                    // below 2^62 (rule 1 of levels.hpp), so the cast and the
-                    // two additions are defined.
+                    // Integral raw delta and weight: no rounding or shaping needed. Without a
+                    // branch on purpose: folding zeros beats a mispredicted branch. cache_raw_ goes
+                    // stale here; nothing reads it before the next reset. The cell stays below 2^62
+                    // (levels.hpp, rule 1), so nothing overflows.
                     const double weighted = entry->weight * (sign * grouped_deltas[entry->c]);
                     long long& cell = cache_hard[base + entry->c];
                     if (!(std::fabs(static_cast<double>(cell) + weighted) < kMaxHardContribution)) {
@@ -1933,8 +1726,7 @@ private:
                     break;
                 }
                 case kGroupedApply: {
-                    // Branchless like the hard case: re-applying an unchanged
-                    // raw folds an exact 0.0 into the soft total.
+                    // Without a branch, like the hard case: an unchanged raw folds an exact 0.
                     const std::size_t idx = base + entry->c;
                     apply_raw(unit, *entry, idx, cache_raw_[idx] + sign * grouped_deltas[entry->c]);
                     break;
@@ -1997,21 +1789,14 @@ private:
         dirty_units_[unit] = 1;
         dirty_unit_list_.push_back(unit);
     }
-    // --- The fact table ----------------------------------------------------
-    // The constraints that sum one fact per member (UnitConstraint::
-    // sums_member_facts), added up: per (entity, unit) the weighted hard,
-    // medium and soft cost of the entity there. A move reads one row instead
-    // of visiting the constraints, so their cells are those of the last reset
-    // and a report costs them itself (cells_are_stale). In the table is a
-    // constraint with a weight and without shaping, whose terms are whole on a
-    // level that is rounded per unit; the others go by their delta as any
-    // constraint does, and so do all of them on a problem of more than
-    // kMaxFactCells pairs.
+    // The fact table: per (entity, unit), the weighted hard, medium and soft cost of the
+    // constraints that sum one fact per member (UnitConstraint::sums_member_facts). A move reads
+    // one row instead of visiting them, so their cells are those of the last reset
+    // (cells_are_stale). In it go constraints with a weight and no shaping, whose terms are whole
+    // on a rounded level.
     //
-    // Built at the first trial or preview after a reset, not by the reset: an
-    // objective that scores one plan, or a few changes to it (the placement
-    // analysis), goes by the deltas and never pays for a table. At the cap it
-    // takes 50 MB (24 bytes a pair), and as much again while it is built.
+    // Built at the first trial or preview after a reset, so scoring a single plan never pays for
+    // it. At the cap it takes 50 MB (24 bytes a pair), and as much again while it is built.
     static constexpr std::size_t kMaxFactCells = std::size_t{1} << 21;
     struct Fact {
         long long hard = 0;
@@ -2064,8 +1849,8 @@ private:
             dispatch_live_end_[u] = static_cast<std::size_t>(kept - dispatch_.begin());
         }
     }
-    // Column by column. Units whose columns are equal (the beds of a room, the
-    // vehicles of a kind) share one, which keeps the table small.
+    // Units with equal columns (the beds of a room, vehicles of a kind) share one, which keeps the
+    // table small.
     bool fill_fact_table() {
         const std::size_t entities = entity_pos_.size();
         const std::size_t units = static_cast<std::size_t>(unit_count_);
@@ -2144,8 +1929,7 @@ private:
         }
         return true;
     }
-    // Whether the cells of `c` no longer describe the plan: it is in the fact
-    // table and a move has passed.
+    // Whether the cells of `c` are out of date: it is in the fact table and a move has passed.
     bool cells_are_stale(std::size_t c) const { return moved_since_reset_ && in_facts(c); }
     // The raw cost of every unit on the current members; 0 outside the scope.
     std::vector<double> current_unit_costs(std::size_t c) const {
@@ -2163,8 +1947,7 @@ private:
         return costs;
     }
 
-    // What touch_unit_member_changed would add to the totals, with nothing
-    // written: the same deltas, folded with the same arithmetic.
+    // What touch_unit_member_changed would add to the totals, with nothing written.
     [[gnu::always_inline]] void preview_member_change(int unit, int entity, bool joined,
                                                       Totals& totals) {
         const std::vector<int>& m = members_[unit];
@@ -2197,11 +1980,9 @@ private:
         }
         if (has_facts_) add_facts(entity, unit, joined, totals);
     }
-    // Adds to the totals what the cell `idx` would change by when its raw cost
-    // changes by `change`. Without shaping that is weight * change, whatever
-    // the cell holds (linear_), so the cell is not read. A change of 0 takes the
-    // same way: whether a move changes a cost is a coin toss, and a branch on
-    // it costs more than adding 0.
+    // Adds what the cell `idx` would change by when its raw cost changes by `change`. Unshaped that
+    // is weight * change (linear_), without reading the cell. No branch on a change of 0: a
+    // mispredicted one costs more than adding 0.
     [[gnu::always_inline]] void preview_delta(const UnitDispatchEntry& entry, std::size_t idx,
                                               double change, Totals& totals) {
         const double value = entry.weight * change;
@@ -2218,8 +1999,7 @@ private:
         }
         if (change != 0.0) preview_raw(entry, idx, cache_raw_[idx] + change, totals);
     }
-    // Adds to the totals what the cell `idx` would change by at the raw cost
-    // `raw`.
+    // Adds what the cell `idx` would change by at the raw cost `raw`.
     [[gnu::always_inline]] void preview_raw(const UnitDispatchEntry& entry, std::size_t idx,
                                             double raw, Totals& totals) {
         const std::string& name = entry.constraint->name;
@@ -2259,8 +2039,8 @@ private:
             return global.batch_preview_cost(*solution_, moves, count);
         });
     }
-    // Every global's contribution once `moves` are made; `raw_of` asks one
-    // global for its previewed raw cost.
+    // Every global's contribution after `moves`; `raw_of` asks one global for its previewed raw
+    // cost.
     template <typename RawOf>
     void preview_globals(const EntityMove* moves, int count, Totals& totals,
                          const RawOf& raw_of) const {
@@ -2271,8 +2051,8 @@ private:
                        totals.medium, totals.soft);
         }
     }
-    // The same from previewed_linear_, in integers. False, and nothing added,
-    // when that sum would not be exact (linear_totals).
+    // The same from previewed_linear_, in integers. False, with nothing added, when that would not
+    // be exact.
     template <typename RawOf>
     bool preview_linear(const EntityMove* moves, int count, Totals& totals,
                         const RawOf& raw_of) const {
@@ -2294,9 +2074,8 @@ private:
         std::int64_t magnitude = 0;
         return linear_totals(previewed_linear_, totals, magnitude);
     }
-    // The batch most often asked about, two entities trading their units: the
-    // two unit batches are known without sorting the changes by unit. False,
-    // and nothing added, for any other pair of changes.
+    // The commonest batch: two entities trading units. False, with nothing added, for any other
+    // pair of changes.
     bool preview_swap(const EntityChange* changes, Totals& totals) {
         const int a = changes[0].entity, b = changes[1].entity;
         const int from = Traits::value_of(*solution_, a);
@@ -2330,9 +2109,8 @@ private:
                 add_facts(batch.joined[i], unit, true, totals);
         }
     }
-    // Whether preview_change() can price a change: everything a move would ask
-    // (a constraint at weight 0 is not) has a delta or a preview that holds
-    // before the change. Sampled at reset, after the dispatch is compiled.
+    // Whether preview_change() can price a change: every constraint with a weight can preview one.
+    // Sampled at reset, after the dispatch is compiled.
     bool changes_can_be_previewed() {
         changes_previewed_for_ = global_constraints_.size();
         if (Traits::shape != Shape::Assignment || recost_blocks_previews_) return false;
@@ -2351,8 +2129,8 @@ private:
         return true;
     }
 
-    // The same for preview_batch(), on top of it. A compiled delta group
-    // evaluates one entity at a time, so an assembly with one declines.
+    // The same for preview_batch(). A compiled delta group evaluates one entity at a time, so it
+    // declines.
     bool batches_can_be_previewed() const {
         if (!delta_groups_.empty()) return false;
         for (std::size_t c = 0; c < unit_constraints_.size(); ++c) {
@@ -2365,9 +2143,8 @@ private:
         return true;
     }
 
-    // List previews are a sequence shape feature and need every global's cooperation.
-    // The preview_* bodies behind this gate are compiled for every shape, so
-    // they may only use what both shapes have (members_, no list Traits calls).
+    // Whether list previews are served (sequence shape, every global can). The preview_* bodies
+    // compile for every shape, so they may only use what both have.
     bool previews_served() const {
         if (Traits::shape != Shape::Sequence || solution_ == nullptr) return false;
         // Sampled at the last reset while no global was added since.
@@ -2376,8 +2153,7 @@ private:
     }
     bool globals_serve_previews() const {
         for (std::size_t g = 0; g < global_constraints_.size(); ++g) {
-            // A global at weight 0 is never asked (see preview_score): the
-            // weight sampled at the last reset, the one the score uses.
+            // A global at weight 0 is never asked (preview_score).
             if (global_knobs(g).weight != 0.0 && !global_constraints_[g]->supports_preview()) {
                 return false;
             }
@@ -2385,9 +2161,8 @@ private:
         return true;
     }
 
-    // One previewed list: its candidate contents as pieces (empty pieces are
-    // dropped as they are added). Fixed capacity keeps a preview free of heap
-    // allocation: no move needs more than five pieces.
+    // One previewed list as pieces; empty ones are dropped. Fixed capacity avoids allocation: no
+    // move needs more than five pieces.
     struct PreviewRun {
         static constexpr int kCapacity = kMaxPreviewPieces;
         int unit = -1;
@@ -2399,8 +2174,7 @@ private:
             assert(count < kCapacity);
             pieces[count++] = piece;
         }
-        // Insert `piece` so that it starts at element `index` of the run,
-        // splitting the piece that position falls inside (two pieces at most).
+        // Inserts `piece` at element `index` of the run, splitting the piece it falls inside.
         void insert_at(int index, const ListPiece& piece) {
             if (piece.end <= piece.begin) return;
             assert(count + 2 <= kCapacity);
@@ -2411,9 +2185,8 @@ private:
                 ++at;
             }
             if (at < count && offset < index) {
-                // Split pieces[at] at `index - offset` elements in. Only
-                // forward pieces are ever split (the source list's remainder
-                // in preview_segment_move).
+                // Split pieces[at] at `index - offset` elements in. Only forward pieces are ever
+                // split.
                 const ListPiece whole = pieces[at];
                 assert(!whole.reversed);
                 const int head = index - offset;
@@ -2450,14 +2223,10 @@ private:
         }
     }
 
-    // The score with each run's unit holding the run's contents: the cached
-    // contributions of the touched units are swapped for a fresh cost of the
-    // candidate contents, per cell, with the same weight / shaping / hard
-    // rounding apply_raw() uses. Piecewise constraints answer from their sums;
-    // a candidate list is written out the first time a constraint needs it,
-    // and only that list.
-    // Opens a preview pass on every shared context (SharedConstraintContext::
-    // preview_pass) and closes it on the way out.
+    // The score with each run's unit holding the run's contents: the touched units' cached
+    // contributions are replaced by the cost of the candidate contents, with apply_raw()'s
+    // arithmetic. A candidate list is written out the first time a constraint needs it. Opens a
+    // preview pass on every shared context and closes it at the end.
     struct PreviewPass {
         const std::vector<SharedConstraintContext*>& contexts;
         PreviewPass(const std::vector<SharedConstraintContext*>& list, std::uint64_t pass)
@@ -2469,12 +2238,9 @@ private:
         }
     };
 
-    // One plain unit of a preview (UnitPreviewTerms::plain, served by its
-    // context): the contributions its context adds up for the candidate
-    // contents, in place of the unit's current totals (every live entry of a
-    // plain unit is one of its terms, so its totals are theirs). False when
-    // the context declines the call, or the unit's hard total does not fit an
-    // int64; nothing is changed then.
+    // Replaces a plain unit's current totals with what its context adds up for the candidate
+    // contents. False, with nothing changed, when the context declines or the hard total does not
+    // fit an int64.
     bool price_plain_unit(const UnitPreviewTerms& group, const PreviewRun& run, HardTotal& hard,
                           double& soft, SharedConstraintContext::UnitPreview& answer) const {
         const HardTotal& current = unit_hard_[run.unit];
@@ -2492,20 +2258,14 @@ private:
         return true;
     }
 
-    // preview_score() for the common shape of a move: every touched unit is
-    // plain and every global asked follows from the units' parts or answers
-    // piecewise. The same terms as the general path below (equal to it
-    // within the soft tolerance, not necessarily bit for bit),
-    // without its bookkeeping for the cases that cannot occur here (a
-    // written-out list, a share class, a shaped term). False, with nothing
-    // changed, when one does occur after all: the general path then prices
-    // the move.
+    // preview_score() for the common move: every touched unit is plain and every global follows
+    // from the units' parts or answers piecewise. Equal to the general path within the soft
+    // tolerance, not bit for bit. False, with nothing changed, when the move is not of that kind;
+    // the general path then prices it.
     bool preview_plain(const PreviewRun* runs, int count, Score& out) const {
         if (preview_terms_.empty() || !preview_globals_piecewise_) return false;
         const std::size_t part_count = part_globals_.size();
-        // A pass lets the contexts keep a candidate for the components and
-        // globals asked one by one; the part globals and the units' own
-        // terms are asked once each and need none.
+        // A pass lets the contexts keep a candidate between the components that ask about it.
         std::optional<PreviewPass> pass;
         if (preview_globals_.size() != part_count)
             pass.emplace(shared_context_list_, ++preview_pass_);
@@ -2517,8 +2277,7 @@ private:
         for (int i = 0; i < count; ++i) {
             const int unit = runs[i].unit;
             const UnitPreviewTerms& group = preview_terms_[unit];
-            // A unit its context does not add up whole: the general path
-            // (what was asked of the contexts so far is only their scratch).
+            // Not added up whole by its context: the general path.
             if (!group.plain || (part_count != 0 && !group.parts)) return false;
             if (group.context == nullptr) {
                 if (dispatch_live_end_[unit] != dispatch_start_[unit]) return false;
@@ -2547,8 +2306,7 @@ private:
                           part_global.factor * static_cast<double>(part_delta[part]);
                     ++part;
                     if (part_global.linear_soft) {
-                        // global_contribution() and accumulate() for a soft
-                        // global without shaping: the same product, checked.
+                        // global_contribution() and accumulate() for an unshaped soft global.
                         soft += checked_soft_contribution(entry.weight * raw,
                                                           entry.constraint->name);
                         continue;
@@ -2589,8 +2347,8 @@ private:
             const std::size_t base = static_cast<std::size_t>(unit) * unit_constraints_.size();
             // A constraint at weight 0 contributes nothing and is not asked.
             const UnitDispatchEntry* const end = dispatch_live_end(unit);
-            // What the unit's shared context answers in one call: all of a
-            // plain unit, or the raw costs of the entries that name a term.
+            // What the unit's shared context answers in one call: a plain unit's totals, or the raw
+            // costs of its terms.
             const PreviewTermEntry* term_entry = nullptr;
             if (!preview_terms_.empty() && preview_terms_[unit].context != nullptr) {
                 const UnitPreviewTerms& group = preview_terms_[unit];
@@ -2601,8 +2359,8 @@ private:
                     term_entry = preview_term_entry_.data();
                 }
             }
-            // The candidate raw cost of one entry: its term, its piecewise
-            // answer, or cost() on the written-out list.
+            // The candidate raw cost of one entry: its term, its piecewise answer, or cost() on the
+            // written-out list.
             auto candidate_raw = [&](const UnitDispatchEntry& entry) {
                 if (term_entry != nullptr) {
                     const int slot = term_entry[&entry - dispatch_.data()].slot;
@@ -2686,8 +2444,7 @@ private:
         }
     }
 
-    // A global notified through its context (GlobalConstraint::
-    // notified_through_context) needs a context that hears every change.
+    // A global notified through its context needs a context that hears every change.
     void require_listening_context(std::size_t g) const {
         const SharedConstraintContext* context = global_context_[g];
         bool listens = context != nullptr;
@@ -2731,18 +2488,15 @@ private:
         typename GlobalConstraint<Solution>::RawSource source{};
     };
 
-    // One scoring global with a raw source (GlobalConstraint::raw_source):
-    // the score reads the values in one pass over these slots. A slot keeps
-    // the contribution of the value last read (rounded when hard, checked
-    // otherwise) and recomputes it only when the value moved. The hard ones
-    // are kept summed, exactly, in source_hard_; the soft ones too while
-    // they are whole (source_soft_whole_), and otherwise added per score in
-    // registration order, as accumulate() would.
+    // A global with a raw source (GlobalConstraint::raw_source): the score reads its value
+    // directly. A slot keeps the contribution of the value last read and recomputes it only when
+    // the value moved. Hard ones are kept summed in source_hard_, soft ones too while they are
+    // whole (source_soft_whole_).
     struct SourceSlot {
         const std::int64_t* value;
         std::int64_t sign;
-        // Not 0: the contribution is this whole weight times the raw value,
-        // exactly (no shaping; see whole_weight_of).
+        // Not 0: the contribution is exactly this whole weight times the raw value
+        // (whole_weight_of).
         std::int64_t whole_weight;
         const GlobalScoreEntry* entry;
         int level;           // 0 hard, 1 medium, 2 soft
@@ -2765,10 +2519,9 @@ private:
         const auto it = key == nullptr ? shared_contexts_.end() : shared_contexts_.find(key);
         return it == shared_contexts_.end() ? nullptr : it->second.get();
     }
-    // The terms of a preview (previewed_linear_): linear_terms_ with each source
-    // read where its context leaves the previewed value, or, for one without,
-    // where the answer of its own preview is put (asked_values_). Only when
-    // the sources are linear, are all there is, and a context previews one.
+    // linear_terms_ for a preview: each source read where its context leaves the previewed value,
+    // or from its own preview (asked_values_). Only when every global is a linear source and a
+    // context previews one.
     void compile_previewed_linear() {
         previewed_linear_.clear();
         previewing_contexts_.clear();
@@ -2800,25 +2553,18 @@ private:
         }
     }
 
-    // Every source linear (linear_terms_): the hard and soft totals as the
-    // per-slot path would give them, summed straight from the values in
-    // integers, as a dedicated calculator would. With every value at most
-    // 2^31 in magnitude and every weight below 2^20, each product is below 2^51
-    // and is the slot's contribution exactly (round_hard_contribution keeps
-    // it, a double holds it); the soft magnitudes summing below 2^53 with
-    // the unit total makes every partial sum of the ordered double loop exact
-    // too, so the integer sum is what that loop gives. Otherwise false, and
-    // the per-slot path scores (its slots refresh what moved meanwhile).
+    // The hard and soft totals when every source is linear (linear_terms_), summed in integers.
+    // With every |value| <= 2^31 and weight below 2^20 a product stays below 2^51, and with the
+    // soft magnitudes below 2^53 in all the sum equals the double sum of the per-slot path.
+    // Otherwise false, and the per-slot path scores.
     bool linear_totals(const std::vector<LinearTerm>& terms, Totals& totals,
                        std::int64_t& magnitude_out) const {
         const LinearTerm* const begin = terms.data();
         const LinearTerm* const middle = begin + linear_hard_count_;
         const LinearTerm* const end = begin + terms.size();
-        // The sizes with the sums, in one pass: value ^ (value >> 63) is
-        // |value| - 1 for a negative value, so all of them below 2^31 means
-        // each |value| <= 2^31, each product is below 2^51, and fewer than
-        // 2^11 of them overflow no sum. Unsigned, so that the sums of larger
-        // values, thrown away below, may wrap.
+        // Checks the sizes in the same pass: value ^ (value >> 63) is |value| - 1 for a negative
+        // value, so below 2^31 means |value| <= 2^31, and fewer than 2^11 products overflow no sum.
+        // Unsigned, so that larger values may wrap; their sums are thrown away.
         std::uint64_t bits = 0;
         const auto product_of = [&bits](const LinearTerm& term) {
             const std::int64_t value = *term.value;
@@ -2846,10 +2592,8 @@ private:
         return true;
     }
 
-    // A global's weight when its contribution is weight * raw with no shaping
-    // (exponent 1, offset 0: shape_cost returns the raw cost as it is) and
-    // the weight a whole number of modest size; 0 otherwise. clip need not
-    // be checked: at offset 0 shape_cost ignores it.
+    // A global's weight when its contribution is weight * raw, unshaped, and the weight a whole
+    // number of modest size; 0 otherwise. clip does not matter at offset 0.
     static std::int64_t whole_weight_of(const GlobalScoreEntry& entry) {
         const double weight = entry.weight;
         if (entry.exponent != 1.0 || entry.offset != 0.0) return 0;
@@ -2857,11 +2601,9 @@ private:
         return static_cast<std::int64_t>(weight);
     }
 
-    // A whole-weight slot's value moved: its contribution weight * raw, in
-    // integers. The double path (refresh_source) gives the same number
-    // whenever the product stays below 2^53, where doubles are exact and
-    // round_hard_contribution keeps it as it is; past that, or when the soft
-    // slot's last contribution was not whole, false sends it there.
+    // A whole-weight slot's value moved: its new contribution in integers. False when the product
+    // reaches 2^53, or when the soft slot's last contribution was not whole; refresh_source then
+    // does it in doubles.
     bool step_whole(SourceSlot& slot, std::int64_t raw) const {
         std::int64_t contribution = 0;
         if (detail::mul_overflows(slot.whole_weight, raw, contribution) ||
@@ -2901,8 +2643,7 @@ private:
         } else {
             const double soft = checked_soft_contribution(value, name);
             source_soft_[slot.at] = soft;
-            // The exact sum of the whole soft contributions (see
-            // totals_with_globals): take the old one out, put the new in.
+            // Keep the exact sum of the whole soft contributions: old one out, new one in.
             if (slot.fresh) {
                 if (slot.whole) {
                     source_soft_whole_ -= slot.whole_value;
@@ -2931,11 +2672,9 @@ private:
         return weighted_cost(entry.weight, raw, entry.exponent, entry.offset, entry.clip);
     }
 
-    // The knobs of one instance as the score uses them: sampled at the last
-    // reset (compile_unit_dispatch for a unit constraint, global_score_ for a
-    // global), the component's own metadata for one added since or before any
-    // reset. constraint_totals() and constraint_costs() report these, so they
-    // explain score() even after a component was edited.
+    // The knobs the score uses: those sampled at the last reset, or the component's own for one
+    // added since. constraint_totals() and constraint_costs() report these, so they explain score()
+    // even after a component was edited.
     struct SampledKnobs {
         double weight;
         double exponent;
@@ -2967,21 +2706,17 @@ private:
     std::vector<std::unique_ptr<UnitConstraint<Solution>>> unit_constraints_;
     std::vector<std::unique_ptr<GlobalConstraint<Solution>>> global_constraints_;
     bool alike_lists_score_alike_ = false;
-    // Global dispatch partition (raw pointers, built at reset): the
-    // member-change fast-path subscribers and the unit-diff rest.
+    // Globals by what they hear, built at reset.
     std::vector<GlobalConstraint<Solution>*> member_change_globals_;
     std::vector<GlobalConstraint<Solution>*> unit_change_globals_;
     std::vector<GlobalConstraint<Solution>*> notified_globals_;  // both, registration order
-    // assignment: the shared contexts that hear every join and leave
-    // (SharedConstraintContext::hears_member_changes), sampled at reset.
+    // Assignment: the shared contexts that hear every join and leave.
     std::vector<SharedConstraintContext*> member_change_contexts_;
     std::vector<GlobalScoreEntry> global_score_;  // all globals, registration order
-    // The raw-source pass (SourceSlot): mutable, it is a cache of score().
-    // Scoring state that score() (const) updates: an objective is scored by
-    // one thread at a time, as all of its state assumes.
+    // Mutable: a cache that score() (const) updates. One thread at a time scores an objective.
     mutable std::vector<SourceSlot> sources_;
-    // When every source is hard or soft with a small whole weight: each one's
-    // address and sign * weight, hard ones first (see linear_totals).
+    // When every source is hard or soft with a small whole weight: address and sign * weight, hard
+    // ones first (linear_totals).
     std::vector<LinearTerm> linear_terms_;
     // The same for a preview (compile_previewed_linear).
     struct AskedPreview {
@@ -3005,8 +2740,8 @@ private:
     bool mixed_medium_ = false;
     std::vector<std::unique_ptr<UnitConstraintDeltaGroup<Solution>>> delta_groups_;
     std::vector<UnitConstraintDeltaGroup<Solution>*> delta_group_ptrs_;  // dense view
-    // Those that do not answer previews: evaluate() may keep counts, so it is
-    // called for every change, the undoing of a rejected one included.
+    // Groups that may keep counts: evaluate() is called for every change, undoing a rejected one
+    // included.
     std::vector<UnitConstraintDeltaGroup<Solution>*> counting_groups_;
     std::vector<UnitDispatchEntry> dispatch_;     // per unit: compiled entries, contiguous
     std::vector<std::size_t> dispatch_start_;     // unit -> [start, end) into dispatch_
@@ -3021,21 +2756,18 @@ private:
     std::vector<char> integral_grouped_delta_;  // in a group with has_integral_raw_deltas()
     std::vector<double> grouped_delta_buffer_;
     bool delta_groups_dirty_ = true;
-    // How many globals previews_changes() was sampled with, at the last reset
-    // (a unit constraint added later needs a reset before any score).
+    // How many globals previews_changes() was sampled with at the last reset.
     std::size_t changes_previewed_for_ = 0;
     bool has_full_recost_ = false;  // some dispatch entry is kFullRecost (compile_unit_dispatch)
     bool recost_blocks_previews_ = false;  // ... and has no delta to preview a change with
-    // Share classes ("Repeats share the raw cost"), per unit constraint:
-    // the class, and per class the pass its value belongs to and the value.
-    // Mutable because a preview (const) shares within its own passes; like
-    // preview_scratch_, that makes an objective single-threaded.
+    // Share classes ("Repeats share the raw cost"): the class per unit constraint, and per class
+    // its value and the pass it belongs to. Mutable, because a const preview shares within its
+    // passes too.
     std::vector<std::uint32_t> share_class_;
     mutable std::vector<std::uint64_t> share_stamp_;
     mutable std::vector<double> share_value_;
     mutable std::uint64_t share_pass_ = 0;
-    // previews_served()'s answer about the globals, sampled at reset for
-    // globals_previewed_for_ of them (a global added since asks again).
+    // previews_served()'s answer about the first globals_previewed_for_ globals, sampled at reset.
     bool globals_previewed_ = false;
     std::size_t globals_previewed_for_ = static_cast<std::size_t>(-1);
     std::vector<SharedConstraintContext*> unit_context_;    // per unit constraint; null = none
@@ -3051,8 +2783,8 @@ private:
     mutable std::uint64_t preview_pass_ = 0;
 
     Solution* solution_ = nullptr;
-    // A move was applied since the last reset: what the moves leave out (unit
-    // constraints at weight 0, idle globals) no longer describes members_.
+    // A move was applied since the last reset, so what moves leave out no longer describes
+    // members_.
     bool moved_since_reset_ = false;
     std::vector<char> linear_;    // per unit constraint: weight * change is its cells' change
     std::vector<char> in_facts_;  // per unit constraint: its terms are in the fact table
@@ -3086,8 +2818,8 @@ private:
     bool rollback_active_ = false;
     bool units_idle_ = false;  // a move changes no unit's cost, sampled at reset
     std::vector<char> saved_units_;
-    // preview_batch(): the changes that change something, and the units they
-    // touch (batch_slot_[unit] = its place in batch_units_, or -1).
+    // preview_batch(): the real changes, and the units they touch (batch_slot_[unit] = its place in
+    // batch_units_, or -1).
     std::vector<EntityMove> batch_moves_;
     std::vector<PreviewedBatchUnit> batch_units_;
     int batch_unit_count_ = 0;

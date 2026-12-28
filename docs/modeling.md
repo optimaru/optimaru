@@ -123,7 +123,7 @@ solution = om.solve(model, time_limit_seconds=10, random_seed=0)
 
 ## Solving and scoring
 
-- `om.solve(model, ...)` takes [the keywords of every use case](use-cases/README.md#one-way-to-solve),
+- `om.solve(model, ...)` takes [the keywords of every use case](solving.md),
   [`compile`](#functions-that-are-compiled) and `initial_solution`. It returns a `Solution`:
   `values` or `lists`, `unassigned`, and `score`, an `om.Score(hard, medium, soft)`.
 - `initial_solution` is a warm start: a `Solution`, the values or the lists. What it leaves out

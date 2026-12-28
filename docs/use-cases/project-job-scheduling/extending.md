@@ -54,7 +54,7 @@ raw = pj.constraint_costs(result.to_core(), picks)  # the raw total of every con
 print(score(raw, picks))                            # (hard, medium * 10**9 + soft) under those picks
 ```
 
-[Constraints: names and knobs](../README.md#constraints-names-and-knobs) explains `weight`, `level`, `exponent`, `offset` and `clip`. A solve reports whole numbers on every level, so a fractional weight is rounded there; `score()` gives the exact value.
+[Constraints: names and knobs](../../constraints.md) explains `weight`, `level`, `exponent`, `offset` and `clip`. A solve reports whole numbers on every level, so a fractional weight is rounded there; `score()` gives the exact value.
 
 ## 2. A new constraint from one function
 

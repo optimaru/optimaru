@@ -1,9 +1,8 @@
 """Compiled copies of a model's Python functions, made when the model is solved.
 
-`_compiler` writes the functions as C++, `optimaru._native` compiles them, and before the engine is given
-a copy its answers are compared with the Python function's. The Python function stays the reference:
-whatever stands in the way of a copy, or makes it answer anything else, leaves the function in Python,
-with the reason.
+`_compiler` writes the functions as C++ and `optimaru._native` compiles them. Each copy's answers are compared
+with the Python function's before the engine gets it; a function without a matching copy stays in Python, with
+the reason.
 """
 
 from __future__ import annotations
@@ -61,10 +60,8 @@ _DISTANCE = "distance="
 
 
 class NotCompiledWarning(UserWarning):
-    """A cost function runs in Python, which makes a solve many times slower, and this is the line that stopped
-    its translation.
-
-    ``native=False`` on the constraint says that it is meant to.
+    """A cost function runs in Python, which makes a solve many times slower; the warning is at the line that
+    stopped its translation. ``native=False`` on the constraint silences it.
     """
 
 
@@ -116,9 +113,7 @@ class CompileReport:
         return "\n".join(f"{function.name:<{width}}  {function}" for function in self.functions)
 
 
-# ---------------------------------------------------------------------------
 # The library
-# ---------------------------------------------------------------------------
 
 
 class _Library:
@@ -179,9 +174,7 @@ def _missing_tools() -> str | None:
     return None
 
 
-# ---------------------------------------------------------------------------
 # The comparison
-# ---------------------------------------------------------------------------
 
 
 def _units(model: Any, start: Any, rng: random.Random) -> Iterator[tuple[int, list[int]]]:
@@ -337,9 +330,7 @@ def _smallest(
     return (unit, members, *scenario), cost, value
 
 
-# ---------------------------------------------------------------------------
 # A model
-# ---------------------------------------------------------------------------
 
 
 def _functions(model: Any) -> list[tuple[str, Function, Any]]:
@@ -410,9 +401,8 @@ def _left_in_python(model: Any, report: CompileReport) -> list[CompiledFunction]
 def compile_model(model: Any, *, automatic: bool = True, start: Any = None, seconds: float = math.inf) -> CompileReport:
     """The copies of a model's functions, the caller's (``native=``) and compiled ones, compared with Python.
 
-    ``automatic``: whether to compile. ``start`` is the initial solution as the engine has it. It takes no
-    longer than ``seconds``, apart from the Python calls of the comparison: a copy that is not there by then is
-    not used.
+    ``automatic``: whether to compile. ``start`` is the initial solution as the engine has it. A copy that is
+    not there after ``seconds`` is not used; the Python calls of the comparison are not limited by it.
     """
     began = time.perf_counter()
     functions, copies = _functions(model), _copies(model)
@@ -496,9 +486,7 @@ def _compiled(
     return found, library.path, ""
 
 
-# ---------------------------------------------------------------------------
 # After the solve, and what is said
-# ---------------------------------------------------------------------------
 
 
 def confirm(model: Any, report: CompileReport, solution: Any, seconds: float = 0.2) -> bool:
@@ -528,8 +516,7 @@ def confirm(model: Any, report: CompileReport, solution: Any, seconds: float = 0
     return True
 
 
-#: The warnings there were. Python's own list of them is emptied by every change of a filter, which
-#: `translate` makes for a while.
+#: The warnings given so far. Python's own list is emptied by every change of a filter, which `translate` makes.
 _said: set[tuple[str, str, int]] = set()
 
 

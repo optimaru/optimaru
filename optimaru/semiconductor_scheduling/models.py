@@ -520,8 +520,7 @@ def parameter_uses(problem: SemiconductorScheduleModel) -> list[ParameterUse]:
     """The parameters `problem` sets away from their defaults that act only through a cost.
 
     `semiconductor_scheduling.solve` refuses a selection that holds none of a parameter's
-    costs (`optimaru._constraint.require_costs`); the table is in docs/use-cases/README.md
-    ("Parameters and their costs"). What the decoder builds into every schedule (release
+    costs (`optimaru._constraint.require_costs`); the table is in docs/input-fields.md. What the decoder builds into every schedule (release
     times, downtime, capacities, batch families, setups, transport, minimum queue times,
     pins) is not here: it holds whatever the constraints are. Nor are a lot's `priority` and an
     option's `preference_cost`: the decoder's dispatch order and default machine read them,

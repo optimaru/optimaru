@@ -13,17 +13,9 @@
 
 namespace optimaru {
 
-// ---------------------------------------------------------------------------
-// SegmentedRouletteWheelSelector
-// ---------------------------------------------------------------------------
-// Extends the roulette wheel by holding the weights FIXED for a segment of
-// segment_length iterations. Observed rewards accumulate into a per-operator
-// segment score; at the segment boundary the scores fold into the weights with
-// the same convex combination, and the segment scores reset.
-//
-// Compared to plain roulette this reacts to a whole phase of the search rather
-// than to a single lucky iteration — the ruin that only pays off in the
-// endgame is not weighted out of existence by an unlucky early streak.
+// A roulette wheel whose weights stay FIXED for segment_length iterations. The rewards add up per
+// operator and are folded into the weights at the end of each segment, so the weights follow a
+// whole phase of the search and not a single lucky iteration.
 class SegmentedRouletteWheelSelector final : public RouletteWheelSelector {
 public:
     SegmentedRouletteWheelSelector(int operator_count, std::vector<double> rewards, double decay,

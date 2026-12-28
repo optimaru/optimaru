@@ -12,9 +12,8 @@
 
 namespace optimaru {
 
-// Step counting hill climbing (Bykov & Petrovic): like late acceptance, but
-// the bar is a single score, reset to the current score every `interval`
-// steps, instead of a rolling history.
+// Step counting hill climbing (Bykov & Petrovic): like late acceptance, but against a single bar,
+// reset to the current score every `interval` steps.
 class StepCountingHillClimbing final : public Acceptor {
 public:
     StepCountingHillClimbing(std::int64_t interval, const Score& initial_score)

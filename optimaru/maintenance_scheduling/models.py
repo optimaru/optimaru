@@ -240,8 +240,8 @@ def parameter_uses(model: MaintenanceScheduleModel) -> list[ParameterUse]:
     """The parameters `model` sets away from their defaults that act only through a cost.
 
     `solve` refuses a selection that holds none of a parameter's costs
-    (`optimaru._constraint.require_costs`); the table is "Parameters and their costs" in
-    docs/use-cases/README.md."""
+    (`optimaru._constraint.require_costs`); the table is in
+    docs/input-fields.md."""
     return [
         ParameterUse(f"job {job.id}", field, default, costs)
         for job in model.jobs

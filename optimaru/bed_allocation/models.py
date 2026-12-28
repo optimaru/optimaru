@@ -271,8 +271,8 @@ def parameter_uses(plan: BedPlanModel) -> list[ParameterUse]:
     """The parameters `plan` sets away from their defaults that act only through a cost.
 
     `solve` refuses a model whose selection holds none of a parameter's costs
-    (`optimaru._constraint.require_costs`); the table is "Parameters and their costs" in
-    docs/use-cases/README.md. A room's `gender_limitation` needs the cost of its value."""
+    (`optimaru._constraint.require_costs`); the table is in
+    docs/input-fields.md. A room's `gender_limitation` needs the cost of its value."""
     uses = []
     for kind, items, table in (
         ("department", plan.departments, _DEPARTMENT_COSTS),

@@ -16,21 +16,9 @@
 
 namespace optimaru {
 
-// ---------------------------------------------------------------------------
-// Route ruin — empty whole lists
-// ---------------------------------------------------------------------------
-// Route destroy: pick random lists and take
-// *everything* on them, rather than a sample spread across all lists.
-//
-// This is the only ruin that can change the number of routes in use. Element-
-// wise ruins hand the recreate a set of holes it will refill roughly where they
-// were; emptying a list lets the recreate redistribute a whole vehicle's work
-// and leave that vehicle unused (or repurposed) — the move that fixes an
-// instance stuck one route above its true optimum. It is deliberately the
-// coarsest operator in the pool, which is exactly why it must be adaptively
-// weighted rather than fired on a fixed schedule.
-//
-// sequence shape only; delegates to the random ruin for assignment solutions.
+// Route ruin (sequence shape only): empties random lists whole. The only ruin that can change the
+// number of routes in use, since the recreate may leave an emptied vehicle unused. Falls back to
+// the random ruin on assignment.
 template <typename Solution>
 class RouteRuin final : public RuinOperator<Solution> {
     using Traits = SolutionTraits<Solution>;
@@ -47,9 +35,8 @@ public:
             const int list_count = Traits::list_count(solution);
             if (list_count == 0) return {};
 
-            // Visit the lists in a random order and drain them until the ruin
-            // budget is spent; a partially drained last list is fine (the
-            // budget is what keeps the kick recoverable).
+            // Drain the lists in random order until the budget is spent; the last one may be
+            // drained in part.
             std::vector<int> order(static_cast<std::size_t>(list_count));
             for (int l = 0; l < list_count; ++l) order[static_cast<std::size_t>(l)] = l;
             random_shuffle(order.begin(), order.end(), rng);

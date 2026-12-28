@@ -17,7 +17,7 @@ result = max_cut.solve(problem, time_limit_seconds=1.0, random_seed=42)   # a ne
 print(result.partition, result.cut_weight)                                # cut weight 7
 ```
 
-The keywords of `solve` and what it returns are the same in every use case: [One way to solve](../README.md#one-way-to-solve). [python.md](python.md) has the rest of the Python API.
+The keywords of `solve` and what it returns are the same in every use case: [One way to solve](../../solving.md). [python.md](python.md) has the rest of the Python API.
 
 ## Model
 
@@ -49,13 +49,13 @@ A pair listed twice counts twice. A solved model also has `cut_weight`, `score_h
 | `partition_size_bounds_cost` | `PartitionSizeBoundsCost` | hard | 1 | per side: `max(0, min - n) + max(0, n - max)`, `n` = the side's size |
 | `partition_imbalance_cost` | `PartitionImbalanceCost` | soft | **0** (off) | one total: `abs(n0 - n1)` |
 | `cut_weight_cost` | `CutWeightCost` | soft | 1 | **reward**, one total: `-(cut weight)`, always <= 0, so the soft score is `+cut weight` |
-| `disruption_cost` | `DisruptionCost` | soft | 1 (needs a reference plan; in no default set) | per side: vertices the reference plan put there that are now on the other side ([Replanning](../README.md#replanning-with-minimal-disruption)) |
+| `disruption_cost` | `DisruptionCost` | soft | 1 (needs a reference plan; in no default set) | per side: vertices the reference plan put there that are now on the other side ([Replanning](../../solving.md#replanning-with-minimal-disruption)) |
 
 All are on by default except `partition_imbalance_cost` and `disruption_cost`. Any of them can be hard or soft, except `cut_weight_cost`: it is a reward and always soft, so `level="hard"` raises `ValueError`. There is no medium level.
 
 `disruption_cost` compares the sides as they are. The same cut with its sides swapped moves every vertex.
 
-Weights, levels, `exponent`, `offset`, `clip` and picking a constraint twice work as in every use case: [Constraints: names and knobs](../README.md#constraints-names-and-knobs). Here they shape the cost of each side, or the one total of the imbalance and the cut:
+Weights, levels, `exponent`, `offset`, `clip` and picking a constraint twice work as in every use case: [Constraints: names and knobs](../../constraints.md). Here they shape the cost of each side, or the one total of the imbalance and the cut:
 
 ```python
 from optimaru.max_cut.constraints import PartitionImbalanceCost, get_constraints
@@ -75,13 +75,13 @@ result = max_cut.solve(problem, time_limit_seconds=1.0, constraints=[
 
 - **Start**: the vertices go to side 0 and side 1 in turn; a fixed vertex goes to its side.
 - **Moves**: flip a vertex (`moves.change_weight`, 0.8), swap two of different sides (`moves.swap_weight`, 0.2), ruin and recreate. There is no move of its own.
-- **`acceptance.late_acceptance_size`**: 0 is automatic, 8 x the number of vertices, between 400 and 3,200. The search runs [in stages](../README.md#late-acceptance-in-stages), and this is the first stage's.
+- **`acceptance.late_acceptance_size`**: 0 is automatic, 8 x the number of vertices, between 400 and 3,200. The search runs [in stages](../../solving.md#late-acceptance-in-stages), and this is the first stage's.
 
 **Exact sizes.** When `min_partition_size` equals `max_partition_size`, the search only swaps, whatever the settings say, so the sides keep the sizes of the start. If fixed vertices give the start the wrong sizes, the result stays infeasible even when a feasible partition exists. Start from a partition of the right sizes instead, with `with_initial_solution`.
 
 ## Starting from an existing solution
 
-`with_initial_solution(problem, solution)` starts the search from a solved model or its JSON ([the shared contract](../README.md#starting-from-an-existing-solution)). A vertex the solution leaves out takes its side of the usual start. A side that contradicts `fixed_partition` raises `ValueError`. With exact sizes the solution's sizes are kept, right or wrong.
+`with_initial_solution(problem, solution)` starts the search from a solved model or its JSON ([the shared contract](../../solving.md#starting-from-an-existing-solution)). A vertex the solution leaves out takes its side of the usual start. A side that contradicts `fixed_partition` raises `ValueError`. With exact sizes the solution's sizes are kept, right or wrong.
 
 ```python
 from optimaru.max_cut import with_initial_solution
@@ -89,7 +89,7 @@ from optimaru.max_cut import with_initial_solution
 warm = max_cut.solve(with_initial_solution(problem, result), time_limit_seconds=1.0)
 ```
 
-`recommend_placements` scores a vertex on each side, and `explain_placements` breaks a score down by vertex: [Recommend and explain placements](../README.md#recommend-and-explain-placements).
+`recommend_placements` scores a vertex on each side, and `explain_placements` breaks a score down by vertex: [Recommend and explain placements](../../explaining.md).
 
 ## Extending
 

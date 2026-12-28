@@ -1,7 +1,6 @@
-"""The generic modeling layer's bridge to the optimaru engine (see `optimaru.modeling`).
+"""The generic modeling layer's bridge to the optimaru engine.
 
-Not for direct use: `optimaru.modeling` checks a model and calls these with its
-description (a dict). Only `SolverConfig` and `AcceptorType` are re-exported there.
+Not for direct use: `optimaru.modeling` checks a model and calls these with its description (a dict).
 """
 
 from collections.abc import Callable, Sequence
@@ -22,10 +21,10 @@ class AcceptorType(Enum):
     RECORD_TO_RECORD_TRAVEL = ...
 
 class SolverConfig:
-    """The engine settings of a Python model, by stage of the solve: ``stop``, ``perturbation``, ``strategies``, ``custom_moves``, ``moves``, ``selection``, ``acceptance``, ``ruin_recreate``, ``run``.
-
-    Read and write a setting as ``config.<group>.<name>``, or give whole groups when making it:
-    ``SolverConfig(stop={"time_limit_seconds": 10})``. See `optimaru._config`."""
+    """The engine settings of a Python model, by stage of the solve. Read and write one as
+    ``config.<group>.<name>``, or give whole groups when making it: ``SolverConfig(stop={"time_limit_seconds":
+    10})``. See `optimaru._config`.
+    """
 
     def __init__(
         self,
@@ -49,16 +48,15 @@ class SolverConfig:
         """``config.stop``: When the search stops: the first limit reached."""
 
         time_limit_seconds: float
-        """Wall-clock budget (30 s by default). 0 returns the construction (or the
-        warm start) unchanged."""
+        """Wall-clock budget (30 s by default). 0 returns the construction (or the warm start) unchanged."""
         unimproved_time_limit_seconds: float
         step_limit: int
         """0 = no step limit."""
         unimproved_step_limit: int
         target_score: tuple[int, float]
-        """(hard, soft) on the engine's two levels (medium folded into soft as
-        medium * 1e9 + soft): stop once the best score reaches this. (0, -inf) stops at the
-        first feasible solution."""
+        """(hard, soft), with medium folded into soft as medium * 1e9 + soft: stop once the best score reaches
+        this. (0, -inf) stops at the first feasible solution.
+        """
 
     stop: Stop
     """When the search stops: the first limit reached."""
@@ -88,8 +86,9 @@ class SolverConfig:
         iterated_local_search_weight: float
         """Lists only: ruin a few elements, repair, descend on move previews. 0 = off."""
         iterated_local_search_max_evaluations: int
-        """The most move previews one draw of it makes (20,000; the use cases' 5,000,000
-        would keep a draw busy for a minute on Python costs)."""
+        """The most move previews one draw of it makes (20,000, less than in the use cases because Python costs are
+        slow).
+        """
 
     strategies: Strategies
     """A step's move: built-in strategies, each with its weight as its share of steps."""
@@ -98,11 +97,11 @@ class SolverConfig:
         """``config.custom_moves``: A step's move: your own moves in C++ (`optimaru.moves`), by their share of all steps."""
 
         libraries: Sequence[MoveLibrary]
-        """Moves of your own in C++: what `optimaru.moves.build` and `optimaru.moves.load`
-        return. None by default. See docs/move-libraries.md."""
+        """Moves of your own in C++, from `optimaru.moves.build` or `optimaru.moves.load`. None by default. See
+        docs/move-libraries.md.
+        """
         library_share: float
-        """The part of all steps, 0 to 1, that the libraries' moves take together (0.1); the
-        other moves share the rest as they would without a library."""
+        """The part of all steps, 0 to 1, that the libraries' moves take together (0.1)."""
 
     custom_moves: CustomMoves
     """A step's move: your own moves in C++ (`optimaru.moves`), by their share of all steps."""
@@ -171,13 +170,12 @@ class SolverConfig:
 
         random_seed: int
         parallel_solver_count: int
-        """Independent starts, each on a thread of its own; the best one wins. More than 1 needs a
-        native copy of every constraint (`optimaru.modeling.Model.constraint`): Python functions
-        run one at a time."""
+        """Independent starts, each on its own thread; the best one wins. More than 1 needs a native copy of every
+        constraint (`optimaru.modeling.Model.constraint`).
+        """
         full_assert: bool
         on_new_best: Callable[[int, Any], None] | None
-        """Called as on_new_best(step, score); `optimaru.modeling.solve` hands it a
-        `optimaru.modeling.Score`."""
+        """Called as on_new_best(step, score); `optimaru.modeling.solve` hands it a `optimaru.modeling.Score`."""
 
     run: Run
     """Seeds and debugging aids."""

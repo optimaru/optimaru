@@ -1,17 +1,12 @@
 """Write llms.txt and llms-full.txt (https://llmstxt.org/) for the documentation site.
 
-scripts/gen_docs_pages.py builds the navigation from `site_pages` and calls `llms_txt` and
-`llms_full_txt` on every MkDocs build, so both files follow the same sources as the site and are published with every
-version of it (scripts/build_versioned_docs.py also copies the newest release's pair to the site
-root). Everything here is plain text work on the guides under docs/, without MkDocs, so
-tests/test_llms_txt.py runs it directly.
+scripts/gen_docs_pages.py builds the navigation from `site_pages` and calls `llms_txt` and `llms_full_txt` on
+every MkDocs build. Plain text work without MkDocs, so tests/test_llms_txt.py runs it directly.
 
-- llms.txt: the title, a one-paragraph summary, then one link per page by section, each with
-  the first sentence of the page; the per-use-case extending guides and the changelog are under
-  "Optional".
-- llms-full.txt: the Markdown of every page llms.txt lists outside "Optional", one after the
-  other, each under a line naming its address. Relative links become absolute: a page of the site
-  its address on the site, any other repository file its GitHub address.
+- llms.txt: the title, a summary, then one link per page by section with the page's first sentence. The
+  per-use-case extending guides and the changelog are under "Optional".
+- llms-full.txt: the Markdown of every page outside "Optional", one after the other, each under a line naming
+  its address. Relative links become absolute.
 """
 
 from __future__ import annotations
@@ -155,18 +150,31 @@ def llms_full_txt(pages: list[Page], site_url: str, root: Path) -> str:
 
 
 def site_pages(root: Path, use_cases: list[str]) -> list[Page]:
-    """The hand-written pages of the site in navigation order: the one list scripts/gen_docs_pages.py
-    builds the navigation from and this module writes llms.txt from. A new page under docs/ needs a line here."""
+    """The hand-written pages of the site in navigation order, for the navigation and llms.txt. A new page under
+    docs/ needs a line here.
+    """
     pages = [
         Page(("Home",), "index.md", "Docs"),
+        Page(("Features",), "features.md", "Docs"),
+        Page(("One way to solve",), "solving.md", "Docs"),
+        Page(("Constraints",), "constraints.md", "Docs"),
+        Page(("Parameters and their costs",), "input-fields.md", "Docs"),
+        Page(("Recommend and explain placements",), "explaining.md", "Docs"),
+        Page(("Solving on the optimaru API",), "api.md", "Docs"),
         Page(("How a solve runs, in the code",), "how-it-solves.md", "Docs"),
         Page(("Using optimaru from an AI assistant",), "ai-assistants.md", "Docs"),
         Page(("Moves of your own in C++",), "move-libraries.md", "Docs"),
         Page(("Extending a use case",), "extending.md", "Contributing"),
+        Page(("Adding a cost",), "adding-a-cost.md", "Contributing"),
+        Page(("Adding a move",), "adding-a-move.md", "Contributing"),
+        Page(("Extending a build",), "build-extensions.md", "Contributing"),
+        Page(("Moved headers",), "moved-headers.md", "Contributing"),
         Page(("Extending, step by step",), "extending-step-by-step.md", "Contributing"),
+        Page(("Where things are",), "architecture.md", "Contributing"),
+        Page(("Testing",), "testing.md", "Contributing"),
         Page(("Modeling your own problem in Python",), "modeling.md", "Docs"),
         Page(("Coming from another solver",), "coming-from-another-solver.md", "Docs"),
-        Page(("Use cases", "Overview and constraint contract"), "use-cases/README.md", "Docs"),
+        Page(("Use cases", "Overview"), "use-cases/README.md", "Docs"),
     ]
     for use_case in use_cases:
         slug = use_case.replace("_", "-")

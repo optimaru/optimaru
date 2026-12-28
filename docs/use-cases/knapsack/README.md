@@ -18,7 +18,7 @@ print(solved.score_hard, solved.score_soft)                              # 0 16.
 print([item.id for item in solved.items if item.selected], solved.total_value)   # ['A', 'B'] 16
 ```
 
-The keywords of `solve` and what it returns are the same in every use case: [One way to solve](../README.md#one-way-to-solve). [python.md](python.md) has the rest of the Python API.
+The keywords of `solve` and what it returns are the same in every use case: [One way to solve](../../solving.md). [python.md](python.md) has the rest of the Python API.
 
 ## Model
 
@@ -44,11 +44,11 @@ The solver decides one thing per item: `selected`.
 | `selection_group_bounds_cost` | `SelectionGroupBoundsCost` | hard | 1 | per group `max(0, min_selected - n) + max(0, n - max_selected)`, `n` = selected members |
 | `item_dependency_cost` | `ItemDependencyCost` | hard | 1 | `(item, required)` pairs with the item selected and the required item not (an item that requires itself never counts) |
 | `selected_value_cost` | `SelectedValueCost` | soft | 1 | **reward**: `-(selected value)`, so the soft score is `+selected value` |
-| `disruption_cost` | `DisruptionCost` | soft | 1 (needs a reference plan; in no default set) | items whose selection differs from the reference plan, counted per reference choice ([Replanning](../README.md#replanning-with-minimal-disruption)) |
+| `disruption_cost` | `DisruptionCost` | soft | 1 (needs a reference plan; in no default set) | items whose selection differs from the reference plan, counted per reference choice ([Replanning](../../solving.md#replanning-with-minimal-disruption)) |
 
 All are on by default except `disruption_cost`. The six hard ones can be made soft with `level="soft"`. `selected_value_cost` is always soft, and there is no medium level: any other `level` raises `ValueError`.
 
-Weights, levels, `exponent`, `offset`, `clip` and picking a constraint twice work as in every use case: [Constraints: names and knobs](../README.md#constraints-names-and-knobs). Here every constraint has one total, so the knobs shape that total: 3 missing mandatory items cost 9 with `exponent=2`. Hard contributions are rounded per constraint.
+Weights, levels, `exponent`, `offset`, `clip` and picking a constraint twice work as in every use case: [Constraints: names and knobs](../../constraints.md). Here every constraint has one total, so the knobs shape that total: 3 missing mandatory items cost 9 with `exponent=2`. Hard contributions are rounded per constraint.
 
 ```python
 from optimaru.knapsack.constraints import KnapsackCapacityCost, ResourceCapacityCost, SelectedValueCost
@@ -69,7 +69,7 @@ solved = knapsack.solve(problem, constraints=[
 
 ## Starting from an existing solution
 
-`with_initial_solution(problem, solution)` starts the search from a solved model or its JSON ([the shared contract](../README.md#starting-from-an-existing-solution)). `selected: false` is kept as a decision. Only items the solution leaves out are decided by the greedy.
+`with_initial_solution(problem, solution)` starts the search from a solved model or its JSON ([the shared contract](../../solving.md#starting-from-an-existing-solution)). `selected: false` is kept as a decision. Only items the solution leaves out are decided by the greedy.
 
 ```python
 from optimaru.knapsack import with_initial_solution
@@ -77,7 +77,7 @@ from optimaru.knapsack import with_initial_solution
 again = knapsack.solve(with_initial_solution(problem, solved), time_limit_seconds=1.0)
 ```
 
-`recommend_placements` and `explain_placements` say what selecting or dropping an item does to the score: [Recommend and explain placements](../README.md#recommend-and-explain-placements).
+`recommend_placements` and `explain_placements` say what selecting or dropping an item does to the score: [Recommend and explain placements](../../explaining.md).
 
 ## Extending
 

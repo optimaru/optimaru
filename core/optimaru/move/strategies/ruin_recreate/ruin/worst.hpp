@@ -18,13 +18,9 @@
 
 namespace optimaru {
 
-// Worst ruin: rank candidates by how much the score improves when they are
-// taken out (removal_gain) and remove the worst placed ones. The pick is
-// power-law randomized (p = 3, Ropke & Pisinger) instead of strictly greedy,
-// so repeated kicks do not keep removing the same handful.
-//
-// The ranking costs one full score evaluation per candidate, which is why
-// this only runs inside an LNS kick and never on the move path.
+// Worst ruin: ranks candidates by how much the score improves without them (removal_gain) and
+// removes the worst placed ones. The pick is randomized by a power law (p = 3, Ropke & Pisinger),
+// so that kicks do not keep removing the same ones. Costs one full evaluation per candidate.
 template <typename Solution>
 class WorstRuin final : public RuinOperator<Solution> {
 public:
@@ -36,8 +32,7 @@ public:
         std::vector<std::pair<Score, int>> gains;
         gains.reserve(n);
         for (int e = 0; e < n; ++e) gains.emplace_back(removal_gain(ctx, e), e);
-        // Equal gains keep the candidates' order: std::sort leaves it to the
-        // standard library, and one seed then gives another plan on another platform.
+        // Stable, so that a seed gives the same plan with every standard library.
         std::stable_sort(gains.begin(), gains.end(),
                          [](const auto& a, const auto& b) { return a.first > b.first; });
         std::vector<int> set;

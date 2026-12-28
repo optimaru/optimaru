@@ -15,16 +15,12 @@
 
 namespace optimaru {
 
-// ---------------------------------------------------------------------------
-// AlphaUcbSelector
-// ---------------------------------------------------------------------------
-// The alpha-UCB bandit scheme (Hendel 2022). Plays the action maximising
+// Alpha-UCB bandit (Hendel 2022). Plays the action maximising
 //
 //     avgReward(a) + sqrt(alpha * ln(1 + t) / times(a))
 //
-// with every untried action played first. alpha near 0 exploits, near 1
-// explores; alpha <= 0.1 is the usual choice. Average rewards start at 1, so
-// the reward vector should be "reasonable" relative to that.
+// with every untried action first. alpha near 0 exploits, near 1 explores; <= 0.1 is usual. Average
+// rewards start at 1, so the reward vector should be of that order.
 class AlphaUcbSelector final : public OperatorSelectionScheme {
 public:
     AlphaUcbSelector(int operator_count, std::vector<double> rewards, double alpha)

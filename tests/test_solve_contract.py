@@ -1,4 +1,4 @@
-"""The contract docs/use-cases/README.md states under "One way to solve"."""
+"""The contract docs/solving.md states."""
 
 import importlib
 import inspect

@@ -14,16 +14,11 @@
 
 namespace optimaru {
 
-// ---------------------------------------------------------------------------
-// Change (assignment shape)
-// ---------------------------------------------------------------------------
-// Give entity move.entities[0], which holds move.previous[0], another value:
-// the use case's value hint when it has one, else a uniform value, never the
-// current one when there is a choice. Only draws the move (move.value): the
-// sampler prices it, as a preview when the objective can.
+// Change (assignment shape): gives one entity another value, from the use case's value hint when it
+// has one, else uniform, and never the current one when there is a choice. Only draws the move; the
+// sampler prices it.
 //
-// Expects move.entities[0] = e and move.previous[0] = e's value, filled in by
-// MoveMixSampler before it chose this move.
+// Expects move.entities[0] = e and move.previous[0] = e's value, which MoveMixSampler fills in.
 template <typename Solution>
 void draw_change(const Solution& solution, MoveDraw<Solution>& draw, std::mt19937_64& rng,
                  SampledMove& move) {

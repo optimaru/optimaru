@@ -48,7 +48,7 @@ raw = ms.constraint_costs(schedule, picks)  # raw cost of every constraint: per 
 print(score(raw, picks))                    # the score those picks give this schedule
 ```
 
-[Constraints: names and knobs](../README.md#constraints-names-and-knobs) explains `weight`, `level`, `exponent`, `offset` and `clip`.
+[Constraints: names and knobs](../../constraints.md) explains `weight`, `level`, `exponent`, `offset` and `clip`.
 
 ## 2. A new constraint from one function
 

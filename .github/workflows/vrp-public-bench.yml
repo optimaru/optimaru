@@ -1,13 +1,9 @@
-# CVRPLIB Set X: the engine beside OR-Tools Routing.
-#
-# Same instances, fleet sizes, rounded integer distances, wall-clock budget
-# and independent rescoring for every backend. Report, not a gate, on
-# solution quality (gaps move with the runner); the only failure is the
-# engine returning an incomplete plan.
+# CVRPLIB Set X: the engine beside OR-Tools Routing, with the same instances, fleet sizes, rounded
+# integer distances and wall-clock budget, and an independent rescoring. A report: it fails only
+# when the engine returns an incomplete plan.
 name: vrp-public-bench
 
-# Run by hand (Actions > vrp-public-bench > Run workflow): a run is 15 to 20 minutes, and the
-# numbers are a report, not a gate.
+# By hand; a run is 15 to 20 minutes.
 on:
   workflow_dispatch:
     inputs:
@@ -61,16 +57,14 @@ jobs:
           CC: ccache cc
           CXX: ccache c++
 
-      # Instance files only; --refresh-catalog re-reads the BKS every run so a
-      # best-known-solution update is picked up.
+      # Instance files only; --refresh-catalog reads the best-known solutions again every run.
       - name: Cache Set X instances
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: benchmarks/vehicle-routing/.bench-cache
           key: cvrplib-set-x-${{ hashFiles('benchmarks/vehicle-routing/vrp_benchmark/cvrplib.py') }}
 
-      # --fail-on-incomplete inspects engine results and is refused without
-      # the engine backend, so a dispatch without it runs as a report.
+      # --fail-on-incomplete is refused without the engine backend.
       - name: Run Set X
         run: |
           fail_on_incomplete=""

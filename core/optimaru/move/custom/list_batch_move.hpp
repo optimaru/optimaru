@@ -23,13 +23,9 @@ struct ListChange {
     std::vector<int> elements;
 };
 
-// ---------------------------------------------------------------------------
-// ListBatchMove (sequence shape)
-// ---------------------------------------------------------------------------
-// A custom move that is a few lists and what they hold afterwards: reverse a
-// route, exchange the ends of two, share one out over the others. The subclass
-// only says which, in propose(); writing, scoring and undoing are done here.
-// What BatchMove (move/custom/batch_move.hpp) is for the assignment shape.
+// A custom move that is a few lists and what they hold afterwards: reverse a route, exchange the
+// ends of two (sequence shape). The subclass only says which, in propose(); writing, scoring and
+// undoing are done here. For the assignment shape: BatchMove (move/custom/batch_move.hpp).
 //
 //     class ReverseRoute final : public optimaru::ListBatchMove<Plan> {
 //         const char* name() const override { return "reverseRoute"; }
@@ -37,11 +33,8 @@ struct ListChange {
 //                      std::vector<optimaru::ListChange>& changes) override;
 //     };
 //
-// Each list it names is written whole, one after the other, and a rejected
-// move is written back: name the lists that change and no others. A step so
-// costs what the named lists are long, however little of them changes: for a
-// small change to long lists, a MoveOperator that writes only the positions that
-// change (Editor::insert, remove, reverse) is the faster one.
+// Each named list is written whole, so a step costs the length of the lists. For a small change to
+// long lists, a MoveOperator that writes only the positions that change is faster.
 template <typename Solution>
 class ListBatchMove : public MoveOperator<Solution> {
     using Traits = SolutionTraits<Solution>;
@@ -50,10 +43,9 @@ class ListBatchMove : public MoveOperator<Solution> {
                   "that take values");
 
 public:
-    // One random move: append the lists it changes to `changes` (empty on
-    // entry), each list at most once, with everything it holds afterwards.
-    // Together the lists hold what they held before. False, or no change at
-    // all, when no move is possible.
+    // One random move: append the lists it changes to `changes` (empty on entry), each at most
+    // once, with everything it holds afterwards. Together they hold what they held before. Return
+    // false, or add nothing, when no move is possible.
     virtual bool propose(const Solution& solution, std::mt19937_64& rng,
                          std::vector<ListChange>& changes) = 0;
 
@@ -70,10 +62,9 @@ public:
     void undo_last(OperatorContext<Solution>& ctx) final { exchange(ctx.editor); }
 
 private:
-    // The elements the move touches in this list, for the tabu acceptor: what
-    // it holds, before and after, between the part of its start and the part
-    // of its end that stay as they are. One that stays in the list is named
-    // twice, which the acceptor does not mind.
+    // The elements the move touches in this list, for the tabu acceptor: everything between the
+    // unchanged start and the unchanged end. One that stays in the list is named twice, which is
+    // fine.
     static void report_moved(const Solution& solution, const ListChange& change,
                              std::vector<int>& elements) {
         const std::vector<int>& now = change.elements;
@@ -94,8 +85,7 @@ private:
         }
     }
 
-    // Writes every change and keeps in it what the list held, so that the same
-    // call takes the move back.
+    // Writes every change and keeps what the list held, so that the same call takes the move back.
     void exchange(Editor<Solution>& editor) {
         Solution& solution = editor.solution();
         for (ListChange& change : changes_) {

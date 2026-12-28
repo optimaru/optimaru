@@ -1,17 +1,16 @@
 """Cost functions written in Python, as C++.
 
-`translate` turns the cost functions of a model into one C++ source and the block of data it reads. The
-functions stay as they are, and stay the reference: what has no translation raises `Refused` with the
-line that stopped it, and what Python would answer in a way the C++ cannot (an exception, an int past 64
-bits) makes the compiled function return NaN, which has the engine ask Python.
+`translate` turns the cost functions of a model into one C++ source and the block of data it reads. What has no
+translation raises `Refused` with the line that stopped it. Where Python would raise, or an int would pass 64
+bits, the compiled function returns NaN and the engine asks Python.
 
 - `source.py`: the syntax tree of a function, and what the names in it are;
 - `flow.py`: which assignments of a name are one variable;
-- `tables.py`: what Python can work out beforehand, in tables;
+- `tables.py`: what Python can compute beforehand, in tables;
 - `values.py`: what the compiler knows of a value, and `frame.py`: the variables of one run through a function.
 
-The rest is written as C++ on `cpp/modeling/cost_runtime.hpp` by one object, a `Translator`. Its class is
-in parts by what they translate, each a subclass of the one before; they call each other in both directions:
+A `Translator` writes the rest as C++ on `cpp/modeling/cost_runtime.hpp`. Its class is split into modules, each
+a subclass of the one before; they call each other in both directions:
 
 - `arrays.py`, `numpy_calls.py`: numpy's arrays and functions;
 - `containers.py`, `container_methods.py`: lists, tuples, dicts and sets, and their methods;

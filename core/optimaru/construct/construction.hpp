@@ -15,13 +15,9 @@
 
 namespace optimaru {
 
-// Whether the solution comes in with nothing placed that the search may move:
-// every entity pinned or without a value (assignment shape), every list empty
-// (sequence shape). The construction then builds the whole start; otherwise
-// the solve starts from what the caller placed (a warm start), completed by
-// the construction where something is missing. A use case asks before it
-// sets what only suits a start from the construction
-// (AcceptanceSettings::history_growth).
+// Whether nothing the search may move is placed: every entity pinned or without a value, or every
+// list empty. Otherwise the solve is a warm start. A use case asks before it sets what only suits a
+// start from the construction (AcceptanceSettings::history_growth).
 template <typename Solution>
 bool nothing_placed(const Solution& solution) {
     using Traits = SolutionTraits<Solution>;
@@ -40,17 +36,11 @@ bool nothing_placed(const Solution& solution) {
     return true;
 }
 
-// ---------------------------------------------------------------------------
-// Construction
-// ---------------------------------------------------------------------------
-// The start of a solve: what places everything the caller left unplaced. The
-// built-in heuristics, one file each:
-//   assignment shape: first_fit.hpp (first fit, or first fit decreasing with
-//                     ConstructionSettings::difficulty);
-//   sequence shape:   cheapest_insertion.hpp.
-// A use case with a construction of its own registers it on the solver
-// (Solver::set_construction) in their place. A new built-in heuristic is a
-// file here and a branch in run() below.
+// Places everything the caller left unplaced, before the search:
+//   assignment shape: first_fit.hpp
+//   sequence shape:   cheapest_insertion.hpp
+// A use case replaces it with Solver::set_construction. A new built-in heuristic is a file here and
+// a branch in run() below.
 template <typename Solution>
 using ConstructionFn =
         std::function<void(Editor<Solution>&, const ConstructionSettings&, std::uint64_t seed)>;

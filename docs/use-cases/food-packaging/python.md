@@ -69,7 +69,7 @@ score(raw), score(raw, [*others, UnassignedJobsCost(weight=2)])        # the sco
 score(raw, [MaxEndTimeCost(), MaxEndTimeCost(exponent=2, offset=30)])  # late minutes + (beyond 30)^2
 ```
 
-[Constraints: names and knobs](../README.md#constraints-names-and-knobs) explains the knobs and the fields of `constraint_costs`.
+[Constraints: names and knobs](../../constraints.md) explains the knobs and the fields of `constraint_costs`.
 
 `constraints.score()` returns the engine's two numbers, `(hard, medium * 10**10 + soft)`. The 10^10 is not part of any weight; `constraint_costs()` reports it as `medium_fold`.
 
@@ -96,11 +96,11 @@ request = PackagingScheduleRequest.model_validate_json(text)  # or PackagingSche
 solved = solve_request(request)
 ```
 
-[One way to solve](../README.md#one-way-to-solve) lists the fields of a request.
+[One way to solve](../../solving.md) lists the fields of a request.
 
 ## Replanning
 
-Pick `DisruptionCost` with the earlier plan to change as little of it as possible ([how it counts](../README.md#replanning-with-minimal-disruption)):
+Pick `DisruptionCost` with the earlier plan to change as little of it as possible ([how it counts](../../solving.md#replanning-with-minimal-disruption)):
 
 ```python
 from optimaru.food_packaging import disruption, solve

@@ -62,7 +62,7 @@ raw = st.constraint_costs(converted.table, picks)          # raw cost of every c
 print(score(raw, picks))                                   # the score those picks give this timetable
 ```
 
-- [Constraints: names and knobs](../README.md#constraints-names-and-knobs) explains `weight`, `level`, `exponent`, `offset` and `clip`.
+- [Constraints: names and knobs](../../constraints.md) explains `weight`, `level`, `exponent`, `offset` and `clip`.
 - To allow lessons without a slot, see [Partial timetabling](README.md#partial-timetabling).
 - To change only soft weights you need no list: set `config.cost.weights.teacher_gap_cost = 40`, or `weights={"teacher_gap_cost": 40}` in a request.
 

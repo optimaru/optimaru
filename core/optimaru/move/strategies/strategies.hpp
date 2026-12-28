@@ -30,18 +30,9 @@
 
 namespace optimaru {
 
-// ---------------------------------------------------------------------------
-// BuiltinStrategies
-// ---------------------------------------------------------------------------
-// The built-in strategies of one solve (StrategySettings): route elimination,
-// the ejection chain, the iterated local search, descent and destroy-repair
-// as a move. Each is a plugin like any other MoveOperator, one file each in
-// this directory, and an entry of the step's move table (move/move_table.hpp)
-// with its weight as its share of steps, beside every small move and every
-// move of the use case. Their weights are small by necessity
-// — each costs orders of magnitude more than one sampled move — and the
-// header of StrategySettings records why that is a configured number, and
-// MoveSelectionSettings what the table may learn on top of it.
+// The built-in strategies of one solve (StrategySettings): route elimination, the ejection chain,
+// the iterated local search, descent, and ruin & recreate as a move. Each is a MoveOperator in this
+// directory and an entry of the step's move table, with its weight as its share of steps.
 template <typename Solution>
 class BuiltinStrategies {
     using Traits = SolutionTraits<Solution>;
@@ -72,10 +63,8 @@ public:
                   config.strategies.iterated_local_search_max_evaluations) {
         const StrategySettings& st = config.strategies;
         granular_local_search_.set_mark_near(st.iterated_local_search_near);
-        // Route elimination is sequence-only, for the same reason the SISR and
-        // route ruins are: it declines on assignment solutions, so registering it
-        // there would only burn steps on an operator that can never move.
-        // Descent has a neighbourhood on both shapes and is registered on both.
+        // Sequence only: route elimination declines on assignment solutions and would waste its
+        // steps there.
         if constexpr (Traits::shape == Shape::Sequence) {
             if (st.route_elimination_weight > 0.0) {
                 shares_.add(st.route_elimination_weight, &route_elimination_);
@@ -102,9 +91,7 @@ public:
     // How many strategies this solve draws among.
     std::size_t size() const { return shares_.size(); }
 
-    // The strategies and their shares of steps, for the step's move table
-    // (the solver builds it from these, the small moves and the use case's
-    // moves, and draws every step's move from it).
+    // The strategies and their shares of steps, for the step's move table.
     const StrategyShares<Solution>& shares() const { return shares_; }
 
 private:
@@ -113,8 +100,7 @@ private:
     RuinRecreateMove<Solution> ruin_recreate_move_;
     EjectionChain<Solution> ejection_chain_;
     GranularLocalSearch<Solution> granular_local_search_;
-    // Its own adaptive ruin weights: an ILS outcome is measured after the
-    // descent and would otherwise retrain the destroy-repair move's.
+    // Its own ruin weights: its outcomes are measured after the descent.
     std::unique_ptr<OperatorSelectionScheme> ils_ruin_selector_;
     IteratedLocalSearchMove<Solution> iterated_local_search_;
     StrategyShares<Solution> shares_;

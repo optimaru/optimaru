@@ -68,9 +68,7 @@ from ._native_cost import NativeCost
 __all__ = ["CostLibrary", "build_costs", "load_costs"]
 
 
-# ---------------------------------------------------------------------------
 # The data
-# ---------------------------------------------------------------------------
 
 
 class _Array(ctypes.Structure):
@@ -255,9 +253,7 @@ def _packed(label: str, rows: Sequence[Sequence[float]]) -> tuple[str, array]:
         ) from None
 
 
-# ---------------------------------------------------------------------------
 # What a library is compiled for
-# ---------------------------------------------------------------------------
 
 
 def _layout(entries: Mapping[str, _Entry]) -> str:
@@ -317,9 +313,7 @@ def _fitted(path: Path, entries: dict[str, _Entry], layout: str) -> dict[str, _E
     return fitted
 
 
-# ---------------------------------------------------------------------------
 # The library
-# ---------------------------------------------------------------------------
 
 
 def _address(library: ctypes.CDLL, function: str) -> int | None:

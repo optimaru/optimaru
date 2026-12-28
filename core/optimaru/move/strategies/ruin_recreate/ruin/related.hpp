@@ -15,13 +15,9 @@
 
 namespace optimaru {
 
-// Related ruin (Shaw): take a seed and its nearest neighbours, so the kick
-// removes a cluster the recreate can genuinely re-plan together — the ruin
-// that pays off when the domain configures a distance.
-//
-// Falls back to the random sample when no search.nearby.distance is configured
-// (empty neighbour lists), and tops up randomly when the seed has fewer
-// neighbours than the ruin size.
+// Related ruin (Shaw): a seed and its nearest neighbours, a cluster the recreate can re-plan
+// together. Falls back to the random ruin without neighbour lists, and tops up randomly when the
+// seed has too few neighbours.
 template <typename Solution>
 class RelatedRuin final : public RuinOperator<Solution> {
 public:

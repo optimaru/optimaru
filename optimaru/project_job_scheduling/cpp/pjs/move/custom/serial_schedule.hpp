@@ -2,7 +2,7 @@
 #define PJS_MOVE_CUSTOM_SERIAL_SCHEDULE_HPP
 
 // The serial schedule generation scheme as a free decoder, in a header so that
-// a move of a build's own (docs/extending.md, "A build's own moves") can turn
+// a move of a build's own (docs/build-extensions.md, "A build's own moves") can turn
 // an order of the allocations into a schedule exactly as SerialScheduleMove
 // (moves.hpp) does: serialSchedule places the allocations in the order of a
 // key, each as early as its predecessors and the renewable resources allow

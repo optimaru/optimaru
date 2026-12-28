@@ -12,25 +12,16 @@
 
 namespace optimaru {
 
-// When the search counts as stalled. A run is what lies between two restarts
-// of the acceptor (a kick, a stage of late acceptance), and it is judged by
-// itself: it has stalled when it has not beaten its own best for a while,
-// however far that is below the best of the solve. Judged by the solve's best,
-// a run after a kick would have to beat it in time or count as a failure,
-// and a search that is done with a small instance in a second would spend the
-// other 29 waiting.
+// When the search counts as stalled. A run is what lies between two restarts of the acceptor (a
+// kick, a stage of late acceptance). It has stalled when it has not beaten its own best for a
+// while, however far that is below the best of the solve.
 //
 // "A while" is the longest of:
-//   - the trigger (PerturbationSettings::unimproved_step_trigger), doubled by
-//     every kick that brought no new best of the solve, up to kMaxWait times
-//     the trigger or kStepsPerItem steps for each entity (element), whichever
-//     is more: a large instance needs a longer run to get back to where the
-//     kick took it from. A new best sets it back;
-//   - kUsualGaps times the steps the runs usually go between two bests: on a
-//     large instance late acceptance improves every 10^5 to 10^6 steps, and a
-//     fixed trigger would kick it in mid-progress. The quick bests of a run
-//     that climbs back from a kick count too and pull this down, which is why
-//     the wait above goes by the size as well;
+//   - PerturbationSettings::unimproved_step_trigger, doubled by every kick that brought no new best
+//     of the solve, up to kMaxWait times the trigger or kStepsPerItem steps per entity or element,
+//     whichever is more. A new best resets it;
+//   - kUsualGaps times the steps the runs usually go between two bests, because on a large instance
+//     late acceptance improves only every 10^5 to 10^6 steps;
 //   - what the caller asks for (HistoryStages::min_patience).
 class StallWatch {
 public:
@@ -38,9 +29,8 @@ public:
     static constexpr std::int64_t kStepsPerItem = 1000;
     static constexpr std::int64_t kUsualGaps = 8;
 
-    // `size`: the entities, in a sequence problem the elements. A trigger of 0
-    // counts as 1: doubled it would stay 0, and every step would be a kick.
-    // One too large to multiply means never.
+    // `size`: the entities or elements. A trigger of 0 counts as 1; one too large to multiply means
+    // never.
     StallWatch(std::int64_t trigger, int size, const Score& start)
         : trigger_(std::clamp<std::int64_t>(trigger, 1, kNever / kMaxWait)),
           longest_(std::max(kMaxWait * trigger_, kStepsPerItem * size)),

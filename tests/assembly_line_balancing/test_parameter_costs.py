@@ -56,6 +56,17 @@ def test_the_cost_at_weight_zero_counts(field, cost):
     alb.solve(problem(), time_limit_seconds=0, constraints=picks)
 
 
+@pytest.mark.parametrize(
+    "field, cost", [("fixed_station", "fixed_task_stations_cost"), ("max_station", "task_station_bounds_cost")]
+)
+def test_station_zero_counts_as_set(field, cost):
+    first = problem(
+        tasks=[{"id": "a", "duration": 3, field: 0}, {"id": "b", "duration": 2}, {"id": "c", "duration": 4}]
+    )
+    with pytest.raises(ValueError, match=f"sets {field}, but the constraints leave out"):
+        alb.solve(first, time_limit_seconds=0, constraints=without(get_constraints(), cost))
+
+
 def test_without_the_parameters_no_cost_is_needed():
     bare = AssemblyLineBalancingProblemModel.model_validate(
         {"cycle_time": 6, "tasks": [{"id": "a", "duration": 3}, {"id": "b", "duration": 2}]}

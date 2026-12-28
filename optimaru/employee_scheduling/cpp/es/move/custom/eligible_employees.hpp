@@ -2,7 +2,7 @@
 #define ES_MOVE_CUSTOM_ELIGIBLE_EMPLOYEES_HPP
 
 // Who may work a shift, in a header so that a move of a build's own
-// (docs/extending.md, "A build's own moves") can draw from the same pools as
+// (docs/build-extensions.md, "A build's own moves") can draw from the same pools as
 // the use case's guided moves, its value hint, its seeding and its repairs
 // (solver.cpp).
 

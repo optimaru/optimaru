@@ -1,8 +1,7 @@
 """Whether Python can be asked beforehand what a call answers.
 
-Not when the call does something else too (it appends to a log, it prints), and not when it answers
-differently every time (a random number, the clock). A memo, a dict that is filled with what was
-computed, is no reason against it.
+Not when the call has a side effect (it appends to a log, it prints) or answers differently every time (a random
+number, the clock). Filling a memo dict is allowed.
 """
 
 from __future__ import annotations
@@ -36,9 +35,8 @@ _STORES = {"STORE_GLOBAL", "DELETE_GLOBAL", "STORE_ATTR", "DELETE_ATTR", "STORE_
 
 
 def effect_of(function: Any, known: dict[int, str | None]) -> str | None:
-    """Why Python cannot be asked beforehand, in words that follow the function's name; None when it can.
-
-    `known` has the answers so far, by the id of the function.
+    """Why Python cannot be asked beforehand, in words that follow the function's name; None when it can. `known`
+    has the answers so far, by the id of the function.
     """
     if id(function) in known:
         return known[id(function)]

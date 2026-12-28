@@ -34,7 +34,7 @@ raw = ba.constraint_costs(result.to_core(), picks)     # raw costs per bed; take
 score(raw, picks)                                      # the score of those costs, without solving
 ```
 
-[Constraints: names and knobs](../README.md#constraints-names-and-knobs) explains the knobs and the fields of `constraint_costs`.
+[Constraints: names and knobs](../../constraints.md) explains the knobs and the fields of `constraint_costs`.
 
 ## The three levels in one score
 
@@ -89,11 +89,11 @@ request = BedPlanRequest.model_validate_json(text)  # or BedPlanRequest(model_in
 solved = solve_request(request)
 ```
 
-[One way to solve](../README.md#one-way-to-solve) lists the fields of a request.
+[One way to solve](../../solving.md) lists the fields of a request.
 
 ## Replanning
 
-Pick `DisruptionCost` with the earlier plan to change as little of it as possible ([how it counts](../README.md#replanning-with-minimal-disruption)):
+Pick `DisruptionCost` with the earlier plan to change as little of it as possible ([how it counts](../../solving.md#replanning-with-minimal-disruption)):
 
 ```python
 from optimaru.bed_allocation.constraints import DisruptionCost
@@ -104,4 +104,4 @@ ba.disruption(again, result)        # DisruptionReport(changed=..., by_unit={bed
 
 ## Parameters and their costs
 
-A field that acts only through a cost (ages, equipment, specialties, `gender_limitation`, ...) is refused with `ValueError` when your `constraints=` leave that cost out. [Parameters and their costs](../README.md#parameters-and-their-costs) has the table.
+A field that acts only through a cost (ages, equipment, specialties, `gender_limitation`, ...) is refused with `ValueError` when your `constraints=` leave that cost out. [Parameters and their costs](../../input-fields.md) has the table.

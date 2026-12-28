@@ -1,6 +1,4 @@
-// The two small solutions of move_library_test.cpp and the libraries beside it: one of each
-// shape, in a header of their own as a use case's are, since the test and a library compile it
-// apart.
+// The two small solutions of move_library_test.cpp and its libraries, one of each shape.
 #ifndef OPTIMARU_TESTS_ENGINE_MOVE_LIBRARY_MODEL_HPP
 #define OPTIMARU_TESTS_ENGINE_MOVE_LIBRARY_MODEL_HPP
 

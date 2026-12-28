@@ -13,13 +13,9 @@
 
 namespace optimaru {
 
-// ---------------------------------------------------------------------------
-// Relocate (sequence shape)
-// ---------------------------------------------------------------------------
-// Move element e1 elsewhere: right after a nearby neighbour when nearby
-// selection is configured, else to a uniform list and position.
-// Draws the move without touching the solution; every coordinate is in the
-// current solution, as ListMove defines it.
+// Relocate (sequence shape): moves element e1 right after a nearby neighbour when nearby selection
+// is configured, else to a uniform list and position. Draws the move without touching the solution
+// (coordinates as in ListMove).
 template <typename Solution>
 SampledMove sample_relocate(const Solution& solution, MoveDraw<Solution>& draw,
                             std::mt19937_64& rng, int e1) {

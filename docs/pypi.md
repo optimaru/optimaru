@@ -85,9 +85,9 @@ lists its constraints with their default level and weight. Every constraint take
   drives and 0 for an idle one. It makes a routing solve about half as fast.
 - To replan without moving more than needed, add `DisruptionCost(reference=<the earlier plan>,
   weight=...)`
-  ([guide](https://github.com/optimaru/optimaru/blob/main/docs/use-cases/README.md#replanning-with-minimal-disruption)).
+  ([guide](https://github.com/optimaru/optimaru/blob/main/docs/solving.md#replanning-with-minimal-disruption)).
 
-The [constraint guide](https://github.com/optimaru/optimaru/blob/main/docs/use-cases/README.md#constraints-names-and-knobs)
+The [constraint guide](https://github.com/optimaru/optimaru/blob/main/docs/constraints.md)
 has the exact rules.
 
 ## Your own problem, in Python
@@ -139,7 +139,7 @@ for row in vrp.recommend_request(request, "C1", top=2):
 ```
 
 C1 is best where it is; first in the route it would cost 205 seconds more. The
-[placement guide](https://github.com/optimaru/optimaru/blob/main/docs/use-cases/README.md#recommend-and-explain-placements)
+[placement guide](https://github.com/optimaru/optimaru/blob/main/docs/explaining.md)
 has the row shapes. A visit left unassigned raises no error, it costs medium points:
 `vrp.unassigned_reasons(plan)` on a compiled plan names the constraints that keep it out.
 
@@ -170,7 +170,7 @@ Twelve use cases also declare constraints of the Enterprise edition, 150 in all
 (`<use case>.constraints.enterprise_constraints()`). They are picked like the others and solved only on
 the API; a local solve with one raises `optimaru.EnterpriseOnlyError`.
 
-The [API guide](https://github.com/optimaru/optimaru/blob/main/docs/use-cases/README.md#solving-on-the-optimaru-api)
+The [API guide](https://github.com/optimaru/optimaru/blob/main/docs/api.md)
 has the details.
 
 ## From an AI assistant

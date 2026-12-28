@@ -15,15 +15,9 @@
 
 namespace optimaru {
 
-// ---------------------------------------------------------------------------
-// First fit (assignment shape)
-// ---------------------------------------------------------------------------
-// Give every entity without a value, in initialization order, the value with
-// the best score at that point. With a difficulty hook this is first fit
-// decreasing. When config.stop_requested is set and answers true (asked
-// before each entity), the rest take the first value without a scan. The
-// solver sets it only for the construction portfolio (construction_extension.hpp);
-// a solve without one runs this to the end.
+// First fit (assignment shape): gives every entity without a value, in initialization order, the
+// value with the best score at that point; first fit decreasing with a difficulty hook. Once
+// config.stop_requested answers true, the rest take the first value without a scan.
 
 template <typename Solution>
 void first_fit(Editor<Solution>& editor, const ConstructionSettings& config) {
@@ -43,8 +37,7 @@ void first_fit(Editor<Solution>& editor, const ConstructionSettings& config) {
         if (config.stop_requested && config.stop_requested()) break;
         optimaru::place_best_value(editor, order[next], value_count);
     }
-    // Value 0 is always in the domain (0..value_count - 1, value_count > 0 above). A pinned
-    // entity without a value is in `uninitialized` as before (the scan gave it one too).
+    // Value 0 is always in the domain (value_count > 0 above).
     for (std::size_t k = next; k < order.size(); ++k) editor.assign(order[k], 0);
 }
 
