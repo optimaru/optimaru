@@ -16,8 +16,7 @@ namespace pdp {
 
 namespace {
 
-// The components' own default weights. They are integral, so the score is computed exactly, in
-// int64 (the medium weight is in medium units; toEngineScore folds it).
+// The default weights of the components, integral here: every level is computed in int64.
 constexpr auto kCapacityWeight = static_cast<std::int64_t>(VehicleCapacityCost::kDefaultWeight);
 constexpr auto kTimeWindowWeight = static_cast<std::int64_t>(MaxEndTimeCost::kDefaultWeight);
 constexpr auto kPairedWeight = static_cast<std::int64_t>(PairedRequestCost::kDefaultWeight);
@@ -77,16 +76,14 @@ Score ScoreCalculator::score(PdpRoutePlan& plan) {
     Score score;
     std::int64_t hardPenalty = 0;
 
-    // Position of each node within its route, for the precedence check.
+    // Each stop's position on its route, for pickup before dropoff.
     std::vector<int> position(plan.nodes.size(), -1);
     for (const Vehicle& vehicle : plan.vehicles) {
         for (std::size_t p = 0; p < vehicle.nodeIndices.size(); ++p)
             position[static_cast<std::size_t>(vehicle.nodeIndices[p])] = static_cast<int>(p);
     }
 
-    // --- Hard: vehicleCapacityCost, running load along each route ---
-    // Load rises at a pickup and falls at the matching dropoff, so what must
-    // fit is the peak in between — not the route total.
+    // What must fit is the load on board after each stop, not the route's total.
     for (const Vehicle& vehicle : plan.vehicles) {
         std::int64_t load = 0;
         for (int nodeIndex : vehicle.nodeIndices) {
@@ -98,7 +95,6 @@ Score ScoreCalculator::score(PdpRoutePlan& plan) {
         }
     }
 
-    // --- Hard: maxEndTimeCost, time windows ---
     for (const Node& node : plan.nodes) {
         if (node.vehicleIndex < 0) continue;
         const Seconds serviceFinished = node.arrivalTime + node.serviceDuration;
@@ -106,8 +102,6 @@ Score ScoreCalculator::score(PdpRoutePlan& plan) {
             hardPenalty += kTimeWindowWeight * ceilToMinutes(serviceFinished - node.maxEndTime);
     }
 
-    // --- Hard: request coupling (pairedRequestCost / sameVehicleCost /
-    // pickupBeforeDropoffCost) ---
     for (const Delivery& delivery : plan.deliveries) {
         const Node& pickup = plan.nodes[static_cast<std::size_t>(delivery.pickupNodeIndex)];
         const Node& dropoff = plan.nodes[static_cast<std::size_t>(delivery.dropoffNodeIndex)];
@@ -119,7 +113,7 @@ Score ScoreCalculator::score(PdpRoutePlan& plan) {
             continue;
         }
         if (!pickupRouted) {
-            // Both unassigned: a dropped request, penalized on medium below.
+            // Unassigned: medium, below.
             continue;
         }
         if (pickup.vehicleIndex != dropoff.vehicleIndex) {
@@ -133,7 +127,6 @@ Score ScoreCalculator::score(PdpRoutePlan& plan) {
     }
     score.hard = -hardPenalty;
 
-    // --- Medium: unassignedRequestsCost, requests left unrouted ---
     for (const Delivery& delivery : plan.deliveries) {
         const Node& pickup = plan.nodes[static_cast<std::size_t>(delivery.pickupNodeIndex)];
         const Node& dropoff = plan.nodes[static_cast<std::size_t>(delivery.dropoffNodeIndex)];
@@ -142,9 +135,6 @@ Score ScoreCalculator::score(PdpRoutePlan& plan) {
         }
     }
 
-    // --- Soft: travelTimeCost, total driving time ---
-    // start depot -> stops..., plus the leg to the end depot when the route
-    // has one.
     for (const Vehicle& vehicle : plan.vehicles) {
         if (vehicle.nodeIndices.empty()) continue;
         Seconds total = 0;

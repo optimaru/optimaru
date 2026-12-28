@@ -5,39 +5,28 @@
 
 namespace vrp {
 
-// The four core constraints, and the vehicle's own deadline:
+// The full recompute of five constraints, for the tests and the demo: solves score on the assembly
+// in vrp/constraints.hpp.
 //
-//   HARD   vehicleCapacityCost    route demand over capacity
-//   HARD   maxEndTimeCost         time-window lateness, in whole minutes
-//   HARD   vehicleMaxEndTimeCost  seconds a route ends after Vehicle::maxEndTime
-//                                 (0 on a vehicle without one)
-//   MEDIUM unassignedVisitsCost   penalty minutes of the unrouted visits
-//                                 (folded into soft x 10^9 by toEngineScore)
-//   SOFT   travelTimeCost         total driving seconds
+//   hard   vehicleCapacityCost    route demand over capacity
+//   hard   maxEndTimeCost         late minutes, rounded up per visit
+//   hard   vehicleMaxEndTimeCost  seconds a route ends after Vehicle::maxEndTime
+//   medium unassignedVisitsCost   penalty minutes of the unassigned visits
+//   soft   travelTimeCost         driving seconds
 //
-// each at its component's kDefaultWeight (vrp/score/constraint/*.hpp). The other
-// route-policy and opt-in components of the default assembly cost 0 on a
-// plan that sets none of their parameters, which is when the assembly and
-// this calculator agree bit for bit (a vehicle's maxEndTime may be set).
-//
-// This recomputes the full score from the current vehicle routes. It is a
-// reference only, for the tests and the demo (main.cpp): the search and every
-// solve score on the constraint assembly (vrp/constraints.hpp).
-// updateShadowVariables is the one part every solve calls.
+// at their default weights. Equals the default assembly on a plan that uses none of the other
+// constraints' inputs. updateShadowVariables is the one part a solve calls.
 class ScoreCalculator {
 public:
-    // Recomputes every visit's derived fields (vehicleIndex, arrivalTime)
-    // from the current vehicle.visitIndices lists. Must be called before
-    // score whenever routes change.
+    // Writes the derived fields (Visit::vehicleIndex and arrivalTime, the break fields) from the
+    // routes. Call it after changing a route.
     static void updateShadowVariables(VehicleRoutePlan& plan);
 
-    // Recomputes the derived fields, then the Score, storing it in
-    // plan.score and returning it.
+    // Recomputes the derived fields and the score, also stored in plan.score.
     static Score score(VehicleRoutePlan& plan);
 
 private:
-    // Ceil of a positive second-count to whole minutes, matching
-    // Visit.roundDurationToNextOrEqualMinutes.
+    // A positive number of seconds in whole minutes, rounded up.
     static std::int64_t ceilToMinutes(Seconds seconds);
 };
 

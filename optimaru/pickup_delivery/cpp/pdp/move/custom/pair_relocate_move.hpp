@@ -19,33 +19,17 @@
 
 namespace pdp {
 
-// ---------------------------------------------------------------------------
-// PairRelocateMove
-// ---------------------------------------------------------------------------
-// Moves one whole request. Three tiers, in the order they matter:
+// Moves one whole request, in one of three ways:
 //
-//  1. Repair — pick a request whose pair is currently broken (split across
-//     vehicles, or dropoff before pickup, or only half routed) and re-lay it
-//     as a proper pair. This is what lets the search recover from the
-//     element-granular built-in moves and from an LNS kick: the engine's
-//     recreate places stops one at a time and has no notion of a pair, so
-//     after every kick some requests come back broken.
-//  2. Assignment — move a whole request to or from the unassigned pool. The
-//     medium level (maximizeRequestsAssigned) is otherwise unreachable, since
-//     moving a single stop into the pool only ever creates a half-assigned
-//     request, which is hard-infeasible and always rejected.
-//  3. Relocate — the ordinary move: take an arbitrary request and re-insert
-//     it into a random vehicle at random positions with the pickup first.
+//  1. Repair: take a broken request (split over vehicles, dropoff before pickup, or half routed)
+//     and place both stops together again. The engine's moves and its recreate place one stop at a
+//     time and leave such requests behind.
+//  2. Assign: unassign a request, or route an unassigned one.
+//  3. Relocate: place any request next to nearby stops, pickup first. The cheapest slot is the
+//     business of the request moves (request_moves.hpp).
 //
-// A relocate takes its positions from nearby stops rather than from a scan of
-// every slot pair: placing a request at its cheapest slot is what the request
-// moves (pdp/move/custom/request_moves.hpp) do. This move is here for the first two tiers.
-//
-// It moves one request, so a request of a group (Delivery::groupIndex) only
-// goes where another request of its group rides: it leaves the pool to join
-// them, never to ride alone, and it is dropped only when none of them rides.
-// Taking a whole group to another vehicle, or in from the pool, is the request
-// moves' work.
+// A request of a group (Delivery::groupIndex) only joins the vehicle that already has others of its
+// group, and is unassigned only when none of them is routed. The request moves move whole groups.
 class PairRelocateMove final : public optimaru::MoveOperator<PdpRoutePlan> {
     using Descriptor = optimaru::SolutionTraits<PdpRoutePlan>;
 
@@ -66,7 +50,7 @@ public:
         if (deliveryCount == 0 || vehicleCount == 0) return false;
         const int pool = Descriptor::unassigned_list(plan);
 
-        // Tier 1: prefer a broken request when there is one.
+        // Prefer a broken request when there is one.
         int deliveryIndex = -1;
         if (optimaru::random_unit(rng) < repairProbability_) {
             for (int attempt = 0; attempt < 8; ++attempt) {
@@ -85,23 +69,16 @@ public:
         const Delivery& delivery = plan.deliveries[static_cast<std::size_t>(deliveryIndex)];
         const int pickup = delivery.pickupNodeIndex;
         const int dropoff = delivery.dropoffNodeIndex;
-        // Whether the request travels with others, the vehicle one of them
-        // rides, and the one vehicle the request may ride.
+        // Whether the request has others in its group, the vehicle they are on, and the one vehicle
+        // the request may ride.
         const bool grouped = groups_->peersOf(deliveryIndex) > 0;
         const int riding = grouped ? vehicleOfPeer(plan, ctx, deliveryIndex) : -1;
         const int required = groups_->vehicleOf(deliveryIndex);
         const int bound = required >= 0 ? required : riding;
 
-        // Tier 2 vs 3: where does the request go?
-        //
-        // The target is chosen through an ANCHOR — a stop already routed near
-        // the pickup — rather than uniformly at random, mirroring the engine's
-        // nearby-biased relocate. Dropping a request next to a spatial
-        // neighbour is the only version of this move with a real chance of
-        // being accepted; a uniformly random vehicle and position is rejected
-        // almost every time and just burns the step budget. Anchors are
-        // resolved to positions AFTER the detach below, because the engine's
-        // element index goes stale the moment a custom operator mutates a list.
+        // The target route is that of an anchor, a routed stop near the pickup: a random vehicle
+        // and position is almost always rejected. Anchors become positions only after the stops are
+        // taken out, because the element index is stale once a list has changed.
         int target = -1;
         int pickupAnchor = -1;
         int dropoffAnchor = -1;
@@ -111,13 +88,10 @@ public:
                 ctx.element_list[pickup] == pool && ctx.element_list[dropoff] == pool;
 
         if (currentlyPooled) {
-            // Assignment is the lexicographically important move. Random
-            // insertion misses almost every feasible pickup/dropoff slot on
-            // large PDPTW routes, so scan the pair slots and take the least
-            // added travel among capacity/time-window-feasible candidates.
-            // The first request of a group to leave the pool would ride
-            // alone, a required vehicle or not: the request moves route the
-            // group whole.
+            // Random slots almost never fit on long routes, so routing an unassigned request scans
+            // the slot pairs and takes the least added driving among those within the capacity and
+            // the time windows. The first request of a group is left to the request moves, which
+            // route the group whole.
             if (grouped && riding < 0) return false;
             timelines_.rebuild(plan);
             Blinker every;
@@ -133,19 +107,17 @@ public:
             greedyDropoffPos = insertion.dropoffPosition;
         } else if (optimaru::random_unit(rng) < assignmentProbability_ &&
                    (!grouped || riding < 0)) {
-            // Not a request whose group rides on; one that rides alone while
-            // the rest of its group waits may join them.
+            // Unassign it, unless others of its group are routed.
             target = pool;  // drop the request
         } else {
-            // A bound request only moves along its own route, which is also
-            // where a repair has to put it back.
+            // A bound request only moves along its own route, and a repair puts it back there.
             if (ctx.nearby.enabled()) {
                 pickupAnchor = bound >= 0 ? routedNeighborIn(ctx, plan, pickup, bound, rng)
                                           : routedNeighbor(ctx, plan, pickup, pool, rng);
                 if (pickupAnchor >= 0) {
                     target = ctx.element_list[pickupAnchor];
-                    // A neighbour of the dropoff sitting in the SAME route is
-                    // the natural place for the second stop.
+                    // A neighbor of the dropoff on the same route is a likely place for the second
+                    // stop.
                     const int candidate = routedNeighborIn(ctx, plan, dropoff, target, rng);
                     dropoffAnchor = candidate;
                 }
@@ -157,30 +129,28 @@ public:
             }
         }
 
-        // Save every list we are about to touch, for the undo.
+        // For the undo.
         saved_.clear();
         save(plan, ctx.element_list[pickup]);
         save(plan, ctx.element_list[dropoff]);
         save(plan, target);
 
-        // Detach both stops, then re-insert them together.
         removeNode(ctx, plan, pickup);
         removeNode(ctx, plan, dropoff);
 
         const std::vector<int>& targetList = Descriptor::list_of(plan, target);
         const int targetSize = static_cast<int>(targetList.size());
         if (target == pool) {
-            // Order is meaningless in the pool; append both.
+            // The order in the unassigned list does not matter.
             ctx.editor.begin_list_edit(target);
             Descriptor::insert_element(plan, target, targetSize, pickup);
             Descriptor::insert_element(plan, target, targetSize + 1, dropoff);
             ctx.editor.end_list_edit(target);
         } else {
-            // Positions are resolved against the post-detach list, so the
-            // anchors are located by value rather than by their stale index.
+            // Anchors are found by value: their old positions are stale now.
             int pickupPos = greedyPickupPos >= 0 ? greedyPickupPos
                                                  : positionAfter(targetList, pickupAnchor);
-            // Pinned stops stay in front: a slot among them is no slot at all.
+            // Never before a pinned stop.
             const int firstFree =
                     std::min(static_cast<int>(plan.vehicles[static_cast<std::size_t>(target)]
                                                       .pinnedNodeIndices.size()),
@@ -192,15 +162,13 @@ public:
             }
             int dropoffPos = greedyDropoffPos >= 0 ? greedyDropoffPos
                                                    : positionAfter(targetList, dropoffAnchor);
-            // The dropoff must land strictly after the pickup for the pair to
-            // be legal; an anchor that would put it earlier is discarded.
+            // An anchor that would put the dropoff before the pickup is dropped.
             if (dropoffPos <= pickupPos) {
                 dropoffPos = pickupPos + 1 +
                              static_cast<int>(rng() % static_cast<std::uint64_t>(targetSize -
                                                                                  pickupPos + 1));
             } else if (greedyDropoffPos < 0) {
-                // +1 because inserting the pickup first shifts everything
-                // at or after pickupPos one place to the right.
+                // Inserting the pickup shifts everything from pickupPos on by one.
                 ++dropoffPos;
             }
             ctx.editor.begin_list_edit(target);
@@ -225,7 +193,7 @@ public:
     }
 
 private:
-    // A random nearby stop of `node` that is currently on some vehicle.
+    // A random routed stop near `node`.
     static int routedNeighbor(const optimaru::OperatorContext<PdpRoutePlan>& ctx,
                               const PdpRoutePlan& plan, int node, int pool, std::mt19937_64& rng) {
         const std::vector<int>& neighbors = ctx.nearby.of(node);
@@ -242,7 +210,7 @@ private:
         return -1;
     }
 
-    // The same, restricted to one route.
+    // The same, on one route only.
     static int routedNeighborIn(const optimaru::OperatorContext<PdpRoutePlan>& ctx,
                                 const PdpRoutePlan& plan, int node, int list,
                                 std::mt19937_64& rng) {
@@ -258,8 +226,7 @@ private:
         return -1;
     }
 
-    // Where `anchor` currently sits in `list`, plus one — i.e. the slot right
-    // after it. -1 when there is no anchor or it is no longer in the list.
+    // The slot right after `anchor` in `list`; -1 without an anchor or when it is not in the list.
     static int positionAfter(const std::vector<int>& list, int anchor) {
         if (anchor < 0) return -1;
         const auto at = std::find(list.begin(), list.end(), anchor);
@@ -274,8 +241,7 @@ private:
         saved_.emplace_back(listIndex, Descriptor::list_of(plan, listIndex));
     }
 
-    // Removes a node from whichever list holds it, through the editor so the
-    // calculator sees the change.
+    // Takes a stop out of its list through the editor, so that the calculator sees the change.
     static void removeNode(optimaru::OperatorContext<PdpRoutePlan>& ctx, PdpRoutePlan& plan,
                            int node) {
         const int listIndex = ctx.element_list[node];
@@ -288,11 +254,9 @@ private:
         ctx.editor.end_list_edit(listIndex);
     }
 
-    // The vehicle the other requests of the request's group ride, or -1 when
-    // none of them is routed: the vehicle of a pinned one (it stays there),
-    // else the one that carries most of them, which is where requestGroupCost
-    // wants the request. On a tie the request's own vehicle wins, then the
-    // first found.
+    // The vehicle of the rest of the request's group, -1 when none of it is routed: the vehicle of
+    // a pinned one, else the one with most of them (what requestGroupCost counts from). On a tie
+    // the request's own vehicle wins, then the first found.
     int vehicleOfPeer(const PdpRoutePlan& plan, const optimaru::OperatorContext<PdpRoutePlan>& ctx,
                       int deliveryIndex) {
         if (!groups_->pinned(deliveryIndex) && groups_->groupPinnedOn(deliveryIndex) >= 0) {
@@ -329,7 +293,7 @@ private:
     double repairProbability_;
     double assignmentProbability_;
     std::vector<std::pair<int, std::vector<int>>> saved_;
-    PlanTimelines timelines_;                      // for routing a request that waits in the pool
+    PlanTimelines timelines_;                      // for routing an unassigned request
     std::vector<std::pair<int, int>> peersOn_;     // scratch: (vehicle, peers riding it)
     std::shared_ptr<const RequestGroups> groups_;  // which requests travel together
 };

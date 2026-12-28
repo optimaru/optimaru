@@ -17,20 +17,9 @@
 
 namespace pdp {
 
-// ---------------------------------------------------------------------------
-// PairRuin
-// ---------------------------------------------------------------------------
-// Ruins whole requests. The built-in ruins pick individual stops, which leaves
-// half of a request routed and half in limbo — hard-infeasible states the
-// recreate then has to guess its way out of. Selecting both stops of each
-// chosen request keeps every kick coupling-clean by construction.
-//
-// The seed request is random and the rest are its nearest neighbours (by the
-// configured driving-time meter), so the kick tears out a spatially coherent
-// cluster of requests rather than a scatter — the same rationale as the
-// related ruin, lifted to request granularity. The requests of a group
-// (Delivery::groupIndex) are ruined together, so the recreate may take the
-// whole group to another vehicle.
+// Ruins whole requests: a random one and those of its nearest stops, by driving time. The engine's
+// ruins take single stops, which leaves broken requests for the recreate. The requests of a group
+// are ruined together, so the recreate may move the group to another vehicle.
 class PairRuin final : public optimaru::RuinOperator<PdpRoutePlan> {
 public:
     explicit PairRuin(std::shared_ptr<const RequestGroups> groups) : groups_(std::move(groups)) {}
@@ -56,7 +45,7 @@ public:
                 addRequestOf(plan, neighbor, taken, ruined, ruinCount);
             }
         }
-        // Top up randomly when the neighbour list runs out before the budget.
+        // Fill up at random when the neighbor list runs out first.
         for (int attempt = 0;
              attempt < 4 * ruinCount && static_cast<int>(ruined.size()) < ruinCount; ++attempt) {
             const int node = static_cast<int>(rng() % static_cast<std::uint64_t>(nodeCount));
@@ -66,10 +55,8 @@ public:
     }
 
 private:
-    // Adds both stops of the request owning `node`, and of the requests that
-    // travel with it, unless already taken. All go in together or not at all —
-    // a partial add would defeat the point, so a group larger than what is
-    // left of the budget is passed over (the request moves still take it).
+    // Adds both stops of the request of `node` and of its group, unless already taken. All or none:
+    // a group larger than what is left of the budget is passed over.
     void addRequestOf(const PdpRoutePlan& plan, int node, std::vector<char>& taken,
                       std::vector<int>& ruined, int ruinCount) const {
         const int unit =

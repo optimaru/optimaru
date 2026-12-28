@@ -5,22 +5,13 @@
 
 namespace pdp {
 
-// Soft, weight 0 (opt-in, default_enabled = false): squaredOrderAgeCost — the
-// sum over requests of the squared seconds from the order to the end of its
-// dropoff. Pickups do not count. Squaring per request is the point: one very
-// late order costs more than several slightly late ones, so the search spreads
-// waiting instead of letting the oldest order pay for everyone else's.
+// How long each order waits, squared so that one very late order costs more than several slightly
+// late ones. Per vehicle: the sum over its dropoffs of (finish - Delivery::orderTime)^2 in seconds
+// squared, with finish = max(arrival, minStartTime) + service. The square is part of the raw cost,
+// so exponent 2 gives a 4th power.
 //
-// Raw cost per vehicle = the sum over its dropoffs of (finish -
-// Delivery::orderTime)^2 with finish = max(arrival, minStartTime) + service,
-// in seconds squared. It is an order AGE, not lateness past a due time, so it
-// is 0 only for a dropoff that finishes at its order time. The square is part
-// of the raw cost, so an exponent compounds it (exponent 2 = 4th power).
-//
-// An unassigned request has no dropoff to measure, and charging it nothing would
-// make leaving out the oldest orders the cheapest move there is. So the pool
-// list charges each of its dropoffs as if it finished kUnassignedFinish into
-// the plan.
+// The unassigned list charges each of its dropoffs as if it finished kUnassignedFinish into the
+// plan; otherwise leaving out the oldest orders would be cheapest.
 struct SquaredOrderAgeCost final : PdpUnitConstraint {
     static constexpr double kDefaultWeight = 0.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;

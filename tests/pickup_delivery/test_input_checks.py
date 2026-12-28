@@ -1,5 +1,4 @@
-"""What leaving a request out costs at least, and the plans that are refused: indices out of
-range, and a request required on one vehicle but pinned on another."""
+"""The minimum cost of an unassigned request, and the plans that are refused."""
 
 import pytest
 
@@ -57,19 +56,15 @@ def _steps(steps=200):
     return config
 
 
-# --- A request left out costs 1 at least ---------------------------------------------------
-
-
 @pytest.mark.parametrize("service, each", [(0, 1), (29, 1), (30, 1), (60, 2), (600, 20)])
 def test_an_unassigned_request_costs_its_service_minutes_and_one_at_least(service, each):
-    """Stops default to no service time; such a request used to cost nothing to leave out."""
     plan = to_plan(_input(_deliveries(3, service)))
     assert _levels(pdp.calculate_score(plan)) == (0, -3 * each, 0)
     assert pdp.constraint_costs(plan)["unassigned_requests_cost"]["costs"] == [3 * each]
 
 
 def test_requests_without_service_time_are_routed_from_a_request_and_from_a_plan():
-    """The default request (service 0): leaving everything out no longer beats every route."""
+    """The stops have no service time (the default)."""
     solution = solve_request(_request(_input()))  # max_stops defaults to 20
     assert solution.unassigned == []
     assert solution.feasible and solution.score.startswith("0hard/0medium/-")
@@ -94,9 +89,6 @@ def test_the_incremental_score_agrees_with_the_full_one_at_the_floor():
 def test_scores_of_requests_with_a_minute_of_service_or_more_are_unchanged():
     plan = to_plan(_input(_deliveries(2, 300)))
     assert _levels(pdp.calculate_score(plan)) == (0, -20, 0)  # 2 x (300 + 300) / 60, as before
-
-
-# --- Required on one vehicle, pinned on another ---------------------------------------------
 
 
 def _pinned_elsewhere(required, pinned=1):
@@ -135,9 +127,6 @@ def test_the_compiled_plan_refuses_it_at_every_solve():
     ):
         with pytest.raises(ValueError, match="request r0 must ride vehicle A, but vehicle B pins one of its stops"):
             solve(bad)
-
-
-# --- Indices out of range ---------------------------------------------------------------------
 
 
 def _parts():
@@ -183,7 +172,7 @@ def _reassigned(change):
     ],
 )
 def test_vehicles_assigned_after_construction_are_checked_at_every_entry(change, message):
-    """`plan.vehicles` is writable, so the constructor's checks are not enough: these were read out of bounds."""
+    """`plan.vehicles` is writable, so the constructor's checks are not enough."""
     for entry in (
         pdp.calculate_score,
         pdp.constraint_costs,
@@ -202,9 +191,6 @@ def test_a_pool_index_out_of_range_is_refused():
     plan.unassigned_node_indices = [42]
     with pytest.raises(ValueError, match="the unassigned pool holds stop index 42"):
         pdp.calculate_score(plan)
-
-
-# --- The defaults ---------------------------------------------------------------------------
 
 
 def test_the_default_solve_is_the_solve_with_every_constraint_at_its_default():

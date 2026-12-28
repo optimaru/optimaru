@@ -4,8 +4,9 @@ from ..._constraint import Constraint
 class BackhaulOrderCost(Constraint):
     """Backhauls served before a delivery of their trip on a rear-loaded vehicle. Default: hard, weight 1000.
 
-    Only vehicles with `backhauls_last` are counted: there every `backhaul` visit of a trip
-    comes after the visits that deliver a load from the depot. Engine-only (no CP-SAT plugin)."""
+    Counts only on vehicles with `backhauls_last`: there every `backhaul` visit of a trip comes after the visits
+    that deliver a load from the depot.
+    """
 
     name = "backhaul_order_cost"
     label_en = "Backhauls last"

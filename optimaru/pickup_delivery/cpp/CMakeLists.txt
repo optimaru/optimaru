@@ -1,5 +1,3 @@
-# pickup_delivery: the C++ core, its demo and its tests. Added by the root CMakeLists.txt.
-
 add_library(pdp_core
     pdp/model/haversine.cpp
     pdp/score/calculation/score_calculator.cpp
@@ -23,15 +21,10 @@ add_executable(pdp_test ${OPTIMARU_TESTS_DIR}/pickup_delivery/cpp/pdp_test.cpp)
 target_link_libraries(pdp_test PRIVATE pdp_core)
 target_compile_options(pdp_test PRIVATE -Wall -Wextra)
 
-# The constraint components and the default assembly (pdp/constraints.hpp),
-# checked bit-for-bit against ScoreCalculator::score.
 add_executable(pdp_plugin_test ${OPTIMARU_TESTS_DIR}/pickup_delivery/cpp/pdp_plugin_test.cpp)
 target_link_libraries(pdp_plugin_test PRIVATE pdp_core)
 target_compile_options(pdp_plugin_test PRIVATE -Wall -Wextra)
 
-# Request-level search (pdp/move/custom/request_insertion.hpp, pdp/move/custom/request_moves.hpp): the
-# insertion scan against a brute-force enumeration, and the request moves in a
-# solve.
 add_executable(pdp_request_moves_test
     ${OPTIMARU_TESTS_DIR}/pickup_delivery/cpp/pdp_request_moves_test.cpp)
 target_link_libraries(pdp_request_moves_test PRIVATE pdp_core)

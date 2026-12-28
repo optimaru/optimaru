@@ -1,7 +1,4 @@
-// pybind11 bindings for the pickup-and-delivery C++ core.
-// Wraps the pdp::* use case (pdp/ beside this file) without modifying it. Compiled
-// independently from the other extensions: one solver, one module
-// (optimaru.pickup_delivery._core).
+// pybind11 bindings of the pickup-and-delivery C++ core.
 #include <pybind11/functional.h>  // std::function <-> Python callable (on_new_best)
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
@@ -72,7 +69,6 @@ PYBIND11_MODULE(_core, m) {
             .def_readwrite("service_duration", &Node::serviceDuration)
             .def_readwrite("delivery_index", &Node::deliveryIndex)
             .def_readwrite("pickup", &Node::pickup)
-            // Derived fields, recomputed by calculate_score / solve.
             .def_readonly("vehicle_index", &Node::vehicleIndex)
             .def_readonly("arrival_time", &Node::arrivalTime);
 
@@ -161,7 +157,6 @@ PYBIND11_MODULE(_core, m) {
             .def_readwrite("min_load_ratio", &Vehicle::minLoadRatio)
             .def_readwrite("fixed_cost", &Vehicle::fixedCost)
             .def_readwrite("max_route_radius_meters", &Vehicle::maxRouteRadiusMeters)
-            // The decision: the ordered stop sequence.
             .def_readwrite("node_indices", &Vehicle::nodeIndices)
             .def_readwrite("pinned_node_indices", &Vehicle::pinnedNodeIndices);
 
@@ -181,10 +176,8 @@ PYBIND11_MODULE(_core, m) {
                      plan.nodes = std::move(nodes);
                      plan.deliveries = std::move(deliveries);
                      plan.profileRequests = std::move(profileRequests);
-                     // Explicit matrices, one per profile: what production
-                     // actually has (a road-network router, a benchmark
-                     // instance's own metric). A profile left out or None is
-                     // filled from the coordinates (haversine).
+                     // One matrix per profile; one left out or None is filled from the coordinates
+                     // (haversine).
                      const std::size_t n = plan.locations.size();
                      auto take = [n](OptionalMatrices& given, std::vector<Matrix>& into,
                                      const char* what) {
@@ -262,7 +255,6 @@ PYBIND11_MODULE(_core, m) {
                     },
                     py::arg("from_location"), py::arg("to_location"), py::arg("profile") = 0,
                     "Driving meters between two location indices in a profile.")
-            // Convenience: routes as lists of stop ids, per vehicle.
             .def("routes",
                  [](const PdpRoutePlan& plan) {
                      py::dict out;
@@ -274,7 +266,6 @@ PYBIND11_MODULE(_core, m) {
                      }
                      return out;
                  })
-            // Convenience: the ids of the requests left entirely unrouted.
             .def("unassigned_delivery_ids", [](const PdpRoutePlan& plan) {
                 py::list out;
                 for (const Delivery& d : plan.deliveries) {
@@ -320,7 +311,6 @@ PYBIND11_MODULE(_core, m) {
             .def_readwrite("first_fit_decreasing", &Solver::Config::first_fit_decreasing)
             .def_readwrite("pair_construction_heuristic",
                            &Solver::Config::pair_construction_heuristic)
-            // --- move mix ---
             .def_readwrite("relocate_move_weight", &Solver::Config::relocate_weight)
             .def_readwrite("list_swap_move_weight", &Solver::Config::list_swap_weight)
             .def_readwrite("two_opt_move_weight", &Solver::Config::two_opt_weight)
@@ -328,14 +318,12 @@ PYBIND11_MODULE(_core, m) {
             .def_readwrite("tail_swap_move_weight", &Solver::Config::tail_swap_weight)
             .def_readwrite("inter_exchange_move_weight", &Solver::Config::cross_exchange_weight)
             .def_readwrite("inter_exchange_max_segment", &Solver::Config::cross_exchange_max_run)
-            // --- pair operators ---
             .def_readwrite("pair_moves", &Solver::Config::pair_moves)
             .def_readwrite("pair_exchange_moves", &Solver::Config::pair_exchange_moves)
             .def_readwrite("pair_exchange_min_nodes", &Solver::Config::pair_exchange_min_nodes)
             .def_readwrite("pair_repair_probability", &Solver::Config::pair_repair_probability)
             .def_readwrite("pair_assignment_probability",
                            &Solver::Config::pair_assignment_probability)
-            // --- request-level moves ---
             .def_readwrite("request_ruin_recreate", &Solver::Config::request_ruin_recreate)
             .def_property(
                     "request_ruin_max_requests",
@@ -357,8 +345,6 @@ PYBIND11_MODULE(_core, m) {
                         c.bundle_max_requests = count;
                     })
             .def_readwrite("pair_ruin", &Solver::Config::pair_ruin)
-            // --- adaptive ruin & recreate (ALNS) ---
-            // (bind_solver_config binds the shared ruin_recreate* knobs.)
             .def_readwrite("descent_weight", &Solver::Config::descent_weight)
             .def_readwrite("descent_max_sweeps", &Solver::Config::descent_max_sweeps)
             .def_readwrite("route_elimination_weight", &Solver::Config::route_elimination_weight)
@@ -376,7 +362,6 @@ PYBIND11_MODULE(_core, m) {
             .def_readwrite("sisr_max_string_size", &Solver::Config::sisr_max_string_size)
             .def_readwrite("regret_k", &Solver::Config::regret_k)
             .def_readwrite("blink_rate", &Solver::Config::blink_rate)
-            // --- nearby selection ---
             .def_readwrite("driving_time_nearby", &Solver::Config::driving_time_nearby)
             .def_readwrite("driving_time_nearby_size", &Solver::Config::driving_time_nearby_size)
             .def_readwrite("driving_time_nearby_probability",
@@ -388,29 +373,15 @@ PYBIND11_MODULE(_core, m) {
             .def(
                     "solve", [](Solver& solver, PdpRoutePlan& plan) { solver.solve(plan); },
                     py::arg("plan"),
-                    // Released for the solve: with parallel_solver_count > 1 the
-                    // workers copy, call and destroy the on_new_best wrapper, each
-                    // of which takes the GIL back (holding it here deadlocked).
+                    // Without the GIL, so that the workers of a multi-start can call on_new_best.
                     py::call_guard<py::gil_scoped_release>())
-            // The same solve, scored by the constraints given
-            // (optimaru.pickup_delivery.constraints); None = the default set. A name may be picked
-            // several times, each pick with its own knobs.
+            // The picks are Python objects, so they are read with the GIL held: the first
+            // calculator before the solve releases it (a bad pick raises before anything starts),
+            // the others by the factory, which takes the GIL back. A calculator keeps no Python
+            // reference.
             //
-            // updateShadowVariables, not score: the solve already stored the score THIS calculator
-            // computed, and a full recompute would overwrite it with the default one.
-            //
-            // The picks go through withAlwaysOnConstraints: a plan with forbidden requests is
-            // scored on profileForbiddenRequestCost whether the picks list it or not, and one with
-            // preferred requests needs profilePreferredRequestCost among them (ValueError
-            // otherwise).
-            //
-            // Every parallel start gets a calculator of its own, built from the same picks. The
-            // picks are Python objects, read with the GIL held: the first calculator is built
-            // before the solve releases the GIL (so a bad pick raises with nothing started), the
-            // others by the factory, which takes the GIL back for the read. A calculator holds the
-            // values read from the picks and no Python reference, so it is used and destroyed
-            // without the GIL. The solve itself runs without it, like solve() above (an on_new_best
-            // callback takes it back).
+            // At the end only the derived fields are refreshed: plan.score already holds this
+            // calculator's score.
             .def(
                     "solve_with_constraints",
                     [](Solver& solver, PdpRoutePlan& plan, const py::object& constraints) {
@@ -436,19 +407,14 @@ PYBIND11_MODULE(_core, m) {
                     },
                     py::arg("plan"), py::arg("constraints") = py::none());
 
-    // constraint_costs(), list_constraints() and constraint_info(), off the
-    // default assembly (opy::bind_constraints, written out here for the one
-    // difference): the picks of constraint_costs() include
-    // profileForbiddenRequestCost on a plan with forbidden requests, as every
-    // solve scores it. Picks without profilePreferredRequestCost are no error
-    // here: a breakdown of what the picks cost refuses nothing. The units of
-    // constraint_costs() are the vehicles; a per-vehicle constraint lists the
-    // ones it evaluates as "units".
+    // As opy::bind_constraints, except that the picks get profileForbiddenRequestCost on a plan
+    // with forbidden requests, as in every solve. Picks without profilePreferredRequestCost are no
+    // error here.
     m.def(
             "constraint_costs",
             [](PdpRoutePlan& plan, const py::object& constraints) {
-                // The indices only: a binding the profile forbids is priced as
-                // it stands, as calculate_score does.
+                // The indices only: like calculate_score, this scores a request bound to a vehicle
+                // that forbids it as it stands.
                 checkProfileRequestIndices(plan);
                 DecomposedCalculator objective;
                 ConstraintAssembly picks =
@@ -465,9 +431,8 @@ PYBIND11_MODULE(_core, m) {
             "The constraint names of this use case, in default-assembly order.");
     opy::bind_constraint_info(m, [] { return defaultConstraints(); });
 
-    // The unit is a request: its pickup and its dropoff go into one vehicle, the pickup first, and
-    // are taken out together; a request in a group of several (Delivery::groupIndex) is refused,
-    // since its group moves as one.
+    // A request's two stops go into one vehicle and are taken out together. A request in a group of
+    // several is refused, because its group moves together.
     opy::PlacementNames<PdpRoutePlan> names;
     names.noun = "request";
     names.list = [](const PdpRoutePlan& plan, int l) {

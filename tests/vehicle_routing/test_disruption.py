@@ -18,7 +18,7 @@ def test_the_report_counts_the_visits_that_left_their_vehicle_and_the_reordered_
     moved = solution_of({"v": ["a", "c"], "w": ["b", "d", "e"]})
     # b left v; c now follows a, b starts w and d follows b.
     assert disruption(request, moved, reference) == (1, {"v": 1}, 3)
-    # e left w for the unassigned pool: changed, but the pool has no order to count.
+    # e is now unassigned: changed, but not reordered.
     dropped = solution_of({"v": ["a", "b", "c"], "w": ["d"]}, unassigned=["e"])
     assert disruption(request, dropped, reference) == (1, {"w": 1}, 0)
 

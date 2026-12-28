@@ -7,14 +7,8 @@
 
 namespace pdp {
 
-// ---------------------------------------------------------------------------
-// Route geometry helpers (no constraint component lives here)
-// ---------------------------------------------------------------------------
-// The smallest enclosing circle of a route's stop points (Welzl-style
-// incremental construction on an equirectangular projection around the mean
-// latitude), used by enclosingCircleRadiusCost. maxRouteRadiusCost measures
-// haversine distances from the start depot instead (detail::haversineMeters in
-// common.hpp).
+// The smallest circle around a route's stops, on an equirectangular projection around their mean
+// latitude (for enclosingCircleRadiusCost).
 namespace detail {
 struct EnclosingPoint {
     double x;

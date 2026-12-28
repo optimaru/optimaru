@@ -2,12 +2,12 @@ from ..._constraint import Constraint
 
 
 class TravelDistanceCost(Constraint):
-    """Driving meters per vehicle, start depot -> visits (-> end depot). Default: soft, weight 0 (opt-in).
+    """Driving meters per vehicle, start depot -> visits (-> end depot), times its ``unit_distance_cost`` (default
+    1). Default: soft, weight 0 (opt-in).
 
-    Read from the distance matrix of the vehicle's travel profile, each meter priced at the
-    vehicle's ``unit_distance_cost`` (1 by default); an idle vehicle drives nothing.
-    Its move previews walk the candidate route (``travel_time_cost`` answers from prefix sums),
-    so weighing it in slows the search on long routes."""
+    The meters come from the vehicle's travel profile; an idle vehicle costs nothing. A weight above 0 slows the
+    search on long routes, because every move preview walks the whole route.
+    """
 
     name = "travel_distance_cost"
     label_en = "Travel distance"

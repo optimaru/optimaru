@@ -1,76 +1,36 @@
-"""Constraint assembly specs — an API for picking the cost function declaratively.
+"""Constraint specs: choose the cost function of a solve.
 
-`Solver(cfg).solve(plan)` scores on the default constraints, the list `get_constraints()`
-returns; the per-vehicle route-policy constraints cost 0 while their parameter is 0. The
-travel distance, enclosing-circle radius, route duration and latency are opt-in
-objectives with default weight 0.
-This module picks the constraints instead: pick constraints, change weights, change
-levels, shape the cost, and pass the list to `solve_with_constraints`.
-
-A constraint list reads one way: one class call per constraint::
+Without ``constraints=``, `vrp.solve(plan)` scores every default constraint at its default weight. With a list,
+only the listed constraints are scored::
 
     import optimaru.vehicle_routing as vrp
     from optimaru.vehicle_routing.constraints import (
         TravelTimeCost, UnassignedVisitsCost, VehicleCapacityCost, get_constraints,
     )
 
-    solver = vrp.Solver(cfg)
-    solver.solve_with_constraints(plan, get_constraints())      # the defaults as-is
-    solver.solve_with_constraints(plan, [                       # picked
+    vrp.solve(plan, constraints=get_constraints())      # the defaults
+    vrp.solve(plan, constraints=[                       # picked
         VehicleCapacityCost(), UnassignedVisitsCost(), TravelTimeCost(weight=10),
     ])
 
-Only listed constraints are scored — leave one out and its term disappears from the
-score. (The module also carries ready-made default instances: ``vehicle_capacity_cost``
-is ``VehicleCapacityCost()``, and so on.)
+Every spec takes ``weight``, ``level``, ``exponent``, ``offset`` and ``clip`` (see `optimaru._constraint`);
+`vrp.constraint_info()` reports the defaults. The levels are hard, medium and soft, and a ``weight`` is in units
+of the level in effect. A unit is a vehicle, an idle one included; UnassignedVisitsCost and VisitGroupCost have
+one total. VehicleCapacitiesCost and VehicleBreakCost evaluate only the vehicles that list capacities or breaks.
+A vehicle limit costs nothing while its parameter is 0. TravelDistanceCost, EnclosingCircleRadiusCost,
+RouteDurationCost and LatencyCost have weight 0 by default.
 
-Every spec takes five knobs:
+The same constraint may be picked several times, each with its own knobs, and the picks add up. Travel time,
+plus the cube of every second beyond two hours of driving per vehicle::
 
-- ``weight``   linear multiplier on the constraint cost, in units of its level.
-               ``None`` = the C++ component default (``vrp.constraint_info()``
-               lists them).
-- ``level``    ``None`` = the default level, otherwise a ``Level`` or its name
-               (``Level.MEDIUM`` or ``"medium"``). Any flippable constraint may
-               take any of the three levels. ``UnassignedVisitsCost`` is the one
-               **medium** constraint (folded into the engine's soft level as
-               ``medium * 10^9``): ``level="hard"`` charges one hard unit per
-               penalty minute, ``level="soft"`` one soft unit per penalty minute,
-               and a ``weight`` is in units of the level in effect.
-- ``exponent`` sign-preserving power shaping: ``weight * sign(c) * |c| **
-               exponent``, per vehicle for the route constraints and on the total
-               for the global ``UnassignedVisitsCost``. 2.0 = squared, so
-               concentrated violations grow much costlier.
-- ``offset``   (keyword) shifts that shaping, at the same granularity; 0.0 = none.
-- ``clip``     (keyword) ``True`` (the default) counts only what lies beyond the
-               offset, ``max(0, c - offset) ** exponent``; ``False`` shapes
-               ``c - offset`` as it is, so a vehicle below the offset — an idle
-               one (cost 0) included — lowers the penalty. The unassigned pool is
-               no vehicle: a route constraint never charges it. With an offset it
-               is refused on hard (``VehicleCapacityCost`` by default), because
-               hard 0 must mean no violation.
-
-The same constraint may be picked several times; each pick is scored on its own with
-its own knobs and the picks add up. Travel time plus the cube of every second beyond
-two hours of driving per vehicle::
-
-    solver.solve_with_constraints(plan, [
+    vrp.solve(plan, constraints=[
         VehicleCapacityCost(),
         UnassignedVisitsCost(),
         TravelTimeCost(),
         TravelTimeCost(weight=1e-9, exponent=3, offset=7200),
     ])
 
-``vrp.constraint_costs(plan, picks)`` keys the second pick ``"travel_time_cost#2"``.
-
-Names (`name`) are the C++ component names in snake_case
-(``VehicleCapacityCost`` -> ``vehicle_capacity_cost``). The core derives them
-mechanically, so there is no hand-maintained alias table — check them with
-`vrp.list_constraints()`. Module-level instance names use the same snake_case,
-so they match the strings `list_constraints()` prints.
-
-`parallel_solver_count` applies to every solve: every start scores on its own copy
-of the constraints (in C++, only the `Solver::solve` overload that takes one caller-owned
-calculator stays a single start). Details are in the comments of `cpp/vrp/solver.hpp`.
+``vrp.constraint_costs(plan, picks)`` has the second pick under ``"travel_time_cost#2"``.
 """
 
 from .._constraint import (
@@ -376,33 +336,19 @@ def get_constraints(constraints: list[Constraint] | None = None) -> list[Constra
 
 
 def score(costs: dict, constraints: list[Constraint] | None = None) -> Score:
-    """Apply specs to raw constraint costs and produce a score — pure Python.
+    """Score raw constraint costs in Python, without a solver.
 
-    ``costs`` is what `vrp.constraint_costs(plan)` returns: per constraint, the
-    **raw** cost of each unit (before weight, exponent, offset and level rounding).
-    Fetch it once and rescore with different weights without re-solving::
+    ``costs`` is what `vrp.constraint_costs(plan)` returns. Fetch it once and rescore it with other weights::
 
         raw = vrp.constraint_costs(plan)
         score(raw)                     # default set
         score(raw, [VehicleCapacityCost(), UnassignedVisitsCost(), TravelTimeCost(weight=10)])
         score(raw, [TravelTimeCost(), TravelTimeCost(exponent=2, offset=3600)])
 
-    No solver and no search are involved. The arithmetic matches the engine —
-    each evaluated unit (a vehicle; the global's total) contributes ``weight *
-    shape(cost, exponent, offset, clip)`` and hard contributions are **rounded
-    per unit** before summing (the same order as the engine's applyRaw;
-    rounding the total afterwards gives different values). A second pick of a
-    constraint reads the same raw costs with its own knobs.
-
-    When ``constraints`` is given, only those constraints are scored — the same
-    semantics as `get_constraints` — and ``profile_forbidden_visit_cost`` at its
-    defaults besides when ``costs`` holds one more instance of it than the picks
-    (`with_always_on`): every solve scores it hard on a plan with forbidden visits,
-    and `vrp.constraint_costs` reports that instance. Unknown names raise ValueError.
-
-    The returned value is the **engine-level** (hard, soft): the medium level
-    (``unassigned_visits_cost``) is folded into soft as ``medium * 10^9``, the
-    ``medium_fold`` every entry of ``costs`` carries. To compare with the split
-    levels of `plan.score`, fold the same way first.
+    The result equals the engine's: each vehicle contributes ``weight * shape(cost, exponent, offset, clip)``,
+    hard contributions rounded per unit. Only the listed constraints are scored (None = the defaults), plus the
+    always-on ``profile_forbidden_visit_cost`` when ``costs`` has one more instance of it than the picks.
+    Unknown names raise ValueError. It is the engine-level (hard, soft): medium is folded into soft at 10^9 per
+    unit.
     """
     return score_costs(costs, with_always_on(get_constraints(constraints), costs, ProfileForbiddenVisitCost))

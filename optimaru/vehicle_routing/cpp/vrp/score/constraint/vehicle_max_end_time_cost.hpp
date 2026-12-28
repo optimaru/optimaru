@@ -5,16 +5,10 @@
 
 namespace vrp {
 
-// Hard, weight 1: vehicleMaxEndTimeCost -- how far the route ends after
-// Vehicle::maxEndTime (the vehicle's own deadline; a visit's window is
-// maxEndTimeCost). Raw cost per vehicle = max(0, route end time -
-// maxEndTime) seconds while maxEndTime > 0, where an empty route ends at its
-// departure time; 0 = back in time, or no limit set (the pool list costs 0).
-// Previewed in O(pieces) on a plan without breaks whose visits have one
-// window each: the candidate route's end follows from the time-window
-// segments of its pieces (vrp::timeRoute); otherwise the
-// written-out route is walked (cost()). The reference full recompute
-// (ScoreCalculator::score) scores the same rule at the same weight and level.
+// Routes that end after the vehicle's own deadline (a visit's window is maxEndTimeCost). Per
+// vehicle with maxEndTime > 0: max(0, route end - maxEndTime) seconds; an empty route ends at its
+// departure time. Previewed in O(pieces) from the time-window segments (vrp::timeRoute); with
+// breaks or several windows on a visit, the written-out route is walked.
 struct VehicleMaxEndTimeCost final : detail::SummedUnitConstraint {
     // Reads no more of a vehicle than lists_alike compares (domain.hpp).
     bool tells_alike_lists_apart() const override { return false; }
@@ -44,7 +38,6 @@ struct VehicleMaxEndTimeCost final : detail::SummedUnitConstraint {
     }
 
 protected:
-    // A vehicle without a deadline is never late: no move or preview asks it.
     bool costsNothingOn(const Vehicle& vehicle) const override { return vehicle.maxEndTime <= 0; }
 };
 

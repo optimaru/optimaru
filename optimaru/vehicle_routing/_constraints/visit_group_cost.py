@@ -2,10 +2,10 @@ from ..._constraint import Constraint
 
 
 class VisitGroupCost(Constraint):
-    """Grouped visits that are apart from the rest of their group. Default: hard, weight 1000.
+    """Grouped visits that are apart from the rest of their group, one total. Default: hard, weight 1000.
 
-    The visits of a `group` are one job: they ride one vehicle together, or all wait.
-    A global constraint, since a group spans routes. Engine-only (no CP-SAT plugin)."""
+    The visits of a `group` ride one vehicle together, or all stay unassigned.
+    """
 
     name = "visit_group_cost"
     label_en = "Visit group"

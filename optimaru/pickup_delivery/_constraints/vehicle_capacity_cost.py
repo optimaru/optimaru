@@ -2,11 +2,11 @@ from ..._constraint import Constraint
 
 
 class VehicleCapacityCost(Constraint):
-    """Load accumulated along the route above vehicle capacity. Default: hard, weight 1.
+    """Load above the vehicle's capacity, summed over the stops after which it is above. Default: hard, weight 1.
 
-    Goods board at the pickup and leave at the matching dropoff, so what must fit
-    is the **peak** in between, not the route total. The excess is charged at
-    every node where it persists — exactly like a full recompute."""
+    Goods board at the pickup and leave at the dropoff, so the load at each point of the route counts, not the
+    route's total.
+    """
 
     name = "vehicle_capacity_cost"
     label_en = "Vehicle capacity"

@@ -1,11 +1,9 @@
-"""JSON request/response contract shared by PDP solver backends.
+"""The pickup-and-delivery problem, request and solution as pydantic models, the JSON contract.
 
-A route starts at its vehicle's `start_depot` and ends at its `end_depot`, or at
-its last stop when there is none (an open route). Driving seconds and meters
-come from the vehicle's travel profile (`PdpInput.profiles`, dicts keyed by depot
-and stop ids); without one, straight lines between the coordinates. A profile also
-names the requests its vehicles may not carry (`forbidden_requests`) and those they
-are preferred for (`preferred_requests`).
+Times are integer seconds from a common day start. A route starts at its vehicle's `start_depot` and ends at its
+`end_depot`, or at its last stop when there is none. Driving seconds and meters come from the vehicle's travel
+profile (`PdpInput.profiles`, dicts keyed by depot and stop ids), or from straight lines between the
+coordinates.
 """
 
 from __future__ import annotations
@@ -237,13 +235,13 @@ class PdpInput(StrictModel):
                     )
 
     def _check_groups(self) -> None:
-        """The requests of a group ride one vehicle, so two cannot be bound to different ones."""
+        """The requests of a group ride one vehicle, so two of them cannot be bound to different ones."""
         pinned_on = {stop_id: v.id for v in self.vehicles for stop_id in v.initial_route[: v.pinned_stops]}
         bound: dict[str, tuple[str, str]] = {}  # group -> (vehicle, the request that binds it)
         for delivery in self.deliveries:
             if not delivery.group:
                 continue
-            # A request is bound by its required vehicle, else by the vehicle that pins one of its stops.
+            # Bound by its required vehicle, else by the vehicle that pins one of its stops.
             vehicle = (
                 delivery.required_vehicle or pinned_on.get(delivery.pickup.id) or pinned_on.get(delivery.dropoff.id)
             )
@@ -294,11 +292,8 @@ class PdpStop(StrictModel):
 
 
 class VehicleMetrics(StrictModel):
-    """Per-vehicle figures derived from a finished route (post-processing).
-
-    Nothing here is scored. The numbers are recomputed from the reported stop
-    order and arrival times with the vehicle's travel profile, so every
-    backend reports them identically for the same routes.
+    """Figures of one finished route: not scored, recomputed from the reported stops with the vehicle's travel
+    profile.
     """
 
     stops: int = 0
@@ -325,13 +320,11 @@ class PdpSolution(StrictModel):
 
 
 def to_plan(model_input: PdpInput, *, name: str = "plan") -> _core.PdpRoutePlan:
-    """Build the C++ PdpRoutePlan from the pydantic input.
+    """The engine object of the input.
 
-    The locations are the depots, then each request's pickup and dropoff, in input
-    order; each profile's dicts become square matrices over them
-    (`profile_matrices`), and the engine fills what a profile does not give from
-    the coordinates. The request lists of the profiles the vehicles drive on become
-    `ProfileRequests` entries, which each vehicle names by `profile_requests_index`."""
+    The locations are the depots, then each request's pickup and dropoff, in input order. The request lists of
+    the profiles that vehicles drive on become `ProfileRequests` entries, named by `profile_requests_index`.
+    """
     locations = [_core.Location(*depot.location) for depot in model_input.depots]
     depot_index = {depot.id: i for i, depot in enumerate(model_input.depots)}
     places = [depot.id for depot in model_input.depots]
@@ -426,11 +419,10 @@ def to_plan(model_input: PdpInput, *, name: str = "plan") -> _core.PdpRoutePlan:
 
 
 def vehicle_metrics(plan: _core.PdpRoutePlan, routes: dict[str, list[PdpStop]]) -> dict[str, VehicleMetrics]:
-    """Post-process finished routes into per-vehicle figures.
+    """The figures of every finished route.
 
-    Works for any backend: it only needs the stop order and the arrival times
-    the backend reported, and re-derives departures as
-    ``max(arrival, min_start_time) + service_duration``.
+    Needs only the stop order and the arrival times. Departures are ``max(arrival, min_start_time) +
+    service_duration``.
     """
     node_by_id = {node.id: node for node in plan.nodes}
     deliveries = plan.deliveries  # read once: each read copies the whole list out of the engine
@@ -502,13 +494,13 @@ def parameter_uses(model_input: PdpInput) -> list[ParameterUse]:
     any of their costs is refused.
 
     Forbidden requests are not here (their cost is always on), nor profile distances (the solution reports
-    driving meters from them, whatever the constraints).
+    driving meters whatever the constraints).
     """
     uses = []
     for vehicle in model_input.vehicles:
         for field, default, costs in _VEHICLE_COSTS:
             value = getattr(vehicle, field)
-            # max_stops 0 lifts the cap, so it asks for nothing either.
+            # max_stops 0 lifts the cap, so it needs no cost.
             if is_set(value, default) and not (field == "max_stops" and value == 0):
                 uses.append(ParameterUse(f"vehicle {vehicle.id}", field, default, costs))
     for delivery in model_input.deliveries:
@@ -520,7 +512,7 @@ def parameter_uses(model_input: PdpInput) -> list[ParameterUse]:
                 uses.append(ParameterUse(f"stop {stop.id}", "max_end_time", 24 * 3600, ("max_end_time_cost",)))
     driven = {vehicle.profile for vehicle in model_input.vehicles}
     for name, profile in model_input.profiles.items():
-        # A profile no vehicle drives on prefers nothing, so it asks for no cost.
+        # A profile no vehicle drives on prefers nothing.
         if profile.preferred_requests and name in driven:
             uses.append(
                 ParameterUse(f"profile {name!r}", "preferred_requests", [], ("profile_preferred_request_cost",))
@@ -530,10 +522,12 @@ def parameter_uses(model_input: PdpInput) -> list[ParameterUse]:
 
 @_api.request_solve("pickup-delivery", "PdpSolution")
 def solve_request(request: PdpRequest, *, constraints=None) -> PdpSolution:
-    """Solve a JSON-friendly request with the metaheuristic backend.
+    """Solve a request and return the solution as a model.
 
-    A parameter set away from its default whose costs the constraints leave out is refused
-    with ValueError (`parameter_uses`): the solve would not score it."""
+    ``constraints`` is the cost function (see `optimaru.pickup_delivery.constraints`), None = the defaults. A
+    request that sets a parameter whose costs the selection leaves out is refused with ValueError
+    (`parameter_uses`).
+    """
     plan = to_plan(request.model_input, name=request.name or "plan")
     constraints = check_parameters(
         parameter_uses(request.model_input),
@@ -550,7 +544,7 @@ def solve_request(request: PdpRequest, *, constraints=None) -> PdpSolution:
     apply_solver_parameters(config, request.solver_parameters)
     config.custom_moves = move_libraries_of(request)
     if request.stop_at_first_feasible:
-        # Hard 0: -(2**63) on medium/soft is "no floor" (the engine compares hard only).
+        # Hard 0; -(2**63) on medium and soft is "no floor".
         config.stop.target_score = (0, -(2**63), -(2**63))
     solver = _core.Solver(config)
     if constraints is None:
@@ -587,23 +581,15 @@ def solve_request(request: PdpRequest, *, constraints=None) -> PdpSolution:
 
 
 def with_initial_solution(problem: PdpRequest, solution: PdpSolution | dict[str, Any]) -> PdpRequest:
-    """Return a copy of `problem` whose search starts from `solution`.
+    """A copy of `problem` whose search starts from `solution`: what `solve_request` returned, or its JSON dict.
 
-    `solution` is what `solve_request` returned, as the model or as its JSON
-    dict. Each vehicle's `initial_route` becomes the stop ids of its route
-    there, replacing what `problem` had; a vehicle the solution leaves out
-    starts empty. Vehicles and stops are matched by id.
+    Vehicles and stops are matched by id. Each vehicle's `initial_route` becomes its route in `solution`, and a
+    vehicle left out starts empty. Stops in no route are placed by the construction; a solution that routes
+    every request is the exact start.
 
-    Stops in no route, the requests in `unassigned` included, are placed by
-    construction. A solution that routes every request is the exact starting
-    point.
-
-    A vehicle's `pinned_stops` stay fixed input: its route in `solution` must
-    start with them. Raises ValueError otherwise, on an unknown vehicle, and on
-    whatever the initial routes refuse: an unknown stop, a stop routed twice, or
-    a request whose pickup and dropoff are not together, pickup first. That
-    last one means a hard-infeasible result with a broken pair cannot be used
-    as a starting point.
+    `pinned_stops` stay as they are on `problem`. Raises ValueError for a route that does not start with its
+    vehicle's pinned stops, an unknown vehicle or stop, a stop routed twice, or a request whose pickup and
+    dropoff are not on one route, pickup first. So a result with a broken pair cannot be a start.
     """
     routes = PdpSolution.model_validate(solution).routes
     if unknown := routes.keys() - {vehicle.id for vehicle in problem.model_input.vehicles}:
@@ -619,11 +605,11 @@ def with_initial_solution(problem: PdpRequest, solution: PdpSolution | dict[str,
 
 
 def disruption_reference(request: PdpRequest, reference: PdpSolution | dict[str, Any]) -> _core.PdpRoutePlan:
-    """The reference of a ``DisruptionCost`` pick on `request`: the compiled plan holding the routes of `reference`.
+    """`reference` as the engine object a ``DisruptionCost`` pick on `request` compares with.
 
-    Its unassigned pool is left empty: the pool is a list to the engine, so a stop in it would
-    count when a later plan routes it, and a stop the reference does not route (unassigned in
-    it, or new since) has nothing to keep."""
+    Its unassigned list stays empty: the engine would count a stop in it that a later plan routes, and a stop
+    the reference does not route has no vehicle to keep.
+    """
     plan = to_plan(with_initial_solution(request, reference).model_input)
     plan.unassigned_node_indices = []
     return plan
@@ -634,10 +620,10 @@ def disruption(
 ) -> DisruptionReport:
     """How far `solution` moved from `reference`, two solutions of `request` matched by vehicle and stop id.
 
-    ``changed`` is the stops (pickups and dropoffs) on another vehicle than in `reference`, or now
-    unassigned (what `DisruptionCost` counts), ``by_unit`` the same by the vehicle id they left, and
-    ``reordered`` the stops whose predecessor on their route changed. `reference` may be a plan of
-    an earlier request: stops it does not route are new and never count."""
+    ``changed``: the stops (pickups and dropoffs) on another vehicle, or now unassigned (what `DisruptionCost`
+    counts). ``by_unit``: the same by the vehicle id they left. ``reordered``: the stops whose predecessor on
+    their route changed. `reference` may come from an earlier request: stops it does not route never count.
+    """
     plan = to_plan(with_initial_solution(request, solution).model_input)
     earlier = disruption_reference(request, reference)
     units = [vehicle.id for vehicle in request.model_input.vehicles] + ["(unassigned)"]

@@ -15,8 +15,8 @@ int addLocation(VehicleRoutePlan& plan, double latitude, double longitude) {
     return index;
 }
 
-// A uniform location in the demo's box, latitude drawn first: two statements,
-// because the order a call's arguments are evaluated in is the compiler's.
+// A uniform location in the demo's box. Two statements, because the evaluation order of call
+// arguments depends on the compiler.
 int addRandomLocation(VehicleRoutePlan& plan, std::mt19937_64& rng) {
     const double latitude = optimaru::random_real(rng, 43.751466, 43.809291);
     const double longitude = optimaru::random_real(rng, 11.177210, 11.290195);
@@ -54,8 +54,6 @@ VehicleRoutePlan buildRandomInstance(int visitCount, int vehicleCount, std::uint
         const bool isMorning = optimaru::random_bool(rng, 0.5);
         const Seconds minStart = isMorning ? hourMinute(8, 0) : hourMinute(13, 0);
         const Seconds maxEnd = isMorning ? hourMinute(12, 0) : hourMinute(18, 0);
-        // The fields past the service time keep their defaults (automatic
-        // unassigned penalty, no group, no order).
         plan.visits.push_back(Visit{std::to_string(i + 1), "visit" + std::to_string(i + 1),
                                     location, optimaru::random_int(rng, 1, 2), minStart, maxEnd,
                                     serviceMinutes[optimaru::random_int(rng, 0, 3)] * 60LL});

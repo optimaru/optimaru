@@ -1,4 +1,4 @@
-"""Visit groups: visits the input has merged into one job ride one vehicle together, in a partial order."""
+"""Visit groups: visits that ride one vehicle together, in a partial order."""
 
 import random
 
@@ -32,12 +32,12 @@ def visit(name: str, group: str | None = None, after=()) -> VisitModel:
 
 
 def vehicle(name: str, route=(), max_stops: int = 0) -> VehicleModel:
-    """A vehicle that starts at a depot of its own, named like it."""
+    """A vehicle that starts at its own depot, which has its name."""
     return VehicleModel(id=name, capacity=10, start_depot=name, max_stops=max_stops, initial_route=list(route))
 
 
 def line_input(vehicles, visits, places: dict[str, int]) -> RoutingInput:
-    """Everything sits on a line; `places` gives each vehicle's depot and each visit its position."""
+    """`places` gives the position on a line of each vehicle's depot and each visit."""
     order = [v.start_depot for v in vehicles] + [v.id for v in visits]
     return RoutingInput(
         depots=[DepotModel(id=v.start_depot, location=(37.5, 127.0)) for v in vehicles],
@@ -101,7 +101,7 @@ def test_a_group_no_vehicle_takes_whole_stays_unassigned_together(timelimit):
 
 
 def test_after_puts_a_visit_behind_the_ones_it_names():
-    # From w the cheapest order is b, c, d. `b` has to come after `d`.
+    # From w the cheapest order is b, c, d, but `b` comes after `d`.
     visits = [visit("a"), visit("b", "g", after=["d"]), visit("c", "g"), visit("d", "g")]
 
     solution = solve(two_ends(visits))
@@ -121,7 +121,7 @@ def test_without_an_order_the_same_group_is_served_the_cheapest_way():
 
 
 def test_an_order_is_partial_visits_it_does_not_relate_stay_free():
-    # Only `d` before `b`: `c` goes wherever driving is least, between them here.
+    # Only `d` before `b`: `c` goes where driving is least, between them.
     visits = [visit("b", "g", after=["d"]), visit("c", "g"), visit("d", "g")]
     places = {"v": 0, "b": 30, "c": 20, "d": 10}
 
@@ -145,8 +145,8 @@ def test_construction_puts_waiting_visits_where_their_group_already_rides(timeli
 
 
 def test_a_group_whose_start_vehicle_has_no_room_for_the_rest_is_moved_whole():
-    # `a` starts on v, which takes one visit. Construction offers `b` and `c` to v only, so they
-    # wait; the search then takes the whole group to w.
+    # `a` starts on v, which takes one visit. The construction offers `b` and `c` to v only, so they stay
+    # unassigned; the search then moves the whole group to w.
     vehicles = [vehicle("v", ["a"], max_stops=1), vehicle("w", max_stops=3)]
     visits = [visit("a", "g"), visit("b", "g"), visit("c", "g")]
     model_input = two_ends(visits, vehicles)
@@ -160,9 +160,8 @@ def test_a_group_whose_start_vehicle_has_no_room_for_the_rest_is_moved_whole():
 
 
 def test_groups_of_one_do_not_change_how_a_plan_is_scored():
-    # Every visit names its own group, as input that carries a group on every order does. Nothing
-    # is kept together: the solve ends as it does without groups, one visit per vehicle
-    # (`max_stops`) and the third one left out.
+    # A group per visit keeps nothing together: one visit per vehicle (`max_stops`), the third left out, as
+    # without groups.
     vehicles = [vehicle("v", max_stops=1), vehicle("w", max_stops=1)]
     plan = to_plan(two_ends([visit("a", "g1"), visit("b", "g2"), visit("c", "g3")], vehicles))
     config = vrp.SolverConfig()
@@ -176,8 +175,7 @@ def test_groups_of_one_do_not_change_how_a_plan_is_scored():
     assert str(plan.score) == str(ungrouped.score)
     assert costs(two_ends([visit("a", "g1"), visit("b", "g2"), visit("c", "g3")], vehicles), "visit_group_cost") == 0
 
-    # With a second visit in one of the groups the same call scores the default set: one visit
-    # per vehicle, and the group of two fits neither.
+    # A second visit in one of the groups: it fits neither vehicle.
     plan = to_plan(two_ends([visit("a", "g1"), visit("b", "g1"), visit("c", "g3")], vehicles))
     vrp.solve(plan, config=config)
 
@@ -211,7 +209,7 @@ def test_the_group_cost_counts_the_visits_apart_from_most_of_their_group():
     assert on(["a", "b"], [], []) == 1  # one left waiting
     assert on(["a"], [], []) == 1  # one riding while the others wait
     assert on(["a"], ["b"], ["c"]) == 2  # spread over three vehicles
-    assert on(["a"], ["b"], []) == 2  # two vehicles and the pool
+    assert on(["a"], ["b"], []) == 2  # two vehicles and unassigned
 
 
 def test_the_order_cost_counts_the_pairs_served_the_wrong_way_round():
@@ -236,8 +234,8 @@ def test_a_group_of_one_costs_nothing_by_itself():
 
 
 def test_the_group_constraint_can_be_made_soft_but_not_left_out():
-    # Each vehicle takes one visit, so the group cannot ride together. Kept hard it waits whole;
-    # soft at a weight below what an unassigned visit costs, it is split over the two vehicles.
+    # Each vehicle takes one visit. On hard the group stays unassigned; on soft, at a weight below the cost of
+    # an unassigned visit, it is split.
     vehicles = [vehicle("v", max_stops=1), vehicle("w", max_stops=1)]
     model_input = two_ends([visit("a", "g"), visit("b", "g")], vehicles)
     others = [spec for spec in get_constraints() if spec.name != "visit_group_cost"]
@@ -246,13 +244,13 @@ def test_the_group_constraint_can_be_made_soft_but_not_left_out():
 
     assert soft.feasible and not soft.unassigned
     assert vehicle_of(soft) == {"a": "v", "b": "w"}
-    # Left out, the groups would be ignored: refused.
+    # Leaving the cost out would ignore the groups.
     with pytest.raises(ValueError, match="sets group, but the constraints leave out visit_group_cost"):
         solve(model_input, constraints=others)
 
 
 def test_the_order_constraint_can_be_made_soft():
-    # `b` after `d` costs 40 more seconds of driving on w; at 1 soft it is not worth keeping.
+    # `b` after `d` costs 40 s more driving on w, too much for a weight of 1 soft.
     visits = [visit("b", "g", after=["d"]), visit("c", "g"), visit("d", "g")]
     places = {"w": 10_000, "b": 10_010, "c": 10_020, "d": 10_030}
     others = [spec for spec in get_constraints() if spec.name != "visit_order_cost"]
@@ -342,8 +340,8 @@ def test_to_plan_numbers_the_groups_in_input_order_and_resolves_after():
 
 @pytest.mark.parametrize("entry", ["solve", "Solver.solve"])
 def test_every_entry_point_scores_groups_on_a_plan_without_being_asked(entry):
-    # No vehicle takes both visits of the group (one visit each), so it has to wait whole.
-    # Scored on the four core constraints alone, routing the two apart would look feasible and better.
+    # Each vehicle takes one visit, so the group stays unassigned. By the four core constraints alone, splitting
+    # it would look better.
     vehicles = [vehicle("v", max_stops=1), vehicle("w", max_stops=1)]
     plan = to_plan(two_ends([visit("a", "g"), visit("b", "g")], vehicles))
     config = vrp.SolverConfig()
@@ -364,7 +362,7 @@ def as_tuple(score) -> tuple[int, int, int]:
 
 
 def test_calculate_score_reads_a_grouped_plan_as_the_solve_scored_it():
-    # No vehicle takes both visits of the group, so the solve leaves them waiting together.
+    # Each vehicle takes one visit, so the group stays unassigned.
     vehicles = [vehicle("v", max_stops=1), vehicle("w", max_stops=1)]
     plan = to_plan(two_ends([visit("a", "g"), visit("b", "g"), visit("c")], vehicles))
     config = vrp.SolverConfig()
@@ -408,8 +406,7 @@ def test_calculate_score_prices_groups_and_order_on_a_plan_built_by_hand(routes,
     ],
 )
 def test_scoring_a_plan_refuses_an_order_the_solve_refuses(read, after, message):
-    # The indices come from Python and the order constraint reads them as indices,
-    # so every way to score a plan checks them first.
+    # The order constraint reads the indices given from Python, so every way to score a plan checks them first.
     plan = to_plan(two_ends([visit("a", "g"), visit("b", "g"), visit("c")], [vehicle("v", ["a", "b"]), vehicle("w")]))
     visits = plan.visits
     visits[0].after_visit_indices = after
@@ -422,8 +419,8 @@ def test_scoring_a_plan_refuses_an_order_the_solve_refuses(read, after, message)
 
 
 def test_a_constraint_list_without_the_group_rule_is_used_as_it_is():
-    # The group starts on two vehicles and neither takes both visits. With the caller's own
-    # list, which leaves `visit_group_cost` out, nothing in the score is wrong with that.
+    # The group starts on two vehicles that take one visit each. A list without `visit_group_cost` finds nothing
+    # wrong with that.
     vehicles = [vehicle("v", ["a"], max_stops=1), vehicle("w", ["b"], max_stops=1)]
     plan = to_plan(two_ends([visit("a", "g"), visit("b", "g")], vehicles))
     config = vrp.SolverConfig()
@@ -457,8 +454,9 @@ def test_the_group_operator_can_be_turned_off_and_its_knob_is_checked():
 
 
 def grouped_input(visits: int, vehicles: int, size: int, seed: int) -> RoutingInput:
-    """Random visits with morning or afternoon windows, the first two thirds in groups of `size`,
-    each group a chain in the order its windows open."""
+    """Random visits with morning or afternoon windows. The first two thirds are in groups of `size`, each a chain
+    in the order its windows open.
+    """
     rng = random.Random(seed)
     stops = []
     for index in range(visits):
@@ -502,8 +500,8 @@ def groups_are_whole_and_in_order(model_input: RoutingInput, solution) -> bool:
 
 @pytest.mark.parametrize("path", ["groups", "a constraint list", "solve_request"])
 def test_parallel_starts_return_the_best_single_start_on_the_constraint_path(path):
-    # Start i searches with random_seed + i on constraints of its own and the best score wins,
-    # so three step-limited starts return what the best of three single-start solves does.
+    # Start i searches with random_seed + i and the best score wins: three step-limited starts equal the best of
+    # three single ones.
     model_input = grouped_input(24, 3, size=3, seed=4)
 
     def score(seed: int, starts: int) -> str:
@@ -536,8 +534,8 @@ def test_parallel_starts_return_the_best_single_start_on_the_constraint_path(pat
 
 
 def test_on_new_best_reports_from_parallel_starts_on_a_constraint_list():
-    # The picks are Python objects: every start's calculator is built from them with the GIL
-    # held, and the first start's callback takes it back while the others search.
+    # Every start's calculator is built from the Python picks with the GIL held, and the first start's callback
+    # takes it back while the others search.
     plan = to_plan(grouped_input(24, 3, size=3, seed=4))
     config = vrp.SolverConfig()
     config.stop.time_limit_seconds = 60.0
@@ -555,8 +553,7 @@ def test_on_new_best_reports_from_parallel_starts_on_a_constraint_list():
         on_new_best=lambda step, score: reported.append((step, as_tuple(score))),
     )
 
-    # Only the first start reports, so the plan (the best of three) is at least as good as
-    # the last report.
+    # Only the first start reports, so the best of three is at least as good as the last report.
     assert reported and reported[-1][1][0] == 0
     assert as_tuple(plan.score) >= reported[-1][1]
     assert [step for step, _ in reported] == sorted(step for step, _ in reported)

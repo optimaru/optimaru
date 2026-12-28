@@ -1,5 +1,5 @@
-// Pickup-and-delivery tests: the coupling constraints, the incremental
-// calculator against the full recompute, and the engine integration.
+// The constraints, the incremental calculator against the full recompute, and the engine
+// integration.
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -28,8 +28,7 @@ namespace {
 using optimaru::testing::check;
 using optimaru::testing::failures;
 
-// A vehicle with the four fields these tests set; every other field keeps its
-// default (no route policy, an empty route).
+// The four fields these tests set; the others keep their defaults (no limits, an empty route).
 Vehicle vehicleAt(std::string id, int capacity, int home, Seconds departure) {
     Vehicle vehicle;
     vehicle.id = std::move(id);
@@ -39,10 +38,8 @@ Vehicle vehicleAt(std::string id, int capacity, int home, Seconds departure) {
     return vehicle;
 }
 
-// A two-request instance with one vehicle, built by hand so the constraint
-// expectations are exact. `demand` is per request; the vehicle's capacity is
-// 10, so demand 4 leaves both requests carryable at once and demand 6 does not
-// — which is how the capacity case is isolated from the coupling cases.
+// Two requests of `demand` each and one vehicle of capacity 10: demand 4 fits both at once, demand
+// 6 does not.
 PdpRoutePlan buildTinyInstance(int demand = 4) {
     PdpRoutePlan plan;
     plan.name = "tiny";
@@ -68,7 +65,7 @@ void testCouplingConstraints() {
     std::printf("== PDP coupling constraints ==\n");
     const std::int64_t penalty = ScoreCalculator::kCouplingPenalty;
 
-    // Legal: p1 d1 p2 d2 on one vehicle.
+    // Feasible: p1 d1 p2 d2 on one vehicle.
     PdpRoutePlan legal = buildTinyInstance();
     legal.vehicles[0].nodeIndices = {0, 1, 2, 3};
     legal.rebuildUnassignedPool();
@@ -77,8 +74,8 @@ void testCouplingConstraints() {
     check(s.medium == 0, "nothing unassigned when every stop is routed");
     check(s.soft < 0, "travel time is penalized on the soft level");
     {
-        // The route is open by default: home -> p1 -> d1 -> p2 -> d2 with no
-        // leg back. An end depot at home adds exactly d2 -> home.
+        // The route is open by default. An end depot at the start adds exactly the leg from d2
+        // back.
         const std::vector<int>& route = legal.vehicles[0].nodeIndices;
         Seconds open = 0;
         int previous = legal.vehicles[0].startLocationIndex;
@@ -105,7 +102,7 @@ void testCouplingConstraints() {
     check(ScoreCalculator::score(reversed).hard == -penalty,
           "dropoff before pickup is penalized once");
 
-    // Half-assigned: p1 routed, d1 left out.
+    // Half routed: p1 on the route, d1 not.
     PdpRoutePlan half = buildTinyInstance();
     half.vehicles[0].nodeIndices = {0, 2, 3};
     half.rebuildUnassignedPool();
@@ -120,22 +117,21 @@ void testCouplingConstraints() {
     check(droppedScore.medium == -10,
           "a dropped request costs its two service durations (5+5 min)");
 
-    // Capacity: with demand 6 each, carrying both at once is 12 > capacity 10.
+    // Demand 6 each: both at once is 12 on a capacity of 10.
     PdpRoutePlan overloaded = buildTinyInstance(/*demand=*/6);
     overloaded.vehicles[0].nodeIndices = {0, 2, 1, 3};  // p1 p2 d1 d2
     overloaded.rebuildUnassignedPool();
     check(ScoreCalculator::score(overloaded).hard == -2,
           "the running-load peak is what breaks capacity (12 > 10)");
 
-    // The same demand carried one request after the other fits fine — the
-    // distinction that makes this a running-load check and not a route total.
+    // One after the other fits: the load on board counts, not the route's total.
     PdpRoutePlan sequential = buildTinyInstance(/*demand=*/6);
     sequential.vehicles[0].nodeIndices = {0, 1, 2, 3};
     sequential.rebuildUnassignedPool();
     check(ScoreCalculator::score(sequential).hard == 0,
           "the same demand is feasible when the requests do not overlap");
 
-    // Split across vehicles.
+    // Split over two vehicles.
     PdpRoutePlan split = buildTinyInstance();
     split.vehicles.push_back(vehicleAt("2", 10, 0, hourMinute(7, 0)));
     split.vehicles[0].nodeIndices = {0, 2, 3};
@@ -146,10 +142,6 @@ void testCouplingConstraints() {
     std::printf("\n");
 }
 
-// A request left out costs its service minutes and 1 at least, on the
-// full recompute and on the default assembly alike; a plan whose indices
-// are out of range, or that pins a request on another vehicle than the one it
-// must ride, is refused.
 bool refuses(PdpRoutePlan plan, bool bySolve = false) {
     try {
         if (bySolve) {
@@ -167,7 +159,7 @@ bool refuses(PdpRoutePlan plan, bool bySolve = false) {
 
 void testUnassignedFloorAndPlanChecks() {
     std::printf("== Unassigned floor and refused plans ==\n");
-    // Services of 0 + 0, 59 + 60 and 300 + 300 seconds: 1 (the floor), 1 and 10.
+    // Services of 0 + 0, 59 + 60 and 300 + 300 seconds: 1 (the minimum), 1 and 10.
     PdpRoutePlan plan = buildTinyInstance();
     plan.nodes[0].serviceDuration = 0;
     plan.nodes[1].serviceDuration = 0;
@@ -190,7 +182,7 @@ void testUnassignedFloorAndPlanChecks() {
     addDefaultConstraints(decomposed);
     decomposed.rebuild(plan);
     check(decomposed.score() == toEngineScore(full), "default assembly == full at the floor");
-    // Routing the request with no service time now pays: nothing is left out for free.
+    // Routing requests without service time pays.
     Solver::Config config;
     config.step_limit = 2000;
     config.seed = 1;
@@ -262,8 +254,7 @@ void testIncrementalMatchesFullRecompute() {
         const int element = Descriptor::remove_element(plan, from, position);
         calculator.after_list_edit(from);
 
-        // Score in the transient half-assigned state too: the engine does
-        // exactly this between a remove and the matching insert.
+        // Also with the request half routed, as between a remove and its insert.
         if (!(scoreNow() == ScoreCalculator::score(plan))) {
             ok = false;
             std::printf("    step %d (mid-move): incremental %s != full %s\n", step,
@@ -289,9 +280,9 @@ void testIncrementalMatchesFullRecompute() {
     std::printf("\n");
 }
 
-// Every kind of move the engine previews: the previewed score is the score of
-// the move applied, and that is the score of a fresh assembly. On a plan that
-// uses every policy, group and binding, with every constraint at a weight.
+// Every kind of move the engine previews: the previewed score equals the score after the move and
+// that of a fresh assembly. The plan uses every limit, group and binding, and every constraint has
+// a weight.
 void testPreviews() {
     std::printf("== Move previews == the move applied ==\n");
     struct Case {
@@ -312,7 +303,7 @@ void testPreviews() {
                  assembly.offset("maxTravelTimeCost", 60.0);
                  assembly.level("sameVehicleCost", optimaru::Level::Soft);
              }},
-            // An unclipped offset prices the vehicle without the limit too.
+            // An unclipped offset also charges the vehicle without the limit.
             {"an unclipped offset", true,
              [](ConstraintAssembly& assembly) {
                  assembly.soft("maxStopsCost").clip("maxStopsCost", false);
@@ -340,7 +331,7 @@ void testPreviews() {
             plan.vehicles[0].profileRequestsIndex = 0;
             plan.vehicles[3].profileRequestsIndex = 1;
         }
-        // The first two thirds of the requests on routes, the rest in the pool.
+        // The first two thirds of the requests on routes, the others unassigned.
         for (std::size_t d = 0; d < 17; ++d) {
             std::vector<int>& route = plan.vehicles[d % plan.vehicles.size()].nodeIndices;
             route.push_back(plan.deliveries[d].pickupNodeIndex);
@@ -367,7 +358,7 @@ void testPreviews() {
             const auto part = optimaru::testing::run_preview_parity(editor, calculator, rng(), 200);
             parity.previewed += part.previewed;
             parity.mismatches += part.mismatches;
-            // The lists change shape between the rounds.
+            // The lists change between the rounds.
             for (int i = 0; i < 6; ++i) {
                 const int from = below(Lists::list_count(plan));
                 if (Lists::list_size(plan, from) == 0) continue;
@@ -442,35 +433,21 @@ void testFullAssert() {
     std::printf("\n");
 }
 
-// Tightens an instance until requests genuinely have to be dropped: fewer
-// seats and narrower windows than the generator's defaults.
+// Lower capacity and narrower windows, until some requests have to stay unassigned.
 PdpRoutePlan tighten(PdpRoutePlan plan, int capacity, Seconds windowMinutes) {
     for (Vehicle& vehicle : plan.vehicles) {
         vehicle.capacity = capacity;
-        // The A/B below was measured on classic round trips. Open routes (the
-        // default) loosen the soft landscape enough that a 4-second budget no
-        // longer separates the two configurations reliably, so the fixture
-        // keeps the closed routes the measurements were taken on.
+        // Round trips: open routes (the default) separate the two configurations less clearly.
         vehicle.endLocationIndex = vehicle.startLocationIndex;
     }
     for (Node& node : plan.nodes) node.maxEndTime = node.minStartTime + windowMinutes * 60;
     return plan;
 }
 
-// What working in whole requests is for: the defaults (the pair operators and
-// the request moves) against the engine's stop-granular moves alone.
-//
-// Moving a request into or out of the unassigned pool is only reachable as a
-// whole-request move. A single stop moved into the pool leaves a half-assigned
-// request, which is hard-infeasible and therefore always rejected — so
-// without one the set of routed requests is frozen at whatever the
-// construction heuristic produced, and the search can only reorder within it.
-// The guide's "What they are worth" table has the measurements by tightness.
-//
-// The check runs on a step budget, not wall clock, and compares the MEDIUM
-// level only: with a time budget the outcome depended on the machine. At 100k
-// steps every seed routes more requests with the request-level operators
-// (5/0), and the same seed gives the same result anywhere.
+// The defaults against the engine's moves of single stops alone. Such a move can only leave a
+// request half routed, which costs hard, so without the request operators the set of routed
+// requests hardly changes after the construction. Compared on medium only, with a step limit so
+// that the result does not depend on the machine.
 void testPairOperatorsMatter() {
     std::printf("== Request-level operators vs built-ins alone (tight instance) ==\n");
     int pairWins = 0;
@@ -508,9 +485,8 @@ void testPairOperatorsMatter() {
     std::printf("\n");
 }
 
-// A line, built by hand so each insertion is exact: every stop sits at 0 and
-// each vehicle at its entry of `homes`, one seat each. A request has to be
-// picked up by `pickupClose` and dropped off two service times after that.
+// Every stop is at 0, each vehicle at its entry of `homes`, one seat each. A request has to be
+// picked up by `pickupClose` and dropped off within two service times after that.
 constexpr Seconds kLineService = 1000;
 
 struct LineRequest {
@@ -550,24 +526,22 @@ PdpRoutePlan buildLine(const std::vector<Seconds>& homes,
     return plan;
 }
 
-// No search at all, so these are the construction's own decisions. The default
-// ScoreCalculator score has no requiredVehicleCost, so the checks look at the
-// routes.
+// No search, so these are the construction's decisions.
 void testConstructionRespectsRequiredVehicle() {
     std::printf("== Construction and the required vehicle ==\n");
     Solver::Config config;
     config.time_limit = std::chrono::milliseconds(0);
 
-    // The bound request is right next to vehicle 0 and bound to vehicle 1.
+    // The bound request is next to vehicle 0 and bound to vehicle 1.
     PdpRoutePlan detour = buildLine({0, 1000}, {{1, 100000}});
     Solver(config).solve(detour);
     check(detour.vehicles[0].nodeIndices.empty() &&
                   detour.vehicles[1].nodeIndices == std::vector<int>({0, 1}),
           "a bound request goes on its vehicle, not on the cheapest one");
 
-    // Vehicle 0 has room for one of the two. The free one has the tighter
-    // window and the shorter trip, so taking the requests in window order
-    // would strand the bound one although vehicle 1 can serve the free one.
+    // Vehicle 0 has room for one of the two. The free one has the tighter window and the shorter
+    // trip, so in window order it would take the bound one's place, although vehicle 1 can serve
+    // it.
     PdpRoutePlan contested = buildLine({0, 100}, {{-1, 1200}, {0, 1300}});
     Solver(config).solve(contested);
     check(contested.vehicles[0].nodeIndices == std::vector<int>({2, 3}) &&
@@ -616,8 +590,8 @@ void verifyStopAtFirstFeasibleLimit() {
 
 }  // namespace
 
-// The engine finds the unassigned pool through the traits (a stopped
-// construction parks its tail there: construct/cheapest_insertion.hpp).
+// The engine finds the unassigned list through the traits: a stopped construction puts the
+// remaining stops there (construct/cheapest_insertion.hpp).
 static_assert(optimaru::has_unassigned_list_v<optimaru::SolutionTraits<pdp::PdpRoutePlan>,
                                               pdp::PdpRoutePlan>,
               "the traits name the unassigned pool");

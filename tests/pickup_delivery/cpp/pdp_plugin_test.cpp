@@ -1,34 +1,4 @@
-// Constraint assembly (pdp/constraints.hpp) tests, engine test/ style: check() + a
-// non-zero exit on any failure.
-//   (a) the default assembly on the engine's DecomposedObjective
-//       reproduces ScoreCalculator::score bit-for-bit on 300 random route
-//       layouts (unassigned visits included)
-//   (b) incremental score == full recompute across 1500 random sequence moves
-//       driven through the engine's Editor protocol
-//   (c) partial assemblies: each component isolates its own term
-//   (d) weight / level overrides
-//   (e) constraint_totals() explains exactly the reported score
-//   (f) a 2-second solve(plan, calculator) under ScoreChecks::Full; the score it
-//       reports == a ScoreCalculator recompute of the final solution
-//   (g) the pair move takes a misplaced bound request to its vehicle
-//   (h) pinned stops and bound requests hold when other hard constraints are broken
-//   (i) every component's raw cost by hand: one positive and one zero case
-//   (j) the catalog (info()) == each component's kDefaultWeight / kDefaultLevel
-//   (k) the medium level: fold, hard() / soft() / weight on
-//       unassignedRequestsCost, and incremental == full with those overrides
-//   (l) repeated components and the offset / clip knobs: a hand-calculated
-//       repeat (travel + 0.5 x travel^2), threshold / literal / negative
-//       offsets by hand (an idle vehicle counts in literal mode, the pool
-//       only for the two components that price it), the global's total
-//       shaped once, the literal formula refused on hard at reset and kept
-//       on soft and medium, incremental == a fresh recompute over a random
-//       walk, every preview == the applied score under ScoreChecks::Full and a
-//       ScoreChecks::Full solve with repeated, shifted components
-//   (m) negative thresholds (a fixed charge per non-zero unit, real-valued
-//       radius included): previews == applied score under ScoreChecks::Full, a
-//       ScoreChecks::Full solve, and after a 20000-step solve plan.score == a fresh
-//       recompute == the last (incremental) on_new_best report
-//   (o) the enclosing radius does not depend on the order of the stops
+// The constraint assembly (pdp/constraints.hpp) against ScoreCalculator and costs by hand.
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -64,8 +34,8 @@ Score scoreWith(DecomposedCalculator& calculator, PdpRoutePlan& plan) {
     return fromEngineScore(calculator.score());
 }
 
-// Spreads every visit over the vehicles at random; `poolRate` of them go to
-// the unassigned pool list and another `poolRate` into no list at all.
+// Puts every stop at a random place: `poolRate` of them in the unassigned list and as many in no
+// list at all.
 void randomizeRoutes(PdpRoutePlan& plan, std::mt19937_64& rng, double poolRate) {
     for (Vehicle& vehicle : plan.vehicles) vehicle.nodeIndices.clear();
     plan.unassignedNodeIndices.clear();
@@ -106,10 +76,7 @@ void verifyAssemblyParity() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (b) Incremental score == full recompute across a random walk of sequence
-// mutations, driven through the Editor.
-// -------------------------------------------------------------------------
+// Incremental score == full recompute over random list edits through the Editor.
 void verifyIncremental() {
     std::printf("== (b) Incremental == full recompute ==\n");
     PdpRoutePlan plan = buildRandomInstance(20, 4, /*seed=*/11);
@@ -151,9 +118,7 @@ void verifyIncremental() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (c) Each component in isolation carries exactly its own level.
-// -------------------------------------------------------------------------
+// Each component alone scores on its own level only.
 void verifyPartialAssemblies() {
     std::printf("== (c) Single-component assemblies ==\n");
     PdpRoutePlan plan = buildRandomInstance(16, 3, /*seed=*/21);
@@ -248,9 +213,6 @@ void verifyConstraintTotals() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (f) ScoreChecks::Full solve.
-// -------------------------------------------------------------------------
 void verifyFullAssertSolve() {
     std::printf("== (f) FULL_ASSERT solve ==\n");
     PdpRoutePlan plan = buildRandomInstance(14, 3, /*seed=*/9);
@@ -276,8 +238,7 @@ void verifyFullAssertSolve() {
     }
     check(!corrupted, "2s FULL_ASSERT solve without score corruption");
     if (!corrupted) {
-        // ScoreCalculator::score() stores its result in plan.score, so keep the
-        // score the solve reported before recomputing.
+        // ScoreCalculator::score() overwrites plan.score, so keep the solve's score.
         const Score reported = plan.score;
         const Score recomputed = ScoreCalculator::score(plan);
         check(reported == recomputed, "the reported score == full recompute");
@@ -285,14 +246,11 @@ void verifyFullAssertSolve() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (g) The pair move takes a misplaced bound request straight to its vehicle.
-// -------------------------------------------------------------------------
+// The pair move takes a misplaced bound request straight to its vehicle.
 void verifyRepairHonoursRequiredVehicle() {
     std::printf("== (g) Repair and requiredVehicleCost ==\n");
-    // A single request, so no stop is routed near it and the pair move falls
-    // back on picking a vehicle. With only that move and a handful of steps, a
-    // pick among all the vehicles would almost never find the right one.
+    // One request, so no stop is routed near it and the pair move has to pick a vehicle: in these
+    // few steps a random pick among all of them would almost never be the right one.
     const int vehicleCount = 40;
     int repaired = 0;
     const int seeds = 5;
@@ -323,10 +281,7 @@ void verifyRepairHonoursRequiredVehicle() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (h) The score keeps pinned stops and bound requests where they belong, even
-// when something else is already broken.
-// -------------------------------------------------------------------------
+// Pinned stops and bound requests hold even when another hard constraint is broken.
 Solver::Config stepLimited(std::uint64_t seed) {
     Solver::Config config;
     config.step_limit = 20000;
@@ -341,8 +296,8 @@ void verifyPinnedAndBoundUnderPressure() {
     int stayedOff = 0;
     const int seeds = 5;
     for (int seed = 0; seed < seeds; ++seed) {
-        // Both pickups are pinned, the second one days late behind the first.
-        // Swapping them would save far more lateness, but the pins must hold.
+        // Both pickups are pinned, the second one days late behind the first. Swapping them would
+        // save far more lateness.
         PdpRoutePlan late = buildRandomInstance(2, 1, /*seed=*/23);
         const int first = late.deliveries[0].pickupNodeIndex;
         const int second = late.deliveries[1].pickupNodeIndex;
@@ -363,8 +318,7 @@ void verifyPinnedAndBoundUnderPressure() {
         const std::vector<int>& route = late.vehicles[0].nodeIndices;
         if (route.size() >= 2 && route[0] == first && route[1] == second) ++pinnedHeld;
 
-        // Vehicle 1 cannot reach the request in time and vehicle 0 is not
-        // allowed to take it.
+        // Vehicle 1 cannot reach the request in time, and vehicle 0 may not take it.
         PdpRoutePlan bound = buildRandomInstance(1, 2, /*seed=*/23);
         bound.deliveries[0].requiredVehicleIndex = 1;
         for (Seconds& seconds : bound.durationMatrices.front()[1]) seconds = 10000000;
@@ -378,15 +332,12 @@ void verifyPinnedAndBoundUnderPressure() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (i) Raw costs by hand: one positive and one zero case per component.
-// -------------------------------------------------------------------------
-// Two requests, two vehicles, an explicit driving matrix of 100 s per index
-// step (location k at longitude 0.001 * k on the equator, home = location 0):
+// Two requests, two vehicles, 100 s of driving per location step (location k at longitude 0.001 * k
+// on the equator, the depot at location 0):
 //   r1 = p1 (loc 1) -> d1 (loc 2), r2 = p2 (loc 3) -> d2 (loc 4), demand 4
-//   each, 60 s of service at every stop, windows [0, 24 h], vehicles of
-//   capacity 10 leaving at 0. With vehicle 0 on p1 d1 p2 d2 the arrivals are
-//   100, 260, 420, 580, the route ends at 640 and drives 400 s (open route).
+//   each, 60 s of service per stop, windows [0, 24 h], capacity 10, start 0.
+// With vehicle 0 on p1 d1 p2 d2 the arrivals are 100, 260, 420, 580; the open route ends at 640 and
+// drives 400 s.
 PdpRoutePlan buildHandInstance() {
     PdpRoutePlan plan;
     plan.name = "hand";
@@ -411,15 +362,15 @@ PdpRoutePlan buildHandInstance() {
     return plan;
 }
 
-// Vehicle 0 serves p1 d1 p2 d2; vehicle 1 and the pool are empty.
+// Vehicle 0 serves p1 d1 p2 d2; vehicle 1 and the unassigned list are empty.
 PdpRoutePlan handRouted() {
     PdpRoutePlan plan = buildHandInstance();
     plan.vehicles[0].nodeIndices = {0, 1, 2, 3};
     return plan;
 }
 
-// The raw per-unit costs (vehicle 0, vehicle 1, pool; one entry for a global)
-// of one registry name, read off the default assembly.
+// The raw costs of one component of the default assembly: vehicle 0, vehicle 1, the unassigned
+// list; one entry for a global.
 std::vector<double> rawCosts(PdpRoutePlan plan, const std::string& name) {
     plan.rebuildUnassignedPool();
     DecomposedCalculator calculator;
@@ -452,8 +403,8 @@ void byHand(const std::string& name, const std::function<void(PdpRoutePlan&)>& p
 void verifyRawCostsByHand() {
     std::printf("== (i) Raw costs by hand ==\n");
     constexpr double pi = 3.14159265358979323846;
-    // On the equator the haversine distance is R * dLongitude (radians), and
-    // the equirectangular projection keeps the stops on one line.
+    // On the equator the haversine distance is R * dLongitude (radians), and the projection keeps
+    // the stops on one line.
     const double meterPerStep = 6371000.0 * 0.001 * pi / 180.0;
     const std::vector<double> none{0.0, 0.0, 0.0};
     const std::vector<double> noGlobal{0.0};
@@ -463,8 +414,7 @@ void verifyRawCostsByHand() {
     byHand(
             "vehicleCapacityCost", [](PdpRoutePlan& p) { p.vehicles[0].capacity = 3; },
             {2.0, 0.0, 0.0}, keep, none);
-    // p2 finishes at 480 against 400 (80 s -> 2 min), d2 at 640 against 580
-    // (60 s -> 1 min).
+    // p2 finishes at 480 against 400 (80 s -> 2 min), d2 at 640 against 580 (60 s -> 1 min).
     byHand(
             "maxEndTimeCost",
             [](PdpRoutePlan& p) {
@@ -472,7 +422,7 @@ void verifyRawCostsByHand() {
                 p.nodes[3].maxEndTime = 580;
             },
             {3.0, 0.0, 0.0}, [](PdpRoutePlan& p) { p.nodes[3].maxEndTime = 640; }, none);
-    // 4 legs of 100 s, open; an end depot at home adds d2 -> home = 400 s.
+    // 4 legs of 100 s; an end depot at location 0 adds 400 s from d2.
     byHand(
             "travelTimeCost", keep, {400.0, 0.0, 0.0},
             [](PdpRoutePlan& p) { p.vehicles[0].nodeIndices.clear(); }, none);
@@ -499,7 +449,7 @@ void verifyRawCostsByHand() {
     byHand(
             "maxStopsCost", [](PdpRoutePlan& p) { p.vehicles[0].maxStops = 3; }, {1.0, 0.0, 0.0},
             [](PdpRoutePlan& p) { p.vehicles[0].maxStops = 4; }, none);
-    // The farthest stop (d2) is 4 steps from home.
+    // The farthest stop (d2) is 4 steps from the depot.
     byHand(
             "maxRouteRadiusCost",
             [&](PdpRoutePlan& p) { p.vehicles[0].maxRouteRadiusMeters = 4 * meterPerStep - 25.0; },
@@ -521,8 +471,8 @@ void verifyRawCostsByHand() {
     byHand(
             "latencyCost", keep, {1360.0, 0.0, 0.0},
             [](PdpRoutePlan& p) { p.vehicles[0].nodeIndices.clear(); }, none);
-    // d1 finishes at 320, d2 at 640, both ordered at 0: 320^2 + 640^2. Zero:
-    // each request ordered exactly when its dropoff finishes.
+    // d1 finishes at 320, d2 at 640, both ordered at 0: 320^2 + 640^2. Zero when each request is
+    // ordered as its dropoff finishes.
     byHand(
             "squaredOrderAgeCost", keep, {512000.0, 0.0, 0.0},
             [](PdpRoutePlan& p) {
@@ -530,7 +480,7 @@ void verifyRawCostsByHand() {
                 p.deliveries[1].orderTime = 640;
             },
             none);
-    // In the pool every dropoff is charged as finishing at 3600: 2 * 3600^2.
+    // Unassigned, every dropoff counts as finished at 3600: 2 * 3600^2.
     byHand(
             "squaredOrderAgeCost", [](PdpRoutePlan& p) { p.vehicles[0].nodeIndices.clear(); },
             {0.0, 0.0, 25920000.0},
@@ -547,13 +497,13 @@ void verifyRawCostsByHand() {
                 p.vehicles[1].fixedCost = 50.0;  // vehicle 1 stays unused
             },
             none);
-    // Pinned d1, p1 against a route starting p1, d1: both positions wrong.
+    // Pinned d1, p1 on a route p1, d1: both positions are wrong.
     byHand(
             "pinnedStopsCost", [](PdpRoutePlan& p) { p.vehicles[0].pinnedNodeIndices = {1, 0}; },
             {2.0, 0.0, 0.0}, [](PdpRoutePlan& p) { p.vehicles[0].pinnedNodeIndices = {0, 1}; },
             none);
-    // r1 bound to vehicle 1 rides vehicle 0 (2); r2 bound to vehicle 1 waits
-    // in the pool (1).
+    // r1 is bound to vehicle 1 and rides vehicle 0 (2); r2 is bound to vehicle 1 and unassigned
+    // (1).
     byHand(
             "requiredVehicleCost",
             [](PdpRoutePlan& p) {
@@ -563,7 +513,7 @@ void verifyRawCostsByHand() {
             },
             {2.0, 0.0, 1.0}, [](PdpRoutePlan& p) { p.deliveries[0].requiredVehicleIndex = 0; },
             none);
-    // d2 left out of the route: r2 is half-routed.
+    // d2 is left out of the route: r2 is half routed.
     byHand(
             "pairedRequestCost", [](PdpRoutePlan& p) { p.vehicles[0].nodeIndices = {0, 1, 2}; },
             {1.0}, keep, noGlobal);
@@ -579,12 +529,12 @@ void verifyRawCostsByHand() {
             "pickupBeforeDropoffCost",
             [](PdpRoutePlan& p) { p.vehicles[0].nodeIndices = {1, 0, 2, 3}; }, {1.0}, keep,
             noGlobal);
-    // Both requests unrouted: (60 + 60) / 60 = 2 minutes each.
+    // Both requests are unassigned: (60 + 60) / 60 = 2 minutes each.
     byHand(
             "unassignedRequestsCost", [](PdpRoutePlan& p) { p.vehicles[0].nodeIndices.clear(); },
             {4.0}, keep, noGlobal);
-    // r1 and r2 are one group: r2 rides vehicle 1 while r1 rides vehicle 0, so
-    // one of the two is apart. Together on vehicle 0 they are whole.
+    // r1 and r2 are one group: with r2 on vehicle 1 one of them is apart, with both on vehicle 0
+    // none.
     const auto grouped = [](PdpRoutePlan& p) {
         p.deliveries[0].groupIndex = 5;
         p.deliveries[1].groupIndex = 5;
@@ -597,7 +547,7 @@ void verifyRawCostsByHand() {
                 p.vehicles[1].nodeIndices = {2, 3};
             },
             {1.0}, grouped, noGlobal);
-    // One of the group waits while the other rides: apart as well.
+    // One of the group is unassigned while the other rides: apart as well.
     byHand(
             "requestGroupCost",
             [&grouped](PdpRoutePlan& p) {
@@ -679,9 +629,6 @@ void verifyCatalog() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (k) The medium level: unassignedRequestsCost.
-// -------------------------------------------------------------------------
 optimaru::DecomposedObjective<PdpRoutePlan>::LevelScores levelsWith(ConstraintAssembly assembly,
                                                                     PdpRoutePlan& plan) {
     DecomposedCalculator calculator;
@@ -693,7 +640,7 @@ optimaru::DecomposedObjective<PdpRoutePlan>::LevelScores levelsWith(ConstraintAs
 
 void verifyMediumLevel() {
     std::printf("== (k) Medium level ==\n");
-    // Vehicle 0 serves r1; r2 is dropped: 2 medium minutes, 200 s of driving.
+    // Vehicle 0 serves r1; r2 is unassigned: 2 medium minutes, 200 s of driving.
     PdpRoutePlan plan = buildHandInstance();
     plan.vehicles[0].nodeIndices = {0, 1};
     plan.rebuildUnassignedPool();
@@ -747,9 +694,8 @@ void verifyMediumLevel() {
     std::printf("\n");
 }
 
-// Incremental == full recompute with the medium term overridden, through the
-// Editor protocol (the coupling globals have no preview contract, so
-// the engine applies and scores every move; this walk is that path).
+// Incremental == full recompute with the medium constraint changed, over random list edits through
+// the Editor.
 void verifyMediumIncremental() {
     std::printf("== (k) Medium overrides: incremental == full ==\n");
     const std::vector<std::pair<std::string, std::function<ConstraintAssembly()>>> variants{
@@ -809,12 +755,12 @@ ConstraintAssembly copyOf(const std::string& name) {
     return copy;
 }
 
-// The hand instance with a third vehicle and a third request r3 (p3 at
-// location 3, d3 at location 4, 120 s of service each: 4 penalty minutes):
-// vehicle 0 (capacity 2) on p1 d1 drives 200 s and carries 4 (2 over after
-// p1), vehicle 1 on p2 d2 drives 400 s, vehicle 2 stays idle, r3 waits in
-// the pool. Raw per unit (3 vehicles, pool): travel [200, 400, 0, 0],
-// capacity [2, 0, 0, 0]; unassigned total 4.
+// The hand instance with a third vehicle and a third request r3 (p3 at location 3, d3 at location
+// 4, 120 s of service each: 4 penalty minutes). Vehicle 0 (capacity 2) on p1 d1 drives 200 s with a
+// load of 4 (2 over after p1), vehicle 1 on p2 d2 drives 400 s, vehicle 2 is idle, r3 is
+// unassigned.
+// Raw costs (3 vehicles, unassigned list): travel [200, 400, 0, 0], capacity [2, 0, 0, 0];
+// unassigned total 4.
 PdpRoutePlan repeatInstance() {
     PdpRoutePlan plan = buildHandInstance();
     Vehicle idle = plan.vehicles[1];
@@ -834,8 +780,7 @@ DecomposedCalculator::LevelScores levelsOf(ConstraintAssembly assembly, PdpRoute
     return levelsWith(std::move(assembly), plan);
 }
 
-// Every shaped flavour at once: unit constraints evaluating the vehicles
-// (travel, capacity, lateness, latency), one evaluating the pool too
+// Repeated and shifted constraints of every kind: on the vehicles, on the unassigned list too
 // (squaredOrderAgeCost), the medium global and a coupling global.
 ConstraintAssembly repeatedAssembly() {
     ConstraintAssembly assembly = defaultConstraints();
@@ -845,8 +790,7 @@ ConstraintAssembly repeatedAssembly() {
                                              .weight("travelTimeCost", 0.001)
                                              .exponent("travelTimeCost", 2.0)
                                              .offset("travelTimeCost", 2000.0)));
-    // The literal copies of hard components sit on soft: hard refuses the
-    // literal formula with an offset (hard 0 must mean no violation).
+    // On soft, because hard refuses a literal offset (hard 0 must mean no violation).
     assembly.add_instances(std::move(copyOf("vehicleCapacityCost")
                                              .soft("vehicleCapacityCost")
                                              .weight("vehicleCapacityCost", 2.0)
@@ -905,8 +849,8 @@ void verifyRepeatsAndOffsets() {
         check(levelsOf(copyOf("travelTimeCost").offset("travelTimeCost", 300.0), repeatInstance())
                               .soft == -100.0,
               "threshold offset 300: 100");
-        // Literal: (200 - 300) + (400 - 300) + (0 - 300) = -300, the idle
-        // vehicle included and the pool not (it would make -600).
+        // Literal: (200 - 300) + (400 - 300) + (0 - 300) = -300, the idle vehicle included and the
+        // unassigned list not (that would give -600).
         check(levelsOf(copyOf("travelTimeCost")
                                .offset("travelTimeCost", 300.0)
                                .clip("travelTimeCost", false),
@@ -922,8 +866,7 @@ void verifyRepeatsAndOffsets() {
                        repeatInstance())
                               .soft == -750.0,
               "literal offset -50: 250 + 450 + 50");
-        // The literal capacity pick on soft: (2 - 2.5) + (0 - 2.5) x 2 =
-        // -5.5, the idle vehicle included: +5.5 soft (not rounded).
+        // Literal on soft: (2 - 2.5) + (0 - 2.5) x 2 = -5.5, so +5.5 soft, not rounded.
         const auto literal = levelsOf(copyOf("vehicleCapacityCost")
                                               .soft("vehicleCapacityCost")
                                               .offset("vehicleCapacityCost", 2.5)
@@ -931,9 +874,8 @@ void verifyRepeatsAndOffsets() {
                                       repeatInstance());
         check(literal.hard == 0 && literal.soft == 5.5,
               "capacity literal offset 2.5 on soft: -0.5 - 2.5 - 2.5 -> +5.5 soft");
-        // A hard threshold pick rounds per vehicle: travel moved to hard at
-        // weight 0.005 beyond 100 s: llround(0.5) + llround(1.5) = 3 (a
-        // rounded total would give 2).
+        // Hard is rounded per vehicle: at weight 0.005 beyond 100 s, llround(0.5) + llround(1.5) =
+        // 3 (rounding the total would give 2).
         check(levelsOf(copyOf("travelTimeCost")
                                .hard("travelTimeCost")
                                .weight("travelTimeCost", 0.005)
@@ -941,10 +883,9 @@ void verifyRepeatsAndOffsets() {
                        repeatInstance())
                               .hard == -3,
               "travel on hard, threshold offset 100 at weight 0.005: llround per vehicle, -3 hard");
-        // requiredVehicleCost prices the pool: r3 bound to vehicle 0 and
-        // waiting there costs 1 on the pool's unit, and a literal offset 2
-        // (on soft: hard refuses it) charges all four units: 3 x (0 - 2) +
-        // (1 - 2) = -7.
+        // requiredVehicleCost evaluates the unassigned list too: r3, bound to vehicle 0 and
+        // unassigned, costs 1 there, and a literal offset of 2 charges all four units: 3 x (0 - 2)
+        // + (1 - 2) = -7.
         PdpRoutePlan bound = repeatInstance();
         bound.deliveries[2].requiredVehicleIndex = 0;
         DecomposedCalculator required;
@@ -961,7 +902,7 @@ void verifyRepeatsAndOffsets() {
                       required.constraint_costs()[0].unit_costs ==
                               std::vector<double>{0.0, 0.0, 0.0, 1.0},
               "requiredVehicleCost evaluates the pool too: literal offset 2 on soft -> +7 soft");
-        // The global's total is shaped once: (4 - 2)^2 = 4 medium minutes.
+        // The total of a global is shaped once: (4 - 2)^2 = 4 medium minutes.
         const auto global = levelsOf(copyOf("unassignedRequestsCost")
                                              .offset("unassignedRequestsCost", 2.0)
                                              .exponent("unassignedRequestsCost", 2.0),
@@ -982,12 +923,10 @@ void verifyRepeatsAndOffsets() {
         check(twice.medium == -12.0, "a repeated medium pick: -4 - 8 medium");
     }
     {
-        // On a level that counts toward the hard score the literal formula
-        // with an offset is refused at reset, whichever sign and setter
-        // order: +2.5 would reward the vehicles below it (+7 hard, so one
-        // vehicle's spare capacity would cancel another's overload), -2.5
-        // would charge three vehicles that hold no violation. Medium folds
-        // into soft here, so it keeps the literal formula.
+        // On hard, a literal offset is refused at reset, whatever its sign and the order of the
+        // setters: +2.5 would let the spare capacity of one vehicle cancel another's overload, -2.5
+        // would charge vehicles without a violation. Medium folds into soft here, so it takes the
+        // literal formula.
         auto resetRefusal = [](ConstraintAssembly assembly) {
             PdpRoutePlan plan = repeatInstance();
             try {
@@ -1040,7 +979,7 @@ void verifyRepeatsAndOffsets() {
     }
     using Descriptor = optimaru::SolutionTraits<PdpRoutePlan>;
     {
-        // Random walk: incremental == a fresh calculator of the same assembly.
+        // Random list edits: incremental == a fresh calculator of the same assembly.
         PdpRoutePlan plan = buildRandomInstance(12, 3, /*seed=*/17);
         std::mt19937_64 layout(29);
         randomizeRoutes(plan, layout, /*poolRate=*/0.15);
@@ -1079,9 +1018,7 @@ void verifyRepeatsAndOffsets() {
                       " random list moves with repeated, shifted components: incremental == fresh");
     }
     {
-        // The coupling globals have no preview contract (the engine applies
-        // every move instead), so the previews are checked on the unit
-        // components alone, every instance of each kept.
+        // Every instance of the unit components; pdp_test.cpp checks the previews of the globals.
         PdpRoutePlan plan = buildRandomInstance(12, 3, /*seed=*/19);
         std::mt19937_64 layout(31);
         randomizeRoutes(plan, layout, /*poolRate=*/0.10);
@@ -1109,9 +1046,7 @@ void verifyRepeatsAndOffsets() {
               "applied score (FULL_ASSERT)");
     }
     for (const bool grouped : {true, false}) {
-        // requestGroupCost answers previews (the other globals of the default
-        // set do not): with groups from the candidate members, without any
-        // through its piecewise answer of 0. Next to three unit components.
+        // requestGroupCost beside three unit components, on a plan with groups and on one without.
         PdpRoutePlan plan = buildRandomInstance(12, 3, /*seed=*/19);
         if (grouped) {
             for (std::size_t d = 0; d < plan.deliveries.size(); ++d)
@@ -1164,8 +1099,7 @@ void verifyRepeatsAndOffsets() {
             std::printf("  ScoreCorruptionError: %s\n", e.what());
         }
         check(!corrupted, "2s FULL_ASSERT solve with repeated, shifted components");
-        // plan.score rounds each level on its own (the fractional weights
-        // leave fractions), exactly as the solver's levelScore does.
+        // plan.score rounds each level on its own, as the solver's levelScore does.
         const auto levels = levelsWith(repeatedAssembly(), plan);
         check(!corrupted && plan.score.hard == levels.hard &&
                       plan.score.medium == optimaru::round_score_level(levels.medium, "medium") &&
@@ -1175,17 +1109,9 @@ void verifyRepeatsAndOffsets() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (m) Negative thresholds. The threshold with an offset < 0 is a fixed
-// charge per unit with a non-zero raw cost: it jumps at 0, so a raw cost
-// that should be 0 must be exactly 0 on every path. The enclosing radius is
-// real-valued (meters); the travel and route times are whole seconds; the
-// capacity threshold sits on hard. The calculator previews these instances
-// through cost() on the written-out route (never the shared sums) and costs
-// every applied route with cost(), so previews, the incremental score and a
-// fresh recompute agree; the last on_new_best report (the incremental score of
-// the best solution) is plan.score (a fresh recompute of it).
-// -------------------------------------------------------------------------
+// A threshold with an offset < 0 is a fixed charge per unit with a raw cost other than 0, so a
+// rounding residue would be charged in full: every path must compute 0 exactly. The radius is
+// real-valued; the other raw costs are whole numbers.
 ConstraintAssembly negativeThresholdAssembly() {
     ConstraintAssembly assembly = defaultConstraints();
     assembly.offset("travelTimeCost", -60.0);
@@ -1203,8 +1129,7 @@ ConstraintAssembly negativeThresholdAssembly() {
 void verifyNegativeThresholds() {
     std::printf("== (m) Negative thresholds: a fixed charge, computed exactly ==\n");
     {
-        // The coupling globals have no preview contract, so the previews are
-        // checked on the unit components alone.
+        // The unit components only.
         PdpRoutePlan plan = buildRandomInstance(12, 3, /*seed=*/23);
         std::mt19937_64 layout(37);
         randomizeRoutes(plan, layout, /*poolRate=*/0.15);
@@ -1274,9 +1199,6 @@ void verifyNegativeThresholds() {
 }
 }  // namespace
 
-// -------------------------------------------------------------------------
-// (n) Profile requests: forbidden and preferred requests per vehicle.
-// -------------------------------------------------------------------------
 void verifyProfileRequests() {
     std::printf("== (n) Profile requests ==\n");
     PdpRoutePlan plan = buildRandomInstance(16, 4, /*seed=*/23);
@@ -1285,8 +1207,7 @@ void verifyProfileRequests() {
         plan.vehicles[v].profileRequestsIndex = static_cast<int>(v % 4) - 1;
     checkProfileRequests(plan);
     {
-        // The previews of the unit components, the two profile ones among
-        // them, against the applied score (the globals refuse previews).
+        // The previews of the unit components, the two profile ones among them.
         PdpRoutePlan routed = plan;
         std::mt19937_64 layout(37);
         randomizeRoutes(routed, layout, /*poolRate=*/0.10);
@@ -1336,9 +1257,7 @@ void verifyProfileRequests() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (o) The enclosing radius of the same stops is the same number in every order.
-// -------------------------------------------------------------------------
+// The radius of the same stops is the same number in every order.
 void verifyRadiusIgnoresTheOrder() {
     std::printf("== (o) The enclosing radius of the same stops ==\n");
     const EnclosingCircleRadiusCost radius;

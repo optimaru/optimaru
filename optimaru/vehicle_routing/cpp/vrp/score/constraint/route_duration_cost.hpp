@@ -5,11 +5,8 @@
 
 namespace vrp {
 
-// Soft, weight 0 (opt-in, default_enabled = false): routeDurationCost -- how
-// long each used route takes. Raw cost per vehicle = route end time (the last
-// visit's departure, or the arrival at the end depot) - departure time, in
-// seconds; 0 = an unused vehicle (and the pool list). Give it a weight to
-// prefer short working days.
+// How long each route takes. Per used vehicle: route end - departure time, in seconds. The end is
+// the arrival at the end depot, or the departure from the last visit.
 struct RouteDurationCost final : detail::MeasuredUnitConstraint<RouteDurationCost> {
     // Reads no more of a vehicle than lists_alike compares (domain.hpp).
     bool tells_alike_lists_apart() const override { return false; }

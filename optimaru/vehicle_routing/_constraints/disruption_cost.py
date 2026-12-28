@@ -2,13 +2,13 @@ from ..._constraint import ListDisruption
 
 
 class DisruptionCost(ListDisruption):
-    """Visits on another vehicle than in a reference plan (minimal-disruption replanning). Default: soft,
-    weight 1; in no default set.
+    """Visits on another vehicle than in a reference plan (minimal-disruption replanning). Default: soft, weight 1;
+    in no default set.
 
-    ``DisruptionCost(reference=earlier)`` with ``earlier`` a `RouteSolution` (or its dict), matched by
-    vehicle and visit id: per vehicle, the visits its reference route held that left it (to another
-    vehicle, or unassigned). ``predecessor_weight`` adds that much per visit whose predecessor on its
-    route changed (0.0 by default)."""
+    ``DisruptionCost(reference=earlier)`` takes a `RouteSolution` (or its dict), matched by vehicle and visit
+    id. A unit is a vehicle: the visits of its reference route that left it. ``predecessor_weight`` (default
+    0.0) adds that much per visit whose predecessor on its route changed.
+    """
 
     description_en = (
         "Visits routed on another vehicle than in the reference plan, or left unassigned, counted at the vehicle "

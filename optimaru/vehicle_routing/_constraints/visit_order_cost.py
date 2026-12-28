@@ -2,10 +2,9 @@ from ..._constraint import Constraint
 
 
 class VisitOrderCost(Constraint):
-    """Visits served before one they have to come after. Default: hard, weight 1000.
-
-    `after` on a visit names visits of its group that are served earlier on the route:
-    a partial order on the group. Engine-only (no CP-SAT plugin)."""
+    """Visits served before one they have to come after (`after`, visits of the same group). Default: hard, weight
+    1000.
+    """
 
     name = "visit_order_cost"
     label_en = "Visit order"

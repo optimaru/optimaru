@@ -5,14 +5,9 @@
 
 namespace vrp {
 
-// Hard, weight 1: vehicleCapacityCost -- the demand a vehicle carries beyond
-// what it can hold. Raw cost per vehicle = max(0, summed demand of its visits
-// - capacity); 0 = within capacity (the pool list costs 0). Previewed in
-// O(pieces) from the shared load sums. On a plan where some load is picked up
-// on the route (VehicleRoutePlan::hasPickups) or with reload stops
-// (hasReloads) the summed demand becomes the most the route carries at any one
-// point (detail::PeakLoad), per trip on a route with reload stops, and a
-// preview writes the candidate route out.
+// Overload. Per vehicle: max(0, load - capacity). The load is the summed demand, previewed in
+// O(pieces) from the shared sums. On a plan with pickups, backhauls or reload stops it is the most
+// the route carries at any one point (detail::PeakLoad), and a preview writes the route out.
 struct VehicleCapacityCost final : detail::SummedUnitConstraint {
     // Reads no more of a vehicle than lists_alike compares (domain.hpp).
     bool tells_alike_lists_apart() const override { return false; }
@@ -28,7 +23,7 @@ struct VehicleCapacityCost final : detail::SummedUnitConstraint {
         profile_ = plan.hasLoadProfiles();
         if (profile_) peakLoad_.reset(plan);
     }
-    // Sampled after on_reset: a peak is no sum of the pieces.
+    // A peak is no sum over the pieces. Asked after on_reset().
     bool supports_piecewise_preview() const override { return !profile_; }
     int preview_term() const override {
         return profile_ ? -1 : detail::RouteSumsContext::kCapacityTerm;
@@ -47,7 +42,7 @@ struct VehicleCapacityCost final : detail::SummedUnitConstraint {
 
     double cost(const VehicleRoutePlan& plan, int unit,
                 const std::vector<int>& members) const override {
-        if (detail::isPool(plan, unit)) return 0.0;  // the unassigned pool
+        if (detail::isPool(plan, unit)) return 0.0;
         std::int64_t demand = 0;
         if (profile_) {
             demand = peakLoad_(plan, members, [](const Visit& visit) { return visit.demand; });

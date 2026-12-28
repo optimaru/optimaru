@@ -24,13 +24,13 @@ from optimaru.vehicle_routing.models import (
 PLACES = {"v": 0, "w": 0, "a": 100, "b": 200, "c": 300, "d": 400, "e": 500, "f": 600}
 VISITS = ["a", "b", "c", "d", "e", "f"]
 
-# Both solve paths. The constraints path is the one that leaves the unassigned
-# pool alone, so a visit parked there would never reach construction.
+# Both solve paths. The constraints path does not clear the unassigned list, and the construction skips a visit
+# in it.
 PATHS = [pytest.param(lambda: None, id="default"), pytest.param(get_constraints, id="constraints")]
 
 
 def problem(timelimit: float = 0, **vehicle_fields) -> RoutePlanRequest:
-    """Everything sits on a line. A zero time limit runs construction and no search step."""
+    """Everything is on a line. A time limit of 0 runs only the construction."""
     order = ["v", "w", *VISITS]
     return RoutePlanRequest(
         timelimit=timelimit,
@@ -158,9 +158,7 @@ def test_the_package_exports_the_solve_entry_points():
 
 
 def test_stop_at_first_feasible_request_sets_the_hard_only_limit(monkeypatch):
-    """solve_request(stop_at_first_feasible=True) hands the engine (0, -(2**63), -(2**63)):
-    INT64_MIN on medium and soft means "no floor", so only hard is compared and no soft
-    score, however low, misses the stop (toEngineScoreLimit, tested in the C++ suite)."""
+    """The limit is (0, -(2**63), -(2**63)): INT64_MIN on medium and soft is "no floor", so only hard is compared."""
     from optimaru.vehicle_routing import models
 
     seen = []

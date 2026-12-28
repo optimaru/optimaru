@@ -5,9 +5,7 @@
 
 namespace pdp {
 
-// Soft, weight 1: vehicleFixedCost — the price of putting a vehicle on the
-// road at all. Raw cost per vehicle = Vehicle::fixedCost while it serves at
-// least one stop; 0 for an unused vehicle (and for the pool list).
+// The price of using a vehicle. Per vehicle with at least one stop: Vehicle::fixedCost.
 struct VehicleFixedCost final : detail::RouteWalksConstraint<VehicleFixedCost> {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;

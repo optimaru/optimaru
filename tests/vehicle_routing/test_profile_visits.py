@@ -32,7 +32,7 @@ def visit(name: str, group: str | None = None) -> VisitModel:
 
 
 def vehicle(name: str, profile: str, route=(), **fields) -> VehicleModel:
-    """A vehicle that starts at a depot of its own, named like it."""
+    """A vehicle that starts at its own depot, which has its name."""
     return VehicleModel(id=name, capacity=10, start_depot=name, profile=profile, initial_route=list(route), **fields)
 
 
@@ -41,9 +41,10 @@ PLACES = {"v": 0, "w": 10_000, "a": 10, "b": 20, "c": 10_010}
 
 
 def line_input(lists: dict[str, dict], visits=None, vehicles=None, places=PLACES) -> RoutingInput:
-    """Vehicles v (profile "basic") and w (profile "skilled"), everything on a line.
+    """Vehicles v (profile "basic") and w (profile "skilled") on a line.
 
-    `lists` gives each profile its visit lists; "road" holds the travel the two share."""
+    `lists` gives each profile its visit lists; both take their travel from "road".
+    """
     vehicles = vehicles or [vehicle("v", "basic"), vehicle("w", "skilled")]
     visits = visits or [visit("a"), visit("b"), visit("c")]
     order = [v.start_depot for v in vehicles] + [v.id for v in visits]
@@ -68,7 +69,7 @@ def vehicle_of(solution) -> dict[str, str]:
     return {stop.visit_id: name for name, route in solution.routes.items() for stop in route}
 
 
-# Costs per list: the vehicles v and w, then the unassigned pool (always 0).
+# Costs of the vehicles v and w, then of the unassigned visits (always 0).
 def costs(model_input: RoutingInput, name: str, routes: dict[str, list[str]], picks=None) -> list[float]:
     plan = to_plan(model_input)
     index = {v.id: i for i, v in enumerate(plan.visits)}
@@ -77,9 +78,6 @@ def costs(model_input: RoutingInput, name: str, routes: dict[str, list[str]], pi
     plan.vehicles = plan.vehicles  # the list read above is a copy: write it back
     plan.rebuild_unassigned_pool()
     return vrp.constraint_costs(plan, picks)[name]["costs"]
-
-
-# --- the input ---------------------------------------------------------------
 
 
 def test_lists_name_known_visits_once_and_never_both():
@@ -116,13 +114,13 @@ def test_same_travel_as_names_another_profile_that_gives_its_own_travel():
 def test_profiles_that_share_travel_share_one_matrix():
     model_input = line_input({"basic": {"forbidden_visits": ["c"]}, "skilled": {"preferred_visits": ["a"]}})
     plan = to_plan(model_input)
-    # road, basic and skilled drive alike: one matrix, and two profile visit entries.
+    # All profiles drive alike: one matrix, and two profile visit entries.
     assert plan.profile_count == 1
     assert [v.profile_index for v in plan.vehicles] == [0, 0]
     assert [v.profile_visits_index for v in plan.vehicles] == [0, 1]
     entries = [(e.forbidden_visit_indices, e.preferred_visit_indices) for e in plan.profile_visits]
     assert entries == [([2], []), ([], [0])]
-    # A profile that gives no travel and names none drives straight lines, one copy for all such.
+    # Profiles that give no travel drive straight lines and share one matrix.
     straight = RoutingInput(
         depots=[DepotModel(id="D", location=(37.5, 127.0))],
         vehicles=[VehicleModel(id=x, capacity=1, start_depot="D", profile=x) for x in ("p", "q")],
@@ -130,7 +128,7 @@ def test_profiles_that_share_travel_share_one_matrix():
         profiles={"p": TravelProfile(forbidden_visits=["a"]), "q": TravelProfile()},
     )
     assert to_plan(straight).profile_count == 1
-    # A profile driving as one on straight lines shares that matrix too.
+    # So does a profile that drives as one of those.
     data = straight.model_dump()
     data["vehicles"].append({"id": "r", "capacity": 1, "start_depot": "D", "profile": "r"})
     data["profiles"]["r"] = {"same_travel_as": "q", "preferred_visits": ["a"]}
@@ -151,7 +149,7 @@ def test_profiles_that_drive_alike_share_one_matrix_and_the_others_keep_theirs()
     data["vehicles"][0]["profile"] = "line2"
     data["vehicles"][1]["profile"] = "like_seconds"
     plan = to_plan(RoutingInput.model_validate(data))
-    # line1 and line2 drive straight lines (one matrix), seconds its own, like_seconds as seconds.
+    # line1 and line2 share the straight lines; like_seconds shares the matrix of seconds.
     assert plan.profile_count == 2
     assert [v.profile_index for v in plan.vehicles] == [0, 1]
     assert plan.driving_time(0, 2, 1) == 7
@@ -179,9 +177,6 @@ def test_the_compiled_plan_refuses_bad_profile_visits():
         plan([vrp.ProfileVisits([1, 0])])
     with pytest.raises(ValueError, match="visit E is both forbidden and preferred"):
         plan([vrp.ProfileVisits([1], [1])])
-
-
-# --- the two costs -----------------------------------------------------------
 
 
 def test_the_forbidden_cost_counts_the_forbidden_visits_on_each_vehicle():
@@ -244,12 +239,9 @@ def test_the_two_costs_score_with_their_default_weights_and_levels():
     assert score(vrp.constraint_costs(plan)) == (-1000, -(travel + 600) + plan.score.medium * 10**9)
 
 
-# --- solves ------------------------------------------------------------------
-
-
 @pytest.mark.parametrize("timelimit", [0, 0.3])
 def test_a_forbidden_visit_goes_to_a_vehicle_that_may_serve_it(timelimit):
-    # a is right by v, but v's profile forbids it: w drives over.
+    # a is right by v, but v may not serve it: w drives over.
     model_input = line_input({"basic": {"forbidden_visits": ["a"]}})
 
     solution = solve(model_input, timelimit)
@@ -302,7 +294,7 @@ def test_forbidden_visits_hold_whether_the_constraints_list_their_cost_or_not():
         ]
     )
     assert score(raw, picks).hard == -1000
-    # Without forbidden visits the picks are scored as they are.
+    # Without forbidden visits nothing is added.
     assert "profile_forbidden_visit_cost" not in vrp.constraint_costs(to_plan(line_input({})), picks)
 
 
@@ -319,17 +311,17 @@ def test_a_softer_pick_of_the_forbidden_cost_does_not_lift_the_rule(pick):
     plan.vehicles = plan.vehicles
     plan.rebuild_unassigned_pool()
     raw = vrp.constraint_costs(plan, picks)
-    # The pick scores as picked, and the default instance beside it as the rule.
+    # The pick scores as picked, and the hard default instance beside it.
     assert raw["profile_forbidden_visit_cost"]["level"] == ("soft" if pick.level else "hard")
     assert raw["profile_forbidden_visit_cost#2"]["level"] == "hard"
     assert score(raw, picks).hard == -1000
-    # A hard pick at a weight is the rule itself: nothing is added.
+    # With a hard pick at a weight above 0 nothing is added.
     hard = [*without(get_constraints(), "profile_forbidden_visit_cost"), ProfileForbiddenVisitCost(weight=5)]
     assert "profile_forbidden_visit_cost#2" not in vrp.constraint_costs(plan, hard)
 
 
 def test_preferences_are_honored_when_they_cost_little_driving():
-    # b is 10 s nearer v than w would drive, under the ten minutes a preference is worth.
+    # b is 10 s nearer to v: less than the ten minutes a preference is worth.
     places = {"v": 0, "w": 30, "a": 15, "b": 12, "c": 40}
     model_input = line_input({"skilled": {"preferred_visits": ["b"]}}, places=places)
     assert vehicle_of(solve(line_input({}, places=places)))["b"] == "v"
@@ -340,7 +332,7 @@ def test_preferences_are_honored_when_they_cost_little_driving():
 
 
 def test_preferences_give_way_to_a_long_drive():
-    # w would drive far past the ten minutes a preference is worth to take a.
+    # For a, w would drive far more than ten minutes.
     model_input = line_input({"skilled": {"preferred_visits": ["a"]}})
 
     solution = solve(model_input)
@@ -357,12 +349,12 @@ def test_preferred_visits_need_their_cost_among_the_constraints():
     plan = to_plan(model_input)
     with pytest.raises(ValueError, match="profile_preferred_visit_cost"):
         vrp.solve(plan, time_limit_seconds=0, constraints=picks)
-    # Weighed at nothing is still a choice the caller made.
+    # A pick at weight 0 is accepted.
     solve(model_input, constraints=[*picks, ProfilePreferredVisitCost(weight=0)])
 
 
 def test_a_group_goes_to_a_vehicle_that_may_serve_all_of_it():
-    # a and b are one job; v may not serve b, so the group rides w.
+    # a and b are a group; v may not serve b, so both go to w.
     model_input = line_input(
         {"basic": {"forbidden_visits": ["b"]}}, visits=[visit("a", "g"), visit("b", "g"), visit("c")]
     )

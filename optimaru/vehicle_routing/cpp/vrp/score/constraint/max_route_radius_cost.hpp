@@ -6,11 +6,8 @@
 
 namespace vrp {
 
-// Hard, weight 1: maxRouteRadiusCost -- how far a route reaches beyond
-// Vehicle::maxRouteRadiusMeters from the vehicle's start depot. Raw cost per
-// vehicle = max(0, haversine meters from the start depot to its farthest visit -
-// maxRouteRadiusMeters) while maxRouteRadiusMeters > 0; 0 = every visit
-// within the radius, or no radius set (the pool list costs 0).
+// Reach from the start depot over the limit. Per vehicle with maxRouteRadiusMeters > 0: max(0,
+// haversine meters to its farthest visit - maxRouteRadiusMeters).
 struct MaxRouteRadiusCost final : detail::PerVehicleConstraint {
     // Reads no more of a vehicle than lists_alike compares (domain.hpp).
     bool tells_alike_lists_apart() const override { return false; }
@@ -27,9 +24,7 @@ protected:
     }
 
 public:
-    // A vehicle without the limit costs 0 whatever its route: a preview
-    // there needs no route written out. With the limit, cost() reads the
-    // written-out route.
+    // Costs nothing without the limit; with it, cost() reads the written-out route.
     bool supports_piecewise_preview() const override { return true; }
     bool piecewise_cost(const VehicleRoutePlan& p, int u, const optimaru::ListPiece* /*pieces*/,
                         int /*count*/, double& out) const override {

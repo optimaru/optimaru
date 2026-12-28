@@ -10,55 +10,39 @@
 
 namespace vrp {
 
-// ---------------------------------------------------------------------------
-// The schedule of one route
-// ---------------------------------------------------------------------------
-// Every path that times a route walks it here: the reported arrival times
-// (ScoreCalculator::updateShadowVariables), the constraint components
-// (walkRoute and routeMetrics in vrp/score/constraint/common.hpp) and
-// vehicleBreakCost. One rule, so they cannot drift.
+// The schedule of one route. Everything that times a route uses this walk: the reported arrival
+// times, the constraint components and vehicleBreakCost.
 //
 //   arrival      = previous departure + drivingTime(previous -> this)
 //   startService = Visit::serviceStart(arrival)   (the next open window)
 //   departure    = startService + serviceDuration
 //
-// Breaks (Vehicle::breaks) are taken in their order, each on one leg of the
-// route: the leg from the start depot or a visit to the next visit, or the
-// closing leg (to the end depot, or the end of an open route). On a leg, a
-// break that is next in line is taken
+// Breaks (Vehicle::breaks) are taken in their order, each on one leg: to the next visit, or the
+// closing leg (to the end depot, or the end of an open route). The next break in line is taken
 //
 //   1. while waiting at the next visit, when it fits there whole: it starts at
-//      max(arrival, earliestStart) <= latestStart and ends no later than the
-//      service would start anyway, so nothing moves;
-//   2. not at all yet, when it can still start in its window after the next
-//      visit: max(departure from that visit, earliestStart) <= latestStart;
+//      max(arrival, earliestStart) <= latestStart and ends by the start of the
+//      service, so nothing moves. The breaks behind it that do not fit in the
+//      same wait are left for a later leg;
+//   2. later, when it can still start in its window after the next visit:
+//      max(departure from that visit, earliestStart) <= latestStart;
 //   3. otherwise before driving the leg: it starts at max(departure,
-//      earliestStart), waiting for earliestStart if need be, and the leg's
-//      arrival moves back by the wait and the break.
+//      earliestStart) and delays the arrival.
 //
-// On the closing leg, a break whose earliestStart comes before the route
-// would end is taken before driving it; one whose earliestStart is at or past
-// that end is not taken at all (the shift is over), nor is any break of an
-// idle vehicle. A break that starts after its latestStart is what
-// vehicleBreakCost charges: the route reached the leg too late (a departure
-// past the window, or an earlier break that pushed it out). After a break
-// taken while waiting, the breaks behind it wait for a later leg.
-//
-// A vehicle without breaks, on a plan whose visits have one window each
-// (VehicleRoutePlan::oneWindowEach), takes the plain walk: one test per route.
+// On the closing leg, a break whose earliestStart is before the route's end is taken before
+// driving; any other is not taken, and neither is a break of an idle vehicle. vehicleBreakCost
+// charges a break that starts after its latestStart.
 
-// What walkSchedule returns: the route's driving seconds (start depot through
-// the end depot when it has one) and when it ends (the departure from its
-// last visit, plus the breaks taken on the closing leg and the leg to the end
-// depot when there is one; the departure time for an empty route).
+// A route's driving seconds (through the end depot when it has one) and its end: the arrival at the
+// end depot, or the departure from the last visit of an open route, breaks on the closing leg
+// included. The departure time for an empty route.
 struct RouteSchedule {
     Seconds driving = 0;
     Seconds end = 0;
 };
 
-// Walks `members` as vehicle `vehicleIndex`'s route. Calls onVisit(visitIndex,
-// arrival) for each visit in order and onBreak(breakIndex, start, position)
-// for each break taken, where position is how many visits come before it.
+// Walks `members` as vehicle `vehicleIndex`'s route. Calls onVisit(visitIndex, arrival) per visit
+// and onBreak(breakIndex, start, position) per break taken, with `position` visits before it.
 template <typename OnVisit, typename OnBreak>
 inline RouteSchedule walkSchedule(const VehicleRoutePlan& plan, int vehicleIndex,
                                   const std::vector<int>& members, OnVisit&& onVisit,
@@ -99,7 +83,7 @@ inline RouteSchedule walkSchedule(const VehicleRoutePlan& plan, int vehicleIndex
         while (next < breaks.size()) {
             const Break& pause = breaks[next];
             const Seconds start = visit.serviceStart(departure + leg);
-            // 1. While waiting at the visit, when it fits there whole.
+            // 1. While waiting at the visit.
             const Seconds waitStart = std::max(waitFrom, pause.earliestStart);
             if (waitStart <= pause.latestStart && waitStart + pause.duration <= start) {
                 onBreak(static_cast<int>(next), waitStart, position);
@@ -109,7 +93,7 @@ inline RouteSchedule walkSchedule(const VehicleRoutePlan& plan, int vehicleIndex
                 continue;
             }
             if (waited) break;  // later breaks wait for a later leg
-            // 2. After the visit, when it still starts in its window there.
+            // 2. After the visit.
             if (std::max(start + visit.serviceDuration, pause.earliestStart) <= pause.latestStart)
                 break;
             // 3. Before driving the leg.
@@ -139,8 +123,8 @@ inline RouteSchedule walkSchedule(const VehicleRoutePlan& plan, int vehicleIndex
     return schedule;
 }
 
-// The minutes, rounded up, by which a route's breaks start after their
-// latestStart, summed: vehicleBreakCost's raw cost of one route.
+// The raw vehicleBreakCost of one route: the minutes, rounded up, by which its breaks start after
+// their latestStart, summed.
 inline std::int64_t lateBreakMinutes(const VehicleRoutePlan& plan, int vehicleIndex,
                                      const std::vector<int>& members) {
     const std::vector<Break>& breaks = plan.vehicles[static_cast<std::size_t>(vehicleIndex)].breaks;
