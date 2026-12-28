@@ -15,15 +15,25 @@
 
 namespace optimaru {
 
+// The list a construction puts nothing into by choice: the pool the traits
+// name (SolutionTraits<S>::unassigned_list), else Settings::unassigned_list
+// through config.solve, else -1. The built-in construction and a repair that
+// runs as one (construction_extension.hpp) both ask here.
+template <typename Solution>
+int construction_pool(const Solution& solution, const ConstructionSettings& config) {
+    const int pool = optimaru::unassigned_list_of<SolutionTraits<Solution>>(solution);
+    if (pool >= 0) return pool;
+    return config.solve != nullptr ? config.solve->unassigned_list : -1;
+}
+
 // ---------------------------------------------------------------------------
 // Cheapest insertion (sequence shape)
 // ---------------------------------------------------------------------------
 // Insert every element in no list, in initialization order, at the (list,
 // position) with the best score at that point. When config.stop_requested is
 // set and answers true (asked before each element), the rest go without a
-// scan: into the unassigned list when there is one (the traits'
-// SolutionTraits<S>::unassigned_list, else Settings::unassigned_list through
-// config.solve), else to the ends of the lists in turn. The solver sets it
+// scan: into the unassigned list when there is one (construction_pool), else
+// to the ends of the lists in turn. The solver sets it
 // only for the construction portfolio (construction_extension.hpp); a solve
 // without one runs this to the end.
 
@@ -52,8 +62,7 @@ void cheapest_insertion(Editor<Solution>& editor, const ConstructionSettings& co
         optimaru::place_cheapest_insertion_full_scan(editor, order[next]);
     }
     if (next == order.size()) return;  // not told to stop: the default path ends here
-    int pool = optimaru::unassigned_list_of<Traits>(solution);
-    if (pool < 0 && config.solve != nullptr) pool = config.solve->unassigned_list;
+    const int pool = optimaru::construction_pool(solution, config);
     // Every traits pool is one of the lists (vehicle routing, pickup and
     // delivery, food packaging: asserted in their tests); a pool out of range
     // is a broken trait, and the tail then goes round the lists like a solve

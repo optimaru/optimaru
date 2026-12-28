@@ -934,6 +934,18 @@ public:
     Score score() override { return {0, 0.0}; }
 };
 
+// A repair that leaves everything to the engine's own, and notes the list that one keeps out of.
+template <typename Solution>
+struct GreedyAll final : optimaru::RepairOperator<Solution> {
+    int excluded = -1;
+    const char* name() const override { return "greedyAll"; }
+    void recreate(optimaru::RepairContext<Solution>& ctx, std::vector<int> ruined,
+                  std::mt19937_64& rng) override {
+        excluded = ctx.greedy.excluded_list();
+        ctx.greedy.recreate(ctx.editor, std::move(ruined), rng);
+    }
+};
+
 TspSolution buildTsp(int routeCount) {
     TspSolution s;
     s.city = {{0, 0}, {10, 1}, {9, 8}, {2, 9}, {5, 5}, {12, 6}, {1, 4}, {7, 12}};
@@ -4565,6 +4577,47 @@ void testConstructionPortfolio() {
         optimaru::Solver<TspSolution> solver(multi);
         solver.solve_multistart(t, [] { return std::make_unique<TspCalculator>(); });
         check(appendAllCalls == 2, "... also as start 1 of a multi-start solve");
+    }
+
+    // The engine's own repair places nothing into the unassigned list there, whether the traits
+    // name it (pickup and delivery) or only the settings do.
+    {
+        // Every element on a route costs 1, one in the pool nothing: the repair would rather
+        // leave them all there.
+        struct RoutedCount final : optimaru::Objective<PooledTsp> {
+            const PooledTsp* plan = nullptr;
+            void rebuild(PooledTsp& p) override { plan = &p; }
+            Score score() override {
+                return {0, -static_cast<double>(plan->routes[0].size() + plan->routes[1].size())};
+            }
+        };
+        PooledTsp pooled;
+        pooled.city = buildTsp(1).city;
+        pooled.routes.assign(3, {});
+        pooled.routes[2] = {4};  // a caller's start that leaves one out
+        RoutedCount calculator;
+        optimaru::Editor<PooledTsp> editor(pooled, calculator);
+        optimaru::ConstructionSettings cs;  // names no list: only the traits do
+        GreedyAll<PooledTsp> repair;
+        optimaru::ConstructionPortfolio<PooledTsp>::run_repair_as_construction(repair, editor, cs,
+                                                                               1);
+        check(repair.excluded == 2 && pooled.routes[2] == std::vector<int>{4} &&
+                      pooled.routes[0].size() + pooled.routes[1].size() ==
+                              pooled.city.size() - 1,
+              "a repair as a construction places nothing into the pool the traits name");
+
+        optimaru::Settings withPool;
+        withPool.unassigned_list = 1;
+        cs.solve = &withPool;
+        TspSolution t = buildTsp(2);
+        TspCalculator tspCalculator;
+        optimaru::Editor<TspSolution> tspEditor(t, tspCalculator);
+        GreedyAll<TspSolution> tspRepair;
+        optimaru::ConstructionPortfolio<TspSolution>::run_repair_as_construction(
+                tspRepair, tspEditor, cs, 1);
+        check(tspRepair.excluded == 1 && t.routes[1].empty() &&
+                      t.routes[0].size() == t.city.size(),
+              "... nor into the one the settings name");
     }
 }
 

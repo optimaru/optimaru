@@ -28,6 +28,8 @@
   `disruption` count items that had not moved, and broke constraints on single bins (`allowed_bin_cost`,
   `bin_price_cost`). A warm start now keeps its bin numbers, so `bin_loads` can hold an emptied bin with 0; a plain solve
   still renumbers, unless that changes the score.
+- **A repair offered as a construction (`portfolio.add_repair`) keeps out of the unassigned pool** that a use case names
+  only in its traits, as pickup and delivery does. The engine's insertion could leave elements in it.
 - **`construction.portfolio` with a time limit of 0 runs the construction**, as without a portfolio. It placed nothing.
 
 ## 0.22.0
