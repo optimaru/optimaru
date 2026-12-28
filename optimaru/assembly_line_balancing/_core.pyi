@@ -287,7 +287,8 @@ def constraint_costs(
     max_stations_cost and forbidden_task_stations_cost add "units", the stations they evaluate (ascending).
 
     None = the default constraints. With a pick list, each entry has its pick's knobs, and the k-th pick of a
-    name has the key "<name>#<k>". `optimaru.assembly_line_balancing.constraints.score()` turns it into a score.
+    name, from the second on, has the key "<name>#<k>". `optimaru.assembly_line_balancing.constraints.score()`
+    turns it into a score.
     """
 
 def recommend_placements(

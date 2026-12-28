@@ -100,7 +100,7 @@ def constraint_costs(problem, constraints=None) -> dict[str, dict[str, Any]]:
     ``forbidden_task_stations_cost`` add ``"units"``, the stations they evaluate.
 
     None = the default constraints. With a pick list, each entry has its pick's knobs, and the k-th pick of a
-    name has the key ``"<name>#<k>"``. `constraints.score()` turns it into a score.
+    name, from the second on, has the key ``"<name>#<k>"``. `constraints.score()` turns it into a score.
     """
     return _constraint_costs(_core_of(problem), constraints)
 
