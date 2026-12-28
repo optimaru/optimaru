@@ -9,19 +9,21 @@ one constraint into one use case in `use-cases/<slug>/extending.md`, such as
 source: [Moves of your own in C++](move-libraries.md). A problem that is none of the use cases starts in
 Python: [Modeling your own problem in Python](modeling.md).
 
+<!-- The ids keep links of released package descriptions to this page's old sections working. -->
+
 | You need | Section |
 | --- | --- |
 | The whole job in a few lines | [In short](#in-short) |
 | A file, a build, a test run | [Where things are](#where-things-are), [The edit, build, test loop](#the-edit-build-test-loop) |
-| A move | [Built-in moves](adding-a-move.md#first-check-the-built-in-moves), [write it](adding-a-move.md#1-write-the-operator), [register it](adding-a-move.md#2-register-it), [switch](adding-a-move.md#3-expose-a-switch-recommended), [test](adding-a-move.md#4-test-it) |
+| <a id="adding-a-move"></a>A move | [Built-in moves](adding-a-move.md#first-check-the-built-in-moves), [write it](adding-a-move.md#1-write-the-operator), [register it](adding-a-move.md#2-register-it), [switch](adding-a-move.md#3-expose-a-switch-recommended), [test](adding-a-move.md#4-test-it) |
 | A swap over a chain of conflicts | [A Kempe chain move](adding-a-move.md#a-kempe-chain-move) |
 | A large step: what it removes, how it is put back | [Ruin](adding-a-move.md#a-ruin-instead-of-a-move), [repair](adding-a-move.md#a-repair-of-your-own), [both as one move](adding-a-move.md#a-ruin-and-a-repair-as-one-move) |
-| Another initial solution | [Construction instead of search](adding-a-move.md#construction-instead-of-search); several of them: [Constructions of your own](build-extensions.md#constructions-of-your-own) |
+| <a id="constructions-of-your-own"></a>Another initial solution | [Construction instead of search](adding-a-move.md#construction-instead-of-search); several of them: [Constructions of your own](build-extensions.md#constructions-of-your-own) |
 | Another end of a solve | [A stop rule of your own](adding-a-move.md#a-stop-rule-of-your-own) |
-| A constraint, and its rules, base classes and speed-ups | [2. The component](adding-a-cost.md#2-the-component) |
+| <a id="adding-a-cost"></a>A constraint, and its rules, base classes and speed-ups | [2. The component](adding-a-cost.md#2-the-component) |
 | A constraint that is on by default | [4. The full recompute](adding-a-cost.md#4-the-full-recompute-on-by-default-costs-only) |
-| Additions in a build, with no file of this repository changed | [Moves](build-extensions.md#a-builds-own-moves), [constraints](build-extensions.md#constraints-beyond-the-default-assembly), [settings and hooks](build-extensions.md#a-builds-own-run-settings-and-search-hooks) |
-| New include paths for code from 0.19.1 or earlier | [Moved headers](moved-headers.md) |
+| <a id="a-builds-own-moves"></a>Additions in a build, with no file of this repository changed | [Moves](build-extensions.md#a-builds-own-moves), [constraints](build-extensions.md#constraints-beyond-the-default-assembly), [settings and hooks](build-extensions.md#a-builds-own-run-settings-and-search-hooks) |
+| <a id="moved-headers"></a>New include paths for code from 0.19.1 or earlier | [Moved headers](moved-headers.md) |
 
 `<uc>` is a use case's package name (`vehicle_routing`), `<ns>` its C++ namespace (`vrp`), `<slug>`
 its folder in the docs (`vehicle-routing`).

@@ -262,7 +262,7 @@ is removed or renamed.
   move needs to build a row day by day. The constraints about consecutive days, weekly hours and
   rest days, rest after a run, day and location counts, target days off and day patterns describe
   themselves. Solves are unchanged.
-- **A build's own run settings reach food packaging too** (docs/extending.md, "A build's own run
+- **A build's own run settings reach food packaging too** (docs/build-extensions.md, "A build's own run
   settings and search hooks"). Its `Config` was the only one without them, so a build could add
   moves to its search but not a setting that turns them on. Nothing changes in the package.
 - **The Claude Code plugin runs optimaru 0.20.0** (plugin version 1.1.8). Nothing changes in the package.
@@ -276,7 +276,7 @@ the speed of the calculators it replaces, and faster wherever constraints are pi
 routing `solve(plan)` without constraints now prices every vehicle limit, and in pickup and
 delivery a compiled plan is scored on every limit it sets. The folders of the engine and of the
 use cases follow the steps of a solve: an extension that includes engine headers changes its
-includes as `docs/extending.md` ("Moved headers") lists. No Python name and no field of a request
+includes as `docs/moved-headers.md` lists. No Python name and no field of a request
 or a result is removed or renamed. A seeded run can end on another solution than in 0.19.1.
 
 In vehicle routing the iterated local search re-examines only the visits next to a change by
@@ -855,7 +855,7 @@ Documentation site:
   `perturbation/`, `score/objective.hpp` and `score/decomposed_objective.hpp` are in
   `score/calculation/`, and the other moved `score/*.hpp` (the constraint bases, their helpers,
   `cost_shaping.hpp`, `disruption_cost.hpp`, `constraint_assembly.hpp`, `constraint_metadata.hpp`)
-  are in `score/constraint/`. `docs/extending.md` ("Moved headers") lists every old and new path.
+  are in `score/constraint/`. `docs/moved-headers.md` lists every old and new path.
 - **Use cases are laid out like the engine.** Each use case's `<ns>/` now uses the engine's
   folder names for the same roles: its constraints moved from `<ns>/constraints/` to
   `<ns>/score/constraint/`, its calculators and what only they read from `<ns>/score/` to
@@ -866,7 +866,7 @@ Documentation site:
   File and class names do not change, include guards follow the paths, and seeded step-limited
   solves of all 24 use cases end on the same scores along the same trajectories. No old path
   keeps a forwarding header (nor do the engine's, above): a build that includes a use-case header
-  changes its include (`docs/extending.md`, "Moved headers"). `tests/test_layout.py` checks the
+  changes its include (`docs/moved-headers.md`). `tests/test_layout.py` checks the
   new folders.
 
 ## 0.19.1
@@ -964,7 +964,7 @@ release also carries the plugin's move to 0.18.4 (below); the package is unchang
   operator joins the ruin or repair pool. A move extension registers one in `add_moves` like any
   move. The built-in destroy-repair move now shares its ruin, recreate and undo with it
   (`RuinRecreateStep`). Nothing changes for a search that registers no pair: step-limited solves
-  are the same, bit for bit (docs/extending.md, "A ruin and a repair as one move").
+  are the same, bit for bit (docs/adding-a-move.md, "A ruin and a repair as one move").
 - **The Claude Code plugin runs optimaru 0.18.4** (plugin version 1.1.6). Nothing changes in the package.
 
 ## 0.18.4
@@ -1009,7 +1009,7 @@ time-window moves faster, with the same scores. The release also carries the plu
   without conflicts keeps none. A component over
   `KempeChainSettings::max_component` or holding a pinned entity is refused. No use case
   registers it, so every default search is unchanged; a use case or a build's
-  `MoveExtension` opts in with `engine.add_move_operator(...)` (docs/extending.md, "A Kempe
+  `MoveExtension` opts in with `engine.add_move_operator(...)` (docs/adding-a-move.md, "A Kempe
   chain move"). New engine test: `kempe_chain_test`.
 - **Kempe chain relations see the drawn entity and can refuse members; two more use-case
   helpers in headers.** A relation of `KempeChainMove` may define `draw_partner(solution,
@@ -1028,7 +1028,7 @@ time-window moves faster, with the same scores. The release also carries the plu
   New checks in `kempe_chain_test`, `pjs_test` and `es_plugin_test`.
 - **Use-case helpers in headers, and three opt-in move options.** What four use cases' own
   moves stand on moved out of their solver files into headers under `<ns>/search/moves/`, so
-  that a move of a build's own (docs/extending.md, "A build's own moves") can include it
+  that a move of a build's own (docs/build-extensions.md, "A build's own moves") can include it
   instead of copying it: facility location's `buildFacilityPreference`,
   `buildNearestConsumers` and `FacilityPlan`, the census, add and pull steps of
   `SwapFacilityMove` (`fl/search/moves/facility_plan.hpp`); tournament scheduling's
@@ -1115,7 +1115,7 @@ a search without such a build, and a build that defined `register_moves` moves i
 `MoveExtension` (below). The release also carries the plugin changes below.
 
 - **A build can add moves to every use case, through the core.** The extension point of
-  "A build's own moves" (docs/extending.md) moved from fourteen solver files into the core: a
+  "A build's own moves" (docs/build-extensions.md) moved from fourteen solver files into the core: a
   build implements `optimaru::MoveExtension<Solution>` (`core/optimaru/search/move_extension.hpp`)
   in `<ns>/ext/moves.hpp` and registers it with one line, and `Solver::solve` hands every engine
   of that solution type to it once, before its first solve, on every path and every start.

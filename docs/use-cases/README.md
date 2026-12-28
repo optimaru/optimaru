@@ -33,13 +33,15 @@ Is your problem none of these? [Write it in Python](../modeling.md) and the same
 
 ## What they share
 
+<!-- The ids keep links of released package descriptions to this page's old sections working. -->
+
 | I want to | Page |
 | --- | --- |
-| solve, start from an earlier solution, or replan with few changes | [One way to solve](../solving.md) |
-| choose, weigh and shape constraints | [Constraints](../constraints.md) |
+| <a id="replanning-with-minimal-disruption"></a>solve, start from an earlier solution, or replan with few changes | [One way to solve](../solving.md) |
+| <a id="constraints-names-and-knobs"></a>choose, weigh and shape constraints | [Constraints](../constraints.md) |
 | know which constraint an input field needs | [Parameters and their costs](../input-fields.md) |
-| ask where something could go, or why it is where it is | [Recommend and explain placements](../explaining.md) |
-| run a solve on the hosted Enterprise edition | [Solving on the optimaru API](../api.md) |
+| <a id="recommend-and-explain-placements"></a>ask where something could go, or why it is where it is | [Recommend and explain placements](../explaining.md) |
+| <a id="solving-on-the-optimaru-api"></a>run a solve on the hosted Enterprise edition | [Solving on the optimaru API](../api.md) |
 | ask an AI assistant to solve for me | [The MCP server](../ai-assistants.md) |
 | add a move without building optimaru | [Move libraries](../move-libraries.md) |
 | add a constraint or a move | [Extending a use case](../extending.md), and `extending.md` next to each guide |
