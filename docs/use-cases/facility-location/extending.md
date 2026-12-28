@@ -71,7 +71,7 @@ raw = fl.constraint_costs(problem, picks)  # raw cost of every constraint, per f
 print(score(raw, picks))                   # the score those picks give this assignment
 ```
 
-[Constraints: names and knobs](../README.md#constraints-names-and-knobs) explains `weight`, `level`, `exponent`, `offset` and `clip`.
+[Constraints: names and knobs](../../constraints.md) explains `weight`, `level`, `exponent`, `offset` and `clip`.
 
 ## 2. A new constraint from one function
 

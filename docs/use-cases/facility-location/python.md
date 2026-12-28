@@ -36,7 +36,7 @@ score(raw)                                      # the score of those costs, with
 score(raw, [DistanceFromFacilityCost(), DistanceFromFacilityCost(weight=0.01, exponent=2, offset=500)])
 ```
 
-[Constraints: names and knobs](../README.md#constraints-names-and-knobs) explains the knobs and the fields of `constraint_costs`.
+[Constraints: names and knobs](../../constraints.md) explains the knobs and the fields of `constraint_costs`.
 
 ## Solver settings
 
@@ -76,11 +76,11 @@ request = FacilityLocationRequest.model_validate_json(text)     # or FacilityLoc
 solved = solve_request(request)                                 # a solved FacilityLocationProblemModel
 ```
 
-[One way to solve](../README.md#one-way-to-solve) lists the fields of a request.
+[One way to solve](../../solving.md) lists the fields of a request.
 
 ## Replanning
 
-Pick `DisruptionCost` with the earlier plan to change as little of it as possible ([how it counts](../README.md#replanning-with-minimal-disruption)):
+Pick `DisruptionCost` with the earlier plan to change as little of it as possible ([how it counts](../../solving.md#replanning-with-minimal-disruption)):
 
 ```python
 from optimaru.facility_location import disruption
@@ -95,4 +95,4 @@ disruption(again, solved)       # DisruptionReport(changed=..., by_unit={...}, r
 
 ## Parameters and their costs
 
-A consumer's `distance_weight` other than 1 is refused with `ValueError` when your `constraints=` leave `distance_from_facility_cost` out. [Parameters and their costs](../README.md#parameters-and-their-costs) has the table.
+A consumer's `distance_weight` other than 1 is refused with `ValueError` when your `constraints=` leave `distance_from_facility_cost` out. [Parameters and their costs](../../input-fields.md) has the table.

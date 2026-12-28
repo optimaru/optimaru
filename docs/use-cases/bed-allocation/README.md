@@ -15,7 +15,7 @@ result = ba.solve(plan, time_limit_seconds=5.0, random_seed=42)
 print(result.score_hard, result.score_medium, result.score_soft)
 ```
 
-`generate_demo_data()` has 1 department, 10 rooms, 13 beds and 80 stays over 28 nights. The keywords of `solve` and what it returns are the same in every use case: [One way to solve](../README.md#one-way-to-solve). [python.md](python.md) has the rest of the Python API.
+`generate_demo_data()` has 1 department, 10 rooms, 13 beds and 80 stays over 28 nights. The keywords of `solve` and what it returns are the same in every use case: [One way to solve](../../solving.md). [python.md](python.md) has the rest of the Python API.
 
 ## Model
 
@@ -53,7 +53,7 @@ Ids are unique among departments, rooms, beds and stays; a repeated or unknown i
 | `department_specialty_priority_cost` | `DepartmentSpecialtyPriorityCost` | soft | 10 | (priority - 1) x nights of its stays offered at priority > 1 |
 | `preferred_patient_equipment_cost` | `PreferredPatientEquipmentCost` | soft | 50 | nights x preferred items the room lacks, over its stays |
 | `mixed_gender_room_cost` | `MixedGenderRoomCost` (global) | hard | 1000 | one total: shared nights of every opposite-gender pair in one `SAME_GENDER` room |
-| `disruption_cost` | `DisruptionCost` | soft | 1 (needs a reference plan; in no default set) | stays the reference plan put in the bed that are now in another bed or without one ([Replanning](../README.md#replanning-with-minimal-disruption)) |
+| `disruption_cost` | `DisruptionCost` | soft | 1 (needs a reference plan; in no default set) | stays the reference plan put in the bed that are now in another bed or without one ([Replanning](../../solving.md#replanning-with-minimal-disruption)) |
 
 All are on by default except `disruption_cost`. Any of them can take any of the three levels, and none is a reward.
 
@@ -61,7 +61,7 @@ All are on by default except `disruption_cost`. Any of them can take any of the 
 - **`required_patient_equipment_cost` counts what the room has, not what it lacks.** A room that misses some of the required items costs nights x the ones present; a room with none of them costs 0. The tests pin this.
 - A stay whose specialty the department does not offer pays `department_specialty_cost` only, not the priority cost.
 
-Weights, levels, `exponent`, `offset`, `clip` and picking a constraint twice work as in every use case: [Constraints: names and knobs](../README.md#constraints-names-and-knobs). Here they shape the cost of each bed (an empty one too), the one total of `mixed_gender_room_cost`, and for `unassigned_stays_cost` all stays without a bed together:
+Weights, levels, `exponent`, `offset`, `clip` and picking a constraint twice work as in every use case: [Constraints: names and knobs](../../constraints.md). Here they shape the cost of each bed (an empty one too), the one total of `mixed_gender_room_cost`, and for `unassigned_stays_cost` all stays without a bed together:
 
 ```python
 from optimaru.bed_allocation.constraints import UnassignedStaysCost, get_constraints
@@ -75,20 +75,20 @@ ba.solve(plan, constraints=[
 ## How it searches
 
 - **Start**: the stays in their order, each on its best bed.
-- **Moves**: put a stay in another bed or in none (`moves.change_weight`, 0.75), swap the beds of two stays (`moves.swap_weight`, 0.25), now and then a descent over all beds, ruin and recreate, and a [Kempe chain](../../extending.md#a-kempe-chain-move).
+- **Moves**: put a stay in another bed or in none (`moves.change_weight`, 0.75), swap the beds of two stays (`moves.swap_weight`, 0.25), now and then a descent over all beds, ruin and recreate, and a [Kempe chain](../../adding-a-move.md#a-kempe-chain-move).
 - **The Kempe chain** (`custom_moves.kempe_chain`, on by default) lets two beds trade the stays that share nights, so neither is booked twice.
 - **Nearby stays**: `selection.nearby_probability` (0.4) of the swaps pick a partner among the `selection.nearby_size` (20) stays with the most similar dates.
-- **`acceptance.late_acceptance_size`**: 0 is automatic, 8 x the number of stays, between 8,000 and 12,000. The search runs [in stages](../README.md#late-acceptance-in-stages).
+- **`acceptance.late_acceptance_size`**: 0 is automatic, 8 x the number of stays, between 8,000 and 12,000. The search runs [in stages](../../solving.md#late-acceptance-in-stages).
 
 ## Starting from an existing solution
 
-`with_initial_solution(problem, solution)` starts the search from a solved model or its JSON ([the shared contract](../README.md#starting-from-an-existing-solution)). A stay without a bed has no id to keep, so the start places it again, in a bed or in none.
+`with_initial_solution(problem, solution)` starts the search from a solved model or its JSON ([the shared contract](../../solving.md#starting-from-an-existing-solution)). A stay without a bed has no id to keep, so the start places it again, in a bed or in none.
 
 ```python
 again = ba.solve(ba.with_initial_solution(plan, result), time_limit_seconds=5.0)
 ```
 
-`recommend_placements` and `explain_placements` say what putting a stay in each bed, or in none, does to the score: [Recommend and explain placements](../README.md#recommend-and-explain-placements).
+`recommend_placements` and `explain_placements` say what putting a stay in each bed, or in none, does to the score: [Recommend and explain placements](../../explaining.md).
 
 ## Extending
 

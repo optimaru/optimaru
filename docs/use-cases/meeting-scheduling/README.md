@@ -14,7 +14,7 @@ result = ms.solve(schedule, time_limit_seconds=5.0, random_seed=42)
 print(result.score.hard, result.score.soft)
 ```
 
-The keywords of `solve` and what it returns are the same in every use case: [One way to solve](../README.md#one-way-to-solve). [python.md](python.md) has the rest of the Python API.
+The keywords of `solve` and what it returns are the same in every use case: [One way to solve](../../solving.md). [python.md](python.md) has the rest of the Python API.
 
 ## Model
 
@@ -52,13 +52,13 @@ The solver decides one number per meeting, `grain_room`: its start and its room 
 | `consecutive_meetings_cost` | `ConsecutiveMeetingsCost` | soft | 100 | pairs of meetings with no grain between them (one starts right after the other ends) |
 | `meeting_overlap_cost` | `MeetingOverlapCost` | soft | 10 | grains any two meetings overlap |
 | `room_change_cost` | `RoomChangeCost` | soft | 1 | attendees whose next meeting starts within 2 grains in another room |
-| `disruption_cost` | `DisruptionCost` | soft | 1 (needs a reference plan; in no default set) | per (time grain, room) cell: meetings the reference plan started there that now start elsewhere or are unplanned ([Replanning](../README.md#replanning-with-minimal-disruption)) |
+| `disruption_cost` | `DisruptionCost` | soft | 1 (needs a reference plan; in no default set) | per (time grain, room) cell: meetings the reference plan started there that now start elsewhere or are unplanned ([Replanning](../../solving.md#replanning-with-minimal-disruption)) |
 
 All are on by default except `disruption_cost`. Each can be hard, medium or soft (`level=`).
 
 **Medium** counts between hard and soft: one medium unit is 1,000,000 soft (`MEDIUM_SCALE`), and the soft score holds both. A weight is in units of the constraint's own level.
 
-Weights, levels, `exponent`, `offset`, `clip` and picking a constraint twice work as in every use case: [Constraints: names and knobs](../README.md#constraints-names-and-knobs). They shape the cost of each (time grain, room) cell for the first five and for `disruption_cost`, and the one total for the others. This also charges, on the hard level, every meeting that ends after grain 100:
+Weights, levels, `exponent`, `offset`, `clip` and picking a constraint twice work as in every use case: [Constraints: names and knobs](../../constraints.md). They shape the cost of each (time grain, room) cell for the first five and for `disruption_cost`, and the one total for the others. This also charges, on the hard level, every meeting that ends after grain 100:
 
 ```python
 from optimaru.meeting_scheduling.constraints import MeetingEndTimeCost, get_constraints
@@ -77,7 +77,7 @@ These were tuned on the benchmark's instances. The comments in `cpp/ms/solver.hp
 
 ## Starting from an existing solution
 
-`with_initial_solution(problem, solution)` starts the search from a solved model or its JSON ([the shared contract](../README.md#starting-from-an-existing-solution)). It takes the pydantic model, so use `models.generate_demo_data`; `ms.generate_demo_data` is the engine object.
+`with_initial_solution(problem, solution)` starts the search from a solved model or its JSON ([the shared contract](../../solving.md#starting-from-an-existing-solution)). It takes the pydantic model, so use `models.generate_demo_data`; `ms.generate_demo_data` is the engine object.
 
 ```python
 from optimaru.meeting_scheduling.models import generate_demo_data
@@ -92,7 +92,7 @@ print(result.score_hard, result.score_soft)
 - Pinned meetings keep the value they have on `problem`, whatever the solution says.
 - `grain_room` holds positions. A solution that lists other time grains or rooms, or the same ones in another order, raises `ValueError`.
 
-`recommend_placements` and `explain_placements` say what another start or room does to the score: [Recommend and explain placements](../README.md#recommend-and-explain-placements).
+`recommend_placements` and `explain_placements` say what another start or room does to the score: [Recommend and explain placements](../../explaining.md).
 
 ## Extending
 

@@ -31,7 +31,7 @@ score(raw)                                  # the score of those totals, without
 score(raw, [MandatoryItemsCost(), MandatoryItemsCost(exponent=2, offset=1)])   # ... with other picks
 ```
 
-[Constraints: names and knobs](../README.md#constraints-names-and-knobs) explains the knobs and the fields of `constraint_costs`.
+[Constraints: names and knobs](../../constraints.md) explains the knobs and the fields of `constraint_costs`.
 
 ## Solver settings
 
@@ -69,11 +69,11 @@ request = KnapsackRequest.model_validate_json(text)     # or KnapsackRequest(mod
 solved = solve_request(request)                         # a solved KnapsackProblemModel
 ```
 
-[One way to solve](../README.md#one-way-to-solve) lists the fields of a request.
+[One way to solve](../../solving.md) lists the fields of a request.
 
 ## Replanning
 
-Pick `DisruptionCost` with the earlier plan to change as little of it as possible ([how it counts](../README.md#replanning-with-minimal-disruption)):
+Pick `DisruptionCost` with the earlier plan to change as little of it as possible ([how it counts](../../solving.md#replanning-with-minimal-disruption)):
 
 ```python
 from optimaru.knapsack import disruption
@@ -88,4 +88,4 @@ disruption(again, solved)       # DisruptionReport(changed=..., by_unit={...}, r
 
 ## Parameters and their costs
 
-A field that acts only through a cost (`mandatory_items`, `resource_capacities`, ...) is refused with `ValueError` when your `constraints=` leave that cost out. [Parameters and their costs](../README.md#parameters-and-their-costs) has the table.
+A field that acts only through a cost (`mandatory_items`, `resource_capacities`, ...) is refused with `ValueError` when your `constraints=` leave that cost out. [Parameters and their costs](../../input-fields.md) has the table.

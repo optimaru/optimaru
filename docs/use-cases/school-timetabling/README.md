@@ -28,7 +28,7 @@ for lesson in timetable.lessons:
     print(lesson.course_id, lesson.slot.day, lesson.slot.period, lesson.room_id)
 ```
 
-The settings of a request are the same in every use case: [One way to solve](../README.md#one-way-to-solve). [python.md](python.md) has the rest of the Python API, and [API_SPEC.md](API_SPEC.md) the JSON of the problem and the result.
+The settings of a request are the same in every use case: [One way to solve](../../solving.md). [python.md](python.md) has the rest of the Python API, and [API_SPEC.md](API_SPEC.md) the JSON of the problem and the result.
 
 ## Model
 
@@ -78,7 +78,7 @@ All are on by default except `disruption_cost`:
 | `non_preferred_period_cost` | `NonPreferredPeriodCost` | soft | 1 | lessons outside a non-empty `preferred_periods` |
 | `fixed_slots_cost` | `FixedSlotsCost` | hard, not flippable | 1 | lessons off their fixed slot (always 0: fixed lessons are pinned) |
 | `parallel_groups_cost` | `ParallelGroupsCost` | hard, not flippable | 1 | sections of a parallel group apart (always 0: a group is one merged lesson) |
-| `disruption_cost` | `DisruptionCost` | soft | 1 (needs a reference plan; in no default set) | per (day, period): weekly periods the reference plan put there that are now at another time or unassigned (see [Replanning](../README.md#replanning-with-minimal-disruption)) |
+| `disruption_cost` | `DisruptionCost` | soft | 1 (needs a reference plan; in no default set) | per (day, period): weekly periods the reference plan put there that are now at another time or unassigned (see [Replanning](../../solving.md#replanning-with-minimal-disruption)) |
 
 - **Levels**: hard and soft; there is no medium level. The two constraints marked "not flippable" stay hard.
 - **Soft weights without a list**: `weights={"teacher_gap_cost": 40}` in a request changes soft weights. With `constraints=`, set the weight on each pick; giving both raises `ValueError`.
@@ -90,7 +90,7 @@ picks = [*get_constraints(), TeacherGapCost(weight=1, exponent=2, offset=3)]   #
 timetable = st.solve_request(request, constraints=picks)
 ```
 
-Weights, levels, `exponent`, `offset`, `clip` and picking a constraint twice work as in every use case: [Constraints: names and knobs](../README.md#constraints-names-and-knobs).
+Weights, levels, `exponent`, `offset`, `clip` and picking a constraint twice work as in every use case: [Constraints: names and knobs](../../constraints.md).
 
 ### Partial timetabling
 
@@ -109,7 +109,7 @@ print(timetable.status, timetable.penalties["unassigned_lessons_cost"])   # FEAS
 
 ## Enterprise constraints
 
-These 30 constraints belong to the optimaru Enterprise edition. `enterprise_constraints()` in `optimaru.school_timetabling.constraints` lists them. You can name them, check their parameters and send them to the optimaru API. This engine does not score them: a local solve, `constraint_costs()` or `score()` with one raises `optimaru.EnterpriseOnlyError`. They take the same five knobs as every constraint. Teachers, classes, subjects and courses in their parameters are the problem's ids, and periods count from 1. See [Enterprise constraints](../README.md#enterprise-constraints).
+These 30 constraints belong to the optimaru Enterprise edition. `enterprise_constraints()` in `optimaru.school_timetabling.constraints` lists them. You can name them, check their parameters and send them to the optimaru API. This engine does not score them: a local solve, `constraint_costs()` or `score()` with one raises `optimaru.EnterpriseOnlyError`. They take the same five knobs as every constraint. Teachers, classes, subjects and courses in their parameters are the problem's ids, and periods count from 1. See [Enterprise constraints](../../constraints.md#enterprise-constraints).
 
 | Constraint | Default level | Parameters | What one unit of cost is |
 | --- | --- | --- | --- |
@@ -147,7 +147,7 @@ These 30 constraints belong to the optimaru Enterprise edition. `enterprise_cons
 ## How it searches
 
 - **Start**: lessons are placed one by one, the hardest first: blocks, lessons with many teachers or a special room, and lessons with few allowed slots.
-- **Moves**: give a lesson another allowed slot, swap two lessons, and ruin and recreate. A smart swap tries several lessons of one class and takes the best. A [Kempe chain](../../extending.md#a-kempe-chain-move) lets two slots trade the lessons that share a class or a teacher.
+- **Moves**: give a lesson another allowed slot, swap two lessons, and ruin and recreate. A smart swap tries several lessons of one class and takes the best. A [Kempe chain](../../adding-a-move.md#a-kempe-chain-move) lets two slots trade the lessons that share a class or a teacher.
 - **Guided**: while a hard rule is broken, most moves start from a lesson behind it.
 - **Partial timetabling** adds two moves: take a lesson out, and put one back.
 
@@ -164,7 +164,7 @@ The search cannot prove anything: `FEASIBLE` means that no hard rule is broken, 
 
 ## Starting from an existing solution
 
-`with_initial_solution(request, solution)` returns a new request that starts from a result or its JSON ([the shared contract](../README.md#starting-from-an-existing-solution)). A `{"lessons": [...]}` with a `course_id` and a `slot` per lesson is enough.
+`with_initial_solution(request, solution)` returns a new request that starts from a result or its JSON ([the shared contract](../../solving.md#starting-from-an-existing-solution)). A `{"lessons": [...]}` with a `course_id` and a `slot` per lesson is enough.
 
 ```python
 better = st.solve_request(st.with_initial_solution(request, timetable))
@@ -175,9 +175,9 @@ print(better.status, better.objective_value)
 - `ValueError` for: an unknown course, a slot outside the calendar, a course twice at one time, more slots than free periods (also when a fixed lesson was moved), and parallel sections at different times.
 - A slot the course may not use is accepted and costs a hard violation, so an `INFEASIBLE` result can be continued.
 
-To replan with few changes, start from the old timetable **and** pick `DisruptionCost(reference=timetable)`: [Replanning](../README.md#replanning-with-minimal-disruption). `st.disruption(request, better, timetable)` counts the periods that moved, by the `(day, period)` they left.
+To replan with few changes, start from the old timetable **and** pick `DisruptionCost(reference=timetable)`: [Replanning](../../solving.md#replanning-with-minimal-disruption). `st.disruption(request, better, timetable)` counts the periods that moved, by the `(day, period)` they left.
 
-`recommend_placements` ranks the slots for one lesson, and `explain_placements` says what each placement costs: [Recommend and explain placements](../README.md#recommend-and-explain-placements).
+`recommend_placements` ranks the slots for one lesson, and `explain_placements` says what each placement costs: [Recommend and explain placements](../../explaining.md).
 
 ## Quickstart mode
 

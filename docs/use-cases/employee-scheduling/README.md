@@ -20,7 +20,7 @@ print(solved.score)                                                   # 0hard/0s
 print([solved.employees[who].name for who in solved.assignment()])    # ['Worker 01', 'Worker 02']
 ```
 
-`solve` changes the schedule in place and returns it. The keywords of `solve` are the same in every use case: [One way to solve](../README.md#one-way-to-solve). [python.md](python.md) has the rest of the Python API, with the JSON request.
+`solve` changes the schedule in place and returns it. The keywords of `solve` are the same in every use case: [One way to solve](../../solving.md). [python.md](python.md) has the rest of the Python API, with the JSON request.
 
 ## Model
 
@@ -82,7 +82,7 @@ The others are off until you pick them. Their settings are in the last column, w
 | `shift_coverage_cost` | `ShiftCoverageCost` | soft | 1 | per (day, location), assignees holding `worker_skill` outside [`min_count`, `max_count`] (global) |
 | `location_imbalance_cost` | `LocationImbalanceCost` | soft | 1 | how unevenly a count is spread over the workers who hold `worker_skill` (global). The count is the shifts at `location`, or the days off among `off_target_days`. `metric` `"ssd"` (default) is the sqrt of the squared deviations, `"gap"` the highest minus the lowest beyond `tolerance` (0) |
 | `worker_pairing_cost` | `WorkerPairingCost` | soft | 1 | (day, location) buckets, from `bucket_days` and `bucket_locations`, where only one of the workers `anchor` and `paired` works; with `penalty`, where both do (global). The two are positions in the worker list |
-| `disruption_cost` | `DisruptionCost` | soft | 1 (needs a reference plan; in no default set) | per worker: shifts the reference plan gave them that now have another worker or none (see [Replanning](../README.md#replanning-with-minimal-disruption)) |
+| `disruption_cost` | `DisruptionCost` | soft | 1 (needs a reference plan; in no default set) | per worker: shifts the reference plan gave them that now have another worker or none (see [Replanning](../../solving.md#replanning-with-minimal-disruption)) |
 
 A constraint marked "global" has one cost for the whole schedule. A minimum of 0 and a maximum of -1 (`max_count`, `max_run`) mean no limit. An empty `worker_skill` means everyone, and an empty `location` any work.
 
@@ -105,7 +105,7 @@ es.solve(schedule, time_limit_seconds=1.0, constraints=picks)
 
 `shift_coverage_cost` takes them too; there an empty list also means all. The other global constraints refuse them.
 
-Weights, levels, `exponent`, `offset`, `clip` and picking a constraint twice work as in every use case: [Constraints: names and knobs](../README.md#constraints-names-and-knobs).
+Weights, levels, `exponent`, `offset`, `clip` and picking a constraint twice work as in every use case: [Constraints: names and knobs](../../constraints.md).
 
 ## Pinned shifts and history
 
@@ -121,7 +121,7 @@ Pin a shift to keep an assignment that is settled, or to carry in the last days 
 
 ## Enterprise constraints
 
-These 19 constraints belong to the optimaru Enterprise edition. `enterprise_constraints()` in `optimaru.employee_scheduling.constraints` lists them. You can name them, check their parameters and send them to the optimaru API. This engine does not score them: a local solve, `constraint_costs()` or `score()` with one raises `optimaru.EnterpriseOnlyError`. They take the same five knobs as every constraint, and indices are positions in the problem's lists. See [Enterprise constraints](../README.md#enterprise-constraints).
+These 19 constraints belong to the optimaru Enterprise edition. `enterprise_constraints()` in `optimaru.employee_scheduling.constraints` lists them. You can name them, check their parameters and send them to the optimaru API. This engine does not score them: a local solve, `constraint_costs()` or `score()` with one raises `optimaru.EnterpriseOnlyError`. They take the same five knobs as every constraint, and indices are positions in the problem's lists. See [Enterprise constraints](../../constraints.md#enterprise-constraints).
 
 | Constraint | Default level | Parameters | What one unit of cost is |
 | --- | --- | --- | --- |
@@ -169,7 +169,7 @@ These 19 constraints belong to the optimaru Enterprise edition. `enterprise_cons
 
 ## Starting from an existing solution
 
-`with_initial_solution(request, solution)` returns a new request that starts from a solved one or its JSON ([the shared contract](../README.md#starting-from-an-existing-solution)). Only shifts the solution leaves out, or lists as `unassigned`, are constructed.
+`with_initial_solution(request, solution)` returns a new request that starts from a solved one or its JSON ([the shared contract](../../solving.md#starting-from-an-existing-solution)). Only shifts the solution leaves out, or lists as `unassigned`, are constructed.
 
 ```python
 from optimaru.employee_scheduling import with_initial_solution
@@ -184,9 +184,9 @@ print(solve_request(with_initial_solution(request, solution)).score_soft)
 
 - Workers and shifts are matched by id. An unknown id, a shift given twice, or a solution that moves or unassigns a pinned shift raises `ValueError`.
 - `ShiftModel.worker` is the same for one shift: a start, not a pin. The search may still move the shift.
-- To stay close to an earlier plan, pick `DisruptionCost(reference=solution)`: [Replanning](../README.md#replanning-with-minimal-disruption). Workers and shifts that the new request no longer has are left out of the reference, and so is a shift it pins to someone else.
+- To stay close to an earlier plan, pick `DisruptionCost(reference=solution)`: [Replanning](../../solving.md#replanning-with-minimal-disruption). Workers and shifts that the new request no longer has are left out of the reference, and so is a shift it pins to someone else.
 
-`recommend_placements` ranks the employees for one shift, and `explain_placements` says what each assignment costs and what keeps a shift open: [Recommend and explain placements](../README.md#recommend-and-explain-placements).
+`recommend_placements` ranks the employees for one shift, and `explain_placements` says what each assignment costs and what keeps a shift open: [Recommend and explain placements](../../explaining.md).
 
 ## Extending
 

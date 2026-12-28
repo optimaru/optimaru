@@ -15,7 +15,7 @@ template <typename Solution>
 class Solver;
 
 // ---------------------------------------------------------------------------
-// A build's own moves (docs/extending.md, "A build's own moves")
+// A build's own moves (docs/build-extensions.md, "A build's own moves")
 // ---------------------------------------------------------------------------
 // A build of the engine adds moves of its own to a use case's search without
 // changing an engine file: it implements MoveExtension for the use case's

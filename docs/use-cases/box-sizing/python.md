@@ -32,7 +32,7 @@ raw = bs.constraint_costs(solved.to_core())             # raw costs per box, and
 score(raw), score(raw, [VoidVolumeCost(), BoxCost(weight=1000)])        # other picks, without solving
 ```
 
-[Constraints: names and knobs](../README.md#constraints-names-and-knobs) explains the knobs and the fields of `constraint_costs`.
+[Constraints: names and knobs](../../constraints.md) explains the knobs and the fields of `constraint_costs`.
 
 ## Solver settings
 
@@ -78,11 +78,11 @@ request = BoxSizingRequest.model_validate_json(text)  # or BoxSizingRequest(mode
 solved = solve_request(request)
 ```
 
-[One way to solve](../README.md#one-way-to-solve) lists the fields of a request. On the optimaru API the use case is `box-sizing`; the request body is the model as `problem` and the keywords of `solve`.
+[One way to solve](../../solving.md) lists the fields of a request. On the optimaru API the use case is `box-sizing`; the request body is the model as `problem` and the keywords of `solve`.
 
 ## Replanning
 
-Pick `DisruptionCost` with the earlier plan to change as little of it as possible ([how it counts](../README.md#replanning-with-minimal-disruption)):
+Pick `DisruptionCost` with the earlier plan to change as little of it as possible ([how it counts](../../solving.md#replanning-with-minimal-disruption)):
 
 ```python
 from optimaru.box_sizing import disruption
@@ -95,7 +95,7 @@ disruption(again, solved)       # DisruptionReport(changed=..., by_unit={...}, r
 
 ## Parameters and their costs
 
-A field that acts only through a cost is refused with `ValueError` when your `constraints=` leave that cost out ([Parameters and their costs](../README.md#parameters-and-their-costs)):
+A field that acts only through a cost is refused with `ValueError` when your `constraints=` leave that cost out ([Parameters and their costs](../../input-fields.md)):
 
 | Field | Its cost |
 | --- | --- |

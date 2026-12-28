@@ -230,9 +230,9 @@ def test_the_guide_lists_the_enterprise_constraints(use_case):
 
 
 def test_the_use_case_index_and_the_counts_follow_the_code():
-    index = _section((ROOT / "docs" / "use-cases" / "README.md").read_text())
+    index = _section((ROOT / "docs" / "constraints.md").read_text())
     listed = {
-        line.split("](")[1].split("/")[0].replace("-", "_"): [
+        line.split("](use-cases/")[1].split("/")[0].replace("-", "_"): [
             name.strip("`| ") for name in line.split(" | ")[1].split(",")
         ]
         for line in index.splitlines()

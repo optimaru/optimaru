@@ -43,9 +43,9 @@ score(raw), score(raw, [WorkdayClassicMatchesCost(level="hard")])
 score(raw, [AwayToAwayHopCost(), AwayToAwayHopCost(weight=0.01, exponent=2, offset=1000)])
 ```
 
-`clip=False` with an offset applies to every round, an empty one included, and is refused on a hard constraint. [Constraints: names and knobs](../README.md#constraints-names-and-knobs) explains the knobs.
+`clip=False` with an offset applies to every round, an empty one included, and is refused on a hard constraint. [Constraints: names and knobs](../../constraints.md) explains the knobs.
 
-A field that acts only through a cost (`classic_match`, `weekend_or_holiday`, `distance_to_team`) is refused with `ValueError` when your `constraints=` leave that cost out: [Parameters and their costs](../README.md#parameters-and-their-costs).
+A field that acts only through a cost (`classic_match`, `weekend_or_holiday`, `distance_to_team`) is refused with `ValueError` when your `constraints=` leave that cost out: [Parameters and their costs](../../input-fields.md).
 
 ## Solver settings
 
@@ -72,7 +72,7 @@ request = LeagueScheduleRequest.model_validate_json(text)  # or LeagueScheduleRe
 solved = solve_request(request)
 ```
 
-`solved` is a new `LeagueScheduleModel`. [One way to solve](../README.md#one-way-to-solve) lists the fields of a request.
+`solved` is a new `LeagueScheduleModel`. [One way to solve](../../solving.md) lists the fields of a request.
 
 ## Demo data
 

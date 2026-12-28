@@ -31,7 +31,7 @@
 namespace optimaru {
 
 // ---------------------------------------------------------------------------
-// Constructions of your own (docs/extending.md, "Constructions of your own")
+// Constructions of your own (docs/build-extensions.md, "Constructions of your own")
 // ---------------------------------------------------------------------------
 // A use case or a plugin adds construction heuristics to a solution type
 // without changing an engine file: it implements ConstructionExtension for

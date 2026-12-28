@@ -14,7 +14,7 @@ cs.solve(schedule, time_limit_seconds=5.0, random_seed=42)   # solves in place
 print(schedule.score)
 ```
 
-The keywords of `solve` and what it returns are the same in every use case: [One way to solve](../README.md#one-way-to-solve). [python.md](python.md) has the rest of the Python API.
+The keywords of `solve` and what it returns are the same in every use case: [One way to solve](../../solving.md). [python.md](python.md) has the rest of the Python API.
 
 ## Model
 
@@ -85,14 +85,14 @@ The solver decides one number per talk, `slot_room`: its timeslot and its room t
 | `audience_type_diversity_cost` | `AudienceTypeDiversityCost` | soft (reward) | 1 | sum of -(shared audience types x the timeslot's duration) for each pair of talks in the same timeslot |
 | `audience_level_diversity_cost` | `AudienceLevelDiversityCost` | soft (reward) | 1 | sum of -(the timeslot's duration) for each pair of talks in the same timeslot with different audience levels |
 | `language_diversity_cost` | `LanguageDiversityCost` | soft (reward) | 10 | sum of -(the timeslot's duration) for each pair of talks in the same timeslot with different languages |
-| `disruption_cost` | `DisruptionCost` | soft | 1 (needs a reference plan; in no default set) | per (timeslot, room) value: talks the reference plan put there that are now in another timeslot or room, or unscheduled ([Replanning](../README.md#replanning-with-minimal-disruption)) |
+| `disruption_cost` | `DisruptionCost` | soft | 1 (needs a reference plan; in no default set) | per (timeslot, room) value: talks the reference plan put there that are now in another timeslot or room, or unscheduled ([Replanning](../../solving.md#replanning-with-minimal-disruption)) |
 
 - **Levels.** Each can be hard or soft (`level=`), except the three `*_diversity_cost` rewards, which stay soft: `level="hard"` raises `ValueError`. There is no medium level.
 - `audience_type_diversity_cost` rewards talks in one timeslot that **share** an audience type, despite its name.
 - `disruption_cost` counts talks, not minutes: give it a weight in minutes.
 - `talk_type_incompatibility_cost` is what keeps a talk in the timeslots and rooms that allow its type. If you leave it out, nothing does.
 
-Weights, levels, `exponent`, `offset`, `clip` and picking a constraint twice work as in every use case: [Constraints: names and knobs](../README.md#constraints-names-and-knobs). Here every constraint has one total, so the knobs shape that total.
+Weights, levels, `exponent`, `offset`, `clip` and picking a constraint twice work as in every use case: [Constraints: names and knobs](../../constraints.md). Here every constraint has one total, so the knobs shape that total.
 
 ```python
 from optimaru.conference_scheduling.constraints import ContentConflictCost, get_constraints
@@ -118,7 +118,7 @@ cs.solve(schedule, constraints=[
 
 ## Starting from an existing solution
 
-`with_initial_solution(problem, solution)` starts the search from a solved model or its JSON ([the shared contract](../README.md#starting-from-an-existing-solution)).
+`with_initial_solution(problem, solution)` starts the search from a solved model or its JSON ([the shared contract](../../solving.md#starting-from-an-existing-solution)).
 
 ```python
 from optimaru.conference_scheduling.models import ConferenceScheduleModel
@@ -133,7 +133,7 @@ print(restart.score)
 - Talks are matched by `code`. Pinned talks keep the value they have on `problem`, whatever the solution says.
 - `slot_room` holds positions. A solution that lists other timeslots or rooms, or the same ones in another order, raises `ValueError`.
 
-`recommend_placements` and `explain_placements` say what another timeslot or room does to the score: [Recommend and explain placements](../README.md#recommend-and-explain-placements).
+`recommend_placements` and `explain_placements` say what another timeslot or room does to the score: [Recommend and explain placements](../../explaining.md).
 
 ## Extending
 

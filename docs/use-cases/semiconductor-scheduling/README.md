@@ -24,7 +24,7 @@ for a in result.assignments:
     print(a.lot_id, a.operation_id, a.machine_id, a.start, a.end)
 ```
 
-The keywords of `solve` and what it returns are the same in every use case: [One way to solve](../README.md#one-way-to-solve). [python.md](python.md) has the rest of the Python API.
+The keywords of `solve` and what it returns are the same in every use case: [One way to solve](../../solving.md). [python.md](python.md) has the rest of the Python API.
 
 ## Model
 
@@ -85,7 +85,7 @@ A solve that fails leaves the schedule as it was.
 | `weighted_tardiness_cost` | `WeightedTardinessCost` | soft | **10** | priority x lateness of completed lots (= `total_weighted_tardiness`) |
 | `cycle_time_cost` | `CycleTimeCost` | soft | 1 | completion - release of completed lots (= `total_cycle_time`) |
 | `makespan_cost` | `MakespanCost` | soft | 1 | latest completion among the lots' last steps (= `makespan`) |
-| `disruption_cost` | `DisruptionCost` | soft | 1 (needs a reference plan; in no default set) | operations that now have another machine or another place in the order than in the reference plan ([Replanning](../README.md#replanning-with-minimal-disruption)) |
+| `disruption_cost` | `DisruptionCost` | soft | 1 (needs a reference plan; in no default set) | operations that now have another machine or another place in the order than in the reference plan ([Replanning](../../solving.md#replanning-with-minimal-disruption)) |
 
 All are on by default except `disruption_cost`. Any of them can be hard or soft, and none is a reward. There is no medium level.
 
@@ -93,7 +93,7 @@ All are on by default except `disruption_cost`. Any of them can be hard or soft,
 - An overlap of two steps of a lot is charged three times on purpose: by the route, the minimum queue time and the transport time constraint.
 - The decoder keeps release times, downtime, capacities, batch families, setups, transport, minimum waits and pins whatever `constraints=` says. `max_queue_time`, `max_cycle_time` and `minimum_batch_size` act only through their constraint.
 
-Weights, levels, `exponent`, `offset`, `clip` and picking a constraint twice work as in every use case: [Constraints: names and knobs](../README.md#constraints-names-and-knobs). Here they shape the one total of a constraint, not each lot:
+Weights, levels, `exponent`, `offset`, `clip` and picking a constraint twice work as in every use case: [Constraints: names and knobs](../../constraints.md). Here they shape the one total of a constraint, not each lot:
 
 ```python
 from optimaru.semiconductor_scheduling.constraints import MakespanCost, get_constraints
@@ -109,14 +109,14 @@ result = fab.solve(result, time_limit_seconds=1.0, constraints=[
 - **Start**: every operation on its default machine, in the order of the lots and their routes.
 - **Moves**: change one operation (`moves.change_weight`, 1.0), and swap the places of two operations of different lots (`custom_moves.priority_swap`, on; `custom_moves.share`, 0.45, sets how often).
 - **`selection.machine_move_probability`** (0.55): how often a change picks another machine. Otherwise it moves the operation up to 8 places in the order.
-- **`acceptance.rule`**: `SIMULATED_ANNEALING` here, not late acceptance. It starts at 1% of the start's soft score (`acceptance.simulated_annealing_temperature_fraction`, 0.01) and cools down over the time or step limit. [Choosing the acceptance rule](../README.md#choosing-the-acceptance-rule) has the others.
+- **`acceptance.rule`**: `SIMULATED_ANNEALING` here, not late acceptance. It starts at 1% of the start's soft score (`acceptance.simulated_annealing_temperature_fraction`, 0.01) and cools down over the time or step limit. [Choosing the acceptance rule](../../solving.md#choosing-the-acceptance-rule) has the others.
 - **`perturbation.enabled`** (off): ruin and recreate is slow here, because every value it tries is one decode.
 
 A solve with a seed and a step limit repeats only while the step limit, not the clock, sets the temperature. Give it a generous time limit.
 
 ## Starting from an existing solution
 
-`with_initial_solution(problem, solution)` starts the search from a solved model or its JSON ([the shared contract](../README.md#starting-from-an-existing-solution)). Assignments are matched by lot and operation. An unknown id, a machine the operation cannot use or a wrong duration raises `ValueError`.
+`with_initial_solution(problem, solution)` starts the search from a solved model or its JSON ([the shared contract](../../solving.md#starting-from-an-existing-solution)). Assignments are matched by lot and operation. An unknown id, a machine the operation cannot use or a wrong duration raises `ValueError`.
 
 ```python
 warm = fab.solve(fab.with_initial_solution(result, result), time_limit_seconds=1.0)

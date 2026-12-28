@@ -1,4 +1,4 @@
-"""The contract docs/use-cases/README.md states under "Recommend and explain placements"."""
+"""The contract docs/explaining.md states."""
 
 import json
 

@@ -54,7 +54,7 @@ raw = es.constraint_costs(schedule, picks)  # raw cost of every constraint, per 
 print(score(raw, picks))                    # the score those picks give this schedule
 ```
 
-[Constraints: names and knobs](../README.md#constraints-names-and-knobs) explains `weight`, `level`, `exponent`, `offset` and `clip`; the [guide](README.md#limit-a-constraint-to-some-people-or-shifts) has the scopes. There is no medium level. A JSON request states the same picks in `model_input.constraints`.
+[Constraints: names and knobs](../../constraints.md) explains `weight`, `level`, `exponent`, `offset` and `clip`; the [guide](README.md#limit-a-constraint-to-some-people-or-shifts) has the scopes. There is no medium level. A JSON request states the same picks in `model_input.constraints`.
 
 ## 2. A new constraint from one function
 

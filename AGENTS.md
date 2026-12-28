@@ -47,7 +47,7 @@
   - Python: each spec class is a module of `_constraints/` named in snake_case, helpers in `_constraints/_common.py`. `constraints.py` stays the public module: it imports the classes, holds the instances, `_DEFAULTS`, `__all__`, `get_constraints()` and `score()`, and calls `adopt_spec_classes(globals())`.
   - C++: one component, move or ruin per header; constraint bases in `score/constraint/common.hpp`. Exceptions: `pdp/move/custom/request_moves.cpp` keeps its three moves (they share a workspace on the hottest path), and a use case's only move may stay in `solver.cpp` while it shares helpers with it (alb, op, ts).
   - A header that held several classes (`bp/move/custom/moves.hpp`) stays as one that includes them.
-- A header that moves leaves no forwarding header. The same PR updates every include and lists old → new in `CHANGELOG.md` and `docs/extending.md` ("Moved headers").
+- A header that moves leaves no forwarding header. The same PR updates every include and lists old → new in `CHANGELOG.md` and `docs/moved-headers.md`.
 - `setup.py` builds every subpackage with a `_core.pyi` from `cpp/bindings.cpp` and every `.cpp` under `cpp/<ns>/`. A new source file needs only a line in the use case's `CMakeLists.txt`.
 - A C++ bench is `benchmarks/<slug>/cpp/<ns>_quality_bench.cpp`, built through `OPTIMARU_BENCHMARKS_DIR`. It generates no data: Python writes the token file it reads. JSON samples for tests go in `tests/<use case>/fixtures/`.
 - Python that several use cases need is written once, next to the subpackages: `_constraint.py`, `_solve.py`, `_models.py`, `_config.py`, `_api.py`, and `mcp/`, whose tools read the use cases only through their public functions. Use them instead of copying.
@@ -110,12 +110,12 @@
   | --- | --- |
   | a use case | its guide (`README.md`, `python.md`), `_core.pyi`, docstrings, notebook, and `benchmarks/<slug>/` where they describe it |
   | its bases, calculators, tests or bench commands | `docs/use-cases/<slug>/extending.md` |
-  | engine or packaging | `README.md`, `docs/pypi.md`, `docs/use-cases/README.md`, `docs/extending.md`, `CHANGELOG.md` |
+  | engine or packaging | `README.md`, `docs/pypi.md`, the page in `docs/` that describes it, `CHANGELOG.md` |
   | a new or newly derived directory | the lists in `NOTICE` |
 
 - Before finishing, grep the docs for every name you touched and check each hit against the code. Run the README examples your change affects.
 - Constraint tables (Python name, C++ component, default level and weight, flippability, rewards) must equal `<package>.constraint_info()`.
-- Enterprise tables in the guides and the list in `docs/use-cases/README.md` must equal `enterprise_constraints()`, and so must the counts in `docs/pypi.md` and `CHANGELOG.md` (`tests/test_enterprise_constraints.py`).
+- Enterprise tables in the guides and the list in `docs/constraints.md` must equal `enterprise_constraints()`, and so must the counts in `docs/pypi.md` and `CHANGELOG.md` (`tests/test_enterprise_constraints.py`).
 - Counts, CLI flags and defaults in docs must equal the code. Update this file too when a change makes it wrong.
 - `extending.md` of a use case names the version its snippets were compiled and its figures measured on. A solver change does not oblige you to measure again, but a figure you change is measured, and the version moves with it. `tests/test_layout.py` checks the count in its first paragraph and the tests it names; the rest is yours to read. It says constraint, never rule.
 - `docs/extending-step-by-step.md` copies code from `examples/extending/tutorial.cpp` and `docs/move-libraries.md` from `examples/moves/` (`tests/test_tutorial.py` checks). The step-by-step guide's figures are its program's `--measure` output on the version it names.

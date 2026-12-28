@@ -51,7 +51,7 @@ print(score(raw, picks))                   # the score those picks give this sch
 print(fab.constraint_items(result)["weighted_tardiness_cost"])  # one item per completed lot
 ```
 
-[Constraints: names and knobs](../README.md#constraints-names-and-knobs) explains `weight`, `level`, `exponent`, `offset` and `clip`. Here `exponent` and `offset` shape a constraint's total, not each lot.
+[Constraints: names and knobs](../../constraints.md) explains `weight`, `level`, `exponent`, `offset` and `clip`. Here `exponent` and `offset` shape a constraint's total, not each lot.
 
 ## 2. A new constraint from one unit formula
 

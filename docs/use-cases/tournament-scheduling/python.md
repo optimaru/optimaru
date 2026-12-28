@@ -34,9 +34,9 @@ raw = ts.constraint_costs(result.to_core())     # raw costs: one per team, or on
 score(raw, picks)                               # the score of those costs, without solving
 ```
 
-`constraint_costs` and `calculate_score` take the engine object: convert a model with `to_core()`. [Constraints: names and knobs](../README.md#constraints-names-and-knobs) explains the knobs and the fields of `constraint_costs`.
+`constraint_costs` and `calculate_score` take the engine object: convert a model with `to_core()`. [Constraints: names and knobs](../../constraints.md) explains the knobs and the fields of `constraint_costs`.
 
-Unavailability entries are refused with `ValueError` when your `constraints=` leave `team_unavailability_cost` out: [Parameters and their costs](../README.md#parameters-and-their-costs).
+Unavailability entries are refused with `ValueError` when your `constraints=` leave `team_unavailability_cost` out: [Parameters and their costs](../../input-fields.md).
 
 ## Solver settings
 
@@ -61,7 +61,7 @@ request = TournamentScheduleRequest.model_validate_json(text)  # or TournamentSc
 solved = solve_request(request)
 ```
 
-`solved` is a new `TournamentScheduleModel`. [One way to solve](../README.md#one-way-to-solve) lists the fields of a request.
+`solved` is a new `TournamentScheduleModel`. [One way to solve](../../solving.md) lists the fields of a request.
 
 ## Demo data
 

@@ -43,8 +43,8 @@ ctest --test-dir build --output-on-failure
 ## Add a constraint or a move
 
 1. Learn the contracts on a small program: [Extending, step by step](docs/extending-step-by-step.md).
-2. Follow the steps for your change: [a cost](docs/extending.md#adding-a-cost) or
-   [a move](docs/extending.md#adding-a-move). Every use case also has a worked example in its own files,
+2. Follow the steps for your change: [a cost](docs/adding-a-cost.md) or
+   [a move](docs/adding-a-move.md). Every use case also has a worked example in its own files,
    `docs/use-cases/<slug>/extending.md`.
 3. Test it, and document it in the use case's guide.
 

@@ -16,9 +16,9 @@ print(result.status, result.penalties)
 resumed = solve_request(with_initial_solution(request, result))  # never worse than where it started
 ```
 
-- Besides the [shared fields](../README.md#one-way-to-solve), a `TimetableRequest` has `mode` (`"canonical"`, the default, or `"quickstart"`), `weights` (soft weights by constraint name) and `initial_solution`.
+- Besides the [shared fields](../../solving.md), a `TimetableRequest` has `mode` (`"canonical"`, the default, or `"quickstart"`), `weights` (soft weights by constraint name) and `initial_solution`.
 - `solve(TimetableProblemModel(...), time_limit_seconds=10)` does the same and returns the same `TimetableResultModel`.
-- With an API key set, a request is solved on the [optimaru API](../README.md#solving-on-the-optimaru-api). A `Timetable` is then refused with `TypeError`, because the API cannot solve in place.
+- With an API key set, a request is solved on the [optimaru API](../../api.md). A `Timetable` is then refused with `TypeError`, because the API cannot solve in place.
 
 ## Read the result
 
@@ -101,9 +101,9 @@ print(calc.constraint_totals())  # weighted cost per constraint: {name, label, c
 - An empty list raises `ValueError`, and so does an unknown name.
 - A constraint picked twice counts twice, each pick with its own settings. `constraint_costs()` names the second one `teacher_gap_cost#2`.
 - `[TeacherGapCost(), TeacherGapCost(level="hard", offset=2)]` charges every gap on soft and the gaps beyond two on hard.
-- A field that acts only through a cost (`preferred_free_days`, `avoided_periods`, ...) is refused with `ValueError` when the `constraints=` of a request leave that cost out: [Parameters and their costs](../README.md#parameters-and-their-costs). Engine objects are not checked.
+- A field that acts only through a cost (`preferred_free_days`, `avoided_periods`, ...) is refused with `ValueError` when the `constraints=` of a request leave that cost out: [Parameters and their costs](../../input-fields.md). Engine objects are not checked.
 
-[Constraints: names and knobs](../README.md#constraints-names-and-knobs) explains `weight`, `level`, `exponent`, `offset` and `clip`.
+[Constraints: names and knobs](../../constraints.md) explains `weight`, `level`, `exponent`, `offset` and `clip`.
 
 ## Solver settings
 
