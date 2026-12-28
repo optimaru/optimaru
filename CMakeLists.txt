@@ -8,8 +8,7 @@ if(NOT CMAKE_BUILD_TYPE)
     set(CMAKE_BUILD_TYPE Release)
 endif()
 
-# The engine: header-only, in core/optimaru/ (#include "optimaru/..."). Multi-start solves need
-# threads.
+# The engine: header-only, in core/optimaru/. Multi-start solves need threads.
 find_package(Threads REQUIRED)
 add_library(optimaru INTERFACE)
 add_library(optimaru::optimaru ALIAS optimaru)

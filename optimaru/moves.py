@@ -201,9 +201,10 @@ def build(
 def compile_flags(use_case: str) -> list[str]:
     """The compiler flags a move library of ``use_case`` needs, for a build system of your own.
 
-    The include directories, the id of their headers, ``-DOPTIMARU_CHECK_WRITES`` (a wrong index ends the solve
-    with a message, not the process), hidden visibility, and on Linux the layout of ``std::string`` and of the
-    containers. Build a shared library in C++17 or later and `load` it.
+    The include directories, the id of their headers, ``-DOPTIMARU_CHECK_WRITES`` (a wrong index ends the solve with
+    a message, not the process), hidden visibility (which keeps the library's classes apart from the engine's),
+    and on Linux the layout of ``std::string`` and of the containers. Build a shared library in C++17 or later
+    and `load` it.
 
     Raises RuntimeError and NotImplementedError as `build` does.
     """
