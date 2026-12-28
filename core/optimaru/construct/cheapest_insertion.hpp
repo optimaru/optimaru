@@ -18,7 +18,9 @@ namespace optimaru {
 // The list a construction puts nothing into by choice: the pool the traits
 // name (SolutionTraits<S>::unassigned_list), else Settings::unassigned_list
 // through config.solve, else -1. The built-in construction and a repair that
-// runs as one (construction_extension.hpp) both ask here.
+// runs as one (construction_extension.hpp) both ask here. The search's own
+// repairs go by Settings::unassigned_list alone: a use case that names its pool
+// only in its traits lets the search weigh leaving an element out.
 template <typename Solution>
 int construction_pool(const Solution& solution, const ConstructionSettings& config) {
     const int pool = optimaru::unassigned_list_of<SolutionTraits<Solution>>(solution);
@@ -33,9 +35,9 @@ int construction_pool(const Solution& solution, const ConstructionSettings& conf
 // position) with the best score at that point. When config.stop_requested is
 // set and answers true (asked before each element), the rest go without a
 // scan: into the unassigned list when there is one (construction_pool), else
-// to the ends of the lists in turn. The solver sets it
-// only for the construction portfolio (construction_extension.hpp); a solve
-// without one runs this to the end.
+// to the ends of the lists in turn. The solver sets it only for the
+// construction portfolio (construction_extension.hpp); a solve without one
+// runs this to the end.
 
 template <typename Solution>
 void cheapest_insertion(Editor<Solution>& editor, const ConstructionSettings& config) {

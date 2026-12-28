@@ -117,9 +117,9 @@ public:
                                                // finds nothing, a small move takes the step
         bool library = false;                  // a move of a library
         int kind = -1;                         // small move: MoveMixSampler's kind
-        double share = 0.0;
-        double gain = 0.0;  // discounted (adaptation only)
-        double work = 0.0;  // discounted (adaptation only)
+        double share = 0.0;                    // of all steps, before adaptation
+        double gain = 0.0;                     // discounted (adaptation only)
+        double work = 0.0;                     // discounted (adaptation only)
     };
 
     // `small_moves`: the small moves of the solution's shape and their MoveMix
@@ -304,12 +304,12 @@ private:
 };
 
 // Refuses move-table settings a draw cannot use, by their Python names
-// (move_selection.adaptation is the engine's alone): a
-// strategy weight, a small move's weight, the use-case share or the
-// libraries' share that is not a finite number, or weights whose sum is not. Every strategy
-// weight is checked whatever the solution's shape, also the sequence-only
-// ones an assignment solve does not register. Solver::solve and
-// solve_multistart call it before anything is touched.
+// (move_selection.adaptation is the engine's alone): a strategy weight, a
+// small move's weight, the use-case share or the libraries' share that is not
+// a finite number, or weights whose sum is not. Every strategy weight is
+// checked whatever the solution's shape, also the sequence-only ones an
+// assignment solve does not register. Solver::solve and solve_multistart call
+// it before anything is touched.
 inline void check_move_table(const Settings& settings) {
     const StrategySettings& st = settings.strategies;
     const std::pair<const char*, double> weights[] = {
