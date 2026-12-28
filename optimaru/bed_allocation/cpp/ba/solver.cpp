@@ -23,12 +23,11 @@ namespace ba {
 
 namespace {
 
-// About a tenth of the steps the strategies leave, beside the small moves' part of 1.
+// The small moves have weight 1 together, so this is about a tenth of the steps the strategies
+// leave.
 constexpr double kKempeChainWeight = 0.1;
 
-// Translates a domain Config into the engine's Settings: termination,
-// late acceptance, the move mix, the ALNS knobs and the nearby distance
-// meter. The meter closes over `plan`, so the caller must keep that solution
+// The engine's Settings for a Config. The nearby distance reads `plan`, so the caller keeps it
 // alive for the whole solve.
 optimaru::Settings configureEngine(const Solver::Config& config, const BedPlan& plan) {
     optimaru::Settings engineConfig = optimaru::settings_from(config);
@@ -40,7 +39,6 @@ optimaru::Settings configureEngine(const Solver::Config& config, const BedPlan& 
         };
     }
     engineConfig.stop.target_score = toEngineScoreLimit(config.target_score);
-    // history_length 0 = auto-scale with the instance (see Config).
     engineConfig.acceptance.history_length =
             config.history_length != 0
                     ? config.history_length
@@ -49,28 +47,17 @@ optimaru::Settings configureEngine(const Solver::Config& config, const BedPlan& 
     // (AcceptanceSettings::closing_descent). Not for a length the caller set: that one may converge
     // at the limit.
     if (config.history_length == 0) engineConfig.acceptance.closing_descent = 0.1;
-    // Restart late acceptance with a doubled history when the search stalls
-    // (see AcceptanceSettings::history_growth). Measured on the six instances
-    // benchmarks/bed-allocation had before its ladder grew to 20 (small, demo,
-    // medium, medium-2, large, xlarge), at 30 s on three seeds: the mean soft score
-    // is 2.8%, 1.7% and 3.7% better up to 183 stays (the 20-stay instance ends
-    // on one value on every seed), and within 0.3% either way from 180 stays
-    // up, where few stages fit.
-    // A solve that starts from a solution the caller gave has no stages: the
-    // start's score is then no lower than where the search stands, and a stage
-    // would take the place of the kicks that find something there.
+    // A stalled search restarts with twice the history (AcceptanceSettings::history_growth; tuned
+    // on the benchmark at 30 s). Not for a solve that starts from a given solution: a stage would
+    // take the place of the kicks.
     if (optimaru::nothing_placed(plan)) engineConfig.acceptance.history_growth = 2.0;
     engineConfig.moves.change_weight = config.change_weight;
     engineConfig.moves.swap_weight = config.swap_weight;
-    // Exhaustive assignment descent at the budget-share rule:
-    // weight x value range = 0.2 (the small-value-range regime).
+    // The descent's share of the steps: weight * number of values = 0.2.
     engineConfig.strategies.descent_weight = 0.2 / static_cast<double>(plan.beds.size() + 1);
 
-    // Nearby selection over the stays' date windows: two stays are close when
-    // they occupy nearly the same nights. Such a pair can trade beds without
-    // disturbing anyone else's occupancy, which is what makes a swap move
-    // useful here, and the LNS related ruin then removes one temporal cluster
-    // (the contended nights) instead of a scattered set.
+    // Two stays are close when they occupy nearly the same nights. Such a pair can trade beds
+    // without a new conflict, and the related ruin removes stays that compete for the same nights.
     if (config.nearby_probability > 0.0) {
         const BedPlan* planPtr = &plan;
         engineConfig.selection.nearby.distance = [planPtr](int a, int b) {
@@ -85,10 +72,8 @@ optimaru::Settings configureEngine(const Solver::Config& config, const BedPlan& 
     return engineConfig;
 }
 
-// The domain Score of a plugin calculator, read from its three level
-// accumulators (level_scores(), before the medium fold) rather than decoded
-// from the folded engine soft, which would file a soft total of 10^9 or more
-// (or the fraction of a non-integral medium total) under the wrong level.
+// The three levels as the calculator keeps them. Decoding the folded engine score would put a soft
+// total of 10^9 or more, or the fraction of a medium total, on the wrong level.
 Score levelScoreOf(const optimaru::DecomposedObjective<BedPlan>& calculator) {
     const auto levels = calculator.level_scores();
     return Score{static_cast<std::int64_t>(levels.hard),
@@ -96,11 +81,8 @@ Score levelScoreOf(const optimaru::DecomposedObjective<BedPlan>& calculator) {
                  optimaru::round_score_level(levels.soft, "soft")};
 }
 
-// One single-threaded solve driven by a caller-assembled plugin calculator.
-// on_new_best reports the calculator's own levels, the same way as the final
-// plan.score of Solver::solve(plan, calculator): the engine announces a new
-// best right after the working solution became it, so the accumulators hold
-// exactly that solution at that moment.
+// One single-threaded solve on the caller's calculator. The engine announces a new best right after
+// the working solution became it, so on_new_best can read the levels from the calculator.
 void solveSingle(const Solver::Config& config, BedPlan& plan,
                  optimaru::DecomposedObjective<BedPlan>& calculator) {
     optimaru::Settings engineConfig = configureEngine(config, plan);
@@ -121,7 +103,7 @@ void solveSingle(const Solver::Config& config, BedPlan& plan,
     engine.solve(plan, calculator);
 }
 
-// The same with the default constraints: the calculator is this solve's own.
+// The same on the default constraints.
 void solveSingle(const Solver::Config& config, BedPlan& plan) {
     DecomposedCalculator calculator;
     addDefaultConstraints(calculator);
@@ -138,11 +120,8 @@ void Solver::solve(BedPlan& plan) {
     }
     optimaru::check_config(config_);
 
-    // Independent parallel starts of this solver's own search rather than the
-    // engine's multi-start: every start solves its own copy with its own
-    // calculator and its own engine config, so the nearby distance meter reads
-    // the very plan its start solves instead of a solution shared across
-    // threads.
+    // Parallel starts of this solver, not the engine's: each has its own copy, calculator and
+    // config, so the nearby distance reads the plan its start solves.
     const auto solveOne = [](const Config& config, BedPlan& candidate, int) {
         solveSingle(config, candidate);
         // The final score: a full recompute on the best solution.
@@ -156,13 +135,7 @@ void Solver::solve(BedPlan& plan, optimaru::DecomposedObjective<BedPlan>& calcul
     optimaru::check_config(config_);
     if (!plan.stays.empty()) solveSingle(config_, plan, calculator);
 
-    // Score the final solution with the caller's constraint assembly (custom
-    // weights and levels included) and leave the calculator primed on it, so
-    // constraint_totals() explains exactly this score. The three levels come
-    // straight from the calculator's accumulators (level_scores(), before the
-    // medium fold) rather than from decoding the folded engine score, so a
-    // demoted or re-weighted term lands on the level the assembly gave it.
-    // on_new_best reported the scores of this solve the same way.
+    // Leaves the calculator on the final solution, so constraint_totals() explains plan.score.
     calculator.rebuild(plan);
     plan.score = levelScoreOf(calculator);
 }

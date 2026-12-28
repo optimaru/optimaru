@@ -1,45 +1,5 @@
-// Plugin-assembly (es/constraints.hpp) tests, engine test/ style: check() + a
-// non-zero exit on any failure.
-//   (a) the catalog: defaultConstraints().info() and
-//       catalog_info(defaultConstraints(), catalogConstraints()) == each
-//       component's kDefaultWeight / kDefaultLevel, reward and flippability;
-//       registry names are camelCase and map to the Python names
-//   (b) the default assembly reproduces the full recompute bit-for-bit on
-//       random assignments (including unassigned and pinned shifts); a pinned
-//       shift by hand (the four per-shift terms skip it, the pair terms and the
-//       imbalance count it); a ScoreChecks::Full solve on each path with
-//       pinned shifts
-//   (c) incremental score == full recompute across random moves driven
-//       through the engine's Editor, for an assembly of all 30
-//       components at parameters that bind (scoped and repeated instances
-//       included, and scopes that name a worker twice)
-//   (d) ScopedUnit takes over the inner component's metadata: a scoped
-//       reward keeps reward / level_flippable and refuses set_level(Hard)
-//   (e) labels: parametrized instances carry their display label in
-//       constraint_totals() / constraint_costs(); the registry name stays plain
-//   (f) parallel workers: a throwing on_new_best (worker 0) stops the other
-//       workers, so a 30 s, 4-worker solve rethrows at once (Python reaches
-//       no thread pool here: solve_request forks processes for its starts)
-//   (h) repeated components and the offset / clip knobs: a hand-calculated
-//       repeat (undesired minutes + 0.5 x undesired minutes^2), threshold and
-//       literal offsets by hand (literal mode charges every employee, a
-//       worker scope's employees only), the literal formula refused on hard
-//       at reset (a scoped one included) and kept on soft, incremental == a
-//       fresh recompute over a random walk and a ScoreChecks::Full solve with
-//       repeated, shifted components (delta-grouped hard, shared-context day
-//       patterns, scoped and global ones)
-//   (i) the window swap move from its header (es/move/custom/window_swap.hpp),
-//       as a build's own move would register it: options of its own, empty
-//       violation getters; incremental == full recompute, undo restores, pinned
-//       shifts never move
-//   (j) describe_row(): the raw cost worked out from RowRules alone equals cost() on random
-//       rows of one shift a day, for every constraint that describes itself; a total keeps
-//       the rule's own range of days, past the horizon too
-//   (k) the unassign move from its header (es/move/custom/unassign_move.hpp), built from the
-//       schedule alone as before it took the getters: the shifts it empties with the empty
-//       getters, on the same random numbers
-// The hand-calculated positive and zero raw cost of every constraint is
-// checked through the bindings (tests/employee_scheduling/test_constraint_costs.py).
+// Tests of the employee-scheduling constraint components and of the moves a build can register.
+// test_constraint_costs.py checks the raw cost of every constraint by hand.
 #include <algorithm>
 #include <cctype>
 #include <chrono>
@@ -95,9 +55,8 @@ bool throwsInvalid(F&& f) {
 
 Minutes at(int day, int hour) { return static_cast<Minutes>(day) * MINUTES_PER_DAY + hour * 60; }
 
-// 14 days, five shifts a day over two locations and three skills; six
-// employees with unavailable / undesired / desired days and a few
-// location-specific wishes. Every shift starts unassigned.
+// 14 days, five shifts a day, two locations, three skills, six employees with wishes and days off.
+// Nothing is assigned.
 EmployeeSchedule buildRoster(std::uint64_t seed) {
     std::mt19937_64 rng(seed);
     EmployeeSchedule s;
@@ -154,9 +113,6 @@ Score score(DecomposedCalculator& calc, EmployeeSchedule& s) {
     return calc.score();
 }
 
-// ---------------------------------------------------------------------------
-// (a) the catalog
-// ---------------------------------------------------------------------------
 template <typename Component>
 bool rowIs(const optimaru::ConstraintInfo& row, const char* name, optimaru::Level level,
            bool is_global, bool enabled, bool reward = false) {
@@ -197,9 +153,7 @@ void verifyCatalog() {
     for (std::size_t i = 0; defaultsFirst && i < defaults.size(); ++i)
         defaultsFirst = rows[i].name == defaults[i].name && rows[i].default_enabled;
     check(defaultsFirst, "catalogInfo: 30 rows, the eight defaults first and enabled");
-    // ConstraintAssembly::info() lists the unit constraints before the
-    // global ones, so the 22 catalog-only rows come as 16 units, then 6
-    // globals, each group in factory order.
+    // info() lists unit constraints before global ones: the 22 others are 16 units, then 6 globals.
     check(rows.size() == 30 &&
                   rowIs<DesiredShiftCost>(rows[8], "desiredShiftCost", Level::Soft, false, false,
                                           true) &&
@@ -280,9 +234,7 @@ void verifyDefaultAssemblyEqualsFull() {
     int mismatches = 0;
     for (int round = 0; round < 300; ++round) {
         randomAssignment(s, rng, /*allowUnassigned=*/round % 3 == 0);
-        // Every fifth shift by index pinned when it is assigned (from round
-        // 100 on), so a pinned shift meets every per-shift and pair term at
-        // random.
+        // From round 100 on, every fifth shift is pinned when it is assigned.
         for (std::size_t i = 0; i < s.shifts.size(); ++i)
             s.shifts[i].pinned = round >= 100 && i % 5 == static_cast<std::size_t>(round % 5) &&
                                  s.shifts[i].employeeIndex >= 0;
@@ -302,11 +254,9 @@ void verifyDefaultAssemblyEqualsFull() {
           "full recompute bit-for-bit");
 }
 
-// A pinned shift is settled: the four per-shift terms (required skill,
-// unavailability, undesired and desired day) skip it in the full recompute and
-// the default assembly alike, the pair
-// terms and the shift-count imbalance count it. Worker 1 lacks Skill A, is
-// unavailable on day 1, avoids day 2 and wants day 3; Worker 2 has Skill A.
+// The four costs per shift skip a pinned shift; the costs per pair and the imbalance count it.
+// Worker 1 lacks Skill A, is unavailable on day 1, avoids day 2 and wants day 3; Worker 2 has Skill
+// A.
 EmployeeSchedule pinnedInstance() {
     EmployeeSchedule s;
     s.employees.push_back(Employee{"Worker 1", {}, {1}, {2}, {3}, {}});
@@ -334,8 +284,8 @@ EmployeeSchedule pinnedInstance() {
 void verifyPinnedShifts() {
     std::printf(
             "== (b2) pinned shifts: the full recompute, the assembly, both solve() overloads ==\n");
-    // Hard: the movable missing skill (1) + the pinned overlap (240) + one shift
-    // per day (1). Soft: imbalance over (7, 0), sqrt(49 - 49 / 2) = 4.94975.
+    // Hard: missing skill of the movable shift 1 + overlap 240 + two shifts on a day 1. Soft:
+    // counts (7, 0), sqrt(49 - 49 / 2) = 4.94975.
     const Score expected{-242, -4.94975};
     {
         EmployeeSchedule recomputed = pinnedInstance();
@@ -349,8 +299,7 @@ void verifyPinnedShifts() {
               "full recompute: pinned per-shift terms skipped, -242hard");
         check(sameScore(plugin, expected), "default assembly: the same score");
     }
-    // A solve on each path under ScoreChecks::Full: no move picks a pinned shift,
-    // so the incremental score never adds or drops its per-shift terms.
+    // No move picks a pinned shift, so the incremental score stays exact under ScoreChecks::Full.
     for (const bool plugin : {false, true}) {
         EmployeeSchedule s = buildRoster(23);
         std::mt19937_64 rng(31);
@@ -385,9 +334,7 @@ void verifyPinnedShifts() {
     }
 }
 
-// ---------------------------------------------------------------------------
-// (c) incremental == full for all 30 components
-// ---------------------------------------------------------------------------
+// All 30 components with parameters that cost something, some scoped or repeated.
 void addEveryComponent(DecomposedCalculator& calc) {
     calc.emplace<RequiredSkillCost>();
     calc.emplace<EmployeeUnavailabilityCost>();
@@ -424,7 +371,7 @@ void addEveryComponent(DecomposedCalculator& calc) {
             1.0, 0, 1, std::vector<int>{0, 1, 2, 3},
             std::vector<std::string>{"Location A", "Location A", "Location B", "Location B"},
             false);
-    // One worker as both of the pair: with penalty, every bucket they work.
+    // One employee as both of the pair: with penalty, every (day, location) they work.
     calc.emplace<WorkerPairingCost>(
             1.0, 2, 2, std::vector<int>{0, 1, 2, 3},
             std::vector<std::string>{"Location A", "Location A", "Location B", "Location B"}, true);
@@ -439,16 +386,15 @@ void addEveryComponent(DecomposedCalculator& calc) {
     calc.add(std::make_unique<ScopedUnit>(std::make_unique<AssignmentCost>(0.02, 10.0, 5.0),
                                           std::vector<int>{0, 1}, std::vector<int>{0, 3, 5, 7},
                                           true, true));
-    // A pairwise rule over the shifts in scope alone, for all workers and for two of them.
+    // A constraint on pairs over the shifts in scope, for everyone and for two employees.
     calc.add(std::make_unique<ScopedUnit>(std::make_unique<MinRestCost>(), std::vector<int>{},
                                           std::vector<int>{0, 1, 3, 4, 6, 7, 9}, false, true));
     calc.add(std::make_unique<ScopedUnit>(std::make_unique<ShiftOverlapCost>(),
                                           std::vector<int>{1, 3},
                                           std::vector<int>{0, 1, 2, 5, 6, 8}, true, true));
-    // A worker named twice in a scope (two tags of one person) counts once, and an index that
-    // is no worker is ignored: a rule with a delta of its own under a worker scope and under
-    // both scopes, and one that sums the facts of its shifts, in the calculator's fact table
-    // and, shaped, by its delta.
+    // An employee named twice in a scope counts once, an index that is nobody is ignored: for a
+    // constraint with a delta of its own (worker scope, both scopes) and for one that sums facts of
+    // its shifts (from the fact table and, shaped, by its delta).
     std::vector<int> twoOfThree;
     for (int shift = 0; shift < 70; ++shift)
         if (shift % 3 != 0) twoOfThree.push_back(shift);
@@ -504,9 +450,8 @@ void verifyIncrementalEqualsFull() {
           std::to_string(steps) + " random moves: incremental matched the full recompute");
 }
 
-// The default assembly without the table of shift pairs, as on a roster too
-// large for it (EmployeeAssignmentDeltaGroup::pairCacheBudgetBytes): every
-// delta walks the employee's shifts.
+// Without the table of shift pairs, as on a roster too large for it: every delta walks the
+// employee's shifts.
 void verifyWithoutPairTable() {
     std::printf("== (c2) the default assembly without the pair table == full recompute ==\n");
     const std::size_t budget = EmployeeAssignmentDeltaGroup::pairCacheBudgetBytes;
@@ -546,9 +491,6 @@ void verifyWithoutPairTable() {
                   "the default assembly == the full recompute");
 }
 
-// ---------------------------------------------------------------------------
-// (d) ScopedUnit metadata
-// ---------------------------------------------------------------------------
 void verifyScopedUnit() {
     std::printf("== (d) ScopedUnit keeps the inner metadata ==\n");
     ScopedUnit reward(std::make_unique<DesiredDayCost>(2.5), std::vector<int>{0},
@@ -574,9 +516,6 @@ void verifyScopedUnit() {
           "a shift scope keeps what the inner constraint says about its deltas");
 }
 
-// ---------------------------------------------------------------------------
-// (e) labels
-// ---------------------------------------------------------------------------
 void verifyLabels() {
     std::printf("== (e) labels ==\n");
     check(ShiftCoverageCost(1.0, "Skill A", 1, -1).label == "Shift coverage[Skill A 1..inf]" &&
@@ -626,9 +565,6 @@ void verifyLabels() {
           "two instances of one registry name report the plain name and their own labels");
 }
 
-// ---------------------------------------------------------------------------
-// (f) a failing parallel worker stops the others
-// ---------------------------------------------------------------------------
 void verifyParallelFailureStopsWorkers() {
     std::printf("== (f) a failing parallel worker stops the others ==\n");
     EmployeeSchedule s = buildRoster(5);
@@ -656,8 +592,8 @@ void verifyThreadStartFailureStopsWorkers() {
     Solver::Config config;
     config.time_limit = std::chrono::seconds(30);
     config.parallel_solver_count = 4;
-    // std::thread throws std::system_error when the system has no thread to
-    // give; here worker 1's creation fails through the engine's test seam.
+    // Worker 1's thread fails to start, through the engine's test hook, as when the system has no
+    // thread to give.
     optimaru::worker_thread_start_hook = [](int index) {
         if (index == 1) {
             throw std::system_error(std::make_error_code(std::errc::resource_unavailable_try_again),
@@ -680,12 +616,7 @@ void verifyThreadStartFailureStopsWorkers() {
                   std::to_string(seconds) + " s (no std::terminate)");
 }
 
-// ---------------------------------------------------------------------------
-// (h) repeated components and offsets
-// ---------------------------------------------------------------------------
-// The bindings build every pick as its own component (the factory), so a
-// repeat is simply a second component of the same type, and the knobs are
-// re-stated on it (apply_knobs: set_weight / set_exponent / set_offset / set_clip).
+// A repeat is a second component of the same type with the knobs set on it, as the bindings do.
 template <typename C, typename... Args>
 std::unique_ptr<C> shaped(double offset, bool clip, Args&&... args) {
     auto component = std::make_unique<C>(std::forward<Args>(args)...);
@@ -694,9 +625,8 @@ std::unique_ptr<C> shaped(double offset, bool clip, Args&&... args) {
     return component;
 }
 
-// Two employees, one shift each, all of the 480 minutes of Worker 1's shift on
-// one of its undesired days: undesired [480, 0], unavailable [0, 0], loads
-// [1, 1] (shift_count_imbalance_cost 0).
+// Two employees with one shift each; the 480 minutes of Worker 1's are on an undesired day:
+// undesired [480, 0], unavailable [0, 0], loads [1, 1].
 EmployeeSchedule repeatInstance() {
     EmployeeSchedule s;
     Employee first;
@@ -723,9 +653,10 @@ EmployeeSchedule repeatInstance() {
 
 void addRepeatedShifted(DecomposedCalculator& calc) {
     addEveryComponent(calc);
-    // Hard refuses the literal formula with an offset (hard 0 must mean no
-    // violation): the hard copies are thresholds, the literal ones soft.
-    calc.add(shaped<RequiredSkillCost>(1.0, true, 2.0));  // delta-grouped hard, threshold
+    // Hard refuses the literal formula with an offset, so the hard copies use a threshold and the
+    // literal ones are soft.
+    calc.add(shaped<RequiredSkillCost>(1.0, true,
+                                       2.0));  // hard, in the delta group, with a threshold
     auto literalSkill = shaped<RequiredSkillCost>(1.0, false, 2.0);  // ... and a soft literal copy
     literalSkill->set_level(optimaru::Level::Soft);
     calc.add(std::move(literalSkill));
@@ -747,7 +678,7 @@ void addRepeatedShifted(DecomposedCalculator& calc) {
     scoped->set_clip(false);
     scoped->set_level(optimaru::Level::Soft);  // a scoped literal copy, on soft
     calc.add(std::move(scoped));
-    // Repeats on another level than their default: a hard one soft, a soft one hard.
+    // Repeats on another level: a hard one soft, a soft one hard.
     auto demoted = shaped<EmployeeUnavailabilityCost>(30.0, false, 0.5);
     demoted->set_level(optimaru::Level::Soft);
     calc.add(std::move(demoted));
@@ -792,19 +723,19 @@ void verifyRepeatsAndOffsets() {
               "literal offset -10: (480 + 10) + (0 + 10)");
         check(soft(shaped<DesiredDayCost>(30.0, false)).soft == 60.0,
               "a literal offset on a reward (raw [0, 0]): two employees rewarded 30 each");
-        // A hard pick rounds per employee: 3 x (480 - 479.5) = 1.5 -> 2.
+        // Hard is rounded per employee: 3 x (480 - 479.5) = 1.5 -> 2.
         auto hard = shaped<UndesiredDayCost>(479.5, true, 3.0);
         hard->set_level(optimaru::Level::Hard);
         check(soft(std::move(hard)).hard == -2,
               "hard threshold offset 479.5 at weight 3: llround(1.5) = 2");
-        // The literal unavailability pick on soft charges both employees,
-        // 3 x (0 - 0.5) = -1.5 each, not rounded: +3 soft.
+        // The literal formula on soft charges both employees 3 x (0 - 0.5) = -1.5, not rounded: +3
+        // soft.
         auto literal = shaped<EmployeeUnavailabilityCost>(0.5, false, 3.0);
         literal->set_level(optimaru::Level::Soft);
         const Score literalScore = soft(std::move(literal));
         check(literalScore.hard == 0 && literalScore.soft == 3.0,
               "soft literal offset 0.5 at weight 3 on unavailability: 2 x 1.5 = +3 soft");
-        // A worker scope: only Worker 2 is evaluated, so the literal charges it alone.
+        // Only Worker 2 is evaluated, so the literal formula charges nobody else.
         DecomposedCalculator scopedCalc;
         auto scoped = std::make_unique<ScopedUnit>(std::make_unique<UndesiredDayCost>(),
                                                    std::vector<int>{1, 1, 7}, std::vector<int>{},
@@ -817,7 +748,7 @@ void verifyRepeatsAndOffsets() {
         check(scopedScore.soft == 100.0 && scopedEntries.size() == 1 && scopedEntries[0].scoped &&
                       scopedEntries[0].units == std::vector<int>{1},
               "a worker-scoped literal offset charges its in-range employee only (units {1})");
-        // A global total (the imbalance of loads [1, 1] is 0) is shaped once.
+        // A global total (the imbalance of [1, 1] is 0) is shaped once.
         DecomposedCalculator global;
         global.add(shaped<ShiftCountImbalanceCost>(2.0, false));
         DecomposedCalculator globalThreshold;
@@ -826,10 +757,8 @@ void verifyRepeatsAndOffsets() {
               "global total 0, offset 2: literal rewards 2, threshold 0");
     }
     {
-        // On hard (its default level, or moved there) the literal formula
-        // with an offset is refused at reset, whichever sign and setter
-        // order: +0.5 would reward both employees without unavailable minutes
-        // (+4 hard, cancelling other hard violations), -0.5 would charge them.
+        // Refused at reset on hard, whatever the sign and the order of the setters: +0.5 would
+        // reward both employees (+4 hard, which hides other violations), -0.5 would charge them.
         auto resetRefusal = [](std::unique_ptr<EsUnitConstraint> component) {
             EmployeeSchedule s = repeatInstance();
             DecomposedCalculator calc;
@@ -865,7 +794,7 @@ void verifyRepeatsAndOffsets() {
                       resetRefusal(std::move(scoped)) == refusal("maxConsecutiveDaysCost"),
               "a soft literal offset moved to hard, and a scoped hard one: refused at reset");
         {
-            // Next to the default component, the literal hard repeat is refused too.
+            // Also next to the default component.
             EmployeeSchedule s = repeatInstance();
             DecomposedCalculator calc;
             calc.emplace<EmployeeUnavailabilityCost>();
@@ -947,11 +876,8 @@ void verifyRepeatsAndOffsets() {
     }
 }
 
-// EmployeeWindowSwapMove's two options (employee_window_partners,
-// employee_window_eligible_partners): at their defaults a solve is the one
-// without them, bit for bit; on, the move scores swaps through the editor and
-// undoes them, or draws from the eligible pool, and a ScoreChecks::Full solve
-// on each path, with every fourth shift pinned, keeps the score exact.
+// The two options of the window move. At their defaults a solve is the same as without them;
+// switched on, with every fourth shift pinned, the score stays exact under ScoreChecks::Full.
 void verifyWindowPartnerOptions() {
     std::printf("== window move partner options ==\n");
     auto solve = [](const Solver::Config& config, bool plugin) {
@@ -1014,10 +940,9 @@ void verifyWindowPartnerOptions() {
     std::printf("\n");
 }
 
-// targetDaysOffCost counts a target day past the last shift as a day off: no
-// shift starts on it. repeatInstance has shifts on days 1 and 2 only; the
-// targets are days 2 and 3 (3 listed twice counts once), two of them wanted
-// off. Worker 1 (day 1) has both off; Worker 2 (day 2) has day 3 only.
+// A target day after the last shift is a day off. The shifts are on days 1 and 2, the targets days
+// 2 and 3 (3 listed twice counts once), two of them wanted off: Worker 1 (day 1) has both off,
+// Worker 2 (day 2) only day 3.
 void verifyTargetDaysPastTheLastShift() {
     std::printf("== target days off past the last shift ==\n");
     EmployeeSchedule s = repeatInstance();
@@ -1034,7 +959,7 @@ void verifyTargetDaysPastTheLastShift() {
 void verifyWindowSwapFromHeader() {
     std::printf("== (i) window swap move from its header ==\n");
     // A build's options (14 days, 3 eligible partners), then the solver's defaults (3 days, one
-    // partner among everybody, proposed unscored).
+    // partner, unscored).
     for (const bool buildOptions : {true, false}) {
         const std::string label =
                 buildOptions ? "14 days, 3 eligible partners: " : "3 days, 1 partner: ";
@@ -1092,11 +1017,8 @@ void verifyWindowSwapFromHeader() {
     std::printf("\n");
 }
 
-// ---------------------------------------------------------------------------
-// (j) RowRules says what cost() counts
-// ---------------------------------------------------------------------------
-// The raw cost of a row (the index of the day's shift, -1 = off) by the entries of `rules` alone,
-// each worked out as row_rules.hpp words it.
+// The raw cost of a row (the index of each day's shift, -1 = off) worked out from `rules` alone, as
+// row_rules.hpp describes them.
 double costOfRules(const RowRules& rules, const EmployeeSchedule& s, const std::vector<int>& row) {
     const int horizon = static_cast<int>(row.size());
     auto worksAt = [&](int day, const std::string& location) {
@@ -1218,7 +1140,7 @@ void verifyRowDescriptions() {
     undescribed.describe_row(s, 0, horizon, none);
     check(none.empty(), "a scope to some shifts or of a constraint without one describes nothing");
 
-    // Asked for more days than the shifts span, the marks still cover them all.
+    // Target days past the last shift: the marks still cover them all.
     TargetDaysOffCost targets(1.0, {5, 6, 19}, 3);
     targets.on_reset(s);
     RowRules longer;
@@ -1229,8 +1151,8 @@ void verifyRowDescriptions() {
                   costOfRules(longer, s, row) == targets.cost(s, 0, {row[5]}),
           "the marked days cover the horizon asked for");
 
-    // A total keeps the rule's own range of days: the week the horizon cuts ends past the last
-    // day, and so may a range the caller named (costOfRules stops at the last day).
+    // A total keeps its own range of days, which may end after the last day; costOfRules stops at
+    // the last day.
     MaxWeeklyMinutesCost weekly(1.0, 1500, 2);
     weekly.on_reset(s);
     WorkerDayCountInRangeCost range(1.0, 10, 30, 0, 2);
@@ -1264,7 +1186,7 @@ void verifyRowDescriptions() {
     }
     check(wrong == 0, "a count that leaves pinned shifts out is described with them");
 
-    // No constraint here limits weekends: the entry's own meaning (day 0 a Monday).
+    // No constraint here limits weekends, so this checks the entry alone. Day 0 is a Monday.
     RowRules weekends;
     weekends.weekends.push_back({1, 0});
     std::vector<int> both(horizon, -1);
@@ -1276,12 +1198,8 @@ void verifyRowDescriptions() {
     std::printf("\n");
 }
 
-// ---------------------------------------------------------------------------
-// (k) the unassign move from its header
-// ---------------------------------------------------------------------------
-// Built from the schedule alone, as a build registers it without the calculator
-// (std::make_unique<UnassignMove>(schedule)), and with the empty getters spelled out: nobody
-// counts as penalized, so both empty the same shifts on the same random numbers.
+// UnassignMove from the schedule alone and with empty getters: both open the same shifts on the
+// same random numbers.
 void verifyUnassignFromHeader() {
     std::printf("== (k) unassign move from its header ==\n");
     EmployeeSchedule a = buildRoster(37);

@@ -16,7 +16,7 @@ using namespace es;
 
 namespace {
 
-// Minutes from the day-0 reference. dt(0, 8, 0) == day 0 at 08:00.
+// dt(0, 8, 0) = day 0 at 08:00.
 Minutes dt(int day, int hour, int minute) {
     return static_cast<Minutes>(day) * MINUTES_PER_DAY + hour * 60 + minute;
 }
@@ -25,15 +25,14 @@ int failures = 0;
 
 void check(const std::string& label, long actualHard, double actualSoft, long expectedHard,
            double expectedSoft) {
-    // Soft compared with a small tolerance (it carries a rounded decimal).
+    // soft holds a rounded decimal.
     bool ok = (actualHard == expectedHard && std::fabs(actualSoft - expectedSoft) < 1e-6);
     std::printf("  [%s] %-34s got=%ldhard/%gsoft expected=%ldhard/%gsoft\n", ok ? "PASS" : "FAIL",
                 label.c_str(), actualHard, actualSoft, expectedHard, expectedSoft);
     if (!ok) ++failures;
 }
 
-// One employee with skill "X", available, assigned to every shift; each test
-// isolates a single constraint by controlling the shift/employee data.
+// One employee with skill X takes every shift, so each test isolates one constraint.
 EmployeeSchedule oneEmployee(std::set<std::string> skills = {"X"}) {
     EmployeeSchedule s;
     s.employees.push_back(Employee{"Worker 01", std::move(skills), {}, {}, {}, {}});
@@ -53,7 +52,7 @@ Shift makeShift(const std::string& id, Minutes start, Minutes end, const std::st
 void verifyConstraints() {
     std::printf("== Verifying each constraint in isolation ==\n");
 
-    // 1) requiredSkillCost: employee has no skills -> ONE_HARD.
+    // requiredSkillCost: the employee has no skill.
     {
         EmployeeSchedule s = oneEmployee(/*skills=*/{});
         s.shifts.push_back(makeShift("case 1.0", dt(0, 9, 0), dt(0, 17, 0), "X"));
@@ -61,8 +60,7 @@ void verifyConstraints() {
         check("requiredSkillCost", sc.hard, sc.soft, -1, 0);
     }
 
-    // 2) shiftOverlapCost: 11:00-12:00 overlap = 60 min. Same day also trips
-    //    maxOneShiftPerDayCost (-1). Total hard = -(60 + 1).
+    // shiftOverlapCost: 11:00 to 12:00 = 60, plus 1 for two shifts on a day.
     {
         EmployeeSchedule s = oneEmployee();
         s.shifts.push_back(makeShift("case 2.1", dt(0, 8, 0), dt(0, 12, 0)));
@@ -71,19 +69,18 @@ void verifyConstraints() {
         check("shiftOverlapCost (+maxOneShiftPerDayCost)", sc.hard, sc.soft, -(60 + 1), 0);
     }
 
-    // 3) maxOneShiftPerDayCost, non-overlapping same-day pair -> -1 only.
+    // maxOneShiftPerDayCost alone: two shifts on a day without overlap.
     {
         EmployeeSchedule s = oneEmployee();
         s.shifts.push_back(makeShift("case 3.1", dt(0, 8, 0), dt(0, 10, 0)));
         s.shifts.push_back(makeShift("case 3.2", dt(0, 12, 0), dt(0, 14, 0)));
         Score sc = ScoreCalculator::score(s);
-        // gap = 12:00 - 10:00 = 120 min < 600 -> minRestCost (600-120)=480,
-        // plus maxOneShiftPerDayCost -1.
+        // gap = 12:00 - 10:00 = 120 min, so minRestCost is 600 - 120 = 480; plus 1 for two shifts
+        // on a day.
         check("maxOneShiftPerDayCost + minRestCost", sc.hard, sc.soft, -(1 + 480), 0);
     }
 
-    // 4) minRestCost: at least 10 hours between two shifts on different days.
-    //    gap = day1 03:00 - day0 22:00 = 300 min -> penalty 600-300 = 300.
+    // minRestCost over two days: gap = 27:00 - 22:00 = 300 min, so 600 - 300 = 300.
     {
         EmployeeSchedule s = oneEmployee();
         s.shifts.push_back(makeShift("case 4.1", dt(0, 20, 0), dt(0, 22, 0)));
@@ -92,7 +89,7 @@ void verifyConstraints() {
         check("minRestCost", sc.hard, sc.soft, -300, 0);
     }
 
-    // 5) employeeUnavailabilityCost: 8h shift on an unavailable day -> hard -480.
+    // employeeUnavailabilityCost: an 8-hour shift on an unavailable day = 480.
     {
         EmployeeSchedule s = oneEmployee();
         s.employees[0].unavailableDates = {0};
@@ -101,7 +98,7 @@ void verifyConstraints() {
         check("employeeUnavailabilityCost", sc.hard, sc.soft, -480, 0);
     }
 
-    // 6) undesiredDayCost: soft penalty by overlapping minutes.
+    // undesiredDayCost, in minutes.
     {
         EmployeeSchedule s = oneEmployee();
         s.employees[0].undesiredDates = {0};
@@ -110,7 +107,7 @@ void verifyConstraints() {
         check("undesiredDayCost (soft)", sc.hard, sc.soft, 0, -480);
     }
 
-    // 7) desiredDayCost: soft reward by overlapping minutes.
+    // desiredDayCost, in minutes.
     {
         EmployeeSchedule s = oneEmployee();
         s.employees[0].desiredDates = {0};
@@ -119,9 +116,7 @@ void verifyConstraints() {
         check("desiredDayCost (soft reward)", sc.hard, sc.soft, 0, +480);
     }
 
-    // 8) minRestCost, gap == 0 (back-to-back across midnight). A zero gap
-    //    still counts as a gap, so it is penalized 600 - 0. Different start
-    //    days => no maxOneShiftPerDayCost; no overlap.
+    // minRestCost with a gap of 0 across midnight: the full 600. Different start days, no overlap.
     {
         EmployeeSchedule s = oneEmployee();
         s.shifts.push_back(makeShift("case 8.1", dt(0, 16, 0), dt(1, 0, 0)));  // ends midnight
@@ -130,8 +125,7 @@ void verifyConstraints() {
         check("minRestCost, gap=0 (<=)", sc.hard, sc.soft, -600, 0);
     }
 
-    // 9) shiftCountImbalanceCost: 3 employees, shift counts [2,1,1] on separate far-apart
-    //    days (no other penalties). unfairness = sqrt(6 - 16/3) = sqrt(0.66667).
+    // shiftCountImbalanceCost for the counts 2, 1, 1 on days far apart.
     {
         EmployeeSchedule s;
         for (const char* n : {"Worker 01", "Worker 02", "Worker 03"})
@@ -146,12 +140,11 @@ void verifyConstraints() {
         add("case 9.2", 6, 1);  // second worker: 1 shift
         add("case 9.3", 9, 2);  // third worker: 1 shift
         Score sc = ScoreCalculator::score(s);
-        // sqrt(6 - 16/3) = sqrt(0.666667) = 0.81649658 -> 6 sig figs -> 0.816497
+        // sqrt(6 - 16/3) = 0.81649658, to 6 significant figures.
         check("shiftCountImbalanceCost [2,1,1]", sc.hard, sc.soft, 0, -0.816497);
     }
 
-    // 10) shiftCountImbalanceCost with a zero-shift employee (complement): counts [2,0,0]
-    //    over 3 employees => unfairness = sqrt(4 - 4/3) = sqrt(2.66667).
+    // An employee without a shift counts: 2, 0, 0.
     {
         EmployeeSchedule s;
         for (const char* n : {"Worker 01", "Worker 02", "Worker 03"})
@@ -164,23 +157,19 @@ void verifyConstraints() {
         add("case 10.0", 0, 0);
         add("case 10.1", 3, 0);  // first worker: 2 shifts; the others: 0
         Score sc = ScoreCalculator::score(s);
-        // sqrt(4 - 4/3) = sqrt(2.666667) = 1.63299316 -> 6 sig figs -> 1.63299
+        // sqrt(4 - 4/3) = 1.63299316, to 6 significant figures.
         check("shiftCountImbalanceCost [2,0,0]", sc.hard, sc.soft, 0, -1.63299);
     }
 
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// A small synthetic instance to exercise the solver end to end.
-// -------------------------------------------------------------------------
+// A small made-up roster.
 EmployeeSchedule buildDemo(int days, int shiftsPerDay, std::uint64_t seed) {
     EmployeeSchedule s;
     const std::vector<std::string> skills = {"Skill A", "Skill B", "Skill C"};
 
-    // Six employees with overlapping but distinct skill sets and a few
-    // unavailable / desired days. Worker 06 holds every skill, which gives the
-    // roster enough slack to stay feasible on days when others are unavailable.
+    // Worker 06 has every skill, so the roster stays feasible on days when others are unavailable.
     s.employees = {
             Employee{"Worker 01", {"Skill A", "Skill B"}, {2}, {}, {0}, {}},
             Employee{"Worker 02", {"Skill A"}, {}, {3}, {1}, {}},
@@ -194,7 +183,7 @@ EmployeeSchedule buildDemo(int days, int shiftsPerDay, std::uint64_t seed) {
     int id = 0;
     for (int d = 0; d < days; ++d) {
         for (int k = 0; k < shiftsPerDay; ++k) {
-            // Morning (07-15) or evening (15-23) shift.
+            // Morning 07-15 or evening 15-23.
             Minutes start = dt(d, (k % 2 == 0) ? 7 : 15, 0);
             Minutes end = start + 8 * 60;
             s.shifts.push_back(makeShift(
@@ -202,7 +191,6 @@ EmployeeSchedule buildDemo(int days, int shiftsPerDay, std::uint64_t seed) {
                     skills[optimaru::random_int(rng, 0, static_cast<int>(skills.size()) - 1)]));
         }
     }
-    // Start every shift unassigned.
     for (Shift& shift : s.shifts) shift.employeeIndex = -1;
     return s;
 }
@@ -237,11 +225,8 @@ void solveDemo(int days, int shiftsPerDay, int seconds) {
 
 }  // namespace
 
-// -------------------------------------------------------------------------
-// Verifies the default constraint assembly stays exactly in sync with a full
-// recompute across a long random walk of change/swap moves, driven through
-// the engine's Editor protocol (before/set/after).
-// -------------------------------------------------------------------------
+// A long random walk of changes and swaps: the default assembly must equal a full recompute at
+// every step.
 void verifyDefaultAssembly() {
     std::printf("== Verifying incremental scoring == full recompute ==\n");
     EmployeeSchedule s = buildDemo(/*days*/ 6, /*shiftsPerDay*/ 4, /*seed*/ 7);
@@ -270,7 +255,6 @@ void verifyDefaultAssembly() {
             editor.assign(s1, v2);
             editor.assign(s2, v1);
         }
-        // Full recompute on the same assignment.
         for (int i = 0; i < static_cast<int>(shadow.shifts.size()); ++i)
             shadow.shifts[i].employeeIndex = s.shifts[i].employeeIndex;
         Score full = ScoreCalculator::score(shadow);

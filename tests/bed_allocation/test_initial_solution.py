@@ -1,4 +1,4 @@
-"""with_initial_solution: a seed reaches the search untouched and bad input never reaches C++."""
+"""A seed reaches the search unchanged, and bad input never reaches C++."""
 
 from pathlib import Path
 
@@ -25,7 +25,7 @@ def _construct(model):
 
 
 def _non_greedy_seed(plan):
-    """Every stay one bed along from where construction puts it, so no stay is left unassigned."""
+    """Every stay one bed along from where the construction puts it; none is left out."""
     seed = _construct(plan)
     bed_ids = [bed.id for bed in plan.beds]
     for stay in seed.stays:
@@ -150,15 +150,11 @@ def test_seeded_solve_is_not_worse_than_the_seed():
 
 
 def test_a_restart_from_a_plan_finds_the_same_under_a_larger_budget():
-    """A solved plan and five new stays, solved again from that plan. Late acceptance in stages
-    is timed on the budget, and a solve that starts from a given plan has none: what it finds in
-    a million steps is the beginning of what it finds in three million. In 0.5.0 it had them,
-    and on this seed the plan after three million steps was worse (medium -11) than the one
-    after a million (-10).
+    """A solved plan and five new stays, solved again from that plan. Such a solve has no late acceptance stages,
+    whose length would depend on the budget, so one million steps are the beginning of three million.
 
-    One part of such a solve is timed on its budget, the descent over its last tenth, so the
-    bests are compared up to there. A failure here is not a flaky run: it means another part of
-    the search is (#110 is how that looked in 0.5.0).
+    Only the closing descent over the last tenth is timed on the budget, so the bests are compared up to there.
+    A failure is not a flaky run: another part of the search depends on the budget.
     """
     problem = BedPlanModel.model_validate_json((FIXTURES / "restart_problem.json").read_text())
     plan = BedPlanModel.model_validate_json((FIXTURES / "restart_plan.json").read_text())
@@ -169,14 +165,14 @@ def test_a_restart_from_a_plan_finds_the_same_under_a_larger_budget():
         config.run.random_seed = 9
         config.stop.step_limit = steps
         config.run.on_new_best = lambda step, score: seen.append((step, score.hard, score.medium, score.soft))
-        # A time limit far above what the steps take, so that the step limit alone decides.
+        # A time limit that is never reached.
         out = ba.solve(ba.with_initial_solution(problem, plan), time_limit_seconds=600.0, config=config)
         return seen, (out.score_hard, out.score_medium, out.score_soft)
 
-    # The two limits at which 0.5.0 showed it on this seed; together they take a third of a second.
+    # With stages, these two limits differ on this seed.
     short, short_score = restart(1_000_000)
     longer, longer_score = restart(3_000_000)
-    # AcceptanceSettings::closing_descent is 0.1 here (cpp/ba/solver.cpp).
+    # closing_descent is 0.1 (cpp/ba/solver.cpp).
     before_the_descent = [best for best in short if best[0] < 0.9 * 1_000_000]
     assert before_the_descent
     assert longer[: len(before_the_descent)] == before_the_descent

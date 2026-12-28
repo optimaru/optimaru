@@ -5,25 +5,15 @@
 
 namespace es {
 
-// Soft, weight 1, global: shiftCoverageCost, daily staffing coverage. Groups
-// shifts by (start day, shift location) and counts, per group, the assigned
-// shifts whose employee has `workerSkill` (empty = count any assignee). Raw
-// cost = the sum over groups of the shortfall below `minCount` plus the
-// excess above `maxCount` (maxCount < 0 = no upper bound), so 0 = every group
-// is within [minCount, maxCount] (the defaults 0..inf never cost anything).
-// Models "at least K on this day+location" floors (set hard) and role-mix
-// ranges like "between 2 and 4 holders of a skill per day+location" (soft).
-// Global because coverage is a cross-employee count per group; maintained
-// incrementally from stored per-unit members and per-group counts. Each
-// instance carries the label "Shift coverage[<skill|any> <min>..<max|inf>]".
+// Per (start day, location), the number of assigned shifts whose employee has `workerSkill` (empty
+// = anyone): what is missing to `minCount` or beyond `maxCount` (< 0 = no cap), as one total. The
+// defaults never cost. For minimum staffing (set hard) or a mix of skills. Counts per group and the
+// members of each employee keep it incremental.
 struct ShiftCoverageCost final : EsGlobalConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
 
-    // Optional rule scope (native, because coverage groups are derived from the
-    // shift set): shiftIndices restrict which shifts form/require groups (out-of-
-    // scope shifts are ignored — no phantom floor on their groups), workerIndices
-    // restrict which workers count toward the floor. Empty => all.
+    // Scope: only these shifts form groups, and only these workers count. Empty = all.
     explicit ShiftCoverageCost(double weight = kDefaultWeight, std::string workerSkill = {},
                                int minCount = 0, int maxCount = -1,
                                std::vector<int> workerIndices = {},
@@ -34,7 +24,7 @@ struct ShiftCoverageCost final : EsGlobalConstraint {
           max_(maxCount),
           workerIdx_(std::move(workerIndices)),
           shiftIdx_(std::move(shiftIndices)) {
-        label = makeLabel(skill_, min_, max_);  // display only; never a lookup key
+        label = makeLabel(skill_, min_, max_);  // display only
     }
 
     void reset(const EmployeeSchedule& s,

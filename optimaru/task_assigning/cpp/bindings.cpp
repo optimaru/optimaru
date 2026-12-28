@@ -1,10 +1,3 @@
-// pybind11 bindings for the task-assigning C++ domain wrappers.
-// The Python extension links the existing ta::* implementations and imports
-// the generic optimaru engine from core/optimaru; the engine itself
-// is not modified here. One domain is exposed: ta::TaskAssigningSolution
-// (sequence shape — every employee holds an ordered task list; a task in
-// no list is unassigned), as the module
-// optimaru.task_assigning._core.
 #include <pybind11/functional.h>  // std::function <-> Python callable (on_new_best)
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>  // std::vector / std::string
@@ -35,16 +28,12 @@ namespace opy = optimaru::python;
 
 namespace {
 
-// Referential integrity checks shared by the solution constructor and
-// set_task_lists: broken indices would otherwise crash the C++ engine.
+// The checks of the constructor and set_task_lists: a broken index would crash the engine.
 //
-// Times are bounded too. A start time counted from an epoch (tens of millions
-// of minutes) squares to a makespan cost far past 2^53, where the engine's
-// double soft level can no longer tell two plans apart by their priority
-// level: min_start_time is at most kMaxStartTime (count minutes from the start
-// of the plan). And the latest end any plan can reach (the latest
-// min_start_time plus every task at the slowest affinity, x 4) is at most
-// kMaxHorizon, so no end time, squared makespan or their sums leave int64.
+// min_start_time is at most kMaxStartTime: a time counted from an epoch would square to a makespan
+// cost far past 2^53, where the soft level loses the priority costs. The latest possible end (the
+// latest min_start_time plus every task at affinity NONE, x 4) is at most kMaxHorizon, so that end
+// times, their squares and the sums stay in int64.
 constexpr Minutes kMaxStartTime = Minutes{1} << 20;
 constexpr Minutes kMaxHorizon = Minutes{1} << 26;
 
@@ -71,7 +60,7 @@ void validateFacts(const TaskAssigningSolution& solution) {
             throw py::value_error("task " + task.id +
                                   ": min_start_time must be between 0 and 2^20 minutes; count "
                                   "them from the start of the plan, not from an epoch");
-        // Each term is at most 2^28 and the running total at most 2^26 + 2^20.
+        // A term is at most 2^28, the running total at most 2^26 + 2^20.
         horizon += 4 * solution.taskTypes[static_cast<std::size_t>(task.taskType)].baseDuration;
         if (horizon > kMaxHorizon - kMaxStartTime)
             throw py::value_error(
@@ -152,7 +141,6 @@ PYBIND11_MODULE(_core, m) {
                  py::arg("required_skills") = std::vector<std::string>{})
             .def_readwrite("code", &TaskType::code)
             .def_readwrite("title", &TaskType::title)
-            // Minutes.
             .def_readwrite("base_duration", &TaskType::baseDuration)
             .def_readwrite("required_skills", &TaskType::requiredSkills);
 
@@ -172,17 +160,12 @@ PYBIND11_MODULE(_core, m) {
                  py::arg("customer") = -1, py::arg("min_start_time") = 0,
                  py::arg("priority") = Priority::MINOR)
             .def_readwrite("id", &Task::id)
-            // Index into TaskAssigningSolution.task_types.
             .def_readwrite("task_type", &Task::taskType)
             .def_readwrite("index_in_task_type", &Task::indexInTaskType)
-            // Index into TaskAssigningSolution.customers (-1 == no customer,
-            // treated as Affinity.NONE).
+            // -1 = no customer, treated as Affinity.NONE.
             .def_readwrite("customer", &Task::customer)
             .def_readwrite("min_start_time", &Task::minStartTime)
             .def_readwrite("priority", &Task::priority)
-            // Derived fields, computed from the employee task lists by
-            // calculate_score / Solver.solve: employee -1 == unassigned,
-            // start_time -1 == unassigned.
             .def_readonly("employee", &Task::employee)
             .def_readonly("start_time", &Task::startTime);
 
@@ -204,11 +187,8 @@ PYBIND11_MODULE(_core, m) {
             .def_readwrite("id", &Employee::id)
             .def_readwrite("full_name", &Employee::fullName)
             .def_readwrite("skills", &Employee::skills)
-            // Affinity per customer index; missing entries mean Affinity.NONE.
+            // A missing entry means Affinity.NONE.
             .def_readwrite("affinity_by_customer", &Employee::affinityByCustomer)
-            // The decision variable: ordered task indices. NOTE: employees
-            // read from a solution are copies; use
-            // TaskAssigningSolution.set_task_lists for bulk writes.
             .def_readwrite("tasks", &Employee::tasks);
 
     py::class_<TaskAssigningSolution>(m, "TaskAssigningSolution", py::module_local())
@@ -227,13 +207,9 @@ PYBIND11_MODULE(_core, m) {
                  py::arg("employees"))
             .def_readonly("task_types", &TaskAssigningSolution::taskTypes)
             .def_readonly("customers", &TaskAssigningSolution::customers)
-            // NOTE: element access returns copies; the assignment lives in
-            // the employees' task lists (use task_lists / set_task_lists).
             .def_readonly("tasks", &TaskAssigningSolution::tasks)
             .def_readonly("employees", &TaskAssigningSolution::employees)
             .def_readonly("score", &TaskAssigningSolution::score)
-            // Convenience: the ordered task-index list per employee (the
-            // decision variable of each employee).
             .def("task_lists",
                  [](const TaskAssigningSolution& solution) {
                      std::vector<std::vector<int>> lists;
@@ -242,8 +218,6 @@ PYBIND11_MODULE(_core, m) {
                          lists.push_back(employee.tasks);
                      return lists;
                  })
-            // Bulk write of the task lists (employee access via
-            // .employees returns copies, so per-employee writes would be lost).
             .def(
                     "set_task_lists",
                     [](TaskAssigningSolution& solution,
@@ -251,8 +225,7 @@ PYBIND11_MODULE(_core, m) {
                         if (lists.size() != solution.employees.size())
                             throw py::value_error(
                                     "task_lists length must equal the employee count");
-                        // Validate BEFORE mutating, so a rejected write leaves the
-                        // solution untouched.
+                        // Before the write, so that a rejected call changes nothing.
                         validateTaskLists(lists, static_cast<int>(solution.tasks.size()));
                         for (std::size_t e = 0; e < lists.size(); ++e)
                             solution.employees[e].tasks = lists[e];
@@ -271,9 +244,8 @@ PYBIND11_MODULE(_core, m) {
             .def_readwrite("two_opt_move_weight", &Solver::Config::two_opt_weight)
             .def_readwrite("or_opt_move_weight", &Solver::Config::or_opt_weight)
             .def_readwrite("tail_swap_move_weight", &Solver::Config::tail_swap_weight)
-            // Early termination once bestScore >= (hard, soft0, soft1, soft2),
-            // e.g. (0, 0, -2**63, -2**63) stops at the first feasible,
-            // fully-assigned solution.
+            // (hard, soft0, soft1, soft2); INT64_MIN on soft1 or soft2 = no floor there
+            // (toEngineScoreLimit).
             .def_property(
                     "best_score_limit",
                     [](const Solver::Config& c) {
@@ -289,14 +261,9 @@ PYBIND11_MODULE(_core, m) {
     py::class_<Solver>(m, "Solver", py::module_local())
             .def(py::init<>())
             .def(py::init<Solver::Config>(), py::arg("config"))
-            // Solves in place: reorders employees[*].tasks, recomputes the derived
-            // task fields and sets solution.score. The GIL is released so
-            // parallel multi-start workers can fire on_new_best.
+            // Without the GIL, so that the workers of a multi-start can call on_new_best.
             .def("solve", py::overload_cast<TaskAssigningSolution&>(&Solver::solve),
                  py::arg("solution"), py::call_guard<py::gil_scoped_release>())
-            // The same solve, scored by the constraints given
-            // (optimaru.task_assigning.constraints); None = the default set. A name may be picked
-            // several times, each pick with its own knobs.
             .def(
                     "solve_with_constraints",
                     [](Solver& solver, TaskAssigningSolution& solution,
@@ -309,7 +276,6 @@ PYBIND11_MODULE(_core, m) {
     opy::bind_constraints<TaskAssigningSolution>(m, "solution",
                                                  [] { return defaultConstraints(); });
 
-    // A task is placed alone; a task in no list is unassigned.
     opy::PlacementNames<TaskAssigningSolution> names;
     names.noun = "task";
     names.element = [](const TaskAssigningSolution& s, int i) {

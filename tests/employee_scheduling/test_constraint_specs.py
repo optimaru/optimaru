@@ -1,11 +1,4 @@
-"""optimaru.employee_scheduling.constraints — one spec per constraint, the C++ catalog and the knobs.
-
-The specs carry the five knobs (weight / level / exponent / offset / clip) and
-the domain parameters; the defaults (level, weight, reward) live in the C++ components
-and are reported by `constraint_info()`. `get_constraints()` is the entry point
-every use case shares; the constraint factory (`DecomposedCalculator`,
-`constraint_costs`) may hold one constraint several times.
-"""
+"""The constraint specs of employee scheduling against the C++ catalog, and the knobs."""
 
 import re
 from types import SimpleNamespace
@@ -41,7 +34,7 @@ from optimaru.employee_scheduling.constraints import (
 
 from ._reference import REFERENCE_SCORE, reference_schedule
 
-#: Every name the factory accepts, in factory order (= CONSTRAINT_NAMES).
+#: Every name the factory accepts, in factory order.
 NAMES = [
     "required_skill_cost",
     "employee_unavailability_cost",
@@ -118,17 +111,12 @@ def _assigned_roster(seed=5):
     return schedule
 
 
-# ---------------------------------------------------------------------------
-# Names and the default set
-# ---------------------------------------------------------------------------
-
-
 def test_list_constraints_is_every_name_the_factory_accepts():
     assert es.list_constraints() == list(es.CONSTRAINT_NAMES) == NAMES
 
 
 def test_get_constraints_defaults_to_the_eight_default_specs():
-    """The eight that `es::defaultConstraints()` stacks, in that order."""
+    """In the order of `es::defaultConstraints()`."""
     assert [spec.name for spec in get_constraints()] == DEFAULT_NAMES
 
 
@@ -157,14 +145,12 @@ def test_every_spec_has_its_labels():
 
 
 def test_get_constraints_reproduces_the_builtin_score():
-    """A calculator assembled from the default list must match the built-in score."""
     schedule = reference_schedule()
     calculator = es.DecomposedCalculator(get_constraints())
     assert str(calculator.score(schedule)) == REFERENCE_SCORE
 
 
 def test_passing_a_list_uses_it_as_given():
-    """The given list is used as is: only what is in it gets scored."""
     picked = get_constraints([RequiredSkillCost(), UndesiredDayCost(2.0)])
     assert [spec.name for spec in picked] == ["required_skill_cost", "undesired_day_cost"]
 
@@ -175,8 +161,7 @@ def test_passing_a_list_uses_it_as_given():
 
 
 def test_empty_list_is_rejected_not_treated_as_the_defaults():
-    """An empty list is NOT the defaults: a filter that happens to come back empty
-    must be an error, in Python and on the C++ path alike."""
+    """A filter that comes back empty must be an error, in Python and in C++."""
     with pytest.raises(ValueError, match="must not be empty"):
         get_constraints([])
     with pytest.raises(ValueError, match="must not be empty"):
@@ -184,14 +169,12 @@ def test_empty_list_is_rejected_not_treated_as_the_defaults():
 
 
 def test_returned_list_is_a_fresh_copy():
-    """A caller editing the returned list must not affect the next call."""
     first = get_constraints()
     first.pop()
     assert len(get_constraints()) == 8
 
 
 def test_a_rule_may_repeat_with_other_parameters_or_the_same():
-    """A constraint may repeat, with other parameters or the same ones: every pick is an instance."""
     picked = get_constraints([DayPatternCost(pattern="WORK,WORK"), DayPatternCost(pattern="OFF,OFF")])
     assert len(picked) == 2
     same = [DayPatternCost(pattern="WORK,WORK"), DayPatternCost(pattern="WORK,WORK")]
@@ -200,14 +183,9 @@ def test_a_rule_may_repeat_with_other_parameters_or_the_same():
     assert len(scoped) == 2
 
 
-# ---------------------------------------------------------------------------
-# The catalog: constraint_info() == the C++ components' constants
-# ---------------------------------------------------------------------------
-
-
 def test_constraint_info_reports_the_cpp_defaults():
-    # The defaults first; then the constraint-only units, then the constraint-only globals; then
-    # disruption_cost, which needs a reference plan (tests/test_disruption_contract.py).
+    # The defaults, the other unit constraints, the other global ones, then disruption_cost, which needs a
+    # reference plan (tests/test_disruption_contract.py).
     rows = [row for row in es.constraint_info() if row.name != "disruption_cost"]
     rest = [name for name in NAMES if name not in DEFAULT_NAMES]
     assert [row.name for row in rows] == (
@@ -222,7 +200,6 @@ def test_constraint_info_reports_the_cpp_defaults():
 
 
 def test_the_documented_levels_match_the_engine():
-    """worker_location_count_cost and worker_day_count_in_range_cost are SOFT by default."""
     rows = {row.name: row for row in es.constraint_info()}
     assert rows["worker_location_count_cost"].default_level == "soft"
     assert rows["worker_day_count_in_range_cost"].default_level == "soft"
@@ -266,7 +243,7 @@ def test_constraint_costs_defaults_to_the_eight_defaults():
     [pytest.param(spec, id=spec.name) for spec in SPEC_CLASSES],
 )
 def test_a_default_is_the_same_on_every_path(spec):
-    """The spec, the JSON constraint model and add(name) build the same component."""
+    """The spec, its JSON model and add(name) build the same component."""
     schedule = es.make_random_roster(days=21, shifts_per_day=2, employees=3, seed=5)
     for index, shift in enumerate(schedule.shifts):
         shift.employee_index = index % 2  # two people cover everything, the third rests
@@ -298,7 +275,7 @@ def test_rest_after_location_run_default_is_the_same_on_every_path():
 
 
 def test_the_spec_parameter_drift_is_fixed():
-    """per_day, week_anchor (MinWeeklyMinutesCost included) reach the engine."""
+    """per_day and week_anchor reach the engine."""
     assert {"per_day"} <= set(UndesiredDayCost().params()) and {"per_day"} <= set(DesiredDayCost().params())
     assert MinWeeklyMinutesCost().params()["week_anchor"] == 0
     # Two 10-hour shifts on days 6 and 7: one week from anchor 1, two weeks from day 0.
@@ -321,7 +298,6 @@ def test_the_run_repair_default_is_the_same_on_both_sides():
 
 
 def test_specs_carry_the_documented_defaults():
-    """Spec knobs default to weight None (= the C++ default), hard None, exponent 1.0."""
     for spec in get_constraints():
         assert spec.weight is None
         assert spec.level is None
@@ -473,13 +449,9 @@ def test_the_spec_bounds_are_checked(spec, fields):
         spec(**fields)
 
 
-# ---------------------------------------------------------------------------
-# Repeated picks and the offset / clip knobs
-# ---------------------------------------------------------------------------
-# The reference schedule's raw costs per employee (Worker 01..04): undesired
-# minutes [0, 480, 0, 0] (soft), desired minutes [-600, 0, 0, -239] (a soft
-# reward), unavailable minutes [480, 0, 0, 0] (hard), min rest [0, 0, 0, 0]
-# (hard); shift_count_imbalance_cost is global, sqrt(15 - 49/4) = 1.65831.
+# Raw costs of the reference schedule for Worker 01..04: undesired minutes [0, 480, 0, 0] (soft), desired
+# minutes [-600, 0, 0, -239] (soft reward), unavailable minutes [480, 0, 0, 0] (hard), min rest 0 (hard), and in
+# total shift_count_imbalance_cost sqrt(15 - 49/4) = 1.65831.
 
 REPEAT = [UndesiredDayCost(), UndesiredDayCost(weight=0.5, exponent=2)]
 
@@ -490,7 +462,7 @@ def _engine(picks, schedule=None):
 
 
 def test_a_repeated_pick_by_hand():
-    """undesired minutes x 1 plus 0.5 x undesired minutes^2 per employee: 480 + 0.5 x 480^2."""
+    """480 + 0.5 x 480^2."""
     raw = es.constraint_costs(reference_schedule(), REPEAT)
     assert list(raw) == ["undesired_day_cost", "undesired_day_cost#2"]
     first, second = raw.values()
@@ -502,8 +474,7 @@ def test_a_repeated_pick_by_hand():
     assert expected == (0, -115680.0)
     assert score(raw, REPEAT) == expected
     assert _engine(REPEAT) == expected
-    # A constraint with domain parameters (here per_day and the scope) needs its own
-    # "#2" entry: the default costs hold it once.
+    # A constraint with parameters (here per_day and the scope) needs its own "#2" entry.
     with pytest.raises(ValueError, match="picked more often than the costs hold it"):
         score(es.constraint_costs(reference_schedule()), REPEAT)
 
@@ -544,25 +515,25 @@ def test_the_keys_follow_the_pick_order_of_each_name():
 @pytest.mark.parametrize(
     ("pick", "expected"),
     [
-        # Unit constraints, shaped per employee (four employees, raw [0, 480, 0, 0]).
+        # Shaped per employee, raw [0, 480, 0, 0].
         (UndesiredDayCost(offset=100), (0, -380.0)),
         (UndesiredDayCost(offset=100, clip=False), (0, -(380 - 3 * 100))),  # every employee
         (UndesiredDayCost(offset=-10), (0, -490.0)),  # a negative offset adds to a non-zero cost
         (UndesiredDayCost(offset=-10, clip=False), (0, -(490 + 3 * 10))),  # ...or to every cost
         (UndesiredDayCost(offset=400, exponent=2), (0, -(80.0**2))),
-        # A worker scope: only employees 1 and 3 are evaluated (the literal charges two, not four).
+        # Only employees 1 and 3 are evaluated, so the literal formula charges two, not four.
         (UndesiredDayCost(offset=100, clip=False, worker_indices=(1, 3, 3, 9)), (0, -(380 - 100))),
-        # The reward (raw [-600, 0, 0, -239]): a threshold rewards only beyond the offset,
-        # a literal one shifts every employee further.
+        # The reward, raw [-600, 0, 0, -239]: a threshold rewards only what lies beyond the offset, the literal
+        # formula shifts every employee further.
         (DesiredDayCost(offset=200), (0, 400 + 39)),
         (DesiredDayCost(offset=200, clip=False), (0, 800 + 2 * 200 + 439)),
         # Hard, rounded per employee: 3 x 479.5 = 1438.5 -> 1439.
         (EmployeeUnavailabilityCost(offset=0.5, weight=3), (-1439, 0.0)),
         (EmployeeUnavailabilityCost(offset=80), (-400, 0.0)),
-        # The literal formula with an offset is refused on hard; on soft it charges every
-        # employee, not rounded: 3 x 479.5 + 3 x 3 x -0.5 = 1434.
+        # The literal formula is refused on hard; on soft it charges everyone, not rounded: 3 x 479.5 + 3 x 3 x
+        # -0.5 = 1434.
         (EmployeeUnavailabilityCost(level="soft", offset=0.5, clip=False, weight=3), (0, -(1438.5 - 4.5))),
-        # min rest is 0 everywhere: the literal formula (on soft) charges every evaluated employee.
+        # The rest is 0 everywhere, but the literal formula charges every evaluated employee.
         (MinRestCost(level="soft", offset=5, clip=False), (0, 20.0)),
         (MinRestCost(offset=5), (0, 0.0)),
     ],
@@ -593,7 +564,7 @@ def test_a_global_total_is_shaped_once():
 
 
 def test_a_scoped_rule_reports_and_charges_exactly_its_units():
-    """A worker-scoped constraint evaluates its in-range employees only (ascending, each once)."""
+    """With a worker scope only the employees in range are evaluated, ascending, each once."""
     pick = MinRestCost(level="soft", offset=5, clip=False, worker_indices=(2, 0, 2, 9, -1))
     raw = es.constraint_costs(reference_schedule(), [pick])
     (entry,) = raw.values()
@@ -604,24 +575,19 @@ def test_a_scoped_rule_reports_and_charges_exactly_its_units():
     assert "units" not in unscoped["min_rest_cost"]
     shift_scoped = es.constraint_costs(reference_schedule(), [MinRestCost(shift_indices=(0, 1))])
     assert "units" not in shift_scoped["min_rest_cost"]  # a shift scope evaluates every employee
-    # A search prices each of them once too: full_assert recomputes the score after every step.
+    # full_assert checks that a search counts each of them once too.
     schedule = reference_schedule()
     es.solve(schedule, config=_step_limited(300), constraints=[pick], full_assert=True)
     assert (schedule.score.hard, schedule.score.soft) == _engine([pick], schedule) == (0, 2 * 5.0)
 
 
-# ---------------------------------------------------------------------------
-# A worker named twice in a scope counts once
-# ---------------------------------------------------------------------------
-
-#: Employee 2 named twice, as when two tags resolve to one employee, and two indices outside the
-#: roster, which are ignored: the scope is employees 2 and 0.
+#: Employee 2 twice, as when two tags mean one person, and two indices that are nobody: the scope is employees 2
+#: and 0.
 NAMED_TWICE = (2, 0, 2, 9, -1)
 NAMED_ONCE = (2, 0)
 
-#: The unit constraints that price a move by a delta of their own, and the one that sums one fact
-#: per shift: at exponent 1 a solve reads it from the engine's table of facts, shaped it is
-#: priced by its delta like the others.
+#: The unit constraints with a delta of their own, and the one that sums a fact per shift (read from the
+#: engine's table of facts at exponent 1, by its delta when shaped).
 WITH_A_DELTA = {
     "required_skill": RequiredSkillCost,
     "employee_unavailability": EmployeeUnavailabilityCost,
@@ -646,10 +612,10 @@ def _step_limited(steps):
 
 
 def _crowded_roster():
-    """A week of four overlapping shifts a day, three in four of them on employees 2 and 0 at
-    the start. Nobody holds every skill, and everybody has unavailable, undesired and desired
-    days and two desired shifts, so each constraint of WITH_A_DELTA has a cost on employee 2,
-    under the shift scope of `_scoped_picks` too."""
+    """A week with four overlapping shifts a day, most of them on employees 2 and 0. Nobody has every skill and
+    everybody has days off and wishes, so each constraint of WITH_A_DELTA costs employee 2 something, also under
+    the shift scope of `_scoped_picks`.
+    """
     employees = [
         es.Employee(
             f"Worker {index}",
@@ -684,9 +650,9 @@ def _scoped_picks(make, workers, with_shifts):
 @pytest.mark.parametrize("with_shifts", list(SCOPES.values()), ids=list(SCOPES))
 @pytest.mark.parametrize("make", list(WITH_A_DELTA.values()), ids=list(WITH_A_DELTA))
 def test_a_solve_counts_a_worker_named_twice_once(make, with_shifts):
-    """full_assert recomputes the score after every step, so a delta counted twice for the
-    employee named twice raises. And the search is the one of the scope that names each
-    employee once, step for step: the same roster and the same score."""
+    """full_assert raises when a delta counts an employee twice. The search is the same as with a scope that names
+    each employee once.
+    """
     ended = []
     for workers in (NAMED_TWICE, NAMED_ONCE):
         picks = _scoped_picks(make, workers, with_shifts)
@@ -703,9 +669,9 @@ def test_a_solve_counts_a_worker_named_twice_once(make, with_shifts):
 @pytest.mark.parametrize("with_shifts", list(SCOPES.values()), ids=list(SCOPES))
 @pytest.mark.parametrize("make", list(WITH_A_DELTA.values()), ids=list(WITH_A_DELTA))
 def test_recommended_places_count_a_worker_named_twice_once(make, with_shifts):
-    """recommend_placements prices each place by the deltas: its score is the one a recompute
-    of the roster with the shift moved there gives, and the rows are those of the scope that
-    names each employee once."""
+    """The scores come from the deltas: each must equal a recompute with the shift moved there, and the rows those
+    of a scope that names each employee once.
+    """
     rows = []
     for workers in (NAMED_TWICE, NAMED_ONCE):
         picks = _scoped_picks(make, workers, with_shifts)
@@ -726,9 +692,7 @@ def test_recommended_places_count_a_worker_named_twice_once(make, with_shifts):
 @pytest.mark.parametrize("with_shifts", list(SCOPES.values()), ids=list(SCOPES))
 @pytest.mark.parametrize("make", list(WITH_A_DELTA.values()), ids=list(WITH_A_DELTA))
 def test_explained_places_count_a_worker_named_twice_once(make, with_shifts):
-    """explain_placements prices each shift's best other employee by the deltas too: its score
-    is the one a recompute of the roster with the shift moved there gives, and the rows are
-    those of the scope that names each employee once."""
+    """As above, for the best other employee of each shift."""
     rows = []
     for workers in (NAMED_TWICE, NAMED_ONCE):
         picks = _scoped_picks(make, workers, with_shifts)
@@ -753,9 +717,8 @@ def test_a_second_reward_pick_still_refuses_hard():
         score(es.constraint_costs(reference_schedule(), [DesiredDayCost(), DesiredDayCost()]), picks)
 
 
-# Each pick carries its own level: undesired minutes [0, 480, 0, 0] (soft), unavailable
-# minutes [480, 0, 0, 0] (hard). The second undesired pick is hard beyond 400 minutes, the
-# second unavailability pick soft, literal beyond 80 at weight 0.5 (every employee charged).
+# Raw undesired minutes [0, 480, 0, 0], unavailable minutes [480, 0, 0, 0]. The second undesired pick is hard
+# beyond 400 minutes, the second unavailability pick soft and literal beyond 80 at weight 0.5.
 LEVELS = [
     UndesiredDayCost(),
     UndesiredDayCost(level=Level.HARD, offset=400),
@@ -793,8 +756,7 @@ def test_each_repeat_carries_its_own_level():
 
 @pytest.mark.parametrize("level", [Level.MEDIUM, "medium"])
 def test_medium_is_refused_on_every_path(level):
-    """Employee scheduling has no medium level: a pick asking for it raises before scoring,
-    in the calculator, in add(), in constraint_costs() and in score(), also as a repeat."""
+    """In the calculator, add(), constraint_costs() and score(), also as a repeat."""
     for picks in ([UndesiredDayCost(level=level)], [RequiredSkillCost(), RequiredSkillCost(level=level)]):
         with pytest.raises(ValueError, match="this use case has no medium level"):
             es.DecomposedCalculator(picks)
@@ -856,7 +818,7 @@ PICKS = {
 def test_score_matches_the_engine_for_repeated_and_shifted_picks(picks):
     schedule = _assigned_roster()
     raw = es.constraint_costs(schedule, picks)
-    # The calculator lists unit constraints before global ones; the keys are the picks'.
+    # The calculator lists unit constraints before global ones, so only the sets of keys are equal.
     assert sorted(raw) == sorted(specs.instance_keys(picks))
     priced = score(raw, picks)
     engine = es.DecomposedCalculator(picks).score(schedule)
@@ -866,8 +828,7 @@ def test_score_matches_the_engine_for_repeated_and_shifted_picks(picks):
 
 @pytest.mark.parametrize("picks", list(PICKS.values()), ids=list(PICKS))
 def test_a_solve_with_repeated_and_shifted_picks_reports_the_mirror_score(picks):
-    """The incremental search keeps the repeated, shifted instances apart: the reported
-    score is the Python mirror's of the final roster (and a fresh recompute's)."""
+    """The reported score equals the Python score of the final roster and a fresh recompute."""
     schedule = es.make_random_roster(days=14, shifts_per_day=4, employees=5, seed=11)
     config = es.SolverConfig()
     config.run.random_seed = 3
@@ -910,11 +871,10 @@ def _knobs(pick):
     ids=["unavailability-default-hard", "skill-level-hard", "undesired-moved-to-hard", "scoped-default-hard"],
 )
 def test_the_literal_offset_is_refused_on_hard_on_every_path(pick, offset):
-    """A positive offset would reward the employees without unavailable minutes, so their
-    slack would cancel another hard violation and an infeasible roster could score hard 0;
-    a negative one would charge every employee of a roster without any. The engine
-    (DecomposedCalculator(list), add(), constraint_costs) and the score() mirror refuse it
-    with the same message, also as a repeat next to the defaults."""
+    """A positive offset would reward employees without a violation and hide another one, a negative one would
+    charge everybody. The calculator, add(), constraint_costs() and score() refuse it with the same message,
+    also as a repeat.
+    """
     spec = pick(offset)
     message = HARD_REFUSAL.format(q=repr(spec.name))
     repeat = [*get_constraints(), spec]
@@ -922,14 +882,14 @@ def test_the_literal_offset_is_refused_on_hard_on_every_path(pick, offset):
     assert _refusal(lambda: es.DecomposedCalculator(repeat)) == message
     assert _refusal(lambda: es.DecomposedCalculator().add(spec.name, **_knobs(spec), **spec.params())) == message
     assert _refusal(lambda: es.constraint_costs(reference_schedule(), [spec])) == message
-    # The mirror reads the entry of an allowed pick with the same parameters.
+    # score() reads the entry of an allowed pick with the same parameters.
     allowed = type(spec)(**spec.params())
     assert _refusal(lambda: score(es.constraint_costs(reference_schedule(), [allowed]), [spec])) == message
 
 
 @pytest.mark.parametrize("offset", [0.5, -0.5])
 def test_the_same_literal_pick_on_soft_is_accepted(offset):
-    """3 x (480 - offset) + 3 x 3 x (0 - offset) on soft, every employee charged."""
+    """3 x (480 - offset) + 3 x 3 x (0 - offset): everyone is charged."""
     pick = EmployeeUnavailabilityCost(level="soft", weight=3, offset=offset, clip=False)
     expected = (0, -3 * ((480 - offset) + 3 * (0 - offset)))
     raw = es.constraint_costs(reference_schedule(), [pick])
@@ -942,7 +902,7 @@ def test_the_same_literal_pick_on_soft_is_accepted(offset):
     by_name.add(pick.name, **_knobs(pick))
     result = by_name.score(reference_schedule())
     assert (result.hard, result.soft) == expected
-    # Next to the hard default, the soft literal copy is fine as well.
+    # Fine next to the hard default as well.
     both = [EmployeeUnavailabilityCost(), pick]
     assert _engine(both) == (-480, expected[1])
 

@@ -2,9 +2,7 @@ from ..._constraint import Constraint
 
 
 class MixedGenderRoomCost(Constraint):
-    """Nights in which men and women share a SAME_GENDER room. Default: hard, weight 1000.
-
-    The pairing is per room while the calculator's unit is the bed, so this is a global constraint."""
+    """Nights in which men and women share a SAME_GENDER room, as one total. Default: hard, weight 1000."""
 
     name = "mixed_gender_room_cost"
     label_en = "Mixed genders in a same-gender room"

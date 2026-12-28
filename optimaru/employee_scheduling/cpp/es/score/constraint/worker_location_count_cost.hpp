@@ -6,16 +6,9 @@
 
 namespace es {
 
-// SOFT, weight 1: workerLocationCountCost. Per employee holding
-// `workerSkill` (empty = all), the count of its non-pinned shifts at
-// `location` (empty = any) over the whole horizon, bounded to [minCount,
-// maxCount] (maxCount < 0 = no upper bound). Raw cost per employee = the
-// shortfall below minCount plus the excess above maxCount, so 0 = within
-// bounds (the defaults 0..inf never cost anything). Example: ("Location B",
-// "Skill B", 4, 8): holders of Skill B work 4 to 8 shifts at Location B over
-// the horizon; ("Location B", "", 0, 10): nobody works more than 10 there.
-// Each instance carries the label
-// "Worker location count[<location|work> <skill|all> <min>..<max|inf>]".
+// For an employee with `workerSkill` (empty = all), the number of shifts at `location` (empty =
+// any) over the whole schedule: what is missing to `minCount` or beyond `maxCount` (< 0 = no cap).
+// Pinned shifts are left out. The defaults never cost.
 struct WorkerLocationCountCost final : EsUnitConstraint, DescribesRow {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
@@ -30,8 +23,7 @@ struct WorkerLocationCountCost final : EsUnitConstraint, DescribesRow {
           max_(maxCount) {
         label = "Worker location count[" + (loc_.empty() ? std::string("work") : loc_) + " " +
                 (skill_.empty() ? std::string("all") : skill_) + " " + std::to_string(min_) + ".." +
-                (max_ < 0 ? std::string("inf") : std::to_string(max_)) +
-                "]";  // display only; never a lookup key
+                (max_ < 0 ? std::string("inf") : std::to_string(max_)) + "]";  // display only
     }
     void on_reset(const EmployeeSchedule& s) override {
         match_.resize(s.shifts.size());
@@ -59,8 +51,7 @@ struct WorkerLocationCountCost final : EsUnitConstraint, DescribesRow {
         if (!skill_.empty() &&
             s.employees[static_cast<std::size_t>(unit)].skills.count(skill_) == 0)
             return;
-        // cost() leaves pinned shifts (their worker is fixed) out; a total counts them, so its
-        // bounds move up by them.
+        // cost() leaves pinned shifts out but a total counts them, so its bounds go up by them.
         std::int64_t pinned = 0;
         for (const Shift& shift : s.shifts)
             pinned += shift.pinned && shift.employeeIndex == unit &&

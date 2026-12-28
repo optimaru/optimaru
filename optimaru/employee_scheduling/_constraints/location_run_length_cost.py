@@ -5,9 +5,9 @@ from ._common import _Scoped
 
 @dataclass(frozen=True)
 class LocationRunLengthCost(_Scoped):
-    """Each maximal run of days at `location` (empty = any work) within [`min_run`,
-    `max_run`] (max_run < 0 = no cap); shorter/longer runs cost the shortfall/excess.
-    Default: soft, weight 1."""
+    """Days by which a run of consecutive days at `location` (empty = any work) is shorter than `min_run` or longer
+    than `max_run` (< 0 = no cap). Default: soft, weight 1.
+    """
 
     name = "location_run_length_cost"
     label_en = "Location run length"
@@ -26,8 +26,6 @@ class LocationRunLengthCost(_Scoped):
     location: str = ""
     min_run: int = 0
     max_run: int = -1
-    # Whether a run reaching the end of the horizon waives its min-run shortfall
-    # (it might continue past the schedule). Set False when the constraint stays in
-    # force past the last scheduled day, so an end run shorter than min_run is
-    # still a violation.
+    # A run that reaches the last day may continue after the schedule, so it is not charged for being short.
+    # False charges it.
     waive_min_at_end: bool = True

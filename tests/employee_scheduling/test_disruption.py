@@ -1,4 +1,4 @@
-"""Minimal-disruption replanning: `DisruptionCost` with a reference plan, and `disruption()`."""
+"""Replanning close to a reference plan: `DisruptionCost` and `disruption()`."""
 
 import functools
 

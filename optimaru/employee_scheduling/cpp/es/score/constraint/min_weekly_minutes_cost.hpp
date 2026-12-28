@@ -6,11 +6,9 @@
 
 namespace es {
 
-// Soft, weight 1: minWeeklyMinutesCost. Raw cost per employee = the
-// shortfall in minutes below `minutes` (default 480) in EVERY calendar week of
-// the horizon (guaranteed-hours semantics — an idle week costs the full
-// threshold), so 0 = every week reaches it. weekAnchor aligns the weeks as in
-// MaxWeeklyMinutesCost. A week holding only pinned shifts is skipped.
+// The minutes missing to `minutes` (default 480) in every calendar week of the schedule; a week
+// without work costs all of them. weekAnchor as in MaxWeeklyMinutesCost. A week of pinned shifts
+// only is skipped.
 struct MinWeeklyMinutesCost final : WeeklyMinutesConstraint, DescribesRow {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;

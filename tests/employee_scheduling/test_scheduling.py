@@ -1,8 +1,5 @@
-"""Correctness tests: the hand-computed reference score, plugin assembly
-equivalence, incremental (delta) scoring exactness, cost shaping and hard/soft
-overrides.
-
-Requires the compiled extension: uv sync
+"""The hand-computed reference score, exact incremental scoring, shaped costs and levels. Needs the compiled
+extension: uv sync
 """
 
 import threading
@@ -220,8 +217,6 @@ def test_unknown_constraint_name_raises():
 
 
 def test_constraint_list_equals_add_by_name():
-    """The declarative form (a list of Constraint specs) must build the same
-    assembly as the equivalent add(name, ...) calls."""
     schedule = reference_schedule()
 
     declared = es.DecomposedCalculator(
@@ -279,9 +274,6 @@ def test_default_constraint_list_reproduces_builtin_score():
     ids=["default", "weighted-with-overrides"],
 )
 def test_assembly_solve_matches_fresh_recompute(spec):
-    """After a solve on the incremental (delta) plugin path, the reported
-    score must equal a from-scratch recompute by an identical fresh assembly."""
-
     def build():
         calc = es.DecomposedCalculator()
         for kwargs in spec:
@@ -297,8 +289,7 @@ def test_assembly_solve_matches_fresh_recompute(spec):
 
 
 def test_shaped_assembly_solves_on_the_incremental_path():
-    """exponent != 1 keeps the fast path: shaping is applied on top of the
-    incrementally maintained raw cost, and the result stays exact."""
+    """An exponent is applied on top of the raw cost, which is kept incrementally."""
     calc = es.DecomposedCalculator()
     calc.add("required_skill_cost")
     calc.add("undesired_day_cost", exponent=2.0)
@@ -319,9 +310,6 @@ def test_shaped_assembly_solves_on_the_incremental_path():
 
 
 def test_employee_specific_moves_keep_incremental_score_exact():
-    """The stronger employee-domain moves still go through Editor, so a
-    solved schedule must match a fresh calculator rebuild."""
-
     schedule = es.make_random_roster(days=10, shifts_per_day=5, employees=9, seed=17)
     cfg = es.SolverConfig()
     cfg.run.random_seed = 17
@@ -346,11 +334,9 @@ def test_employee_specific_moves_keep_incremental_score_exact():
     ids=["descent", "destroy-repair-as-move", "both", "both-heavy"],
 )
 def test_search_strategies_keep_incremental_score_exact(descent, as_move):
-    """Best-improvement descent and destroy-repair-as-a-move both mutate through
-    multi-step sequences — a descent sweep restores every trial value before
-    committing the best one, and a rejected destroy-repair is rolled back from a
-    whole-solution snapshot. Rollback is where a bug would hide, so the solved
-    score has to survive a fresh calculator rebuild."""
+    """A descent restores every trial value before it applies the best one, and a rejected ruin and recreate is
+    rolled back from a snapshot: a mistake in either would show here.
+    """
 
     schedule = es.make_random_roster(days=10, shifts_per_day=5, employees=9, seed=23)
     cfg = es.SolverConfig()
@@ -387,12 +373,8 @@ def test_squared_shaping_matches_hand_computation():
 
 
 def test_desired_shift_matches_day_and_location_and_shapes_per_employee():
-    """The location preference is counted by exact (day, location).
-
-    Two Location A matches for the first worker give raw cost -2.  The same day
-    at Location B, the same location on another day, and a match assigned to the
-    second worker contribute zero.  Weight 1.5 and exponent 2 therefore produce
-    1.5 * -(2**2) = -6.
+    """Two matches of (day, location) for the first worker: raw -2. Another location that day, the location on
+    another day and a match of the second worker count nothing. 1.5 * -(2**2) = -6.
     """
     first = es.Employee("Worker 01")
     first.desired_shifts = {(2, "Location A")}
@@ -424,11 +406,7 @@ def test_desired_shift_matches_day_and_location_and_shapes_per_employee():
 
 
 def _week_roster():
-    """14 days x 1 shift/day (8h, day 0..13), 2 employees, all assigned to A.
-
-    A fully deterministic playground for the extended constraints: employee A
-    works 14 days in a row, B never works.
-    """
+    """14 days with one 8-hour shift each, all on employee A; B never works."""
     employees = [es.Employee("A"), es.Employee("B")]
     shifts = []
     for day in range(14):
@@ -468,7 +446,7 @@ def test_weekly_minutes_bounds():
 
 
 def _presence_roster(pattern):
-    """One employee A; a shift on each 'W' day of `pattern` (index = day)."""
+    """Employee A with a shift on each 'W' day of `pattern` (index = day)."""
     shifts = []
     for day, ch in enumerate(pattern):
         if ch == "W":
@@ -503,8 +481,7 @@ def test_min_weekly_rest_days_counts_worked_day_excess():
 
 
 def test_min_weekly_rest_days_counts_a_day_once():
-    # A works all 14 days, with a SECOND shift on day 0; it is still one worked
-    # day, so the per-week worked-day counts (7, 7) are unchanged.
+    # A second shift on day 0: still one worked day, so the counts per week stay (7, 7).
     shifts = []
     for day in range(14):
         s = es.Shift(f"Shift {day}", es.minutes(day, 9), es.minutes(day, 17))
@@ -535,9 +512,10 @@ def test_a_fully_pinned_schedule_is_scored_but_not_searched(use_calculator):
 
 
 def _pinned_schedule(pin_skill_shift=True):
-    """Worker A lacks Skill A, is unavailable on day 1 and avoids day 0; every shift is
-    pinned on A (the skill-less one only with `pin_skill_shift`), two of them overlapping
-    by 240 minutes on day 3. Worker B, who has Skill A, has no shift."""
+    """Worker A lacks Skill A, is unavailable on day 1 and avoids day 0. Every shift is pinned on A (the one that
+    needs Skill A only with `pin_skill_shift`), and two overlap by 240 minutes on day 3. Worker B has Skill A
+    and no shift.
+    """
     a = es.Employee("A", unavailable_dates={1}, undesired_dates={0})
     shifts = [
         es.Shift("Skill-less", es.minutes(0, 9), es.minutes(0, 17), required_skill="Skill A"),
@@ -553,15 +531,15 @@ def _pinned_schedule(pin_skill_shift=True):
 
 @pytest.mark.parametrize(
     ("pin_skill_shift", "hard", "soft"),
-    # Hard: 240 overlap minutes + 1 for two shifts on one day; movable, the skill-less shift
-    # adds 1 and its 480 minutes on A's undesired day 0. Soft: the imbalance over (4, 0)
-    # shifts, sqrt(16 - 16 / 2) = 2.82843.
+    # Hard: overlap 240 + two shifts on a day 1; the movable shift adds 1 for its skill, and soft 480 minutes on
+    # the undesired day 0. Soft: counts (4, 0), sqrt(16 - 16 / 2) = 2.82843.
     [(True, -241, -2.82843), (False, -242, -482.82843)],
     ids=["skill-less-pinned", "skill-less-movable"],
 )
 def test_a_pinned_shift_skips_the_per_shift_terms_on_both_paths(pin_skill_shift, hard, soft):
-    """A pinned shift is settled: required skill, unavailability and the day wishes skip it,
-    on es.solve() with and without constraints=; the pair terms and the imbalance count it."""
+    """Skill, unavailability and day wishes skip a pinned shift; pairs and the imbalance count it. With and without
+    constraints=.
+    """
     scores = [
         es.calculate_score(_pinned_schedule(pin_skill_shift)),
         es.DecomposedCalculator(get_constraints()).score(_pinned_schedule(pin_skill_shift)),
@@ -577,8 +555,7 @@ def test_a_pinned_shift_skips_the_per_shift_terms_on_both_paths(pin_skill_shift,
 
 @pytest.mark.parametrize("use_constraints", [False, True], ids=["built-in", "constraints"])
 def test_a_full_assert_solve_with_pinned_violations_stays_exact(use_constraints):
-    """The reference roster with its unavailable, skill-less and undesired shifts pinned: a
-    full_assert solve (every incremental score checked) ends on the score a recompute gives."""
+    """The reference roster with its violating shifts pinned."""
     schedule = reference_schedule()
     for index in (2, 3, 4):  # Shift 3 (undesired day), Shift 4 (unavailable day), Shift 5 (skill miss)
         schedule.shifts[index].pinned = True
@@ -787,16 +764,14 @@ def test_unassigned_shifts_cost_and_shift_count_gap_cost():
 
 
 def test_weekly_minutes_gap_cost_in_hours():
-    # A works all 14 days (480 min/day -> 3360 min/week); B never works (0).
-    # Two 7-day weeks, each gap 3360; tolerance 120 -> 3240 excess min per week.
-    # Cost is in hours: 3240 / 60 = 54 h per week, over two weeks.
+    # A works 7 x 480 = 3360 minutes a week, B nothing: (3360 - 120) / 60 = 54 hours, over two weeks.
     schedule = _week_roster()
     calc = es.DecomposedCalculator([es.WeeklyMinutesGapCost(tolerance_minutes=120)])
     assert calc.score(schedule).soft == pytest.approx(-((3360 - 120) / 60 * 2))
 
 
 def test_weekly_minutes_gap_cost_within_tolerance():
-    # A and B each work all 14 days (same hours) -> equal weekly minutes, gap 0.
+    # A and B work the same hours, so the gap is 0.
     shifts = []
     for day in range(14):
         for emp in (0, 1):
@@ -817,9 +792,6 @@ def test_min_rest_gap_is_parameterizable():
 
 
 def test_extended_assembly_solves_and_matches_recompute():
-    """Solve with a kitchen-sink assembly; the incremental search result must
-    equal a from-scratch recompute by an identical fresh assembly."""
-
     def build():
         return es.DecomposedCalculator(
             [
@@ -884,13 +856,12 @@ def test_day_pattern_projection_context_is_calculator_owned_and_rebuilt():
 
     assert evening_first.score(schedule).soft == -2
     assert morning_first.score(schedule).soft == 0
-    # A second calculator must not overwrite the first calculator's context.
+    # A second calculator must not overwrite the first one's context.
     assert evening_first.score(schedule).soft == -2
 
     schedule.shifts[0].location = "Morning"
     schedule.shifts[2].location = "Evening"
-    # rebuild advances the context generation and rebuilds the
-    # projection from the mutated problem facts.
+    # rebuild reads the changed problem facts again.
     assert evening_first.score(schedule).soft == 0
     assert morning_first.score(schedule).soft == -1
 
@@ -921,10 +892,7 @@ def test_day_pattern_worked_day_tokens(pattern, expected):
 
 
 def test_max_weekly_minutes_week_anchor_aligns_calendar_weeks():
-    """week_anchor shifts the 7-day blocks so they align to a calendar week
-    boundary. Two 10h shifts on days 6 and 7: with the default day-0 anchor they
-    fall in different /7 blocks (no cap breach), but anchored at day 1 they share
-    one week (1200 > 900 cap -> 300 over)."""
+    """Two 10-hour shifts on days 6 and 7: two weeks from day 0, one week from day 1 (1200 minutes, 300 over 900)."""
     employee = es.Employee("A", {"Skill A"})
     shifts = [
         es.Shift("s6", es.minutes(6, 0), es.minutes(6, 10), "Morning", "Skill A"),  # 600 min
@@ -944,11 +912,9 @@ def test_max_weekly_minutes_week_anchor_aligns_calendar_weeks():
 
 
 def test_worker_pairing_cost_share_and_avoid_modes():
-    """WorkerPairingCost over target buckets (day 0 Morning and Evening). SHARE
-    (penalty=False): a bucket where exactly one of the pair works it costs 1 -- so
-    both on Morning costs 0, A on Morning & B on Evening costs 2 (each is alone in
-    one bucket), one working & one off costs 1. AVOID (penalty=True) is the mirror:
-    both on the same bucket costs 1."""
+    """Two pairs: day 0 Morning and Evening. penalty=False: both on Morning costs 0, one on each costs 2, one
+    working alone costs 1. penalty=True: both on Morning costs 1.
+    """
 
     def calc(penalty):
         c = es.DecomposedCalculator()
@@ -990,7 +956,7 @@ HARD_KEYWORD = (
 
 
 def test_add_refuses_a_hard_keyword():
-    """add() reads other keywords as constraint parameters, where hard= would vanish silently."""
+    """add() takes other keywords as parameters, where hard= would be ignored."""
     for value in (True, False):
         with pytest.raises(TypeError) as raised:
             es.DecomposedCalculator().add("required_skill_cost", hard=value)
@@ -1027,7 +993,7 @@ def test_package_solve_with_constraints_equals_a_calculator_solve():
 
 @pytest.mark.parametrize("starts", [1, 2])
 def test_solver_solve_with_constraints_takes_no_list_and_any_iterable(starts):
-    """Every start reads the picks, a generator's too, which can be read only once."""
+    """Every start needs the picks, and a generator can be read only once."""
     from optimaru.employee_scheduling.constraints import get_constraints
 
     def solve(*constraints):
@@ -1046,8 +1012,9 @@ def test_solver_solve_with_constraints_takes_no_list_and_any_iterable(starts):
 
 
 def test_every_start_reads_a_scope_given_as_a_generator():
-    """The scope goes into the pick as a tuple: a start that read an empty one would not score the
-    rule, and its plan would win."""
+    """The scope becomes a tuple: a start that read an empty one would not score the constraint, and its plan would
+    win.
+    """
     from optimaru.employee_scheduling.constraints import MaxConsecutiveDaysCost
 
     def solve(scope):
@@ -1055,7 +1022,7 @@ def test_every_start_reads_a_scope_given_as_a_generator():
         config = _steps(3000)
         config.run.random_seed = 4
         config.run.parallel_solver_count = 3
-        # Nobody works two days in a row: it cannot hold here, so every start has to pay for it.
+        # Nobody works two days in a row: this cannot hold, so every start must pay for it.
         rule = MaxConsecutiveDaysCost(value=1, level="hard", worker_indices=scope)
         es.solve(schedule, config=config, constraints=[*get_constraints(), rule])
         return str(schedule.score), [shift.employee_index for shift in schedule.shifts]
@@ -1111,8 +1078,7 @@ def _window_config(seed, **custom_moves):
 
 
 def test_window_partner_options_default_to_the_search_without_them():
-    """The two options of the window move are off at their defaults, and setting the defaults
-    by hand gives the same search: same schedule, same score."""
+    """The defaults set by hand give the same schedule and score."""
     cfg = es.SolverConfig()
     assert cfg.custom_moves.employee_window_partners == 1
     assert cfg.custom_moves.employee_window_eligible_partners is False
@@ -1144,9 +1110,7 @@ def test_window_partner_options_are_checked():
 @pytest.mark.parametrize("partners,eligible", [(1, True), (3, False), (3, True)])
 @pytest.mark.parametrize("use_constraints", [False, True], ids=["built-in", "constraints"])
 def test_window_partner_options_keep_the_score_exact(partners, eligible, use_constraints):
-    """With the options on, the window move scores swaps through the editor and undoes them
-    (several partners) or draws from the eligible pool: full_assert re-checks the incremental
-    score after every move, and the result rescored from scratch equals the reported score."""
+    """full_assert checks the score after every move, and a recompute gives the reported one."""
     schedule = es.make_random_roster(days=10, shifts_per_day=5, employees=9, seed=23)
     cfg = _window_config(
         5,
@@ -1162,9 +1126,9 @@ def test_window_partner_options_keep_the_score_exact(partners, eligible, use_con
 
 
 def _window_roster(employee_skills, shift_skills, days=6, unavailable=None):
-    """`days` days with one early and one late shift per skill in `shift_skills` (each day
-    walks the list), employees with the given skills; `unavailable` maps an employee to its
-    days on leave."""
+    """`days` days with one early and one late shift per skill in `shift_skills`; `unavailable` maps an employee to
+    their days off.
+    """
     unavailable = unavailable or {}
     employees = [
         es.Employee(name=f"Employee {e}", skills=set(skills), unavailable_dates=set(unavailable.get(e, ())))
@@ -1191,9 +1155,9 @@ def _solve_exact(schedule, use_constraints, **custom_moves):
 @pytest.mark.parametrize("partners", [1, 3])
 @pytest.mark.parametrize("use_constraints", [False, True], ids=["built-in", "constraints"])
 def test_window_eligible_partners_with_no_partner_but_the_seed_employee(partners, use_constraints):
-    """Only Employee 0 has Skill R, so a seed shift needing it has no eligible partner but its
-    own employee: the move draws another seed shift (and, when every shift needs Skill R, finds
-    no swap at all). Employee 2 is on leave on two days, out of the pool of shifts on them."""
+    """Only Employee 0 has Skill R, so a seed shift that needs it has no other eligible partner: the move draws
+    another seed, or finds no swap when every shift needs it. Employee 2 is unavailable on two days.
+    """
     mixed = _window_roster(
         [("Skill R", "Skill C"), ("Skill C",), ("Skill C",)],
         ["Skill R", "Skill C", "Skill C"],
@@ -1207,13 +1171,13 @@ def test_window_eligible_partners_with_no_partner_but_the_seed_employee(partners
 @pytest.mark.parametrize("eligible", [False, True])
 @pytest.mark.parametrize("use_constraints", [False, True], ids=["built-in", "constraints"])
 def test_window_partners_above_the_other_employees(eligible, use_constraints):
-    """Two employees and five partners asked for: the move tries the one other employee."""
+    """Two employees and five partners asked for: the move tries the one other."""
     schedule = _window_roster([("Skill C",), ("Skill C",)], ["Skill C", "Skill C"], days=8)
     _solve_exact(schedule, use_constraints, employee_window_partners=5, employee_window_eligible_partners=eligible)
 
 
 def _single_person_week(workers):
-    """Seven days of a day, an evening and a night shift, one person each."""
+    """Seven days with a day, an evening and a night shift, one person each."""
     return {
         "workers": [{"id": f"w{i}"} for i in range(workers)],
         "shifts": [
@@ -1232,7 +1196,7 @@ def _single_person_week(workers):
 
 @pytest.mark.parametrize(("workers", "open_shifts"), [(1, 15), (2, 9), (3, 3), (4, 0)])
 def test_too_few_workers_leave_single_person_shifts_open(workers, open_shifts):
-    # Five days in a row at most: a worker covers 6 of the 7 days.
+    # At most five days in a row: a worker covers 6 of the 7 days.
     request = ScheduleRequest.model_validate(
         {
             "name": "understaffed",

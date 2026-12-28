@@ -5,12 +5,9 @@
 
 namespace es {
 
-// Soft, weight 1: assignmentCost, the monetary cost of the assignment. Raw
-// cost per employee = the sum over its assigned shifts of: an explicit matrix
-// entry (employee name -> shift id -> money) if present, otherwise
-// costPerHour * duration in hours, otherwise costPerShift. So 0 = the roster
-// costs nothing (the default: both rates 0, no matrix); a matrix entry may be
-// negative. Fully incremental (constant-time delta) via a precomputed table.
+// The money the assigned shifts cost. Per shift: its entry in the matrix (employee name -> shift id
+// -> money), else costPerHour * hours, else costPerShift. An entry may be negative. Without rates
+// and matrix the cost is 0.
 struct AssignmentCost final : EsUnitConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;

@@ -1,18 +1,15 @@
-"""Pydantic v2 mirror of the engine domain — for JSON serialization/deserialization.
+"""The bed plan as a pydantic model, the JSON contract, with references by id and dates as `datetime.date`.
 
-Mirrors `_core`'s Department/Room/Bed/Stay/BedPlan 1:1, but in a
-JSON-friendly shape: references are id strings (`department_id`/`room_id`/`bed_id`) and
-dates are `datetime.date`. The engine conversion (`to_core`) turns ids into indices and
-dates into integer days (day ordinals)::
+`to_core()` builds the engine's `BedPlan` (indices and day numbers), `from_core()` the model back, with beds and
+score::
 
     from optimaru.bed_allocation.models import BedPlanModel
 
-    model = BedPlanModel.model_validate_json(payload)   # JSON -> pydantic
-    plan = model.to_core()                              # pydantic -> engine
-    ...solve...
-    solved = BedPlanModel.from_core(plan)               # engine -> pydantic
+    plan = BedPlanModel.model_validate_json(payload).to_core()
+    ba.solve(plan, time_limit_seconds=5)                # in place
+    solved = BedPlanModel.from_core(plan)
 
-`stays[i].bed_id` is the assigned bed id, or None when unassigned (including "no bed").
+`stays[i].bed_id` is the assigned bed, None = unassigned or left without a bed.
 """
 
 from datetime import date
@@ -45,8 +42,7 @@ GENDER_LIMITATIONS = ("ANY_GENDER", "MALE_ONLY", "FEMALE_ONLY", "SAME_GENDER")
 
 
 class DepartmentModel(StrictModel):
-    """A department. specialty_to_priority holds the specialties the department offers
-    and their priority (1 == highest)."""
+    """A department. specialty_to_priority: the specialties it offers and their priority (1 = highest)."""
 
     id: str
     name: str = ""
@@ -56,8 +52,9 @@ class DepartmentModel(StrictModel):
 
 
 class RoomModel(StrictModel):
-    """A room. gender_limitation: ANY_GENDER / MALE_ONLY / FEMALE_ONLY /
-    SAME_GENDER (concurrent patients in one room must share a gender)."""
+    """A room. gender_limitation: ANY_GENDER, MALE_ONLY, FEMALE_ONLY or SAME_GENDER (patients there at the same
+    time have one gender).
+    """
 
     id: str
     name: str = ""
@@ -74,7 +71,7 @@ class RoomModel(StrictModel):
 
 
 class BedModel(StrictModel):
-    """A bed (the value a stay is assigned)."""
+    """A bed."""
 
     id: str
     room_id: str
@@ -82,8 +79,7 @@ class BedModel(StrictModel):
 
 
 class StayModel(StrictModel):
-    """One patient stay. `bed_id` is the decision variable
-    (None == unassigned)."""
+    """A patient stay. `bed_id` is the decision (None = unassigned)."""
 
     id: str
     patient_name: str = ""
@@ -107,7 +103,7 @@ class StayModel(StrictModel):
 
 
 class BedPlanModel(StrictModel):
-    """Mirror of `BedPlan` (the whole problem and its solution). score_* are read-only results, kept as separate fields."""
+    """The bed plan and its solution. The score_* fields are results, not read as input."""
 
     departments: list[DepartmentModel]
     rooms: list[RoomModel]
@@ -140,9 +136,9 @@ class BedPlanModel(StrictModel):
         return self
 
     def to_core(self) -> "_core.BedPlan":
-        """pydantic -> engine object (id references to indices, dates to day ordinals;
-        the score field is ignored since the engine recomputes it). bed_id None becomes
-        uninitialized (-1) — the solver decides the assignment."""
+        """The engine object of this model. A bed_id of None becomes -1, which the construction places. The score
+        is not passed on.
+        """
         department_index = {d.id: i for i, d in enumerate(self.departments)}
         room_index = {r.id: i for i, r in enumerate(self.rooms)}
         bed_index = {b.id: i for i, b in enumerate(self.beds)}
@@ -189,10 +185,8 @@ class BedPlanModel(StrictModel):
 
     @classmethod
     def from_core(cls, plan: "_core.BedPlan") -> "BedPlanModel":
-        """The model of an engine object, with its assignment and score. Values that are not real beds (-1
-        uninitialized, the "no bed" sentinel) become bed_id None.
-        """
-        # Read once: each read copies the whole list out of the engine.
+        """The model of an engine object, with its beds and score. -1 and "no bed" both become bed_id None."""
+        # Each read copies the whole list out of the engine.
         beds, departments, rooms = plan.beds, plan.departments, plan.rooms
         bed_count = plan.bed_count()
         return cls(
@@ -271,8 +265,6 @@ _GENDER_LIMITATION_COSTS = {
 def parameter_uses(plan: BedPlanModel) -> list[ParameterUse]:
     """The parameters `plan` sets that act only through a cost (docs/input-fields.md). A selection without any of
     their costs is refused.
-
-    A room's `gender_limitation` needs the cost of its value.
     """
     uses = []
     for kind, items, table in (
@@ -292,19 +284,12 @@ def parameter_uses(plan: BedPlanModel) -> list[ParameterUse]:
 
 
 def with_initial_solution(problem, solution):
-    """Return a copy of `problem` whose search starts from `solution`.
+    """A copy of `problem` whose search starts from `solution`: a solved model, or a dict of that shape.
 
-    `solution` is what a solve returns: a `BedPlanModel`, or a plain dict of that shape
-    (the JSON the API returned). Stays are matched by id. A stay left out becomes
-    unassigned and the construction heuristic places it, and only it, so a complete
-    solution starts the search exactly from it. `problem` is not mutated.
+    Stays are matched by id. One left out, or with bed_id None (a solve's "no bed" too), is unassigned and
+    placed by the construction; a complete solution is the start as it is.
 
-    A "no bed" stay has no bed id, so `from_core` reports it as bed_id None and it
-    comes back here as unassigned: construction places it again, on a bed or on "no
-    bed" whichever scores best.
-
-    Raises ValueError naming the stay for an unknown or repeated stay id and for an
-    unknown bed id (the engine does not range-check).
+    Raises ValueError for an unknown or repeated stay id and for an unknown bed id.
     """
     if not isinstance(problem, BedPlanModel):
         raise TypeError(f"problem must be a BedPlanModel: {type(problem)!r}")
@@ -320,22 +305,22 @@ def with_initial_solution(problem, solution):
 
 
 def disruption(solved, reference) -> DisruptionReport:
-    """How far `solved` (a solved model) moved from `reference` (another, or its dict), matched by stay id.
+    """How far `solved` moved from `reference`, two solved models (or dicts) matched by stay id.
 
-    ``changed`` is the stays in another bed than in `reference`, or now without a bed (what
-    `DisruptionCost` counts), ``by_unit`` the same by the bed id they left. `reference` may be a plan
-    of an earlier problem: stays it leaves out, or leaves without a bed, never count."""
+    ``changed``: the stays in another bed, or now without one (what `DisruptionCost` counts). ``by_unit``: the
+    same by the bed id they left. Stays the reference leaves out, or leaves without a bed, never count.
+    """
     from .constraints import DisruptionCost
 
     plan = with_initial_solution(solved, solved).to_core()
     earlier = with_initial_solution(solved, reference).to_core()
-    # The engine's values: the beds, then the "no bed" sentinel (which a reference never holds).
+    # The engine's values: the beds, then "no bed" (never in a reference).
     units = [bed.id for bed in solved.beds] + ["(no bed)"]
     return disruption_report(_core.constraint_costs, DisruptionCost, plan, earlier, units)
 
 
 class BedPlanRequest(SolveRequest):
-    """The bed plan with the settings of one solve (see `SolveRequest` for those)."""
+    """The bed plan with the settings of one solve (see `SolveRequest`)."""
 
     model_input: BedPlanModel
 

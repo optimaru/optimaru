@@ -6,16 +6,10 @@
 
 namespace es {
 
-// Hard, weight 1: restAfterConsecutiveWorkCost. After a run of >= `workDays`
-// consecutive worked days the employee must get >= `restDays` consecutive
-// rest days before working again. Raw cost per employee = restDays - gap for
-// each qualifying run whose following rest gap is too short, so 0 = every
-// long run is followed by enough rest. A run at the end of the horizon (no
-// subsequent work) is not penalized — there is no "next work" to rest before.
-// Defaults: 6 worked days require 3 rest days, so with
-// MaxConsecutiveDaysCost(6) this yields a six days on, three off pattern.
-// restDays must be above 1 to bind: any rest gap is at least 1 day. A day
-// counts as worked if it holds any shift.
+// After a run of `workDays` or more worked days, the days off missing to `restDays` before the next
+// work: restDays - gap per run. A run at the end of the schedule costs nothing. The defaults (6, 3)
+// with MaxConsecutiveDaysCost(6) give six days on, three off. A gap is at least 1 day, so restDays
+// 1 never costs.
 struct RestAfterConsecutiveWorkCost final : EsUnitConstraint, DescribesRow {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;

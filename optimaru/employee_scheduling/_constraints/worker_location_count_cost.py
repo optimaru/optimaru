@@ -5,9 +5,9 @@ from ._common import _Scoped
 
 @dataclass(frozen=True)
 class WorkerLocationCountCost(_Scoped):
-    """Per employee holding `worker_skill` (empty = all), the count of `location`
-    shifts over the horizon outside [`min_count`, `max_count`] (max_count < 0 = no
-    cap). Default: soft, weight 1."""
+    """How far the number of shifts at `location` of an employee with `worker_skill` (empty = all) is outside
+    [`min_count`, `max_count`] (max_count < 0 = no cap), over the whole schedule. Default: soft, weight 1.
+    """
 
     name = "worker_location_count_cost"
     label_en = "Worker location count"

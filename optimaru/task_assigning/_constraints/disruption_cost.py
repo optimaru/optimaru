@@ -2,13 +2,13 @@ from ..._constraint import ListDisruption
 
 
 class DisruptionCost(ListDisruption):
-    """Tasks on another employee than in a reference plan (minimal-disruption replanning). Default: soft,
-    weight 1; in no default set.
+    """Tasks on another employee than in a reference plan (minimal-disruption replanning). Default: soft, weight 1;
+    in no default set.
 
-    ``DisruptionCost(reference=earlier)`` with ``earlier`` a solved `TaskAssigningSolutionModel` (or its
-    dict), matched by employee and task id: per employee, the tasks its reference queue held that left
-    it (to another employee, or unassigned). ``predecessor_weight`` adds that much per task whose
-    predecessor in its employee's queue changed (0.0 by default)."""
+    ``DisruptionCost(reference=earlier)`` takes a solved `TaskAssigningSolutionModel` (or its dict), matched by
+    employee and task id. A unit is an employee: the tasks that left them, for another employee or unassigned.
+    ``predecessor_weight`` adds that much per task whose predecessor in the queue changed (0.0 by default).
+    """
 
     description_en = (
         "Tasks assigned to another employee than in the reference plan, or left unassigned, counted at the "

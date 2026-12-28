@@ -6,13 +6,14 @@ from ..._constraint import Disruption
 
 @dataclass(frozen=True)
 class DisruptionCost(Disruption):
-    """Shifts with another employee than in a reference plan (minimal-disruption replanning). Default:
-    soft, weight 1; in no default set.
+    """Shifts with another employee than in a reference plan (minimal-disruption replanning). Default: soft, weight
+    1; in no default set.
 
-    ``DisruptionCost(reference=earlier)`` with ``earlier`` a `models.ScheduleSolution` (or its dict),
-    matched by shift and worker id: per employee, the shifts they had in the reference that went to
-    someone else or were left unassigned. On the compiled path the reference is an `EmployeeSchedule`
-    holding the earlier assignment, or one employee index per shift (-1 = none)."""
+    ``DisruptionCost(reference=earlier)`` takes a `models.ScheduleSolution` (or its dict), matched by shift and
+    worker id. A unit is an employee: the shifts they lost, to someone else or to nobody. For a compiled
+    schedule the reference is an `EmployeeSchedule` with the earlier assignment, or one employee index per shift
+    (-1 = none).
+    """
 
     bounds: ClassVar[dict[str, dict[str, float]]] = {}
 

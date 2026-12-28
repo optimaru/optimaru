@@ -1,31 +1,4 @@
-// Plugin-assembly (ta/constraints.hpp) tests, engine test/ style: check() + a
-// non-zero exit on any failure.
-//   (a) the default assembly on the engine's DecomposedObjective
-//       reproduces the full recompute (ScoreCalculator) bit-for-bit on 300 random list
-//       layouts (unassigned tasks included)
-//   (b) incremental score == full recompute across 3000 random sequence moves
-//       driven through the engine's Editor protocol (plugin path)
-//   (c) partial assemblies: each component in isolation, hand-computed
-//   (d) weight / level / exponent overrides
-//   (e) constraint_totals() explains exactly the reported score
-//   (f) a 2-second solve(solution, calculator) under ScoreChecks::Full
-//   (g) the medium level: the below-hard fold, hard() / soft() / weight on
-//       unassignedTasksCost, and a random walk with the medium term
-//       overridden (incremental == full recompute)
-//   (h) each component's raw cost by hand: one positive, one zero case
-//   (i) the catalog (defaultConstraints().info()) == the components'
-//       constants, and the knob guards
-//   (j) repeated components and the offset / clip knobs: a hand-calculated
-//       repeat, threshold and literal offsets by hand (an idle employee is
-//       an evaluated unit), the global's total shaped once, the literal
-//       formula refused at reset on hard and on the below-hard medium and
-//       kept on soft, incremental == a fresh recompute over a random sequence
-//       walk and a ScoreChecks::Full solve with repeated, shifted components
-//   (k) move previews: the five chain components answer a preview from one
-//       walk of each candidate list (detail::TaskChains); every kind of
-//       preview equals the score of the move applied and scored afresh, on
-//       the default assembly, with shaped and re-weighted terms and with
-//       repeated components
+// Tests of the constraint components and the assembly (ta/constraints.hpp).
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -59,7 +32,7 @@ void checkScore(const std::string& label, const Score& actual, const Score& expe
     if (!ok) ++failures;
 }
 
-// One customer, one task type per added task (the ta_test builder).
+// One customer, one task type per added task.
 struct Builder {
     TaskAssigningSolution solution;
 
@@ -129,17 +102,13 @@ TaskAssigningSolution buildRandomInstance(int taskCount, int employeeCount, unsi
     return b.solution;
 }
 
-// Scores the current lists with a freshly reset assembly, decoded back into
-// the domain's score levels.
+// The score of the current lists on a fresh calculator, in the four score levels.
 Score scoreWith(DecomposedCalculator& calculator, TaskAssigningSolution& s) {
     calculator.rebuild(s);
     return fromEngineScore(calculator.score());
 }
 
-// -------------------------------------------------------------------------
-// (a) The default assembly == the full recompute (ScoreCalculator), on random list
-// layouts (some tasks deliberately left out of every list).
-// -------------------------------------------------------------------------
+// The default assembly equals the full recompute on random lists, some tasks in none.
 void verifyAssemblyParity() {
     std::printf("== (a) Default assembly == full recompute ==\n");
     TaskAssigningSolution solution = buildRandomInstance(/*taskCount*/ 30, /*employeeCount*/ 6, 7);
@@ -173,11 +142,7 @@ void verifyAssemblyParity() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (b) Incremental score == full recompute across a random walk of sequence
-// mutations, driven through the Editor so the plugin path's
-// before/after hook contract is exercised exactly like in the engine.
-// -------------------------------------------------------------------------
+// Random list moves through the engine's Editor: incremental == full recompute.
 void verifyIncremental() {
     std::printf("== (b) Plugin incremental == full recompute ==\n");
     TaskAssigningSolution solution = buildRandomInstance(/*taskCount*/ 30, /*employeeCount*/ 6, 7);
@@ -319,12 +284,8 @@ void verifyPartialAssemblies() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (d) Metadata overrides: the level and the weight are assembly-time
-// metadata, not part of the cost. Every weight is in units of its level:
-// the 10^9 between a missing skill and an unassigned task is the domain's
-// medium fold, not part of requiredSkillCost's weight.
-// -------------------------------------------------------------------------
+// Weights are in units of the level: the 10^9 between a missing skill and an unassigned task is the
+// medium fold, not a part of the weight.
 void verifyOverrides() {
     std::printf("== (d) Weight / level overrides ==\n");
     Builder b;
@@ -333,15 +294,14 @@ void verifyOverrides() {
     b.solution.employees[0].tasks.push_back(task);
 
     {
-        // Re-weighted to 3 hard units per missing skill: 2 missing skills
-        // -> -6 on the hard level (the fold keeps the 10^9).
+        // 3 hard units per missing skill: 2 missing -> -6 on hard.
         DecomposedCalculator calculator;
         calculator.emplace<RequiredSkillCost>(3.0);
         checkScore("requiredSkillCost re-weighted to 3", scoreWith(calculator, b.solution),
                    Score{-6, 0, 0, 0});
     }
     {
-        // Demoted to soft at weight 1: the same 2 points land in soft[2].
+        // Demoted to soft at weight 1: the same 2 points are on soft2.
         DecomposedCalculator calculator;
         auto component = std::make_unique<RequiredSkillCost>();
         component->level = optimaru::Level::Soft;
@@ -350,8 +310,7 @@ void verifyOverrides() {
                    Score{0, 0, 0, -2});
     }
     {
-        // exponent 2 shapes the raw cost (2 missing skills) before the
-        // weight: 4 hard points at weight 1.
+        // The exponent shapes the raw cost (2 missing skills) before the weight: 4 at weight 1.
         DecomposedCalculator calculator;
         auto component = std::make_unique<RequiredSkillCost>();
         component->exponent = 2.0;
@@ -360,9 +319,7 @@ void verifyOverrides() {
                    Score{-4, 0, 0, 0});
     }
     {
-        // A soft rule promoted to hard weighs its weight in HARD units: the
-        // one task (10 min x NONE 4 = 40, MINOR) costs 1 * 40 on the hard
-        // level, i.e. 40 * 10^9 engine-hard units.
+        // Promoted to hard: the one task (10 min x NONE 4 = 40, MINOR) costs 1 * 40 hard.
         DecomposedCalculator calculator;
         defaultConstraints()
                 .only({"minorPriorityTaskEndTimeCost"})
@@ -372,7 +329,7 @@ void verifyOverrides() {
                    scoreWith(calculator, b.solution), Score{-40, 0, 0, 0});
     }
     {
-        // Named edits read the same as the components edited by hand.
+        // Edits by name equal the components edited by hand.
         DecomposedCalculator byHand;
         {
             auto skills = std::make_unique<RequiredSkillCost>();
@@ -401,7 +358,7 @@ void verifyConstraintTotals() {
         solution.employees[list].tasks.push_back(t);
     }
 
-    // Leave employee 0's tasks out so the medium total is non-zero too.
+    // Leaves employee 0's tasks out, so that medium is not zero either.
     solution.employees[0].tasks.clear();
 
     DecomposedCalculator calculator;
@@ -409,8 +366,7 @@ void verifyConstraintTotals() {
     calculator.rebuild(solution);
     const optimaru::Score score = calculator.score();
 
-    // A medium total is in medium units: fold it as the calculator does: engine.hard = hard *
-    // kMissingSkillUnit + medium.
+    // A medium total is in medium units; fold it as the calculator does.
     double hard = 0.0;
     double medium = 0.0;
     double soft = 0.0;
@@ -432,10 +388,7 @@ void verifyConstraintTotals() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (f) ScoreChecks::Full solve on the plugin path: the engine cross-checks the
-// incremental score against a full reset + recompute after every move.
-// -------------------------------------------------------------------------
+// Under ScoreChecks::Full the engine compares every incremental score with a full recompute.
 void verifyFullAssertSolve() {
     std::printf("== (f) FULL_ASSERT plugin solve ==\n");
     TaskAssigningSolution solution = buildRandomInstance(/*taskCount*/ 20, /*employeeCount*/ 5, 11);
@@ -467,12 +420,8 @@ void verifyFullAssertSolve() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (g) The medium level: unassignedTasksCost (soft[0]) folds below
-// hard (engine.hard = hard * 10^9 + medium). Its weight is in medium units;
-// hard() gives 1 hard unit per task, soft() 1 soft unit per task (outside
-// the fold). A selection without any medium term still folds hard * 10^9.
-// -------------------------------------------------------------------------
+// unassignedTasksCost folds in below hard: engine.hard = hard * 10^9 + medium. hard() makes it 1
+// hard per task, soft() 1 soft. Without any medium constraint hard is still multiplied by 10^9.
 Score scoreOf(ConstraintAssembly assembly, TaskAssigningSolution& s) {
     DecomposedCalculator calculator;
     assembly.into(calculator);
@@ -481,8 +430,8 @@ Score scoreOf(ConstraintAssembly assembly, TaskAssigningSolution& s) {
 
 void verifyMediumLevel() {
     std::printf("== (g) Medium level ==\n");
-    // One employee without skills: task 0 (needs s0, 10 min x NONE 4 -> ends
-    // at 40, MINOR) is on its list; tasks 1 and 2 are unassigned.
+    // One employee without skills has task 0 (needs s0, 10 min x NONE 4, ends at 40, MINOR); tasks
+    // 1 and 2 are unassigned.
     Builder b;
     b.addEmployee({});
     const int task = b.addTask(10, {"s0"});
@@ -533,9 +482,8 @@ void verifyMediumLevel() {
     std::printf("\n");
 }
 
-// A random walk of list moves with the medium term overridden (promoted,
-// demoted, re-weighted): the incremental score must equal a fresh full
-// recompute of the same assembly after every move.
+// Random list moves with the medium constraint promoted, demoted and reweighted: incremental == a
+// fresh recompute of the same assembly.
 void verifyMediumIncremental() {
     std::printf("== (g) Medium overrides: incremental == full ==\n");
     const std::vector<std::pair<std::string, std::function<ConstraintAssembly()>>> variants = {
@@ -593,7 +541,7 @@ void verifyMediumIncremental() {
     std::printf("\n");
 }
 
-// Raw costs by hand, before weight and level: one violating and one clean case per constraint.
+// Raw costs by hand: one positive and one zero case per constraint.
 std::vector<double> rawCosts(TaskAssigningSolution& solution, const std::string& name) {
     DecomposedCalculator calculator;
     addDefaultConstraints(calculator);
@@ -608,8 +556,8 @@ std::vector<double> rawCosts(TaskAssigningSolution& solution, const std::string&
 void verifyRawCostsByHand() {
     std::printf("== (h) Raw costs by hand, positive and zero ==\n");
     {
-        // e0 has s0; its task needs s0 + s1 + s2 -> 2 missing. e1 has
-        // nothing; its task needs s3 -> 1 missing.
+        // e0 has s0 and a task that needs s0 + s1 + s2: 2 missing. e1 has nothing and a task that
+        // needs s3: 1.
         Builder b;
         b.addEmployee({"s0"});
         b.addEmployee({});
@@ -621,7 +569,7 @@ void verifyRawCostsByHand() {
               "requiredSkillCost: [2, 1] missing skills");
     }
     {
-        // Every requirement covered; an unassigned task's skills do not count.
+        // All requirements met; the skills of an unassigned task do not count.
         Builder b;
         b.addEmployee({"s0", "s1"});
         const int t0 = b.addTask(10, {"s0", "s1"});
@@ -631,7 +579,7 @@ void verifyRawCostsByHand() {
               "requiredSkillCost: [0] when fully skilled");
     }
     {
-        // 3 of 4 tasks unassigned -> one global total of 3.
+        // 3 of 4 tasks unassigned: one total of 3.
         Builder b;
         b.addEmployee({});
         const int t0 = b.addTask(10);
@@ -646,8 +594,8 @@ void verifyRawCostsByHand() {
               "unassignedTasksCost: [0] with every task assigned");
     }
     {
-        // e0 (HIGH, x1): 10 min from 0, then 5 min with minStart 20 ->
-        // start 20, end 25 -> 625. e1 has no task -> 0.
+        // e0 (HIGH, x1): 10 min from 0, then 5 min with minStart 20: ends at 25, 625. e1 has no
+        // task: 0.
         Builder b;
         b.addEmployee({}, {Affinity::HIGH});
         b.addEmployee({});
@@ -661,8 +609,8 @@ void verifyRawCostsByHand() {
               "squaredMakespanCost: [0, 0] with empty lists");
     }
     {
-        // e0 (HIGH, x1): CRITICAL 10 (end 10), MAJOR 10 (end 20), MINOR 10
-        // (end 30), CRITICAL 10 (end 40); each rule sums its own end times.
+        // e0 (HIGH, x1): CRITICAL ends at 10, MAJOR at 20, MINOR at 30, CRITICAL at 40; each
+        // constraint sums its own.
         Builder b;
         b.addEmployee({}, {Affinity::HIGH});
         const int c0 = b.addTask(10, {}, Priority::CRITICAL);
@@ -678,8 +626,7 @@ void verifyRawCostsByHand() {
               "minorPriorityTaskEndTimeCost: [30]");
     }
     {
-        // Only MINOR tasks on the list: the CRITICAL and MAJOR rules are 0;
-        // an empty list zeroes the MINOR rule as well.
+        // Only MINOR tasks: CRITICAL and MAJOR are 0. An empty list makes MINOR 0 too.
         Builder b;
         b.addEmployee({}, {Affinity::HIGH});
         const int n0 = b.addTask(10, {}, Priority::MINOR);
@@ -763,11 +710,10 @@ ConstraintAssembly copyOf(const std::string& name) {
     return copy;
 }
 
-// Three HIGH-affinity employees: e0 (no skills) runs t0 (critical, 0..10,
-// needs x) and t1 (major, 10..30), e1 runs t2 (minor, 0..5), e2 is idle.
-// Raw per employee (e0, e1, e2): requiredSkillCost [1, 0, 0],
-// squaredMakespanCost [900, 25, 0], critical [10, 0, 0], major [30, 0, 0],
-// minor [0, 5, 0]; unassignedTasksCost [0].
+// Three HIGH-affinity employees: e0 (no skills) does t0 (critical, 0..10, needs x) and t1 (major,
+// 10..30), e1 does t2 (minor, 0..5), e2 is idle. Raw costs (e0, e1, e2): requiredSkillCost [1, 0,
+// 0], squaredMakespanCost [900, 25, 0], critical [10, 0, 0], major [30, 0, 0], minor [0, 5, 0];
+// unassignedTasksCost [0].
 TaskAssigningSolution repeatInstance() {
     Builder b;
     for (int e = 0; e < 3; ++e) b.addEmployee({}, {Affinity::HIGH});
@@ -795,9 +741,7 @@ ConstraintAssembly repeatedAssembly() {
                                              .weight("squaredMakespanCost", 0.5)
                                              .offset("squaredMakespanCost", 1e6)
                                              .clip("squaredMakespanCost", false)));
-    // The literal required-skill copy sits on soft: hard (and the below-hard
-    // medium) refuse the literal formula with an offset (hard 0 must mean no
-    // violation).
+    // On soft: hard and medium refuse the literal formula with an offset.
     assembly.add_instances(std::move(copyOf("requiredSkillCost")
                                              .soft("requiredSkillCost")
                                              .weight("requiredSkillCost", 2.0)
@@ -869,7 +813,7 @@ void verifyRepeatsAndOffsets() {
         check(skill.hard == 0 && skill.medium == 0.0 && skill.soft == 1.5,
               "required-skill literal offset 0.5 at weight 3 on soft: 1.5 - 1.5 "
               "twice, the idle employee included: +1.5 soft (not rounded)");
-        // A hard threshold still rounds per employee: (1 - 0.5) x 3 = 1.5 -> 2.
+        // A hard threshold, rounded per employee: (1 - 0.5) x 3 = 1.5 -> 2.
         check(levelsWith(copyOf("requiredSkillCost")
                                  .weight("requiredSkillCost", 3.0)
                                  .offset("requiredSkillCost", 0.5),
@@ -885,11 +829,10 @@ void verifyRepeatsAndOffsets() {
               "unassigned literal offset 3 on the single total, on soft: +3 soft");
     }
     {
-        // Hard, and medium (it folds below hard here), refuse the literal
-        // formula with an offset at reset, whichever sign and setter order:
-        // +0.5 would reward the employees without a missing skill, -0.5 would
-        // charge every employee, an idle one included; +3 on the unassigned
-        // total would reward a plan that leaves no task out.
+        // Hard and medium (it folds in below hard) refuse the literal formula with an offset at
+        // reset, for either sign and any setter order: +0.5 would reward employees without a
+        // missing skill, -0.5 would charge every employee, +3 on the unassigned total would reward
+        // a plan that assigns every task.
         auto resetRefusal = [](ConstraintAssembly assembly) {
             TaskAssigningSolution s = repeatInstance();
             try {
@@ -1040,12 +983,9 @@ void verifyRepeatsAndOffsets() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (k) Move previews == the move applied and scored afresh.
-// -------------------------------------------------------------------------
-// One random preview of every kind the objective serves, on lists that may
-// hold unassigned tasks around them. Returns false when the drawn move does
-// not fit the lists (an empty list, say).
+// A move preview equals the score of the move applied and scored afresh. Tries one random preview
+// of every kind the objective serves; false when the drawn move does not fit the lists (an empty
+// list, for example).
 bool previewAndApply(DecomposedCalculator& calculator, const TaskAssigningSolution& solution,
                      std::mt19937_64& rng, optimaru::Score& previewed,
                      TaskAssigningSolution& applied) {
@@ -1132,14 +1072,13 @@ void verifyPreviews() {
         TaskAssigningSolution solution =
                 buildRandomInstance(/*taskCount*/ 24, /*employeeCount*/ 5, 17);
         std::mt19937_64 rng(29);
-        // Most tasks placed, some in no list.
+        // Most tasks assigned, some in no list.
         for (int t = 0; t < static_cast<int>(solution.tasks.size()); ++t) {
             if (rng() % 6 == 0) continue;
             solution.employees[rng() % solution.employees.size()].tasks.push_back(t);
         }
         if (&c == &cases.front()) {
-            // detail::walkChain, for components of one's own, times the
-            // chain as the full recompute does.
+            // detail::walkChain, for components of your own, gives the times of the full recompute.
             TaskAssigningSolution timed = solution;
             ScoreCalculator::updateShadowVariables(timed);
             bool same = true;
@@ -1173,7 +1112,7 @@ void verifyPreviews() {
             c.assembly().into(fresh);
             fresh.rebuild(applied);
             if (!optimaru::scores_agree(previewed, fresh.score())) ++mismatches;
-            // Walk on: keep every third move, so the lists change shape.
+            // Keep every third move, so that the lists change shape.
             if (i % 3 == 0) {
                 solution = applied;
                 calculator.rebuild(solution);
@@ -1184,9 +1123,9 @@ void verifyPreviews() {
                       " previews of every kind == the move applied and scored afresh");
     }
 
-    // TaskChains itself, on the branches no assembly reaches: a hard term
-    // past its limit (whole weights below 2^31 leave limits above 2^22), and
-    // a third employee in one preview, which has no kept slot.
+    // The branches of TaskChains that no assembly reaches: a hard term past its limit (whole
+    // weights below 2^31 leave limits above 2^22), and a third employee in one preview, which has
+    // no kept slot.
     {
         TaskAssigningSolution solution =
                 buildRandomInstance(/*taskCount*/ 24, /*employeeCount*/ 5, 17);

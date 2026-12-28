@@ -5,8 +5,7 @@ from ._common import _EsConstraint
 
 @dataclass(frozen=True)
 class UnassignedShiftsCost(_EsConstraint):
-    """1 per shift with no employee assigned (coverage guarantee; global). Default:
-    hard, weight 1."""
+    """The number of shifts without an employee, as one total. Default: hard, weight 1."""
 
     name = "unassigned_shifts_cost"
     label_en = "Shifts left unassigned"

@@ -17,7 +17,7 @@ from optimaru.task_assigning.models import (
 
 PATHS = [pytest.param(lambda: None, id="default"), pytest.param(get_constraints, id="constraints")]
 TASKS = ["t1", "t2", "t3", "t4", "t5", "t6"]
-# Every task to the slower employee, in reverse: nothing construction would pick.
+# Every task to the slower employee, in reverse: the construction would never pick this.
 NOT_GREEDY = {"slow": ["t6", "t5", "t4", "t3", "t2", "t1"], "fast": []}
 
 
@@ -41,7 +41,7 @@ def seed_of(tasks: dict[str, list[str]]) -> TaskAssigningSolutionModel:
 
 
 def solve(model, constraints=None, seconds: float = 0) -> TaskAssigningSolutionModel:
-    """A zero time limit runs construction and no search step."""
+    """A zero time limit runs the construction and no search step."""
     return ta.solve(model, time_limit_seconds=seconds, constraints=constraints)
 
 

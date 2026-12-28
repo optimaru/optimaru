@@ -5,10 +5,10 @@ from ._common import _Scoped
 
 @dataclass(frozen=True)
 class DayPatternCost(_Scoped):
-    """1 per window matching an ordered day `pattern`: comma-separated tokens, each a
-    location, "OFF" (off day), "*" (any day), "WORK" (any worked day) or "!x" (a
-    worked day not at location x). Example: "Location A,OFF,Location B". Default:
-    soft, weight 1."""
+    """1 for every place where the days match `pattern`: comma-separated tokens, each a location, "OFF" (day off),
+    "*" (any day), "WORK" (any worked day) or "!x" (a worked day not at location x). Example: "Location
+    A,OFF,Location B". Default: soft, weight 1.
+    """
 
     name = "day_pattern_cost"
     label_en = "Forbidden day pattern"

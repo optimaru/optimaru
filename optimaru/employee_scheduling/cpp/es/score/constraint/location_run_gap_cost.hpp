@@ -5,13 +5,8 @@
 
 namespace es {
 
-// Soft, weight 1: locationRunGapCost, the minimum day gap between two
-// consecutive maximal runs of the location (empty = any work). Raw cost per
-// employee = (minGap - gap) for each pair of consecutive runs whose
-// separation is too short, so 0 = the stints are at least `minGap` (default
-// 0: never binds) days apart. Example: ("Location B", 10): stints at Location
-// B should be >= 10 days apart. Each instance carries the label
-// "Location run gap[<location|work> <minGap>]".
+// minGap - gap for every two runs in a row at the location (empty = any work) that are fewer than
+// `minGap` days apart. The default 0 never costs.
 struct LocationRunGapCost final : LocationPresenceBase {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
@@ -21,7 +16,7 @@ struct LocationRunGapCost final : LocationPresenceBase {
         : LocationPresenceBase("locationRunGapCost", weight, kDefaultLevel, std::move(location)),
           minGap_(minGap) {
         label = "Location run gap[" + (loc_.empty() ? std::string("work") : loc_) + " " +
-                std::to_string(minGap_) + "]";  // display only; never a lookup key
+                std::to_string(minGap_) + "]";  // display only
     }
     double cost(const EmployeeSchedule&, int, const std::vector<int>& members) const override {
         for (int i : members)

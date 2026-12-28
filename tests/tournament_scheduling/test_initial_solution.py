@@ -1,4 +1,4 @@
-"""with_initial_solution: a seed reaches the search untouched and bad input never reaches C++."""
+"""A seed reaches the search unchanged, and bad input never reaches C++."""
 
 import pytest
 
@@ -20,7 +20,7 @@ def _construct(model):
 
 
 def _non_greedy_seed(problem):
-    """Every assignment one team along from where construction puts it."""
+    """Every assignment one team along from where the construction puts it."""
     seed = _construct(problem)
     for assignment in seed.team_assignments:
         assignment.team = (assignment.team + 1) % len(problem.teams)

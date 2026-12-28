@@ -1,8 +1,4 @@
-"""Constraint spot checks: the C++ full recompute (calculate_score) against hand-computed values.
-
-The expected values are 6-night cases: 6 nights times the constraint weights. Full per-constraint
-verification lives in the C++ tests (cpp/ba_test.cpp).
-"""
+"""Spot checks of calculate_score by hand: 6 nights x the weight. Every constraint is covered in cpp/ba_test.cpp."""
 
 import optimaru.bed_allocation as ba
 
@@ -66,8 +62,7 @@ def test_uninitialized_contributes_nothing():
 
 
 def test_required_equipment_counts_present_ones():
-    """The intended semantics, pinned here: weighted by the required
-    equipment the room HAS — partial coverage is penalized, none at all is 0."""
+    """The cost counts the required equipment the room has, so a room with none of it costs 0."""
     room_partial = ba.Room("r0", "r0", equipment=["telemetry"])
     room_none = ba.Room("r1", "r1")
     plan = make_plan(
@@ -104,6 +99,6 @@ def test_department_specialty_and_priority():
         ],
         departments=departments,
     )
-    # Three stays on different beds of the same room (capacity 3, ANY_GENDER): hard 0.
+    # Three stays in three beds of one room (capacity 3, ANY_GENDER): hard 0.
     score = ba.calculate_score(plan)
     assert (score.hard, score.medium, score.soft) == (0, 0, -120)

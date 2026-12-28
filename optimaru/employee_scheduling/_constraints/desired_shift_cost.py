@@ -5,9 +5,9 @@ from ._common import _Scoped
 
 @dataclass(frozen=True)
 class DesiredShiftCost(_Scoped):
-    """Reward: minus 1 per assigned shift whose (day, location) the employee asked for
-    in ``desired_shifts`` — the location must match, not just the day (raw <= 0;
-    never hard). Default: soft, weight 1."""
+    """Reward: minus 1 per shift whose day and location the employee asked for in ``desired_shifts``. Never hard.
+    Default: soft, weight 1.
+    """
 
     name = "desired_shift_cost"
     label_en = "Desired shift"

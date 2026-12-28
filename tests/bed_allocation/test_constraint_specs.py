@@ -1,4 +1,4 @@
-"""The constraint specs of `optimaru.bed_allocation`: selection, the catalog, the five knobs and repeated picks."""
+"""The constraint specs: selection, the catalog, the five knobs and repeated picks."""
 
 from types import SimpleNamespace
 
@@ -42,8 +42,9 @@ def make_stay(index, bed=-1):
 
 
 def build_plan():
-    """Only capacity-2 rooms, so a preferred-capacity (1) violation always remains, and
-    more stays (4) than beds (3), so a "no bed" medium cost always remains."""
+    """Every solution costs something on soft and medium: all rooms have capacity 2 while the stays prefer 1, and
+    there are 4 stays for 3 beds.
+    """
     return ba.BedPlan(
         [ba.Department("d0", "Dept", {"default": 1})],
         [ba.Room("r0", "r0", capacity=2), ba.Room("r1", "r1", capacity=2)],
@@ -53,8 +54,9 @@ def build_plan():
 
 
 def build_crowded_plan():
-    """Two overlapping stays for one bed — forces a choice between sharing (hard) and
-    unassigned (medium). Preferred capacity is left empty to remove soft noise."""
+    """Two overlapping stays for one bed: share it (hard) or leave one out (medium). Without a preferred capacity,
+    soft is 0.
+    """
     return ba.BedPlan(
         [ba.Department("d0", "Dept", {"default": 1})],
         [ba.Room("r0", "r0", capacity=1)],
@@ -65,7 +67,7 @@ def build_crowded_plan():
 
 def solve(constraints=None):
     plan = build_plan()
-    # A step limit, so that two solves search alike however busy the machine is.
+    # A step limit, so that two solves search alike on a busy machine too.
     config = ba.SolverConfig(stop={"step_limit": 100_000})
     ba.solve(plan, config=config, time_limit_seconds=60, random_seed=1, constraints=constraints)
     return plan.score
@@ -79,8 +81,7 @@ def solve_crowded(constraints=None):
 
 def test_list_constraints_matches_the_spec_names():
     """The core knows every spec's name."""
-    # Unit constraints first, global constraints after — the global
-    # mixed_gender_room_cost goes last.
+    # Unit constraints first, so the global mixed_gender_room_cost is last.
     available = ba.list_constraints()
     assert available == [
         "bed_conflict_cost",
@@ -101,7 +102,7 @@ def test_list_constraints_matches_the_spec_names():
 
 
 def test_default_solve_equals_explicit_default_constraints():
-    """`constraints=get_constraints()` must score the same as the default path."""
+    """`constraints=get_constraints()` scores the same as the default path."""
     plain = solve()
     explicit = solve(get_constraints())
     assert plain.hard == explicit.hard
@@ -110,7 +111,6 @@ def test_default_solve_equals_explicit_default_constraints():
 
 
 def test_picking_a_subset_drops_the_other_terms():
-    """Unlisted constraints are not scored — the medium/soft terms disappear entirely."""
     baseline = solve()
     assert baseline.medium < 0 and baseline.soft < 0
 
@@ -120,10 +120,7 @@ def test_picking_a_subset_drops_the_other_terms():
 
 
 def test_reweighting_one_constraint_scales_only_that_term():
-    """Raising only the preferred-capacity weight grows soft only; hard stays put.
-
-    `unassigned_stays_cost` must be on too — otherwise unassigned is free, the
-    solver leaves everyone out of a bed and the soft term itself vanishes."""
+    """`unassigned_stays_cost` has to be on too: otherwise the solver leaves everyone out and soft is 0."""
     picks = [bed_conflict_cost, unassigned_stays_cost]
     base = solve([*picks, preferred_max_room_capacity_cost])
     heavier = solve([*picks, PreferredMaxRoomCapacityCost(weight=80)])
@@ -132,11 +129,9 @@ def test_reweighting_one_constraint_scales_only_that_term():
 
 
 def test_level_can_be_flipped():
-    """Demoting a hard constraint to soft flips the solver's choice.
-
-    Two overlapping stays for one bed: sharing the bed is bed_conflict_cost,
-    leaving one out is unassigned_stays_cost. With the former hard, unassigned
-    is cheaper (levels take priority); demoted to soft, sharing becomes cheaper."""
+    """Two overlapping stays for one bed: with bed_conflict_cost on hard, leaving one out is cheaper; on soft,
+    sharing is.
+    """
     plan_picks = [unassigned_stays_cost]
 
     hard_default = solve_crowded([bed_conflict_cost, *plan_picks])
@@ -155,14 +150,13 @@ def test_default_instance_carries_no_overrides():
 
 
 def _raw():
-    """Raw per-constraint costs of one solved solution."""
+    """The raw costs of one solved plan."""
     plan = build_plan()
     ba.solve(plan, time_limit_seconds=0.3, random_seed=1)
     return ba.constraint_costs(plan), plan
 
 
 def test_score_reproduces_the_engine_hard_level():
-    """The hard level of the Python score at default specs must match the engine."""
     raw, solution = _raw()
     assert score(raw).hard == ba.calculate_score(solution).hard
 
@@ -208,17 +202,14 @@ EXPECTED_INFO = [
 
 
 def test_constraint_info_reports_the_cpp_defaults():
-    """The defaults live in C++ only; constraint_info() reads them off the default assembly."""
     # disruption_cost is in no default set: it needs a reference plan.
     rows = [row for row in ba.constraint_info() if row.name != "disruption_cost"]
     assert [row.name for row in rows] == ba.list_constraints()
     assert [(row.name, row.default_level, row.default_weight) for row in rows] == EXPECTED_INFO
-    # Every constraint is flippable, none is a reward, and all twelve are on by default.
     assert all(row.level_flippable and not row.reward and row.default_enabled for row in rows)
 
 
 def test_constraint_info_matches_the_raw_cost_metadata():
-    """constraint_costs() reports the same defaults and carries the domain's medium fold on every entry."""
     raw = ba.constraint_costs(build_plan())
     assert list(raw) == ba.list_constraints()
     # disruption_cost is in no default set: it needs a reference plan.
@@ -237,20 +228,21 @@ def test_constraint_info_matches_the_raw_cost_metadata():
 
 
 def _engine(score_):
-    """The engine-level (hard, soft) of a hard / medium / soft plan score (medium folded into soft)."""
+    """The engine's (hard, soft) of a plan's score: medium folded into soft."""
     return score_.hard, score_.medium * MEDIUM_UNIT + score_.soft
 
 
 def _one_stay_without_a_bed():
-    """build_plan() with s0..s2 in the three beds and s3 (6 nights) on the "no bed" sentinel:
-    6 medium nights, and every stay prefers a single room (6 x 8 soft each in a real bed)."""
+    """build_plan() with s0..s2 in the three beds and s3 (6 nights) without one: 6 medium, and 6 x 8 soft per bed
+    for the preferred single room.
+    """
     plan = build_plan()
     plan.set_assignment([0, 1, 2, plan.no_bed_value()])
     return plan
 
 
 def test_weight_none_means_the_component_default():
-    """weight=None scores exactly like the explicit C++ default weights."""
+    """weight=None scores like the explicit default weights."""
     explicit = [type(spec)(weight=weight) for spec, (_, _, weight) in zip(get_constraints(), EXPECTED_INFO)]
     plan = _one_stay_without_a_bed()
     raw = ba.constraint_costs(plan)
@@ -272,10 +264,9 @@ def test_the_medium_level_folds_into_soft():
 
 
 def test_a_demoted_medium_constraint_is_soft_in_the_engine_too():
-    """level="soft" moves unassigned_stays_cost to soft in the solver.
-
-    Two overlapping 6-night stays for one bed: sharing costs 6000 hard, so one stay goes
-    without a bed, and its nights now cost soft, not medium."""
+    """Two overlapping 6-night stays for one bed: sharing costs 6000 hard, so one goes without a bed and its nights
+    are soft, not medium.
+    """
     picks = [bed_conflict_cost, UnassignedStaysCost(level="soft")]
     plan = build_crowded_plan()
     ba.solve(plan, time_limit_seconds=0.4, random_seed=1, constraints=picks)
@@ -284,7 +275,7 @@ def test_a_demoted_medium_constraint_is_soft_in_the_engine_too():
 
 
 def test_a_promoted_medium_constraint_is_one_hard_unit_per_night():
-    """level="hard": unassigned nights cost 1 hard each (not 10^9), still cheaper than sharing a bed."""
+    """1 hard per night without a bed, still cheaper than sharing."""
     picks = [bed_conflict_cost, UnassignedStaysCost(level="hard")]
     plan = build_crowded_plan()
     ba.solve(plan, time_limit_seconds=0.4, random_seed=1, constraints=picks)
@@ -292,19 +283,15 @@ def test_a_promoted_medium_constraint_is_one_hard_unit_per_night():
     assert score(ba.constraint_costs(plan), picks) == (plan.score.hard, plan.score.soft)
 
 
-# --- on_new_best ------------------------------------------------------------------
-
-#: A soft total of 10^9 or more: one stay (6 nights) without a bed is 6 medium, and each
-#: of the other three spends 6 nights in a room above its preferred capacity at 10^8 a
-#: night, so soft is -1.8 * 10^9. Decoding the folded engine score (medium * 10^9 + soft)
-#: would report that as medium -7, soft -8 * 10^8.
+#: A soft total beyond 10^9: one stay (6 nights) without a bed is 6 medium, the other three spend 6 nights each
+#: above their preferred capacity at 10^8, so soft is -1.8 * 10^9. Decoding the folded engine score would give
+#: medium -7, soft -8 * 10^8.
 _HEAVY_SOFT = [bed_conflict_cost, unassigned_stays_cost, PreferredMaxRoomCapacityCost(weight=10**8)]
 
 
 @pytest.mark.parametrize("constraints", [None, _HEAVY_SOFT], ids=["default", "heavy-soft"])
 def test_on_new_best_reports_the_levels_of_the_final_score(constraints):
-    """on_new_best and the final plan.score use the same three levels on both solve paths,
-    so the last reported best is exactly the returned score."""
+    """The last score on_new_best reports is the score of the returned plan."""
     events = []
     plan = build_plan()
     ba.solve(
@@ -322,15 +309,10 @@ def test_on_new_best_reports_the_levels_of_the_final_score(constraints):
         assert score(ba.constraint_costs(plan), constraints) == (0, -6 * MEDIUM_UNIT - 18 * 10**8)
 
 
-# --- repeated picks and the offset / clip knobs ------------------------------------
-#
-# The hand instance is _hand_plan(): s0 in b0, s1 in b1 (6 nights each, both rooms above
-# the preferred capacity 1), b2 empty, s2 and s3 (12 nights) on the "no bed" sentinel.
-# Raw per unit (b0, b1, b2, sentinel): preferred_max_room_capacity_cost [6, 6, 0, 0],
-# unassigned_stays_cost [0, 0, 0, 12], every other unit constraint [0, 0, 0, 0] and the
-# global mixed_gender_room_cost 0. The per-bed constraints evaluate the real beds b0..b2
-# (an empty one included), never the sentinel; unassigned_stays_cost evaluates the
-# sentinel only.
+# Below, _hand_plan(): s0 in b0, s1 in b1 (6 nights each, both rooms above the preferred capacity 1), b2 empty,
+# s2 and s3 (12 nights) without a bed. Raw costs (b0, b1, b2, "no bed"): preferred_max_room_capacity_cost [6, 6,
+# 0, 0], unassigned_stays_cost [0, 0, 0, 12], all others 0. The per-bed constraints evaluate b0..b2,
+# unassigned_stays_cost only "no bed".
 
 
 def _hand_plan():
@@ -340,7 +322,7 @@ def _hand_plan():
 
 
 def _zero_budget(plan, picks):
-    """The engine's score of `plan` under `picks`: a solve with no time keeps the assignment."""
+    """The engine's score of `plan` under `picks`: with no time the beds stay as they are."""
     before = plan.assignment()
     config = ba.SolverConfig()
     config.stop.time_limit_seconds = 0
@@ -376,7 +358,7 @@ def test_a_repeated_pick_by_hand():
     expected = (0, -(8 * 12 + 0.5 * 2 * 6**2))
     assert expected == (0, -132.0)
     assert score(raw, REPEAT) == expected
-    # The default costs hold the name once; the second pick reads the same raw costs.
+    # The costs hold the name once; the second pick reads the same numbers.
     assert score(ba.constraint_costs(_hand_plan()), REPEAT) == expected
     assert _zero_budget(_hand_plan(), REPEAT) == expected
 
@@ -418,7 +400,7 @@ def test_the_keys_follow_the_pick_order_of_each_name():
 
 
 def test_a_repeated_medium_pick_adds_up():
-    """Both instances stay on the medium level (folded at 10^9); a promoted repeat goes hard."""
+    """Both picks on medium add up there; with a repeat on hard, that one is hard."""
     picks = [UnassignedStaysCost(), UnassignedStaysCost(weight=2)]
     assert score(ba.constraint_costs(_hand_plan()), picks) == (0, -36 * MEDIUM_UNIT)
     plan = _hand_plan()
@@ -434,7 +416,7 @@ def test_a_repeated_medium_pick_adds_up():
 @pytest.mark.parametrize(
     ("pick", "expected"),
     [
-        # Per real bed: b0, b1 at 6 nights, b2 empty (raw 0, evaluated, so charged in literal mode).
+        # b0 and b1 have 6 nights, b2 is empty: evaluated, so charged in literal mode.
         (PreferredMaxRoomCapacityCost(offset=2), (0, -8 * 2 * 4)),
         (PreferredMaxRoomCapacityCost(offset=2, clip=False), (0, -8 * (2 * 4 - 2))),  # the empty bed is rewarded
         (PreferredMaxRoomCapacityCost(offset=10), (0, 0.0)),
@@ -443,19 +425,18 @@ def test_a_repeated_medium_pick_adds_up():
         (PreferredMaxRoomCapacityCost(offset=7, exponent=3, clip=False), (0, -8 * (2 * -1 - 7**3))),
         (PreferredMaxRoomCapacityCost(offset=-1), (0, -8 * 2 * 7)),  # a negative offset adds to every non-zero bed
         (PreferredMaxRoomCapacityCost(offset=-1, clip=False), (0, -8 * (2 * 7 + 1))),  # ...or to every bed
-        # The literal formula with an offset is refused on hard (bed_conflict_cost's default);
-        # on soft it charges every real bed: 3 beds at (0 - 1) x 1000, a reward, not rounded.
+        # On soft, because hard refuses the literal formula with an offset: 3 beds at (0 - 1) x 1000, a reward,
+        # not rounded.
         (BedConflictCost(level="soft", offset=1, clip=False), (0, 3000.0)),
         (BedConflictCost(level="soft", weight=4, offset=0.5, clip=False), (0, 6.0)),  # -2 on each of the 3 beds
         (BedConflictCost(weight=3, offset=0.5), (0, 0.0)),  # the threshold stays on hard: no conflict, 0
-        # The scoped medium constraint evaluates the sentinel only: (12 - 20), not 4 x (0 - 20).
+        # Evaluates "no bed" only: 12 - 20.
         (UnassignedStaysCost(offset=2), (0, -10 * MEDIUM_UNIT)),
         (UnassignedStaysCost(offset=20, clip=False), (0, 8 * MEDIUM_UNIT)),
         (UnassignedStaysCost(offset=20, clip=False, level="soft"), (0, 8.0)),
         (UnassignedStaysCost(offset=10, level="hard"), (-2, 0.0)),  # hard takes the threshold: 12 - 10
         (UnassignedStaysCost(offset=-1, level="soft"), (0, -13.0)),
-        # The global's single total (0 here) is shaped once: (0 - 2) x 1000, not per unit, on
-        # soft (its default hard refuses the literal formula with an offset).
+        # The one total (0) is shaped once: (0 - 2) x 1000, on soft.
         (MixedGenderRoomCost(level="soft", offset=2, clip=False), (0, 2000.0)),
         (MixedGenderRoomCost(offset=2), (0, 0.0)),
     ],
@@ -473,9 +454,9 @@ def test_offsets_by_hand_on_both_paths(pick, expected):
 
 
 def _mixed_room():
-    """One SAME_GENDER room with three beds: a man (6 nights) and two women (6 and 3 nights).
-
-    The global mixed_gender_room_cost totals the opposite-gender pairs: 6 + 3 = 9 nights."""
+    """One SAME_GENDER room with three beds: a man (6 nights) and two women (6 and 3 nights), so 6 + 3 = 9
+    mixed-gender nights.
+    """
     stays = [
         ba.Stay("m", "m", ba.Gender.MALE, 30, 0, 5, "default", bed=0),
         ba.Stay("f1", "f1", ba.Gender.FEMALE, 30, 0, 5, "default", bed=1),
@@ -508,10 +489,9 @@ def test_the_global_total_is_shaped_once(pick, expected):
 
 
 def test_the_scopes_report_their_units():
-    """Every per-bed entry lists the real beds as its "units", unassigned_stays_cost the sentinel,
-    and the global none. On a solution with every stay in a bed (b2 shared), a literal offset
-    charges exactly those units: -3 medium on the sentinel, 3 x 50 on the beds (on soft: the
-    hard default refuses the literal formula with an offset)."""
+    """With every stay in a bed (b2 shared), a literal offset charges exactly the listed units: -3 medium on "no
+    bed", 3 x 50 on the beds (on soft, because hard refuses it).
+    """
     plan = build_plan()
     plan.set_assignment([0, 1, 2, 2])  # nobody without a bed
     raw = ba.constraint_costs(plan)
@@ -583,7 +563,6 @@ def test_score_matches_the_engine_for_repeats_and_offsets(picks):
 
 @pytest.mark.parametrize("picks", list(SELECTIONS.values()), ids=list(SELECTIONS))
 def test_full_assert_solves_with_repeats_and_offsets(picks):
-    """ScoreChecks::Full re-checks the incremental score against a full recompute after every move."""
     from optimaru.bed_allocation.demo import generate_demo_data
 
     plan = generate_demo_data().to_core()
@@ -604,8 +583,9 @@ def test_full_assert_solves_with_repeats_and_offsets(picks):
 
 
 def test_a_soft_constraint_can_move_to_medium():
-    """On medium at its default weight 8, a night above the preferred capacity outranks a
-    night without a bed (1 medium), so the solver leaves all four stays without a bed."""
+    """A night above the preferred capacity then costs 8 medium, a night without a bed 1, so all four stays go
+    without.
+    """
     picks = [bed_conflict_cost, unassigned_stays_cost]
     soft_level = solve([*picks, preferred_max_room_capacity_cost])
     medium_level = solve([*picks, PreferredMaxRoomCapacityCost(level=Level.MEDIUM)])
@@ -635,7 +615,7 @@ def test_a_pick_without_level_is_refused():
 @pytest.mark.parametrize(
     ("picks", "expected"),
     [
-        # _hand_plan(): preferred capacity [6, 6, 0, 0] nights, unassigned [0, 0, 0, 12].
+        # _hand_plan(): preferred capacity [6, 6, 0, 0], unassigned [0, 0, 0, 12].
         ([PreferredMaxRoomCapacityCost(level="medium")], (0, -96 * MEDIUM_UNIT)),  # weight 8 in medium units
         ([PreferredMaxRoomCapacityCost(level=Level.HARD)], (-96, 0.0)),
         ([PreferredMaxRoomCapacityCost(level=Level.MEDIUM, weight=1)], (0, -12 * MEDIUM_UNIT)),
@@ -643,9 +623,8 @@ def test_a_pick_without_level_is_refused():
         ([UnassignedStaysCost(level=Level.SOFT, weight=2)], (0, -24.0)),
         ([UnassignedStaysCost(level="hard", offset=1)], (-11, 0.0)),
         ([UnassignedStaysCost(level="medium", exponent=2, offset=10)], (0, -4 * MEDIUM_UNIT)),
-        # A repeat carries its own level and shaping: soft nights, medium beyond 4 nights per
-        # bed (2 + 2), hard 2 x nights beyond 5 per bed (1 + 1), and soft 2 x (x - 7) per real
-        # bed: 2 x (-1 - 1 - 7) = -18, a reward (hard refuses the literal formula with an offset).
+        # Each pick on its own level: soft the nights; medium those beyond 4 per bed (2 + 2); hard 2 x those
+        # beyond 5 (1 + 1); soft again 2 x (x - 7) per bed: 2 x (-1 - 1 - 7) = -18, a reward.
         (
             [
                 PreferredMaxRoomCapacityCost(),
@@ -655,7 +634,7 @@ def test_a_pick_without_level_is_refused():
             ],
             (-4, -32 * MEDIUM_UNIT - 96 + 18),
         ),
-        # The medium constraint repeated onto all three levels.
+        # The medium constraint on all three levels.
         (
             [
                 UnassignedStaysCost(),
@@ -677,7 +656,6 @@ def test_levels_by_hand_on_both_paths(picks, expected):
 
 
 def test_a_repeat_on_medium_reports_its_level_unfolded():
-    """plan.score reports each level on its own: the repeat's medium term is medium."""
     picks = [
         PreferredPatientEquipmentCost(),
         PreferredMaxRoomCapacityCost(),
@@ -744,8 +722,7 @@ def test_the_literal_offset_is_refused_on_hard_on_every_path(pick, offset):
 
 @pytest.mark.parametrize("offset", [3.0, -3.0])
 def test_the_same_literal_pick_on_soft_is_accepted(offset):
-    """(0 - offset) x 1000 on each of the three real beds, on soft, on every path; never the
-    "no bed" sentinel. Medium folds into soft here, so it takes the literal formula too."""
+    """(0 - offset) x 1000 on each of the three beds. Medium folds into soft, so it takes the literal formula too."""
     pick = BedConflictCost(level="soft", offset=offset, clip=False)
     expected = (0, 3 * 1000 * offset)
     assert score(ba.constraint_costs(_hand_plan()), [pick]) == expected
@@ -764,7 +741,7 @@ def test_the_same_literal_pick_on_soft_is_accepted(offset):
 @pytest.mark.parametrize(
     ("pick", "expected"),
     [
-        # _mixed_room(): 9 mixed-gender nights, the global's one total.
+        # _mixed_room(): 9 mixed-gender nights, one total.
         (MixedGenderRoomCost(offset=4), (-5000, 0.0)),  # clip=True on hard: a threshold
         (MixedGenderRoomCost(offset=-1), (-10000, 0.0)),  # a negative threshold adds 1 to the non-zero total
         (MixedGenderRoomCost(clip=False), (-9000, 0.0)),  # clip=False with offset 0: the plain shaping

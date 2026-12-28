@@ -1,4 +1,4 @@
-"""Constraint spot checks with `calculate_score` (full recompute)."""
+"""Spot checks of calculate_score by hand."""
 
 import pytest
 
@@ -16,8 +16,7 @@ def _solution(task_types, employees, tasks, customers=1):
 
 
 def test_required_skill_cost():
-    # Employee skills {"3"}; three tasks requiring {1,2} / {3} / {5}, all assigned
-    # -> 3 missing skills in total.
+    # The employee has skill "3", the tasks need {1,2} / {3} / {5}: 3 missing.
     solution = _solution(
         task_types=[
             ta.TaskType("1", base_duration=1, required_skills=["1", "2"]),
@@ -35,7 +34,7 @@ def test_required_skill_cost():
 
 
 def test_unassigned_tasks_cost():
-    # Only 1 of 3 tasks assigned -> soft0 == -2.
+    # 1 of 3 tasks assigned: soft0 -2.
     solution = _solution(
         task_types=[ta.TaskType("T", base_duration=1)],
         employees=[ta.Employee("e0", tasks=[2])],
@@ -45,7 +44,7 @@ def test_unassigned_tasks_cost():
 
 
 def test_priority_task_end_time_costs():
-    # HIGH affinity (x1), dur 10, minStart 1 -> endTime 11.
+    # HIGH affinity (x1), dur 10, minStart 1: ends at 11.
     for priority, expected in [
         (ta.Priority.CRITICAL, -44),
         (ta.Priority.MAJOR, -22),
@@ -60,9 +59,8 @@ def test_priority_task_end_time_costs():
 
 
 def test_squared_makespan_cost_and_shadows():
-    # employee0 (MEDIUM=x2): dur 10 minStart 1 -> end 21; dur 20 minStart 2
-    # -> start max(21,2)=21, end 61. employee1 (HIGH=x1): dur 1 -> end 2.
-    # soft1 == -(61^2 + 2^2) == -3725.
+    # employee0 (MEDIUM, x2): dur 10 minStart 1 ends at 21, dur 20 minStart 2 runs 21..61. employee1 (HIGH, x1):
+    # dur 1 ends at 2. soft1 = -(61^2 + 2^2) = -3725.
     solution = _solution(
         task_types=[
             ta.TaskType("A", base_duration=10),
@@ -86,8 +84,7 @@ def test_squared_makespan_cost_and_shadows():
 
 
 def test_score_is_lexicographic():
-    # hard dominates the soft levels, and soft0 > soft1 > soft2 in priority
-    # (Score is exposed as a real level comparison, not a lexicographic string).
+    # Scores compare level by level: hard, soft0, soft1, soft2.
     solution = _solution(
         task_types=[ta.TaskType("T", base_duration=10, required_skills=["x"])],
         employees=[ta.Employee("e0", tasks=[0])],
@@ -100,8 +97,8 @@ def test_score_is_lexicographic():
 
 
 def test_constraints_path_reports_the_levels_past_10_to_the_7():
-    # 3000 critical tasks on one employee: soft2 = 4 * (1 + ... + 3000) = 18,006,000, past the
-    # 10^7 the soft level used to be split by (soft1 came out one too low, soft2 10^7 short).
+    # 3000 critical tasks on one employee: soft2 = 4 * (1 + ... + 3000) = 18,006,000. That is past 10^7, and it
+    # still counts on soft2 alone.
     count = 3000
     solution = _solution(
         task_types=[ta.TaskType("T", base_duration=1)],

@@ -5,9 +5,9 @@ from ._common import _Scoped
 
 @dataclass(frozen=True)
 class RestAfterConsecutiveWorkCost(_Scoped):
-    """After >= `work_days` consecutive worked days, the shortfall of the following rest
-    below `rest_days` (a run at the end of the horizon is not counted). Default: hard,
-    weight 1."""
+    """After `work_days` or more worked days in a row, the days off missing to `rest_days` before the next work. A
+    run at the end of the schedule costs nothing. Default: hard, weight 1.
+    """
 
     name = "rest_after_consecutive_work_cost"
     label_en = "Rest after a work stretch"

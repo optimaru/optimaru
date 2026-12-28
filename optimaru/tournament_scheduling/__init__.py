@@ -1,22 +1,25 @@
-"""Tournament scheduling — Python wrapper of the C++ solver on the optimaru engine.
+"""Tournament scheduling: give the match slots of every day to teams, so that no team plays twice a day or on a day
+it cannot, and the matches are spread evenly.
 
-Assigns teams to daily match slots (TeamAssignment). Four constraints
-(2 hard + 1 medium + 1 soft; the three score levels are folded as
-``soft = -(medium * MEDIUM_SCALE + raw soft)``, MEDIUM_SCALE == 1e6; for the details see the
-models/_core docs). ``constraint_info()`` lists each constraint's default level and weight
-(``assignment_count_imbalance_cost`` is medium at weight 1, in medium units);
-``constraint_costs(schedule)`` gives the raw per-constraint costs::
+The decision is `TeamAssignment.team`, a team index (-1 = unassigned). At the default weights::
+
+    hard    pairs of slots one team has on one day + unavailable days a team plays on
+    medium  unfairness of the number of slots per team
+    soft    unfairness of the number of meetings per pair of teams
+
+The engine has two levels, so medium is folded into soft: ``soft = -(medium * MEDIUM_SCALE + raw soft)``, with
+MEDIUM_SCALE = 1e6. `constraint_info()` lists the constraints with their default levels and weights.
+
+Usage::
 
     import optimaru.tournament_scheduling as ts
     from optimaru.tournament_scheduling.models import generate_demo_data
 
-    schedule = generate_demo_data()  # the demo instance (7 teams, 18 days x 4 slots)
+    schedule = generate_demo_data()  # 7 teams, 18 days x 4 slots
     result = ts.solve(schedule, time_limit_seconds=5.0, random_seed=42)
     print(result.score_hard, result.score_soft)
 
-`solve` accepts both the pydantic mirror (`models.TournamentScheduleModel`) and `_core`
-objects (`TournamentSchedule`). The pydantic mirror (for serialization) is in
-`optimaru.tournament_scheduling.models`.
+`solve` takes the model or the engine object (`TournamentSchedule`).
 """
 
 from typing import TypeVar
@@ -93,29 +96,25 @@ def solve(
     config: SolverConfig | None = None,
     constraints=None,
 ) -> _Problem:
-    """High-level API that solves a schedule and returns it.
+    """Solve `schedule` and return it solved.
 
-    ``schedule`` is a `_core.TournamentSchedule` (solved in place and returned)
-    or a `models.TournamentScheduleModel` (converted, solved, and returned as a new model; the
-    one passed in is left as it was).
+    A `_core.TournamentSchedule` is solved in place; a `models.TournamentScheduleModel` is not changed: a new
+    solved model comes back. The score is ``.score`` (``.hard``, ``.soft``) of the engine object, ``score_hard``
+    / ``score_soft`` of the model.
 
-    ``config`` becomes the base settings (None = engine defaults: 30 s budget);
-    explicit keyword arguments override config. ``stop_at_first_feasible``
-    stops as soon as hard 0 is reached (``stop.target_score = (0, -inf)``).
+    ``config`` holds the base settings (None = the engine's defaults: 30 s); the other keywords override it.
+    ``stop_at_first_feasible`` stops as soon as hard is 0. ``on_new_best(step, score)`` is called on every new
+    best solution. ``full_assert`` checks every incremental score against a full recompute (debugging, much
+    slower).
 
-    ``full_assert`` re-verifies every incremental score against a full recompute
-    (a debugging aid; much slower).
-
-    ``constraints`` picks the cost function directly
-    (see `optimaru.tournament_scheduling.constraints`). Only the listed constraints are scored;
-    None uses all four default constraints::
+    ``constraints`` is the cost function (see `optimaru.tournament_scheduling.constraints`), None = the
+    defaults::
 
         from optimaru.tournament_scheduling.constraints import get_constraints
         ts.solve(schedule, constraints=get_constraints())
 
-    On the model, a parameter set away from its default whose costs the constraints leave out
-    is refused with ValueError (`models.parameter_uses`); a `TournamentSchedule` is solved as
-    given.
+    A model that sets a parameter whose costs the selection leaves out is refused with ValueError
+    (`models.parameter_uses`).
     """
     cfg = solver_config(
         SolverConfig,

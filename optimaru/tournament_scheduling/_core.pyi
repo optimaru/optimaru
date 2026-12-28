@@ -1,23 +1,10 @@
-"""Type stubs for `optimaru.tournament_scheduling._core` — the tournament-scheduling C++ solver.
+"""Type stubs of the tournament-scheduling C++ solver.
 
-The compiled module wraps the C++ domain in `optimaru/tournament_scheduling/cpp`,
-which imports the generic engine in `core/optimaru`.
+The schedule object holds the solution: each team assignment's `team`, a team index (-1 = unassigned). The
+engine's score has no medium level: ``soft = -(medium * MEDIUM_SCALE + raw soft)``, MEDIUM_SCALE = 1e6, which
+keeps medium above soft.
 
-Constraints (hard / medium / soft levels) and the score mapping
-(registry names; default weights per raw unit, all 1):
-  hard 1. team_conflict_cost                  -1 per pair of same-team assignments on one day
-  hard 2. team_unavailability_cost            -1 when a (team, day) unavailability fact has an
-                                              assignment
-  med  3. assignment_count_imbalance_cost     LoadBalance unfairness of assignment counts per team
-                                              (-1 medium per raw unit)
-  soft 4. confrontation_count_imbalance_cost  LoadBalance unfairness of head-to-head counts per
-                                              team pair
-
-The engine score is Score(hard int, soft float), so medium is folded into
-soft: ``soft = -(medium unfairness * MEDIUM_SCALE + soft unfairness)``
-(MEDIUM_SCALE == 1e6; medium always dominates soft). "Unfairness" is
-load-balance unfairness — sqrt(sum(load^2) - sum(load)^2 / n) rounded
-to 6 significant digits (HALF_EVEN).
+Unfairness of loads is sqrt(sum(load^2) - sum(load)^2 / n), rounded to 6 significant digits (HALF_EVEN).
 """
 
 from collections.abc import Callable, Iterable, Sequence
@@ -28,8 +15,8 @@ from optimaru.moves import MoveLibrary
 MEDIUM_SCALE: float
 
 class Score:
-    """The score. `hard` is the sum of violations (0 = feasible), `soft` the folded medium/soft objective. Hard is
-    compared first.
+    """Hard, then soft. `hard` is minus the violations (0 = feasible), `soft` holds medium and soft folded
+    together.
     """
     @property
     def hard(self) -> int: ...
@@ -39,26 +26,25 @@ class Score:
         """True when no hard constraint is violated (hard >= 0)."""
 
 class Team:
-    """Problem fact: a participating team. Its list index is the value assigned to `TeamAssignment.team`.
-    Results name a team by its `name`, so every team needs a name of its own."""
+    """A team. Its index in the list is the value of `TeamAssignment.team`. Results name a team by `name`, so names
+    must be unique.
+    """
     def __init__(self, name: str) -> None: ...
     name: str
 
 class Day:
-    """Problem fact: a match day. Assignments/unavailability reference it by days index."""
+    """A match day. Assignments and penalties refer to it by index."""
     def __init__(self, date_index: int) -> None: ...
     date_index: int
 
 class UnavailabilityPenalty:
-    """Problem fact: (team, day) unavailable — one hard point of team_unavailability_cost
-    when the cell has at least one assignment (one point per fact, however many assignments the cell holds)."""
+    """The team cannot play on the day: one point of team_unavailability_cost when it has at least one slot there."""
     def __init__(self, team: int, day: int) -> None: ...
     team: int
     day: int
 
 class TeamAssignment:
-    """One match slot of a day. `team` is the decision variable
-    (-1 == unassigned), written by the solver. ids must be unique."""
+    """A match slot of a day. `team` is the decision. ids must be unique."""
     def __init__(
         self,
         id: int,
@@ -71,18 +57,15 @@ class TeamAssignment:
     day: int
     index_in_day: int
     team: int
-    """Index into the teams list; -1 == unassigned."""
+    """A team index (-1 = unassigned)."""
     pinned: bool
-    """If True, team is fixed (it counts in the score but never moves)."""
+    """True: the team is fixed. It counts in the score but never moves."""
 
 class TournamentSchedule:
-    """The problem and its solution: teams (the values) + days + unavailability + assignments.
-    solve changes the team_assignments' `team` and `score` in place.
-    Results are read by team assignment id and name the team of each: solving and scoring
-    raise ValueError for two team assignments with one id or two teams with one name.
-
-    Note: list attributes such as `team_assignments` return copies, so use
-    `set_assignment` to change assignments."""
+    """The problem and its solution. Element access of `team_assignments` returns copies; write teams with
+    set_assignment. Solving and scoring raise ValueError for two assignments with one id or two teams with one
+    name.
+    """
     def __init__(
         self,
         teams: Sequence[Team],
@@ -99,16 +82,16 @@ class TournamentSchedule:
     def team_count(self) -> int: ...
     def day_count(self) -> int: ...
     def assignment(self) -> list[int]:
-        """Current team index per assignment (-1 == unassigned)."""
+        """The current team index per assignment (-1 = unassigned)."""
 
     def set_assignment(self, assignment: Sequence[int]) -> None:
-        """Bulk-write the team of every assignment (length must equal the number of assignments)."""
+        """Write every assignment's team. The length must be the number of assignments."""
 
 def calculate_score(schedule: TournamentSchedule) -> Score:
-    """Full recalculation (also stored in schedule.score)."""
+    """The score at the default constraints, also stored in schedule.score."""
 
 def unfairness(loads: Sequence[int]) -> float:
-    """Load-balance unfairness (6 significant digits, HALF_EVEN)."""
+    """Load-balance unfairness of the loads (6 significant digits, HALF_EVEN)."""
 
 class SolverConfig:
     """The solver settings, by stage of the solve. Read and write one as ``config.<group>.<name>``, or give whole
@@ -159,7 +142,7 @@ class SolverConfig:
         step_limit: int
         unimproved_step_limit: int
         target_score: tuple[int, float]
-        """Stop early at or above this score. E.g. (0, -inf) == stop at the first feasible."""
+        """Stop as soon as the best score reaches this. (0, -inf) = the first feasible solution."""
 
     stop: Stop
     """When the search stops: the first limit reached."""
@@ -181,25 +164,31 @@ class SolverConfig:
         """``config.strategies``: A step's move: built-in strategies, each with its weight as its share of steps."""
 
         descent_weight: float
-        """Probability that a step runs a best-improvement descent over a nearby entity pair
-        instead of the move mix (one sweep ≈ 2 * teams evaluations). Default 0 = off."""
+        """The probability that a step runs a best-improvement descent over a pair of nearby assignments (about 2 *
+        teams evaluations) instead of a move. 0 = off.
+        """
         ruin_recreate_weight: float
-        """Weight of destroy-repair as an ordinary move judged by the acceptor
-        (separate from the stagnation kick). Default 0 = off."""
+        """Weight of ruin and recreate as an ordinary move, judged by the acceptance rule (apart from the kick). 0
+        = off.
+        """
         ruin_recreate_max_ruin: int
 
     strategies: Strategies
     """A step's move: built-in strategies, each with its weight as its share of steps."""
 
     class CustomMoves:
-        """``config.custom_moves``: A step's move: this use case's own move, on its weight's part of their share of steps (the rest stays with the small moves); and your own in C++ (`libraries`)."""
+        """``config.custom_moves``: a step's move: this use case's own move, on its weight's part of their share of
+        steps (the rest stays with the small moves); and yours in C++ (`libraries`).
+        """
 
         share: float
-        """Share of the steps the built-in strategies leave that may draw TeamCountMove. The move
-        has a weight of 0.02 beside the small moves' 1, so at 1 it takes about one step in fifty."""
+        """The share of the steps left by the built-in strategies that may draw TeamCountMove. Its weight is 0.02
+        beside the small moves' 1, so at 1 it takes about one step in fifty.
+        """
         team_count: bool
-        """Macro moves on the number of loaded teams (empty / revive a team), with or without
-        `constraints=`. The only path across the medium-level team-count barrier, so default True."""
+        """TeamCountMove: change the number of teams that play at all, in one step. Without it the search hardly
+        ever gets from one number of teams to another.
+        """
         libraries: Sequence[MoveLibrary]
         """Moves of your own in C++, from `optimaru.moves.build` or `optimaru.moves.load`. None by default. See
         docs/move-libraries.md.
@@ -208,7 +197,9 @@ class SolverConfig:
         """The part of all steps, 0 to 1, that the libraries' moves take together (0.1)."""
 
     custom_moves: CustomMoves
-    """A step's move: this use case's own move, on its weight's part of their share of steps (the rest stays with the small moves); and your own in C++ (`libraries`)."""
+    """A step's move: this use case's own move, on its weight's part of their share of steps (the rest stays with
+    the small moves); and yours in C++ (`libraries`).
+    """
 
     class Moves:
         """``config.moves``: A step's move: the small moves on the steps left, each by its relative weight (0 turns a move off)."""
@@ -223,8 +214,9 @@ class SolverConfig:
         """``config.selection``: What a small move moves: nearby candidates and this use case's hints."""
 
         value_recommender: bool
-        """Steers the value choice of change moves to hard-feasible teams (no match that day +
-        not unavailable), with or without `constraints=`. Default False."""
+        """Draw the new team of a change move only from those that are available that day and not playing yet.
+        Default False.
+        """
 
     selection: Selection
     """What a small move moves: nearby candidates and this use case's hints."""
@@ -263,44 +255,39 @@ class SolverConfig:
 class Solver:
     def __init__(self, config: SolverConfig = ...) -> None: ...
     def solve(self, schedule: TournamentSchedule) -> None:
-        """Solves in place: writes team_assignments[*].team and schedule.score.
-        Pinned assignments are kept."""
+        """Solves in place: sets team_assignments[*].team and schedule.score. Pinned assignments keep their team."""
 
     def solve_with_constraints(self, schedule: TournamentSchedule, constraints: Iterable[Any] | None = ...) -> None:
-        """Score the same solve with a caller-chosen constraint set
-        (see optimaru.tournament_scheduling.constraints). The given list replaces the default set; None
-        keeps the default set. A name may be picked several times: each pick is its own
-        instance with its own knobs, its level included, and the instances add up. A pick
-        on medium is folded into schedule.score.soft at MEDIUM_SCALE."""
+        """The same solve, scored by the constraints given (see optimaru.tournament_scheduling.constraints), None =
+        the default set. The same constraint may be picked several times. Picks on medium are folded into
+        schedule.score.soft at MEDIUM_SCALE.
+        """
 
 def list_constraints() -> list[str]:
-    """Constraint names scored by this domain (default assembly order, snake_case:
-    the two per-team constraints, then the two imbalance constraints).
-    The same names optimaru.tournament_scheduling.constraints uses."""
+    """The constraint names, in catalog order."""
 
 def constraint_costs(
     schedule: TournamentSchedule, constraints: Iterable[Any] | None = ...
 ) -> dict[str, dict[str, Any]]:
-    """Per-constraint, per-unit **raw** costs — before weight/exponent/offset/level rounding.
-    A unit is a team; the two imbalance (global) constraints report one cost.
-    `optimaru.tournament_scheduling.constraints.score()` takes these and produces a score:
-    {key: {"costs": [...], "weight": float, "exponent": float, "offset": float,
-    "clip": bool, "global": bool, "level": "hard" | "medium" | "soft",
-    "reward": bool, "level_flippable": bool, "name": str, "label": str,
-    "default_weight": float, "default_level": str,
-    "medium_fold": {"kind": "into_soft", "unit": 1e6}}}. The scoped
-    team_unavailability_cost also carries "units": the teams with an unavailability
-    fact, the only ones it evaluates (a literal offset, clip=False, charges those and
-    no other team). None = the default constraints; a pick list (as for solve) scores
-    exactly those picks, each entry carrying its pick's knobs, the k-th pick of a name
-    keyed "<name>#<k>" from the second on. The medium fold belongs to the domain, so
-    EVERY entry carries it."""
+    """Raw cost of every constraint, before weight, exponent, offset and level, in list_constraints() order: {key:
+    {"costs": [...], "weight": float, "exponent": float, "offset": float, "clip": bool, "global": bool, "level":
+    "hard" | "medium" | "soft", "reward": bool, "level_flippable": bool, "name": str, "label": str,
+    "default_weight": float, "default_level": str, "medium_fold": {"kind": "into_soft", "unit": 1e6}}}.
+
+    "costs" has one entry per team, or one total for the two imbalance constraints. team_unavailability_cost
+    adds "units", the teams it evaluates (those with an unavailability fact). "medium_fold" is on every entry.
+
+    None = the default constraints. With a pick list, each entry has its pick's knobs, and the k-th pick of a
+    name, from the second on, has the key "<name>#<k>". `optimaru.tournament_scheduling.constraints.score()`
+    turns it into a score.
+    """
 
 def recommend_placements(
     schedule: TournamentSchedule, target: Any, top: int = 5, constraints: Iterable[Any] | None = None
 ) -> list[dict[str, Any]]:
-    """The best `top` places for a team assignment id, best first (optimaru._placements): "value" (a
-    team name), "score", "score_change" and "constraints". Read-only."""
+    """The best `top` places for a team assignment id, best first: "value" (a team name), "score", "score_change"
+    and "constraints". Read-only.
+    """
 
 def explain_placements(schedule: TournamentSchedule, constraints: Iterable[Any] | None = None) -> dict[str, Any]:
     """For each placed one, the score at its best other value ("alternative"), by constraint. For each unplaced
@@ -318,11 +305,6 @@ class ConstraintInfo(NamedTuple):
     default_enabled: bool
 
 def constraint_info() -> list[ConstraintInfo]:
-    """The constraint catalog, in list_constraints() order: the default level and
-    weight of each constraint (team_conflict_cost and team_unavailability_cost hard,
-    assignment_count_imbalance_cost medium in medium units,
-    confrontation_count_imbalance_cost soft; every default weight 1). All flippable,
-    none a reward, all enabled by default.
-
-    The last row is disruption_cost (soft, 1, default_enabled False; not in list_constraints()),
-    which a pick takes with a reference plan: DisruptionCost(reference=...)."""
+    """The constraint catalog, in list_constraints() order. The last row, disruption_cost, is in no default set: it
+    needs a reference plan.
+    """

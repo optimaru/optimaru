@@ -2,7 +2,7 @@ from ..._constraint import Constraint
 
 
 class CriticalPriorityTaskEndTimeCost(Constraint):
-    """End time of CRITICAL tasks. Default: soft, weight 4 (4x minor)."""
+    """End times of the CRITICAL tasks, in minutes. Default: soft, weight 4."""
 
     name = "critical_priority_task_end_time_cost"
     label_en = "Critical task end times"

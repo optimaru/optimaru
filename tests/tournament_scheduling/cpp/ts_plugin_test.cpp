@@ -1,39 +1,4 @@
-// Plugin-assembly (ts/constraints.hpp) tests, engine test/ style: check() + a
-// non-zero exit on any failure.
-//   (a) the default assembly on the engine's DecomposedObjective
-//       reproduces the full recompute bit-for-bit on 500 random
-//       assignments (unassigned included)
-//   (b) incremental score == full recompute across 3000 random moves driven
-//       through the engine's Editor protocol (plugin path)
-//   (c) partial assemblies: each component in isolation, hand-computed
-//   (d) weight / level / exponent overrides
-//   (e) constraint_totals() explains exactly the reported score
-//   (f) a 2-second solve(schedule, calculator) under ScoreChecks::Full
-//   (g) raw costs by hand through constraint_costs(): one positive and one
-//       zero case per constraint (unweighted, before exponent and level)
-//   (h) the catalog (defaultConstraints().info()) == the components'
-//       kDefaultWeight / kDefaultLevel
-//   (i) the medium level (assignmentCountImbalanceCost): default fold,
-//       hard() / soft() / an explicit weight, and incremental == full
-//       recompute under each override
-//   (j) repeated components and the offset / clip knobs: a hand-calculated
-//       repeat, threshold and literal offsets by hand (the scoped
-//       teamUnavailabilityCost evaluates only the teams with a fact), the
-//       globals' totals shaped once, the literal formula refused on hard at
-//       reset and kept on soft (and on the into_soft medium), incremental ==
-//       a fresh recompute over a random walk and a ScoreChecks::Full solve with
-//       repeated, shifted components
-//   (k) TeamCountMove on the plugin path: the instance of ts_test's
-//       verifyTeamCountMove() reaches the same 4-team, 0-soft layout under
-//       ScoreChecks::Full (so the move and its undo are exact on the
-//       assembly), seeded solves end on the same schedule whether the
-//       guided moves read TeamDays or keep their own counts (picks without
-//       the hard constraints), solve(schedule) and the defaults as picks end
-//       on the same schedule, and the instance stays on more teams with
-//       team_count_moves off
-//   (l) a slot moving between two teams that both play its day: the kept-up
-//       score (on_member_moved of confrontationCountImbalanceCost) == a fresh
-//       rebuild
+// Tests of the constraint components, the assembly (ts/constraints.hpp) and TeamCountMove.
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -212,7 +177,7 @@ void verifyPartialAssemblies() {
         calculator.emplace<TeamConflictCost>();
         checkScore("teamConflictCost alone", scoreWith(calculator, s), -3, 0.0);
     }
-    {  // teamUnavailabilityCost alone: one fact, one hit — and a second
+    {  // teamUnavailabilityCost alone: one fact, one hit; and a second
         // assignment in the same cell still costs one (per fact, not per
         // assignment).
         TournamentSchedule s = makeBase(/*teams*/ 2, /*days*/ 2);
@@ -223,7 +188,7 @@ void verifyPartialAssemblies() {
         calculator.emplace<TeamUnavailabilityCost>();
         checkScore("teamUnavailabilityCost alone (per fact)", scoreWith(calculator, s), -1, 0.0);
     }
-    {  // The same fact with the team playing elsewhere: silent.
+    {  // The same fact with the team playing on another day: no cost.
         TournamentSchedule s = makeBase(/*teams*/ 2, /*days*/ 2);
         s.unavailabilityPenalties.push_back({0, 1});
         addAssignment(s, 0, 0);
@@ -253,8 +218,7 @@ void verifyPartialAssemblies() {
                    expected);
     }
     {  // confrontationCountImbalanceCost alone: one confronting pair -> a
-        // single loaded item, so the unfairness is 0 (and the medium level is
-        // not in this assembly at all).
+        // single loaded item, so the unfairness is 0.
         TournamentSchedule s = makeBase(/*teams*/ 2, /*days*/ 1);
         addAssignment(s, 0, 0);
         addAssignment(s, 0, 1);
@@ -286,7 +250,7 @@ void verifyOverrides() {
         checkScore("teamConflictCost demoted to soft", scoreWith(calculator, s), 0, -3.0);
     }
     {
-        // exponent 2 shapes the raw pair count (3) before the weight.
+        // The exponent shapes the raw number of pairs (3) before the weight.
         DecomposedCalculator calculator;
         auto component = std::make_unique<TeamConflictCost>();
         component->set_exponent(2.0);
@@ -310,7 +274,7 @@ void verifyConstraintTotals() {
     addDefaultConstraints(calculator);
     const Score score = scoreWith(calculator, s);
 
-    // A medium total is in medium units: fold it like the calculator does.
+    // A medium total is in medium units; fold it as the calculator does.
     double hard = 0.0;
     double soft = 0.0;
     for (const optimaru::ConstraintTotal& total : calculator.constraint_totals()) {
@@ -362,10 +326,8 @@ void verifyFullAssertSolve() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (g) Raw costs by hand: one positive and one zero case per constraint,
-// read through constraint_costs() (unweighted, before exponent and level).
-// -------------------------------------------------------------------------
+// Raw costs by hand, before weight, exponent and level: one positive and one zero case per
+// constraint.
 std::vector<double> rawCosts(TournamentSchedule& s, const std::string& name) {
     DecomposedCalculator calculator;
     addDefaultConstraints(calculator);
@@ -400,7 +362,7 @@ void verifyRawCostsByHand() {
         addAssignment(positive, 1, 1);
         checkRaw("teamConflictCost: 3 same-day pairs on T0", positive, "teamConflictCost",
                  {3.0, 0.0});
-        // Every team at most once per day.
+        // Every team once a day at most.
         TournamentSchedule zero = makeBase(/*teams*/ 2, /*days*/ 2);
         addAssignment(zero, 0, 0);
         addAssignment(zero, 1, 0);
@@ -409,8 +371,7 @@ void verifyRawCostsByHand() {
                  {0.0, 0.0});
     }
     {  // teamUnavailabilityCost, per team: two facts on (T0, D1), where T0
-        // plays twice -> 2 (per fact, not per assignment); T1's fact is on D0
-        // but it plays D1 -> 0.
+        // plays twice -> 2 (per fact); T1's fact is on D0 but it plays D1 -> 0.
         TournamentSchedule positive = makeBase(/*teams*/ 2, /*days*/ 2);
         positive.unavailabilityPenalties.push_back({0, 1});
         positive.unavailabilityPenalties.push_back({0, 1});
@@ -436,7 +397,7 @@ void verifyRawCostsByHand() {
         addAssignment(positive, 2, 1);
         checkRaw("assignmentCountImbalanceCost: loads {2, 1}", positive,
                  "assignmentCountImbalanceCost", {0.707107});
-        // Loads {1, 1} (an unloaded third team does not enter the balance).
+        // Loads {1, 1}: the third team has none and is left out.
         TournamentSchedule zero = makeBase(/*teams*/ 3, /*days*/ 2);
         addAssignment(zero, 0, 0);
         addAssignment(zero, 1, 1);
@@ -494,9 +455,7 @@ void verifyCatalog() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (i) The medium level: assignmentCountImbalanceCost.
-// -------------------------------------------------------------------------
+// The levels of a schedule under an assembly.
 DecomposedCalculator::LevelScores levelsWith(ConstraintAssembly assembly, TournamentSchedule& s) {
     DecomposedCalculator calculator;
     std::move(assembly).into(calculator);
@@ -509,10 +468,9 @@ bool near(double actual, double expected) { return std::fabs(actual - expected) 
 
 void verifyMediumLevel() {
     std::printf("== (i) Medium level ==\n");
-    // D0: T0, T1, T2; D1: T1, T2; D2: T1; D3: T1. Loads {1, 4, 2}:
-    // sqrt(21 - 49/3) = sqrt(14/3) = 2.16025 medium. Confrontations
-    // (0,1)=1 (0,2)=1 (1,2)=2: sqrt(6 - 16/3) = sqrt(2/3) = 0.816497 soft.
-    // Nobody plays twice a day: 0 hard.
+    // D0: T0, T1, T2; D1: T1, T2; D2: T1; D3: T1. Loads {1, 4, 2}: sqrt(21 - 49/3) = 2.16025
+    // medium. Meetings (0,1)=1 (0,2)=1 (1,2)=2: sqrt(6 - 16/3) = 0.816497 soft. Nobody plays twice
+    // a day: 0 hard.
     TournamentSchedule s = makeBase(/*teams*/ 3, /*days*/ 4);
     addAssignment(s, 0, 0);
     addAssignment(s, 0, 1);
@@ -540,7 +498,7 @@ void verifyMediumLevel() {
     }
     const char* imbalance = "assignmentCountImbalanceCost";
     {
-        // A global hard contribution is rounded once: llround(2.16025) = 2.
+        // A global's hard contribution is rounded once: llround(2.16025) = 2.
         const auto levels = levelsWith(defaultConstraints().hard(imbalance), s);
         check(levels.hard == -2 && levels.medium == 0.0 && near(levels.soft, -soft),
               "hard(): one hard unit per raw unit (rounded)");
@@ -581,8 +539,7 @@ void verifyMediumLevel() {
     std::printf("\n");
 }
 
-// Incremental == full recompute with the medium term overridden, through the
-// Editor protocol.
+// Incremental == full recompute with the medium constraint changed.
 void verifyMediumIncremental() {
     std::printf("== (i) Medium overrides: incremental == full ==\n");
     const char* imbalance = "assignmentCountImbalanceCost";
@@ -637,11 +594,9 @@ ConstraintAssembly copyOf(const std::string& name) {
     return copy;
 }
 
-// The (i) schedule plus three unavailability facts: T0 twice on D0 (it
-// plays D0) and T2 on D3 (it does not). Raw per team (T0, T1, T2):
-// teamUnavailabilityCost [2, 0, 0] evaluated on T0 and T2 only,
-// teamConflictCost [0, 0, 0] on every team; the globals 2.16025 (medium) and
-// 0.816497 (soft).
+// The same schedule plus three unavailability facts: T0 twice on D0 (it plays) and T2 on D3 (it
+// does not). Raw costs (T0, T1, T2): teamUnavailabilityCost [2, 0, 0], evaluated on T0 and T2 only,
+// teamConflictCost [0, 0, 0]; the globals 2.16025 (medium) and 0.816497 (soft).
 TournamentSchedule repeatInstance() {
     TournamentSchedule s = makeBase(/*teams*/ 3, /*days*/ 4);
     addAssignment(s, 0, 0);
@@ -660,8 +615,7 @@ TournamentSchedule repeatInstance() {
 ConstraintAssembly repeatedAssembly() {
     ConstraintAssembly assembly = defaultConstraints();
     assembly.offset("teamConflictCost", 1.0);
-    // The literal copies of the two hard constraints sit on soft: hard refuses
-    // the literal formula with an offset (hard 0 must mean no violation).
+    // On soft: hard refuses the literal formula with an offset.
     assembly.add_instances(std::move(copyOf("teamConflictCost")
                                              .soft("teamConflictCost")
                                              .weight("teamConflictCost", 2.0)
@@ -771,11 +725,8 @@ void verifyRepeatsAndOffsets() {
               "the literal offset 3 on the into_soft medium: +0.83975 medium");
     }
     {
-        // On hard (the default level of teamConflictCost and
-        // teamUnavailabilityCost) the literal formula with an offset is
-        // refused at reset, whichever sign and setter order: +0.5 would reward
-        // every team without a conflict (+6 hard, a feasible-looking score),
-        // -0.5 would charge teams without one.
+        // On hard the literal formula with an offset is refused at reset, for either sign and any
+        // setter order: +0.5 would reward every team without a conflict, -0.5 would charge it.
         auto resetRefusal = [](ConstraintAssembly assembly) {
             TournamentSchedule s = repeatInstance();
             try {
@@ -893,12 +844,9 @@ void verifyRepeatsAndOffsets() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (k) TeamCountMove on the plugin path. 72 slots on 18 days, 4 a day, 7
-// teams: spread over 7 teams the load is at best 11 or 10 (medium 1.19523),
-// over 4 teams it is 18 each and every pair meets 18 times (0 soft). Only a
-// reshape of the loaded-team count gets there.
-// -------------------------------------------------------------------------
+// TeamCountMove: 72 slots on 18 days, 4 a day, 7 teams. Over 7 teams the loads are 11 or 10 at best
+// (medium 1.19523); over 4 teams they are 18 each and every pair meets 18 times (0 soft). Only
+// TeamCountMove gets there.
 struct TeamCountRun {
     Score score;
     int loadedTeams = 0;
@@ -906,9 +854,8 @@ struct TeamCountRun {
     std::vector<int> teams;  // per slot
 };
 
-// The two hard constraints dropped, or kept at weight 0: the same score
-// either way, but only the second binds TeamDays, so the guided moves read it
-// there and keep their own counts (OwnedCounts) in the first.
+// The two hard constraints dropped, or kept at weight 0. The score is the same, but only the second
+// has TeamDays; in the first the guided moves keep their own counts (OwnedCounts).
 void assembleWithoutHard(DecomposedCalculator& calculator, bool keepAtZero) {
     if (keepAtZero) {
         defaultConstraints()
@@ -923,7 +870,6 @@ void assembleWithoutHard(DecomposedCalculator& calculator, bool keepAtZero) {
     }
 }
 
-// What solveTeamCountInstance() solves with.
 enum class Scoring { Defaults, PickedDefaults, HardDropped, HardAtZero };
 
 TeamCountRun solveTeamCountInstance(bool teamCountMoves, optimaru::ScoreChecks checks,
@@ -977,8 +923,8 @@ void verifyTeamCountMove() {
     check(with.score.soft == 0.0,
           "reaches the 0hard/0soft optimum (got " + std::to_string(with.score.soft) + ")");
 
-    // solve(schedule) and the default constraints passed as picks: the same
-    // seed and steps end on the same schedule.
+    // solve(schedule) and the default constraints as picks end on the same schedule from the same
+    // seed and steps.
     const TeamCountRun defaults =
             solveTeamCountInstance(true, optimaru::ScoreChecks::Off, Scoring::Defaults);
     const TeamCountRun picked =
@@ -986,8 +932,7 @@ void verifyTeamCountMove() {
     check(defaults.teams == picked.teams,
           "solve(schedule) and the default constraints as picks end on the same schedule");
 
-    // The two hard constraints kept at weight 0 bind TeamDays; dropped, they
-    // do not, so the comparison below sets the two kinds of counts apart.
+    // Kept at weight 0, the hard constraints have TeamDays; dropped, they do not.
     {
         DecomposedCalculator dropped;
         assembleWithoutHard(dropped, false);
@@ -999,9 +944,7 @@ void verifyTeamCountMove() {
               "the hard constraints at weight 0: TeamDays is bound (the move reads it)");
     }
 
-    // Without TeamDays the move keeps its own counts; both answer alike, so
-    // on the same score the same seeded solve proposes the same reshapes and
-    // ends on the same schedule.
+    // Both kinds of counts give the same answers, so the same seed ends on the same schedule.
     const TeamCountRun owned =
             solveTeamCountInstance(true, optimaru::ScoreChecks::Off, Scoring::HardDropped);
     const TeamCountRun read =
@@ -1009,9 +952,8 @@ void verifyTeamCountMove() {
     check(owned.teams == read.teams,
           "the move's own counts and TeamDays: the seeded solve ends on the same schedule");
 
-    // The same on an instance with unavailable days, where the move also
-    // takes its relaxed replacements and the run ends short of an optimum,
-    // with the guided change values on: both paths step alike.
+    // The same with unavailable days, where the move also falls back to unavailable replacements
+    // and the run ends short of an optimum, with and without the value hint.
     for (bool valueHint : {false, true}) {
         std::vector<std::vector<int>> ends;
         for (bool keepAtZero : {false, true}) {
@@ -1043,11 +985,8 @@ void verifyTeamCountMove() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (l) A slot moving between two teams that both play its day: the
-// confrontation constraint prices it in one walk (on_member_moved); the
-// score must equal a fresh rebuild.
-// -------------------------------------------------------------------------
+// A slot moves between two teams that both play its day, one walk in on_member_moved: the score
+// equals a fresh rebuild.
 void verifyMoveBetweenPlayingTeams() {
     std::printf("== (l) A move between two teams playing the same day ==\n");
     TournamentSchedule s = makeBase(/*teams*/ 4, /*days*/ 2);

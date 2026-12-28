@@ -5,9 +5,8 @@
 
 namespace es {
 
-// Soft, weight 1: undesiredDayCost. Raw cost per employee = the minutes of
-// its assigned, non-pinned shifts on its undesired days, or with `perDay` 1
-// per such shift, so 0 = nobody works on a day they asked to avoid.
+// The minutes of the employee's shifts on their undesired days, or 1 per such shift with `perDay`.
+// Pinned shifts are left out.
 struct UndesiredDayCost final : DateOverlapConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;

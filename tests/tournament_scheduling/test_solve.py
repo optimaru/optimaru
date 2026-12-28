@@ -1,5 +1,4 @@
-"""Demo solve: the demo instance reaches feasible
-and pinned assignments are kept."""
+"""The demo instance reaches hard 0, and pinned assignments keep their team."""
 
 import pytest
 
@@ -14,12 +13,12 @@ def test_demo_solve_reaches_feasible():
     assert isinstance(result, TournamentScheduleModel)
     assert result.score_hard == 0  # feasible
     assert all(a.team is not None for a in result.team_assignments)
-    # Per-team assignment counts form a valid distribution (sum == 72; one match per day is hard 0).
+    # 72 slots in all; no team plays twice a day, because hard is 0.
     loads = [0] * len(result.teams)
     for a in result.team_assignments:
         loads[a.team] += 1
     assert sum(loads) == 72
-    # Cannot beat the unfairness of the medium-optimal distribution (11,11,10,10,10,10,10).
+    # Medium at most that of the best spread over 7 teams (11,11,10,10,10,10,10).
     assert result.score_soft <= 0
     assert result.score_soft >= -(ts.unfairness([11, 11, 10, 10, 10, 10, 10]) * ts.MEDIUM_SCALE + 100)
 
@@ -56,9 +55,9 @@ def test_stop_at_first_feasible_and_callback():
 
 
 def test_parallel_solver_count_workers():
-    """parallel_solver_count>1 fans out to domain worker threads rather than the engine's
-    built-in multiStart (TeamCountMove must bind to each worker's calculator).
-    Checks that each worker's independent solve ends normally and the best is adopted."""
+    """Each start runs in a Solver of its own, because TeamCountMove reads its start's calculator. The best result
+    is taken.
+    """
     for workers in (2, 4):
         core = generate_demo_data().to_core()
         ts.solve(core, time_limit_seconds=2.0, random_seed=42, parallel_solver_count=workers)
@@ -139,13 +138,9 @@ def _seeded_demo(constraints, team_count_moves=True):
 
 
 def test_picked_constraints_cross_the_team_count_barrier_like_the_default_path():
-    """TeamCountMove runs on both paths.
-
-    The demo's 72 assignments are best spread over 7 teams at medium 1.19523 and over 6
-    at medium 0; only the move's reshape crosses between them. With it, a solve with the
-    default constraints picked reaches the default solve's medium 0 (and, with the same
-    seed and steps, its score; the C++ test checks the identical schedule); without it, it
-    stays on the 7-team optimum.
+    """The demo's 72 assignments cost at best medium 1.19523 on 7 teams and 0 on 6, and only TeamCountMove gets
+    from one to the other. With the default constraints as picks the solve reaches medium 0 like the default
+    solve; without the move it stays on 7 teams.
     """
     default = _seeded_demo(None)
     picked = _seeded_demo(get_constraints())

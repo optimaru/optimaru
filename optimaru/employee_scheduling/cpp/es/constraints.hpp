@@ -1,20 +1,10 @@
 #ifndef ES_CONSTRAINTS_HPP
 #define ES_CONSTRAINTS_HPP
 
-// ---------------------------------------------------------------------------
-// Constraint plugins — umbrella header
-// ---------------------------------------------------------------------------
-// One component per file under score/constraint/; common.hpp holds what all of them
-// need (the calculator aliases) and carries the pattern's documentation. The
-// family bases live with the machinery they share: the assignment family with
-// its compiled delta group in assignment_delta_group.hpp, the day-presence /
-// weekly-minutes / location-presence bases each in their own file next to the
-// components deriving from them.
-//
-// Including this header still gives the whole set, so nothing that used it has
-// to change. Adding a component is a file plus a line in catalogConstraints()
-// below (and in defaultConstraints() when it belongs to the default assembly),
-// plus its entry in the constraint factory of optimaru/employee_scheduling/cpp/bindings.cpp.
+// All constraint components. Each has its own file under score/constraint/, named after its struct;
+// what they share is in common.hpp. To add one: a file, an include here, a line in
+// catalogConstraints() (and in defaultConstraints() for the default set) and an entry in the
+// factory of bindings.cpp.
 
 #include "es/score/constraint/common.hpp"
 #include "es/score/constraint/assignment_constraint.hpp"
@@ -57,12 +47,8 @@
 
 namespace es {
 
-// The default assembly: the eight default constraints at their kDefaultWeight
-// (all 1) and kDefaultLevel — what Solver::solve(schedule) searches on, and
-// equal to the full recompute, ScoreCalculator::score.
-//
-// `defaultConstraints()` hands the whole set back as a ConstraintAssembly, so
-// a caller states only what differs from it:
+// The eight default constraints, each with its own defaults: the same score as the full recompute,
+// ScoreCalculator::score. Change single ones by name:
 //
 //     DecomposedCalculator calc;
 //     defaultConstraints().weight("undesiredDayCost", 5).soft("minRestCost").into(calc);
@@ -81,16 +67,9 @@ inline ConstraintAssembly defaultConstraints() {
 
 inline void addDefaultConstraints(DecomposedCalculator& calc) { defaultConstraints().into(calc); }
 
-// Every component the constraint factory (optimaru/employee_scheduling/cpp/bindings.cpp
-// addConstraintByName) can build, once each, at its default parameters and kDefaultWeight /
-// kDefaultLevel, in factory order (= CONSTRAINT_NAMES): the catalog behind
-// constraint_info() (optimaru::catalog_info(defaultConstraints(),
-// catalogConstraints()) = the eight defaults first, then the 22 rule-only
-// constraints with default_enabled = false; ConstraintAssembly::info() lists
-// unit constraints before global ones, so those 22 come as 16 units, then 6
-// globals). The defaults are restated so this reads as the complete list;
-// catalog_info checks that both assemblies declare them identically. A new
-// component is a line here AND a factory entry.
+// Every component the factory in bindings.cpp can build, once each, at its defaults and in the
+// order of CONSTRAINT_NAMES. constraint_info() reads the catalog off this: the eight defaults, then
+// the 22 others. catalog_info checks that both assemblies declare the defaults alike.
 inline ConstraintAssembly catalogConstraints() {
     ConstraintAssembly assembly;
     assembly.emplace<RequiredSkillCost>();

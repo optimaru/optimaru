@@ -6,20 +6,10 @@
 
 namespace es {
 
-// SOFT, weight 1: workerDayCountInRangeCost. The number of DISTINCT worked
-// days (at `location`; empty = any) a worker (the unit) has within a fixed,
-// contiguous day range [lo, hi], bounded to [min, max] (max < 0 = no upper
-// bound). Raw cost per employee = the shortfall below min plus the excess
-// above max, so 0 = within bounds (the default empty range lo=0, hi=-1 never
-// costs anything). Each instance carries the label
-// "Worker day count[<location|work> <lo>..<hi> <min>..<max|inf>]". The building block for off-count
-// windows: "at least K days off in this window" == "at most (windowDays - K)
-// worked days", so a caller adds one of these per (worker, window) with
-// max = windowLen - minOff, windows clipped to the scheduled days and the bound
-// pre-adjusted for any fixed history. This only sums the planning-day
-// assignments. Scope to the one worker via worker_indices (ScopedUnit). Counts
-// pinned days too, though clipped ranges carry none. Example: two days off in a
-// calendar week -> (lo,hi)=that week, max=len-2.
+// The distinct days worked (at `location`; empty = any) from day lo to day hi: what is missing to
+// min or beyond max (< 0 = no cap). The default range is empty and never costs. Usually for one
+// employee, through worker_indices. At least K days off in a range is max = its length - K. Pinned
+// days count too.
 struct WorkerDayCountInRangeCost final : EsUnitConstraint, DescribesRow {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
@@ -36,8 +26,8 @@ struct WorkerDayCountInRangeCost final : EsUnitConstraint, DescribesRow {
         label = "Worker day count[" + (loc_.empty() ? std::string("work") : loc_) + " " +
                 std::to_string(lo_) + ".." + std::to_string(hi_) + " " + std::to_string(min_) +
                 ".." + (max_ < 0 ? std::string("inf") : std::to_string(max_)) +
-                "]";  // display only; never a lookup key
-        // hi - lo sizes the scratch table below. hi = -1 is the empty default range.
+                "]";  // display only
+        // hi - lo sizes the scratch table. hi = -1 is the empty default range.
         if (lo < 0 || lo > MAX_DAY || hi < -1 || hi > MAX_DAY) {
             throw std::invalid_argument(
                     "worker_day_count_in_range_cost: lo and hi must be days 0.." +

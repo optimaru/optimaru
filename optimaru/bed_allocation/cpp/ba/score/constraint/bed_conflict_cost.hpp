@@ -5,15 +5,9 @@
 
 namespace ba {
 
-// Hard, weight 1000: bedConflictCost — two stays in one bed on the same
-// night. Raw cost per bed = the summed shared nights over every pair of its
-// stays, so 0 = no bed is double-booked on any night (the "no bed" sentinel
-// is never charged).
-//
-// A sum over the pairs INSIDE one unit, so the exact delta of one stay
-// joining or leaving is its overlap with the other occupants: the nights the
-// shared NightOccupancy counts in the bed, O(nights) (the context hears the
-// change before the constraints).
+// Two stays in one bed on the same night. Per bed: the shared nights summed over every pair of its
+// stays. "No bed" is never charged. A stay that joins or leaves costs its overlap with the others,
+// read from NightOccupancy in O(nights).
 struct BedConflictCost final : BaUnitConstraint {
     static constexpr double kDefaultWeight = 1000.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;
@@ -32,7 +26,6 @@ struct BedConflictCost final : BaUnitConstraint {
     void bind_shared_context(optimaru::SharedConstraintContext& context) override {
         nights_ = &optimaru::shared_context_as<NightOccupancy>(context);
     }
-    // The real beds; the sentinel is no bed (detail::RealBeds).
     const std::vector<int>* scoped_units() const override { return beds_.units(); }
     double cost(const BedPlan& plan, int unit, const std::vector<int>& members) const override {
         if (!detail::isRealBed(plan, unit)) return 0.0;

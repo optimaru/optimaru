@@ -2,12 +2,11 @@ from ..._constraint import Constraint
 
 
 class UnassignedTasksCost(Constraint):
-    """Tasks on no employee's list. Default: medium, weight 1.
+    """Tasks in no employee's list, as one total. Default: medium, weight 1.
 
-    soft[0], the domain's medium level: it folds into the engine's hard level
-    **below** the missing-skill count (``engine.hard = hard * 10^9 + medium``), which
-    dominates it lexicographically. Unassigned tasks belong to no unit, so
-    this is a global constraint."""
+    The medium level is folded in below hard (``engine.hard = hard * 10^9 + medium``), so a missing skill always
+    counts more.
+    """
 
     name = "unassigned_tasks_cost"
     label_en = "Unassigned tasks"

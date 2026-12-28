@@ -5,8 +5,7 @@ from ._common import _Scoped
 
 @dataclass(frozen=True)
 class MinConsecutiveDaysCost(_Scoped):
-    """Shortfall below `value` of any run of consecutive worked days ("if you work,
-    work at least `value` days in a row"). Default: soft, weight 1."""
+    """Days missing to `value` in a run of consecutive worked days. Default: soft, weight 1."""
 
     name = "min_consecutive_days_cost"
     label_en = "Min consecutive work days"

@@ -79,7 +79,7 @@ def test_the_cost_at_weight_zero_counts(field, cost):
 def test_a_gender_limitation_needs_the_cost_of_its_value(limitation, cost):
     with pytest.raises(ValueError, match=f"sets gender_limitation, but the constraints leave out {cost}"):
         ba.solve(plan(limitation), time_limit_seconds=0, constraints=without(get_constraints(), cost))
-    # The cost of another value is not needed.
+    # The cost of another limitation is not needed.
     ba.solve(plan(limitation), time_limit_seconds=0, constraints=without(get_constraints(), "female_in_male_room_cost"))
 
 

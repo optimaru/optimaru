@@ -5,9 +5,9 @@ from ._common import _Scoped
 
 @dataclass(frozen=True)
 class MinWeeklyMinutesCost(_Scoped):
-    """Shortfall below `minutes` in EVERY calendar week of the horizon (7-day blocks
-    from `week_anchor`; an idle week costs the full threshold). Default: soft,
-    weight 1."""
+    """Minutes missing to `minutes` in every calendar week of the schedule (7-day blocks from `week_anchor`); a
+    week without work costs all of them. Default: soft, weight 1.
+    """
 
     name = "min_weekly_minutes_cost"
     label_en = "Min minutes per week"

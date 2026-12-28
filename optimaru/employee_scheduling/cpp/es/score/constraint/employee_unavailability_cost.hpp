@@ -5,10 +5,8 @@
 
 namespace es {
 
-// Hard, weight 1: employeeUnavailabilityCost. Raw cost per employee = the
-// minutes of its assigned, non-pinned shifts that fall on its unavailable
-// days (ScoreCalculator::overlapWithDates), so 0 = nobody works on a day they
-// are unavailable.
+// The minutes of the employee's shifts that fall on their unavailable days. Pinned shifts are left
+// out.
 struct EmployeeUnavailabilityCost final : DateOverlapConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;

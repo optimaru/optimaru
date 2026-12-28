@@ -1,5 +1,3 @@
-"""Demo instance solve test: reaching feasible (hard 0) and result consistency."""
-
 import optimaru.bed_allocation as ba
 from optimaru.bed_allocation.constraints import get_constraints
 from optimaru.bed_allocation.demo import generate_demo_data
@@ -14,7 +12,7 @@ def test_demo_solve_reaches_feasible():
 
     assert isinstance(result, BedPlanModel)
     assert result.score_hard == 0
-    # The result score must match a rescoring.
+    # The result's score equals a new scoring.
     replan = result.to_core()
     score = ba.calculate_score(replan)
     assert (score.hard, score.medium, score.soft) == (
@@ -29,7 +27,7 @@ def test_solve_core_plan_in_place():
     returned = ba.solve(plan, time_limit_seconds=2.0, random_seed=7, stop_at_first_feasible=True)
     assert returned is plan
     assert plan.score.is_feasible()
-    # Every stay must be initialized (a real bed or the no-bed sentinel).
+    # No stay is left at -1.
     no_bed = plan.no_bed_value()
     assert all(0 <= value <= no_bed for value in plan.assignment())
 
@@ -48,7 +46,7 @@ def test_on_new_best_callback_fires():
 
 
 def test_solve_leaves_the_callers_config_alone():
-    """The keyword overrides go to a copy of config= (they leaked into later solves)."""
+    """The keyword overrides go to a copy of config=."""
     import copy
 
     config = ba.SolverConfig()
@@ -71,7 +69,6 @@ def test_solve_leaves_the_callers_config_alone():
 
 
 def test_time_limits_must_be_finite_and_non_negative():
-    """The same rule in every package (some accepted -1, all accepted NaN and inf)."""
     import pytest
 
     config = ba.SolverConfig()
@@ -85,8 +82,9 @@ def test_time_limits_must_be_finite_and_non_negative():
 
 
 def test_time_limits_are_at_most_1e9_seconds():
-    """A huge finite limit would overflow the engine's int64 clock arithmetic and read back as a
-    negative budget, stopping the solve after construction; it is refused."""
+    """A huge finite limit would overflow the engine's int64 clock arithmetic to a negative budget, so it is
+    refused.
+    """
     import sys
 
     import pytest
@@ -101,8 +99,7 @@ def test_time_limits_are_at_most_1e9_seconds():
     with pytest.raises(ValueError, match="time_limit_seconds must be at most 1e9 seconds"):
         ba.solve(generate_demo_data().to_core(), time_limit_seconds=sys.maxsize)
 
-    # The largest limit is a real budget: a step-limited solve runs the same steps as under a
-    # 30 s limit instead of stopping after construction.
+    # The largest limit is a real budget: with a step limit the solve runs the same steps as under 30 s.
     def solved(limit: float) -> list[int]:
         config = ba.SolverConfig()
         config.stop.time_limit_seconds = limit
@@ -156,9 +153,7 @@ def test_a_worker_thread_that_cannot_start_raises_instead_of_aborting():
 
 
 def test_stop_at_first_feasible_has_no_soft_floor():
-    """-(2**63) (INT64_MIN) on the soft-side levels means "no floor": the engine compares
-    hard only, so no soft score, however low, misses the stop (toEngineScoreLimit,
-    tested in the C++ suite)."""
+    """-(2**63) (INT64_MIN) on medium and soft means no floor: the engine compares hard only (toEngineScoreLimit)."""
     cfg = ba._build_config(
         time_limit_seconds=None,
         random_seed=None,
@@ -172,9 +167,7 @@ def test_stop_at_first_feasible_has_no_soft_floor():
 
 
 def test_kempe_chain_moves_keep_the_score_exact():
-    """KempeChainMove trades the stays of two beds that share nights. On by default; under
-    full_assert (the score re-checked after every move and undo) on both scoring paths, and from a
-    solved plan."""
+    """Checked with full_assert, on both scoring paths and from a solved plan."""
     assert ba.SolverConfig().custom_moves.kempe_chain is True
     for constraints in (None, get_constraints()):
         plan = generate_demo_data().to_core()

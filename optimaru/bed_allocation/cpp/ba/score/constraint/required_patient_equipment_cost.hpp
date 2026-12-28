@@ -5,15 +5,9 @@
 
 namespace ba {
 
-// Hard, weight 50: requiredPatientEquipmentCost — when the room misses at
-// least one piece of required equipment, the penalty is weighed by the
-// number of required pieces the room DOES have. That is the intended,
-// unit-test-pinned semantics (a room with none of the required
-// equipment therefore costs 0); it is NOT a missing-items count like
-// RequiredSkillCost.
-// Raw cost per bed = sum over its stays whose room misses a required item of
-// nights * (required items present), so 0 = every stay has all of its
-// required equipment, or none of it.
+// Stays in a room that lacks a required piece of equipment. Per bed: the sum over such stays of
+// nights * (required items the room does have). It counts what is there, unlike RequiredSkillCost,
+// so a room with none of the items costs 0. The tests check this.
 struct RequiredPatientEquipmentCost final : PerStayRoomConstraint {
     static constexpr double kDefaultWeight = 50.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;

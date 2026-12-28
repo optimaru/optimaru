@@ -1,6 +1,4 @@
-"""The constraint specs of `optimaru.tournament_scheduling`: selection, the catalog, the five knobs and repeated
-picks.
-"""
+"""The constraint specs: selection, the catalog, the five knobs and repeated picks."""
 
 from types import SimpleNamespace
 
@@ -40,7 +38,7 @@ def solve(constraints=None):
 
 def test_list_constraints_matches_the_spec_names():
     """The core knows every spec's name."""
-    # Unit constraints first, global constraints (the two imbalance terms) after.
+    # Unit constraints first, then the two imbalance globals.
     available = ts.list_constraints()
     assert available == [
         "team_conflict_cost",
@@ -53,11 +51,7 @@ def test_list_constraints_matches_the_spec_names():
 
 
 def test_default_constraints_reproduce_the_full_recompute():
-    """A cost function assembled from all default specs must equal the full recompute.
-
-    Both calculators agree on the same solution. That both paths also search alike (same
-    seed and steps, same end) is checked in test_solve.py and in ts_plugin_test's
-    verifyTeamCountMove()."""
+    """On one solution. That both paths also search alike is checked in test_solve.py and in ts_plugin_test."""
     schedule = build_schedule()
     ts.solve(
         schedule,
@@ -71,7 +65,6 @@ def test_default_constraints_reproduce_the_full_recompute():
 
 
 def test_picking_a_subset_drops_the_other_terms():
-    """Unlisted constraints are not scored — the imbalance terms disappear entirely."""
     baseline = solve()
     assert baseline.soft < 0
 
@@ -80,10 +73,9 @@ def test_picking_a_subset_drops_the_other_terms():
 
 
 def test_reweighting_one_constraint_scales_only_that_term():
-    """Raising only the head-to-head balance weight grows soft only; hard stays put.
-
-    Unavailability stays picked: without it TeamCountMove reaches four teams that play every
-    day, where every pair meets 18 times and the head-to-head term is 0 at any weight."""
+    """Unavailability stays picked: without it TeamCountMove reaches four teams that play every day, where every
+    pair meets 18 times and the meeting imbalance is 0 at any weight.
+    """
     picks = [team_conflict_cost, team_unavailability_cost]
     base = solve([*picks, confrontation_count_imbalance_cost])
     heavier = solve([*picks, ConfrontationCountImbalanceCost(weight=50)])
@@ -92,11 +84,9 @@ def test_reweighting_one_constraint_scales_only_that_term():
 
 
 def test_level_can_be_flipped():
-    """Promoting a soft constraint to hard moves its penalty to the hard level.
-
-    Head-to-head unfairness is never 0 on this instance while unavailability is hard (only
-    one team has no unavailable day, so no four teams can play every day), so raising the
-    level always lands on hard."""
+    """The meeting imbalance is never 0 here: only one team has no unavailable day, so no four teams can play every
+    day.
+    """
     soft_level = solve([team_conflict_cost, team_unavailability_cost, confrontation_count_imbalance_cost])
     assert soft_level.hard == 0 and soft_level.soft < 0
 
@@ -125,7 +115,6 @@ def test_the_spec_no_longer_shadows_the_unavailability_fact():
 
 
 def test_constraint_info_reports_the_cpp_defaults():
-    """The defaults live in C++ only; constraint_info() reads them off the default assembly."""
     # disruption_cost is in no default set: it needs a reference plan.
     rows = [row for row in ts.constraint_info() if row.name != "disruption_cost"]
     assert [row.name for row in rows] == ts.list_constraints()
@@ -139,13 +128,11 @@ def test_constraint_info_reports_the_cpp_defaults():
     ]
 
 
-# The unit constraints (one raw cost per unit); every other constraint is a global (one total).
+# The constraints with one raw cost per unit; the others have one total.
 UNIT_CONSTRAINTS = {"team_conflict_cost", "team_unavailability_cost"}
 
 
 def test_constraint_info_matches_the_raw_cost_metadata():
-    """constraint_costs() reports the same defaults (weight, level) for every constraint,
-    and every entry carries the domain's medium fold (1e6 into soft)."""
     raw = ts.constraint_costs(build_schedule())
     # disruption_cost is in no default set: it needs a reference plan.
     for row in ts.constraint_info():
@@ -165,7 +152,7 @@ def test_constraint_info_matches_the_raw_cost_metadata():
 
 
 def test_weight_none_means_the_component_default():
-    """weight=None scores exactly like the explicit default weights (medium at 1, in medium units)."""
+    """weight=None scores like the explicit default weights."""
     explicit = [type(spec)(weight=row.default_weight) for spec, row in zip(get_constraints(), ts.constraint_info())]
     assert [spec.weight for spec in explicit] == [1, 1, 1, 1]
     schedule = _solved()
@@ -184,7 +171,7 @@ NEAR_MISSES = (
 
 @pytest.mark.parametrize("typo", NEAR_MISSES)
 def test_a_near_miss_of_a_name_is_unknown(typo):
-    """A name one suffix off a real one is still unknown, never a silent match."""
+    """A name one suffix off a real one is still unknown."""
     pick = SimpleNamespace(name=typo, weight=None, level=None, exponent=1.0)
     with pytest.raises(ValueError, match="unknown constraint"):
         ts.solve(build_schedule(), time_limit_seconds=0.1, constraints=[pick])
@@ -193,13 +180,10 @@ def test_a_near_miss_of_a_name_is_unknown(typo):
     assert typo not in ts.list_constraints()
 
 
-# --- The medium level -------------------------------------------------------------
-
-
 def _uneven_loads():
-    """A fully pinned schedule with no hard violation: D0 T0, T1, T2; D1 T1, T2; D2 T1;
-    D3 T1. Loads {1, 4, 2} -> sqrt(14/3) = 2.16025 medium; head-to-heads (0,1)=1 (0,2)=1
-    (1,2)=2 -> sqrt(2/3) = 0.816497 soft."""
+    """A fully pinned schedule with 0 hard: D0 T0, T1, T2; D1 T1, T2; D2 T1; D3 T1. Loads {1, 4, 2} -> sqrt(14/3) =
+    2.16025 medium; meetings (0,1)=1 (0,2)=1 (1,2)=2 -> sqrt(2/3) = 0.816497 soft.
+    """
     slots = [(0, 0), (0, 1), (0, 2), (1, 1), (1, 2), (2, 1), (3, 1)]
     return ts.TournamentSchedule(
         [ts.Team(f"T{t}") for t in range(3)],
@@ -210,7 +194,7 @@ def _uneven_loads():
 
 
 def _engine_score(constraints):
-    """The engine's score of the (fully pinned) uneven schedule under `constraints`."""
+    """The engine's score of the uneven schedule under `constraints`."""
     schedule = _uneven_loads()
     ts.solve(schedule, time_limit_seconds=0.1, random_seed=1, constraints=constraints)
     return schedule.score.hard, schedule.score.soft
@@ -238,8 +222,7 @@ def test_the_medium_level_folds_into_soft_at_1e6():
     ],
 )
 def test_medium_knobs_score_the_same_in_python_and_in_the_engine(spec, expected):
-    """level="hard" / level="soft" move the medium constraint to hard / soft at one unit per raw
-    unit; an explicit weight stays in medium units. Both paths agree."""
+    """On hard or soft the medium constraint costs one unit per raw unit; an explicit weight stays in medium units."""
     raw = ts.constraint_costs(_uneven_loads())
     python = score(raw, [spec])
     engine = _engine_score([spec])
@@ -248,7 +231,7 @@ def test_medium_knobs_score_the_same_in_python_and_in_the_engine(spec, expected)
 
 
 def test_demoting_the_medium_scores_like_the_engine_on_a_solve():
-    """level="soft" on the medium term: the solve's own score equals the pure-Python rescoring."""
+    """With the medium constraint on soft, the solve's own score equals score()."""
     selection = [spec if spec.name != MEDIUM else type(spec)(level="soft") for spec in get_constraints()]
     schedule = _solved(selection)
     python = score(ts.constraint_costs(schedule), selection)
@@ -263,18 +246,13 @@ def _solved(constraints=None):
 
 
 def _raw():
-    """Raw per-constraint costs of one solved solution."""
+    """The raw costs of one solved schedule."""
     schedule = _solved()
     return ts.constraint_costs(schedule), schedule
 
 
 def test_score_reproduces_the_engine_score_exactly():
-    """Python scoring must match the engine's hard/soft exactly.
-
-    The engine reports Score with the medium level folded into soft; `score()`
-    folds the same way (the `medium_fold` of every entry). This assertion pins down, in
-    this package, that `score()` reproduces the engine's applyRaw arithmetic (weights,
-    shaping, per-unit hard rounding)."""
+    """score() folds medium into soft and rounds hard per unit, as the engine does."""
     raw, solution = _raw()
     engine = ts.calculate_score(solution)
     python = score(raw)
@@ -337,14 +315,10 @@ def test_naming_a_constraint_twice_scores_both_picks():
     assert python.soft == pytest.approx(schedule.score.soft)
 
 
-# --- repeated picks and the offset / clip knobs -----------------------------------
-#
-# The hand instance is _hand(): the pinned _uneven_loads() schedule plus three
-# unavailability facts, T0 twice on D0 (it plays D0) and T2 on D3 (it does not). Raw per
-# team (T0, T1, T2): team_unavailability_cost [2, 0, 0], evaluated on T0 and T2 only (the
-# teams with a fact: its "units"); team_conflict_cost [0, 0, 0] on every team; the
-# globals assignment_count_imbalance_cost 2.16025 (medium) and
-# confrontation_count_imbalance_cost 0.816497 (soft).
+# Below, _hand(): the pinned _uneven_loads() schedule plus three unavailability facts, T0 twice on D0 (it plays)
+# and T2 on D3 (it does not). Raw costs (T0, T1, T2): team_unavailability_cost [2, 0, 0], evaluated on T0 and T2
+# only (its "units"), team_conflict_cost [0, 0, 0]; the globals assignment_count_imbalance_cost 2.16025 (medium)
+# and confrontation_count_imbalance_cost 0.816497 (soft).
 
 ASSIGNMENT_IMBALANCE = 2.16025
 CONFRONTATION_IMBALANCE = 0.816497
@@ -361,7 +335,7 @@ def _hand():
 
 
 def _zero_budget(schedule, picks):
-    """The engine's score of the fully pinned `schedule` under `picks` (a solve keeps it)."""
+    """The engine's score of the fully pinned `schedule` under `picks`."""
     before = schedule.assignment()
     config = ts.SolverConfig()
     config.stop.time_limit_seconds = 0
@@ -378,7 +352,7 @@ REPEAT = [TeamUnavailabilityCost(), TeamUnavailabilityCost(weight=2, exponent=2)
 
 
 def test_a_repeated_pick_by_hand():
-    """The facts hit plus twice their square per team: 2 + 2 x 2^2 = 10 hard."""
+    """The facts plus twice their square per team: 2 + 2 x 2^2 = 10 hard."""
     raw = ts.constraint_costs(_hand(), REPEAT)
     assert list(raw) == ["team_unavailability_cost", "team_unavailability_cost#2"]
     first, second = raw.values()
@@ -391,7 +365,7 @@ def test_a_repeated_pick_by_hand():
     expected = (-(2 + 2 * 2**2), 0.0)
     assert expected == (-10, 0.0)
     assert score(raw, REPEAT) == expected
-    # The default costs hold the name once; the second pick reads the same raw costs.
+    # The costs hold the name once; the second pick reads the same numbers.
     assert score(ts.constraint_costs(_hand()), REPEAT) == expected
     assert _agrees(_zero_budget(_hand(), REPEAT), expected)
 
@@ -430,8 +404,7 @@ def test_the_keys_follow_the_pick_order_of_each_name():
 
 
 def test_a_repeated_medium_pick_adds_up():
-    """Both instances stay on the medium level (folded at 10^6); a promoted repeat goes hard
-    (the total rounded per unit: 2.16025 -> 2)."""
+    """Both picks on medium add up there; with a repeat on hard, that one is hard and rounded (2.16025 -> 2)."""
     picks = [AssignmentCountImbalanceCost(), AssignmentCountImbalanceCost(weight=2)]
     expected = (0, -3 * ASSIGNMENT_IMBALANCE * 1e6)
     assert _agrees(score(ts.constraint_costs(_hand()), picks), expected)
@@ -449,17 +422,17 @@ def test_a_repeated_medium_pick_adds_up():
 @pytest.mark.parametrize(
     ("pick", "expected"),
     [
-        # The scoped constraint evaluates T0 (2 facts hit) and T2 (0), never T1.
-        # Hard refuses the literal formula with an offset, so its numbers are checked on soft.
+        # Evaluates T0 (2 facts) and T2 (0), never T1. The literal formula with an offset is on soft, because
+        # hard refuses it.
         (TeamUnavailabilityCost(offset=1), (-1, 0.0)),
         (TeamUnavailabilityCost(level="soft", offset=3, clip=False), (0, 4.0)),  # (2 - 3) + (0 - 3), not 3 teams
         (TeamUnavailabilityCost(offset=-1), (-3, 0.0)),  # a negative offset adds to every non-zero unit
         (TeamUnavailabilityCost(level="soft", offset=-1, clip=False), (0, -4.0)),  # ...or to every evaluated unit
-        # Every team is a unit of team_conflict_cost (all three at 0 here).
+        # Evaluates all three teams, each at 0.
         (TeamConflictCost(level="soft", offset=1, clip=False), (0, 3.0)),
         (TeamConflictCost(level="soft", weight=3, offset=0.5, clip=False), (0, 4.5)),  # -1.5 per team, not rounded
         (TeamConflictCost(offset=1), (0, 0.0)),
-        # The globals' totals are shaped once.
+        # The globals shape their one total.
         (ConfrontationCountImbalanceCost(offset=1, clip=False), (0, -(CONFRONTATION_IMBALANCE - 1))),
         (ConfrontationCountImbalanceCost(offset=0.5, exponent=2), (0, -((CONFRONTATION_IMBALANCE - 0.5) ** 2))),
         (AssignmentCountImbalanceCost(offset=2), (0, -(ASSIGNMENT_IMBALANCE - 2) * 1e6)),
@@ -481,9 +454,9 @@ def test_offsets_by_hand_on_both_paths(pick, expected):
 
 
 def test_only_the_scoped_constraint_reports_units():
-    """team_unavailability_cost evaluates the teams with a fact, and only it carries "units";
-    on a schedule without facts its literal offset charges nothing at all (on soft: its hard
-    default refuses the literal formula with an offset, whatever the units)."""
+    """Only this constraint has "units", the teams with a fact. Without facts its literal offset charges nothing
+    (on soft, because hard refuses it).
+    """
     raw = ts.constraint_costs(_hand())
     assert raw["team_unavailability_cost"]["units"] == [0, 2]
     assert all("units" not in entry for key, entry in raw.items() if key != "team_unavailability_cost")
@@ -492,8 +465,8 @@ def test_only_the_scoped_constraint_reports_units():
     assert plain["team_unavailability_cost"]["units"] == []
     assert score(plain, [pick]) == (0, 0.0)
     assert _agrees(_zero_budget(_uneven_loads(), [pick]), (0, 0.0))
-    # Facts for T0 on D3 and T2 on D2, days they do not play: every raw cost is 0, and
-    # the literal offset charges the two scoped teams, 2 x 2, not all three.
+    # Facts for T0 on D3 and T2 on D2, days they do not play: the raw costs are 0 and the literal offset charges
+    # these two teams, 2 x 2.
     loads = _uneven_loads()
     clear = ts.TournamentSchedule(
         loads.teams,
@@ -559,7 +532,6 @@ def test_score_matches_the_engine_for_repeats_and_offsets(picks):
 
 @pytest.mark.parametrize("picks", list(SELECTIONS.values()), ids=list(SELECTIONS))
 def test_full_assert_solves_with_repeats_and_offsets(picks):
-    """ScoreChecks::Full re-checks the incremental score against a full recompute after every move."""
     schedule = build_schedule()
     config = ts.SolverConfig()
     config.run.full_assert = True
@@ -577,8 +549,7 @@ def test_full_assert_solves_with_repeats_and_offsets(picks):
 
 
 def test_a_soft_constraint_can_move_to_medium():
-    """On medium the head-to-head unfairness is folded at 10^6 next to the load imbalance,
-    on the solver's own score and in score() alike."""
+    """On medium the meeting imbalance is folded at 10^6, like the load imbalance."""
     picks = [team_conflict_cost, team_unavailability_cost, ConfrontationCountImbalanceCost(level=Level.MEDIUM)]
     schedule = _solved(picks)
     raw = ts.constraint_costs(schedule, picks)
@@ -611,16 +582,16 @@ def test_a_pick_without_a_level_is_refused():
 @pytest.mark.parametrize(
     ("picks", "expected"),
     [
-        # _hand(): team_unavailability [2, 0, 0] on T0 and T2, team_conflict [0, 0, 0], the
-        # globals 2.16025 (medium) and 0.816497 (soft). Medium folds into soft at 10^6.
+        # _hand(): team_unavailability [2, 0, 0] on T0 and T2, team_conflict [0, 0, 0], the globals 2.16025
+        # (medium) and 0.816497 (soft). Medium folds into soft at 10^6.
         ([ConfrontationCountImbalanceCost(level="medium")], (0, -CONFRONTATION_IMBALANCE * 1e6)),
         ([ConfrontationCountImbalanceCost(level=Level.HARD)], (-1, 0.0)),  # the total rounded: 0.816497 -> 1
         ([TeamUnavailabilityCost(level="medium", weight=3)], (0, -6e6)),  # weight in medium units
         ([TeamConflictCost(level=Level.SOFT, offset=1, clip=False)], (0, 3.0)),  # three teams at -1
         ([TeamUnavailabilityCost(level="soft", offset=3, clip=False)], (0, 4.0)),  # T0 and T2 only
         ([AssignmentCountImbalanceCost(level=Level.SOFT, weight=2)], (0, -2 * ASSIGNMENT_IMBALANCE)),
-        # A repeat carries its own level and shaping: the facts hit on hard, beyond one per
-        # team on medium, and 2 x (x - 3) on soft over the scoped teams: 2 x (-1 - 3) = -8.
+        # Each pick on its own level: the facts on hard, those beyond one per team on medium, and 2 x (x - 3) on
+        # soft over T0 and T2: 2 x (-1 - 3) = -8.
         (
             [
                 TeamUnavailabilityCost(),
@@ -629,7 +600,7 @@ def test_a_pick_without_a_level_is_refused():
             ],
             (-2, -1e6 + 8),
         ),
-        # The medium global repeated onto all three levels, each total shaped once.
+        # The medium global on all three levels, its total shaped once.
         (
             [
                 AssignmentCountImbalanceCost(),
@@ -706,8 +677,7 @@ def test_the_literal_offset_is_refused_on_hard_on_every_path(pick, offset):
 
 @pytest.mark.parametrize("offset", [3.0, -3.0])
 def test_the_same_literal_pick_on_soft_is_accepted(offset):
-    """(0 - offset) on each of the three teams, on soft, on every path. Medium folds into
-    soft here (at 1e6), so it takes the literal formula too."""
+    """(0 - offset) on each of the three teams. Medium folds into soft, so it takes the literal formula too."""
     pick = TeamConflictCost(level="soft", offset=offset, clip=False)
     expected = (0, 3 * offset)
     assert _agrees(score(ts.constraint_costs(_hand()), [pick]), expected)

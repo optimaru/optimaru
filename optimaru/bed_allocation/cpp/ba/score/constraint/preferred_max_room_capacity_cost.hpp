@@ -5,11 +5,8 @@
 
 namespace ba {
 
-// Soft, weight 8: preferredMaxRoomCapacityCost — every night a patient
-// spends in a room larger than they prefer (a preference, not a capacity
-// overflow). Raw cost per bed = the nights of its stays whose
-// patientPreferredMaximumRoomCapacity is below the room's capacity (no
-// preference = silent), so 0 = every patient's room is small enough.
+// Patients in a larger room than they prefer. Per bed: the nights of the stays whose preferred
+// maximum is below the room's capacity (no preference = 0).
 struct PreferredMaxRoomCapacityCost final : PerStayRoomConstraint {
     static constexpr double kDefaultWeight = 8.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;

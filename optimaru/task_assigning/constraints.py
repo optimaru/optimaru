@@ -1,77 +1,33 @@
-"""Constraint assembly specs — an API for picking the cost function declaratively.
+"""Constraint specs: choose the cost function of a solve.
 
-The default path (`ta.solve(solution)`) enables all six constraints at their default
-weights. This module is the alternative path next to it: pick constraints, change weights,
-change levels, shape the cost, and pass the list to `solve(solution, constraints=...)`.
-
-A constraint list reads one way: one class call per constraint::
+Without ``constraints=``, `ta.solve(solution)` scores every default constraint at its default weight. With a
+list, only the listed constraints are scored::
 
     import optimaru.task_assigning as ta
     from optimaru.task_assigning.constraints import (
         RequiredSkillCost, SquaredMakespanCost, UnassignedTasksCost, get_constraints,
     )
 
-    ta.solve(solution, constraints=get_constraints())           # the defaults as-is
+    ta.solve(solution, constraints=get_constraints())           # the defaults
     ta.solve(solution, constraints=[                             # picked
         RequiredSkillCost(), UnassignedTasksCost(), SquaredMakespanCost(weight=10),
     ])
 
-Only listed constraints are scored — leave one out and its term disappears from the
-score. (The module also carries ready-made default instances: ``required_skill_cost``
-is ``RequiredSkillCost()``, and so on.)
+Every spec takes ``weight``, ``level``, ``exponent``, ``offset`` and ``clip`` (see `optimaru._constraint`);
+`ta.constraint_info()` reports the defaults. The levels are hard, medium and soft, and a weight is in units of
+the level in effect. A unit is an employee, idle ones included; UnassignedTasksCost has one total.
 
-Every spec takes five knobs:
+Medium is folded in below hard (``engine.hard = hard * 10^9 + medium``), so ``clip=False`` with an offset is
+refused on both: hard 0 must mean no violation. The makespan and the priority end times share the soft level;
+the default weight 10^7 of SquaredMakespanCost keeps it above them.
 
-- ``weight``   linear multiplier on the constraint cost, in units of its level.
-               ``None`` = the C++ component default (``ta.constraint_info()``
-               lists them).
-- ``level``    ``None`` = the default level, otherwise a ``Level`` or its name
-               (``Level.MEDIUM`` or ``"medium"``). Any flippable constraint may
-               take any of the three levels.
-               ``UnassignedTasksCost`` is the one **medium** constraint by default
-               (soft[0], folded into the engine's hard level BELOW the
-               missing skills: ``engine.hard = hard * 10^9 + medium``): ``level="hard"`` charges one hard unit
-               (10^9 engine-hard units) per unassigned task, ``level="soft"`` one
-               soft unit per unassigned task, and a ``weight`` is in units of the level in effect.
-               A constraint moved onto medium counts in that below-hard level too,
-               rounded per unit like a hard one.
-- ``exponent`` sign-preserving power shaping: ``weight * sign(c) * |c| **
-               exponent``, per employee for the unit constraints and on the total
-               for the global ``UnassignedTasksCost``. 2.0 = squared, so
-               concentrated violations grow much costlier.
-- ``offset``   (keyword) shifts that shaping, at the same granularity; 0.0 = none.
-- ``clip``     (keyword) ``True`` (the default) counts only what lies beyond the
-               offset, ``max(0, c - offset) ** exponent``; ``False`` shapes
-               ``c - offset`` as it is, so an employee below the offset — an idle
-               one (cost 0) included — lowers the penalty. With an offset it is
-               refused on hard (``RequiredSkillCost`` by default) and on medium
-               (``UnassignedTasksCost`` by default), since medium folds below
-               hard here and so counts toward the hard score, and hard 0 must
-               mean no violation.
-
-The same constraint may be picked several times; each pick is scored on its own with
-its own knobs and the picks add up. The critical end times per employee, plus the
-square of the part beyond 120 minutes::
+The same constraint may be picked several times, each with its own knobs, and the picks add up. The critical end
+times per employee, plus the square of the part beyond 120 minutes::
 
     ta.solve(solution, constraints=[
         *get_constraints(),
         CriticalPriorityTaskEndTimeCost(exponent=2, offset=120),
     ])
-
-``ta.constraint_costs(solution, picks)`` keys the second pick
-``"critical_priority_task_end_time_cost#2"``.
-
-This domain scores four score levels (hard[0], soft[0..2]) on the engine's
-three: hard (``required_skill_cost``), medium (``unassigned_tasks_cost``) and soft
-(the other four). soft[1] and soft[2] share the soft level; the default weight 10^7 of
-``squared_makespan_cost`` is what keeps the makespan term above the priority end
-times, so a weight you pass is a share within the same level (see `cpp/ta/model/domain.hpp`).
-
-Names (`name`) are the C++ component names in snake_case
-(``RequiredSkillCost`` -> ``required_skill_cost``). The core derives them
-mechanically, so there is no hand-maintained alias table — check them with
-`ta.list_constraints()`. Module-level instance names use the same snake_case,
-so they match the strings `list_constraints()` prints.
 """
 
 from .._constraint import Constraint, Level, Score, adopt_spec_classes, score_costs, select
@@ -148,7 +104,7 @@ unassigned_tasks_cost = UnassignedTasksCost()
 #: Not a default: pick it with a reference plan, ``DisruptionCost(reference=...)``.
 disruption_cost = DisruptionCost()
 
-# The default set, in list_constraints() order (unit constraints first, the global after).
+# The default set, in list_constraints() order.
 _DEFAULTS = (
     required_skill_cost,
     squared_makespan_cost,
@@ -193,30 +149,18 @@ def get_constraints(constraints: list[Constraint] | None = None) -> list[Constra
 
 
 def score(costs: dict, constraints: list[Constraint] | None = None) -> Score:
-    """Apply specs to raw constraint costs and produce a score — pure Python.
+    """Score raw constraint costs in Python, without a solver.
 
-    ``costs`` is what `ta.constraint_costs(solution)` returns: per constraint, the
-    **raw** cost of each unit (before weight, exponent, offset and level rounding),
-    its default weight and level, and the domain's medium fold (on every entry).
-    Fetch it once and rescore with different weights without re-solving::
+    ``costs`` is what `ta.constraint_costs(solution)` returns. Fetch it once and rescore it with other weights::
 
         raw = ta.constraint_costs(solution)
         score(raw)                     # default set
         score(raw, [RequiredSkillCost(), SquaredMakespanCost(weight=10)])
         score(raw, [MinorPriorityTaskEndTimeCost(), MinorPriorityTaskEndTimeCost(exponent=2, offset=60)])
 
-    No solver and no search are involved. The arithmetic matches the engine —
-    each unit contributes ``weight * shape(cost, exponent, offset, clip)`` (a second
-    pick of a constraint reads the same raw costs with its own knobs), hard and medium
-    contributions are **rounded per unit** before summing, and the medium level
-    folds below hard: ``hard * 10^9 + medium`` (even when no medium constraint is
-    picked).
-
-    When ``constraints`` is given, only those constraints are scored — the same
-    semantics as `get_constraints`. Unknown names raise ValueError.
-
-    The returned value is the **engine-level** (hard, soft): the hard level carries
-    ``hard * 10^9 + soft0`` and the soft level ``soft1 * 10^7 + soft2`` at the default
-    weights, so to compare with the split levels of `solution.score`, fold the same way first.
+    The result equals the engine's: each unit contributes ``weight * shape(cost, exponent, offset, clip)``, hard
+    and medium contributions rounded per unit. Only the listed constraints are scored (None = the defaults).
+    Unknown names raise ValueError. It is the engine-level (hard, soft): ``hard * 10^9 + soft0`` and, at the
+    default weights, ``soft1 * 10^7 + soft2``.
     """
     return score_costs(costs, get_constraints(constraints))

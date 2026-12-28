@@ -1,5 +1,4 @@
-"""The demo instance: returns a 4 task type, 4 customer,
-8 employee, 28 task instance as a pydantic model."""
+"""The demo instance: 4 task types, 4 customers, 8 employees and 28 tasks."""
 
 from .models import CustomerModel, EmployeeModel, TaskAssigningSolutionModel, TaskModel, TaskTypeModel
 
@@ -56,8 +55,7 @@ _EMPLOYEES = [
     ),
 ]
 
-# (task_type_code, index_in_task_type, customer_id, priority)
-# The 28 demo tasks, in id order (ids 1..28).
+# (task_type_code, index_in_task_type, customer_id, priority), ids 1..28 in this order.
 _TASKS = [
     ("SV", 1, "2", "MINOR"),
     ("AL", 1, "4", "MAJOR"),
@@ -91,7 +89,7 @@ _TASKS = [
 
 
 def generate_demo_data() -> TaskAssigningSolutionModel:
-    """The demo instance (every task unassigned)."""
+    """The demo instance, with every task unassigned."""
     return TaskAssigningSolutionModel(
         task_types=[
             TaskTypeModel(code=code, title=title, base_duration=duration, required_skills=skills)

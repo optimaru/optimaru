@@ -1,33 +1,24 @@
-"""Task assigning — Python wrapper of the C++ solver on the optimaru engine.
+"""Task assigning: give tasks to employees, in the order each employee does them, so that everyone has the skills
+and the work ends early.
 
-`Customer`/`TaskType`/`Task`/`Employee`/`TaskAssigningSolution`/`Score`/
-`Solver`/`SolverConfig` and `calculate_score` come from the compiled C++ core (`_core`).
-The decision variable is each `Employee.tasks` — the ordered list of task indices the
-employee performs back to back. A task in no list is unassigned.
+The decision is `Employee.tasks`, the ordered list of task indices of an employee, done back to back. A task in
+no list is unassigned. `calculate_score` and a solve set the derived fields::
 
-Derived values (recomputed by `calculate_score`/`Solver.solve`):
+    task.employee    the employee whose list has the task (-1 = unassigned)
+    task.start_time  min_start_time for the first task, then max(end of the previous task, min_start_time)
+    duration         base_duration x affinity multiplier (HIGH 1 / MEDIUM 2 / LOW 3 / NONE 4)
 
-    task.employee    == index of the employee owning the list (-1 == unassigned)
-    task.start_time  == the first task gets its own min_start_time,
-                        later tasks max(end of the previous task, min_start_time)
-    duration         == base_duration x affinity multiplier (HIGH 1 / MEDIUM 2 /
-                        LOW 3 / NONE 4)
+The score has four levels, compared from left to right. At the default weights::
 
-Score convention (four score levels, [1]hard/[3]soft; all penalties),
-at the default weights:
-  hard[0]  required_skill_cost          required skills the employee lacks
-  soft[0]  unassigned_tasks_cost        1 per unassigned task (the medium level)
-  soft[1]  squared_makespan_cost        endTime^2 per employee
-  soft[2]  {critical|major|minor}_priority_task_end_time_cost
-                                        endTime x 4 / x 2 / x 1
-Internally it maps onto Score(int64, double) as
-`engine.hard = hard * 10**9 + soft0` (the medium level folds below hard) and
-`engine.soft = soft1 * 10**7 + soft2` (squared_makespan_cost's default weight is 10**7);
-level order preserved, see cpp/ta/model/domain.hpp for the exact rules.
-`constraint_info()` lists every constraint with its default level and weight; change one
-through a constraint selection (see `optimaru.task_assigning.constraints`).
+    hard   missing skills
+    soft0  unassigned tasks (the medium level)
+    soft1  squared end time per employee
+    soft2  end times of the tasks x 4 (critical) / x 2 (major) / x 1 (minor)
 
-The high-level entry point is `solve`::
+The engine has two: ``engine.hard = hard * 10**9 + soft0`` and ``engine.soft = soft1 * 10**7 + soft2``.
+`constraint_info()` lists the constraints with their default levels and weights.
+
+Usage::
 
     import optimaru.task_assigning as ta
     from optimaru.task_assigning.demo import generate_demo_data
@@ -35,8 +26,6 @@ The high-level entry point is `solve`::
     solution = generate_demo_data()      # models.TaskAssigningSolutionModel
     result = ta.solve(solution, time_limit_seconds=10.0, random_seed=42)
     print(result.score_hard, result.score_soft0, result.score_soft1, result.score_soft2)
-
-The pydantic mirror (for serialization) is in `optimaru.task_assigning.models`.
 """
 
 from typing import TypeVar
@@ -98,8 +87,7 @@ __all__ = [
 
 def _build_config(**settings) -> SolverConfig:
     """`solve()`'s `config` and keyword overrides as the `SolverConfig` of the solve."""
-    # Stop as soon as hard 0 + every task assigned is reached: -(2**63) on soft1/soft2
-    # is "no floor", so no soft total, however low, misses the stop.
+    # Stop at hard 0 with every task assigned: -(2**63) on soft1 and soft2 means no floor there.
     return solver_config(SolverConfig, first_feasible_limit=(0, 0, -(2**63), -(2**63)), **settings)
 
 
@@ -120,26 +108,24 @@ def solve(
     config=None,
     constraints=None,
 ) -> _Problem:
-    """High-level API that solves a task assigning problem and returns it in the same shape.
+    """Solve `solution` and return it solved.
 
-    ``solution`` is a `_core.TaskAssigningSolution` (solved in place and
-    returned) or a `models.TaskAssigningSolutionModel` (converted to the engine shape,
-    solved, and returned as a new model, the one passed in left as it was).
+    A `_core.TaskAssigningSolution` is solved in place; a `models.TaskAssigningSolutionModel` is not changed: a
+    new solved model comes back. The score is ``.score`` (``.hard``, ``.soft0``, ``.soft1``, ``.soft2``) of the
+    engine object, ``score_hard`` ... ``score_soft2`` of the model.
 
-    ``config`` becomes the base settings (`SolverConfig`; None = engine default
-    30 s budget). Explicit keyword arguments override config.
-    ``stop_at_first_feasible`` stops as soon as hard 0 (including 0 unassigned) is
-    reached. ``on_new_best`` is called with ``(step, Score)`` on every new best.
+    ``config`` holds the base settings (None = the engine's defaults: 30 s); the other keywords override it.
+    ``stop_at_first_feasible`` stops as soon as hard is 0 and every task is assigned. ``on_new_best(step,
+    score)`` is called on every new best solution. ``full_assert`` checks every incremental score against a full
+    recompute (debugging, much slower).
 
-    ``constraints`` picks the cost function directly
-    (see `optimaru.task_assigning.constraints`). Only the listed constraints are scored; None
-    uses all six default constraints at their default weights::
+    ``constraints`` is the cost function (see `optimaru.task_assigning.constraints`), None = the defaults::
 
         from optimaru.task_assigning.constraints import get_constraints
         ta.solve(solution, constraints=get_constraints())
 
-    On the model, a parameter set away from its default whose costs the constraints leave out
-    is refused with ValueError (`models.parameter_uses`); an engine object is solved as given.
+    A model that sets a parameter whose costs the selection leaves out is refused with ValueError
+    (`models.parameter_uses`).
     """
     cfg = _build_config(
         time_limit_seconds=time_limit_seconds,

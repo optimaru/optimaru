@@ -5,8 +5,9 @@ from ._common import _Scoped
 
 @dataclass(frozen=True)
 class RestAfterLocationRunCost(_Scoped):
-    """After any run of `location` days, the worked days among the next `rest_days`
-    days (which must be fully off). Default: hard, weight 1."""
+    """Worked days among the `rest_days` days after a run of days at `location`, which must be free. Default: hard,
+    weight 1.
+    """
 
     name = "rest_after_location_run_cost"
     label_en = "Rest after location run"

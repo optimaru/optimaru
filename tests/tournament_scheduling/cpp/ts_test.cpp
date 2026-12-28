@@ -1,12 +1,4 @@
-// Tournament-scheduling unit tests (engine test/ style: check() + non-zero exit
-// on any failure):
-//   (a) every constraint verified against hand-computed scores
-//   (b) incremental score == full recompute across a long random walk driven
-//       through the engine's Editor protocol (before/set/after)
-//   (c) a small instance solved under ScoreChecks::ScoreChecks::Full
-//   (d) pinned assignments keep their team through a solve
-//   (e) the loaded-team-count macro move reaches an optimum that no
-//       change/swap move can reach
+// Unit tests of the tournament scheduling solver.
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -36,8 +28,7 @@ void checkScore(const std::string& label, const Score& actual, long expectedHard
     if (!ok) ++failures;
 }
 
-// Base problem: `teamCount` anonymous teams and `dayCount` days, no
-// assignments yet.
+// `teamCount` teams and `dayCount` days, no assignments yet.
 TournamentSchedule makeBase(int teamCount, int dayCount) {
     TournamentSchedule s;
     for (int t = 0; t < teamCount; ++t) s.teams.push_back({"T" + std::to_string(t)});
@@ -54,18 +45,15 @@ void addAssignment(TournamentSchedule& s, int day, int team = -1) {
     s.teamAssignments.push_back(assignment);
 }
 
-// -------------------------------------------------------------------------
-// (a) Each constraint against hand-computed scores. Reference values:
+// Each constraint by hand, with (6 significant digits, HALF_EVEN):
 //   sqrt(1/2)  -> 0.707107   sqrt(2)    -> 1.41421
-//   sqrt(2/3)  -> 0.816497   sqrt(10/7) -> 1.19523   (6 s.f., HALF_EVEN)
-// The engine soft = -(medium * 1e6 + soft), see ts::kMediumFold.
-// -------------------------------------------------------------------------
+//   sqrt(2/3)  -> 0.816497   sqrt(10/7) -> 1.19523
+// Engine soft = -(medium * 1e6 + soft).
 void verifyConstraints() {
     std::printf(
             "== (a) Verifying constraints against hand-computed scores "
             "==\n");
 
-    // LoadBalance::unfairness building block itself.
     check(ScoreCalculator::unfairness({}) == 0.0, "unfairness({}) == 0");
     check(ScoreCalculator::unfairness({5}) == 0.0, "unfairness({5}) == 0");
     check(std::fabs(ScoreCalculator::unfairness({3, 2}) - 0.707107) < 1e-12,
@@ -75,9 +63,8 @@ void verifyConstraints() {
     check(std::fabs(ScoreCalculator::unfairness({11, 11, 10, 10, 10, 10, 10}) - 1.19523) < 1e-12,
           "unfairness({11,11,10,10,10,10,10}) == 1.19523");
 
-    // hard 1: teamConflictCost — T0 three times on
-    // D0 (3 pairs), T1 on D1 and D2 (0 pairs). Medium: loads {3, 2} ->
-    // 0.707107; no confrontations (same-team pairs are excluded).
+    // teamConflictCost: T0 three times on D0 (3 pairs), T1 on D1 and D2 (0). Medium: loads {3, 2}
+    // -> 0.707107. No meetings: a team does not meet itself.
     {
         TournamentSchedule s = makeBase(3, 3);
         addAssignment(s, 0, 0);
@@ -87,9 +74,8 @@ void verifyConstraints() {
         addAssignment(s, 2, 1);
         checkScore("teamConflictCost (basic)", ScoreCalculator::score(s), -3, -707107.0);
     }
-    // hard 2: teamUnavailabilityCost — penalties
-    // (T0, D0) and (T1, D1) both hit (+ T1 twice on D1 = 1 hard pair).
-    // Medium: loads {1, 3} -> sqrt(2) = 1.41421.
+    // teamUnavailabilityCost: the penalties (T0, D0) and (T1, D1) both count, T1 twice on D1 is 1
+    // hard pair. Medium: loads {1, 3} -> sqrt(2) = 1.41421.
     {
         TournamentSchedule s = makeBase(3, 3);
         addAssignment(s, 0, 0);
@@ -100,14 +86,14 @@ void verifyConstraints() {
         s.unavailabilityPenalties.push_back({1, 1});
         checkScore("teamUnavailabilityCost (basic)", ScoreCalculator::score(s), -3, -1414210.0);
     }
-    // hard 2: a penalty whose (team, day) has no assignment costs nothing.
+    // A penalty on a day the team does not play: no cost.
     {
         TournamentSchedule s = makeBase(3, 3);
         addAssignment(s, 0, 0);
         s.unavailabilityPenalties.push_back({2, 0});
         checkScore("teamUnavailabilityCost miss", ScoreCalculator::score(s), 0, 0.0);
     }
-    // hard 2: duplicate penalty facts each count.
+    // Two facts for one day count twice.
     {
         TournamentSchedule s = makeBase(3, 3);
         addAssignment(s, 0, 0);
@@ -115,38 +101,33 @@ void verifyConstraints() {
         s.unavailabilityPenalties.push_back({0, 0});
         checkScore("teamUnavailabilityCost duplicate facts", ScoreCalculator::score(s), -2, 0.0);
     }
-    // medium 3: assignmentCountImbalanceCost — one
-    // assignment each -> perfectly fair, everything 0.
+    // assignmentCountImbalanceCost: one assignment each, everything 0.
     {
         TournamentSchedule s = makeBase(3, 3);
         addAssignment(s, 0, 0);
         addAssignment(s, 1, 1);
         addAssignment(s, 2, 2);
         checkScore("assignmentCountImbalanceCost fair", ScoreCalculator::score(s), 0, 0.0);
-        // T2 twice while everyone else once: loads {1, 1, 2} -> 0.816497.
-        // Confrontations: only (T0, T2) on D0, a single loaded pair -> 0.
+        // T2 twice, the others once: loads {1, 1, 2} -> 0.816497. Only (T0, T2) meet, on D0: a
+        // single pair -> 0.
         addAssignment(s, 0, 2);
         checkScore("assignmentCountImbalanceCost unfair", ScoreCalculator::score(s), 0, -816497.0);
     }
-    // soft 4: confrontationCountImbalanceCost — three
-    // teams meet pairwise once on D0 -> perfectly even, everything 0.
+    // confrontationCountImbalanceCost: three teams meet once each on D0, everything 0.
     {
         TournamentSchedule s = makeBase(3, 3);
         addAssignment(s, 0, 0);
         addAssignment(s, 0, 1);
         addAssignment(s, 0, 2);
         checkScore("confrontationCountImbalanceCost even", ScoreCalculator::score(s), 0, 0.0);
-        // + T2 again on D0: confrontations (0,1)=1 (0,2)=2 (1,2)=2 ->
-        // 0.816497 soft; loads {1,1,2} -> 0.816497 medium; T2's day pair -> 1
-        // hard.
+        // T2 again on D0: meetings (0,1)=1 (0,2)=2 (1,2)=2 -> 0.816497 soft; loads {1,1,2} ->
+        // 0.816497 medium; T2 twice that day -> 1 hard.
         addAssignment(s, 0, 2);
         checkScore("confrontationCountImbalanceCost uneven", ScoreCalculator::score(s), -1,
                    -816497.816497);
     }
-    // soft 4: confrontation counts multiply per assignment pair: T0 twice +
-    // T1 once on D0 -> the (T0, T1) pair has 2 confrontations (single loaded
-    // pair -> unfairness 0); T0's own day pair -> 1 hard; loads {2, 1} ->
-    // 0.707107.
+    // T0 twice and T1 once on D0 meet twice (a single pair -> unfairness 0); T0's own pair -> 1
+    // hard; loads {2, 1} -> 0.707107.
     {
         TournamentSchedule s = makeBase(3, 3);
         addAssignment(s, 0, 0);
@@ -154,7 +135,7 @@ void verifyConstraints() {
         addAssignment(s, 0, 1);
         checkScore("confrontation multiplicity", ScoreCalculator::score(s), -1, -707107.0);
     }
-    // Unassigned assignments contribute nothing (also not to penalties).
+    // Unassigned assignments cost nothing, on unavailable days too.
     {
         TournamentSchedule s = makeBase(3, 3);
         s.unavailabilityPenalties.push_back({0, 0});
@@ -162,7 +143,7 @@ void verifyConstraints() {
         addAssignment(s, 0, 1);
         checkScore("unassigned contributes nothing", ScoreCalculator::score(s), 0, 0.0);
     }
-    // Pinned assignments are scored like any other assignment.
+    // Pinned assignments are scored like the others.
     {
         TournamentSchedule s = makeBase(3, 3);
         addAssignment(s, 0, 0);
@@ -201,12 +182,8 @@ TournamentSchedule buildRandomInstance(int teamCount, int dayCount, int perDay,
     return s;
 }
 
-// -------------------------------------------------------------------------
-// (b) Incremental score == full recompute across a random walk of change and
-// swap moves (including unassignments), driven through the Editor so
-// the before/set/after hook contract is exercised exactly like in the
-// engine.
-// -------------------------------------------------------------------------
+// Random change and swap moves through the engine's Editor, unassignments too: incremental == full
+// recompute.
 void verifyIncremental() {
     std::printf("== (b) Verifying incremental scoring == full recompute ==\n");
     TournamentSchedule s = buildRandomInstance(/*teams*/ 5,
@@ -228,13 +205,11 @@ void verifyIncremental() {
     const int steps = 3000;
     for (int step = 0; step < steps; ++step) {
         if (unit(rng) < 0.75) {
-            // ChangeMove; 10% of the time to unassigned (-1), like the
-            // construction heuristic's starting state.
+            // A change move; 10% go to unassigned (-1), the construction's starting state.
             const int assignment = static_cast<int>(rng() % assignmentCount);
             const int value = (unit(rng) < 0.10) ? -1 : static_cast<int>(rng() % value_count);
             editor.assign(assignment, value);
         } else {
-            // SwapMove.
             const int a = static_cast<int>(rng() % assignmentCount);
             const int b = static_cast<int>(rng() % assignmentCount);
             const int va = s.teamAssignments[a].team;
@@ -242,7 +217,7 @@ void verifyIncremental() {
             editor.assign(a, vb);
             editor.assign(b, va);
         }
-        // Full recompute on the same assignment.
+        // A full recompute on the same teams.
         for (int i = 0; i < assignmentCount; ++i) {
             shadow.teamAssignments[i].team = s.teamAssignments[i].team;
         }
@@ -295,10 +270,7 @@ void verifyFullAssertSolve() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (d) Pinned assignments keep their team through a solve, every assignment
-// ends up assigned, and the small instance reaches 0hard.
-// -------------------------------------------------------------------------
+// Pinned assignments keep their team, every assignment gets one, and hard is 0.
 void verifyPinnedSolve() {
     std::printf("== (d) Pinned assignment survives a solve ==\n");
     TournamentSchedule s = buildRandomInstance(/*teams*/ 6,
@@ -324,15 +296,10 @@ void verifyPinnedSolve() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (e) The loaded-team-count macro move: assignmentCountImbalanceCost balances
-// over the LOADED teams only, so 72 assignments over 7 teams can never beat
-// unfairness sqrt(10/7), while the same 72 over 4 teams (18 each, every pair
-// meeting 18 times) scores a perfect 0hard/0soft. Reaching it means emptying
-// three whole teams, which no change/swap move can do — every intermediate
-// state is far worse than both ends. Without Config::team_count_moves the
-// solver stalls at -1195232.563480soft here.
-// -------------------------------------------------------------------------
+// TeamCountMove: 72 assignments over 7 teams are at best at unfairness sqrt(10/7); over 4 teams (18
+// each, every pair meets 18 times) the score is 0 on both levels. Getting there empties three
+// teams, and every step of change and swap moves on that way is far worse than both ends. Without
+// Config::team_count_moves the solver stays at -1195232.563480 soft here.
 void verifyTeamCountMove() {
     std::printf("== (e) Loaded-team-count macro move ==\n");
     TournamentSchedule s = makeBase(7, 18);

@@ -10,47 +10,33 @@
 
 namespace es {
 
-// ---------------------------------------------------------------------------
-// RowRules: a unit constraint's rule in the terms of one worker's row
-// ---------------------------------------------------------------------------
-// A move that builds a worker's row day by day needs to know what a rule reads
-// of the days so far (a run length, a count), which cost() does not tell: it
-// only prices a finished row. A constraint that says so derives from
-// DescribesRow as well and adds its rule in these terms. Each entry's raw cost
-// is the constraint's own (before its exponent, offset and weight).
+// What a unit constraint asks of one employee's row of days, for a move that builds the row day by
+// day: cost() only prices a finished one. A constraint that can say it also derives from
+// DescribesRow. The costs are raw, before exponent, offset and weight; an entry does not name its
+// constraint, so ask each one with a RowRules of its own.
 //
-// A row holds at most one shift a day: a constraint that counts distinct days
-// and one that counts shifts say the same thing here.
+// A row has at most one shift per day. Only moves read this, the score is cost()'s: an entry may
+// leave out what a row built from scratch does not meet (runs or weeks of pinned days only, a week
+// before the first or after the last shift), and the move's guess is then a little off.
 //
-// The description serves moves only. The score is cost()'s, so an entry may
-// leave out what a row built from scratch does not meet (a run or a week made
-// only of pinned days, a week before the first or after the last shift of the
-// schedule): a move then proposes a row that scores a little other than it
-// expected, and the objective judges it.
-//
-// "location" "" = any work, as in the constraints. Bounds: min 0 and
-// max kNoMax bind nothing (kNoMax is the largest integer: compare with it, do
-// not add to it).
-//
-// Ask each constraint with a RowRules of its own: an entry does not say which
-// constraint, weight or level it came from.
+// Location "" = any work. min 0 and max kNoMax bind nothing (kNoMax is the largest integer: do not
+// add to it).
 struct RowRules {
     static constexpr std::int64_t kNoMax = std::numeric_limits<std::int64_t>::max();
 
-    // Maximal runs of consecutive days at `location`: the shortfall of a run
-    // below min and the excess of one above max, in days. A run that reaches
-    // the last day has no shortfall when `waive_min_at_end`.
+    // Runs of consecutive days at `location`: the days missing to min or beyond max. With
+    // `waive_min_at_end` a run that reaches the last day is never too short.
     struct Run {
         std::string location;
         std::int64_t min = 0, max = kNoMax;
         bool waive_min_at_end = true;
     };
-    // Runs of days off between two worked days: shortfall and excess, in days.
+    // Runs of days off between two worked days: the days missing or beyond.
     struct Gap {
         std::int64_t min = 0, max = kNoMax;
     };
-    // After `work_days` or more worked days in a row, `rest_days` off before
-    // the next work: the shortfall, in days.
+    // After `work_days` or more worked days in a row, the days missing to `rest_days` off before
+    // the next work.
     struct RestAfterRun {
         int work_days = 0, rest_days = 0;
     };
@@ -58,14 +44,10 @@ struct RowRules {
     struct Pattern {
         std::vector<std::string> tokens;
     };
-    // The sum over the days first_day..last_day of 1 (`minutes` false) or of
-    // the shift's length (`minutes` true) for each shift at `location`: the
-    // shortfall below min and the excess above max. `days`, when not empty,
-    // has a cell for each day of the horizon and marks the days that count.
-    // The range is the rule's own, not clipped to the horizon: it may end
-    // past the last day (the week the horizon cuts, a range the caller
-    // named) or lie past it altogether. No shift starts on those days, so
-    // they add nothing; walk first_day..min(last_day, horizon - 1).
+    // Over the days first_day..last_day, the number of shifts at `location` (or their minutes, with
+    // `minutes`): what is missing to min or beyond max. `days`, when not empty, marks per day of
+    // the schedule which ones count. The range may end after the last day, or be past it
+    // altogether: walk first_day..min(last_day, horizon - 1).
     struct Total {
         int first_day = 0, last_day = -1;
         std::string location;
@@ -73,9 +55,8 @@ struct RowRules {
         std::int64_t min = 0, max = kNoMax;
         std::vector<char> days;
     };
-    // Weekends with work on their Saturday or Sunday: the excess above max.
-    // `first_weekday` is the weekday of day 0 (0 = Monday).
-    // No constraint of this repository limits weekends; one of yours may.
+    // Weekends with work on Saturday or Sunday, beyond max. `first_weekday` is the weekday of day 0
+    // (0 = Monday). For constraints a build adds; none here limits weekends.
     struct Weekends {
         int max = 0;
         int first_weekday = 0;
@@ -94,13 +75,12 @@ struct RowRules {
     }
 };
 
-// The second base of a unit constraint that describes its rule. `horizon` =
-// the days of the schedule (the last day a shift starts on, plus 1).
+// Second base of a unit constraint that describes itself. `horizon` = the last day a shift starts
+// on, plus 1.
 struct DescribesRow {
     virtual ~DescribesRow() = default;
-    // Adds this constraint's rule for `unit` to `rules`. Nothing added means
-    // that the constraint does not apply to that worker or that RowRules
-    // cannot say what it counts (a shift scope), not that no rule binds.
+    // Adds what this constraint asks of `unit` to `rules`. Nothing added means that it does not
+    // apply to the employee, or that RowRules cannot express it (a shift scope).
     virtual void describe_row(const EmployeeSchedule& schedule, int unit, int horizon,
                               RowRules& rules) const = 0;
 };

@@ -15,28 +15,17 @@
 
 namespace ba {
 
-// ---------------------------------------------------------------------------
-// Score  (hard / medium / soft)
-// ---------------------------------------------------------------------------
-// The domain scores on hard / medium / soft levels; the generic engine
-// (core/optimaru/) only knows Score(int64 hard, double soft). Mapping rule:
+// The score has three levels, the engine's (int64 hard, double soft) two:
 //
 //   engine.hard = hard
-//   engine.soft = medium * kMediumUnit + soft      (kMediumUnit = 10^9)
+//   engine.soft = medium * kMediumUnit + soft
 //
-// All bed-allocation constraints penalize whole stay-nights, so medium and
-// soft are integers; with |soft| < 10^9 the medium level strictly dominates
-// the soft level inside the engine's double (exact up to 2^53), preserving
-// the hard / medium / soft lexicographic order. |soft| is bounded by
-// ~228 * totalStayNights at the default weights (the components'
-// kDefaultWeight, ba/score/constraint/*.hpp), so the mapping is exact for any
-// instance with fewer than ~4.3 million stay-nights.
+// Medium and soft are integers at the default weights (all constraints count nights). Medium
+// dominates while |soft| < 10^9, and the double is exact up to 2^53: |soft| is at most ~228 per
+// stay-night, so any plan below ~4.3 million stay-nights is safe.
 //
-// The fold is declared ONCE, here: toEngineScore below packs the domain's
-// Score with it, and the MediumFoldOf<BedPlan> specialization at the end of
-// this header hands the same constant to the decomposed calculator, which
-// keeps a separate medium accumulator. A medium constraint's weight is
-// therefore in medium units (unassignedStaysCost: 1), never 10^9.
+// MediumFoldOf<BedPlan> at the end of this header gives the same unit to the calculator. The weight
+// of a medium constraint is in medium units, without the 10^9.
 constexpr std::int64_t kMediumUnit = 1000000000LL;  // 10^9
 constexpr optimaru::MediumFold kMediumFold =
         optimaru::MediumFold::into_soft(static_cast<double>(kMediumUnit));
@@ -61,9 +50,6 @@ inline Score fromEngineScore(const optimaru::Score& e) {
     return optimaru::from_engine_score(kMediumFold, e);
 }
 
-// ---------------------------------------------------------------------------
-// Enums  (Gender / GenderLimitation)
-// ---------------------------------------------------------------------------
 enum class Gender { MALE, FEMALE };
 
 enum class GenderLimitation {
@@ -73,10 +59,7 @@ enum class GenderLimitation {
     SAME_GENDER  // dependent on the first occupant
 };
 
-// ---------------------------------------------------------------------------
-// Department  (problem fact)
-// ---------------------------------------------------------------------------
-// minimumAge / maximumAge nullopt == no age restriction.
+// A department. No minimumAge / maximumAge = no limit.
 struct Department {
     std::string id;
     std::string name;
@@ -85,9 +68,6 @@ struct Department {
     std::optional<int> maximumAge;
 };
 
-// ---------------------------------------------------------------------------
-// Room  (problem fact)
-// ---------------------------------------------------------------------------
 struct Room {
     std::string id;
     std::string name;
@@ -97,31 +77,22 @@ struct Room {
     std::vector<std::string> equipment;
 };
 
-// ---------------------------------------------------------------------------
-// Bed  (problem fact; the value a stay is assigned)
-// ---------------------------------------------------------------------------
 struct Bed {
     std::string id;
     int room = 0;  // index into BedPlan::rooms
     int indexInRoom = 0;
 };
 
-// ---------------------------------------------------------------------------
-// Stay  (the entity the solver assigns)
-// ---------------------------------------------------------------------------
-// `bed` is the decision variable; a stay may be left unassigned. Encoding:
-//   -1                    uninitialized (construction heuristic input;
-//                         contributes nothing to the score)
-//   [0, bedCount)         index into BedPlan::beds
-//   bedCount (sentinel)   "no bed" — the stay is left unassigned,
-//                         penalized per night on the medium level
-//                         (unassignedStaysCost)
-// The sentinel keeps "may be unassigned" inside the engine's assignment
-// value range [0, value_count): local search can move a stay to "no bed" when
-// every real bed causes a hard conflict.
+// A patient stay. `bed` is the decision variable:
 //
-// Dates are integer day indices (e.g. days since the epoch); only
-// differences matter. nightCount is departureDay - arrivalDay + 1.
+//   -1                unassigned: costs nothing, the construction places it
+//   [0, bedCount)     index into BedPlan::beds
+//   bedCount          "no bed": left without one, unassignedStaysCost per night
+//
+// "No bed" is an ordinary value to the engine, so the search can move a stay there when every bed
+// is a hard conflict.
+//
+// Days are integer indices; nightCount is departureDay - arrivalDay + 1.
 struct Stay {
     std::string id;
     std::string patientName;
@@ -136,17 +107,15 @@ struct Stay {
 
     int bed = -1;  // decision variable (see the encoding above)
 
-    // Precomputed by ScoreCalculator::prepare (interned equipment ids and the
-    // per-department priority of `specialty`; kept at the end so the
-    // brace-initialisers elsewhere still compile):
+    // Set by ScoreCalculator::prepare: equipment names as ids, and the priority of `specialty` per
+    // department.
     std::vector<int> requiredEquipmentIds;
     std::vector<int> preferredEquipmentIds;
     std::vector<int> specialtyPriorityByDept;  // -1 == specialty not offered
 
     int nightCount() const { return departureDay - arrivalDay + 1; }
 
-    // The number of nights both stays are in house
-    // (Stay::calculateSameNightCount).
+    // The nights both stays are in house.
     int sameNightCount(const Stay& other) const {
         const int maxArrival = arrivalDay > other.arrivalDay ? arrivalDay : other.arrivalDay;
         const int minDeparture =
@@ -156,9 +125,6 @@ struct Stay {
     }
 };
 
-// ---------------------------------------------------------------------------
-// BedPlan  (the whole problem and its solution)
-// ---------------------------------------------------------------------------
 struct BedPlan {
     std::vector<Department> departments;
     std::vector<Room> rooms;
@@ -167,17 +133,16 @@ struct BedPlan {
 
     Score score;
 
-    // Set by ScoreCalculator::prepare, so that the equipment ids are interned once.
+    // Set by ScoreCalculator::prepare, which then does nothing on a second call.
     bool prepared = false;
 
-    // Filled by ScoreCalculator::prepare:
+    // Set by ScoreCalculator::prepare.
     int equipmentTypeCount = 0;
-    // Flattened room equipment: roomEquipmentFlat[room * equipmentTypeCount
-    // + equipmentId] != 0 iff the room has that equipment.
+    // roomEquipmentFlat[room * equipmentTypeCount + equipmentId] != 0: the room has that equipment.
     std::vector<char> roomEquipmentFlat;
 
     int bedCount() const { return static_cast<int>(beds.size()); }
-    // The "no bed" sentinel value (a stay on it is unassigned).
+    // The value of a stay left without a bed.
     int noBedValue() const { return bedCount(); }
 
     bool roomHasEquipment(int roomIndex, int equipmentId) const {
@@ -188,12 +153,7 @@ struct BedPlan {
 
 }  // namespace ba
 
-// ---------------------------------------------------------------------------
-// SolutionTraits specialization  (how the engine sees the domain): entities
-// are stays, the decision variable is Stay::bed, the value range is the bed
-// list plus the "no bed" sentinel. Nothing is pinned, so no is_pinned hook
-// is declared.
-// ---------------------------------------------------------------------------
+// Entities are stays, the variable is Stay::bed, the values are the beds and "no bed".
 template <>
 struct optimaru::SolutionTraits<ba::BedPlan> {
     static constexpr optimaru::Shape shape = optimaru::Shape::Assignment;

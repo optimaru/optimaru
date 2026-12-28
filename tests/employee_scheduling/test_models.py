@@ -1,4 +1,4 @@
-"""Tests for the pydantic request/response layer (optimaru.employee_scheduling.models)."""
+"""The pydantic request and solution models."""
 
 import os
 import re
@@ -50,8 +50,7 @@ def _small_input(**kwargs):
 
 
 def _plain_input(**kwargs):
-    """`_small_input` without the parameters that need a cost of their own (no undesired date,
-    no required skill), for selections that leave those costs out."""
+    """`_small_input` without the undesired date and the required skill, for picks that leave their costs out."""
     model_input = _small_input()
     workers = [worker.model_copy(update={"undesired_dates": []}) for worker in model_input.workers]
     shifts = [shift.model_copy(update={"required_skill": ""}) for shift in model_input.shifts]
@@ -85,7 +84,6 @@ def test_json_round_trip():
             ]
         ),
     )
-    # The discriminated union must survive JSON serialization.
     clone = ScheduleRequest.model_validate_json(request.model_dump_json())
     assert clone.num_workers == 3
     assert isinstance(clone.model_input.constraints[1], constraint_model(MaxConsecutiveDaysCost))
@@ -161,7 +159,7 @@ def test_solver_settings_reject_invalid_ruin_options():
 
 
 def test_rules_flow_into_calculator_unchanged():
-    """A pydantic constraint list is a valid constraint-spec list for the core, and so are its specs."""
+    """Also as specs."""
     schedule = to_schedule(_small_input())
     for shift in schedule.shifts:
         shift.employee_index = 0
@@ -231,7 +229,7 @@ def _multi_start_request(**settings):
 
 
 def _start_count(request):
-    """How many candidates `solve_request` hands to `select`."""
+    """How many candidates `solve_request` passes to `select`."""
     counts = []
 
     def select(solutions):
@@ -379,7 +377,7 @@ def test_selection_ranks_on_the_reported_score_without_a_divisor(monkeypatch):
 
 
 def test_selection_divides_the_coverage_boost_out(monkeypatch):
-    # Faithful soft: -100 + 90 * (1 - 1/10) = -19 against -50.
+    # Corrected soft: -100 + 90 * (1 - 1/10) = -19, better than -50.
     candidates = [_candidate(0, -100.0, coverage_cost=90.0), _candidate(0, -50.0)]
     assert _winning_seed(monkeypatch, candidates, divisor=10.0) == 0
 
@@ -402,15 +400,9 @@ def test_selection_finds_the_coverage_rule_by_its_engine_name():
     assert [total.label for total in coverage] == ["Shift coverage[Skill A 1..inf]"], totals
 
 
-# ---------------------------------------------------------------------------
-# The constraint models are generated from the constraint specs
-# ---------------------------------------------------------------------------
-
-
 def test_there_is_one_rule_model_per_spec_in_factory_order():
     enterprise = es.constraints.ENTERPRISE_SPEC_CLASSES
-    # disruption_cost comes after the factory's (the factory does not build it: it needs a
-    # reference plan), then the Enterprise constraints.
+    # The factory's, then disruption_cost, then the Enterprise ones.
     assert list(CONSTRAINT_MODELS) == [
         *(spec.name for spec in SPEC_CLASSES),
         "disruption_cost",
@@ -509,7 +501,6 @@ def test_the_json_schema_carries_the_spec_bounds():
 
 
 def test_integral_json_knobs_stay_numbers():
-    """weight 2 (a JSON integer) is a number, not a type error."""
     constraint = SchedulingInput.model_validate(
         {**_small_input().model_dump(), "constraints": [{"name": "required_skill_cost", "weight": 2, "exponent": 1}]}
     ).constraints[0]
@@ -517,7 +508,6 @@ def test_integral_json_knobs_stay_numbers():
 
 
 def test_no_generated_model_is_named_rule():
-    """The per-constraint JSON models end in "Model", never in "Rule"."""
     assert not [name for name in dir(models) if name.endswith("CostRule")]
     with pytest.raises(ImportError):
         exec("from optimaru.employee_scheduling.models import AssignmentCostRule", {})
@@ -525,7 +515,6 @@ def test_no_generated_model_is_named_rule():
 
 
 def test_assigning_specs_to_rules_is_validated():
-    """input.constraints = [specs] after construction goes through the validators (it skipped them)."""
     model_input = _plain_input()
     model_input.constraints = [RequiredSkillCost(), MaxConsecutiveDaysCost(value=2)]
     assert [constraint.to_spec() for constraint in model_input.constraints] == [
@@ -539,7 +528,7 @@ def test_assigning_specs_to_rules_is_validated():
 
 
 def test_an_unvalidated_spec_in_rules_still_solves():
-    """An in-place edit bypasses pydantic; the solve still takes a spec found there."""
+    """An edit in place bypasses pydantic; the solve still takes the spec."""
     model_input = _small_input()
     model_input.constraints.append(MaxConsecutiveDaysCost(value=2))
     solution = solve_request(ScheduleRequest(timelimit=0.05, model_input=model_input))
@@ -554,7 +543,6 @@ def _all_on_the_first_worker():
 
 
 def test_an_empty_rule_list_is_refused():
-    """The get_constraints() constraint holds for SchedulingInput.constraints too."""
     with pytest.raises(ValidationError, match="must not be empty"):
         _small_input(constraints=[])
 
@@ -569,7 +557,6 @@ def test_an_empty_rule_list_is_refused():
     ids=["same-twice", "spec-and-json-twice", "other-knobs"],
 )
 def test_a_repeated_rule_is_one_instance_per_entry(constraints):
-    """The same constraint may repeat with the same parameters: each entry is scored."""
     model_input = _plain_input(constraints=constraints)
     assert len(model_input.constraints) == 2
     solution = solve_request(ScheduleRequest(timelimit=0.05, model_input=model_input))
@@ -577,7 +564,7 @@ def test_a_repeated_rule_is_one_instance_per_entry(constraints):
 
 
 def test_each_repeated_rule_keeps_its_own_level():
-    """A JSON constraint repeats a spec constraint on another level, with an offset: two instances, two levels."""
+    """A JSON constraint repeats a spec on another level, with an offset."""
     constraints = [
         MaxConsecutiveDaysCost(value=2),
         {"name": "max_consecutive_days_cost", "value": 2, "level": "soft", "weight": 3, "offset": 1},
@@ -592,7 +579,7 @@ def test_each_repeated_rule_keeps_its_own_level():
 
 
 def test_the_cpp_calculator_accepts_a_repeated_selection():
-    """DecomposedCalculator(list) follows get_constraints(): empty is refused, a repeat is an instance."""
+    """An empty list is refused, a repeat is an instance of its own."""
     with pytest.raises(ValueError, match="must not be empty"):
         es.DecomposedCalculator([])
     schedule = _all_on_the_first_worker()
@@ -602,14 +589,14 @@ def test_the_cpp_calculator_accepts_a_repeated_selection():
     assert twice.score(schedule).hard == 2 * once.score(schedule).hard
     raw = es.constraint_costs(schedule, [DayPatternCost(pattern="WORK,WORK")] * 2)
     assert list(raw) == ["day_pattern_cost", "day_pattern_cost#2"]
-    # Other knobs alone make another instance too, as do other parameters (or scope).
+    # Also with other knobs only.
     es.DecomposedCalculator([MaxConsecutiveDaysCost(value=1), MaxConsecutiveDaysCost(value=1, weight=2)])
     es.DecomposedCalculator([MaxConsecutiveDaysCost(value=1), MaxConsecutiveDaysCost(value=2)])
     es.DecomposedCalculator([MaxConsecutiveDaysCost(value=1), MaxConsecutiveDaysCost(value=1, worker_indices=(0,))])
 
 
 def test_a_list_and_a_tuple_scope_are_two_instances_of_the_same_rule():
-    """A list and a tuple scope are the same parameters; picked twice, they count twice on every path."""
+    """They are the same parameters, and picked twice they count twice."""
     a = MaxConsecutiveDaysCost(value=5, worker_indices=(0, 1))
     b = MaxConsecutiveDaysCost(value=5, worker_indices=[0, 1])
     assert len(es.constraints.get_constraints([a, b])) == 2
@@ -624,7 +611,6 @@ def test_a_list_and_a_tuple_scope_are_two_instances_of_the_same_rule():
 
 
 def test_offset_and_clip_round_trip_through_json():
-    """The knobs are constraint fields (not domain parameters): spec -> JSON -> spec keeps them."""
     spec = UndesiredDayCost(weight=0.5, exponent=2.0, offset=120, clip=False)
     (constraint,) = _small_input(constraints=[spec]).constraints
     assert (constraint.offset, constraint.clip) == (120.0, False)
@@ -652,7 +638,7 @@ HARD_REFUSAL = (
 
 
 def _validation_message(call):
-    """The one error of a ValidationError, as the model validator raised it."""
+    """The one error of a ValidationError, as the validator raised it."""
     with pytest.raises(ValidationError) as refused:
         call()
     (error,) = refused.value.errors()
@@ -670,8 +656,7 @@ def _validation_message(call):
     ids=["skill-default-hard", "undesired-moved-to-hard", "max-days-default-hard"],
 )
 def test_a_json_rule_refuses_the_literal_offset_on_hard(constraint, offset):
-    """The JSON constraint models refuse it when they are validated, in the engine's words: as a
-    constraint model, inside a request, and from a spec instance."""
+    """As a constraint model, inside a request and from a spec, with the engine's message."""
     data = constraint(offset)
     message = HARD_REFUSAL.format(q=repr(data["name"]))
     model = constraint_model(data["name"])
@@ -679,13 +664,13 @@ def test_a_json_rule_refuses_the_literal_offset_on_hard(constraint, offset):
     payload = {**_small_input().model_dump(), "constraints": [{"name": "required_skill_cost"}, data]}
     assert _validation_message(lambda: SchedulingInput.model_validate(payload)) == message
     spec = model.spec_class(**{key: value for key, value in data.items() if key != "name"})
-    # The spec itself is accepted until it is scored; a constraint list refuses it.
+    # The spec alone is accepted; a constraint list refuses it.
     assert _validation_message(lambda: _small_input(constraints=[spec])) == message
 
 
 @pytest.mark.parametrize("offset", [120, -120])
 def test_solve_request_refuses_a_literal_hard_rule_added_in_place(offset):
-    """An in-place edit of the constraint list bypasses pydantic; the engine refuses the pick."""
+    """An edit in place bypasses pydantic, so the engine refuses it."""
     request = ScheduleRequest(timelimit=0.05, model_input=_small_input(constraints=default_constraints()))
     request.model_input.constraints.append(RequiredSkillCost(offset=offset, clip=False))
     with pytest.raises(ValueError) as refused:
@@ -715,8 +700,7 @@ def test_the_allowed_literal_and_threshold_rules_solve(constraint):
 
 
 def test_the_earlier_rule_names_are_aliases():
-    """rules / rule_totals in JSON and as attributes, and the old functions and classes, are
-    the constraint names under a second name; a dump uses the new ones."""
+    """In JSON, as attributes, and for the functions and classes; a dump uses the constraint names."""
     from optimaru.employee_scheduling import models
 
     request = generate_demo_data(workers=6, days=4)
@@ -749,14 +733,13 @@ def test_the_earlier_rule_names_are_aliases():
 
 
 def test_solve_request_takes_constraints_in_place_of_the_request_s_own():
-    """constraints= replaces model_input.constraints for the solve and leaves the request as it
-    was; a calculator or a name is refused."""
+    """The request stays as it was; a calculator or a name is refused."""
     from optimaru.employee_scheduling import DecomposedCalculator
     from optimaru.employee_scheduling.constraints import RequiredSkillCost, get_constraints
 
     request = generate_demo_data(workers=6, days=4).model_copy(update={"time_limit_seconds": 0.0})
     before = request.model_dump()
-    # The costs the demo's parameters need join at weight 0 (models.parameter_uses).
+    # The costs the demo's parameters need, at weight 0 (models.parameter_uses).
     defaults = {spec.name: type(spec) for spec in get_constraints()}
     needed = sorted({use.costs[0] for use in models.parameter_uses(request.model_input)} - {"required_skill_cost"})
     picks = [RequiredSkillCost(), *(defaults[name](weight=0) for name in needed)]

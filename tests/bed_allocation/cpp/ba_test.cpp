@@ -1,14 +1,4 @@
-// Bed-allocation unit tests (engine test/ style: check() + non-zero exit on any
-// failure):
-//   (a) every constraint verified in isolation against hand-computed scores
-//       (6-night cases, scaled by the constraint weights)
-//   (b) incremental score == full recompute across a long random walk driven
-//       through the engine's Editor protocol (before/set/after)
-//   (c) a small instance solved under ScoreChecks::ScoreChecks::Full
-//   (d) a plain solve reaches hard 0 and initializes every stay
-//   (e) a parallel_solver_count > 1 solve returns a consistently scored winner
-//   (f) stays with no night in house occupy nothing in the per-night
-//       occupancy counters
+// Unit tests of the bed allocation solver.
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -40,8 +30,8 @@ void checkScore(const std::string& label, const Score& actual, long expectedHard
     if (!ok) ++failures;
 }
 
-// Base problem: one department offering the "default" specialty at priority
-// 1, so the specialty constraints stay silent unless a test opts in.
+// One department with the specialty "default" at priority 1, so the specialty constraints cost 0
+// unless a test sets one.
 BedPlan makeBase() {
     BedPlan plan;
     Department department;
@@ -90,22 +80,18 @@ int addStay(BedPlan& plan, int arrivalDay, int departureDay, Gender gender = Gen
     return static_cast<int>(plan.stays.size()) - 1;
 }
 
-// -------------------------------------------------------------------------
-// (a) Each constraint in isolation, full recompute vs hand-computed scores.
-// Every case uses a 6-night stay; the expectations are 6 nights multiplied
-// by the constraint weights.
-// -------------------------------------------------------------------------
+// Each constraint alone, by hand: 6 nights (or the shared nights) x the weight.
 void verifyConstraints() {
     std::printf("== (a) Verifying each constraint in isolation ==\n");
 
-    // hard 2: femaleInMaleRoomCost — 50 * 6 nights.
+    // femaleInMaleRoomCost: 50 * 6.
     {
         BedPlan plan = makeBase();
         const int bed = addBed(plan, addRoom(plan, GenderLimitation::MALE_ONLY));
         addStay(plan, 0, 5, Gender::FEMALE, bed);
         checkScore("femaleInMaleRoomCost", ScoreCalculator::score(plan), -300, 0, 0);
     }
-    // hard 3: maleInFemaleRoomCost — 50 * 6 nights.
+    // maleInFemaleRoomCost: 50 * 6.
     {
         BedPlan plan = makeBase();
         const int bed = addBed(plan, addRoom(plan, GenderLimitation::FEMALE_ONLY));
@@ -119,7 +105,7 @@ void verifyConstraints() {
         addStay(plan, 0, 5, Gender::FEMALE, bed);
         checkScore("female in FEMALE_ONLY ok", ScoreCalculator::score(plan), 0, 0, 0);
     }
-    // hard 1: bedConflictCost — full overlap: 1000 * 6 nights.
+    // bedConflictCost, full overlap: 1000 * 6.
     {
         BedPlan plan = makeBase();
         const int bed = addBed(plan, addRoom(plan));
@@ -127,7 +113,7 @@ void verifyConstraints() {
         addStay(plan, 0, 5, Gender::MALE, bed);
         checkScore("bedConflictCost full overlap", ScoreCalculator::score(plan), -6000, 0, 0);
     }
-    // hard 1: partial overlap [0,5] x [3,9] -> 3 shared nights.
+    // Partial overlap, [0,5] and [3,9]: 3 shared nights.
     {
         BedPlan plan = makeBase();
         const int bed = addBed(plan, addRoom(plan));
@@ -135,7 +121,7 @@ void verifyConstraints() {
         addStay(plan, 3, 9, Gender::MALE, bed);
         checkScore("bedConflictCost partial overlap", ScoreCalculator::score(plan), -3000, 0, 0);
     }
-    // hard 1: disjoint stays in one bed cost nothing.
+    // One after the other in one bed: no cost.
     {
         BedPlan plan = makeBase();
         const int bed = addBed(plan, addRoom(plan));
@@ -143,7 +129,7 @@ void verifyConstraints() {
         addStay(plan, 4, 6, Gender::MALE, bed);
         checkScore("bedConflictCost disjoint", ScoreCalculator::score(plan), 0, 0, 0);
     }
-    // hard 4: mixedGenderRoomCost — 1000 * 6.
+    // mixedGenderRoomCost: 1000 * 6.
     {
         BedPlan plan = makeBase();
         const int room = addRoom(plan, GenderLimitation::SAME_GENDER, /*capacity*/ 2);
@@ -151,7 +137,7 @@ void verifyConstraints() {
         addStay(plan, 0, 5, Gender::MALE, addBed(plan, room));
         checkScore("mixedGenderRoomCost", ScoreCalculator::score(plan), -6000, 0, 0);
     }
-    // hard 4: same gender in a SAME_GENDER room costs nothing.
+    // One gender in a SAME_GENDER room: no cost.
     {
         BedPlan plan = makeBase();
         const int room = addRoom(plan, GenderLimitation::SAME_GENDER, /*capacity*/ 2);
@@ -159,7 +145,7 @@ void verifyConstraints() {
         addStay(plan, 0, 5, Gender::MALE, addBed(plan, room));
         checkScore("same gender in SAME_GENDER room ok", ScoreCalculator::score(plan), 0, 0, 0);
     }
-    // hard 4: mixed genders in an ANY_GENDER room cost nothing.
+    // Both genders in an ANY_GENDER room: no cost.
     {
         BedPlan plan = makeBase();
         const int room = addRoom(plan, GenderLimitation::ANY_GENDER, /*capacity*/ 2);
@@ -167,7 +153,7 @@ void verifyConstraints() {
         addStay(plan, 0, 5, Gender::MALE, addBed(plan, room));
         checkScore("mixed genders in ANY_GENDER room ok", ScoreCalculator::score(plan), 0, 0, 0);
     }
-    // hard 5: departmentMinAgeCost — 100 * 6 nights.
+    // departmentMinAgeCost: 100 * 6.
     {
         BedPlan plan = makeBase();
         plan.departments[0].minimumAge = 18;
@@ -176,7 +162,7 @@ void verifyConstraints() {
         plan.stays[stay].patientAge = 5;
         checkScore("departmentMinAgeCost", ScoreCalculator::score(plan), -600, 0, 0);
     }
-    // hard 6: departmentMaxAgeCost — 100 * 6 nights.
+    // departmentMaxAgeCost: 100 * 6.
     {
         BedPlan plan = makeBase();
         plan.departments[0].maximumAge = 18;
@@ -185,9 +171,8 @@ void verifyConstraints() {
         plan.stays[stay].patientAge = 42;
         checkScore("departmentMaxAgeCost", ScoreCalculator::score(plan), -600, 0, 0);
     }
-    // hard 7: requiredPatientEquipmentCost — the room misses "television" but
-    // has "telemetry": 50 * 6 nights * 1 present (the intended
-    // semantics: weigh by the PRESENT required equipment).
+    // requiredPatientEquipmentCost: the room lacks "television" and has "telemetry": 50 * 6 * 1
+    // present.
     {
         BedPlan plan = makeBase();
         const int bed = addBed(plan, addRoom(plan, GenderLimitation::ANY_GENDER, 1, {"telemetry"}));
@@ -196,8 +181,7 @@ void verifyConstraints() {
         checkScore("requiredPatientEquipmentCost partial", ScoreCalculator::score(plan), -300, 0,
                    0);
     }
-    // hard 7: a room with NONE of the required equipment costs 0 (the
-    // weight is the count of present ones, which is 0 here).
+    // None of the required equipment: 0 items present, so no cost.
     {
         BedPlan plan = makeBase();
         const int bed = addBed(plan, addRoom(plan));
@@ -206,7 +190,7 @@ void verifyConstraints() {
         checkScore("requiredPatientEquipmentCost none present", ScoreCalculator::score(plan), 0, 0,
                    0);
     }
-    // hard 7: a room with ALL the required equipment costs 0 (filter off).
+    // All of the required equipment: no cost.
     {
         BedPlan plan = makeBase();
         const int bed = addBed(
@@ -216,21 +200,21 @@ void verifyConstraints() {
         checkScore("requiredPatientEquipmentCost all present", ScoreCalculator::score(plan), 0, 0,
                    0);
     }
-    // medium 8: unassignedStaysCost — the "no bed" sentinel.
+    // unassignedStaysCost, on "no bed".
     {
         BedPlan plan = makeBase();
         addBed(plan, addRoom(plan));
         addStay(plan, 0, 5, Gender::MALE, /*bed*/ 1);  // noBedValue() == 1
         checkScore("unassignedStaysCost (no bed)", ScoreCalculator::score(plan), 0, -6, 0);
     }
-    // Uninitialized stays (bed == -1) contribute nothing.
+    // An unassigned stay (bed == -1) costs nothing.
     {
         BedPlan plan = makeBase();
         addBed(plan, addRoom(plan));
         addStay(plan, 0, 5, Gender::MALE, -1);
         checkScore("uninitialized contributes nothing", ScoreCalculator::score(plan), 0, 0, 0);
     }
-    // soft 9: preferredMaxRoomCapacityCost — 8 * 6 nights.
+    // preferredMaxRoomCapacityCost: 8 * 6.
     {
         BedPlan plan = makeBase();
         const int bed = addBed(plan, addRoom(plan, GenderLimitation::ANY_GENDER, /*capacity*/ 6));
@@ -238,7 +222,7 @@ void verifyConstraints() {
         plan.stays[stay].patientPreferredMaximumRoomCapacity = 3;
         checkScore("preferredMaxRoomCapacityCost", ScoreCalculator::score(plan), 0, 0, -48);
     }
-    // soft 9: a room within the preferred capacity costs nothing.
+    // A room within the preferred capacity: no cost.
     {
         BedPlan plan = makeBase();
         const int bed = addBed(plan, addRoom(plan, GenderLimitation::ANY_GENDER, /*capacity*/ 3));
@@ -246,9 +230,7 @@ void verifyConstraints() {
         plan.stays[stay].patientPreferredMaximumRoomCapacity = 3;
         checkScore("preferredMaxRoomCapacityCost within", ScoreCalculator::score(plan), 0, 0, 0);
     }
-    // soft 10: departmentSpecialtyCost — 10 * 6 nights for the stay whose
-    // specialty the department does not offer (a two-stay setup: spec1
-    // offered, spec2 not).
+    // departmentSpecialtyCost: 10 * 6 for the stay with spec2; the department offers only spec1.
     {
         BedPlan plan = makeBase();
         plan.departments[0].specialtyToPriority = {{"spec1", 1}};
@@ -258,8 +240,8 @@ void verifyConstraints() {
         addStay(plan, 0, 5, Gender::MALE, bed2, "spec2");
         checkScore("departmentSpecialtyCost", ScoreCalculator::score(plan), 0, 0, -60);
     }
-    // A stay with no specialty (the empty default) asks for none: neither
-    // specialty cost charges it, on the full and on the incremental path.
+    // A stay without a specialty: neither specialty cost charges it, in the full recompute and
+    // incrementally.
     {
         BedPlan plan = makeBase();
         plan.departments[0].specialtyToPriority = {{"spec1", 2}};
@@ -275,8 +257,7 @@ void verifyConstraints() {
         check(incremental.hard == 0 && incremental.soft == 0.0,
               "departmentSpecialtyCost: no specialty, incremental (zero)");
     }
-    // soft 11: departmentSpecialtyPriorityCost — 10 * (2 - 1) * 6 for
-    // the priority-2 specialty; the priority-1 one costs nothing.
+    // departmentSpecialtyPriorityCost: 10 * (2 - 1) * 6 at priority 2, nothing at priority 1.
     {
         BedPlan plan = makeBase();
         plan.departments[0].specialtyToPriority = {{"spec1", 2}, {"spec2", 1}};
@@ -286,7 +267,7 @@ void verifyConstraints() {
         addStay(plan, 0, 5, Gender::MALE, bed2, "spec2");
         checkScore("departmentSpecialtyPriorityCost", ScoreCalculator::score(plan), 0, 0, -60);
     }
-    // soft 12: preferredPatientEquipmentCost — 50 * 6 nights * 1 missing.
+    // preferredPatientEquipmentCost: 50 * 6 * 1 missing.
     {
         BedPlan plan = makeBase();
         const int bed = addBed(plan, addRoom(plan, GenderLimitation::ANY_GENDER, 1, {"telemetry"}));
@@ -352,12 +333,8 @@ BedPlan buildRandomInstance(int stayCount, std::uint64_t seed) {
     return plan;
 }
 
-// -------------------------------------------------------------------------
-// (b) Incremental score == full recompute across a random walk of change and
-// swap moves (including unassignments to -1 and to the "no bed" sentinel),
-// driven through the Editor so the before/set/after hook contract is
-// exercised exactly like in the engine.
-// -------------------------------------------------------------------------
+// Random change and swap moves through the engine's Editor, to -1 and "no bed" too: incremental ==
+// full recompute.
 void verifyIncremental() {
     std::printf("== (b) Verifying incremental scoring == full recompute ==\n");
     BedPlan plan = buildRandomInstance(/*stayCount*/ 30, /*seed*/ 7);
@@ -377,14 +354,11 @@ void verifyIncremental() {
     const int steps = 3000;
     for (int step = 0; step < steps; ++step) {
         if (unit(rng) < 0.75) {
-            // ChangeMove; 10% of the time back to uninitialized (-1), like
-            // the construction heuristic's starting state. The random value
-            // range includes the sentinel.
+            // A change move; 10% go back to unassigned (-1), the construction's starting state.
             const int stay = static_cast<int>(rng() % stayCount);
             const int value = (unit(rng) < 0.10) ? -1 : static_cast<int>(rng() % value_count);
             editor.assign(stay, value);
         } else {
-            // SwapMove.
             const int a = static_cast<int>(rng() % stayCount);
             const int b = static_cast<int>(rng() % stayCount);
             const int va = plan.stays[a].bed;
@@ -392,7 +366,7 @@ void verifyIncremental() {
             editor.assign(a, vb);
             editor.assign(b, va);
         }
-        // Full recompute on the same assignment.
+        // A full recompute on the same beds.
         for (int i = 0; i < stayCount; ++i) shadow.stays[i].bed = plan.stays[i].bed;
         const optimaru::Score full = ScoreCalculator::calculateEngineScore(shadow);
         const optimaru::Score incremental = editor.score();
@@ -405,7 +379,7 @@ void verifyIncremental() {
     }
     check(mismatches == 0, std::to_string(steps) + " random moves, incremental == full recompute");
 
-    // The three-level round trip through the engine encoding is exact.
+    // The three levels survive the round trip through the engine's score.
     const Score decoded = fromEngineScore(ScoreCalculator::calculateEngineScore(plan));
     ScoreCalculator::score(plan);
     check(decoded == plan.score, "fromEngineScore(toEngineScore(s)) == s");
@@ -444,10 +418,7 @@ void verifyFullAssertSolve() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (d) A plain solve reaches hard 0 (the "no bed" sentinel guarantees a
-// feasible assignment exists) and leaves no stay uninitialized.
-// -------------------------------------------------------------------------
+// "No bed" guarantees that hard 0 can be reached. No stay is left at -1.
 void verifyFeasibleSolve() {
     std::printf("== (d) Plain solve reaches hard 0 ==\n");
     BedPlan plan = buildRandomInstance(/*stayCount*/ 24, /*seed*/ 21);
@@ -467,11 +438,8 @@ void verifyFeasibleSolve() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (e) parallel_solver_count > 1: every worker solves its own copy with its own
-// calculator and nearby tables, and the winner's reported score still equals
-// a full recompute on the returned solution.
-// -------------------------------------------------------------------------
+// Every start solves its own copy with its own calculator; the winner's score still equals a full
+// recompute.
 void verifyParallelSolve() {
     std::printf("== (e) Parallel multi-start solve ==\n");
     BedPlan plan = buildRandomInstance(/*stayCount*/ 24, /*seed*/ 31);
@@ -495,18 +463,15 @@ void verifyParallelSolve() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (f) Degenerate stays (departureDay < arrivalDay, i.e. no night in house)
-// occupy nothing: the per-night occupancy counters must skip them, exactly
-// like Stay::sameNightCount clamps their overlap to 0.
-// -------------------------------------------------------------------------
+// Stays with departureDay < arrivalDay have no nights: the occupancy counters skip them, as
+// Stay::sameNightCount returns 0 for them.
 void verifyEmptyNightStays() {
     std::printf("== (f) Stays without a night ==\n");
     BedPlan plan = makeBase();
     const int room = addRoom(plan, GenderLimitation::SAME_GENDER, 2);
     const int bed = addBed(plan, room);
     addBed(plan, room);
-    // Two zero-night stays sharing the bed and one normal stay over them.
+    // Two stays without nights and a normal one in the same bed.
     addStay(plan, 5, 4, Gender::MALE, bed);
     addStay(plan, 5, 4, Gender::FEMALE, bed);
     addStay(plan, 0, 9, Gender::MALE, bed);
@@ -519,7 +484,6 @@ void verifyEmptyNightStays() {
     check(ScoreCalculator::calculateEngineScore(shadow).hard == editor.score().hard,
           "zero-night stays: incremental == full recompute");
 
-    // Moving one of them through the editor must stay consistent.
     editor.assign(0, plan.noBedValue());
     editor.assign(1, bed + 1);
     for (std::size_t i = 0; i < plan.stays.size(); ++i) shadow.stays[i].bed = plan.stays[i].bed;

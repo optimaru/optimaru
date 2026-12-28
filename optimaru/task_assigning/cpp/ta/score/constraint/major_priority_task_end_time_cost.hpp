@@ -5,10 +5,7 @@
 
 namespace ta {
 
-// Soft, weight 2: majorPriorityTaskEndTimeCost — the end time of every MAJOR
-// task, weighed twice as heavily as a minor one. Raw cost per employee = the
-// summed end times (minutes) of its MAJOR tasks, so 0 = the employee does no
-// MAJOR task. The soft[2] level.
+// End times of the MAJOR tasks. Per employee: their sum in minutes. Reported on soft2.
 struct MajorPriorityTaskEndTimeCost final : PriorityTaskEndTimeCostBase {
     static constexpr double kDefaultWeight = 2.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;

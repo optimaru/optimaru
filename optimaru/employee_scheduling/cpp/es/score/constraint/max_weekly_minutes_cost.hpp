@@ -6,11 +6,8 @@
 
 namespace es {
 
-// Hard, weight 1: maxWeeklyMinutesCost. Raw cost per employee = the
-// assigned minutes beyond `minutes` (default 2400 = a 40-hour week) in each
-// calendar week, so 0 = no week is over the cap. weekAnchor aligns the weeks
-// to a calendar boundary (an engine day that starts a week); 0 =
-// day-0-anchored blocks. A week holding only pinned shifts is skipped.
+// The assigned minutes beyond `minutes` (default 2400 = 40 hours) in each calendar week. weekAnchor
+// is any day that starts a week. A week of pinned shifts only is skipped.
 struct MaxWeeklyMinutesCost final : WeeklyMinutesConstraint, DescribesRow {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;

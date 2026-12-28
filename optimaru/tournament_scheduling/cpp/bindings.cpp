@@ -1,7 +1,3 @@
-// pybind11 bindings for the tournament-scheduling C++ domain wrappers.
-// The Python extension links the existing ts::* implementations and imports
-// the generic optimaru engine from core/optimaru; the engine itself
-// is not modified here.
 #include <pybind11/functional.h>  // std::function <-> Python callable (on_new_best)
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>  // std::vector / std::string conversions
@@ -26,7 +22,7 @@ namespace opy = optimaru::python;
 
 namespace {
 
-// The prepare step of constraint_costs() and the placement analysis.
+// Runs before constraint_costs() and the placement analysis.
 void validateSchedule(TournamentSchedule& schedule) { ScoreCalculator::validate(schedule); }
 
 }  // namespace
@@ -104,12 +100,10 @@ PYBIND11_MODULE(_core, m) {
             .def_readwrite("teams", &TournamentSchedule::teams)
             .def_readwrite("days", &TournamentSchedule::days)
             .def_readwrite("unavailability_penalties", &TournamentSchedule::unavailabilityPenalties)
-            // Element access returns copies; write many team values with set_assignment.
             .def_readwrite("team_assignments", &TournamentSchedule::teamAssignments)
             .def_readonly("score", &TournamentSchedule::score)
             .def("team_count", &TournamentSchedule::teamCount)
             .def("day_count", &TournamentSchedule::dayCount)
-            // Convenience: the current team per assignment (the solution).
             .def("assignment",
                  [](const TournamentSchedule& s) {
                      std::vector<int> a;
@@ -118,8 +112,6 @@ PYBIND11_MODULE(_core, m) {
                          a.push_back(assignment.team);
                      return a;
                  })
-            // Bulk write of the decision variable (team_assignments access
-            // returns copies, so per-assignment writes would be lost).
             .def(
                     "set_assignment",
                     [](TournamentSchedule& s, const std::vector<int>& a) {
@@ -154,21 +146,14 @@ PYBIND11_MODULE(_core, m) {
             .def_readwrite("descent_weight", &Solver::Config::descent_weight)
             .def_readwrite("custom_move_probability", &Solver::Config::custom_move_probability)
             .def_readwrite("value_recommender", &Solver::Config::value_hint)
-            // Loaded-team-count macro moves: the search's only way across the
-            // medium level's team-count barrier (see ts/solver.hpp).
             .def_readwrite("team_count_moves", &Solver::Config::team_count_moves);
 
     py::class_<Solver>(m, "Solver", py::module_local())
             .def(py::init<>())
             .def(py::init<Solver::Config>(), py::arg("config"))
-            // Solves in place: sets team_assignments[*].team and schedule.score.
-            // The GIL is released so parallel multi-start workers can fire
-            // on_new_best.
+            // Without the GIL, so that the workers of a multi-start can call on_new_best.
             .def("solve", py::overload_cast<TournamentSchedule&>(&Solver::solve),
                  py::arg("schedule"), py::call_guard<py::gil_scoped_release>())
-            // The same solve, scored by the constraints given
-            // (optimaru.tournament_scheduling.constraints); None = the default set. A name may be
-            // picked several times, each pick with its own knobs.
             .def(
                     "solve_with_constraints",
                     [](Solver& solver, TournamentSchedule& schedule,
@@ -179,14 +164,11 @@ PYBIND11_MODULE(_core, m) {
                     },
                     py::arg("schedule"), py::arg("constraints") = py::none());
 
-    // In constraint_costs() the scoped team_unavailability_cost lists the teams it evaluates (those
-    // with an unavailability fact) as "units". Both check the schedule's indices first
-    // (ScoreCalculator::validate), like every entry point that scores: the fields are writable from
-    // Python.
+    // The indices are checked first, as in every entry point that scores: the fields are writable
+    // from Python.
     opy::bind_constraints<TournamentSchedule>(
             m, "schedule", [] { return defaultConstraints(); }, &validateSchedule);
 
-    // A value is a team name.
     opy::PlacementNames<TournamentSchedule> names;
     names.noun = "team assignment";
     names.element = [](const TournamentSchedule& s, int i) {

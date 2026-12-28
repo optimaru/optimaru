@@ -1,4 +1,4 @@
-"""pydantic mirror serialization/validation tests."""
+"""The pydantic model and its engine conversion."""
 
 import pytest
 from pydantic import ValidationError
@@ -26,7 +26,7 @@ def test_to_core_from_core_round_trip():
     assert len(core.tasks) == 28
     assert len(core.employees) == 8
     restored = TaskAssigningSolutionModel.from_core(core)
-    # Scores are not computed yet (the initial 0 is carried as-is); compare structure only.
+    # The score fields differ (None and 0), so only the structure is compared.
     assert [t.id for t in restored.tasks] == [t.id for t in model.tasks]
     assert [e.full_name for e in restored.employees] == [e.full_name for e in model.employees]
     assert restored.employees[0].customer_to_affinity == model.employees[0].customer_to_affinity

@@ -6,13 +6,9 @@
 
 namespace es {
 
-// Soft, weight 1: targetDaysOffCost. Per employee, at least `minCount` of the
-// given `targetDays` (day indices, e.g. weekends + holidays; a repeated day
-// counts once) must be OFF (no work). A target day no shift starts on, such as
-// one past the last shift, is off for everyone. Raw cost per employee = the
-// shortfall below minCount, so 0 = enough target days off (the default
-// minCount 0 never binds). Each instance carries the label
-// "Target days off[>=<minCount>]".
+// The days off missing to `minCount` among `targetDays` (day indices, for example weekends and
+// holidays; a repeated day counts once). A target day after the last shift is off for everyone. The
+// default 0 never costs.
 struct TargetDaysOffCost final : EsUnitConstraint, DescribesRow {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
@@ -31,8 +27,7 @@ struct TargetDaysOffCost final : EsUnitConstraint, DescribesRow {
             day_[i] = static_cast<std::int32_t>(s.shifts[i].startDay);
             horizon_ = std::max(horizon_, day_[i] + 1);
         }
-        // horizon_ is only where the shifts end: a target day outside it has
-        // no shift, so it counts as a day off without a cell of its own.
+        // The table ends where the shifts end: a target day outside it is off and needs no cell.
         isTarget_.assign(horizon_, 0);
         std::vector<int> distinct = target_;
         std::sort(distinct.begin(), distinct.end());
@@ -57,8 +52,8 @@ struct TargetDaysOffCost final : EsUnitConstraint, DescribesRow {
 
     void describe_row(const EmployeeSchedule& /*schedule*/, int /*unit*/, int horizon,
                       RowRules& rules) const override {
-        // At least min_ of the target days off = at most the others worked. (Asked for more days
-        // off than there are target days, cost() adds the difference to every row alike.)
+        // At least min_ target days off = at most the others worked. When min_ is above their
+        // number, cost() adds the difference to every row alike.
         std::vector<char> days(static_cast<std::size_t>(std::max(0, horizon)), 0);
         for (int d : target_)
             if (d >= 0 && d < horizon) days[static_cast<std::size_t>(d)] = 1;

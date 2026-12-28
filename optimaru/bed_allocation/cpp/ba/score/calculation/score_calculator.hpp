@@ -7,76 +7,41 @@
 
 namespace ba {
 
-// The bed-allocation constraints as one full recompute.
+// The full recompute: calculate_score, the final score of a default solve, and what the tests check
+// the default assembly against. An unassigned stay (bed == -1) contributes nothing. At the
+// components' default weights, with n = nights of a stay and shared = nights both stays of a pair
+// are there:
 //
-// score is the reference the constraint assembly is checked against, and
-// gives calculate_score and the final score of a default solve.
-//
-// Constraints (hard / medium / soft; every one penalizes stay-nights), the
-// default assembly of ba/constraints.hpp at the components' kDefaultWeight
-// (the numbers below; ba/score/constraint/*.hpp is where they live):
-//   hard 1. bedConflictCost                -1000 * sameNightCount per pair of
-//                                          stays in the same bed with
-//                                          overlapping nights
-//   hard 2. femaleInMaleRoomCost           -50 * nightCount per FEMALE stay
-//                                          in a MALE_ONLY room
-//   hard 3. maleInFemaleRoomCost           -50 * nightCount per MALE stay in
-//                                          a FEMALE_ONLY room
-//   hard 4. mixedGenderRoomCost            -1000 * sameNightCount per mixed-
-//                                          gender pair in one SAME_GENDER
-//                                          room with overlapping nights
-//   hard 5. departmentMinAgeCost           -100 * nightCount per stay younger
-//                                          than its department's minimumAge
-//   hard 6. departmentMaxAgeCost           -100 * nightCount per stay older
-//                                          than its department's maximumAge
-//   hard 7. requiredPatientEquipmentCost   when the room misses at least one
-//                                          required equipment:
-//                                          -50 * nightCount * (# of required
-//                                          equipment the room DOES have) —
-//                                          the present ones are counted (the
-//                                          unit tests pin this down), so a
-//                                          room with none of the required
-//                                          equipment costs 0
-//   medium 8. unassignedStaysCost          -1 * nightCount per stay left in
-//                                          the "no bed" sentinel (left
-//                                          unassigned); folded into the
-//                                          engine soft level by
-//                                          toEngineScore (kMediumFold)
-//   soft 9. preferredMaxRoomCapacityCost   -8 * nightCount when the room is
-//                                          larger than the patient prefers
-//   soft 10. departmentSpecialtyCost       -10 * nightCount when the
-//                                          department does not offer the
-//                                          stay's specialty
-//   soft 11. departmentSpecialtyPriorityCost
-//                                          -10 * (priority - 1) * nightCount
-//                                          when the department offers it at
-//                                          priority > 1 (skipped when not
-//                                          offered)
-//   soft 12. preferredPatientEquipmentCost -50 * nightCount * (# of preferred
-//                                          equipment the room lacks)
-//
-// Uninitialized stays (bed == -1) contribute nothing: the construction
-// heuristic scores partially initialized solutions.
+//   hard    bedConflictCost                  -1000 * shared, per pair in one bed
+//   hard    femaleInMaleRoomCost             -50 * n, FEMALE in a MALE_ONLY room
+//   hard    maleInFemaleRoomCost             -50 * n, MALE in a FEMALE_ONLY room
+//   hard    mixedGenderRoomCost              -1000 * shared, per mixed pair in one SAME_GENDER room
+//   hard    departmentMinAgeCost             -100 * n, younger than minimumAge
+//   hard    departmentMaxAgeCost             -100 * n, older than maximumAge
+//   hard    requiredPatientEquipmentCost     -50 * n * (required items the room has), when it lacks
+//   one
+//   medium  unassignedStaysCost              -1 * n, on "no bed"
+//   soft    preferredMaxRoomCapacityCost     -8 * n, room larger than preferred
+//   soft    departmentSpecialtyCost          -10 * n, specialty not offered
+//   soft    departmentSpecialtyPriorityCost  -10 * (priority - 1) * n, when offered
+//   soft    preferredPatientEquipmentCost    -50 * n * (preferred items the room lacks)
 class ScoreCalculator {
 public:
-    // Full recompute; also stores plan.score.
+    // The score at the default weights, also stored in plan.score.
     static Score score(BedPlan& plan);
 
-    // The same recompute in the engine's score type (see toEngineScore).
+    // The same as the engine's score type.
     static optimaru::Score calculateEngineScore(BedPlan& plan) {
         return toEngineScore(score(plan));
     }
 
-    // Interns the equipment names into dense ids, flattens the room
-    // equipment table and resolves each stay's specialty priority per
-    // department. Idempotent (guarded by BedPlan::prepared). Must run before
-    // scoring; score/solve call it.
+    // Gives the equipment names ids, flattens the room equipment and looks up each stay's specialty
+    // priority per department. A second call does nothing (BedPlan::prepared). score() and solve()
+    // call it.
     static void prepare(BedPlan& plan);
 
-    // --- shared building blocks (positive penalty units) ---
-
-    // Per-stay penalties of assigning stay `stayIndex` to value
-    // `value` (a real bed or the "no bed" sentinel; -1 contributes nothing).
+    // Penalties, as positive numbers, of stay `stayIndex` on `value` (a bed or "no bed"; -1 costs
+    // nothing).
     struct SingleImpact {
         std::int64_t hard = 0;
         std::int64_t medium = 0;
@@ -84,15 +49,12 @@ public:
     };
     static SingleImpact singleStayImpact(const BedPlan& plan, int stayIndex, int value);
 
-    // hard 1 (bedConflictCost): BedConflictCost::kDefaultWeight (1000) *
-    // sameNightCount for two stays in one bed. Defined in
-    // score_calculator.cpp, which reads the component constant (the
-    // components include this header, so it cannot include theirs).
+    // 1000 * shared nights of two stays in one bed. Defined in the .cpp: the components include
+    // this header, so it cannot read their weights.
     static std::int64_t bedConflictPairPenalty(const Stay& a, const Stay& b);
 
-    // hard 4 (mixedGenderRoomCost): MixedGenderRoomCost::kDefaultWeight
-    // (1000) * sameNightCount for a mixed-gender pair; both stays must
-    // already share one SAME_GENDER room (the caller checks the room).
+    // 1000 * shared nights of a mixed-gender pair. The caller checks that both are in one
+    // SAME_GENDER room.
     static std::int64_t mixedGenderPairPenalty(const Stay& a, const Stay& b);
 };
 

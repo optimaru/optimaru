@@ -1,4 +1,4 @@
-"""The constraint specs of `optimaru.task_assigning`: selection, the catalog, the five knobs and repeated picks."""
+"""The constraint specs: selection, the catalog, the five knobs and repeated picks."""
 
 from types import SimpleNamespace
 
@@ -42,13 +42,13 @@ def solve(constraints=None):
 
 
 def engine(levels):
-    """The domain Score (hard, soft0, soft1, soft2) folded the way the engine folds it."""
+    """A (hard, soft0, soft1, soft2) score folded as the engine does."""
     return (levels.hard * MEDIUM_PER_HARD + levels.soft0, levels.soft1 * SOFT1_WEIGHT + levels.soft2)
 
 
 def test_list_constraints_matches_the_spec_names():
     """The core knows every spec's name."""
-    # Unit constraints first, the global constraint (unassigned_tasks_cost) after.
+    # Unit constraints first, so the global unassigned_tasks_cost is last.
     available = ta.list_constraints()
     assert available == [
         "required_skill_cost",
@@ -63,7 +63,6 @@ def test_list_constraints_matches_the_spec_names():
 
 
 def test_default_constraints_reproduce_the_full_recompute():
-    """A cost function assembled from all default specs must equal the full recompute."""
     solution = build_solution()
     ta.solve(
         solution,
@@ -79,10 +78,7 @@ def test_default_constraints_reproduce_the_full_recompute():
 
 
 def test_picking_a_subset_drops_the_other_terms():
-    """Unlisted constraints are not scored — that level is emptied entirely.
-
-    Four score levels: hard = missing skills, soft0 = unassigned,
-    soft1 = makespan, soft2 = priority end times."""
+    """hard = missing skills, soft0 = unassigned tasks, soft1 = makespan, soft2 = priority end times."""
     baseline = solve()
     assert baseline.soft1 < 0 and baseline.soft2 < 0
 
@@ -92,7 +88,6 @@ def test_picking_a_subset_drops_the_other_terms():
 
 
 def test_reweighting_one_constraint_scales_only_that_term():
-    """Raising only the makespan weight grows soft only; hard stays put."""
     picks = [required_skill_cost, unassigned_tasks_cost]
     base = solve([*picks, squared_makespan_cost])
     heavier = solve([*picks, SquaredMakespanCost(weight=10**9)])
@@ -101,12 +96,9 @@ def test_reweighting_one_constraint_scales_only_that_term():
 
 
 def test_level_can_be_flipped():
-    """Promoting a soft constraint to hard moves its penalty to the hard side.
-
-    As long as every task is assigned, priority end times can never be 0. Raising the
-    level charges its weight in HARD units (the 10^9 between the hard and the
-    medium level is the domain's fold, not a weight), so the penalty moves from soft2
-    to the hard level wholesale."""
+    """With every task assigned, the priority end times are never 0. On hard their weight is in hard units, so the
+    whole cost moves from soft2 to hard.
+    """
     picks = [unassigned_tasks_cost]
 
     soft_level = solve([*picks, critical_priority_task_end_time_cost])
@@ -146,7 +138,6 @@ def test_module_level_instances_keep_every_default():
 
 
 def test_constraint_info_reports_the_cpp_defaults():
-    """The defaults live in C++ only; constraint_info() reads them off the default assembly."""
     # disruption_cost is in no default set: it needs a reference plan.
     rows = [row for row in ta.constraint_info() if row.name != "disruption_cost"]
     assert [row.name for row in rows] == ta.list_constraints()
@@ -163,8 +154,6 @@ def test_constraint_info_reports_the_cpp_defaults():
 
 
 def test_constraint_info_matches_the_raw_cost_metadata():
-    """constraint_costs() reports the same defaults (weight, level) for every constraint,
-    and the domain's below-hard medium fold on EVERY entry."""
     raw = ta.constraint_costs(build_solution())
     # disruption_cost is in no default set: it needs a reference plan.
     for row in ta.constraint_info():
@@ -202,7 +191,7 @@ def _scrambled():
 
 
 def test_weight_none_means_the_component_default():
-    """weight=None scores exactly like the explicit default weights 1 / 1e7 / 4 / 2 / 1 / 1."""
+    """weight=None scores like the explicit default weights."""
     explicit = [
         RequiredSkillCost(weight=1),
         SquaredMakespanCost(weight=10**7),
@@ -217,18 +206,16 @@ def test_weight_none_means_the_component_default():
     assert score(raw) == engine(ta.calculate_score(solution))
 
 
-# --- The medium level (unassigned_tasks_cost, folded below hard) --------------
-
-
 def _nobody():
-    """The demo tasks without employees: nothing can be assigned, so solve() only scores
-    the all-unassigned state with the caller's constraints (the engine path)."""
+    """The demo tasks without employees: solve() can only score them, all unassigned, with the caller's
+    constraints.
+    """
     core = build_solution()
     return ta.TaskAssigningSolution(core.task_types, core.customers, core.tasks, [])
 
 
 def _with_unassigned():
-    """The demo instance with every task but the first three on employee 0's list."""
+    """The demo instance with all but the first three tasks on employee 0's list."""
     solution = build_solution()
     lists = [[] for _ in solution.employees]
     lists[0] = list(range(3, len(solution.tasks)))
@@ -246,8 +233,7 @@ def _with_unassigned():
     ],
 )
 def test_the_engine_applies_the_medium_knobs(pick, per_task):
-    """level="hard" / level="soft" / weight on the medium constraint, through the C++ binding,
-    and score() on the same raw costs agrees with the engine."""
+    """In a solve and in score() on the same raw costs."""
     selection = [required_skill_cost, pick]
     solution = _nobody()
     ta.solve(solution, time_limit_seconds=0.1, constraints=selection)
@@ -258,7 +244,7 @@ def test_the_engine_applies_the_medium_knobs(pick, per_task):
 
 
 def test_the_medium_level_folds_below_hard():
-    """Default: engine.hard = hard * 10^9 + medium; the medium raw cost is a task count."""
+    """engine.hard = hard * 10^9 + medium; the raw medium cost is the number of tasks."""
     solution = _with_unassigned()
     levels = ta.calculate_score(solution)
     raw = ta.constraint_costs(solution)
@@ -269,8 +255,7 @@ def test_the_medium_level_folds_below_hard():
 
 
 def test_score_applies_the_medium_knobs_like_the_engine():
-    """level="hard": one hard unit per task; level="soft": one soft unit per task; weight 5:
-    five medium units per task."""
+    """Per unassigned task: 1 hard on hard, 1 soft on soft, 5 medium at weight 5."""
     solution = _with_unassigned()
     raw = ta.constraint_costs(solution)
     hard = ta.calculate_score(solution).hard
@@ -289,8 +274,7 @@ def test_score_applies_the_medium_knobs_like_the_engine():
     ],
 )
 def test_a_selection_without_a_medium_term_equals_the_engine(selection):
-    """below_hard folds hard * 10^9 whatever the selection holds — also with no medium
-    term selected, or the medium term demoted to soft."""
+    """hard is multiplied by 10^9 also when no medium constraint is picked, or it is on soft."""
     solved = _solved(selection)
     assert score(ta.constraint_costs(solved), selection) == engine(solved.score)
     nobody = _nobody()
@@ -306,13 +290,12 @@ def test_required_skills_alone_still_fold_hard_by_the_medium_unit():
 
 
 def _raw():
-    """Raw per-constraint costs of one solved solution."""
+    """The raw costs of one solved solution."""
     solution = _solved()
     return ta.constraint_costs(solution), solution
 
 
 def test_score_equals_the_engine_for_the_default_assembly():
-    """score(raw) is the engine-level (hard, soft); fold the domain Score to compare."""
     for solution in (_solved(), _scrambled(), _with_unassigned()):
         python = score(ta.constraint_costs(solution))
         assert python == engine(ta.calculate_score(solution))
@@ -365,14 +348,10 @@ def test_score_reweighting_is_linear_without_rescoring():
     assert ten.soft == pytest.approx(base.soft * factor, rel=1e-9)
 
 
-# --- repeated picks and the offset / clip knobs -----------------------------------
-#
-# The hand instance is _hand(): e0 (no skills) runs t0 (critical, 0..10, needs skill x)
-# and t1 (major, 10..30), e1 runs t2 (minor, 0..5), e2 is idle; every task is assigned
-# (construction would place an unassigned one even at a zero budget). Raw per employee
-# (e0, e1, e2): required_skill_cost [1, 0, 0], squared_makespan_cost [900, 25, 0],
-# critical [10, 0, 0], major [30, 0, 0], minor [0, 5, 0]; unassigned_tasks_cost [0].
-# Every employee is an evaluated unit, the idle one included.
+# Below, _hand(): e0 (no skills) does t0 (critical, 0..10, needs skill x) and t1 (major, 10..30), e1 does t2
+# (minor, 0..5), e2 is idle. Every task is assigned, because the construction would place one that is not. Raw
+# costs (e0, e1, e2): required_skill_cost [1, 0, 0], squared_makespan_cost [900, 25, 0], critical [10, 0, 0],
+# major [30, 0, 0], minor [0, 5, 0]; unassigned_tasks_cost [0]. The idle employee is evaluated too.
 
 
 def _hand():
@@ -394,7 +373,7 @@ def _hand():
 
 
 def _zero_budget(solution, picks):
-    """The engine's score of `solution` under `picks`: a solve with no time keeps it as it is."""
+    """The engine's score of `solution` under `picks`: with no time the lists stay as they are."""
     before = solution.task_lists()
     config = ta.SolverConfig()
     config.stop.time_limit_seconds = 0
@@ -420,7 +399,7 @@ def test_a_repeated_pick_by_hand():
     expected = (0, -(4 * 10 + 0.5 * 10**2))
     assert expected == (0, -90.0)
     assert score(raw, REPEAT) == expected
-    # The default costs hold the name once; the second pick reads the same raw costs.
+    # The costs hold the name once; the second pick reads the same numbers.
     assert score(ta.constraint_costs(_hand()), REPEAT) == expected
     assert _zero_budget(_hand(), REPEAT) == expected
 
@@ -462,9 +441,10 @@ def test_the_keys_follow_the_pick_order_of_each_name():
 
 
 def test_a_repeated_medium_pick_adds_up():
-    """Both instances stay on the medium level (folded below hard); a promoted repeat goes hard.
+    """Both picks on medium add up there; with a repeat on hard, that one is hard.
 
-    No employees: every demo task stays unassigned, so the engine scores that state."""
+    Without employees every demo task stays unassigned.
+    """
     picks = [UnassignedTasksCost(), UnassignedTasksCost(weight=2)]
     tasks = len(_nobody().tasks)
     assert score(ta.constraint_costs(_nobody()), picks) == (-3 * tasks, 0.0)
@@ -484,7 +464,7 @@ def test_a_repeated_medium_pick_adds_up():
 @pytest.mark.parametrize(
     ("pick", "expected"),
     [
-        # Per employee: e2 is idle (raw 0, evaluated, so charged in literal mode).
+        # e2 is idle: evaluated, so charged in literal mode.
         (CriticalPriorityTaskEndTimeCost(offset=4), (0, -4 * 6)),
         (CriticalPriorityTaskEndTimeCost(offset=4, clip=False), (0, -4 * (6 - 4 - 4))),  # e1, e2 are rewarded
         (CriticalPriorityTaskEndTimeCost(offset=20), (0, 0.0)),
@@ -494,13 +474,12 @@ def test_a_repeated_medium_pick_adds_up():
         (MinorPriorityTaskEndTimeCost(offset=2, exponent=2), (0, -(3**2))),
         (MinorPriorityTaskEndTimeCost(offset=3, exponent=3, clip=False), (0, -(-(3**3) + 2**3 - 3**3))),
         (SquaredMakespanCost(offset=100), (0, -SOFT1_WEIGHT * 800)),
-        # Hard picks fold by 10^9 below hard; hard rounding is per employee. Hard and medium
-        # (it folds below hard here) refuse the literal formula with an offset, so its
-        # numbers are checked on soft: (1 - 2) + (0 - 2) x 2, the idle employee included.
+        # Hard is rounded per employee. The literal formula with an offset is refused on hard and medium, so it
+        # is checked on soft: (1 - 2) + (0 - 2) x 2, the idle employee included.
         (RequiredSkillCost(weight=3, offset=0.5), (-2 * MEDIUM_PER_HARD, 0.0)),  # 1.5 -> 2 on e0
         (RequiredSkillCost(level="soft", offset=2, clip=False), (0, 5.0)),
         (RequiredSkillCost(level="soft", weight=2, offset=0.5, clip=False), (0, 1.0)),  # 1 - 1 - 1, not rounded
-        # The global's total (0 here) is shaped once.
+        # The one total (0) is shaped once.
         (UnassignedTasksCost(level="soft", offset=3, clip=False), (0, 3.0)),
         (UnassignedTasksCost(offset=3), (0, 0.0)),
     ],
@@ -521,13 +500,13 @@ def test_offsets_by_hand_on_both_paths(pick, expected):
     ("make_pick", "expected"),
     [
         (lambda tasks: UnassignedTasksCost(offset=2, exponent=2), lambda tasks: (-((tasks - 2) ** 2), 0.0)),
-        # The literal formula with an offset stays off the below-hard medium: on soft.
+        # On soft: medium refuses the literal formula with an offset.
         (lambda tasks: UnassignedTasksCost(level="soft", offset=tasks + 5, clip=False), lambda tasks: (0, 5.0)),
     ],
     ids=["threshold-squared", "literal"],
 )
 def test_the_global_total_is_shaped_once(make_pick, expected):
-    """Every demo task unassigned: the total, not each task, is shaped ((N - 2)^2, not N x 0)."""
+    """Every demo task unassigned: (N - 2)^2, the total shaped and not each task."""
     tasks = len(_nobody().tasks)
     pick = make_pick(tasks)
     assert score(ta.constraint_costs(_nobody(), [pick]), [pick]) == expected(tasks)
@@ -580,7 +559,6 @@ def test_score_matches_the_engine_for_repeats_and_offsets(picks):
 
 @pytest.mark.parametrize("picks", list(SELECTIONS.values()), ids=list(SELECTIONS))
 def test_full_assert_solves_with_repeats_and_offsets(picks):
-    """ScoreChecks::Full re-checks the incremental score against a full recompute after every move."""
     solution = build_solution()
     config = ta.SolverConfig()
     config.run.full_assert = True
@@ -599,8 +577,7 @@ def test_full_assert_solves_with_repeats_and_offsets(picks):
 
 
 def test_a_soft_constraint_can_move_to_medium():
-    """On medium the critical end times land on soft0 (below hard, above every soft term),
-    and score() folds them below hard like the engine."""
+    """On medium the critical end times count in soft0, below hard and above every soft cost."""
     picks = [unassigned_tasks_cost, CriticalPriorityTaskEndTimeCost(level=Level.MEDIUM)]
     solution = build_solution()
     ta.solve(solution, time_limit_seconds=0.6, random_seed=1, constraints=picks)
@@ -633,18 +610,16 @@ def test_a_pick_without_a_level_is_refused():
 @pytest.mark.parametrize(
     ("picks", "expected"),
     [
-        # _hand(): required_skill [1, 0, 0], squared_makespan [900, 25, 0], critical [10, 0, 0],
-        # minor [0, 5, 0], unassigned [0]. Medium folds BELOW hard: engine.hard = hard * 10^9 + medium.
+        # _hand(): required_skill [1, 0, 0], squared_makespan [900, 25, 0], critical [10, 0, 0], minor [0, 5,
+        # 0], unassigned [0]. engine.hard = hard * 10^9 + medium.
         ([CriticalPriorityTaskEndTimeCost(level="medium")], (-40, 0.0)),  # weight 4 in medium units
         ([CriticalPriorityTaskEndTimeCost(level=Level.HARD)], (-40 * MEDIUM_PER_HARD, 0.0)),
         ([SquaredMakespanCost(level="medium", weight=1)], (-925, 0.0)),
         ([MinorPriorityTaskEndTimeCost(level=Level.MEDIUM, weight=0.5)], (-3, 0.0)),  # 2.5 -> 3, rounded per unit
         ([RequiredSkillCost(level="soft", weight=2)], (0, -2.0)),
         ([UnassignedTasksCost(level=Level.SOFT, offset=1, clip=False)], (0, 1.0)),
-        # A repeat carries its own level and shaping: the soft critical end times, 4 x the part
-        # beyond 6 on medium, hard the part beyond 8 per employee (2), and soft (x - 12) per
-        # employee: -2 - 12 - 12 = -26, a reward (hard and medium refuse the literal formula
-        # with an offset).
+        # Each pick on its own level: the critical end times on soft, 4 x the part beyond 6 on medium, the part
+        # beyond 8 on hard (2), and x - 12 on soft: -2 - 12 - 12 = -26, a reward.
         (
             [
                 CriticalPriorityTaskEndTimeCost(),
@@ -654,8 +629,8 @@ def test_a_pick_without_a_level_is_refused():
             ],
             (-2 * MEDIUM_PER_HARD - 16, -40.0 + 26),
         ),
-        # The medium global repeated onto all three levels, each total (0) shaped once: a
-        # threshold adds nothing to it on hard, the literal formula charges it on soft.
+        # The medium global on all three levels, its total (0) shaped once: a threshold adds nothing on hard,
+        # the literal formula charges it on soft.
         (
             [
                 UnassignedTasksCost(),
@@ -677,7 +652,6 @@ def test_levels_by_hand_on_both_paths(picks, expected):
 
 
 def test_a_repeat_on_medium_reports_its_level_unfolded():
-    """solution.score reports each score level on its own: the repeat's medium term is soft0."""
     picks = [MinorPriorityTaskEndTimeCost(), MinorPriorityTaskEndTimeCost(level="medium")]
     solution = _hand()
     _zero_budget(solution, picks)
@@ -693,9 +667,8 @@ def test_a_repeat_is_checked_on_its_own_level():
         score(ta.constraint_costs(_hand()), [RequiredSkillCost(), pick])
 
 
-# --- clip=False with an offset stays off the hard score ---------------------------
-# Medium folds BELOW hard here (engine.hard = hard * 10^9 + medium), so medium counts
-# toward the hard score and refuses the literal formula too, with its own message.
+# Medium folds in below hard, so it counts toward the hard score and refuses the literal formula with an offset
+# too, with its own message.
 
 HARD_REFUSAL = (
     "constraint {q}: clip=False with a non-zero offset cannot be hard, because hard 0 must mean no "
@@ -754,8 +727,9 @@ def test_the_literal_offset_is_refused_where_it_counts_toward_hard(pick, refusal
 
 @pytest.mark.parametrize("offset", [3.0, -3.0])
 def test_the_same_literal_pick_on_soft_is_accepted(offset):
-    """On soft: (1 - offset) + (0 - offset) x 2 per employee, the idle one included, and
-    (0 - offset) on the unassigned total, on every path."""
+    """(1 - offset) + (0 - offset) x 2 per employee, the idle one included, and (0 - offset) on the unassigned
+    total.
+    """
     picks = [
         RequiredSkillCost(level="soft", offset=offset, clip=False),
         UnassignedTasksCost(level="soft", offset=offset, clip=False),
@@ -777,7 +751,7 @@ def test_the_same_literal_pick_on_soft_is_accepted(offset):
 @pytest.mark.parametrize(
     ("pick", "expected"),
     [
-        # _hand(): required_skill [1, 0, 0] on hard, critical [10, 0, 0] moved to medium.
+        # _hand(): required_skill [1, 0, 0] on hard, critical [10, 0, 0] on medium.
         (RequiredSkillCost(offset=0.5), (-MEDIUM_PER_HARD, 0.0)),  # clip=True on hard: 0.5 -> 1
         (RequiredSkillCost(offset=-1), (-2 * MEDIUM_PER_HARD, 0.0)),  # adds 1 to the non-zero employee only
         (RequiredSkillCost(clip=False), (-MEDIUM_PER_HARD, 0.0)),  # clip=False with offset 0: the plain shaping
