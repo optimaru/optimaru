@@ -13,7 +13,7 @@ list, only the listed constraints are scored::
         FacilityCapacityCost(), DistanceFromFacilityCost(weight=10),
     ])
 
-Every spec takes ``weight``, ``level``, ``exponent``, ``offset`` and ``clip`` (see `optimaru.Constraint`);
+Every spec takes ``weight``, ``level``, ``exponent``, ``offset`` and ``clip`` (see `optimaru._constraint`);
 `fl.constraint_info()` reports the defaults. The levels are hard and soft (no medium). A unit is a facility, an
 unused one too.
 

@@ -13,7 +13,7 @@ list, only the listed constraints are scored::
         RenewableResourceCapacityCost(), ProjectDelayCost(), MakespanCost(weight=10),
     ])
 
-Every spec takes ``weight``, ``level``, ``exponent``, ``offset`` and ``clip`` (see `optimaru.Constraint`);
+Every spec takes ``weight``, ``level``, ``exponent``, ``offset`` and ``clip`` (see `optimaru._constraint`);
 `pjs.constraint_info()` reports the defaults. The levels are hard, medium and soft, and a ``weight`` is in units
 of the level in effect. Every constraint has one total. With an offset, ``clip=False`` is refused on hard;
 medium takes it.

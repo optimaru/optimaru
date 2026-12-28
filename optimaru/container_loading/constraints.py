@@ -17,7 +17,7 @@ list, only the listed constraints are scored::
         UnplacedItemCost(), ContainerWeightCost(), UsedContainerCost(),
     ])
 
-Every spec takes ``weight``, ``level``, ``exponent``, ``offset`` and ``clip`` (see `optimaru.Constraint`);
+Every spec takes ``weight``, ``level``, ``exponent``, ``offset`` and ``clip`` (see `optimaru._constraint`);
 `cl.constraint_info()` reports the defaults. The levels are hard and soft (no medium). A unit is a container, an
 empty one included; `GroupSplitCost`, `IncompleteGroupCost` and `SingleContainerCost` have one total.
 `UsedLengthCost`, `LoadBalanceCost` and `ShippingCost` have weight 0: they score nothing until picked with a

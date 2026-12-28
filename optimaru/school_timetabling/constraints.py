@@ -10,7 +10,7 @@ only the listed constraints are scored::
     st.solve(table, constraints=picks)                                             # one default changed
     st.solve(table, constraints=[ClassConflictCost(), TeacherGapCost(weight=40)])  # picked
 
-Every spec takes ``weight``, ``level``, ``exponent``, ``offset`` and ``clip`` (see `optimaru.Constraint`);
+Every spec takes ``weight``, ``level``, ``exponent``, ``offset`` and ``clip`` (see `optimaru._constraint`);
 `st.constraint_info()` reports the defaults. The levels are hard and soft (no medium). A unit is a time slot for
 ClassConflictCost, TeacherConflictCost, DisallowedSlotCost, RoomCapacityCost, AvoidedPeriodCost and
 NonPreferredPeriodCost; the others have one total. FixedSlotsCost and ParallelGroupsCost are always 0 and stay

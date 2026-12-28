@@ -18,7 +18,7 @@ list, only the listed constraints are scored::
         TrolleyCapacityCost(), OrderSplitByTrolleyCost(),
     ])
 
-Every spec takes ``weight``, ``level``, ``exponent``, ``offset`` and ``clip`` (see `optimaru.Constraint`);
+Every spec takes ``weight``, ``level``, ``exponent``, ``offset`` and ``clip`` (see `optimaru._constraint`);
 `op.constraint_info()` reports the defaults. The levels are hard and soft (no medium). A unit is a trolley, an
 empty one included.
 

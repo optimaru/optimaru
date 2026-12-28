@@ -15,7 +15,7 @@ weight. With a list, only the listed constraints are scored::
     problem = qap.solve(problem, constraints=picks)                     # one default changed
     problem = qap.solve(problem, constraints=[PinnedAssignmentsCost(), FlowDistanceCost()])   # picked
 
-Every spec takes ``weight``, ``level``, ``exponent``, ``offset`` and ``clip`` (see `optimaru.Constraint`);
+Every spec takes ``weight``, ``level``, ``exponent``, ``offset`` and ``clip`` (see `optimaru._constraint`);
 `quadratic_assignment.constraint_info()` reports the defaults. The levels are hard and soft (no medium). A unit
 is a location; AssignmentCost and FlowDistanceCost have one total. The other three evaluate only their own
 locations (the fixed ones, those in a forbidden row, those with a capacity), so with ``clip=False`` only these

@@ -13,7 +13,7 @@ list, only the listed constraints are scored::
         TeamConflictCost(), WorkdayClassicMatchesCost(weight=10_000),
     ])
 
-Every spec takes ``weight``, ``level``, ``exponent``, ``offset`` and ``clip`` (see `optimaru.Constraint`);
+Every spec takes ``weight``, ``level``, ``exponent``, ``offset`` and ``clip`` (see `optimaru._constraint`);
 `sl.constraint_info()` reports the defaults. The levels are hard and soft (no medium). StartToAwayHopCost,
 AwayToEndHopCost and WorkdayClassicMatchesCost have one cost per round, the others one total. The five travel
 costs (`*_hop_cost`) are in km. With an offset, ``clip=False`` is refused on hard; on soft it also shapes the

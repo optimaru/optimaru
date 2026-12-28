@@ -13,7 +13,7 @@ list, only the listed constraints are scored::
         RoomConflictCost(), ContentConflictCost(weight=500),
     ])
 
-Every spec takes ``weight``, ``level``, ``exponent``, ``offset`` and ``clip`` (see `optimaru.Constraint`);
+Every spec takes ``weight``, ``level``, ``exponent``, ``offset`` and ``clip`` (see `optimaru._constraint`);
 `cs.constraint_info()` reports the defaults. The levels are hard and soft (no medium), and every constraint has
 one total. `AudienceTypeDiversityCost`, `AudienceLevelDiversityCost` and `LanguageDiversityCost` are rewards:
 their raw cost is <= 0, a higher weight raises the score, and ``level="hard"`` raises ValueError.

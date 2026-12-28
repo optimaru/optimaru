@@ -9,7 +9,7 @@ list, only the listed constraints are scored::
     bp.solve(problem, constraints=get_constraints())                              # the defaults
     bp.solve(problem, constraints=[BinCapacityCost(), UsedBinsCost(weight=10)])   # picked
 
-Every spec takes ``weight``, ``level``, ``exponent``, ``offset`` and ``clip`` (see `optimaru.Constraint`);
+Every spec takes ``weight``, ``level``, ``exponent``, ``offset`` and ``clip`` (see `optimaru._constraint`);
 `bp.constraint_info()` reports the defaults. The levels are hard and soft (no medium). A unit is a bin, an empty
 one too; UsedBinsCost has one total, the number of bins.
 

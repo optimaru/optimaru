@@ -15,7 +15,7 @@ list, only the listed constraints are scored::
     solved = fcs.solve(schedule, constraints=picks)                     # one default changed
     solved = fcs.solve(schedule, constraints=[FlightConflictCost(), RequiredSkillCost()])   # picked
 
-Every spec takes ``weight``, ``level``, ``exponent``, ``offset`` and ``clip`` (see `optimaru.Constraint`);
+Every spec takes ``weight``, ``level``, ``exponent``, ``offset`` and ``clip`` (see `optimaru._constraint`);
 `fcs.constraint_info()` reports the defaults. The levels are hard and soft (no medium). A unit is an employee,
 one without flights included.
 

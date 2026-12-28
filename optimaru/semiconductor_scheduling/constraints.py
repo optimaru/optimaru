@@ -12,7 +12,7 @@ list, only the listed constraints are scored::
     problem = fab.solve(problem, constraints=[MachineEligibilityCost(), MakespanCost(),
                                               WeightedTardinessCost(weight=50)])      # picked
 
-Every spec takes ``weight``, ``level``, ``exponent``, ``offset`` and ``clip`` (see `optimaru.Constraint`);
+Every spec takes ``weight``, ``level``, ``exponent``, ``offset`` and ``clip`` (see `optimaru._constraint`);
 `fab.constraint_info()` reports the defaults. The levels are hard and soft (no medium). Every constraint has one
 total, which the knobs shape. With an offset, ``clip=False`` is refused on hard.
 

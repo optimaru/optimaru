@@ -15,7 +15,7 @@ list, only the listed constraints are scored::
     problem = max_cut.solve(problem, constraints=picks)                     # one default changed
     problem = max_cut.solve(problem, constraints=[PartitionSizeBoundsCost(), CutWeightCost()])   # picked
 
-Every spec takes ``weight``, ``level``, ``exponent``, ``offset`` and ``clip`` (see `optimaru.Constraint`);
+Every spec takes ``weight``, ``level``, ``exponent``, ``offset`` and ``clip`` (see `optimaru._constraint`);
 `max_cut.constraint_info()` reports the defaults. The levels are hard and soft (no medium). A unit is a side;
 PartitionImbalanceCost and CutWeightCost have one total. CutWeightCost is a reward (raw cost ``-cut``):
 ``level="hard"`` raises ValueError, a threshold offset rewards only the cut beyond it, and with ``clip=False``

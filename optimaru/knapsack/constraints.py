@@ -17,7 +17,7 @@ a list, only the listed constraints are scored::
         KnapsackCapacityCost(), MandatoryItemsCost(), SelectedValueCost(),
     ])
 
-Every spec takes ``weight``, ``level``, ``exponent``, ``offset`` and ``clip`` (see `optimaru.Constraint`);
+Every spec takes ``weight``, ``level``, ``exponent``, ``offset`` and ``clip`` (see `optimaru._constraint`);
 `knapsack.constraint_info()` reports the defaults. The levels are hard and soft (no medium). Every constraint
 has one total, which the knobs shape. SelectedValueCost is a reward (raw cost ``-value``): ``level="hard"``
 raises ValueError, a threshold offset rewards only the value beyond it, and with ``clip=False`` the offset is

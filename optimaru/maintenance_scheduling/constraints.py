@@ -13,7 +13,7 @@ list, only the listed constraints are scored::
         CrewConflictCost(), TagConflictCost(weight=10_000),
     ])
 
-Every spec takes ``weight``, ``level``, ``exponent``, ``offset`` and ``clip`` (see `optimaru.Constraint`);
+Every spec takes ``weight``, ``level``, ``exponent``, ``offset`` and ``clip`` (see `optimaru._constraint`);
 `mnt.constraint_info()` reports the defaults. The levels are hard and soft (no medium). The four date
 constraints have one cost per (start date, crew) cell, the two conflict constraints one total. With an offset,
 ``clip=False`` is refused on hard; on soft it also shapes the empty cells.

@@ -13,7 +13,7 @@ list, only the listed constraints are scored::
         RoomConflictCost(), MeetingOverlapCost(weight=100),
     ])
 
-Every spec takes ``weight``, ``level``, ``exponent``, ``offset`` and ``clip`` (see `optimaru.Constraint`);
+Every spec takes ``weight``, ``level``, ``exponent``, ``offset`` and ``clip`` (see `optimaru._constraint`);
 `ms.constraint_info()` reports the defaults. A constraint may take any of the three levels, and its weight is in
 units of that level. One medium unit is ``MEDIUM_SCALE`` (1e6) on the engine's soft level. The unit is a (time
 grain, room) cell for the five per-meeting constraints; the seven that compare meetings have one total.

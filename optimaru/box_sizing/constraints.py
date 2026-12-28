@@ -17,7 +17,7 @@ list, only the listed constraints are scored::
         ParcelFitCost(), BoxWeightCost(), VoidVolumeCost(), BoxTypeLimitCost(),
     ])
 
-Every spec takes ``weight``, ``level``, ``exponent``, ``offset`` and ``clip`` (see `optimaru.Constraint`);
+Every spec takes ``weight``, ``level``, ``exponent``, ``offset`` and ``clip`` (see `optimaru._constraint`);
 `bs.constraint_info()` reports the defaults. The levels are hard and soft (no medium). A unit is a candidate
 box; BoxTypeLimitCost and BoxTypeCost have one total. BoardAreaCost, ShippingCost and BoxTypeCost have weight 0:
 they score nothing until picked with a weight.
