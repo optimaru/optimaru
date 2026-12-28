@@ -14,13 +14,8 @@
 
 namespace optimaru {
 
-// ---------------------------------------------------------------------------
-// Or-opt (sequence shape)
-// ---------------------------------------------------------------------------
-// Relocate a short segment (2-3 consecutive elements around e1) intact,
-// nearby-biased like relocate.
-// Draws the move without touching the solution; every coordinate is in the
-// current solution, as ListMove defines it.
+// Or-opt (sequence shape): relocates a segment of 2-3 consecutive elements around e1, nearby-biased
+// like relocate. Draws the move without touching the solution (coordinates as in ListMove).
 template <typename Solution>
 SampledMove sample_or_opt(const Solution& solution, MoveDraw<Solution>& draw, std::mt19937_64& rng,
                           int e1) {

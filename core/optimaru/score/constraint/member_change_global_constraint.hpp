@@ -27,11 +27,9 @@
 
 namespace optimaru {
 
-// A GlobalConstraint of an assignment-shaped solution that keeps its
-// aggregates from joins and leaves alone: the objective hands every one of
-// them to on_member_changed (inside a batch too, and the inverse writes of a
-// rolled-back move), so an exactly reversible aggregate stays consistent and
-// no unit is ever diffed for it. on_unit_changed is therefore unreachable.
+// A GlobalConstraint (assignment shape) that keeps its aggregates from joins and leaves alone. The
+// objective reports every one through on_member_changed, the inverse writes of a rolled-back move
+// too, so the aggregate must be exactly reversible.
 template <typename Solution>
 struct MemberChangeGlobalConstraint : GlobalConstraint<Solution> {
     using GlobalConstraint<Solution>::GlobalConstraint;
@@ -39,8 +37,7 @@ struct MemberChangeGlobalConstraint : GlobalConstraint<Solution> {
     bool supports_member_change() const final { return true; }
     void on_unit_changed(const Solution& /*solution*/, int /*unit*/,
                          const std::vector<int>& /*members*/) final {
-        // A sequence-shaped solution reports list edits unit by unit, to
-        // every global: this base cannot serve one.
+        // A sequence-shaped solution reports list edits, not joins and leaves.
         static_assert(SolutionTraits<Solution>::shape == Shape::Assignment,
                       "MemberChangeGlobalConstraint is for assignment-shaped solutions");
         throw std::logic_error(this->name +

@@ -16,15 +16,12 @@
 
 namespace optimaru {
 
-// The load of every unit, one whole number per entity summed over the unit's
-// members: demand per facility, weight per bin, hours per machine. A shared
-// context of the assignment shape that hears the joins and leaves itself, so
-// a cost that is a function of the load (what goes over a capacity, a
-// distance to a target) is an O(1) delta although it is no sum of per-member
-// terms.
+// The load of every unit, one whole number per entity summed over its members: demand per facility,
+// weight per bin. A shared context (assignment shape) that hears joins and leaves itself, which
+// gives a cost that is a function of the load an O(1) delta.
 //
-// A domain derives from it, names a `kKey` and calls reset() from
-// resetOnce() (LoadConstraint below does the rest):
+// A domain derives from it, names a `kKey` and calls reset() from resetOnce(); LoadConstraint below
+// does the rest:
 //
 //     class FacilityLoads final : public optimaru::UnitLoads {
 //     public:
@@ -38,9 +35,7 @@ namespace optimaru {
 //     };
 class UnitLoads : public ResetOnceContext {
 public:
-    // What `unit` carries without `entity`, whether or not `entity` is
-    // counted there: the same answer before a change is made (a preview),
-    // right after a leave and right after a join.
+    // What `unit` carries without `entity`, whether or not `entity` is counted there now.
     std::int64_t load_without(int unit, int entity) const {
         return loads_[unit] - (placed_[entity] == unit ? amounts_[entity] : 0);
     }
@@ -48,9 +43,8 @@ public:
     std::int64_t amount(int entity) const { return amounts_[entity]; }
 
     bool hears_member_changes() const override { return true; }
-    // A join first takes the entity out of the unit it is counted in, and a
-    // leave counts only while it is counted there, so the order in which a
-    // move's join and leave arrive does not matter.
+    // A join first takes the entity out of the unit it is counted in, and a leave counts only while
+    // it is counted there, so the join and leave of one move may come in either order.
     void on_member_changed(int unit, int entity, bool joined) override {
         int& placed = placed_[entity];
         if (!joined) {
@@ -65,8 +59,7 @@ public:
     }
 
 protected:
-    // `amount_of(entity)` is the entity's whole number, `unit_of(entity)` the
-    // unit it is in now, or -1.
+    // `amount_of(entity)`: the entity's whole number. `unit_of(entity)`: its unit now, or -1.
     template <typename AmountOf, typename UnitOf>
     void reset(int units, int entities, AmountOf&& amount_of, UnitOf&& unit_of) {
         loads_.assign(static_cast<std::size_t>(units), 0);
@@ -85,11 +78,9 @@ private:
     std::vector<int> placed_;            // entity -> the unit it is counted in, or -1
 };
 
-// A unit constraint whose raw cost is a function of the unit's load, read from
-// `Loads`, a UnitLoads with a kKey and a resetOnce(solution). The subclass
-// writes load_cost(solution, unit, load), a whole number; the full cost, the delta and the change
-// preview follow. A unit without members costs 0 and load_cost() is not asked about it, so a limit
-// below 0 is charged only where something is placed.
+// A unit constraint whose raw cost is a function of the unit's load, read from `Loads`, a UnitLoads
+// with a kKey and a resetOnce(solution). The subclass writes load_cost(solution, unit, load), a
+// whole number. A unit without members costs 0 and is not asked.
 //
 //     struct CapacityCost final : LoadConstraint<CapacityCost, Problem, FacilityLoads> {
 //         std::int64_t load_cost(const Problem& problem, int unit, std::int64_t load) const {
@@ -97,8 +88,7 @@ private:
 //         }
 //     };
 //
-// The class names itself, so that load_cost() is called directly: a preview
-// asks for it four times.
+// The class names itself, so that load_cost() is a direct call.
 template <typename Derived, typename Solution, typename Loads>
 struct LoadConstraint : UnitConstraint<Solution> {
     using UnitConstraint<Solution>::UnitConstraint;

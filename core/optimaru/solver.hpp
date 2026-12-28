@@ -52,41 +52,27 @@
 
 namespace optimaru {
 
-// ---------------------------------------------------------------------------
-// Solver
-// ---------------------------------------------------------------------------
 // Runs one solve:
-//   1. construction: everything unassigned gets its best placement (first
-//      fit / first fit decreasing / cheapest insertion, see
-//      construct/construction.hpp), or the use case's own (set_construction);
-//   2. the search (run() below): one candidate move per step, judged by an
-//      Acceptor, until the StopCondition fires. A step's move is a built-in
-//      strategy (move/strategies/strategies.hpp), one of the caller's operators or a
-//      move of the ordinary mix (move/small/move_mix.hpp); when the search
-//      stalls, a ruin-and-recreate kick (perturbation/stagnation_kick.hpp) or
-//      the next late-acceptance stage (accept/history_stages.hpp)
-//      takes the step;
-// plus the nearby-neighbour precomputation, custom operator registration and
-// multi-start solving.
+//   1. construction: everything unassigned gets a placement (construct/construction.hpp), or the
+//      use case's own construction runs (set_construction);
+//   2. the search (run() below): one candidate move per step, judged by an Acceptor, until the
+//      StopCondition fires. When it stalls, a ruin-and-recreate kick
+//      (perturbation/stagnation_kick.hpp) or the next late-acceptance stage
+//      (accept/history_stages.hpp) takes the step.
+// Also precomputes nearby neighbours, takes custom operators and runs multi-start solves.
 //
-// docs/how-it-solves.md follows solve() and run() step by step, with where each part is
-// and how to add one; the steps are marked below as "How it solves, <n>".
+// docs/how-it-solves.md follows solve() and run() step by step; the steps are marked below as "How
+// it solves, <n>".
 //
-// The loop is the solver's own and holds no move: every step draws its move
-// from one table (move/move_table.hpp) in which every small move, every
-// built-in strategy and every move of the caller is an entry of its own, and
-// every part it draws on is
-// a plugin under move/ (small/, strategies/, custom/, select/),
-// perturbation/, construct/ or accept/, the
-// built-in ones through the same MoveOperator / RuinOperator / Acceptor
-// interfaces a caller registers its own with.
+// The loop itself holds no move. Every step draws from one table (move/move_table.hpp) of the small
+// moves, the built-in strategies and the caller's moves, and the built-in parts use the same
+// MoveOperator / RuinOperator / Acceptor interfaces a caller does.
 //
 //   optimaru::Solver<MySolution> solver(settings);
 //   optimaru::Score best = solver.solve(solution, objective);
 //
-// The engine sees the solution only through SolutionTraits<Solution>
-// (variable access) and the Objective (scoring); the constraints, and every
-// other piece of domain knowledge, live in the use case.
+// The engine sees the solution only through SolutionTraits<Solution> and the Objective; constraints
+// and all other domain knowledge live in the use case.
 template <typename Solution>
 class Solver {
     using Traits = SolutionTraits<Solution>;
@@ -98,26 +84,16 @@ public:
 
     // --- extension points for operator registration ---
 
-    // Register a custom local-search move: an entry of the step's move table
-    // (move/move_table.hpp) beside every small move and every built-in
-    // strategy. `weight` is its part of CustomMoveSettings::share, against a
-    // part of 1 for the small moves together: with one move of weight 1 and
-    // a share of 1 it is drawn on half the steps the strategies leave.
-    // What a move promises is with MoveOperator (move/custom/operators.hpp).
+    // Registers a custom move as an entry of the step's move table. `weight` is its part of
+    // CustomMoveSettings::share, against a part of 1 for the small moves together. MoveOperator
+    // (move/custom/operators.hpp) says what a move promises.
     void add_move_operator(std::unique_ptr<MoveOperator<Solution>> op, double weight = 1.0) {
         single_moves_.push_back({AddedMove<Solution>(std::move(op), weight), /*library=*/false});
     }
 
-    // Register a ruin and a repair as one move of the caller's own
-    // (move/strategies/ruin_recreate/paired_ruin_recreate_move.hpp, PairedRuinRecreateMove):
-    // every time the move table draws it, `ruin` picks a set sized by `size`
-    // and `repair` puts it back, and the acceptor rules on the result like on
-    // any move. `weight` is its part of the table as for add_move_operator; the
-    // paired moves come after the add_move_operator ones, in registration
-    // order. Neither operator joins the pools the built-in ruin and recreate
-    // draw from (add_ruin_operator, add_repair_operator), so the rest of the
-    // search draws as it would without the pair. `name` names the move, as a
-    // MoveOperator's name() does.
+    // Registers a ruin and a repair as one custom move (PairedRuinRecreateMove): `ruin` picks a set
+    // sized by `size`, `repair` puts it back, and the acceptor judges the result. `weight` as for
+    // add_move_operator; `name` as MoveOperator::name(). Neither operator joins the pools below.
     void add_ruin_recreate_move(std::string name, std::unique_ptr<RuinOperator<Solution>> ruin,
                                 std::unique_ptr<RepairOperator<Solution>> repair, RuinSize size,
                                 double weight = 1.0) {
@@ -126,63 +102,52 @@ public:
                                  /*library=*/false});
     }
 
-    // Register a custom LNS ruin operator; it joins the built-in
-    // random/related/worst ruins under the same adaptive selection.
+    // Registers a ruin operator; it joins the built-in ones under the same adaptive selection.
     void add_ruin_operator(std::unique_ptr<RuinOperator<Solution>> op) {
         if (!op) throw std::invalid_argument("add_ruin_operator needs a ruin");
         ruin_operators_.push_back(std::move(op));
     }
 
-    // Register a custom repair (move/strategies/ruin_recreate/recreate/repair_pool.hpp); it joins
-    // the built-in greedy / regret-k recreate under an adaptive selection of its own, so every ruin
-    // and recreate of the search (destroy-repair move, iterated local search, stagnation kick) can
-    // pair any ruin with it. Without one, the search draws nothing for the repair and is unchanged.
+    // Registers a repair (move/strategies/ruin_recreate/recreate/repair_pool.hpp); it joins the
+    // built-in greedy / regret-k recreate under an adaptive selection of its own, in every ruin and
+    // recreate of the search. Without one, nothing is drawn for the repair.
     void add_repair_operator(std::unique_ptr<RepairOperator<Solution>> op) {
         if (!op) throw std::invalid_argument("add_repair_operator needs a repair");
         repair_operators_.push_back({std::move(op), /*library=*/false});
     }
 
-    // Replace the configured AcceptanceRule with a custom acceptor; called
-    // once per solve (and per ruin-and-recreate kick) with the current score.
+    // Replaces the configured AcceptanceRule. Called with the current score, once per solve and per
+    // kick.
     void set_acceptor_factory(std::function<std::unique_ptr<Acceptor>(const Score&)> factory) {
         acceptor_factory_ = std::move(factory);
     }
 
-    // Replace the built-in construction (construct/construction.hpp) with the
-    // use case's own; called once per solve, before the search, with the
-    // solve's editor. It places what the caller left unplaced, as the
-    // built-in one does: a warm start keeps what it placed. `seed` is the
-    // solve's run.seed (each start of a multi-start run has its own): a
-    // construction that draws seeds a std::mt19937_64 with it and draws
-    // through utils/random.hpp. solve_multistart runs it on every start's
-    // thread at once, each with its own copy of the callable: what it refers
-    // to by reference or pointer must be safe to use concurrently. Its
-    // settings' stop_requested answers true once the time limit is reached
-    // (or a stop is requested): a construction that loops long asks it every
-    // so often and returns, and the built-in construction places what it
-    // left. With a time limit of 0 (construction only) it is not set.
+    // Replaces the built-in construction (construct/construction.hpp). Called once per solve,
+    // before the search. It places only what the caller left unplaced, so a warm start keeps its
+    // placements. `seed` is the start's run.seed; draw through utils/random.hpp.
+    //
+    // solve_multistart runs a copy on every start's thread at once, so whatever it refers to must
+    // be safe to use concurrently. A long construction asks its settings' stop_requested every so
+    // often and returns when it is true; the built-in construction places the rest. With a time
+    // limit of 0 (construction only) stop_requested is not set.
     void set_construction(ConstructionFn<Solution> construction) {
         construction_ = std::move(construction);
     }
 
-    // Add a stop rule of the use case's own to the built-in limits
-    // (stop/stop_condition.hpp), asked after them; the factory makes a fresh
-    // one for every solve, and for every start of a multi-start run, on that
-    // start's thread: it must be safe to call concurrently. A criterion that
-    // fires ends its own start only; the others go on to their own limits.
+    // Adds a stop rule to the built-in limits (stop/stop_condition.hpp), asked after them. The
+    // factory is called for every solve, and on every start's thread, so it must be safe to call
+    // concurrently. A criterion that fires ends its own start only.
     void add_stop_criterion(std::function<std::unique_ptr<StopCriterion>()> factory) {
         stop_criterion_factories_.push_back(std::move(factory));
     }
 
     // The settings this solver was made with (a build's move extension reads
-    // its run settings here: settings().run.extension).
+    // settings().run.extension).
     const Settings& settings() const { return config_; }
 
-    // Cooperatively stops a running solve() (checked once per step); the
-    // solve returns its best-found solution as usual. Thread-safe. The flag
-    // is sticky and solve() never clears it (a request_stop() racing a
-    // starting solve would be lost otherwise), so a stopped solver stays
-    // stopped: make a new Solver to solve again.
+    // Stops a running solve() at its next step; it returns its best solution as usual. Thread-safe.
+    // The flag is never cleared, or a request racing a starting solve would be lost: to solve
+    // again, make a new Solver.
     void request_stop() { stop_requested_->store(true); }
     bool stop_requested() const { return stop_requested_->load(); }
 
@@ -195,10 +160,9 @@ public:
         }
         check_move_table(config_);  // before the problem is touched
         require_pinned_values<Traits>(solution);
-        // The moves of the caller's move libraries (move/custom/move_library.hpp),
-        // once per engine too. A library that failed is asked again by the next
-        // solve, which would otherwise run without its moves and not say so.
-        // They may keep a reference to the solution they were asked for.
+        // The moves of the caller's move libraries, once per engine too. A library that failed is
+        // asked again by the next solve, which would otherwise run without its moves silently. The
+        // moves may keep a reference to the solution.
         const std::vector<const MoveLibrary*>& libraries = config_.custom_moves.libraries;
         if (libraries_asked_ == 0) {
             library_solution_ = &solution;
@@ -220,8 +184,8 @@ public:
         const bool portfolio = config_.construction.portfolio != ConstructionPortfolioMode::Off &&
                                (config_.construction.prebuilt || nothing_placed(solution));
         if (portfolio) {
-            // The construction portfolio (construct/construction_extension.hpp).
-            // As below, a time limit of 0 means construction only: nothing interrupts it.
+            // The construction portfolio. As below, a time limit of 0 means construction only:
+            // nothing interrupts it.
             std::function<bool()> interrupted;
             if (config_.stop.time_limit.count() > 0) {
                 interrupted = [&stop] { return stop.interrupted(); };
@@ -229,12 +193,9 @@ public:
             run_construction_portfolio(editor, config_, nearby_, construction_,
                                        config_.construction.prebuilt, interrupted);
         } else {
-            // The construction stops scanning when the time limit is reached
-            // (or a stop is requested) and places the rest without a scan,
-            // so a solve whose time runs out in the construction ends near
-            // its limit. A time limit of 0 means construction only: the
-            // construction then runs to the end. A use case's own construction
-            // may stop early too; the built-in one places what it left.
+            // When the time is up or a stop is requested, the construction places the rest without
+            // a scan, so the solve ends near its limit. A time limit of 0 means construction only:
+            // it then runs to the end.
             ConstructionSettings settings = config_.construction;
             if (config_.stop.time_limit.count() > 0) {
                 settings.solve = &config_;
@@ -243,8 +204,7 @@ public:
             }
             if (construction_) {
                 construction_(editor, settings, config_.run.seed);
-                // Stopped early: the built-in construction places the rest
-                // (without a scan, as the time is up).
+                // Stopped early: the built-in construction places the rest.
                 if (settings.stop_requested && settings.stop_requested()) {
                     Construction<Solution>::run(editor, settings);
                 }
@@ -255,46 +215,28 @@ public:
         return run(editor, stop);
     }
 
-    // Shares a cooperative-stop flag with this solver: setting it has the
-    // effect of request_stop(), and request_stop() sets it.
-    // solve_parallel_starts (solver_config.hpp) gives every start's solver
-    // one flag this way, which the first start that fails or reaches the
-    // target raises so the others stop at their next step.
+    // Shares a stop flag with this solver: setting it has the effect of request_stop(), and
+    // request_stop() sets it. solve_parallel_starts (solver_config.hpp) gives every start the same
+    // one.
     void share_stop_flag(std::shared_ptr<std::atomic<bool>> flag) {
         stop_requested_ = std::move(flag);
     }
 
-    // Multi-start solving: config_.run.parallel_starts independent solves on
-    // copies of the solution (seeds seed + i), keeping the best.
-    // make_objective() is invoked once per start, on the calling thread.
-    // Solution must be copy-constructible and copy-assignable.
-    // A start that reaches Limits::target_score ends the run: the other
-    // starts stop at their next step and hand over their best so far, and
-    // the best of all starts wins (the lowest start on ties). Which start
-    // gets there first depends on the threads, so with a reachable target
-    // two runs with the same seed can return different solutions.
-    // Exception-safe: an exception thrown inside a start (a raising
-    // on_new_best callback, a ScoreChecks::Full score corruption, bad_alloc) is
-    // caught on its worker thread, the other starts are told to stop at
-    // their next step, every thread is joined, and the first exception is
-    // rethrown on the calling thread (the solution is left as it was). A
-    // thread that cannot be created (std::system_error) stops and joins the
-    // starts already running before the error is rethrown
-    // (run_worker_threads). request_stop() on this solver reaches every start.
-    // Note: registered custom operators are per-Solver (possibly stateful) and
-    // are not copied to the starts (add_move_operator, add_ruin_recreate_move,
-    // add_ruin_operator, add_repair_operator: a pair registered on this solver
-    // is not used by the starts). A build's move extensions
-    // (move/custom/move_extension.hpp) and the move libraries of the settings
-    // (move/custom/move_library.hpp) are: every start's solver adds their moves in
-    // its own solve(). The acceptor factory
-    // (set_acceptor_factory) IS shared: every start calls it for an acceptor
-    // of its own, so it must be safe to call concurrently. So is the
-    // construction (set_construction): every start runs its own copy at the
-    // same time, on its own copy of the solution, so what it refers to by
-    // reference or pointer is used by every start at once.
-    // The stop criterion factories (add_stop_criterion) are called the same
-    // way: on every start's thread at once.
+    // Multi-start: config_.run.parallel_starts independent solves on copies of the solution (seeds
+    // seed + i); the best one wins, the lowest start on ties. make_objective() is called once per
+    // start, on the calling thread. Solution must be copy-constructible and copy-assignable.
+    //
+    // A start that reaches Limits::target_score stops the others at their next step. Which one gets
+    // there first depends on the threads, so with a reachable target a seed does not fix the
+    // result. request_stop() on this solver reaches every start.
+    //
+    // When a start throws, the others are stopped, every thread is joined and the first exception
+    // is rethrown on the calling thread, with the solution left as it was.
+    //
+    // Operators registered on this solver (add_*_operator, add_ruin_recreate_move) may hold state
+    // and are NOT copied to the starts; a build's move extensions and the move libraries are used
+    // by every start. The acceptor and stop criterion factories and the construction are called on
+    // every start's thread at once, so they must be safe to call concurrently.
     template <typename ObjectiveFactory>
     Score solve_multistart(Solution& solution, ObjectiveFactory&& make_objective) {
         check_move_table(config_);  // before the copies and the objectives
@@ -313,8 +255,8 @@ public:
         objectives.reserve(starts);
         for (int i = 0; i < starts; ++i) objectives.push_back(make_objective());
 
-        // Raised by the first start that fails or reaches the target; every
-        // start checks it once a step (StopCondition's stop flag).
+        // Raised by the first start that fails or reaches the target; every start checks it once a
+        // step.
         auto stop = std::make_shared<std::atomic<bool>>(false);
         std::mutex failure_mutex;
         std::exception_ptr first_failure;
@@ -374,8 +316,8 @@ public:
     }
 
 private:
-    // A move of the caller's; `library`: added by a move library, whose moves
-    // have a share of the steps of their own (move/move_table.hpp).
+    // A move of the caller's. `library`: from a move library, whose moves have a share of their
+    // own.
     struct SingleMove {
         AddedMove<Solution> move;
         bool library;
@@ -411,13 +353,12 @@ private:
         for (auto& repair : added.repairs_) repair_operators_.push_back({std::move(repair), true});
     }
 
-    // The search: construction has run, `editor` holds its solution. Leaves
-    // the best solution found in place and returns its score.
+    // The search. `editor` holds the constructed solution; leaves the best one found in place and
+    // returns its score.
     Score run(Editor<Solution>& editor, StopCondition& stop) {
         Solution& solution = editor.solution();
 #ifdef OPTIMARU_EXT_RUN
-        // The extension's look at this search (settings.hpp, extension
-        // point), made before any early return so that it sees every end.
+        // Made before any early return, so that it sees every end of the search.
         ext::StepHook<Snapshot> ext_hook(config_.run.extension);
 #endif
         if constexpr (Traits::shape == Shape::Assignment) {
@@ -435,13 +376,10 @@ private:
             }
         }
 
-        // The parts of this solve. sequence shape: element id -> (list,
-        // position), kept in sync with every move so nearby targets and the
-        // ruins work in O(1) per lookup.
+        // Sequence shape: element -> (list, position) in O(1), kept in sync with every move.
         ElementIndex<Solution> index;
         if constexpr (Traits::shape == Shape::Sequence) index.build(solution);
-        // Ruin & repair, shared by the stagnation kick and the strategies
-        // that do the same thing as an ordinary move.
+        // Ruin & repair, shared by the stagnation kick and the strategies.
         GreedyRepair<Solution> repair(index, nearby_, config_.ruin_recreate,
                                       config_.unassigned_list);
         RuinPool<Solution> ruins(config_.ruin_recreate, ruin_operators_);
@@ -450,8 +388,7 @@ private:
         MoveMixSampler<Solution> moves(config_, nearby_, index);
         BuiltinStrategies<Solution> strategies(config_, nearby_, index, repairs, ruins);
         StagnationKick<Solution> kick(config_.perturbation, repairs, ruins, moves);
-        // The step's move table: every small move, every strategy and every
-        // move of the caller an entry of its own.
+        // The step's move table: small moves, strategies and the caller's moves.
         std::vector<UseCaseMove<Solution>> use_case_moves;
         for (const auto& [move, library] : single_moves_) {
             use_case_moves.push_back({move.op.get(), move.weight, library});
@@ -475,27 +412,21 @@ private:
         if (config_.run.on_new_best) config_.run.on_new_best(0, best_score);
 
         std::unique_ptr<Acceptor> acceptor = new_acceptor(current_score);
-        // Custom acceptors may consume the time gradient. Of the built-ins,
-        // only simulated annealing does; avoid a duration conversion and
-        // floating-point division on every move for the default LA path.
+        // Only simulated annealing and custom acceptors read the time gradient; skip the conversion
+        // otherwise.
         const bool needs_time_gradient =
                 static_cast<bool>(acceptor_factory_) ||
                 config_.acceptance.rule == AcceptanceRule::SimulatedAnnealing;
         std::mt19937_64 rng(config_.run.seed);
-        // Reused by caller-provided operators. Keeping it out of SampledMove
-        // avoids constructing and destroying a std::vector on every built-in
-        // move, which is the hot path for all use cases.
+        // Reused by the caller's operators. Not in SampledMove, which would then construct a
+        // std::vector on every built-in move.
         std::vector<int> custom_entities;
-        // What a move of the caller promises: under ScoreChecks::Full, and for
-        // the first steps of each move of a library.
+        // Checks what a caller's move promises: always under ScoreChecks::Full, else for the first
+        // steps of a library's move.
         MoveContractCheck<Solution> contract(editor);
         std::int64_t step = 0;
-        // The strategies that evaluate thousands of candidates inside one
-        // move (the iterated local search's descent, the ejection chain's
-        // repair) consult the stop condition between batches of evaluations, so
-        // one move cannot run far past a time limit the step loop only reads
-        // between moves. Only the clock-reading criteria matter here; the
-        // step-based ones see the current step.
+        // Strategies that evaluate thousands of candidates in one move ask this between batches, so
+        // that a move cannot run far past the time limit.
         const std::function<bool()> stop_requested = [&] {
             return stop.should_stop(step, best_score, /*force_time_check=*/true);
         };
@@ -526,10 +457,9 @@ private:
             const bool time_checked = force_time_check || (step & 63) == 0;
             force_time_check = false;
 #ifdef OPTIMARU_EXT_RUN
-            // At the head of a step the extension may hand the search a
-            // better best (ext::StepHook::exchange, which may pause the search
-            // until `interrupted`): the search then goes on from it as from a
-            // new best of its own, with a fresh acceptor.
+            // The extension may hand over a better solution (ext::StepHook::exchange, which may
+            // pause the search until `interrupted`). The search goes on from it with a fresh
+            // acceptor, as from a new best.
             if (ext_hook.due(step)) {
                 const auto paused = StopClock::now();
                 const bool replaced =
@@ -557,43 +487,35 @@ private:
                 stall.start_run(current_score);
                 stall.on_new_best();
             }
-            // How it solves, 4: stalled? The next stage if one is due, else a
-            // kick (5), else wait. (A stage has converged only when a whole
-            // history has gone by without an improving move.)
+            // How it solves, 4: stalled? The next stage if one is due, else a kick (5), else wait.
+            // (A stage has converged only when a whole history has gone by without an improving
+            // move.)
             const bool stalled = stall.stalled(stages.enabled() ? stages.min_patience() : 0);
             if (stalled && stages.enabled() &&
                 stages.on_converged(stop.progress(), !trigger.enabled)) {
                 acceptor = stages.start_next(stop.progress());
                 stall.start_run(current_score);
             } else if (stalled && trigger.enabled) {
-                // How it solves, 5: perturbation, of the current solution or of
-                // the best one. The first wanders off from kick to kick, the
-                // second looks around the best again; half the kicks do each.
+                // How it solves, 5: perturbation, half the time of the current solution (wanders
+                // off) and half of the best one (looks around it).
                 if (current_score < best_score &&
                     random_bool(rng, StagnationKick<Solution>::kFromBest)) {
                     current_score = back_to_best();
                 }
                 current_score = kick.apply(operator_context, current_score, best_score, rng);
                 force_time_check = true;
-                // A perturbation kick becomes the new incumbent uncondition-
-                // ally and the acceptor restarts fresh, so
-                // the following small moves re-polish the kicked solution
-                // instead of instantly rejecting it (best is snapshotted, so
-                // a bad kick can never worsen the returned solution).
-                // (In stages: with the history of the stage the search is in; in the
-                // closing descent, one that takes nothing worse.)
+                // The kicked solution becomes the current one whatever its score, with a fresh
+                // acceptor, so that the small moves can improve it before it is judged. The best
+                // solution is kept apart. In stages the acceptor has the current stage's history;
+                // in the closing descent it takes nothing worse.
                 acceptor = fresh_acceptor(current_score);
                 stall.start_run(current_score);
                 stall.on_kick();
             } else if (stalled && stages.enabled()) {
                 // No kicks, and the next stage is not due: wait and ask again.
-                // (Once a stage no longer fits in the budget none will: the
-                // search goes on with the history it has.)
                 stall.wait_again();
             } else {
-                // How it solves, 6: one draw from the move table picks the
-                // step's move: a small move, a built-in strategy or a move
-                // of the use case, each an entry of its own.
+                // How it solves, 6: one draw from the move table picks the step's move.
                 const std::size_t entry_index = table.draw(rng);
                 const auto& entry = table.entries()[entry_index];
                 MoveOperator<Solution>* op = entry.op;
@@ -603,20 +525,16 @@ private:
                 const std::uint64_t work_before = editor.work();
                 const Score score_before = current_score;
 
-                // The candidate: its score, the entities it touched (for the
-                // acceptor's tabu memory), and whether it is in place.
-                // `previewed`: scored from the objective's cached data without
-                // touching the solution, and applied only if accepted. Most
-                // moves are rejected, so this is where the apply/score/undo
-                // cost of a step disappears.
+                // The candidate. `previewed`: scored from the objective's cached data and applied
+                // only if accepted, which saves apply and undo for the many rejected moves.
                 SampledMove move;  // the move mix's own move
                 bool previewed = false;
                 bool applied = true;  // false: the operator found no move
                 Score candidate_score;
                 const int* entities = move.entities;
                 int entity_count = 0;
-                // How it solves, 7: the candidate's score, incremental, or a
-                // preview of a move not applied yet (MoveMixSampler::sample).
+                // How it solves, 7: the candidate's score, incremental or a preview
+                // (MoveMixSampler::sample).
                 editor.begin_trial();
                 if (op == nullptr) {
                     previewed = moves.sample(editor, rng, move, candidate_score, entry.kind);
@@ -636,14 +554,9 @@ private:
                         entities = custom_entities.data();
                         entity_count = static_cast<int>(custom_entities.size());
                     } else if (custom) {
-                        // The use case's move found nothing to do: the step
-                        // goes to a small move (one by MoveMix weights)
-                        // instead of being lost, and the table hears
-                        // nothing, so a move that is rarely possible does not
-                        // cost the steps it cannot use.
-                        // The failed attempt's trial is closed as before (it
-                        // restores whatever the operator's bookkeeping
-                        // touched) and the small move starts from a fresh one.
+                        // The caller's move found nothing to do: a small move takes the step, and
+                        // the table hears nothing, so a move that is rarely possible costs no
+                        // steps. Closing the trial restores whatever the operator touched.
                         editor.end_trial(false);
                         editor.begin_trial();
                         editor.written_by(nullptr);
@@ -662,19 +575,17 @@ private:
                     const MoveOutcome outcome =
                             classify_outcome(candidate_score, current_score, best_score, accepted);
                     if (accepted) {
-                        // In stages, stagnation counts from the last improving
-                        // move: a stage starts far below the best. (Strictly
-                        // improving, on the score as it is compared: a use case
-                        // whose soft level carries rounding noise would see
-                        // sideways moves as improving here and never stall.)
+                        // In stages, stagnation counts from the last improving move, because a
+                        // stage starts far below the best. (With rounding noise in the soft level,
+                        // sideways moves would count as improving here.)
                         if (stages.counts_improving_moves() && candidate_score > current_score) {
                             stall.wait_again();
                         }
                         current_score = candidate_score;
                         acceptor->on_accepted(entities, entity_count);
                         if (previewed) {
-                            // Kept for good: its writes need no trial (which
-                            // is empty, since a preview writes nothing).
+                            // Kept for good, so its writes need no trial (a preview has written
+                            // nothing).
                             editor.end_trial(true);
                             if (op == nullptr) {
                                 moves.apply_previewed(editor, move);
@@ -698,17 +609,14 @@ private:
                     editor.end_trial(false);
                 }
                 if (custom) {
-                    // Resynchronize the element index with whatever lists the
-                    // custom operator touched (apply and/or undo).
+                    // The custom operator may have touched any list.
                     if constexpr (Traits::shape == Shape::Sequence) {
                         for (int l : editor.touched_lists()) index.reindex(solution, l);
                     }
                     editor.untrack_touched_lists();
                     editor.written_by(nullptr);  // the engine's own from here on, a kick's first
                 }
-                // Built-in strategies and caller-provided operators may scan
-                // a neighbourhood or run a repair. Do not defer the clock
-                // sample after those potentially expensive steps.
+                // These moves may have taken long, so read the clock at the next step.
                 if (op != nullptr || custom) force_time_check = true;
                 if (learns) {
                     table.learn(entry_index, editor.work() - work_before, best_score,
@@ -740,15 +648,14 @@ private:
         return best_score;
     }
 
-    // The acceptor a search starting at `initial_score` judges its moves by:
-    // the caller's (set_acceptor_factory) or the configured rule.
+    // The caller's acceptor (set_acceptor_factory) or the configured rule, starting at
+    // `initial_score`.
     std::unique_ptr<Acceptor> new_acceptor(const Score& initial_score) const {
         if (acceptor_factory_) return acceptor_factory_(initial_score);
         return make_acceptor<Solution>(config_, initial_score);
     }
 
-    // With nothing movable no move, built-in or custom, has a legal target, so
-    // run() stops here rather than have every selection handle that case.
+    // Checked once here, so that no move has to handle a solution with nothing movable.
     static bool all_entities_pinned(const Solution& sol) {
         const int n = Traits::entity_count(sol);
         for (int e = 0; e < n; ++e)

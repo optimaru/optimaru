@@ -27,18 +27,11 @@
 
 namespace optimaru {
 
-// The sign rule's exception. A constraint whose raw cost can be negative on
-// the problem's data although it is not a reward (a signed objective, such as
-// quadratic assignment's unvalidated cost matrices: raw_cost_can_be_negative) can
-// no more count toward the hard score than a reward can, because a negative
-// hard contribution cancels another violation and an infeasible solution
-// could score hard 0. Whether it can be negative depends on the data, so the
-// objective checks it at reset (DecomposedObjective::validate_level,
-// on the level in effect, hard or a below_hard medium). constraint() is the
-// registry name; what() names it. The Python bindings raise ValueError with
-// message(python_name(constraint()), level()), word for word the text of the
-// Python score() mirror (_constraint.py _check_signed), on every path that
-// resets an objective (python/constraint_binding.hpp).
+// Thrown at reset for a constraint whose raw cost can be negative on this problem's data
+// (raw_cost_can_be_negative) on a level that counts toward the hard score: a negative hard
+// contribution could cancel a violation and make an infeasible solution look feasible. constraint()
+// is the registry name. The Python bindings raise ValueError with message(...), which must stay
+// word for word the text of _constraint.py _check_signed.
 class SignedCostLevelError : public std::invalid_argument {
 public:
     SignedCostLevelError(std::string constraint, Level level)
@@ -65,56 +58,38 @@ private:
     Level level_;
 };
 
-// Assembly-time metadata of one constraint, shared by the unit and global
-// bases. None of it is part of the cost: a component declares its defaults
-// (static constexpr kDefaultWeight / kDefaultLevel, passed to the base
-// constructor) and an assembler may re-state them (ConstraintAssembly
-// weight/level/hard/soft/exponent) before the objective's next reset.
+// What the unit and global bases share and no cost reads. A component declares its defaults (static
+// constexpr kDefaultWeight / kDefaultLevel); an assembler may change them (ConstraintAssembly)
+// before the objective's next reset.
 struct ConstraintMetadata {
     std::string name;
     double weight;  // in units of `level`
     Level level;
-    // A reward's raw cost is <= 0 by design (a quantity to maximize, scored as
-    // a negative penalty). It can never be hard: ConstraintAssembly::hard()
-    // throws and the objective rejects a hard reward at reset.
+    // A quantity to maximize, scored as a negative penalty: its raw cost is <= 0. It can never be
+    // hard.
     bool reward = false;
-    // false = the default level is structural: hard()/soft() refuse to move
-    // the constraint off it (re-stating the level it already has is fine).
+    // false = the default level cannot be changed.
     bool level_flippable = true;
-    // Applied BEFORE the weight: contribution = weight * shape_cost(cost,
-    // exponent, offset, clip), per unit for a UnitConstraint, on the total
-    // for a global (see shape_cost above for the formula).
+    // Applied before the weight: weight * shape_cost(cost, exponent, offset, clip), per unit for a
+    // UnitConstraint, on the total for a global (cost_shaping.hpp).
     double exponent = 1.0;
-    // The shift of the shaping (any finite sign; 0 = none) and its mode
-    // (clip = true the threshold, false the literal formula): see shape_cost
-    // for the formula and python::check_literal_offset for the hard-0 rule,
-    // which validate_level enforces at reset.
+    // The shift of the shaping (any finite sign; 0 = none) and its mode: clip = true the threshold,
+    // false the literal formula (shape_cost). With clip false a level that counts toward the hard
+    // score needs offset 0 (python::check_literal_offset).
     double offset = 0.0;
     bool clip = true;
-    // Display text for ONE instance of a parametrized constraint that a
-    // domain may add several times under the same registry name
-    // (employee-scheduling "dayPatternCost" for pattern "A,OFF,B"). Empty =
-    // none: the registry name is the label. Never used for lookups: `name`
-    // stays the registry name (the catalog, the Python name, the
-    // ConstraintAssembly key). constraint_totals()/constraint_costs() report it.
+    // Display text for one instance of a constraint added several times under one name (a
+    // "dayPatternCost" for the pattern "A,OFF,B"). Empty = the registry name. Never used for
+    // lookups.
     std::string label;
-    // The weight and level the component was constructed with (its
-    // kDefaultWeight / kDefaultLevel in every domain factory). The setters
-    // below never change them, so constraint_costs() can report the default a
-    // pick's weight=None / level=None means even after an assembler re-stated
-    // the knobs (Python: the costs entries' default_weight / default_level).
+    // What the component was constructed with. The setters never change these: weight=None /
+    // level=None of a Python pick mean them.
     double default_weight;
     Level default_level;
-    // true = this instance is a REPEAT of the first instance of its name in
-    // the objective: the same component built with the same domain
-    // parameters, so cost(), delta_cost() and piecewise_cost() return what
-    // the first instance's return, and only the knobs above differ. The
-    // objective then asks one of them and shapes the answer per instance
-    // (DecomposedObjective, "Repeats share the raw cost"). Set by
-    // ConstraintAssembly::add_repeats(), which the Python bindings use for
-    // the second and later picks of a name; never set it on a component
-    // whose parameters differ from the first instance's. Read for unit
-    // constraints only: every global keeps its own aggregates.
+    // This instance is the first instance of its name again, with the same domain parameters and
+    // only other knobs, so the objective computes the raw cost once for both (DecomposedObjective,
+    // "Repeats share the raw cost"). Set by ConstraintAssembly::add_repeats(). Read for unit
+    // constraints only.
     bool repeats_first = false;
 
     bool is_hard() const { return level == Level::Hard; }
@@ -127,24 +102,17 @@ struct ConstraintMetadata {
           default_weight(constraint_weight),
           default_level(constraint_level) {}
 
-    // Copying is how a wrapper component takes over everything its inner
-    // component declares (employee-scheduling ScopedUnit):
+    // For a wrapper component that takes over everything its inner one declares:
     //   static_cast<ConstraintMetadata&>(*this) = *inner;
     ConstraintMetadata(const ConstraintMetadata&) = default;
     ConstraintMetadata(ConstraintMetadata&&) noexcept = default;
     ConstraintMetadata& operator=(const ConstraintMetadata&) = default;
     ConstraintMetadata& operator=(ConstraintMetadata&&) noexcept = default;
 
-    // --- the knob rules, in ONE place ------------------------------------
-    // Re-state a knob with the checks every client gets: ConstraintAssembly's
-    // weight()/level()/hard()/soft()/exponent() call these, and so do the
-    // Python bindings (python::apply_knobs) for a component a domain factory
-    // builds outside any assembly (employee-scheduling addConstraintByName).
+    // The knob rules, for ConstraintAssembly and the Python bindings (python::apply_knobs) alike.
     // Each throws std::invalid_argument naming the constraint:
     //   set_weight    finite and >= 0, in units of the level
-    //   set_level     a reward can never be Hard; a constraint whose
-    //                level_flippable is false keeps its level (re-stating the
-    //                level it already has is a no-op)
+    //   set_level     a reward can never be Hard; with level_flippable false the level stays
     //   set_exponent  finite and > 0
     //   set_offset    finite (any sign)
     //   set_clip      any bool

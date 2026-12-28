@@ -26,9 +26,7 @@
 
 namespace optimaru {
 
-// sequence shape: one run of a list as it is now, from which a previewed list is
-// pieced together. The move kinds the engine previews rearrange runs of the
-// existing lists, so a candidate list is at most five such pieces (an
+// Sequence shape: one run of a current list. A previewed list is at most five such pieces (an
 // intra-list swap), plus one detached element for preview_insert.
 struct ListPiece {
     int list;       // the list the run is taken from; -1 = one detached element
@@ -43,11 +41,8 @@ struct ListPiece {
 // The most pieces the engine gives one previewed list.
 constexpr int kMaxPreviewPieces = 6;
 
-// One list of a previewed move: the unit, its candidate contents as pieces of
-// the current lists, and (for constraints without the piecewise contract) the
-// same contents materialized. `members` is null while nothing needs it: the
-// objective materializes only when a constraint in the assembly lacks the
-// piecewise contract or declines a piecewise answer.
+// One list of a previewed move: the unit and its candidate contents, as pieces and, when a
+// constraint needs it, written out. `members` is null until then.
 struct PreviewedUnit {
     int unit;
     const std::vector<int>* members;

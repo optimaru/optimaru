@@ -12,21 +12,12 @@
 
 namespace optimaru {
 
-// ---------------------------------------------------------------------------
-// ListMove — one sequence move, in the words of the preview contract
-// ---------------------------------------------------------------------------
-// The five move kinds Objective can preview, with positions
-// of the current solution exactly as that contract defines them (a segment's
-// `insert_at` indexes the target list after the segment is out, and so on).
-// Every sequence neighbourhood in the engine (the sampled move mix, Descent, the
-// granular local search, the ejection chain) describes its candidates as
-// ListMoves and previews, applies and undoes them through ListMoves<Solution>
-// below, so the correspondence between a preview call and the hooks the
-// objective sees when the move is applied is written once.
+// One sequence move, with the positions of the current solution that Objective's preview contract
+// defines. Every sequence neighbourhood of the engine describes its candidates as ListMoves and
+// previews, applies and undoes them through ListMoves<Solution> below.
 //
-// `element1` / `element2` are the elements the move is about, for the entity
-// tabu and the acceptor's memory (-1 = none); they play no part in applying
-// the move, which reads the solution.
+// `element1` / `element2` are the elements the move is about, for the acceptor's memory (-1 =
+// none). Applying the move does not read them.
 struct ListMove {
     enum class Kind { Segment, Swap, Reverse, TailSwap, Exchange };
 
@@ -40,16 +31,14 @@ struct ListMove {
     int element1 = -1;
     int element2 = -1;
 
-    // Longest segment the engine's own neighbourhoods generate (the granular
-    // local search clamps its Or-opt length to it); applying a Segment move
-    // itself takes any length.
+    // Longest segment the engine's own neighbourhoods generate. Applying a segment takes any
+    // length.
     static constexpr int kMaxSegment = 8;
 
     bool valid() const { return l1 >= 0; }
 
-    // The `len` elements at [start, start+len) of `from`, inserted in order at
-    // `insert_at` of `to`, which indexes `to` after the segment is out (the two
-    // lists may be the same). A relocation is a segment of length 1.
+    // The `len` elements at [start, start+len) of `from`, inserted in order at `insert_at` of `to`,
+    // which indexes `to` after the segment is out (`from` and `to` may be the same list).
     static ListMove segment(int from, int start, int len, int to, int insert_at, int element1 = -1,
                             int element2 = -1) {
         return {Kind::Segment, from, start, to, insert_at, len, 0, element1, element2};
@@ -67,16 +56,14 @@ struct ListMove {
                               int element2 = -1) {
         return {Kind::TailSwap, l1, c1, l2, c2, 0, 0, element1, element2};
     }
-    // Replace l1's [p1, p1+len1) with l2's [p2, p2+len2) and vice versa;
-    // l1 != l2, either length may be 0.
+    // Exchange l1's [p1, p1+len1) with l2's [p2, p2+len2). l1 != l2; either length may be 0.
     static ListMove exchange(int l1, int p1, int len1, int l2, int p2, int len2, int element1 = -1,
                              int element2 = -1) {
         return {Kind::Exchange, l1, p1, l2, p2, len1, len2, element1, element2};
     }
 };
 
-// Preview, apply and undo of a ListMove on a Solution, through an ElementIndex
-// so the element -> (list, position) map stays current.
+// Preview, apply and undo of a ListMove, through an ElementIndex so that it stays current.
 template <typename Solution>
 struct ListMoves {
     using Traits = SolutionTraits<Solution>;
@@ -141,9 +128,8 @@ struct ListMoves {
         }
     }
 
-    // Score of the solution after `m` (see evaluate_with_preview): the preview
-    // when the objective serves one, else apply / score / undo. `served`,
-    // when given, reports which.
+    // Score of the solution after `m`: the preview when the objective serves one, else apply /
+    // score / undo. `served`, when given, reports which.
     static Score evaluate(Editor<Solution>& editor, ElementIndex<Solution>& index,
                           const ListMove& m, bool* served = nullptr) {
         return evaluate_with_preview(

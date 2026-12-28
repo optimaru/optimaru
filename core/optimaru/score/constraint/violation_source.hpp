@@ -13,30 +13,22 @@
 
 namespace optimaru {
 
-// ---------------------------------------------------------------------------
-// Who breaks a constraint (assignment shape)
-// ---------------------------------------------------------------------------
-// The places where a constraint is violated right now (a teacher with two
-// lessons at once, a day over its limit), and for each an entity whose move
-// could mend it. A constraint that keeps them hands them out as its
-// violation_source(); DecomposedObjective::violating_entity() then draws from
-// the sources of every hard constraint of the assembly, so a guided move works
-// on any selection of constraints and knows none of them by name. A score
-// never reads a source.
+// Who breaks a constraint (assignment shape): the places where it is violated now (a teacher with
+// two lessons at once), and for each an entity whose move could fix it.
+// DecomposedObjective::violating_entity() draws from the sources of every hard constraint, so a
+// guided move works with any selection of constraints. A score never reads a source.
 struct ViolationSource {
     virtual ~ViolationSource() = default;
     // How many places are violated now.
     virtual std::size_t violation_count() const = 0;
-    // An entity behind the `index`-th of them (below violation_count()), at
-    // random when several are, or -1 when none can be named.
+    // An entity behind the `index`-th violation (below violation_count()), at random when several
+    // are, or -1.
     virtual int violating_entity(std::size_t index, std::mt19937_64& rng) const = 0;
 };
 
-// A set of dense keys 0..n-1, one bit each, switched on and off in constant
-// time and listed in ascending order: which places are violated, kept beside
-// the costs. What it answers depends on the keys in it and not on the order
-// they came in, so a search that writes a rejected move and undoes it draws
-// what one that only previews it draws.
+// A set of dense keys 0..n-1, one bit each, switched in constant time and listed in ascending
+// order. The order they came in does not matter, so a search draws the same whether a rejected move
+// was previewed or applied and undone.
 class ViolatedKeys {
 public:
     void reset(std::size_t key_count) {

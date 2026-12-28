@@ -16,10 +16,9 @@
 
 namespace optimaru {
 
-// A shared context that several components reset: it rebuilds once per
-// calculator reset, on the first component's call, and ignores the others.
-// The objective starts every reset with begin_reset(), which moves
-// `generation`; claimReset() is true once per generation.
+// A shared context that several components reset: it rebuilds on the first call after a calculator
+// reset and ignores the others. begin_reset() moves `generation`; claimReset() is true once per
+// generation.
 struct ResetOnceContext : SharedConstraintContext {
 protected:
     bool claimReset() {
@@ -32,9 +31,8 @@ private:
     std::uint64_t resetGeneration_ = ~std::uint64_t{0};
 };
 
-// The context bound under Context::kKey, as a Context: a component of
-// another type under the same key is refused. For components that bind a
-// context themselves (a unit constraint reading one, say).
+// The context bound under Context::kKey, as a Context. Throws when another type is bound under that
+// key.
 template <typename Context>
 Context& shared_context_as(SharedConstraintContext& context) {
     auto* typed = dynamic_cast<Context*>(&context);
@@ -63,22 +61,16 @@ struct ResetsFromMembers<Context, Solution,
     : std::true_type {};
 }  // namespace detail
 
-// A global whose cost reads only `Context`, a shared context that hears
-// every change itself (hears_member_changes on an assignment,
-// on_list_changed on a sequence), so the objective sends the component no
-// change (notified_through_context). The base does the binding: the context
-// is created and found under `Context::kKey`, reset through
-// `Context::resetOnce(solution)`, or `resetOnce(solution, members_per_unit)`
-// when the context rebuilds from the members (once per calculator reset, see
-// ResetOnceContext), and handed to the subclass by context().
+// A global whose cost reads only `Context`, a shared context that hears every change itself, so the
+// objective notifies the context and not the component (notified_through_context). The base finds
+// or creates the context, resets it and hands it to the subclass by context().
 //
-// Context needs `static constexpr const char* kKey` and one of the two
-// resetOnce overloads.
+// Context needs `static constexpr const char* kKey` and `resetOnce(solution)`, or
+// `resetOnce(solution, members_per_unit)` when it rebuilds from the members (see ResetOnceContext).
 template <typename Solution, typename Context>
 struct ContextGlobalConstraint : GlobalConstraint<Solution> {
     using GlobalConstraint<Solution>::GlobalConstraint;
-    // Not copyable: a copy would share the bound context, which only the
-    // calculator that built it may move.
+    // Not copyable: a copy would share the bound context.
     ContextGlobalConstraint(const ContextGlobalConstraint&) = delete;
     ContextGlobalConstraint& operator=(const ContextGlobalConstraint&) = delete;
 

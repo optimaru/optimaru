@@ -10,25 +10,16 @@
 
 namespace optimaru {
 
-// Rows of positions in order (a team's round indexes, an employee's days, a
-// teacher's periods), each position holding a count of members. A position
-// is occupied while its count is above 0, and a maximal stretch of occupied
-// positions is a run. A constraint that charges each run by its length
-// ("home games on 4 or more rounds in a row", "at most 5 working days in a
-// row") keeps its total from change(), which moves one count and returns how
-// the summed run cost changed.
+// Rows of positions in order (an employee's days, a team's rounds), each with a count of members. A
+// position is occupied while its count is above 0; a maximal stretch of occupied positions is a
+// run. For constraints that charge each run by its length ("at most 5 working days in a row"):
+// change() moves one count and returns how the summed run cost changed.
 //
-// Only an occupancy flip moves a run: a position turning occupied merges the
-// runs to its left and right with it, one turning empty splits its run in
-// two. change() prices the run through the position before and after, so a
-// call costs the length of that run, not of the row, and a count that stays
-// above 0 costs nothing. Counts are kept per position, so the joins and
-// leaves of one move may arrive in either order.
+// A call costs the length of the run it touches, and nothing while a count stays above 0. The joins
+// and leaves of one move may come in either order.
 //
-// `cost(start, length)` prices one run of `length` positions beginning at
-// `start` (length >= 1). Passing the start lets a rule treat a run that
-// touches the first or last position differently. The empty run costs 0.
-// Rows and positions are dense indexes, unchecked.
+// `cost(start, length)` prices one run beginning at `start` (length >= 1). Rows and positions are
+// dense indexes, unchecked.
 class RunRows {
 public:
     // `rows` x `positions`, every count 0.
@@ -42,16 +33,14 @@ public:
     int positions() const { return positions_; }
     int count(int row, int position) const { return counts_[at(row, position)]; }
 
-    // Adds `delta` to the count at (row, position) without pricing anything:
-    // for filling the rows before pricing them with rowCost().
+    // Adds `delta` to a count without pricing: for filling the rows before rowCost().
     void add(int row, int position, int delta) {
         int& slot = counts_[at(row, position)];
         slot += delta;
         assert(slot >= 0 && "RunRows: more leaves than joins at a position");
     }
 
-    // Adds `delta` to the count at (row, position) and returns the change in
-    // the summed cost of the row's runs.
+    // Adds `delta` to a count and returns the change in the row's summed run cost.
     template <typename RunCost>
     auto change(int row, int position, int delta, const RunCost& cost) -> decltype(cost(0, 1)) {
         using Cost = decltype(cost(0, 1));
@@ -66,9 +55,8 @@ public:
         return isOccupied ? gain : -gain;
     }
 
-    // What change(row, from, -1) and change(row, to, 1) would return together,
-    // with nothing changed: one member of the row moves from position `from`
-    // to `to`. Either may be -1: the member only joins, or only leaves.
+    // What change(row, from, -1) and change(row, to, 1) would return together, with nothing
+    // changed. Either position may be -1.
     template <typename RunCost>
     auto preview_move(int row, int from, int to, const RunCost& cost) const
             -> decltype(cost(0, 1)) {
@@ -103,9 +91,8 @@ public:
     }
 
 private:
-    // The summed run cost with `position` occupied less the cost with it empty,
-    // whatever its count, in the row that starts at `base`. `emptied` is a
-    // position taken as empty (-1 = none).
+    // The row's run cost with `position` occupied less that with it empty, whatever its count. The
+    // row starts at `base`; `emptied` is a position taken as empty (-1 = none).
     template <typename RunCost>
     auto filled(std::size_t base, int position, int emptied, const RunCost& cost) const
             -> decltype(cost(0, 1)) {

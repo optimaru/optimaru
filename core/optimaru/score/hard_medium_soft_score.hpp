@@ -15,14 +15,11 @@
 
 namespace optimaru {
 
-// A three-level score with whole-number levels: the Score a use case with a
-// medium level reports. Higher is better and the levels compare
-// lexicographically: hard dominates medium, medium dominates soft. A solution
-// is feasible when hard >= 0.
+// A three-level score with whole-number levels, for a use case with a medium level. Higher is
+// better; hard dominates medium, medium dominates soft. Feasible when hard >= 0.
 //
-// The engine itself searches on the two-level Score. A use case declares once
-// how its medium level folds into that (a MediumFold, see levels.hpp) and
-// converts with the three functions below:
+// The engine searches on the two-level Score, so a use case declares how its medium level folds
+// into it (MediumFold, levels.hpp) and converts with the functions below:
 //
 //   using Score = optimaru::HardMediumSoftScore;
 //   constexpr optimaru::MediumFold kMediumFold = optimaru::MediumFold::into_soft(1e9);
@@ -61,21 +58,16 @@ struct HardMediumSoftScore {
     }
 };
 
-// The engine score of a three-level one under an into_soft fold:
-// soft + medium * unit. Exact while the levels are whole numbers and the sum
-// stays below 2^53 in magnitude.
+// The engine score under an into_soft fold: soft + medium * unit. Exact while the levels are whole
+// numbers and the sum stays below 2^53.
 inline Score to_engine_score(const MediumFold& fold, const HardMediumSoftScore& score) {
     return fold.to_engine(score.hard, static_cast<double>(score.medium),
                           static_cast<double>(score.soft));
 }
 
-// A target score (Solver::Config::target_score) in engine terms. kNoLevelFloor
-// (levels.hpp) on the medium or the soft level makes the engine's soft limit
-// -inf, so only the hard level is compared and no soft score, however low,
-// misses the stop: {0, kNoLevelFloor, kNoLevelFloor} stops at the first
-// feasible solution. Folded like a score, the sentinel would become a finite
-// soft that a low enough score never reaches. Any other limit folds like a
-// score.
+// A target score in engine terms. kNoLevelFloor (levels.hpp) on the medium or soft level makes the
+// engine's soft limit -inf, so that only the hard level counts: {0, kNoLevelFloor, kNoLevelFloor}
+// stops at the first feasible solution. Any other limit folds like a score.
 inline Score to_engine_score_limit(const MediumFold& fold, const HardMediumSoftScore& limit) {
     if (limit.medium == kNoLevelFloor || limit.soft == kNoLevelFloor) {
         return {limit.hard, -std::numeric_limits<double>::infinity()};
@@ -83,13 +75,9 @@ inline Score to_engine_score_limit(const MediumFold& fold, const HardMediumSoftS
     return to_engine_score(fold, limit);
 }
 
-// The inverse of to_engine_score, for an into_soft fold with a whole-number
-// unit of at most 2^53 (any other fold is a std::logic_error: the soft level
-// would not hold the medium one, or not exactly). It decodes exactly a score
-// whose medium and soft levels are whole numbers of the same sign, as
-// penalties are (both at or below zero), with |soft| below the unit: the
-// truncating division rounds toward zero. One packed number cannot tell the
-// levels apart when their signs differ.
+// The inverse of to_engine_score, for an into_soft fold with a whole-number unit of at most 2^53
+// (any other fold is a std::logic_error). Exact when medium and soft are whole numbers of the same
+// sign, as penalties are, with |soft| below the unit.
 inline HardMediumSoftScore from_engine_score(const MediumFold& fold, const Score& engine) {
     if (fold.kind != MediumFold::Kind::IntoSoft || fold.unit != std::floor(fold.unit) ||
         fold.unit > 0x1p53) {

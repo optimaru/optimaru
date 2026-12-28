@@ -14,17 +14,11 @@
 
 namespace optimaru {
 
-// ---------------------------------------------------------------------------
-// Swap (assignment shape)
-// ---------------------------------------------------------------------------
-// Entity move.entities[0], which holds move.previous[0], and a partner
-// exchange values. The partner is nearby-biased when nearby selection is
-// configured, never pinned, and holds another value when any entity does.
-// Only draws the move: the sampler prices it, as a preview when the objective
-// can.
+// Swap (assignment shape): an entity and a partner exchange values. The partner is never pinned,
+// nearby-biased when nearby selection is configured, and holds another value when any entity does.
+// Only draws the move; the sampler prices it.
 //
-// Expects move.entities[0] = e and move.previous[0] = e's value, filled in by
-// MoveMixSampler before it chose this move.
+// Expects move.entities[0] = e and move.previous[0] = e's value, which MoveMixSampler fills in.
 template <typename Solution>
 void draw_swap(const Solution& solution, MoveDraw<Solution>& draw, std::mt19937_64& rng,
                SampledMove& move) {

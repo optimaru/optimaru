@@ -17,12 +17,8 @@
 
 namespace optimaru {
 
-// One row of a domain's constraint catalog: the component's registry name and
-// the defaults it was constructed with. What `<pkg>.constraint_info()`
-// reports (python/constraint_binding.hpp). Read off the DEFAULT assembly
-// (ConstraintAssembly::info()), or off the default assembly plus a catalog
-// assembly for a domain that can build more constraints than it scores by
-// default (catalog_info() below).
+// One row of a domain's constraint catalog, which `<pkg>.constraint_info()` reports: a constraint's
+// registry name and the defaults it was constructed with.
 struct ConstraintInfo {
     std::string name;  // the registry name ("facilityCapacityCost")
     Level default_level;
@@ -30,20 +26,11 @@ struct ConstraintInfo {
     bool level_flippable;
     bool reward;
     bool is_global;
-    // Scored when the caller names no constraints: in the default assembly
-    // AND at a default weight > 0. False for an opt-in objective whose
-    // default weight is 0 (vehicle-routing EnclosingCircleRadiusCost) and for
-    // a constraint only a catalog assembly holds (employee-scheduling
-    // MaxConsecutiveDaysCost). The server catalog's default_enabled.
+    // Scored when the caller names no constraints: in the default assembly at a weight above 0.
     bool default_enabled = true;
 };
 
-// ---------------------------------------------------------------------------
-// ConstraintAssembly
-// ---------------------------------------------------------------------------
-// A declarative way to state a cost function: start from a domain's default
-// assembly, then say only what differs from it — by constraint NAME, chained,
-// in one expression.
+// A cost function stated by name: start from a domain's default assembly and say only what differs.
 //
 //   DecomposedObjective calc;
 //   defaultConstraints()                         // every default already in
@@ -53,49 +40,19 @@ struct ConstraintInfo {
 //       .into(calc);
 //   solver.solve(problem, calc);
 //
-// Without it the same edit means reaching for the components by type, which
-// costs three lines and a std::move just to flip one level:
+// The names are those that constraint_totals() reports. A name that is not there throws, with the
+// available names listed. into() moves the components into the objective and leaves the assembly
+// empty.
 //
-//   auto component = std::make_unique<FacilityCapacityCost>();
-//   component->level = optimaru::Level::Soft;
-//   calc.add(std::move(component));
-//   calc.emplace<FacilitySetupCost>(4.0);
-//   ...and re-listing every constraint you did NOT want to change.
+// One name, several instances: the same constraint may be added more than once with different knobs
+// (exponent 2 plus exponent 3, say); the instances add up. add() replaces, add_instance() /
+// add_instances() / add_repeats() append. For a name held several times every by-name edit or
+// lookup throws std::invalid_argument. Use the instance overloads, weight(name, instance, w) and so
+// on, where `instance` counts from 0 in the order they were added (instance_count(name)), or
+// drop_all(name). only() and contains() take a name with any number of instances.
 //
-// Names are the ones the components carry (UnitConstraint::name /
-// GlobalConstraint::name) — the same strings constraint_totals() reports, so
-// what you read in a score breakdown is what you type here. Every lookup that
-// misses THROWS with the available names listed: a typo must not silently
-// leave the cost function unchanged.
-//
-// Assemblies are ordinary movable values, so a domain hands one back from a
-// factory and the caller adjusts it. into() moves the components into the
-// objective and leaves the assembly empty — build one, spend it once.
-//
-// One name, several instances: a constraint stated with several sets of knobs
-// (x^2 + x^3 as exponent 2 plus exponent 3, a capped and an uncapped travel
-// time) is the same component added more than once. add() keeps its
-// override semantics; add_instance() / add_instances() append further
-// instances next to the one already held, each scored on its own with its
-// own metadata, and the instances add up. add_repeats() appends instances
-// that are the first one again with other knobs, which lets the objective
-// compute their raw cost once. A name that is held once is
-// addressed by the name alone. A name held SEVERAL times is ambiguous, so
-// every by-name edit and lookup (weight(), level(), hard(), soft(),
-// exponent(), offset(), clip(), find(), drop(), add()'s replacement) THROWS
-// std::invalid_argument for it instead of touching one instance and leaving
-// the others in the score. Say which one with the instance overloads
-// (weight(name, instance, w), ..., find(name, instance), drop(name,
-// instance)), where `instance` counts from 0 in the order the instances were
-// added and instance_count(name) is how many there are, or address them all:
-// drop_all(name) removes every instance, only() keeps every instance of the
-// names it is given, contains() is true for any count.
-// The objective, and the Python constraint_costs() keys
-// (python::instance_keys: "<name>", "<name>#2", ...), see the instances of a
-// name in that same order: instance 0 is "<name>", instance 1 is "<name>#2".
-// Those keys are why a name must not
-// contain '#': every add / add_instance / emplace refuses one
-// (std::invalid_argument naming the constraint).
+// The Python constraint_costs() keys follow that order: instance 0 is "<name>", instance 1 is
+// "<name>#2". So a name must not contain '#' (std::invalid_argument).
 
 template <typename Solution>
 class ConstraintAssembly {
@@ -104,20 +61,13 @@ public:
     using Unit = UnitConstraint<Solution>;
     using Global = GlobalConstraint<Solution>;
 
-    // --- building ---------------------------------------------------------
-    //
-    // Every builder method comes in two forms so both spellings work:
+    // Every builder method has two forms:
     //   defaults().weight(...).into(calc);   // chain a temporary, spend it
     //   auto a = defaults().weight(...);     // ... or keep it in a variable
-    // The rvalue form returns an rvalue reference, so binding the result MOVES
-    // the assembly instead of copying it (its components are move-only).
+    // The second moves the assembly; its components are move-only.
 
-    // Adds a constraint, REPLACING any already in the assembly under the same
-    // name (override semantics: stating a constraint twice means "this one",
-    // not "count it twice"). Use add_instance() below when you really do want
-    // the same cost counted more than once (each instance with its own knobs).
-    // A name the assembly already holds several times has no single instance
-    // to replace, so this throws for it: drop_all(name) first.
+    // Adds a constraint, REPLACING the one of the same name. Use add_instance() to count a cost
+    // more than once. Throws when the name is held several times: drop_all(name) first.
     ConstraintAssembly& add(std::unique_ptr<Unit> constraint) & {
         constraint = checked_name(std::move(constraint));
         require_unambiguous(constraint->name);
@@ -148,8 +98,7 @@ public:
         return std::move(*this);
     }
 
-    // Appends another instance of a constraint, KEEPING any already held
-    // under the same name (see "One name, several instances" above).
+    // Appends another instance and keeps those already held ("One name, several instances" above).
     ConstraintAssembly& add_instance(std::unique_ptr<Unit> constraint) & {
         units_.push_back(checked_name(std::move(constraint)));
         return *this;
@@ -175,11 +124,8 @@ public:
         add_instance(std::make_unique<C>(std::forward<Args>(args)...));
         return std::move(*this);
     }
-    // Appends every component of `other` as further instances (units after
-    // this assembly's units, globals after its globals, in `other`'s order)
-    // and leaves `other` empty. How a copy of a default component joins the
-    // assembly: build the domain's default assembly again, re-state the
-    // knobs on it, keep only the one name, and append it.
+    // Appends every component of `other` as a further instance, in `other`'s order, and leaves
+    // `other` empty.
     ConstraintAssembly& add_instances(ConstraintAssembly&& other) & {
         for (auto& constraint : other.units_) units_.push_back(std::move(constraint));
         for (auto& constraint : other.globals_) globals_.push_back(std::move(constraint));
@@ -191,20 +137,14 @@ public:
         add_instances(std::move(other));
         return std::move(*this);
     }
-    // add_instances() for REPEATS: components that are the first instance of
-    // their name once more, built the same way with the same domain
-    // parameters, with only their knobs re-stated (a copy taken from the
-    // domain's default assembly). Each is marked
-    // ConstraintMetadata::repeats_first, and the objective then computes the
-    // raw cost of a unit constraint once for the first instance and its
-    // repeats instead of once per instance. The score is the same as with
-    // add_instances(); only use this when the raw costs really are the same.
-    // Throws for a component whose name this assembly does not hold yet.
+    // add_instances() for components built exactly like the first instance of their name, with only
+    // their knobs re-stated. They are marked ConstraintMetadata::repeats_first, and the objective
+    // then computes a unit constraint's raw cost once for all of them; the score is the same.
+    // Throws for a name this assembly does not hold yet.
     ConstraintAssembly& add_repeats(ConstraintAssembly&& other) & {
         for (const auto& constraint : other.units_) require_held(constraint->name);
         for (const auto& constraint : other.globals_) require_held(constraint->name);
-        // Unit constraints only: the objective shares nothing between
-        // globals, so a global is appended as an independent instance.
+        // Unit constraints only: globals share nothing.
         for (auto& constraint : other.units_) constraint->repeats_first = true;
         return add_instances(std::move(other));
     }
@@ -213,28 +153,18 @@ public:
         return std::move(*this);
     }
 
-    // --- adjusting --------------------------------------------------------
-    // The level, the weight and the exponent are assembly-time metadata, not
-    // part of any cost, which is exactly why they can be re-stated here.
-    // Every setter validates what it is given and throws std::invalid_argument
-    // (the Python bindings surface it as ValueError); the rules live in
-    // ConstraintMetadata::set_weight/set_level/set_exponent:
+    // Adjusting the knobs. Every setter throws std::invalid_argument for a bad value (ValueError in
+    // Python); the rules are in ConstraintMetadata::set_weight/set_level/set_exponent:
     //   weight    finite and >= 0, in units of the constraint's level
     //   exponent  finite and > 0
     //   offset    finite (any sign)
     //   clip      any bool
-    //   level     a reward can never be Hard; a constraint whose
-    //             level_flippable is false keeps its level (re-stating the
-    //             level it already has is accepted as a no-op)
-    // The rule that spans several knobs (the hard-0 rule, python::
-    // check_literal_offset) is checked at reset (validate_level), so the
+    //   level     a reward can never be Hard; a constraint whose level_flippable is false keeps its
+    //   level
+    // The rule that spans several knobs (python::check_literal_offset) is checked at reset, so the
     // setters may come in any order.
     //
-    // Each setter has a by-name form for a name the assembly holds once and
-    // an instance form, `(name, instance, value)`, for one of several
-    // (`instance` from 0, see "One name, several instances" above). The
-    // by-name form throws for a name held several times; both throw for a
-    // name, or an instance, the assembly does not hold.
+    // Each has a by-name form for a name held once, and an instance form `(name, instance, value)`.
 
     ConstraintAssembly& weight(const std::string& name, double weight) & {
         require(name).set_weight(weight);
@@ -252,9 +182,7 @@ public:
         this->weight(name, instance, weight);
         return std::move(*this);
     }
-    // Any level, Medium included (the domain must declare a medium fold, or
-    // the objective throws at reset; Python picks are refused earlier, by
-    // python::checked_level).
+    // Any level. Medium needs a medium fold of the domain, or the objective throws at reset.
     ConstraintAssembly& level(const std::string& name, Level level) & {
         require(name).set_level(level);
         return *this;
@@ -271,9 +199,7 @@ public:
         this->level(name, instance, level);
         return std::move(*this);
     }
-    // hard(name) == level(name, Level::Hard): throws for a reward and for a
-    // non-flippable soft constraint. A medium constraint becomes hard at the
-    // same weight (one hard unit per raw unit).
+    // Throws for a reward and for a non-flippable soft constraint. The weight stays as it is.
     ConstraintAssembly& hard(const std::string& name) & { return level(name, Level::Hard); }
     ConstraintAssembly&& hard(const std::string& name) && {
         hard(name);
@@ -286,8 +212,7 @@ public:
         hard(name, instance);
         return std::move(*this);
     }
-    // soft(name) == level(name, Level::Soft): demotes a hard or a medium
-    // constraint; throws for a non-flippable hard one.
+    // Throws for a non-flippable hard constraint.
     ConstraintAssembly& soft(const std::string& name) & { return level(name, Level::Soft); }
     ConstraintAssembly&& soft(const std::string& name) && {
         soft(name);
@@ -300,9 +225,8 @@ public:
         soft(name, instance);
         return std::move(*this);
     }
-    // Sign-preserving power shaping: per unit before the weight for a unit
-    // constraint, on the single total for a global one. 2 makes concentrated
-    // violations disproportionately expensive.
+    // Sign-preserving power: per unit before the weight, or on a global's single total. 2 makes
+    // concentrated violations disproportionately expensive.
     ConstraintAssembly& exponent(const std::string& name, double exponent) & {
         require(name).set_exponent(exponent);
         return *this;
@@ -320,8 +244,7 @@ public:
         this->exponent(name, instance, exponent);
         return std::move(*this);
     }
-    // The offset and clip knobs of the shaping: see shape_cost
-    // (decomposed_objective.hpp) for the formula.
+    // The offset and clip knobs; shape_cost (cost_shaping.hpp) has the formula.
     ConstraintAssembly& offset(const std::string& name, double offset) & {
         require(name).set_offset(offset);
         return *this;
@@ -355,11 +278,7 @@ public:
         return std::move(*this);
     }
 
-    // Removes a constraint. Throws when it is not in the assembly, so dropping
-    // something twice (or misspelling it) is an error rather than a silent
-    // no-op, and when the assembly holds the name several times (dropping one
-    // instance would leave the others in the score): drop(name, instance)
-    // removes one of them, drop_all(name) every one.
+    // Removes a constraint. Throws when it is not there or held several times.
     ConstraintAssembly& drop(const std::string& name) & {
         require(name);
         erase_instance(name, 0);
@@ -369,8 +288,7 @@ public:
         drop(name);
         return std::move(*this);
     }
-    // Removes one instance. The instances after it move up by one, so
-    // dropping instance 0 twice removes the first two.
+    // Removes one instance; the ones after it move up by one.
     ConstraintAssembly& drop(const std::string& name, std::size_t instance) & {
         require(name, instance);
         erase_instance(name, instance);
@@ -380,8 +298,7 @@ public:
         drop(name, instance);
         return std::move(*this);
     }
-    // Removes every instance of a name, however many there are. Throws when
-    // the assembly holds none.
+    // Removes every instance of a name. Throws when there is none.
     ConstraintAssembly& drop_all(const std::string& name) & {
         if (instance_count(name) == 0) throw_missing(name);
         erase_all(units_, name);
@@ -393,9 +310,7 @@ public:
         return std::move(*this);
     }
 
-    // Keeps ONLY the named constraints, dropping the rest — the short way to
-    // isolate a few rules ("score just the hard ones"). Throws on any name the
-    // assembly does not hold.
+    // Keeps ONLY the named constraints. Throws on a name the assembly does not hold.
     ConstraintAssembly& only(std::initializer_list<std::string> names) & {
         only_impl(names);
         return *this;
@@ -404,9 +319,7 @@ public:
         only(names);
         return std::move(*this);
     }
-    // Same, for a list decided at runtime — what a caller crossing a language
-    // boundary has (the Python packages hand their constraint picks in as a
-    // vector of names).
+    // Same, for a list decided at runtime.
     ConstraintAssembly& only(const std::vector<std::string>& names) & {
         only_impl(names);
         return *this;
@@ -433,11 +346,8 @@ public:
     std::size_t size() const { return units_.size() + globals_.size(); }
     bool empty() const { return size() == 0; }
 
-    // The metadata of one component, or nullptr when the assembly does not
-    // hold it. Read-only: edits go through the validating setters above.
-    // The by-name form throws for a name held several times, like the
-    // setters; find(name, instance) reads one of them (nullptr when
-    // `instance` is past the last one).
+    // The metadata of one component, or nullptr. Read-only: edit through the setters above. The
+    // by-name form throws for a name held several times.
     const ConstraintMetadata* find(const std::string& name) const {
         require_unambiguous(name);
         return find(name, 0);
@@ -446,11 +356,9 @@ public:
         return nth(name, instance);
     }
 
-    // The catalog rows of this assembly, in assembly order (units first, then
-    // globals, like names()). Read off a domain's DEFAULT assembly this is its
-    // constraint catalog, so every default lives in exactly one place: the
-    // component's constructor (kDefaultWeight / kDefaultLevel).
-    // default_enabled = weight > 0 (an assembly holds what it scores).
+    // The catalog rows of this assembly, units first, then globals. default_enabled = weight > 0.
+    // Read off a domain's default assembly, so every default is stated in one place: the
+    // component's constructor.
     std::vector<ConstraintInfo> info() const {
         std::vector<ConstraintInfo> rows;
         rows.reserve(size());
@@ -476,9 +384,7 @@ public:
     }
 
 private:
-    // '#' separates a name from its instance number in the constraint_costs()
-    // keys ("<name>#<k>"), so a name holding one could collide with another
-    // name's repeat.
+    // '#' separates a name from its instance number in the constraint_costs() keys.
     template <typename Pointer>
     static Pointer checked_name(Pointer constraint) {
         if (constraint->name.find('#') != std::string::npos) {
@@ -507,10 +413,8 @@ private:
         return count;
     }
 
-    // The `instance`-th component of a name in one vector, or nullptr.
-    // `instance` is taken down by the matches passed, so the caller carries
-    // it on from the units to the globals (the order the objective holds
-    // them in).
+    // The `instance`-th component of a name in one vector, or nullptr. `instance` is reduced by the
+    // matches passed, so that the caller carries it on from the units to the globals.
     template <typename Vector>
     static auto nth_in(const Vector& vector, const std::string& name, std::size_t& instance) ->
             typename Vector::value_type::element_type* {
@@ -522,8 +426,7 @@ private:
         return nullptr;
     }
 
-    // The metadata of the `instance`-th component of a name (units before
-    // globals), or nullptr.
+    // The metadata of the `instance`-th component of a name (units before globals), or nullptr.
     ConstraintMetadata* nth(const std::string& name, std::size_t instance) const {
         if (Unit* unit = nth_in(units_, name, instance)) return unit;
         if (Global* global = nth_in(globals_, name, instance)) return global;
@@ -543,8 +446,7 @@ private:
         return false;
     }
 
-    // Removes the `instance`-th component of a name; the caller has checked
-    // that it exists.
+    // Removes the `instance`-th component of a name; the caller has checked that it exists.
     void erase_instance(const std::string& name, std::size_t instance) {
         if (!erase_nth(units_, name, instance)) erase_nth(globals_, name, instance);
     }
@@ -602,17 +504,15 @@ private:
         }
     }
 
-    // The metadata of the one constraint of a name, whichever kind it is
-    // (both bases share ConstraintMetadata). Throws with the available names
-    // when it misses, and when the name is held several times.
+    // The metadata of a name held once. Throws, with the available names, when it is missing or
+    // held several times.
     ConstraintMetadata& require(const std::string& name) {
         require_unambiguous(name);
         if (ConstraintMetadata* constraint = nth(name, 0)) return *constraint;
         throw_missing(name);
     }
 
-    // The metadata of one instance of a name. Throws when the assembly does
-    // not hold the name, or holds fewer instances.
+    // The metadata of one instance. Throws when it does not exist.
     ConstraintMetadata& require(const std::string& name, std::size_t instance) {
         if (ConstraintMetadata* constraint = nth(name, instance)) return *constraint;
         const std::size_t count = instance_count(name);
@@ -636,25 +536,14 @@ private:
     std::vector<std::unique_ptr<Global>> globals_;
 };
 
-// ---------------------------------------------------------------------------
-// catalog_info: the catalog of a domain that builds more than its defaults
-// ---------------------------------------------------------------------------
-// Most domains score every constraint they have by default, so their catalog
-// is `defaultConstraints().info()`. A domain whose factory can build
-// constraints that are NOT in the default set (employee-scheduling: eight
-// defaults, about thirty buildable rules) keeps a second assembly,
-// `catalogConstraints()`, holding one instance of every buildable constraint
-// at its default parameters and weight, and reports
+// The catalog of a domain that can build more constraints than it scores by default (others report
+// `defaultConstraints().info()`):
 //
 //   catalog_info(defaultConstraints(), catalogConstraints())
 //
-// = the default rows first (defaults order, default_enabled = weight > 0),
-// then each catalog row whose name is not a default (catalog order,
-// default_enabled = false). So the catalog starts with list_constraints() and
-// every name the factory accepts has exactly one row. A name in both
-// assemblies must agree on its level, weight, flippability, reward and kind,
-// or this throws std::logic_error: two declarations of one default would be
-// the drift the catalog exists to prevent.
+// catalogConstraints() holds one instance of every buildable constraint. The result is the default
+// rows, then the catalog rows whose name is not a default (default_enabled = false). A name in both
+// must have the same level, weight, flippability, reward and kind, or this throws std::logic_error.
 template <typename Solution>
 std::vector<ConstraintInfo> catalog_info(const ConstraintAssembly<Solution>& defaults,
                                          const ConstraintAssembly<Solution>& catalog) {
