@@ -14,7 +14,7 @@ namespace st {
 class Solver {
 public:
     // Shared settings: optimaru/solver_config.hpp. history_length 0 = clamp(8 * lesson count, 400,
-    // 3200).
+    // 3200), tuned on the benchmark: 3200 is worse for the small school and best for the large one.
     struct Config : optimaru::SolverConfigBase<Score>, optimaru::RuinRecreateConfig {
         // Weight of ruin and recreate as an ordinary move, judged by the acceptance rule; one costs
         // ruinCount * slotRoomCount evaluations. Negative = automatic: 0.2 / slotRoomCount for 900
@@ -34,7 +34,8 @@ public:
         double swap_weight = 0.25;
 
         // Lessons of one student group are nearby: swaps stay inside the group and the related ruin
-        // takes out one group's lessons.
+        // takes out one group's lessons. A swap that scores several partners and takes the best was
+        // worse: it costs too many evaluations.
         bool same_group_nearby = true;
         double same_group_nearby_probability = 0.5;
     };

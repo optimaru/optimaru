@@ -86,7 +86,8 @@ public:
         int operator_rounds = 0;
 
         // Relative weights of the moves; 0 turns one off. Relocate has the most: it uses the nearby
-        // candidates and fills or empties the unassigned pool. Tuned on the benchmark.
+        // candidates and fills or empties the unassigned pool. Tuned on the benchmark; more swaps
+        // or more segment moves were worse.
         double relocate_weight = 0.55;
         double list_swap_weight = 0.25;
         double two_opt_weight = 0.08;
@@ -96,7 +97,7 @@ public:
         // The probability that a swap partner or insertion point is drawn from the nearby_size jobs
         // with the cheapest changeover: cleanup(a, b) + cleanup(b, a), ties by the difference of
         // the ideal ends. The related ruin and the repair use the same lists. 0 = off. Tuned on the
-        // benchmark.
+        // benchmark; sizes 20 and 40 and probability 0.5 were worse.
         double nearby_probability = 0.8;
         int nearby_size = 10;
 

@@ -21,7 +21,8 @@ namespace bp {
 // higher it is, the more weight is in full bins. A step that keeps the score is taken when it does
 // not lower the fill, and otherwise one time in kLosingTieOdds, so that the search can take a full
 // bin apart again. Other steps are judged by late acceptance alone. The fill is no part of the
-// score. kLosingTieOdds was tuned on Falkenauer's triplets at 10 s; 4 and 8 do the same.
+// score. kLosingTieOdds was tuned on Falkenauer's triplets at 10 s: 4 and 8 do the same;
+// never, 1 in 2 and 1 in 16 or less end above the capacity bound more often.
 //
 // accepts() reads the move from the solution, so it needs the assignment shape, where the engine
 // applies a candidate before it asks. It updates its own copy of the bins and takes that back when
