@@ -2,8 +2,8 @@ from ..._constraint import Constraint
 
 
 class LoadBalanceCost(Constraint):
-    """How far each load's centre of gravity is from the centre of the floor. Default: soft, weight 0 (off until
-    picked with a weight).
+    """How far each load's centre of gravity is from the centre of the floor. Default: soft,
+    weight 0 (off).
 
     In thousandths of the container's half-diagonal: 0 is centred, 1000 a corner.
     """

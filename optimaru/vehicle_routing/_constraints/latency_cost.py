@@ -2,7 +2,7 @@ from ..._constraint import Constraint
 
 
 class LatencyCost(Constraint):
-    """Sum of the times taken to reach each visit. Default: soft, weight 0 (opt-in)."""
+    """Sum of the times taken to reach each visit. Default: soft, weight 0 (off)."""
 
     name = "latency_cost"
     label_en = "Latency"

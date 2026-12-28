@@ -2,7 +2,7 @@ from ..._constraint import Constraint
 
 
 class ShippingCost(Constraint):
-    """What the parcels cost to ship by billed weight. Default: soft, weight 0 (off until picked with a weight).
+    """What the parcels cost to ship by billed weight. Default: soft, weight 0 (off).
 
     A shipment bills its weight, or its box's dimensional weight (ceil(box volume / dim_divisor)) when that is
     more, at the price of that weight in the rate table of its zone. The weight is the volume one unit of money

@@ -2,7 +2,7 @@ from ..._constraint import Constraint
 
 
 class SquaredOrderAgeCost(Constraint):
-    """Squared seconds from each order (`order_time`) to the end of its dropoff. Default: soft, weight 0 (opt-in).
+    """Squared seconds from each order (`order_time`) to the end of its dropoff. Default: soft, weight 0 (off).
 
     Each request counts on its own, so one very late order costs more than several slightly late ones. An
     unassigned request counts as finished one hour into the plan; otherwise leaving out the oldest orders would
