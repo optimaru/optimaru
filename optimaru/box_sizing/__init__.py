@@ -9,7 +9,7 @@ are each at most the box's sorted sides (any rotation). At the default weights::
   soft = -(quantity x (box volume - parcel volume), over the parcels
            + quantity x the box's cost, over the parcels)
 
-Three soft costs are off until picked with a weight: `box_type_cost` (one more size in stock), `board_area_cost`
+Three soft costs are off by default: `box_type_cost` (one more size in stock), `board_area_cost`
 and `shipping_cost` (by billed weight).
 
 Weights come from the constraints of a solve (`optimaru.box_sizing.constraints`); `constraint_info()` lists them

@@ -141,8 +141,8 @@ class UncutEdgesCost(Constraint):
     label_ko = "잘리지 않은 간선"
     description_en = (
         "Per side, the number of edges between two different vertices of that side, whatever their weight. "
-        "One unit of cost is one edge left inside a side; 0 means every edge is cut. Its default weight is 0, "
-        "so it only counts once you give it a weight."
+        "One unit of cost is one edge left inside a side; 0 means every edge is cut. "
+        "Off by default (weight 0)."
     )
     description_ko = (
         "양 끝 정점이 같은 쪽에 있는 간선의 수입니다. 간선의 가중치는 반영하지 않고, "

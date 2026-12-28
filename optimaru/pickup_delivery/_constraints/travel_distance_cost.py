@@ -2,7 +2,7 @@ from ..._constraint import Constraint
 
 
 class TravelDistanceCost(Constraint):
-    """Driving meters per vehicle, start depot -> stops (-> end depot). Default: soft, weight 0 (opt-in).
+    """Driving meters per vehicle, start depot -> stops (-> end depot). Default: soft, weight 0 (off).
 
     The meters come from the vehicle's travel profile; an idle vehicle costs nothing. A weight above 0 slows the
     search on long routes, because every move preview walks the whole route.
