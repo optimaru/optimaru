@@ -158,11 +158,8 @@ void ScoreCalculator::prepare(MeetingSchedule& schedule) {
     }
     schedule.conflictArcs.clear();
     schedule.conflictArcs.reserve(arcByPair.size());
-    schedule.roomChangeNeighbors.assign(meetingCount, {});
     for (const auto& [key, arc] : arcByPair) {
         schedule.conflictArcs.push_back(arc);
-        schedule.roomChangeNeighbors[arc.meeting1].push_back({arc.meeting2, arc.attendanceWeight});
-        schedule.roomChangeNeighbors[arc.meeting2].push_back({arc.meeting1, arc.attendanceWeight});
     }
 
     schedule.prepared = true;

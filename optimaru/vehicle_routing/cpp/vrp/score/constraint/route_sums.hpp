@@ -644,7 +644,6 @@ private:
         out = slot.curve[c];
         return true;
     }
-    const LateCurves* curvesOrNull() const { return curves_.count > 0 ? &curves_ : nullptr; }
     bool vehicleEndOver(int vehicleIndex, const optimaru::ListPiece* pieces, int count, Slot& slot,
                         std::int64_t& out) const {
         const Vehicle& vehicle = plan_->vehicles[static_cast<std::size_t>(vehicleIndex)];
