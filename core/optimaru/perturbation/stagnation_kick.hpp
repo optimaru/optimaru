@@ -44,15 +44,20 @@ public:
     // instead of the current one.
     static constexpr double kFromBest = 0.5;
 
+    // A share of a small problem is one or two entities, too few to leave a
+    // local optimum, so a kick can take this many whatever the share says.
+    static constexpr int kFewEntities = 6;
+
     // One kick; returns the score of the solution it leaves in place.
     Score apply(OperatorContext<Solution>& ctx, const Score& current_score, const Score& best_score,
                 std::mt19937_64& rng) {
         Editor<Solution>& editor = ctx.editor;
         const int n = ruin_candidate_count(ctx);
+        const double largest = std::max(lns_.max_ruin_fraction,
+                                        static_cast<double>(kFewEntities) / std::max(n, 1));
         const int ruin_count = kick_ruin_count(
-                static_cast<int>(random_real(rng, lns_.min_ruin_fraction, lns_.max_ruin_fraction) *
-                                 n),
-                n, lns_.max_ruin_count);
+                static_cast<int>(random_real(rng, lns_.min_ruin_fraction, largest) * n), n,
+                lns_.max_ruin_count);
 
         int op = ruins_.selector().select(rng);
         std::vector<int> ruined = ruins_.operators()[op]->select_ruin_set(ctx, ruin_count, rng);

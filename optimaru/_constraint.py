@@ -576,9 +576,9 @@ class ParameterUse(NamedTuple):
 
 def is_set(value: Any, default: Any) -> bool:
     """Whether a parameter is away from its default. For a default of None or empty (no group,
-    no list), any empty value (None, "", []) leaves it unset too."""
+    no list), any empty value (None, "", []) leaves it unset too; 0 is a value."""
     if default is None or (isinstance(default, (list, tuple, dict, str)) and not default):
-        return bool(value)
+        return bool(value) or value == 0
     return value != default
 
 
