@@ -455,6 +455,8 @@ tests/                    mirrors the package; engine/ and <use case>/cpp/ are C
 docs/                     the documentation site, one guide per use case in use-cases/<slug>/
 examples/                 one notebook per use case; extending/ and moves/ for C++
 benchmarks/<slug>/        the same problems against OR-Tools; competing solvers live only here
+benchmarks/cpsat-common/  the comparison runner they share
+CONTRIBUTING.md           setup, adding a constraint or a move, PR rules
 setup.py, CMakeLists.txt  the wheel's extensions; the C++ build
 ```
 
@@ -483,8 +485,8 @@ helpers. Functions and members are snake_case, types PascalCase.
 
 ## Tests
 
-1. Python: `uv sync && uv run pytest`. With `OPTIMARU_USE_CASES=knapsack` set, `uv sync` builds only
-   the use cases you name; then run `uv run pytest tests/knapsack`.
+1. Python: `uv sync && uv run pytest`. For some use cases only, run
+   `export OPTIMARU_USE_CASES=knapsack` first and keep it exported, then `uv run pytest tests/knapsack`.
 2. C++, the engine alone (`none`), every use case (`all`, the default) or a list such as
    `knapsack,vehicle_routing`:
 
@@ -492,7 +494,8 @@ helpers. Functions and members are snake_case, types PascalCase.
    cmake -B build -DOPTIMARU_USE_CASES=none && cmake --build build && ctest --test-dir build
    ```
 
-The engine tests check every feature against brute force on two small problems. CI also measures
+The engine tests check every feature against brute force on two small problems. Four use cases also
+have a C++ quality bench ([benchmarks/README.md](benchmarks/README.md)). CI also measures
 [coverage](CONTRIBUTING.md#coverage) and runs the C++ tests with
 [sanitizers](CONTRIBUTING.md#sanitizers).
 

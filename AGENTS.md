@@ -11,7 +11,7 @@
 
 ## Working
 
-- Open a PR for every change, read the claude-review comment, apply the reasonable suggestions, and merge it yourself once the latest review has nothing important left. Releases are the owner's.
+- Open a PR for every change, read the claude-review comment, apply the reasonable suggestions, and merge it yourself once the latest review has nothing important left. Do not wait to ask. Releases are the owner's.
 - Changing `version` in `pyproject.toml` publishes to PyPI on merge. Never change it unless the owner asks for a release.
 - The draft PRs #376 (a cost) and #377 (a move) are the worked examples the docs link to: never merge or close them. When a change breaks one, merge `main` into its branch and fix it.
 - Say in the PR when others have to follow:
@@ -30,7 +30,7 @@
 - The only ruff configuration is the root `pyproject.toml`. A new benchmark package whose name does not end in `_cpsat` goes into its `known-first-party` list.
 - Coverage: CI fails below the `min-lines` / `min-functions` floors in `ci.yml`. Raise them when coverage goes up, never lower them to pass ([Coverage](CONTRIBUTING.md#coverage)).
 - The tests never solve on the optimaru API: `tests/conftest.py` sets a key aside, and `tests/test_api.py` uses a local stand-in.
-- macOS: if a native build fails to link with the default SDK, point `SDKROOT` at an older one (`ls /Library/Developer/CommandLineTools/SDKs/`).
+- macOS: if a native build fails to link with the default SDK, point `SDKROOT` at an older one (`ls /Library/Developer/CommandLineTools/SDKs/`), for both the cmake and the `uv sync` builds.
 
 ## Layout
 
@@ -50,7 +50,7 @@
 - A header that moves leaves no forwarding header. The same PR updates every include and lists old → new in `CHANGELOG.md` and `docs/extending.md` ("Moved headers").
 - `setup.py` builds every subpackage with a `_core.pyi` from `cpp/bindings.cpp` and every `.cpp` under `cpp/<ns>/`. A new source file needs only a line in the use case's `CMakeLists.txt`.
 - A C++ bench is `benchmarks/<slug>/cpp/<ns>_quality_bench.cpp`, built through `OPTIMARU_BENCHMARKS_DIR`. It generates no data: Python writes the token file it reads. JSON samples for tests go in `tests/<use case>/fixtures/`.
-- Python that several use cases need is written once, next to the subpackages: `_constraint.py`, `_solve.py`, `_models.py`, `_config.py`, `_api.py`. Use them instead of copying.
+- Python that several use cases need is written once, next to the subpackages: `_constraint.py`, `_solve.py`, `_models.py`, `_config.py`, `_api.py`, and `mcp/`, whose tools read the use cases only through their public functions. Use them instead of copying.
 - `optimaru/modeling/` is not a use case (`_engine.pyi`, not `_core.pyi`), so the use-case lists leave it out. `OPTIMARU_USE_CASES=modeling` builds it alone.
 
 ## A new use case
@@ -69,18 +69,18 @@
 
 - **Random draws** in `core/` and in a use case's C++ go through `core/optimaru/utils/random.hpp`, never a `std::` distribution or `std::shuffle`: their numbers differ between standard libraries. Never put two draws in the arguments of one call. C++ tests may draw as they like.
 - **Solver settings** live in groups (`optimaru/_config.py`). A new `SolverConfig` field needs its row in `FIELDS`, or the package refuses to import. Python code, docs and tests use the grouped name (`config.perturbation.min_ruin_fraction`); the C++ `Solver::Config` keeps the flat one. A build with settings of its own puts them in the class's `_optimaru_fields`.
-- **Moves a build adds**: it implements `optimaru::MoveExtension<Solution>` in `<ns>/ext/moves.hpp` ([docs/extending.md](docs/extending.md), "A build's own moves"). This repository has no such header.
+- **Moves a build adds**: every use case's solver file includes `<ns>/ext/moves.hpp` behind `__has_include` (`tests/test_layout.py`). A build implements `optimaru::MoveExtension<Solution>` in that header ([docs/extending.md](docs/extending.md), "A build's own moves"). This repository has no such header.
 - **Move libraries** (`optimaru/moves.py`, `core/optimaru/move/custom/move_library.hpp`, [guide](docs/move-libraries.md)):
-  - A library and an extension share objects by layout, so both carry the id of the headers they were compiled against (`optimaru/_headers.py`). After a change to one of those headers, rebuild the extension before `moves.build` works. A model header includes no other header.
-  - Checks on a caller's move stand behind `kChecksWrites` or `ScoreChecks::Full`, so the engine's own moves pay nothing.
+  - A library and an extension share objects by layout, so both carry the id of the headers they were compiled against. `optimaru/_headers.py` lists them (the engine's but for `python/`, `testing/` and `ext/`, and the use case's `model/` or all of `modeling/`), and `setup.py` puts the same ones into the wheel: keep the two equal. After a change to one of those headers, rebuild the extension before `moves.build` works. A model header includes no other header.
+  - A library is compiled with `OPTIMARU_CHECK_WRITES` and the extensions are not. Per-step checks on a caller's move stand behind `kChecksWrites` or `ScoreChecks::Full`, so the engine's own moves pay nothing.
   - Raise `kMoveLibraryVersion` and `_VERSION` in `moves.py` when the first fields of `MoveLibrary` or their meaning change.
   - Its settings are in `LOCAL_SETTINGS` of `optimaru/_config.py`: never in a dict or JSON of the settings, and refused on the API.
 - **The modeling compiler** (`optimaru/modeling/_compiler/`, `_compiled.py`, [docs/modeling.md](docs/modeling.md)):
   - The Python function is the reference. What has no exact translation raises `Refused` with the line; what C++ cannot answer as Python would (an exception, an int past 64 bits) returns NaN, and the engine asks Python.
   - Before the solve, call nothing in Python that does more than answer (`effects.py`).
-  - A change comes with a function in `tests/modeling/cost_functions/`. CI's lowest and highest Python both count. The package does not import numpy.
+  - A change comes with a function in `tests/modeling/cost_functions/`, which `test_compiler.py` compiles and compares. CI's lowest and highest Python both count, because `sum` and the order of sets differ. The package does not import numpy.
   - Costs in C++ (`_cost_library.py`, `cost_library.hpp`) and the C signatures in `cost_function.hpp` are an interface: libraries built earlier are loaded with them.
-- **Enterprise constraints** (`EnterpriseConstraint` in `optimaru/_constraint.py`) are declared like a use case's own specs and listed by `enterprise_constraints()`, but this engine never scores them: no C++ component, not in `get_constraints()` or `constraint_info()`, and a local pick raises `EnterpriseOnlyError`. Their name, parameters, level and descriptions are an interface the Enterprise edition solves.
+- **Enterprise constraints** (`EnterpriseConstraint` in `optimaru/_constraint.py`) are declared like a use case's own specs (a class per file in `_constraints/`, a ready-made instance in `constraints.py` after the use case's own) and listed by `enterprise_constraints()`, but this engine never scores them: no C++ component, not in `get_constraints()` or `constraint_info()`, and a local pick raises `EnterpriseOnlyError`. Their name, parameters, level and descriptions are an interface the Enterprise edition solves.
 
 ## The optimaru API
 
@@ -98,7 +98,7 @@
   3. Update the Python range and use-case count in its `README.md`.
   4. Raise the plugin's `version`.
 - The plugin runs `server.py` with `uv run --frozen`. The directory's review wants no package launcher, no `[build-system]` or `[tool]` table, and a `README.md` of at least 40 words in each plugin folder saying what it runs, sends and fetches.
-- Users get a change to a `plugin.json` only when its `version` goes up: raise it with every change there.
+- Users get a change to a `plugin.json` only when its `version` goes up: raise it with every change there, the use-case count in its description included. It is not the package's version.
 - `plugins/optimaru-cloud/` points at the hosted MCP server (optimaru/server's `API_SPEC.md`). When its address or credential header changes, change `plugin.json`, its `README.md`, `HOSTED` in the test and `docs/ai-assistants.md` together.
 - `server.json` (MCP Registry) is published by `wheels.yml`, which writes the version in: a release does not edit it. The registry needs the `mcp-name:` line in `docs/pypi.md`. A new environment variable of the server goes into `server.json`; renaming the script or the `mcp` extra changes both files.
 
@@ -114,23 +114,25 @@
   | a new or newly derived directory | the lists in `NOTICE` |
 
 - Before finishing, grep the docs for every name you touched and check each hit against the code. Run the README examples your change affects.
-- Constraint tables must equal `<package>.constraint_info()`, and Enterprise tables `enterprise_constraints()`. Counts, CLI flags and defaults must equal the code.
-- `extending.md` of a use case names the version its snippets were compiled and its figures measured on. A figure you change is measured, and the version moves with it. It says constraint, never rule.
+- Constraint tables (Python name, C++ component, default level and weight, flippability, rewards) must equal `<package>.constraint_info()`.
+- Enterprise tables in the guides and the list in `docs/use-cases/README.md` must equal `enterprise_constraints()`, and so must the counts in `README.md`, `docs/pypi.md` and `CHANGELOG.md` (`tests/test_enterprise_constraints.py`).
+- Counts, CLI flags and defaults in docs must equal the code. Update this file too when a change makes it wrong.
+- `extending.md` of a use case names the version its snippets were compiled and its figures measured on. A solver change does not oblige you to measure again, but a figure you change is measured, and the version moves with it. `tests/test_layout.py` checks the count in its first paragraph and the tests it names; the rest is yours to read. It says constraint, never rule.
 - `docs/extending-step-by-step.md` copies code from `examples/extending/tutorial.cpp` and `docs/move-libraries.md` from `examples/moves/` (`tests/test_tutorial.py` checks). The step-by-step guide's figures are its program's `--measure` output on the version it names.
 - `docs/assets/how-it-solves-light.png` and `-dark.png` are captures of the optimaru.com flowchart: capture them again when its steps change.
 - The README's demo links are `https://app.optimaru.com/demos/<slug>/`, one per use case.
 - Site: `uv run --no-project --with-requirements docs/requirements.txt mkdocs build --strict`.
-  - A new page under `docs/` needs a line in `site_pages` of `scripts/llms_txt.py`, which the navigation and `llms.txt` are both made from.
+  - A new page under `docs/` needs a line in `site_pages` of `scripts/llms_txt.py`, which the navigation and `llms.txt` are both made from (`tests/test_llms_txt.py`).
   - Docstrings and `_core.pyi` render as Markdown: put bracketed index expressions in backticks.
-  - `scripts/build_versioned_docs.py` builds `main` and the newest tag of every minor since 0.4, so `docs/requirements.txt` has to stay able to build the old ones. The homepage's workflows run it: do not move it.
+  - `scripts/build_versioned_docs.py` builds `main` and the newest tag of every minor since 0.4, so `docs/requirements.txt` has to stay able to build the old ones. Old tags are built as they are, except for links that name the tag and the banner (`overrides/main.html`, `overrides/partials/javascripts/outdated.html`). The homepage's workflows run it: do not move it.
 - `scripts/` holds only what CI or the docs build runs, `scripts/local/` what a person runs. `scripts/README.md` has a heading for each.
 
 ## Benchmarks
 
 - Each comparison is a `uv` project (`benchmarks/<slug>/cpsat`, `benchmarks/vehicle-routing`) that installs `optimaru` from this checkout. Run its smoke tests there with `uv run pytest -q`. Keep pytest in the `dev` dependency group.
-- Do not commit downloaded instances or raw results.
+- Do not commit downloaded instances (they go to the package's ignored `.cache/`) or raw results.
 - Names: package `<use case>_cpsat`, command `<slug>-compare`. A runner on a public archive is `<use case>_cpsat/public_benchmark.py`, command `<slug>-public-bench`, with its protocol and results in `cpsat/PUBLIC_BENCHMARKS.md` (bin packing: the benchmark README). School timetabling also has `school-timetabling-quickstart-compare` and `school-timetabling-partial-compare`. There is no loose `bench/` package.
-- Most CP-SAT models and their parity tests live in [external-solver](https://github.com/optimaru/external-solver). Links to its files use the tag the projects pin (`tag` in `[tool.uv.sources]`): bump them together. These keep a model of their own here:
+- Most CP-SAT models and their parity tests live in [external-solver](https://github.com/optimaru/external-solver). Links to its files use the tag the projects pin (`tag` in `[tool.uv.sources]`): bump them together. These keep a model of their own here, and the projects of box sizing and container loading do not install external-solver:
   - school timetabling: `teacher_scheduling`
   - box sizing: `box_sizing_cpsat/model.py`
   - pickup and delivery: `pickup_delivery_cpsat/model`, because external-solver is frozen at the 0.5 routing input

@@ -614,6 +614,13 @@ scheduling's second catalog, `disruption_cost`, which every use case builds from
 | Opt-in (right for most new constraints) | `0.0` | scores nothing until a caller gives it a weight. A unit constraint at weight 0 costs a move nothing. Skip step 4 |
 | On by default | above 0 | changes every default solve and the published scores. Do step 4 |
 
+A C++ caller edits the assembly by name: `weight()`, `soft()`, `drop()`, all in
+[`constraint_assembly.hpp`](../core/optimaru/score/constraint/constraint_assembly.hpp). A constraint may be
+added several times with `add_instance()`; `add_repeats()` adds instances of one component that differ only
+in their settings, and computes the raw cost once. A name held several times is edited per instance
+(`weight(name, instance, w)`, `drop_all(name)`), and its name alone throws. A reward (raw cost <= 0) never
+goes to the hard level.
+
 ### 4. The full recompute (on-by-default costs only)
 
 `score_calculator.cpp` computes the score of a finished plan from nothing, and `<ns>_plugin_test`
