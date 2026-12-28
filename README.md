@@ -116,7 +116,7 @@ yourself.
 | --- | --- |
 | see what the engine can do | [Features](docs/features.md) |
 | solve, start from an old plan, or replan with few changes | [One way to solve](docs/solving.md) |
-| choose and weigh the rules | [Constraints](docs/constraints.md) |
+| choose and weigh the constraints | [Constraints](docs/constraints.md) |
 | ask why something is where it is, or where it could go | [Recommend and explain placements](docs/explaining.md) |
 | model a problem of my own in Python | [Modeling your own problem](docs/modeling.md) |
 | find the optimaru name for something I know from another solver | [Coming from another solver](docs/coming-from-another-solver.md) |

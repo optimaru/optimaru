@@ -2,7 +2,7 @@
 
 ``optimaru.<use case>.solve(problem, *, time_limit_seconds, random_seed,
 parallel_solver_count, stop_at_first_feasible, full_assert, on_new_best, config,
-constraints)`` is one contract (docs/use-cases/README.md, "One way to solve"). The two
+constraints)`` is one contract (docs/solving.md). The two
 steps that are the same from one use case to the next are here, and a package's
 ``__init__.py`` calls them::
 

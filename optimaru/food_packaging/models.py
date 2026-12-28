@@ -371,7 +371,6 @@ def parameter_uses(schedule: PackagingScheduleModel) -> list[ParameterUse]:
     None in this use case: a job's time window and ideal end are required fields, and a
     line's operator is a decision. (`JobModel.min_start_time` and `priority` are read by no
     constraint at all.) `fp.solve` still runs the check, so the rule reads the same in every
-    use case; the table is in the use-case guide ("Parameters and their costs",
-    docs/use-cases/README.md)."""
+    use case; the table is in docs/input-fields.md."""
     del schedule
     return []

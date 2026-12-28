@@ -170,8 +170,8 @@ def parameter_uses(problem: FacilityLocationProblemModel) -> list[ParameterUse]:
     """The parameters `problem` sets away from their defaults that act only through a cost.
 
     `solve` refuses a model whose selection holds none of a parameter's costs
-    (`optimaru._constraint.require_costs`); the table is "Parameters and their costs" in
-    docs/use-cases/README.md. Only a consumer's `distance_weight` other than 1 counts: setup
+    (`optimaru._constraint.require_costs`); the table is in
+    docs/input-fields.md. Only a consumer's `distance_weight` other than 1 counts: setup
     costs, capacities, demands and locations are required, `distances` also gives the reported
     meters (`total_distance_meters`), and the two corners are read by nothing."""
     return [

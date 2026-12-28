@@ -40,4 +40,6 @@ Is your problem none of these? [Write it in Python](../modeling.md) and the same
 | know which constraint an input field needs | [Parameters and their costs](../input-fields.md) |
 | ask where something could go, or why it is where it is | [Recommend and explain placements](../explaining.md) |
 | run a solve on the hosted Enterprise edition | [Solving on the optimaru API](../api.md) |
+| ask an AI assistant to solve for me | [The MCP server](../ai-assistants.md) |
+| add a move without building optimaru | [Move libraries](../move-libraries.md) |
 | add a constraint or a move | [Extending a use case](../extending.md), and `extending.md` next to each guide |

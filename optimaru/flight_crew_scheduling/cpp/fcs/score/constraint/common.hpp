@@ -42,7 +42,7 @@ namespace fcs {
 // The conventions every use case shares are described once: editing an
 // assembly by name in optimaru/score/constraint/constraint_assembly.hpp; kDefaultWeight /
 // kDefaultLevel, the registry names and the cost sign (positive = penalty, 0 =
-// no violation) in docs/extending.md. The full recompute reads the same
+// no violation) in docs/adding-a-cost.md. The full recompute reads the same
 // kDefaultWeight constants, so the default assembly scores bit-for-bit like
 // ScoreCalculator::score. The defaults are 100 / 10 / 1 / 10 / 1'000 / 1'000.
 // Every constraint is flippable (hard <-> soft); there is no medium level, no

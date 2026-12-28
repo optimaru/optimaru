@@ -7,7 +7,7 @@ case's ``_core`` (``core/optimaru/python/placement_binding.hpp``) and, like
 nothing: they are never sent to the optimaru API. A package whose functions also take its
 pydantic model wraps them with `wrap`; the request helpers of vehicle routing and employee
 scheduling turn the rows into plain JSON values with `as_json`. The row shapes are in
-docs/use-cases/README.md ("Recommend and explain placements").
+docs/explaining.md.
 """
 
 from collections.abc import Callable

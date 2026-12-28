@@ -18,7 +18,7 @@ from pathlib import Path
 __all__ = ["headers", "headers_id"]
 
 #: The directories whose headers are no library's, so no wheel carries them: the bindings' side of the
-#: engine, its test helpers, and what a build adds for itself (docs/extending.md, "A build's own moves").
+#: engine, its test helpers, and what a build adds for itself (docs/build-extensions.md, "A build's own moves").
 _NOT_FOR_LIBRARIES = {"python", "testing", "ext"}
 
 

@@ -80,7 +80,7 @@ single-threaded, seed 0; the OR-Tools Routing solver gets 6.22% at the same budg
 | --- | --- |
 | see what the engine can do | [Features](features.md) |
 | solve, start from an old plan, or replan with few changes | [One way to solve](solving.md) |
-| choose and weigh the rules | [Constraints](constraints.md) |
+| choose and weigh the constraints | [Constraints](constraints.md) |
 | ask why something is where it is, or where it could go | [Recommend and explain placements](explaining.md) |
 | solve on the hosted Enterprise edition | [Solving on the optimaru API](api.md) |
 | look up a function or a field | [API reference](reference/vehicle-routing.md), one page per use case |

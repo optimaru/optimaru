@@ -2,7 +2,7 @@
 #define FL_MOVE_CUSTOM_FACILITY_PLAN_HPP
 
 // What the facility moves stand on, in a header so that a move of a build's own
-// (docs/extending.md, "A build's own moves") can use it as the use case's moves do:
+// (docs/build-extensions.md, "A build's own moves") can use it as the use case's moves do:
 //   - buildFacilityPreference and buildNearestConsumers, the two distance-ordered
 //     shortlists (per consumer its nearest facilities, per facility its nearest
 //     consumers);

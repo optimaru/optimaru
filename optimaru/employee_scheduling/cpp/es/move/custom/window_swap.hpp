@@ -2,7 +2,7 @@
 #define ES_MOVE_CUSTOM_WINDOW_SWAP_HPP
 
 // The window swap move of employee scheduling (EmployeeWindowSwapMove), in a
-// header so that a move of a build's own (docs/extending.md, "A build's own
+// header so that a move of a build's own (docs/build-extensions.md, "A build's own
 // moves") can register it with options of its own, beside the one the solver
 // registers from Solver::Config (solver.cpp, registerMoves) and without
 // touching the ruin window that shares employee_window_max_days there.

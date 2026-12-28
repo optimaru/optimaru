@@ -211,8 +211,7 @@ def parameter_uses(problem: QuadraticAssignmentProblemModel) -> list[ParameterUs
     """The parameters `problem` sets away from their defaults that act only through a cost.
 
     `quadratic_assignment.solve` refuses a selection that holds none of a parameter's costs
-    (`optimaru._constraint.require_costs`); the table is in docs/use-cases/README.md
-    ("Parameters and their costs")."""
+    (`optimaru._constraint.require_costs`); the table is in docs/input-fields.md."""
     return [
         ParameterUse("the problem", field, default, costs)
         for field, default, costs in _PROBLEM_COSTS

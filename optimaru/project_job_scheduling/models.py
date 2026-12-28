@@ -407,8 +407,8 @@ def parameter_uses(model: ProjectJobScheduleModel) -> list[ParameterUse]:
     """The parameters `model` sets away from their defaults that act only through a cost.
 
     `solve` refuses a selection that holds none of a parameter's costs
-    (`optimaru._constraint.require_costs`); the table is "Parameters and their costs" in
-    docs/use-cases/README.md. A resource with ``renewable=False`` is read by
+    (`optimaru._constraint.require_costs`); the table is in
+    docs/input-fields.md. A resource with ``renewable=False`` is read by
     non_renewable_resource_capacity_cost alone."""
     uses = [
         ParameterUse(f"project {project.id}", field, default, costs)

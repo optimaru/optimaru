@@ -1,5 +1,5 @@
-// The run settings of a pretend build (docs/build-extensions.md, "A build's own run settings and search
-// hooks"), on the include path of run_extension_test only.
+// The run settings of a pretend build (docs/build-extensions.md, "A build's own run
+// settings and search hooks"), on the include path of run_extension_test only.
 #ifndef OPTIMARU_EXT_RUN_HPP
 #define OPTIMARU_EXT_RUN_HPP
 
