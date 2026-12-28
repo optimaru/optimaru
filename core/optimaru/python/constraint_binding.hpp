@@ -133,8 +133,7 @@ std::vector<std::string> constraint_names(const ConstraintAssembly<Solution>& as
 //                [, "units": [...]] [, "medium_fold": {...}]}}.
 //
 // key    the Python name, or "<name>#<k>" for the k-th instance (k >= 2). "name" is always the
-// plain
-//        Python name, "label" the instance's display text ("" = none).
+//        plain Python name, "label" the instance's display text ("" = none).
 // costs  one raw cost per unit, in unit order, or the single total of a global constraint.
 // units  only on a scoped unit constraint: the units it evaluates, ascending. The literal offset
 //        formula (clip=False) charges these and no others. Absent = every unit.
@@ -185,9 +184,8 @@ py::dict constraint_costs(DecomposedObjective<Solution>& objective, Solution& so
 
 // The five knobs of one pick. Picks are duck-typed, so the types are checked here, with the rules
 // and texts of `_constraint.py` (_check_knobs / _level):
-//   A pick must carry `name`, `weight`, `level` and `exponent` (AttributeError otherwise). `offset`
-//   and
-//   `clip` are optional.
+//   name, weight, level and exponent are required (AttributeError otherwise), offset and clip
+//   optional.
 //   weight    None, or a real number (not bool), finite and >= 0
 //   level     None, or "hard", "medium" or "soft" (a Python Level is a str)
 //   exponent  None (= 1.0), or a real number (not bool), finite and > 0
@@ -679,7 +677,7 @@ void bind_constraint_info(py::module_& m, DefaultFactory default_assembly,
 // Binds the module functions about a use case's default assembly:
 //
 //   constraint_costs(<argument>, constraints=None)   the raw per-unit costs of the defaults or
-//   picks
+//                                                    picks
 //   list_constraints()                               constraint_names() of the default assembly
 //   constraint_info()                                bind_constraint_info()
 //

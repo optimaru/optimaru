@@ -226,10 +226,8 @@ inline std::int64_t fold_below_hard_saturating(const HardTotal& hard, double med
 //   none()                no medium level (the default); a Level::Medium constraint throws at reset
 //   into_soft(unit)       engine.soft = medium * unit + soft
 //   below_hard(hardUnit)  engine.hard = hard * hardUnit + medium, medium rounded per unit like
-//   hard.
-//                         Hard penalties above about 9.2e18 / hardUnit saturate, and a medium
-//                         weight
-//                         of hardUnit or more reaches into the hard level's digits.
+//                         hard. Hard penalties above about 9.2e18 / hardUnit saturate, and a
+//                         medium weight of hardUnit or more reaches into the hard level's digits.
 //
 // A domain declares its fold once, in domain.hpp, and registers it for its solution type, so that
 // both kinds of objective use the same constant:

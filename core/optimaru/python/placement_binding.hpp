@@ -23,8 +23,7 @@
 // use case with a Score of its own passes optimaru::Score and sets names.score_object and
 // names.score_levels.
 //
-// The rows are keyed by the use case's ids, never by indices. docs/use-cases/README.md ("Recommend
-// and explain placements") shows them.
+// The rows are keyed by the use case's ids, never by indices. docs/explaining.md shows them.
 
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>

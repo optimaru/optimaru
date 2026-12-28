@@ -2,16 +2,14 @@
 `optimaru.<use case>._core`, and the modeling layer's, `optimaru.modeling._engine`.
 
 Every extension compiles its use case's cpp/bindings.cpp and the C++ sources under cpp/<ns>/ against the
-header-only
-engine (core/optimaru/).
+header-only engine (core/optimaru/).
 
     pip install .            # local build
     uv sync                  # editable build into .venv (extensions built in place)
     python -m build          # sdist + wheel (what the release workflow does)
 
 OPTIMARU_USE_CASES=knapsack,vehicle_routing builds only those extensions; `modeling` in the list builds the
-modeling
-layer's. Leave it unset for a release build.
+modeling layer's. Leave it unset for a release build.
 """
 
 import os

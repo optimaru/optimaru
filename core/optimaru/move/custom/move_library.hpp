@@ -120,8 +120,7 @@ private:
 //
 //   stdlib    the standard library and the settings that change the layout of its types
 //   headers   OPTIMARU_HEADERS_ID (optimaru/_headers.py); "unset" in a build that names none, such
-//   as
-//             this repository's CMake build
+//             as this repository's CMake build
 #define OPTIMARU_MOVE_LIBRARY_TEXT_(text) #text
 #define OPTIMARU_MOVE_LIBRARY_TEXT(text) OPTIMARU_MOVE_LIBRARY_TEXT_(text)
 
@@ -377,8 +376,7 @@ LibraryMoves<Solution> library_moves(const MoveLibrary* library, const Solution&
 //
 //   moves      LibraryMoves<SolutionType>&, what the moves are added to
 //   solution   const SolutionType&, the solution the engine starts from (possibly unassigned); a
-//   move
-//              may keep a reference to it
+//              move may keep a reference to it
 //
 // The body runs once per engine, on the starts' threads at the same time, so globals must be safe
 // to use from several threads. Keep the state of one search in the move objects, which are made

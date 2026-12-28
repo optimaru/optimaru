@@ -6,8 +6,7 @@
 They are compiled against the headers in the installed package, so this fails when those are not the ones the
 extension was built from, or when this machine's compiler lays out objects differently. The first is the guide's
 example; the second, tests/moves/any_solution.cpp, counts what its move did, so that a library that is never
-asked
-is noticed.
+asked is noticed.
 
 Run as a script, it imports the installed package and not the checkout's.
 """

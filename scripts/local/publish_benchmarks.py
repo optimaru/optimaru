@@ -10,14 +10,12 @@ RESULTS_DIR holds what the harnesses wrote. Every file is optional: a data set w
 README text and its homepage entry.
 
 - ``compare/<slug>.json``: ``python -m <package>.benchmark --json`` of a use case, or
-  ``compare/<slug>.engine.json``
-  and ``compare/<slug>.cp-sat.json``, its two ``--solver`` runs, joined instance by instance. Any other
-  ``*.json`` in
-  ``compare/`` is refused. ``school-timetabling-compare`` and ``pickup-delivery-compare`` results go here too;
+  ``compare/<slug>.engine.json`` and ``compare/<slug>.cp-sat.json``, its two ``--solver`` runs, joined instance
+  by instance. Any other ``*.json`` in ``compare/`` is refused. ``school-timetabling-compare`` and
+  ``pickup-delivery-compare`` results go here too;
 - ``vrp-x.json``, ``vrp-a.json``: ``python -m vrp_benchmark --series x|a --out FILE``;
-- ``vrptw-solomon.json``, ``vrptw-homberger.json``: ``python -m vrp_benchmark --series solomon|homberger --out
-  FILE``,
-  published together (they share the ``vrptw`` results block);
+- ``vrptw-solomon.json``, ``vrptw-homberger.json``: ``python -m vrp_benchmark --series solomon|homberger
+  --out FILE``, published together (they share the ``vrptw`` results block);
 - ``pdp-li-lim.json``: ``pickup-delivery-public-bench --json`` (the lists of several runs concatenated);
 - ``rcpsp.json``: ``project-job-scheduling-public-bench --all --json``, and ``rcpsp-synthetic.json``: its
   ``--synthetic N --synthetic-seeds ... --json``, published with ``rcpsp.json``;
@@ -25,21 +23,16 @@ README text and its homepage entry.
 - ``qaplib.json``: ``quadratic-assignment-public-bench --all --json``;
 - ``salbp-<data set>.json``: ``assembly-line-balancing-public-bench --dataset <data set> --json``;
 - ``budgets/<set>.<seconds>s.json``: the engine alone on a public set at one time budget (``BUDGET_SETS``;
-  publish every
-  set at once): ``vrp-x``, ``vrptw-solomon`` and ``vrptw-homberger``
-  (``python -m vrp_benchmark --backend engine --out FILE``), ``pdp-li-lim``
-  (``pickup-delivery-public-bench --all --backend engine --out FILE``), ``bpp``, ``qaplib`` and ``salbp`` (their
-  runners'
-  ``--exact-max-size 0 --json``; SALBP's data sets concatenated into one list).
-  ``budgets/<set>.<seconds>s.seed<N>.json``
-  are runs of some of the same instances with another seed, published as the spread over seeds. ``--engine``
-  names the
-  engine they measured and ``--side-by-side`` the most of their runs that shared the machine at once.
+  publish every set at once): ``vrp-x``, ``vrptw-solomon`` and ``vrptw-homberger`` (``python -m vrp_benchmark
+  --backend engine --out FILE``), ``pdp-li-lim`` (``pickup-delivery-public-bench --all --backend engine --out
+  FILE``), ``bpp``, ``qaplib`` and ``salbp`` (their runners' ``--exact-max-size 0 --json``; SALBP's data sets
+  concatenated into one list). ``budgets/<set>.<seconds>s.seed<N>.json`` are runs of some of the same instances
+  with another seed, published as the spread over seeds. ``--engine`` names the engine they measured and
+  ``--side-by-side`` the most of their runs that shared the machine at once.
 
 ``--machine`` / ``--machine-ko`` name the machine of every file in RESULTS_DIR, so put only one machine's
-results in a
-directory. ``--seconds`` and ``--workers`` are what the harnesses were run with; a result that records others is
-refused.
+results in a directory. ``--seconds`` and ``--workers`` are what the harnesses were run with; a result that
+records others is refused.
 
 Every README block between ``<!-- results:start -->`` and ``<!-- results:end -->`` of a data set with results is
 regenerated. The homepage file (``src/data/benchmarks.ts``) holds one entry per data set; its prose lives in the

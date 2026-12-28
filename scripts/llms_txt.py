@@ -1,15 +1,12 @@
 """Write llms.txt and llms-full.txt (https://llmstxt.org/) for the documentation site.
 
 scripts/gen_docs_pages.py builds the navigation from `site_pages` and calls `llms_txt` and `llms_full_txt` on
-every
-MkDocs build. Plain text work without MkDocs, so tests/test_llms_txt.py runs it directly.
+every MkDocs build. Plain text work without MkDocs, so tests/test_llms_txt.py runs it directly.
 
 - llms.txt: the title, a summary, then one link per page by section with the page's first sentence. The
-  per-use-case
-  extending guides and the changelog are under "Optional".
+  per-use-case extending guides and the changelog are under "Optional".
 - llms-full.txt: the Markdown of every page outside "Optional", one after the other, each under a line naming
-  its
-  address. Relative links become absolute.
+  its address. Relative links become absolute.
 """
 
 from __future__ import annotations

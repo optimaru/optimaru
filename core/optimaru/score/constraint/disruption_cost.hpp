@@ -25,10 +25,9 @@ namespace optimaru {
 //
 //   assignment shape  1 per entity whose value differs from its reference value
 //   sequence shape    1 per element on another list than in the reference, plus
-//   `predecessor_weight`
-//                     per element with another predecessor (the element before it, or the start of
-//                     the
-//                     list). 0 by default; 0.1, say, prices ten reorderings like one moved element.
+//                     `predecessor_weight` per element with another predecessor (the element
+//                     before it, or the start of the list). 0 by default; 0.1, say, prices ten
+//                     reorderings like one moved element.
 //
 // What the reference leaves unassigned never counts. In no use case's default assembly: a caller
 // adds it with a reference (Python: DisruptionCost). Soft at weight 1 by default; on the hard level

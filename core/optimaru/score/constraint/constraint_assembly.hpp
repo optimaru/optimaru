@@ -159,8 +159,8 @@ public:
     //   exponent  finite and > 0
     //   offset    finite (any sign)
     //   clip      any bool
-    //   level     a reward can never be Hard; a constraint whose level_flippable is false keeps its
-    //   level
+    //   level     a reward can never be Hard; a constraint whose level_flippable is false keeps
+    //              its level
     // The rule that spans several knobs (python::check_literal_offset) is checked at reset, so the
     // setters may come in any order.
     //

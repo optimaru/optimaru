@@ -30,15 +30,12 @@ With ``allow_unassigned=True`` an entity or element may be left out.
 Constraints:
 
 - a unit constraint, ``fn(unit, members) -> cost`` (``scope="unit"``, the default): the cost of one value and
-  its
-  entities, or of one list and its elements. Only the units a move touched are asked again.
+  its entities, or of one list and its elements. Only the units a move touched are asked again.
 - a global constraint, ``fn(solution) -> cost`` (``scope="global"``): asked again after every change. Use it for
   what does not split per unit (a balance between units, a count over all).
 - a scenario constraint: either kind with a ``risk`` measure (`expected`, `quantile`, `cvar`, `worst_case`),
-  called
-  once per scenario of the model (``scenarios=``), ``fn(unit, members, scenario)`` or ``fn(solution,
-  scenario)``.
-  With ``batch=True`` it gets no scenario and returns one cost per scenario (vectorize with numpy).
+  called once per scenario of the model (``scenarios=``), ``fn(unit, members, scenario)`` or ``fn(solution,
+  scenario)``. With ``batch=True`` it gets no scenario and returns one cost per scenario (vectorize with numpy).
 
 A cost is a number: positive is a penalty, negative a reward (soft or medium only), weighted by ``weight`` on
 its ``level`` (hard dominates medium, medium dominates soft).
@@ -298,28 +295,20 @@ class Model:
         """Add a constraint; usable as a decorator (with or without arguments) or called with ``fn``.
 
         - ``scope="unit"``: ``fn(unit, members)``, the cost of one unit (a value and its entities, or a list and
-          its
-          elements in order). Called only for the units a move touched.
+          its elements in order). Called only for the units a move touched.
         - ``scope="global"``: ``fn(solution)``, the cost of the whole solution (the values per entity, None =
           unassigned, or the lists). Called after every change: slower.
         - ``risk``: call it per scenario (``fn(unit, members, scenario)`` or ``fn(solution, scenario)``) and
-          aggregate
-          with `expected`, `quantile`, `cvar` or `worst_case`. With ``batch=True`` it takes no scenario and
-          returns one
-          cost per scenario, in the model's order.
+          aggregate with `expected`, `quantile`, `cvar` or `worst_case`. With ``batch=True`` it takes no
+          scenario and returns one cost per scenario, in the model's order.
         - ``native``: a compiled copy of ``fn``, a `NativeCost` or a ctypes function, called without the GIL and
-          from
-          several threads at once: ``double cost(int unit, const int* members, int count, int scenario, const
-          void* data)``,
-          or for a global constraint
-          ``double cost(const int* members, const int* starts, int count, int scenario, const void* data)``,
-          with the values of the ``count`` entities (-1 = None; ``starts`` is null), or list ``l`` of ``count``
-          at
-          ``members[starts[l]]`` to ``members[starts[l + 1] - 1]``. ``scenario`` is the scenario's number, 0
-          without a
-          risk. ``fn`` is asked wherever the copy returns NaN, an infinite cost or a negative one on the hard
-          level.
-          With "auto" (the default) or False there is no copy of yours. Not with ``batch=True``.
+          from several threads at once: ``double cost(int unit, const int* members, int count, int scenario,
+          const void* data)``, or for a global constraint ``double cost(const int* members, const int* starts,
+          int count, int scenario, const void* data)``, with the values of the ``count`` entities (-1 = None;
+          ``starts`` is null), or list ``l`` of ``count`` at ``members[starts[l]]`` to ``members[starts[l + 1] -
+          1]``. ``scenario`` is the scenario's number, 0 without a risk. ``fn`` is asked wherever the copy
+          returns NaN, an infinite cost or a negative one on the hard level. With "auto" (the default) or False
+          there is no copy of yours. Not with ``batch=True``.
 
         ``name`` defaults to the function's name and must be unique in the model. A cost is a finite number,
         positive a penalty, negative a reward (not on the hard level). Returns ``fn`` and records a `Constraint`

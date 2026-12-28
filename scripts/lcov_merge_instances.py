@@ -6,8 +6,7 @@
 gcovr writes one LCOV function record (FN / FNDA) per compiled function, so a template is listed once per type.
 This merges the records that start on the same line of the same file into one, covered when any of them ran, and
 recounts the totals: FNF / FNH from the merged records, LF / LH from the line records. Line (DA) and branch
-records
-stay as they are. Source paths are written relative to the repository root.
+records stay as they are. Source paths are written relative to the repository root.
 
 CI's coverage-cpp job runs it on gcovr's output (docs/testing.md, "Coverage").
 """

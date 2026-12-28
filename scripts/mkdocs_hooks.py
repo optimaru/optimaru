@@ -6,8 +6,8 @@ The guides are written to be browsed on GitHub, so two kinds of relative link ar
 - links to a directory under docs/ (``knapsack``) point at its README.md.
 
 It also gives every page its own <title> (its heading, since the navigation names many pages alike) and meta
-description
-(its first paragraph of prose). A page that sets ``title`` or ``description`` in front matter keeps its own.
+description (its first paragraph of prose). A page that sets ``title`` or ``description`` in front matter keeps
+its own.
 """
 
 from __future__ import annotations

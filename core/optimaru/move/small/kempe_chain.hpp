@@ -45,16 +45,14 @@ namespace optimaru {
 //   // Whether values a and b (a != b) may be exchanged. Default: always.
 //   bool exchangeable(const Solution&, int a, int b) const;
 //
-//   // Propose the second value for `entity`, which holds a, drawing only from `rng`; -1 gives up
-//   the
-//   // step. Worth writing when `exchangeable` accepts few values; it is not asked about a proposed
-//   // one. The form without `entity` works too.
+//   // Propose the second value for `entity`, which holds a, drawing only from `rng`; -1 gives
+//   // up the step. Worth writing when `exchangeable` accepts few values; it is not asked about a
+//   // proposed one. The form without `entity` works too.
 //   int draw_partner(const Solution&, int entity, int a, std::mt19937_64& rng) const;
 //   int draw_partner(const Solution&, int a, std::mt19937_64& rng) const;
 //
-//   // Whether `entity` may move from `value` to `other`. Asked of every member; one refusal gives
-//   up
-//   // the step. Default: every entity that is not pinned.
+//   // Whether `entity` may move from `value` to `other`. Asked of every member; one refusal
+//   // gives up the step. Default: every entity that is not pinned.
 //   bool admit(const Solution&, int entity, int value, int other) const;
 //
 // apply() returns false, having changed nothing, when a member is pinned or not admitted, or when

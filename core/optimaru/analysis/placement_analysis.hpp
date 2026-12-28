@@ -22,8 +22,7 @@ namespace optimaru {
 // Two read-only questions about a solution (solved or partial), answered without solving:
 //
 //   recommend  where could this element (sequence) or entity (assignment) go? The best N places,
-//   each
-//              with its score and the weighted total of every constraint there.
+//              each with its score and the weighted total of every constraint there.
 //   explain    what does each placed element or entity cost? The score with it taken out (sequence)
 //              or at its best other value (assignment). An unplaced one gets its best place; the
 //              constraints that get worse there are what keeps it out.

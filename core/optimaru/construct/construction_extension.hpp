@@ -37,7 +37,7 @@ namespace optimaru {
 // then
 //   Rotate: start i of a multi-start run uses entry i mod n;
 //   Best:   every start runs every entry within the budget (portfolio_seconds) and keeps the best
-//   (the earlier entry on ties).
+//           (the earlier entry on ties).
 // With the portfolio Off, the default, nothing here runs.
 
 // What an extension fills: named constructions, in the order added.
@@ -217,10 +217,8 @@ void unplace_all(Editor<Solution>& editor) {
 //
 //   own          entry 0: the use case's construction (empty: the built-in one)
 //   built        the use case built the start before Solver::solve
-//   (ConstructionSettings::prebuilt):
-//                entry 0 completes it, the others start with everything unplaced. false: the
-//                solution
-//                holds nothing placed (nothing_placed)
+//                (ConstructionSettings::prebuilt): entry 0 completes it, the others start with
+//                everything unplaced. false: the solution holds nothing placed (nothing_placed)
 //   nearby       the solve's nearby lists (may be empty)
 //   interrupted  whether the solve was asked to stop or reached its time limit (empty: never)
 //

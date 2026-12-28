@@ -69,8 +69,8 @@ struct SharedConstraintContext {
     //         |raw| > limit, where the product would no longer be exact.
     //   Soft  soft_weight * raw is added to UnitPreview::soft_total, in any order.
     //   Raw   the raw cost goes to UnitPreview::raw, at the term's place among the unit's Raw
-    //   terms; the
-    //         objective shapes it itself, or reads it as a global's part (preview_part_term).
+    //         terms; the objective shapes it itself, or reads it as a global's part
+    //         (preview_part_term).
     enum class TermUse : std::uint8_t { Raw, Hard, Soft };
     struct PreviewTerm {
         int term = -1;
