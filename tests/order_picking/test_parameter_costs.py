@@ -1,4 +1,4 @@
-"""Order picking has no optional parameter that only a cost reads: any selection is taken."""
+"""No optional parameter of order picking acts only through a cost: any selection is accepted."""
 
 from optimaru.order_picking.constraints import TrolleyCapacityCost
 from optimaru.order_picking.models import parameter_uses, solve_request

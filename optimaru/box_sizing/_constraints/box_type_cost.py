@@ -2,10 +2,10 @@ from ..._constraint import Constraint
 
 
 class BoxTypeCost(Constraint):
-    """The number of distinct boxes in use. Default: soft, weight 0 (opt-in).
+    """The number of distinct boxes in use. Default: soft, weight 0 (off until picked with a weight).
 
-    Pick it with a weight to give every size a fixed cost: the weight is what
-    stocking one more size costs, in the units of the soft level."""
+    The weight is the fixed cost of stocking one more size, in the units of the soft level.
+    """
 
     name = "box_type_cost"
     label_en = "Box types in use"

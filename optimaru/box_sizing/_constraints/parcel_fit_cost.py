@@ -2,7 +2,7 @@ from ..._constraint import Constraint
 
 
 class ParcelFitCost(Constraint):
-    """A parcel must fit its box in some rotation. Default: hard, weight 1."""
+    """The length by which a parcel exceeds its box, in its best rotation. Default: hard, weight 1."""
 
     name = "parcel_fit_cost"
     label_en = "Parcel fits its box"

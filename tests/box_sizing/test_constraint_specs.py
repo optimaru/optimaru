@@ -1,4 +1,4 @@
-"""The constraint specs of `optimaru.box_sizing`: selection, the catalog, the five knobs and repeated picks."""
+"""The constraint specs: selection, the catalog, the five knobs and repeated picks."""
 
 import pytest
 
@@ -39,12 +39,11 @@ NAMES = [
 
 
 def by_hand():
-    """Two boxes and four parcels, every cost worked out by hand.
+    """Two boxes and four parcels, costs by hand.
 
-    B0 300 x 200 x 100 (6,000,000) carries 1,000 and costs 2.5; B1 400 x 300 x 200
-    (24,000,000) is required. In B0: `long` (330 x 120 x 210, x2) exceeds it by
-    20 + 10 + 30 = 60 and is larger than the box (void 0); `heavy` (300 x 100 x 100, x4,
-    1,300 g) is 300 over the weight and leaves 4 x 3,000,000 of air. In B1: `fits`
+    B0 300 x 200 x 100 (6,000,000) carries 1,000 and costs 2.5; B1 400 x 300 x 200 (24,000,000) is required. In
+    B0: `long` (330 x 120 x 210, x2) exceeds it by 20 + 10 + 30 = 60 and is larger than the box (void 0);
+    `heavy` (300 x 100 x 100, x4, 1,300 g) is 300 over the weight and leaves 4 x 3,000,000 of air. In B1: `fits`
     (400 x 300 x 100, x3) leaves 3 x 12,000,000. `loose` has no box.
     """
     problem = bs.BoxSizingProblem(
@@ -135,8 +134,7 @@ def test_constraint_costs_by_hand():
 
 
 def test_the_shipping_cost_by_hand():
-    """Divisor 5,000: B0 bills at least 1,200, B1 4,800. `heavy` (1,300 g) bills 1,300 in B0
-    and `fits` 4,800 in B1; the far zone pays more per break."""
+    """Divisor 5,000: B0 bills at least 1,200, B1 4,800. The far zone pays more per break."""
     problem = by_hand()
     problem.boxes = [
         bs.Box(box.id, box.length, box.width, box.height, box.max_weight, box.cost, box.required, 5000)
@@ -174,7 +172,7 @@ def test_the_summary_getters_agree_with_the_costs():
     assert problem.void_volume() == 48_000_000
     assert problem.box_types_used() == 2
     assert problem.parcels_per_box() == [6, 3]
-    # `long` is larger than its box: it counts as the box's volume, as it counts no air.
+    # `long` is larger than its box and counts as the box's volume.
     shipped = 2 * 6_000_000 + 4 * 3_000_000 + 3 * 12_000_000
     boxes = 6 * 6_000_000 + 3 * 24_000_000
     assert problem.fill_ratio() == pytest.approx(shipped / boxes)
@@ -200,7 +198,7 @@ def test_the_clean_cases_cost_nothing():
     for name in ("parcel_fit_cost", "box_weight_cost", "void_volume_cost", "box_cost", "shipping_cost"):
         assert set(raw[name]["costs"]) == {0.0}, name
     assert raw["box_type_limit_cost"]["costs"] == [0.0]
-    # The board of a box that ships is never 0: it is what a box is made of, not a violation.
+    # The board of a box that ships is never 0.
     assert raw["board_area_cost"]["costs"] == [5 * 220_000.0, 0.0]
     assert raw["box_type_cost"]["costs"] == [1.0]
     assert bs.calculate_score(problem).soft == 0.0
@@ -239,14 +237,13 @@ def test_weight_none_means_the_component_default():
             for spec in get_constraints()
         ],
         [parcel_fit_cost, box_weight_cost, VoidVolumeCost(offset=2_000_000.0, clip=False), box_type_limit_cost],
-        # A soft constraint moved to the hard level: the prices of the construction and the
-        # moves read its weight only, and the solve still ends on a score both sides agree on.
+        # The construction and the moves read only the weight; the scores still agree.
         [VoidVolumeCost(level="hard") if spec.name == "void_volume_cost" else spec for spec in get_constraints()],
         [BoxTypeCost(level="hard", weight=3) if spec.name == "box_type_cost" else spec for spec in get_constraints()],
     ],
 )
 def test_score_matches_the_engine_for_arbitrary_specs(specs):
-    """Rescoring a solution under the specs it was solved with must equal the engine's score."""
+    """Rescoring a solution under its specs equals the engine's score."""
     problem = solved(specs)
     python = score(bs.constraint_costs(problem, specs), specs)
     assert python.hard == problem.score.hard
@@ -291,7 +288,7 @@ def test_box_type_cost_is_opt_in_and_its_weight_is_the_cost_of_a_size():
     assert raw["box_type_cost"]["weight"] == 0.0
     assert score(raw, [box_type_cost]) == (0, 0.0)
     assert score(raw, [BoxTypeCost(weight=50)]) == (0, -100.0)
-    # The exponent shapes the count: 2 sizes squared.
+    # 2 sizes, squared.
     assert score(raw, [BoxTypeCost(weight=50, exponent=2)]) == (0, -200.0)
 
 
@@ -308,8 +305,7 @@ def test_a_fixed_cost_per_size_makes_the_solve_stock_fewer_sizes():
 
 
 def test_the_construction_follows_the_picked_weights():
-    """With box_cost a thousand times heavier, the zero-budget result (the construction alone)
-    already avoids the dear boxes: the greedy prices the sizes with the picked weights."""
+    """With box_cost a thousand times heavier the construction alone already avoids the dear boxes."""
     data = bs.generate_demo_data(parcel_count=40).model_dump()
     for index, box in enumerate(data["boxes"]):
         box["cost"] = 1000.0 if index % 2 else 0.0

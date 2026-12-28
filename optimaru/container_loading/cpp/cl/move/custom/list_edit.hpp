@@ -13,27 +13,20 @@
 
 namespace cl {
 
-// What the domain's moves share: writing whole lists through the editor,
-// taking them back, drawing one of a list, and the small move they fall back
-// on.
+// What the custom moves share. For a move, a container is in use when its list is not empty, placed
+// or not; usedContainerCost counts only containers with a placed item.
 //
-// In the moves a container is "in use" when its list is not empty, placed or
-// not; usedContainerCost and containers_used() count only containers with a
-// placed item. Not a bug: the acceptor judges every move by the score.
-//
-// The three moves keep decodes of their own (a PackingCache each), reset for
-// the problem they are built with. The solver builds its moves per solve
-// (cl/solver.cpp), so the facts cannot change under them; a move reused for
-// another problem would have to reset its cache first.
+// A move's PackingCache is reset for the problem the move is built with: build the moves anew for
+// every solve, as cl/solver.cpp does.
 
-// One of `list`'s elements, uniformly (the list is not empty).
+// A random element of a list that is not empty.
 template <typename T>
 const T& randomOf(const std::vector<T>& list, std::mt19937_64& rng) {
     return list[static_cast<std::size_t>(
             optimaru::random_index(rng, static_cast<int>(list.size())))];
 }
 
-// The lists a move replaced, as they were, so undo_last() can put them back.
+// The lists a move replaced, so that undo_last() can put them back.
 class SavedLists {
 public:
     void clear() { saved_.clear(); }
@@ -41,8 +34,7 @@ public:
     // What the first list replaced since clear() held.
     const std::vector<int>& first() const { return saved_.front().second; }
 
-    // Replace container `list`'s loading order by `items`, through the
-    // editor, remembering what it held.
+    // Replaces a container's loading order through the editor and keeps the old one.
     void replace(optimaru::OperatorContext<ContainerLoadingProblem>& ctx, int list,
                  const std::vector<int>& items) {
         ContainerLoadingProblem& problem = ctx.editor.solution();
@@ -67,12 +59,9 @@ private:
     std::vector<std::pair<int, std::vector<int>>> saved_;
 };
 
-// The last resort of a move that finds nothing of its own to do: one random
-// item goes to another container that is in use, at the place its unloading
-// order asks for. A move that answered "nothing possible" instead would be
-// drawn again and again without ever being judged. False only when no other
-// container is in use, or when eight draws found no item that is in a list
-// (none is, or nearly none while a solution is being rebuilt).
+// The fallback of a move that finds nothing to do: one random item goes to another container in
+// use, where its unloading order asks. (A move that returns false is drawn again without ever being
+// judged.) False when no other container is in use, or when eight draws found no item in a list.
 inline bool relocateOneItem(optimaru::OperatorContext<ContainerLoadingProblem>& ctx,
                             std::mt19937_64& rng, std::vector<int>& entities, SavedLists& saved) {
     ContainerLoadingProblem& problem = ctx.editor.solution();

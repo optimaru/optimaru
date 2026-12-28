@@ -1,4 +1,3 @@
-// Python bindings of the box-sizing use case.
 #include <pybind11/functional.h>  // std::function <-> Python callable (on_new_best)
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>  // std::vector / std::string / std::optional conversions
@@ -126,7 +125,6 @@ PYBIND11_MODULE(_core, m) {
             .def_readwrite("weight", &Parcel::weight)
             .def_readwrite("quantity", &Parcel::quantity)
             .def_readwrite("zone", &Parcel::zone)
-            // The decision variable: index into problem.boxes, -1 == unassigned.
             .def_readwrite("box", &Parcel::box)
             .def("is_assigned", &Parcel::isAssigned)
             .def("__repr__", &parcelRepr);
@@ -166,8 +164,6 @@ PYBIND11_MODULE(_core, m) {
                  }),
                  py::arg("boxes"), py::arg("parcels"), py::arg("max_box_types") = py::none(),
                  py::arg("warm_start") = false, py::arg("rate_tables") = std::vector<RateTable>{})
-            // NOTE: element access returns copies; use set_assignment for the
-            // parcels' boxes. Replacing a list re-validates on the next use.
             .def_property(
                     "boxes", [](const BoxSizingProblem& problem) { return problem.boxes; },
                     [](BoxSizingProblem& problem, std::vector<Box> boxes) {
@@ -194,7 +190,6 @@ PYBIND11_MODULE(_core, m) {
             .def_readonly("score", &BoxSizingProblem::score)
             .def("box_count", &BoxSizingProblem::boxCount)
             .def("parcel_count", &BoxSizingProblem::parcelCount)
-            // Summary getters.
             .def("box_types_used", &BoxSizingProblem::boxTypesUsed)
             .def("void_volume", &BoxSizingProblem::voidVolume)
             .def("fill_ratio", &BoxSizingProblem::fillRatio)
@@ -233,28 +228,18 @@ PYBIND11_MODULE(_core, m) {
             .def(py::init<>())
             .def_readwrite("change_move_weight", &Solver::Config::change_weight)
             .def_readwrite("swap_move_weight", &Solver::Config::swap_weight)
-            // Share of the steps the built-in strategies leave that may draw one of the moves on
-            // the set of sizes: each has one part in four of it, and change and swap share the
-            // fourth. 1 = every step the built-in strategies leave.
             .def_readwrite("custom_move_probability", &Solver::Config::custom_move_probability)
-            // The moves on the set of sizes (see cpp/bs/move/custom/).
             .def_readwrite("close_box_moves", &Solver::Config::close_box_moves)
             .def_readwrite("open_box_moves", &Solver::Config::open_box_moves)
             .def_readwrite("swap_box_moves", &Solver::Config::swap_box_moves)
-            // Late acceptance that starts over from just below its best when
-            // it stalls (see cpp/bs/accept/reheating_late_acceptance.hpp).
             .def_readwrite("reheat", &Solver::Config::reheat);
 
     py::class_<Solver>(m, "Solver", py::module_local())
             .def(py::init<>())
             .def(py::init<Solver::Config>(), py::arg("config"))
-            // Solves in place: sets parcel.box and problem.score. The GIL is
-            // released so parallel multi-start workers can fire on_new_best.
+            // Without the GIL, so that the workers of a multi-start can call on_new_best.
             .def("solve", py::overload_cast<BoxSizingProblem&>(&Solver::solve), py::arg("problem"),
                  py::call_guard<py::gil_scoped_release>())
-            // The same solve, scored by the constraints given (optimaru.box_sizing.constraints);
-            // None = the default set. A name may be picked several times, each pick with its own
-            // knobs.
             .def(
                     "solve_with_constraints",
                     [](Solver& solver, BoxSizingProblem& problem, const py::object& constraints) {

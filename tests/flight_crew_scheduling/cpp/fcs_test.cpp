@@ -1,12 +1,4 @@
-// Flight-crew-scheduling unit tests (engine test/ style: check() + non-zero exit
-// on any failure):
-//   (a) every constraint verified in isolation against hand-computed scores
-//       at the components' kDefaultWeight (100 / 10 / 1 / 10 / 1000 / 1000),
-//       a violating (positive) and a clean (zero) case each
-//   (b) incremental score == full recompute across a long random walk driven
-//       through the engine's Editor protocol (before/set/after)
-//   (c) a small instance solved under ScoreChecks::ScoreChecks::Full
-//   (d) pinned assignments keep their employee through a solve
+// Unit tests of the flight-crew-scheduling solver.
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -37,8 +29,7 @@ void checkScore(const std::string& label, const Score& actual, long expectedHard
     if (!ok) ++failures;
 }
 
-// Base problem: `airportCount` airports and `employees` crew members, all
-// with the given skill and home airport 0 unless changed by the caller.
+// `airportCount` airports and `employeeCount` crew members with the same skill and home airport 0.
 FlightCrewSchedule makeBase(int airportCount, int employeeCount) {
     FlightCrewSchedule s;
     for (int a = 0; a < airportCount; ++a)
@@ -78,13 +69,11 @@ int addAssignment(FlightCrewSchedule& s, int flight, int employee,
     return static_cast<int>(s.flightAssignments.size()) - 1;
 }
 
-// -------------------------------------------------------------------------
-// (a) Each constraint in isolation, full recompute vs hand-computed scores.
-// -------------------------------------------------------------------------
+// Each constraint alone, against scores computed by hand.
 void verifyConstraints() {
     std::printf("== (a) Verifying each constraint in isolation ==\n");
 
-    // hard 1: requiredSkillCost — skill mismatch.
+    // requiredSkillCost.
     {
         FlightCrewSchedule s = makeBase(2, 1);
         s.employees[0].skills = {"2"};
@@ -100,8 +89,7 @@ void verifyConstraints() {
         checkScore("requiredSkillCost held (zero, home round trip)", ScoreCalculator::score(s), 0,
                    0);
     }
-    // An empty required skill asks for none: a crew member without any skill
-    // fills the seat for free, on the full and on the incremental path.
+    // An empty required skill asks for none, in the full and in the incremental score.
     {
         FlightCrewSchedule s = makeBase(2, 1);
         s.employees[0].skills = {};
@@ -129,10 +117,8 @@ void verifyConstraints() {
         check(refused, "a flight arriving before it departs is refused");
     }
 
-    // hard 2: flightConflictCost — [0,10) and
-    // [1,11) overlap -> one pair (-10). The pair is also a departure-
-    // consecutive pair, but its connection (arr airport 0 -> dep airport 0)
-    // holds, and both flights start/end at home, so nothing else fires.
+    // flightConflictCost: [0,10) and [1,11) overlap -> -10. They are also a consecutive pair, but
+    // connected, and both start and end at home.
     {
         FlightCrewSchedule s = makeBase(2, 1);
         addAssignment(s, addFlight(s, 0, 0, 0, 10), 0);
@@ -145,10 +131,10 @@ void verifyConstraints() {
         addAssignment(s, addFlight(s, 0, 0, 0, 100), 0);
         addAssignment(s, addFlight(s, 0, 10, 0, 100), 0);
         addAssignment(s, addFlight(s, 0, 20, 0, 100), 0);
-        // transfers: groups {0},{1},{2} consecutive; arr airport 0 == dep 0.
+        // Consecutive, but each lands where the next departs.
         checkScore("flightConflictCost triple", ScoreCalculator::score(s), -30, 0);
     }
-    // Touching intervals ([0,10) then [10,20)) do NOT overlap.
+    // Touching intervals ([0,10) then [10,20)) do not overlap.
     {
         FlightCrewSchedule s = makeBase(2, 1);
         addAssignment(s, addFlight(s, 0, 0, 0, 10), 0);
@@ -163,11 +149,9 @@ void verifyConstraints() {
         checkScore("flightConflictCost different employees", ScoreCalculator::score(s), 0, 0);
     }
 
-    // hard 3: transferBetweenTwoFlightsCost —
-    // three flights 0->1 at deps 0, 11, 13; consecutive pairs (0,11) and
-    // (11,13) both break the connection (arr airport 1 != dep airport 0) -> -2.
-    // Flights: [0,10), [11,12), [13,14): no overlap. Soft: first departs 0
-    // (home) -> 0; last arrives 1 != home -> -1000.
+    // transferBetweenTwoFlightsCost: three flights 0->1 at 0, 11 and 13, no overlap. Both
+    // consecutive pairs are broken -> -2. The first departs from home; the last arrives at 1 ->
+    // -1000.
     {
         FlightCrewSchedule s = makeBase(2, 1);
         addAssignment(s, addFlight(s, 0, 0, 1, 10), 0);
@@ -176,7 +160,7 @@ void verifyConstraints() {
         checkScore("transferBetweenTwoFlightsCost two broken", ScoreCalculator::score(s), -2,
                    -1000);
     }
-    // Connected chain 0->1, 1->0: no transfer penalty, home round trip.
+    // A connected round trip 0->1, 1->0.
     {
         FlightCrewSchedule s = makeBase(2, 1);
         addAssignment(s, addFlight(s, 0, 0, 1, 10), 0);
@@ -184,11 +168,8 @@ void verifyConstraints() {
         checkScore("transferBetweenTwoFlightsCost connected (zero)", ScoreCalculator::score(s), 0,
                    0);
     }
-    // Departure-time tie on the LATER side: a alone at dep 0, b and c tied
-    // at dep 20 -> both (a,b) and (a,c) are consecutive pairs; both broken.
-    // b,c overlap each other ([20,30) x [20,30)) -> -10. b and c arrive at
-    // home (airport 0) but the tie means BOTH are also last assignments
-    // (arriving home -> no soft); first departs home.
+    // A tie on the later side: a at 0, b and c at 20. Both (a,b) and (a,c) are consecutive and
+    // broken -> -2. b and c overlap -> -10. Both are last and land at home; a departs from home.
     {
         FlightCrewSchedule s = makeBase(3, 1);
         addAssignment(s, addFlight(s, 0, 0, 1, 10), 0);
@@ -197,12 +178,8 @@ void verifyConstraints() {
         checkScore("transfer tie on second group (2 pairs + conflict)", ScoreCalculator::score(s),
                    -2 - 10, 0);
     }
-    // Departure-time tie on the EARLIER side: a and b tied at dep 0 mean
-    // neither starts a consecutive pair (each is ruled out by the
-    // other tied assignment) -> no transfer penalty even though the
-    // connection to c (dep 20) is broken. a,b overlap -> -10. Ties: both a
-    // and b are first assignments departing from home; c is the last,
-    // arriving home.
+    // A tie on the earlier side: a and b at 0 start no pair, although the connection to c (at 20)
+    // is broken. a and b overlap -> -10. Both are first and depart from home; c lands at home.
     {
         FlightCrewSchedule s = makeBase(3, 1);
         addAssignment(s, addFlight(s, 0, 0, 1, 10), 0);
@@ -212,40 +189,37 @@ void verifyConstraints() {
                    0);
     }
 
-    // hard 4: employeeUnavailabilityCost.
+    // employeeUnavailabilityCost.
     {
         FlightCrewSchedule s = makeBase(2, 1);
         s.employees[0].unavailableDays = {5};
-        // departs on the unavailable day (day 5), home round trip
+        // Departs on the unavailable day 5; a round trip.
         addAssignment(s, addFlight(s, 0, 5 * MINUTES_PER_DAY, 0, 5 * MINUTES_PER_DAY + 10), 0);
         checkScore("employeeUnavailabilityCost at departure", ScoreCalculator::score(s), -10, 0);
     }
     {
         FlightCrewSchedule s = makeBase(2, 1);
         s.employees[0].unavailableDays = {5};
-        // departs day 4, arrives day 5: unavailable DURING the flight
+        // Departs on day 4, arrives on day 5.
         addAssignment(s, addFlight(s, 0, 4 * MINUTES_PER_DAY, 0, 5 * MINUTES_PER_DAY + 10), 0);
         checkScore("employeeUnavailabilityCost during flight", ScoreCalculator::score(s), -10, 0);
     }
     {
         FlightCrewSchedule s = makeBase(2, 1);
         s.employees[0].unavailableDays = {5};
-        // flies a day later: available
+        // Flies a day later.
         addAssignment(s, addFlight(s, 0, 6 * MINUTES_PER_DAY, 0, 6 * MINUTES_PER_DAY + 10), 0);
         checkScore("employeeUnavailabilityCost available (zero)", ScoreCalculator::score(s), 0, 0);
     }
 
-    // soft 5/6: firstAssignmentNotDepartingFromHomeCost. Employee 0
-    // (home airport 0) flies 1->2 at deps 0, 1, 1; employee 1 (home 2) flies
-    // 2->3 at dep 0. Isolate the FIRST constraint by keeping every arrival
-    // "home-looking" impossible — instead assert the combined soft exactly:
-    //   employee 0: first = dep-0 assignment (alone), departs 1 != 0 -> -1000
-    //               last  = the TWO dep-1 assignments, arrive 2 != 0 -> -2000
-    //               conflicts: [0,10) x [1,10) x [1,10): 3 pairs -> -30
-    //               transfers: group {0} then group {1,1}: arr 2 != dep 1
-    //               twice -> -2
-    //   employee 1: single flight 2->3: first departs 2 == home -> 0;
-    //               last arrives 3 != 2 -> -1000
+    // firstAssignmentNotDepartingFromHomeCost, with the other costs that come along.
+    //   Employee 0 (home 0): 1->2 at 0, 1 and 1.
+    //     first: departs 1 != 0 -> -1000
+    //     last: the two at 1 arrive 2 != 0 -> -2000
+    //     conflicts: 3 pairs -> -30
+    //     transfers: from the first to each of the two, 2 != 1 -> -2
+    //   Employee 1 (home 2): 2->3 at 0.
+    //     first: departs from home; last: arrives 3 != 2 -> -1000
     {
         FlightCrewSchedule s = makeBase(4, 2);
         s.employees[0].homeAirport = 0;
@@ -256,11 +230,9 @@ void verifyConstraints() {
         addAssignment(s, addFlight(s, 2, 0, 3, 10), 1);
         checkScore("first/last not home (combined)", ScoreCalculator::score(s), -32, -4000);
     }
-    // soft 6 isolated: lastAssignmentNotArrivingAtHomeCost.
-    // Employee 0 (home 0): 1->2 [0,10), 2->3 [11,12): connected, no overlap.
-    // first departs 1 != 0 -> -1000; last arrives 3 != 0 -> -1000.
-    // Employee 1 (home 1): 1->2 [0,10), 2->1 [11,12): first departs home,
-    // last arrives home -> 0.
+    // lastAssignmentNotArrivingAtHomeCost. Employee 0 (home 0): 1->2 [0,10), 2->3 [11,12),
+    // connected; first departs 1 -> -1000, last arrives 3 -> -1000. Employee 1 (home 1): 1->2, 2->1
+    // -> 0.
     {
         FlightCrewSchedule s = makeBase(4, 2);
         s.employees[0].homeAirport = 0;
@@ -272,7 +244,7 @@ void verifyConstraints() {
         checkScore("last not arriving home", ScoreCalculator::score(s), 0, -2000);
     }
 
-    // Unassigned assignments contribute nothing.
+    // Unassigned assignments cost nothing.
     {
         FlightCrewSchedule s = makeBase(2, 1);
         s.employees[0].skills = {"2"};
@@ -314,11 +286,8 @@ FlightCrewSchedule buildRandomInstance(int flightCount, int employeeCount, std::
     return s;
 }
 
-// -------------------------------------------------------------------------
-// (b) The default assembly's kept-up score == full recompute across a random walk of change and
-// swap moves (including unassignments), driven through the Editor so
-// the before/set/after hook contract is exercised exactly like in the engine.
-// -------------------------------------------------------------------------
+// Random changes and swaps (unassignments included) through the Editor: the kept-up score of the
+// default assembly equals the full recompute.
 void verifyIncremental() {
     std::printf("== (b) Verifying incremental scoring == full recompute ==\n");
     FlightCrewSchedule s = buildRandomInstance(/*flights*/ 18, /*employees*/ 8, /*seed*/ 7);
@@ -338,13 +307,12 @@ void verifyIncremental() {
     const int steps = 3000;
     for (int step = 0; step < steps; ++step) {
         if (unit(rng) < 0.75) {
-            // ChangeMove; 10% of the time to unassigned (-1), like the
-            // construction heuristic's starting state.
+            // A change; 10% of the time to unassigned.
             const int assignment = static_cast<int>(rng() % assignmentCount);
             const int value = (unit(rng) < 0.10) ? -1 : static_cast<int>(rng() % employeeCount);
             editor.assign(assignment, value);
         } else {
-            // SwapMove.
+            // A swap.
             const int a = static_cast<int>(rng() % assignmentCount);
             const int b = static_cast<int>(rng() % assignmentCount);
             const int va = s.flightAssignments[a].employee;
@@ -402,10 +370,7 @@ void verifyFullAssertSolve() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (d) Pinned assignments keep their employee through a solve, and every
-// assignment ends up assigned.
-// -------------------------------------------------------------------------
+// Pinned assignments keep their employee through a solve, and every other one gets one.
 void verifyPinnedSolve() {
     std::printf("== (d) Pinned assignment survives a solve ==\n");
     FlightCrewSchedule s = buildRandomInstance(/*flights*/ 8, /*employees*/ 6, /*seed*/ 21);

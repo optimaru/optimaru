@@ -1,5 +1,3 @@
-"""Scaled-down demo solve: reaches feasible + high-level solve() + pinned seats kept."""
-
 import time
 from datetime import date, datetime, timedelta
 
@@ -20,10 +18,9 @@ DAY0 = datetime(2026, 8, 10)
 
 # Also the small problem of tests/_problems.py.
 def _mini_problem() -> FlightCrewScheduleModel:
-    """Two days x (ICN->NRT, NRT->ICN) round trips, one pilot + one flight attendant per flight.
+    """Two days with a round trip ICN->NRT->ICN each, one pilot and one attendant per flight.
 
-    With 2 ICN-based pilots + 2 flight attendants each taking one day's round trip,
-    a perfect 0hard/0soft solution exists.
+    Two pilots and two attendants at home in ICN can take one day each: 0 hard, 0 soft.
     """
     airports = [AirportModel(code="ICN"), AirportModel(code="NRT")]
     employees = [
@@ -79,7 +76,7 @@ def test_solve_mini_feasible():
     assert result.score_hard == 0
     assert result.score_soft == 0  # perfect: everyone departs from and arrives at home
     assert all(a.employee is not None for a in result.flight_assignments)
-    # Skill matching: only pilots in pilot seats.
+    # Only pilots in pilot seats.
     employee_by_id = {e.id: e for e in result.employees}
     for a in result.flight_assignments:
         assert a.required_skill in employee_by_id[a.employee].skills
@@ -105,7 +102,7 @@ def test_solve_core_in_place():
 
 def test_pinned_assignment_survives_solve():
     model = _mini_problem()
-    # Pin C2 to OUT0's cabin seat (A2): an assignment different from the optimum (one day's round trip each).
+    # C2 on the cabin seat of OUT0 (A2), which the optimum does not do.
     model.flight_assignments[1].employee = "C2"
     model.flight_assignments[1].pinned = True
     result = fc.solve(model, time_limit_seconds=2.0, random_seed=3)
@@ -117,7 +114,7 @@ def test_pinned_assignment_survives_solve():
 
 def test_unavailability_affects_score():
     model = _mini_problem()
-    # Making everyone unavailable on the first of the two days forces the first day's round trip (4 seats) onto unavailable days.
+    # Everyone unavailable on the first day: its round trip (4 seats) must violate it.
     for employee in model.employees:
         employee.unavailable_days = [date(2026, 8, 10)]
     result = fc.solve(model, time_limit_seconds=2.0, random_seed=5)
@@ -158,12 +155,7 @@ def test_a_worker_thread_that_cannot_start_raises_instead_of_aborting():
 
 
 def test_stop_at_first_feasible_has_no_soft_floor(monkeypatch):
-    """stop_at_first_feasible hands the engine best_score_limit (0, -inf): only the hard level
-    is compared, so no soft score, however low, misses the stop. A finite limit such as
-    (0, -1e18) would never be reached by a soft score below -1e18. A soft score that low cannot
-    be built here (its soft terms are 0 at the first feasible schedule of the test instance), so
-    the limit itself is checked; the stop is exercised end to end
-    in the other packages' tests."""
+    """The target is (0, -inf): a finite soft limit would miss a feasible schedule whose soft score is below it."""
     import optimaru.flight_crew_scheduling as package
 
     seen = []

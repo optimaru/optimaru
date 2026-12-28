@@ -12,7 +12,7 @@ from .test_solve import DAY0, _mini_problem
 
 
 def _grown():
-    """The mini problem with a third day's outbound flight: two new seats, which never count."""
+    """The mini problem with a flight on a third day: two new seats, which never count."""
     problem = _mini_problem()
     out = DAY0 + timedelta(days=2, hours=8)
     problem.flights.append(

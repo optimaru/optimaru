@@ -1,10 +1,7 @@
-"""Constraint assembly specs — an API for picking the cost function declaratively.
+"""Constraint specs: choose the cost function of a solve.
 
-`op.solve(solution)` scores all four constraints at the default weights. This module is how to
-score something else: pick constraints, change weights, change levels, shape the cost, and pass
-the list to `solve(solution, constraints=...)`.
-
-A constraint list reads one way: one class call per constraint::
+Without ``constraints=``, `op.solve(solution)` scores every default constraint at its default weight. With a
+list, only the listed constraints are scored::
 
     import optimaru.order_picking as op
     from optimaru.order_picking.constraints import (
@@ -12,37 +9,21 @@ A constraint list reads one way: one class call per constraint::
         OrderSplitByTrolleyCost, TrolleyCapacityCost, get_constraints,
     )
 
-    op.solve(solution, constraints=get_constraints())           # the defaults as-is
+    picks = [
+        OrderSplitByTrolleyCost(weight=100) if spec.name == "order_split_by_trolley_cost" else spec
+        for spec in get_constraints()
+    ]
+    op.solve(solution, constraints=picks)                       # one default changed
     op.solve(solution, constraints=[                            # picked
-        TrolleyCapacityCost(), OrderSplitByTrolleyCost(weight=100),
+        TrolleyCapacityCost(), OrderSplitByTrolleyCost(),
     ])
 
-Only listed constraints are scored — leave one out and its term disappears from the
-score. (The module also carries ready-made default instances: ``trolley_capacity_cost``
-is ``TrolleyCapacityCost()``, and so on.)
+Every spec takes ``weight``, ``level``, ``exponent``, ``offset`` and ``clip`` (see `optimaru.Constraint`);
+`op.constraint_info()` reports the defaults. The levels are hard and soft (no medium). A unit is a trolley, an
+empty one included.
 
-Every spec takes five knobs:
-
-- ``weight``   linear multiplier on the constraint cost. ``None`` = the component
-               default (OrderSplitByTrolleyCost 1000, the other three 1);
-               ``op.constraint_info()`` reports the defaults.
-- ``level``    ``None`` = the default level, otherwise ``Level.HARD`` or
-               ``Level.SOFT`` (or the names ``"hard"`` and ``"soft"``). This use
-               case has no medium level: ``level="medium"`` raises ValueError.
-- ``exponent`` sign-preserving power shaping per trolley: ``weight * sign(c) *
-               |c| ** exponent``. 2.0 = squared, so concentrated violations grow
-               much costlier.
-- ``offset``   (keyword) shifts that shaping per trolley; 0.0 = none.
-- ``clip``     (keyword) ``True`` (the default) counts only what lies beyond the
-               offset, ``max(0, c - offset) ** exponent``; ``False`` shapes
-               ``c - offset`` as it is, so a trolley below the offset — an empty
-               one (cost 0) included — lowers the penalty. With an offset it is
-               refused on hard (``TrolleyCapacityCost`` by default), because
-               hard 0 must mean no violation.
-
-The same constraint may be picked several times; each pick is scored on its own with
-its own knobs and the picks add up. The walk plus the square of every meter beyond
-100 m per trolley::
+The same constraint may be picked several times, each with its own knobs, and the picks add up. The walk plus
+the square of every meter beyond 100 m per trolley::
 
     op.solve(solution, constraints=[
         TrolleyCapacityCost(),
@@ -52,18 +33,9 @@ its own knobs and the picks add up. The walk plus the square of every meter beyo
         OrderSplitByTrolleyCost(),
     ])
 
-``op.constraint_costs(solution, picks)`` keys the second pick
-``"distance_from_previous_pick_task_cost#2"``.
-
-Names (`name`) are the C++ component names in snake_case
-(``TrolleyCapacityCost`` -> ``trolley_capacity_cost``). The core derives them
-mechanically, so there is no hand-maintained alias table — check them with
-`op.list_constraints()`. Module-level instance names use the same snake_case,
-so they match the strings `list_constraints()` prints.
-
-`custom_moves.order_consolidate` applies when at least one of the four built-in constraints is
-picked: the move reads the table they share. It only proposes merges that keep every trolley
-within its buckets, whatever the picks say of `trolley_capacity_cost`.
+`custom_moves.order_consolidate` needs at least one of the four default constraints among the picks, because it
+reads the table they share. It moves whole orders only to trolleys with enough buckets, also without
+`trolley_capacity_cost`.
 """
 
 from .._constraint import Constraint, Level, Score, adopt_spec_classes, score_costs, select
@@ -199,24 +171,17 @@ def get_constraints(constraints: list[Constraint] | None = None) -> list[Constra
 
 
 def score(costs: dict, constraints: list[Constraint] | None = None) -> Score:
-    """Apply specs to raw constraint costs and produce a score — pure Python.
+    """Score raw constraint costs in Python, without a solver.
 
-    ``costs`` is what `op.constraint_costs(solution)` returns: per constraint, the
-    **raw** cost of each trolley (before weight, exponent, offset and level
-    rounding). Fetch it once and rescore with different weights without re-solving::
+    ``costs`` is what `op.constraint_costs(solution)` returns. Fetch it once and rescore it with other weights::
 
         raw = op.constraint_costs(solution)
         score(raw)                     # default set
         score(raw, [TrolleyCapacityCost(), OrderSplitByTrolleyCost(weight=100)])
         score(raw, [OrderSplitByTrolleyCost(), OrderSplitByTrolleyCost(weight=500, offset=2)])
 
-    No solver and no search are involved. The arithmetic matches the engine —
-    each trolley contributes ``weight * shape(cost, exponent, offset, clip)`` and
-    hard contributions are **rounded per unit** before summing (the same order as
-    the engine's applyRaw; rounding the total afterwards gives different values).
-    A second pick of a constraint reads the same raw costs with its own knobs.
-
-    When ``constraints`` is given, only those constraints are scored — the same
-    semantics as `get_constraints`. Unknown names raise ValueError.
+    The result equals the engine's: each trolley contributes ``weight * shape(cost, exponent, offset, clip)``,
+    hard contributions rounded per trolley. Only the listed constraints are scored (None = the defaults).
+    Unknown names raise ValueError.
     """
     return score_costs(costs, get_constraints(constraints))

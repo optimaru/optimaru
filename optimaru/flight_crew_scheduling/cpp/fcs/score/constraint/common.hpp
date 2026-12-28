@@ -17,39 +17,13 @@
 
 namespace fcs {
 
-// ---------------------------------------------------------------------------
-// Plugin-style constraint components (the school-timetabling pattern)
-// ---------------------------------------------------------------------------
-// The six flight-crew-scheduling constraints, one small component each
-// on the engine's DecomposedObjective. Every solve scores on an assembly of
-// them: the default one (defaultConstraints()) or the caller's picks.
+// Bases of the six constraints. A unit is an employee and its members are the assignments they
+// hold; every constraint is a function of one employee's itinerary, so there are no globals. Two
+// judge each assignment alone (PerAssignmentConstraint). The other four read the itinerary through
+// ScoreCalculator::itineraryStats, as the full recompute does, and share one walk of it
+// (Itineraries).
 //
-// Unit choice: with the assignment shape the calculator's unit is the VALUE,
-// i.e. one employee; members are the flight assignments they hold. This
-// domain decomposes unusually cleanly — every single constraint is a function
-// of ONE employee's itinerary, so all six are UnitConstraints and there is no
-// GlobalConstraint at all.
-//
-// Two of them are per-assignment terms (PerAssignmentConstraint below) with an
-// exact O(1) delta. The other four read the itinerary as a whole and go
-// through ScoreCalculator::itineraryStats, the very function the full
-// recompute uses — that is what keeps the "consecutive departure" and
-// "earliest/latest departure, ties included" semantics identical rather than
-// re-derived. They share one context, Itineraries, which keeps every
-// employee's assignments sorted and walks a changed itinerary once for all
-// four, so each of them answers with an exact delta too.
-//
-// The conventions every use case shares are described once: editing an
-// assembly by name in optimaru/score/constraint/constraint_assembly.hpp; kDefaultWeight /
-// kDefaultLevel, the registry names and the cost sign (positive = penalty, 0 =
-// no violation) in docs/adding-a-cost.md. The full recompute reads the same
-// kDefaultWeight constants, so the default assembly scores bit-for-bit like
-// ScoreCalculator::score. The defaults are 100 / 10 / 1 / 10 / 1'000 / 1'000.
-// Every constraint is flippable (hard <-> soft); there is no medium level, no
-// reward and no structural rule in this domain.
-//
-// Every component requires ScoreCalculator::prepare(schedule) to have run
-// (both solve() overloads call it).
+// Every component needs ScoreCalculator::prepare(schedule) to have run.
 
 using DecomposedCalculator = optimaru::DecomposedObjective<FlightCrewSchedule>;
 using ConstraintAssembly = optimaru::ConstraintAssembly<FlightCrewSchedule>;
@@ -71,10 +45,8 @@ inline void requirePrepared(const FlightCrewSchedule& schedule) {
 struct PerAssignmentConstraint;
 struct ItineraryConstraint;
 
-// Prices every constraint of the two bases below in one call per join or
-// leave: a compiled delta group (optimaru::UnitConstraintDeltaGroup), which the
-// objective builds from the constraints an assembly holds. A new component
-// on either base joins it by itself.
+// Prices all constraints of the two bases below in one call per join or leave. A new component on
+// either base joins it by itself.
 class FcsDeltaGroup final : public optimaru::UnitConstraintDeltaGroup<FlightCrewSchedule> {
 public:
     static constexpr const char* kKey = "fcs.assignment_deltas";
@@ -83,9 +55,8 @@ public:
     const std::vector<std::size_t>& indexes() const override { return indexes_; }
     // Counts of assignments and of pairs.
     bool has_integral_raw_deltas() const override { return true; }
-    // Whether an assignment breaks a per-assignment constraint with an employee
-    // is a fact of the problem: a reset (the start of a solve) looks all of
-    // them up, and the moves read the table.
+    // Looks up once per solve which assignments break which per-assignment constraint with which
+    // employee; the moves read the table.
     void on_reset(const FlightCrewSchedule& schedule) override;
     void evaluate(const FlightCrewSchedule& schedule, int unit, const std::vector<int>& members,
                   int entity, double* deltas) override;
@@ -98,12 +69,8 @@ private:
     std::vector<char> violated_;  // (assignment, employee) x per-assignment constraint
 };
 
-// ---------------------------------------------------------------------------
-// Per-assignment unit constraints
-// ---------------------------------------------------------------------------
-// Shared base of the two rules that judge one (assignment, employee) pairing
-// on its own: the subclass writes `violated` only, and both the full re-cost
-// and the exact O(1) delta follow from it.
+// A constraint that judges one (assignment, employee) pair on its own. The subclass writes
+// `violated`; the cost and the exact O(1) delta follow.
 struct PerAssignmentConstraint : FcsUnitConstraint {
     using FcsUnitConstraint::FcsUnitConstraint;
 
@@ -132,9 +99,9 @@ struct PerAssignmentConstraint : FcsUnitConstraint {
     }
 };
 
-// Every employee's legs in itinerary order, with their ItineraryStats: one
-// walk of the changed itinerary per join or leave, shared by the constraints
-// that read it. It hears the change before they do.
+// Every employee's legs in itinerary order, with their ItineraryStats. The constraints that read an
+// itinerary share it, so a join or leave walks the changed itinerary once. It hears the change
+// before they do.
 class Itineraries final : public optimaru::ResetOnceContext {
 public:
     static constexpr const char* kKey = "fcs.itineraries";
@@ -166,8 +133,7 @@ public:
         ItineraryStats& stats = stats_[employee];
         LastChange& last = last_[employee];
         const Leg& leg = legs_[static_cast<std::size_t>(entity)];
-        // Undoing the employee's last change, as every rejected move does,
-        // returns to an itinerary whose stats are known.
+        // The employee's last change undone, as after every rejected move: the stats are known.
         if (last.entity == entity && last.joined != joined) {
             if (joined) {
                 insertAt(itinerary, last.place, leg);
@@ -192,9 +158,8 @@ public:
         last.marginal = joined ? difference(stats, last.before) : difference(last.before, stats);
     }
 
-    // What `entity` adds to `unit`'s stats given the other assignments there.
-    // The objective asks right after the change that moved it, which is kept;
-    // any other question is worked out from the itinerary.
+    // What `entity` adds to `unit`'s stats, given the other assignments there. Kept for the last
+    // change, which is what the objective asks about; computed from the itinerary otherwise.
     ItineraryStats marginal(int unit, int entity) const {
         const auto employee = static_cast<std::size_t>(unit);
         if (last_[employee].entity == entity) return last_[employee].marginal;
@@ -217,19 +182,19 @@ private:
         ItineraryStats marginal;  // what the assignment adds to the others
     };
 
-    // Where `leg` belongs, looked for from the end.
+    // The place of `leg`, searched from the end.
     static std::size_t placeFor(const std::vector<Leg>& itinerary, const Leg& leg) {
         std::size_t place = itinerary.size();
         while (place > 0 && leg < itinerary[place - 1]) --place;
         return place;
     }
-    // Where the assignment stands; the size when it is not there.
+    // The place of the assignment; the size when it is not there.
     static std::size_t placeOf(const std::vector<Leg>& itinerary, int entity) {
         std::size_t place = 0;
         while (place < itinerary.size() && itinerary[place].assignment != entity) ++place;
         return place;
     }
-    // Written out: an itinerary holds a few legs, too few for a memmove call.
+    // Shifted by hand: an itinerary holds a few legs, too few for a memmove call.
     static void insertAt(std::vector<Leg>& itinerary, std::size_t place, const Leg& leg) {
         itinerary.push_back(leg);
         for (std::size_t i = itinerary.size() - 1; i > place; --i) itinerary[i] = itinerary[i - 1];
@@ -255,16 +220,9 @@ private:
     std::vector<LastChange> last_;          // per employee
 };
 
-// ---------------------------------------------------------------------------
-// Whole-itinerary unit constraints
-// ---------------------------------------------------------------------------
-// Shared base of the four rules that read one employee's itinerary as a
-// whole. Both forms go through ScoreCalculator::itineraryStats, the function
-// the full recompute uses, so the subtle tie-handling of "consecutive
-// departures" and "earliest / latest departure" stays defined in exactly one
-// place: cost() sorts the unit's members and walks them, delta_cost() reads
-// what the shared Itineraries context found when the assignment joined or
-// left. The subclass names its count, a member of ItineraryStats.
+// A constraint on one employee's whole itinerary; the subclass names its count, a member of
+// ItineraryStats. cost() sorts the unit's members and walks them, delta_cost() reads the shared
+// Itineraries.
 struct ItineraryConstraint : FcsUnitConstraint {
     using Count = std::int64_t ItineraryStats::*;
     ItineraryConstraint(const char* name, double weight, optimaru::Level level, Count count)
@@ -312,8 +270,7 @@ struct ItineraryConstraint : FcsUnitConstraint {
 
 private:
     Itineraries* itineraries_ = nullptr;
-    // Scratch list of the unit's legs, reused across calls (cost() is const by
-    // contract; the calculator drives one solve per instance).
+    // Scratch list of cost(). One instance serves one solve.
     mutable std::vector<Leg> legs_;
 };
 

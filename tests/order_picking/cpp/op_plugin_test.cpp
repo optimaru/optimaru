@@ -1,32 +1,4 @@
-// Plugin-assembly (op/constraints.hpp) tests, engine test/ style: check() + a
-// non-zero exit on any failure.
-//   (a) the default assembly on the engine's DecomposedObjective
-//       reproduces the full recompute bit-for-bit on 300 random list
-//       layouts (unassigned pick tasks included)
-//   (b) incremental score == full recompute across 2000 random sequence moves
-//       driven through the engine's Editor protocol
-//   (c) partial assemblies: each component in isolation, hand-computed
-//   (d) weight / level overrides
-//   (e) constraint_totals() explains exactly the reported score
-//   (f) a 2-second solve(solution, calculator) under ScoreChecks::Full; the score it
-//       reports == a ScoreCalculator recompute of the final solution
-//   (g) the defaultConstraints() builder: named edits == by-hand assembly
-//   (h) each component's raw cost, hand-calculated: a positive and a zero
-//       case per constraint (raw 0 = no violation; orderSplitByTrolleyCost
-//       counts every (order, trolley) pair, so its zero case has no picks)
-//   (i) the catalog: info() off the default assembly == the components'
-//       kDefaultWeight / kDefaultLevel; the level/weight guards
-//   (j) repeated components and the offset / clip knobs: a hand-calculated
-//       repeat (walk + 0.5 x walk^2), threshold / literal / negative offsets
-//       by hand (an empty trolley counts in literal mode), per-trolley hard
-//       rounding, the literal formula refused on hard at reset and kept on
-//       soft, incremental == a fresh recompute over a random walk, every
-//       preview == the applied score under ScoreChecks::Full and a ScoreChecks::Full
-//       solve with repeated, shifted components
-//   (k) other layouts (a grid of another size, named locations with a
-//       distance table): the distance components by hand, the default
-//       assembly == the full recompute on random lists, and a solve under
-//       ScoreChecks::Full that leaves the calculator on the final solution
+// Tests of the constraint components and the assembly (op/constraints.hpp).
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -100,7 +72,7 @@ int addTrolley(OrderPickingSolution& s, int bucketCount, int bucketCapacity,
     return static_cast<int>(s.trolleys.size()) - 1;
 }
 
-// A base solution with `orderCount` orders and no picks yet.
+// `orderCount` orders, without trolleys and picks.
 OrderPickingSolution makeBase(int orderCount) {
     OrderPickingSolution s;
     for (int o = 0; o < orderCount; ++o) s.orders.push_back({"o" + std::to_string(o)});
@@ -112,10 +84,7 @@ Score scoreWith(DecomposedCalculator& calculator, OrderPickingSolution& s) {
     return calculator.score();
 }
 
-// -------------------------------------------------------------------------
-// (a) The default assembly == the full recompute, on random
-// trolley layouts (some picks deliberately left unassigned).
-// -------------------------------------------------------------------------
+// The default assembly == the full recompute, on random lists with some picks unassigned.
 void verifyAssemblyParity() {
     std::printf("== (a) Default assembly == full recompute ==\n");
     OrderPickingSolution s = buildDemoData();
@@ -149,10 +118,7 @@ void verifyAssemblyParity() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (b) Incremental score == full recompute across a random walk of sequence
-// mutations, driven through the Editor.
-// -------------------------------------------------------------------------
+// Random walk of list changes through the Editor: incremental == the full recompute.
 void verifyIncremental() {
     std::printf("== (b) Plugin incremental == full recompute ==\n");
     OrderPickingSolution s = buildDemoData();
@@ -294,7 +260,6 @@ void verifyOverrides() {
     const int t = addTrolley(s, 1, 5, origin);
     s.trolleys[t].pickTaskIndices = {addPick(s, 0, 5, origin), addPick(s, 0, 5, origin),
                                      addPick(s, 0, 5, origin)};
-    // 15 volume / capacity 5 = 3 buckets against 1 -> 2 short.
 
     {
         DecomposedCalculator calculator;
@@ -309,7 +274,7 @@ void verifyOverrides() {
         checkScore("trolleyCapacityCost demoted to soft", scoreWith(calculator, s), 0, -2.0);
     }
     {
-        // exponent 2 shapes the raw shortage (2) before the weight.
+        // The exponent shapes the shortage (2) before the weight.
         DecomposedCalculator calculator;
         auto component = std::make_unique<TrolleyCapacityCost>();
         component->exponent = 2.0;
@@ -343,9 +308,6 @@ void verifyConstraintTotals() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (f) ScoreChecks::Full solve.
-// -------------------------------------------------------------------------
 void verifyFullAssertSolve() {
     std::printf("== (f) FULL_ASSERT plugin solve ==\n");
     OrderPickingSolution s = buildDemoData(3, 4, 60 * 40 * 20, 3, 37);
@@ -370,8 +332,7 @@ void verifyFullAssertSolve() {
     }
     check(!corrupted, "2s FULL_ASSERT plugin solve without score corruption");
     if (!corrupted) {
-        // ScoreCalculator::score() stores its result in s.score, so keep the
-        // score the plugin solve reported before recomputing.
+        // ScoreCalculator::score() overwrites s.score.
         const Score reported = s.score;
         const Score recomputed = ScoreCalculator::score(s);
         check(sameScore(reported, recomputed), "plugin-reported score == full recompute");
@@ -379,9 +340,7 @@ void verifyFullAssertSolve() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (g) The defaultConstraints() builder: named edits by registry name.
-// -------------------------------------------------------------------------
+// The defaultConstraints() builder: edits by name == the same assembly by hand.
 void verifyAssemblyBuilder() {
     std::printf("== (g) defaultConstraints() builder ==\n");
     OrderPickingSolution s = buildDemoData();
@@ -391,8 +350,7 @@ void verifyAssemblyBuilder() {
         s.trolleys[trolley].pickTaskIndices.push_back(t);
     }
 
-    // By hand: capacity demoted to soft, the split re-weighted to 100, the
-    // return leg dropped.
+    // By hand: capacity on soft, the split at weight 100, no way back.
     DecomposedCalculator byHand;
     {
         auto capacity = std::make_unique<TrolleyCapacityCost>();
@@ -403,7 +361,7 @@ void verifyAssemblyBuilder() {
     }
     const Score expected = scoreWith(byHand, s);
 
-    // By name: same three edits, one expression.
+    // By name.
     DecomposedCalculator built;
     defaultConstraints()
             .soft("trolleyCapacityCost")
@@ -419,7 +377,7 @@ void verifyAssemblyBuilder() {
     check(sameScore(scoreWith(plain, s), ScoreCalculator::score(s)),
           "defaultConstraints() alone == the full recompute");
 
-    // A typo must not quietly leave the cost function as it was.
+    // A misspelt name throws.
     bool threw = false;
     try {
         defaultConstraints().weight("orderSplitByTrolleysCost", 4);
@@ -428,8 +386,7 @@ void verifyAssemblyBuilder() {
     }
     check(threw, "a misspelled constraint name throws instead of doing nothing");
 
-    // only() isolates a subset: just the split rule, nothing else scored.
-    // Expected by hand: -1000 per distinct (order, trolley) pair.
+    // only() keeps the split constraint: -1000 per distinct (order, trolley) pair.
     long long pairs = 0;
     for (const Trolley& trolley : s.trolleys) {
         std::set<int> orders;
@@ -443,8 +400,8 @@ void verifyAssemblyBuilder() {
     std::printf("\n");
 }
 
-// Raw costs by hand, before weight and level: one violating and one clean case per constraint.
-// Same-shelving, same-side distances are the row difference (op_test (a)).
+// Raw costs by hand: one violating and one clean case per constraint. On one side of a shelving the
+// distance is the difference of the rows.
 std::vector<double> rawCosts(OrderPickingSolution& solution, const std::string& name) {
     DecomposedCalculator calculator;
     addDefaultConstraints(calculator);
@@ -462,9 +419,8 @@ void verifyRawCostsByHand() {
     const WarehouseLocation row2 = loc('A', 1, Side::LEFT, 2);
     const WarehouseLocation row5 = loc('A', 1, Side::LEFT, 5);
     {
-        // trolley1 (2 buckets of 5) carries order1 9 -> 2
-        // buckets and order2 5 -> 1, so 3 - 2 = 1 short; trolley2 (2 of 10)
-        // carries order1 17 -> 2 and order2 33 -> 4, so 6 - 2 = 4 short.
+        // trolley1 (2 buckets of 5): order1 9 -> 2 buckets, order2 5 -> 1, so 1 short. trolley2 (2
+        // of 10): order1 17 -> 2, order2 33 -> 4, so 4 short.
         OrderPickingSolution s = makeBase(2);
         const int t1 = addTrolley(s, 2, 5, origin);
         const int t2 = addTrolley(s, 2, 10, origin);
@@ -477,8 +433,8 @@ void verifyRawCostsByHand() {
               "trolleyCapacityCost: [1, 4] (3 on 2 buckets; 6 on 2)");
     }
     {
-        // Exactly enough: order0 10 -> 1 bucket, order1 7 -> 1 bucket on a
-        // 2-bucket trolley of capacity 10; the second trolley is empty.
+        // Exactly enough: order0 10 -> 1 bucket and order1 7 -> 1 on a trolley with 2 of 10; the
+        // second trolley is empty.
         OrderPickingSolution s = makeBase(2);
         const int t1 = addTrolley(s, 2, 10, origin);
         addTrolley(s, 1, 10, origin);
@@ -496,13 +452,13 @@ void verifyRawCostsByHand() {
         s.trolleys[t1].pickTaskIndices = {addPick(s, 0, 1, row2), addPick(s, 0, 1, row5)};
         check(rawCosts(s, "distanceFromPreviousPickTaskCost") == std::vector<double>{5.0, 0.0},
               "distanceFromPreviousPickTaskCost: [5, 0] (2 + 3; empty)");
-        // ... and the walk back A1L5 -> origin is 5.
+        // The way back A1L5 -> origin is 5.
         check(rawCosts(s, "distanceFromLastPickTaskToPathOriginCost") ==
                       std::vector<double>{5.0, 0.0},
               "distanceFromLastPickTaskToPathOriginCost: [5, 0] (5; empty)");
     }
     {
-        // Every pick on the trolley's own parking spot: no outbound walk.
+        // Every pick at the trolley's own start: no walk.
         OrderPickingSolution s = makeBase(1);
         const int t = addTrolley(s, 1, 100, origin);
         s.trolleys[t].pickTaskIndices = {addPick(s, 0, 1, origin), addPick(s, 0, 1, origin)};
@@ -510,8 +466,7 @@ void verifyRawCostsByHand() {
               "distanceFromPreviousPickTaskCost: [0] picks on the spot");
     }
     {
-        // origin -> A1L2 -> origin: the last pick is back on the parking
-        // spot, so the return leg is 0 (the outbound legs are 2 + 2).
+        // origin -> A1L2 -> origin: the last pick is at the start, so the way back is 0.
         OrderPickingSolution s = makeBase(1);
         const int t = addTrolley(s, 1, 100, origin);
         s.trolleys[t].pickTaskIndices = {addPick(s, 0, 1, row2), addPick(s, 0, 1, origin)};
@@ -522,8 +477,7 @@ void verifyRawCostsByHand() {
               "... while distanceFromPreviousPickTaskCost is 2 + 2");
     }
     {
-        // order0 on both trolleys, order1 on the first: trolley1 carries 2
-        // distinct orders, trolley2 one.
+        // order0 on both trolleys, order1 on the first: 2 orders on trolley1, 1 on trolley2.
         OrderPickingSolution s = makeBase(2);
         const int t1 = addTrolley(s, 10, 100, origin);
         const int t2 = addTrolley(s, 10, 100, origin);
@@ -534,8 +488,7 @@ void verifyRawCostsByHand() {
               "orderSplitByTrolleyCost: [2, 1] (order, trolley) pairs");
     }
     {
-        // No assigned pick: no (order, trolley) pair. (An unsplit order
-        // still costs 1.)
+        // No assigned pick, no pair.
         OrderPickingSolution s = makeBase(1);
         addTrolley(s, 1, 100, origin);
         addTrolley(s, 1, 100, origin);
@@ -600,11 +553,9 @@ ConstraintAssembly copyOf(const std::string& name) {
     return copy;
 }
 
-// Two orders, three trolleys parked at A1L0: t0 (2 buckets of 10) picks
-// order 0 at A1L2 (6) then order 1 at A1L5 (7); t1 (1 bucket of 10) picks
-// order 0 at A1L5 (15, 2 buckets); t2 stays empty. Raw per trolley:
-// walk [5, 5, 0], walk back [5, 5, 0], orders [2, 1, 0], buckets short
-// [0, 1, 0].
+// Two orders, three trolleys at A1L0. t0 (2 buckets of 10) picks order 0 at A1L2 (6), then order 1
+// at A1L5 (7); t1 (1 bucket of 10) picks order 0 at A1L5 (15, 2 buckets); t2 is empty. Raw per
+// trolley: walk [5, 5, 0], way back [5, 5, 0], orders [2, 1, 0], buckets short [0, 1, 0].
 OrderPickingSolution repeatInstance() {
     const WarehouseLocation origin = loc('A', 1, Side::LEFT, 0);
     OrderPickingSolution s = makeBase(2);
@@ -703,17 +654,15 @@ void verifyRepeatsAndOffsets() {
                                    .offset("orderSplitByTrolleyCost", -1.0)
                                    .clip("orderSplitByTrolleyCost", false)),
                0, -6000.0);
-    // The literal bucket pick on soft: (0 - 1.5) + (1 - 1.5) + (0 - 1.5) =
-    // -3.5, the empty trolley included: +3.5 soft (not rounded).
+    // On soft: (0 - 1.5) + (1 - 1.5) + (0 - 1.5) = -3.5, the empty trolley included, not rounded.
     checkScore("buckets literal offset 1.5 on soft: -1.5 - 0.5 - 1.5 -> +3.5 soft",
                repeatScore(copyOf("trolleyCapacityCost")
                                    .soft("trolleyCapacityCost")
                                    .offset("trolleyCapacityCost", 1.5)
                                    .clip("trolleyCapacityCost", false)),
                0, 3.5);
-    // A hard threshold pick rounds per trolley: the walk moved to hard at
-    // weight 0.5 beyond 2 m: llround(1.5) x 2 = 4 (a rounded total would
-    // give 3).
+    // Hard is rounded per trolley: the walk beyond 2 m at weight 0.5 is llround(1.5) x 2 = 4 (3 if
+    // the total were rounded).
     checkScore("walk on hard, threshold offset 2 at weight 0.5: llround per trolley, -4 hard",
                repeatScore(copyOf("distanceFromPreviousPickTaskCost")
                                    .hard("distanceFromPreviousPickTaskCost")
@@ -721,11 +670,9 @@ void verifyRepeatsAndOffsets() {
                                    .offset("distanceFromPreviousPickTaskCost", 2.0)),
                -4, 0.0);
     {
-        // On hard the literal formula with an offset is refused at reset,
-        // whichever sign and setter order: +1.5 would reward the trolleys
-        // below it (+5 hard, so one trolley's spare buckets would cancel
-        // another's shortage), -1.5 would charge three trolleys that hold no
-        // violation.
+        // On hard the literal formula with an offset is refused at reset, for either sign and any
+        // setter order: +1.5 would reward the trolleys below it and cancel another's shortage, -1.5
+        // would charge trolleys without one.
         auto resetRefusal = [](ConstraintAssembly assembly) {
             try {
                 repeatScore(std::move(assembly));
@@ -807,7 +754,7 @@ void verifyRepeatsAndOffsets() {
                       " random list moves with repeated, shifted components: incremental == fresh");
     }
     {
-        // Every preview == the applied score, re-checked under ScoreChecks::Full.
+        // Every preview == the applied score, checked by ScoreChecks::Full.
         OrderPickingSolution s = assignedDemo(4, 47);
         DecomposedCalculator calculator;
         repeatedAssembly().into(calculator);
@@ -855,14 +802,12 @@ void verifyRepeatsAndOffsets() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (k) Layouts other than the default grid.
-// -------------------------------------------------------------------------
+// Layouts other than the default grid.
 void verifyLayouts() {
     std::printf("== (k) Layouts: a grid of another size, named locations ==\n");
 
-    // 4 named locations on an asymmetric table, and a random grid of 40 x 6
-    // shelvings: 3 trolleys, 4 orders, 24 picks each.
+    // 4 named locations with an asymmetric table, and a grid of 40 x 6 shelvings: 3 trolleys, 4
+    // orders, 24 picks each.
     OrderPickingSolution named = makeBase(4);
     named.warehouse = makeNamedWarehouse(
             {"dock", "a", "b", "c"}, {{0, 5, 9, 10}, {5, 0, 7, 4}, {9, 3, 0, 2}, {11, 4, 2, 0}});
@@ -884,7 +829,7 @@ void verifyLayouts() {
         addPick(grid, p % 4, 700, place);
     }
 
-    // By hand, on the table: dock -> a -> b -> c is 5 + 7 + 2, and c -> dock 11.
+    // By hand: dock -> a -> b -> c is 5 + 7 + 2, c -> dock 11.
     {
         named.trolleys[0].pickTaskIndices = {0, 1, 2};
         DecomposedCalculator previous;

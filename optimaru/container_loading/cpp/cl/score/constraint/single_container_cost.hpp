@@ -7,15 +7,9 @@
 
 namespace cl {
 
-// Hard, weight 1: singleContainerCost -- a group that must ship in one
-// container spread over several. Raw cost (global) = over the groups whose
-// rule asks for one container (singleContainer), the containers holding a
-// placed item of the group beyond the first. 0 = every such group stands in
-// one container (or nowhere).
-//
-// groupSplitCost (soft) counts every group's spread by the lists; this one
-// counts the placed items of the flagged groups only, so an item left out
-// splits nothing.
+// Groups that must ship in one container but are in several. Global: over the groups with
+// singleContainer, the containers with a placed item of the group, beyond the first. groupSplitCost
+// counts by the lists instead, and for every group.
 struct SingleContainerCost final : detail::PlacedGroupConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;

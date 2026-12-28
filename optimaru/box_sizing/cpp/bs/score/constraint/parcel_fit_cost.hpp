@@ -5,12 +5,8 @@
 
 namespace bs {
 
-// Hard, weight 1: parcelFitCost -- a parcel must fit its box in some
-// rotation: its three sides, sorted, each at most the box's sorted sides. Raw
-// cost per box = over its parcels, the length by which the parcel exceeds the
-// box, summed over the three sorted sides; 0 = every parcel of the box fits.
-// The quantity does not multiply it: the cost says how far a size is from
-// fitting, not how many shipments had it.
+// Parcels that do not fit their box in any rotation. Per box: the length by which its parcels
+// exceed it, summed over the three sorted sides. The quantity does not multiply it.
 struct ParcelFitCost final : detail::PerParcelConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;

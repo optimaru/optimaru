@@ -1,5 +1,4 @@
-// Container-loading demo: builds the demo pallets (40 boxes of six kinds, four pallets of
-// 1200 x 800 x 1500 mm, seed 37), solves it for a few seconds and prints where every box stands.
+// Container-loading demo: solves the demo for a few seconds and prints where every box stands.
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -54,7 +53,6 @@ int main() {
         }
     }
 
-    // The demo must reach a feasible plan: every box placed, no limit broken.
     if (!problem.score.feasible()) {
         std::printf("\nFAILED: expected a feasible loading plan (got %s)\n",
                     problem.score.str().c_str());

@@ -1,21 +1,4 @@
-// Box-sizing unit tests (engine test/ style: check() + non-zero exit on any
-// failure):
-//   (a) every default constraint verified in isolation against hand-computed
-//       scores, a violating (positive) and a clean (zero) case each, through
-//       the full recompute (ScoreCalculator) AND the default assembly
-//   (b) the default assembly == full recompute across a long random walk driven
-//       through the engine's Editor protocol, with whole and fractional costs
-//   (c) what prepare() and a solve refuse
-//   (d) the greedy construction: the sizes it opens, the limit, seeds
-//   (e) the three moves: what they do, and that undo restores the solution
-//   (f) a small instance solved under ScoreChecks::Full
-//   (g) small instances solved to the optimum an enumeration of every set of
-//       sizes finds; the search improves on the construction where it can
-//   (h) the acceptor: late acceptance that starts over just below its best
-//   (i) the parallel multi-start path returns a consistent best solution
-//   (j) the opt-in costs: shipping prices order a group's boxes, small
-//       instances priced by board and shipping solved to the enumerated
-//       optimum, and the default solve unchanged by facts they read
+// Unit tests of the box-sizing solver.
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -52,8 +35,7 @@ namespace {
 using optimaru::testing::check;
 using optimaru::testing::failures;
 
-// Both scores of the same problem: the full recompute and a rebuild of the
-// default assembly.
+// The full recompute and a rebuild of the default assembly both give this score.
 void checkScore(const std::string& label, BoxSizingProblem& problem, long long expectedHard,
                 double expectedSoft) {
     const Score full = ScoreCalculator::score(problem);
@@ -61,7 +43,7 @@ void checkScore(const std::string& label, BoxSizingProblem& problem, long long e
     addDefaultConstraints(calculator);
     calculator.rebuild(problem);
     const Score assembly = calculator.score();
-    // The hand cases use whole costs, so the two agree bit for bit.
+    // Whole costs, so the two agree bit for bit.
     const bool ok = full.hard == expectedHard && std::fabs(full.soft - expectedSoft) < 1e-9 &&
                     assembly.hard == full.hard && assembly.soft == full.soft;
     std::printf("  [%s] %-52s got=%s expected=%lldhard/%gsoft\n", ok ? "PASS" : "FAIL",
@@ -80,15 +62,11 @@ bool refuses(const std::function<void()>& call, const std::string& needle) {
     return false;
 }
 
-// -------------------------------------------------------------------------
-// (a) Each constraint in isolation.
-// -------------------------------------------------------------------------
 void verifyConstraints() {
     std::printf("== (a) Verifying each constraint in isolation ==\n");
 
-    // hard 1: parcelFitCost. Box 300 x 200 x 100; a parcel 350 x 90 x 250
-    // sorts to (90, 250, 350) against (100, 200, 300): 0 + 50 + 50 = 100. Its
-    // volume is larger than the box's, so the void counts 0.
+    // parcelFitCost. Box 300 x 200 x 100; a parcel 350 x 90 x 250 sorts to (90, 250, 350) against
+    // (100, 200, 300): 0 + 50 + 50 = 100. It is larger than the box, so the void counts 0.
     {
         BoxSizingProblem p;
         addBox(p, 300, 200, 100);
@@ -102,8 +80,8 @@ void verifyConstraints() {
         addParcel(p, 100, 300, 200, 0);
         checkScore("parcelFitCost: fits in another rotation", p, 0, 0);
     }
-    // hard 2: boxWeightCost. 1,200 g in a box that carries 1,000 g: 200. The
-    // quantity does not multiply it, and two parcels are not added up.
+    // boxWeightCost. 1,200 g in a box that carries 1,000 g: 200, whatever the quantity. Two parcels
+    // are not added up.
     {
         BoxSizingProblem p;
         addBox(p, 100, 100, 100, /*maxWeight*/ 1000);
@@ -117,7 +95,7 @@ void verifyConstraints() {
         addParcel(p, 100, 100, 100, 0, 1, /*weight*/ 999999);
         checkScore("boxWeightCost: no limit, no cost", p, 0, 0);
     }
-    // hard 3: boxTypeLimitCost. Three sizes in use, two allowed: 1.
+    // boxTypeLimitCost. Three sizes in use, two allowed: 1.
     {
         BoxSizingProblem p;
         for (int b = 0; b < 3; ++b) addBox(p, 100, 100, 100);
@@ -136,8 +114,8 @@ void verifyConstraints() {
         p.maxBoxTypes = 1;
         checkScore("boxTypeLimitCost: a required size counts", p, -1, 0);
     }
-    // soft 4: voidVolumeCost. Box 10 x 10 x 10 = 1000; parcels of 600 (x 3)
-    // and 1000 (x 2): 3 * 400 + 2 * 0 = 1200.
+    // voidVolumeCost. Box 10 x 10 x 10 = 1000; parcels of 600 (x 3) and 1000 (x 2): 3 * 400 + 2 * 0
+    // = 1200.
     {
         BoxSizingProblem p;
         addBox(p, 10, 10, 10);
@@ -145,8 +123,7 @@ void verifyConstraints() {
         addParcel(p, 10, 10, 10, 0, /*quantity*/ 2);
         checkScore("voidVolumeCost: 3 x 400", p, 0, -1200);
     }
-    // soft 5: boxCost. 4 + 2 shipments in a box of cost 2.5: 15; the box
-    // nobody ships in costs nothing.
+    // boxCost. 4 + 2 shipments in a box of cost 2.5: 15; an empty box costs nothing.
     {
         BoxSizingProblem p;
         addBox(p, 10, 10, 10, std::nullopt, /*cost*/ 2.5);
@@ -155,7 +132,7 @@ void verifyConstraints() {
         addParcel(p, 10, 10, 10, 0, /*quantity*/ 2);
         checkScore("boxCost: 6 shipments x 2.5", p, 0, -15);
     }
-    // An unassigned parcel contributes nothing.
+    // An unassigned parcel costs nothing.
     {
         BoxSizingProblem p;
         addBox(p, 10, 10, 10, std::nullopt, 3.0);
@@ -177,9 +154,7 @@ void verifyConstraints() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (b) The default assembly == full recompute on a random walk.
-// -------------------------------------------------------------------------
+// Random walk: the default assembly == the full recompute.
 void verifyIncremental() {
     std::printf("== (b) The default assembly == full recompute ==\n");
     for (double costStep : {0.0, 1.0, 0.37}) {
@@ -200,8 +175,7 @@ void verifyIncremental() {
             const Score incremental = editor.score();
             BoxSizingProblem copy = p;
             const Score full = ScoreCalculator::score(copy);
-            // Whole costs agree bit for bit; a fractional cost step leaves
-            // soft totals near 1e9 summed in another order.
+            // Whole costs agree bit for bit; fractional ones are summed in another order.
             const bool same = costStep == 0.37 ? closeScore(incremental, full)
                                                : incremental.hard == full.hard &&
                                                          incremental.soft == full.soft;
@@ -215,9 +189,7 @@ void verifyIncremental() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (c) Refusals.
-// -------------------------------------------------------------------------
+// What prepare() and a solve refuse.
 void verifyRefusals() {
     std::printf("== (c) What prepare() and a solve refuse ==\n");
     const auto base = [] {
@@ -278,7 +250,7 @@ void verifyRefusals() {
         check(prepareRefuses(p, "parcel 'P0' has box 1, outside -1..0"), "a box out of range");
     }
     {
-        // 2000000^3 = 8e18 per box: two shipments pass 2^53 by far.
+        // 2000000^3 = 8e18 per box: two shipments pass 2^53.
         BoxSizingProblem p;
         addBox(p, 2000000, 2000000, 2000000);
         addParcel(p, 1, 1, 1, -1, 2);
@@ -307,7 +279,6 @@ void verifyRefusals() {
         check(refuses([&p] { Solver().solve(p); }, "max_box_types is 1, but 2 boxes are required"),
               "a solve refuses more required boxes than the limit");
     }
-    // The facts of the shipping prices.
     const auto priced = [&base] {
         BoxSizingProblem p = base();
         p.rateTables.push_back({std::nullopt, {{1000, 4.0}, {5000, 6.0}}});
@@ -366,7 +337,7 @@ void verifyRefusals() {
         check(!prepareRefuses(p, ""), "within the table");
     }
     {
-        // Billed weights that an exact total cannot hold, only once weight is billed.
+        // Billed weights too large for an exact total are refused only when weight is billed.
         BoxSizingProblem p = base();
         p.parcels[0].weight = ScoreCalculator::kMaxWeight;
         p.parcels[0].quantity = 10000;
@@ -378,8 +349,7 @@ void verifyRefusals() {
     std::printf("\n");
 }
 
-// Three sizes that nest (S in M in L) and parcels for each: the instance of
-// the construction and move checks. Volumes 1000, 8000, 27000.
+// Three sizes that nest (S in M in L; volumes 1000, 8000, 27000) and parcels for each.
 BoxSizingProblem nested() {
     BoxSizingProblem p;
     addBox(p, 10, 10, 10);                          // S
@@ -396,9 +366,6 @@ BoxRanking defaultRanking(BoxSizingProblem& problem) {
     return BoxRanking::of(problem, Pricing{});
 }
 
-// -------------------------------------------------------------------------
-// (d) The greedy construction.
-// -------------------------------------------------------------------------
 void verifyConstruction() {
     std::printf("== (d) The greedy construction ==\n");
     {
@@ -408,8 +375,8 @@ void verifyConstruction() {
               "no limit: every parcel in its own size");
     }
     {
-        // Two sizes: L is needed. S saves 10 * 26000, M saves 10 * 19000 +
-        // 5 * 19000 = 285000: M opens, and the ten small parcels go to M.
+        // Limit 2: L is needed. S saves 10 * 26000 = 260000, M saves 15 * 19000 = 285000: M opens
+        // and takes the ten small parcels too.
         BoxSizingProblem p = nested();
         p.maxBoxTypes = 2;
         constructGreedy(p, defaultRanking(p));
@@ -423,9 +390,8 @@ void verifyConstruction() {
         check(p.assignment() == std::vector<int>{2, 2, 2}, "limit 1: the size that takes them all");
     }
     {
-        // A fixed cost per size. After L, S saves 10 * 26000 = 260000 and M
-        // saves 15 * 19000 = 285000; once M is open, S saves 10 * 7000 = 70000.
-        // At 50000 a size both pay; at 200000 only M does; at 300000 neither.
+        // With a fixed cost per size. After L, S saves 260000 and M 285000; once M is open, S saves
+        // 10 * 7000 = 70000. At 50000 a size both pay, at 200000 only M, at 300000 neither.
         const auto sizesAt = [](double fixedCost) {
             BoxSizingProblem p = nested();
             ScoreCalculator::prepare(p);
@@ -448,13 +414,10 @@ void verifyConstruction() {
               "a seed keeps its box, the others use the open sizes");
     }
     {
-        // The cover is greedy, and candidates that do not nest can fool it.
-        // Cube takes the six small parcels, Tall three of them and two rods,
-        // Flat the other three and two plates. The cover opens Cube (six),
-        // then one of the two (two more), and at a limit of two the last two
-        // parcels need a third size: the start is one size over the limit,
-        // although Tall and Flat together take everything. The search gets
-        // there by closing Cube.
+        // Candidates that do not nest. Cube takes the six small parcels, Tall three of them and two
+        // rods, Flat the other three and two plates. The greedy cover opens Cube, then Tall or
+        // Flat; at a limit of two the last two parcels need a third size, although Tall and Flat
+        // together take everything. The search gets there by closing Cube.
         BoxSizingProblem p;
         addBox(p, 20, 20, 20);                                // Cube
         addBox(p, 10, 10, 40);                                // Tall
@@ -480,8 +443,7 @@ void verifyConstruction() {
               "and the search closes the size that was one too many");
     }
     {
-        // A cost changes the order: M at a cost of 30000 per box is dearer
-        // than L (27000 + 0), so nothing ships in M.
+        // M at a cost of 30000 per box is dearer than L (27000), so nothing ships in M.
         BoxSizingProblem p = nested();
         p.boxes[1].cost = 30000.0;
         constructGreedy(p, defaultRanking(p));
@@ -490,9 +452,6 @@ void verifyConstruction() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (e) The moves.
-// -------------------------------------------------------------------------
 struct MoveHarness {
     BoxSizingProblem& problem;
     DecomposedCalculator calculator;
@@ -505,8 +464,7 @@ struct MoveHarness {
     explicit MoveHarness(BoxSizingProblem& p)
         : problem(p), editor(ready(p, calculator), calculator), ctx{editor, nearby, none, none} {}
 
-    // The problem prepared and the calculator filled, before the editor
-    // rebuilds it.
+    // The problem prepared and the calculator filled, before the editor rebuilds it.
     static BoxSizingProblem& ready(BoxSizingProblem& p, DecomposedCalculator& calculator) {
         ScoreCalculator::prepare(p);
         addDefaultConstraints(calculator);
@@ -522,8 +480,7 @@ struct MoveHarness {
 void verifyMoves() {
     std::printf("== (e) The moves on the set of sizes ==\n");
     {
-        // S, M, L in use; only M can close without a parcel left over when
-        // the draw picks it. Whatever closes, undo restores the solution.
+        // S, M and L in use. S or M can close, L cannot. Undo restores the solution.
         BoxSizingProblem p = nested();
         const auto ranking = std::make_shared<const BoxRanking>(defaultRanking(p));
         p.parcels[0].box = 0;
@@ -547,7 +504,7 @@ void verifyMoves() {
               "CloseBoxMove takes one size out of use, scores it, and undo restores it");
     }
     {
-        // Closing L is no move: its parcel fits no other candidate.
+        // L cannot close: its parcel fits no other candidate.
         BoxSizingProblem p;
         addBox(p, 10, 10, 10);
         addBox(p, 30, 30, 30);
@@ -579,8 +536,8 @@ void verifyMoves() {
         check(!harness.apply(open), "OpenBoxMove: no move at the limit");
     }
     {
-        // Limit 2, S and L in use: the only swap is M for S (L is needed),
-        // which moves the M parcel out of L and the S parcels into M.
+        // Limit 2, S and L in use. The only swap is M for S (L is needed): the M parcel leaves L
+        // and the S parcels go to M.
         BoxSizingProblem p = nested();
         p.maxBoxTypes = 2;
         const auto ranking = std::make_shared<const BoxRanking>(defaultRanking(p));
@@ -601,11 +558,8 @@ void verifyMoves() {
         check(found, "SwapBoxMove trades S for M at the limit and the score improves");
     }
     {
-        // S and L in use at a limit of 2, with XL as a fourth candidate. A
-        // swap that opens M and closes L leaves the large parcel without a
-        // size, and the only other one that takes it is XL: the plan would be
-        // S, M and XL, three sizes at a limit of two. It is not made, and
-        // nothing is written. (Opening XL and closing L, or M for S, is.)
+        // Limit 2, S and L in use, XL a fourth candidate. Opening M and closing L would bring in XL
+        // for the large parcel: three sizes, so the move is not made and nothing is written.
         BoxSizingProblem p = nested();
         addBox(p, 40, 40, 40);  // XL
         p.maxBoxTypes = 2;
@@ -636,8 +590,7 @@ void verifyMoves() {
         check(three, "without a limit the same swap may bring a second size in");
     }
     {
-        // Two sizes of one price (the same volume, no cost) rank by index, so
-        // every start and every platform breaks the tie the same way.
+        // Two sizes of one price rank by index, on every start and platform.
         BoxSizingProblem p;
         addBox(p, 20, 10, 10);
         addBox(p, 10, 20, 10);
@@ -669,9 +622,6 @@ void verifyMoves() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (f) A solve under ScoreChecks::Full.
-// -------------------------------------------------------------------------
 void verifyFullAssertSolve() {
     std::printf("== (f) FULL_ASSERT solve ==\n");
     BoxSizingProblem p = randomInstance(10, 40, 3, 21, 0.37);
@@ -694,8 +644,8 @@ void verifyFullAssertSolve() {
     std::printf("\n");
 }
 
-// The best soft score over every set of at most `limit` sizes, each parcel in
-// its cheapest size of the set; -infinity when no set takes every parcel.
+// The best soft score over every set of at most `limit` sizes, each parcel in its cheapest size of
+// the set; -infinity when no set takes every parcel.
 double enumeratedOptimum(BoxSizingProblem& problem, int limit) {
     ScoreCalculator::prepare(problem);
     const int boxCount = problem.boxCount();
@@ -723,9 +673,7 @@ double enumeratedOptimum(BoxSizingProblem& problem, int limit) {
     return best;
 }
 
-// -------------------------------------------------------------------------
-// (g) Small instances against the enumerated optimum.
-// -------------------------------------------------------------------------
+// Small instances reach the enumerated optimum.
 void verifyOptimum() {
     std::printf("== (g) The optimum of small instances ==\n");
     int optimal = 0, improved = 0, worse = 0;
@@ -761,9 +709,6 @@ void verifyOptimum() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (h) The acceptor: late acceptance that starts over below its best.
-// -------------------------------------------------------------------------
 void verifyAcceptor() {
     std::printf("== (h) ReheatingLateAcceptance ==\n");
     std::mt19937_64 rng(1);
@@ -775,27 +720,24 @@ void verifyAcceptor() {
     check(accepts({0, -1000.0}, start) && accepts({0, -990.0}, start) &&
                   !accepts({0, -1001.0}, start),
           "from the start it is a descent: equal and better are taken, worse is not");
-    // Two histories (8 steps) without an improving step: the history becomes
-    // the best score less the first gap, 0.5% of 1000 = 5.
+    // Two histories (8 steps) without an improving step: the history becomes the best score less
+    // the first gap, 0.5% of 1000 = 5.
     for (int step = 0; step < 8; ++step) acceptor.on_step_end(start);
     check(acceptor.reheats() == 1, "it starts over after two histories without an improvement");
     check(accepts({0, -1005.0}, start) && !accepts({0, -1005.5}, start),
           "then a step down to 0.5% below the best is taken, and no further");
     check(!accepts({-1, 0.0}, start), "never a step that gives up feasibility");
-    // The walk goes down and the history follows it: once it holds the new
-    // scores, the old bar is gone.
+    // The history follows the walk down, and the old bar is gone.
     for (int step = 0; step < 4; ++step) acceptor.on_step_end({0, -1002.0});
     check(accepts({0, -1002.0}, {0, -1002.0}) && !accepts({0, -1004.0}, {0, -1002.0}),
           "the history fills with what the walk finds");
-    // Four more steps without an improvement make two histories again: the
-    // next gap is 1%, of the best score seen (-1000).
+    // Four more steps without an improvement: the next gap is 1% of the best score (-1000).
     for (int step = 0; step < 4; ++step) acceptor.on_step_end({0, -1002.0});
     check(acceptor.reheats() == 2 && accepts({0, -1010.0}, {0, -1002.0}) &&
                   !accepts({0, -1010.5}, {0, -1002.0}),
           "the second time the gap is 1% of the best score seen");
-    // An improving step is one that ends above the step before it, also
-    // below the best: seven steps down, one up, seven down are fifteen steps
-    // without a refill, and the eighth after the step up brings the third.
+    // A step up below the best counts as improving: after seven steps down, one up and seven down
+    // there is no refill; the eighth brings the third.
     for (int step = 0; step < 7; ++step) acceptor.on_step_end({0, -1008.0});
     acceptor.on_step_end({0, -1007.0});
     for (int step = 0; step < 7; ++step) acceptor.on_step_end({0, -1007.0});
@@ -806,9 +748,6 @@ void verifyAcceptor() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (i) Parallel starts.
-// -------------------------------------------------------------------------
 void verifyParallelStarts() {
     std::printf("== (i) Parallel starts ==\n");
     BoxSizingProblem p = randomInstance(30, 300, 5, 77);
@@ -827,14 +766,10 @@ void verifyParallelStarts() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (j) The opt-in costs: board area and shipping by billed weight.
-// -------------------------------------------------------------------------
+// The costs with weight 0 by default: board area and shipping by billed weight.
 
-// The cheapest set of at most `limit` sizes under `air` x the void volume and
-// the box cost, plus `board` x the board area and `shipping` x the shipping
-// cost, each parcel in its cheapest size of the set; -infinity when no set
-// takes every parcel.
+// As enumeratedOptimum, for `air` x the void volume and the box cost, plus `board` x the board area
+// and `shipping` x the shipping cost.
 double pricedOptimum(BoxSizingProblem& problem, int limit, double air, double board,
                      double shipping) {
     ScoreCalculator::prepare(problem);
@@ -868,11 +803,10 @@ double pricedOptimum(BoxSizingProblem& problem, int limit, double air, double bo
 void verifyOptInCosts() {
     std::printf("== (j) Board area and shipping by billed weight ==\n");
     {
-        // A light parcel and a heavy one that both fit S (1,000 mm3) and L
-        // (27,000 mm3). Divisor 10: S bills 100, L 2,700. Breaks at 1,000
-        // (price 1) and 3,000 (price 9). The light parcel pays 1 in S and 9
-        // in L; the heavy one (2,000) pays 9 in both. With the shipping cost
-        // alone, the two parcels' boxes come in different orders.
+        // A light and a heavy parcel that both fit S (1,000 mm3) and L (27,000 mm3). At divisor 10,
+        // S bills 100 and L 2,700; breaks at 1,000 (price 1) and 3,000 (price 9). The light one
+        // pays 1 in S and 9 in L, the heavy one (2,000) 9 in both, so with the shipping cost alone
+        // their orders differ.
         BoxSizingProblem p;
         addBox(p, 30, 30, 30);  // B0: L, first by index
         addBox(p, 10, 10, 10);  // B1: S
@@ -891,8 +825,7 @@ void verifyOptInCosts() {
               "without a shipping weight: one group, one order (ties to the lower index)");
     }
     {
-        // Two candidates the same volume: a cube and a flat box. The board
-        // area takes the cube.
+        // Two candidates of one volume: the board area takes the cube, not the flat box.
         BoxSizingProblem p;
         addBox(p, 400, 400, 25);   // B0: 4,000,000 mm3, board 2 (160,000 + 10,000 + 10,000)
         addBox(p, 200, 200, 100);  // B1: 4,000,000 mm3, board 2 (40,000 + 20,000 + 20,000)
@@ -912,18 +845,16 @@ void verifyOptInCosts() {
         for (int i = 0; i < instances; ++i) {
             const int limit = 2 + i % 3;
             BoxSizingProblem p = randomInstance(12, 50, limit, 300 + i, i % 2 == 0 ? 0.0 : 5000.0);
-            // Parcels half as long: most fit several sizes, so the set is a
-            // choice and not forced by the largest parcels.
+            // Parcels half as long: most fit several sizes, so there is a choice of sets.
             for (Parcel& parcel : p.parcels) {
                 parcel.length /= 2;
                 parcel.width /= 2;
                 parcel.height /= 2;
             }
             addRates(p);
-            // A shipping price unit is worth 20 litres of air, a mm2 of board
-            // 200 mm3; one instance in four prices only the board, one only
-            // the shipping, and one prices the shipping alone (no air, no
-            // box cost).
+            // One unit of shipping price is worth 20 litres of air, a mm2 of board 200 mm3. One
+            // instance in four has only the board, one only the shipping, and one the shipping
+            // without air and box cost.
             const double air = i % 4 == 3 ? 0.0 : 1.0;
             const double board = i % 4 == 0 || i % 4 == 1 ? 200.0 : 0.0;
             const double shipping = i % 4 == 1 ? 0.0 : i % 4 == 3 ? 1.0 : 20000000.0;
@@ -953,14 +884,13 @@ void verifyOptInCosts() {
         check(optimal == instances, std::to_string(optimal) + " of " + std::to_string(instances) +
                                             " priced instances (12 sizes, 50 parcels, three "
                                             "zones) at the enumerated optimum");
-        // Board and billed weight grow with the box, as the air does, so the
-        // set that ships the least air is often the cheapest by them too.
+        // Board and billed weight grow with the box as the air does, so often the set with the
+        // least air is the cheapest by them too.
         check(changed > 0,
               std::to_string(changed) + " of them solved otherwise without the opt-in costs");
     }
     {
-        // Rate tables and divisors at the default weights: the same solve,
-        // on the default path and on the default assembly.
+        // Rate tables and divisors at the default weights do not change the solve.
         for (bool assembly : {false, true}) {
             BoxSizingProblem plain = randomInstance(20, 200, 4, 77, 250.0);
             BoxSizingProblem priced = plain;

@@ -2,12 +2,12 @@ from ..._constraint import Disruption
 
 
 class DisruptionCost(Disruption):
-    """Flight assignments on another crew member than in a reference plan (minimal-disruption replanning).
-    Default: soft, weight 1; in no default set.
+    """Flight assignments on another crew member than in a reference plan (minimal-disruption replanning). Default:
+    soft, weight 1; in no default set.
 
-    ``DisruptionCost(reference=earlier)`` with ``earlier`` a solved `FlightCrewScheduleModel` (or its
-    dict), matched by flight assignment id; per crew member (employee), the flight assignments they held
-    in the reference that went to another crew member or became unassigned."""
+    ``DisruptionCost(reference=earlier)`` takes a solved `FlightCrewScheduleModel` (or its dict), matched by
+    flight assignment id. A unit is a crew member: the assignments that left them.
+    """
 
     description_en = (
         "Flight assignments (seats) given to another crew member than in the reference plan, or left unassigned, "

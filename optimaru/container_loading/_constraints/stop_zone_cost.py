@@ -4,10 +4,10 @@ from ..._constraint import Constraint
 class StopZoneCost(Constraint):
     """Items outside their stop's zone. Default: hard, weight 1.
 
-    With the problem's `stop_zones`, every container's length is cut into one zone per listed
-    stop, door side first: the first ends at the door, each next one where the one before it
-    starts, and the last reaches back to the closed end. An item whose `unload_order` has a
-    zone counts 1 when it reaches outside that zone along the length. No zones, no cost."""
+    The problem's `stop_zones` cut every container's length into one zone per listed stop, starting at the door;
+    the last zone reaches back to the closed end. An item whose `unload_order` has a zone counts 1 when it
+    reaches outside that zone. No zones, no cost.
+    """
 
     name = "stop_zone_cost"
     label_en = "Stop zones"

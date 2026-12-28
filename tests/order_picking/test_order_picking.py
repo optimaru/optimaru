@@ -1,7 +1,4 @@
-"""Correctness tests for the order_picking package.
-
-Requires the compiled extension: uv run python setup.py build_ext --inplace
-"""
+"""Order picking end to end: distances, constraints by hand, the demo solve and the pydantic models."""
 
 import pytest
 
@@ -33,7 +30,7 @@ ORIGIN_ARGS = ("A", 1, op.Side.LEFT, 0)
 
 
 def small_solution():
-    """2 trolleys / 2 orders x 3 picks; capacities force nothing (feasible)."""
+    """2 trolleys, 2 orders of 3 picks each, enough buckets."""
     origin = location(*ORIGIN_ARGS)
     orders = [op.Order("order1"), op.Order("order2")]
     picks = []
@@ -51,9 +48,7 @@ def small_solution():
     return op.OrderPickingSolution(orders, trolleys, picks)
 
 
-# ---------------------------------------------------------------------------
-# Warehouse distance + constraint spot checks (hand-computed values).
-# ---------------------------------------------------------------------------
+# Distances and constraints by hand.
 
 
 def test_warehouse_distance_cases():
@@ -72,18 +67,18 @@ def test_warehouse_distance_cases():
 
 
 def raw_total(solution, name):
-    """One constraint's raw cost summed over the trolleys (constraint_costs)."""
+    """One constraint's raw cost summed over the trolleys."""
     return sum(op.constraint_costs(solution)[name]["costs"])
 
 
 def weighted_total(solution, name):
-    """The same at the constraint's default weight (what the score charges)."""
+    """The same at the constraint's default weight."""
     entry = op.constraint_costs(solution)[name]
     return entry["weight"] * sum(entry["costs"])
 
 
 def test_trolley_capacity_cost_case():
-    """The bucket-shortage case: penalizes by 5."""
+    """1 + 4 buckets short."""
     origin = location(*ORIGIN_ARGS)
     orders = [op.Order("order1"), op.Order("order2")]
     volumes = {
@@ -106,7 +101,7 @@ def test_trolley_capacity_cost_case():
 
 
 def test_order_split_case():
-    """The order-split case: (3 + 1) * 1000 at the default weight."""
+    """(3 + 1) * 1000 at the default weight."""
     origin = location(*ORIGIN_ARGS)
     orders = [op.Order("order1"), op.Order("order2")]
     picks = [op.PickTask(f"p{i}", 0 if i < 4 else 1, 1, origin) for i in range(8)]
@@ -127,7 +122,7 @@ def test_distance_constraints_and_shadows():
     solution.trolleys[1].pick_task_indices = [1, 3]
     op.calculate_score(solution)
 
-    # Derived fields mirror the lists.
+    # The derived fields follow the lists.
     assert solution.pick_tasks[0].trolley_index == 0
     assert solution.pick_tasks[0].previous_pick_task == -1
     assert solution.pick_tasks[2].previous_pick_task == 0
@@ -142,11 +137,6 @@ def test_distance_constraints_and_shadows():
         + raw_total(solution, "distance_from_last_pick_task_to_path_origin_cost")
         == round_trips
     )
-
-
-# ---------------------------------------------------------------------------
-# Demo data + solving.
-# ---------------------------------------------------------------------------
 
 
 def test_demo_data_shape():
@@ -166,16 +156,13 @@ def test_solve_demo_reaches_feasible():
     assert solution.score.is_feasible()
     assigned = [i for t in solution.trolleys for i in t.pick_task_indices]
     assert sorted(assigned) == list(range(len(solution.pick_tasks)))
-    # The stored score matches a recompute.
+    # The stored score equals a recompute.
     final = str(solution.score)
     assert str(op.calculate_score(solution)) == final
 
 
 def test_parallel_solver_count_workers():
-    """parallel_solver_count > 1 fans out to this use case's own worker
-    threads rather than the engine's built-in multi-start, because the
-    consolidation move operator binds to a per-worker calculator. Each worker
-    must finish cleanly and the best solution must be adopted."""
+    """The parallel starts are this solver's own, not the engine's: each finishes and the best solution is taken."""
     for workers in (2, 4):
         solution = op.generate_demo_data()
         op.solve(
@@ -194,8 +181,7 @@ def test_parallel_solver_count_workers():
 def test_seeded_runs_are_reproducible():
     def run():
         config = op.SolverConfig()
-        # Step-count termination (not wall clock) so both runs stop at the
-        # exact same point of the same seeded trajectory.
+        # A step limit, so that both runs stop at the same point.
         config.stop.step_limit = 5000
         config.stop.time_limit_seconds = 30.0
         config.run.random_seed = 3
@@ -205,11 +191,6 @@ def test_seeded_runs_are_reproducible():
     b = run()
     assert str(a.score) == str(b.score)
     assert a.routes() == b.routes()
-
-
-# ---------------------------------------------------------------------------
-# Pydantic models: round trip + solve.
-# ---------------------------------------------------------------------------
 
 
 def test_pydantic_models_round_trip():
@@ -258,8 +239,7 @@ def test_pydantic_models_round_trip():
     assert sum(len(stops) for stops in solution.routes.values()) == 10
     assert solution.total_distance > 0
     assert solution.order_split_count >= 2  # at least one trolley per order
-    # Both come from constraint_costs() (raw, default constraints): the round
-    # trips and the (order, trolley) pairs of the returned routes.
+    # Both come from constraint_costs(): the round trips and the (order, trolley) pairs.
     assert solution.total_distance == sum(solution.distance_by_trolley.values())
     assert solution.order_split_count == sum(
         len({stop.order_id for stop in stops}) for stops in solution.routes.values()
@@ -286,7 +266,7 @@ def test_duplicate_ids_rejected():
 
 
 def test_invalid_location_rejected():
-    """A location outside the default grid is refused where the warehouse is known: by the solution."""
+    """The solution refuses a location outside the default grid."""
     origin = location(*ORIGIN_ARGS)
 
     def solution_at(place):

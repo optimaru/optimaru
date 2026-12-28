@@ -13,37 +13,12 @@
 
 namespace op {
 
-// ---------------------------------------------------------------------------
-// Constraint components
-// ---------------------------------------------------------------------------
-// The four constraints of this use case, one small component each on the
-// engine's DecomposedObjective. Every solve scores on an assembly of them:
-// the default one (addDefaultConstraints) or the caller's picks.
+// Base of the four constraints. A unit is a trolley and its members are its pick tasks in picking
+// order. All four are sums over the trolleys, so there are no globals.
 //
-// Unit choice: with the sequence shape the calculator's unit is one list,
-// i.e. one trolley; members are its pick tasks IN PICKING ORDER. This domain
-// decomposes perfectly: all four rules are per-trolley sums, so every
-// component is a UnitConstraint and there is no GlobalConstraint at all,
-// including orderSplitByTrolleyCost, because "how many trolleys carry
-// this order" summed over orders is the same number as "how many distinct
-// orders sit on this trolley" summed over trolleys.
-//
-// A component never reads the PickTask derived fields (trolleyIndex,
-// previousPickTask, nextPickTask): the built-in ones read
-// detail::TrolleyLoads, which keeps the walk and the orders of every trolley
-// for all four, and a component of one's own walks the `members` it is given.
-// The sequence path re-costs a touched list whole, so no delta contract is
-// needed; a move preview asks cost() for a list the solution does not hold
-// yet, so a component does not read the trolley's own list.
-//
-// The conventions every use case shares are described once: editing an
-// assembly by name in optimaru/score/constraint/constraint_assembly.hpp; kDefaultWeight /
-// kDefaultLevel, the registry names and the cost sign (positive = penalty, 0 =
-// no violation) in docs/adding-a-cost.md. The full recompute, ScoreCalculator, reads the same
-// kDefaultWeight constants, so the default assembly scores bit-for-bit like
-// ScoreCalculator::score. orderSplitByTrolleyCost is the one cost that is not
-// 0 without a violation: it counts every (order, trolley) pair, so it is 0
-// only without assigned picks.
+// A component must not read the derived fields of a PickTask or the trolley's own list: a move
+// preview asks cost() for a list the solution does not hold yet. The four here read TrolleyLoads;
+// one of your own walks the `members` it is given.
 
 using DecomposedCalculator = optimaru::DecomposedObjective<OrderPickingSolution>;
 using ConstraintAssembly = optimaru::ConstraintAssembly<OrderPickingSolution>;
@@ -68,8 +43,8 @@ constexpr std::int64_t kSoftWeight = integralWeight<Component, optimaru::Level::
 
 namespace detail {
 
-// A component whose raw cost is read off a trolley's figures (TrolleyLoads):
-// its cost() and its answer to a move preview are Cost::of() them.
+// A component whose raw cost is read off a trolley's figures (TrolleyLoads): Cost::of() gives both
+// cost() and the preview of a move.
 template <typename Cost>
 struct TrolleyLoadsConstraint : OpUnitConstraint {
     using OpUnitConstraint::OpUnitConstraint;

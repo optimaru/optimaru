@@ -8,18 +8,12 @@
 
 namespace cl {
 
-// Soft, weight 0 (opt-in): shippingCost -- what the containers in use cost to
-// ship. Raw cost per container holding a placed item = the price, in the rate
-// table of its zone, of its billed weight: the weight of its placed items
-// plus its tareWeight, or its dimensional weight (ceil(volume / dimDivisor))
-// when that is more. 0 for a container that holds no placed item, and 0
-// everywhere without rate tables.
+// What the containers in use cost to ship. Per container with a placed item: the price of its
+// billed weight in the rate table of its zone, max(placed weight + tareWeight, ceil(volume /
+// dimDivisor)). Evaluates nothing without rate tables.
 //
-// It shares the soft level with usedContainerCost, so its weight says what
-// one unit of money is worth against one unit of container cost; the moves
-// that compare containers weigh both the same way (ContainerPricing). Scoped
-// (scoped_units()) to every container when there are rate tables, and to none
-// otherwise.
+// The moves that compare containers weigh it against usedContainerCost in the same way
+// (ContainerPricing).
 struct ShippingCost final : detail::PackedConstraint {
     static constexpr double kDefaultWeight = 0.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;

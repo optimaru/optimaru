@@ -1,23 +1,7 @@
-"""Type stubs for `optimaru.flight_crew_scheduling._core` — the flight-crew-scheduling C++ solver.
+"""Type stubs of the flight-crew-scheduling C++ solver.
 
-The compiled module wraps the C++ domain in `optimaru/flight_crew_scheduling/cpp`,
-which imports the generic engine in `core/optimaru`.
-
-Domain: a assignment-shaped problem picking a crew member (employee index) for every crew
-seat of a flight (FlightAssignment). Airport/employee/flight references are all list
-indices (the pydantic mirror `optimaru.flight_crew_scheduling.models` uses code/id string references).
-
-Time unit: minutes from a reference epoch (Unix in the model). Dates are day indices
-obtained as floor(minutes / 1440).
-
-Score convention: hard/soft, at the default weights — the C++ components'
-defaults (constraint_info()):
-  hard 1. required_skill_cost                -100 per assignment without the skill
-  hard 2. flight_conflict_cost               -10 per overlapping assignment pair of one crew member
-  hard 3. transfer_between_two_flights_cost  -1 per disconnected consecutive assignment pair
-  hard 4. employee_unavailability_cost       -10 per assignment on an unavailable day
-  soft 5. first_assignment_not_departing_from_home_cost  -1000
-  soft 6. last_assignment_not_arriving_at_home_cost      -1000
+Airports, employees and flights are referenced by list index. Times are minutes from a reference epoch (the Unix
+epoch in the models); days are ``floor(minutes / 1440)``.
 """
 
 from collections.abc import Callable, Iterable, Sequence
@@ -26,8 +10,7 @@ from typing import Any, Literal, NamedTuple
 from optimaru.moves import MoveLibrary
 
 class Score:
-    """Two-level score (hard, soft). `hard` is the weighted violation sum (0 == feasible); `soft` is
-    the objective. Lexicographic comparison (hard first). Less negative is better."""
+    """Two-level score, compared hard first; higher is better. `hard` 0 is feasible, `soft` is the objective."""
     @property
     def hard(self) -> int: ...
     @property
@@ -36,7 +19,7 @@ class Score:
         """True when no hard constraint is violated (hard >= 0)."""
 
 class Airport:
-    """Problem fact: an airport. Other objects reference it by index into this list."""
+    """An airport."""
     def __init__(
         self,
         code: str,
@@ -50,7 +33,7 @@ class Airport:
     longitude: float
 
 class Employee:
-    """Problem fact (value range): a crew member."""
+    """A crew member."""
     def __init__(
         self,
         id: str,
@@ -62,13 +45,13 @@ class Employee:
     id: str
     name: str
     home_airport: int
-    """Index into the airports list."""
+    """Index into the airports."""
     skills: list[str]
     unavailable_days: set[int]
-    """Set of day indices of unavailable days (floor(minutes / 1440))."""
+    """Day indices, ``floor(minutes / 1440)``."""
 
 class Flight:
-    """Problem fact: a flight. Times are minutes from the reference epoch (UTC)."""
+    """A flight. Times are minutes from the reference epoch (UTC)."""
     def __init__(
         self,
         flight_number: str,
@@ -84,8 +67,7 @@ class Flight:
     arrival_utc: int
 
 class FlightAssignment:
-    """One crew seat of a flight. `employee` is the decision
-    variable (-1 == unassigned), written by the solver."""
+    """One crew seat of a flight. `employee` is the decision."""
     def __init__(
         self,
         id: str,
@@ -100,18 +82,15 @@ class FlightAssignment:
     index_in_flight: int
     required_skill: str
     employee: int
-    """Index into the employees list; -1 == unassigned."""
+    """Index into the employees; -1 = unassigned."""
     pinned: bool
-    """If True, employee is fixed (it counts in the score but never moves)."""
+    """True keeps the employee; the seat still counts in the score."""
 
 class FlightCrewSchedule:
-    """Problem and solution in one object. solve changes the flight_assignments' `employee` and
-    `score` in place.
-    Every employee and every flight assignment needs an id of its own: scoring and solving
-    raise ValueError for two employees or two flight assignments with one id.
-
-    Note: list attributes such as `flight_assignments` return copies, so use
-    `set_assignment` to change assignments."""
+    """The problem and its solution. Element access of `flight_assignments` returns copies; write employees with
+    set_assignment. Scoring and solving raise ValueError for two employees or two flight assignments with one
+    id.
+    """
     def __init__(
         self,
         airports: list[Airport],
@@ -128,12 +107,12 @@ class FlightCrewSchedule:
     @property
     def prepared(self) -> bool: ...
     def assignment(self) -> list[int]:
-        """Current employee index per seat (-1 == unassigned)."""
+        """The current employee per seat (-1 = unassigned)."""
     def set_assignment(self, assignment: list[int]) -> None:
-        """Bulk-write the decision variable (length == number of seats)."""
+        """Write every seat's employee."""
 
 def calculate_score(schedule: FlightCrewSchedule) -> Score:
-    """Full recalculation (also stored in schedule.score)."""
+    """The score at the default constraints, also stored in schedule.score."""
 
 class SolverConfig:
     """The solver settings, by stage of the solve. Read and write one as ``config.<group>.<name>``, or give whole
@@ -256,8 +235,7 @@ class SolverConfig:
 class Solver:
     def __init__(self, config: SolverConfig = ...) -> None: ...
     def solve(self, schedule: FlightCrewSchedule) -> None:
-        """Solves in place: fills the employee assignments and score. Pinned
-        seats are kept."""
+        """Solves in place: sets the seats' employees and schedule.score. Pinned seats keep their employee."""
 
     def solve_with_constraints(self, schedule: FlightCrewSchedule, constraints: Iterable[Any] | None = ...) -> None:
         """The same solve, scored by the constraints given (see `optimaru.flight_crew_scheduling.constraints`);
@@ -266,29 +244,29 @@ class Solver:
         """
 
 def list_constraints() -> list[str]:
-    """Constraint names scored by this domain (default assembly order, snake_case):
-    required_skill_cost, flight_conflict_cost, transfer_between_two_flights_cost,
-    employee_unavailability_cost, first_assignment_not_departing_from_home_cost,
-    last_assignment_not_arriving_at_home_cost. The same names optimaru.flight_crew_scheduling.constraints uses."""
+    """The constraint names, in catalog order."""
 
 def constraint_costs(
     schedule: FlightCrewSchedule, constraints: Iterable[Any] | None = ...
 ) -> dict[str, dict[str, Any]]:
-    """Raw per-employee cost of every constraint, before weight/exponent/offset/level:
-    {key: {"costs": [...], "weight": float, "exponent": float, "offset": float,
-    "clip": bool, "global": bool, "level": "hard" | "medium" | "soft",
-    "reward": bool, "level_flippable": bool, "name": str, "label": str,
-    "default_weight": float, "default_level": str}}, one cost per employee (every
-    employee is evaluated, an idle one included). None = the default constraints; a
-    pick list (as for solve) scores exactly those picks, each entry carrying its pick's
-    knobs, the k-th pick of a name keyed "<name>#<k>" from the second on.
-    optimaru.flight_crew_scheduling.constraints.score() turns it into a score."""
+    """Raw cost of every constraint, before weight, exponent, offset and level, in list_constraints() order: {key:
+    {"costs": [...], "weight": float, "exponent": float, "offset": float, "clip": bool, "global": bool, "level":
+    "hard" | "medium" | "soft", "reward": bool, "level_flippable": bool, "name": str, "label": str,
+    "default_weight": float, "default_level": str}}.
+
+    "costs" has one entry per employee, one without flights included.
+
+    None = the default constraints. With a pick list, each entry has its pick's knobs, and the k-th pick of a
+    name, from the second on, has the key "<name>#<k>". `optimaru.flight_crew_scheduling.constraints.score()`
+    turns it into a score.
+    """
 
 def recommend_placements(
     schedule: FlightCrewSchedule, target: Any, top: int = 5, constraints: Iterable[Any] | None = None
 ) -> list[dict[str, Any]]:
-    """The best `top` places for a flight assignment id, best first (optimaru._placements): "value" (an
-    employee id), "score", "score_change" and "constraints". Read-only."""
+    """The best `top` places for a flight assignment id, best first: "value" (an employee id), "score",
+    "score_change" and "constraints". Read-only.
+    """
 
 def explain_placements(schedule: FlightCrewSchedule, constraints: Iterable[Any] | None = None) -> dict[str, Any]:
     """For each placed one, the score at its best other value ("alternative"), by constraint. For each unplaced
@@ -306,12 +284,6 @@ class ConstraintInfo(NamedTuple):
     default_enabled: bool
 
 def constraint_info() -> list[ConstraintInfo]:
-    """The constraint catalog, in list_constraints() order:
-    required_skill_cost (hard, 100), flight_conflict_cost (hard, 10),
-    transfer_between_two_flights_cost (hard, 1), employee_unavailability_cost (hard, 10),
-    first_assignment_not_departing_from_home_cost (soft, 1000),
-    last_assignment_not_arriving_at_home_cost (soft, 1000); all flippable, none a reward,
-    all scored by default (default_enabled).
-
-    The last row is disruption_cost (soft, 1, default_enabled False; not in list_constraints()),
-    which a pick takes with a reference plan: DisruptionCost(reference=...)."""
+    """The constraint catalog, in list_constraints() order. The last row, disruption_cost, is in no default set: it
+    needs a reference plan.
+    """

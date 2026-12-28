@@ -1,23 +1,19 @@
-"""Pydantic JSON contract for the container-loading domain.
+"""The container-loading problem as a pydantic model, the JSON contract, with containers and items by id.
 
-The problem as JSON, mirroring `_core`'s Container / Item / ContainerLoadingProblem::
+`to_core()` builds the engine's `ContainerLoadingProblem`, `from_core()` the model back, with the places of the
+items::
 
     from optimaru.container_loading.models import ContainerLoadingProblemModel
 
-    model = ContainerLoadingProblemModel.model_validate(data)    # JSON -> pydantic
+    model = ContainerLoadingProblemModel.model_validate(data)
     solved = cl.solve(model, time_limit_seconds=5.0)             # a new, solved model
     for item in solved.items:
         print(item.id, item.container, item.x, item.y, item.z)
 
-Lengths and weights are whole numbers in the caller's unit (the guide's examples use mm
-and g). Coordinates: ``x`` runs along the container's ``length`` (0 = the closed end, the
-door is at ``x = length``), ``y`` along its ``width``, ``z`` up. An item's ``x, y, z`` is
-its corner nearest the origin, ``placed_length, placed_width, placed_height`` its size
-along x, y and z after rotation.
-
-The problem carries no constraint weights (``extra="forbid"``): weights come only from
-constraint selections, and the defaults are the C++ components'
-(``container_loading.constraint_info()``).
+Lengths and weights are whole numbers in the caller's unit. ``x`` runs along the container's ``length`` (0 = the
+closed end, the door is at ``x = length``), ``y`` along its ``width``, ``z`` up. An item's ``x, y, z`` is its
+corner nearest the origin, ``placed_length, placed_width, placed_height`` its size along x, y and z after
+rotation.
 """
 
 from __future__ import annotations
@@ -54,10 +50,10 @@ __all__ = [
     "with_initial_solution",
 ]
 
-#: The largest length and the largest weight the engine takes (`_core` refuses more).
+#: The engine's largest length and weight.
 MAX_LENGTH = 1_000_000
 MAX_WEIGHT = 1_000_000_000
-#: The largest axle load, tare or empty load (`_core` refuses more).
+#: The engine's largest axle load, tare and empty load.
 MAX_AXLE_LOAD = 10**15
 #: How far an axle group may be from the closed end, either way.
 MAX_AXLE_POSITION = 10 * MAX_LENGTH
@@ -65,9 +61,9 @@ MAX_AXLE_POSITION = 10 * MAX_LENGTH
 MAX_QUANTITY = 10_000
 #: The largest item priority.
 MAX_PRIORITY = 1_000_000
-#: The largest weight limit (`max_weight`, `max_load_on_top`): what a 64-bit integer holds.
+#: The largest weight limit (`max_weight`, `max_load_on_top`): a 64-bit integer.
 MAX_LIMIT = 2**63 - 1
-#: The largest weight break of a rate table and the largest dim_divisor (`_core` refuses more).
+#: The engine's largest weight break and dim_divisor.
 MAX_BREAK = 2**62
 
 _ROTATIONS = {"all": _core.Rotation.ALL, "upright": _core.Rotation.UPRIGHT, "fixed": _core.Rotation.FIXED}
@@ -184,7 +180,7 @@ class AxleLoadModel(StrictModel):
 
 
 class UnloadingViolationModel(StrictModel):
-    """One unloading pair left: `item` (it leaves later) stands in the way of `blocks`."""
+    """One unloading pair left: `item` leaves later and is in the way of `blocks`."""
 
     item: str = Field(min_length=1, description="The item in the way.")
     blocks: str = Field(min_length=1, description="The item it blocks, which leaves earlier.")
@@ -217,8 +213,9 @@ class RateBreakModel(StrictModel):
 
 
 class RateTableModel(StrictModel):
-    """What one used container costs to ship, by its billed weight: the price of the first break
-    whose `max_weight` is at least the billed weight."""
+    """What one used container costs to ship: the price of the first break whose `max_weight` is at least the
+    billed weight.
+    """
 
     zone: str | None = Field(
         default=None,
@@ -231,9 +228,10 @@ class RateTableModel(StrictModel):
 
 
 class ContainerModel(StrictModel):
-    """One physical space: a pallet, a rack bay, a cargo space, one carton.
+    """One physical space: a pallet, a rack bay, a cargo space, a carton.
 
-    The fields from `items` on are outputs: a solve fills them in."""
+    The fields from `items` on are outputs: a solve fills them in.
+    """
 
     id: str = Field(min_length=1, description="Unique container identifier.")
     length: int = Field(gt=0, le=MAX_LENGTH, description="Inner size along x: from the closed end to the door.")
@@ -374,12 +372,13 @@ class ContainerModel(StrictModel):
 
     @property
     def single(self) -> bool:
-        """Whether this is one container (quantity 1), as before quantities."""
+        """Whether this is one container (quantity 1)."""
         return self.quantity == 1
 
     def instance_orders(self) -> list[list[str]]:
-        """For a quantity other than 1: the loading order of each container a solve goes in with,
-        from `instances` when a solve has filled them in, else from `initial_instances`."""
+        """For a quantity other than 1: the loading order of each container at the start of a solve, from
+        `instances` when a solve has filled them in, else from `initial_instances`.
+        """
         if self.instances is not None:
             return [[*instance.items, *instance.unplaced_items] for instance in self.instances]
         return [list(order) for order in self.initial_instances]
@@ -411,14 +410,13 @@ class ContainerModel(StrictModel):
         return self
 
     def loading_order(self) -> list[str]:
-        """The loading order this container goes into a solve with: `items` (and the
-        `unplaced_items` after them) when a solve has filled them in, else `initial_items`.
+        """The loading order this container starts a solve with: `items` (then the `unplaced_items`) when a solve
+        has filled them in, else `initial_items`.
 
-        Where an unplaced item stood in the order is not kept: it is tried again after the
-        placed ones, which stand where they stood. So a solved model in which everything is
-        placed is exactly the solution it was; one with unplaced items can only come back
-        with fewer of them, though not necessarily with a lower hard score: an item placed
-        now may stand on a fragile item or in front of an earlier stop."""
+        A solved model with everything placed starts as exactly that solution. The place of an unplaced item in
+        the order is not kept: it is tried again after the placed ones. Placed now, it may stand on a fragile
+        item or in front of an earlier stop, so the hard score can also get worse.
+        """
         if not self.single:
             return [item_id for order in self.instance_orders() for item_id in order]
         if self.items is None:
@@ -441,8 +439,9 @@ class StackingRuleModel(StrictModel):
 
 
 class SegregationRuleModel(StrictModel):
-    """Items of classes `a` and `b` (the same class when equal) kept apart: in different containers,
-    or, with a `distance`, at least that far apart in the floor plane."""
+    """Items of classes `a` and `b` (which may be the same) kept apart: in different containers, or, with a
+    `distance`, at least that far apart in the floor plane.
+    """
 
     a: str = Field(min_length=1, description="A segregation class.")
     b: str = Field(min_length=1, description="The class it is kept from (may be `a` itself).")
@@ -455,7 +454,7 @@ class SegregationRuleModel(StrictModel):
 
 
 class GroupRuleModel(StrictModel):
-    """How the items whose `group` is `id` are loaded. A rule with both flags false does nothing."""
+    """How the items whose `group` is `id` are loaded. With both flags false it does nothing."""
 
     id: str = Field(min_length=1, description="The group: an item's `group`.")
     all_or_none: bool = Field(
@@ -467,8 +466,9 @@ class GroupRuleModel(StrictModel):
 
 
 class ContainerLoadingProblemModel(StrictModel):
-    """The containers and the items to load into them. The score fields, `containers_used`
-    and `unplaced_items` are outputs."""
+    """The containers and the items to load into them. The score fields, `containers_used` and `unplaced_items` are
+    outputs.
+    """
 
     containers: list[ContainerModel] = Field(min_length=1, description="The spaces that may be used.")
     items: list[ItemModel] = Field(description="The boxes; each goes into one container.")
@@ -558,8 +558,9 @@ class ContainerLoadingProblemModel(StrictModel):
 
     @model_validator(mode="after")
     def validate_rates(self) -> ContainerLoadingProblemModel:
-        """One rate table per zone, breaks ascending, and a table for every container's zone (the
-        engine's checks; it also refuses a billed weight that can pass a table's top break)."""
+        """One rate table per zone, breaks ascending, and a table for every container's zone. The engine also
+        refuses a billed weight that can pass a table's top break.
+        """
         zones = set()
         for table in self.rate_tables:
             name = "the rate table without a zone" if table.zone is None else f"the rate table of zone {table.zone!r}"
@@ -629,16 +630,16 @@ class ContainerLoadingProblemModel(StrictModel):
         return self
 
     def copies(self) -> list[tuple[ContainerModel, str, list[str]]]:
-        """The containers the engine gets: (type, id, loading order) for each. A type of quantity 1 is
-        itself; one of quantity n is n containers "id#1" .. "id#n" (no more than there are items);
-        one of quantity None as many as `needed_copies` says."""
+        """The engine's containers, as (type, id, loading order). A type of quantity 1 is itself, one of quantity n
+        becomes "id#1" .. "id#n", one of quantity None as many as `needed_copies` says.
+        """
         out = []
         for container in self.containers:
             if container.single:
                 out.append((container, container.id, container.loading_order()))
                 continue
             orders = container.instance_orders()
-            # A copy that is used holds an item, so no more copies than items are made.
+            # A used copy has an item, so more copies than items are never needed.
             count = (
                 min(container.quantity, max(1, len(self.items)))
                 if container.quantity is not None
@@ -650,12 +651,13 @@ class ContainerLoadingProblemModel(StrictModel):
         return out
 
     def needed_copies(self, container: ContainerModel) -> int:
-        """How many containers a type of quantity None gets: twice the containers the volume of the
-        items that fit it needs, or twice those their weight needs against its max_weight, whichever is
-        more, plus one; at least the items that cannot share a container with any other (in every
-        orientation their rotations allow, more than half the container along every axis); at most one
-        per item that fits, and at most MAX_QUANTITY. A rule of thumb, not a guarantee: give a quantity
-        where unplaced items show it is short."""
+        """How many containers a type of quantity None gets: twice what the volume of the items that fit it needs,
+        or twice what their weight needs if that is more, plus one. At least the items that can share a
+        container with no other (more than half the container along every axis in every allowed orientation), at
+        most one per item that fits and at most MAX_QUANTITY.
+
+        A rule of thumb: give a quantity when unplaced items show it is short.
+        """
         dims = (container.length, container.width, container.height)
         fitting = []
         alone = 0
@@ -680,16 +682,14 @@ class ContainerLoadingProblemModel(StrictModel):
         return max(1, min(len(fitting), MAX_QUANTITY, max(2 * need + 1, alone)))
 
     def to_core(self) -> _core.ContainerLoadingProblem:
-        """pydantic -> engine object. Each container's list is its `loading_order()`: what a
-        solve filled in when there is one, else `initial_items`. A type with a quantity other
-        than 1 becomes its `copies()`, each tagged with the type's id too. The other outputs
-        are ignored; the engine derives them again.
+        """The engine object of this model, with each container's `loading_order()`. A type with a quantity other
+        than 1 becomes its `copies()`, each tagged with the type's id. The other outputs are not passed on: the
+        engine derives them again.
 
-        The engine object starts with the default weights for what its decoder weighs when an
-        item can only break an order or a limit (the weights of a solve's constraints are not
-        part of the model). A model solved under other constraints is placed again as that
-        solve placed it by a solve of no steps with the same constraints
-        (`cl.solve(model, time_limit_seconds=0, constraints=...)`), not by `calculate_score`."""
+        The decoder starts with the default weights, which matter when an item can only break an order or a
+        limit. To place a model solved under other constraints again as that solve did, use ``cl.solve(model,
+        time_limit_seconds=0, constraints=...)``, not `calculate_score`.
+        """
 
         index = {item.id: i for i, item in enumerate(self.items)}
         return _core.ContainerLoadingProblem(
@@ -754,13 +754,12 @@ class ContainerLoadingProblemModel(StrictModel):
 
     @classmethod
     def from_core(cls, problem: _core.ContainerLoadingProblem) -> ContainerLoadingProblemModel:
-        """engine object -> pydantic, with the outputs.
+        """The model of an engine object, with the outputs.
 
-        It decodes `problem` first (`update_placements`), so the positions and the
-        per-container outputs describe the loading orders the problem holds now, solved or
-        not, and `to_core()` gives those orders back. The score fields are `problem.score`
-        as a solve or `calculate_score` last set it (under a constraint selection: the
-        selection's score). `initial_items` is left empty: the lists are in `items`."""
+        It decodes `problem` first (`update_placements`), so the places fit the loading orders the problem has
+        now, solved or not. The score is the one a solve or `calculate_score` last set. The loading orders are
+        in `items`; `initial_items` stays empty.
+        """
         _core.update_placements(problem)
         items = problem.items
         containers = problem.containers
@@ -878,11 +877,10 @@ class ContainerLoadingProblemModel(StrictModel):
 def solved_model(
     problem: ContainerLoadingProblemModel, core: _core.ContainerLoadingProblem
 ) -> ContainerLoadingProblemModel:
-    """The solved model of `problem`, from `core`, the engine object `problem.to_core()` gave and a
-    solve has filled in: a type of quantity 1 as `from_core` reports it, one with another quantity
-    with its used containers in `instances`, numbered "<id>#1", "<id>#2", ... in their order (so
-    that solving the result again keeps the ids); the inputs (`initial_items`, `initial_instances`,
-    `quantity`) as `problem` has them."""
+    """The solved model of `problem`, from the engine object `core` that `problem.to_core()` gave and a solve has
+    filled in. A type with a quantity other than 1 has its used containers in `instances`, numbered "<id>#1",
+    "<id>#2", ... The inputs (`initial_items`, `initial_instances`, `quantity`) are those of `problem`.
+    """
     flat = ContainerLoadingProblemModel.from_core(core)
     by_id = {container.id: container for container in flat.containers}
     renamed: dict[str, str] = {}
@@ -898,7 +896,7 @@ def solved_model(
         while f"{container.id}#{k}" in by_id:
             copy = by_id[f"{container.id}#{k}"]
             if copy.items or copy.unplaced_items:
-                # Numbered densely in order, so that solving the result again keeps the ids.
+                # Numbered without gaps, so that solving the result again keeps the ids.
                 renamed[copy.id] = f"{container.id}#{len(instances) + 1}"
                 instances.append(
                     ContainerInstanceModel(
@@ -942,11 +940,9 @@ def parameter_uses(problem: ContainerLoadingProblemModel) -> list[ParameterUse]:
     """The parameters `problem` sets that act only through a cost (docs/input-fields.md). A selection without any
     of their costs is refused.
 
-    The sizes and `min_support_ratio` are read by the decoder, whatever the selection, and so are `bottom_only`
-    and `max_stack_height`; `cost` is `used_container_cost`'s own scale. `optional` needs optional_item_cost
-    although it also changes what unplaced_item_cost and container_weight_cost count and what the decoder leaves
-    out: without the cost an optional item left out would count nowhere (pick it at weight 0 to mean that).
-    `allowed_containers` and `tags` are the decoder's.
+    What the decoder reads is not listed: the sizes, `min_support_ratio`, `bottom_only`, `max_stack_height`,
+    `allowed_containers`, `tags`. `cost` only scales `used_container_cost`. `optional` needs optional_item_cost,
+    or an item left out would count nowhere (pick it at weight 0 for that).
     """
     uses = []
     for container in problem.containers:
@@ -958,7 +954,7 @@ def parameter_uses(problem: ContainerLoadingProblemModel) -> list[ParameterUse]:
                 uses.append(ParameterUse(where, field, None, ("balance_limit_cost",)))
         if container.axle_groups:
             uses.append(ParameterUse(where, "axle_groups", [], ("axle_load_cost",)))
-        # The tare counts in the axle loads, and in the billed weight with rate tables.
+        # The tare counts in the axle loads and, with rate tables, in the billed weight.
         tare_costs = []
         if container.axle_groups:
             tare_costs.append("axle_load_cost")
@@ -1008,21 +1004,16 @@ def parameter_uses(problem: ContainerLoadingProblemModel) -> list[ParameterUse]:
 
 
 def with_initial_solution(problem, solution):
-    """Return a copy of `problem` whose search starts from `solution`.
+    """A copy of `problem` whose search starts from `solution`: a solved model, or a dict of that shape.
 
-    `solution` is a solved problem model or a dict of the same shape. Containers and items
-    are matched by id: each container's `initial_items` becomes the `items` it has in the
-    solution (its placed items, in loading order), replacing what `problem` had; a type with a
-    quantity other than 1 takes its `instances`' items as `initial_instances` (those beyond its
-    quantity are left out, and their items constructed again). A container whose quantity
-    changed between the two is carried over in the problem's shape: a single container takes
-    the instances' orders one after the other, a type a single container's order as its first
-    instance. A container the solution leaves out starts empty. Only the placed items are taken
-    (a type's instances' too); the unplaced ones are constructed again, where `solve(solved)`
-    loads them back after the placed ones. Items the solution placed nowhere are constructed
-    around the seeded loading orders before the search starts. The copy carries no outputs.
+    Containers and items are matched by id. Each container's `initial_items` becomes its `items` in the solution
+    (the placed ones, in loading order); a container left out starts empty. All other items are placed by the
+    construction. To try the unplaced items after the placed ones instead, call `solve(solved)`.
 
-    Raises ValueError on an unknown container or item, or an item listed twice.
+    A type with a quantity other than 1 takes its `instances` as `initial_instances`, up to its quantity. If a
+    quantity changed, a single container takes the instances' orders one after the other, and a type takes a
+    single container's order as its first instance. Raises ValueError for an unknown container or item and for
+    an item listed twice.
     """
     if isinstance(solution, BaseModel):
         solution = solution.model_dump(mode="json")
@@ -1059,8 +1050,7 @@ def with_initial_solution(problem, solution):
             given = [checked(container_id, instance.get("items") or []) for instance in instances]
         else:
             given = [checked(container_id, entry.get("items") or [])]
-        # The shape the problem has now: one container takes the instances' orders one after the
-        # other, a type with a quantity takes a single container's order as its first instance.
+        # In the shape the problem has now.
         if by_id[container_id].single:
             orders[container_id] = [item_id for order in given for item_id in order]
         else:
@@ -1069,14 +1059,13 @@ def with_initial_solution(problem, solution):
 
 
 def disruption(solved, reference) -> DisruptionReport:
-    """How far `solved` (a solved model) moved from `reference` (another, or its dict), matched by container
-    and item id.
+    """How far `solved` moved from `reference`, two solved models (or dicts) matched by container and item id.
 
-    ``changed`` is the items in another container than in `reference`, or now in none (what
-    `DisruptionCost` counts), ``by_unit`` the same by the container id they left (an instance of a
-    type with a quantity as "<id>#<k>"), and ``reordered`` the items whose predecessor in their
-    loading order changed. Both read the placed items' loading orders, as `with_initial_solution`
-    does. `reference` may be a plan of an earlier problem: items it does not load never count."""
+    ``changed``: the items in another container, or now in none (what `DisruptionCost` counts). ``by_unit``: the
+    same by the container id they left (an instance of a type with a quantity as "<id>#<k>"). ``reordered``: the
+    items whose predecessor in their loading order changed. Only placed items are read. Items the reference does
+    not load never count.
+    """
     from .constraints import DisruptionCost
 
     seeded = with_initial_solution(solved, solved)
@@ -1087,8 +1076,9 @@ def disruption(solved, reference) -> DisruptionReport:
 
 
 def _without_outputs(problem: ContainerLoadingProblemModel, orders: dict[str, list[str]], instance_orders=None):
-    """`problem` with `orders` as its initial loading orders (by container id; `instance_orders`
-    for the types with a quantity other than 1) and no outputs."""
+    """`problem` without outputs and with `orders` (and `instance_orders`, for types with a quantity other than 1)
+    as its initial loading orders, by container id.
+    """
     instance_orders = instance_orders or {}
     return ContainerLoadingProblemModel(
         containers=[
@@ -1149,7 +1139,7 @@ def _without_outputs(problem: ContainerLoadingProblemModel, orders: dict[str, li
 
 
 class ContainerLoadingRequest(SolveRequest):
-    """The container-loading problem with the settings of one solve (see `SolveRequest` for those)."""
+    """The container-loading problem with the settings of one solve (see `SolveRequest`)."""
 
     model_input: ContainerLoadingProblemModel
 

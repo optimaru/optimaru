@@ -1,36 +1,25 @@
-"""Flight crew scheduling — Python wrapper of the C++ solver on the optimaru engine.
+"""Flight crew scheduling: pick a crew member for every crew seat of every flight.
 
-The flight-crew-scheduling use case: an assignment-shaped problem
-that picks a crew member (employee) for every crew seat of a flight (FlightAssignment).
+The decision is `FlightAssignment.employee`, an employee index (-1 = unassigned). At the default weights::
 
-Constraints, at the default weights:
-  hard 1. required_skill_cost                  -100 per assignment without the skill
-  hard 2. flight_conflict_cost                 -10 per time-overlapping assignment pair of one
-                                               crew member
-  hard 3. transfer_between_two_flights_cost    -1 per pair of departure-consecutive assignments
-                                               whose airports do not connect (arrival airport !=
-                                               next departure airport)
-  hard 4. employee_unavailability_cost         -10 per assignment of a crew member unavailable on
-                                               the flight date
-  soft 5. first_assignment_not_departing_from_home_cost  -1000 when the first assignment departs
-                                               from an airport other than home
-  soft 6. last_assignment_not_arriving_at_home_cost      -1000 when the last assignment arrives at
-                                               an airport other than home
-The weights are the C++ components' defaults; change one through a constraint selection, e.g.
-``solve(schedule, constraints=[..., RequiredSkillCost(weight=500)])`` (see
-`optimaru.flight_crew_scheduling.constraints`). `constraint_info()` lists every constraint with its default level
-and weight.
+  hard = -(100 * seats whose crew member lacks the required skill
+           + 10 * pairs of one crew member's flights that overlap
+           + broken connections (landing at another airport than the next departure)
+           + 10 * seats of a crew member unavailable on a day of the flight)
+  soft = -(1000 * first flights that do not leave from home
+           + 1000 * last flights that do not land at home)
 
-The high-level entry point is `solve`. It takes a pydantic model or a dict and returns
-the solved model::
+Weights come from the constraints of a solve (`optimaru.flight_crew_scheduling.constraints`);
+`constraint_info()` lists them with their defaults.
 
-    import optimaru.flight_crew_scheduling as fc
+Usage::
 
-    result = fc.solve(problem_dict, time_limit_seconds=10.0, random_seed=42)
-    print(result.score_hard, result.score_soft)
+    import optimaru.flight_crew_scheduling as fcs
+    from optimaru.flight_crew_scheduling.models import FlightCrewScheduleModel
 
-There is also a low-level path that builds engine objects (`FlightCrewSchedule`) directly
-and uses `Solver`. The pydantic mirror is in `optimaru.flight_crew_scheduling.models`.
+    schedule = FlightCrewScheduleModel.model_validate(data)
+    solved = fcs.solve(schedule, time_limit_seconds=10.0, random_seed=42)   # a new, solved model
+    core = schedule.to_core(); fcs.solve(core)                              # or the engine object, in place
 """
 
 from typing import TypeVar
@@ -103,34 +92,24 @@ def solve(
     config=None,
     constraints=None,
 ) -> _Problem:
-    """High-level API that solves a schedule and returns it.
+    """Solve `schedule` and return it solved.
 
-    ``schedule`` is one of three:
-      - `models.FlightCrewScheduleModel` (pydantic) -> returns the solved model
-      - a dict of the same shape -> validated, returns the solved model
-      - `_core.FlightCrewSchedule` (engine object) -> solved in place and returned
+    A `FlightCrewSchedule` is solved in place; a `models.FlightCrewScheduleModel`, or a dict of that shape, is
+    not changed: a new solved model comes back. The score is ``.score`` (``.hard``, ``.soft``) of the engine
+    object, ``score_hard`` / ``score_soft`` of the model.
 
-    ``config`` becomes the base settings: pass a `_core.SolverConfig` as-is or an
-    object with `to_core()` (`models.SolveConfig`). None = engine defaults
-    (30 s budget). Explicit keyword arguments override config.
+    ``config`` holds the base settings (None = the engine's defaults: 30 s); the other keywords override it.
+    ``stop_at_first_feasible`` stops as soon as hard is 0. ``full_assert`` checks every incremental score
+    against a full recompute (debugging, much slower).
 
-    ``stop_at_first_feasible`` stops as soon as hard 0 is reached
-    (``stop.target_score = (0, -inf)``).
-
-    ``full_assert`` re-verifies every incremental score against a full recompute
-    (a debugging aid; much slower).
-
-    ``constraints`` picks the cost function directly
-    (see `optimaru.flight_crew_scheduling.constraints`). Only the listed constraints are scored, a name
-    picked several times once per pick; None uses all six default constraints at
-    their default weights::
+    ``constraints`` is the cost function (see `optimaru.flight_crew_scheduling.constraints`), None = the
+    defaults::
 
         from optimaru.flight_crew_scheduling.constraints import get_constraints
-        fcs.solve(schedule, constraints=get_constraints())
+        solved = fcs.solve(schedule, constraints=get_constraints())
 
-    A model (or dict) that sets a parameter whose costs the constraints leave out is refused
-    with ValueError (`models.parameter_uses`): the solve would not score it. An engine object
-    is not checked.
+    A model that sets a parameter whose costs the selection leaves out is refused with ValueError
+    (`models.parameter_uses`).
     """
     if config is not None and not isinstance(config, SolverConfig):
         if not hasattr(config, "to_core"):

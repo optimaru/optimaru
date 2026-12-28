@@ -1,4 +1,4 @@
-"""A seat without a required skill, a flight that arrives before it departs, and fields assigned after a score."""
+"""Seats without a required skill, a flight that arrives before it departs, and fields assigned after a score."""
 
 from datetime import datetime, timedelta
 
@@ -46,7 +46,7 @@ def test_a_seat_without_a_required_skill_costs_nothing_on_every_path():
     core.set_assignment([0, 1])  # a pilot and a crew member without any skill
     assert (fc.calculate_score(core).hard, fc.calculate_score(core).soft) == (0, 0.0)
     assert fc.constraint_costs(core)["required_skill_cost"]["costs"] == [0.0, 0.0]
-    # The default solve and the same constraints as picks, each checked against a full recompute.
+    # The default solve and the same constraints as picks.
     for constraints in (None, get_constraints()):
         solved = fc.solve(schedule(), time_limit_seconds=0.2, random_seed=1, full_assert=True, constraints=constraints)
         assert (solved.score_hard, solved.score_soft) == (0, 0.0)
@@ -68,7 +68,7 @@ def test_a_flight_arriving_before_it_departs_is_refused():
             arrival_airport="ICN",
             arrival_utc_date_time=DAY0 + timedelta(hours=8),
         )
-    # The engine object is checked too: its overlap and unavailability tests would pass silently.
+    # The engine object is checked too.
     core = fc.FlightCrewSchedule(
         [fc.Airport("ICN")],
         [fc.Employee("P0", home_airport=0)],

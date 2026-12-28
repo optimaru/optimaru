@@ -1,19 +1,12 @@
-"""An independent check of a solved container-loading model, in plain Python.
+"""An independent check of a solved container-loading model, in plain Python, from the positions a solve returned
+(nothing is decoded).
 
-It does not decode anything. It takes the positions a solve returned and
+- `loading_faults(model)`: whether they are a valid loading, and whether the per-container outputs agree with
+  the items
+- `raw_costs(model)`: every constraint's raw cost, written from the definitions in
+  docs/use-cases/container-loading/README.md, not from the C++
 
-- `loading_faults(model)` checks that they are a loading at all: every placed item inside
-  its container and below its `max_stack_height`, in an orientation its `rotations` allow,
-  overlapping no other item, with at least `min_support_ratio` of its base on the floor or on
-  the tops of other items, on the floor when `bottom_only`, and the
-  per-container outputs (`items`, `sequence`, `loaded_weight`, `loaded_volume`, `fill_ratio`,
-  `used_length`, `unloading_violations`, `billed_weight`, `shipping_cost`) agreeing with the
-  items;
-- `raw_costs(model)` recomputes every constraint's raw cost from those positions, written
-  from the constraints' definitions (docs/use-cases/container-loading/README.md) and not from
-  the C++: the stacking loads with exact fractions, the rest with integers.
-
-The tests compare both with what the engine reports (`test_reference_parity.py`).
+`test_reference_parity.py` compares both with what the engine reports.
 """
 
 from __future__ import annotations
@@ -44,7 +37,7 @@ def _allowed_sizes(item):
 
 
 def loading_faults(model) -> list[str]:
-    """What is wrong with the positions of `model` (a solved problem model); [] = a valid loading."""
+    """What is wrong with the positions of `model`; [] = a valid loading."""
     faults = []
     listed = set()
     for container in model.containers:
@@ -155,10 +148,7 @@ def _stacking_excess(boxes) -> int:
 
 
 def _unloading_pairs(model, boxes) -> list[tuple[str, str, str]]:
-    """(item in the way, item it blocks, "door" | "top") for every pair unloading_order_cost
-    counts: b leaves later and stands between a and the door (not when, under the reach policy,
-    it lies wholly within reach_length of a's door-side face) or on top of a (not when b is
-    lifted off by hand)."""
+    """(item in the way, item it blocks, "door" | "top") for every pair unloading_order_cost counts."""
     reach = model.reach_length if model.unloading_policy == "reach" else 0
     pairs = []
     for a, b in itertools.permutations(boxes, 2):
@@ -177,8 +167,7 @@ def _unloading_pairs(model, boxes) -> list[tuple[str, str, str]]:
 
 
 def _zone_crossings(model, container, boxes) -> int:
-    """The items of a stop with a zone that reach outside it: zones from the door inwards, the
-    last one back to the closed end."""
+    """The items that reach outside their stop's zone."""
     zones = {}
     high = container.length
     for k, zone in enumerate(model.stop_zones):
@@ -194,8 +183,9 @@ def _zone_crossings(model, container, boxes) -> int:
 
 
 def _stacking_violations(model, boxes) -> int:
-    """Pairs where an item stands on another against a stacking rule, plus the layers above each
-    item's max_stack_layers in the tallest column through it."""
+    """Pairs against a stacking rule, plus the layers above each item's max_stack_layers in the tallest column
+    through it.
+    """
     forbidden = {(rule.top, rule.bottom) for rule in model.stacking_rules}
     under = {box.id: [] for box in boxes}
     for box, other in itertools.permutations(boxes, 2):
@@ -220,8 +210,9 @@ def _stacking_violations(model, boxes) -> int:
 
 
 def _balance_excess(container, boxes) -> int:
-    """Percent of the half size the centre of gravity lies beyond each limit, rounded up; a
-    millionth of a percent over is not counted (a limit such as 0.3 is not exact in binary)."""
+    """Percent of the half size beyond each limit, rounded up. A millionth of a percent over is not counted: a
+    limit such as 0.3 is not exact in binary.
+    """
     weight = sum(box.weight for box in boxes)
     if weight == 0:
         return 0
@@ -242,8 +233,7 @@ def _balance_excess(container, boxes) -> int:
 
 
 def _segregation_pairs(model, boxes) -> int:
-    """Pairs kept out of one container by a rule, plus pairs closer than a rule's distance (the
-    larger of the gaps between their footprints along x and along y)."""
+    """Pairs kept out of one container by a rule, plus pairs closer than a rule's distance."""
     keep = {}
     for rule in model.segregation_rules:
         wanted = -1 if rule.distance is None else rule.distance
@@ -260,8 +250,7 @@ def _segregation_pairs(model, boxes) -> int:
 
 
 def axle_stages(container, boxes) -> list[tuple[int | None, list[Fraction]]]:
-    """The axle loads by the lever rule, exactly: (after_stop, [front, rear]) at departure and after
-    each stop."""
+    """The exact axle loads: (after_stop, [front, rear]) at departure and after each stop."""
     if len(container.axle_groups) != 2:
         return []
     front, rear = container.axle_groups
@@ -289,9 +278,9 @@ def axle_stages(container, boxes) -> list[tuple[int | None, list[Fraction]]]:
 
 
 def _axle_excess(container, boxes) -> int:
-    """The worst stage's sum over the two groups of the excess over max_load, each rounded up after
-    the engine's rounding tolerance (about 1e-11 of the numbers the loads come from); 0 for a
-    container that holds no placed item."""
+    """The worst stage's excess over max_load, each group's rounded up after the engine's tolerance (about 1e-11).
+    0 without a placed item.
+    """
     if not boxes or len(container.axle_groups) != 2:
         return 0
     front, rear = container.axle_groups
@@ -319,8 +308,7 @@ def _balance(container, boxes) -> int:
         return 0
     centre_x = sum(box.weight * (box.x + box.placed_length / 2) for box in boxes) / weight
     centre_y = sum(box.weight * (box.y + box.placed_width / 2) for box in boxes) / weight
-    # sqrt as the engine takes it (not hypot, which may differ in the last bit and round a
-    # value of exactly n + 0.5 thousandths the other way).
+    # sqrt as the engine takes it. hypot may differ in the last bit and round n + 0.5 the other way.
     dx, dy = centre_x - container.length / 2, centre_y - container.width / 2
     half_x, half_y = container.length / 2, container.width / 2
     share = math.sqrt(dx * dx + dy * dy) / math.sqrt(half_x * half_x + half_y * half_y)
@@ -328,8 +316,7 @@ def _balance(container, boxes) -> int:
 
 
 def _billed(container, boxes) -> int:
-    """What a container bills: with a placed item, its weight plus the tare, or the dimensional
-    weight ceil(volume / dim_divisor) when that is more; 0 without one."""
+    """max(weight + tare, ceil(volume / dim_divisor)); 0 without a placed item."""
     if not boxes:
         return 0
     weight = sum(box.weight for box in boxes) + (container.tare_weight or 0)
@@ -340,8 +327,9 @@ def _billed(container, boxes) -> int:
 
 
 def _shipping(model, container, boxes) -> float:
-    """The price of the billed weight in the rate table of the container's zone: the first break
-    that covers it (the last above them all); 0 without rate tables or a placed item."""
+    """The price of the billed weight: the first break that covers it, or the last. 0 without rate tables or a
+    placed item.
+    """
     if not boxes or not model.rate_tables:
         return 0.0
     table = next(table for table in model.rate_tables if table.zone == container.zone)
@@ -350,8 +338,7 @@ def _shipping(model, container, boxes) -> float:
 
 
 def raw_costs(model) -> dict[str, list[float]]:
-    """Every constraint's raw cost on a solved model: one per container, or the one total of
-    group_split_cost. The keys and the shape are `constraint_costs()`'s."""
+    """Every constraint's raw cost on a solved model, with the keys and the shape of `constraint_costs()`."""
     by_id = {item.id: item for item in model.items}
     costs: dict[str, list[float]] = {
         name: []

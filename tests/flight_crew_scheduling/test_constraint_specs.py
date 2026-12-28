@@ -1,6 +1,4 @@
-"""The constraint specs of `optimaru.flight_crew_scheduling`: selection, the catalog, the five knobs and repeated
-picks.
-"""
+"""The constraint specs: selection, the catalog, the five knobs and repeated picks."""
 
 from types import SimpleNamespace
 
@@ -30,11 +28,8 @@ HOUR = 60  # in minutes
 
 
 def build_schedule():
-    """Two NRT-based pilots, while every round trip starts and ends at ICN.
-
-    So whatever the assignment, the first departure and last arrival are not the home
-    airport and both soft terms always remain — a small instance where dropping a term or
-    changing a value shows a difference.
+    """Two pilots at home in NRT and round trips that start and end at ICN, so both soft costs remain in every
+    solution.
     """
     airports = [
         fc.Airport("ICN", "Incheon", 37.46, 126.44),
@@ -45,7 +40,7 @@ def build_schedule():
         fc.Employee("P2", "Pilot 2", home_airport=1, skills=["Pilot"]),
         fc.Employee("X1", "No skill", home_airport=1, skills=[]),
     ]
-    # Day one: ICN->NRT, NRT->ICN. Day two: the same round trip once more.
+    # Two days with a round trip ICN->NRT->ICN each.
     flights = [
         fc.Flight("KE001", 0, 9 * HOUR, 1, 11 * HOUR),
         fc.Flight("KE002", 1, 13 * HOUR, 0, 15 * HOUR),
@@ -80,7 +75,7 @@ def test_list_constraints_matches_the_spec_names():
 
 
 def test_default_solve_equals_explicit_default_constraints():
-    """`constraints=get_constraints()` must score the same as a solve without picks."""
+    """`constraints=get_constraints()` scores the same as a solve without picks."""
     plain = solve()
     explicit = solve(get_constraints())
     assert plain.hard == explicit.hard
@@ -88,7 +83,7 @@ def test_default_solve_equals_explicit_default_constraints():
 
 
 def test_picking_a_subset_drops_the_other_terms():
-    """Unlisted constraints are not scored — the home airport terms disappear entirely."""
+    """The home-airport costs disappear."""
     baseline = solve()
     assert baseline.soft < 0
 
@@ -97,7 +92,6 @@ def test_picking_a_subset_drops_the_other_terms():
 
 
 def test_reweighting_one_constraint_scales_only_that_term():
-    """Raising only the skill weight grows hard while the soft makeup stays put."""
     picks = [first_assignment_not_departing_from_home_cost]
     base = solve([*picks, required_skill_cost])
     heavier = solve([*picks, RequiredSkillCost(weight=10_000)])
@@ -105,10 +99,8 @@ def test_reweighting_one_constraint_scales_only_that_term():
 
 
 def test_level_can_be_flipped():
-    """Demoting a hard constraint to soft moves its penalty to the soft level."""
     hard_level = solve([flight_conflict_cost, last_assignment_not_arriving_at_home_cost])
     soft_level = solve([FlightConflictCost(level="soft"), last_assignment_not_arriving_at_home_cost])
-    # Only the level carrying the same cost differs.
     assert hard_level.hard <= 0
     assert soft_level.hard == 0
 
@@ -129,7 +121,6 @@ def test_module_level_instances_keep_every_default():
 
 
 def _raw():
-    """Raw per-constraint costs of one solved solution."""
     schedule = build_schedule()
     fc.solve(schedule, time_limit_seconds=0.3, random_seed=1)
     return fc.constraint_costs(schedule), schedule
@@ -218,7 +209,6 @@ def test_naming_a_constraint_twice_scores_both_picks():
 
 
 def test_constraint_info_reports_the_cpp_defaults():
-    """The defaults live in C++ only; constraint_info() reads them off the default assembly."""
     # disruption_cost is in no default set: it needs a reference plan.
     rows = [row for row in fc.constraint_info() if row.name != "disruption_cost"]
     assert [row.name for row in rows] == fc.list_constraints()
@@ -235,7 +225,6 @@ def test_constraint_info_reports_the_cpp_defaults():
 
 
 def test_constraint_info_matches_the_raw_cost_metadata():
-    """constraint_costs() reports the same defaults (weight, level) for every constraint."""
     raw = fc.constraint_costs(build_schedule())
     assert list(raw) == fc.list_constraints()
     # disruption_cost is in no default set: it needs a reference plan.
@@ -253,7 +242,7 @@ def test_constraint_info_matches_the_raw_cost_metadata():
 
 
 def test_weight_none_means_the_component_default():
-    """weight=None scores exactly like the explicit default weights 100 / 10 / 1 / 10 / 1000 / 1000."""
+    """weight=None scores like the explicit default weights."""
     explicit = [
         RequiredSkillCost(weight=100),
         FlightConflictCost(weight=10),
@@ -268,14 +257,12 @@ def test_weight_none_means_the_component_default():
 
 
 def test_constraint_costs_match_every_constraint_by_hand():
-    """Each raw component is checked without running a solver (per employee P1, P2, X1).
+    """Raw costs of a hand-made schedule, without a solver.
 
-    P1 (home NRT) flies F0 ICN->NRT [9h, 11h) and F1 NRT->ICN [10h, 12h): one overlapping
-    pair, a connected chain, the first leaves ICN and the last lands at ICN (both not home).
-    P2 (home ICN, unavailable on day 1) flies F2 ICN->KIX [33h, 35h) and F3 ICN->NRT
-    [37h, 39h), both on day 1: two unavailable assignments, one broken connection (lands
-    at KIX, leaves from ICN), starts at home, ends at NRT.
-    X1 (home NRT, no skill) flies F4 NRT->NRT on day 2: one seat without the skill.
+    P1 (home NRT) flies F0 ICN->NRT [9h, 11h) and F1 NRT->ICN [10h, 12h): one conflict, connected, the first
+    leaves from ICN and the last lands there. P2 (home ICN, unavailable on day 1) flies F2 ICN->KIX [33h, 35h)
+    and F3 ICN->NRT [37h, 39h), both on day 1: two unavailable seats, one broken connection, starts at home,
+    ends at NRT. X1 (home NRT, no skill) flies F4 NRT->NRT on day 2: one seat without the skill.
     """
     airports = [fc.Airport("ICN"), fc.Airport("NRT"), fc.Airport("KIX")]
     employees = [
@@ -307,17 +294,17 @@ def test_constraint_costs_match_every_constraint_by_hand():
     engine = fc.calculate_score(schedule)
     assert (engine.hard, engine.soft) == score(raw)
 
-    # The zero case: an unassigned schedule violates nothing.
+    # Unassigned seats violate nothing.
     schedule.set_assignment([-1] * 5)
     for name, entry in fc.constraint_costs(schedule).items():
         assert entry["costs"] == [0.0, 0.0, 0.0], name
 
 
 def _hand_schedule():
-    """The by-hand schedule above, every seat assigned (P1, P2, X1).
+    """The schedule of the test above, every seat assigned (P1, P2, X1).
 
-    Raw per employee: skill [0, 0, 1], conflicts [1, 0, 0], transfers [0, 1, 0],
-    unavailable [0, 2, 0], first not home [1, 0, 0], last not home [1, 1, 0].
+    Raw per employee: skill [0, 0, 1], conflicts [1, 0, 0], transfers [0, 1, 0], unavailable [0, 2, 0], first
+    not home [1, 0, 0], last not home [1, 1, 0].
     """
     airports = [fc.Airport("ICN"), fc.Airport("NRT"), fc.Airport("KIX")]
     employees = [
@@ -339,7 +326,7 @@ def _hand_schedule():
 
 
 def _zero_budget(picks):
-    """The engine's score of the hand schedule under `picks`: a solve with no time keeps it."""
+    """The engine's score of the hand schedule under `picks`: a solve with no time returns it unchanged."""
     schedule = fc.solve(_hand_schedule(), time_limit_seconds=0, random_seed=1, constraints=picks)
     assert schedule.assignment() == [0, 0, 1, 1, 2]
     return schedule.score.hard, schedule.score.soft
@@ -349,7 +336,7 @@ REPEAT = [EmployeeUnavailabilityCost(), EmployeeUnavailabilityCost(weight=3, exp
 
 
 def test_a_repeated_pick_by_hand():
-    """unavailable seats x 10 plus 3 x their square per employee: 10 x 2 + 3 x 4 = 32."""
+    """Unavailable seats x 10 plus 3 x their square: 10 x 2 + 3 x 4 = 32."""
     raw = fc.constraint_costs(_hand_schedule(), REPEAT)
     assert list(raw) == ["employee_unavailability_cost", "employee_unavailability_cost#2"]
     first, second = raw.values()
@@ -360,7 +347,7 @@ def test_a_repeated_pick_by_hand():
     assert "units" not in first  # every employee is evaluated, an idle one included
     expected = (-32, 0.0)
     assert score(raw, REPEAT) == expected
-    # The default costs hold the name once; the second pick reads the same raw costs.
+    # The second pick reads the same raw costs.
     assert score(fc.constraint_costs(_hand_schedule()), REPEAT) == expected
     assert _zero_budget(REPEAT) == expected
 
@@ -404,14 +391,13 @@ def test_the_keys_follow_the_pick_order_of_each_name():
 @pytest.mark.parametrize(
     ("pick", "expected"),
     [
-        # Per employee; X1 holds no unavailable seat (raw 0), and neither does P1.
+        # Per employee; P1 and X1 hold no unavailable seat (raw 0).
         (EmployeeUnavailabilityCost(offset=1), (-10, 0.0)),
         (EmployeeUnavailabilityCost(offset=3), (0, 0.0)),
         (RequiredSkillCost(offset=-1), (-200, 0.0)),  # a negative offset adds to every non-zero employee
-        # Hard rounds per employee: 1.5 -> 2 on P1 and P2 (a rounded total gives 3).
+        # Hard rounds per employee: 1.5 -> 2 on P1 and P2 (3 if the total were rounded).
         (LastAssignmentNotArrivingAtHomeCost(level="hard", weight=1, offset=-0.5), (-4, 0.0)),
-        # The literal formula with an offset is refused on hard (the default of these two),
-        # so its picks sit on soft:
+        # Hard refuses the literal formula with an offset, so these are on soft.
         (
             EmployeeUnavailabilityCost(level="soft", offset=1, clip=False),
             (0, 10.0),
@@ -473,7 +459,6 @@ def test_offset_zero_reproduces_the_plain_scores():
     ids=["repeat", "repeat-and-offsets"],
 )
 def test_full_assert_solves_with_repeats_and_offsets(picks):
-    """ScoreChecks::Full re-checks the incremental score against a full recompute after every move."""
     schedule = build_schedule()
     config = fc.SolverConfig()
     config.run.full_assert = True
@@ -497,8 +482,7 @@ def test_full_assert_solves_with_repeats_and_offsets(picks):
         ([FlightConflictCost(level=Level.SOFT)], (0, -10.0)),
         ([LastAssignmentNotArrivingAtHomeCost(level=Level.HARD, weight=2)], (-4, 0.0)),
         ([EmployeeUnavailabilityCost(level="hard")], (-20, 0.0)),  # the default level, named
-        # A repeat carries its own level and shaping: the hard default, soft the seats beyond
-        # one per employee (2 - 1), and soft 3 x (x - 1) per employee: 3 x (-1 + 1 - 1) = -3.
+        # Hard: the default. Soft: the seats beyond one per employee (2 - 1) and 3 x (-1 + 1 - 1) = -3.
         (
             [
                 EmployeeUnavailabilityCost(),
@@ -576,7 +560,7 @@ def test_the_literal_offset_is_refused_on_hard_on_every_path(pick, offset):
 
 @pytest.mark.parametrize("offset", [3.0, -3.0])
 def test_the_same_literal_pick_on_soft_is_accepted(offset):
-    """100 x ((0 - offset) + (0 - offset) + (1 - offset)) per employee, on soft, on every path."""
+    """100 x ((0 - offset) + (0 - offset) + (1 - offset))."""
     pick = RequiredSkillCost(level="soft", offset=offset, clip=False)
     expected = (0, -100 * (1 - 3 * offset))
     assert score(fc.constraint_costs(_hand_schedule()), [pick]) == expected

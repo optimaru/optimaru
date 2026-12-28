@@ -18,9 +18,7 @@ namespace bs {
 
 namespace {
 
-// The full recompute is the default assembly, so it reads the same
-// constants the components carry. The hard weights are integral, so the hard
-// level is computed exactly, in int64.
+// The components' own weights. The hard ones are integral, so the hard level is exact in int64.
 constexpr auto kFitWeight = static_cast<std::int64_t>(ParcelFitCost::kDefaultWeight);
 constexpr auto kWeightWeight = static_cast<std::int64_t>(BoxWeightCost::kDefaultWeight);
 constexpr auto kLimitWeight = static_cast<std::int64_t>(BoxTypeLimitCost::kDefaultWeight);
@@ -31,7 +29,7 @@ static_assert(kFitWeight == ParcelFitCost::kDefaultWeight &&
 
 [[noreturn]] void refuse(const std::string& message) { throw std::invalid_argument(message); }
 
-// How many of the parcels that fit no candidate a refusal names after the first.
+// How many parcels without a box a refusal names after the first.
 constexpr std::size_t kMisfitsNamed = 5;
 
 void requireSide(const std::string& who, const char* name, std::int64_t value) {
@@ -51,8 +49,7 @@ void requireBoxesInRange(const BoxSizingProblem& problem) {
     }
 }
 
-// The rate tables: zones unique and not empty, breaks ascending, prices
-// finite and >= 0.
+// Zones unique and not empty, breaks ascending, prices finite and >= 0.
 void requireRateTables(const BoxSizingProblem& problem) {
     for (std::size_t t = 0; t < problem.rateTables.size(); ++t) {
         const RateTable& table = problem.rateTables[t];
@@ -76,9 +73,8 @@ void requireRateTables(const BoxSizingProblem& problem) {
     }
 }
 
-// Every parcel's billed weight in every box that takes it is within its
-// table's top break: past it a rate table says nothing. Needs the rest of
-// prepare.
+// Every billed weight is within its table's top break, for each parcel in each box that takes it.
+// Needs the rest of prepare.
 void requireCoveredByRates(const BoxSizingProblem& problem) {
     if (problem.rateTables.empty()) return;
     for (int p = 0; p < problem.parcelCount(); ++p) {
@@ -99,8 +95,7 @@ void requireCoveredByRates(const BoxSizingProblem& problem) {
 }  // namespace
 
 void ScoreCalculator::prepare(BoxSizingProblem& problem) {
-    // maxBoxTypes stays writable after construction and `prepared` does not
-    // cover it, so it is checked on every call; so are the parcels' boxes.
+    // Checked on every call, like the parcels' boxes: `prepared` does not cover them.
     if (problem.maxBoxTypes && *problem.maxBoxTypes < 1) {
         refuse("max_box_types must be at least 1, not " + std::to_string(*problem.maxBoxTypes));
     }
@@ -110,8 +105,7 @@ void ScoreCalculator::prepare(BoxSizingProblem& problem) {
     if (problem.boxes.empty()) refuse("boxes must hold at least one candidate box");
     std::unordered_set<std::string> ids;
     std::int64_t largestVolume = 0;
-    // The heaviest billed weight a shipment can have: over every box, also
-    // those a parcel does not fit, so the bound below is on the safe side.
+    // Over every box, also those a parcel does not fit, so that the bound below is safe.
     std::int64_t largestBilled = 0;
     bool priced = false;  // a box has a dimDivisor, or there are rate tables
     problem.boxSides.clear();
@@ -178,16 +172,14 @@ void ScoreCalculator::prepare(BoxSizingProblem& problem) {
         }
         problem.parcelTable.push_back(table);
     }
-    // Every void is at most quantity * the largest box volume, so below this
-    // bound every sum of voids is a whole number a double holds exactly.
+    // A void is at most quantity * the largest box volume: below this bound every sum of voids is
+    // exact in a double.
     if (quantities * static_cast<long double>(largestVolume) >
         static_cast<long double>(kMaxVolume)) {
         refuse("the shipped volume is too large for an exact score: the summed quantities times "
                "the largest box volume must stay below 2^53; use a coarser length unit");
     }
-    // The billed weight is reported as a whole number per box: below this
-    // bound every total is exact. Only problems that bill by weight are held
-    // to it.
+    // The same bound for the billed weights, only for problems that bill by weight.
     if (priced && quantities * static_cast<long double>(largestBilled) >
                           static_cast<long double>(kMaxVolume)) {
         refuse("the billed weight is too large for an exact total: the summed quantities times "
@@ -207,8 +199,7 @@ void ScoreCalculator::requireSolvable(const BoxSizingProblem& problem) {
         if (!fitsOne) misfits.push_back(p);
     }
     if (!misfits.empty()) {
-        // The first one in full, and the others by id (five of them), so a
-        // caller with many sees how many and where to start.
+        // The first one in full, up to five more by id.
         const Parcel& parcel = problem.parcels[misfits.front()];
         std::string message =
                 "parcel '" + parcel.id + "' (" + std::to_string(parcel.length) + " x " +
@@ -237,7 +228,6 @@ void ScoreCalculator::requireSolvable(const BoxSizingProblem& problem) {
 Score ScoreCalculator::score(BoxSizingProblem& problem) {
     prepare(problem);
 
-    // Per-box aggregates of the assigned parcels.
     const std::size_t boxCount = problem.boxes.size();
     std::vector<std::int64_t> voidOfBox(boxCount, 0);
     std::vector<std::int64_t> quantityOfBox(boxCount, 0);
@@ -256,16 +246,15 @@ Score ScoreCalculator::score(BoxSizingProblem& problem) {
         used[box] = 1;
     }
 
-    // hard 3: boxTypeLimitCost.
+    // boxTypeLimitCost.
     std::int64_t boxTypes = 0;
     for (char u : used) boxTypes += u;
     const std::int64_t overLimit = problem.maxBoxTypes && boxTypes > *problem.maxBoxTypes
                                            ? boxTypes - *problem.maxBoxTypes
                                            : 0;
 
-    // soft 4 and 5, box by box in the order the plugin assembly adds them up
-    // (voidVolumeCost, then boxCost): a cost may be fractional, and the same
-    // order gives the same double.
+    // Box by box, void before cost, as the default assembly adds them up: a cost may be fractional,
+    // and the same order gives the same double.
     double soft = 0.0;
     for (std::size_t b = 0; b < boxCount; ++b) {
         soft += VoidVolumeCost::kDefaultWeight * static_cast<double>(voidOfBox[b]);

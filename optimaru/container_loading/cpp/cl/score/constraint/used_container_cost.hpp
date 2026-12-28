@@ -5,12 +5,7 @@
 
 namespace cl {
 
-// Soft, weight 1: usedContainerCost -- what the containers in use cost. Raw
-// cost per container = its `cost` when it holds a placed item, else 0. With
-// every cost at 1 (the default) the total is the number of containers used;
-// with a cost per carton type it is the price of the cartons chosen.
-//
-// A container whose list holds only items that found no place is not in use.
+// What the containers in use cost. Per container: its `cost` when it has a placed item, else 0.
 struct UsedContainerCost final : detail::PackedConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;

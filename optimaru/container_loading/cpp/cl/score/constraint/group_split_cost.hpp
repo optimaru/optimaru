@@ -9,18 +9,11 @@
 
 namespace cl {
 
-// Soft, weight 1: groupSplitCost -- a group (the items of one order) spread
-// over several containers. Raw cost (global) = over the groups, the
-// containers whose list holds one of its items, beyond the first; 0 = every
-// group is in one container (or no item has a group).
+// Groups spread over several containers. Global: over the groups, the containers whose list holds
+// one of its items, beyond the first. Items without a place count too.
 //
-// It counts where the lists put the items, placed or not: an item that found
-// no place is an unplacedItemCost, and its group is no more split for it.
-//
-// Global because a group spans containers. It keeps, per group, how many of
-// its items each container holds, updated from the list that changed, and
-// answers the move previews from the candidate lists without changing those
-// counts, so an assembly with this constraint still serves previews.
+// Keeps, per group, how many of its items each container holds, and previews a move from the
+// candidate lists without changing those counts.
 struct GroupSplitCost final : ClGlobalConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
@@ -74,8 +67,7 @@ struct GroupSplitCost final : ClGlobalConstraint {
 
     double cost() const override { return static_cast<double>(total_); }
 
-    // Nothing but cost() reads the counts and reset() rebuilds all of them,
-    // so a selection that leaves the constraint at weight 0 pays nothing.
+    // Only cost() reads the counts, and reset() rebuilds them.
     bool idle_at_weight_zero() const override { return true; }
 
     bool supports_preview() const override { return true; }
@@ -91,7 +83,7 @@ struct GroupSplitCost final : ClGlobalConstraint {
                 const int group = problem.groupOf[static_cast<std::size_t>(item)];
                 if (group >= 0) inCandidate_[static_cast<std::size_t>(group)] = mark_;
             }
-            // Groups the container holds now and would no longer hold...
+            // Groups the container would no longer hold...
             for (int item : members_[static_cast<std::size_t>(unit)]) {
                 const int group = problem.groupOf[static_cast<std::size_t>(item)];
                 if (group < 0) continue;
@@ -118,8 +110,7 @@ struct GroupSplitCost final : ClGlobalConstraint {
         }
         return static_cast<double>(total);
     }
-    // A problem without groups costs nothing whatever the candidate lists
-    // are, so its previews need none written out.
+    // Without groups the cost is 0 whatever the lists are.
     bool supports_piecewise_preview() const override { return true; }
     bool piecewise_preview_cost(const ContainerLoadingProblem& /*problem*/,
                                 const optimaru::PreviewedUnit* /*changes*/, int /*count*/,
@@ -170,8 +161,8 @@ private:
         delta_[g] += by;
     }
 
-    // group -> (container, how many of the group's items its list holds),
-    // only the containers that hold some
+    // Per group: (container, how many of its items the list holds), for the containers that hold
+    // some.
     std::vector<std::vector<std::pair<int, int>>> held_;
     std::vector<std::vector<int>> members_;  // container -> its list as last reported
     std::int64_t total_ = 0;

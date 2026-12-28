@@ -1,4 +1,4 @@
-"""A fully pinned schedule comes back unchanged, and most-pinned keeps its pins."""
+"""A fully pinned schedule comes back unchanged; a mostly pinned one keeps its pins."""
 
 import pytest
 
@@ -8,7 +8,7 @@ HOUR = 60
 
 
 def _schedule(pin):
-    """Every seat on the one employee without the skill, so any move would pay."""
+    """Every seat on the one employee without the skill, so any move would gain."""
     airports = [fc.Airport("ICN", "Incheon", 37.46, 126.44), fc.Airport("NRT", "Narita", 35.77, 140.39)]
     employees = [
         fc.Employee("P1", "Pilot 1", home_airport=0, skills=["Pilot"]),

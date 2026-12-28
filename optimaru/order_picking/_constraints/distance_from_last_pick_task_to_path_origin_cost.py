@@ -2,9 +2,10 @@ from ..._constraint import Constraint
 
 
 class DistanceFromLastPickTaskToPathOriginCost(Constraint):
-    """Distance from the last pick back to the starting point. Default: soft, weight 1.
+    """Meters from the last pick back to the trolley's start. Default: soft, weight 1.
 
-    An empty trolley never leaves, so it costs nothing."""
+    An empty trolley costs nothing.
+    """
 
     name = "distance_from_last_pick_task_to_path_origin_cost"
     label_en = "Distance back to the start"

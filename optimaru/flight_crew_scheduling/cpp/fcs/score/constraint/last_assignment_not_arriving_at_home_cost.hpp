@@ -5,12 +5,8 @@
 
 namespace fcs {
 
-// Soft, weight 1'000: lastAssignmentNotArrivingAtHomeCost — the employee's
-// latest assignment does not land at their home airport, so they end the
-// roster stranded. Raw cost per employee = the number of their
-// latest-departure assignments (ties on the latest departure all count) that
-// arrive somewhere else, so 0 = the roster ends at home (an employee without
-// assignments costs 0).
+// Last assignments that do not land at the home airport. Per employee: the assignments at their
+// latest departure time (ties all count) that arrive elsewhere; 0 without assignments.
 struct LastAssignmentNotArrivingAtHomeCost final : ItineraryConstraint {
     static constexpr double kDefaultWeight = 1000.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;

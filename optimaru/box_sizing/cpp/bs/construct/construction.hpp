@@ -6,41 +6,21 @@
 
 namespace bs {
 
-// ---------------------------------------------------------------------------
-// Domain construction (runs before the engine)
-// ---------------------------------------------------------------------------
-// The engine's construction heuristic places one parcel at a time in the box
-// that scores best for it, which opens a size for nearly every parcel shape
-// and leaves the limit to the search. This greedy decides the sizes first:
+// The construction the Solver runs before the engine. The engine's own places one parcel at a time
+// and would open a size for nearly every parcel shape; this greedy decides the sizes first:
 //
-//   1. the open sizes start as the required boxes and those a seed ships in;
-//   2. while a parcel is taken by no open size, it opens the size that takes
-//      the most such parcels (ties: the cheaper size);
-//   3. then it opens, one at a time, the size with the largest saving: what
-//      the parcels that would move to it save, less the fixed cost of a size
-//      (Pricing::typeWeight). It stops at maxBoxTypes or when no size saves
-//      anything;
-//   4. every parcel still at -1 goes to the cheapest open size that takes it.
+//   1. The required boxes and those a seed ships in are open. Seeded parcels stay put.
+//   2. While no open size takes some parcel, open the size that takes the most
+//      such parcels (ties: the cheaper size).
+//   3. Then open the size with the largest saving, one at a time: what the
+//      parcels that would move to it save, less Pricing::typeWeight. Savings only
+//      shrink, so a size is evaluated again only at the top of the queue.
+//   4. Every parcel still at -1 goes to the cheapest open size that takes it.
 //
-// Savings only shrink as sizes open, so step 3 re-evaluates a size only when
-// it comes to the top of the queue (lazy greedy): the same picks as
-// evaluating every size every round.
-//
-// Step 2 is a greedy cover, which is not exact: with candidates that do not
-// nest (a tall box and a flat one), it can spend the limit on sizes that take
-// many parcels each and leave a parcel for one size more, although another
-// set of maxBoxTypes sizes takes them all. The start is then above the limit,
-// and closing the size that was one too many is a single CloseBoxMove
-// (bs_test builds such an instance).
-//
-// A parcel that already has a box (a seed) stays put, and every size a seed
-// ships in is open, also when the seed uses more sizes than maxBoxTypes. When
-// maxBoxTypes is reached with parcels no open size takes (at once, with such
-// a seed), step 4 puts each in the cheapest size that takes it and leaves the
-// limit broken for the search to repair: CloseBoxMove is the move that does.
-// A parcel no candidate takes at all, which a solve refuses before it gets
-// here, goes where it adds the least to the hard score. Requires
-// ScoreCalculator::prepare. Deterministic: no random draw.
+// Steps 2 and 3 stop at maxBoxTypes. If some parcel then has no open size, step 4 puts it in the
+// cheapest size that takes it: the start is over the limit and CloseBoxMove repairs it. This can
+// happen when the candidates do not nest (a tall box and a flat one), since step 2 is not exact, or
+// with a seed. Requires ScoreCalculator::prepare. No random draws.
 void constructGreedy(BoxSizingProblem& problem, const BoxRanking& ranking);
 
 }  // namespace bs

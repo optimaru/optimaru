@@ -1,4 +1,4 @@
-"""optimaru.box_sizing.models — the JSON contract."""
+"""The pydantic model and its engine conversion."""
 
 import json
 
@@ -16,7 +16,7 @@ def boxes_of(solved) -> dict:
 
 
 def test_the_field_names_are_the_contract():
-    """The WMS backend sends and reads these names: a rename is a breaking change."""
+    """The WMS backend reads and sends these names: a rename is a breaking change."""
     assert list(BoxSizingProblemModel.model_fields) == [
         "boxes",
         "parcels",
@@ -117,13 +117,12 @@ def test_billed_weight_and_shipping_cost_are_reported_per_box():
     assert [box.billed_weight for box in solved.boxes] == [0, 10 * 800 + 5 * 900, 3000]
     assert [box.shipping_cost for box in solved.boxes] == [0.0, 10 * 3.0 + 5 * 5.0, 8.0]
     assert solved.shipping_cost == 63.0
-    # At the default weights the shipping cost is reported, not scored.
+    # At the default weights the shipping cost is not scored.
     assert solved.score_soft == -80000.0
 
 
 def test_the_shipping_cost_moves_parcels_when_it_is_picked():
-    """S (bills 100) ships the small parcel at 2 against 3 in M: worth 30 of price, which a
-    weight of 10,000 makes worth more than the 70,000 of air the third size saves."""
+    """S (bills 100) ships a small parcel at 2, M at 3, and the limit of 3 allows every size."""
     from optimaru.box_sizing.constraints import BoxTypeLimitCost, ShippingCost, get_constraints
 
     model = BoxSizingProblemModel.model_validate(priced_data(max_box_types=3))
@@ -288,7 +287,7 @@ def test_the_refusal_counts_the_parcels_that_fit_nothing_and_names_five_more():
         "parcel 'pole-0' (31 x 5 x 5, weight 0) fits none of the candidate boxes: add a box that takes it, or "
         "leave it out (and 7 more: 'pole-1', 'pole-2', 'pole-3', 'pole-4', 'pole-5', ...)"
     ) in str(refusal.value)
-    # The engine says the same of a compiled problem.
+    # The engine refuses the same in a compiled problem.
     core = bs.BoxSizingProblem(
         [bs.Box("S", 10, 10, 10)], [bs.Parcel(f"pole-{i}", 11 + i, 5, 5) for i in range(3)] + [bs.Parcel("ok", 5, 5, 5)]
     )
@@ -311,8 +310,7 @@ def test_a_parcel_too_heavy_for_every_box_that_holds_it_is_refused():
 
 
 def test_the_fit_scan_tries_the_largest_box_first_and_still_finds_every_misfit():
-    """A parcel that fits only a small box with a higher weight limit is not refused because
-    the larger boxes come first in the scan."""
+    """A parcel that only a small box with a higher weight limit takes is not refused."""
     data = nested_data()
     data["boxes"][1]["max_weight"] = data["boxes"][2]["max_weight"] = 100  # M and L carry 100
     data["parcels"][0]["weight"] = 500  # the small parcel: only S (no limit) takes it
@@ -324,8 +322,7 @@ def test_the_fit_scan_tries_the_largest_box_first_and_still_finds_every_misfit()
 
 
 def test_a_solved_model_is_not_scanned_again_but_a_model_from_json_is():
-    """from_core reads a problem the engine has checked; the same data read as JSON is
-    validated in full."""
+    """from_core skips the scan for a problem the engine has checked; JSON is checked in full."""
     core = bs.BoxSizingProblem([bs.Box("S", 10, 10, 10)], [bs.Parcel("pole", 11, 5, 5, box=0)])
     bs.calculate_score(core)
     model = BoxSizingProblemModel.from_core(core)  # scored, not solved: the misfit is on the score

@@ -1,4 +1,4 @@
-"""Constraint spot checks: calculate_score on small hand-built schedules."""
+"""`calculate_score` on small schedules, by hand."""
 
 import optimaru.flight_crew_scheduling as fc
 
@@ -10,8 +10,7 @@ def _base(airport_count: int = 2, employee_count: int = 1) -> fc.FlightCrewSched
 
 
 def _with(schedule: fc.FlightCrewSchedule, flights, assignments) -> fc.FlightCrewSchedule:
-    """flights: (dep_airport, dep_min, arr_airport, arr_min); assignments:
-    (flight_index, employee_index, required_skill)."""
+    """Flights as (dep_airport, dep_min, arr_airport, arr_min), assignments as (flight, employee, required_skill)."""
     return fc.FlightCrewSchedule(
         schedule.airports,
         schedule.employees,
@@ -21,8 +20,7 @@ def _with(schedule: fc.FlightCrewSchedule, flights, assignments) -> fc.FlightCre
 
 
 def test_required_skill_cost():
-    # required_skill_cost: skill mismatch -100
-    # (+ last assignment not arriving home -1000).
+    # required_skill_cost -100; the last flight does not land at home -1000.
     s = _base()
     s = _with(s, [(0, 0, 1, 60)], [(0, 0, "1")])
     score = fc.calculate_score(s)
@@ -32,21 +30,20 @@ def test_required_skill_cost():
 
 
 def test_flight_conflict_cost():
-    # flight_conflict_cost: [0,10) x [1,11) overlap -> -10 (a home round trip, so soft 0).
+    # flight_conflict_cost: [0,10) and [1,11) overlap -10; a home round trip, so soft 0.
     s = _base()
     s = _with(s, [(0, 0, 0, 10), (0, 1, 0, 11)], [(0, 0, "Pilot"), (1, 0, "Pilot")])
     score = fc.calculate_score(s)
     assert (score.hard, score.soft) == (-10, 0)
-    # Merely touching ([10,20) after [0,10)) is not an overlap.
+    # Touching flights do not overlap.
     s = _base()
     s = _with(s, [(0, 0, 0, 10), (0, 10, 0, 20)], [(0, 0, "Pilot"), (1, 0, "Pilot")])
     assert fc.calculate_score(s).hard == 0
 
 
 def test_transfer_between_two_flights_cost():
-    # transfer_between_two_flights_cost: three 0->1 flights departing 0, 11, 13
-    # -> consecutive pairs (1,2), (2,3) both disconnected: -2
-    # (+ last assignment not arriving home -1000).
+    # transfer_between_two_flights_cost: three 0->1 flights at 0, 11 and 13, both connections broken -2; the
+    # last does not land at home -1000.
     s = _base()
     s = _with(
         s,
@@ -55,7 +52,7 @@ def test_transfer_between_two_flights_cost():
     )
     score = fc.calculate_score(s)
     assert (score.hard, score.soft) == (-2, -1000)
-    # A connected chain 0->1, 1->0 has no penalty.
+    # A connected chain 0->1, 1->0.
     s = _base()
     s = _with(s, [(0, 0, 1, 10), (1, 20, 0, 30)], [(0, 0, "Pilot"), (1, 0, "Pilot")])
     score = fc.calculate_score(s)
@@ -63,8 +60,7 @@ def test_transfer_between_two_flights_cost():
 
 
 def test_employee_unavailability_cost():
-    # employee_unavailability_cost: unavailable on the departure
-    # day/in flight -10, a day later 0.
+    # employee_unavailability_cost: -10 on the unavailable day, 0 a day later.
     day = 5
     for dep_day, expected in ((5, -10), (4, -10), (6, 0)):
         airports = [fc.Airport("A0")]
@@ -77,10 +73,8 @@ def test_employee_unavailability_cost():
 
 
 def test_first_last_not_home():
-    # last_assignment_not_arriving_at_home_cost and first_assignment_not_departing_from_home_cost
-    # employee 0 (home 0) 1->2, 2->3 (first assignment not
-    # departing home -1000, last not arriving home -1000); employee 1 (home 1) 1->2, 2->1 has
-    # no penalty.
+    # The home-airport costs. Employee 0 (home 0) flies 1->2, 2->3: -1000 for the first, -1000 for the last.
+    # Employee 1 (home 1) flies 1->2, 2->1: 0.
     airports = [fc.Airport(f"A{i}") for i in range(4)]
     employees = [
         fc.Employee("1", "E0", 0, ["Pilot"], set()),

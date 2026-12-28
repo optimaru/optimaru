@@ -8,9 +8,7 @@
 
 namespace fcs {
 
-// Per-employee itinerary contribution: everything the pairwise constraints
-// derive from one employee's set of assigned flights. Kept as raw counts;
-// weights and signs are applied when the score is assembled.
+// The raw counts of one employee's itinerary, before weights and signs.
 struct ItineraryStats {
     std::int64_t conflictPairs = 0;       // flightConflictCost
     std::int64_t transferMismatches = 0;  // transferBetweenTwoFlightsCost
@@ -18,8 +16,8 @@ struct ItineraryStats {
     std::int64_t lastNotHome = 0;         // lastAssignmentNotArrivingAtHomeCost
 };
 
-// One assignment as its employee's itinerary reads it: the flight's times and
-// airports side by side, so a walk over an itinerary stays in one array.
+// One assignment with its flight's times and airports, so that a walk over an itinerary stays in
+// one array.
 struct Leg {
     Minutes departure;
     Minutes arrival;
@@ -33,54 +31,38 @@ inline bool operator<(const Leg& a, const Leg& b) {
     return a.assignment < b.assignment;
 }
 
-// The flight-crew-scheduling score written out by hand: a full recompute. It
-// gives the final score of a solve and calculate_score, and is the reference
-// the default constraint assembly is checked against in the tests.
+// The full recompute: the final score of a default solve, and what the tests check the default
+// assembly against. Unassigned assignments (employee == -1) contribute nothing.
 //
-// Constraints (Score), the default assembly of fcs/constraints.hpp at
-// the components' kDefaultWeight:
-//   hard 1. requiredSkillCost   -100 per assignment whose employee lacks the
-//                                    required skill
-//   hard 2. flightConflictCost   -10 per same-employee pair of assignments
-//                                    with time-overlapping flights
-//                                    (aStart < bEnd && bStart < aEnd)
-//   hard 3. transferBetweenTwoFlightsCost
-//                                 -1 per same-employee departure-consecutive
-//                                    pair whose first arrival airport differs
-//                                    from the second departure airport.
-//                                    "Consecutive" means: pair (a, b) with dep(a) <
-//                                    dep(b) and no third assignment c of the
-//                                    employee with dep(a) <= dep(c) < dep(b)
-//                                    — so an `a` sharing its departure time
-//                                    with another assignment never starts a
-//                                    pair, while ties on b all count.
-//   hard 4. employeeUnavailabilityCost
-//                                -10 per assignment whose employee is
-//                                    unavailable on any calendar day of the
-//                                    flight ([depDate, arrDate] inclusive)
-//   soft 5. firstAssignmentNotDepartingFromHomeCost
-//                              -1000 per assignment with the employee's
-//                                    earliest departure time (ties all
-//                                    count) not departing from home
-//   soft 6. lastAssignmentNotArrivingAtHomeCost
-//                              -1000 per assignment with the employee's
-//                                    latest departure time (ties all count)
-//                                    not arriving at home
-// Unassigned assignments (employee == -1) contribute nothing: the
-// construction heuristic scores partially initialized solutions.
+//   requiredSkillCost            assignments whose employee lacks the skill
+//   flightConflictCost           pairs of one employee's flights that overlap
+//                                (aStart < bEnd && bStart < aEnd)
+//   transferBetweenTwoFlightsCost
+//                                consecutive pairs (a, b) of one employee where a
+//                                lands at another airport than b leaves from
+//   employeeUnavailabilityCost   assignments on an unavailable day of the employee,
+//                                departure to arrival date inclusive
+//   firstAssignmentNotDepartingFromHomeCost
+//                                assignments at the employee's earliest departure
+//                                time that do not leave from home
+//   lastAssignmentNotArrivingAtHomeCost
+//                                assignments at the employee's latest departure
+//                                time that do not land at home
+//
+// (a, b) is consecutive when dep(a) < dep(b) and no third assignment c of the employee has dep(a)
+// <= dep(c) < dep(b): an `a` that shares its departure time starts no pair, while every tied b
+// counts.
 class ScoreCalculator {
 public:
     static Score score(FlightCrewSchedule& schedule);
 
-    // Interns skills into dense ids, flattens the employee skill sets and
-    // unavailable days for O(1) lookup, and caches per-flight calendar days.
-    // Idempotent (guarded by FlightCrewSchedule::prepared). Must run before
-    // scoring; score/solve call it.
+    // Checks the schedule and fills its lookup tables (skill ids, unavailable days, days per
+    // flight). Does nothing on a prepared schedule. Needed before scoring; score() and solve() call
+    // it.
     static void prepare(FlightCrewSchedule& schedule);
 
     // Shared with the constraint components.
 
-    // Unary constraint predicates for one (assignment, employee) pairing.
     static bool missingRequiredSkill(const FlightCrewSchedule& schedule, int assignmentIndex,
                                      int employeeIndex);
     static bool unavailableEmployee(const FlightCrewSchedule& schedule, int assignmentIndex,
@@ -88,9 +70,8 @@ public:
 
     static Leg legOf(const FlightCrewSchedule& schedule, int assignmentIndex);
 
-    // Computes the pairwise stats of one itinerary, whose legs must already
-    // be sorted. `home` is the employee's home airport. O(n^2) worst case
-    // (n = the employee's assignment count, small in practice).
+    // The stats of one itinerary; `sorted` must be in itinerary order and `home` is the employee's
+    // home airport. O(n^2) in the worst case, for the few assignments of one employee.
     static ItineraryStats itineraryStats(int home, const std::vector<Leg>& sorted);
 };
 

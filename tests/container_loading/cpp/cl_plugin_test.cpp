@@ -1,26 +1,4 @@
-// Plugin-assembly (cl/constraints.hpp) tests, engine test/ style: check() + a
-// non-zero exit on any failure.
-//   (a) the default assembly on the engine's DecomposedObjective reproduces
-//       ScoreCalculator's full recompute on 300 random loadings (items in no
-//       list included)
-//   (b) incremental score == full recompute across 3000 random sequence moves
-//       driven through the engine's Editor protocol
-//   (c) each component's raw cost, hand-calculated: a positive and a zero
-//       case per constraint, read through constraint_costs()
-//   (a), (b), (g) and (h) run on problems with every input in use: stacking
-//       rules, layer limits, bottomOnly, a stack height and balance limits
-//       too
-//   (d) the catalog: info() off the default assembly == the components'
-//       kDefaultWeight / kDefaultLevel; the level and weight guards
-//   (e) weight / level overrides, only() and drop(), the opt-in costs picked
-//   (f) constraint_totals() explains exactly the reported score
-//   (g) every move preview == the applied score under ScoreChecks::Full, with
-//       every constraint weighted, repeated and shifted components included
-//   (h) a step-limited solve(problem, calculator) under ScoreChecks::Full; the
-//       score it reports == a fresh recompute of the same assembly
-//   (i) groupSplitCost's previews when both changed containers hold the same
-//       group, by hand: a group leaving one container, moving between two,
-//       and two groups changing at once
+// Tests of the constraint components and the assembly (cl/constraints.hpp).
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -93,10 +71,8 @@ Score scoreWith(DecomposedCalculator& calculator, ContainerLoadingProblem& p) {
     return calculator.score();
 }
 
-// A problem every constraint has something to say about: weight limits,
-// stacking limits, unloading orders, groups, containers of two sizes and
-// costs; and, drawn from a generator of their own, stacking rules, layer
-// limits, bottomOnly items, a stack height and balance limits.
+// A problem every constraint has something to count on: weight, stacking and balance limits,
+// unloading orders, groups, stacking rules and containers of two sizes and costs.
 ContainerLoadingProblem busyProblem(std::uint64_t seed, int containers = 4, int items = 36) {
     std::mt19937_64 rng(seed);
     ContainerLoadingProblem p;
@@ -157,7 +133,7 @@ ContainerLoadingProblem busyProblem(std::uint64_t seed, int containers = 4, int 
     return p;
 }
 
-// Every item in a random list, at a random place; `leaveOut` of them in none.
+// Every item in a random list, at a random place; a share `leaveOut` of them in none.
 void scatter(ContainerLoadingProblem& p, std::mt19937_64& rng, double leaveOut) {
     std::uniform_real_distribution<double> unit(0.0, 1.0);
     for (Container& container : p.containers) container.items.clear();
@@ -169,9 +145,7 @@ void scatter(ContainerLoadingProblem& p, std::mt19937_64& rng, double leaveOut) 
     }
 }
 
-// -------------------------------------------------------------------------
-// (a) The default assembly == the full recompute, on random loadings.
-// -------------------------------------------------------------------------
+// The default assembly == the full recompute, on random loadings.
 void verifyAssemblyParity() {
     std::printf("== (a) Default assembly == ScoreCalculator ==\n");
     DecomposedCalculator calculator;
@@ -198,9 +172,7 @@ void verifyAssemblyParity() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (b) Incremental == full recompute across random moves.
-// -------------------------------------------------------------------------
+// Random walk: incremental == a fresh calculator of the same assembly.
 void verifyIncremental() {
     std::printf("== (b) Incremental == full recompute ==\n");
     ContainerLoadingProblem p = busyProblem(7);
@@ -276,10 +248,7 @@ void verifyIncremental() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (c) Each component's raw cost on hand-built instances, read through
-// constraint_costs(): the raw per-container numbers before weight and level.
-// -------------------------------------------------------------------------
+// One component's raw costs, read through constraint_costs().
 std::vector<double> rawCosts(ContainerLoadingProblem& p, const std::string& name) {
     DecomposedCalculator calculator;
     addDefaultConstraints(calculator);
@@ -335,8 +304,8 @@ void verifyRawCostsByHand() {
               "stackingLoadCost: 0 with the limited item on top");
     }
     {
-        // unloadingOrderCost: stops 1, 2, 3 in a row; loaded 1, 2, 3 every
-        // later item is in the way of every earlier one.
+        // unloadingOrderCost: stops 1, 2, 3 in a row; loaded 1, 2, 3, every later item is in the
+        // way of every earlier one.
         ContainerLoadingProblem p;
         addContainer(p, 12, 4, 4);
         std::vector<int> items;
@@ -352,8 +321,8 @@ void verifyRawCostsByHand() {
         p.containers[0].items = items;
         check(rawCosts(p, "unloadingOrderCost") == std::vector<double>{0.0},
               "unloadingOrderCost: 0 loaded last stop first");
-        // Reach: a later item wholly within the reach of an earlier item's
-        // door-side face is not in its way.
+        // Reach: a later item wholly within reach of an earlier one's door-side face is not in its
+        // way.
         std::reverse(items.begin(), items.end());
         p.containers[0].items = items;
         p.reachLength = 4;
@@ -364,8 +333,7 @@ void verifyRawCostsByHand() {
               "unloadingOrderCost with a reach of 8: nothing counts");
     }
     {
-        // Lifted off by hand: a later item on top of an earlier one is not in
-        // its way; the pairs left are reported per container.
+        // Lifted off by hand: a later item on top of an earlier one is not in its way.
         ContainerLoadingProblem p;
         addContainer(p, 4, 4, 8);
         const int below = addItem(p, 4, 4, 4);
@@ -386,8 +354,8 @@ void verifyRawCostsByHand() {
         check(p.containers[0].unloadingViolations.empty(), "unloading violations: none left");
     }
     {
-        // stopZoneCost: zones of 4 for stop 1 (at the door) and stop 2 (the
-        // last, back to the closed end) in a space 12 long.
+        // stopZoneCost: zones of 4 for stop 1 (at the door) and stop 2 (the last, back to the
+        // closed end) in a space 12 long.
         ContainerLoadingProblem p;
         addContainer(p, 12, 4, 4);
         const int early = addItem(p, 4, 4, 4);
@@ -409,8 +377,8 @@ void verifyRawCostsByHand() {
               "stopZoneCost: 0 without zones");
     }
     {
-        // stackingRuleCost: "b" may not stand on "a"; a layer limit of 2 on
-        // the bottom of a column of 3.
+        // stackingRuleCost: "b" may not stand on "a"; a layer limit of 2 on the bottom of a column
+        // of 3.
         ContainerLoadingProblem p;
         addContainer(p, 4, 4, 12);
         addContainer(p, 4, 4, 12);
@@ -428,8 +396,8 @@ void verifyRawCostsByHand() {
               "stackingRuleCost: 0 with the rule the other way round and room for 3 layers");
     }
     {
-        // balanceLimitCost: a 4 x 4 item in the corner of an 8 x 8 floor is
-        // half of the half length off; a limit of 0.1 along x: 40.
+        // balanceLimitCost: a 4 x 4 item in the corner of an 8 x 8 floor is half of the half length
+        // off; a limit of 0.1 along x: 40.
         ContainerLoadingProblem p;
         addContainer(p, 8, 8, 8);
         addContainer(p, 8, 8, 8);
@@ -443,8 +411,7 @@ void verifyRawCostsByHand() {
               "balanceLimitCost: 0 at the limit");
     }
     {
-        // optionalItemCost and the priorities: in a space with room for one
-        // cube, an optional cube of priority 3 left out.
+        // optionalItemCost: room for one cube, an optional cube of priority 3 left out.
         ContainerLoadingProblem p;
         addContainer(p, 4, 4, 4);
         addContainer(p, 4, 4, 4);
@@ -460,8 +427,8 @@ void verifyRawCostsByHand() {
               "unplacedItemCost: a required item counts its priority");
     }
     {
-        // incompleteGroupCost and singleContainerCost: globals, one total. A
-        // group of three in containers with room for one cube each.
+        // incompleteGroupCost and singleContainerCost (one total each): a group of three in
+        // containers with room for one cube each.
         ContainerLoadingProblem p;
         for (int c = 0; c < 3; ++c) addContainer(p, 4, 4, 4);
         for (int i = 0; i < 4; ++i) addItem(p, 4, 4, 4);
@@ -484,8 +451,8 @@ void verifyRawCostsByHand() {
               "none of it placed costs 0");
     }
     {
-        // segregationCost: two classes that may not share a container, then
-        // a distance of 2 between cubes that touch.
+        // segregationCost: two classes that may not share a container, then a distance of 2 between
+        // cubes that touch.
         ContainerLoadingProblem p;
         addContainer(p, 12, 4, 4);
         addContainer(p, 12, 4, 4);
@@ -504,8 +471,8 @@ void verifyRawCostsByHand() {
               "segregationCost: 0 with no pair the rules name");
     }
     {
-        // axleLoadCost: groups at 0 and 10 of a space 10 long, 60 on each; an
-        // item of 100 with its middle at 2 puts 80 on the front: 20 over.
+        // axleLoadCost: groups at 0 and 10 of a space 10 long, 60 on each; an item of 100 with its
+        // middle at 2 puts 80 on the front: 20 over.
         ContainerLoadingProblem p;
         addContainer(p, 10, 4, 4);
         addContainer(p, 10, 4, 4);
@@ -520,12 +487,11 @@ void verifyRawCostsByHand() {
               "axleLoadCost: 0 at the limit");
     }
     {
-        // shippingCost: the price of the billed weight, max(placed weight +
-        // tare, ceil(volume / dimDivisor)). Container 0: 7 + 2 = 9 against
-        // ceil(64 / 10) = 7, so 9, in (5, 10]: 3. Container 1 (zone "far"): 7
-        // against ceil(64 / 4) = 16, so 16, in (10, 20]: 8. Container 2 holds
-        // only an unplaced item: 0. (The weight limits keep every billed
-        // weight within the top break: prepare refuses one that could pass.)
+        // shippingCost: the price of max(placed weight + tare, ceil(volume / dimDivisor)).
+        // Container 0: max(7 + 2, ceil(64 / 10) = 7) = 9, in (5, 10]: 3.
+        // Container 1 (zone "far"): max(7, ceil(64 / 4) = 16) = 16, in (10, 20]: 8.
+        // Container 2 holds only an unplaced item: 0.
+        // The weight limits keep every billed weight within the top break, or prepare would refuse.
         ContainerLoadingProblem p;
         addContainer(p, 4, 4, 4);
         addContainer(p, 4, 4, 4);
@@ -548,7 +514,6 @@ void verifyRawCostsByHand() {
               "shippingCost: 0 without rate tables");
     }
     {
-        // usedContainerCost: the container's cost when something stands in it.
         ContainerLoadingProblem p;
         addContainer(p, 4, 4, 4);
         addContainer(p, 4, 4, 4);
@@ -561,7 +526,6 @@ void verifyRawCostsByHand() {
               "item cost 0");
     }
     {
-        // usedLengthCost and loadBalanceCost.
         ContainerLoadingProblem p;
         addContainer(p, 8, 8, 8);
         addContainer(p, 8, 8, 8);
@@ -575,7 +539,7 @@ void verifyRawCostsByHand() {
               "loadBalanceCost: 0 for a centred load");
     }
     {
-        // groupSplitCost: a global, one total.
+        // groupSplitCost: one total.
         ContainerLoadingProblem p;
         for (int c = 0; c < 3; ++c) addContainer(p, 10, 10, 10);
         std::vector<int> order;
@@ -600,9 +564,6 @@ void verifyRawCostsByHand() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (d) The catalog.
-// -------------------------------------------------------------------------
 bool throwsInvalid(const std::function<void()>& call) {
     try {
         call();
@@ -649,8 +610,8 @@ void verifyCatalog() {
                   rowIs<SingleContainerCost>(rows[16], "singleContainerCost", hard, 1.0, true),
           "info(): the three globals last");
     {
-        // The decoder's default weights are the default assembly's, read by
-        // name: a renamed component or a changed default fails here.
+        // The decoder's default weights are the default assembly's, read by name: a renamed
+        // component or a changed default fails here.
         DecomposedCalculator calculator;
         addDefaultConstraints(calculator);
         const BreakWeights read = breakWeightsOf(calculator);
@@ -678,13 +639,10 @@ void verifyCatalog() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (e) Overrides and partial assemblies.
-// -------------------------------------------------------------------------
 void verifyOverrides() {
     std::printf("== (e) Overrides and partial assemblies ==\n");
-    // Container 0 (cost 2, limit 10): two items of weight 8 and 7, the load 8
-    // long. Container 1: one item of a group whose other item is in 0.
+    // Container 0 (cost 2, limit 10): two items of weight 8 and 7, the load 8 long. Container 1:
+    // one item of a group whose other item is in 0.
     ContainerLoadingProblem p;
     addContainer(p, 10, 4, 4);
     addContainer(p, 10, 4, 4);
@@ -724,9 +682,8 @@ void verifyOverrides() {
                 .weight("usedLengthCost", 0.5)
                 .weight("loadBalanceCost", 0.01)
                 .into(calculator);
-        // Lengths 8 and 4; balance: container 0's load spans x 0..8 of 10 with
-        // the heavier item at the back (centre of gravity x = 58/15), container
-        // 1's sits at x 0..4.
+        // Container 0's load spans x 0..8 of 10 with the heavier item at the back: centre of
+        // gravity x = 58/15. Container 1's load spans x 0..4.
         const double balance0 = std::floor(1000.0 * (5.0 - 58.0 / 15.0) / std::sqrt(29.0) + 0.5);
         const double balance1 = std::floor(1000.0 * 3.0 / std::sqrt(29.0) + 0.5);
         checkScore("the opt-in costs picked: length x 0.5, balance x 0.01",
@@ -766,9 +723,6 @@ void verifyConstraintTotals() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (g) Previews, with every constraint weighted and some repeated.
-// -------------------------------------------------------------------------
 ConstraintAssembly copyOf(const std::string& name) {
     ConstraintAssembly copy = defaultConstraints();
     copy.only({name});
@@ -855,9 +809,7 @@ void verifyPreviews() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (i) groupSplitCost previews where both changed units share a group.
-// -------------------------------------------------------------------------
+// groupSplitCost previews where both changed units share a group.
 void verifyGroupSplitPreviews() {
     std::printf("== (i) groupSplitCost previews, two units sharing a group ==\n");
     ContainerLoadingProblem p;
@@ -891,7 +843,7 @@ void verifyGroupSplitPreviews() {
     };
     const std::vector<std::vector<int>> start = {p.containers[0].items, p.containers[1].items,
                                                  p.containers[2].items};
-    // Check a served preview against the applied move and the hand count, then undo.
+    // Checks a served preview against the applied move and the hand count, then undoes it.
     const auto expect = [&](const std::string& label, bool served, const Score& preview,
                             const std::vector<std::vector<int>>& after, double soft) {
         check(served, label + ": the preview is served");
@@ -925,9 +877,6 @@ void verifyGroupSplitPreviews() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (h) ScoreChecks::Full solves on the plugin path.
-// -------------------------------------------------------------------------
 void verifyFullAssertSolve() {
     std::printf("== (h) FULL_ASSERT plugin solve ==\n");
     for (const bool weighted : {false, true}) {

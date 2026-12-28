@@ -1,19 +1,4 @@
-// Plugin-assembly (bs/constraints.hpp) tests, engine test/ style: check() + a
-// non-zero exit on any failure:
-//   (a) the default assembly scores like the full recompute (ScoreCalculator) on
-//       random assignments (identical with whole costs, within rounding with
-//       fractional ones)
-//   (b) incremental == a fresh calculator across a random walk through the
-//       engine's Editor, with every constraint picked (the opt-in ones
-//       included, on shipping prices)
-//   (c) each component's raw cost by hand: a violating and a clean case
-//   (d) the catalog read off the default assembly, and the knob guards
-//   (e) partial assemblies, re-weights, level flips, a repeat with an offset
-//   (f) boxTypeCost: a weight on it is the fixed cost of one more size, and
-//       the solve with it stocks fewer sizes
-//   (g) a solve under ScoreChecks::Full through the assembly, and its score
-//       against the full recompute; the opt-in costs at weight 0 leave
-//       the default solve as it is
+// Tests of the constraint components and the assembly (bs/constraints.hpp).
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -74,7 +59,7 @@ void verifyAssemblyParity() {
             addDefaultConstraints(calculator);
             const Score plugin = scoreWith(calculator, p);
             const Score full = ScoreCalculator::score(p);
-            // Whole costs: every sum is exact, so the doubles are identical.
+            // Whole costs: every sum is exact.
             const bool same = costStep == 0.37 ? sameScore(plugin, full) : plugin == full;
             if (!same) ++mismatches;
         }
@@ -92,9 +77,7 @@ ConstraintAssembly everyConstraint() {
     return assembly;
 }
 
-// -------------------------------------------------------------------------
-// (b) Incremental == fresh recompute, every constraint picked.
-// -------------------------------------------------------------------------
+// Random walk: incremental == a fresh calculator, with every constraint picked.
 void verifyIncremental() {
     std::printf("== (b) Incremental == fresh recompute ==\n");
     BoxSizingProblem p = randomInstance(9, 40, 3, 13, 250.0);
@@ -194,8 +177,8 @@ void verifyRawCostsByHand() {
               "boardAreaCost: 4 x 220,000 and 3 x 520,000");
     }
     {
-        // Divisor 5,000: B0 (6,000,000 mm3) bills at least 1,200 g, B1
-        // (24,000,000) 4,800 g. Breaks at 1,000 / 2,000 / 5,000 g.
+        // Divisor 5,000: B0 (6,000,000 mm3) bills at least 1,200 g, B1 (24,000,000) 4,800 g. The
+        // breaks are at 1,000, 2,000 and 5,000 g.
         BoxSizingProblem p = twoBoxes();
         for (Box& box : p.boxes) box.dimDivisor = 5000;
         p.boxes[0].maxWeight.reset();
@@ -238,9 +221,6 @@ void verifyRawCostsByHand() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (d) The catalog and the guards.
-// -------------------------------------------------------------------------
 bool throwsInvalid(const std::function<void()>& edit) {
     try {
         edit();
@@ -284,13 +264,10 @@ void verifyCatalog() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (e) Partial assemblies and overrides.
-// -------------------------------------------------------------------------
 void verifyOverrides() {
     std::printf("== (e) Partial assemblies and overrides ==\n");
-    // B0 carries 1,000 at cost 2.5, B1 is required. P0 (x4, 1,300 g) in B0:
-    // weight 300 over, void 4 x 5,000,000, cost 4 x 2.5 = 10. Two sizes.
+    // B0 carries 1,000 at cost 2.5, B1 is required. P0 (x4, 1,300 g) in B0: 300 over the weight,
+    // void 4 x 5,000,000, cost 4 x 2.5 = 10. Two sizes.
     BoxSizingProblem p = twoBoxes();
     addParcel(p, 100, 100, 100, 0, /*quantity*/ 4, /*weight*/ 1300);
     {
@@ -327,7 +304,7 @@ void verifyOverrides() {
               "boxTypeCost: 50 per size; its exponent shapes the count");
     }
     {
-        // A repeat: the void again, squared beyond 1,000,000 per box, at 1e-9.
+        // The void again, squared beyond 1,000,000 per box, at 1e-9.
         ConstraintAssembly assembly = defaultConstraints();
         ConstraintAssembly repeat = defaultConstraints();
         repeat.only({"voidVolumeCost"});
@@ -343,9 +320,7 @@ void verifyOverrides() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (f) boxTypeCost is the fixed cost of one more size.
-// -------------------------------------------------------------------------
+// boxTypeCost is the fixed cost of one more size: a solve with it stocks fewer.
 void verifyBoxTypeCost() {
     std::printf("== (f) boxTypeCost: the fixed cost of a size ==\n");
     const auto solveWith = [](double typeWeight) {
@@ -369,9 +344,8 @@ void verifyBoxTypeCost() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (g) FULL_ASSERT solve through the assembly.
-// -------------------------------------------------------------------------
+// A solve under ScoreChecks::Full through the assembly. The costs at weight 0 leave the default
+// solve as it is.
 void verifyFullAssertSolve() {
     std::printf("== (g) FULL_ASSERT plugin solve ==\n");
     for (bool everything : {false, true}) {

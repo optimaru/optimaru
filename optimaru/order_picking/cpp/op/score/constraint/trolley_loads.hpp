@@ -15,25 +15,19 @@ namespace op {
 
 namespace detail {
 
-// ---------------------------------------------------------------------------
-// TrolleyLoads -- one view of the trolleys for every component
-// ---------------------------------------------------------------------------
-// The four components read two things off a trolley: the walk along its picks
-// and what every order takes on it. They share this context:
+// What the four components read of a trolley, kept once for all of them:
 //   - per trolley, the distances summed along the walk in both directions, so
-//     a run of it has its length in one subtraction;
+//     that the length of a run of it is one subtraction;
 //   - per (order, trolley), the volume and the number of picks, and from them
-//     the buckets a trolley needs and the orders it carries.
-// A changed list is marked (on_list_changed) and taken up when a component
-// next reads it. A move preview (the sequence shape's piecewise contract)
-// joins the runs of the candidate list in one distance each, and looks only
-// at the orders of the picks that leave the trolley or join it. The
-// order-consolidation move (solver.cpp) reads the (order, trolley) tables
+//     the buckets a trolley needs and its distinct orders.
+// A changed list is marked (on_list_changed) and taken up when it is next read. A move preview
+// joins the runs of the candidate list with one distance each and looks only at the orders of the
+// picks that leave or join the trolley. The order-consolidation move (solver.cpp) reads the tables
 // too, after settle().
 struct TrolleyLoads final : optimaru::ResetOnceContext {
     static constexpr const char* kKey = "op.trolley-loads.v1";
 
-    // The raw figures of one trolley.
+    // The raw figures of one trolley, before weights.
     struct Totals {
         std::int64_t outbound = 0;  // meters: start -> first pick -> ... -> last pick
         std::int64_t back = 0;      // meters: last pick -> start
@@ -73,8 +67,7 @@ struct TrolleyLoads final : optimaru::ResetOnceContext {
         stale_.push_back(trolley);
     }
 
-    // `trolley` holding `members`: the kept figures when that is what it
-    // holds now, a walk otherwise.
+    // `trolley` holding `members`: the kept figures when it holds them now, a walk otherwise.
     Totals holding(int trolley, const std::vector<int>& members) const {
         const TrolleyState& now = taken(trolley);
         if (now.picks == members) return now.totals;
@@ -87,7 +80,7 @@ struct TrolleyLoads final : optimaru::ResetOnceContext {
             previous = &picks_[pick];
             change(pick, +1);
         }
-        // An empty trolley never leaves its start, whatever the table says of it.
+        // Without picks there is no way back, whatever the distance table says.
         totals.back = members.empty() ? 0 : meters(*previous, start);
         takeChanges([&](int /*order*/, std::int64_t volume, int /*count*/) {
             totals.buckets +=
@@ -149,8 +142,8 @@ struct TrolleyLoads final : optimaru::ResetOnceContext {
         return totals;
     }
 
-    // Takes up every changed list. A move that reads the tables below calls
-    // it first; while it edits lists the tables stay as they were.
+    // Takes up every changed list. A move calls it before it reads the tables below; they do not
+    // change while it edits lists.
     void settle() const {
         while (!stale_.empty()) taken(stale_.back());
     }
@@ -188,19 +181,19 @@ private:
     std::size_t cell(int order, int trolley) const {
         return static_cast<std::size_t>(order) * trolleys_.size() + trolley;
     }
-    // Where the walk starts and ends, as a pick of no order.
+    // The start and end of the walk, as a pick of no order.
     static Pick startOf(const Trolley& trolley) { return {trolley.location, -1, 0}; }
     std::int64_t meters(const Pick& from, const Pick& to) const {
         return calculateDistance(solution_->warehouse, from.location, to.location);
     }
 
-    // What the walk from one pick on to the next adds.
+    // What the walk adds from one pick to the next.
     Sums leg(const Pick& from, const Pick& to) const {
         return {meters(from, to), meters(to, from)};
     }
     Sums firstLeg(const Pick& start, const Pick& to) const { return {meters(start, to), 0}; }
 
-    // The orders whose picks change, with the net change of each.
+    // Records the net change per order.
     void change(int pick, int sign) const {
         const Pick& task = picks_[pick];
         if (changedCount_[task.order] == 0 && changedVolume_[task.order] == 0)
@@ -208,9 +201,8 @@ private:
         changedCount_[task.order] += sign;
         changedVolume_[task.order] += std::int64_t{sign} * task.volume;
     }
-    // onChange(order, volume, picks) for every order with a net change, which
-    // is forgotten. An order can be listed twice (its changes met at zero in
-    // between); the second time nothing is left of it.
+    // Calls onChange(order, volume, picks) for every order with a net change, and forgets it. An
+    // order listed twice has nothing left the second time.
     template <typename OnChange>
     void takeChanges(OnChange&& onChange) const {
         for (const int order : changed_) {
@@ -228,8 +220,8 @@ private:
         if (state.stale) takeUp(trolley, state);
         return state;
     }
-    // Takes up a changed list: the picks between the unchanged head and the
-    // unchanged tail are walked again, the sums of the tail shift.
+    // Takes up a changed list: only the picks between the unchanged head and the unchanged tail are
+    // walked again.
     void takeUp(int trolley, TrolleyState& state) const {
         const Trolley& facts = solution_->trolleys[trolley];
         std::vector<int>& kept = state.picks;
@@ -257,7 +249,7 @@ private:
             count_[at] += count;
         });
 
-        // along[k + 1] is the walk through pick k.
+        // along[k + 1] covers the walk through pick k.
         std::vector<Sums>& along = state.along;
         const auto changedAt = along.begin() + static_cast<std::ptrdiff_t>(head) + 1;
         if (picks.size() >= kept.size())
@@ -280,7 +272,7 @@ private:
         state.totals.outbound = along.back().forward;
         state.totals.back = kept.empty() ? 0 : meters(picks_[kept.back()], start);
         state.stale = false;
-        // Usually the last one marked.
+        // It is usually the last one marked.
         for (std::size_t i = stale_.size(); i-- > 0;) {
             if (stale_[i] != trolley) continue;
             stale_[i] = stale_.back();

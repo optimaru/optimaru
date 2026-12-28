@@ -1,18 +1,15 @@
-"""Pydantic JSON contract for the box-sizing domain.
+"""The box-sizing problem as a pydantic model, the JSON contract, with boxes by id.
 
-The canonical problem as JSON. The engine holds a parcel's box as a position in
-`boxes`; the model names it by the box's id::
+`to_core()` builds the engine's `BoxSizingProblem` (boxes by index), `from_core()` the model back, with the
+parcels' boxes and results::
 
     from optimaru.box_sizing.models import BoxSizingProblemModel
 
-    model = BoxSizingProblemModel.model_validate(data)        # JSON -> pydantic
-    solved = bs.solve(model, time_limit_seconds=5.0)          # a new model, with the outputs
+    model = BoxSizingProblemModel.model_validate(data)
+    solved = bs.solve(model, time_limit_seconds=5.0)          # a new, solved model
     print(solved.box_types_used, solved.void_volume, solved.fill_ratio)
 
-Lengths and weights are whole numbers in the caller's unit (the guide's examples use mm
-and g). The canonical problem carries no constraint weights (``extra="forbid"``): weights
-come only from constraint selections, and the defaults are the C++ components'
-(``box_sizing.constraint_info()``).
+Lengths and weights are whole numbers in the caller's unit.
 """
 
 from __future__ import annotations
@@ -38,13 +35,12 @@ __all__ = [
     "with_initial_solution",
 ]
 
-#: The largest side and weight the engine takes (ScoreCalculator::kMaxSide, kMaxWeight).
+#: The engine's limits on a side and a weight (ScoreCalculator::kMaxSide, kMaxWeight).
 MAX_SIDE = 2_000_000
 MAX_WEIGHT = 1_000_000_000_000
-#: No quantity can be larger: the engine refuses a shipped volume above 2^53 (kMaxVolume).
+#: The engine refuses a shipped volume above 2^53 (kMaxVolume), so no quantity can be larger.
 MAX_QUANTITY = 2**53
-#: The largest weight break of a rate table and the largest dim_divisor (a dimensional weight
-#: can pass MAX_WEIGHT).
+#: The largest weight break and dim_divisor; a dimensional weight can pass MAX_WEIGHT.
 MAX_BREAK = 2**62
 
 
@@ -94,8 +90,9 @@ class BoxModel(StrictModel):
 
 
 class ParcelModel(StrictModel):
-    """The packed content of one shipment, by its bounding size. It fits a box when its three
-    sides, sorted, are each at most the box's sorted sides (any rotation)."""
+    """The packed content of one shipment, by its bounding size. It fits a box when its three sides, sorted, are
+    each at most the box's sorted sides.
+    """
 
     id: str = Field(min_length=1, description="Unique parcel identifier.")
     length: int = Field(gt=0, le=MAX_SIDE)
@@ -119,8 +116,9 @@ class RateBreakModel(StrictModel):
 
 
 class RateTableModel(StrictModel):
-    """What one shipment costs to ship, by its billed weight: the price of the first break whose
-    `max_weight` is at least the billed weight."""
+    """What one shipment costs to ship: the price of the first break whose `max_weight` is at least the billed
+    weight.
+    """
 
     zone: str | None = Field(
         default=None, min_length=1, description="The parcels it prices (`ParcelModel.zone`); None = those without one."
@@ -131,19 +129,17 @@ class RateTableModel(StrictModel):
 
 
 def _sides(thing) -> tuple[int, int, int]:
-    """The three sides, ascending: a parcel may be turned any way."""
+    """The three sides, ascending."""
     low, middle, high = sorted((thing.length, thing.width, thing.height))
     return low, middle, high
 
 
 def _parcels_no_box_takes(boxes: list[BoxModel], parcels: list[ParcelModel]) -> list[ParcelModel]:
-    """The parcels that fit none of `boxes`, by size in some rotation and by weight (the
-    engine's BoxSizingProblem::fits).
+    """The parcels that fit none of `boxes` by size (any rotation) and weight, as the engine's
+    BoxSizingProblem::fits.
 
-    The boxes are tried largest volume first, so a parcel that fits is usually found at the
-    first or second box and the scan is close to one pass over the parcels (a long parcel can
-    miss a larger box that is shorter); only a parcel that fits none is tried against every
-    box."""
+    Largest box first, so a parcel that fits is usually found at the first or second box.
+    """
     candidates = sorted(
         ((*_sides(box), box.max_weight) for box in boxes),
         key=lambda sides: sides[0] * sides[1] * sides[2],
@@ -218,14 +214,14 @@ class BoxSizingProblemModel(StrictModel):
 
     @model_validator(mode="after")
     def _validate(self, info: ValidationInfo) -> BoxSizingProblemModel:
-        # `from_core` reads a problem the engine has just checked: it passes this context so
-        # the scan over the parcels is not made a second time on the way out of a solve.
+        # from_core passes this context for a problem the engine has just checked, which saves the scan over the
+        # parcels.
         return self._check(fits=not (info.context or {}).get("checked_by_the_engine", False))
 
     def _check(self, *, fits: bool = True) -> BoxSizingProblemModel:
-        """Ids are unique, a parcel's box is a candidate, and the problem can be feasible at all:
-        every parcel fits some candidate (skipped with ``fits=False``), and the required boxes
-        fit under the limit."""
+        """Ids are unique, a parcel's box is a candidate, the required boxes fit under the limit, and (unless
+        ``fits=False``) every parcel fits some candidate.
+        """
         box_ids = [box.id for box in self.boxes]
         if len(box_ids) != len(set(box_ids)):
             raise ValueError("box ids must be unique")
@@ -238,8 +234,7 @@ class BoxSizingProblemModel(StrictModel):
                 raise ValueError(f"parcel {parcel.id!r}: box {parcel.box!r} is not one of the candidate boxes")
         misfits = _parcels_no_box_takes(self.boxes, self.parcels) if fits else []
         if misfits:
-            # The first one in full and up to five more by id, with their count: the engine's
-            # message (ScoreCalculator::requireSolvable).
+            # The engine's message (ScoreCalculator::requireSolvable).
             parcel, more = misfits[0], misfits[1:]
             others = ""
             if more:
@@ -257,8 +252,9 @@ class BoxSizingProblemModel(StrictModel):
         return self
 
     def _check_rates(self) -> None:
-        """One rate table per zone, breaks ascending, and a table for every parcel's zone (the
-        engine's checks; it also refuses a billed weight above a table's top break)."""
+        """One rate table per zone, breaks ascending, and a table for every parcel's zone. The engine also refuses
+        a billed weight above a table's top break.
+        """
         zones = set()
         for table in self.rate_tables:
             name = "the rate table without a zone" if table.zone is None else f"the rate table of zone {table.zone!r}"
@@ -278,9 +274,8 @@ class BoxSizingProblemModel(StrictModel):
                 raise ValueError(f"parcel {parcel.id!r}: {missing}: add a rate table for it")
 
     def to_core(self) -> _core.BoxSizingProblem:
-        """pydantic -> engine object (the output fields are ignored; the engine recomputes them)."""
-        # The fields stay mutable after validation. The engine checks the fit itself when it
-        # solves (ScoreCalculator::requireSolvable), with the same message.
+        """The engine object of this model. The results are not passed on: the engine recomputes them."""
+        # The fields can change after validation. The engine checks the fit itself, with the same message.
         self._check(fits=False)
         position = {box.id: index for index, box in enumerate(self.boxes)}
         return _core.BoxSizingProblem(
@@ -316,7 +311,7 @@ class BoxSizingProblemModel(StrictModel):
 
     @classmethod
     def from_core(cls, problem: _core.BoxSizingProblem) -> BoxSizingProblemModel:
-        """engine object -> pydantic, including the boxes of the parcels, the score and the derived outputs."""
+        """The model of an engine object, with the parcels' boxes, the score and the results."""
         boxes = problem.boxes
         shipped = problem.parcels_per_box()
         rate_tables = problem.rate_tables
@@ -373,15 +368,12 @@ class BoxSizingProblemModel(StrictModel):
             "board_area": problem.board_area(),
             "shipping_cost": None if shipping is None else sum(shipping),
         }
-        # A problem the engine has solved or scored: the fit of every parcel is its to check.
         return cls.model_validate(data, context={"checked_by_the_engine": True})
 
 
 def parameter_uses(problem: BoxSizingProblemModel) -> list[ParameterUse]:
     """The parameters `problem` sets that act only through a cost (docs/input-fields.md). A selection without any
     of their costs is refused.
-
-    The sizes and the quantities are required, so never "set".
     """
     uses = []
     for box in problem.boxes:
@@ -405,17 +397,11 @@ def parameter_uses(problem: BoxSizingProblemModel) -> list[ParameterUse]:
 
 
 def with_initial_solution(problem, solution):
-    """Return a copy of `problem` whose search starts from `solution`.
+    """A copy of `problem` whose search starts from `solution`: a solved model, or a dict of that shape.
 
-    `solution` is a solved problem (what `solve` returned for a model), or a plain dict of
-    that shape (the JSON the API returned). Parcels are matched by id, and a parcel's `box`
-    is a box id, so the solution may list the boxes in another order. A parcel the solution
-    leaves out, or holds without a box, is placed around the others by the construction, and
-    only it, so a complete solution starts the search exactly from it. `problem` is not
-    mutated; the copy has `warm_start` set.
-
-    Raises ValueError naming the parcel for an unknown or repeated id and for a `box` that
-    is not one of the problem's candidate boxes.
+    Parcels are matched by id and boxes named by id, so the solution may list the boxes in another order. A
+    parcel left out, or without a box, is placed by the construction. Raises ValueError for an unknown or
+    repeated parcel id and for a `box` that is not a candidate.
     """
     if not isinstance(problem, BoxSizingProblemModel):
         raise TypeError(f"problem must be a BoxSizingProblemModel: {type(problem)!r}")
@@ -438,11 +424,11 @@ def with_initial_solution(problem, solution):
 
 
 def disruption(solved, reference) -> DisruptionReport:
-    """How far `solved` (a solved model) moved from `reference` (another, or its dict), matched by parcel id.
+    """How far `solved` moved from `reference`, two solved models (or dicts) matched by parcel id.
 
-    ``changed`` is the parcels in another box than in `reference` (what `DisruptionCost` counts:
-    1 per parcel, whatever its quantity), ``by_unit`` the same by the box id they left. `reference`
-    may be a plan of an earlier problem: parcels it leaves out are new and never count."""
+    ``changed``: the parcels in another box (what `DisruptionCost` counts: 1 per parcel, whatever its quantity).
+    ``by_unit``: the same by the box id they left. Parcels the reference leaves out are new and never count.
+    """
     from .constraints import DisruptionCost
 
     plan = with_initial_solution(solved, solved).to_core()
@@ -452,7 +438,7 @@ def disruption(solved, reference) -> DisruptionReport:
 
 
 class BoxSizingRequest(SolveRequest):
-    """The box sizing problem with the settings of one solve (see `SolveRequest` for those)."""
+    """The box sizing problem with the settings of one solve (see `SolveRequest`)."""
 
     model_input: BoxSizingProblemModel
 

@@ -2,10 +2,10 @@ from ..._constraint import Constraint
 
 
 class UsedLengthCost(Constraint):
-    """How far each load reaches from the closed end. Default: soft, weight 0 (opt-in).
+    """How far each load reaches from the closed end. Default: soft, weight 0 (off until picked with a weight).
 
-    The loading metres of a cargo space, in the caller's length unit. Give it a weight
-    to pack towards the closed end."""
+    The loading metres of a cargo space, in the caller's length unit.
+    """
 
     name = "used_length_cost"
     label_en = "Used length"

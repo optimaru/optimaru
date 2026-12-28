@@ -5,11 +5,8 @@
 
 namespace cl {
 
-// Soft, weight 0 (opt-in): usedLengthCost -- how far the load reaches from
-// the closed end. Raw cost per container = the largest x + placed length of
-// its placed items (the loading metres of a cargo space, in the caller's
-// length unit); 0 for an empty container. Pick it with a weight to pack
-// towards the closed end and keep the rest of the floor free.
+// How far the load reaches from the closed end. Per container: the largest x + length of its placed
+// items, in the caller's length unit.
 struct UsedLengthCost final : detail::PackedConstraint {
     static constexpr double kDefaultWeight = 0.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
