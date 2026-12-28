@@ -594,7 +594,7 @@ private:
                 // How it solves, 6: one draw from the move table picks the
                 // step's move: a small move, a built-in strategy or a move
                 // of the use case, each an entry of its own.
-                const std::size_t entry_index = table.draw(rng, stages.in_later_stage());
+                const std::size_t entry_index = table.draw(rng);
                 const auto& entry = table.entries()[entry_index];
                 MoveOperator<Solution>* op = entry.op;
                 const bool custom = entry.use_case;
