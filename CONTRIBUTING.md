@@ -58,7 +58,8 @@ A cost:
 
 A move:
 
-- draws random numbers only from the `rng` it is given, through `optimaru/utils/random.hpp`.
+- draws random numbers only from the `rng` it is given, through `optimaru/utils/random.hpp`, and
+  never makes two draws in the arguments of one call: compilers evaluate them in different orders.
 - leaves pinned entities alone, and leaves nothing out that was in the plan.
 - changes the solution only through `propose()` or `ctx.editor`, and undoes itself exactly.
 - comes with a comparison on and off, with the same seeds and time. If the default search does as well

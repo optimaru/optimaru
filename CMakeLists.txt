@@ -25,7 +25,7 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
 
     # Sanitizers for everything built below (tests, demos, benches), e.g.
     # -DOPTIMARU_SANITIZE=address,undefined or -DOPTIMARU_SANITIZE=thread
-    # (CONTRIBUTING.md, "Sanitizers"). A finding fails the test that hit it.
+    # (docs/testing.md, "Sanitizers"). A finding fails the test that hit it.
     set(OPTIMARU_SANITIZE "" CACHE STRING
         "Sanitizers to build the tests with: address,undefined or thread (empty: none)")
     set_property(CACHE OPTIMARU_SANITIZE PROPERTY STRINGS "" "address,undefined" "thread")
