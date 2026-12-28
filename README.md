@@ -408,372 +408,104 @@ to optimaru's names.
 ## Use-case guides
 
 [`docs/use-cases/README.md`](docs/use-cases/README.md) lists all 24 use cases
-([table above](#use-cases)) and the constraint contract they share. Each use case's guide in
-`docs/use-cases/<slug>/` has a short usage example, and `extending.md` beside it
-adds a constraint step by step in that use case's files.
-
-```sh
-uv sync                                    # editable install; builds all 24 extensions (and modeling's) in place
-uv run pytest                              # every Python test
-export OPTIMARU_USE_CASES=knapsack         # or build only the use cases you work on
-uv sync && uv run pytest tests/knapsack    # (uv rebuilds when the variable changes)
-cmake -B build && cmake --build build -j && ctest --test-dir build   # engine + use-case C++ tests
-```
+([table above](#use-cases)) and the constraint contract they share. Each guide in
+`docs/use-cases/<slug>/` starts with a short example, and `extending.md` beside it adds a constraint
+step by step in that use case's files.
 
 ## Features
 
-- **Solution shapes** (`SolutionTraits<Solution>`): assignment (each entity
-  takes a value) and sequence (ordered lists of elements).
-- **Scoring**: `Score` (int64 hard, double soft); constraints are written as an
-  incremental `Objective` (assignment and list hooks). Move evaluation stays
-  incremental (O(change)).
-- **Constraint plugins**: `DecomposedObjective` scores named unit and
-  global components (`<Subject>Cost`). Each declares its default weight and
-  level (`kDefaultWeight` / `kDefaultLevel`: hard, medium or soft); a caller
-  re-states only five knobs per solve (`ConstraintAssembly`): `weight`,
-  `level`, `exponent`, and `offset` / `clip`, which shift the shaping of a
-  raw cost `x >= 0` as a threshold (`max(0, x - offset) ** exponent`) or as
-  the literal `(x - offset) ** exponent`, per unit (each vehicle, slot, ...),
-  not on the total. A constraint may be added several times
-  (`add_instance()`), each instance with its own knobs, and the instances add
-  up; instances that are the same component with other knobs
-  (`add_repeats()`) have their raw cost computed once where the engine
-  handles them the same way; a name held several times is edited per instance
-  (`weight(name, instance, w)`, `drop_all(name)`), and its name alone throws.
-  Rewards (raw cost <= 0) never go hard, the literal formula with an offset
-  never lands on a level that counts toward the hard score (so hard 0 still
-  means no violation), structural constraints keep their level, and a domain
-  with a medium level declares once how it folds into the hard/soft score
-  (`MediumFold`).
-- **Score explanation**: `DecomposedObjective::constraint_totals()` gives the
-  weighted total of each constraint, and `constraint_costs()` the raw per-unit
-  costs, from which a caller re-prices an assembly without scoring again.
-- **Minimal-disruption replanning**: `DisruptionCost` (`score/constraint/disruption_cost.hpp`)
-  charges, per value or list, the entities a reference plan placed there that are
-  now elsewhere (plus an optional `predecessor_weight` per element whose
-  predecessor changed); it works on any assignment or sequence solution and is
-  in no default assembly. Every use case takes it with its earlier plan as the
-  reference and reports the changes with `disruption()`.
-- **Recommend and explain placements** (`analysis/placement_analysis.hpp`):
-  read-only questions about a solution, solved or partial. `recommend_places()`
-  / `recommend_values()` score every place of one element (or an ordered pair,
-  such as a pickup and its dropoff) or every value of one entity and keep the
-  best N with their constraint totals; `explain_places()` / `explain_values()`
-  give each placed element the score with it taken out, each placed entity the
-  score at its best other value, and each unplaced one its best place. Every
-  use case binds them as `recommend_placements()` and `explain_placements()`
-  (`python/placement_binding.hpp`), keyed by its own ids.
-- **Verification**: `ScoreChecks::Full` compares every incremental score with
-  a full recompute and throws `ScoreMismatchError` on a difference.
-- **Construction**: first fit, first fit decreasing, cheapest insertion for
-  sequences.
-- **Acceptors**: hill climbing, late acceptance, entity tabu, simulated
-  annealing, great deluge, step counting hill climbing, record-to-record travel.
-  Late acceptance can run in stages of growing history
-  (`AcceptanceSettings::history_growth`), which fits its length to the budget.
-- **Limits** (`Limits`): wall time, stall time, steps, stall steps, target
-  score; the first one reached ends the solve.
-- **Moves**: change / swap (assignment); relocate / swap / 2-opt / Or-opt /
-  2-opt\* tail swap / CROSS-exchange (sequence), mixed by weight in `MoveMix`.
-- **One move per step** (`move/move_table.hpp`): each step draws one entry of
-  the move table, and every move is an entry: each built-in strategy (descent,
-  ejection chain, iterated local search, route elimination, ruin and recreate as
-  a move) on its weight, each of the use case's own moves on its part of
-  `CustomMoveSettings::share`, and each small move on its `MoveMix` weight's part
-  of the steps left. The shares are fixed unless a use case lets them follow each
-  move's gain per unit of work (`MoveSelectionSettings::adaptation`; vehicle
-  routing does).
-- **Nearby selection**: `NeighborSettings::distance` biases moves toward
-  k-nearest neighbours.
-- **Ruin & recreate**: adaptive ALNS — random/related/worst/SISR/route ruin +
-  regret-k (default k=3, nearby-restricted) recreate + polish, adaptive operator
-  weights (roulette wheel by default; segmented roulette, alpha-UCB, uniform).
-- **Solving**: `Solver<Solution>(settings).solve(solution, objective)`;
-  `solve_multistart()` (N independent starts, best wins); `request_stop()`
-  ends a running solve from another thread.
-- **Custom operators**: implement `MoveOperator` / `RuinOperator`
-  (`move/custom/operators.hpp`), `BatchMove` (`move/custom/batch_move.hpp`: a move that is a
-  list of entities and their new values), `ListBatchMove` (`move/custom/list_batch_move.hpp`:
-  lists and their new contents) or `RepairOperator`
-  (`move/strategies/ruin_recreate/recreate/repair_pool.hpp`) and register them
-  with `Solver::add_move_operator` / `add_ruin_operator` / `add_repair_operator`, or pair one
-  ruin with one repair as a move with `add_ruin_recreate_move`;
-  `set_acceptor_factory` swaps the acceptor; `ConstructionExtension`
-  (`construct/construction_extension.hpp`) adds constructions that
-  `config.construction.portfolio` tries across the starts. A move library
-  (`move/custom/move_library.hpp`) holds moves, ruins and repairs that are built apart and loaded
-  into a running program, in `CustomMoveSettings::libraries`. (Simulated
-  annealing needs none for its starting temperature: with
-  `start_temperature_fraction` the engine sizes it from the start's soft level.)
+- **Two solution shapes**: assignment (each entity takes a value) and sequence (ordered lists of
+  elements), declared with `SolutionTraits<Solution>`.
+- **Constraint plugins**: each constraint is a component `<Subject>Cost` with a default weight and
+  level, and a caller sets `weight`, `level`, `exponent`, `offset` and `clip` per solve
+  ([the contract](docs/use-cases/README.md)).
+- **Incremental scoring**: a step re-costs only what its move changed. `ScoreChecks::Full` compares
+  every incremental score with a full recompute and throws `ScoreMismatchError` on a difference.
+- **Explanations**: the cost of each constraint (`constraint_costs()`), of each placed item
+  (`explain_placements()`), and the best places for an item (`recommend_placements()`).
+- **Replanning with few changes**: `DisruptionCost` charges what moved away from a reference plan.
+  Every use case has it, off by default, and reports the changes with `disruption()`.
+- **Construction**: first fit, first fit decreasing, cheapest insertion.
+- **Moves**: change, swap, relocate, 2-opt, Or-opt, 2-opt\*, CROSS-exchange, descent, ejection chain,
+  iterated local search, route elimination, and adaptive ruin and recreate (random, related, worst,
+  SISR and route ruins with regret-k repair). Each step draws one from a single weighted table, and
+  `NeighborSettings::distance` biases moves toward near neighbours.
+- **Acceptors**: hill climbing, late acceptance, entity tabu, simulated annealing, great deluge, step
+  counting hill climbing, record-to-record travel.
+- **Limits**: wall time, stall time, steps, stall steps, target score. The first one reached ends the
+  solve; `request_stop()` ends it from another thread.
+- **Parallel starts**: `solve_multistart()` runs independent starts and keeps the best.
+- **Your own parts**: moves, ruins, repairs, acceptors, constructions and constraints plug in without
+  a change to the engine ([Extending](docs/extending.md)), and a move also into an installed optimaru
+  ([Moves of your own in C++](docs/move-libraries.md)).
 
 ## Repository layout
 
-The layout follows the usual pattern for a compiled Python package: one package,
-`optimaru/`, with the C++ next to the Python it backs, and one `tests/` tree that
-mirrors it. The engine is dependency-free, header-only C++ and contains **no
-domain code**; every use case is a subpackage that consumes it as a library.
-
 ```
-core/optimaru/                     the engine (header-only C++), below
-optimaru/                          the Python package (pip install optimaru)
-├── __init__.py                    loads each use case on first access
-├── _constraint.py                 the constraint-spec base every use case shares, and the
-│                                  Enterprise constraints' base (EnterpriseConstraint)
-├── _solve.py                      the steps the use cases' solve() functions share
-├── _models.py                     what the use cases' pydantic models share
-├── _api.py                        solving on the optimaru API: the key, the request, the job
-├── moves.py                       move libraries: moves of the caller's own in C++, built and
-│                                  loaded into an installed optimaru
-├── _native.py, _headers.py        compiling and loading a C++ file; the headers it is compiled
-│                                  against and their id
-├── modeling/                      a problem of your own in Python (not a use case):
-│                                  __init__.py, _engine.pyi and cpp/ (bindings.cpp and the
-│                                  header-only modeling/ it compiles into optimaru.modeling._engine);
-│                                  _compiler/ (Python cost functions to C++), _compiled.py (when a
-│                                  model is solved), _cost_library.py (costs of the caller's in C++)
-├── mcp/                           the MCP server for AI assistants (pip install "optimaru[mcp]")
-└── <use case>/                    24 subpackages, e.g. vehicle_routing/
-    ├── __init__.py, models.py,    the Python API: solve, pydantic models,
-    │   constraints.py, _core.pyi  constraint specs, stubs of the extension
-    ├── _constraints/              the spec classes, one per file
-    └── cpp/
-        ├── bindings.cpp           the pybind11 module optimaru.<use case>._core
-        ├── <ns>/                  the core library, headers and sources side by side:
-        │                          solver, model/, score/ (calculation/,
-        │                          constraint/), move/ (custom/, strategies/)
-        ├── main.cpp               the demo
-        └── CMakeLists.txt         core library, demo and C++ tests
-tests/                             mirrors the package
-├── engine/                        engine tests (C++)
-├── test_constraint.py             the constraint-spec base
-├── test_enterprise_constraints.py the Enterprise constraints: declared, sent, refused here
-├── test_api.py                    solving on the optimaru API, against a local stand-in
-├── test_moves.py                  move libraries, for every solution type; moves/ holds their C++
-├── modeling/                      the modeling layer, two use cases rebuilt with it, and the cost
-│                                  functions its compiler is tested on (cost_functions/)
-└── <use case>/                    pytest suite; cpp/ holds the C++ tests
-docs/                              the documentation site (mkdocs.yml): how a
-                                   solve runs, the extending guides, one guide
-                                   per use case
-                                   (docs/use-cases/<slug>/), the PyPI page
-CONTRIBUTING.md                    setup, adding a constraint or a move, PR rules
-examples/                          one Jupyter notebook per use case; extending/,
-                                   the step-by-step constraint and move example;
-                                   moves/, two move libraries
-benchmarks/<slug>/                 the same problems against OR-Tools (CP-SAT,
-                                   or the Routing solver for VRP); competing
-                                   solvers live only here. cpp/ holds the use
-                                   case's C++ quality bench, where it has one
-benchmarks/cpsat-common/           comparison runner; checks external-solver
-                                   runs against this checkout
-setup.py, CMakeLists.txt           the wheel's extensions; the C++ build
+core/optimaru/            the engine: header-only C++, no dependencies, no domain code
+optimaru/                 the Python package
+├── _*.py, moves.py       what the use cases share, the API client, move libraries
+├── modeling/             a problem of your own in Python
+├── mcp/                  the MCP server for AI assistants (pip install "optimaru[mcp]")
+└── <use case>/           24 subpackages, e.g. vehicle_routing/
+    ├── __init__.py, models.py, constraints.py, _constraints/   the Python API
+    ├── _core.pyi         stubs of the extension
+    └── cpp/              bindings.cpp, main.cpp (the demo) and <ns>/: model/, score/, move/
+tests/                    mirrors the package; engine/ and <use case>/cpp/ are C++
+docs/                     the documentation site, one guide per use case in use-cases/<slug>/
+examples/                 one notebook per use case; extending/ and moves/ for C++
+benchmarks/<slug>/        the same problems against OR-Tools; competing solvers live only here
+setup.py, CMakeLists.txt  the wheel's extensions; the C++ build
 ```
 
 ## Engine layout
 
-The engine is header-only C++ in `core/optimaru/`. The name is the engine's alone: the `_core`
-extension module each use case compiles (`optimaru.<use case>._core`) and a use case's own "core
-library" are built from `optimaru/<use case>/cpp/` against these headers.
+`core/optimaru/` has one folder per step of a solve.
+[`docs/how-it-solves.md`](docs/how-it-solves.md) follows a solve through them, with the settings and
+the way to extend each step.
 
-```
-core/optimaru/
-├── solver.hpp                    Solver: construction, then the step loop
-│                                 (Solver::run); multi-start
-├── settings.hpp                  Settings and its groups: Limits (stop),
-│                                 PerturbationSettings, StrategySettings,
-│                                 CustomMoveSettings, MoveMix, AcceptanceSettings,
-│                                 RuinRecreateSettings, RunSettings, ...
-├── solver_config.hpp             what every use case's Solver::Config shares:
-│                                 its bases, their Settings, parallel starts
-├── construct/                    1. construction, one file per heuristic:
-│                                 first_fit (decreasing), cheapest_insertion
-│                                 (both place with placement.hpp, one element
-│                                 at its best place by a full scan, which
-│                                 recreate builds on too); construction, which
-│                                 picks by shape and is replaced by
-│                                 Solver::set_construction;
-│                                 construction_extension, the constructions
-│                                 a use case or plugin registers and the
-│                                 portfolio that tries them
-├── solution/                     2. the current and best solution as the
-│   │                             engine sees it
-│   ├── solution_traits.hpp       SolutionTraits, Shape (Assignment | Sequence),
-│   │                             pinning
-│   ├── editor.hpp                every write, bracketed by the objective's hooks
-│   ├── element_index.hpp         element -> (list, position)
-│   ├── snapshot.hpp              whole and list-wise restore
-│   └── neighborhoods.hpp         k-nearest-neighbour lists
-├── stop/                         3. when a solve ends, one file per criterion:
-│                                 max_runtime, no_improvement_time, max_steps,
-│                                 no_improvement_steps, target_score,
-│                                 stop_requested; StopCondition, which assembles
-│                                 them from the settings and any StopCriterion a
-│                                 use case adds; the throttle long-running moves
-│                                 consult it through
-├── perturbation/                 4., 5. stall_watch: when the search has
-│                                 stalled; stagnation_kick: what it does then,
-│                                 a large ruin and repair taken whatever it
-│                                 scores
-├── move/                         6. the step's move, drawn from one table
-│   ├── move_table.hpp            the step's one draw among every move: each
-│   │                             strategy, use-case move and small move
-│   ├── strategies/               the built-in strategies, large moves with a
-│   │   │                         fixed share of steps: strategies.hpp (their
-│   │   │                         move table entries), descent, ejection chain,
-│   │   │                         iterated local search (with
-│   │   │                         granular_local_search, its descent), route
-│   │   │                         elimination
-│   │   └── ruin_recreate/        ruin_recreate_move, paired_ruin_recreate_move
-│   │       │                     and the step they share (ruin_recreate_step)
-│   │       ├── ruin/             the ruin operators (random, related, worst,
-│   │       │                     SISR, route) and pool, the adaptive selection
-│   │       │                     over them; count, how many a ruin removes
-│   │       └── recreate/         repair.hpp, GreedyRepair: put a ruined set
-│   │                             back (cheapest insertion over nearby
-│   │                             candidates, or regret-k); repair_pool.hpp,
-│   │                             RepairOperator: a caller's repair, drawn
-│   │                             beside the greedy one (RepairPool)
-│   ├── custom/                   the use case's own moves: operators.hpp, the
-│   │                             plugin points (MoveOperator / RuinOperator),
-│   │                             batch_move.hpp, a move that is a list of
-│   │                             entities and their new values, and
-│   │                             list_batch_move.hpp, one that is lists and
-│   │                             their new contents,
-│   │                             move_extension.hpp, moves a build adds,
-│   │                             move_library.hpp, moves built apart and
-│   │                             loaded, and contract_check.hpp, what a
-│   │                             caller's move promises, checked in every step
-│   │                             under ScoreChecks::Full and in the first
-│   │                             ones of a library's
-│   └── small/                    the ordinary small moves, one file each:
-│                                 change, swap, relocate, element swap, 2-opt,
-│                                 Or-opt, 2-opt*, CROSS-exchange; list_move, the
-│                                 sequence moves' preview / apply / undo;
-│                                 kempe_chain, the Kempe chain move a use case
-│                                 registers with its relation; move_mix,
-│                                 the weighted draw among them, and move_draw,
-│                                 where they draw from
-├── select/                       5., 6. which ruin and repair to draw next,
-│                                 learned from how they did: MoveOutcome,
-│                                 roulette wheel, segmented roulette, alpha-UCB,
-│                                 uniform
-├── score/                        7. the incremental score
-│   ├── score.hpp                 Score, ScoreChecks, ScoreMismatchError
-│   ├── levels.hpp                Level (hard / medium / soft), MediumFold
-│   ├── hard_medium_soft_score.hpp  a use case's three-level Score,
-│   │                             to and from the engine's Score
-│   ├── calculation/              what computes it, move by move
-│   │   ├── objective.hpp         Objective: the incremental scoring contract
-│   │   └── decomposed_objective.hpp  DecomposedObjective: scores an assembly
-│   │                             of constraint plugins, unit by unit
-│   └── constraint/               the constraints it sums, each at the level
-│       │                         its settings give it
-│       ├── unit_constraint.hpp   UnitConstraint: a cost summed over units
-│       ├── global_constraint.hpp GlobalConstraint: a cost over the whole
-│       │                         solution
-│       ├── member_change_global_constraint.hpp  a global kept from joins and
-│       │                         leaves
-│       ├── constraint_metadata.hpp  name, weight, level and shaping of a plugin
-│       ├── cost_shaping.hpp      shape_cost, weighted_cost: exponent, offset,
-│       │                         clip
-│       ├── shared_constraint_context.hpp  state several constraints share
-│       ├── context_global.hpp    base of globals that read one shared context
-│       ├── preview_pieces.hpp    ListPiece, PreviewedUnit: a move's candidate
-│       │                         lists
-│       ├── unit_loads.hpp        UnitLoads, LoadConstraint: a cost of a unit's
-│       │                         load (a capacity), an O(1) delta
-│       ├── occupancy_grid.hpp    members per (resource, time cell): the pairs
-│       │                         a join or leave makes or breaks
-│       ├── run_rows.hpp          runs of occupied positions, repriced one run
-│       │                         at a time
-│       ├── fairness.hpp          unfairness of a load from its running sums
-│       ├── group_placement.hpp   GroupPlacement: elements kept together
-│       ├── disruption_cost.hpp   DisruptionCost: changes from a reference plan
-│       └── constraint_assembly.hpp  default constraint set: weight / level /
-│                                 exponent / offset / clip / drop by name,
-│                                 repeated instances, info() catalog
-├── accept/                       8. whether the step loop keeps a move:
-│                                 Acceptor and one file per rule: hill
-│                                 climbing, late acceptance, entity tabu,
-│                                 simulated annealing, great deluge, step
-│                                 counting, record-to-record travel; the
-│                                 factory (make_acceptor); history_stages, late
-│                                 acceptance in stages of growing history
-├── analysis/                     outside the loop: placement_analysis.hpp,
-│                                 recommend and explain placements, read-only
-│                                 (the best N places of an element or entity,
-│                                 the cost of each placed one)
-├── utils/                        what the folders above share
-│   ├── random.hpp                random_index, and seeded draws that match on
-│   │                             every standard library
-│   ├── unique_ids.hpp            require_unique_ids: an input check for results read by id
-│   ├── value_range.hpp           require_value_in_range: an input check for -1 or a position
-│   │                             below the value count
-│   └── worker_threads.hpp        thread start-up / shutdown for parallel pools
-├── python/                       pybind11 helpers: constraint specs ->
-│                                 ConstraintAssembly, constraint_info(),
-│                                 constraint_costs(), recommend_placements()
-│                                 and explain_placements(), names, the level
-│                                 guard, the Score class
-└── testing/                      for the C++ tests: check(), and the
-                                  preview-vs-applied-score harness for a use
-                                  case's objective tests
-```
+| Path | What it holds |
+| --- | --- |
+| `solver.hpp`, `settings.hpp`, `solver_config.hpp` | `Solver` (construction, the step loop, parallel starts) and its settings |
+| `construct/` | construction heuristics, and the portfolio that tries several |
+| `solution/` | `SolutionTraits`, the editor every write goes through, snapshots, nearest neighbours |
+| `stop/` | one file per stop criterion |
+| `perturbation/` | when the search has stalled, and the kick it then gets |
+| `move/` | `move_table.hpp` (the one draw per step), `small/`, `strategies/` with `ruin_recreate/`, and `custom/`, the plugin points for your own moves |
+| `select/` | which ruin and repair to draw next, learned from how they did |
+| `score/` | `Score` and its levels; `calculation/` (the incremental objective); `constraint/` (constraint bases, shaping, assembly, and helpers such as `UnitLoads` and `OccupancyGrid`) |
+| `accept/` | one file per acceptance rule |
+| `analysis/` | read-only questions about a solution: recommend and explain placements |
+| `utils/`, `python/`, `testing/` | shared helpers, pybind11 helpers, C++ test helpers |
 
-`optimaru::` is one flat namespace apart from the `optimaru::testing` and
-`optimaru::python` helpers (and small `detail` helper namespaces);
-the directories organize the headers, the namespaces don't. Functions and
-members are snake_case, types PascalCase.
+Everything is in the flat namespace `optimaru::`, apart from the `python`, `testing` and `detail`
+helpers. Functions and members are snake_case, types PascalCase.
 
 ## Tests
 
-`tests/engine/engine_test.cpp` verifies every feature against brute force on two toy
-domains (task assignment, TSP): six of the seven acceptors (all but
-record-to-record travel), all five limits, FFD ordering, multi-start
-(and its exception safety), `ScoreChecks::Full` catching a deliberately
-corrupted objective, list moves under `ScoreChecks::Full`, adaptive operator-weight
-convergence, LNS escaping a local optimum that traps hill climbing, and the
-nearby+LNS quality win on 100-city random TSP. `tests/engine/constraint_level_test.cpp`
-covers the constraint contract: levels, both medium folds, constraint
-validation (rewards, structural levels, the restriction on literal offsets
-in the hard score, and checks for weight, exponent, offset and clip), the
-catalog, exponent and offset / clip shaping, repeated instances,
-incremental-vs-recompute and preview parity with a medium level and with
-repeated and shifted components, and the score range (a saturating hard total,
-out-of-range contributions).
+1. Python: `uv sync && uv run pytest`. With `OPTIMARU_USE_CASES=knapsack` set, `uv sync` builds only
+   the use cases you name; then run `uv run pytest tests/knapsack`.
+2. C++, the engine alone (`none`), every use case (`all`, the default) or a list such as
+   `knapsack,vehicle_routing`:
 
-```sh
-cmake -B build -DOPTIMARU_USE_CASES=none && cmake --build build && ctest --test-dir build
-```
+   ```sh
+   cmake -B build -DOPTIMARU_USE_CASES=none && cmake --build build && ctest --test-dir build
+   ```
 
-`OPTIMARU_USE_CASES` takes `all` (the default), `none` or a list such as
-`knapsack,vehicle_routing` (commas, spaces or `;` between the names); each use case adds its core library, demo
-and the C++ tests in `tests/<use case>/cpp/`, built under `build/<use case>/`. Four use cases
-(bed allocation, conference scheduling, meeting scheduling, school timetabling) also build a
-quality bench, `<ns>_quality_bench`, from `benchmarks/<slug>/cpp/`; it solves instance files
-that Python writes ([benchmarks/README.md](benchmarks/README.md)).
-
-CI also measures line and function coverage of the C++ (the tests above) and of the Python (the
-pytest suite) and shows both in the run's summary; [CONTRIBUTING.md](CONTRIBUTING.md#coverage)
-says what is counted and how to measure it locally.
-It builds and runs the same C++ tests with the address, undefined-behaviour and thread sanitizers
-too (`-DOPTIMARU_SANITIZE=address,undefined` or `=thread`;
-[CONTRIBUTING.md](CONTRIBUTING.md#sanitizers)).
+The engine tests check every feature against brute force on two small problems. CI also measures
+[coverage](CONTRIBUTING.md#coverage) and runs the C++ tests with
+[sanitizers](CONTRIBUTING.md#sanitizers).
 
 ## Building and releasing
 
-The distribution is built from this repository by [`setup.py`](setup.py): one
-extension per use case, from its `cpp/bindings.cpp` and every `.cpp` under `cpp/<ns>/`
-(`cpp/main.cpp`, the demo, is left out).
-`OPTIMARU_USE_CASES=knapsack,vehicle_routing` builds only those extensions (CI
-tests one use case per job that way); a release builds all of them.
+[`setup.py`](setup.py) builds one extension per use case; `OPTIMARU_USE_CASES` limits it to the ones
+you name, and a release builds all.
 
-**Releasing:** bump `version` in [`pyproject.toml`](pyproject.toml) in a PR and
-merge it. On the push to `main`, if there is no `v<version>` tag yet,
-[`wheels.yml`](.github/workflows/wheels.yml) builds the wheels and sdist, uploads
-them to PyPI, then creates the `v<version>` tag and GitHub release, and last publishes
-[`server.json`](server.json) to the MCP Registry with that version written in. An unchanged
-version neither builds nor publishes on `main`; PRs always build.
+1. Bump `version` in [`pyproject.toml`](pyproject.toml) in a PR and merge it.
+2. If there is no `v<version>` tag yet, [`wheels.yml`](.github/workflows/wheels.yml) builds the wheels
+   and the sdist and uploads them to PyPI.
+3. It then creates the tag and the GitHub release, and publishes [`server.json`](server.json) to the
+   MCP Registry with that version.
 
 ## License
 
