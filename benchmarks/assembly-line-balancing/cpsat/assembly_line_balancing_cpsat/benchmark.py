@@ -1,9 +1,7 @@
-"""Use-case-local engine/CP-SAT comparison on generated SALBP-1 lines.
+"""Engine vs CP-SAT comparison on generated SALBP-1 lines.
 
-The formulation, deterministic comparison instances, and CLI entry point live
-together in this use-case package. The public Otto et al. SALBP archive runs
-through ``public_benchmark.py`` (downloaded on demand); these instances need no
-download, so CI can smoke-test both solvers.
+These instances need no download, so CI can run both solvers on them. The public SALBP archive of Otto et al.
+runs through ``public_benchmark.py``.
 """
 
 from __future__ import annotations

@@ -1,7 +1,6 @@
 """Engine vs CP-SAT comparison for order-picking.
 
-Both solvers get the same instances and wall-clock budget; both answers are
-rescored by the use case's own evaluator (`order_picking.constraint_costs`).
+Both solvers get the same instances and the same time; `order_picking.constraint_costs` scores both answers.
 Run: `uv run python -m order_picking_cpsat.benchmark --seconds 10`.
 """
 
