@@ -148,10 +148,10 @@ class RideTimeCost(Constraint):
     description_en = (
         "For every request a vehicle picks up and then drops off, the seconds from leaving the pickup to "
         "arriving at the dropoff. One unit of cost is one second on board; 0 means nothing is carried. "
-        "Opt-in: the default weight is 0."
+        "Off by default (weight 0)."
     )
     description_ko = (
-        "한 차량이 픽업과 하차를 모두 처리하는 요청마다 픽업 지점에서 출발해 하차 지점에 도착할 때까지 걸린 시간(초)을 "
+        "한 차량이 픽업한 뒤 하차하는 요청마다 픽업 지점에서 출발해 하차 지점에 도착할 때까지 걸린 시간(초)을 "
         "더합니다. 1초가 비용 1이며, 0이면 운송하는 요청이 없습니다. 기본 가중치가 0이라 가중치를 "
         "지정해야 점수에 반영됩니다."
     )

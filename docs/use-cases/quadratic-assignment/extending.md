@@ -149,7 +149,7 @@ from ..._constraint import Constraint
 
 
 class UnusedLocationCapacityCost(Constraint):
-    """Location capacity beyond the demand of the facility there. Default: soft, weight 0 (off)."""
+    """Location capacity beyond the demand of its facilities. Default: soft, weight 0 (off)."""
 
     name = "unused_location_capacity_cost"
     label_en = "Unused location capacity"

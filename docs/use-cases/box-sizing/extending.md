@@ -128,7 +128,7 @@ class LooseFitCost(Constraint):
     label_ko = "헐거운 포장"
     description_en = (
         "For each box, over the parcels that ship in it: the quantity of those whose volume is below half "
-        "the box's. 0 means every shipment fills at least half of its box. Opt-in: the default weight is 0."
+        "the box's. 0 means every shipment fills at least half of its box. Off by default (weight 0)."
     )
     description_ko = (
         "상자마다 부피가 상자 절반보다 작은 화물의 수량을 더합니다. 0이면 모든 화물이 상자의 절반 이상을 "

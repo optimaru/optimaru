@@ -130,7 +130,7 @@ class OrderRevisitCost(Constraint):
         "For each trolley, the picks whose order is not the previous pick's but was picked "
         "earlier on that trolley: each order has its own bucket, and every return means finding "
         "it again. One unit of cost is one return; 0 means every order's picks follow each other. "
-        "Opt-in: the default weight is 0."
+        "Off by default (weight 0)."
     )
     description_ko = (
         "트롤리마다 다른 주문을 피킹하다가 앞서 피킹하던 주문으로 돌아온 횟수를 더합니다. 주문마다 버킷이 "

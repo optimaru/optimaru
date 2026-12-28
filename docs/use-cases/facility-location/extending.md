@@ -150,7 +150,7 @@ class DemandDistanceCost(Constraint):
     label_ko = "수요 가중 거리"
     description_en = (
         "For each assigned consumer: its demand times the distance in meters to its facility, summed. "
-        "0 means all demand is served on the spot. Opt-in: the default weight is 0."
+        "0 means all demand is served on the spot. Off by default (weight 0)."
     )
     description_ko = (
         "배정된 고객마다 수요에 담당 시설까지의 거리(m)를 곱해 더합니다. "
