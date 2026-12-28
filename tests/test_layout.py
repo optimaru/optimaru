@@ -542,7 +542,7 @@ def test_ruff_is_configured_in_one_place():
 
 
 def test_every_use_case_includes_the_build_s_own_moves():
-    """docs/extending.md ("A build's own moves"): every use case's solver file includes
+    """docs/build-extensions.md ("A build's own moves"): every use case's solver file includes
     <ns>/ext/moves.hpp when a build has one, and only the core Solver calls the extensions."""
     for use_case in USE_CASES:
         solver_files = sorted((ROOT / "optimaru" / use_case / "cpp").glob("*/*solver.cpp"))

@@ -198,8 +198,7 @@ def parameter_uses(schedule: LeagueScheduleModel) -> list[ParameterUse]:
     """The parameters `schedule` sets away from their defaults that act only through a cost.
 
     `sports_league_scheduling.solve` refuses a selection that holds none of a parameter's
-    costs (`optimaru._constraint.require_costs`); the table is in docs/use-cases/README.md
-    ("Parameters and their costs")."""
+    costs (`optimaru._constraint.require_costs`); the table is in docs/input-fields.md."""
     uses = []
     for match in schedule.matches:
         if match.classic_match:

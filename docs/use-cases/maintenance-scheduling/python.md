@@ -43,7 +43,7 @@ score(raw)                                      # the score of those costs, with
 score(raw, [TagConflictCost(), TagConflictCost(weight=100, exponent=2, offset=10)])   # ... with other picks
 ```
 
-[Constraints: names and knobs](../README.md#constraints-names-and-knobs) explains the knobs and the fields of `constraint_costs`.
+[Constraints: names and knobs](../../constraints.md) explains the knobs and the fields of `constraint_costs`.
 
 ## Solver settings
 
@@ -83,11 +83,11 @@ request = MaintenanceScheduleRequest.model_validate_json(text)   # or Maintenanc
 solved = solve_request(request)                                  # a solved MaintenanceScheduleModel
 ```
 
-[One way to solve](../README.md#one-way-to-solve) lists the fields of a request.
+[One way to solve](../../solving.md) lists the fields of a request.
 
 ## Replanning
 
-Pick `DisruptionCost` with the earlier plan to change as little of it as possible ([how it counts](../README.md#replanning-with-minimal-disruption)):
+Pick `DisruptionCost` with the earlier plan to change as little of it as possible ([how it counts](../../solving.md#replanning-with-minimal-disruption)):
 
 ```python
 from optimaru.maintenance_scheduling import disruption
@@ -102,4 +102,4 @@ disruption(again, solved)       # DisruptionReport(changed=..., by_unit={...}, r
 
 ## Parameters and their costs
 
-A job field that acts only through a cost (`min_start_date`, `max_end_date`, `ideal_end_date`, `tags`) is refused with `ValueError` when your `constraints=` leave that cost out. [Parameters and their costs](../README.md#parameters-and-their-costs) has the table.
+A job field that acts only through a cost (`min_start_date`, `max_end_date`, `ideal_end_date`, `tags`) is refused with `ValueError` when your `constraints=` leave that cost out. [Parameters and their costs](../../input-fields.md) has the table.

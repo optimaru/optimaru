@@ -115,8 +115,8 @@ def parameter_uses(problem: BinPackingProblemModel) -> list[ParameterUse]:
     """The parameters `problem` sets away from their defaults that act only through a cost.
 
     `solve` refuses a model whose selection holds none of a parameter's costs
-    (`optimaru._constraint.require_costs`); the table is "Parameters and their costs" in
-    docs/use-cases/README.md. `bin_capacity` and the weights are required, so never "set"."""
+    (`optimaru._constraint.require_costs`); the table is in
+    docs/input-fields.md. `bin_capacity` and the weights are required, so never "set"."""
     uses = [
         ParameterUse(f"item {item.id}", "color", None, ("color_conflict_cost",)) for item in problem.items if item.color
     ]

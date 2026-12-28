@@ -24,7 +24,7 @@ print([stop.visit_id for stop in solution.routes["V1"]])                # ['C1']
 print(solution.score, solution.unassigned)                              # 0hard/0medium/-38soft []
 ```
 
-The keywords of `solve` are the same in every use case: [One way to solve](../README.md#one-way-to-solve). [python.md](python.md) has the rest of the Python API, [cpp.md](cpp.md) the C++ one.
+The keywords of `solve` are the same in every use case: [One way to solve](../../solving.md). [python.md](python.md) has the rest of the Python API, [cpp.md](cpp.md) the C++ one.
 
 ## Features
 
@@ -79,7 +79,7 @@ The solver decides each vehicle's visits and their order. A visit may stay **una
 | `capacities`, `breaks`, `backhauls_last` | [], [], False | [more capacities](#capacity-dimensions), [driver breaks](#driver-breaks), [rear loading](#backhauls-collections-on-the-way-back) |
 | `initial_route` | [] | [where the search starts](#starting-from-an-existing-solution) |
 
-A field that acts only through a constraint is refused with `ValueError` when your `constraints=` leave that constraint out ([Parameters and their costs](../README.md#parameters-and-their-costs)). The default set has them all.
+A field that acts only through a constraint is refused with `ValueError` when your `constraints=` leave that constraint out ([Parameters and their costs](../../input-fields.md)). The default set has them all.
 
 ## Constraints
 
@@ -107,11 +107,11 @@ A field that acts only through a constraint is refused with `ValueError` when yo
 | `profile_preferred_visit_cost` | `ProfilePreferredVisitCost` | soft | 600 | per vehicle: its visits that some vehicle's profile lists in `preferred_visits` and its own does not |
 | `visit_group_cost` | `VisitGroupCost` | hard | 1000 | grouped visits that are not where most of their `group` is: on another vehicle, or unassigned while the others ride |
 | `unassigned_visits_cost` | `UnassignedVisitsCost` | medium | 1 | penalty minutes of the visits left unrouted (`unassigned_penalty_minutes`, by default the service time in whole minutes) |
-| `disruption_cost` | `DisruptionCost` | soft | 1 (needs a reference plan; in no default set) | per vehicle: visits its reference route held that are on another vehicle or unassigned, plus `predecessor_weight` per visit whose predecessor changed ([Replanning](../README.md#replanning-with-minimal-disruption)) |
+| `disruption_cost` | `DisruptionCost` | soft | 1 (needs a reference plan; in no default set) | per vehicle: visits its reference route held that are on another vehicle or unassigned, plus `predecessor_weight` per visit whose predecessor changed ([Replanning](../../solving.md#replanning-with-minimal-disruption)) |
 
 This is the order of `list_constraints()`. All with a weight above 0 are on by default. The four with weight 0 are opt-in: give them a weight. A constraint costs nothing while the field it reads is not set. Each can be hard, medium or soft (`level=`), and none is a reward.
 
-Weights, `exponent`, `offset`, `clip` and picking a constraint twice work as in every use case: [Constraints: names and knobs](../README.md#constraints-names-and-knobs). Here the knobs shape each vehicle's cost, and the single total of `visit_group_cost` and `unassigned_visits_cost`.
+Weights, `exponent`, `offset`, `clip` and picking a constraint twice work as in every use case: [Constraints: names and knobs](../../constraints.md). Here the knobs shape each vehicle's cost, and the single total of `visit_group_cost` and `unassigned_visits_cost`.
 
 ```python
 from optimaru.vehicle_routing.constraints import TravelTimeCost, get_constraints
@@ -135,7 +135,7 @@ It raises nothing and costs medium points. `vrp.unassigned_reasons(plan)` return
 - An empty list: it fits, but costs more to serve than to leave, or the search had no time.
 - `None`: there is no place to try, as in a plan without vehicles.
 
-`recommend_placements` and `explain_placements` give the details: [Recommend and explain placements](../README.md#recommend-and-explain-placements). A visit in a group of several, or a reload stop, is refused or skipped.
+`recommend_placements` and `explain_placements` give the details: [Recommend and explain placements](../../explaining.md). A visit in a group of several, or a reload stop, is refused or skipped.
 
 ## Visit groups
 
@@ -298,13 +298,13 @@ VehicleModel(id="rear-1", capacity=20, start_depot="D", end_depot="D", backhauls
 - **Moves**: small moves inside and between routes, and stronger steps, each a small share of all steps: an iterated local search (ruin a few visits, repair, polish the neighbourhood), ruin and recreate, emptying a route, ejection chains and a descent on nearby routes. Weights: `config.moves` and `config.strategies`.
 - **Groups** move as a unit with `groupRuinRecreate` (`ruin_recreate.group_ruin`, `ruin_recreate.group_ruin_max_visits`). It runs only when a plan has a group of two or more.
 - **Neighbours** are the 25 nearest visits by driving time (`selection.driving_time_nearby_size`). With wide windows and about 600 visits or more, `selection.driving_time_nearby_wait_weight = 0.02` and `selection.driving_time_nearby_late_weight = 1` gave better plans: they also rank by how well the windows fit. Both are 0 by default, because smaller plans gain nothing.
-- The rule for accepting moves is `acceptance.rule`: [Choosing the acceptance rule](../README.md#choosing-the-acceptance-rule).
+- The rule for accepting moves is `acceptance.rule`: [Choosing the acceptance rule](../../solving.md#choosing-the-acceptance-rule).
 
 [cpp.md](cpp.md#how-it-runs-on-the-generic-engine) has the details.
 
 ## Enterprise constraints
 
-These 31 constraints belong to the optimaru Enterprise edition. You can name them here, check their parameters and send them to the optimaru API. This engine does not score them: a local solve, `constraint_costs()` or `score()` with one raises `optimaru.EnterpriseOnlyError`. The level below is the one with `level=None`. Indices are positions in the problem's lists. More: [Enterprise constraints](../README.md#enterprise-constraints).
+These 31 constraints belong to the optimaru Enterprise edition. You can name them here, check their parameters and send them to the optimaru API. This engine does not score them: a local solve, `constraint_costs()` or `score()` with one raises `optimaru.EnterpriseOnlyError`. The level below is the one with `level=None`. Indices are positions in the problem's lists. More: [Enterprise constraints](../../constraints.md#enterprise-constraints).
 
 | Constraint | Default level | Parameters | What one unit of cost is |
 | --- | --- | --- | --- |
@@ -342,7 +342,7 @@ These 31 constraints belong to the optimaru Enterprise edition. You can name the
 
 ## Starting from an existing solution
 
-`with_initial_solution(request, solution)` starts the search from a solution or its JSON ([the shared contract](../README.md#starting-from-an-existing-solution)):
+`with_initial_solution(request, solution)` starts the search from a solution or its JSON ([the shared contract](../../solving.md#starting-from-an-existing-solution)):
 
 ```python
 from optimaru.vehicle_routing.models import RoutePlanRequest, solve_request, with_initial_solution

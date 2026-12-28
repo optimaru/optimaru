@@ -75,7 +75,7 @@ print(solution.score)                          # 0hard/0medium/-10298soft
 
 There are 303 constraints across the 24 use cases, and all take the same settings.
 `constraint_info()` lists those of a use case with their defaults, and
-[Constraints](docs/use-cases/README.md#constraints-names-and-knobs) explains the settings.
+[Constraints](docs/constraints.md) explains the settings.
 
 ## Use cases
 
@@ -115,7 +115,9 @@ yourself.
 | I want to | Read |
 | --- | --- |
 | see what the engine can do | [Features](docs/features.md) |
-| solve, explain a plan, or replan with few changes | [Use cases: what they share](docs/use-cases/README.md) |
+| solve, start from an old plan, or replan with few changes | [One way to solve](docs/solving.md) |
+| choose and weigh the constraints | [Constraints](docs/constraints.md) |
+| ask why something is where it is, or where it could go | [Recommend and explain placements](docs/explaining.md) |
 | model a problem of my own in Python | [Modeling your own problem](docs/modeling.md) |
 | find the optimaru name for something I know from another solver | [Coming from another solver](docs/coming-from-another-solver.md) |
 | solve from an AI assistant (MCP server, Claude Code plugin) | [AI assistants](docs/ai-assistants.md) |
@@ -130,7 +132,7 @@ Questions and ideas go to [Discussions](https://github.com/optimaru/optimaru/dis
 
 This package solves on your machine. With an API key, the same calls run on the hosted Enterprise
 edition instead: `optimaru.use_api("om_live_...")`
-([how it works](docs/use-cases/README.md#solving-on-the-optimaru-api),
+([how it works](docs/api.md),
 [its results](https://optimaru.com/en/benchmarks/enterprise/)).
 
 ## Contributing

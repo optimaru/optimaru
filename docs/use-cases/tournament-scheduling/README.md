@@ -15,7 +15,7 @@ result = ts.solve(schedule, time_limit_seconds=5.0, random_seed=42)
 print(result.score_hard, result.score_soft)
 ```
 
-The keywords of `solve` and what it returns are the same in every use case: [One way to solve](../README.md#one-way-to-solve). [python.md](python.md) has the rest of the Python API.
+The keywords of `solve` and what it returns are the same in every use case: [One way to solve](../../solving.md). [python.md](python.md) has the rest of the Python API.
 
 ## Model
 
@@ -39,7 +39,7 @@ A repeated slot id or team name, and a position out of range, raise `ValueError`
 | `team_unavailability_cost` | `TeamUnavailabilityCost` | hard | 1 | per team: its unavailability entries whose day holds at least one of its slots (per entry, not per slot) |
 | `assignment_count_imbalance_cost` | `AssignmentCountImbalanceCost` | medium | 1 | total: unfairness of the number of slots per team, over the teams with at least one |
 | `confrontation_count_imbalance_cost` | `ConfrontationCountImbalanceCost` | soft | 1 | total: unfairness of how often each pair of teams meets (both have a slot on one day), over the pairs that meet |
-| `disruption_cost` | `DisruptionCost` | soft | 1 (needs a reference plan; in no default set) | per team: slots the reference plan gave it that now hold another team or none ([Replanning](../README.md#replanning-with-minimal-disruption)) |
+| `disruption_cost` | `DisruptionCost` | soft | 1 (needs a reference plan; in no default set) | per team: slots the reference plan gave it that now hold another team or none ([Replanning](../../solving.md#replanning-with-minimal-disruption)) |
 
 All are on by default except `disruption_cost`. Each can be hard, medium or soft (`level=`).
 
@@ -49,7 +49,7 @@ All are on by default except `disruption_cost`. Each can be hard, medium or soft
 
 **Medium** counts between hard and soft: one medium unit is 1,000,000 soft (`MEDIUM_SCALE`), and `score_soft` holds both. A weight is in units of the constraint's own level.
 
-Weights, levels, `exponent`, `offset`, `clip` and picking a constraint twice work as in every use case: [Constraints: names and knobs](../README.md#constraints-names-and-knobs). They shape the cost of each team for the first two, and the one total for the two imbalance constraints. `clip=False` on `team_unavailability_cost` charges only the teams that have an unavailability entry.
+Weights, levels, `exponent`, `offset`, `clip` and picking a constraint twice work as in every use case: [Constraints: names and knobs](../../constraints.md). They shape the cost of each team for the first two, and the one total for the two imbalance constraints. `clip=False` on `team_unavailability_cost` charges only the teams that have an unavailability entry.
 
 ```python
 from optimaru.tournament_scheduling.constraints import ConfrontationCountImbalanceCost, get_constraints
@@ -65,11 +65,11 @@ result = ts.solve(schedule, constraints=[
 - **Start**: slots are filled one by one, in list order, each with its best team.
 - **Moves**: change the team of one slot, swap the teams of two, ruin and recreate, and `TeamCountMove`.
 - **`TeamCountMove`** (`custom_moves.team_count`, on by default) empties or refills whole teams in one move. It reaches the fairer number of teams that single changes cannot. It assumes the two imbalance constraints at their default weights: turn it off when your picks leave both out, because it then only costs time.
-- A solve from nothing runs [late acceptance in stages](../README.md#late-acceptance-in-stages).
+- A solve from nothing runs [late acceptance in stages](../../solving.md#late-acceptance-in-stages).
 
 ## Starting from an existing solution
 
-`with_initial_solution(problem, solution)` starts the search from a solved model or its JSON ([the shared contract](../README.md#starting-from-an-existing-solution)).
+`with_initial_solution(problem, solution)` starts the search from a solved model or its JSON ([the shared contract](../../solving.md#starting-from-an-existing-solution)).
 
 ```python
 solved = ts.solve(schedule, time_limit_seconds=5.0, random_seed=42)
@@ -81,7 +81,7 @@ print(result.score_hard, result.score_soft)
 - Pinned slots keep the team they have on `problem`, whatever the solution says.
 - `team` is a position in `teams`. A solution that lists other teams, or the same ones in another order, raises `ValueError`.
 
-`recommend_placements` and `explain_placements` say what giving a slot to another team does to the score: [Recommend and explain placements](../README.md#recommend-and-explain-placements).
+`recommend_placements` and `explain_placements` say what giving a slot to another team does to the score: [Recommend and explain placements](../../explaining.md).
 
 ## Extending
 

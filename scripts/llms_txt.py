@@ -160,16 +160,25 @@ def site_pages(root: Path, use_cases: list[str]) -> list[Page]:
     pages = [
         Page(("Home",), "index.md", "Docs"),
         Page(("Features",), "features.md", "Docs"),
+        Page(("One way to solve",), "solving.md", "Docs"),
+        Page(("Constraints",), "constraints.md", "Docs"),
+        Page(("Parameters and their costs",), "input-fields.md", "Docs"),
+        Page(("Recommend and explain placements",), "explaining.md", "Docs"),
+        Page(("Solving on the optimaru API",), "api.md", "Docs"),
         Page(("How a solve runs, in the code",), "how-it-solves.md", "Docs"),
         Page(("Using optimaru from an AI assistant",), "ai-assistants.md", "Docs"),
         Page(("Moves of your own in C++",), "move-libraries.md", "Docs"),
         Page(("Extending a use case",), "extending.md", "Contributing"),
+        Page(("Adding a cost",), "adding-a-cost.md", "Contributing"),
+        Page(("Adding a move",), "adding-a-move.md", "Contributing"),
+        Page(("Extending a build",), "build-extensions.md", "Contributing"),
+        Page(("Moved headers",), "moved-headers.md", "Contributing"),
         Page(("Extending, step by step",), "extending-step-by-step.md", "Contributing"),
         Page(("Where things are",), "architecture.md", "Contributing"),
         Page(("Testing",), "testing.md", "Contributing"),
         Page(("Modeling your own problem in Python",), "modeling.md", "Docs"),
         Page(("Coming from another solver",), "coming-from-another-solver.md", "Docs"),
-        Page(("Use cases", "Overview and constraint contract"), "use-cases/README.md", "Docs"),
+        Page(("Use cases", "Overview"), "use-cases/README.md", "Docs"),
     ]
     for use_case in use_cases:
         slug = use_case.replace("_", "-")

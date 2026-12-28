@@ -574,7 +574,7 @@ def solve(
 ) -> Solution:
     """Solve ``model`` with the engine and return the best `Solution` found.
 
-    The keywords are those of every use case's ``solve`` (docs/use-cases/README.md):
+    The keywords are those of every use case's ``solve`` (docs/solving.md):
     ``config`` is the base settings (None = the engine defaults: a 30 s budget, ruin &
     recreate on), the keywords override it. ``on_new_best(step, score)`` gets a `Score`.
     ``parallel_solver_count`` above 1 takes a model whose constraints are all compiled, since Python

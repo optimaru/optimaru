@@ -278,8 +278,7 @@ def parameter_uses(solution: TaskAssigningSolutionModel) -> list[ParameterUse]:
     """The parameters `solution` sets away from their defaults that act only through a cost.
 
     `task_assigning.solve` refuses a selection that holds none of a parameter's costs
-    (`optimaru._constraint.require_costs`); the table is in docs/use-cases/README.md
-    ("Parameters and their costs")."""
+    (`optimaru._constraint.require_costs`); the table is in docs/input-fields.md."""
     uses = []
     for task_type in solution.task_types:
         if task_type.required_skills:

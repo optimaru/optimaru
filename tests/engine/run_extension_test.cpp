@@ -1,4 +1,4 @@
-// A build's own run settings (docs/extending.md) go from a use case's Config to the engine's
+// A build's own run settings (docs/build-extensions.md) go from a use case's Config to the engine's
 // Settings: from one on SolverConfigBase and from food packaging's, which declares them itself.
 // Compiled with a pretend build's optimaru/ext/run.hpp (run_extension/) on the include path.
 

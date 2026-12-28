@@ -79,7 +79,10 @@ single-threaded, seed 0; the OR-Tools Routing solver gets 6.22% at the same budg
 | I want to | Page |
 | --- | --- |
 | see what the engine can do | [Features](features.md) |
-| know what every use case shares: solving, constraints, the API | [Use cases](use-cases/README.md) |
+| solve, start from an old plan, or replan with few changes | [One way to solve](solving.md) |
+| choose and weigh the constraints | [Constraints](constraints.md) |
+| ask why something is where it is, or where it could go | [Recommend and explain placements](explaining.md) |
+| solve on the hosted Enterprise edition | [Solving on the optimaru API](api.md) |
 | look up a function or a field | [API reference](reference/vehicle-routing.md), one page per use case |
 | solve a problem that no use case covers | [Modeling your own problem in Python](modeling.md) |
 | map another solver's concepts | [Coming from another solver](coming-from-another-solver.md) |

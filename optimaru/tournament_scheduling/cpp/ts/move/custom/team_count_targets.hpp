@@ -2,7 +2,7 @@
 #define TS_MOVE_CUSTOM_TEAM_COUNT_TARGETS_HPP
 
 // The loaded-team counts TeamCountMove (solver.cpp) steers toward, in a header
-// so that a move of a build's own (docs/extending.md, "A build's own moves")
+// so that a move of a build's own (docs/build-extensions.md, "A build's own moves")
 // can rank and draw them as the use case's move does: idealPenaltyFor, the
 // lower bound of a count; teamCountTargets, every reachable count with its
 // bound, best first; and drawTeamCountTarget, the move's best-first pick

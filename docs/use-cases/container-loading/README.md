@@ -18,7 +18,7 @@ for item in problem.items[:3]:
           (item.placed_length, item.placed_width, item.placed_height))
 ```
 
-The keywords of `solve` and what it returns are the same in every use case: [One way to solve](../README.md#one-way-to-solve). `cl.generate_demo_data()` builds a demo: 40 boxes for three stores on four pallets. [python.md](python.md) has the rest of the Python API.
+The keywords of `solve` and what it returns are the same in every use case: [One way to solve](../../solving.md). `cl.generate_demo_data()` builds a demo: 40 boxes for three stores on four pallets. [python.md](python.md) has the rest of the Python API.
 
 ## What it can do
 
@@ -176,7 +176,7 @@ List each carton size or vehicle type once and give it a `quantity`:
 | `group_split_cost` | `GroupSplitCost` (global) | soft | 1 | over the groups: the containers whose list holds one of its items, beyond the first |
 | `incomplete_group_cost` | `IncompleteGroupCost` (global) | hard | 1 | over the groups whose rule sets `all_or_none`: the smaller of the items placed and the items left out |
 | `single_container_cost` | `SingleContainerCost` (global) | hard | 1 | over the groups whose rule sets `single_container`: the containers holding a placed item of the group, beyond the first |
-| `disruption_cost` | `DisruptionCost` | soft | 1 (needs a reference plan; in no default set) | per container: items the reference plan loaded there that are now in another container's list or in none, plus `predecessor_weight` per item whose predecessor in its loading order changed (see [Replanning](../README.md#replanning-with-minimal-disruption)) |
+| `disruption_cost` | `DisruptionCost` | soft | 1 (needs a reference plan; in no default set) | per container: items the reference plan loaded there that are now in another container's list or in none, plus `predecessor_weight` per item whose predecessor in its loading order changed (see [Replanning](../../solving.md#replanning-with-minimal-disruption)) |
 
 - Every constraint is flippable (`level="hard"` / `level="soft"`) and none is a reward. There is no medium level.
 - **The hard costs are in different units**: items, pairs, percent and weight units. At the default weights one gram too much weighs as much as one unplaced item, so a solve leaves boxes out rather than overload a container. To trade differently, pick for example `UnplacedItemCost(weight=1000)`.
@@ -192,7 +192,7 @@ cl.solve(problem, constraints=[
 ])
 ```
 
-`exponent`, `offset`, `clip` and picking a constraint twice work as in every use case: [Constraints: names and knobs](../README.md#constraints-names-and-knobs). They shape the cost of each container, and the one total of the three global constraints.
+`exponent`, `offset`, `clip` and picking a constraint twice work as in every use case: [Constraints: names and knobs](../../constraints.md). They shape the cost of each container, and the one total of the three global constraints.
 
 ### What each cost counts
 
@@ -302,7 +302,7 @@ When a truck cannot be loaded by the rules, boxes stay out. To keep them in and 
 
 ## Enterprise constraints
 
-These 8 constraints belong to the optimaru Enterprise edition. `optimaru.container_loading.constraints` declares them (`enterprise_constraints()` lists them), so you can pick them, check their parameters and send them to the optimaru API. This engine does not score them: a local solve, `constraint_costs()` or `score()` with one raises `optimaru.EnterpriseOnlyError`. The level is the one they get with `level=None`, and indices are positions in the problem's lists. [Enterprise constraints](../README.md#enterprise-constraints) has the rest.
+These 8 constraints belong to the optimaru Enterprise edition. `optimaru.container_loading.constraints` declares them (`enterprise_constraints()` lists them), so you can pick them, check their parameters and send them to the optimaru API. This engine does not score them: a local solve, `constraint_costs()` or `score()` with one raises `optimaru.EnterpriseOnlyError`. The level is the one they get with `level=None`, and indices are positions in the problem's lists. [Enterprise constraints](../../constraints.md#enterprise-constraints) has the rest.
 
 | Constraint | Default level | Parameters | What one unit of cost is |
 | --- | --- | --- | --- |
@@ -317,7 +317,7 @@ These 8 constraints belong to the optimaru Enterprise edition. `optimaru.contain
 
 ## Starting from an existing solution
 
-`with_initial_solution(problem, solution)` starts the search from a solved model ([the shared contract](../README.md#starting-from-an-existing-solution)):
+`with_initial_solution(problem, solution)` starts the search from a solved model ([the shared contract](../../solving.md#starting-from-an-existing-solution)):
 
 ```python
 from optimaru.container_loading import with_initial_solution
@@ -333,7 +333,7 @@ again = cl.solve(with_initial_solution(model, solved), time_limit_seconds=1.0, r
 - A complete solution comes back unchanged with `time_limit_seconds=0`.
 - `ValueError`: an unknown container or item, or an item listed twice.
 
-`recommend_placements` ranks the places for an item and `explain_placements` breaks the score down: [Recommend and explain placements](../README.md#recommend-and-explain-placements).
+`recommend_placements` ranks the places for an item and `explain_placements` breaks the score down: [Recommend and explain placements](../../explaining.md).
 
 ## Extending
 

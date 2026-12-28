@@ -49,7 +49,7 @@ raw = mnt.constraint_costs(result, picks)  # raw cost of every constraint, per c
 print(score(raw, picks))                   # the score those picks give this schedule
 ```
 
-[Constraints: names and knobs](../README.md#constraints-names-and-knobs) explains `weight`, `level`, `exponent`, `offset` and `clip`.
+[Constraints: names and knobs](../../constraints.md) explains `weight`, `level`, `exponent`, `offset` and `clip`.
 
 ## 2. A new constraint from one function
 
@@ -62,7 +62,7 @@ A constraint is a struct in its own header. It returns a **raw cost**: positive 
 | a sum of one term per job, from the job and its days | `PerJobConstraint` | `jobCost(job, days)` | [`before_ideal_end_date_cost.hpp`](../../../optimaru/maintenance_scheduling/cpp/mnt/score/constraint/before_ideal_end_date_cost.hpp) |
 | jobs that share an owner (a crew, a tag) on the same day | `DayOverlapConstraint<Days>` | the constructor, for crews (`CrewDays`) and tags (`TagDays`); for another owner, a context like them | [`tag_conflict_cost.hpp`](../../../optimaru/maintenance_scheduling/cpp/mnt/score/constraint/tag_conflict_cost.hpp) |
 
-Anything else is the engine's `UnitConstraint` or `GlobalConstraint` directly ([The component](../../extending.md#2-the-component)). `days` is the `[start, end)` run of calendar days the job covers.
+Anything else is the engine's `UnitConstraint` or `GlobalConstraint` directly ([The component](../../adding-a-cost.md#2-the-component)). `days` is the `[start, end)` run of calendar days the job covers.
 
 **1. The component**, `optimaru/maintenance_scheduling/cpp/mnt/score/constraint/weekend_span_cost.hpp`:
 
@@ -209,7 +209,7 @@ Most moves change one job, and most are rejected. The assembly prices such a cha
 | --- | --- | --- | --- |
 | a sum of per-job terms | `PerJobConstraint` | one `jobCost` call for each of the two units | step 2 |
 | a pair count over jobs that share a crew or a tag on a day | `DayOverlapConstraint` | the days of the job, times its tags | [`crew_conflict_cost.hpp`](../../../optimaru/maintenance_scheduling/cpp/mnt/score/constraint/crew_conflict_cost.hpp) |
-| any other statistic across units | `MemberChangeGlobalConstraint`: keep your own totals in `on_member_changed()` | what your update costs | [The component](../../extending.md#2-the-component) |
+| any other statistic across units | `MemberChangeGlobalConstraint`: keep your own totals in `on_member_changed()` | what your update costs | [The component](../../adding-a-cost.md#2-the-component) |
 
 - **Answer previews.** One constraint with a weight that cannot price a change before it is made sends every move back to being written and undone. The two bases here answer. A global of your own needs `supports_change_preview()` and `change_preview_cost(schedule, job, from_unit, to_unit)`, its total after the change; `overlapAfter()` in `common.hpp` is the example.
 - **Compare jobs with a global, not with a unit's `cost()`.** Two jobs of one crew that start on different dates are in different units, so a unit constraint never sees their overlap.

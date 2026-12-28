@@ -25,7 +25,7 @@
 // calls with them: ext::StartGroup in the multi-start pools
 // (Solver::solve_multistart, solve_parallel_starts) and ext::StepHook in the
 // search (Solver::run). This repository has no such header, so none of it is
-// compiled. docs/extending.md describes the contract.
+// compiled. docs/build-extensions.md describes the contract.
 #if __has_include("optimaru/ext/run.hpp")
 #include "optimaru/ext/run.hpp"
 #define OPTIMARU_EXT_RUN 1

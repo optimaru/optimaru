@@ -6,7 +6,7 @@ What the engine offers to every use case, in Python and in C++.
   elements), declared with `SolutionTraits<Solution>`.
 - **Constraint plugins**: each constraint is a component `<Subject>Cost` with a default weight and
   level, and a caller sets `weight`, `level`, `exponent`, `offset` and `clip` per solve
-  ([the contract](use-cases/README.md#constraints-names-and-knobs)).
+  ([the contract](constraints.md)).
 - **Incremental scoring**: a step re-costs only what its move changed. `ScoreChecks::Full` compares
   every incremental score with a full recompute and throws `ScoreMismatchError` on a difference.
 - **Explanations**: the cost of each constraint (`constraint_costs()`), of each placed item

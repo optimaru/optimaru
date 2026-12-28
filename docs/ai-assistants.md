@@ -68,7 +68,7 @@ The tools write no files and keep nothing between calls.
 ### Where it solves
 
 On your machine. With `OPTIMARU_API_KEY` in the server's environment, `solve` goes to the optimaru
-API instead ([Solving on the optimaru API](use-cases/README.md#solving-on-the-optimaru-api)): the
+API instead ([Solving on the optimaru API](api.md)): the
 problem leaves the machine, and the answer says `"solved_on": "optimaru API"`. The other tools always
 run locally. Enterprise constraints are solved only on the API, by an account with the Enterprise
 edition.

@@ -50,7 +50,7 @@ raw = op.constraint_costs(solution, picks)  # raw cost of every constraint, per 
 print(score(raw, picks))                    # the (hard, soft) those picks give this plan
 ```
 
-[Constraints: names and knobs](../README.md#constraints-names-and-knobs) explains `weight`, `level`, `exponent`, `offset` and `clip`.
+[Constraints: names and knobs](../../constraints.md) explains `weight`, `level`, `exponent`, `offset` and `clip`.
 
 ## 2. A new constraint from one function
 

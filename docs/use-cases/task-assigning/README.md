@@ -15,7 +15,7 @@ result = ta.solve(solution, time_limit_seconds=5.0, random_seed=42)
 print(result.score_hard, result.score_soft0, result.score_soft1, result.score_soft2)
 ```
 
-The demo has 4 task types, 4 customers, 8 employees and 28 tasks. The keywords of `solve` and what it returns are the same in every use case: [One way to solve](../README.md#one-way-to-solve). [python.md](python.md) has the rest of the Python API.
+The demo has 4 task types, 4 customers, 8 employees and 28 tasks. The keywords of `solve` and what it returns are the same in every use case: [One way to solve](../../solving.md). [python.md](python.md) has the rest of the Python API.
 
 ## Model
 
@@ -47,7 +47,7 @@ A solved task carries its `start_time`. These raise `ValueError`:
 | `major_priority_task_end_time_cost` | `MajorPriorityTaskEndTimeCost` | soft[2] | soft | 2 | per employee: summed end times of its MAJOR tasks (min) |
 | `minor_priority_task_end_time_cost` | `MinorPriorityTaskEndTimeCost` | soft[2] | soft | 1 | per employee: summed end times of its MINOR tasks (min) |
 | `unassigned_tasks_cost` | `UnassignedTasksCost` | soft[0] | **medium** | 1 | global: tasks on no employee's list |
-| `disruption_cost` | `DisruptionCost` | soft[2] | soft | 1 (needs a reference plan; in no default set) | per employee: tasks its reference queue held that are on another employee or unassigned, plus `predecessor_weight` per task whose predecessor changed ([Replanning](../README.md#replanning-with-minimal-disruption)) |
+| `disruption_cost` | `DisruptionCost` | soft[2] | soft | 1 (needs a reference plan; in no default set) | per employee: tasks its reference queue held that are on another employee or unassigned, plus `predecessor_weight` per task whose predecessor changed ([Replanning](../../solving.md#replanning-with-minimal-disruption)) |
 
 All are on by default except `disruption_cost`. Any of them can take any of the three levels, and none is a reward.
 
@@ -59,7 +59,7 @@ All are on by default except `disruption_cost`. Any of them can take any of the 
 - Medium counts toward the hard score here. Hard and medium costs are rounded per employee, and `clip=False` with an offset is refused on both.
 - `squared_makespan_cost` sums the squared end times of all employees. It is not the latest end time.
 
-Weights, levels, `exponent`, `offset`, `clip` and picking a constraint twice work as in every use case: [Constraints: names and knobs](../README.md#constraints-names-and-knobs). Here they shape the cost of each employee, and the one total of `unassigned_tasks_cost`:
+Weights, levels, `exponent`, `offset`, `clip` and picking a constraint twice work as in every use case: [Constraints: names and knobs](../../constraints.md). Here they shape the cost of each employee, and the one total of `unassigned_tasks_cost`:
 
 ```python
 from optimaru.task_assigning.constraints import CriticalPriorityTaskEndTimeCost, get_constraints
@@ -79,7 +79,7 @@ ta.solve(solution, constraints=[
 
 ## Enterprise constraints
 
-These 7 constraints belong to the optimaru Enterprise edition, which the optimaru API runs. This engine declares them but does not score them: a local solve, `constraint_costs()` or `score()` with one raises `optimaru.EnterpriseOnlyError`. They take the same five knobs as every constraint, and the level below is the one they get with `level=None`. Indices in their parameters are positions in the problem's lists. See [Enterprise constraints](../README.md#enterprise-constraints).
+These 7 constraints belong to the optimaru Enterprise edition, which the optimaru API runs. This engine declares them but does not score them: a local solve, `constraint_costs()` or `score()` with one raises `optimaru.EnterpriseOnlyError`. They take the same five knobs as every constraint, and the level below is the one they get with `level=None`. Indices in their parameters are positions in the problem's lists. See [Enterprise constraints](../../constraints.md#enterprise-constraints).
 
 | Constraint | Default level | Parameters | What one unit of cost is |
 | --- | --- | --- | --- |
@@ -93,13 +93,13 @@ These 7 constraints belong to the optimaru Enterprise edition, which the optimar
 
 ## Starting from an existing solution
 
-`with_initial_solution(problem, solution)` starts the search from a solved model or its JSON ([the shared contract](../README.md#starting-from-an-existing-solution)). The solution's lists replace all of the problem's; an employee it leaves out starts empty. Only tasks on no list are placed by the start.
+`with_initial_solution(problem, solution)` starts the search from a solved model or its JSON ([the shared contract](../../solving.md#starting-from-an-existing-solution)). The solution's lists replace all of the problem's; an employee it leaves out starts empty. Only tasks on no list are placed by the start.
 
 ```python
 again = ta.solve(ta.with_initial_solution(solution, result), time_limit_seconds=2.0)
 ```
 
-`recommend_placements` and `explain_placements` say what putting a task at each position of each list does to the score: [Recommend and explain placements](../README.md#recommend-and-explain-placements).
+`recommend_placements` and `explain_placements` say what putting a task at each position of each list does to the score: [Recommend and explain placements](../../explaining.md).
 
 ## Extending
 

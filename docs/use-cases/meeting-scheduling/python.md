@@ -38,9 +38,9 @@ score(raw), score(raw, [RoomConflictCost(), MeetingOverlapCost(weight=100)])
 score(raw, [*get_constraints(), MeetingOverlapCost(weight=1, exponent=2, offset=8)])
 ```
 
-`ms.constraint_info()` lists every constraint with its default level and weight. `constraint_costs` and `calculate_score` take the engine object: convert a model with `to_core()`. [Constraints: names and knobs](../README.md#constraints-names-and-knobs) explains the knobs and the fields of `constraint_costs`.
+`ms.constraint_info()` lists every constraint with its default level and weight. `constraint_costs` and `calculate_score` take the engine object: convert a model with `to_core()`. [Constraints: names and knobs](../../constraints.md) explains the knobs and the fields of `constraint_costs`.
 
-A field that acts only through a cost (`capacity`, the attendee lists) is refused with `ValueError` when your `constraints=` leave all of its costs out: [Parameters and their costs](../README.md#parameters-and-their-costs).
+A field that acts only through a cost (`capacity`, the attendee lists) is refused with `ValueError` when your `constraints=` leave all of its costs out: [Parameters and their costs](../../input-fields.md).
 
 ## Solver settings
 
@@ -65,7 +65,7 @@ request = MeetingScheduleRequest.model_validate_json(text)  # or MeetingSchedule
 solved = solve_request(request)
 ```
 
-`solved` is a new `MeetingScheduleModel`. [One way to solve](../README.md#one-way-to-solve) lists the fields of a request.
+`solved` is a new `MeetingScheduleModel`. [One way to solve](../../solving.md) lists the fields of a request.
 
 ## Demo data
 

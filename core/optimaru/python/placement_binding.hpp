@@ -31,8 +31,8 @@
 // names.score_object and names.score_levels.
 //
 // The rows are keyed by the use case's ids (names.element / list / value),
-// never by indices. Python's shape of them is in docs/use-cases/README.md
-// ("Recommend and explain placements") and in every `_core.pyi`.
+// never by indices. Python's shape of them is in docs/explaining.md
+// and in every `_core.pyi`.
 
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>

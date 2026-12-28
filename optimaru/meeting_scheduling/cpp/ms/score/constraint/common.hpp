@@ -66,7 +66,7 @@ namespace ms {
 // The conventions every use case shares are described once: editing an
 // assembly by name in optimaru/score/constraint/constraint_assembly.hpp; kDefaultWeight /
 // kDefaultLevel, the registry names and the cost sign (positive = penalty, 0 =
-// no violation) in docs/extending.md. An assembly of all twelve components at
+// no violation) in docs/adding-a-cost.md. An assembly of all twelve components at
 // their default weights scores bit-for-bit like ScoreCalculator::score.
 //
 // The level and the weight of each component are DEFAULTS — assembly-time

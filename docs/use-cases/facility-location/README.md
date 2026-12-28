@@ -19,7 +19,7 @@ fl.solve(problem, time_limit_seconds=5.0, random_seed=42)        # solved in pla
 print(problem.score, problem.total_cost(), problem.assignment()) # assignment: a facility position per consumer
 ```
 
-The keywords of `solve` and what it returns are the same in every use case: [One way to solve](../README.md#one-way-to-solve). [python.md](python.md) has the rest of the Python API, with JSON models.
+The keywords of `solve` and what it returns are the same in every use case: [One way to solve](../../solving.md). [python.md](python.md) has the rest of the Python API, with JSON models.
 
 ## Model
 
@@ -46,12 +46,12 @@ The solver decides one thing per consumer: `facility`, a position in `facilities
 | `facility_capacity_cost` | `FacilityCapacityCost` | hard | 1 | `max(0, assigned demand - capacity)` while used |
 | `facility_setup_cost` | `FacilitySetupCost` | soft | 2 | its setup cost while it serves at least one consumer |
 | `distance_from_facility_cost` | `DistanceFromFacilityCost` | soft | 6 | summed consumer-to-facility distance (m) x each consumer's `distance_weight`, rounded to an integer per consumer |
-| `disruption_cost` | `DisruptionCost` | soft | 1 (needs a reference plan; in no default set) | consumers the reference plan assigned to the facility that are now on another facility or unassigned ([Replanning](../README.md#replanning-with-minimal-disruption)) |
+| `disruption_cost` | `DisruptionCost` | soft | 1 (needs a reference plan; in no default set) | consumers the reference plan assigned to the facility that are now on another facility or unassigned ([Replanning](../../solving.md#replanning-with-minimal-disruption)) |
 
 - All are on by default except `disruption_cost`. Each can be `level="hard"` or `level="soft"`; none is a reward.
 - `disruption_cost` competes with meters and setup costs. Give it the weight that keeping one consumer's facility is worth.
 
-Weights, levels, `exponent`, `offset`, `clip` and picking a constraint twice work as in every use case: [Constraints: names and knobs](../README.md#constraints-names-and-knobs). They shape the raw cost of each facility, not the total. With `clip=False` and an offset, an unused facility counts too.
+Weights, levels, `exponent`, `offset`, `clip` and picking a constraint twice work as in every use case: [Constraints: names and knobs](../../constraints.md). They shape the raw cost of each facility, not the total. With `clip=False` and an offset, an unused facility counts too.
 
 ```python
 from optimaru.facility_location.constraints import DistanceFromFacilityCost, FacilityCapacityCost, FacilitySetupCost
@@ -78,11 +78,11 @@ fl.solve(problem, time_limit_seconds=1.0, constraints=[
 
 - `custom_moves.close_facility_keep` (8) is how many near facilities the first three moves look at for a consumer that has to leave; 0 turns them off.
 - `custom_moves.share` (1) is the share of the steps these moves divide with the small ones.
-- A solve from nothing runs [late acceptance in stages](../README.md#late-acceptance-in-stages).
+- A solve from nothing runs [late acceptance in stages](../../solving.md#late-acceptance-in-stages).
 
 ## Starting from an existing solution
 
-`with_initial_solution(problem, solution)` takes JSON models and starts the search from a solved one ([the shared contract](../README.md#starting-from-an-existing-solution)):
+`with_initial_solution(problem, solution)` takes JSON models and starts the search from a solved one ([the shared contract](../../solving.md#starting-from-an-existing-solution)):
 
 ```python
 from optimaru.facility_location.models import FacilityLocationProblemModel
@@ -94,11 +94,11 @@ print(again.score_hard, again.score_soft)
 
 Consumers are matched by id. The construction places only the consumers the solution leaves out. `ValueError`: other facilities than in the problem or another order of them, an unknown id, a `facility` out of range.
 
-`recommend_placements` ranks the facilities for a consumer and `explain_placements` breaks the score down: [Recommend and explain placements](../README.md#recommend-and-explain-placements).
+`recommend_placements` ranks the facilities for a consumer and `explain_placements` breaks the score down: [Recommend and explain placements](../../explaining.md).
 
 ## Enterprise constraints
 
-These 5 constraints belong to the optimaru Enterprise edition. `optimaru.facility_location.constraints` declares them (`enterprise_constraints()` lists them), so you can pick them, check their parameters and send them to the optimaru API. This engine does not score them: a local solve, `constraint_costs()` or `score()` with one raises `optimaru.EnterpriseOnlyError`. The level is the one they get with `level=None`, and indices are positions in the problem's lists. [Enterprise constraints](../README.md#enterprise-constraints) has the rest.
+These 5 constraints belong to the optimaru Enterprise edition. `optimaru.facility_location.constraints` declares them (`enterprise_constraints()` lists them), so you can pick them, check their parameters and send them to the optimaru API. This engine does not score them: a local solve, `constraint_costs()` or `score()` with one raises `optimaru.EnterpriseOnlyError`. The level is the one they get with `level=None`, and indices are positions in the problem's lists. [Enterprise constraints](../../constraints.md#enterprise-constraints) has the rest.
 
 | Constraint | Default level | Parameters | What one unit of cost is |
 | --- | --- | --- | --- |

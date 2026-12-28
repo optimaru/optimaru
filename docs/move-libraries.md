@@ -15,7 +15,7 @@ It works in every use case and for a model of [`optimaru.modeling`](modeling.md)
 ([Limits](#limits)). You need a C++17 compiler: `xcode-select --install` on macOS, the `g++` or `clang` package on
 Linux.
 
-Look first at [the built-in moves](extending.md#first-check-the-built-in-moves) and at the use case's own, which
+Look first at [the built-in moves](adding-a-move.md#first-check-the-built-in-moves) and at the use case's own, which
 `print(config.custom_moves)` lists. If one of them makes your change already, give it more of the steps instead.
 
 | You want | You write | |
@@ -169,7 +169,7 @@ Every write must go through the editor, which keeps the score right. `undo_last(
 is not kept; it restores exactly what `apply()` found and reads no score.
 
 Examples: [on entities](extending-step-by-step.md#8-a-move-of-your-own),
-[on lists](../tests/moves/any_solution.cpp). [Adding a move](extending.md#1-write-the-operator) explains the parts.
+[on lists](../tests/moves/any_solution.cpp). [Adding a move](adding-a-move.md#1-write-the-operator) explains the parts.
 
 ## What a move promises
 
@@ -329,8 +329,8 @@ moves.add_ruin_recreate_move("my_pair", std::make_unique<MyRuin>(), std::make_un
 runs when that does, whatever `library_share` is. Several use cases run it seldom or never by default: raise
 `strategies.ruin_recreate_weight` where there is one.
 
-More: [a ruin](extending.md#a-ruin-instead-of-a-move), [a repair](extending.md#a-repair-of-your-own),
-[the two as one move](extending.md#a-ruin-and-a-repair-as-one-move).
+More: [a ruin](adding-a-move.md#a-ruin-instead-of-a-move), [a repair](adding-a-move.md#a-repair-of-your-own),
+[the two as one move](adding-a-move.md#a-ruin-and-a-repair-as-one-move).
 
 ## Build and ship
 
@@ -436,5 +436,5 @@ settings.custom_moves.libraries.push_back(library());
 - Use a `Solver` for one solution only: its moves may keep references to the first one. `solve()` on another throws
   `std::logic_error`.
 
-Moves that are part of the build need no library: [Adding a move](extending.md#adding-a-move) for a use case's own,
-[A build's own moves](extending.md#a-builds-own-moves) for a build that adds to it.
+Moves that are part of the build need no library: [Adding a move](adding-a-move.md) for a use case's own,
+[A build's own moves](build-extensions.md#a-builds-own-moves) for a build that adds to it.

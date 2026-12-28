@@ -59,7 +59,7 @@ namespace st::canon {
 // The conventions every use case shares are described once: editing an
 // assembly by name in optimaru/score/constraint/constraint_assembly.hpp; kDefaultWeight /
 // kDefaultLevel, the registry names and the cost sign (positive = penalty, 0 =
-// no violation) in docs/extending.md.
+// no violation) in docs/adding-a-cost.md.
 //
 // Every component requires ScoreCalculator::prepare(table) to have run (solve()
 // and ScoreCalculator::score call it).
