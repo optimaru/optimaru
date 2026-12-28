@@ -72,8 +72,7 @@ def rcpsp_dataset(results: list[dict], seconds: float, workers: int = 8) -> dict
 
 
 def rcpsp_synthetic_dataset(results: list[dict], seconds: float, workers: int = 8) -> dict:
-    """The generated instances of the RG30 shape: a data set of their own, of kind generated,
-    so that the public set's counts stay the five instances from the literature."""
+    """The generated instances of the RG30 shape, as a data set apart from the five from the literature."""
     return homepage_dataset(
         "rcpsp-synthetic",
         "project-job-scheduling",
@@ -114,9 +113,9 @@ def bpp_block(results: list[dict], args: argparse.Namespace) -> str:
 
 def bpp_dataset(results: list[dict], seconds: float) -> dict:
     rows = count_rows(results, "bins", lambda result: f"{result['items']} items")
-    # `--sample-per-class N` picks N evenly spread instances of the twenty a Falkenauer class has.
-    # The same rounding as `sample_per_class` in benchmarks/bin-packing/cpsat/bin_packing_cpsat/public_benchmark.py: if the two
-    # ever differ, the command below falls back to naming every instance, which is still correct.
+    # `--sample-per-class N` picks N evenly spread instances of the twenty a Falkenauer class has, with the
+    # rounding of `sample_per_class` in benchmarks/bin-packing/cpsat/bin_packing_cpsat/public_benchmark.py. If
+    # the two ever differ, the command below names every instance.
     numbers = shared_numbers([result["instance"] for result in results]) or []
     count = len(numbers)
     spread = [f"{(i * 19 + (count - 1) // 2) // (count - 1):02d}" for i in range(count)] if count > 1 else None

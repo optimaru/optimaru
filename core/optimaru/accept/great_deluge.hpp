@@ -11,10 +11,8 @@
 
 namespace optimaru {
 
-// Great deluge (Dueck 1993): keep any candidate at or above a "water level"
-// that starts at the initial score and rises by a fixed step every step, so
-// the acceptable region tightens over time. A zero step degenerates to hill
-// climbing anchored at the initial score.
+// Great deluge (Dueck 1993): keeps any candidate at or above a "water level" that starts at the
+// initial score and rises by a fixed step every step. With a zero step the level stays there.
 class GreatDeluge final : public Acceptor {
 public:
     GreatDeluge(const Score& initial_score, const Score& level_step)

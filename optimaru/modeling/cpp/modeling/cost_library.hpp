@@ -1,5 +1,6 @@
-// What a cost library is written with: cost functions of a Python model in C++, compiled and loaded
-// by optimaru.modeling.build_costs (optimaru/modeling/_cost_library.py). It is one source file:
+// For cost libraries: cost functions of a Python model in C++, compiled and loaded by
+// optimaru.modeling.build_costs (optimaru/modeling/_cost_library.py). A library is one source file,
+// which needs no include for this:
 //
 //   OPTIMARU_COST(capacity, vehicle, visits, data) {
 //       double load = 0;
@@ -7,22 +8,15 @@
 //       return std::max(0.0, load - data.capacity);
 //   }
 //
-// It includes nothing for that: build_costs gives the compiler a header of its own before the
-// source, which includes this one and declares `struct Data`, the entries of its data= by name.
+// build_costs also declares `struct Data`, the entries of its data= by name.
 //
-//   OPTIMARU_COST(name, unit, members, data)
-//       The cost of a unit and its members: fn(unit, members) in Python.
-//   OPTIMARU_SCENARIO_COST(name, unit, members, scenario, data)
-//       The same in one scenario, given by its number: fn(unit, members, scenario).
+//   OPTIMARU_COST(name, unit, members, data)                      fn(unit, members) in Python
+//   OPTIMARU_SCENARIO_COST(name, unit, members, scenario, data)   fn(unit, members, scenario)
 //
-// `name` is what Python asks for, the other names are the body's. The body runs on several threads
-// at once, whose stacks are small: a large array belongs in a std::vector. When it throws or comes
-// to NaN there is no cost, and optimaru asks the Python function for this one evaluation. Where
-// that is usual, `return NAN`: a throw takes thousands of times as long. An index that is out of
-// range throws, so nothing is read past an end; -DOPTIMARU_COST_UNCHECKED takes that check out.
-//
-// The standard library is all this needs. The engine calls a cost as a C function, so nothing of
-// the engine is compiled into a library.
+// The body runs on several threads at once with small stacks: put a large array in a std::vector.
+// When it throws or returns NaN, optimaru asks the Python function for this evaluation; where that
+// is usual, `return NAN`, because a throw is thousands of times slower. An index out of range
+// throws, unless compiled with -DOPTIMARU_COST_UNCHECKED.
 #ifndef MODELING_COST_LIBRARY_HPP
 #define MODELING_COST_LIBRARY_HPP
 
@@ -63,11 +57,8 @@ inline void keep_error(const char* text) noexcept {
 
 }  // namespace detail
 
-// ---------------------------------------------------------------------------
-// The arrays of Data
-// ---------------------------------------------------------------------------
-// Python fills them in, so their members and the order of these are the layout
-// that _cost_library.py documents (there: _Array, _Table and _Rows).
+// The arrays of Data. Python fills them in, so their members and order must match the layout in
+// _cost_library.py (_Array, _Table and _Rows).
 
 // Numbers in a row: a list, a row of a table, the members of a unit.
 template <typename T>
@@ -127,10 +118,6 @@ private:
     long long rows_;
 };
 
-// ---------------------------------------------------------------------------
-// Costs
-// ---------------------------------------------------------------------------
-
 // What `body` returns, or NaN when it has no cost to give, with the reason kept for the thread.
 template <typename Body>
 double cost_or_nan(const Body& body) noexcept {
@@ -148,17 +135,16 @@ double cost_or_nan(const Body& body) noexcept {
 
 }  // namespace optimaru
 
-// The engine's other two functions, a cost of the whole solution (scope="global") and a distance,
-// have no macro. They are C functions with the signature that _cost_library.py gives, and Python
-// finds one of them by its plain name:
+// A cost of the whole solution (scope="global") and a distance have no macro. They are C functions
+// with the signature that _cost_library.py gives, found by their plain name:
 //
 //   extern "C" OPTIMARU_COST_EXPORT double metres(int a, int b, const void* data) {
 //       return optimaru::cost_or_nan([&] { return static_cast<const Data*>(data)->road[a][b]; });
 //   }
 #define OPTIMARU_COST_EXPORT __attribute__((visibility("default")))
 
-// The exported name has a prefix, so that a cost may be called what a function of the C library
-// is: time, round. It is pasted here, before a name that is a macro as well is expanded.
+// The exported name has a prefix, so that a cost may be called what a C library function is (time,
+// round). Pasted here, before a name that is also a macro is expanded.
 #define OPTIMARU_COST(Name, UnitName, MembersName, DataName)                                     \
     OPTIMARU_COST_FUNCTION(optimaru_cost_##Name, optimaru_body_of_##Name, UnitName, MembersName, \
                            /* no name: it is not used */, DataName)
@@ -179,8 +165,8 @@ double cost_or_nan(const Body& body) noexcept {
                        [[maybe_unused]] ::optimaru::Members MembersName,                       \
                        [[maybe_unused]] int ScenarioName, [[maybe_unused]] const ::Data& DataName)
 
-// What a library says of itself, for the header that build_costs writes, once per library: the text
-// of its Data, which load_costs compares with the data it is given, and the last error.
+// Once per library, by the header build_costs writes: the text of its Data, which load_costs
+// compares with the data it is given, and the last error.
 #define OPTIMARU_COST_LIBRARY(Layout)                                                      \
     extern "C" OPTIMARU_COST_EXPORT const char* optimaru_costs_layout() { return Layout; } \
     extern "C" OPTIMARU_COST_EXPORT const char* optimaru_costs_error() {                   \

@@ -12,22 +12,13 @@
 
 namespace optimaru {
 
-// ---------------------------------------------------------------------------
-// evaluate_with_preview — the one way a strategy scores a candidate move
-// ---------------------------------------------------------------------------
-// `preview(objective, out)` asks the objective for the score of the moved
-// solution without touching it and returns false when it cannot say;
-// `apply()` and `undo()` perform and revert the move through the editor.
+// Scores a candidate move. `preview(objective, out)` asks for the score without making the move and
+// returns false when it cannot say; the move is then made with `apply()`, scored and reverted with
+// `undo()`. Under ScoreChecks::Full a preview is checked against the applied score
+// (ScoreMismatchError).
 //
-// Preview served: its score is returned. Declined: the move is applied,
-// scored and undone. Under ScoreChecks::Full a served preview is additionally
-// checked against the applied score, and a mismatch throws
-// ScoreMismatchError, so every consumer's previews are verified in the mode
-// built to catch exactly that.
-// `served`, when given, reports whether the preview answered (so a caller can
-// bound how much slow-path work it tolerates); `applied`, when given, whether
-// apply() and undo() ran (a caller passing a no-op undo then knows the move is
-// in place).
+// Optional outputs: `served`, whether the preview answered; `applied`, whether apply() and undo()
+// ran (with a no-op undo the move is then in place).
 template <typename Solution, typename Preview, typename Apply, typename Undo>
 Score evaluate_with_preview(Editor<Solution>& editor, Preview&& preview, Apply&& apply, Undo&& undo,
                             bool* served = nullptr, bool* applied = nullptr) {
@@ -45,12 +36,9 @@ Score evaluate_with_preview(Editor<Solution>& editor, Preview&& preview, Apply&&
     return actual;
 }
 
-// The score with `entity` holding `value` (assignment shape). Previewed when the
-// objective can say, and the solution is then untouched; otherwise the value is
-// assigned and left in place. `applied` reports which. Whoever tries several
-// values may simply go on to the next one and assign the value it wants at the
-// end. Under ScoreChecks::Full the change is always applied and a preview
-// checked against it.
+// The score with `entity` holding `value` (assignment shape). Previewed when possible; otherwise
+// the value is assigned and left in place (`applied`). To try several values, call it for each and
+// assign the chosen one at the end. Under ScoreChecks::Full the change is always applied.
 template <typename Solution>
 Score score_change(Editor<Solution>& editor, int entity, int value, bool* applied = nullptr) {
     Score previewed;
@@ -73,13 +61,9 @@ void assign_batch(Editor<Solution>& editor, const EntityChange* changes, int cou
     editor.end_batch();
 }
 
-// score_change for several entities changed together: the score once every
-// change is made. Previewed when the objective can say; otherwise the changes
-// are written in one batch and left in place (`applied`). Under
-// ScoreChecks::Full they always are, and a preview is checked against them.
-// Each entity is listed at most once. `before`, when given, gets the entities
-// at the values they held, only when the changes are written: that is when a
-// caller may have to undo them.
+// The same for several entities changed together, each listed at most once. `before`, when given,
+// gets the entities at their old values when the changes were written, so that the caller can undo
+// them.
 template <typename Solution>
 Score score_batch(Editor<Solution>& editor, const EntityChange* changes, int count,
                   bool* applied = nullptr, std::vector<EntityChange>* before = nullptr) {

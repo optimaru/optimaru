@@ -14,16 +14,11 @@
 
 namespace optimaru {
 
-// ---------------------------------------------------------------------------
-// RouletteWheelSelector
-// ---------------------------------------------------------------------------
-// Ropke & Pisinger's scheme: each operator starts with weight 1; after every
-// application the applied operator's weight becomes a convex combination of
-// its current weight and the reward of the observed outcome:
+// Ropke & Pisinger's scheme: every operator starts with weight 1, and after each application
 //
 //     w = decay * w + (1 - decay) * reward(outcome)
 //
-// so operators that keep producing new bests get selected more often.
+// so operators that keep producing new bests are drawn more often.
 class RouletteWheelSelector : public OperatorSelectionScheme {
 public:
     // rewards indexed by MoveOutcome; decay in [0, 1] (higher = slower adaptation).
@@ -37,8 +32,7 @@ public:
         if (weights_.size() <= 1) return 0;
         double total = 0.0;
         for (double w : weights_) total += w;
-        // Degenerate wheel (all weights decayed to ~0, or a non-finite total):
-        // fall back to uniform rather than always returning the last operator.
+        // All weights decayed to ~0, or a non-finite total: draw uniformly.
         if (!std::isfinite(total) || total <= 0.0) {
             return random_index(rng, static_cast<int>(weights_.size()));
         }

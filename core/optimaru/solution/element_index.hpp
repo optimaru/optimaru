@@ -12,20 +12,12 @@
 
 namespace optimaru {
 
-// ---------------------------------------------------------------------------
-// ElementIndex (sequence shape)
-// ---------------------------------------------------------------------------
-// element id -> (list, position), so "where is element e right now?" is O(1)
-// instead of a scan over every list. A list of -1 means the element is
-// currently unassigned, which happens only while a ruin is in flight.
+// element id -> (list, position) in O(1) (sequence shape). List -1 means unassigned, which happens
+// only while a ruin is in flight.
 //
-// The engine mutates lists through this class rather than through the
-// Editor directly: the editor keeps the SCORE correct, this keeps the
-// INDEX correct, and the two must move together. (A custom MoveOperator that
-// writes straight through the editor is a legitimate exception — local search
-// resynchronizes afterwards from Editor::touched_lists(). The built-in
-// strategies do not take that route, because they need the index to be live
-// mid-move: their own repair reads it to find nearby anchors.)
+// The built-in moves change lists through this class, which keeps the index and the Editor in step.
+// A custom MoveOperator writes through the Editor alone; the search then updates the index from
+// Editor::touched_lists().
 template <typename Solution>
 class ElementIndex {
     using Traits = SolutionTraits<Solution>;
@@ -49,8 +41,7 @@ public:
     int list_of(int element) const { return list_[element]; }
     int position_of(int element) const { return position_[element]; }
 
-    // Exposed as vectors because OperatorContext hands them to custom
-    // operators as read-only spans.
+    // Vectors, because OperatorContext hands them to custom operators as read-only spans.
     const std::vector<int>& lists() const { return list_; }
     const std::vector<int>& positions() const { return position_; }
 
@@ -72,11 +63,9 @@ public:
         reindex(editor.solution(), list);
     }
 
-    // Move the `len` elements at [start, start+len) of `from` to `insert_at`
-    // of `to`, in order; `insert_at` indexes `to` after the segment is out
-    // (the lists may be the same). One hook pair per element, like the
-    // relocate it generalizes. Undone by move_segment(to, insert_at, len, from,
-    // start).
+    // Moves the `len` elements at [start, start+len) of `from`, in order, to position `at` of `to`,
+    // which indexes `to` after the segment is out (the lists may be the same). Undone by
+    // move_segment(to, at, len, from, start).
     void move_segment(Editor<Solution>& editor, int from, int start, int len, int to, int at) {
         scratch1_.resize(static_cast<std::size_t>(len));
         for (int k = 0; k < len; ++k) {
@@ -95,8 +84,7 @@ public:
         std::swap(position_[element1], position_[element2]);
     }
 
-    // Exchange the tails of two distinct lists from the given cuts. Self-
-    // inverse with the same cuts; one hook pair per list.
+    // Exchanges the tails of two distinct lists. Self-inverse with the same cuts.
     void swap_tails(Editor<Solution>& editor, int l1, int c1, int l2, int c2) {
         Solution& solution = editor.solution();
         scratch1_.clear();
@@ -113,10 +101,8 @@ public:
         reindex(solution, l2);
     }
 
-    // Swap the run of `len1` elements at (l1, i1) with the run of `len2` at
-    // (l2, i2), across two distinct lists. Undone by the same call with the
-    // lengths swapped: afterwards l1 holds len2 elements at i1 and l2 holds
-    // len1 at i2.
+    // Swaps the `len1` elements at (l1, i1) with the `len2` at (l2, i2), across two distinct lists.
+    // Undone by the same call with the lengths swapped.
     void exchange_segments(Editor<Solution>& editor, int l1, int i1, int len1, int l2, int i2,
                            int len2) {
         Solution& solution = editor.solution();

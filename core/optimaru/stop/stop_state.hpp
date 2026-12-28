@@ -11,10 +11,8 @@
 
 namespace optimaru {
 
-// What every stop criterion reads: where the solve stands at the head of a
-// step. StopCondition keeps it current; the clock in `now` is sampled in
-// batches (StopCondition::should_stop); the built-in criteria never read the
-// clock themselves.
+// What every stop criterion reads: where the solve stands at the head of a step. StopCondition
+// keeps it current and samples the clock in batches; the built-in criteria never read the clock.
 using StopClock = std::chrono::steady_clock;
 
 struct StopState {

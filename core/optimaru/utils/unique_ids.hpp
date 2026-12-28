@@ -24,11 +24,9 @@ namespace detail {
 
 }  // namespace detail
 
-// An input check for a use case whose results are read by id (a map by vehicle id, a list of
-// visit ids): two items with one id would fold into one entry there, and what the second one
-// holds would be in no result. `items` is any range of objects, `key` the member results name
-// them by (a std::string here, a whole number in the overload below), `what` names one of them
-// in the message ("talk") and `keyName` the member ("code").
+// An input check for a use case whose results are read by id, where two items with one id would
+// fold into one entry. `items` is any range, `key` the member the results name them by, `what` one
+// item in the message ("talk") and `keyName` the member ("code").
 template <typename Items, typename Item>
 void require_unique_keys(const Items& items, std::string Item::* key, const char* what,
                          const char* keyName) {
@@ -39,8 +37,7 @@ void require_unique_keys(const Items& items, std::string Item::* key, const char
     }
 }
 
-// The same for a key that is a whole number (a tournament's team assignments are numbered):
-// the message writes it between the same quotes.
+// The same for a whole-number key.
 template <typename Items, typename Item, typename Key,
           typename = std::enable_if_t<std::is_integral_v<Key>>>
 void require_unique_keys(const Items& items, Key Item::* key, const char* what,

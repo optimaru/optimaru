@@ -9,16 +9,9 @@
 
 namespace optimaru {
 
-// ---------------------------------------------------------------------------
-// StopThrottle
-// ---------------------------------------------------------------------------
-// The step loop reads the stop condition between moves. A strategy that runs
-// thousands of evaluations inside one move (the descent's route-pair scan,
-// the iterated local search's descent, the ejection chain's repair) asks it
-// through this instead: once every kInterval evaluations, so the wall-clock
-// read stays off the per-evaluation path, and sticky once it answered true.
-// `stop` is OperatorContext::stop_requested, which may be null (operators
-// driven by hand); then the throttle never stops.
+// The stop condition for a strategy that runs thousands of evaluations inside one move: it is asked
+// once every kInterval evaluations, because it reads the clock, and stays true once it was. `stop`
+// is OperatorContext::stop_requested; with null the throttle never stops.
 struct StopThrottle {
     // ~1 ms of O(1) previews, a few ms of O(route) ones.
     static constexpr std::int64_t kInterval = 1024;

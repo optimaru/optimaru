@@ -9,9 +9,9 @@
 
 namespace optimaru {
 
-// An input check for the values a problem comes with: -1 (unassigned) or a position below
-// `count`. The scoring indexes its tables with them, so a value past the end would read other
-// memory. `what` names the entity in the message ("stay") and `valueName` its member ("bed").
+// An input check for a problem's values: -1 (unassigned) or a position below `count`. The scoring
+// indexes tables with them. `what` names the entity in the message ("stay") and `valueName` its
+// member ("bed").
 inline void require_value_in_range(int value, int count, const char* what, const std::string& id,
                                    const char* valueName) {
     if (value >= -1 && value < count) return;
@@ -20,8 +20,7 @@ inline void require_value_in_range(int value, int count, const char* what, const
                                 std::to_string(count - 1));
 }
 
-// The same for every item of a list: `value` is the member that holds it, and the items have an
-// `id`.
+// The same for every item of a list; `value` is the member that holds it. The items have an `id`.
 template <typename Items, typename Item>
 void require_values_in_range(const Items& items, int Item::* value, int count, const char* what,
                              const char* valueName) {

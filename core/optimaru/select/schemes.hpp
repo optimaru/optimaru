@@ -4,14 +4,8 @@
 #ifndef OPTIMARU_SELECT_SCHEMES_HPP
 #define OPTIMARU_SELECT_SCHEMES_HPP
 
-// ---------------------------------------------------------------------------
-// Adaptive operator selection — umbrella header
-// ---------------------------------------------------------------------------
-// The plugin point lives in select/scheme.hpp, with one scheme per file
-// next to it. This header gives the whole set plus the factory.
-//
-// Adding a scheme is a file there, a line here, an enum value and a case in
-// the factory below.
+// Every selection scheme, plus the factory. A new scheme is a file here, an include below, an enum
+// value and a case in the factory.
 
 #include <memory>
 
@@ -24,8 +18,8 @@
 
 namespace optimaru {
 
-// Builds the configured scheme. `segment_length` applies to
-// SegmentedRouletteWheel, `alpha` to AlphaUcb; both are ignored otherwise.
+// Builds the configured scheme. `segment_length` is for SegmentedRouletteWheel, `alpha` for
+// AlphaUcb.
 inline std::unique_ptr<OperatorSelectionScheme> make_operator_selection_scheme(
         SelectionScheme type, int operator_count, const std::vector<double>& rewards, double decay,
         std::int64_t segment_length, double alpha) {

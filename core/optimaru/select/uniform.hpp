@@ -11,11 +11,7 @@
 
 namespace optimaru {
 
-// ---------------------------------------------------------------------------
-// RandomOperatorSelector
-// ---------------------------------------------------------------------------
-// Uniform selection, ignoring every outcome. The non-adaptive control: the
-// baseline an adaptive scheme has to beat before its bookkeeping is worth it.
+// Uniform selection that ignores every outcome: the baseline an adaptive scheme has to beat.
 class RandomOperatorSelector final : public OperatorSelectionScheme {
 public:
     explicit RandomOperatorSelector(int operator_count) : OperatorSelectionScheme(operator_count) {}

@@ -3,16 +3,13 @@
 
     python3 scripts/lcov_merge_instances.py coverage/cpp.info   # rewrites the file in place
 
-gcovr writes one LCOV function record (FN / FNDA) per compiled function, so a header-only
-engine lists a template once for every type it was instantiated with, and an implicit copy
-constructor nobody calls counts as a function of its own. This script merges the records that
-start on the same line of the same file into one function, covered when any of them ran (the
-"function alias" rule of lcov 2), and recounts the totals: FNF / FNH from the merged records,
-LF / LH from the line records (gcovr 8 counts a template's lines once per instance there,
-while its DA records are already one per line). Line (DA) and branch records are kept as they
-are. Source paths are written relative to the repository root.
+gcovr writes one LCOV function record (FN / FNDA) per compiled function, so a template is listed once per type.
+This merges the records that start on the same line of the same file into one, covered when any of them ran, and
+recounts the totals: FNF / FNH from the merged records, LF / LH from the line records. Line (DA) and branch
+records
+stay as they are. Source paths are written relative to the repository root.
 
-CI's coverage-cpp job runs it on gcovr's output before the summary (docs/testing.md, "Coverage").
+CI's coverage-cpp job runs it on gcovr's output (CONTRIBUTING.md, "Coverage").
 """
 
 from __future__ import annotations

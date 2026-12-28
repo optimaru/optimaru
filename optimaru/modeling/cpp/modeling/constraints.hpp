@@ -1,24 +1,16 @@
-// The constraint components of a Python model: each one an engine component
-// (score/calculation/decomposed_objective.hpp) whose cost is a function of the
-// model (cost_function.hpp: a Python function, or its native copy).
+// The constraints of a Python model as engine components (decomposed_objective.hpp) whose cost is a
+// function of the model (cost_function.hpp).
 //
-//   FunctionUnitConstraint    fn(unit, members) -> cost, per unit: the objective
-//                             re-costs only the units a move touched
-//   FunctionGlobalConstraint  fn(solution) -> cost, on the whole solution: asked
-//                             again after every change (the slow tier)
-//   ScenarioUnitConstraint    fn(unit, members, scenario) -> cost (or, batched,
-//                             fn(unit, members) -> one cost per scenario): per
-//                             unit and scenario, summed over the units per
-//                             scenario, the totals turned into one number by a
-//                             risk measure (risk.hpp). Kept per unit, so a move
-//                             re-evaluates only the units it touched, but scored
-//                             as a whole: a quantile or CVaR of a sum is not a sum.
-//   ScenarioGlobalConstraint  fn(solution, scenario) -> cost (or batched), then
-//                             the risk measure
+//   FunctionUnitConstraint    fn(unit, members) -> cost, for the units a move touched
+//   FunctionGlobalConstraint  fn(solution) -> cost, asked again after every change (slow)
+//   ScenarioUnitConstraint    fn(unit, members, scenario) -> cost, or batched, fn(unit, members) ->
+//                             one cost per scenario. Kept per unit and scenario, but scored as a
+//                             whole: a risk measure (risk.hpp) of a sum is not a sum.
+//   ScenarioGlobalConstraint  fn(solution, scenario) -> cost (or batched), then the risk measure
 //   UnassignedConstraint      the penalty of what is left unassigned, in C++
 //
-// They point to the ModelSpec's functions, which hold the Python objects: a
-// constraint is made and destroyed on its start's thread, without the GIL.
+// They only point to the ModelSpec's functions, because a constraint is made and destroyed on its
+// start's thread, without the GIL.
 #ifndef MODELING_CONSTRAINTS_HPP
 #define MODELING_CONSTRAINTS_HPP
 
@@ -34,16 +26,13 @@
 
 namespace modeling {
 
-// What the objective is handed: a hard cost rounded UP to a whole number, so
-// that a violation of 0.3 still counts as one (the objective would round it to
-// 0 and call the solution feasible). The tolerance keeps a whole number that
-// picked up a rounding residue (a mean over scenarios) where it is.
+// A hard cost is rounded UP to a whole number, so that a violation of 0.3 still counts. The
+// tolerance keeps a whole number with a rounding residue (a mean over scenarios) where it is.
 inline double level_cost(double value, optimaru::Level level) {
     return level == optimaru::Level::Hard ? std::ceil(value - 1e-9) : value;
 }
 
-// The units a model's constraints are evaluated on: all but the "none" value
-// or the pool.
+// The units a model's constraints are evaluated on: all but the "none" value or the pool.
 template <typename Solution>
 int excluded_unit(const Solution& s) {
     if constexpr (std::is_same_v<Solution, AssignmentSolution>) {
@@ -64,8 +53,7 @@ struct FunctionUnitConstraint final : optimaru::UnitConstraint<Solution> {
                 const std::vector<int>& members) const override {
         return level_cost(fn_.unit_cost(unit, members), this->level);
     }
-    // Every unit but "none" or the pool, which only the unassigned penalty
-    // reads (empty scope: there is neither, every unit counts).
+    // "None" or the pool. An empty scope means there is neither, so every unit counts.
     const std::vector<int>* scoped_units() const override {
         return scope_.empty() ? nullptr : &scope_;
     }
@@ -89,8 +77,7 @@ struct UnassignedConstraint final : optimaru::UnitConstraint<Solution> {
         for (int e : members) sum += penalties_[static_cast<std::size_t>(e)];
         return sum;
     }
-    // One penalty per member, whoever else is left out: the objective prices a
-    // move by it without making the move.
+    // One penalty per member, whoever else is left out.
     bool sums_member_facts() const override { return true; }
     double delta_cost(const Solution& /*solution*/, int /*unit*/,
                       const std::vector<int>& /*members*/, int entity) const override {
@@ -103,8 +90,8 @@ private:
     std::vector<double> penalties_;
 };
 
-// The base of the two global functions: what they have seen, and the answer
-// kept until the next change.
+// What the two global functions share: what they have seen, and the answer kept until the next
+// change.
 template <typename Solution>
 struct FunctionGlobalBase : optimaru::GlobalConstraint<Solution> {
     FunctionGlobalBase(const CostFunction& fn, double weight)
@@ -209,10 +196,8 @@ struct ScenarioUnitConstraint final : optimaru::GlobalConstraint<Solution> {
     }
 
 private:
-    // Summed afresh at every score, unit by unit in order, so the total does
-    // not depend on the order of the changes that led to it, and a preview
-    // (the touched units' candidate rows in place of theirs) sums exactly as
-    // the applied move will.
+    // Summed afresh at every score, unit by unit, so that the total does not depend on the order of
+    // the changes and a preview sums exactly like the applied move.
     std::vector<double> totals(const optimaru::PreviewedUnit* changes, int count) const {
         std::vector<std::vector<double>> candidates(static_cast<std::size_t>(count));
         for (int c = 0; c < count; ++c) {

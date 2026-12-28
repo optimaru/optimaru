@@ -10,8 +10,7 @@ from typing import NamedTuple
 from .harness_results import SOLVERS, runs_by_solver
 from .tables import BENCHMARKS, homepage_dataset, homepage_section
 
-#: Use cases compared on generated or demo instances by the shared runner
-#: (``cpsat_plugins.benchmark``), in the order of the homepage.
+#: Use cases compared by the shared runner (``cpsat_plugins.benchmark``), in the homepage's order.
 COMPARED = (
     "bed-allocation",
     "box-sizing",
@@ -66,29 +65,23 @@ MISSING = {
     "MODEL_INVALID": "no solution",
 }
 
-#: A CP-SAT run the harness refused before building the model (container loading's model is
-#: built for up to `MAX_ITEMS` items): no comparison, like the size caps of the public runners.
+#: A CP-SAT run the harness refused before building the model (container loading's `MAX_ITEMS`): no comparison.
 NOT_RUN = {"TOO_LARGE"}
 
-#: Comparisons whose hard level counts requests left unserved: a plan with a hard penalty is
-#: incomplete, as the pickup-delivery tables have always shown it, and the row is decided on the
-#: plans' distance (the last level).
+#: Comparisons whose hard level counts requests left unserved: a plan with a hard penalty is incomplete, and the
+#: row is decided on the last level, the distance.
 HARD_IS_INCOMPLETE = {"pickup-delivery"}
 
-#: What a result says about its instance and its run, apart from the runs themselves and
-#: from `workers`, which is CP-SAT's alone (the engine runs single-threaded). `size` is the
-#: harness's description of the instance each run built for itself, so a generator has to
-#: build the same instance every time for two files to join.
+#: What must be equal in an engine run and a CP-SAT run of one instance. `workers` is CP-SAT's alone. `size`
+#: describes the instance each run built, so a generator has to build the same one every time.
 _SAME_IN_BOTH_RUNS = ("case", "instance", "size", "budget", "seed", "exact", "caveat")
 
 
 def join_solver_runs(slug: str, engine: list[dict], cpsat: list[dict]) -> list[dict]:
-    """The comparison that an engine-only and a CP-SAT-only run of the same instances add up to.
+    """Join an engine-only and a CP-SAT-only run of the same instances.
 
-    Refused: a failed instance (a run of both solvers reports one as failed; here one half
-    would be missing, so it is run again first), instances that differ in name, order, size,
-    budget or seed, and a result that is not of the one solver its file is for. The joined
-    result states the workers of the CP-SAT run.
+    Refused: a failed instance, instances that differ in name, order, size, budget or seed, and a result of
+    another solver than its file is for. The joined result states the workers of the CP-SAT run.
     """
     if [result.get("instance") for result in engine] != [result.get("instance") for result in cpsat]:
         raise SystemExit(f"{slug}: the engine and the cp-sat file hold different instances")
@@ -111,12 +104,9 @@ def join_solver_runs(slug: str, engine: list[dict], cpsat: list[dict]) -> list[d
 def load_compared(directory: Path) -> dict[str, list[dict]]:
     """The comparison results in `directory`, by use case.
 
-    ``<slug>.json`` is a run of both solvers. ``<slug>.engine.json`` and
-    ``<slug>.cp-sat.json`` are the two ``--solver`` runs and are joined. Refused: one of
-    the two without the other, both forms for one use case, and an instance without a run
-    of each solver, which would otherwise be published as a solver that found nothing.
-    A failed instance of a ``<slug>.json`` passes and is published as failed; the per-solver
-    files are stricter (`join_solver_runs`), and that difference is meant.
+    ``<slug>.json`` is a run of both solvers; ``<slug>.engine.json`` and ``<slug>.cp-sat.json`` are joined.
+    Refused: one of the two alone, both forms for one use case, and an instance without a run of each solver. A
+    failed instance of a ``<slug>.json`` is published as failed; `join_solver_runs` is stricter on purpose.
     """
     whole: dict[str, list[dict]] = {}
     halves: dict[str, dict[str, list[dict]]] = {}
@@ -159,8 +149,9 @@ def _best(result: dict) -> list[str]:
 
 
 def _incomplete(result: dict, hard_is_incomplete: bool) -> set[str]:
-    """The solvers whose plan leaves requests out: a negative `hard` level, where
-    `hard_is_incomplete` (`HARD_IS_INCOMPLETE`) says that level counts requests left unserved."""
+    """The solvers whose plan leaves requests out: a negative `hard` level where `hard_is_incomplete`
+    (`HARD_IS_INCOMPLETE`).
+    """
     if not hard_is_incomplete:
         return set()
     out = set()
@@ -179,8 +170,9 @@ def _refused(result: dict) -> bool:
 
 
 def _row_best(result: dict, hard_is_incomplete: bool = False) -> list[str]:
-    """The best solvers of a compared row: none when a run was refused, and an incomplete plan
-    (`_incomplete`) is never best, so a row without a complete plan has none."""
+    """The best solvers of a compared row: none when a run was refused. An incomplete plan (`_incomplete`) is never
+    best.
+    """
     if _refused(result):
         return []
     left_out = _incomplete(result, hard_is_incomplete)
@@ -248,9 +240,9 @@ def _penalty(value: float) -> float:
 
 
 def _deciding_level(result: dict) -> tuple[int, list[str]]:
-    """The level a row is decided on, and the names of the levels: the first level the solvers
-    differ on; on a full tie, the objective (last) level; with one solution only, its first
-    non-zero level."""
+    """The level a row is decided on, and the names of the levels: the first level the solvers differ on, the last
+    level on a full tie, or with one solution its first non-zero level.
+    """
     scored = {solver: run for solver, run in runs_by_solver(result).items() if run.get("score") is not None}
     names = next(iter(scored.values()))["score_names"] if scored else ["soft"]
     if len(scored) == 2:
@@ -268,8 +260,7 @@ def _deciding_level(result: dict) -> tuple[int, list[str]]:
 
 
 def _row_level(result: dict, hard_is_incomplete: bool = False) -> tuple[int, list[str]]:
-    """`_deciding_level`, except that a row with an incomplete plan (`_incomplete`) is decided on
-    the last level, the complete plans' objective."""
+    """`_deciding_level`, but the last level for a row with an incomplete plan (`_incomplete`)."""
     level, names = _deciding_level(result)
     if _incomplete(result, hard_is_incomplete):
         level = len(names) - 1
@@ -277,8 +268,9 @@ def _row_level(result: dict, hard_is_incomplete: bool = False) -> tuple[int, lis
 
 
 def planning_row(result: dict, *, hard_is_incomplete: bool = False) -> dict:
-    """The homepage row of one compared instance. With `hard_is_incomplete` (`HARD_IS_INCOMPLETE`),
-    a plan with a hard penalty is 'incomplete' and the row is decided on the last level."""
+    """The homepage row of one compared instance. With `hard_is_incomplete`, a plan with a hard penalty is
+    'incomplete' and the row is decided on the last level.
+    """
     runs = runs_by_solver(result)
     level, names = _row_level(result, hard_is_incomplete)
     incomplete = _incomplete(result, hard_is_incomplete)
@@ -303,13 +295,11 @@ def planning_row(result: dict, *, hard_is_incomplete: bool = False) -> dict:
 
 
 def _as_rewards(rows: list[dict], on_objective: list[bool]) -> bool:
-    """Whether a use case scores a reward (a knapsack's value, a cut's weight): then its
-    objective level is positive on every row decided there, and the table shows scores,
-    higher being better.
+    """Whether a use case scores a reward (a knapsack's value, a cut's weight): its objective level is then
+    positive on every row decided there, and the table shows scores, higher being better.
 
-    A row of such a use case that is decided on an earlier level (one solver breaks a hard
-    rule) shows the score on that level, zero or negative: its violations are no reward,
-    and they do not turn the table into penalties.
+    A row decided on an earlier level (one solver breaks a hard rule) shows that level's score and does not turn
+    the table into penalties.
     """
     values = [
         cell["value"]

@@ -1,18 +1,13 @@
 """MkDocs hook: make the guides' GitHub-style links work on the site.
 
-The guides are written to be browsed on GitHub, so on the site two kinds of
-relative link need rewriting:
+The guides are written to be browsed on GitHub, so two kinds of relative link are rewritten:
 
-- links to repository files outside docs/ (``../../optimaru/knapsack/cpp/...``,
-  ``../../benchmarks/...``) point at the same file on GitHub (`main`);
-- links to a directory under docs/ (``knapsack``), which GitHub shows through
-  its README.md, point at that README.md (the page MkDocs builds for it).
+- links to repository files outside docs/ (``../../benchmarks/...``) point at the same file on GitHub (`main`);
+- links to a directory under docs/ (``knapsack``) point at its README.md.
 
-It also gives every page its own <title> and meta description, which search
-results show. The navigation names many pages alike ("Guide", "Python",
-"Adding a constraint" under each use case), so the <title> is the page's
-heading instead, and the description is its first paragraph of prose. A page
-that sets ``title`` or ``description`` in front matter keeps its own.
+It also gives every page its own <title> (its heading, since the navigation names many pages alike) and meta
+description
+(its first paragraph of prose). A page that sets ``title`` or ``description`` in front matter keeps its own.
 """
 
 from __future__ import annotations
@@ -33,8 +28,8 @@ HEADING = re.compile(r"^# (.+)$", re.M)  # searched outside code blocks: the fir
 CODE_BLOCK = re.compile(
     r"^[ \t]*(?P<fence>(?P<mark>[`~])(?P=mark){2,})[^`\n]*$.*?^[ \t]*(?P=fence)(?P=mark)*[ \t]*$", re.M | re.S
 )
-#: The opening of a paragraph that is not prose: a heading, HTML, an image or badge, a table, a quote,
-#: a list item, an attribute list, a directive, an admonition or a snippet include.
+#: The opening of a paragraph that is not prose: a heading, HTML, an image, a table, a quote, a list item, an
+#: attribute list, a directive, an admonition or a snippet include.
 NOT_PROSE = re.compile(r"^(#|<|!\[|\[!\[|\||>|[-*+] |\d+[.)] |\{|:::|!!!|\?\?\?|-+8<-+)")
 #: The <title> of the home page, before the site name the theme appends.
 HOME_TITLE = "Metaheuristic optimization engine for Python"
@@ -44,8 +39,8 @@ DESCRIPTION_LENGTH = 160
 SETEXT = re.compile(r"\n[ \t]*(=+|-+)[ \t]*$")
 #: A paragraph that opens a guide but does not describe it: the pointer to its Python and C++ pages.
 NOT_A_DESCRIPTION = re.compile(r"^Domain model, constraints and API details")
-#: The attribution sentence a derived use case's guide opens with; the rest of its paragraph, if any,
-#: is the description.
+#: The attribution sentence of a derived use case's guide; the rest of its paragraph, if any, is the
+#: description.
 ATTRIBUTION_SENTENCE = re.compile(
     r"^(Derived from|Extends this repository)(?:[^.!?]|[.!?](?!\s))*?NOTICE\b[^.!?]*[.!?](\s+|$)"
 )
@@ -56,9 +51,9 @@ NAV_FILE = "SUMMARY.md"
 
 
 def plain(text: str) -> str:
-    """Markdown inline text as plain text: link targets, code marks, emphasis and line breaks removed.
+    """Markdown inline text as plain text, without link targets, code marks, emphasis and line breaks.
 
-    Code spans and backslash-escaped characters keep their text as it is (``__init__.py``, ``a * b``).
+    Code spans and backslash-escaped characters keep their text (``__init__.py``, ``a * b``).
     """
     spans: list[str] = []
 
@@ -78,8 +73,9 @@ def plain(text: str) -> str:
 
 
 def shorten(text: str, limit: int = DESCRIPTION_LENGTH) -> str:
-    """``text`` cut to whole sentences within ``limit`` characters, or, when they would leave it short,
-    to whole words with an ellipsis."""
+    """``text`` cut to whole sentences within ``limit`` characters or, when those are too short, to whole words
+    with an ellipsis.
+    """
     if len(text) <= limit:
         return text
     sentences = re.split(r"(?<=[.!?])\s+(?=[A-Z0-9`\"'(])", text)  # not after "e.g. late"
@@ -114,9 +110,8 @@ def first_paragraph(markdown: str) -> str:
 def set_search_meta(markdown: str, page, config) -> None:
     """Give ``page`` a <title> and a meta description of its own (see the module docstring).
 
-    The theme writes ``title`` and ``description`` into <title> and an attribute as they are, so they
-    are HTML-escaped here, front matter values too; ``og_title`` and ``og_description``, for
-    overrides/main.html, are the same values.
+    The theme writes both into the HTML as they are, so they are escaped here. ``og_title`` and
+    ``og_description`` (overrides/main.html) are the same values.
     """
     if page.file.src_uri == NAV_FILE:
         page.meta.setdefault("search", {"exclude": True})
