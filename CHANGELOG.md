@@ -16,6 +16,8 @@
 - **Semiconductor scheduling searches 1.2 to 2 times as many steps per second**, the more the larger the schedule, with
   the same steps and the same score. A decode stops where it meets the schedule before the move and copies the rest,
   and a rejected move is taken back without a decode.
+- **Engine: `AcceptanceSettings::later_stage_custom_move_share` is removed.** No use case set it any more: the use case's
+  moves keep one share for the whole solve. `MoveTable::Entry::share` is one number and `draw(rng)` takes no stage.
 - **Engine: `DecomposedObjective::members_of(unit)`** gives a move the entities on a value or the elements of a list.
 - **The Claude Code plugin runs optimaru 0.22.0** (plugin version 1.1.10). Nothing changes in the package.
 - **Clearer Korean constraint texts.** The Korean descriptions (`description_ko`) of the constraint specs are reworded, and
@@ -28,6 +30,8 @@
   `disruption` count items that had not moved, and broke constraints on single bins (`allowed_bin_cost`,
   `bin_price_cost`). A warm start now keeps its bin numbers, so `bin_loads` can hold an emptied bin with 0; a plain solve
   still renumbers, unless that changes the score.
+- **A repair offered as a construction (`portfolio.add_repair`) keeps out of the unassigned pool** that a use case names
+  only in its traits, as pickup and delivery does. The engine's insertion could leave elements in it.
 - **`construction.portfolio` with a time limit of 0 runs the construction**, as without a portfolio. It placed nothing.
 
 ## 0.22.0

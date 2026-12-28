@@ -934,6 +934,18 @@ public:
     Score score() override { return {0, 0.0}; }
 };
 
+// A repair that leaves everything to the engine's own, and notes the list that one keeps out of.
+template <typename Solution>
+struct GreedyAll final : optimaru::RepairOperator<Solution> {
+    int excluded = -1;
+    const char* name() const override { return "greedyAll"; }
+    void recreate(optimaru::RepairContext<Solution>& ctx, std::vector<int> ruined,
+                  std::mt19937_64& rng) override {
+        excluded = ctx.greedy.excluded_list();
+        ctx.greedy.recreate(ctx.editor, std::move(ruined), rng);
+    }
+};
+
 TspSolution buildTsp(int routeCount) {
     TspSolution s;
     s.city = {{0, 0}, {10, 1}, {9, 8}, {2, 9}, {5, 5}, {12, 6}, {1, 4}, {7, 12}};
@@ -1820,44 +1832,6 @@ void testFailingCustomMoveCostsNoSteps() {
             start.str().c_str(), plain.str().c_str(), failing.str().c_str(), calls);
     check(calls > 0 && failing.soft - start.soft >= 0.5 * (plain.soft - start.soft),
           "an operator that always fails costs the search no steps");
-}
-
-// In stages the share of custom operators can be narrower from the first
-// restart on (AcceptanceSettings::later_stage_custom_move_share). With a
-// one-entry history on the 100-city tour the first stage is over within a
-// fraction of the run, so most of it is later stages. The counting operator
-// makes no move, so its share is 0.1: the search has to get on at nearly its
-// own pace for the stages to fit in the steps. The selector takes turns
-// evenly (Uniform), so the draws measure the share alone: an adaptive one
-// would hear every failed draw as a rejection and draw the operator less.
-void testCustomMoveShareInLaterStages() {
-    std::printf("== late acceptance: the custom move share in later stages ==\n");
-    auto staged = [](double share) {
-        TspSolution s = buildRandomTsp(1, 100);
-        optimaru::Settings config;
-        config.stop.time_limit = std::chrono::minutes(10);  // the step limit binds
-        config.stop.step_limit = 600000;
-        config.run.seed = 11;
-        config.custom_moves.share = 0.1;
-        config.acceptance.history_length = 1;
-        config.acceptance.history_growth = 2.0;
-        config.acceptance.later_stage_custom_move_share = share;
-        config.ruin_recreate.selection_type = optimaru::SelectionScheme::Uniform;
-        int calls = 0;
-        optimaru::Solver<TspSolution> solver(config);
-        solver.add_move_operator(std::make_unique<CountingMove<TspSolution>>(calls));
-        TspCalculator calculator;
-        solver.solve(s, calculator);
-        return calls;
-    };
-    const int whole = staged(1.0);
-    const int tenth = staged(0.1);
-    const int firstOnly = staged(0.0);
-    std::printf("    custom operator draws in 600000 steps: share 1 %d, share 0.1 %d, share 0 %d\n",
-                whole, tenth, firstOnly);
-    check(firstOnly > 0 && firstOnly < whole / 2,
-          "a later-stage share of 0: the operator is drawn in the first stage only");
-    check(tenth > firstOnly && tenth < whole / 2, "a share of 0.1: drawn far less in later stages");
 }
 
 // Kicks on tours, half of them from the best tour: going back to it writes past
@@ -4566,6 +4540,45 @@ void testConstructionPortfolio() {
         solver.solve_multistart(t, [] { return std::make_unique<TspCalculator>(); });
         check(appendAllCalls == 2, "... also as start 1 of a multi-start solve");
     }
+
+    // The engine's own repair places nothing into the unassigned list there, whether the traits
+    // name it (pickup and delivery) or only the settings do.
+    {
+        // Every element on a route costs 1, one in the pool nothing: the repair would rather
+        // leave them all there.
+        struct RoutedCount final : optimaru::Objective<PooledTsp> {
+            const PooledTsp* plan = nullptr;
+            void rebuild(PooledTsp& p) override { plan = &p; }
+            Score score() override {
+                return {0, -static_cast<double>(plan->routes[0].size() + plan->routes[1].size())};
+            }
+        };
+        PooledTsp pooled;
+        pooled.city = buildTsp(1).city;
+        pooled.routes.assign(3, {});
+        pooled.routes[2] = {4};  // a caller's start that leaves one out
+        RoutedCount calculator;
+        optimaru::Editor<PooledTsp> editor(pooled, calculator);
+        optimaru::ConstructionSettings cs;  // names no list: only the traits do
+        GreedyAll<PooledTsp> repair;
+        optimaru::ConstructionPortfolio<PooledTsp>::run_repair_as_construction(repair, editor, cs,
+                                                                               1);
+        check(repair.excluded == 2 && pooled.routes[2] == std::vector<int>{4} &&
+                      pooled.routes[0].size() + pooled.routes[1].size() == pooled.city.size() - 1,
+              "a repair as a construction places nothing into the pool the traits name");
+
+        optimaru::Settings withPool;
+        withPool.unassigned_list = 1;
+        cs.solve = &withPool;
+        TspSolution t = buildTsp(2);
+        TspCalculator tspCalculator;
+        optimaru::Editor<TspSolution> tspEditor(t, tspCalculator);
+        GreedyAll<TspSolution> tspRepair;
+        optimaru::ConstructionPortfolio<TspSolution>::run_repair_as_construction(tspRepair,
+                                                                                 tspEditor, cs, 1);
+        check(tspRepair.excluded == 1 && t.routes[1].empty() && t.routes[0].size() == t.city.size(),
+              "... nor into the one the settings name");
+    }
 }
 
 // The SISR ruin caps a string at the average length of the routes in use: idle
@@ -4923,10 +4936,10 @@ void testMoveTable() {
     const std::vector<std::pair<const char*, double>> small = {{"relocate", 3.0}, {"twoOpt", 1.0}};
     const int draws = 200000;
     // The share of draws every entry gets, by name.
-    auto shares = [&](Table& table, bool later) {
+    auto shares = [&](Table& table) {
         std::mt19937_64 rng(7);
         std::map<std::string, double> share;
-        for (int i = 0; i < draws; ++i) share[table.entries()[table.draw(rng, later)].name] += 1;
+        for (int i = 0; i < draws; ++i) share[table.entries()[table.draw(rng)].name] += 1;
         for (auto& [name, count] : share) count /= draws;
         return share;
     };
@@ -4934,7 +4947,6 @@ void testMoveTable() {
 
     optimaru::Settings settings;
     settings.custom_moves.share = 0.6;
-    settings.acceptance.later_stage_custom_move_share = 0.5;
     optimaru::StrategyShares<TspSolution> strategies;
     strategies.add(0.10, &a);
     strategies.add(0.0, &b);  // share 0: not in the table
@@ -4945,7 +4957,7 @@ void testMoveTable() {
     const std::vector<optimaru::UseCaseMove<TspSolution>> moves = {{&own, 1.0}, {&rare, 0.5}};
     Table table(settings, strategies, moves, small);
     check(table.entries().size() == 6, "every single move is an entry of its own");
-    auto s = shares(table, false);
+    auto s = shares(table);
     const double own_share = 0.85 * 0.6 * 1.0 / 2.5, rare_share = 0.85 * 0.6 * 0.5 / 2.5;
     const double small_share = 0.85 - own_share - rare_share;
     check(near(s["a"], 0.10) && near(s["b"], 0.05), "a strategy gets its weight of all steps");
@@ -4953,15 +4965,12 @@ void testMoveTable() {
           "a use-case move gets its weight's part of the use-case share");
     check(near(s["relocate"], small_share * 0.75) && near(s["twoOpt"], small_share * 0.25),
           "the small moves divide the steps left by their weights");
-    s = shares(table, true);
-    check(near(s["own"], own_share / 2) && near(s["a"], 0.10),
-          "a later stage scales the use-case moves' shares and no other");
 
     optimaru::StrategyShares<TspSolution> crowded;
     crowded.add(1.5, &a);
     crowded.add(0.5, &b);
     Table full(settings, crowded, moves, small);
-    s = shares(full, false);
+    s = shares(full);
     check(full.entries().size() == 2 && near(s["a"], 0.75) && near(s["b"], 0.25),
           "strategies over 1 share every step by weight and leave none");
 
@@ -4990,15 +4999,14 @@ void testMoveTable() {
         }
         return false;
     };
-    optimaru::Settings fine, nanWeight, hugeWeights, nanShare, infLater, nanAdaptation;
-    infLater.acceptance.later_stage_custom_move_share = INFINITY;
+    optimaru::Settings fine, nanWeight, hugeWeights, nanShare, nanAdaptation;
     nanWeight.strategies.descent_weight = std::nan("");
     hugeWeights.strategies.descent_weight = 1e308;
     hugeWeights.strategies.ruin_recreate_weight = 1e308;
     nanShare.custom_moves.share = std::nan("");
     nanAdaptation.move_selection.adaptation = std::nan("");
     check(!refuses(fine) && refuses(nanWeight) && refuses(hugeWeights) && refuses(nanShare) &&
-                  refuses(infLater) && refuses(nanAdaptation),
+                  refuses(nanAdaptation),
           "check_move_table refuses a NaN weight, an infinite total, a NaN share or adaptation");
     optimaru::Settings nanDescent, longDescent, wholeDescent;
     nanDescent.acceptance.closing_descent = std::nan("");
@@ -5017,7 +5025,7 @@ void testMoveTable() {
     const optimaru::StrategyShares<TspSolution> none;
     Table single(optimaru::Settings{}, none, {}, {{"relocate", 1.0}, {"twoOpt", 0.0}});
     std::mt19937_64 rng(3), untouched(3);
-    check(single.entries().size() == 1 && single.draw(rng, false) == 0 && rng() == untouched(),
+    check(single.entries().size() == 1 && single.draw(rng) == 0 && rng() == untouched(),
           "a table of one entry draws nothing");
     Table weightless(optimaru::Settings{}, none, {}, {{"relocate", 0.0}, {"twoOpt", 0.0}});
     check(weightless.entries().size() == 1 && weightless.entries()[0].kind == 0,
@@ -5076,7 +5084,7 @@ void testMoveTable() {
         std::mt19937_64 r(5);
         const Score low{0, -100.0}, high{0, -99.0};
         for (int i = 0; i < 20000; ++i) {
-            const std::size_t e = t.draw(r, false);
+            const std::size_t e = t.draw(r);
             // relocate improves the current solution on every step, 2-opt never.
             t.learn(e, 2, low, low, low, e == 0 ? high : low);
         }
@@ -5602,7 +5610,6 @@ int main() {
     testKicksOnTours();
     testHistoryGrowthOnRandomTsp();
     testClosingDescent();
-    testCustomMoveShareInLaterStages();
     testExpandedMoves();
     testDecomposedDeltaCalculator();
     testMemberChangeGlobalConstraint();

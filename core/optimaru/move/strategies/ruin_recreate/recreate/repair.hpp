@@ -42,7 +42,8 @@ class GreedyRepair {
 
 public:
     // `unassigned_list` (sequence shape, -1 = none) is the list the repair never
-    // places into: Settings::unassigned_list.
+    // places into: Settings::unassigned_list, or the pool the traits name when
+    // the repair runs as a construction (construction_extension.hpp).
     GreedyRepair(ElementIndex<Solution>& index, const Neighborhoods& nearby,
                  const RuinRecreateSettings& config, int unassigned_list = -1)
         : index_(index), nearby_(nearby), config_(config), unassigned_list_(unassigned_list) {}

@@ -97,10 +97,7 @@ struct UseCaseMove {
 //                            which is taken off every other entry in
 //                            proportion.
 //
-// In a later stage of late acceptance the use-case share is scaled by
-// AcceptanceSettings::later_stage_custom_move_share, so the table holds two
-// rows of shares; the libraries' share is the same in both. An entry with
-// share 0 in both is not in the table.
+// An entry with share 0 is not in the table.
 //
 // With MoveSelectionSettings::adaptation above 1 the table also learns: an
 // entry's share is its configured one times a factor in [1/adaptation,
@@ -120,7 +117,7 @@ public:
                                                // finds nothing, a small move takes the step
         bool library = false;                  // a move of a library
         int kind = -1;                         // small move: MoveMixSampler's kind
-        double share[2] = {0.0, 0.0};          // first stage, later stages
+        double share = 0.0;                    // of all steps, before adaptation
         double gain = 0.0;                     // discounted (adaptation only)
         double work = 0.0;                     // discounted (adaptation only)
     };
@@ -151,17 +148,14 @@ public:
         // small move that takes a step from a move that found nothing still is,
         // since it does not come from the table.
         const double kept = 1.0 - library_share;
-        double small_part[2] = {rest, rest};
-        std::vector<double> use_case_share[2];  // 0 for a library's move
-        for (int stage = 0; stage < 2; ++stage) {
-            double share = use_case_moves.empty() ? 0.0 : settings.custom_moves.share;
-            if (stage == 1) share *= settings.acceptance.later_stage_custom_move_share;
-            share = share > 0.0 ? std::min(share, 1.0) : 0.0;  // NaN too: no share
-            for (const auto& move : use_case_moves) {
-                const double weight = move.library ? 0.0 : std::max(0.0, move.weight);
-                use_case_share[stage].push_back(rest * share * weight / parts);
-                small_part[stage] -= use_case_share[stage].back();
-            }
+        double small_part = rest;
+        std::vector<double> use_case_share;  // 0 for a library's move
+        double share = settings.custom_moves.share;
+        share = share > 0.0 ? std::min(share, 1.0) : 0.0;  // NaN too: no share
+        for (const auto& move : use_case_moves) {
+            const double weight = move.library ? 0.0 : std::max(0.0, move.weight);
+            use_case_share.push_back(rest * share * weight / parts);
+            small_part -= use_case_share.back();
         }
 
         double small_total = 0.0;
@@ -174,15 +168,14 @@ public:
             // No weight at all: the first kind, which is the sampler's own fallback.
             const double part = small_total > 0.0 ? std::max(0.0, weight) / small_total
                                                   : (e.kind == 0 ? 1.0 : 0.0);
-            e.share[0] = small_part[0] * part;
-            e.share[1] = small_part[1] * part;
+            e.share = small_part * part;
             add(e, kept);
         }
         for (const auto& s : strategies.all()) {
             Entry e;
             e.name = s.op->name();
             e.op = s.op;
-            e.share[0] = e.share[1] = s.weight * scale;
+            e.share = s.weight * scale;
             add(e, kept);
         }
         for (std::size_t i = 0; i < use_case_moves.size(); ++i) {
@@ -192,15 +185,14 @@ public:
             e.use_case = true;
             e.library = use_case_moves[i].library;
             if (!e.library) {
-                e.share[0] = use_case_share[0][i];
-                e.share[1] = use_case_share[1][i];
+                e.share = use_case_share[i];
             } else if (library_share > 0.0) {
-                e.share[0] = e.share[1] = std::max(0.0, use_case_moves[i].weight) / library_parts;
+                e.share = std::max(0.0, use_case_moves[i].weight) / library_parts;
             }
             add(e, e.library ? library_share : kept);
         }
         probability_.assign(entries_.size(), 0.0);
-        rebuild(0);
+        rebuild();
     }
 
     const std::vector<Entry>& entries() const { return entries_; }
@@ -210,16 +202,14 @@ public:
 
     // One draw: the index of the step's entry (entries()). A table with one
     // entry draws no random number.
-    std::size_t draw(std::mt19937_64& rng, bool later_stage) {
-        const int stage = later_stage ? 1 : 0;
-        const bool window = adaptive() && (++tick_ & kPeriodMask) == 0;
-        if (window) {
+    std::size_t draw(std::mt19937_64& rng) {
+        if (adaptive() && (++tick_ & kPeriodMask) == 0) {
             for (Entry& e : entries_) {
                 e.gain *= kDiscount;
                 e.work *= kDiscount;
             }
+            rebuild();
         }
-        if (window || stage != stage_) rebuild(stage);
         if (drawable_ <= 1) return only_;
         double u = random_unit(rng);
         std::size_t last = only_;  // the last drawable entry
@@ -271,13 +261,11 @@ private:
     }
 
     void add(Entry entry, double scale) {
-        entry.share[0] *= scale;
-        entry.share[1] *= scale;
-        if (entry.share[0] > 0.0 || entry.share[1] > 0.0) entries_.push_back(entry);
+        entry.share *= scale;
+        if (entry.share > 0.0) entries_.push_back(entry);
     }
 
-    void rebuild(int stage) {
-        stage_ = stage;
+    void rebuild() {
         double total_gain = 0.0, total_work = 0.0;
         for (const Entry& e : entries_) {
             total_gain += e.gain;
@@ -293,7 +281,7 @@ private:
                 factor = (e.gain + mean * prior) / ((e.work + prior) * mean);
                 factor = std::clamp(factor, 1.0 / adaptation_, adaptation_);
             }
-            probability_[i] = e.share[stage] * factor;
+            probability_[i] = e.share * factor;
             sum += probability_[i];
         }
         drawable_ = 0;
@@ -310,20 +298,18 @@ private:
     double adaptation_;
     std::vector<Entry> entries_;
     std::vector<double> probability_;
-    int stage_ = 0;
     std::uint64_t tick_ = 0;
     std::size_t drawable_ = 0;
     std::size_t only_ = 0;
 };
 
 // Refuses move-table settings a draw cannot use, by their Python names
-// (move_selection.adaptation is the engine's alone): a
-// strategy weight, a small move's weight, the use-case share or its
-// later-stage factor, the libraries' share that is not a finite number, or
-// weights whose sum is not. Every strategy
-// weight is checked whatever the solution's shape, also the sequence-only
-// ones an assignment solve does not register. Solver::solve and
-// solve_multistart call it before anything is touched.
+// (move_selection.adaptation is the engine's alone): a strategy weight, a
+// small move's weight, the use-case share or the libraries' share that is not
+// a finite number, or weights whose sum is not. Every strategy weight is
+// checked whatever the solution's shape, also the sequence-only ones an
+// assignment solve does not register. Solver::solve and solve_multistart call
+// it before anything is touched.
 inline void check_move_table(const Settings& settings) {
     const StrategySettings& st = settings.strategies;
     const std::pair<const char*, double> weights[] = {
@@ -349,10 +335,6 @@ inline void check_move_table(const Settings& settings) {
     }
     if (!std::isfinite(settings.custom_moves.library_share)) {
         throw std::invalid_argument("custom_moves.library_share must be a finite number");
-    }
-    if (!std::isfinite(settings.acceptance.later_stage_custom_move_share)) {
-        throw std::invalid_argument(
-                "acceptance.later_stage_custom_move_share must be a finite number");
     }
     if (!(settings.acceptance.closing_descent >= 0.0 &&
           settings.acceptance.closing_descent <= 1.0)) {
