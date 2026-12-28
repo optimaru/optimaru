@@ -23,7 +23,8 @@ constexpr int kUndecided = -1;
 constexpr int kNotSelected = 0;
 constexpr int kSelected = 1;
 
-// An extra capacity. A list and not a map, to keep the order of the declaration.
+// An extra capacity. A list in the order of the declaration, which is the order of the constraint's
+// terms: a dict from Python would arrive as a sorted std::map.
 struct Resource {
     std::string id;
     std::int64_t capacity = 0;

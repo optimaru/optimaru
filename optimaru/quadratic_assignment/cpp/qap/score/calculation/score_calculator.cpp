@@ -159,6 +159,7 @@ void ScoreCalculator::prepare(QuadraticAssignmentProblem& problem) {
     }
 
     problem.fixedFacilityOf.assign(static_cast<std::size_t>(n), -1);
+    problem.fixedLocationsOf.assign(static_cast<std::size_t>(n), {});
     problem.fixedLocations.clear();
     for (const FixedAssignment& fixed : problem.fixedAssignments) {
         requireIndex(fixed.location, n, "fixed assignment location");
@@ -168,6 +169,7 @@ void ScoreCalculator::prepare(QuadraticAssignmentProblem& problem) {
                                         "' is fixed more than once");
         }
         problem.fixedFacilityOf[fixed.location] = fixed.facility;
+        problem.fixedLocationsOf[fixed.facility].push_back(fixed.location);
     }
     for (int l = 0; l < n; ++l) {
         if (problem.fixedFacilityOf[l] >= 0) problem.fixedLocations.push_back(l);

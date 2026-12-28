@@ -80,8 +80,9 @@ struct QuadraticAssignmentProblem {
     std::vector<std::int64_t> demandOf;  // per facility (0 when not listed)
     std::vector<char> hasCapacity;       // per location
     std::vector<std::int64_t> capacityOf;
-    std::vector<int> fixedFacilityOf;  // per location, -1 = not fixed
-    std::vector<char> forbidden;       // f * n + l, deduplicated
+    std::vector<int> fixedFacilityOf;                // per location, -1 = not fixed
+    std::vector<std::vector<int>> fixedLocationsOf;  // per facility
+    std::vector<char> forbidden;                     // f * n + l, deduplicated
     // The locations each side constraint evaluates (scoped_units()).
     std::vector<int> fixedLocations;
     std::vector<int> forbiddenLocations;
