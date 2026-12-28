@@ -4,15 +4,8 @@
 #ifndef OPTIMARU_PYTHON_CONSTRAINT_BINDING_HPP
 #define OPTIMARU_PYTHON_CONSTRAINT_BINDING_HPP
 
-// ---------------------------------------------------------------------------
-// Python constraint binding
-// ---------------------------------------------------------------------------
-// The pybind11 side of the declarative cost function: what every use case's
-// `bindings.cpp` needs to turn a list of Python constraint specs into a
-// ConstraintAssembly. The engine itself does not depend on pybind11 — this
-// header lives under the engine's include tree only because every package's
-// setup.py already puts that directory on the include path, and it is
-// pulled in by bindings.cpp alone, never by a C++ target.
+// Turns a list of Python constraint specs into a ConstraintAssembly, for every use case's
+// bindings.cpp. The engine itself does not depend on pybind11; no C++ target includes this header.
 //
 //   ConstraintAssembly assembly = python::apply_constraints(
 //       [&] { return defaultConstraints(); }, constraints);   // or (problem)
@@ -22,21 +15,13 @@
 //   // -> <pkg>._core.constraint_costs(), list_constraints(), constraint_info()
 //   //    and ConstraintInfo
 //
-// A domain whose factory builds components outside any assembly (a rule
-// list, employee-scheduling addConstraintByName) re-states each component's
-// knobs with python::apply_knobs(component, pick, shownName, fold) and reports its
-// wider catalog with the three-argument bind_constraint_info (see there).
+// A domain whose factory builds components outside an assembly (employee-scheduling
+// addConstraintByName) applies the knobs with python::apply_knobs and reports its catalog with the
+// three-argument bind_constraint_info.
 //
-// The domain builds its own default assembly and hands it over, so the fact
-// that `defaultConstraints()` takes a problem in one use case, weights in
-// another and nothing in the rest never reaches this header.
-//
-// bind_constraint_info() also registers the module's translator for the
-// engine's ContributionOverflowError (levels.hpp, rule 1), so every package
-// raises it as OverflowError naming the constraint by its Python name, word
-// for word as the Python score() mirror does (and SignedCostLevelError as its
-// ValueError), and the private test seam
-// `<pkg>._core._fail_worker_thread_start(index)` (see bind_worker_thread_seam).
+// bind_constraint_info() also registers the translators that raise ContributionOverflowError as
+// OverflowError and SignedCostLevelError as ValueError, with the texts of the Python score()
+// mirror.
 
 #include <pybind11/pybind11.h>
 
@@ -67,27 +52,23 @@ namespace python {
 
 namespace py = pybind11;
 
-// python_name() (names.hpp) is the one mapping between the C++ registry name
-// and the Python name: facilityCapacityCost -> facility_capacity_cost.
+// python_name() (names.hpp) maps the C++ registry name to the Python name: facilityCapacityCost ->
+// facility_capacity_cost.
 
-// The TypeError text for a `hard` keyword on an add() binding that reads its
-// other keywords as domain parameters (employee scheduling's
-// DecomposedCalculator.add(), its only caller), where an unread keyword would
-// otherwise be ignored: the level is the `level` knob. The text names add().
+// The TypeError text for a `hard` keyword on an add() binding that reads its other keywords as
+// domain parameters (employee scheduling's DecomposedCalculator.add()): the level is the `level`
+// knob.
 inline constexpr const char* kHardKeyword =
         "add() got an unexpected keyword argument 'hard'; use level='hard' or level='soft' "
         "(level=None keeps "
         "the default)";
 
-// Refuses a `hard` keyword with kHardKeyword; call it first on the **kwargs
-// of an add() binding that reads its keywords as domain parameters.
+// Refuses a `hard` keyword with kHardKeyword; call it first on such a binding's **kwargs.
 inline void refuse_hard_keyword(const py::kwargs& kwargs) {
     if (kwargs.contains("hard")) throw py::type_error(kHardKeyword);
 }
 
-// Python name -> the assembly's own name. Throws with the available names
-// when nothing matches, so a typo cannot quietly leave the cost function as
-// it was.
+// Python name -> the assembly's own name. Throws with the available names when nothing matches.
 template <typename Solution>
 std::string resolve_name(const ConstraintAssembly<Solution>& assembly, const std::string& wanted) {
     for (const std::string& name : assembly.names()) {
@@ -102,24 +83,20 @@ std::string resolve_name(const ConstraintAssembly<Solution>& assembly, const std
     throw py::value_error("unknown constraint '" + wanted + "'; available: " + known);
 }
 
-// A pick whose name this build does not score may say why itself: a spec that has a
-// `refuse_unscored()` method (optimaru/_constraint.py, EnterpriseConstraint: a constraint
-// of another edition of the engine) raises its own error from it, in place of the "unknown
-// constraint" text. Call it with the pick before looking its name up; a name the build
-// scores never reaches the method, and a pick without one is left to that lookup.
+// Lets a pick this build does not score raise its own error: a spec with a `refuse_unscored()`
+// method (optimaru/_constraint.py, EnterpriseConstraint) replaces the "unknown constraint" text.
+// Call it before looking the name up.
 inline void refuse_unscored(const py::handle& pick, bool scored) {
     if (scored || !py::hasattr(pick, "refuse_unscored")) return;
     pick.attr("refuse_unscored")();
 }
 
-// Extension point: constraints a build scores beyond its default assembly. The primary
-// template adds nothing. A use case's bindings may specialize it for its assembly type, in a
-// header `<ns>/ext/constraints.hpp` they include when it exists; apply_constraints asks it
-// for every pick whose name the default assembly does not hold, before refusing the pick.
-// add() builds the component of `pick` (its name, its domain parameters from
-// `pick.params()`, at the component's default weight and level) into `into` and returns
-// true, or returns false for a name it does not score. The pick's knobs are re-stated on it
-// afterwards, like on a default component.
+// Extension point: constraints a build scores beyond its default assembly. The primary template
+// adds nothing. A use case's bindings may specialize it for their assembly type in
+// `<ns>/ext/constraints.hpp`; apply_constraints asks it for every pick the default assembly does
+// not hold. add() builds the pick's component (its name and `pick.params()`, at the default weight
+// and level) into `into` and returns true, or false for a name it does not score. The knobs are
+// applied afterwards.
 template <typename Assembly>
 struct ConstraintExtension {
     static bool add(Assembly& /*into*/, const py::handle& /*pick*/) { return false; }
@@ -134,8 +111,8 @@ bool scores_name(const ConstraintAssembly<Solution>& assembly, const std::string
     return false;
 }
 
-// The constraint names a domain scores, in default-assembly order, spelled the
-// way Python asks for them — what `list_constraints()` returns.
+// What `list_constraints()` returns: the constraint names in default-assembly order, spelled as in
+// Python.
 template <typename Solution>
 std::vector<std::string> constraint_names(const ConstraintAssembly<Solution>& assembly) {
     std::vector<std::string> names;
@@ -143,15 +120,9 @@ std::vector<std::string> constraint_names(const ConstraintAssembly<Solution>& as
     return names;
 }
 
-// The raw per-unit costs of an assembly, primed on a solution: what every
-// constraint's cost() returned, before the weight, the exponent and the hard
-// rounding.
-//
-// This is the whole engine-side half of `<pkg>.constraints.score()`. Turning
-// those numbers into a score is weight/level/exponent arithmetic that does
-// not depend on the domain OR on the search, so it lives in Python instead
-// of here — one implementation, readable, and re-pricing an assembly costs no
-// scoring pass at all.
+// The raw per-unit costs of an assembly on a solution: what every cost() returned, before the
+// weight, the exponent and the hard rounding. `<pkg>.constraints.score()` turns them into a score
+// in Python, so re-pricing needs no new scoring pass.
 //
 // Returns {key: {"costs": [...], "weight": w, "exponent": e, "offset": o,
 //                "clip": bool, "global": bool,
@@ -161,31 +132,16 @@ std::vector<std::string> constraint_names(const ConstraintAssembly<Solution>& as
 //                "default_level": "hard"|"medium"|"soft"
 //                [, "units": [...]] [, "medium_fold": {...}]}}.
 //
-// key    the Python name; the k-th instance (k >= 2) of a name the objective
-//        holds more than once is "<name>#<k>" (instance_keys, names.hpp), so
-//        repeated picks (and repeated parametrized rules) do not overwrite
-//        each other. "name" is always the plain Python name, "label" the
-//        instance's display text (ConstraintMetadata::label; "" = none).
-// costs  one raw cost per unit (every unit of the domain, in unit order), or
-//        the single total of a global constraint.
-// units  only on a SCOPED unit constraint (scoped_units(), e.g. a rule for a
-//        few workers): the unit indices it evaluates, ascending. The other
-//        cells of "costs" are 0 and never evaluated, which matters for the
-//        literal offset formula (clip=False): it charges every evaluated
-//        unit, a raw 0 included, and no other. Absent = every unit.
-// medium_fold  {"kind": "into_soft" | "below_hard", "unit": u}: the DOMAIN's
-//        MediumFold, on EVERY entry of a domain that has one (whatever level
-//        the entry is on), because the fold applies to the whole score: a
-//        below_hard domain reports hard * unit + medium even when the
-//        selection holds no medium constraint at all. Absent on a domain
-//        without a medium level.
-// weight / level / exponent / offset / clip  the objective's CURRENT
-//        metadata, which is the picks' when the domain's constraint_costs()
-//        takes a selection.
-// default_weight / default_level  what weight=None / level=None mean for the
-//        component (ConstraintMetadata::default_weight / default_level): the
-//        Python score() reads these, so re-pricing costs computed under one
-//        selection with another leaves an unset knob at the real default.
+// key    the Python name, or "<name>#<k>" for the k-th instance (k >= 2). "name" is always the
+// plain
+//        Python name, "label" the instance's display text ("" = none).
+// costs  one raw cost per unit, in unit order, or the single total of a global constraint.
+// units  only on a scoped unit constraint: the units it evaluates, ascending. The literal offset
+//        formula (clip=False) charges these and no others. Absent = every unit.
+// medium_fold  {"kind": "into_soft" | "below_hard", "unit": u}, on every entry of a domain that has
+//        one, because the fold applies to the whole score.
+// weight / level / exponent / offset / clip  the objective's current metadata (the picks').
+// default_weight / default_level  what weight=None / level=None mean for the component.
 template <typename Solution>
 py::dict constraint_costs(DecomposedObjective<Solution>& objective, Solution& solution) {
     objective.rebuild(solution);
@@ -214,8 +170,7 @@ py::dict constraint_costs(DecomposedObjective<Solution>& objective, Solution& so
         info["default_weight"] = entry.default_weight;
         info["default_level"] = level_name(entry.default_level);
         if (entry.scoped) info["units"] = py::cast(entry.units);
-        // The sign rule's input (SignedCostLevelError): only where it holds,
-        // so every other entry stays as it was.
+        // Only where it holds: the sign rule's input (SignedCostLevelError).
         if (entry.signed_cost) info["signed"] = true;
         if (fold.has_medium()) {
             py::dict medium;
@@ -228,31 +183,18 @@ py::dict constraint_costs(DecomposedObjective<Solution>& objective, Solution& so
     return out;
 }
 
-// ---------------------------------------------------------------------------
-// The five knobs of one pick, read the way the Python base reads them
-// ---------------------------------------------------------------------------
-// The picks are duck-typed, so the C++ side checks the types itself, with the
-// same rules and the same wording as `_constraint.py` (_check_knobs /
-// _level): what one path refuses, the other refuses too. The duck-typing
-// rule, in the same words as the Python score_costs docstring:
-//   A pick must carry `name`, `weight`, `level` and `exponent`. `offset` and
-//   `clip` are optional and default to 0.0 and True. They only add shaping,
-//   and their defaults change nothing. A missing weight, level or exponent
-//   stays an AttributeError, because it is more likely a mistake, e.g. an
-//   object still carrying `hard`.
-//   weight    None, or a real number (numbers.Real, but not bool), finite
-//             and >= 0. TypeError / ValueError.
-//   level     None, or a string spelling a level ("hard", "medium", "soft"),
-//             which a Python Level is. TypeError / ValueError.
-//   exponent  None (= 1.0, no shaping: a duck-typed pick may leave it unset),
-//             or a real number (not bool), finite and > 0.
-//   offset    absent or None (= 0.0, no shift), or a real number (not bool),
-//             finite, any sign.
-//   clip      absent or None (= True, the threshold), or True / False.
-// A numeric knob counts as the double float() makes of it (py::float_), which
-// is also what the checks above see: an offset of Fraction(1, 10**400) is 0.0
-// (no shift). _check_knobs checks and returns the same doubles.
-// The result is a Knobs (level_guard.hpp), which restate_knobs applies.
+// The five knobs of one pick. Picks are duck-typed, so the types are checked here, with the rules
+// and texts of `_constraint.py` (_check_knobs / _level):
+//   A pick must carry `name`, `weight`, `level` and `exponent` (AttributeError otherwise). `offset`
+//   and
+//   `clip` are optional.
+//   weight    None, or a real number (not bool), finite and >= 0
+//   level     None, or "hard", "medium" or "soft" (a Python Level is a str)
+//   exponent  None (= 1.0), or a real number (not bool), finite and > 0
+//   offset    absent or None (= 0.0), or a real number (not bool), finite, any sign
+//   clip      absent or None (= True), or True / False
+// A wrong type is a TypeError, a wrong value a ValueError. A number counts as the double float()
+// makes of it (an offset of Fraction(1, 10**400) is 0.0). The result is a Knobs (level_guard.hpp).
 
 namespace detail {
 
@@ -262,9 +204,7 @@ inline std::string quoted(const std::string& shown) {
 
 inline std::string repr_of(const py::handle& value) { return py::repr(value).cast<std::string>(); }
 
-// numbers.Real minus bool: what _check_knobs accepts as a weight/exponent.
-// numbers.Real is looked up once per module (gil_safe_call_once_and_store,
-// which also keeps it alive until the interpreter is gone), not per knob.
+// numbers.Real minus bool. numbers.Real is looked up once per module.
 inline bool is_real_number(const py::handle& value) {
     if (py::isinstance<py::bool_>(value)) return false;
     PYBIND11_CONSTINIT static py::gil_safe_call_once_and_store<py::object> numbers_real;
@@ -287,8 +227,7 @@ inline bool is_bool(const py::handle& value) {
 
 }  // namespace detail
 
-// Reads and checks one pick's knobs; `shown` is the Python name used in the
-// messages.
+// Reads and checks one pick's knobs; `shown` is the Python name for the messages.
 inline Knobs read_knobs(const py::handle& item, const std::string& shown) {
     Knobs knobs;
     const std::string label = "constraint " + detail::quoted(shown);
@@ -354,13 +293,9 @@ inline Knobs read_knobs(const py::handle& item, const std::string& shown) {
     return knobs;
 }
 
-// Re-states one pick's knobs on a component a domain factory built (with
-// its kDefaultWeight / kDefaultLevel, so None keeps them): the same checks
-// and the same rule (restate_knobs, level_guard.hpp; the exponent is always
-// applied) as apply_constraints, for code that cannot go through an assembly
-// (employee-scheduling's constraint factory, which may add a constraint several times).
-// Apply it to the OUTERMOST component — after wrapping in a ScopedUnit, which
-// copies the inner component's metadata.
+// Applies one pick's knobs to a component a domain factory built outside an assembly (None keeps
+// its default weight or level), as apply_constraints does. Apply it to the OUTERMOST component,
+// after wrapping in a ScopedUnit.
 //
 //   auto unit = std::make_unique<MaxConsecutiveDaysCost>(
 //           MaxConsecutiveDaysCost::kDefaultWeight, value);
@@ -375,29 +310,18 @@ inline void apply_knobs(ConstraintMetadata& constraint, const py::handle& item,
     }
 }
 
-// ---------------------------------------------------------------------------
-// The disruption constraint (score/constraint/disruption_cost.hpp), built from its pick
-// ---------------------------------------------------------------------------
-// `disruption_cost` is the one constraint every use case can score that no
-// default assembly holds: it needs a reference plan, which the pick carries
-// (the Python DisruptionCost spec's `reference`). apply_constraints builds it
-// from every pick of that name, after the assembly's own picks, and a domain
-// factory that builds its components itself (employee scheduling) calls
-// disruption_of(). The reference is either
-//   - the compiled problem of the use case (its Solution type), holding the
-//     reference plan on the same entities and elements as the problem solved
-//     (the packages make one with with_initial_solution(problem, plan)), or
-//   - plain values: one value per entity (-1 = none) on the assignment shape,
-//     the element ids of every list on the sequence shape. Entities or
-//     elements past the end of them have no reference (new ones).
-// `predecessor_weight` (sequence shape; absent or None = 0) prices a changed
-// predecessor. The knobs are read and checked as for every pick.
+// `disruption_cost` (score/constraint/disruption_cost.hpp) is the one constraint every use case can
+// score that no default assembly holds, because it needs the reference plan its pick carries. The
+// `reference` is either
+//   - the compiled problem of the use case holding the reference plan
+//     (with_initial_solution(problem, plan) makes one), or
+//   - plain values: one value per entity (-1 = none) on the assignment shape, the element ids of
+//     every list on the sequence shape. What lies past their end has no reference.
+// `predecessor_weight` (sequence shape; absent or None = 0) prices a changed predecessor.
 
 inline constexpr const char* kDisruptionName = "disruption_cost";
 
-// The catalog row of the disruption constraint: what bind_info_rows appends
-// to every use case's constraint_info() (default_enabled false: it is scored
-// only when picked, with a reference).
+// The disruption constraint's row in every use case's constraint_info() (default_enabled false).
 inline ConstraintInfo disruption_info() {
     return {DisruptionCostDefaults::kName,
             DisruptionCostDefaults::kDefaultLevel,
@@ -429,8 +353,8 @@ DisruptionReference disruption_reference(const py::handle& reference) {
         return DisruptionReference::of(reference.cast<const Solution&>());
     }
     try {
-        // Every start of a solve reads the reference. DisruptionCost reads an iterator into a
-        // list; another object with its fields would give the first start alone a reference.
+        // Every start of a solve reads the reference, so an object that can be read only once is
+        // refused.
         if (read_only_once(reference)) throw py::cast_error();
         if constexpr (SolutionTraits<Solution>::shape == Shape::Assignment) {
             return DisruptionReference::of_values(reference.cast<std::vector<int>>());
@@ -453,9 +377,8 @@ DisruptionReference disruption_reference(const py::handle& reference) {
     }
 }
 
-// The disruption constraint of one pick, its knobs applied: the reference
-// and the predecessor weight given apart (a factory that reads its domain
-// parameters from a dict), or read off the pick (the overload below).
+// The disruption constraint of one pick, its knobs applied: with the reference and predecessor
+// weight given apart, or read off the pick (the overload below).
 template <typename Solution>
 std::unique_ptr<UnitConstraint<Solution>> disruption_of(const py::handle& pick,
                                                         const py::handle& reference_given,
@@ -488,56 +411,28 @@ std::unique_ptr<UnitConstraint<Solution>> disruption_of(const py::handle& pick) 
                                    py::getattr(pick, "predecessor_weight", py::none()));
 }
 
-// Applies the constraint picks coming from Python (<pkg>.constraints) to a
-// domain's default assembly: the name of a component plus the metadata to
-// re-state on it. Duck-typed on purpose — any object carrying
-// name/weight/level/exponent (and optionally offset/clip) works, which is what
-// lets the spec dataclasses stay plain Python. The five knobs:
-//   weight    None = the component's kDefaultWeight (in units of its level),
-//             else a finite number >= 0
-//   level     None = the component's kDefaultLevel, otherwise "hard",
-//             "medium" or "soft" (a Python Level). See checked_level for what
-//             a domain or a constraint refuses.
-//   exponent  1.0 = no shaping, else finite and > 0; always applied, so an
-//             explicit 1.0 (or None) resets a default assembly component
-//             built with another exponent, as the Python score() reads it
-//   offset    0.0 = no shift, else finite (any sign); always applied
-//   clip      True = the threshold, False = the literal formula (shape_cost);
-//             always applied. The hard-0 rule: check_literal_offset.
-// (read_knobs above). A wrong type is a TypeError, every other refusal a
-// ValueError, each naming the constraint by its Python name, in the words
-// of the Python base.
+// Applies the constraint picks from Python to a domain's default assembly. Any object with
+// name/weight/level/exponent (and optionally offset/clip) works. The knobs:
+//   weight    None = the component's default, else a finite number >= 0
+//   level     None = the component's default, else "hard", "medium" or "soft" (checked_level)
+//   exponent  1.0 = no shaping, else finite and > 0
+//   offset    0.0 = no shift, else finite (any sign)
+//   clip      True = the threshold, False = the literal formula (check_literal_offset)
+// Exponent, offset and clip are always applied. A wrong type is a TypeError, every other refusal a
+// ValueError, with the texts of the Python base.
 //
-// The picks REPLACE the default set: passing three of them scores exactly
-// those three. Passing None keeps every default; an empty list is an error,
-// not "the defaults" (a filter that came back empty is a mistake, and the
-// Python get_constraints() rejects it for the same reason). Since the
-// assembly already looks components up by name, there is no name -> factory
-// registry here to drift out of sync.
+// The picks REPLACE the default set. None keeps every default; an empty list is an error.
 //
-// A name may be picked several times. Every pick is its own instance with
-// its own knobs, scored independently; the instances add up (identical
-// picks simply count twice). The first pick of a name re-states the default
-// component; each further pick is a fresh copy of it, taken from a new
-// default assembly (so the same domain parameters as the default instance),
-// with that pick's knobs, appended after it as a repeat (ConstraintAssembly::
-// add_repeats), so the objective computes the raw cost of a unit constraint
-// once for all its picks. constraint_costs() keys the k-th instance "<name>#<k>"
-// (instance_keys), the order Python's instance_keys derives from the list.
+// A name may be picked several times: every pick is its own instance, and the instances add up. The
+// first re-states the default component; each further one is a copy taken from a fresh default
+// assembly (ConstraintAssembly::add_repeats). constraint_costs() keys the k-th "<name>#<k>".
 //
 //   opy::apply_constraints([] { return defaultConstraints(); }, constraints)
 //   opy::apply_constraints([&] { return defaultConstraints(problem); }, constraints)
 //
-// `defaults` is a callable returning the domain's default assembly; it is
-// called once, plus once per repeated pick. That assembly must hold every
-// name ONCE: the knobs are re-stated by name (restate_knobs), which
-// ConstraintAssembly refuses for a name held several times. Repeats only
-// ever join through add_repeats() below, after every by-name edit. Every
-// call must build the same components (the same types with the same domain
-// parameters): that is what makes a copy a repeat whose raw cost is the
-// first instance's. A pick's domain parameters (params()) are not read here: a domain whose
-// constraints take parameters builds each pick's component itself and re-states its knobs with
-// apply_knobs (employee-scheduling's constraint factory).
+// `defaults` is called once, plus once per repeated pick. Its assembly must hold every name once,
+// and every call must build the same components. A pick's domain parameters (params()) are not read
+// here; a domain whose constraints take parameters builds them itself and uses apply_knobs.
 template <typename Factory, typename = std::enable_if_t<std::is_invocable_v<Factory&>>>
 std::decay_t<std::invoke_result_t<Factory&>> apply_constraints(Factory&& defaults,
                                                                const py::object& constraints) {
@@ -605,15 +500,14 @@ std::decay_t<std::invoke_result_t<Factory&>> apply_constraints(Factory&& default
     return assembly;
 }
 
-// The picks as a list: every start reads them, and a generator can be read only once. None stays
-// None, the use case's defaults.
+// The picks as a list, since every start reads them and a generator can be read only once. None
+// stays None.
 inline py::object picks_of(const py::object& constraints) {
     return constraints.is_none() ? constraints : py::object(py::list(constraints));
 }
 
-// One calculator per start, as a calculator is stateful and starts cannot share one: what
-// `make_calculator(picks)` returns, `starts` times. It reads Python picks, so call this with the
-// GIL held and before any start runs.
+// One calculator per start: `make_calculator(picks)`, `starts` times. Reads Python objects, so call
+// it with the GIL held and before any start runs.
 template <typename MakeCalculator>
 auto calculators_for(int starts, const py::object& constraints,
                      const MakeCalculator& make_calculator) {
@@ -635,11 +529,9 @@ std::unique_ptr<DecomposedObjective<Problem>> calculator_on(const Factory& defau
     return calculator;
 }
 
-// Solves `problem` in place on independent starts, start i scored by calculators[i]
-// (calculators_for: Config::parallel_solver_count of them). Every start is the use case's
-// solve(problem, calculator) on a Solver(config) of its own, so one start is exactly that solve.
-// The rest is solve_parallel_starts' contract (solver_config.hpp), the one of a solve without
-// picks.
+// Solves `problem` in place on independent starts, start i scored by calculators[i], each the use
+// case's solve(problem, calculator) on its own Solver(config). See solve_parallel_starts
+// (solver_config.hpp) for the contract.
 template <typename Solver, typename Problem, typename Calculators>
 void solve_starts(const Solver& solver, Problem& problem, const Calculators& calculators) {
     py::gil_scoped_release release;
@@ -663,13 +555,9 @@ void solve_with_constraints(const Solver& solver, Problem& problem, const Factor
                                  }));
 }
 
-// Rule 1 of "The range of a score" (level.hpp) in Python's words: the
-// constraint's Python name and Python's repr() of the contribution, so a
-// solve and score(constraint_costs(...), picks) refuse the same pick with
-// the same OverflowError text. The sign rule (SignedCostLevelError, thrown at
-// reset) likewise becomes the mirror's ValueError. Module-local: each
-// package's extension translates the exceptions its own copy of the engine
-// throws.
+// Raises the engine's ContributionOverflowError as OverflowError and SignedCostLevelError as
+// ValueError, with the texts of the Python score() mirror. Module-local, because each extension has
+// its own copy of the engine.
 inline void register_contribution_overflow_translator() {
     py::register_local_exception_translator([](std::exception_ptr pending) {
         try {
@@ -687,31 +575,19 @@ inline void register_contribution_overflow_translator() {
     });
 }
 
-// Binds `<pkg>._core.constraint_info()` and its row type
-// `<pkg>._core.ConstraintInfo`:
+// Binds `<pkg>._core.constraint_info()` and its row type, a collections.namedtuple:
 //
 //   ConstraintInfo(name='facility_capacity_cost', default_level='hard',
 //                  default_weight=1.0, level_flippable=True, reward=False,
 //                  default_enabled=True)
 //
 //   bind_constraint_info(m, default_assembly)
-//       one row per constraint of the DEFAULT assembly, in list_constraints()
-//       order; default_enabled = default_weight > 0.
+//       one row per constraint of the default assembly; default_enabled = default_weight > 0.
 //   bind_constraint_info(m, default_assembly, catalog_assembly)
-//       for a domain that builds more constraints than it scores by default
-//       (employee-scheduling): catalog_info() — the default rows, then one row
-//       per catalog-only constraint with default_enabled=False. Every name
-//       the domain's factory accepts must be in one of the two assemblies, so
-//       the server catalog and the CP-SAT plugins (cpsat-common reads these
-//       rows) find each of them.
+//       for a domain that builds more constraints than it scores by default: catalog_info(). Every
+//       name the domain's factory accepts must be in one of the two assemblies.
 //
-// Each argument is a callable returning a ConstraintAssembly (a lambda, so a
-// domain whose factory takes arguments passes a neutral problem). The rows
-// are a collections.namedtuple created here and registered on the module, so
-// they are plain values: attribute access, ==, repr, _asdict() and pickling
-// (by reference to <pkg>._core.ConstraintInfo) all work without a pybind11
-// class, which also keeps them identical in a standalone package and in the
-// optimaru wheel.
+// Each argument is a callable that returns a ConstraintAssembly.
 namespace detail {
 
 // The worker the test seam fails, -1 = none (module-local, like the hook).
@@ -727,14 +603,10 @@ inline void fail_worker_thread_start(int index) {
     }
 }
 
-// `<pkg>._core._fail_worker_thread_start(index)`: a private test seam over
-// optimaru::worker_thread_start_hook (optimaru/utils/worker_threads.hpp). From the
-// next parallel solve on, creating worker thread `index` of every pool in this
-// module fails with std::system_error ("injected worker thread creation
-// failure", a RuntimeError in Python), as std::thread does when the system
-// has no thread left; -1 switches it off again. The package tests use it to
-// check that such a solve stops and joins the workers already running and
-// raises instead of calling std::terminate. Not for production use.
+// `<pkg>._core._fail_worker_thread_start(index)`: a private test seam over worker_thread_start_hook
+// (optimaru/utils/worker_threads.hpp). From the next parallel solve on, creating worker thread
+// `index` fails with std::system_error, as when the system has no thread left; -1 switches it off.
+// Not for production use.
 inline void bind_worker_thread_seam(py::module_& m) {
     m.def(
             "_fail_worker_thread_start",
@@ -768,8 +640,7 @@ void bind_info_rows(py::module_& m, Rows rows_of) {
             "constraint_info",
             [row_type, rows_of]() {
                 std::vector<ConstraintInfo> catalog = rows_of();
-                // Every use case can score the disruption constraint (it is built from its pick,
-                // not held by an assembly): its row comes last, unless a catalog holds it.
+                // The disruption constraint's row comes last, unless a catalog holds it.
                 if (std::none_of(catalog.begin(), catalog.end(), [](const ConstraintInfo& row) {
                         return row.name == DisruptionCostDefaults::kName;
                     })) {
@@ -799,34 +670,22 @@ void bind_constraint_info(py::module_& m, Factory default_assembly) {
 template <typename DefaultFactory, typename CatalogFactory>
 void bind_constraint_info(py::module_& m, DefaultFactory default_assembly,
                           CatalogFactory catalog_assembly) {
-    // catalog_info's std::logic_error (a default declared differently in the
-    // two assemblies: a domain bug) reaches Python as RuntimeError.
+    // catalog_info's std::logic_error (a domain bug) reaches Python as RuntimeError.
     detail::bind_info_rows(m, [default_assembly, catalog_assembly]() {
         return catalog_info(default_assembly(), catalog_assembly());
     });
 }
 
-// Binds the three module functions a use case exposes about its default
-// assembly:
+// Binds the module functions about a use case's default assembly:
 //
-//   constraint_costs(<argument>, constraints=None)
-//       the raw per-unit costs (constraint_costs above) of the default
-//       assembly on a solution, or of the picks: what
-//       <pkg>.constraints.score() turns into a score. Scoring once is enough,
-//       re-pricing an assembly is Python arithmetic on these. In a use case
-//       with a medium level every entry carries its "medium_fold".
-//   list_constraints()
-//       constraint_names() of the default assembly: the keys of the above.
-//   constraint_info()
-//       bind_constraint_info().
+//   constraint_costs(<argument>, constraints=None)   the raw per-unit costs of the defaults or
+//   picks
+//   list_constraints()                               constraint_names() of the default assembly
+//   constraint_info()                                bind_constraint_info()
 //
-// The docstrings are the same in every use case; what is particular to one
-// (its units, its levels) is in its `_core.pyi`, which the API reference shows.
-//
-// `defaults` is a callable returning the default ConstraintAssembly<Solution>
-// and `argument` the keyword Python passes the solution by. `prepare(solution)`
-// runs before the costs are read, for a use case whose constraints read data
-// the solution caches (its ScoreCalculator::prepare):
+// `defaults` is a callable returning the default ConstraintAssembly<Solution>; `argument` is the
+// keyword Python passes the solution by. `prepare(solution)` runs before the costs are read, for
+// constraints that read data the solution caches:
 //
 //   opy::bind_constraints<KnapsackProblem>(m, "problem", [] { return defaultConstraints(); },
 //                                          &ScoreCalculator::prepare);

@@ -4,13 +4,9 @@
 #ifndef OPTIMARU_PYTHON_LEVEL_GUARD_HPP
 #define OPTIMARU_PYTHON_LEVEL_GUARD_HPP
 
-// The knob rules of a Python pick, kept free of pybind11 so the engine tests
-// can check them: whether a pick's `level` knob may be honoured (checked_level)
-// and whether its offset / clip may sit on its effective level
-// (check_literal_offset), with their refusals and wording (constraint_binding.hpp's
-// restate_knobs callers raise them as ValueError), and how the five knobs, once
-// read and type-checked (constraint_binding.hpp read_knobs), are re-stated on a
-// component.
+// The rules for a Python pick's knobs, free of pybind11 so that the engine tests can check them:
+// which level is allowed (checked_level), which offset / clip (check_literal_offset), and how the
+// knobs are applied to a component.
 
 #include <optional>
 #include <stdexcept>
@@ -23,15 +19,9 @@
 namespace optimaru {
 namespace python {
 
-// The five knobs of one pick, already type-checked:
-//   weight    nullopt = keep the component's default weight
-//   level     nullopt = keep the component's default level
-//   exponent  always applied; a pick that leaves it unset (None) reads as
-//             1.0 (no shaping), the same value the Python score() mirror
-//             uses, so a component built with another exponent is reset by
-//             every pick, explicit 1.0 included
-//   offset    always applied, like the exponent; unset (None) reads as 0.0
-//   clip      always applied, like the exponent; unset (None) reads as true
+// The five knobs of one pick, already type-checked. A nullopt weight or level keeps the component's
+// default. The other three are always applied; None reads as 1.0, 0.0 and true, as in the Python
+// score() mirror.
 struct Knobs {
     std::optional<double> weight;
     std::optional<Level> level;
@@ -48,17 +38,14 @@ inline std::optional<Level> level_named(std::string_view name) {
     return std::nullopt;
 }
 
-// Checks a pick's level against the component's reward / level_flippable flags
-// and the domain's medium fold, in the words of the Python base
-// (_constraint.py _level):
+// Checks a pick's level against the component's reward / level_flippable flags and the domain's
+// medium fold. Throws std::invalid_argument with the texts of _constraint.py _level:
 //   constraint 'x': this use case has no medium level
 //   constraint 'x' is a reward (raw cost <= 0) and cannot be hard
 //   constraint 'x' is a reward (raw cost <= 0) and cannot be medium here, ...
 //   constraint 'x' is always hard; level='soft' is not allowed
-// `quoted_name` is the Python name the way repr() spells it ("'x'"). `constraint`
-// must still be at its default level, as it is on both binding paths, which is
-// what makes constraint.level here the same as _level's default. Throws
-// std::invalid_argument.
+// `quoted_name` is the Python name as repr() spells it ("'x'"). `constraint` must still be at its
+// default level.
 inline Level checked_level(const ConstraintMetadata& constraint, Level wanted, MediumFold fold,
                            const std::string& quoted_name) {
     if (wanted == Level::Medium && !fold.has_medium()) {
@@ -82,30 +69,21 @@ inline Level checked_level(const ConstraintMetadata& constraint, Level wanted, M
     return wanted;
 }
 
-// The hard-0 rule, stated here once (the other comments refer here): a level
-// that counts toward the hard score (hard, or medium where it folds below
-// hard: MediumFold::counts_toward_hard) refuses clip=False with a non-zero
-// offset, because hard 0 must mean no violation. The literal formula charges
-// every evaluated unit shape_cost(x - offset), a raw 0 included: a positive
-// offset rewards the units below it, so one unit's slack would cancel
-// another's violation; a negative one charges units without any violation.
-// The level is the pick's, or the component's default when the pick leaves
-// it unset, a structural (non-flippable) hard one included.
+// The hard-0 rule; the other comments refer here. A level that counts toward the hard score
+// (MediumFold::counts_toward_hard) refuses clip=False with a non-zero offset, because hard 0 must
+// mean no violation: the literal formula also charges units without any violation, or rewards units
+// below the offset, which could cancel another unit's violation.
 //
-// This checks a pick once ALL of its knobs are re-stated (so the order of the
-// setters does not matter), on the component's effective state, in the
-// words of the Python base (_constraint.py _check_literal_offset):
+// Call it once all of a pick's knobs are applied. Throws std::invalid_argument with the texts of
+// _constraint.py _check_literal_offset:
 //   constraint 'x': clip=False with a non-zero offset cannot be hard, because
 //       hard 0 must mean no violation; use clip=True (a threshold) or another
 //       level
 //   constraint 'x': clip=False with a non-zero offset cannot be medium here,
 //       where medium counts toward the hard score; use clip=True (a
 //       threshold) or level='soft'
-// The threshold (clip=True) with any offset, clip=False with offset 0, and
-// any combination on soft or on an into_soft medium stay allowed. The engine
-// refuses the same states at reset (DecomposedObjective::
-// validate_level, std::logic_error); this is the Python-facing wording.
-// `quoted_name` as for checked_level. Throws std::invalid_argument.
+// The engine refuses the same states at reset (DecomposedObjective::validate_level,
+// std::logic_error).
 inline void check_literal_offset(const ConstraintMetadata& constraint, MediumFold fold,
                                  const std::string& quoted_name) {
     if (constraint.clip || constraint.offset == 0.0 || !fold.counts_toward_hard(constraint.level)) {
@@ -123,11 +101,8 @@ inline void check_literal_offset(const ConstraintMetadata& constraint, MediumFol
                                 "or level='soft'");
 }
 
-// Re-states one pick's knobs on a component, the same way on both binding
-// paths: apply_constraints (an assembly, through the overload below) and
-// apply_knobs (a component a domain factory built outside any assembly), then
-// checks the result (check_literal_offset). `quoted_name` as for checked_level;
-// `fold` is the domain's. Throws std::invalid_argument.
+// Applies one pick's knobs to a component, then checks the result (check_literal_offset).
+// `quoted_name` as for checked_level; `fold` is the domain's. Throws std::invalid_argument.
 inline void restate_knobs(ConstraintMetadata& constraint, const Knobs& knobs, MediumFold fold,
                           const std::string& quoted_name) {
     if (knobs.level)

@@ -19,37 +19,25 @@
 
 namespace optimaru {
 
-// ---------------------------------------------------------------------------
-// Placement analysis: recommend and explain, read-only
-// ---------------------------------------------------------------------------
-// Two questions asked of a solution (solved or partial) without solving it:
+// Two read-only questions about a solution (solved or partial), answered without solving:
 //
-//   recommend  where could this element (sequence shape) or entity
-//              (assignment shape) go? Every place, scored, the best N kept,
-//              each with the weighted total of every constraint there.
-//   explain    what does each placed element or entity cost? A placed one is
-//              taken out (sequence: to the unassigned pool, or out of every
-//              list where there is none) or moved to its best other value
-//              (assignment), and the score and the totals there are kept. An
-//              unplaced one gets its best place, the constraints that get
-//              worse there being what keeps it out.
+//   recommend  where could this element (sequence) or entity (assignment) go? The best N places,
+//   each
+//              with its score and the weighted total of every constraint there.
+//   explain    what does each placed element or entity cost? The score with it taken out (sequence)
+//              or at its best other value (assignment). An unplaced one gets its best place; the
+//              constraints that get worse there are what keeps it out.
 //
-// Both edit the solution through an Editor on a DecomposedObjective and put
-// every change back before they return, so the solution leaves as it came in:
-// the same lists in the same order, the same values. Nothing here draws a
-// random number, so the answer is a function of the solution alone; ties keep
-// the scan order (list by list, position by position; value by value).
+// Both edit the solution through an Editor and put every change back before they return. They draw
+// no random number; ties keep the scan order.
 //
-// The unit of a sequence-shape question is a "placement unit": one element,
-// or two that go into one list with the first before the second (a pickup
-// and its delivery). A use case whose elements only make sense together in
-// other ways refuses the question in its bindings (see the Python binding,
-// placement_binding.hpp).
+// A sequence question is about a "placement unit": one element, or two that go into one list in
+// order (a pickup and its delivery).
 
 // One candidate placement and what it scores.
 struct PlacementOption {
-    // Sequence shape: the list, and the position of each member of the unit
-    // in it once placed (ascending). Both empty / -1 for "taken out".
+    // Sequence shape: the list, and the position of each member of the unit once placed
+    // (ascending). -1 and empty for "taken out".
     int list = -1;
     std::vector<int> positions;
     // Assignment shape: the value (-1 = none).
@@ -70,9 +58,8 @@ struct PlacementRecommendation {
 struct ExplainedUnit {
     int unit = -1;        // index into the units given (sequence) or the entity
     bool placed = false;  // in a list other than the pool / has a value
-    // placed: the solution with the unit taken out (sequence) or moved to its
-    // best other value (assignment). unplaced: its best place.
-    // has_change = false when there is none (no list to go to, no other value).
+    // placed: the solution without the unit (sequence) or at its best other value (assignment).
+    // unplaced: its best place. has_change = false when there is none.
     bool has_change = false;
     PlacementOption change;
 };
@@ -84,15 +71,12 @@ struct PlacementExplanation {
     std::vector<ExplainedUnit> unplaced;  // best place first
 };
 
-// Assignment shape, optional: which values the scans leave out, and which
-// values mean "not placed" (a no-bed value, an unselected item). Both take
-// (entity, value).
-// - canonical: the value that stands for v when several values mean the
-//   same choice for this entity (a decoder that folds value slots past the
-//   entity's own options). Only canonical values are ranked, and explain's
-//   "best other value" is never one that means the entity's current choice.
-// - unplaced: an entity at such a value is listed as unplaced by explain,
-//   and its row is its best value that is not one of these.
+// Assignment shape, optional: which values the scans leave out, and which mean "not placed". Both
+// take (entity, value).
+// - canonical: the value that stands for v when several mean the same choice for this entity. Only
+//   canonical values are ranked.
+// - unplaced: an entity at such a value (a no-bed value, say) is listed as unplaced by explain, and
+//   its row is its best other value.
 struct ValueRules {
     std::function<int(int, int)> canonical;
     std::function<bool(int, int)> unplaced;
@@ -160,8 +144,7 @@ void check_unit(const Solution& solution, const std::vector<int>& unit) {
     }
 }
 
-// Takes every member of `unit` out of its list; returns where each was, in
-// removal order, for put_back().
+// Takes every member of `unit` out of its list; returns where each was, in removal order.
 template <typename Solution>
 std::vector<Spot> take_out(Editor<Solution>& editor, const std::vector<int>& unit) {
     std::vector<Spot> spots;
@@ -290,8 +273,8 @@ void check_entity(const Solution& solution, int entity) {
     }
 }
 
-// Ranks rows by the score of their change (best first), keeping the given
-// order on ties; rows without a change go last.
+// Ranks rows by the score of their change, best first; ties keep the given order, rows without a
+// change go last.
 inline void rank(std::vector<ExplainedUnit>& rows) {
     std::stable_sort(rows.begin(), rows.end(), [](const ExplainedUnit& a, const ExplainedUnit& b) {
         if (a.has_change != b.has_change) return a.has_change;
@@ -301,10 +284,9 @@ inline void rank(std::vector<ExplainedUnit>& rows) {
 
 }  // namespace placement_detail
 
-// Sequence shape: the best `top` places of a placement unit (one element, or
-// two kept in order in one list), over every position of every list but
-// `pool` (the unassigned list, -1 = none). A unit that is placed is taken out
-// first, so its own place is among the candidates (at a score change of 0).
+// Sequence shape: the best `top` places of a unit over every position of every list but `pool` (the
+// unassigned list, -1 = none). A placed unit is taken out first, so its own place is among the
+// candidates.
 template <typename Solution>
 PlacementRecommendation recommend_places(DecomposedObjective<Solution>& objective,
                                          Solution& solution, const std::vector<int>& unit, int top,
@@ -322,9 +304,8 @@ PlacementRecommendation recommend_places(DecomposedObjective<Solution>& objectiv
     return out;
 }
 
-// Assignment shape: the best `top` values of an entity (its current value
-// among them, at a score change of 0). A pinned entity is answered too: the
-// question is what each value would score, not what the search may do.
+// Assignment shape: the best `top` values of an entity, its current one included. A pinned entity
+// is answered too.
 template <typename Solution>
 PlacementRecommendation recommend_values(DecomposedObjective<Solution>& objective,
                                          Solution& solution, int entity, int top,
@@ -349,11 +330,9 @@ PlacementRecommendation recommend_values(DecomposedObjective<Solution>& objectiv
     return out;
 }
 
-// Sequence shape: every unit's row. A unit with a member in a list other
-// than `pool` is placed: its row is the solution with every member taken out
-// (moved to the end of `pool`, or out of every list where there is none). A
-// unit with no member placed gets its best place (has_change = false when
-// there is no list to place it in).
+// Sequence shape: every unit's row. Placed (a member in a list other than `pool`): the solution
+// with every member taken out. Not placed: its best place, or has_change = false without a list for
+// it.
 template <typename Solution>
 PlacementExplanation explain_places(DecomposedObjective<Solution>& objective, Solution& solution,
                                     const std::vector<std::vector<int>>& units, int pool = -1) {
@@ -404,10 +383,8 @@ PlacementExplanation explain_places(DecomposedObjective<Solution>& objective, So
     return out;
 }
 
-// Assignment shape: the row of every entity in `entities`. One with a value
-// is placed: its row is the entity at its best OTHER value (has_change =
-// false when there is no other value). One without a value gets its best
-// value.
+// Assignment shape: the row of every entity in `entities`. With a value: the entity at its best
+// OTHER value (has_change = false when there is none). Without: its best value.
 template <typename Solution>
 PlacementExplanation explain_values(DecomposedObjective<Solution>& objective, Solution& solution,
                                     const std::vector<int>& entities,
@@ -428,8 +405,8 @@ PlacementExplanation explain_values(DecomposedObjective<Solution>& objective, So
         std::vector<placement_detail::Candidate> candidates =
                 placement_detail::scan_values(editor, e, original, rules);
         if (!row.placed && rules.unplaced) {
-            // An unplaced entity's row is its best place: drop the values
-            // that also mean "not placed".
+            // An unplaced entity's row is its best place: drop the values that also mean "not
+            // placed".
             candidates.erase(std::remove_if(candidates.begin(), candidates.end(),
                                             [&](const placement_detail::Candidate& c) {
                                                 return rules.unplaced(e, c.value);
@@ -450,8 +427,8 @@ PlacementExplanation explain_values(DecomposedObjective<Solution>& objective, So
     return out;
 }
 
-// One constraint whose weighted total differs between two totals lists of
-// the same objective (constraint_totals(), positive = penalizing).
+// One constraint whose weighted total differs between two constraint_totals() lists (positive =
+// penalizing).
 struct ConstraintChange {
     std::size_t index = 0;  // position in the totals
     double before = 0.0;
