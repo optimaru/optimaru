@@ -53,7 +53,7 @@ gcovr writes a function record for every compiled function, so a header-only tem
 per type it was instantiated with. This script merges the records that start on the same source
 line into one function, covered when any of them ran, recounts the totals and writes the paths
 relative to the repository root. CI's `coverage (C++)` job runs it on gcovr's output
-(CONTRIBUTING.md, "Coverage").
+(docs/testing.md, "Coverage").
 
 ```bash
 python3 scripts/lcov_merge_instances.py coverage/cpp.info   # rewrites the file in place

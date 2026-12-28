@@ -61,11 +61,16 @@ def test_cpp_draws_are_portable():
     assert not doubled, f"two draws on one line: draw them in two statements: {doubled}"
 
 
+def test_the_readme_stays_short():
+    """It is for someone new to optimaru; details go to a page under docs/ (AGENTS.md)."""
+    assert len((ROOT / "README.md").read_text(encoding="utf-8").splitlines()) < 160
+
+
 def test_the_engine_top_level_holds_the_solver_and_folders():
     """core/optimaru/ keeps the solver, its settings and its config at the top; everything
     else is in a folder per step of a solve (construct/, solution/, stop/, perturbation/, move/,
-    score/, accept/) or beside the loop (select/, analysis/, python/, utils/, testing/), as the
-    README's engine layout table shows. A folder is added or moved here on purpose only."""
+    score/, accept/) or beside the loop (select/, analysis/, python/, utils/, testing/), as
+    docs/architecture.md shows. A folder is added or moved here on purpose only."""
     tracked = subprocess.run(["git", "ls-files", "core/optimaru"], cwd=ROOT, capture_output=True, text=True)
     if tracked.returncode != 0:
         pytest.skip("not a git checkout")

@@ -243,10 +243,9 @@ def test_the_use_case_index_and_the_counts_follow_the_code():
         for use_case in WITH_ENTERPRISE
     }
     total = sum(len(names) for names in listed.values())
-    for path in ("README.md", "docs/pypi.md"):
-        text = (ROOT / path).read_text().replace("\n", " ")
-        assert f"{_NUMBERS[len(listed)]} use cases also declare constraints of the Enterprise edition" in text, path
-        assert f"{total} in all" in text, path
+    text = (ROOT / "docs" / "pypi.md").read_text().replace("\n", " ")
+    assert f"{_NUMBERS[len(listed)]} use cases also declare constraints of the Enterprise edition" in text
+    assert f"{total} in all" in text
 
 
 def test_score_refuses_an_enterprise_pick_even_when_the_costs_hold_its_name():
