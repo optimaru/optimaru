@@ -19,6 +19,8 @@
 - **Engine: `AcceptanceSettings::later_stage_custom_move_share` is removed.** No use case set it any more: the use case's
   moves keep one share for the whole solve. `MoveTable::Entry::share` is one number and `draw(rng)` takes no stage.
 - **Engine: `DecomposedObjective::members_of(unit)`** gives a move the entities on a value or the elements of a list.
+- **Food packaging takes times with a UTC offset** (`2026-01-05T08:00Z`) and converts them, as flight crew scheduling does.
+  They raised a `TypeError`.
 - **The Claude Code plugin runs optimaru 0.22.0** (plugin version 1.1.10). Nothing changes in the package.
 - **Clearer Korean constraint texts.** The Korean descriptions (`description_ko`) of the constraint specs are reworded, and
   16 Korean labels (`label_ko`) change. Names, parameters, defaults and the English texts are the same.
