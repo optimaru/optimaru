@@ -123,13 +123,12 @@ def test_billed_weight_and_shipping_cost_are_reported_per_box():
 
 def test_the_shipping_cost_moves_parcels_when_it_is_picked():
     """S (bills 100) ships a small parcel at 2, M at 3, and the limit of 3 allows every size."""
-    from optimaru.box_sizing.constraints import BoxTypeLimitCost, ShippingCost, get_constraints
+    from optimaru.box_sizing.constraints import ShippingCost, get_constraints
 
     model = BoxSizingProblemModel.model_validate(priced_data(max_box_types=3))
     picks = [ShippingCost(weight=10_000) if spec.name == "shipping_cost" else spec for spec in get_constraints()]
     solved = bs.solve(model, time_limit_seconds=0.1, random_seed=1, constraints=picks)
     assert boxes_of(solved)["small"] == "S" and solved.shipping_cost == 10 * 2.0 + 5 * 5.0 + 8.0
-    assert BoxTypeLimitCost  # the limit of 3 holds every size
 
 
 def test_only_dim_divisors_report_the_billed_weight_but_no_price(nested):
