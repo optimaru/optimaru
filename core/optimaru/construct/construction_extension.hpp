@@ -15,6 +15,7 @@
 #include <utility>
 #include <vector>
 
+#include "optimaru/construct/cheapest_insertion.hpp"
 #include "optimaru/construct/construction.hpp"
 #include "optimaru/move/strategies/ruin_recreate/recreate/repair.hpp"
 #include "optimaru/move/strategies/ruin_recreate/recreate/repair_pool.hpp"
@@ -76,7 +77,8 @@ public:
     // recreate() gets every element (sequence) or entity (assignment) the
     // solution has unplaced, as after a ruin of everything; with nothing
     // placed by the caller, that is all of them. Its RepairContext holds a
-    // GreedyRepair and an ElementIndex built for this run, the solve's
+    // GreedyRepair, which places nothing into the unassigned list
+    // (construction_pool), and an ElementIndex built for this run, the solve's
     // nearby lists and its stop request. One heuristic written as a
     // RepairOperator so serves both as a repair (Solver::add_repair_operator)
     // and as a construction.
@@ -110,10 +112,12 @@ public:
         Solution& solution = editor.solution();
         ElementIndex<Solution> index;
         std::vector<int> unplaced;
+        int pool = -1;
         if constexpr (Traits::shape == Shape::Sequence) {
             index.build(solution);
-            // An element in the unassigned list (Settings::unassigned_list)
-            // counts as placed: only a caller's warm start has one there.
+            pool = optimaru::construction_pool(solution, settings);
+            // An element in the unassigned list (`pool`) counts as placed:
+            // only a caller's warm start has one there.
             const int n = Traits::element_count(solution);
             for (int e = 0; e < n; ++e) {
                 if (index.list_of(e) < 0) unplaced.push_back(e);
@@ -131,8 +135,7 @@ public:
         const Neighborhoods& nearby = settings.nearby ? *settings.nearby : kNoNeighbours;
         const RuinRecreateSettings& lns =
                 settings.solve ? settings.solve->ruin_recreate : kDefaultRepair;
-        GreedyRepair<Solution> greedy(index, nearby, lns,
-                                      settings.solve ? settings.solve->unassigned_list : -1);
+        GreedyRepair<Solution> greedy(index, nearby, lns, pool);
         RepairContext<Solution> ctx{editor, index, nearby, greedy,
                                     settings.stop_requested ? &settings.stop_requested : nullptr};
         std::mt19937_64 rng(seed);

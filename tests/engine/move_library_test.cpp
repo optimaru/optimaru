@@ -309,20 +309,17 @@ void test_share(const Loaded& levels) {
     bool scaled = with.entries().size() == without.entries().size() + 2;
     for (std::size_t i = 0; i < with.entries().size(); ++i) {
         const auto& entry = with.entries()[i];
-        for (int stage = 0; stage < 2; ++stage) {
-            if (entry.library) {
-                library += entry.share[stage] / 2;
-                continue;
-            }
-            scaled = scaled && std::fabs(entry.share[stage] -
-                                         0.9 * without.entries()[i].share[stage]) < 1e-15;
+        if (entry.library) {
+            library += entry.share;
+            continue;
         }
+        scaled = scaled && std::fabs(entry.share - 0.9 * without.entries()[i].share) < 1e-15;
     }
     check(std::fabs(library - 0.1) < 1e-15, "the libraries' moves have the library share");
     check(scaled, "every other entry keeps nine tenths of its own");
     const auto& entries = with.entries();
-    check(std::fabs(entries.back().share[0] - 0.075) < 1e-15 &&
-                  std::fabs(entries[entries.size() - 2].share[0] - 0.025) < 1e-15,
+    check(std::fabs(entries.back().share - 0.075) < 1e-15 &&
+                  std::fabs(entries[entries.size() - 2].share - 0.025) < 1e-15,
           "divided by the weights");
 
     // Nothing is set aside without a library, or for one whose moves weigh nothing.
@@ -331,8 +328,7 @@ void test_share(const Loaded& levels) {
                                               kinds);
     bool same = ignored.entries().size() == without.entries().size();
     for (std::size_t i = 0; same && i < without.entries().size(); ++i) {
-        same = ignored.entries()[i].share[0] == without.entries()[i].share[0] &&
-               ignored.entries()[i].share[1] == without.entries()[i].share[1];
+        same = ignored.entries()[i].share == without.entries()[i].share;
     }
     check(same, "no library's move, no share");
 
