@@ -19,7 +19,7 @@ weights::
            + optional items left out, by priority
            + containers a group is in beyond its first)
 
-Three soft costs are off until picked with a weight: `used_length_cost`, `load_balance_cost` and
+Three soft costs are off by default: `used_length_cost`, `load_balance_cost` and
 `shipping_cost`.
 
 Weights come from the constraints of a solve (`optimaru.container_loading.constraints`); `constraint_info()`
