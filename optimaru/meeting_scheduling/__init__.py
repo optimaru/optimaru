@@ -1,24 +1,19 @@
-"""Meeting scheduling — Python wrapper of the C++ solver on the optimaru engine.
+"""Meeting scheduling: give every meeting a starting time grain (15 minutes) and a room.
 
-Assigns meetings a starting time grain (15-minute units) and a room. The two are
-one decision variable per meeting, the composite encoding
-``grain_room = time_grain_pos * room_count + room_index`` (-1 == unassigned).
-There are 5 hard + 2 medium + 5 soft constraints; the medium level is folded into
-the engine's soft level as ``soft = -(medium * MEDIUM_SCALE + raw soft)``,
-MEDIUM_SCALE == 1e6. ``constraint_info()`` lists each constraint's default level and
-weight (the medium pair at weight 1, in medium units); ``constraint_costs(schedule)`` gives
-the raw per-constraint costs::
+A `MeetingSchedule` is problem and solution in one object, and each assignment's ``grain_room`` is the decision:
+``time_grain_pos * room_count + room_index`` (-1 = unassigned). `solve` changes it and `score` in place::
 
     import optimaru.meeting_scheduling as ms
 
-    schedule = ms.generate_demo_data()  # the demo instance (24 meetings)
-    result = ms.solve(schedule, time_limit_seconds=10.0, random_seed=42)
-    print(result.score.hard, result.score.soft)
+    schedule = ms.generate_demo_data()  # 24 meetings
+    ms.solve(schedule, time_limit_seconds=10.0, random_seed=42)
+    print(schedule.score.hard, schedule.score.soft)
 
-`solve` accepts both a `_core.MeetingSchedule` (solved in place and returned) and the
-pydantic mirror `models.MeetingScheduleModel` (converted, solved, and returned as a new model; the
-one passed in is left as it was).
-The pydantic mirror (for serialization) is in `optimaru.meeting_scheduling.models`.
+The score has 5 hard, 2 medium and 5 soft constraints. The engine's soft level holds both of the last: ``soft =
+-(medium * MEDIUM_SCALE + raw soft)`` with MEDIUM_SCALE = 1e6. `constraint_costs(schedule)` gives the raw cost
+of each, and `constraint_info()` the default levels and weights.
+
+`optimaru.meeting_scheduling.models` has the same shapes in pydantic, for JSON.
 """
 
 from typing import TypeVar
@@ -42,7 +37,7 @@ from ._core import (
     calculate_score,
     constraint_costs,
     constraint_info,
-    demo_data,  # the name before 0.5.1
+    demo_data,  # the former name
     explain_placements,
     generate_demo_data,
     list_constraints,
@@ -53,7 +48,7 @@ from .models import MeetingScheduleModel, disruption, solve_request, with_initia
 from .models import disruption_reference as _disruption_reference
 from .models import parameter_uses as _parameter_uses
 
-# The settings by stage of the solve (optimaru._config): config.stop, config.perturbation, ...
+# The settings by stage of the solve (`optimaru._config`): config.stop, config.perturbation, ...
 SolverConfig = _grouped(SolverConfig, module=__name__)
 
 __all__ = [
@@ -100,33 +95,26 @@ def solve(
     config: SolverConfig | None = None,
     constraints=None,
 ) -> _Problem:
-    """High-level API that solves a schedule and returns it.
+    """Solve `schedule` and return it solved.
 
-    ``schedule`` is a `_core.MeetingSchedule` (solved in place and returned)
-    or a `models.MeetingScheduleModel` (converted, solved, and returned as a new model; the
-    one passed in is left as it was).
+    A `MeetingSchedule` is solved in place; a `models.MeetingScheduleModel` is not changed: a new solved model
+    comes back.
 
-    ``config`` becomes the base settings (None = engine defaults: 30 s budget);
-    explicit keyword arguments override config. ``stop_at_first_feasible``
-    stops as soon as hard 0 is reached (``stop.target_score = (0, -inf)``).
+    ``config`` holds the base settings (None = the engine's defaults: 30 s); the other keywords override it.
+    ``stop_at_first_feasible`` stops as soon as hard is 0. ``full_assert`` checks every incremental score
+    against a full recompute (debugging, much slower).
 
-    ``parallel_solver_count`` runs that many independent starts, start i with
-    ``random_seed + i``, and returns the best one. ``on_new_best`` reports the first start
-    only, so the result can be better than the last score it was called with.
+    ``parallel_solver_count`` runs that many independent starts, start i with ``random_seed + i``, and returns
+    the best. ``on_new_best`` reports the first start only, so the result can be better than the last score it
+    got.
 
-    ``full_assert`` re-verifies every incremental score against a full recompute
-    (a debugging aid; much slower).
-
-    ``constraints`` picks the cost function directly
-    (see `optimaru.meeting_scheduling.constraints`). Only the listed constraints are scored;
-    None uses all twelve default constraints::
+    ``constraints`` is the cost function (see `optimaru.meeting_scheduling.constraints`), None = the defaults::
 
         from optimaru.meeting_scheduling.constraints import get_constraints
         ms.solve(schedule, constraints=get_constraints())
 
-    A model that sets a parameter whose costs the constraints leave out is refused with
-    ValueError (`models.parameter_uses`): the solve would not score it. A compiled schedule is
-    not checked.
+    A model that sets a parameter whose costs the selection leaves out is refused with ValueError
+    (`models.parameter_uses`).
     """
     cfg = solver_config(
         SolverConfig,

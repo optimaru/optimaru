@@ -1,15 +1,5 @@
-// Canonical-domain (st::canon) unit tests, engine test/ style: check() + a
-// non-zero exit on any failure.
-//   (a) every hard and soft constraint verified in isolation against
-//       hand-computed counts, several reproducing the
-//       CP-SAT package's test cases (benchmarks/school-timetabling/cpsat/tests)
-//   (b) incremental score == full recompute across a long random walk driven
-//       through the engine's Editor protocol (before/set/after)
-//   (c) a mid-size instance solved under ScoreChecks::ScoreChecks::Full
-//   (d) block / merged-lesson / team-teaching solves: hard 0 plus the
-//       structural property each feature promises
-//   (e) a CP-SAT-sample-scale school (6 classes, 15 teachers, 34 slots)
-//       reaches hard 0 within 20 seconds
+// Unit tests of the canonical domain: scoring, the incremental score and the default solve. Several
+// cases come from benchmarks/school-timetabling/cpsat/tests.
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -44,7 +34,7 @@ void checkCount(const std::string& label, std::int64_t got, std::int64_t expecte
 
 const ObjectiveWeights kZeroWeights{0, 0, 0, 0, 0, 0};
 
-// Base grid: slots enumerated day-major from periodsPerDay.
+// An empty grid; the slots are numbered day by day.
 Timetable makeGrid(const std::vector<int>& periodsPerDay) {
     Timetable t;
     for (int d = 0; d < static_cast<int>(periodsPerDay.size()); ++d) {
@@ -56,8 +46,7 @@ Timetable makeGrid(const std::vector<int>& periodsPerDay) {
     return t;
 }
 
-// Slot index for (day, 1-based period) in a makeGrid layout (usable before
-// prepare()).
+// The slot of (day, 1-based period) in makeGrid(); works before prepare().
 int slotIdx(const std::vector<int>& periodsPerDay, int day, int period) {
     int s = 0;
     for (int d = 0; d < day; ++d) s += periodsPerDay[d];
@@ -75,16 +64,12 @@ int addLesson(Timetable& t, int classId, int courseKey, std::vector<int> teacher
     return static_cast<int>(t.lessons.size()) - 1;
 }
 
-// -------------------------------------------------------------------------
-// (a) Hard constraints in isolation. Grid: 2 days x 5 periods (slots 0..4 =
-// Mon periods 1-5, 5..9 = Tue).
-// -------------------------------------------------------------------------
+// Slots 0..4 are Monday's periods 1-5, slots 5..9 Tuesday's.
 const std::vector<int> kGrid25{5, 5};
 
 void verifyHardConstraints() {
     std::printf("== (a1) Hard constraints, hand-computed ==\n");
 
-    // unassignedLessonsCost: unassigned lessons cost 1 hard each.
     {
         Timetable t = makeGrid(kGrid25);
         addLesson(t, 0, 0, {0});
@@ -94,7 +79,6 @@ void verifyHardConstraints() {
         checkCount("unassignedLessonsCost two unassigned lessons", b.unassignedLessonsCost, 2);
         checkCount("unassignedLessonsCost hard total", b.hardTotal(), 2);
     }
-    // classConflictCost: class conflict — same class, same slot, C(n,2).
     {
         Timetable t = makeGrid(kGrid25);
         addLesson(t, 0, 0, {0}, 0);
@@ -106,8 +90,6 @@ void verifyHardConstraints() {
         b = ScoreCalculator::computeBreakdown(t);
         checkCount("classConflictCost class conflict triple = C(3,2)", b.classConflictCost, 3);
     }
-    // teacherConflictCost: teacher conflict — same teacher, same slot,
-    // different classes.
     {
         Timetable t = makeGrid(kGrid25);
         addLesson(t, 0, 0, {0}, 0);
@@ -116,8 +98,7 @@ void verifyHardConstraints() {
         checkCount("teacherConflictCost teacher conflict pair", b.teacherConflictCost, 1);
         checkCount("teacherConflictCost no class conflict across classes", b.classConflictCost, 0);
     }
-    // teacherConflictCost: team teaching — two lessons sharing BOTH teachers
-    // conflict once per teacher.
+    // Two lessons with the same two teachers clash once per teacher.
     {
         Timetable t = makeGrid(kGrid25);
         addLesson(t, 0, 0, {0, 1}, 0);
@@ -125,7 +106,6 @@ void verifyHardConstraints() {
         const Breakdown b = ScoreCalculator::computeBreakdown(t);
         checkCount("teacherConflictCost team-teaching double conflict", b.teacherConflictCost, 2);
     }
-    // disallowedSlotCost: assignment outside the allowedSlot table.
     {
         Timetable t = makeGrid(kGrid25);
         const int i = addLesson(t, 0, 0, {0}, 0);
@@ -137,8 +117,7 @@ void verifyHardConstraints() {
         b = ScoreCalculator::computeBreakdown(t);
         checkCount("disallowedSlotCost allowed slot ok", b.disallowedSlotCost, 0);
     }
-    // roomCapacityCost: room-type demand over capacity (cpsat
-    // test_room_capacity_respected: one science lab shared by two classes).
+    // One science lab for two classes.
     {
         Timetable t = makeGrid(kGrid25);
         t.roomCapacityByType = {1};
@@ -152,8 +131,7 @@ void verifyHardConstraints() {
         b = ScoreCalculator::computeBreakdown(t);
         checkCount("roomCapacityCost spread over slots ok", b.roomCapacityCost, 0);
     }
-    // roomCapacityCost: a merged lesson carries the SUM of its members'
-    // demands.
+    // A merged lesson needs two rooms.
     {
         Timetable t = makeGrid(kGrid25);
         t.roomCapacityByType = {1};
@@ -166,8 +144,6 @@ void verifyHardConstraints() {
         b = ScoreCalculator::computeBreakdown(t);
         checkCount("roomCapacityCost merged demand 2 <= capacity 2", b.roomCapacityCost, 0);
     }
-    // courseMaxPeriodsPerDayCost: per-course daily cap (cpsat
-    // test_daily_course_limit).
     {
         Timetable t = makeGrid(kGrid25);
         addLesson(t, 0, 0, {0}, slotIdx(kGrid25, 0, 1));
@@ -181,8 +157,7 @@ void verifyHardConstraints() {
         checkCount("courseMaxPeriodsPerDayCost spread over days ok", b.courseMaxPeriodsPerDayCost,
                    0);
     }
-    // blockAdjacencyCost: block groups — violation = (k-1) - same-day
-    // consecutive adjacencies.
+    // (k - 1) minus the pairs of consecutive periods on one day.
     {
         auto blockCase = [](const std::vector<std::pair<int, int>>& dayPeriods,
                             std::int64_t expected, const std::string& label) {
@@ -202,12 +177,8 @@ void verifyHardConstraints() {
         blockCase({{0, 1}, {0, 2}, {0, 4}}, 1, "blockAdjacencyCost triple, one detached");
         blockCase({{0, 1}, {0, 3}, {1, 1}}, 2, "blockAdjacencyCost triple fully scattered");
     }
-    // blockAdjacencyCost vs partial assignment. CP-SAT's _check_blocks asks
-    // whether SOME day holds a run of block_periods, so half of a 2-period
-    // block is "no 2-period block" there — half a block is charged here too, or
-    // partial solving could buy its way out of a block by dropping one member.
-    // Dropping the WHOLE group is the deliberate exception:
-    // unassignedLessonsCost is what prices that.
+    // Half a block costs too, or a partial timetable could drop one lesson of it. A block left out
+    // as a whole costs only unassignedLessonsCost.
     {
         Timetable t = makeGrid(kGrid25);
         const int a = addLesson(t, 0, 0, {0}, slotIdx(kGrid25, 0, 1));
@@ -234,7 +205,6 @@ void verifyHardConstraints() {
         checkCount("blockAdjacencyCost ... unassignedLessonsCost alone prices it",
                    b.unassignedLessonsCost, 2);
     }
-    // teacherMaxPeriodsCost daily: distinct busy periods over maxPerDay.
     {
         Timetable t = makeGrid(kGrid25);
         t.teacherMaxPerDay = {2};
@@ -244,9 +214,7 @@ void verifyHardConstraints() {
         const Breakdown b = ScoreCalculator::computeBreakdown(t);
         checkCount("teacherMaxPeriodsCost 3 periods > maxPerDay 2", b.teacherMaxPeriodsCost, 1);
     }
-    // teacherMaxPeriodsCost daily counts DISTINCT periods (validate.py uses a
-    // set): a same-slot overlap is an teacherConflictCost conflict, not extra
-    // daily load.
+    // Two lessons on one slot are a teacher conflict and count as one busy period.
     {
         Timetable t = makeGrid(kGrid25);
         t.teacherMaxPerDay = {1};
@@ -257,7 +225,6 @@ void verifyHardConstraints() {
         checkCount("teacherMaxPeriodsCost same-slot overlap: no daily excess",
                    b.teacherMaxPeriodsCost, 0);
     }
-    // teacherMaxPeriodsCost weekly (cpsat test_teacher_weekly_max shape).
     {
         Timetable t = makeGrid(kGrid25);
         t.teacherMaxPerWeek = {2};
@@ -268,8 +235,6 @@ void verifyHardConstraints() {
         checkCount("teacherMaxPeriodsCost 3 weekly periods > maxPerWeek 2", b.teacherMaxPeriodsCost,
                    1);
     }
-    // teacherMaxConsecutivePeriodsCost: consecutive-run excess (cpsat
-    // test_teacher_consecutive_limit).
     {
         auto runCase = [](std::vector<int> periods, int limit, std::int64_t expected,
                           const std::string& label) {
@@ -291,14 +256,9 @@ void verifyHardConstraints() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (a2) Soft constraints: validate.py's compute_penalties, key for key.
-// -------------------------------------------------------------------------
 void verifySoftConstraints() {
     std::printf("== (a2) Soft constraints, hand-computed ==\n");
 
-    // teacherGapCost: teacher gap = last - first + 1 - count of the day's busy
-    // periods.
     {
         Timetable t = makeGrid(kGrid25);
         ObjectiveWeights weights = kZeroWeights;
@@ -310,8 +270,7 @@ void verifySoftConstraints() {
         checkCount("teacherGapCost weighted soft penalty",
                    static_cast<std::int64_t>(b.softPenalty(weights)), 1);
     }
-    // teacherGapCost: an unavailable period wedged between lessons still counts
-    // as a gap (validate.py counts busy periods only, ignoring availability).
+    // A period between two lessons at which the teacher is unavailable is a gap too.
     {
         Timetable t = makeGrid(kGrid25);
         const int a = addLesson(t, 0, 0, {0}, slotIdx(kGrid25, 0, 1));
@@ -323,9 +282,7 @@ void verifySoftConstraints() {
         const Breakdown b = ScoreCalculator::computeBreakdown(t);
         checkCount("teacherGapCost unavailable period still a gap", b.teacherGapCost, 1);
     }
-    // teacherGapCost + classGapCost: cpsat test_forced_gap_matches_hand_count —
-    // one class, periods 1 and 5 fixed -> 3 gaps for both the teacher and the
-    // class.
+    // One class on periods 1 and 5: 3 gaps for the teacher and for the class.
     {
         Timetable t = makeGrid(kGrid25);
         addLesson(t, 0, 0, {0}, slotIdx(kGrid25, 0, 1));
@@ -336,7 +293,6 @@ void verifySoftConstraints() {
         checkCount("classGapCost forced gap: class 3", b.classGapCost, 3);
         checkCount("hard stays 0", b.hardTotal(), 0);
     }
-    // teacherWorkdayCost: one workday per (teacher, day) with any lesson.
     {
         Timetable t = makeGrid(kGrid25);
         addLesson(t, 0, 0, {0}, slotIdx(kGrid25, 0, 1));
@@ -345,8 +301,6 @@ void verifySoftConstraints() {
         const Breakdown b = ScoreCalculator::computeBreakdown(t);
         checkCount("teacherWorkdayCost lessons on two days -> 2 workdays", b.teacherWorkdayCost, 2);
     }
-    // teacherFreeDayCost: workday on a preferred-free day (cpsat
-    // test_forced_free_day_violation_counted).
     {
         Timetable t = makeGrid(kGrid25);
         t.teacherPreferredFreeDays = {1 << 1};  // Tue
@@ -357,8 +311,7 @@ void verifySoftConstraints() {
         b = ScoreCalculator::computeBreakdown(t);
         checkCount("teacherFreeDayCost lesson moved off the free day", b.teacherFreeDayCost, 0);
     }
-    // classGapCost: class gap with different teachers (isolated from
-    // teacherGapCost by weights).
+    // Two teachers, so only the class has a gap.
     {
         Timetable t = makeGrid(kGrid25);
         addLesson(t, 0, 0, {0}, slotIdx(kGrid25, 0, 2));
@@ -367,9 +320,7 @@ void verifySoftConstraints() {
         checkCount("classGapCost class periods {2,4} -> gap 1", b.classGapCost, 1);
         checkCount("teacherGapCost single-lesson teachers have no gap", b.teacherGapCost, 0);
     }
-    // avoidedPeriodCost / nonPreferredPeriodCost: cpsat
-    // test_period_preferences_steer_placement — avoided {1}, preferred {2},
-    // lesson forced to period 1 hits both.
+    // Avoided {1}, preferred {2}, and the lesson in period 1: both cost.
     {
         Timetable t = makeGrid(kGrid25);
         t.courseAvoidedPeriodMask = {0x0001};    // period 1
@@ -383,18 +334,15 @@ void verifySoftConstraints() {
         checkCount("avoidedPeriodCost clean period", b.avoidedPeriodCost, 0);
         checkCount("nonPreferredPeriodCost preferred period", b.nonPreferredPeriodCost, 0);
     }
-    // nonPreferredPeriodCost: an empty preferred mask means no preference.
+    // An empty preferred mask is no preference.
     {
         Timetable t = makeGrid(kGrid25);
         addLesson(t, 0, 0, {0}, slotIdx(kGrid25, 0, 5));
         const Breakdown b = ScoreCalculator::computeBreakdown(t);
         checkCount("nonPreferredPeriodCost no preference, no penalty", b.nonPreferredPeriodCost, 0);
     }
-    // avoidedPeriodCost / nonPreferredPeriodCost preference units: a merged
-    // lesson carries one unit per member course and each unit counts on its own
-    // (validate.py counts the member lessons individually). Units {avoided
-    // {1}}, {avoided {1}, preferred {2}} at period 1: avoidedPeriodCost = 2,
-    // nonPreferredPeriodCost = 1; moved to period 2 both clear.
+    // Two units, avoided {1} and avoided {1} with preferred {2}: in period 1 avoided 2 and
+    // non-preferred 1, in period 2 both 0.
     {
         Timetable t = makeGrid(kGrid25);
         const int i = addLesson(t, 0, 0, {0, 1}, slotIdx(kGrid25, 0, 1));
@@ -408,18 +356,14 @@ void verifySoftConstraints() {
         checkCount("avoidedPeriodCost merged units clean period", b.avoidedPeriodCost, 0);
         checkCount("nonPreferredPeriodCost merged units on preferred", b.nonPreferredPeriodCost, 0);
     }
-    // Weighted assembly: soft score = -(weighted sum) with the default
-    // weights 20/3/30/10/5/1 (the soft components' kDefaultWeight; the model
-    // carries none).
     {
         Timetable t = makeGrid(kGrid25);
         t.teacherPreferredFreeDays = {1 << 0};
         t.courseAvoidedPeriodMask = {0x0001, 0};
         addLesson(t, 0, 0, {0}, slotIdx(kGrid25, 0, 1));
         addLesson(t, 0, 1, {0}, slotIdx(kGrid25, 0, 3));
-        // teacherGapCost 1, teacherWorkdayCost 1, teacherFreeDayCost 1,
-        // classGapCost 1, avoidedPeriodCost 1: soft =
-        // -(20 + 3 + 30 + 10 + 5) = -68.
+        // Teacher gap, workday, free day, class gap and avoided period 1 each: -(20 + 3 + 30 + 10 +
+        // 5) = -68.
         const Score score = ScoreCalculator::score(t);
         checkCount("weighted soft assembly", static_cast<std::int64_t>(-score.soft), 68);
         checkCount("weighted hard stays 0", static_cast<std::int64_t>(-score.hard), 0);
@@ -427,11 +371,8 @@ void verifySoftConstraints() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// Random feature-complete instance for the incremental cross-check and the
-// ScoreChecks::Full solve: team teaching, blocks, room demand, period masks,
-// tight teacher limits, all soft weights on.
-// -------------------------------------------------------------------------
+// A random instance with every feature: team teaching, blocks, room demand, period masks, tight
+// teacher limits.
 const std::vector<int> kGridRandom{5, 5, 5, 4};
 
 Timetable buildRandomInstance(int courseCount, std::uint64_t seed) {
@@ -458,8 +399,7 @@ Timetable buildRandomInstance(int courseCount, std::uint64_t seed) {
 
         const int classId = static_cast<int>(rng() % classes);
         std::vector<int> teach{static_cast<int>(rng() % teachers)};
-        // Guarantee team teaching and block coverage (courses 0..2), plus a
-        // random sprinkle of both.
+        // At least one team and one block in courses 0..2, and more at random.
         if (c == 2 || rng() % 4 == 0)  // team teaching / merged lesson
         {
             teach.push_back((teach[0] + 1 + static_cast<int>(rng() % (teachers - 1))) % teachers);
@@ -477,7 +417,6 @@ Timetable buildRandomInstance(int courseCount, std::uint64_t seed) {
             }
             if (block >= 0 && i < 2) t.lessons[lesson].blockGroup = block;
             if (rng() % 3 == 0)  // merged-lesson style multi-unit
-                                 // avoidedPeriodCost / nonPreferredPeriodCost
             {
                 t.lessons[lesson].preferenceUnits = {{static_cast<std::uint16_t>(rng() % 4),
                                                       static_cast<std::uint16_t>(rng() % 8)},
@@ -497,15 +436,14 @@ Timetable buildRandomInstance(int courseCount, std::uint64_t seed) {
     return t;
 }
 
-// Whether `lesson` sits in a violated place, worked out from the solution: the
-// conflicts, the room excess, ... fall when it is taken out.
+// Whether `lesson` is in a violated place: some hard cost falls when it is taken out.
 bool standsInViolation(Timetable table, int lesson) {
-    // Taking a lesson out of a whole block breaks it, so the blocks are left out.
+    // Without the blocks: taking a lesson out of a whole block breaks it.
     const auto placed = [](const Breakdown& b) {
         return b.hardTotal() - b.unassignedLessonsCost - b.blockAdjacencyCost;
     };
     if (table.lessons[lesson].slot < 0) return false;
-    // A broken block may cost as much without this member: any member counts.
+    // A broken block can cost the same without this lesson, so any member counts.
     const int group = table.lessons[lesson].blockGroup;
     if (group >= 0) {
         std::vector<std::pair<int, int>> places;
@@ -517,8 +455,8 @@ bool standsInViolation(Timetable table, int lesson) {
             return true;
     }
     const std::int64_t with = placed(ScoreCalculator::computeBreakdown(table));
-    // On its slot every period it shares with another lesson stays busy, so a
-    // teacher's day may stay too long without it: that day is a violation too.
+    // Another lesson of the teacher on the slot keeps the period busy, so the day can stay too long
+    // without this one. It counts as a violation too.
     for (int teacher : table.lessons[lesson].teachers) {
         const int day = table.dayOfSlot[table.lessons[lesson].slot];
         unsigned mask = 0;
@@ -541,8 +479,7 @@ bool standsInViolation(Timetable table, int lesson) {
     return placed(ScoreCalculator::computeBreakdown(table)) < with;
 }
 
-// violating_entity() names a lesson in a violated place while there is one and
-// none otherwise.
+// violating_entity() names a lesson in a violated place while there is one, and none otherwise.
 bool namesTheViolations(Timetable& table, const DecomposedCalculator& calc, std::mt19937_64& rng) {
     const Breakdown costs = ScoreCalculator::computeBreakdown(table);
     const bool violated = costs.hardTotal() > costs.unassignedLessonsCost;
@@ -551,11 +488,8 @@ bool namesTheViolations(Timetable& table, const DecomposedCalculator& calc, std:
     return violated ? lesson >= 0 && standsInViolation(table, lesson) : lesson < 0;
 }
 
-// -------------------------------------------------------------------------
-// (b) Incremental score == full recompute across a random walk of change and
-// swap moves (including unassignments), driven through the Editor so
-// the before/set/after hook contract is exercised exactly like in the engine.
-// -------------------------------------------------------------------------
+// Random walk of changes and swaps through the Editor, unassigning too: incremental == full
+// recompute.
 void verifyIncremental() {
     std::printf("== (b) Incremental scoring == full recompute ==\n");
     Timetable t = buildRandomInstance(/*courseCount*/ 16, /*seed*/ 7);
@@ -578,13 +512,12 @@ void verifyIncremental() {
     const int steps = 3000;
     for (int step = 0; step < steps; ++step) {
         if (unit(rng) < 0.75) {
-            // ChangeMove; 10% of the time to unassigned (-1), like the
-            // construction heuristic's starting state.
+            // A change, 10% of the time to unassigned.
             const int lesson = static_cast<int>(rng() % lessonCount);
             const int value = (unit(rng) < 0.10) ? -1 : static_cast<int>(rng() % value_count);
             editor.assign(lesson, value);
         } else {
-            // SwapMove, bracketed like the engine does it.
+            // A swap.
             const int a = static_cast<int>(rng() % lessonCount);
             const int b = static_cast<int>(rng() % lessonCount);
             const int va = t.lessons[a].slot;
@@ -594,7 +527,6 @@ void verifyIncremental() {
             editor.assign(b, va);
             editor.end_batch();
         }
-        // Full recompute on the same assignment.
         for (int i = 0; i < lessonCount; ++i) shadow.lessons[i].slot = t.lessons[i].slot;
         const Score full = ScoreCalculator::computeBreakdown(shadow).toScore(ObjectiveWeights{});
         const Score incremental = editor.score();
@@ -644,9 +576,8 @@ void verifyFullAssertSolve() {
     std::printf("\n");
 }
 
-// The violation-guided choices read the solution and not how the search came
-// to it: a solve whose moves are priced before they are made and one that
-// makes, checks and undoes every one of them end on the same timetable.
+// The guided choices depend on the solution only: a solve that prices moves first and one that
+// makes, checks and undoes each end on the same timetable.
 void verifySameSearchWhenChecked() {
     const auto solved = [](optimaru::ScoreChecks checks) {
         Timetable t = buildRandomInstance(/*courseCount*/ 8, /*seed*/ 11);
@@ -665,10 +596,7 @@ void verifySameSearchWhenChecked() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (d) Feature scenarios: solve, reach hard 0, verify the structure the
-// feature promises.
-// -------------------------------------------------------------------------
+// One feature each: the solve reaches hard 0 and keeps the feature's structure.
 Solver::Config quickSolveConfig(std::uint64_t seed) {
     Solver::Config config;
     config.time_limit = std::chrono::seconds(2);
@@ -682,8 +610,8 @@ void verifyBlockScenario() {
     std::printf("== (d1) Block (consecutive periods) scenario ==\n");
     const std::vector<int> ppd{4, 4};
     Timetable t = makeGrid(ppd);
-    // Course 0: a 2-period block; courses 1..3 one filler each; course 4 two
-    // lessons capped at 1/day. 7 lessons in 8 class slots.
+    // Course 0 has a block of 2, courses 1..3 one lesson each, course 4 two lessons at 1 a day: 7
+    // lessons in 8 slots.
     t.courseDailyLimit = {2, 1, 1, 1, 1};
     const int blockA = addLesson(t, 0, 0, {0});
     const int blockB = addLesson(t, 0, 0, {0});
@@ -710,9 +638,8 @@ void verifyMergedLessonScenario() {
     const std::vector<int> ppd{3, 3};
     Timetable t = makeGrid(ppd);
     t.roomCapacityByType = {1};
-    // Course 0: the merged parallel group — teachers {0, 1} union, summed
-    // room demand, one class-occupancy unit, 1/day so its two weekly periods
-    // land on different days.
+    // Course 0 is a merged parallel group with teachers {0, 1} at 1 a day, so its two periods are
+    // on different days.
     t.courseDailyLimit = {1, 2, 2};
     std::vector<int> merged;
     for (int i = 0; i < 2; ++i) {
@@ -720,7 +647,7 @@ void verifyMergedLessonScenario() {
         t.lessons[lesson].roomTypeDemand = {1};
         merged.push_back(lesson);
     }
-    // Both member teachers also teach plain courses in other classes.
+    // Both teachers also teach other classes.
     addLesson(t, 1, 1, {0});
     addLesson(t, 1, 1, {0});
     addLesson(t, 2, 2, {1});
@@ -753,8 +680,8 @@ void verifyTeamTeachingScenario() {
     std::printf("== (d3) Team-teaching scenario ==\n");
     const std::vector<int> ppd{5};
     Timetable t = makeGrid(ppd);
-    // Course 0 is one team-taught lesson; each teacher also has two solo
-    // lessons in other classes. 5 periods, teacher loads 3 + 3.
+    // Course 0 is one team-taught lesson; each teacher has two more lessons in other classes: 5
+    // periods, loads 3 + 3.
     t.courseDailyLimit = {1, 2, 2};
     const int team = addLesson(t, 0, 0, {0, 1});
     addLesson(t, 1, 1, {0});
@@ -774,14 +701,10 @@ void verifyTeamTeachingScenario() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (e) CP-SAT-sample-scale demo school (teacher_scheduling/sample.py rebuilt
-// in C++): 5 days (7/7/7/7/6 periods = 34 slots), 6 classes x 34 weekly
-// periods (a completely dense timetable), 15 teachers, special rooms
-// (2 science labs, 1 music room, 1 art room, 1 gym), an art double period
-// per class, the merged C11 tech/home-economics parallel group, one
-// team-taught English hour and a pinned homeroom hour on Monday period 1.
-// -------------------------------------------------------------------------
+// The CP-SAT reference's sample school (teacher_scheduling/sample.py): 34 slots (days of 7, 7, 7, 7
+// and 6 periods), 6 classes x 34 weekly periods, 15 teachers, special rooms (2 science labs, a
+// music room, an art room, a gym), an art double period per class, a merged group of C11, a
+// team-taught English hour and a homeroom hour pinned to Monday period 1.
 struct DemoSchool {
     Timetable t;
     std::vector<int> hrLessons;               // pinned, slot 0
@@ -793,8 +716,8 @@ struct DemoSchool {
 };
 
 DemoSchool buildDemoSchool() {
-    // Teacher ids: T01..T15 -> 0..14. Class ids: C11,C12,C21,C22,C31,C32 ->
-    // 0..5. Room types: 0 SCI(2), 1 MUS(1), 2 ART(1), 3 GYM(1).
+    // Teachers T01..T15 -> 0..14, classes C11, C12, C21, C22, C31, C32 -> 0..5, room types 0 SCI
+    // (2), 1 MUS (1), 2 ART (1), 3 GYM (1).
     const std::vector<int> ppd{7, 7, 7, 7, 6};
     DemoSchool d;
     d.t = makeGrid(ppd);
@@ -810,7 +733,7 @@ DemoSchool buildDemoSchool() {
     d.t.teacherPreferredFreeDays[3] = 1 << 4;   // T04: Friday
     d.t.teacherPreferredFreeDays[12] = 1 << 4;  // T13: Friday
 
-    // Teacher unavailability, baked into the lessons' allowedSlot tables.
+    // Teacher unavailability, for the allowedSlot tables.
     std::vector<std::vector<char>> teacherAllowed(15, std::vector<char>(slotCount, 1));
     teacherAllowed[1][slotIdx(ppd, 0, 7)] = 0;                                // T02: Mon 7
     teacherAllowed[1][slotIdx(ppd, 1, 7)] = 0;                                // T02: Tue 7
@@ -845,7 +768,7 @@ DemoSchool buildDemoSchool() {
         return made;
     };
 
-    // Subject -> per-class teacher (class order C11..C32), from sample.py.
+    // The teacher of each class (C11..C32) per subject.
     const int KOR[6] = {0, 0, 0, 1, 1, 1};
     const int MATH[6] = {2, 2, 2, 3, 3, 3};
     const int ENG[6] = {4, 5, 4, 5, 4, 5};
@@ -868,13 +791,13 @@ DemoSchool buildDemoSchool() {
             d.mergedTech = addCourse(0, {13, 14}, 2, 1, -1, 0, 0, false);
         else
             addCourse(c, {TECH[c]}, 2, 1, -1, 0, 0, false);
-        // Homeroom hour (creative activities): pinned to Monday period 1.
+        // Homeroom hour, pinned to Monday period 1.
         const std::vector<int> hr = addCourse(c, {HOMEROOM[c]}, 1, 1, -1, 0, 0, false);
         d.t.lessons[hr[0]].pinned = true;
         d.t.lessons[hr[0]].slot = slotIdx(ppd, 0, 1);
         d.hrLessons.push_back(hr[0]);
     }
-    // Team teaching: one C21 English conversation hour with both teachers.
+    // Team teaching: an English hour of C21 with both teachers.
     d.teamLesson = addCourse(2, {4, 5}, 1, 1, -1, 0, 0, false)[0];
     return d;
 }

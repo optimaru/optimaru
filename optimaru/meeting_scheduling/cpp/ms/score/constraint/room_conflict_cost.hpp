@@ -5,9 +5,8 @@
 
 namespace ms {
 
-// Hard, weight 1: roomConflictCost — two meetings in the same room at the
-// same time. Raw cost (global) = the grains each pair of meetings sharing a
-// room overlap, summed over the pairs; 0 = no room is double-booked.
+// Two meetings in one room at the same time. Raw cost = the overlapping grains of every pair in one
+// room, summed.
 struct RoomConflictCost final : GrainOccupancyConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;

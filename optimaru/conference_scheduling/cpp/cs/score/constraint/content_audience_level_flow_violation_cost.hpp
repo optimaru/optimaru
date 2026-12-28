@@ -5,13 +5,8 @@
 
 namespace cs {
 
-// Soft, weight 10: contentAudienceLevelFlowViolationCost — a beginner talk
-// scheduled after (or overlapping) an advanced talk on the same content, so
-// the audience cannot follow the level progression.
-// Raw cost (one global total) = the sum of shared content tags x the combined
-// duration for each pair where the lower-level talk ends after the
-// higher-level talk starts; 0 = no violation (every content goes from the
-// lower audience level to the higher one).
+// A lower-level talk that ends after a higher-level talk of the same content starts. Raw cost =
+// shared content tags x both durations per pair.
 struct ContentAudienceLevelFlowViolationCost final : BreakdownConstraint {
     static constexpr double kDefaultWeight = 10.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;

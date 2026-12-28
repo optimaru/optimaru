@@ -1,5 +1,3 @@
-"""solve() on the compiled table, and solve_request() in both modes with its weights."""
-
 import time
 
 import pytest
@@ -22,11 +20,9 @@ def test_demo_problem_solves_feasible(problem):
     assert result["wall_time_seconds"] > 0.0
     assert result["best_objective_bound"] is None
     assert len(result["lessons"]) == 40
-    # Canonical mode has full parity, so there are no 'unsupported' notes.
     assert result["notes"] == []
 
-    # class_conflict_cost / teacher_conflict_cost: a class / a teacher (team-teaching co-teachers
-    # included) has one lesson at a time.
+    # No class or teacher has two lessons at a time, second teachers of a team included.
     class_slots = set()
     teacher_slots = set()
     for lesson in result["lessons"]:
@@ -37,19 +33,19 @@ def test_demo_problem_solves_feasible(problem):
             assert (teacher_id, slot) not in teacher_slots
             teacher_slots.add((teacher_id, slot))
 
-    # disallowed_slot_cost: Kim (T_KOR) is unavailable Monday period 1.
+    # Kim is unavailable on Monday period 1.
     for lesson in result["lessons"]:
         if "T_KOR" in lesson["teacher_ids"]:
             assert (lesson["slot"]["day"], lesson["slot"]["period"]) != (0, 1)
 
-    # unassigned_lessons_cost: the periods of every course are kept.
+    # Every course has all its periods.
     per_course: dict[str, int] = {}
     for lesson in result["lessons"]:
         per_course[lesson["course_id"]] = per_course.get(lesson["course_id"], 0) + 1
     for course in problem["courses"]:
         assert per_course[course["id"]] == course["periods_per_week"]
 
-    # room_capacity_cost: every special-room lesson gets a room (on hard 0 the greedy pass always succeeds).
+    # Every special-room lesson has a room.
     for lesson in result["lessons"]:
         if lesson["subject_id"] == "SCI":
             assert lesson["room_id"] == "R_SCI"
@@ -58,8 +54,7 @@ def test_demo_problem_solves_feasible(problem):
         else:
             assert lesson["room_id"] is None
 
-    # penalties are the raw soft counts keyed by the soft constraint names, objective_value the
-    # sum weighted by the defaults.
+    # The raw soft costs, and their sum at the default weights.
     assert set(result["penalties"]) == {
         "teacher_gap_cost",
         "teacher_workday_cost",
@@ -91,7 +86,7 @@ def test_solve_quickstart_mode(problem):
     )
     assert result["status"] in ("FEASIBLE", "INFEASIBLE")
     assert len(result["lessons"]) == 40
-    # The limits of the approximate quickstart conversion are left in notes (penalties are empty).
+    # The notes name the limits of the quickstart model.
     assert any("soft" in note for note in result["notes"])
     assert result["penalties"] == {}
 
@@ -112,7 +107,6 @@ def test_solve_takes_the_compiled_table_and_returns_it(problem):
 
 
 def test_solve_accepts_config_objects(problem):
-    # models.SolveConfig gives the SolverConfig, and so the quickstart one.
     model_cfg = SolveConfig(acceptance={"late_acceptance_size": 100})
     converted = st.convert_problem(problem)
     st.solve(
@@ -123,13 +117,13 @@ def test_solve_accepts_config_objects(problem):
     st.quickstart.solve(quick.table, time_limit_seconds=5.0, random_seed=1, config=model_cfg.to_quickstart())
     assert len(st.quickstart.convert_solution(quick)["lessons"]) == 40
 
-    # The config is copied: the keywords do not leak into it.
+    # The config is copied: the keywords do not change it.
     cfg = st.SolverConfig()
     cfg.acceptance.late_acceptance_size = 100
     st.solve(st.convert_problem(problem).table, time_limit_seconds=0.2, random_seed=5, config=cfg)
     assert (cfg.acceptance.late_acceptance_size, cfg.run.random_seed) == (100, 0)
 
-    # A config of the other domain does not fit.
+    # A config of the other domain is refused.
     with pytest.raises(TypeError):
         st.solve(st.convert_problem(problem).table, config=st.quickstart.SolverConfig())
     with pytest.raises(TypeError):
@@ -147,7 +141,7 @@ def test_solve_weights_override(problem):
         stop_at_first_feasible=True,
         weights=weights,
     )
-    # Keys not given keep the component defaults.
+    # Weights left out keep their defaults.
     effective = {
         "teacher_gap_cost": 0,
         "teacher_workday_cost": 1,
@@ -165,7 +159,6 @@ def test_solve_weights_override(problem):
 
 
 def test_solve_weights_take_non_integer_values(problem):
-    """`config.cost.weights` are plain numbers, like a pick's weight."""
     result = solve_dict(
         problem, time_limit_seconds=2.0, random_seed=3, stop_at_first_feasible=True, weights={"teacher_gap_cost": 2.5}
     )
@@ -182,7 +175,7 @@ def test_solve_weights_refuse_the_old_keys(problem, old):
 
 
 def test_weights_and_constraints_do_not_mix(problem):
-    """A selection carries its own weights: `config.cost.weights` next to it would be ignored, so they raise."""
+    """A selection has its own weights, so these would be ignored."""
     with pytest.raises(ValueError, match="without constraints="):
         solve_dict(problem, time_limit_seconds=0.1, weights={"teacher_gap_cost": 1}, constraints=st.get_constraints())
     cfg = st.SolverConfig()
@@ -201,8 +194,7 @@ def test_weights_and_constraints_do_not_mix(problem):
 
 
 def test_solve_of_the_model_gives_changed_config_weights_to_the_requests_weights(problem, monkeypatch):
-    """`config.cost.weights` is a compiled object, which the JSON of a request cannot carry among its
-    solver parameters: the request `solve(model, config=...)` describes holds the weights that differ."""
+    """A request is JSON, which cannot hold the compiled `config.cost.weights`: it gets the weights that differ."""
     described = []
     monkeypatch.setattr(st, "solve_request", lambda request, constraints=None: described.append(request))
     model = TimetableProblemModel.model_validate(problem)
@@ -219,12 +211,12 @@ def test_solve_of_the_model_gives_changed_config_weights_to_the_requests_weights
         (changed, {}),
         (changed, {"stop": {"step_limit": 50}}),
     ]
-    sent = described[-1].model_dump(mode="json")  # all of it is JSON now: the request reads back as itself
+    sent = described[-1].model_dump(mode="json")  # all of it is JSON: the request reads back as itself
     assert st.models.TimetableRequest.model_validate(sent).model_dump(mode="json") == sent
 
 
 def test_default_weights_go_with_constraints(problem):
-    """weights= equal to the defaults changes nothing, so it is accepted next to a selection like config.cost.weights."""
+    """Default weights change nothing, so they are accepted beside a selection."""
     defaults = st.constraints.default_weights()  # the six soft names, as the server sends them
     for weights in (defaults, {"teacher_gap_cost": defaults["teacher_gap_cost"]}):
         result = solve_dict(
@@ -256,10 +248,9 @@ def _solve_table(problem: dict, mode: str, **keywords) -> None:
 
 @pytest.mark.parametrize("mode", ["canonical", "quickstart"])
 def test_a_raising_on_new_best_raises_from_a_multi_start_solve(problem, mode):
-    """Four parallel starts (canonical: its own solve on optimaru::solve_parallel_starts;
-    quickstart: the engine's multi-start) and a 30 s budget: the callback's exception reaches
-    Python instead of aborting the process, and the other starts stop at once instead of
-    using up the budget."""
+    """Four starts and a 30 s budget: the callback's exception reaches Python, and the other starts stop at once.
+    The canonical solve has its own multi-start, the quickstart one uses the engine's.
+    """
     started = time.monotonic()
     with pytest.raises(RuntimeError, match="boom"):
         _solve_table(problem, mode, time_limit_seconds=30.0, parallel_solver_count=4, on_new_best=_boom)
@@ -322,8 +313,7 @@ def test_a_constraint_given_by_name_is_refused_with_the_way_to_build_it(problem)
 
 
 def test_kempe_chain_moves_keep_the_score_exact(problem):
-    """KempeChainMove trades a chain of lessons between two slots. On by default; under
-    full_assert (the score re-checked after every move and undo), and the fixed lesson stays."""
+    """On by default. The score is checked after every move, and the fixed lesson stays."""
     assert st.SolverConfig().custom_moves.kempe_chain is True
     converted = st.convert_problem(problem)
     config = st.SolverConfig()

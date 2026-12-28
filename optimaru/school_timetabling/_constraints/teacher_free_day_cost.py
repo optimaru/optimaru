@@ -2,7 +2,7 @@ from ..._constraint import Constraint
 
 
 class TeacherFreeDayCost(Constraint):
-    """Worked requested free days: teacher-days with lessons on a preferred free day. Default: soft, weight 30."""
+    """Teacher-days with lessons on a requested free day. Default: soft, weight 30."""
 
     name = "teacher_free_day_cost"
     label_en = "Worked requested free days"

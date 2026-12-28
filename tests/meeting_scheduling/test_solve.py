@@ -1,5 +1,4 @@
-"""Demo solve: the demo instance reaches feasible, pinned assignments are kept
-and parallel starts run."""
+"""Solving the demo instance."""
 
 import time
 
@@ -15,7 +14,7 @@ def test_demo_solve_reaches_feasible():
     assert isinstance(result, MeetingScheduleModel)
     assert result.score_hard == 0  # feasible
     assert all(a.grain_room is not None for a in result.meeting_assignments)
-    # Assignment values must be inside the encoding range: [0, 160 * 3).
+    # 160 grains x 3 rooms.
     assert all(0 <= a.grain_room < 160 * 3 for a in result.meeting_assignments)
     assert result.score_soft <= 0
 
@@ -55,7 +54,7 @@ def test_stop_at_first_feasible_and_callback():
 
 
 def test_a_zero_soft_score_is_positive_zero():
-    """The unsolved demo has no soft penalty: it scores 0soft, not -0soft (IEEE negative zero)."""
+    """0, not -0.0."""
     import math
 
     import optimaru.meeting_scheduling as _pkg
@@ -97,7 +96,7 @@ def test_stop_at_first_feasible_stops_whatever_the_soft_total():
 
 
 def _step_limited_score(seed, starts, **solve_arguments):
-    """The score of a seeded demo solve that 2,000 steps end, not the clock."""
+    """The score of a demo solve that ends after 2,000 steps."""
     config = ms.SolverConfig()
     config.stop.time_limit_seconds = 60.0
     config.stop.step_limit = 2000
@@ -108,10 +107,9 @@ def _step_limited_score(seed, starts, **solve_arguments):
 
 
 def test_parallel_starts_return_the_best_single_start():
-    """Start i of a multi-start solve searches with random_seed + i and the best score wins,
-    so four step-limited starts return what the best of the four single-start solves does.
-    A solve that ran one start whatever the count says returns the first one's score instead,
-    and the first start is not the best one for every seed below."""
+    """Start i searches with random_seed + i and the best score wins. The first start is not the best for every
+    seed below.
+    """
     first_was_best = []
     for seed in range(0, 60, 10):
         singles = [_step_limited_score(seed + start, 1) for start in range(4)]
@@ -125,9 +123,7 @@ def _boom(_step, _score):
 
 
 def test_a_raising_on_new_best_raises_from_a_multi_start_solve():
-    """Four parallel starts with a 30 s budget: the callback's exception reaches Python, and the other starts stop
-    at once.
-    """
+    """The exception reaches Python, and the other starts stop at once."""
     started = time.monotonic()
     with pytest.raises(RuntimeError, match="boom"):
         ms.solve(ms.generate_demo_data(), time_limit_seconds=30.0, parallel_solver_count=4, on_new_best=_boom)
@@ -149,8 +145,8 @@ def test_a_worker_thread_that_cannot_start_raises_instead_of_aborting():
 
 
 def test_only_an_automatic_history_ends_on_a_descent():
-    # The history is the same in both solves. One left to the solve descends for the last tenth of the
-    # step limit; one the caller chose is searched with to the end.
+    # Both solves use the same history length. The automatic one ends with a descent over the last tenth of the
+    # steps; a chosen one does not.
     steps = 20_000
 
     def bests(size: int) -> list[tuple]:

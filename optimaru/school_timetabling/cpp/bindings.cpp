@@ -1,13 +1,5 @@
-// pybind11 bindings for the school-timetabling C++ domain wrappers.
-// The Python extension links the existing st::* implementations and imports
-// the generic optimaru engine from core/optimaru; the engine itself
-// is not modified here. Two domains are exposed:
-//   - the quickstart model (st::Timetable, slotRoom composite encoding) at the
-//     module top level;
-//   - the canonical full-parity domain (st::canon) in the `canon` submodule,
-//     mirroring the CP-SAT reference package's constraints under the same
-//     names (unassigned_lessons_cost ... parallel_groups_cost). Its catalog
-//     is the package's: constraint_info() / ConstraintInfo at the top level.
+// Bindings of the quickstart model (module top level) and of the canonical domain (the `canon`
+// submodule). The constraint catalog at the top level is the canonical domain's.
 #include <pybind11/functional.h>  // std::function <-> Python callable (on_new_best)
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>  // std::vector / std::set / std::map / std::string conversions
@@ -57,11 +49,8 @@ void fresh(Timetable& table) {
     ScoreCalculator::prepare(table);
 }
 
-// What the quickstart and the canonical Solver::Config share on top of the
-// fields optimaru::python::bind_solver_config binds for every use case: the
-// descent knobs and the move mix. The mode-specific fields (the canonical
-// `weights` and guided-search knobs, the quickstart same-group
-// nearby knobs) are bound next to each class below.
+// What both Solver::Configs have beside the fields of optimaru::python::bind_solver_config: the
+// descent and the change and swap weights.
 template <typename Config>
 void bindSolverConfigCommon(py::class_<Config>& cls) {
     cls.def(py::init<>())
@@ -71,33 +60,23 @@ void bindSolverConfigCommon(py::class_<Config>& cls) {
             .def_readwrite("swap_move_weight", &Config::swap_weight);
 }
 
-// ---------------------------------------------------------------------------
-// Canonical constraint picks -> the standard resolve path
-// ---------------------------------------------------------------------------
-// The Python names are python_name() of the components' registry names
-// (teacherGapCost -> teacher_gap_cost), resolved against the default
-// assembly by opy::apply_constraints — no name table of our own.
-//
-// A name may be picked several times: apply_constraints calls the factory
-// once more per repeat and appends that copy. The instances about
-// classes, teachers and rooms, repeats included, read the calculator's one
-// Occupancy (a shared context the calculator owns).
+// Canonical constraint picks, resolved by name against the default assembly
+// (opy::apply_constraints), which calls the factory once more per repeated name.
 
-// The constraints `picks` names (None = the whole default set), with their
-// knobs applied, poured into `calc`.
+// Puts the constraints of `picks` (None = the default set) into `calc`.
 void addPicks(cn::DecomposedCalculator& calc, const py::object& picks) {
     opy::apply_constraints([] { return cn::defaultConstraints(); }, picks).into(calc);
 }
 
-// The catalog order (the default set's emplace order) as Python names.
+// The constraint names in catalog order.
 std::vector<std::string> catalogNames() {
     std::vector<std::string> names;
     for (const std::string& name : cn::constraintOrder()) names.push_back(opy::python_name(name));
     return names;
 }
 
-// constraint_info() rows in the catalog order (ConstraintAssembly::info()
-// lists the unit constraints before the global ones).
+// The rows of constraint_info(), in catalog order; ConstraintAssembly::info() has the unit
+// constraints first.
 std::vector<optimaru::ConstraintInfo> catalogRows() {
     const std::vector<optimaru::ConstraintInfo> rows = cn::defaultConstraints().info();
     std::vector<optimaru::ConstraintInfo> ordered;
@@ -109,9 +88,7 @@ std::vector<optimaru::ConstraintInfo> catalogRows() {
     return ordered;
 }
 
-// opy::constraint_costs(calc, table) with its entries in the catalog order:
-// each catalog name's instances together, in the calculator's order (the
-// keys are unchanged: "<name>", "<name>#2", ..., the instance_keys rule).
+// opy::constraint_costs(calc, table) in catalog order, the picks of one name together.
 py::dict orderedConstraintCosts(cn::DecomposedCalculator& calc, cn::Timetable& table) {
     fresh(table);
     const py::dict costs = opy::constraint_costs(calc, table);
@@ -129,8 +106,7 @@ py::dict orderedConstraintCosts(cn::DecomposedCalculator& calc, cn::Timetable& t
     return ordered;
 }
 
-// The canonical domain keeps allowedSlot as std::vector<char> (a compact
-// per-slot permission table); expose it as a Python list of bools.
+// allowedSlot is a std::vector<char>, in Python a list of bools.
 std::vector<bool> allowedSlotToPython(const cn::Lesson& lesson) {
     return {lesson.allowedSlot.begin(), lesson.allowedSlot.end()};
 }
@@ -154,9 +130,7 @@ constexpr WeightField kWeightFields[] = {
         {"non_preferred_period_cost", &cn::ObjectiveWeights::nonPreferredPeriodCost},
 };
 
-// One soft weight (an ObjectiveWeights argument or field), checked
-// like a constraint pick's weight knob and in the same words: a real number
-// (not a bool), finite and >= 0.
+// One soft weight, checked like a constraint pick's weight: a real number, finite and >= 0.
 double checkedWeight(const char* field, const py::object& value) {
     const std::string label = std::string("ObjectiveWeights.") + field + ": weight must be ";
     const std::string shown = py::repr(value).cast<std::string>();
@@ -170,9 +144,6 @@ double checkedWeight(const char* field, const py::object& value) {
 }
 
 void bindCanon(py::module_& canon) {
-    // The soft weights of solve(table) (Solver::Config::weights),
-    // named like the soft constraints; the defaults are the components'
-    // kDefaultWeight. Never part of the model, never read by an assembly.
     const cn::ObjectiveWeights defaultWeights{};
     py::class_<cn::ObjectiveWeights> objectiveWeights(
             canon, "ObjectiveWeights", py::module_local(),
@@ -219,7 +190,6 @@ void bindCanon(py::module_& canon) {
                         .format(w.teacherGapCost, w.teacherWorkdayCost, w.teacherFreeDayCost,
                                 w.classGapCost, w.avoidedPeriodCost, w.nonPreferredPeriodCost);
             });
-    // The fields reject what the constructor rejects.
     for (const WeightField& field : kWeightFields) {
         objectiveWeights.def_property(
                 field.name,
@@ -253,12 +223,7 @@ void bindCanon(py::module_& canon) {
             .def_readwrite("course_key", &cn::Lesson::courseKey)
             .def_readwrite("teachers", &cn::Lesson::teachers)
             .def_readwrite("room_type_demand", &cn::Lesson::roomTypeDemand)
-            // Per-slot permission table (disallowed_slot_cost); empty = every
-            // slot allowed.
             .def_property("allowed_slot", &allowedSlotToPython, &allowedSlotFromPython)
-            // Preference units (avoided_period_cost / non_preferred_period_cost):
-            // one (avoided_mask, preferred_mask) pair per member
-            // course of a merged lesson; empty = derive from the courseKey masks.
             .def_readwrite("preference_units", &cn::Lesson::preferenceUnits)
             .def_readwrite("block_group", &cn::Lesson::blockGroup)
             .def_readwrite("pinned", &cn::Lesson::pinned)
@@ -276,8 +241,6 @@ void bindCanon(py::module_& canon) {
                  py::arg("day_of_slot"), py::arg("period_of_slot"), py::arg("lessons"))
             .def_readwrite("day_of_slot", &cn::Timetable::dayOfSlot)
             .def_readwrite("period_of_slot", &cn::Timetable::periodOfSlot)
-            // NOTE: element access returns copies (like the quickstart lessons);
-            // use set_assignment for bulk slot writes.
             .def_readwrite("lessons", &cn::Timetable::lessons)
             .def_readwrite("teacher_count", &cn::Timetable::teacherCount)
             .def_readwrite("class_count", &cn::Timetable::classCount)
@@ -285,11 +248,10 @@ void bindCanon(py::module_& canon) {
             .def_readwrite("teacher_max_per_day", &cn::Timetable::teacherMaxPerDay)
             .def_readwrite("teacher_max_per_week", &cn::Timetable::teacherMaxPerWeek)
             .def_readwrite("teacher_max_consecutive", &cn::Timetable::teacherMaxConsecutive)
-            // Per-teacher preferred-free-day bitmask (bit d = 0-based day).
             .def_readwrite("teacher_preferred_free_days", &cn::Timetable::teacherPreferredFreeDays)
             .def_readwrite("course_daily_limit", &cn::Timetable::courseDailyLimit)
-            // Per-courseKey period masks (bit = period - 1), the default
-            // preference unit for lessons without explicit preference_units.
+            // The default preference unit of lessons without preference_units, per course_key (bit
+            // = period - 1).
             .def_readwrite("course_avoided_period_mask", &cn::Timetable::courseAvoidedPeriodMask)
             .def_readwrite("course_preferred_period_mask",
                            &cn::Timetable::coursePreferredPeriodMask)
@@ -300,7 +262,6 @@ void bindCanon(py::module_& canon) {
             .def_readonly("score", &cn::Timetable::score)
             .def_readonly("prepared", &cn::Timetable::prepared)
             .def("slot_count", &cn::Timetable::slotCount)
-            // Convenience: the current slot per lesson (the solution).
             .def("assignment",
                  [](const cn::Timetable& t) {
                      std::vector<int> a;
@@ -308,8 +269,6 @@ void bindCanon(py::module_& canon) {
                      for (const cn::Lesson& lesson : t.lessons) a.push_back(lesson.slot);
                      return a;
                  })
-            // Bulk write of the decision variable (lesson access via .lessons
-            // returns copies, so per-lesson writes would be lost).
             .def(
                     "set_assignment",
                     [](cn::Timetable& t, const std::vector<int>& a) {
@@ -341,10 +300,6 @@ void bindCanon(py::module_& canon) {
               "Normalize the instance in place (idempotent; also run by "
               "calculate_score / constraint_costs / Solver.solve).");
 
-    // ------------------------------------------------------------------
-    // Plugin-style cost assembly: pick canonical constraints and their knobs
-    // from Python, then pass the assembly to Solver.solve(table, calc).
-    // ------------------------------------------------------------------
     py::class_<cn::DecomposedCalculator>(
             canon, "DecomposedCalculator", py::module_local(),
             "Pluggable score calculator: assemble canonical constraints — either "
@@ -353,12 +308,6 @@ void bindCanon(py::module_& canon) {
             "default set (default_calculator) reproduces canon.calculate_score "
             "exactly.")
             .def(py::init<>())
-            // Example: DecomposedCalculator([TeacherGapCost(weight=40), ...]).
-            // Duck-typed picks (.name/.weight/.level/.exponent, optionally
-            // .offset/.clip), resolved and checked by opy::apply_constraints:
-            // weight None keeps the component's kDefaultWeight, level None its
-            // kDefaultLevel; a name picked several times is one instance per
-            // pick.
             .def(py::init([](const py::object& constraints) {
                      auto calc = std::make_unique<cn::DecomposedCalculator>();
                      addPicks(*calc, constraints);
@@ -376,7 +325,7 @@ void bindCanon(py::module_& canon) {
                        const py::object& weight, const py::object& level,
                        const py::object& exponent, const py::object& offset, const py::object& clip,
                        const py::kwargs& kwargs) {
-                        // The knobs are the only keywords; any other is a TypeError.
+                        // Any other keyword is a TypeError.
                         for (const auto& item : kwargs)
                             throw py::type_error("add() got an unexpected keyword argument '" +
                                                  py::str(item.first).cast<std::string>() + "'");
@@ -421,9 +370,8 @@ void bindCanon(py::module_& canon) {
             .def(
                     "constraint_totals",
                     [](const cn::DecomposedCalculator& calc) {
-                        // In the catalog order, like constraint_costs():
-                        // constraint_totals() lists the unit constraints before the
-                        // global ones. Anything outside the catalog comes last.
+                        // In catalog order; constraint_totals() has the unit constraints first.
+                        // What is not in the catalog comes last.
                         const std::vector<std::string> order = cn::constraintOrder();
                         const auto rank = [&order](const std::string& name) {
                             return std::find(order.begin(), order.end(), name) - order.begin();
@@ -464,8 +412,6 @@ void bindCanon(py::module_& canon) {
 
     canon.attr("CONSTRAINT_NAMES") = py::tuple(py::cast(catalogNames()));
 
-    // The documented weight of unassigned_lessons_cost demoted to soft
-    // (partial timetabling): UnassignedLessonsCost::kSoftWeight.
     canon.attr("UNASSIGNED_LESSONS_SOFT_WEIGHT") = cn::UnassignedLessonsCost::kSoftWeight;
 
     canon.def(
@@ -479,9 +425,6 @@ void bindCanon(py::module_& canon) {
             "component at its default weight and level. Scores bit-for-bit "
             "like canon.calculate_score.");
 
-    // The raw per-unit costs of the default set (or of `constraints`, the
-    // same picks as solve(constraints=...)), before weight / exponent /
-    // level — what optimaru.school_timetabling.constraints.score() turns into a score.
     canon.def(
             "constraint_costs",
             [](cn::Timetable& table, const py::object& constraints) {
@@ -497,8 +440,8 @@ void bindCanon(py::module_& canon) {
             "list_constraints() order; the k-th pick of a name is keyed "
             "'<name>#<k>', next to the name's first instance.");
 
-    // A value is a (day, period) pair; a pinned lesson is answered by recommend_placements() and
-    // skipped by explain_placements().
+    // A value is a (day, period) pair. recommend_placements() answers for a pinned lesson,
+    // explain_placements() skips it.
     opy::PlacementNames<cn::Timetable> names;
     names.noun = "lesson";
     names.element = [](const cn::Timetable& table, int i) {
@@ -522,31 +465,21 @@ void bindCanon(py::module_& canon) {
 
     optimaru::python::bind_solver_config(config);
     bindSolverConfigCommon(config);
-    // The soft weights of the default constraints (solve(table) only; the
-    // model carries none, a caller's assembly its own).
     config.def_readwrite("weights", &cn::Solver::Config::weights);
-    // Same-class nearby swap bias (see canonical_solver.hpp).
     config.def_readwrite("same_class_nearby", &cn::Solver::Config::same_class_nearby);
     config.def_readwrite("same_class_nearby_probability",
                          &cn::Solver::Config::same_class_nearby_probability);
-    // Violation-guided entity selection (see canonical_solver.hpp).
     config.def_readwrite("hot_lesson_probability", &cn::Solver::Config::hot_lesson_probability);
-    // Smart same-class swap operator (see canonical_solver.hpp).
     config.def_readwrite("smart_class_swap_moves", &cn::Solver::Config::smart_class_swap_moves);
     config.def_readwrite("smart_class_swap_candidates",
                          &cn::Solver::Config::smart_class_swap_candidates);
-    // KempeChainMove: two slots trade a chain of lessons (cpp/st/move/custom/).
     config.def_readwrite("kempe_chain_moves", &cn::Solver::Config::kempe_chain_moves);
-    // Best-of-k width of the re-assign move — only in play when the assembly
-    // demotes unassigned_lessons_cost to soft (partial timetabling; see
-    // canonical_solver.hpp for the sweep).
     config.def_readwrite("reassign_candidates", &cn::Solver::Config::reassign_candidates);
 
     py::class_<cn::Solver>(canon, "Solver", py::module_local())
             .def(py::init<>())
             .def(py::init<cn::Solver::Config>(), py::arg("config"))
-            // Solves in place: sets lesson.slot and table.score. The GIL is
-            // released so parallel multi-start workers can fire on_new_best.
+            // Without the GIL, so that the workers of a multi-start can call on_new_best.
             .def(
                     "solve",
                     [](cn::Solver& solver, cn::Timetable& table) {
@@ -555,9 +488,6 @@ void bindCanon(py::module_& canon) {
                         solver.solve(table);
                     },
                     py::arg("table"))
-            // Same, but with a caller-assembled calculator: the search
-            // and the final table.score both use that assembly (custom weights
-            // included; single-start — see canonical_solver.hpp).
             .def(
                     "solve",
                     [](cn::Solver& solver, cn::Timetable& table,
@@ -567,8 +497,7 @@ void bindCanon(py::module_& canon) {
                         solver.solve(table, calculator);
                     },
                     py::arg("table"), py::arg("calculator"))
-            // Same, scored by constraint picks (see optimaru.school_timetabling.constraints): a
-            // calculator per parallel start.
+            // One calculator per parallel start, built from the picks.
             .def(
                     "solve_with_constraints",
                     [](cn::Solver& solver, cn::Timetable& table, const py::object& constraints) {
@@ -647,7 +576,6 @@ PYBIND11_MODULE(_core, m) {
             .def_readwrite("lessons", &Timetable::lessons)
             .def_readwrite("teacher_unavailable", &Timetable::teacherUnavailable)
             .def_readonly("score", &Timetable::score)
-            // composite slotRoom encoding helpers (see st/model/domain.hpp)
             .def("timeslot_count", &Timetable::timeslotCount)
             .def("room_count", &Timetable::roomCount)
             .def("slot_room_count", &Timetable::slotRoomCount)
@@ -655,7 +583,6 @@ PYBIND11_MODULE(_core, m) {
                  py::arg("room_index"))
             .def("timeslot_index_of", &Timetable::timeslotIndexOf, py::arg("slot_room"))
             .def("room_index_of", &Timetable::roomIndexOf, py::arg("slot_room"))
-            // Convenience: the current slotRoom per lesson (the solution).
             .def("assignment",
                  [](const Timetable& t) {
                      std::vector<int> a;
@@ -663,8 +590,6 @@ PYBIND11_MODULE(_core, m) {
                      for (const Lesson& l : t.lessons) a.push_back(l.slotRoom);
                      return a;
                  })
-            // Bulk write of the decision variable (lesson access via .lessons
-            // returns copies, so per-lesson writes would be lost).
             .def(
                     "set_assignment",
                     [](Timetable& t, const std::vector<int>& a) {
@@ -686,7 +611,6 @@ PYBIND11_MODULE(_core, m) {
 
     optimaru::python::bind_solver_config(config);
     bindSolverConfigCommon(config);
-    // Same-group nearby swap bias (see st/solver.hpp).
     config.def_readwrite("same_group_nearby", &Solver::Config::same_group_nearby);
     config.def_readwrite("same_group_nearby_probability",
                          &Solver::Config::same_group_nearby_probability);
@@ -694,8 +618,7 @@ PYBIND11_MODULE(_core, m) {
     py::class_<Solver>(m, "Solver", py::module_local())
             .def(py::init<>())
             .def(py::init<Solver::Config>(), py::arg("config"))
-            // Solves in place: sets lesson.slot_room and table.score. The GIL is
-            // released so parallel multi-start workers can fire on_new_best.
+            // Without the GIL, so that the workers of a multi-start can call on_new_best.
             .def(
                     "solve",
                     [](Solver& solver, Timetable& table) {
@@ -705,20 +628,13 @@ PYBIND11_MODULE(_core, m) {
                     },
                     py::arg("table"));
 
-    // Canonical full-parity domain (st::canon): the CP-SAT reference
-    // package's hard and soft constraints with validate.py semantics.
     py::module_ canonModule =
             m.def_submodule("canon", "Canonical full-parity school-timetabling domain (st::canon)");
     bindCanon(canonModule);
 
-    // The package's constraint catalog — the canonical domain's (the
-    // quickstart model has no registry): constraint_info() ->
-    // [ConstraintInfo(name, default_level, default_weight, level_flippable,
-    // reward, default_enabled)], read off the C++ components'
-    // kDefaultWeight / kDefaultLevel, in list_constraints() order. Bound on
-    // the top-level module so ConstraintInfo pickles by reference. The rows
-    // go through bind_info_rows directly (not bind_constraint_info) only to keep
-    // the catalog order, which ConstraintAssembly::info() does not.
+    // The catalog of the canonical domain; the quickstart model has none. On the top-level module,
+    // so that ConstraintInfo pickles by reference. bind_info_rows keeps the catalog order, which
+    // ConstraintAssembly::info() does not.
     opy::detail::bind_info_rows(m, [] { return catalogRows(); });
     m.def(
             "list_constraints", [] { return catalogNames(); },

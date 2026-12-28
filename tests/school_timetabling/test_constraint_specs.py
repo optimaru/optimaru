@@ -1,10 +1,4 @@
-"""optimaru.school_timetabling.constraints: the specs, get_constraints and the C++ catalog behind them.
-
-`get_constraints()` — the same entry point as every other use case in the
-repository — returns exactly the seventeen default constraints, in
-`list_constraints()` order; the specs carry only the five knobs and their
-labels; the defaults live in C++ and come back through `constraint_info()`.
-"""
+"""The constraint specs: selection, the catalog, the five knobs and repeated picks."""
 
 import re
 from types import SimpleNamespace
@@ -54,29 +48,24 @@ NAMES = [
     "parallel_groups_cost",
 ]
 
-# Near misses of the public names, none of which resolves.
+# Close to the public names, but none of them.
 UNKNOWN_NAMES = ["teacher_gap", "fixed_slots", "class_gap_costs", "teacher_conflicts"]
 
 
 def test_get_constraints_defaults_to_the_full_registry():
-    """The default list matches the core registry in names and order."""
     assert [spec.name for spec in get_constraints()] == NAMES
     assert list(list_constraints()) == NAMES == list(st.list_constraints()) == list(st.CONSTRAINT_NAMES)
     assert st._core.list_constraints() == NAMES
 
 
 def test_passing_a_list_uses_it_as_given():
-    """A given list is used as is — only the listed constraints are scored."""
     picked = get_constraints([TeacherGapCost(weight=40)])
     assert [spec.name for spec in picked] == ["teacher_gap_cost"]
     assert picked[0].weight == 40
 
 
 def test_empty_list_is_rejected_not_treated_as_the_defaults():
-    """An empty list is **not** the default — a filter that happens to come out empty must be an error.
-
-    "Nothing selected" must not silently flip to "score everything"; the C++
-    assembly path has the same contract (an empty list is a value_error)."""
+    """A filter that comes out empty must not turn into "score everything"."""
     with pytest.raises(ValueError, match="must not be empty"):
         get_constraints([])
     with pytest.raises(ValueError, match="must not be empty"):
@@ -84,7 +73,6 @@ def test_empty_list_is_rejected_not_treated_as_the_defaults():
 
 
 def test_a_constraint_picked_twice_scores_both_picks():
-    """A list may name a constraint several times: one instance per pick."""
     picks = [TeacherGapCost(), TeacherGapCost(weight=40)]
     assert get_constraints(picks) == picks
     assert st.DecomposedCalculator(picks).score(_tiny_table()).soft == -(20 + 40) * 1  # one gap
@@ -92,14 +80,12 @@ def test_a_constraint_picked_twice_scores_both_picks():
 
 
 def test_returned_list_is_a_fresh_copy():
-    """Changing the returned list must not affect the next call."""
     first = get_constraints()
     first.pop()
     assert len(get_constraints()) == 17
 
 
 def test_module_level_instances_keep_the_default_knobs():
-    """Every default instance is at (weight=None, level=None, exponent=1.0): the C++ defaults apply."""
     for spec in get_constraints():
         assert (spec.weight, spec.level, spec.exponent) == (None, None, 1.0)
         assert getattr(st.constraints, spec.name) is spec
@@ -113,17 +99,12 @@ def test_every_spec_has_the_four_labels():
 
 
 def test_no_default_classvars_on_the_specs():
-    """The defaults live in C++ only (constraint_info()); the specs carry no default_* ClassVars."""
     for spec in get_constraints():
         for field in ("default_weight", "default_hard", "default_level"):
             assert not hasattr(type(spec), field), f"{spec.name}.{field}"
 
 
-# ----------------------------------------------------------------------- constraint_info()
-
-
 def test_constraint_info_reports_the_cpp_defaults():
-    # disruption_cost (last, needs a reference plan) is in no default set.
     rows = [row for row in st.constraint_info() if row.name != "disruption_cost"]
     assert [row.name for row in rows] == NAMES
     expected = (
@@ -147,7 +128,6 @@ def test_constraint_costs_metadata_matches_constraint_info(problem):
     converted = st.convert_problem(problem)
     costs = st.constraint_costs(converted.table)
     assert list(costs) == NAMES
-    # disruption_cost (last, needs a reference plan) is in no default set.
     for row in [row for row in st.constraint_info() if row.name != "disruption_cost"]:
         entry = costs[row.name]
         assert entry["name"] == row.name
@@ -159,12 +139,11 @@ def test_constraint_costs_metadata_matches_constraint_info(problem):
 
 
 def _default_rows():
-    """The catalog rows of the default set: disruption_cost (last, needs a reference) is in none."""
     return [row for row in st.constraint_info() if row.name != "disruption_cost"]
 
 
 def test_weight_none_means_the_component_default(problem):
-    """weight=None scores like the explicit C++ defaults, and both equal the full recompute."""
+    """weight=None scores like the explicit default weights and the full recompute."""
     converted = st.convert_problem(problem)
     table = converted.table
     st.inject_solution(converted, solve_dict(problem, time_limit_seconds=1.0, random_seed=3)["lessons"])
@@ -178,7 +157,6 @@ def test_weight_none_means_the_component_default(problem):
 
 
 def test_default_assembly_matches_the_full_recompute(problem):
-    """A calculator assembled from the default list must score like the full recompute."""
     converted = st.convert_problem(problem)
     st.prepare(converted.table)
     calculator = st.DecomposedCalculator(get_constraints())
@@ -188,7 +166,6 @@ def test_default_assembly_matches_the_full_recompute(problem):
 
 
 def test_solve_accepts_the_spec_list(problem):
-    """`solve_request(request, constraints=get_constraints())` solves the defaults on the selection path."""
     result = solve_dict(
         problem,
         constraints=get_constraints(),
@@ -218,7 +195,7 @@ def test_solve_accepts_the_spec_list(problem):
     ],
 )
 def test_spec_and_core_refuse_the_same_knobs(knobs, error, message):
-    """The Python base and the C++ binding refuse the same values in the same words."""
+    """The specs and the binding refuse the same values with the same message."""
     with pytest.raises(error, match=re.escape(message)):
         TeacherGapCost(**knobs)
     pick = SimpleNamespace(name="teacher_gap_cost", weight=None, level=None, exponent=1.0)
@@ -232,8 +209,7 @@ def test_spec_and_core_refuse_the_same_knobs(knobs, error, message):
 
 @pytest.mark.parametrize("spec_class", [FixedSlotsCost, ParallelGroupsCost])
 def test_the_structural_constraints_refuse_soft(problem, spec_class):
-    """fixed_slots_cost / parallel_groups_cost are hard and not flippable: level="soft" raises on every path
-    (the C++ binding's level guard, the solve path and the pure-Python score)."""
+    """fixed_slots_cost and parallel_groups_cost stay hard: level="soft" raises on every path."""
     with pytest.raises(ValueError, match="is always hard; level='soft' is not allowed"):
         st.DecomposedCalculator([spec_class(level="soft")])
     with pytest.raises(ValueError, match="is always hard"):
@@ -244,7 +220,7 @@ def test_the_structural_constraints_refuse_soft(problem, spec_class):
     costs = st.constraint_costs(converted.table)
     with pytest.raises(ValueError, match="is always hard"):
         score(costs, [spec_class(level="soft")])
-    # Re-stating the level is a no-op and a weight is accepted (it scales a zero).
+    # level="hard" changes nothing, and a weight scales a zero.
     calculator = st.DecomposedCalculator([spec_class(level="hard", weight=3.0), ClassConflictCost()])
     assert calculator.constraint_costs(converted.table)[spec_class.name]["weight"] == 3.0
     assert costs[spec_class.name]["costs"] == [0.0]
@@ -252,7 +228,6 @@ def test_the_structural_constraints_refuse_soft(problem, spec_class):
 
 @pytest.mark.parametrize("name", UNKNOWN_NAMES)
 def test_near_miss_names_are_unknown(name):
-    """One public name per constraint: no other spelling resolves."""
     with pytest.raises(ValueError, match="unknown constraint"):
         st.DecomposedCalculator().add(name)
     with pytest.raises(ValueError, match="unknown constraint"):
@@ -268,21 +243,16 @@ def test_unassigned_lessons_soft_weight_is_the_documented_constant():
     assert (relaxed.weight, relaxed.level) == (10000.0, "soft")
 
 
-# ------------------------------------------------------------ repeated picks, offset / clip
-
-
 def test_default_costs_have_no_medium_level():
-    """convert.py sums the "hard" entries only, which relies on this."""
+    """convert.py sums the "hard" entries only and relies on this."""
     costs = st.constraint_costs(_tiny_table())
     assert costs
     assert all(entry["level"] in ("hard", "soft") and "medium_fold" not in entry for entry in costs.values())
 
 
 def _tiny_table() -> "st.Timetable":
-    """1 day x 4 periods, one teacher and one class, lessons in periods 1 and 3.
-
-    Raw: teacher_gap_cost 1, teacher_workday_cost 1, class_gap_cost 1 (globals);
-    the per-slot constraints are 0 in each of the 4 slots.
+    """1 day x 4 periods, one teacher and one class, lessons in periods 1 and 3: teacher_gap_cost 1,
+    teacher_workday_cost 1, class_gap_cost 1, the per-slot constraints 0 in each of the 4 slots.
     """
     lessons = [st.Lesson(f"L{k}", 0, k, [0]) for k in range(2)]
     table = st.Timetable([0, 0, 0, 0], [1, 2, 3, 4], lessons)
@@ -313,7 +283,7 @@ def test_the_tiny_table_raw_costs():
 
 
 def test_a_repeated_pick_by_hand():
-    """teacher gaps x 20 plus 0.5 x teacher gaps^2 (a global: the one total, 1)."""
+    """Teacher gaps x 20, plus 0.5 x their square."""
     raw = st.constraint_costs(_tiny_table(), REPEAT)
     assert list(raw) == ["teacher_gap_cost", "teacher_gap_cost#2"]
     first, second = raw.values()
@@ -333,7 +303,7 @@ def test_identical_picks_count_twice():
 
 
 def test_the_keys_follow_the_pick_order_of_each_name():
-    """Each name's instances sit together, in the catalog order (the calculator lists units first)."""
+    """The picks of one name are together, in catalog order."""
     picks = [
         TeacherGapCost(weight=1),
         AvoidedPeriodCost(),
@@ -369,20 +339,20 @@ def test_the_keys_follow_the_pick_order_of_each_name():
 @pytest.mark.parametrize(
     ("pick", "expected"),
     [
-        # Globals, the one total shaped once (teacher gaps 1, weight 20; workday 1, weight 3).
+        # Globals shape their one total (teacher gaps 1, weight 20; workday 1, weight 3).
         (TeacherGapCost(offset=0.5), (0, -20 * 0.5)),
         (TeacherGapCost(offset=2), (0, 0.0)),
         (TeacherGapCost(offset=2, clip=False), (0, -20 * (1 - 2))),  # a reward below 2
         (TeacherWorkdayCost(offset=-1), (0, -3 * 2)),
         (TeacherWorkdayCost(offset=-1, clip=False, exponent=2), (0, -3 * 2**2)),
-        # A per-slot constraint: 0 in each of the 4 slots, so the literal formula charges all of them.
+        # Per slot: 0 in each of the 4 slots, all charged in literal mode.
         (AvoidedPeriodCost(offset=1), (0, 0.0)),
         (AvoidedPeriodCost(offset=1, clip=False), (0, -5 * 4 * -1)),
         (NonPreferredPeriodCost(offset=-2, clip=False), (0, -1 * 4 * 2)),
-        # Hard, rounded: 3 x (1 - 0.5) = 1.5 -> 2 (teacher gaps moved to hard).
+        # Hard is rounded: 3 x (1 - 0.5) = 1.5 -> 2.
         (TeacherGapCost(level="hard", offset=0.5, weight=3), (-2, 0.0)),
-        # The literal formula with an offset is refused on hard; on soft it charges every
-        # slot, 3 x (0 - 0.5) = -1.5 in each of the 4 (not rounded), and a global at 0 once.
+        # Literal on soft: 3 x (0 - 0.5) = -1.5 in each of the 4 slots, not rounded; a global at 0 is charged
+        # once.
         (TeacherConflictCost(level="soft", offset=0.5, clip=False, weight=3), (0, 6.0)),
         (TeacherMaxPeriodsCost(level="soft", offset=1, clip=False), (0, 1.0)),
     ],
@@ -400,8 +370,7 @@ def test_offsets_by_hand_on_both_paths(pick, expected):
     assert _engine([pick]) == expected
 
 
-# Each pick carries its own level (the tiny table: teacher gaps 1, weight 20; workday 1,
-# weight 3; every hard cost 0, class conflicts 0 in each of the 4 slots).
+# Teacher gaps 1 (weight 20), workday 1 (weight 3), every hard cost 0, class conflicts 0 in each of the 4 slots.
 LEVELS = [
     TeacherGapCost(),  # soft: 20
     TeacherGapCost(level=Level.HARD, weight=2),  # hard: 2
@@ -412,7 +381,7 @@ LEVELS = [
 
 
 def test_each_repeat_carries_its_own_level():
-    """hard 2 + 2 = 4; soft 20 + 3 + 4 = 27, on the calculator, add() and the mirror alike."""
+    """Hard 2 + 2 = 4, soft 20 + 3 + 4 = 27, on every path."""
     raw = st.constraint_costs(_tiny_table(), LEVELS)
     assert {key: entry["level"] for key, entry in raw.items()} == {
         "class_conflict_cost": "soft",
@@ -435,8 +404,7 @@ def test_each_repeat_carries_its_own_level():
 
 @pytest.mark.parametrize("level", [Level.MEDIUM, "medium"])
 def test_medium_is_refused_on_every_path(problem, level):
-    """School timetabling has no medium level: a pick asking for it raises before scoring,
-    in the calculator, in add(), in solve(), in constraint_costs() and in score(), also as a repeat."""
+    """The use case has no medium level: every path refuses the pick, a repeat too."""
     for picks in ([TeacherGapCost(level=level)], [ClassConflictCost(), ClassConflictCost(level=level)]):
         with pytest.raises(ValueError, match="this use case has no medium level"):
             st.DecomposedCalculator(picks)
@@ -451,7 +419,7 @@ def test_medium_is_refused_on_every_path(problem, level):
 
 
 def test_an_unknown_keyword_is_refused():
-    """The level is the `level` knob; any other keyword is a TypeError on both paths."""
+    """Any other keyword is a TypeError on both paths."""
     with pytest.raises(TypeError, match="unexpected keyword argument 'hard'"):
         TeacherGapCost(hard=True)
     with pytest.raises(TypeError, match="unexpected keyword argument 'hard'"):
@@ -506,8 +474,7 @@ PICKS = {
 
 @pytest.mark.parametrize("picks", list(PICKS.values()), ids=list(PICKS))
 def test_full_assert_solves_with_repeats_and_offsets(problem, picks):
-    """ScoreChecks::Full re-checks the incremental score after every move; the repeated
-    teacher instances share the calculator's one Occupancy."""
+    """The repeated teacher constraints share the calculator's one Occupancy."""
     converted = st.convert_problem(problem)
     config = st.SolverConfig()
     config.run.full_assert = True
@@ -549,11 +516,10 @@ def _refusal(call):
     ids=["teacher-conflict-default-hard", "teacher-gap-moved-to-hard", "fixed-slots", "parallel-groups"],
 )
 def test_the_literal_offset_is_refused_on_hard_on_every_path(problem, pick, offset):
-    """A positive offset would reward the 4 slots without a teacher conflict, so their slack
-    would cancel another hard violation and an infeasible timetable could score hard 0; a
-    negative one would charge every slot of a timetable without one. The engine
-    (DecomposedCalculator(list), add(), constraint_costs, solve) and the score() mirror
-    refuse it with the same message, also as a repeat next to the defaults."""
+    """A positive offset would reward the 4 slots without a conflict and could cancel another violation; a negative
+    one would charge them. The engine and the score() mirror refuse both with the same message, also as a
+    repeat.
+    """
     spec = pick(offset)
     message = HARD_REFUSAL.format(q=repr(spec.name))
     repeat = [*get_constraints(), spec]
@@ -569,7 +535,7 @@ def test_the_literal_offset_is_refused_on_hard_on_every_path(problem, pick, offs
 
 @pytest.mark.parametrize("offset", [0.5, -0.5])
 def test_the_same_literal_pick_on_soft_is_accepted(offset):
-    """3 x (0 - offset) in each of the 4 slots, on soft, on every path."""
+    """3 x (0 - offset) in each of the 4 slots."""
     pick = TeacherConflictCost(level="soft", weight=3, offset=offset, clip=False)
     expected = (0, -3 * (0 - offset) * 4)
     assert score(st.constraint_costs(_tiny_table()), [pick]) == expected
@@ -582,7 +548,7 @@ def test_the_same_literal_pick_on_soft_is_accepted(offset):
     by_name.add(pick.name, weight=3, level="soft", offset=offset, clip=False)
     result = by_name.score(_tiny_table())
     assert (result.hard, result.soft) == expected
-    # Next to the hard default, the soft literal copy is fine as well.
+    # Beside the hard default too.
     assert _engine([TeacherConflictCost(), pick]) == expected
 
 

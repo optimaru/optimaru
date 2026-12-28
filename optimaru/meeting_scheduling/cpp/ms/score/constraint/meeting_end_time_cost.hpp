@@ -5,9 +5,7 @@
 
 namespace ms {
 
-// Soft, weight 1: meetingEndTimeCost — how late each meeting ends, which
-// pulls the whole schedule toward the front of the calendar. Raw cost per
-// meeting = its last grain index; 0 only for a meeting ending on grain 0.
+// Moves the schedule to the front of the calendar. Raw cost per meeting = its last grain index.
 struct MeetingEndTimeCost final : PerAssignmentConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;

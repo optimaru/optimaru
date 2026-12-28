@@ -2,10 +2,10 @@ from ..._constraint import Constraint
 
 
 class FixedSlotsCost(Constraint):
-    """Lessons off their course's fixed slots. Default: hard, weight 1; structural, not flippable.
+    """Lessons off their course's fixed slots. Default: hard, weight 1; ``level="soft"`` is refused.
 
-    Always 0 in the engine: every fixed slot becomes a pinned lesson the
-    search never moves. ``level="soft"`` is refused."""
+    Always 0: every fixed slot is a pinned lesson, which the search never moves.
+    """
 
     name = "fixed_slots_cost"
     label_en = "Fixed slots"

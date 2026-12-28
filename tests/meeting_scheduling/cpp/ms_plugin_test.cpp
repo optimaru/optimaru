@@ -1,32 +1,5 @@
-// Plugin-assembly (ms/constraints.hpp) tests, engine test/ style: check() + a
-// non-zero exit on any failure.
-//   (a) the default assembly on the engine's DecomposedObjective
-//       reproduces the full recompute bit-for-bit on 400 random
-//       assignments (unassigned meetings included)
-//   (b) incremental score == full recompute across 2000 random moves driven
-//       through the engine's Editor protocol (plugin path)
-//   (c) partial assemblies: each component in isolation, hand-computed
-//   (d) weight / level / exponent overrides
-//   (e) constraint_totals() explains exactly the reported score
-//   (f) a 2-second solve(schedule, calculator) under ScoreChecks::Full
-//   (g) raw costs by hand through constraint_costs(): one positive and one
-//       zero case per constraint
-//   (h) the catalog (defaultConstraints().info()) == the components'
-//       kDefaultLevel / kDefaultWeight
-//   (i) the medium level: the default fold, hard() / soft() / weight on a
-//       medium constraint, and incremental == full with those overrides
-//   (j) repeated components and the offset / clip knobs: a hand-calculated
-//       repeat (end time + 0.5 x end time^2 per cell), threshold and literal
-//       offsets by hand on a unit, a global and a medium constraint (literal
-//       mode charges every cell, an empty one included), the literal formula
-//       refused on hard at reset and kept on soft and on the medium level
-//       (which folds into soft), incremental == a fresh recompute over a
-//       random walk and a ScoreChecks::Full solve with repeated, shifted components
-//   (k) the shared contexts: GrainOccupancy and AttendanceArcs keep their totals
-//       whichever order a move's join and leave arrive in, the four attendance
-//       totals match the full recompute's breakdown, and a constraint written on
-//       AttendanceArcConstraint (the base the guide offers) prices the same as
-//       the built-in one over an Editor walk
+// Tests of the constraint assembly (ms/constraints.hpp): scores, incremental updates,
+// hand-calculated raw costs, repeats and knobs, and the shared contexts.
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -186,8 +159,8 @@ void verifyIncremental() {
         if (unit(rng) < 0.75) {
             const int assignment = static_cast<int>(rng() % assignmentCount);
             int value = (unit(rng) < 0.10) ? -1 : static_cast<int>(rng() % value_count);
-            // Half of the placed ones move by up to three grains or to another
-            // room, so the old and the new place overlap or touch.
+            // Half of the placed ones move by up to three grains or to another room, so that the
+            // old and the new place overlap or touch.
             const int current = s.meetingAssignments[assignment].grainRoom;
             const int shifted = current + (static_cast<int>(rng() % 7) - 3) * s.roomCount() +
                                 static_cast<int>(rng() % 3) - 1;
@@ -196,7 +169,6 @@ void verifyIncremental() {
                 value = shifted;
                 ++nearby;
             }
-            // The preview prices the change before it is made.
             Score previewed;
             const bool served = calculator.preview_change(assignment, value, previewed);
             editor.assign(assignment, value);
@@ -229,7 +201,7 @@ void verifyIncremental() {
 void verifyPartialAssemblies() {
     std::printf("== (c) Single-component assemblies ==\n");
 
-    {  // roomConflictCost alone: same room, overlapping by 2 grains.
+    {  // Same room, 2 grains of overlap.
         MeetingSchedule s = makeBase(1, 12, {5, 5});
         addMeeting(s, 4, {}, {}, 0, 0);
         addMeeting(s, 4, {}, {}, 2, 0);
@@ -237,7 +209,7 @@ void verifyPartialAssemblies() {
         calculator.emplace<RoomConflictCost>();
         checkScore("roomConflictCost alone", scoreWith(calculator, s), -2, 0.0);
     }
-    {  // Different rooms: silent.
+    {  // Different rooms.
         MeetingSchedule s = makeBase(1, 12, {5, 5});
         addMeeting(s, 4, {}, {}, 0, 0);
         addMeeting(s, 4, {}, {}, 2, 1);
@@ -245,23 +217,21 @@ void verifyPartialAssemblies() {
         calculator.emplace<RoomConflictCost>();
         checkScore("roomConflictCost across rooms", scoreWith(calculator, s), 0, 0.0);
     }
-    {  // overtimeCost alone: a 4-grain meeting starting at the last grain of
-        // a 4-grain calendar ends at index 4, where no grain exists.
+    {  // 4 grains from grain 1 of a 4-grain calendar: index 4 does not exist.
         MeetingSchedule s = makeBase(1, 4, {5});
         addMeeting(s, 4, {}, {}, 1, 0);
         DecomposedCalculator calculator;
         calculator.emplace<OvertimeCost>();
         checkScore("overtimeCost alone", scoreWith(calculator, s), -4, 0.0);
     }
-    {  // roomCapacityCost alone: 3 required attendees in a room for 2.
+    {  // 3 required attendees in a room for 2.
         MeetingSchedule s = makeBase(1, 8, {2});
         addMeeting(s, 2, {0, 1, 2}, {}, 0, 0);
         DecomposedCalculator calculator;
         calculator.emplace<RoomCapacityCost>();
         checkScore("roomCapacityCost alone", scoreWith(calculator, s), -1, 0.0);
     }
-    {  // requiredAttendanceConflictCost alone: two overlapping meetings
-        // sharing a required attendee.
+    {  // Two overlapping meetings with a required attendee in common.
         MeetingSchedule s = makeBase(1, 12, {5, 5});
         addMeeting(s, 4, {0}, {}, 0, 0);
         addMeeting(s, 4, {0}, {}, 2, 1);
@@ -269,8 +239,7 @@ void verifyPartialAssemblies() {
         calculator.emplace<RequiredAttendanceConflictCost>();
         checkScore("requiredAttendanceConflictCost alone", scoreWith(calculator, s), -2, 0.0);
     }
-    {  // preferredAttendanceConflictCost alone: the same shape on the medium
-        // level, folded at kMediumScale.
+    {  // The same with a preferred attendee, on medium.
         MeetingSchedule s = makeBase(1, 12, {5, 5});
         addMeeting(s, 4, {}, {0}, 0, 0);
         addMeeting(s, 4, {}, {0}, 2, 1);
@@ -279,8 +248,7 @@ void verifyPartialAssemblies() {
         checkScore("preferredAttendanceConflictCost alone", scoreWith(calculator, s), 0,
                    -2.0 * kMediumScale);
     }
-    {  // requiredAndPreferredAttendanceConflictCost alone: required in one,
-        // preferred in the other.
+    {  // Required in one meeting, preferred in the other.
         MeetingSchedule s = makeBase(1, 12, {5, 5});
         addMeeting(s, 4, {0}, {}, 0, 0);
         addMeeting(s, 4, {}, {0}, 2, 1);
@@ -289,7 +257,7 @@ void verifyPartialAssemblies() {
         checkScore("requiredAndPreferredAttendanceConflictCost alone", scoreWith(calculator, s), 0,
                    -2.0 * kMediumScale);
     }
-    {  // consecutiveMeetingsCost alone: back to back, no gap.
+    {  // Back to back.
         MeetingSchedule s = makeBase(1, 12, {5, 5});
         addMeeting(s, 4, {}, {}, 0, 0);
         addMeeting(s, 4, {}, {}, 4, 1);
@@ -297,7 +265,7 @@ void verifyPartialAssemblies() {
         calculator.emplace<ConsecutiveMeetingsCost>();
         checkScore("consecutiveMeetingsCost alone", scoreWith(calculator, s), 0, -100.0);
     }
-    {  // meetingOverlapCost alone: 2 shared grains at x 10.
+    {  // 2 shared grains x 10.
         MeetingSchedule s = makeBase(1, 12, {5, 5});
         addMeeting(s, 4, {}, {}, 0, 0);
         addMeeting(s, 4, {}, {}, 2, 1);
@@ -305,8 +273,7 @@ void verifyPartialAssemblies() {
         calculator.emplace<MeetingOverlapCost>();
         checkScore("meetingOverlapCost alone", scoreWith(calculator, s), 0, -20.0);
     }
-    {  // roomChangeCost alone: a shared attendee moves rooms with a 1-grain
-        // gap (<= 2), so somebody has to walk.
+    {  // A shared attendee changes rooms with a gap of 1 grain.
         MeetingSchedule s = makeBase(1, 12, {5, 5});
         addMeeting(s, 2, {0}, {}, 0, 0);
         addMeeting(s, 2, {0}, {}, 3, 1);
@@ -314,7 +281,7 @@ void verifyPartialAssemblies() {
         calculator.emplace<RoomChangeCost>();
         checkScore("roomChangeCost alone", scoreWith(calculator, s), 0, -1.0);
     }
-    {  // A wide gap: no walk, no penalty.
+    {  // A wide gap.
         MeetingSchedule s = makeBase(1, 12, {5, 5});
         addMeeting(s, 2, {0}, {}, 0, 0);
         addMeeting(s, 2, {0}, {}, 8, 1);
@@ -344,7 +311,7 @@ void verifyOverrides() {
         checkScore("roomConflictCost demoted to soft", scoreWith(calculator, s), 0, -2.0);
     }
     {
-        // exponent 2 shapes the raw overlap (2 grains) before the weight.
+        // The exponent applies to the raw overlap (2 grains), before the weight.
         DecomposedCalculator calculator;
         auto component = std::make_unique<RoomConflictCost>();
         component->exponent = 2.0;
@@ -414,10 +381,7 @@ void verifyFullAssertSolve() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (g) Raw costs by hand: one positive and one zero case per constraint,
-// read through constraint_costs() (unweighted, before exponent and level).
-// -------------------------------------------------------------------------
+// Each constraint's raw cost by hand, in one case above 0 and one at 0.
 double rawTotal(MeetingSchedule& s, const std::string& name) {
     ScoreCalculator::prepare(s);
     DecomposedCalculator calculator;
@@ -430,7 +394,7 @@ double rawTotal(MeetingSchedule& s, const std::string& name) {
         for (double cost : entry.unit_costs) total += cost;
         return total;
     }
-    return -1.0;  // unknown name: never a raw cost of this domain
+    return -1.0;  // unknown name; no raw cost here is negative
 }
 
 void checkRaw(const std::string& label, MeetingSchedule s, const std::string& name,
@@ -454,9 +418,7 @@ void verifyRawCostsByHand() {
         addMeeting(zero, 4, {}, {}, 4, 0);
         checkRaw("roomConflictCost: back to back", zero, "roomConflictCost", 0.0);
     }
-    {  // Grains 0..3; a 4-grain meeting from grain 2 ends at index 5, which
-        // does not exist: the raw cost is that last index, 5. From grain 0
-        // it ends on grain 3: 0.
+    {  // Grains 0..3: 4 grains from 2 end at the missing index 5, from 0 at 3.
         MeetingSchedule positive = makeBase(1, 4, {5});
         addMeeting(positive, 4, {}, {}, 2, 0);
         checkRaw("overtimeCost: last index 5", positive, "overtimeCost", 5.0);
@@ -545,8 +507,7 @@ void verifyRawCostsByHand() {
         addMeeting(zero, 4, {}, {}, 4, 1);
         checkRaw("meetingOverlapCost: back to back", zero, "meetingOverlapCost", 0.0);
     }
-    {  // Rooms of capacity 1 and 2: the small one leaves 2 - 1 = 1 unused in
-        // the larger room; the largest room leaves nothing.
+    {  // Rooms for 1 and 2: the small one costs 2 - 1, the large one 0.
         MeetingSchedule positive = makeBase(1, 12, {1, 2});
         addMeeting(positive, 4, {}, {}, 0, 0);
         checkRaw("largerRoomCapacityCost: 1 seat in a larger room", positive,
@@ -555,8 +516,7 @@ void verifyRawCostsByHand() {
         addMeeting(zero, 4, {}, {}, 0, 1);
         checkRaw("largerRoomCapacityCost: largest room", zero, "largerRoomCapacityCost", 0.0);
     }
-    {  // Person 0 goes from room 0 [0,4) to room 1 [4,8): gap 0 <= 2, one
-        // switch; with the second meeting at [8,12) the gap is 4: none.
+    {  // Person 0 in room 0 at [0,4), then in room 1: [4,8) counts, [8,12) not.
         MeetingSchedule positive = makeBase(1, 16, {5, 5});
         addMeeting(positive, 4, {0}, {}, 0, 0);
         addMeeting(positive, 4, {0}, {}, 4, 1);
@@ -612,10 +572,7 @@ void verifyCatalog() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (i) The medium level: requiredAndPreferredAttendanceConflictCost and
-// preferredAttendanceConflictCost.
-// -------------------------------------------------------------------------
+// The medium level: the default fold, other levels and weights.
 DecomposedCalculator::LevelScores levelsWith(ConstraintAssembly assembly, MeetingSchedule& s) {
     ScoreCalculator::prepare(s);
     DecomposedCalculator calculator;
@@ -627,12 +584,10 @@ DecomposedCalculator::LevelScores levelsWith(ConstraintAssembly assembly, Meetin
 
 void verifyMediumLevel() {
     std::printf("== (i) Medium level ==\n");
-    // Person 0 required at [0,4) in room 0 and preferred at [2,6) in room 1:
-    // 2 required-and-preferred person-grains; person 1 preferred at both:
-    // 2 preferred person-grains. Soft: last indices 3 + 5 = 8, larger rooms
-    // 0, overlap 2 grains x 10 = 20, no back-to-back pair, and both people
-    // switch rooms (the second meeting starts 2 grains before the first
-    // ends, a gap <= 2): 2 -> 30.
+    // Person 0 required at [0,4) in room 0 and preferred at [2,6) in room 1: 2
+    // required-and-preferred person-grains. Person 1 preferred at both: 2 preferred person-grains.
+    // Soft: last indices 3 + 5, overlap 2 x 10, and two room changes (the second meeting starts
+    // before the first ends, so the gap is <= 2): 30.
     MeetingSchedule s = makeBase(1, 12, {5, 5}, /*people*/ 2);
     addMeeting(s, 4, {0}, {1}, 0, 0);
     addMeeting(s, 4, {}, {0, 1}, 2, 1);
@@ -673,8 +628,7 @@ void verifyMediumLevel() {
     std::printf("\n");
 }
 
-// Incremental == full recompute with the medium terms overridden, through
-// the Editor protocol.
+// Random walk with changed medium terms: incremental == full recompute.
 void verifyMediumIncremental() {
     std::printf("== (i) Medium overrides: incremental == full ==\n");
     const char* mixed = "requiredAndPreferredAttendanceConflictCost";
@@ -684,8 +638,7 @@ void verifyMediumIncremental() {
             {"hard", [=] { return defaultConstraints().hard(mixed).hard(preferred); }},
             {"soft", [=] { return defaultConstraints().soft(mixed).soft(preferred); }},
             {"weight 3", [=] { return defaultConstraints().weight(mixed, 3); }},
-            // Any component may move onto medium: a unit one, a global soft
-            // one and a global hard one.
+            // A per-meeting constraint, a soft one and a hard one, all moved to medium.
             {"onto medium",
              [] {
                  using optimaru::Level;
@@ -733,9 +686,8 @@ ConstraintAssembly copyOf(const std::string& name) {
     return copy;
 }
 
-// The medium-level hand instance (12 grains x 2 rooms = 24 cells):
-// meetingEndTimeCost 3 in cell 0 and 5 in cell 5, meetingOverlapCost 2,
-// roomChangeCost 2, the two mediums 2 each; every hard cost 0.
+// The instance of the medium test (12 grains x 2 rooms = 24 cells): meetingEndTimeCost 3 in cell 0
+// and 5 in cell 5, meetingOverlapCost 2, roomChangeCost 2, both mediums 2, every hard cost 0.
 MeetingSchedule repeatInstance() {
     MeetingSchedule s = makeBase(1, 12, {5, 5}, /*people*/ 2);
     addMeeting(s, 4, {0}, {1}, 0, 0);
@@ -755,9 +707,8 @@ ConstraintAssembly repeatedAssembly() {
                                              .exponent("meetingEndTimeCost", 2.0)
                                              .offset("meetingEndTimeCost", 10.0)
                                              .clip("meetingEndTimeCost", false)));
-    // The literal copies of hard components sit on soft: hard refuses the
-    // literal formula with an offset (hard 0 must mean no violation). The
-    // hard copy is a threshold.
+    // An offset without clip is refused on hard, so those copies are soft; the hard copy is
+    // clipped.
     assembly.add_instances(std::move(copyOf("overtimeCost")
                                              .soft("overtimeCost")
                                              .weight("overtimeCost", 2.0)
@@ -773,8 +724,7 @@ ConstraintAssembly repeatedAssembly() {
                                              .offset("roomConflictCost", 2.0)
                                              .clip("roomConflictCost", false)));
     assembly.add_instances(std::move(copyOf(mixed).weight(mixed, 2.0).offset(mixed, 1.5)));
-    // Repeats on their own levels: a soft unit component and a hard global
-    // one moved onto medium, a medium one onto hard, each shifted.
+    // Repeats on another level than their default, each with an offset.
     using optimaru::Level;
     assembly.add_instances(std::move(copyOf("meetingEndTimeCost")
                                              .level("meetingEndTimeCost", Level::Medium)
@@ -829,8 +779,7 @@ void verifyRepeatsAndOffsets() {
                 .clip("meetingOverlapCost", false)
                 .into(global);
         checkScore("global literal offset 5: 10 x (2 - 5)", scoreWith(global, s), 0, 30.0);
-        // A hard pick rounds per cell: end time 3 and 5 beyond the threshold
-        // 2.5 are 0.5 -> 1 and 2.5 -> 3, -4 hard.
+        // Hard rounds per cell: 3 and 5 beyond 2.5 are 0.5 -> 1 and 2.5 -> 3, so -4.
         DecomposedCalculator hard;
         copyOf("meetingEndTimeCost")
                 .hard("meetingEndTimeCost")
@@ -838,9 +787,8 @@ void verifyRepeatsAndOffsets() {
                 .into(hard);
         checkScore("hard unit threshold offset 2.5: llround(0.5) + llround(2.5) = 4 hard",
                    scoreWith(hard, s), -4, 0.0);
-        // The literal overtime pick on soft charges every cell, 3 x (0 - 0.5)
-        // = -1.5 in each of the 24, not rounded: +36 soft. On medium (which
-        // folds into soft) it is allowed too: +36 medium.
+        // Without clip every cell counts: 3 x (0 - 0.5) in each of the 24, not rounded, so +36 on
+        // soft or on medium.
         DecomposedCalculator soft;
         copyOf("overtimeCost")
                 .soft("overtimeCost")
@@ -859,7 +807,7 @@ void verifyRepeatsAndOffsets() {
                            s);
         check(literalMedium.hard == 0 && literalMedium.medium == 36.0 && literalMedium.soft == 0.0,
               "medium unit literal offset 0.5 at weight 3: +36 medium (into soft)");
-        // The medium level: a threshold and a repeat stay medium.
+        // With an offset and a repeat on medium.
         const char* preferred = "preferredAttendanceConflictCost";
         const auto shifted = levelsWith(copyOf(preferred).offset(preferred, 1.0), s);
         check(shifted.hard == 0 && shifted.medium == -1.0 && shifted.soft == 0.0,
@@ -869,8 +817,7 @@ void verifyRepeatsAndOffsets() {
         const auto repeated = levelsWith(std::move(twice), s);
         check(repeated.hard == 0 && repeated.medium == -6.0 && repeated.soft == 0.0,
               "a repeated medium pick: 2 + 2 x 2 medium");
-        // Each repeat on its own level: end time soft (3 + 5), again on
-        // medium beyond 4 (5 - 4 = 1) and on hard at weight 2 beyond 4 (2).
+        // End time on three levels: soft 3 + 5, medium beyond 4 (1), hard at weight 2 beyond 4 (2).
         using optimaru::Level;
         ConstraintAssembly levels = copyOf("meetingEndTimeCost");
         levels.add_instances(std::move(copyOf("meetingEndTimeCost")
@@ -885,10 +832,9 @@ void verifyRepeatsAndOffsets() {
               "one component repeated on three levels: -2 hard, -1 medium, -8 soft");
     }
     {
-        // On hard (its default level, or moved there) the literal formula
-        // with an offset is refused at reset, whichever sign and setter
-        // order: +0.5 would reward the 24 cells without overtime (+48 hard,
-        // cancelling other hard violations), -0.5 would charge them.
+        // On hard, an offset without clip is refused at reset, whatever its sign and the order of
+        // the setters: +0.5 would reward the 24 cells without overtime (+48 hard), -0.5 would
+        // charge them.
         auto resetRefusal = [](ConstraintAssembly assembly) {
             MeetingSchedule s = repeatInstance();
             DecomposedCalculator calculator;
@@ -1001,8 +947,7 @@ void verifyRepeatsAndOffsets() {
 
 }  // namespace
 
-// The grain counts the three time-only pair constraints share end the same
-// whether a move's join or its leave is heard first.
+// GrainOccupancy: the same totals whether a move's join or its leave comes first.
 void verifyGrainOccupancyOrder() {
     std::printf("== GrainOccupancy: join before leave ==\n");
     MeetingSchedule s = buildRandomInstance(/*meetings*/ 14, /*seed*/ 3);
@@ -1019,7 +964,7 @@ void verifyGrainOccupancyOrder() {
     for (int step = 0; step < 300; ++step) {
         const int index = static_cast<int>(rng() % s.meetingAssignments.size());
         const int from = s.meetingAssignments[index].grainRoom;
-        // A move to another cell: the engine sends no event for the same value.
+        // Another cell: the engine sends no event for the same value.
         const int to = (from + 1 + static_cast<int>(rng() % (cellCount - 1))) % cellCount;
         heard.on_member_changed(to, index, /*joined*/ true);
         heard.on_member_changed(from, index, /*joined*/ false);
@@ -1055,7 +1000,7 @@ void verifyAttendanceArcsOrder() {
     for (int step = 0; step < 400; ++step) {
         const int index = static_cast<int>(rng() % s.meetingAssignments.size());
         const int from = s.meetingAssignments[index].grainRoom;
-        // One move in ten unassigns; an unassigned member joins again from -1.
+        // One move in ten unassigns.
         int to = rng() % 10 == 0 ? -1 : static_cast<int>(rng() % cellCount);
         if (to == from) to = (from + 1) % cellCount;
         const bool joinFirst = rng() % 2 == 0;
@@ -1085,10 +1030,8 @@ void verifyAttendanceArcsOrder() {
     std::printf("\n");
 }
 
-// The required-attendance marginal written on AttendanceArcConstraint, the
-// base the extending guide offers for a new constraint over shared attendees:
-// keeps that base compiled and checks AttendanceArcs against an independent
-// implementation.
+// The required-attendance conflict written on AttendanceArcConstraint, the base the extending guide
+// offers. Keeps that base compiled and checks AttendanceArcs.
 struct ArcRequiredConflict final : AttendanceArcConstraint {
     ArcRequiredConflict()
         : AttendanceArcConstraint("arcRequiredConflict", 1.0, optimaru::Level::Hard) {}

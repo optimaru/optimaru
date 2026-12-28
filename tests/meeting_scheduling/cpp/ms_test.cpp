@@ -1,13 +1,4 @@
-// Meeting-scheduling unit tests (engine test/ style: check() + non-zero exit on
-// any failure):
-//   (a) every constraint verified in isolation against hand-computed counts
-//       (on the Breakdown of the full recompute)
-//   (b) incremental score == full recompute across a long random walk driven
-//       through the engine's Editor protocol (before/set/after)
-//   (c) a small instance solved under ScoreChecks::Full
-//   (d) pinned assignments keep their value through a solve; the demo data
-//       reaches hard 0
-//   (e) parallel starts return the best of the single-start solves
+// Unit tests of the meeting-scheduling solver.
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -38,9 +29,8 @@ void checkCount(const std::string& label, std::int64_t actual, std::int64_t expe
     if (!ok) ++failures;
 }
 
-// Base problem: `days` x `grainsPerDay` time grains (grainIndex 0-based
-// contiguous, dayOfYear 100+day, 08:00 + 15min steps)
-// and one room per given capacity. No meetings yet.
+// `days` x `grainsPerDay` consecutive time grains (grainIndex from 0, dayOfYear from 100, from
+// 08:00) and one room per capacity. No meetings yet.
 MeetingSchedule makeBase(int days, int grainsPerDay, const std::vector<int>& roomCapacities,
                          int personCount = 4) {
     MeetingSchedule s;
@@ -58,7 +48,7 @@ MeetingSchedule makeBase(int days, int grainsPerDay, const std::vector<int>& roo
     return s;
 }
 
-// Adds a meeting plus its 1:1 assignment; grainPos < 0 leaves it unassigned.
+// A meeting and its assignment; grainPos < 0 leaves it unassigned.
 void addMeeting(MeetingSchedule& s, int durationInGrains, const std::vector<int>& required,
                 const std::vector<int>& preferred, int grainPos = -1, int roomIndex = 0) {
     Meeting meeting;
@@ -76,33 +66,29 @@ void addMeeting(MeetingSchedule& s, int durationInGrains, const std::vector<int>
     s.meetingAssignments.push_back(assignment);
 }
 
-// -------------------------------------------------------------------------
-// (a) Each constraint in isolation.
-// -------------------------------------------------------------------------
+// Each constraint against hand-calculated costs.
 void verifyConstraints() {
     std::printf("== (a) Verifying each constraint in isolation ==\n");
 
-    // hard 1: roomConflictCost — same room, back to back: no overlap.
+    // Same room, back to back: no overlap.
     {
         MeetingSchedule s = makeBase(1, 12, {5, 5});
         addMeeting(s, 4, {}, {}, 0, 0);
         addMeeting(s, 4, {}, {}, 4, 0);
         const Breakdown b = ScoreCalculator::computeBreakdown(s);
         checkCount("roomConflictCost unpenalized", b.roomConflictCost, 0);
-        // The pair is also back-to-back: one consecutive-meetings pair.
         checkCount("  ... consecutive pair counted", b.consecutiveMeetingsCost, 1);
     }
-    // hard 1: overlap of 2 grains in the same room: 2.
+    // Same room, 2 grains of overlap.
     {
         MeetingSchedule s = makeBase(1, 12, {5, 5});
         addMeeting(s, 4, {}, {}, 0, 0);
         addMeeting(s, 4, {}, {}, 2, 0);
         const Breakdown b = ScoreCalculator::computeBreakdown(s);
         checkCount("roomConflictCost penalized", b.roomConflictCost, 2);
-        // Any-meeting overlap is penalized too (soft 10).
         checkCount("  ... overlapping grains", b.meetingOverlapCost, 2);
     }
-    // hard 1: different rooms — no room conflict, still overlapping.
+    // Different rooms.
     {
         MeetingSchedule s = makeBase(1, 12, {5, 5});
         addMeeting(s, 4, {}, {}, 0, 0);
@@ -111,22 +97,21 @@ void verifyConstraints() {
         checkCount("roomConflictCost different rooms", b.roomConflictCost, 0);
         checkCount("  ... overlapping grains", b.meetingOverlapCost, 2);
     }
-    // hard 2: overtimeCost — the last grain exists: no penalty.
+    // The last grain exists.
     {
         MeetingSchedule s = makeBase(1, 4, {5});
         addMeeting(s, 4, {}, {}, 0, 0);
         const Breakdown b = ScoreCalculator::computeBreakdown(s);
         checkCount("overtimeCost unpenalized", b.overtimeCost, 0);
     }
-    // hard 2: last grain index 5 does not exist (grains 0..3): penalty 5
-    // (the lastTimeGrainIndex itself).
+    // Grains 0..3, so index 5 does not exist: 5, the index itself.
     {
         MeetingSchedule s = makeBase(1, 4, {5});
         addMeeting(s, 4, {}, {}, 2, 0);
         const Breakdown b = ScoreCalculator::computeBreakdown(s);
         checkCount("overtimeCost penalized", b.overtimeCost, 5);
     }
-    // hard 3: requiredAttendanceConflictCost — shared person, overlap 2.
+    // A shared person, overlap 2.
     {
         MeetingSchedule s = makeBase(1, 12, {5, 5});
         addMeeting(s, 4, {0}, {}, 0, 0);
@@ -134,7 +119,7 @@ void verifyConstraints() {
         const Breakdown b = ScoreCalculator::computeBreakdown(s);
         checkCount("requiredAttendanceConflictCost penalized", b.requiredAttendanceConflictCost, 2);
     }
-    // hard 3: back to back — no conflict.
+    // Back to back: no conflict.
     {
         MeetingSchedule s = makeBase(1, 12, {5, 5});
         addMeeting(s, 4, {0}, {}, 0, 0);
@@ -143,7 +128,7 @@ void verifyConstraints() {
         checkCount("requiredAttendanceConflictCost unpenalized", b.requiredAttendanceConflictCost,
                    0);
     }
-    // hard 3: two shared required people double the weight.
+    // Two shared people count twice.
     {
         MeetingSchedule s = makeBase(1, 12, {5, 5});
         addMeeting(s, 4, {0, 1}, {}, 0, 0);
@@ -152,8 +137,7 @@ void verifyConstraints() {
         checkCount("requiredAttendanceConflictCost two people", b.requiredAttendanceConflictCost,
                    2);
     }
-    // hard 4: roomCapacityCost — 1 required + 1 preferred vs capacity 2
-    // (0) and capacity 1 (1).
+    // Two attendees in a room for 2 (0) and for 1 (1).
     {
         MeetingSchedule s = makeBase(1, 12, {2});
         addMeeting(s, 4, {0}, {1}, 0, 0);
@@ -166,8 +150,7 @@ void verifyConstraints() {
         const Breakdown b = ScoreCalculator::computeBreakdown(s);
         checkCount("roomCapacityCost penalized", b.roomCapacityCost, 1);
     }
-    // hard 5: dayCrossingCost — 2 days x 4 grains; a meeting starting
-    // at grain 2 (day 100) ends at grain 5 (day 101).
+    // 2 days x 4 grains: from grain 2 (day 100) to grain 5 (day 101).
     {
         MeetingSchedule s = makeBase(2, 4, {5});
         addMeeting(s, 4, {}, {}, 0, 0);
@@ -181,8 +164,7 @@ void verifyConstraints() {
         checkCount("dayCrossingCost penalized", b.dayCrossingCost, 1);
         checkCount("  ... not overtime (grain exists)", b.overtimeCost, 0);
     }
-    // medium 6: requiredAndPreferredAttendanceConflictCost — required in one
-    // meeting, preferred in another, full overlap of 4: 4.
+    // Required in one meeting, preferred in the other, overlap 4.
     {
         MeetingSchedule s = makeBase(1, 12, {5, 5});
         addMeeting(s, 4, {0}, {}, 0, 0);
@@ -200,8 +182,7 @@ void verifyConstraints() {
         checkCount("requiredAndPreferredAttendanceConflictCost unpenalized",
                    b.requiredAndPreferredAttendanceConflictCost, 0);
     }
-    // medium 7: preferredAttendanceConflictCost — shared preferred person, full
-    // overlap of 4: 4.
+    // A shared preferred person, overlap 4.
     {
         MeetingSchedule s = makeBase(1, 12, {5, 5});
         addMeeting(s, 4, {}, {0}, 0, 0);
@@ -209,8 +190,7 @@ void verifyConstraints() {
         const Breakdown b = ScoreCalculator::computeBreakdown(s);
         checkCount("preferredAttendanceConflictCost", b.preferredAttendanceConflictCost, 4);
     }
-    // soft 8: meetingEndTimeCost — duration 1 at grain 0: last
-    // index 0; duration 4 at grain 0: last index 3.
+    // From grain 0: 1 grain ends at index 0, 4 grains at index 3.
     {
         MeetingSchedule s = makeBase(1, 12, {5});
         addMeeting(s, 1, {}, {}, 0, 0);
@@ -223,8 +203,7 @@ void verifyConstraints() {
         const Breakdown b = ScoreCalculator::computeBreakdown(s);
         checkCount("meetingEndTimeCost", b.meetingEndTimeCost, 3);
     }
-    // soft 9: consecutiveMeetingsCost — overlap (start equal) is
-    // not back-to-back (0); end 3 then start 4 is (1).
+    // The same start is not back to back; ending on grain 3 and starting on 4 is.
     {
         MeetingSchedule s = makeBase(1, 12, {5, 5});
         addMeeting(s, 4, {}, {}, 0, 0);
@@ -239,7 +218,7 @@ void verifyConstraints() {
         const Breakdown b = ScoreCalculator::computeBreakdown(s);
         checkCount("consecutiveMeetingsCost penalized", b.consecutiveMeetingsCost, 1);
     }
-    // soft 10: meetingOverlapCost — [1,4) vs [0,3): overlap 2.
+    // [1,4) and [0,3): overlap 2.
     {
         MeetingSchedule s = makeBase(1, 12, {5, 5});
         addMeeting(s, 3, {}, {}, 1, 0);
@@ -247,8 +226,7 @@ void verifyConstraints() {
         const Breakdown b = ScoreCalculator::computeBreakdown(s);
         checkCount("meetingOverlapCost", b.meetingOverlapCost, 2);
     }
-    // soft 11: largerRoomCapacityCost — capacity-1 room while a capacity-2
-    // room exists: 1; in the largest room: 0.
+    // A room for 1 next to a room for 2: 1. The largest room: 0.
     {
         MeetingSchedule s = makeBase(1, 12, {1, 2});
         addMeeting(s, 4, {}, {}, 0, 0);
@@ -261,8 +239,7 @@ void verifyConstraints() {
         const Breakdown b = ScoreCalculator::computeBreakdown(s);
         checkCount("largerRoomCapacityCost largest room", b.largerRoomCapacityCost, 0);
     }
-    // soft 12: roomChangeCost — shared attendee, different rooms, gap 0
-    // grains (end 3, start 4): 1; gap 4 grains: 0.
+    // A shared attendee in two rooms: gap 0 counts, gap 4 does not.
     {
         MeetingSchedule s = makeBase(1, 16, {5, 5});
         addMeeting(s, 4, {0}, {}, 0, 0);
@@ -277,7 +254,7 @@ void verifyConstraints() {
         const Breakdown b = ScoreCalculator::computeBreakdown(s);
         checkCount("roomChangeCost unpenalized (gap > 2)", b.roomChangeCost, 0);
     }
-    // soft 12: same room — stable, no penalty.
+    // The same room.
     {
         MeetingSchedule s = makeBase(1, 16, {5, 5});
         addMeeting(s, 4, {0}, {}, 0, 0);
@@ -285,10 +262,10 @@ void verifyConstraints() {
         const Breakdown b = ScoreCalculator::computeBreakdown(s);
         checkCount("roomChangeCost same room", b.roomChangeCost, 0);
     }
-    // Score mapping: hard = -(hard sum), soft = -(medium * 1e6 + raw soft).
+    // soft = -(medium * 1e6 + raw soft).
     {
         MeetingSchedule s = makeBase(1, 12, {5, 5});
-        addMeeting(s, 4, {0}, {0 + 1}, 0, 0);  // people 0 required, 1 pref
+        addMeeting(s, 4, {0}, {0 + 1}, 0, 0);  // person 0 required, 1 preferred
         addMeeting(s, 4, {0}, {1}, 2, 0);      // same room, overlap 2
         const Breakdown b = ScoreCalculator::computeBreakdown(s);
         const Score score = ScoreCalculator::score(s);
@@ -299,7 +276,6 @@ void verifyConstraints() {
               "mapping: soft = -(medium * 1e6 + raw soft)");
         checkCount("mapping: medium present", b.mediumTotal() > 0 ? 1 : 0, 1);
     }
-    // Unassigned assignments contribute nothing.
     {
         MeetingSchedule s = makeBase(1, 12, {1});
         addMeeting(s, 4, {0, 1, 2}, {}, -1);  // would violate capacity
@@ -346,11 +322,7 @@ MeetingSchedule buildRandomInstance(int meetingCount, std::uint64_t seed) {
     return s;
 }
 
-// -------------------------------------------------------------------------
-// (b) Incremental score == full recompute across a random walk of change and
-// swap moves (including unassignments), driven through the Editor so
-// the before/set/after hook contract is exercised exactly like in the engine.
-// -------------------------------------------------------------------------
+// Random walk of change and swap moves: incremental == full recompute.
 void verifyIncremental() {
     std::printf("== (b) Verifying incremental scoring == full recompute ==\n");
     MeetingSchedule s = buildRandomInstance(/*meetingCount*/ 18, /*seed*/ 7);
@@ -370,13 +342,11 @@ void verifyIncremental() {
     const int steps = 3000;
     for (int step = 0; step < steps; ++step) {
         if (unit(rng) < 0.75) {
-            // ChangeMove; 10% of the time to unassigned (-1), like the
-            // construction heuristic's starting state.
+            // A tenth of the moves unassign the meeting.
             const int entity = static_cast<int>(rng() % assignmentCount);
             const int value = (unit(rng) < 0.10) ? -1 : static_cast<int>(rng() % value_count);
             editor.assign(entity, value);
         } else {
-            // SwapMove.
             const int a = static_cast<int>(rng() % assignmentCount);
             const int b = static_cast<int>(rng() % assignmentCount);
             const int va = s.meetingAssignments[a].grainRoom;
@@ -384,7 +354,6 @@ void verifyIncremental() {
             editor.assign(a, vb);
             editor.assign(b, va);
         }
-        // Full recompute on the same assignment.
         for (int i = 0; i < assignmentCount; ++i) {
             shadow.meetingAssignments[i].grainRoom = s.meetingAssignments[i].grainRoom;
         }
@@ -434,10 +403,7 @@ void verifyFullAssertSolve() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (d) Pinned assignments keep their value through a solve; the demo
-// instance reaches hard 0 within the test budget.
-// -------------------------------------------------------------------------
+// Pinned assignments keep their value, and the demo instance reaches hard 0.
 void verifyPinnedAndDemoSolve() {
     std::printf("== (d) Pinned assignment + demo solve ==\n");
     MeetingSchedule s = buildRandomInstance(/*meetingCount*/ 8, /*seed*/ 21);
@@ -459,8 +425,6 @@ void verifyPinnedAndDemoSolve() {
     check(allAssigned, "every assignment assigned after the solve");
     check(s.score.hard == 0, "small instance reaches 0hard");
 
-    // Demo data: structural checks +
-    // a short solve to feasibility (stop at first feasible).
     MeetingSchedule demo = buildDemoData();
     check(demo.people.size() == 20 && demo.timeGrains.size() == 160 && demo.rooms.size() == 3 &&
                   demo.meetings.size() == 24 && demo.meetingAssignments.size() == 24,
@@ -483,8 +447,7 @@ void verifyPinnedAndDemoSolve() {
     demoSolver.solve(demo);
     check(demo.score.hard == 0, "demo reaches 0hard within 10s");
 
-    // The day-fit value recommender is pure move guidance: switching it off
-    // must not change what a solve is allowed to reach (only how fast).
+    // Without the day-fit starts the solve still gets there.
     MeetingSchedule unguided = buildDemoData();
     Solver::Config unguidedConfig = demoConfig;
     unguidedConfig.day_fit_value_probability = 0.0;
@@ -494,13 +457,7 @@ void verifyPinnedAndDemoSolve() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (e) Parallel starts: start i searches with seed + i and the best score
-// wins, so four step-limited starts return what the best of the four
-// single-start solves returns. A solver that ran one start whatever the count
-// says would return the first one's score, which is not the best for every
-// seed below.
-// -------------------------------------------------------------------------
+// Start i searches with seed + i and the best score wins. Step-limited, so the results repeat.
 void verifyParallelStarts() {
     std::printf("== (e) Parallel starts ==\n");
     auto solved = [](std::uint64_t seed, int starts) {

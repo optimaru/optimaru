@@ -1,26 +1,21 @@
-"""Constraint spot checks: re-verifies some hand-computed cases of the C++ tests (a) through the Python bindings.
-
-The raw costs come from `constraint_costs()` (every constraint is global: one total
-each), the only per-constraint surface; the three rewards report their
-total negated (raw <= 0).
-"""
+"""Hand-calculated raw costs, through constraint_costs()."""
 
 import optimaru.conference_scheduling as cs
 from optimaru.conference_scheduling.constraints import score
 
 
 def raw_totals(schedule):
-    """Raw cost per constraint name (the one total of each global constraint)."""
+    """The one total of each constraint, by name."""
     return {name: sum(entry["costs"]) for name, entry in cs.constraint_costs(schedule).items()}
 
 
 def default_score(schedule):
-    """The default score, rebuilt in pure Python from the raw costs."""
+    """From the raw costs, in Python."""
     return score(cs.constraint_costs(schedule))
 
 
 def make_base() -> cs.ConferenceSchedule:
-    """The same base instance as makeBase in cpp/cs_test.cpp."""
+    """The instance of makeBase in cpp/cs_test.cpp."""
 
     def slot(sid, start, end):
         return cs.Timeslot(id=sid, start_minute=start, end_minute=end, talk_types=[0])
@@ -89,9 +84,9 @@ def test_prerequisite_and_popular():
     place(c, "A", [0], 3, 2, favorite_count=10)  # 630-690, capacity 300
     place(c, "B", [1], 0, 0, favorite_count=20, prerequisite_talks=[0])
     raw = raw_totals(c)
-    # A (prerequisite) ends 690 > B starts 540: violated, combined 120.
+    # A (a prerequisite of B) ends at 690, after B starts at 540: 60 + 60.
     assert raw["talk_prerequisite_talks_cost"] == 120
-    # B is more favorited but sits in the smaller room.
+    # B has more favorites and the smaller room.
     assert raw["popular_talks_room_size_cost"] == 120
 
 
@@ -100,7 +95,7 @@ def test_diversity_rewards():
     place(c, "A", [0], 0, 0, audience_types=["Dev"], audience_level=1)
     place(c, "B", [1], 0, 1, audience_types=["Dev"], audience_level=2, language="de")
     raw = raw_totals(c)
-    # Rewards: constraint_costs() reports each reward negated (raw <= 0).
+    # Rewards are negative.
     assert -raw["audience_type_diversity_cost"] == 60
     assert -raw["audience_level_diversity_cost"] == 60
     assert -raw["language_diversity_cost"] == 60

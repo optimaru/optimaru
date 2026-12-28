@@ -1,34 +1,4 @@
-// Plugin-assembly (st/canonical_constraints.hpp) tests, engine test/ style:
-// check() + a non-zero exit on any failure.
-//   (a) the full default assembly on the engine's DecomposedObjective
-//       reproduces the full recompute's score bit-for-bit on 500 random
-//       assignments (including unassigned lessons)
-//   (b) incremental score == full recompute across 3000 random moves driven
-//       through the engine's Editor protocol
-//   (c) partial assemblies: removing one component removes exactly that
-//       term, on hand-computed instances
-//   (d) weight / level overrides: teacherMaxPeriodsCost demoted to soft,
-//       teacherGapCost weight doubled
-//   (e) a 2-second solve(table, calculator) under ScoreChecks::Full (custom move
-//       operators included)
-//   (f) unassignedLessonsCost demoted to soft turns "leave it unassigned"
-//       into a move the search can make (partial timetabling), and leaves it
-//       alone while it is hard
-//   (g) the solve of an assembly reaches hard 0 on the CP-SAT-sample-scale
-//       school within a 20-second budget
-//   (h) raw costs by hand: one positive and one zero case per constraint,
-//       read through constraint_costs()
-//   (i) the catalog: defaultConstraints().info() equals every component's
-//       kDefaultWeight / kDefaultLevel / flippability, in constraintOrder();
-//       the structural constraints refuse soft() and accept hard()
-//   (j) repeated components and the offset / clip knobs: a hand-calculated
-//       repeat, threshold and literal offsets by hand on a global, a
-//       per-slot and a hard constraint (literal mode charges every slot),
-//       the literal formula refused on hard at reset (a structural one
-//       included) and kept on soft, incremental == a fresh recompute over a
-//       random walk and a
-//       ScoreChecks::Full solve with repeated, shifted components — the repeated
-//       teacher-mask instances sharing the assembly's one Occupancy
+// Tests of the canonical constraint components and their assembly (st/canonical_constraints.hpp).
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -66,7 +36,7 @@ void checkCount(const std::string& label, std::int64_t got, std::int64_t expecte
 
 const ObjectiveWeights kZeroWeights{0, 0, 0, 0, 0, 0};
 
-// Base grid: slots enumerated day-major from periodsPerDay.
+// An empty grid; the slots are numbered day by day.
 Timetable makeGrid(const std::vector<int>& periodsPerDay) {
     Timetable t;
     for (int d = 0; d < static_cast<int>(periodsPerDay.size()); ++d) {
@@ -78,8 +48,7 @@ Timetable makeGrid(const std::vector<int>& periodsPerDay) {
     return t;
 }
 
-// Slot index for (day, 1-based period) in a makeGrid layout (usable before
-// prepare()).
+// The slot of (day, 1-based period) in makeGrid(); works before prepare().
 int slotIdx(const std::vector<int>& periodsPerDay, int day, int period) {
     int s = 0;
     for (int d = 0; d < day; ++d) s += periodsPerDay[d];
@@ -97,8 +66,7 @@ int addLesson(Timetable& t, int classId, int courseKey, std::vector<int> teacher
     return static_cast<int>(t.lessons.size()) - 1;
 }
 
-// The default assembly at the given soft weights: what the default solve
-// scores with these ObjectiveWeights (the model carries no weights).
+// The default assembly at the given soft weights.
 ConstraintAssembly weightedDefaults(const ObjectiveWeights& w) {
     return defaultConstraints()
             .weight("teacherGapCost", w.teacherGapCost)
@@ -109,10 +77,7 @@ ConstraintAssembly weightedDefaults(const ObjectiveWeights& w) {
             .weight("nonPreferredPeriodCost", w.nonPreferredPeriodCost);
 }
 
-// The full set minus one component (by registry name; empty = all
-// seventeen), soft weights from `w`. Built component by component, so the
-// occupancy's members find their one Occupancy through the
-// calculator, as defaultConstraints()'s do.
+// The default set at the soft weights of `w`, without one component (by name; empty = all).
 void assembleExcept(DecomposedCalculator& calc, const ObjectiveWeights& w,
                     const std::string& skip) {
     auto keep = [&skip](const char* name) { return skip != name; };
@@ -136,11 +101,8 @@ void assembleExcept(DecomposedCalculator& calc, const ObjectiveWeights& w,
     if (keep("parallelGroupsCost")) calc.emplace<ParallelGroupsCost>();
 }
 
-// -------------------------------------------------------------------------
-// Random feature-complete instance (same shape as st_canonical_test.cpp): team
-// teaching, blocks, room demand, period masks, tight teacher limits, all
-// soft weights on.
-// -------------------------------------------------------------------------
+// A random instance with every feature: team teaching, blocks, room demand, period masks, tight
+// teacher limits.
 const std::vector<int> kGridRandom{5, 5, 5, 4};
 
 Timetable buildRandomInstance(int courseCount, std::uint64_t seed) {
@@ -167,7 +129,7 @@ Timetable buildRandomInstance(int courseCount, std::uint64_t seed) {
 
         const int classId = static_cast<int>(rng() % classes);
         std::vector<int> teach{static_cast<int>(rng() % teachers)};
-        // Guarantee team teaching and block coverage, plus a random sprinkle.
+        // At least one team and one block, and more at random.
         if (c == 2 || rng() % 4 == 0)  // team teaching / merged lesson
         {
             teach.push_back((teach[0] + 1 + static_cast<int>(rng() % (teachers - 1))) % teachers);
@@ -185,7 +147,6 @@ Timetable buildRandomInstance(int courseCount, std::uint64_t seed) {
             }
             if (block >= 0 && i < 2) t.lessons[lesson].blockGroup = block;
             if (rng() % 3 == 0)  // merged-lesson style multi-unit
-                                 // avoidedPeriodCost / nonPreferredPeriodCost
             {
                 t.lessons[lesson].preferenceUnits = {{static_cast<std::uint16_t>(rng() % 4),
                                                       static_cast<std::uint16_t>(rng() % 8)},
@@ -205,10 +166,8 @@ Timetable buildRandomInstance(int courseCount, std::uint64_t seed) {
     return t;
 }
 
-// -------------------------------------------------------------------------
-// (a) Full default assembly == full recompute, bit for bit, on
-// 500 random assignments (10% of the slots unassigned).
-// -------------------------------------------------------------------------
+// The default assembly equals the full recompute on 500 random assignments, 10% of the lessons
+// unassigned.
 void verifyAssemblyParity() {
     std::printf("== (a) Default assembly == full recompute, 500 random rounds ==\n");
     Timetable t = buildRandomInstance(/*courseCount*/ 16, /*seed*/ 7);
@@ -243,9 +202,7 @@ void verifyAssemblyParity() {
     check(mismatches == 0,
           std::to_string(rounds) + " random assignments, assembly == full recompute bit-for-bit");
 
-    // The same at non-default (and non-integer) soft weights: the assembly
-    // re-weighted by name scores like the full recompute given the same
-    // ObjectiveWeights.
+    // The same at other soft weights, fractional ones too.
     const ObjectiveWeights custom{7.0, 2.5, 11.0, 4.0, 9.0, 3.0};
     DecomposedCalculator weighted;
     weightedDefaults(custom).into(weighted);
@@ -264,7 +221,7 @@ void verifyAssemblyParity() {
     check(weightedMismatches == 0,
           "100 random assignments at custom soft weights: assembly == full recompute");
 
-    // The per-constraint breakdown must add up to the score it explains.
+    // The totals per constraint add up to the score.
     double hardTotal = 0.0;
     double softTotal = 0.0;
     for (const optimaru::ConstraintTotal& total : calc.constraint_totals())
@@ -275,11 +232,8 @@ void verifyAssemblyParity() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (b) Incremental score == full recompute across a Editor-driven
-// random walk of change and swap moves (including unassignments) — the
-// before/set/after hook contract.
-// -------------------------------------------------------------------------
+// Random walk of changes and swaps through the Editor, unassigning too: incremental == full
+// recompute.
 void verifyIncremental() {
     std::printf("== (b) Plugin incremental == full, 3000 director moves ==\n");
     Timetable t = buildRandomInstance(/*courseCount*/ 16, /*seed*/ 7);
@@ -299,13 +253,12 @@ void verifyIncremental() {
     const int steps = 3000;
     for (int step = 0; step < steps; ++step) {
         if (unit(rng) < 0.75) {
-            // ChangeMove; 10% of the time to unassigned (-1), like the
-            // construction heuristic's starting state.
+            // A change, 10% of the time to unassigned.
             const int lesson = static_cast<int>(rng() % lessonCount);
             const int value = (unit(rng) < 0.10) ? -1 : static_cast<int>(rng() % value_count);
             editor.assign(lesson, value);
         } else {
-            // SwapMove, bracketed like the engine does it.
+            // A swap.
             const int a = static_cast<int>(rng() % lessonCount);
             const int b = static_cast<int>(rng() % lessonCount);
             const int va = t.lessons[a].slot;
@@ -315,7 +268,6 @@ void verifyIncremental() {
             editor.assign(b, va);
             editor.end_batch();
         }
-        // Full recompute on the same assignment.
         for (int i = 0; i < lessonCount; ++i) shadow.lessons[i].slot = t.lessons[i].slot;
         const Score full = ScoreCalculator::computeBreakdown(shadow).toScore(ObjectiveWeights{});
         const Score incremental = editor.score();
@@ -330,17 +282,12 @@ void verifyIncremental() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (c) Partial assemblies on hand-computed instances: dropping one component
-// removes exactly that term.
-// -------------------------------------------------------------------------
+// Without one component exactly its term is missing, by hand.
 void verifyPartialAssemblies() {
     std::printf("== (c) Partial assemblies, hand-computed ==\n");
     const std::vector<int> grid{5, 5};
 
-    // Case 1 (hard): one teacherConflictCost pair (teacher 0 twice on slot 0)
-    // + one classConflictCost pair (class 1 twice on slot 0). Full hard = 2;
-    // without either -> 1.
+    // Hard: teacher 0 twice on slot 0 and class 1 twice on slot 0, so 2; without either 1.
     {
         Timetable t = makeGrid(grid);
         addLesson(t, 0, 0, {0}, 0);
@@ -366,10 +313,8 @@ void verifyPartialAssemblies() {
                    -noClassConflict.score().hard, 1);
     }
 
-    // Case 2 (soft): the forced-gap shape — one class, periods 1 and 5 on
-    // one day (courseDailyLimit 2). Default weights: teacherGapCost 20*3 +
-    // classGapCost 10*3 + teacherWorkdayCost 3*1 = 93. Without
-    // teacherGapCost -> 33.
+    // Soft: one class on periods 1 and 5 of a day. Teacher gaps 20 x 3 + class gaps 10 x 3 +
+    // workday 3 x 1 = 93; without the teacher gaps 33.
     {
         Timetable t = makeGrid(grid);
         addLesson(t, 0, 0, {0}, slotIdx(grid, 0, 1));
@@ -392,8 +337,7 @@ void verifyPartialAssemblies() {
                    static_cast<std::int64_t>(-noTeacherGap.score().soft), 33);
     }
 
-    // Case 3 (global hard): two unassigned lessons cost unassignedLessonsCost
-    // = 2; dropping it leaves nothing else violated.
+    // Two unassigned lessons cost 2 and nothing else is violated.
     {
         Timetable t = makeGrid(grid);
         addLesson(t, 0, 0, {0});
@@ -415,15 +359,12 @@ void verifyPartialAssemblies() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (d) Metadata overrides: the level and weight are assembly-time knobs.
-// -------------------------------------------------------------------------
 void verifyOverrides() {
     std::printf("== (d) weight / level overrides ==\n");
     const std::vector<int> grid{5, 5};
 
-    // teacherMaxPeriodsCost demoted to soft at weight 7: one daily-excess
-    // point (3 periods over maxPerDay 2) moves from hard to soft * 7.
+    // teacherMaxPeriodsCost on soft at weight 7: 3 periods over a cap of 2 move from hard 1 to soft
+    // 7.
     {
         Timetable t = makeGrid(grid);
         t.teacherMaxPerDay = {2};
@@ -452,8 +393,7 @@ void verifyOverrides() {
                    static_cast<std::int64_t>(-softScore.soft), 7);
     }
 
-    // teacherGapCost at double weight on the forced-gap shape: 93 + 20*3 =
-    // 153.
+    // teacherGapCost at double weight: 93 + 20 x 3 = 153.
     {
         Timetable t = makeGrid(grid);
         addLesson(t, 0, 0, {0}, slotIdx(grid, 0, 1));
@@ -471,12 +411,7 @@ void verifyOverrides() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (e) ScoreChecks::Full solve of an assembly: the engine cross-checks the
-// decomposed incremental score against a full reset + recompute after every
-// move (custom move operators included) and throws ScoreMismatchError on
-// any divergence.
-// -------------------------------------------------------------------------
+// A solve that checks every incremental score, the custom moves' too.
 void verifyFullAssertSolve() {
     std::printf("== (e) FULL_ASSERT plugin solve ==\n");
     Timetable t = buildRandomInstance(/*courseCount*/ 8, /*seed*/ 11);
@@ -504,8 +439,6 @@ void verifyFullAssertSolve() {
     }
     check(!corrupted, "2s FULL_ASSERT plugin solve without score corruption");
     if (!corrupted) {
-        // Both sides at the default weights, so the plugin score must equal
-        // the full recompute bit-for-bit.
         const Score recomputed = ScoreCalculator::computeBreakdown(t).toScore(ObjectiveWeights{});
         check(final.hard == recomputed.hard && final.soft == recomputed.soft,
               "plugin-reported score == full recompute");
@@ -515,12 +448,9 @@ void verifyFullAssertSolve() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (f) CP-SAT-sample-scale demo school (the st_canonical_test (e) instance):
-// 5 days (7/7/7/7/6 periods = 34 slots), 6 classes x 34 weekly periods, 15
-// teachers, special rooms, art double periods, the merged tech group, team
-// teaching and pinned homeroom hours — solved with an assembly.
-// -------------------------------------------------------------------------
+// The CP-SAT reference's sample school, solved with an assembly: 34 slots (days of 7, 7, 7, 7 and 6
+// periods), 6 classes x 34 weekly periods, 15 teachers, special rooms, art double periods, a merged
+// tech group, team teaching and pinned homeroom hours.
 struct DemoSchool {
     Timetable t;
     std::vector<int> hrLessons;               // pinned, slot 0
@@ -532,8 +462,8 @@ struct DemoSchool {
 };
 
 DemoSchool buildDemoSchool() {
-    // Teacher ids: T01..T15 -> 0..14. Class ids: C11,C12,C21,C22,C31,C32 ->
-    // 0..5. Room types: 0 SCI(2), 1 MUS(1), 2 ART(1), 3 GYM(1).
+    // Teachers T01..T15 -> 0..14, classes C11, C12, C21, C22, C31, C32 -> 0..5, room types 0 SCI
+    // (2), 1 MUS (1), 2 ART (1), 3 GYM (1).
     const std::vector<int> ppd{7, 7, 7, 7, 6};
     DemoSchool d;
     d.t = makeGrid(ppd);
@@ -549,7 +479,7 @@ DemoSchool buildDemoSchool() {
     d.t.teacherPreferredFreeDays[3] = 1 << 4;   // T04: Friday
     d.t.teacherPreferredFreeDays[12] = 1 << 4;  // T13: Friday
 
-    // Teacher unavailability, baked into the lessons' allowedSlot tables.
+    // Teacher unavailability, for the allowedSlot tables.
     std::vector<std::vector<char>> teacherAllowed(15, std::vector<char>(slotCount, 1));
     teacherAllowed[1][slotIdx(ppd, 0, 7)] = 0;                                // T02: Mon 7
     teacherAllowed[1][slotIdx(ppd, 1, 7)] = 0;                                // T02: Tue 7
@@ -584,7 +514,7 @@ DemoSchool buildDemoSchool() {
         return made;
     };
 
-    // Subject -> per-class teacher (class order C11..C32), from sample.py.
+    // The teacher of each class (C11..C32) per subject.
     const int KOR[6] = {0, 0, 0, 1, 1, 1};
     const int MATH[6] = {2, 2, 2, 3, 3, 3};
     const int ENG[6] = {4, 5, 4, 5, 4, 5};
@@ -607,13 +537,13 @@ DemoSchool buildDemoSchool() {
             d.mergedTech = addCourse(0, {13, 14}, 2, 1, -1, 0, 0, false);
         else
             addCourse(c, {TECH[c]}, 2, 1, -1, 0, 0, false);
-        // Homeroom hour (creative activities): pinned to Monday period 1.
+        // Homeroom hour, pinned to Monday period 1.
         const std::vector<int> hr = addCourse(c, {HOMEROOM[c]}, 1, 1, -1, 0, 0, false);
         d.t.lessons[hr[0]].pinned = true;
         d.t.lessons[hr[0]].slot = slotIdx(ppd, 0, 1);
         d.hrLessons.push_back(hr[0]);
     }
-    // Team teaching: one C21 English conversation hour with both teachers.
+    // Team teaching: an English hour of C21 with both teachers.
     d.teamLesson = addCourse(2, {4, 5}, 1, 1, -1, 0, 0, false)[0];
     return d;
 }
@@ -652,9 +582,7 @@ void verifySampleScaleSolve() {
     std::printf("\n");
 }
 
-// An over-constrained instance: one class, 30 lessons of 6 courses, but only
-// 20 slots. Nothing can place all of them — the question is what the search
-// does about it.
+// One class with 30 lessons of 6 courses, and 20 slots.
 Timetable buildOverConstrained() {
     const std::vector<int> ppd{4, 4, 4, 4, 4};  // 20 slots
     Timetable t = makeGrid(ppd);
@@ -681,9 +609,7 @@ void verifyRelaxedUnassigned() {
     config.seed = 1;
     config.weights = kZeroWeights;
 
-    // unassignedLessonsCost hard (the default): every lesson takes a slot and
-    // the leftovers show up as class conflicts — the search has no way to
-    // leave one out.
+    // Hard: every lesson takes a slot, and those too many are class conflicts.
     Timetable strict = buildOverConstrained();
     DecomposedCalculator hard;
     weightedDefaults(kZeroWeights).into(hard);
@@ -695,9 +621,7 @@ void verifyRelaxedUnassigned() {
           "unassignedLessonsCost hard: the overflow lands on classConflictCost "
           "instead");
 
-    // unassignedLessonsCost soft at its documented soft weight: the 10
-    // lessons that do not fit come out, and what stays is conflict-free — the
-    // CP-SAT UnassignedLessonsCost(level='soft') contract.
+    // Soft: the 10 lessons that do not fit come out, and the rest has no conflict.
     Timetable partial = buildOverConstrained();
     DecomposedCalculator soft;
     weightedDefaults(kZeroWeights)
@@ -713,15 +637,11 @@ void verifyRelaxedUnassigned() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (h) Raw costs by hand, through constraint_costs(): one positive and one
-// zero case per constraint (before weight, exponent and level).
-// -------------------------------------------------------------------------
+// Raw costs by hand: per constraint one case that costs and one that does not.
 using Build = std::function<void(Timetable&)>;
 const std::vector<int> kGridRaw{5, 5};
 
-// The raw total (sum of the unit costs) the default assembly reports for
-// `name` on the instance `build` makes from a 2-day x 5-period grid.
+// The raw total of `name` on the instance `build` makes from a grid of 2 days x 5 periods.
 double rawCost(const Build& build, const std::string& name) {
     Timetable t = makeGrid(kGridRaw);
     build(t);
@@ -752,7 +672,7 @@ int slotOf(int day, int period) { return slotIdx(kGridRaw, day, period); }
 
 void verifyRawCostsByHand() {
     std::printf("== (h) Raw costs by hand, per constraint ==\n");
-    // Two lessons, one of them without a slot -> 1; both placed -> 0.
+    // One of two lessons without a slot -> 1; both placed -> 0.
     checkRaw(
             "unassignedLessonsCost",
             [](Timetable& t) {
@@ -776,8 +696,7 @@ void verifyRawCostsByHand() {
                 addLesson(t, 0, 0, {0}, slotOf(0, 1));
                 addLesson(t, 0, 1, {1}, slotOf(0, 2));
             });
-    // Two team-taught lessons sharing both teachers on one slot -> one pair
-    // per shared teacher = 2; one teacher each -> 0.
+    // Two team-taught lessons with the same two teachers on one slot -> 2; one teacher each -> 0.
     checkRaw(
             "teacherConflictCost",
             [](Timetable& t) {
@@ -789,9 +708,8 @@ void verifyRawCostsByHand() {
                 addLesson(t, 0, 0, {0}, slotOf(0, 1));
                 addLesson(t, 1, 1, {1}, slotOf(0, 1));
             });
-    // A merged parallel group whose sections share teacher 0 lists it twice:
-    // the lesson clashes with itself (1) and twice with the other lesson of
-    // teacher 0 on its slot, C(3, 2) = 3 as the per-(teacher, slot) counts say.
+    // A merged lesson that lists teacher 0 twice, and another lesson of teacher 0 on its slot: C(3,
+    // 2) = 3.
     checkRaw(
             "teacherConflictCost",
             [](Timetable& t) {
@@ -804,8 +722,8 @@ void verifyRawCostsByHand() {
                 addLesson(t, 1, 1, {2}, slotOf(0, 1));
             });
     {
-        // The same instance every way: the full recompute, the assembly rebuilt and
-        // the assembly's incremental deltas (a solve under ScoreChecks::Full).
+        // The same instance in the full recompute, a rebuilt assembly and a solve with every score
+        // checked.
         Timetable t = makeGrid(kGridRaw);
         addLesson(t, 0, 0, {0, 0}, slotOf(0, 1));
         addLesson(t, 1, 1, {0}, slotOf(0, 1));
@@ -868,8 +786,7 @@ void verifyRawCostsByHand() {
                     t.lessons[i].roomTypeDemand = {1};
                 }
             });
-    // Daily cap 1, three lessons of the course on Monday -> 2; one per day
-    // (two days) -> 0.
+    // Daily cap 1, three lessons of the course on Monday -> 2; one per day -> 0.
     checkRaw(
             "courseMaxPeriodsPerDayCost",
             [](Timetable& t) {
@@ -900,8 +817,8 @@ void verifyRawCostsByHand() {
                 t.lessons[a].blockGroup = 0;
                 t.lessons[b].blockGroup = 0;
             });
-    // maxPerDay 2 and maxPerWeek 3, four lessons: three on Monday (daily
-    // excess 1) plus one on Tuesday (weekly 4 - 3 = 1) -> 2; caps 3 / 4 -> 0.
+    // Caps 2 a day and 3 a week, three lessons on Monday and one on Tuesday -> 1 + 1 = 2; caps 3
+    // and 4 -> 0.
     checkRaw(
             "teacherMaxPeriodsCost",
             [](Timetable& t) {
@@ -917,8 +834,7 @@ void verifyRawCostsByHand() {
                 for (int p = 1; p <= 3; ++p) addLesson(t, p - 1, p - 1, {0}, slotOf(0, 2 * p - 1));
                 addLesson(t, 3, 3, {0}, slotOf(1, 1));
             });
-    // Limit 2: a run of Mon 1-4 -> 4 - 2 = 2; runs of 2 and 2 (Mon 1-2,
-    // 4-5) -> 0.
+    // Limit 2: periods 1-4 -> 4 - 2 = 2; periods 1-2 and 4-5 -> 0.
     checkRaw(
             "teacherMaxConsecutivePeriodsCost",
             [](Timetable& t) {
@@ -958,8 +874,7 @@ void verifyRawCostsByHand() {
                 addLesson(t, 0, 0, {0});
                 addLesson(t, 0, 1, {0});
             });
-    // Tuesday requested free, a lesson on Tuesday -> 1 worked requested free
-    // day; on Monday -> 0.
+    // Tuesday asked to be free: a lesson on Tuesday -> 1, on Monday -> 0.
     checkRaw(
             "teacherFreeDayCost",
             [](Timetable& t) {
@@ -971,8 +886,7 @@ void verifyRawCostsByHand() {
                 t.teacherPreferredFreeDays = {1 << 1};
                 addLesson(t, 0, 0, {0}, slotOf(0, 2));
             });
-    // Class on Mon 2 and Mon 5 (two teachers) -> 2 idle periods; Mon 2-3 ->
-    // 0.
+    // A class on Mon 2 and Mon 5 (two teachers) -> 2; Mon 2-3 -> 0.
     checkRaw(
             "classGapCost",
             [](Timetable& t) {
@@ -984,8 +898,7 @@ void verifyRawCostsByHand() {
                 addLesson(t, 0, 0, {0}, slotOf(0, 2));
                 addLesson(t, 0, 1, {1}, slotOf(0, 3));
             });
-    // A merged lesson with two units, both avoiding period 1, on Mon 1 -> 2;
-    // on Mon 2 -> 0.
+    // A merged lesson with two units that avoid period 1: on Mon 1 -> 2, on Mon 2 -> 0.
     checkRaw(
             "avoidedPeriodCost",
             [](Timetable& t) {
@@ -997,7 +910,7 @@ void verifyRawCostsByHand() {
                 const int i = addLesson(t, 0, 0, {0, 1}, slotOf(0, 2));
                 t.lessons[i].preferenceUnits = {{0x0001, 0}, {0x0001, 0}};
             });
-    // Subject preferring period 2, lesson on Mon 1 -> 1; on Mon 2 -> 0.
+    // A subject that prefers period 2: on Mon 1 -> 1, on Mon 2 -> 0.
     checkRaw(
             "nonPreferredPeriodCost",
             [](Timetable& t) {
@@ -1009,11 +922,8 @@ void verifyRawCostsByHand() {
                 t.coursePreferredPeriodMask = {0x0002};
                 addLesson(t, 0, 0, {0}, slotOf(0, 2));
             });
-    // The two structural constraints are 0 by construction, so their
-    // "positive" case is the worst the model can express: a pinned lesson
-    // sitting on its fixed slot next to a clash, and a merged parallel group
-    // (one lesson for two sections) on a disallowed slot. Both stay 0 — the
-    // clash and the disallowed slot are other constraints' costs.
+    // Always 0: a pinned lesson on its fixed slot beside a clash, and a merged parallel group on a
+    // forbidden slot. The clash and the slot are other constraints' costs.
     checkRaw(
             "fixedSlotsCost",
             [](Timetable& t) {
@@ -1042,10 +952,7 @@ void verifyRawCostsByHand() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (i) The catalog: info() rows equal every component's constants, in the
-// recorded catalog order; the structural constraints are not flippable.
-// -------------------------------------------------------------------------
+// The rows of info() equal the components' constants, in catalog order.
 template <typename Component>
 bool rowIs(const optimaru::ConstraintInfo& row, const char* name, optimaru::Level level,
            double weight, bool flippable = true) {
@@ -1134,7 +1041,7 @@ void verifyCatalog() {
         check(throwsInvalidArgument([name] { defaultConstraints().weight(name, -1.0); }),
               std::string(name) + ": a negative weight is refused");
     }
-    // Every other constraint flips both ways.
+    // All but the two structural constraints change level.
     bool flippable = true;
     for (const std::string& name : order) {
         if (name == "fixedSlotsCost" || name == "parallelGroupsCost") continue;
@@ -1147,21 +1054,15 @@ void verifyCatalog() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (j) Repeated components and offsets. A repeat is a fresh copy of a default
-// component (another defaultConstraints(), the one name kept, its knobs
-// re-stated) appended with add_instances(), as the Python bindings build it
-// from a pick list — the teacher-mask instances (repeats included) read the
-// calculator's one projection.
-// -------------------------------------------------------------------------
+// A repeat: a fresh copy of a default component, added with add_instances() as the bindings do.
 ConstraintAssembly copyOf(const std::string& name) {
     ConstraintAssembly copy = defaultConstraints();
     copy.only({name});
     return copy;
 }
 
-// 1 day x 4 periods, one teacher and one class, lessons in periods 1 and 3:
-// teacherGapCost 1, teacherWorkdayCost 1, classGapCost 1, everything else 0.
+// 1 day x 4 periods, one teacher and one class, lessons in periods 1 and 3: teacherGapCost 1,
+// teacherWorkdayCost 1, classGapCost 1, everything else 0.
 Timetable repeatInstance() {
     const std::vector<int> grid{4};
     Timetable t = makeGrid(grid);
@@ -1179,9 +1080,8 @@ ConstraintAssembly repeatedAssembly() {
                                    .exponent("teacherGapCost", 2.0)
                                    .offset("teacherGapCost", 2.0)
                                    .clip("teacherGapCost", false));
-    // The literal copies of hard components sit on soft: hard refuses the
-    // literal formula with an offset (hard 0 must mean no violation). The
-    // hard copies are thresholds.
+    // Literal copies are soft (hard refuses the literal formula with an offset); the hard copies
+    // are thresholds.
     assembly.add_instances(copyOf("teacherMaxPeriodsCost")
                                    .soft("teacherMaxPeriodsCost")
                                    .weight("teacherMaxPeriodsCost", 2.0)
@@ -1203,8 +1103,7 @@ ConstraintAssembly repeatedAssembly() {
                                    .clip("teacherConflictCost", false));
     assembly.add_instances(copyOf("teacherConflictCost").offset("teacherConflictCost", 0.5));
     assembly.add_instances(copyOf("unassignedLessonsCost").offset("unassignedLessonsCost", 1.0));
-    // Repeats on another level than their default: a soft one hard, a hard
-    // one soft, each shifted.
+    // Repeats on another level than the default, each with an offset.
     assembly.add_instances(
             copyOf("teacherGapCost").hard("teacherGapCost").offset("teacherGapCost", 2.0));
     assembly.add_instances(copyOf("classConflictCost")
@@ -1264,15 +1163,14 @@ void verifyRepeatsAndOffsets() {
               "per-slot literal offset 1: every one of the 4 slots, 5 x 1 each");
         check(soft(copyOf("teacherWorkdayCost").offset("teacherWorkdayCost", -1.0)) == -3.0 * 2,
               "global threshold offset -1: 3 x (1 + 1)");
-        // A hard pick rounds its contribution: 3 x (1 - 0.5) = 1.5 -> 2.
+        // Hard is rounded: 3 x (1 - 0.5) = 1.5 -> 2.
         checkCount("hard threshold offset 0.5 at weight 3 on teacher gaps: llround(1.5)",
                    hard(copyOf("teacherGapCost")
                                 .hard("teacherGapCost")
                                 .weight("teacherGapCost", 3.0)
                                 .offset("teacherGapCost", 0.5)),
                    -2);
-        // The literal teacher-conflict pick on soft charges every slot,
-        // 3 x (0 - 0.5) = -1.5 in each of the 4, not rounded: +6 soft.
+        // Literal on soft: 3 x (0 - 0.5) = -1.5 in each of the 4 slots, not rounded, so soft +6.
         check(soft(copyOf("teacherConflictCost")
                            .soft("teacherConflictCost")
                            .weight("teacherConflictCost", 3.0)
@@ -1281,11 +1179,9 @@ void verifyRepeatsAndOffsets() {
               "soft per-slot literal offset 0.5 at weight 3: 4 x 1.5");
     }
     {
-        // On hard (its default level, or moved there) the literal formula
-        // with an offset is refused at reset, whichever sign and setter
-        // order, a structural (non-flippable) constraint included: +0.5
-        // would reward the 4 slots without a teacher conflict (+8 hard,
-        // cancelling other hard violations), -0.5 would charge them.
+        // On hard the literal formula with an offset is refused at reset, for either sign and any
+        // setter order, on a structural constraint too: +0.5 would reward the 4 slots without a
+        // conflict, -0.5 would charge them.
         auto resetRefusal = [](ConstraintAssembly assembly) {
             Timetable t = repeatInstance();
             try {

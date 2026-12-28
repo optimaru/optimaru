@@ -15,19 +15,15 @@ constexpr int PERIODS_PER_DAY = 7;
 
 int slotOf(int day, int period) { return day * PERIODS_PER_DAY + (period - 1); }
 
-// -------------------------------------------------------------------------
-// A demo middle school in code: 5 days x 7 periods,
-// 6 classes (1-1..3-2), 13 teachers, 10 subjects, 6 homerooms + 3 special
-// rooms. Every class has exactly 35 weekly hours, so a feasible timetable
-// packs each class grid perfectly.
-// -------------------------------------------------------------------------
+// Demo: a middle school of 5 days x 7 periods, 6 classes, 13 teachers, 10 subjects, 6 homerooms and
+// 3 special rooms. Every class has 35 weekly hours, so its week is full.
 
 struct SubjectHours {
     const char* subject;
     int hours;
 };
 
-// Weekly hours per class; sums to 35 == DAYS * PERIODS_PER_DAY.
+// Weekly hours per class, 35 in all.
 const std::vector<SubjectHours> CURRICULUM = {
         {"Korean", 5}, {"Math", 5},  {"English", 4}, {"Science", 4}, {"Social", 4},
         {"PE", 3},     {"Music", 3}, {"Art", 3},     {"Ethics", 2},  {"History", 2},
@@ -35,8 +31,8 @@ const std::vector<SubjectHours> CURRICULUM = {
 
 const std::vector<std::string> GROUPS = {"1-1", "1-2", "2-1", "2-2", "3-1", "3-2"};
 
-// Subject-teacher map: the core subjects are split between two teachers
-// (classes 1-1/1-2/2-1 vs 2-2/3-1/3-2); the rest teach every class.
+// Two teachers share each core subject (1-1, 1-2, 2-1 and 2-2, 3-1, 3-2); the others teach every
+// class.
 std::string teacherFor(const std::string& subject, const std::string& group) {
     const bool firstHalf = (group == "1-1" || group == "1-2" || group == "2-1");
     if (subject == "Korean") return firstHalf ? "Kim (Korean)" : "Lee (Korean)";
@@ -73,13 +69,11 @@ Timetable buildDemoSchool() {
         }
     }
 
-    // A few teacher unavailabilities (hard 4).
     t.teacherUnavailable["Kim (Korean)"] = {slotOf(0, 1), slotOf(0, 2)};  // Mon periods 1-2
     t.teacherUnavailable["Lim (PE)"] = {slotOf(4, 6), slotOf(4, 7)};      // Fri periods 6-7
     t.teacherUnavailable["Jang (Social)"] = {slotOf(2, 1)};               // Wed period 1
 
-    // Pin 1-1's first PE lesson to Wednesday period 5 in the gym: the solver
-    // must schedule everything else around it.
+    // Pin the first PE lesson of 1-1 to Wednesday period 5 in the gym.
     for (Lesson& lesson : t.lessons) {
         if (lesson.id == "1-1-PE-1") {
             lesson.slotRoom = t.slotRoomOf(slotOf(2, 5), /*gym*/ 7);
@@ -89,15 +83,12 @@ Timetable buildDemoSchool() {
     return t;
 }
 
-// -------------------------------------------------------------------------
-// Output: one grid per class (rows = periods, columns = days), a detailed
-// room/teacher listing for class 1-1, and the per-teacher load summary.
-// -------------------------------------------------------------------------
+// Output: one grid per class, the rooms and teachers of class 1-1, and the lessons per teacher.
 
 const char* DAY_NAMES[DAYS] = {"Mon", "Tue", "Wed", "Thu", "Fri"};
 
 void printTimetable(const Timetable& t) {
-    // lessons per (group, timeslot); with hard == 0 each cell has exactly one.
+    // Lessons per (group, timeslot).
     std::vector<std::vector<std::vector<int>>> cell(
             GROUPS.size(), std::vector<std::vector<int>>(t.timeslotCount()));
     for (int i = 0; i < static_cast<int>(t.lessons.size()); ++i) {
@@ -119,7 +110,7 @@ void printTimetable(const Timetable& t) {
                 if (lessons.empty()) {
                     std::printf("  ----");
                 } else {
-                    // With hard == 0 there is never more than one lesson here.
+                    // With hard 0 there is one lesson at most.
                     std::printf("  %s", t.lessons[lessons.front()].subject.c_str());
                 }
             }

@@ -1,48 +1,25 @@
-"""Constraint assembly specs — an API for picking the cost function declaratively.
+"""Constraint specs: choose the cost function of a solve.
 
-The default path (`cs.solve(schedule)`) enables all thirty-seven constraints at their
-default weights. This module is the alternative path next to it:
-pick constraints, change weights, change levels, shape the cost, and pass the list to
-`solve(schedule, constraints=...)`.
-
-A constraint list reads one way: one class call per constraint::
+Without ``constraints=``, `cs.solve(schedule)` scores every default constraint at its default weight. With a
+list, only the listed constraints are scored::
 
     import optimaru.conference_scheduling as cs
     from optimaru.conference_scheduling.constraints import (
         ContentConflictCost, RoomConflictCost, get_constraints,
     )
 
-    cs.solve(schedule, constraints=get_constraints())           # the defaults as-is
+    cs.solve(schedule, constraints=get_constraints())           # the defaults
     cs.solve(schedule, constraints=[                             # picked
         RoomConflictCost(), ContentConflictCost(weight=500),
     ])
 
-Only listed constraints are scored — leave one out and its term disappears from the
-score. (The module also carries ready-made default instances: ``room_conflict_cost``
-is ``RoomConflictCost()``, and so on.)
+Every spec takes ``weight``, ``level``, ``exponent``, ``offset`` and ``clip`` (see `optimaru.Constraint`);
+`cs.constraint_info()` reports the defaults. The levels are hard and soft (no medium), and every constraint has
+one total. `AudienceTypeDiversityCost`, `AudienceLevelDiversityCost` and `LanguageDiversityCost` are rewards:
+their raw cost is <= 0, a higher weight raises the score, and ``level="hard"`` raises ValueError.
 
-Every spec takes five knobs:
-
-- ``weight``   linear multiplier on the constraint cost. ``None`` = the component
-               default (``cs.constraint_info()`` reports
-               every default level and weight).
-- ``level``    ``None`` = the default level, otherwise ``Level.HARD`` or
-               ``Level.SOFT`` (or the names ``"hard"`` and ``"soft"``). This use
-               case has no medium level: ``level="medium"`` raises ValueError.
-- ``exponent`` sign-preserving power shaping: ``weight * sign(c) * |c| ** exponent``.
-               Every constraint here is global, so it shapes the one total. 2.0 =
-               squared, so concentrated violations grow much costlier.
-- ``offset``   (keyword) shifts that shaping of the total; 0.0 = none.
-- ``clip``     (keyword) ``True`` (the default) counts only what lies beyond the
-               offset, ``sign(c) * max(0, |c| - offset) ** exponent``; ``False``
-               shapes ``c - offset`` as it is, so a total below the offset (a 0
-               included) lowers the penalty. With an offset it is refused on
-               hard (``RoomConflictCost`` by default), because hard 0 must mean
-               no violation.
-
-The same constraint may be picked several times; each pick is scored on its own with
-its own knobs (its level included) and the picks add up. The content-conflict minutes
-plus their square beyond one hour::
+The same constraint may be picked several times, each with its own knobs, and the picks add up. The
+content-conflict minutes plus their square beyond one hour::
 
     cs.solve(schedule, constraints=[
         RoomConflictCost(),
@@ -50,19 +27,7 @@ plus their square beyond one hour::
         ContentConflictCost(weight=1, exponent=2, offset=60),
     ])
 
-``cs.constraint_costs(schedule, picks)`` keys the second pick
-``"content_conflict_cost#2"``.
-
-Three terms (`audience_type_diversity_cost`, `audience_level_diversity_cost`,
-`language_diversity_cost`) are **rewards**: their raw cost is <= 0, so raising their
-weight raises the score. A reward is never hard: ``level="hard"`` raises ValueError (here,
-in `score()` and in the C++ core). Everything else is a penalty that flips both ways.
-
-Names (`name`) are the C++ component names in snake_case
-(``RoomConflictCost`` -> ``room_conflict_cost``). The core derives them mechanically,
-so there is no hand-maintained alias table — check them with `cs.list_constraints()`.
-Module-level instance names use the same snake_case, so they match the strings
-`list_constraints()` prints.
+``cs.constraint_costs(schedule, picks)`` keys the second pick ``"content_conflict_cost#2"``.
 """
 
 from .._constraint import Constraint, Level, Score, adopt_spec_classes, score_costs, select
@@ -197,7 +162,7 @@ __all__ = [
 ]
 
 
-#: Ready-made default instances (``room_conflict_cost`` is ``RoomConflictCost()``).
+#: One ready-made default instance each.
 talk_type_incompatibility_cost = TalkTypeIncompatibilityCost()
 room_unavailability_cost = RoomUnavailabilityCost()
 room_conflict_cost = RoomConflictCost()
@@ -236,10 +201,10 @@ audience_type_diversity_cost = AudienceTypeDiversityCost()
 audience_level_diversity_cost = AudienceLevelDiversityCost()
 language_diversity_cost = LanguageDiversityCost()
 
-#: Not a default: pick it with a reference plan, ``DisruptionCost(reference=...)``.
+#: In no default set: it needs a reference plan, ``DisruptionCost(reference=...)``.
 disruption_cost = DisruptionCost()
 
-#: The default set, in list_constraints() order (every constraint is global).
+#: The default set, in list_constraints() order.
 _DEFAULTS = (
     talk_type_incompatibility_cost,
     room_unavailability_cost,
@@ -282,36 +247,27 @@ _DEFAULTS = (
 
 
 def get_constraints(constraints: list[Constraint] | None = None) -> list[Constraint]:
-    """The cost function to solve with: the default constraints, or the list given.
-
-    Only the listed constraints are scored, one named several times once per pick. An empty list raises
-    ValueError. For example::
+    """The cost function as a list of specs: None = the default set; a list replaces it::
 
         get_constraints([RoomConflictCost(), ContentConflictCost(weight=500)])
+
+    An empty list raises ValueError. A constraint listed several times is scored once per pick.
     """
     return select(constraints, _DEFAULTS)
 
 
 def score(costs: dict, constraints: list[Constraint] | None = None) -> Score:
-    """Apply specs to raw constraint costs and produce a score — pure Python.
+    """Score raw constraint costs in Python, without a solver.
 
-    ``costs`` is what `cs.constraint_costs(schedule)` returns: per constraint, the
-    **raw** cost (one global total each; the three rewards are <= 0), before weight,
-    exponent, offset and level rounding. Fetch it once and rescore with different
-    weights without re-solving::
+    ``costs`` is what `cs.constraint_costs(schedule)` returns. Fetch it once and rescore it with other weights::
 
         raw = cs.constraint_costs(schedule)
         score(raw)                     # default set
         score(raw, [RoomConflictCost(), ContentConflictCost(weight=500)])
         score(raw, [ContentConflictCost(), ContentConflictCost(exponent=2, offset=60)])
 
-    No solver and no search are involved. The arithmetic matches the engine —
-    each total contributes ``weight * shape(cost, exponent, offset, clip)`` and hard
-    contributions are rounded before summing (the same order as the engine). A
-    second pick of a constraint reads the same raw cost with its own knobs.
-
-    When ``constraints`` is given, only those constraints are scored — the same
-    semantics as `get_constraints`. Unknown names raise ValueError, and so does
-    ``level="hard"`` on a reward.
+    The result equals the engine's: each total contributes ``weight * shape(cost, exponent, offset, clip)``,
+    hard contributions rounded per constraint. Only the listed constraints are scored (None = the defaults).
+    Unknown names raise ValueError.
     """
     return score_costs(costs, get_constraints(constraints))

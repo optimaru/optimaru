@@ -1,4 +1,4 @@
-"""Demo instance solve: reaches feasible (hard 0) and keeps assignments/pins."""
+"""Solving the demo instance."""
 
 import optimaru.conference_scheduling as cs
 
@@ -9,13 +9,11 @@ def test_demo_data_shape():
     assert schedule.timeslot_count() == 6
     assert schedule.room_count() == 5
     assert len(schedule.speakers) == 12
-    # The tag draws are seeded: S01's theme/content tags are deterministic.
+    # The tag draws are seeded.
     assert schedule.talks[0].theme_track_tags[0] in ("Optimization", "AI", "Cloud")
     codes = [t.code for t in schedule.talks]
     assert codes[0] == "S01" and codes[-1] == "S15"
-    # S05 has S02 as a prerequisite.
     assert schedule.talks[4].prerequisite_talks == [1]
-    # S11 requires a Recorded room.
     assert schedule.talks[10].required_room_tags == ["Recorded"]
 
 
@@ -32,11 +30,10 @@ def test_demo_solve_feasible():
     assert schedule.score.hard == 0
     assert all(v >= 0 for v in schedule.assignment())
     assert best, "on_new_best should fire at least once"
-    # The final score matches a full recompute.
     recomputed = cs.calculate_score(schedule)
     assert recomputed.hard == schedule.score.hard
     assert recomputed.soft == schedule.score.soft
-    # Type compatibility: Lab talks sit only in Lab slots/rooms (what talk_type_incompatibility_cost 0 means).
+    # 0 = every talk is in a slot and room of its type.
     raw = cs.constraint_costs(schedule)
     assert raw["talk_type_incompatibility_cost"]["costs"] == [0]
     assert raw["room_conflict_cost"]["costs"] == [0]
@@ -66,9 +63,7 @@ def test_solve_config_mirror():
 
 
 def test_parallel_solver_count_workers():
-    """parallel_solver_count > 1 runs through optimaru::solve_parallel_starts rather than the
-    engine's own multi-start (each start drives its restart_segments budget itself). Checks
-    that each start's solve ends normally and the best is adopted."""
+    """Each start runs its own segments, outside the engine's multi-start."""
     for workers in (2, 4):
         schedule = cs.generate_demo_data()
         cs.solve(
@@ -85,7 +80,6 @@ def test_parallel_solver_count_workers():
 
 
 def test_on_new_best_fires_on_the_constraints_path():
-    """solve(constraints=...) reports progress like the default path (the callback was dropped)."""
     from optimaru.conference_scheduling.constraints import RoomConflictCost, SpeakerConflictCost, get_constraints
 
     for picks in (get_constraints(), [RoomConflictCost(), SpeakerConflictCost(weight=3)]):

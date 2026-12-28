@@ -1,5 +1,3 @@
-"""Pydantic mirrors (models.py): serialization and the bridge to the engine."""
-
 import pytest
 
 import optimaru.school_timetabling as st
@@ -52,7 +50,7 @@ def test_to_core_from_core_round_trip():
 
 
 def test_calculate_score_via_core_bridge():
-    # Two lessons of the same teacher in the same cell (same room): room + teacher clash = -2hard.
+    # One teacher's two lessons in one cell: a room and a teacher clash.
     model = _small_table_model()
     table = model.to_core()
     table.set_assignment([0, 0])
@@ -119,19 +117,11 @@ def test_solve_config_validation():
         cfg.ruin_recreate.rewards = [1.0, 2.0, 3.0]
 
 
-# ------------------------------------------------------- the objective comes from the catalog
-
-
 def test_objective_weights_are_generated_from_the_constraint_catalog():
-    """The weight fields are not written by hand — the soft constraints are the terms of the objective.
-
-    Two separately kept lists drift apart as soon as a constraint is added. This
-    pins that both the names and the defaults come from the C++ catalog
-    (constraint_info(): kDefaultLevel / kDefaultWeight)."""
+    """The names and the defaults come from constraint_info()."""
     from optimaru.school_timetabling.constraints import default_weights, soft_specs
     from optimaru.school_timetabling.models import ObjectiveWeightsModel
 
-    # disruption_cost (soft, needs a reference plan) is no term of the objective.
     soft_rows = [row for row in st.constraint_info() if row.default_level == "soft" and row.name != "disruption_cost"]
     assert list(ObjectiveWeightsModel.model_fields) == [spec.name for spec in soft_specs()]
     assert list(ObjectiveWeightsModel.model_fields) == [row.name for row in soft_rows]
@@ -161,7 +151,7 @@ def test_objective_weights_take_non_integer_values():
 
 @pytest.mark.parametrize("bad", [-1, float("nan"), float("inf")])
 def test_objective_weights_refuse_non_finite_and_negative_values(bad):
-    """The pydantic mirror and the C++ struct refuse the same weights a constraint pick refuses."""
+    """The model and the C++ struct refuse what a constraint pick refuses."""
     from pydantic import ValidationError
 
     from optimaru.school_timetabling.models import ObjectiveWeightsModel
@@ -188,8 +178,7 @@ def test_core_objective_weights_refuse_bools_and_non_numbers(bad):
 
 
 def test_a_term_without_a_weight_field_is_left_out_of_to_core(monkeypatch):
-    """A soft term without an ObjectiveWeights field is left out by to_core at its default (a pick
-    weighs it); another value raises (test_weight_fields.py)."""
+    """At its default a term without a field is dropped; another value raises (test_weight_fields.py)."""
     from optimaru.school_timetabling import convert
     from optimaru.school_timetabling.models import ObjectiveWeightsModel
 

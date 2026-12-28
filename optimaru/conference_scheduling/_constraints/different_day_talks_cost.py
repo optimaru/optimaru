@@ -2,8 +2,7 @@ from ..._constraint import Constraint
 
 
 class DifferentDayTalksCost(Constraint):
-    """Two talks sharing content or a theme track placed on **different** days.
-    Attendees have to come twice. Default: soft, weight 10."""
+    """Two talks sharing content or a theme track on different days. Default: soft, weight 10."""
 
     name = "different_day_talks_cost"
     label_en = "Related talks on different days"

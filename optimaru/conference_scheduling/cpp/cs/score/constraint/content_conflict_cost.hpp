@@ -5,11 +5,8 @@
 
 namespace cs {
 
-// Soft, weight 100: contentConflictCost — two overlapping talks on the same
-// content. The most expensive soft rule: the same audience wants both.
-// Raw cost (one global total) = the sum of shared content tags x overlapping
-// minutes for each pair of overlapping talks; 0 = no violation (no overlapping
-// talks share content).
+// Two overlapping talks of the same content. Raw cost = shared content tags x overlap minutes per
+// pair.
 struct ContentConflictCost final : BreakdownConstraint {
     static constexpr double kDefaultWeight = 100.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;

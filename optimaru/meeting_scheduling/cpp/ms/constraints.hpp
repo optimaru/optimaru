@@ -1,17 +1,9 @@
 #ifndef MS_CONSTRAINTS_HPP
 #define MS_CONSTRAINTS_HPP
 
-// ---------------------------------------------------------------------------
-// Constraint plugins — umbrella header
-// ---------------------------------------------------------------------------
-// One `<Subject>Cost` component per file under score/constraint/<subject>_cost.hpp,
-// each declaring its default level and weight once (kDefaultLevel /
-// kDefaultWeight); common.hpp holds what all of them need (the calculator
-// aliases and the three shared bases — per-assignment unit, cross-cell pair,
-// attendance arc) and carries the pattern's documentation.
-//
-// Adding a component is a file plus an include here (and an `emplace` in
-// defaultConstraints() below when it belongs to the default assembly).
+// All constraint components. Each has its own file under score/constraint/, named after its struct;
+// what they share is in common.hpp. To add one: a file, an include here and, for the default set, a
+// line in defaultConstraints() below.
 
 #include "ms/score/constraint/common.hpp"
 #include "ms/score/constraint/consecutive_meetings_cost.hpp"
@@ -29,27 +21,14 @@
 
 namespace ms {
 
-// ---------------------------------------------------------------------------
-// Standard assembly
-// ---------------------------------------------------------------------------
-// All twelve constraints at their default weights — each component at its
-// own kDefaultLevel / kDefaultWeight (the medium pair at weight 1 in medium
-// units; the domain's kMediumFold puts them on the engine's soft level). This
-// assembly is what a default solve searches on, and it scores bit-for-bit like
-// ScoreCalculator::score. It is also the catalog behind constraint_info() (the
-// Python bindings), in this order.
-//
-// `defaultConstraints()` hands the whole set back as a ConstraintAssembly,
-// so a caller states only what differs from it:
+// The default constraints, each with its own defaults. constraint_info() reads the catalog off this
+// assembly. Change single ones by name:
 //
 //     DecomposedCalculator calc;
 //     defaultConstraints()
 //         .weight("largerRoomCapacityCost", 2)
 //         .drop("overtimeCost")
 //         .into(calc);
-//
-// `addDefaultConstraints(calc)` is the same set poured straight into a
-// calculator, for callers that change nothing.
 inline ConstraintAssembly defaultConstraints() {
     ConstraintAssembly assembly;
     assembly.emplace<RoomConflictCost>();

@@ -1,12 +1,8 @@
-"""A soft constraint without a field in `st.ObjectiveWeights`.
+"""A soft constraint without a field in `st.ObjectiveWeights`, as a new one is before it joins the default set
+(docs/extending.md, step 5). With ``constraints=`` it has its own weight, without them its default weight, which
+``weights`` cannot change.
 
-A new soft component joins the catalog before it is on by default, and gets its
-`ObjectiveWeights` field only then (extending.md, step 5). In between it must not break a
-solve: with ``constraints=`` it is scored at its own weight, and without at its default
-weight, which ``weights`` cannot change.
-
-Giving a constraint a field takes C++, so these tests hide the field of one constraint that
-has one (`non_preferred_period_cost`) from the Python side instead, where the weights are read.
+The tests hide the field of `non_preferred_period_cost` from the Python side.
 """
 
 import pytest
@@ -23,7 +19,6 @@ HIDDEN = "non_preferred_period_cost"
 
 @pytest.fixture
 def without_field(monkeypatch):
-    """The Python side as it is while HIDDEN has no ObjectiveWeights field."""
     fields = convert._WEIGHT_FIELDS - {HIDDEN}
     monkeypatch.setattr(convert, "_WEIGHT_FIELDS", fields)
 
@@ -33,7 +28,6 @@ def _weighted(result, weights):
 
 
 def test_a_constraint_with_a_field_reads_it():
-    """The fields are soft constraints of the catalog (import checks it), and each is read as it is."""
     assert convert._WEIGHT_FIELDS <= set(default_weights())
     assert {"teacher_gap_cost", HIDDEN} <= convert._WEIGHT_FIELDS
     custom = st.ObjectiveWeights(teacher_gap_cost=7, non_preferred_period_cost=4)
@@ -57,19 +51,19 @@ def test_a_selection_maps_names_and_refuses_unknown_ones():
 
 
 def test_a_solve_with_and_without_constraints_goes_without_the_field(problem, without_field):
-    # With constraints=, the pick's own weight scores it.
+    # With constraints=, the pick's weight counts.
     picks = [*[spec for spec in get_constraints() if spec.name != HIDDEN], NonPreferredPeriodCost(weight=4)]
     result = solve_dict(problem, time_limit_seconds=1.0, random_seed=3, constraints=picks)
     assert result["status"] == "FEASIBLE"
     assert result["objective_value"] == _weighted(result, dict(default_weights(), **{HIDDEN: 4}))
-    # Without constraints=: the rescore weighs it at its component default.
+    # Without them, the default weight.
     result = solve_dict(problem, time_limit_seconds=1.0, random_seed=3)
     assert result["status"] == "FEASIBLE"
     assert result["objective_value"] == _weighted(result, default_weights())
 
 
 def test_a_weight_that_cannot_be_applied_raises(problem, without_field):
-    # The full default dict (what a server sends) is accepted: the hidden weight is at its default.
+    # A full default dict is accepted.
     result = solve_dict(problem, time_limit_seconds=0.5, random_seed=3, weights=default_weights())
     assert result["lessons"]
     with pytest.raises(ValueError, match="cannot be reweighted here"):
@@ -77,7 +71,7 @@ def test_a_weight_that_cannot_be_applied_raises(problem, without_field):
 
 
 def test_the_pydantic_config_follows_the_same_rule(without_field):
-    """models.SolveConfig.cost.weights: dropped at its default, refused at any other value, like weights=."""
+    """`cost.weights` of SolveConfig: dropped at the default, refused at any other value."""
     assert SolveConfig().to_core().cost.weights == st.ObjectiveWeights()
     assert (
         SolveConfig(cost={"weights": ObjectiveWeightsModel(teacher_gap_cost=2.5)})
@@ -98,6 +92,6 @@ def test_the_pydantic_config_follows_the_same_rule(without_field):
     ],
 )
 def test_a_weight_without_a_field_is_checked_like_any_weight(without_field, bad, error, match):
-    """A bool, NaN or a negative value raises the usual error, not "cannot be reweighted here"."""
+    """The usual error, and not "cannot be reweighted here"."""
     with pytest.raises(error, match=match):
         convert._default_solve_weights({HIDDEN: bad})

@@ -1,7 +1,3 @@
-// pybind11 bindings for the conference-scheduling C++ domain wrappers.
-// The Python extension links the existing cs::* implementations and imports
-// the generic optimaru engine from core/optimaru; the engine itself
-// is not modified here.
 #include <pybind11/functional.h>  // std::function <-> Python callable
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>  // std::vector / std::string conversions
@@ -247,13 +243,12 @@ PYBIND11_MODULE(_core, m) {
             .def_readwrite("timeslots", &ConferenceSchedule::timeslots)
             .def_readwrite("rooms", &ConferenceSchedule::rooms)
             .def_readwrite("speakers", &ConferenceSchedule::speakers)
-            // Element access returns copies; write many slot_room values with set_assignment.
+            // Element access returns copies; write slot_room values with set_assignment.
             .def_readwrite("talks", &ConferenceSchedule::talks)
             .def_readwrite("minimum_consecutive_talks_pause_in_minutes",
                            &ConferenceSchedule::minimumConsecutiveTalksPauseInMinutes)
             .def_readonly("score", &ConferenceSchedule::score)
             .def_readonly("prepared", &ConferenceSchedule::prepared)
-            // composite slotRoom encoding helpers (see cs/model/domain.hpp)
             .def("timeslot_count", &ConferenceSchedule::timeslotCount)
             .def("room_count", &ConferenceSchedule::roomCount)
             .def("talk_count", &ConferenceSchedule::talkCount)
@@ -262,7 +257,6 @@ PYBIND11_MODULE(_core, m) {
                  py::arg("room_index"))
             .def("timeslot_index_of", &ConferenceSchedule::timeslotIndexOf, py::arg("slot_room"))
             .def("room_index_of", &ConferenceSchedule::roomIndexOf, py::arg("slot_room"))
-            // Convenience: the current slotRoom per talk (the solution).
             .def("assignment",
                  [](const ConferenceSchedule& c) {
                      std::vector<int> a;
@@ -270,8 +264,6 @@ PYBIND11_MODULE(_core, m) {
                      for (const Talk& talk : c.talks) a.push_back(talk.slotRoom);
                      return a;
                  })
-            // Bulk write of the decision variable (talk access via .talks
-            // returns copies, so per-talk writes would be lost).
             .def(
                     "set_assignment",
                     [](ConferenceSchedule& c, const std::vector<int>& a) {
@@ -285,10 +277,6 @@ PYBIND11_MODULE(_core, m) {
                         for (std::size_t i = 0; i < a.size(); ++i) c.talks[i].slotRoom = a[i];
                     },
                     py::arg("assignment"));
-
-    // No Python Breakdown class: constraint_costs() is the one
-    // per-constraint surface. The C++
-    // cs::Breakdown keeps its members, named after the registry names.
 
     m.def(
             "calculate_score",
@@ -305,8 +293,6 @@ PYBIND11_MODULE(_core, m) {
 
     optimaru::python::bind_solver_config(config);
     config.def(py::init<>())
-            // Consecutive local-search runs sharing the one time limit; each
-            // restarts from the previous run's best (see cs/solver.hpp).
             .def_property(
                     "restart_segments", [](const Solver::Config& c) { return c.restart_segments; },
                     [](Solver::Config& c, int segments) {
@@ -315,21 +301,16 @@ PYBIND11_MODULE(_core, m) {
                         c.restart_segments = segments;
                     })
             .def_readwrite("descent_weight", &Solver::Config::descent_weight)
-            // Violation-guided entity selection probability (0 = off; see
-            // cs/solver.hpp).
             .def_readwrite("hot_talk_probability", &Solver::Config::hot_talk_probability)
             .def_readwrite("change_move_weight", &Solver::Config::change_weight)
             .def_readwrite("swap_move_weight", &Solver::Config::swap_weight)
-            // Bias change moves toward the talk's type-compatible cells (see
-            // cs/solver.hpp).
             .def_readwrite("compatible_value_probability",
                            &Solver::Config::compatible_value_probability);
 
     py::class_<Solver>(m, "Solver", py::module_local())
             .def(py::init<>())
             .def(py::init<Solver::Config>(), py::arg("config"))
-            // Solves in place: sets talk.slot_room and schedule.score. The GIL is
-            // released so parallel multi-start workers can fire on_new_best.
+            // Without the GIL, so that the workers of a multi-start can call on_new_best.
             .def(
                     "solve",
                     [](Solver& solver, ConferenceSchedule& schedule) {
@@ -338,9 +319,6 @@ PYBIND11_MODULE(_core, m) {
                         solver.solve(schedule);
                     },
                     py::arg("schedule"))
-            // The same solve, scored by the constraints given
-            // (optimaru.conference_scheduling.constraints); None = the default set. A name may be
-            // picked several times, each pick with its own knobs.
             .def(
                     "solve_with_constraints",
                     [](Solver& solver, ConferenceSchedule& schedule,
@@ -351,8 +329,6 @@ PYBIND11_MODULE(_core, m) {
                     },
                     py::arg("schedule"), py::arg("constraints") = py::none());
 
-    // Every constraint is global, so constraint_costs() reports one total each; the three
-    // *_diversity_cost rewards are <= 0.
     opy::bind_constraints<ConferenceSchedule>(
             m, "schedule", [] { return defaultConstraints(); }, &fresh);
 

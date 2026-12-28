@@ -1,19 +1,13 @@
-"""Pydantic v2 mirror of the engine domain — for JSON serialization/deserialization.
-
-Mirrors `_core`'s Person/TimeGrain/Room/Meeting/MeetingAssignment/MeetingSchedule
-1:1. People/meetings/time grains/rooms are referenced by list index. Meetings and
-assignments are 1:1.
-
-Score mapping (hard / medium / soft -> engine Score):
-``score_hard`` is the hard level as-is, ``score_soft`` is
-``-(medium penalty * 1e6 + soft penalty)`` — folded with a 1e6 offset so medium
-(required+preferred / preferred attendance conflicts) always dominates soft::
+"""The meeting schedule and its solver settings in pydantic, as JSON::
 
     from optimaru.meeting_scheduling.models import MeetingScheduleModel, generate_demo_data
 
-    model = generate_demo_data()                 # the demo instance
+    model = generate_demo_data()
     clone = MeetingScheduleModel.model_validate_json(model.model_dump_json())
     schedule = clone.to_core()                   # pydantic -> engine
+
+People, meetings, time grains and rooms are referred to by position in their lists. ``score_soft`` is ``-(medium
+* 1e6 + soft)``.
 """
 
 from pydantic import Field, model_validator
@@ -49,15 +43,14 @@ __all__ = [
 
 
 class PersonModel(StrictModel):
-    """An attendee. Referenced by index into the people list."""
+    """An attendee, referred to by position in the people list."""
 
     id: str = Field(description="Id of the person. Meetings name people by their position in `people`, not by this.")
     full_name: str = Field(default="", description="A name for people to read; no solve reads it.")
 
 
 class TimeGrainModel(StrictModel):
-    """A 15-minute time grain. grain_index is the unit duration/overlap is computed in
-    (consecutive and 1-based in the demo)."""
+    """A 15-minute time grain. `grain_index` is the unit of durations and overlaps."""
 
     id: str = Field(description="Id of the time grain.")
     grain_index: int = Field(
@@ -76,7 +69,7 @@ class TimeGrainModel(StrictModel):
 
 
 class RoomModel(StrictModel):
-    """A meeting room. capacity feeds the hard room_capacity_cost (and larger_room_capacity_cost)."""
+    """A meeting room."""
 
     id: str = Field(description="Id of the room.")
     name: str = Field(default="", description="A name for people to read; no solve reads it.")
@@ -84,8 +77,7 @@ class RoomModel(StrictModel):
 
 
 class MeetingModel(StrictModel):
-    """A meeting (fixed input). required/preferred_attendees are lists of people
-    indices — one element is one attendance."""
+    """A meeting. The attendees are positions in the people list, one per attendance."""
 
     id: str = Field(description="Id of the meeting.")
     topic: str = Field(default="", description="What the meeting is about; no solve reads it.")
@@ -103,8 +95,9 @@ class MeetingModel(StrictModel):
 
 
 class MeetingAssignmentModel(StrictModel):
-    """One meeting's assignment. grain_room is the composite variable time_grain_pos * room_count +
-    room_index (None == unassigned); meeting is a meetings index."""
+    """The time and room of one meeting. `grain_room` is ``time_grain_pos * room_count + room_index`` (None =
+    unassigned), and `meeting` a position in the meetings list.
+    """
 
     id: str = Field(description="Id of the assignment.")
     meeting: int = Field(ge=0, description="The meeting it plans, as a position in `meetings`.")
@@ -141,8 +134,7 @@ class MeetingScheduleModel(StrictModel):
 
     @model_validator(mode="after")
     def _check_indices(self):
-        """`grain_room` is a raw value the engine reads without a range check. It refuses
-        bad people and meetings itself."""
+        """The engine reads `grain_room` without a range check. It checks people and meetings itself."""
         value_count = len(self.time_grains) * len(self.rooms)
         valid_values = valid_positions(value_count)
         for assignment in self.meeting_assignments:
@@ -223,32 +215,24 @@ class MeetingScheduleModel(StrictModel):
 
 
 def generate_demo_data() -> MeetingScheduleModel:
-    """The demo instance (deterministic; exposes C++ `ms::buildDemoData` as-is): 20 people, 160 time
-    grains (4 days x 40), 3 rooms (30/20/16 seats), 24 meetings (8/12/16 grains)."""
+    """The demo instance: 20 people, 160 time grains (4 days x 40), 3 rooms (30/20/16 seats) and 24 meetings
+    (8/12/16 grains), the same on every call.
+    """
     return MeetingScheduleModel.from_core(_core.generate_demo_data())
 
 
-demo_data = generate_demo_data  # the name before 0.5.1
+demo_data = generate_demo_data  # the former name
 
 
 def with_initial_solution(problem, solution):
-    """Return a copy of `problem` whose search starts from `solution`.
+    """A copy of `problem` whose search starts from `solution`: a solved model, or a dict of that shape.
 
-    `solution` is what a solve returns: a `MeetingScheduleModel`, or a plain dict of
-    that shape (the JSON the API returned). Assignments are matched by id. An
-    assignment left out becomes unassigned and the construction heuristic places it,
-    and only it, so a complete solution starts the search exactly from it. `problem`
-    is not mutated. Pinned assignments keep their value on `problem`, whatever
-    `solution` says.
+    Assignments are matched by id. One left out is unassigned and placed by the construction. Pinned assignments
+    keep their value on `problem`.
 
-    `grain_room` is the composite `time_grain_pos * room_count + room_index` (the
-    position in `time_grains`, not `grain_index`), so it is only valid for the same
-    time grains and rooms in the same order: ValueError if `solution` lists different
-    ones.
-
-    Raises ValueError naming the assignment for an unknown or repeated id and for a
-    `grain_room` outside 0..grain_room_count - 1 (None is unassigned; the engine does
-    not range-check).
+    `grain_room` is an index into the time grains (their position, not `grain_index`) and rooms, so it is only
+    valid for the same ones in the same order. Raises ValueError for other time grains or rooms, an unknown or
+    repeated id, and a `grain_room` out of range.
     """
     if not isinstance(problem, MeetingScheduleModel):
         raise TypeError(f"problem must be a MeetingScheduleModel: {type(problem)!r}")
@@ -281,10 +265,10 @@ def disruption_reference(problem: MeetingScheduleModel, plan) -> "_core.MeetingS
 def disruption(solved, reference) -> DisruptionReport:
     """How far `solved` moved from `reference`, two solved models (or dicts) matched by meeting assignment id.
 
-    ``changed`` is the meetings with another starting time grain or another room than in `reference`,
-    or now unassigned (what `DisruptionCost` counts), ``by_unit`` the same by the
-    ``(time_grain_id, room_id)`` they left. `reference` may be a plan of an earlier problem with the
-    same time grains and rooms: assignments it leaves out are new and never count."""
+    ``changed``: meetings with another start or room, or now unassigned (what `DisruptionCost` counts).
+    ``by_unit``: the same by the ``(time_grain_id, room_id)`` they left. Assignments the reference leaves out
+    are new and never count.
+    """
     from .constraints import DisruptionCost
 
     solved = solved if isinstance(solved, MeetingScheduleModel) else MeetingScheduleModel.model_validate(solved)
@@ -341,7 +325,7 @@ def parameter_uses(model: MeetingScheduleModel) -> list[ParameterUse]:
 
 
 class MeetingScheduleRequest(SolveRequest):
-    """The meeting schedule with the settings of one solve (see `SolveRequest` for those)."""
+    """The meeting schedule with the settings of one solve (see `SolveRequest`)."""
 
     model_input: MeetingScheduleModel = Field(description="The problem to solve.")
 

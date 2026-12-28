@@ -8,10 +8,8 @@ namespace cs {
 
 namespace {
 
-// Remaps one talk-tag family from the shared interned pool to dense
-// 0..familySize-1 ids (per-slot occupancy tables are sized by the family,
-// not the pool). Returns the family size (at least 1 so index arithmetic
-// never multiplies by zero).
+// Renumbers the shared tag ids of one family to 0..size-1 and returns the size (at least 1), so
+// that the count tables stay small.
 int densify(const std::vector<std::vector<int>>& poolIds, std::vector<std::vector<int>>& denseIds) {
     std::unordered_map<int, int> map;
     denseIds.assign(poolIds.size(), {});
@@ -36,15 +34,13 @@ void ConferenceTallies::reset(const ConferenceSchedule& solution) {
     dayCount_ = solution.dayCount;
     const ConferenceSchedule& s = solution;
 
-    // Dense per-family tag ids.
     themeDim_ = densify(s.talkThemeIds, themeD_);
     sectorDim_ = densify(s.talkSectorIds, sectorD_);
     audDim_ = densify(s.talkAudienceIds, audD_);
     contentDim_ = densify(s.talkContentIds, contentD_);
     mutexDim_ = densify(s.talkMutexIds, mutexD_);
 
-    // Dense audience levels (ascending, so dense order == value order) and
-    // languages.
+    // Audience levels in ascending order, so that ids compare like levels.
     {
         std::vector<int> levels;
         levels.reserve(talkCount_);
@@ -70,7 +66,7 @@ void ConferenceTallies::reset(const ConferenceSchedule& solution) {
         langDim_ = std::max<int>(1, static_cast<int>(langMap.size()));
     }
 
-    // Sparse relations: talks per speaker, reverse prerequisite adjacency.
+    // Talks per speaker, and the talks that need each talk as a prerequisite.
     spkTalks_.assign(s.speakers.size(), {});
     for (int i = 0; i < talkCount_; ++i) {
         for (int k : s.talkSpeakersSorted[i]) spkTalks_[static_cast<std::size_t>(k)].push_back(i);
@@ -85,8 +81,7 @@ void ConferenceTallies::reset(const ConferenceSchedule& solution) {
     seen_.assign(talkCount_, 0);
     epoch_ = 0;
 
-    // popularTalksRoomSizeCost support: capacity classes and favorite-count
-    // ranks.
+    // Room capacities and favorite counts as ranks, for popularTalksRoomSizeCost.
     {
         capVal_.clear();
         capVal_.reserve(roomCount_);
@@ -115,7 +110,6 @@ void ConferenceTallies::reset(const ConferenceSchedule& solution) {
         }
     }
 
-    // Unary count tables, one count per tag constraint.
     slotTags_.assign(static_cast<std::size_t>(talkCount_) * slotCount_, TagCounts{});
     roomTags_.assign(static_cast<std::size_t>(talkCount_) * roomCount_, TagCounts{});
     unavailSpkCnt_.assign(static_cast<std::size_t>(talkCount_) * slotCount_, 0);
@@ -132,7 +126,7 @@ void ConferenceTallies::reset(const ConferenceSchedule& solution) {
             c.talkProhibited = ScoreCalculator::overlappingCount(tp.prohibitedTimeslot, tags);
             c.talkPreferred = ScoreCalculator::missingCount(tp.preferredTimeslot, tags);
             c.talkUndesired = ScoreCalculator::overlappingCount(tp.undesiredTimeslot, tags);
-            // The speaker tag counts iterate the raw speaker list.
+            // A speaker listed twice counts twice.
             for (int k : talk.speakers) {
                 const PreferenceTagIds& sp = s.speakerPrefIds[k];
                 c.speakerRequired += ScoreCalculator::missingCount(sp.requiredTimeslot, tags);
@@ -167,7 +161,6 @@ void ConferenceTallies::reset(const ConferenceSchedule& solution) {
         }
     }
 
-    // Zero the assignment aggregates.
     const std::size_t S = static_cast<std::size_t>(slotCount_);
     slotCnt_.assign(S, 0);
     cellCnt_.assign(S * roomCount_, 0);
@@ -313,7 +306,7 @@ void ConferenceTallies::addPairUnits(int talk, int slot, int room, std::int64_t 
     Breakdown& b = breakdown_;
     const std::int64_t durI = s.slotDur[slot];
 
-    // --- sparse: talks sharing a speaker (speakerConflictCost, pause) ---
+    // Talks sharing a speaker: speakerConflictCost and consecutiveTalksPauseCost.
     ++epoch_;
     for (int k : s.talkSpeakersSorted[talk]) {
         for (int j : spkTalks_[static_cast<std::size_t>(k)]) {
@@ -332,7 +325,7 @@ void ConferenceTallies::addPairUnits(int talk, int slot, int room, std::int64_t 
         }
     }
 
-    // --- sparse: prerequisite adjacency (both directions) -----------------
+    // Prerequisites, in both directions.
     for (int j : s.talkPrereqSorted[talk])  // j is a prerequisite of i
     {
         if (j == talk || j < 0 || j >= talkCount_ || assign_[j] < 0) continue;
@@ -347,7 +340,7 @@ void ConferenceTallies::addPairUnits(int talk, int slot, int room, std::int64_t 
             b.talkPrerequisiteTalksCost += sign * (durI + s.slotDur[sj]);
     }
 
-    // --- dense: one pass over the slots, reading the occupancy tables -----
+    // Everything else: one pass over the slots, reading the count tables.
     const std::int64_t dayI = s.slotDay[slot];
     const std::int64_t endI = s.slotEnd[slot];
     const std::int64_t startI = s.slotStart[slot];
@@ -366,20 +359,15 @@ void ConferenceTallies::addPairUnits(int talk, int slot, int room, std::int64_t 
         for (int c : contentD_[talk]) contentSum += contentCnt_[sAt * contentDim_ + c];
 
         if (overlap > 0) {
-            // roomConflictCost.
             b.roomConflictCost += sign * overlap * cellCnt_[sAt * roomCount_ + room];
-            // talkMutuallyExclusiveTalksTagsCost.
             std::int64_t mutexSum = 0;
             for (int m : mutexD_[talk]) mutexSum += mutexCnt_[sAt * mutexDim_ + m];
             b.talkMutuallyExclusiveTalksTagsCost += sign * mutexSum * overlap;
-            // themeTrackConflictCost / sectorConflictCost /
-            // contentConflictCost.
             b.themeTrackConflictCost += sign * themeSum * overlap;
             std::int64_t sectorSum = 0;
             for (int sec : sectorD_[talk]) sectorSum += sectorCnt_[sAt * sectorDim_ + sec];
             b.sectorConflictCost += sign * sectorSum * overlap;
             b.contentConflictCost += sign * contentSum * overlap;
-            // audienceTypeThemeTrackConflictCost (theme x audience joint).
             std::int64_t taSum = 0;
             for (int t : themeD_[talk]) {
                 const std::size_t taBase = (sAt * themeDim_ + t) * audDim_;
@@ -388,7 +376,6 @@ void ConferenceTallies::addPairUnits(int talk, int slot, int room, std::int64_t 
             b.audienceTypeThemeTrackConflictCost += sign * taSum * overlap;
         }
 
-        // Same-timeslot diversity rewards.
         if (sj == slot) {
             std::int64_t audSum = 0;
             for (int a : audD_[talk]) audSum += audCnt_[sAt * audDim_ + a];
@@ -399,17 +386,16 @@ void ConferenceTallies::addPairUnits(int talk, int slot, int room, std::int64_t 
         }
 
         if (dayI == s.slotDay[sj]) {
-            // themeTrackRoomChangeCost (same day, OTHER rooms).
+            // Same day, other rooms.
             std::int64_t sameRoomThemes = 0;
             const std::size_t cellAt = sAt * roomCount_ + room;
             for (int t : themeD_[talk]) sameRoomThemes += themeCellCnt_[cellAt * themeDim_ + t];
             b.themeTrackRoomChangeCost += sign * (themeSum - sameRoomThemes) * combined;
         } else {
-            // differentDayTalksCost (shared content/theme on different days).
             b.differentDayTalksCost += sign * (contentSum + themeSum) * combined;
         }
 
-        // contentAudienceLevelFlowViolationCost (both orders).
+        // Both orders.
         if (!contentD_[talk].empty()) {
             if (endI > s.slotStart[sj]) {
                 std::int64_t gt = 0;
@@ -430,13 +416,13 @@ void ConferenceTallies::addPairUnits(int talk, int slot, int room, std::int64_t 
         }
     }
 
-    // --- dense: popularTalksRoomSizeCost (per-capacity-class Fenwick trees)
+    // popularTalksRoomSizeCost, from the Fenwick trees per capacity.
     const int capI = s.rooms[room].capacity;
     const int rankI = favRank_[talk];
     for (int cls = 0; cls < capDim_; ++cls) {
         if (capTotalCnt_[cls] == 0) continue;
         if (capVal_[cls] < capI) {
-            // j in a smaller room with MORE favorites.
+            // Talks in a smaller room with more favorites.
             int cntLe;
             std::int64_t durLe;
             favPrefix(cls, rankI, cntLe, durLe);
@@ -444,7 +430,7 @@ void ConferenceTallies::addPairUnits(int talk, int slot, int room, std::int64_t 
             const std::int64_t durGt = capTotalDur_[cls] - durLe;
             b.popularTalksRoomSizeCost += sign * (cntGt * durI + durGt);
         } else if (capVal_[cls] > capI) {
-            // j in a bigger room with FEWER favorites.
+            // Talks in a larger room with fewer favorites.
             int cntLt;
             std::int64_t durLt;
             favPrefix(cls, rankI - 1, cntLt, durLt);

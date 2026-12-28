@@ -272,8 +272,8 @@ class SolverConfig:
         """``config.acceptance``: Whether the candidate becomes the current solution."""
 
         late_acceptance_size: int
-        """0 = automatic, with the size of the problem. The automatic length ends on a descent over the last tenth
-        of the limit; one you set does not.
+        """0 = clamp(8 * talk count, 800, 3200), with a closing descent over the last tenth of the time limit; a
+        length you set has none.
         """
         restart_segments: int
 
@@ -304,35 +304,34 @@ class Solver:
     def __init__(self, config: SolverConfig = ...) -> None: ...
     def solve(self, schedule: ConferenceSchedule) -> None: ...
     def solve_with_constraints(self, schedule: ConferenceSchedule, constraints: Iterable[Any] | None = ...) -> None:
-        """The same solve, scored by the constraints given (see `optimaru.conference_scheduling.constraints`); None
-        = the default set. A name may be picked several times, each pick with its own knobs, and the picks add
-        up.
+        """The same solve, scored by `constraints` (see `optimaru.conference_scheduling.constraints`); None = the
+        default set.
         """
 
 def list_constraints() -> list[str]:
-    """Constraint names scored by this domain (default assembly order, snake_case):
-    talk_type_incompatibility_cost, room_unavailability_cost, room_conflict_cost, ...,
-    language_diversity_cost (37). The same names optimaru.conference_scheduling.constraints uses."""
+    """The constraint names, in catalog order."""
 
 def constraint_costs(
     schedule: ConferenceSchedule, constraints: Iterable[Any] | None = ...
 ) -> dict[str, dict[str, Any]]:
-    """Raw cost of every constraint, before weight/exponent/offset/level: every
-    constraint is global, so "costs" holds one total. {key: {"costs": [total],
-    "weight": float, "exponent": float, "offset": float, "clip": bool,
-    "global": True, "level": "hard" | "soft", "reward": bool, "level_flippable": bool,
-    "name": str, "label": str, "default_weight": float, "default_level": str}}.
-    None = the default constraints; a pick list (as for solve) scores exactly those
-    picks, each entry carrying its pick's knobs, the k-th pick of a name keyed
-    "<name>#<k>" from the second on. The three *_diversity_cost rewards report a
-    total <= 0 (reward=True, level_flippable=False). optimaru.conference_scheduling.constraints.score()
-    turns it into a score. The only per-constraint surface."""
+    """Raw cost of every constraint, before weight, exponent, offset and level, in list_constraints() order: {key:
+    {"costs": [total], "weight": float, "exponent": float, "offset": float, "clip": bool, "global": True,
+    "level": "hard" | "soft", "reward": bool, "level_flippable": bool, "name": str, "label": str,
+    "default_weight": float, "default_level": str}}.
+
+    "costs" has one total. The three *_diversity_cost rewards have a total <= 0.
+
+    None = the default constraints. With a pick list, each entry has its pick's knobs, and the k-th pick of a
+    name, from the second on, has the key "<name>#<k>". `optimaru.conference_scheduling.constraints.score()`
+    turns it into a score.
+    """
 
 def recommend_placements(
     schedule: ConferenceSchedule, target: Any, top: int = 5, constraints: Iterable[Any] | None = None
 ) -> list[dict[str, Any]]:
-    """The best `top` places for a talk code, best first (optimaru._placements): "value" (a (timeslot
-    id, room id) pair), "score", "score_change" and "constraints". Read-only."""
+    """The best `top` places for a talk code, best first: "value" (a (timeslot id, room id) pair), "score",
+    "score_change" and "constraints". Read-only.
+    """
 
 def explain_placements(schedule: ConferenceSchedule, constraints: Iterable[Any] | None = None) -> dict[str, Any]:
     """For each placed one, the score at its best other value ("alternative"), by constraint. For each unplaced
@@ -350,11 +349,6 @@ class ConstraintInfo(NamedTuple):
     default_enabled: bool
 
 def constraint_info() -> list[ConstraintInfo]:
-    """The constraint catalog, in list_constraints() order: 17 hard and 20 soft
-    constraints at their default weights (talk_type_incompatibility_cost hard
-    100000, ..., language_diversity_cost soft 10). Every one is scored by default
-    (default_enabled); the three *_diversity_cost rewards have reward=True and
-    level_flippable=False, every other constraint flips both ways.
-
-    The last row is disruption_cost (soft, 1, default_enabled False; not in list_constraints()),
-    which a pick takes with a reference plan: DisruptionCost(reference=...)."""
+    """The constraint catalog, in list_constraints() order. The last row, disruption_cost, is in no default set: it
+    needs a reference plan.
+    """

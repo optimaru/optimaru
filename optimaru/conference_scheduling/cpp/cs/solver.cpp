@@ -23,14 +23,11 @@ namespace cs {
 
 namespace {
 
-// Shared engine wiring for both solve() overloads: termination, late
-// acceptance, the move mix, the ALNS knobs and whatever guided selection the
-// domain config asks for.
+// The engine settings of both solve() overloads.
 optimaru::Settings buildEngineConfig(const Solver::Config& config,
                                      const ConferenceSchedule& schedule) {
     optimaru::Settings engineConfig = optimaru::settings_from(config);
-    engineConfig.run.parallel_starts = 1;  // parallel starts are fanned out above
-    // history_length 0 = auto-scale with the instance (see Config).
+    engineConfig.run.parallel_starts = 1;  // solve() runs the parallel starts itself
     engineConfig.acceptance.history_length =
             config.history_length != 0
                     ? config.history_length
@@ -41,17 +38,14 @@ optimaru::Settings buildEngineConfig(const Solver::Config& config,
     if (config.history_length == 0) engineConfig.acceptance.closing_descent = 0.1;
     engineConfig.moves.change_weight = config.change_weight;
     engineConfig.moves.swap_weight = config.swap_weight;
-    // as_move_weight < 0 = auto: the budget-share rule (weight * valueRange
-    // ~ 0.2; see Config).
     engineConfig.strategies.ruin_recreate_weight =
             config.ruin_recreate_as_move_weight >= 0.0
                     ? config.ruin_recreate_as_move_weight
                     : 0.2 / std::max(1, schedule.slotRoomCount());
     engineConfig.strategies.descent_weight = config.descent_weight;
 
-    // Per-talk type-compatible (timeslot, room) cells. Change moves draw from this
-    // list with compatible_value_probability; the construction heuristic
-    // additionally initializes the most constrained talks first.
+    // The cells that accept each talk's type: change moves draw from them, and the construction
+    // places the talks with the fewest first.
     const int slotCount = schedule.timeslotCount();
     const int roomCount = schedule.roomCount();
     auto compatibleValues = std::make_shared<std::vector<std::vector<int>>>();
@@ -68,7 +62,6 @@ optimaru::Settings buildEngineConfig(const Solver::Config& config,
         compatibleValues->push_back(std::move(values));
     }
     engineConfig.construction.difficulty = [compatibleValues](int talkIndex) {
-        // Fewer compatible cells == harder; First Fit Decreasing.
         return -static_cast<double>((*compatibleValues)[talkIndex].size());
     };
     if (config.compatible_value_probability > 0.0) {
@@ -85,46 +78,25 @@ optimaru::Settings buildEngineConfig(const Solver::Config& config,
     return engineConfig;
 }
 
-// The search of both solve() overloads, on one start: the segments of the
-// budget, one after the other. The engine resets the calculator on the working
-// solution at the start of each, so one serves them all.
+// The search of one start: the segments of the time limit, one after the other.
 void searchSegments(const Solver::Config& config, ConferenceSchedule& schedule,
                     optimaru::DecomposedObjective<ConferenceSchedule>& calculator) {
     optimaru::Settings engineConfig = buildEngineConfig(config, schedule);
 
-    // Construction heuristic + late-acceptance local search (+ ALNS kicks),
-    // run as `restart_segments` consecutive segments over the one wall-clock
-    // budget (iterated local search).
-    //
-    // Why segment at all: on this domain a single local-search run stops
-    // paying long before the budget does. On the scaled quality-bench
-    // instance the last new best lands around 3s of a 10s solve -- the
-    // late-acceptance history has filled with the incumbent's own score and
-    // the ALNS kick interval, which doubles after every kick that fails to
-    // find a new best, has backed off past the remaining step count. Both are
-    // per-run state, so restarting the phase resets them. Each segment starts
-    // from the previous segment's best (the construction heuristic only
-    // touches unassigned talks, and local search restores its best snapshot
-    // before returning), so the sequence is monotone: a segment can only add
-    // to the incumbent.
-    //
-    // Segmenting is skipped whenever a step- or unimproved-based termination
-    // is configured, since those count per run and segmenting would silently
-    // multiply them.
+    // A single local-search run gains little after the first third of the time: its acceptance
+    // history has filled with the best score, and the kick interval doubles after every kick
+    // without a new best. A new segment resets both and starts from the best solution so far. Step
+    // and stall limits count per run, so with one of them there is a single segment.
     const bool segmentable = config.step_limit == 0 && config.stall_step_limit == 0 &&
                              config.stall_time_limit.count() == 0 && config.time_limit.count() > 0;
     const int segments = segmentable ? std::max(1, config.restart_segments) : 1;
     const auto deadline = optimaru::solve_started_at(config) + config.time_limit;
 
-    // The engine's step counter restarts with each segment; keep the
-    // reported step numbers monotone across segments for on_new_best
-    // consumers.
+    // The engine counts steps per segment; on_new_best gets one running count.
     std::int64_t stepOffset = 0;
     std::int64_t lastStep = 0;
     Score best = schedule.score;
-    // The violation-guided entity recommender below binds to the live hot-talk
-    // view of the calculator's shared tallies. Every default component reads
-    // them; null when none of a caller's own does.
+    // Null when none of a caller's components reads the tallies.
     const BreakdownProjection* tallies = calculator.shared_context<BreakdownProjection>();
     for (int segment = 0; segment < segments; ++segment) {
         optimaru::Settings segmentConfig = engineConfig;
@@ -133,12 +105,11 @@ void searchSegments(const Solver::Config& config, ConferenceSchedule& schedule,
             const auto remaining =
                     std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now);
             if (segment > 0 && remaining.count() <= 0) break;
-            // A segment's limit is its share of what is left, counted from now.
+            // Its share of what is left.
             segmentConfig.stop.time_limit =
                     std::max(std::chrono::milliseconds(1), remaining / (segments - segment));
             segmentConfig.stop.started_at = {};
-            // A distinct stream per segment, kept far away from the
-            // parallel-worker offsets above.
+            // Another random stream per segment, far from the seeds of the parallel starts.
             segmentConfig.run.seed =
                     config.seed + static_cast<std::uint64_t>(segment) * 0x9E3779B97F4A7C15ULL;
         }
@@ -147,9 +118,7 @@ void searchSegments(const Solver::Config& config, ConferenceSchedule& schedule,
             lastStep = step;
             if (config.on_new_best) config.on_new_best(stepOffset + step, sc);
         };
-        // Violation-guided entity selection (see Config::hot_talk_probability):
-        // rejection-sample a few uniform draws against the calculator's O(1)
-        // hot-talk check; -1 falls back to the uniform draw.
+        // Samples a few talks and takes the first hot one; -1 = a uniform draw.
         if (config.hot_talk_probability > 0.0 && tallies != nullptr) {
             const double probability = config.hot_talk_probability;
             const int talkCount = static_cast<int>(schedule.talks.size());
@@ -171,7 +140,7 @@ void searchSegments(const Solver::Config& config, ConferenceSchedule& schedule,
         best = engine.solve(schedule, calculator);
         stepOffset += lastStep + 1;
         if (best >= config.target_score) break;
-        // A sibling start failed or reached the target: no further segments.
+        // Another start failed or reached the target.
         if (config.stop_flag && config.stop_flag->load()) break;
     }
 }
@@ -186,12 +155,8 @@ void Solver::solve(ConferenceSchedule& schedule) {
     }
     optimaru::check_config(config_);
 
-    // Independent parallel starts, fanned out here rather than through the
-    // engine's built-in multi-start: the budget is driven from this side (see
-    // the restart segments below), and the engine's multi-start would instead
-    // hand every thread one unsegmented full-budget run. Each start is a
-    // single-start Solver of its own. (The school-timetabling canonical solver
-    // fans out here for the same reason.)
+    // The parallel starts run here, because the engine's own multi-start would give each one
+    // unsegmented run.
     if (config_.parallel_solver_count > 1) {
         optimaru::solve_parallel_starts(
                 config_, schedule, [](const Config& config, ConferenceSchedule& candidate, int) {

@@ -1,11 +1,4 @@
-"""Plugin constraint assembly: pick lists + the `constraints=` path of solve() and solve_request().
-
-This pins down (1) the default assembly scores like the full recompute
-and solve results match the canonical rescore, (2) weight overrides reach both
-the search score and the result's objective_value, (3) dropping a component
-works, (4) bad names raise ValueError, (5) the CP-SAT reference uses the very
-same names (one public name per constraint, no alias table).
-"""
+"""The ``constraints=`` path of solve() and solve_request(), and partial timetabling."""
 
 import random
 
@@ -22,7 +15,7 @@ from optimaru.school_timetabling.constraints import (
 from .._picks import replace_default, without
 from .conftest import solve_dict
 
-# The soft components' default weights (the same baseline as test_solve.py).
+# The default weights of the soft constraints.
 DEFAULT_WEIGHTS = {
     "teacher_gap_cost": 20,
     "teacher_workday_cost": 3,
@@ -34,10 +27,8 @@ DEFAULT_WEIGHTS = {
 
 
 def _tiny_table() -> "st.Timetable":
-    """Smallest hand-scorable instance: 1 day x 4 periods, one teacher/class, 2 lessons.
-
-    Placed in periods 1 and 3: teacher_gap_cost = 1, teacher_workday_cost = 1,
-    class_gap_cost = 1, everything else 0.
+    """1 day x 4 periods, one teacher and one class, lessons in periods 1 and 3: teacher_gap_cost 1,
+    teacher_workday_cost 1, class_gap_cost 1, everything else 0.
     """
     lessons = [st.Lesson(f"L{k}", 0, k, [0]) for k in range(2)]
     table = st.Timetable([0, 0, 0, 0], [1, 2, 3, 4], lessons)
@@ -60,12 +51,11 @@ def test_list_constraints_matches_core_registry():
     names = list_constraints()
     assert names == list(st.CONSTRAINT_NAMES) == st._core.list_constraints()  # a list, like the other packages
     assert len(names) == 17  # fixed_slots_cost / parallel_groups_cost included
-    # The default selection holds the whole registry in the same order.
     assert [spec.name for spec in st.get_constraints()] == names
 
 
 def test_default_assembly_matches_the_full_recompute(problem):
-    """(1) Default assembly == full recompute: bit-identical scores over random assignments."""
+    """The default assembly equals the full recompute on random assignments."""
     converted = st.convert_problem(problem)
     st.prepare(converted.table)
     calculator = st.default_calculator()  # all 17, the component default weights
@@ -80,8 +70,7 @@ def test_default_assembly_matches_the_full_recompute(problem):
 
 
 def test_plugin_solve_default_assembly_parity(problem):
-    """(1) Default-assembly solve: hard 0, and penalties/objective_value match
-    the canonical rescore (the full recompute)."""
+    """Hard 0, and the penalties and the objective match the full recompute."""
     result = solve_dict(
         problem,
         constraints=st.get_constraints(),
@@ -93,7 +82,7 @@ def test_plugin_solve_default_assembly_parity(problem):
     assert result["notes"] == []
     assert len(result["lessons"]) == 40
 
-    # Inject the result into a fresh conversion and rescore with the full recompute — must match exactly.
+    # The result, written onto a fresh conversion, has the same score.
     converted = st.convert_problem(problem)
     st.inject_solution(converted, result["lessons"])
     rescore = st.calculate_score(converted.table)
@@ -104,8 +93,8 @@ def test_plugin_solve_default_assembly_parity(problem):
 
 
 def test_weight_override_applies_to_score_and_result(problem):
-    """(2) Weight override: reaches both the calculator score and the solve result."""
-    # Hand-scored instance: teacher_gap_cost is 1, so the weight is the cost.
+    """A changed weight reaches the calculator's score and the result."""
+    # teacher_gap_cost is 1, so the weight is the cost.
     table = _tiny_table()
     default_soft = st.default_calculator().score(table).soft
 
@@ -120,11 +109,10 @@ def test_weight_override_applies_to_score_and_result(problem):
     assert totals["teacher_gap_cost"]["level"] == "soft"
     assert totals["teacher_gap_cost"]["label"] == ""
 
-    # A list of spec instances gives the same assembly.
     spec_list = st.DecomposedCalculator([TeacherGapCost(weight=40)])
     assert spec_list.score(table).soft == -40.0
 
-    # solve result: objective_value is rescored with the overridden effective weight.
+    # objective_value uses the changed weight.
     result = solve_dict(
         problem,
         constraints=replace_default(st.get_constraints(), "teacher_gap_cost", TeacherGapCost(weight=40)),
@@ -138,7 +126,6 @@ def test_weight_override_applies_to_score_and_result(problem):
 
 
 def test_constraint_totals_follow_the_catalog_order():
-    """constraint_totals() lists the constraints in list_constraints() order, like constraint_costs()."""
     table = _tiny_table()
     calculator = st.default_calculator()
     calculator.score(table)
@@ -147,7 +134,7 @@ def test_constraint_totals_follow_the_catalog_order():
 
 
 def test_drop_component(problem):
-    """(3) Dropping a component: the term leaves the calculator and its rescoring weight becomes 0."""
+    """A constraint left out is not scored and has weight 0 in the result."""
     assembly = without(st.get_constraints(), "teacher_workday_cost")
     assert len(assembly) == 16  # 17 defaults (the two structural constraints included) - 1
     assert "teacher_gap_cost" in {spec.name for spec in assembly}
@@ -157,7 +144,7 @@ def test_drop_component(problem):
     score = calculator.score(table)
     names = {t["name"] for t in calculator.constraint_totals()}
     assert "teacher_workday_cost" not in names
-    # Exactly workday 1 x 3 less penalty than the full assembly.
+    # Without the workday: 1 x 3 less.
     assert score.soft == st.default_calculator().score(table).soft + 3
 
     result = solve_dict(
@@ -172,21 +159,13 @@ def test_drop_component(problem):
     assert result["objective_value"] == _weighted(result["penalties"], effective)
 
 
-# ------------------------------------------------- partial timetabling (unassigned_lessons_cost relaxed)
-#
-# Demoting unassigned_lessons_cost to soft makes "leave it out" a search option
-# (unassign moves). The same contract as the CP-SAT reference's
-# UnassignedLessonsCost(level="soft") = solve_partial.
-
-
 def _over_constrained(problem: dict) -> dict:
-    """The demo school without Friday — 20 weekly periods per class but only 16 cells."""
+    """The demo school without Friday: 20 weekly periods per class, 16 cells."""
     problem["calendar"]["periods_per_day"]["4"] = 0
     return problem
 
 
 def test_relaxed_unassigned_lessons_return_a_partial_timetable(problem):
-    """Unfillable periods stay unassigned instead of being hard violations."""
     problem = _over_constrained(problem)
     relaxed = replace_default(
         st.get_constraints(),
@@ -197,28 +176,24 @@ def test_relaxed_unassigned_lessons_return_a_partial_timetable(problem):
     strict = solve_dict(problem, time_limit_seconds=5.0, random_seed=7)
     partial = solve_dict(problem, constraints=relaxed, time_limit_seconds=5.0, random_seed=7)
 
-    # Kept hard, the periods that cannot fit remain hard violations: INFEASIBLE, without proof.
+    # Hard: the periods that do not fit stay hard violations.
     assert strict["status"] == "INFEASIBLE"
     assert len(strict["lessons"]) == 40, "with unassigned_lessons_cost hard the search gives every lesson a slot"
 
-    # Relaxed, the rest is a partial solution: status is decided without the unassigned lessons.
+    # Soft: the status leaves the unassigned lessons out.
     assert partial["status"] == "FEASIBLE"
     assert 0 < len(partial["lessons"]) < 40
-    # Unassigned periods are reported under the constraint's name, in cpsat's relaxed-mode unit.
     assert partial["penalties"]["unassigned_lessons_cost"] == 40 - len(partial["lessons"])
     assert partial["objective_value"] == _weighted(
         partial["penalties"], dict(DEFAULT_WEIGHTS, unassigned_lessons_cost=10_000)
     )
-    # There are only 32 cells (2 classes x 16), so more is impossible to begin with.
+    # 2 classes x 16 cells = 32 at most.
     assert len(partial["lessons"]) <= 32
 
 
 def test_relaxed_unassigned_lessons_do_not_unassign_what_fits(problem):
-    """On a solvable problem, relaxing unassigned_lessons_cost drops no lesson (the penalty is that expensive).
-
-    `stop_at_first_feasible` is not used — with the constraint relaxed, "drop
-    everything" is hard 0 too, and stopping at the first feasible solution would
-    return it.
+    """Where everything fits, the soft unassigned_lessons_cost drops no lesson. Without `stop_at_first_feasible`,
+    which would return a timetable without lessons (hard 0).
     """
     result = solve_dict(
         problem,
@@ -235,7 +210,7 @@ def test_relaxed_unassigned_lessons_do_not_unassign_what_fits(problem):
 
 
 def test_unassigned_lessons_stay_hard_without_the_override(problem):
-    """An assembly that leaves unassigned_lessons_cost alone still treats unassigned lessons as a search failure."""
+    """A selection with a hard unassigned_lessons_cost counts unassigned lessons as a failed search."""
     problem = _over_constrained(problem)
     result = solve_dict(
         problem,
@@ -249,24 +224,18 @@ def test_unassigned_lessons_stay_hard_without_the_override(problem):
 
 
 def test_unknown_or_invalid_constraint_raises(problem):
-    """(4) Bad names/usages fail immediately with ValueError."""
     with pytest.raises(ValueError, match="unknown constraint"):
         st.constraints.spec_named("teacher_gap_costs")
     with pytest.raises(ValueError, match="unknown constraint"):
         st.DecomposedCalculator().add("no_such_constraint")
-    # constraints are canonical-mode only.
     with pytest.raises(ValueError, match="canonical"):
         solve_dict(problem, mode="quickstart", constraints=st.get_constraints())
-    # An empty plain list is an error, not the defaults.
     with pytest.raises(ValueError, match="must not be empty"):
         solve_dict(problem, constraints=[], time_limit_seconds=0.1)
 
 
 def test_a_plain_list_may_pick_a_constraint_twice(problem):
-    """A name picked twice is two instances, not last-wins.
-
-    objective_value adds the instances' weights (20 + 4 for the teacher gaps), the
-    exact linear contribution of the two picks."""
+    """The picks add up: objective_value has weight 20 + 4 for the teacher gaps."""
     picks = [*st.get_constraints(), TeacherGapCost(), TeacherGapCost(weight=4)]
     result = solve_dict(problem, constraints=picks, time_limit_seconds=5.0, random_seed=7, stop_at_first_feasible=True)
     assert result["status"] == "FEASIBLE"
@@ -275,7 +244,7 @@ def test_a_plain_list_may_pick_a_constraint_twice(problem):
 
 
 def test_one_hard_instance_keeps_unassigned_lessons_hard(problem):
-    """unassigned_lessons_cost picked twice, once hard: no partial timetable (no unassign moves)."""
+    """One hard pick of unassigned_lessons_cost is enough: no lesson is left out."""
     picks = [
         *without(st.get_constraints(), "unassigned_lessons_cost"),
         UnassignedLessonsCost(level="soft", weight=UNASSIGNED_LESSONS_SOFT_WEIGHT),
@@ -285,7 +254,7 @@ def test_one_hard_instance_keeps_unassigned_lessons_hard(problem):
     assert result["status"] == "INFEASIBLE"
     assert len(result["lessons"]) == 40, "one hard instance: the search gives every lesson a slot"
     assert "unassigned_lessons_cost" not in result["penalties"]
-    # Both soft: a partial timetable, each unplaced period costing the sum of the weights.
+    # Both soft: an unplaced period costs the sum of the weights.
     soft_twice = [
         *without(st.get_constraints(), "unassigned_lessons_cost"),
         UnassignedLessonsCost(level="soft", weight=UNASSIGNED_LESSONS_SOFT_WEIGHT),
@@ -302,7 +271,7 @@ def test_one_hard_instance_keeps_unassigned_lessons_hard(problem):
 
 
 def test_soft_weights_need_not_be_integers(problem):
-    """The rescoring weights are plain numbers: a fractional soft weight reaches objective_value as given."""
+    """A fractional weight reaches objective_value as given."""
     result = solve_dict(
         problem,
         constraints=replace_default(st.get_constraints(), "teacher_gap_cost", TeacherGapCost(weight=2.5)),
@@ -314,11 +283,8 @@ def test_soft_weights_need_not_be_integers(problem):
     assert result["objective_value"] == pytest.approx(_weighted(result["penalties"], effective))
 
 
-# ------------------------------------------------------------- one name in every layer
-
-
 def test_structural_constraints_assemble_like_any_other(problem):
-    """fixed_slots_cost / parallel_groups_cost are real components: they assemble, cost 0, stay hard."""
+    """fixed_slots_cost and parallel_groups_cost can be picked, cost 0 and stay hard."""
     assembly = st.get_constraints([st.constraints.fixed_slots_cost, st.constraints.parallel_groups_cost])
     assert [spec.name for spec in assembly] == ["fixed_slots_cost", "parallel_groups_cost"]
     converted = st.convert_problem(problem)

@@ -2,8 +2,9 @@ from ..._constraint import Constraint
 
 
 class TalkPrerequisiteTalksCost(Constraint):
-    """A talk scheduled before (or overlapping) a talk marked as its prerequisite. Valued
-    by the sum of both talks' durations. Default: hard, weight 10."""
+    """A talk that starts before a prerequisite of it ends. Valued by the sum of both durations. Default: hard,
+    weight 10.
+    """
 
     name = "talk_prerequisite_talks_cost"
     label_en = "Prerequisite talks"

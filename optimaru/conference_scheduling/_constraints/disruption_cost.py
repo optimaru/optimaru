@@ -2,14 +2,14 @@ from ..._constraint import Disruption
 
 
 class DisruptionCost(Disruption):
-    """Talks in another timeslot or room than in a reference plan (minimal-disruption replanning). Default:
-    soft, weight 1; in no default set.
+    """Talks in another timeslot or room than in a reference plan (replanning with few changes). Default: soft,
+    weight 1; in no default set.
 
-    ``DisruptionCost(reference=earlier)`` with ``earlier`` a solved `ConferenceScheduleModel` (or its dict),
-    matched by talk code, on the same timeslots and rooms in the same order: per (timeslot, room) value, the
-    talks it held in the reference that left it. A talk that keeps its timeslot but changes room counts 1,
-    as does one that keeps its room but changes timeslot. The other costs are minutes: give it a weight in
-    minutes (what keeping one talk in place is worth), or the hard level."""
+    ``DisruptionCost(reference=earlier)``, with ``earlier`` a solved `ConferenceScheduleModel` (or its dict) on
+    the same timeslots and rooms in the same order. Talks are matched by code. Per (timeslot, room): the talks
+    that left it. The other costs are minutes: give it a weight in minutes (what keeping one talk in place is
+    worth), or the hard level.
+    """
 
     description_en = (
         "Talks scheduled in another timeslot or room than in the reference plan, or now unscheduled, counted at "

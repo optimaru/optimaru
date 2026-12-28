@@ -5,13 +5,7 @@
 
 namespace cs {
 
-// Hard, weight 10: talkPrerequisiteTalksCost — a talk scheduled before (or
-// overlapping) a talk it lists as a prerequisite, weighed by their combined
-// duration.
-// Raw cost (one global total) = the sum of the combined duration of both talks
-// for each prerequisite that ends after its dependent talk starts; 0 = no
-// violation (every prerequisite ends by the time the talk that needs it
-// starts).
+// A talk that starts before a prerequisite of it ends. Raw cost = both durations per such pair.
 struct TalkPrerequisiteTalksCost final : BreakdownConstraint {
     static constexpr double kDefaultWeight = 10.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;

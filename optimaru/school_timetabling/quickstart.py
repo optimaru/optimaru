@@ -1,10 +1,6 @@
-"""The quickstart domain: its classes, its solve, and canonical JSON <-> quickstart conversion.
+"""The quickstart domain: a smaller, approximate model of school timetabling, with its own classes and `solve`.
 
-The quickstart model is the approximate one a request with ``mode="quickstart"``
-solves (`models.solve_request`). It has its own compiled classes — `Timeslot`,
-`Room`, `Lesson`, `Timetable`, `Solver`, `SolverConfig`, `calculate_score` — and
-its own `solve`, which solves a quickstart `Timetable` in place like the
-package's `solve` does a canonical one::
+A request reaches it with ``mode="quickstart"`` (`models.solve_request`). In place, like the package's `solve`::
 
     from optimaru.school_timetabling import quickstart
 
@@ -12,50 +8,21 @@ package's `solve` does a canonical one::
     quickstart.solve(converted.table, time_limit_seconds=10.0, random_seed=42)
     result = quickstart.convert_solution(converted)
 
-`TimetableModel` (with `TimeslotModel`, `RoomModel` and `LessonModel`) is the
-pydantic mirror of a quickstart `Timetable`. For full parity use the canonical
-domain (the package's top level and `optimaru.school_timetabling.convert`). The
-"unsupported" limits left here are limits of what the quickstart domain (7
-terms + slotRoom composite encoding) can express; they do not apply to the
-canonical model.
+Each course becomes `periods_per_week` lessons ("{course_id}#1", ...) with `teacher_ids[0]` as the teacher;
+`fixed_slots` are pinned. `TimetableModel` is a quickstart `Timetable` as JSON.
 
-Unfolds the canonical problem JSON into the quickstart shape (per Lesson):
-each course becomes `periods_per_week` Lessons (ids like "{course_id}#1"),
-`teacher_ids[0]` becomes the teacher, and `fixed_slots` are pinned to that
-time and a suitable room.
+Rooms: a lesson has one variable for time and room together, and no constraint says which room type it needs.
 
-Room mapping strategy
----------------------
-The engine knows a single assignment-shape variable per entity (slotRoom composite
-encoding) and has no hard constraint saying "this lesson needs this room
-type". Therefore:
+- Each class has a placeholder home room. A lesson without a special room has room_id null in the result,
+  wherever the engine put it.
+- A lesson that needs a special room can end in any room, so `convert_solution` matches the lessons of each time
+  to the free rooms of their type again. When there are too few, room_id is null and a note says so.
+- Rooms of a type no course needs are dropped, with a note.
 
-- Each class gets a placeholder "home room". Regular lessons (no special
-  room) conceptually always happen in the class's own room, so room_id is
-  always null in the result (the API_SPEC convention). Should the engine put a
-  regular lesson in another room, that is harmless canonically — class clashes
-  are already prevented by class_conflict_cost.
-- Lessons needing a special room have the real special rooms of that
-  room_type as candidates. The engine's room_conflict_cost prevents double use of a
-  special room as a hard constraint, but cannot prevent a lesson from landing
-  'outside' the special rooms (in a placeholder room, say). So the result
-  conversion re-matches each timeslot's lessons to the free special rooms of
-  that time (repair) — always safe, since regular lessons occupy no special
-  room canonically. When a time has more lessons of a type than rooms of that
-  type (the only case the engine cannot prevent), the lesson is reported with
-  room_id=null + a note.
-- Special rooms of a type no course uses only enlarge the search space and are
-  dropped (recorded in notes).
-
-Unsupported constraints (not convertible — stated in notes)
------------------------------------------------------------
-block_periods (consecutive blocks), parallel_group (parallel sections),
-forbidden_slots, class unavailability, per-teacher period caps
-(max_periods_per_week/day, max_consecutive_periods), preferred_free_days,
-preferred/avoided periods per subject, and clash checks for co-teachers in team
-teaching. The soft objective is replaced too: instead of the canonical weights
-it uses the engine's built-in constraints (minimise teacher room changes,
-favour consecutive teacher lessons, spread a class's subjects).
+Not supported, with a note in the result: block_periods, parallel_group, forbidden_slots, class unavailability,
+teacher period caps, preferred_free_days, preferred and avoided periods, clashes of the second teacher of a
+team. The soft objective is the model's own: few room changes for teachers, consecutive lessons for teachers, a
+class's subjects spread out.
 """
 
 import time
@@ -98,7 +65,7 @@ __all__ = [
     "solve",
 ]
 
-# The settings by stage of the solve (optimaru._config): config.stop, config.perturbation, ...
+# The settings by stage of the solve (optimaru._config).
 SolverConfig = _grouped(_core.SolverConfig, module=__name__)
 
 
@@ -115,15 +82,12 @@ def solve(
     config: SolverConfig | None = None,
     constraints=None,
 ) -> Timetable:
-    """Solve a quickstart `table` in place and return it.
+    """Solve a quickstart `table` in place and return it. The keywords are those of the package's `solve`, with
+    this module's `SolverConfig`.
 
-    The keywords are those of the package's `solve` (``config`` is this module's
-    `SolverConfig`; None = the engine defaults, a 30 s budget). The quickstart model
-    scores its seven fixed terms and has no constraint selection: ``constraints``
-    must stay None. Lessons that already hold a ``slot_room`` are where the search
-    starts (`inject_solution` writes one), pinned ones are never moved. This solve
-    always runs on this machine: the optimaru API takes the quickstart model as a
-    request with ``mode="quickstart"`` (`models.solve_request`).
+    The model has seven fixed terms: ``constraints`` must stay None. Lessons that already have a ``slot_room``
+    are where the search starts (`inject_solution` writes them); pinned ones never move. It always runs on this
+    machine: for the optimaru API, send a request with ``mode="quickstart"``.
     """
     if not isinstance(table, Timetable):
         raise TypeError(
@@ -155,27 +119,25 @@ def _solve_converted(converted: "ConvertedProblem", lessons: list[dict] | None, 
     return convert_solution(converted, wall_time_seconds=time.perf_counter() - start)
 
 
-# ---------------------------------------------------------------------------
-# Pydantic mirrors of the quickstart classes, for JSON
-# ---------------------------------------------------------------------------
+# The quickstart classes as pydantic models, for JSON.
 
 
 class TimeslotModel(StrictModel):
-    """One lesson cell: (weekday, period). day 0 = Monday, period is 1-based."""
+    """One (weekday, period) cell: day 0 = Monday, period from 1."""
 
     day: int = Field(ge=0)
     period: int = Field(ge=1)
 
 
 class RoomModel(StrictModel):
-    """A room. type is informational (regular/science lab/...) — not a hard constraint in the engine."""
+    """A room. `type` is information only."""
 
     name: str
     type: str = ""
 
 
 class LessonModel(StrictModel):
-    """Slot_room is the timeslot*room composite variable (-1 = unassigned)."""
+    """One lesson. `slot_room` holds the timeslot and the room together (-1 = unassigned)."""
 
     id: str
     subject: str
@@ -186,7 +148,7 @@ class LessonModel(StrictModel):
 
 
 class TimetableModel(StrictModel):
-    """Pydantic mirror of a quickstart `Timetable` (for JSON). The score is a read-only result and has its own field."""
+    """A quickstart `Timetable` as JSON. The score is a read-only result."""
 
     timeslots: list[TimeslotModel]
     rooms: list[RoomModel]
@@ -197,8 +159,9 @@ class TimetableModel(StrictModel):
 
     @model_validator(mode="after")
     def _check_indices(self):
-        """`slot_room` is a raw value the engine reads without a range check. The slots in
-        `teacher_unavailable` it skips when out of range."""
+        """The engine reads `slot_room` without a range check. Slots out of range in `teacher_unavailable` it
+        skips.
+        """
         value_count = len(self.timeslots) * len(self.rooms)
         for lesson in self.lessons:
             if not -1 <= lesson.slot_room < value_count:
@@ -226,7 +189,7 @@ class TimetableModel(StrictModel):
 
     @classmethod
     def from_core(cls, table: "Timetable") -> "TimetableModel":
-        """engine objects -> pydantic (with the current assignment and score)."""
+        """The model of an engine object, with its assignment and score."""
         return cls(
             timeslots=[TimeslotModel(day=t.day, period=t.period) for t in table.timeslots],
             rooms=[RoomModel(name=r.name, type=r.type) for r in table.rooms],
@@ -247,13 +210,13 @@ class TimetableModel(StrictModel):
         )
 
 
-# room_type of the placeholder home rooms (an internal marker no real special-room type uses).
+# room_type of the placeholder home rooms.
 CLASS_ROOM_TYPE = "__class_home_room__"
 
 
 @dataclass
 class ConvertedProblem:
-    """Result of convert_problem: the engine solution + the metadata the reverse conversion needs."""
+    """What `convert_problem` returns: the table to solve and what `convert_solution` needs."""
 
     table: "_core.Timetable"
     timeslots: list[tuple[int, int]]  # timeslot index -> (day, period)
@@ -268,7 +231,7 @@ class ConvertedProblem:
 
 
 def _unsupported_notes(problem: dict) -> list[str]:
-    """What the problem asks for and the quickstart model has no constraint for."""
+    """What the problem asks for and the quickstart model does not support."""
     courses, teachers = problem["courses"], problem.get("teachers", [])
 
     def ids(items: list[dict], asks) -> str:
@@ -302,10 +265,8 @@ def _unsupported_notes(problem: dict) -> list[str]:
 
 
 def convert_problem(problem) -> ConvertedProblem:
-    """Converts a canonical TimetableProblem (a dict or a `models.TimetableProblemModel`) into a quickstart Timetable.
-
-    Reference errors (unknown subject/class/special room) raise ValueError — the
-    same layer of failure as the canonical pydantic validation (HTTP 422).
+    """A `TimetableProblem` (dict or `models.TimetableProblemModel`) as a quickstart Timetable. An unknown subject,
+    class or special room raises ValueError.
     """
     if hasattr(problem, "model_dump"):
         problem = problem.model_dump(mode="json", exclude_none=True)
@@ -320,7 +281,7 @@ def convert_problem(problem) -> ConvertedProblem:
     class_ids = {cg["id"] for cg in class_groups}
     courses = list(problem["courses"])
 
-    # --- rooms: placeholder home room per class + the special rooms actually needed ---
+    # Rooms: a placeholder home room per class and the special rooms some course needs.
     rooms: list[_core.Room] = []
     room_ids: list[str | None] = []
     room_types: list[str] = []
@@ -354,7 +315,6 @@ def convert_problem(problem) -> ConvertedProblem:
             "shortage is reported as room_id=null + notes"
         )
 
-    # --- lessons: course -> periods_per_week Lessons ---
     lessons: list[_core.Lesson] = []
     lesson_courses: list[str] = []
     pinned_used: set[tuple[int, int]] = set()  # (timeslot index, room index)
@@ -366,7 +326,7 @@ def convert_problem(problem) -> ConvertedProblem:
         room_type = _required_room_type(course, subjects_by_id)
         candidates = [homeroom_index[group_id]] if room_type is None else rooms_of_type[room_type]
 
-        # fixed_slots are pinned to the Lessons from the first one on, in (day, period) order.
+        # fixed_slots pin the first lessons, in (day, period) order.
         fixed = sorted(_slot_key(s) for s in course.get("fixed_slots", []))
         for k in range(1, int(course["periods_per_week"]) + 1):
             lesson = _core.Lesson(f"{course_id}#{k}", course["subject_id"], course["teacher_ids"][0], group_id)
@@ -387,7 +347,6 @@ def convert_problem(problem) -> ConvertedProblem:
             lessons.append(lesson)
             lesson_courses.append(course_id)
 
-    # --- teacher unavailability (hard 4) ---
     teacher_unavailable: dict[str, set[int]] = {}
     for teacher in problem.get("teachers", []):
         slots = _slot_indices(teacher.get("unavailable", []), slot_index)
@@ -421,18 +380,15 @@ def convert_problem(problem) -> ConvertedProblem:
 
 
 def inject_solution(converted: ConvertedProblem, lessons: list[dict]) -> None:
-    """Injects a canonical assignment into the quickstart lessons' slotRoom values.
+    """Write an earlier result onto the quickstart lessons.
 
-    ``lessons`` is a list of dicts shaped like canonical `Timetable.lessons`,
-    matched to courses by id. Pinned lessons keep their fixed time, and the rest
-    of a course's lessons take its other slots in (day, period) order. room_id
-    is ignored, as `convert_solution` re-matches the rooms: a regular lesson
-    takes its class's home room and a special-room lesson the first free room of
-    its type. Lessons left over stay unassigned (-1) for construction to place.
+    ``lessons`` is a list shaped like ``Timetable.lessons``, matched to courses by id. Pinned lessons keep their
+    time; a course's other lessons take its other slots in (day, period) order, and lessons left over stay
+    unassigned (-1). room_id is ignored: a lesson takes its class's home room, or the first free room of the
+    type it needs.
 
-    Raises ValueError on what `slots_by_course` refuses, and on more slots than
-    a course has free lessons, which is also what a solution moving a fixed
-    lesson comes to.
+    Raises ValueError on what `slots_by_course` refuses, and on more slots than a course has free lessons, as
+    when a fixed lesson was moved.
     """
     table = converted.table
     room_count = len(converted.room_ids)
@@ -472,14 +428,15 @@ def inject_solution(converted: ConvertedProblem, lessons: list[dict]) -> None:
 
 
 def _required_of(converted: ConvertedProblem, index: int) -> str | None:
-    """The special-room type that the lesson of this index needs."""
+    """The special-room type the lesson needs, or None."""
     course = converted.courses_by_id[converted.lesson_courses[index]]
     return converted.subjects_by_id[course["subject_id"]].get("required_room_type")
 
 
 def _matched_special_rooms(converted: ConvertedProblem) -> dict[int, int | None]:
-    """The special-room repair of `convert_solution`: lesson index -> room index, for the placed lessons
-    that need a special room; None where a time has more of them than rooms."""
+    """Lesson index -> room index for the placed lessons that need a special room; None where a time has more of
+    them than rooms.
+    """
     room_count = len(converted.room_ids)
     assignment = converted.table.assignment()
     rooms_of_type: dict[str, list[int]] = {}
@@ -487,7 +444,7 @@ def _matched_special_rooms(converted: ConvertedProblem) -> dict[int, int | None]
         if room_type != CLASS_ROOM_TYPE:
             rooms_of_type.setdefault(room_type, []).append(room_index)
 
-    # Group special-room lessons per (timeslot, required type) and match rooms.
+    # The lessons that need a special room, by (timeslot, type).
     special: dict[tuple[int, str], list[int]] = {}
     for index, slot_room in enumerate(assignment):
         if slot_room < 0:
@@ -514,16 +471,12 @@ def _matched_special_rooms(converted: ConvertedProblem) -> dict[int, int | None]
 
 
 def convert_solution(converted: ConvertedProblem, *, wall_time_seconds: float = 0.0) -> dict:
-    """Turns the engine result (`converted.table`, mutated by solve) back into a
-    canonical Timetable JSON (dict). Lessons are regrouped per course, and
-    teacher_ids get each source course's full tuple back.
+    """The solved `converted.table` as `Timetable` JSON (a dict), with every course's full teacher_ids.
 
-    Special-room repair: the engine cannot hard-prevent placements outside the
-    special rooms, so each timeslot's special-room lessons are matched again —
-    a lesson already in a room of the right type keeps it, the rest get free
-    special rooms. Regular lessons have room_id=null (their own room) and take
-    no special room. A shortage at some time is reported as room_id=null +
-    notes."""
+    The engine can put a lesson outside the room type it needs, so the special rooms are matched again: a lesson
+    in a room of the right type keeps it, the others take free ones. room_id is null for a lesson in the class's
+    own room, and with a note when no special room was free.
+    """
     table = converted.table
     score = table.score
     room_count = len(converted.room_ids)
@@ -540,8 +493,6 @@ def convert_solution(converted: ConvertedProblem, *, wall_time_seconds: float = 
             continue
         day, period = converted.timeslots[slot_room // room_count]
 
-        # room_id is filled only for lessons needing a special room. Regular lessons
-        # are always null (their own room) — the API_SPEC convention.
         room_id = None
         required = _required_of(converted, index)
         if required is not None:
@@ -564,17 +515,14 @@ def convert_solution(converted: ConvertedProblem, *, wall_time_seconds: float = 
             }
         )
 
-    # Hard 0 is FEASIBLE; hard violations left at the time limit are reported as
-    # INFEASIBLE (not proven — local search proves neither optimality nor
-    # infeasibility). The best assignment is still returned, explained in notes.
+    # INFEASIBLE is not proven: it means hard violations are left. The best assignment is returned all the same.
     feasible = score.hard == 0
     if not feasible:
         notes.append(f"hard violations left: {score}")
     return {
         "status": "FEASIBLE" if feasible else "INFEASIBLE",
         "lessons": lessons_out,
-        # The negated engine soft score (approximates the penalty sum). Its unit
-        # differs from the canonical objective — see the soft-objective entry in notes.
+        # Another unit than the canonical objective (see the soft-objective note).
         "objective_value": -score.soft,
         "best_objective_bound": None,
         "wall_time_seconds": wall_time_seconds,

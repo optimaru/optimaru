@@ -2,8 +2,9 @@ from ..._constraint import Constraint
 
 
 class AudienceLevelDiversityCost(Constraint):
-    """**Reward**: a timeslot mixing audience levels — beginners and experts both
-    have somewhere to go. Default: soft, weight 1; a reward, so never hard."""
+    """**Reward**: a timeslot whose talks have different audience levels. Default: soft, weight 1; a reward, so
+    never hard.
+    """
 
     name = "audience_level_diversity_cost"
     label_en = "Audience level diversity (reward)"

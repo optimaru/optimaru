@@ -16,9 +16,7 @@ add_executable(st_test ${OPTIMARU_TESTS_DIR}/school_timetabling/cpp/st_test.cpp)
 target_link_libraries(st_test PRIVATE st_core)
 target_compile_options(st_test PRIVATE -Wall -Wextra)
 
-# Canonical full-parity domain (st::canon): the CP-SAT package's hard and
-# soft constraints on the same engine. Kept as a separate library so the quickstart
-# domain above stays byte-identical for the evaluate.py cross-check.
+# The canonical domain (st::canon), a library of its own beside the quickstart model.
 add_library(st_canon
     st/score/calculation/canonical_score_calculator.cpp
     st/canonical_solver.cpp
@@ -31,16 +29,13 @@ add_executable(st_canonical_test ${OPTIMARU_TESTS_DIR}/school_timetabling/cpp/st
 target_link_libraries(st_canonical_test PRIVATE st_canon)
 target_compile_options(st_canonical_test PRIVATE -Wall -Wextra)
 
-# The constraint assembly (st/canonical_constraints.hpp): the hard and soft
-# constraints, one component each on the engine's DecomposedObjective, checked
-# bit-for-bit against the full recompute.
+# The constraint assembly of st/canonical_constraints.hpp against the full recompute.
 add_executable(st_canonical_plugin_test ${OPTIMARU_TESTS_DIR}/school_timetabling/cpp/st_canonical_plugin_test.cpp)
 target_link_libraries(st_canonical_plugin_test PRIVATE st_canon)
 target_compile_options(st_canonical_plugin_test PRIVATE -Wall -Wextra)
 
-# Solution-quality benchmark vs CP-SAT (benchmarks/school-timetabling/cpp/st_quality_bench.cpp,
-# driven by school-timetabling-quickstart-compare in benchmarks/school-timetabling/cpsat, which also
-# generates the instances it reads).
+# Solution quality against CP-SAT, run by school-timetabling-quickstart-compare
+# (benchmarks/school-timetabling/cpsat), which also makes the instances.
 add_executable(st_quality_bench ${OPTIMARU_BENCHMARKS_DIR}/school-timetabling/cpp/st_quality_bench.cpp)
 target_link_libraries(st_quality_bench PRIVATE st_core)
 target_compile_options(st_quality_bench PRIVATE -Wall -Wextra)

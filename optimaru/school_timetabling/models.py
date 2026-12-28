@@ -1,8 +1,7 @@
-"""The pydantic side of school timetabling: the request, its problem and its result, in JSON.
+"""School timetabling in pydantic: the request, its problem and its result, as JSON.
 
-A `TimetableRequest` is the whole request — the problem (`TimetableProblemModel`, API_SPEC.md's
-`TimetableProblem`) with the settings of one solve — and `solve_request` turns it into a
-`TimetableResultModel`::
+A `TimetableRequest` is the problem (`TimetableProblemModel`) with the settings of one solve; `solve_request`
+turns it into a `TimetableResultModel`::
 
     from optimaru.school_timetabling.models import TimetableRequest, solve_request
 
@@ -10,8 +9,7 @@ A `TimetableRequest` is the whole request — the problem (`TimetableProblemMode
     result = solve_request(request)
     again = solve_request(with_initial_solution(request, result))   # resume from it
 
-`SolveConfig` is the serializable mirror of `SolverConfig`. The pydantic mirror of the
-quickstart domain's `Timetable` is `quickstart.TimetableModel`.
+`SolveConfig` is `SolverConfig` as JSON. The model of a quickstart `Timetable` is `quickstart.TimetableModel`.
 """
 
 from typing import Any, Literal
@@ -48,21 +46,16 @@ __all__ = [
 
 
 class _ObjectiveWeightsBase(StrictModel):
-    """Body of `ObjectiveWeightsModel`. The fields are generated from the constraint catalog."""
+    """The base of `ObjectiveWeightsModel`, whose fields come from the constraint catalog."""
 
     def to_core(self) -> "_core.canon.ObjectiveWeights":
-        # ObjectiveWeights has a field for the soft terms a solve without constraints= can
-        # reweight. A term only in the catalog (no field yet) is dropped at its default weight
-        # and refused at any other, the same rule as a request's ``weights``; a solve with
-        # constraints= skips this mirror and weighs such a term at its pick's weight.
+        # A soft constraint in the catalog without a field in ObjectiveWeights is dropped at its default weight
+        # and refused at any other, as in a request's ``weights``.
         return convert._default_solve_weights(self.model_dump())
 
 
-#: Soft-weight mirror of `ObjectiveWeights`. **The fields are not written by hand** —
-#: names and defaults come from the soft rows of `constraint_info()` (the C++
-#: components' kDefaultLevel / kDefaultWeight), descriptions from the specs. A
-#: new soft component brings its weight field along, so the lists have nowhere
-#: to drift apart.
+#: The fields of `ObjectiveWeightsModel`: names and defaults from the soft rows of `constraint_info()`,
+#: descriptions from the specs. A new soft component gets its field here by itself.
 _objective_weight_fields: dict[str, Any | tuple[Any, Any]] = {
     spec.name: (
         float,
@@ -90,40 +83,32 @@ class CostGroup(StrictModel):
 
 
 class SolveConfig(SolveConfigBase):
-    """Serializable mirror of `SolverConfig` (`to_core()`) and of `quickstart.SolverConfig` (`to_quickstart()`).
+    """`SolverConfig` as JSON (`to_core()`), and `quickstart.SolverConfig` (`to_quickstart()`).
 
-    The common engine settings are the same in both; ``cost.weights`` (the
-    soft weights of a solve without constraints=, keyed by the soft constraint names) applies to the canonical config
-    only — the quickstart config has no such setting.
-
-    ``acceptance.late_acceptance_size`` 0 is automatic: ``clamp(4 * lesson count, 400, 3200)`` on
-    the canonical model and ``clamp(8 * lesson count, 400, 3200)`` on the quickstart one. A
-    positive value is used as it is.
+    ``cost.weights`` are the soft weights of a solve without constraints=, by constraint name; the quickstart
+    config has none. ``acceptance.late_acceptance_size`` 0 is ``clamp(4 * lesson count, 400, 3200)`` on the
+    canonical model and ``clamp(8 * lesson count, 400, 3200)`` on the quickstart one.
     """
 
     cost: CostGroup = Field(default_factory=lambda: CostGroup())
 
     def to_core(self) -> "_core.canon.SolverConfig":
-        """The `SolverConfig` (canonical model), with its soft weights."""
+        """The `SolverConfig` with its soft weights."""
         cfg = self._apply_to(_core.canon.SolverConfig())
         cfg.cost.weights = self.cost.weights.to_core()
         return cfg
 
     def to_quickstart(self) -> "_core.SolverConfig":
-        """The `quickstart.SolverConfig` (weights do not exist in the quickstart domain and are ignored)."""
+        """The `quickstart.SolverConfig`; the soft weights are ignored."""
         return self._apply_to(_core.SolverConfig())
 
 
-# ---------------------------------------------------------------------------
-# The canonical problem: what a request carries
-# ---------------------------------------------------------------------------
-# The pydantic form of the `TimetableProblem` dict that `convert_problem` reads, and of the
-# `Timetable` dict `convert_solution` returns for it. They check field bounds only: references and
-# the calendar limits are checked by `convert_problem`, as for a dict.
+# The canonical problem and its result, the dicts of `convert_problem` and `convert_solution` as models. They
+# check field bounds only; `convert_problem` checks references and the calendar limits.
 
 
 class SlotModel(StrictModel):
-    """One lesson cell: a weekday (0 = Monday) and a 1-based period."""
+    """One cell of the week: a weekday (0 = Monday) and a period from 1."""
 
     day: int = Field(ge=0, le=7, description="The weekday, 0 for Monday.")
     period: int = Field(ge=1, description="The period of the day, 1 for the first.")
@@ -183,7 +168,7 @@ class ClassroomModel(StrictModel):
 
 
 class CourseModel(StrictModel):
-    """One unit to place: a class group, a subject, its teachers and the periods per week."""
+    """What is placed: a class group, a subject, its teachers and the periods per week."""
 
     id: str = Field(description="Id of the course.")
     class_group_id: str = Field(description="Id of the class group that is taught.")
@@ -200,7 +185,7 @@ class CourseModel(StrictModel):
 
 
 class TimetableProblemModel(StrictModel):
-    """The timetabling problem a `TimetableRequest` carries: the pydantic form of the `TimetableProblem` dict."""
+    """The problem of a `TimetableRequest`: the `TimetableProblem` dict as a model."""
 
     calendar: CalendarModel = Field(description="The slots of the week.")
     subjects: list[SubjectModel] = Field(description="The subjects.")
@@ -215,9 +200,9 @@ class TimetableProblemModel(StrictModel):
     )
 
 
-# The parameters that act only through a cost: (field, default, the costs that read it), per
-# part of the problem. fixed_slots and parallel_group are not here: the engine pins and merges
-# them, whatever the constraints.
+# The parameters that act only through a cost: (field, default, the costs that read it), per part of the
+# problem. fixed_slots and parallel_group are not here: the engine pins and merges them, whatever the
+# constraints.
 _TEACHER_COSTS = (
     ("unavailable", [], ("disallowed_slot_cost",)),
     ("max_periods_per_week", None, ("teacher_max_periods_cost",)),
@@ -226,7 +211,7 @@ _TEACHER_COSTS = (
     ("preferred_free_days", [], ("teacher_free_day_cost",)),
 )
 _CLASS_COSTS = (("unavailable", [], ("disallowed_slot_cost",)),)
-# required_room_type is not here either: the room assignment after the solve reads it too.
+# required_room_type is not here: the room assignment after the solve reads it too.
 _SUBJECT_COSTS = (
     ("avoided_periods", [], ("avoided_period_cost",)),
     ("preferred_periods", [], ("non_preferred_period_cost",)),
@@ -238,12 +223,9 @@ _COURSE_COSTS = (
 
 
 def parameter_uses(problem: "TimetableProblemModel | dict") -> list[ParameterUse]:
-    """The parameters `problem` sets away from their defaults that act only through a cost.
-
-    `problem` is a `TimetableProblemModel` or the `TimetableProblem` dict `convert_problem` reads.
-    `solve_request` refuses a ``constraints=`` selection that holds none of a parameter's costs
-    (`optimaru._constraint.require_costs`); a solve without it scores every cost. The table
-    is in docs/input-fields.md."""
+    """The parameters `problem` (a model or its dict) sets that act only through a cost (docs/input-fields.md). A
+    selection without any of their costs is refused.
+    """
     if isinstance(problem, BaseModel):
         problem = problem.model_dump(mode="json")
     uses = []
@@ -257,8 +239,8 @@ def parameter_uses(problem: "TimetableProblemModel | dict") -> list[ParameterUse
         for item in items:
             for field, default, costs in table:
                 value = item.get(field)
-                # A key left out, None, or a 0 where the default is a number is the default:
-                # convert.py reads `or 6`, `or 4`, `or 1`. Keep the two in step.
+                # Missing, None, or 0 where the default is a number means the default, as convert.py reads them
+                # (`or 6`, `or 4`, `or 1`). Keep the two in step.
                 if value is None or (not value and isinstance(default, int)):
                     value = default
                 if is_set(value, default):
@@ -286,7 +268,7 @@ class ScheduledLessonModel(StrictModel):
 
 
 class TimetableResultModel(StrictModel):
-    """What `solve_request` returns: the pydantic form of the `Timetable` dict `convert_solution` builds."""
+    """What `solve_request` returns: the `Timetable` dict of `convert_solution` as a model."""
 
     status: str = Field(description="FEASIBLE or INFEASIBLE from the engine.")
     lessons: list[ScheduledLessonModel] = Field(default_factory=list, description="Every placed lesson.")
@@ -307,7 +289,7 @@ class TimetableResultModel(StrictModel):
 
 
 class StartingSlotModel(BaseModel):
-    """The slot of a starting lesson: a weekday (0 = Monday) and a 1-based period; other keys are ignored."""
+    """The slot of a starting lesson: a weekday (0 = Monday) and a period from 1. Other keys are ignored."""
 
     model_config = ConfigDict(extra="ignore")
 
@@ -316,11 +298,8 @@ class StartingSlotModel(BaseModel):
 
 
 class StartingLessonModel(BaseModel):
-    """One placed period of a starting solution: the course and the slot are all a warm start reads.
-
-    The other fields of a `ScheduledLessonModel` may be there or not, and keys this model does not
-    know are ignored, so a result from another backend (a CP-SAT one, with fields of its own) starts a
-    solve as it is, as it does with `inject_solution`.
+    """One placed period of a starting solution. Only the course and the slot are read; other keys are ignored, so
+    a result of another backend can start a solve as it is.
     """
 
     model_config = ConfigDict(extra="ignore")
@@ -340,7 +319,7 @@ class StartingLessonModel(BaseModel):
 
 
 class StartingSolutionModel(BaseModel):
-    """A starting solution that is not a whole `TimetableResultModel`: ``{"lessons": [...]}`` and nothing else needed."""
+    """A starting solution that is not a whole `TimetableResultModel`: ``{"lessons": [...]}`` is enough."""
 
     model_config = ConfigDict(extra="ignore")
 
@@ -348,12 +327,10 @@ class StartingSolutionModel(BaseModel):
 
 
 class TimetableRequest(SolveRequest):
-    """The timetabling problem with the settings of one solve (see `SolveRequest` for the shared ones).
+    """The timetabling problem with the settings of one solve (see `SolveRequest`).
 
-    ``mode`` picks the model: ``"canonical"`` (every constraint, the package's top level) or
-    ``"quickstart"`` (the approximate `quickstart` domain). ``weights`` are the soft
-    weights (`SolverConfig.cost.weights`) by constraint name, for a solve without ``constraints=``,
-    canonical model only.
+    ``mode`` is ``"canonical"`` (every constraint) or ``"quickstart"`` (the approximate `quickstart` domain).
+    ``weights`` are the soft weights by constraint name, for a canonical solve without ``constraints=``.
     ``initial_solution`` is where the search starts (`with_initial_solution`).
     """
 
@@ -376,22 +353,15 @@ class TimetableRequest(SolveRequest):
 def with_initial_solution(
     problem: TimetableRequest, solution: "TimetableResultModel | StartingSolutionModel | dict[str, Any]"
 ) -> TimetableRequest:
-    """Return a copy of `problem` whose search starts from `solution`.
+    """A copy of `problem` whose search starts from `solution`: what `solve_request` returned (or its dict), or any
+    ``{"lessons": [...]}`` whose lessons have a ``course_id`` and a ``slot``.
 
-    `solution` is what `solve_request` returned, as the model or as its JSON dict, or any
-    ``{"lessons": [...]}`` whose lessons carry a ``course_id`` and a ``slot`` (a result of
-    another backend included; other keys are ignored). It becomes the request's
-    ``initial_solution``, replacing what `problem` had.
+    Lessons are matched by course id. Periods left out are placed by the construction. `fixed_slots` keep their
+    place, and a course's other slots must fit its free periods. room_id is ignored: rooms are assigned anew. A
+    time a course may not use is accepted and costs a hard violation, so an INFEASIBLE result can be resumed.
 
-    Lessons are matched by course id. Periods the solution leaves out are placed by
-    construction, and a solution holding every period is the exact starting point.
-    `fixed_slots` are problem facts: they are kept, and a course's other slots must fit its
-    free periods, so a complete solution that moves a fixed lesson is rejected. room_id is
-    ignored, as it is recomputed from the result. `solve_request` raises ValueError on an
-    unknown course, a slot outside the calendar, a course given twice at one time, more
-    slots than a course has free periods, or parallel sections at different times (see
-    `inject_solution`). A time a course may not use is accepted and scores as a hard
-    violation, so an INFEASIBLE result can be resumed.
+    `solve_request` raises ValueError for an unknown course, a slot outside the calendar, a course given twice
+    at one time, more slots than a course has free periods, or parallel sections at different times.
     """
     if isinstance(solution, BaseModel):
         solution = solution.model_dump(mode="json")
@@ -403,7 +373,7 @@ def with_initial_solution(
 
 
 def _picks_only(constraints) -> list:
-    """The selection as a list, refusing a constraint given by name (picks are `Constraint` specs)."""
+    """The selection as a list; a constraint given by name is refused."""
     picks = list(constraints)
     for pick in picks:
         if isinstance(pick, str):
@@ -416,26 +386,14 @@ def _picks_only(constraints) -> list:
 
 @_api.request_solve("school-timetabling", "TimetableResultModel")
 def solve_request(request: TimetableRequest, *, constraints=None) -> TimetableResultModel:
-    """Solve a pydantic request and return the timetable as a `TimetableResultModel`.
+    """Solve a pydantic request and return the timetable. The request is not changed.
 
-    The request's problem goes through `convert_problem`, its ``initial_solution`` (if any)
-    through `inject_solution`, the compiled `Timetable` through `solve` with the request's
-    settings as the keywords of the same names (``solver_parameters`` and ``weights`` on the
-    `SolverConfig`), and the result through `convert_solution`. A request with
-    ``mode="quickstart"`` takes the same steps in the `quickstart` module. The request is
-    not changed.
+    ``constraints`` is the selection `solve` takes (canonical mode only); None = the defaults. With a selection
+    the request's ``weights`` must stay at their defaults. A parameter whose costs the selection leaves out is
+    refused with ValueError (`parameter_uses`).
 
-    ``constraints`` is the selection `solve` takes (canonical model only): a list of specs
-    (`constraints.get_constraints`); None takes the default set, every constraint at its
-    default weight. With a selection, the request's ``weights`` must stay at the defaults (a
-    selection carries its own weights), and a parameter set away from its default whose
-    costs the selection leaves out is refused with ValueError (`parameter_uses`). Only a
-    selection that demotes `unassigned_lessons_cost` to soft accepts unassigned lessons as
-    a result (partial timetabling).
-
-    The response's penalties are the raw soft counts of the canonical rescore keyed by the
-    soft constraint names, objective_value their sum at the effective soft weights, and status
-    FEASIBLE on hard 0 (INFEASIBLE otherwise; local search proves neither).
+    In the result, ``penalties`` are the raw soft costs by constraint name, ``objective_value`` is their
+    weighted sum, and ``status`` is FEASIBLE when hard is 0, else INFEASIBLE (not proven).
     """
     import time
 
@@ -471,11 +429,11 @@ def solve_request(request: TimetableRequest, *, constraints=None) -> TimetableRe
     if request.weights is not None:
         config.cost.weights = convert._default_solve_weights(request.weights)
     converted = convert.convert_problem(problem)
-    if lessons is not None:  # a bad starting timetable is reported first, as before 0.13
+    if lessons is not None:  # a bad starting timetable is reported first
         convert.inject_solution(converted, lessons)
     if constraints is not None:
         constraints = _picks_only(constraints)
-        # Refused before the parameter check: a selection carries its own weights.
+        # Refused before the parameter check, because a selection has its own weights.
         _check_selection_weights(constraints, config.cost.weights)
     constraints = check_parameters(
         parameter_uses(problem),
@@ -485,7 +443,7 @@ def solve_request(request: TimetableRequest, *, constraints=None) -> TimetableRe
         reference=lambda plan: disruption_reference(request, plan),
     )
     start = time.perf_counter()
-    # The function that solves here: this one is what the API's side runs, and it must not send.
+    # The function that solves here: this code also runs on the API's side, which must not send.
     solve.__wrapped__(converted.table, config=config, constraints=constraints, **settings)
     wall = time.perf_counter() - start
     result = convert.convert_solution(
@@ -498,11 +456,9 @@ def solve_request(request: TimetableRequest, *, constraints=None) -> TimetableRe
 
 
 def _converted(request: TimetableRequest, solution: Any) -> convert.ConvertedProblem:
-    """The compiled problem of `request` holding `solution` (as `with_initial_solution` takes it).
-
-    Its lessons get the slots of the solution as `convert.inject_solution` places them: per
-    course (or parallel group), the fixed slots first, then a block, then the rest in
-    (day, period) order. Periods the solution leaves out stay unassigned."""
+    """The compiled problem of `request` holding `solution` (as `with_initial_solution` takes it). Periods the
+    solution leaves out stay unassigned.
+    """
     starting = with_initial_solution(request, solution).initial_solution
     converted = convert.convert_problem(request.model_input.model_dump(mode="json", exclude_none=True))
     convert.inject_solution(converted, starting.model_dump(mode="json")["lessons"])
@@ -510,23 +466,23 @@ def _converted(request: TimetableRequest, solution: Any) -> convert.ConvertedPro
 
 
 def disruption_reference(request: TimetableRequest, reference: Any) -> "_core.canon.Timetable":
-    """The reference of a ``DisruptionCost`` pick on `request`: `reference` (a timetable, or its JSON)
-    as the engine reads it, lesson by lesson (`_converted`).
+    """`reference` (a timetable or its JSON) as the ``DisruptionCost`` reference on `request`. ``solve_request``
+    converts its reference itself.
 
-    The engine compares lessons, and a course's lessons take its slots in order: start the solve
-    from the reference too (`with_initial_solution`), so that the lessons line up and a course
-    whose periods stay put costs nothing. `disruption()` compares course by course.
-    ``solve_request`` calls it for a ``DisruptionCost`` reference given as a timetable."""
+    The engine compares lesson by lesson, and a course's lessons take its slots in order. Start the solve from
+    the reference too (`with_initial_solution`), so that the lessons line up and periods that stay put cost
+    nothing. `disruption()` compares course by course.
+    """
     return _converted(request, reference).table
 
 
 def _keep_reference_lessons(plan: convert.ConvertedProblem, reference: convert.ConvertedProblem) -> None:
     """Renumber the lessons of `plan` within each course (or parallel group) to match `reference`.
 
-    A course's weekly periods are interchangeable lessons, and `inject_solution` hands out
-    a course's slots in order, so one period moved can shift the lessons after it. Here a
-    lesson keeps its reference slot wherever `plan` gives the course that slot, and the
-    course's other slots go to its other lessons: only the periods that really moved differ."""
+    A course's periods are interchangeable, and `inject_solution` hands out its slots in order, so one moved
+    period can shift the lessons after it. Here a lesson keeps its reference slot where `plan` has it, and only
+    the periods that moved differ.
+    """
     slots, earlier = plan.table.assignment(), reference.table.assignment()
     for group in plan.groups:
         left = [slots[i] for i in group.lesson_indices]
@@ -546,13 +502,13 @@ def disruption(
     solution: "TimetableResultModel | StartingSolutionModel | dict[str, Any]",
     reference: "TimetableResultModel | StartingSolutionModel | dict[str, Any]",
 ) -> DisruptionReport:
-    """How far `solution` moved from `reference`, two timetables of `request` matched by course id and slot.
+    """How far `solution` moved from `reference`, two timetables of `request` matched by course id and slot
+    (canonical mode only).
 
-    ``changed`` is the weekly periods at another time than in `reference`, or now unassigned (what
-    `DisruptionCost` counts), and ``by_unit`` the same by the ``(day, period)`` they left. A course's
-    periods are interchangeable: one moved from Monday 1 to Friday 3 counts 1, wherever it sits
-    among the course's other periods. `reference` may be a timetable of an earlier request: courses
-    or periods it leaves out are new and never count. Canonical model only."""
+    ``changed``: weekly periods at another time, or now unassigned (what `DisruptionCost` counts). ``by_unit``:
+    the same by the ``(day, period)`` they left. The periods of a course are interchangeable: one moved from
+    Monday 1 to Friday 3 counts 1. Courses and periods the reference leaves out are new and never count.
+    """
     earlier = _converted(request, reference)
     plan = _converted(request, solution)
     _keep_reference_lessons(plan, earlier)

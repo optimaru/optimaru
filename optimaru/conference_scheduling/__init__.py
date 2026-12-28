@@ -1,10 +1,7 @@
-"""Conference scheduling — Python wrapper of the C++ solver on the optimaru engine.
+"""Conference scheduling: give every talk a timeslot and a room.
 
-`Timeslot`/`Room`/`Speaker`/`Talk`/`ConferenceSchedule`/`Score`/`Solver`/
-`SolverConfig`/`calculate_score`/`constraint_costs`/`constraint_info` come from the
-compiled C++ core (`_core`). `Talk.slot_room` is the decision variable
-(-1 == unassigned; the value is the composite encoding timeslot_index * room_count + room_index),
-and solve changes it and `score` in place::
+A `ConferenceSchedule` is problem and solution in one object, and each talk's ``slot_room`` is the decision:
+``timeslot_index * room_count + room_index`` (-1 = unassigned). `solve` changes it and `score` in place::
 
     import optimaru.conference_scheduling as cs
 
@@ -12,15 +9,12 @@ and solve changes it and `score` in place::
     cs.solve(schedule, time_limit_seconds=10.0, random_seed=42)
     print(schedule.score, schedule.assignment())
 
-Score: the 37 constraints at their default weights,
-17 hard and 20 soft; three of the soft ones (`*_diversity_cost`) are
-rewards. `constraint_costs(schedule)` gives every constraint's raw cost (the only
-per-constraint surface), and
-`constraint_info()` lists every constraint with its default level and weight. Pick or
-re-weight constraints with `solve(..., constraints=...)` (see
+The score has 37 constraints by default, 17 hard and 20 soft; three of the soft ones (`*_diversity_cost`) are
+rewards. `constraint_costs(schedule)` gives the raw cost of each, `constraint_info()` the default levels and
+weights, and ``solve(..., constraints=...)`` picks or re-weights them (see
 `optimaru.conference_scheduling.constraints`).
 
-The pydantic mirror (for serialization) is in `optimaru.conference_scheduling.models`.
+`optimaru.conference_scheduling.models` has the same shapes in pydantic, for JSON.
 """
 
 from typing import TypeVar
@@ -52,7 +46,7 @@ from .models import ConferenceScheduleModel, disruption, solve_request, with_ini
 from .models import disruption_reference as _disruption_reference
 from .models import parameter_uses as _parameter_uses
 
-# The settings by stage of the solve (optimaru._config): config.stop, config.perturbation, ...
+# The settings by stage of the solve (`optimaru._config`): config.stop, config.perturbation, ...
 SolverConfig = _grouped(SolverConfig, module=__name__)
 
 __all__ = [
@@ -97,30 +91,23 @@ def solve(
     config: SolverConfig | None = None,
     constraints=None,
 ) -> _Problem:
-    """High-level API that solves a schedule and returns it in the same shape.
+    """Solve `schedule` and return it solved.
 
-    ``schedule`` is a `ConferenceSchedule` or a `models.ConferenceScheduleModel` (converted, solved, and
-    returned as a new model; the one passed in is left as it was).
+    A `ConferenceSchedule` is solved in place; a `models.ConferenceScheduleModel` is not changed: a new solved
+    model comes back.
 
-    ``config`` becomes the base settings (`_core.SolverConfig`, or an object with
-    `to_core()` — `models.SolveConfig`). None = engine defaults (30 s budget).
-    Explicit keyword arguments override config.
+    ``config`` holds the base settings (a `SolverConfig` or a `models.SolveConfig`; None = the engine's
+    defaults: 30 s); the other keywords override it. ``stop_at_first_feasible`` stops as soon as hard is 0.
+    ``full_assert`` checks every incremental score against a full recompute (debugging, much slower).
 
-    ``stop_at_first_feasible`` stops as soon as hard 0 is reached
-    (``stop.target_score = (0, -inf)``).
-
-    ``full_assert`` re-verifies every incremental score against a full recompute
-    (a debugging aid; much slower).
-
-    ``constraints`` picks the cost function directly (see
-    `optimaru.conference_scheduling.constraints`). Only the listed constraints are scored;
-    None uses all 37 default constraints at their default weights::
+    ``constraints`` is the cost function (see `optimaru.conference_scheduling.constraints`), None = the
+    defaults::
 
         from optimaru.conference_scheduling.constraints import get_constraints
         cs.solve(schedule, constraints=get_constraints())
 
-    A model that sets a parameter whose costs the selection leaves out is refused with
-    ValueError (`models.parameter_uses`); an engine object is solved as it is.
+    A model that sets a parameter whose costs the selection leaves out is refused with ValueError
+    (`models.parameter_uses`).
     """
     if config is not None and not isinstance(config, SolverConfig):
         if not hasattr(config, "to_core"):

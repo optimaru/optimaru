@@ -5,10 +5,8 @@
 
 namespace st::canon {
 
-// classConflictCost — hard, weight 1. Raw cost per slot = the number of
-// pairs of same-class lessons on it (C(n, 2) per (classGroup, slot)
-// occupancy cell; a merged parallel group is one occupancy unit), so 0 = no
-// class has two lessons at once.
+// Pairs of one class's lessons at the same time: C(n, 2) per class and slot. A merged parallel
+// group counts as one lesson.
 struct ClassConflictCost final : SlotLoadConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;

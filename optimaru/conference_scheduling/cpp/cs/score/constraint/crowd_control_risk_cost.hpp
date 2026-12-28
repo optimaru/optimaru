@@ -5,12 +5,8 @@
 
 namespace cs {
 
-// Hard, weight 1: crowdControlRiskCost — a talk with a crowd-control risk
-// sharing its timeslot with two or more other risky talks — the shape that
-// overwhelms the corridors.
-// Raw cost (one global total) = the sum of the timeslot's duration for each
-// risky talk (crowd_control_risk > 0) in a timeslot holding three or more
-// risky talks; 0 = no violation (no timeslot holds three or more risky talks).
+// Risky talks (crowd_control_risk > 0) in a timeslot that holds three or more of them. Raw cost =
+// slot duration per such talk.
 struct CrowdControlRiskCost final : BreakdownConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;

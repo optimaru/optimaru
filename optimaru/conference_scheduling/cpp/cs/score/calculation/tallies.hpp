@@ -9,66 +9,35 @@
 
 namespace cs {
 
-// Every constraint's raw units (a Breakdown) kept up from the talks' joins and
-// leaves, without a full recompute. Both scoring paths read it: the
-// incremental calculator folds it with the default weights, and the
-// constraint assembly's 37 components each select their own term out of it
-// (cs/score/constraint/common.hpp), so a component keeps its own weight and level.
+// Every constraint's raw units (a Breakdown), kept up to date as talks join and leave cells. All
+// sums are integers, so they equal ScoreCalculator::breakdownOfPrepared exactly.
 //
-// Every constraint is either
-//   - unary (the tag/availability/compatibility family): a pure function of
-//     (talk, timeslot, room). reset precompiles per-(talk, timeslot) and
-//     per-(talk, room) count tables, so a change is O(1);
-//   - pairwise (conflicts, diversity, prerequisites, pause, ...): summed
-//     against AGGREGATES of the other assigned talks instead of talk by
-//     talk. Every pairwise term is a sum over the other slot of
-//     (slot-pair coefficient) x (count of matching talks in that slot), so
-//     per-slot per-tag occupancy counters answer a whole change in
-//     O(timeslots x tags-of-the-talk): tag-conflict terms read per-slot
-//     per-tag counts (theme/sector/content/mutex, the theme x audience joint
-//     table, per-level content counts for the flow constraint, per-level and
-//     per-language counts for the diversity rewards), roomConflictCost reads
-//     a (slot, room) occupancy grid, and popularTalksRoomSizeCost reads
-//     per-capacity-class Fenwick trees over the favorite-count ranks (count +
-//     duration-sum prefixes). The only per-talk sweeps left are the genuinely
-//     sparse relations: talks sharing a speaker (speakerConflictCost, pause)
-//     and the prerequisite adjacency, both walked over precompiled short
-//     lists. All sums are integer, so every term equals the full recompute's
-//     (ScoreCalculator::breakdownOfPrepared) exactly;
-//   - occupancy-shaped (crowdControlRiskCost): per-timeslot risk>0 counters
-//     with the slot total maintained under the counter change, O(1);
-//   - grouped (speakerMakespanCost): per-speaker day counters; a change
-//     refreshes only the changed talk's speakers, O(speakers x days).
-//
-// Unassigned talks contribute nothing, so a partly built schedule scores.
+//   - One talk (tags, availability, type): tag counts per (talk, slot) and per (talk, room), built
+//     by reset. O(1).
+//   - Pairs: counts per slot and tag of the other talks, O(slots x tags of the talk). Popularity
+//     uses Fenwick trees over the favorite ranks. Shared speakers and prerequisites walk short
+//     lists.
+//   - Crowd risk: a counter per slot. Speaker makespan: day counters per speaker.
 class ConferenceTallies {
 public:
-    // Builds the tables for a prepared schedule (ScoreCalculator::prepare)
-    // and inserts every assigned talk. The schedule must outlive the tallies'
-    // use; only its facts are read after this (the values come through
-    // insert/retract).
+    // Builds the tables for a prepared schedule and inserts every assigned talk. `schedule` must
+    // outlive the tallies.
     void reset(const ConferenceSchedule& schedule);
-    // `talk` joins `slotRoom` (leaving first the value it holds) / leaves the
-    // value it holds (no-op when it holds none). retract does not check which
-    // value that is: a caller that hears a move's join before its leave
-    // checks valueOf first (BreakdownProjection does).
+    // `talk` joins `slotRoom`, leaving first the value it holds; retract leaves the value it holds,
+    // if any. retract does not check which value that is: compare valueOf first.
     void insert(int talk, int slotRoom);
     void retract(int talk);
 
     const Breakdown& breakdown() const { return breakdown_; }
     int valueOf(int talk) const { return assign_[talk]; }
 
-    // O(1) check whether the talk's CURRENT value visibly carries hard units:
-    // a type-incompatible cell, a required/prohibited tag violation, an
-    // unavailable speaker or room, or a shared (slot, room) cell. Sparse
-    // cross-cell families (speaker conflict across rooms, prerequisites,
-    // pause, mutex, crowd) are not checked: a selection bias for the search,
-    // not a score term. False when unassigned.
+    // Whether the talk's cell visibly breaks a hard constraint: type, required or prohibited tags,
+    // availability, or a shared (slot, room) cell. O(1). A bias for the search, so conflicts across
+    // cells are not checked.
     bool isHotTalk(int talk) const;
 
 private:
-    // Per (talk, timeslot) and per (talk, room) tag counts, one per
-    // constraint (the four hard then the four soft ones).
+    // One count per tag constraint, for one talk in one timeslot or room.
     struct TagCounts {
         int talkRequired = 0;
         int talkProhibited = 0;
@@ -91,15 +60,13 @@ private:
     std::vector<int> assign_;  // slotRoom per talk (-1 == unassigned)
     Breakdown breakdown_;
 
-    // Unary count tables.
     std::vector<TagCounts> slotTags_;  // talk x slot
     std::vector<TagCounts> roomTags_;  // talk x room
     std::vector<int> unavailSpkCnt_;   // talk x slot: unavailable speakers
     std::vector<char> slotCompat_;     // talk x slot
     std::vector<char> roomCompat_;     // talk x room
 
-    // Dense per-family tag indices (the shared interned pool remapped to
-    // 0..familySize-1 so per-slot count tables stay small).
+    // Tag ids per family, 0..size-1.
     int themeDim_ = 1;                        // T
     int sectorDim_ = 1;                       // Sec
     int audDim_ = 1;                          // A
@@ -115,13 +82,12 @@ private:
     std::vector<int> lvlD_;                   // per talk, dense level index
     std::vector<int> langD_;                  // per talk, dense language
 
-    // Sparse relations.
     std::vector<std::vector<int>> spkTalks_;   // speaker -> talks
     std::vector<std::vector<int>> prereqRev_;  // i -> talks that require i
     std::vector<std::uint64_t> seen_;          // epoch stamps, per talk
     std::uint64_t epoch_ = 0;
 
-    // Assignment aggregates (updated on every insert/retract).
+    // Counts of the assigned talks.
     std::vector<int> slotCnt_;        // talks per slot
     std::vector<int> cellCnt_;        // talks per (slot, room)
     std::vector<int> themeCnt_;       // slot x T
@@ -135,9 +101,8 @@ private:
     std::vector<int> levelCnt_;       // slot x L
     std::vector<int> langCnt_;        // slot x G
 
-    // popularTalksRoomSizeCost: per capacity class (distinct room capacities,
-    // ascending), Fenwick trees over the dense favorite-count rank storing
-    // talk counts and slot-duration sums.
+    // popularTalksRoomSizeCost: per distinct room capacity (ascending), Fenwick trees over the
+    // favorite ranks with talk counts and duration sums.
     int capDim_ = 0;                         // K distinct capacities
     int favDim_ = 0;                         // F distinct favoriteCounts
     std::vector<int> capVal_;                // class -> capacity
@@ -148,29 +113,25 @@ private:
     std::vector<int> capTotalCnt_;           // K
     std::vector<std::int64_t> capTotalDur_;  // K
 
-    // crowdControlRiskCost occupancy: risk>0 talks per timeslot.
+    // Talks with risk > 0 per timeslot.
     std::vector<int> crowdCnt_;
-    // speakerMakespanCost: assigned-talk counts per (speaker, dense day).
+    // Assigned talks per (speaker, day).
     std::vector<int> speakerDayCnt_;
 
-    // Adds sign x the pairwise units of talk i at (slot, room) against every
-    // OTHER assigned talk, read from the aggregates (which must not contain
-    // i at call time).
+    // Adds sign x the pair units of `talk` at (slot, room) against the other assigned talks. The
+    // counts must not contain `talk`.
     void addPairUnits(int talk, int slot, int room, std::int64_t sign);
-    // Adds (sign=+1) / removes (sign=-1) talk i at (slot, room) to/from the
-    // aggregates.
+    // Adds (sign = 1) or removes (sign = -1) `talk` in the counts.
     void applyAggregates(int talk, int slot, int room, int sign);
     void addUnaryUnits(int talk, int slot, int room, std::int64_t sign);
-    // crowdControlRiskCost slot units under a counter change (f(k) = k >= 3 ?
-    // k * slotDur : 0).
+    // A slot with k risky talks costs k * its duration when k >= 3, else 0.
     void applyCrowdDelta(int slot, int newCount, int oldCount);
-    // The talk's speakers' makespan units around one day-counter change.
     void applySpeakerDays(int talk, int slot, int sign);
     std::int64_t makespanUnitsOf(int speaker) const;
 
-    // Fenwick helpers over the flattened per-class trees.
+    // One of the Fenwick trees above.
     void favAdd(int capClass, int rank, int cnt, std::int64_t dur);
-    // Sum of counts / durations with rank <= the given rank.
+    // Sums over the ranks <= `rank`.
     void favPrefix(int capClass, int rank, int& cnt, std::int64_t& dur) const;
 };
 

@@ -1,14 +1,10 @@
-"""Pydantic v2 mirror of the engine domain — for JSON serialization/deserialization.
+"""The conference schedule and its solver settings in pydantic, as JSON::
 
-Mirrors `_core`'s Timeslot/Room/Speaker/Talk/ConferenceSchedule and SolverConfig
-1:1. Use it to store or transfer the engine shape as-is (debug dumps, regression
-snapshots, ...)::
+from optimaru.conference_scheduling.models import ConferenceScheduleModel
 
-    from optimaru.conference_scheduling.models import ConferenceScheduleModel
-
-    model = ConferenceScheduleModel.from_core(schedule)  # engine -> pydantic
-    clone = ConferenceScheduleModel.model_validate_json(model.model_dump_json())
-    schedule2 = clone.to_core()                          # pydantic -> engine
+model = ConferenceScheduleModel.from_core(schedule)  # engine -> pydantic
+clone = ConferenceScheduleModel.model_validate_json(model.model_dump_json())
+schedule2 = clone.to_core()                          # pydantic -> engine
 """
 
 from pydantic import Field, model_validator
@@ -45,7 +41,7 @@ __all__ = [
 
 
 class TimeslotModel(StrictModel):
-    """A time slot. In minutes (shared origin; midnight boundaries are multiples of 1440)."""
+    """A time slot in minutes from one shared origin; midnights are multiples of 1440."""
 
     id: str
     start_minute: int = Field(ge=0)
@@ -61,7 +57,7 @@ class TimeslotModel(StrictModel):
 
 
 class RoomModel(StrictModel):
-    """A room. unavailable_timeslots are timeslot indices."""
+    """A room. `unavailable_timeslots` are timeslot indices."""
 
     id: str
     name: str = ""
@@ -86,7 +82,7 @@ class SpeakerModel(StrictModel):
 
 
 class TalkModel(StrictModel):
-    """Slot_room is the composite timeslot*room variable (-1 = unassigned)."""
+    """A talk. `slot_room` is ``timeslot_index * room_count + room_index`` (-1 = unassigned)."""
 
     code: str
     title: str = ""
@@ -129,8 +125,9 @@ class ConferenceScheduleModel(StrictModel):
 
     @model_validator(mode="after")
     def _check_indices(self):
-        """Raw positions the engine reads without a range check. The positions listed on
-        timeslots, rooms and speakers and in `prerequisite_talks` it skips when out of range."""
+        """The positions the engine reads without a range check. It skips the other ones (`prerequisite_talks`,
+        those on timeslots, rooms and speakers) when out of range.
+        """
         type_count = len(self.talk_types)
         speaker_count = len(self.speakers)
         value_count = len(self.timeslots) * len(self.rooms)
@@ -242,31 +239,27 @@ class ConferenceScheduleModel(StrictModel):
 
 
 class _ConferenceAcceptance(AcceptanceGroup):
-    # 0 = automatic (clamp(8 * talk count, 800, 3200)). A positive value is used as-is.
-    # Consecutive local search runs sharing one time limit (each segment restarts from the
-    # previous segment's best; see cs/solver.hpp).
+    # Consecutive local-search runs that share the time limit, each from the best solution so far.
     restart_segments: int = Field(default=8, ge=1)
 
 
 class _ConferenceStrategies(StrictModel):
-    # Ruin & recreate also as an ordinary move judged by the acceptor. Negative = automatic
-    # (0.2 / slotRoomCount, the budget-share rule; see benchmarks/school-timetabling/RESULTS.md), 0 = off.
+    # Ruin and recreate as an ordinary move. Negative = 0.2 / the number of (timeslot, room) cells, 0 = off.
     ruin_recreate_weight: float = -1.0
     ruin_recreate_max_ruin: int = Field(default=12, ge=1)
-    # A best-improvement descent over one nearby pair (default 0 = off).
+    # A best-improvement descent over one nearby pair; 0 = off.
     descent_weight: float = Field(default=0.0, ge=0)
 
 
 class _ConferenceSelection(StrictModel):
-    # Steer change moves to type-compatible (timeslot, room) cells (see cs/solver.hpp).
+    # The share of change moves drawn from the cells that accept the talk's type.
     compatible_value_probability: float = Field(default=0.9, ge=0, le=1)
-    # Pick move targets among talks with hard violations (0 = off). Measured to help only around
-    # scaled:120 (a 120-talk instance of the quality bench's former generator), so off by default.
+    # The probability of picking a talk with a hard violation; 0 = off.
     hot_talk_probability: float = Field(default=0.0, ge=0, le=1)
 
 
 class SolveConfig(SolveConfigBase):
-    """Serializable mirror of `_core.SolverConfig`: the shared groups, with conference scheduling's own settings in them."""
+    """`SolverConfig` as JSON."""
 
     acceptance: _ConferenceAcceptance = Field(default_factory=_ConferenceAcceptance)
     strategies: _ConferenceStrategies = Field(default_factory=_ConferenceStrategies)
@@ -336,10 +329,8 @@ _TIMESLOT_COSTS = (
 
 def parameter_uses(schedule: ConferenceScheduleModel) -> list[ParameterUse]:
     """The parameters `schedule` sets that act only through a cost (docs/input-fields.md). A selection without any
-    of their costs is refused.
-
-    The timeslots' `talk_types`, their times and a talk's `talk_type` describe the problem itself and are not
-    checked; neither are pins.
+    of their costs is refused. The timeslots, a talk's `talk_type` and pins describe the problem itself and are
+    not checked.
     """
     uses = []
     for kind, items, key, table in (
@@ -352,7 +343,7 @@ def parameter_uses(schedule: ConferenceScheduleModel) -> list[ParameterUse]:
             for field, default, costs in table:
                 if is_set(getattr(item, field), default):
                     uses.append(ParameterUse(f"{kind} {getattr(item, key)}", field, default, costs))
-    # 0 asks for no pause at all, so it needs no cost either.
+    # 0 asks for no pause, so it needs no cost.
     if schedule.minimum_consecutive_talks_pause_in_minutes not in (30, 0):
         uses.append(
             ParameterUse(
@@ -363,20 +354,14 @@ def parameter_uses(schedule: ConferenceScheduleModel) -> list[ParameterUse]:
 
 
 def with_initial_solution(problem, solution):
-    """Return a copy of `problem` whose search starts from `solution`.
+    """A copy of `problem` whose search starts from `solution`: a solved model, or a dict of that shape.
 
-    `solution` is what a solve returns (`ConferenceScheduleModel.from_core`), or a plain
-    dict of that shape (the JSON the API returned). Talks are matched by code. A talk
-    left out becomes unassigned and the construction heuristic places it, and only
-    it, so a complete solution starts the search exactly from it. `problem` is not
-    mutated. Pinned talks keep their value on `problem`, whatever `solution` says.
+    Talks are matched by code. One left out is unassigned and placed by the construction. Pinned talks keep
+    their value on `problem`.
 
-    `slot_room` is the composite `timeslot_index * room_count + room_index`, so it is
-    only valid for the same timeslots and rooms in the same order: ValueError if
-    `solution` lists different ones.
-
-    Raises ValueError naming the talk for an unknown or repeated code and for a
-    `slot_room` outside -1..slot_room_count - 1.
+    `slot_room` is an index into the timeslots and rooms, so it is only valid for the same ones in the same
+    order. Raises ValueError for other timeslots or rooms, an unknown or repeated code, and a `slot_room` out of
+    range.
     """
     if not isinstance(problem, ConferenceScheduleModel):
         raise TypeError(f"problem must be a ConferenceScheduleModel: {type(problem)!r}")
@@ -397,23 +382,23 @@ def with_initial_solution(problem, solution):
 
 
 def disruption(solved, reference) -> DisruptionReport:
-    """How far `solved` (a solved model) moved from `reference` (another, or its dict), matched by talk code.
+    """How far `solved` moved from `reference`, two solved models (or dicts) matched by talk code.
 
-    ``changed`` is the talks in another timeslot or room than in `reference`, or now unscheduled
-    (what `DisruptionCost` counts), ``by_unit`` the same by the ``(timeslot id, room id)`` they left.
-    `reference` may be a plan of an earlier schedule on the same timeslots and rooms: talks it leaves
-    out are new and never count."""
+    ``changed``: talks in another timeslot or room, or now unscheduled (what `DisruptionCost` counts).
+    ``by_unit``: the same by the ``(timeslot id, room id)`` they left. Talks the reference leaves out are new
+    and never count.
+    """
     from .constraints import DisruptionCost
 
     plan = with_initial_solution(solved, solved).to_core()
     earlier = with_initial_solution(solved, reference).to_core()
-    # The engine's values: slot_room = timeslot index * room count + room index.
+    # In the order of slot_room.
     units = [(timeslot.id, room.id) for timeslot in solved.timeslots for room in solved.rooms]
     return disruption_report(_core.constraint_costs, DisruptionCost, plan, earlier, units)
 
 
 class ConferenceScheduleRequest(SolveRequest):
-    """The conference schedule with the settings of one solve (see `SolveRequest` for those)."""
+    """The conference schedule with the settings of one solve (see `SolveRequest`)."""
 
     model_input: ConferenceScheduleModel
 

@@ -2,7 +2,7 @@ from ..._constraint import Constraint
 
 
 class AudienceTypeThemeTrackConflictCost(Constraint):
-    """Two overlapping talks sharing **both** a theme track and an audience type. Default: soft, weight 1."""
+    """Two overlapping talks sharing both a theme track and an audience type. Default: soft, weight 1."""
 
     name = "audience_type_theme_track_conflict_cost"
     label_en = "Audience type and theme track conflict"

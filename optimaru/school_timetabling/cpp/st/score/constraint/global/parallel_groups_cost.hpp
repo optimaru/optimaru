@@ -5,18 +5,9 @@
 
 namespace st::canon {
 
-// parallelGroupsCost — hard, weight 1, NOT level-flippable (structural). The
-// CP-SAT reference's rule for the parallel_group field: the sections of one
-// parallel_group (a class split into groups taught at the same time) placed
-// at different times. Raw cost = 0 by construction in this domain: the
-// conversion layer merges each parallel group into ONE merged Lesson per
-// weekly period (teachers = the union, room demand = the sum, one class
-// occupancy), so its sections cannot be split.
-//
-// It is a real component so the catalog, the weight/level/exponent knobs and
-// constraint_costs() cover parallel_groups_cost like every other constraint:
-// level='soft' is refused (soft() throws), level='hard' is a no-op, a weight or
-// an exponent are accepted and scale a zero.
+// Sections of one parallel group at different times. Always 0: a group is merged into one lesson
+// per weekly period. It is a component so that the catalog and the knobs cover it like any other;
+// it stays hard (soft() throws).
 struct ParallelGroupsCost final : MemberChangeGlobalConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;

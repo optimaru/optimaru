@@ -2,11 +2,9 @@ from ..._constraint import Constraint
 
 
 class DisallowedSlotCost(Constraint):
-    """Lessons on a time their course may not use. Default: hard, weight 1.
-
-    Forbidden slots and teacher/class unavailability are folded into one
-    allowed-slot table by the conversion. Engine-only: the CP-SAT reference
-    never creates a variable for such a time."""
+    """Lessons on a time their course may not use: forbidden slots and teacher or class unavailability. Default:
+    hard, weight 1.
+    """
 
     name = "disallowed_slot_cost"
     label_en = "Disallowed times"
