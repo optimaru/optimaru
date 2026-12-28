@@ -210,6 +210,6 @@ registered on that solver to the starts. A use case with moves of its own uses `
 
 ## Where to extend
 
-Most additions are a move (step 6) or a cost (step 7) for one use case. [`CONTRIBUTING.md`](../CONTRIBUTING.md) has
-the short recipes and [Extending a use case](extending.md) the full steps. A change to the engine itself must keep
-every use case's seeded results and speed: [Changing the engine](../CONTRIBUTING.md#changing-the-engine).
+Most additions are a move (step 6) or a cost (step 7) for one use case: [Extending a use case](extending.md) has the
+steps. A change to the engine itself must keep every use case's seeded results and speed:
+[Changing the engine](../CONTRIBUTING.md#changing-the-engine).

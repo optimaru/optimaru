@@ -23,12 +23,12 @@
 
 1. Python, from the root: `uv sync && uv run pytest -q`. For one use case, `export OPTIMARU_USE_CASES=<use case>` first and keep it exported; the contract tests then skip the others. uv rebuilds when C++ under `optimaru/` changes; `uv sync --reinstall-package optimaru` forces it.
 2. C++: `cmake -B build && cmake --build build -j && ctest --test-dir build`. `-DOPTIMARU_USE_CASES=<use case>` (or `none`) narrows it.
-3. After a change to threads, ownership or index arithmetic in `core/`, run the C++ tests with `-DOPTIMARU_SANITIZE=address,undefined` and with `=thread` ([Sanitizers](CONTRIBUTING.md#sanitizers)).
+3. After a change to threads, ownership or index arithmetic in `core/`, run the C++ tests with `-DOPTIMARU_SANITIZE=address,undefined` and with `=thread` ([Sanitizers](docs/testing.md#sanitizers)).
 4. Format: `uv run ruff check --fix . && uv run ruff format .` and `git ls-files -z '*.cpp' '*.hpp' | xargs -0 uv run clang-format -i`. Guides and notebooks keep their hand layout.
 5. `python3 scripts/check_license_headers.py`
 
 - The only ruff configuration is the root `pyproject.toml`. A new benchmark package whose name does not end in `_cpsat` goes into its `known-first-party` list.
-- Coverage: CI fails below the `min-lines` / `min-functions` floors in `ci.yml`. Raise them when coverage goes up, never lower them to pass ([Coverage](CONTRIBUTING.md#coverage)).
+- Coverage: CI fails below the `min-lines` / `min-functions` floors in `ci.yml`. Raise them when coverage goes up, never lower them to pass ([Coverage](docs/testing.md#coverage)).
 - The tests never solve on the optimaru API: `tests/conftest.py` sets a key aside, and `tests/test_api.py` uses a local stand-in.
 - macOS: if a native build fails to link with the default SDK, point `SDKROOT` at an older one (`ls /Library/Developer/CommandLineTools/SDKs/`), for both the cmake and the `uv sync` builds.
 
@@ -36,7 +36,7 @@
 
 `tests/test_layout.py` checks most of this section.
 
-- The engine is header-only in `core/optimaru/`, one folder per step of a solve ([table in the README](README.md#engine-layout)), with no domain code. Python tests and C++ tests mirror the package in `tests/`.
+- The engine is header-only in `core/optimaru/`, one folder per step of a solve ([map](docs/architecture.md#engine-layout)), with no domain code. Python tests and C++ tests mirror the package in `tests/`.
 - A use case is a subpackage `optimaru/<use case>/`. Its `cpp/` holds only `CMakeLists.txt`, `bindings.cpp`, `main.cpp` (the demo) and `<ns>/`, named after its C++ namespace, with each header beside its `.cpp`.
 - Inside `<ns>/` files go by role, under the engine's folder names. Nothing sits loose in `score/` or `move/`:
   - `solver.hpp`, `solver.cpp`, `constraints.hpp` at the top; `model/` for the domain, demo data and travel times
@@ -115,12 +115,13 @@
 
 - Before finishing, grep the docs for every name you touched and check each hit against the code. Run the README examples your change affects.
 - Constraint tables (Python name, C++ component, default level and weight, flippability, rewards) must equal `<package>.constraint_info()`.
-- Enterprise tables in the guides and the list in `docs/use-cases/README.md` must equal `enterprise_constraints()`, and so must the counts in `README.md`, `docs/pypi.md` and `CHANGELOG.md` (`tests/test_enterprise_constraints.py`).
+- Enterprise tables in the guides and the list in `docs/use-cases/README.md` must equal `enterprise_constraints()`, and so must the counts in `docs/pypi.md` and `CHANGELOG.md` (`tests/test_enterprise_constraints.py`).
 - Counts, CLI flags and defaults in docs must equal the code. Update this file too when a change makes it wrong.
 - `extending.md` of a use case names the version its snippets were compiled and its figures measured on. A solver change does not oblige you to measure again, but a figure you change is measured, and the version moves with it. `tests/test_layout.py` checks the count in its first paragraph and the tests it names; the rest is yours to read. It says constraint, never rule.
 - `docs/extending-step-by-step.md` copies code from `examples/extending/tutorial.cpp` and `docs/move-libraries.md` from `examples/moves/` (`tests/test_tutorial.py` checks). The step-by-step guide's figures are its program's `--measure` output on the version it names.
 - `docs/assets/how-it-solves-light.png` and `-dark.png` are captures of the optimaru.com flowchart: capture them again when its steps change.
-- The README's demo links are `https://app.optimaru.com/demos/<slug>/`, one per use case.
+- `README.md` is for someone who sees optimaru for the first time: what it is, a first solve, links. Keep it under 160 lines; details go to a page in `docs/`, and nothing about building wheels or releasing goes in.
+- The demo and the notebook of every use case are linked from the table in `docs/use-cases/README.md` (`https://app.optimaru.com/demos/<slug>/`).
 - Site: `uv run --no-project --with-requirements docs/requirements.txt mkdocs build --strict`.
   - A new page under `docs/` needs a line in `site_pages` of `scripts/llms_txt.py`, which the navigation and `llms.txt` are both made from (`tests/test_llms_txt.py`).
   - Docstrings and `_core.pyi` render as Markdown: put bracketed index expressions in backticks.

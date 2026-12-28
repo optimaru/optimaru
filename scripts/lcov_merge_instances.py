@@ -12,7 +12,7 @@ LF / LH from the line records (gcovr 8 counts a template's lines once per instan
 while its DA records are already one per line). Line (DA) and branch records are kept as they
 are. Source paths are written relative to the repository root.
 
-CI's coverage-cpp job runs it on gcovr's output before the summary (CONTRIBUTING.md, "Coverage").
+CI's coverage-cpp job runs it on gcovr's output before the summary (docs/testing.md, "Coverage").
 """
 
 from __future__ import annotations

@@ -174,7 +174,7 @@ jobs:
 
   # Memory and thread errors the plain builds do not show: the engine tests and every use
   # case's C++ tests, built once with the address and undefined-behaviour sanitizers and once
-  # with the thread sanitizer (CONTRIBUTING.md, "Sanitizers"). A finding fails its test.
+  # with the thread sanitizer (docs/testing.md, "Sanitizers"). A finding fails its test.
   sanitizers:
     name: sanitizers (${{ matrix.name }})
     runs-on: ubuntu-latest
@@ -365,7 +365,7 @@ jobs:
   # are not counted). Python: the whole pytest suite on every extension, counted over the
   # package's Python (optimaru/). The C++ row counts only what the C++ tests run: the
   # extensions the Python tests call are Release builds. The `coverage` job writes both rows
-  # to the run's summary and fails when the total drops below the floors (CONTRIBUTING.md,
+  # to the run's summary and fails when the total drops below the floors (docs/testing.md,
   # "Coverage").
   coverage-cpp:
     name: coverage (C++)
