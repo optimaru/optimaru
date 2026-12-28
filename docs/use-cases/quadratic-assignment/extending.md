@@ -157,8 +157,8 @@ class UnusedLocationCapacityCost(Constraint):
     description_en = (
         "Capacity of each location beyond the demand of the facility standing there, summed over the locations "
         "with a capacity; a facility without a facility_demands entry has demand 0. One unit of cost is one "
-        "unit of capacity left unused; 0 means every location with a capacity is filled. Its default weight is "
-        "0, so it only counts once you give it a weight."
+        "unit of capacity left unused; 0 means every location with a capacity is filled. "
+        "Off by default (weight 0)."
     )
     description_ko = (
         "용량이 정해진 위치마다 배치된 시설의 수요를 채우고 남은 용량을 더합니다. facility_demands에 없는 시설의 "

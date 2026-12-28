@@ -314,7 +314,7 @@ Measured on the 100-task line (optimaru 0.20.0, one thread of an Apple M4 Max, 2
 | picks, nine and `workload_imbalance_cost` at weight 0.01 | 1.07 |
 | default solve, ten constraints (step 5) | 1.98 |
 
-`workload_imbalance_cost` halves the rate because it updates an ordered set on every change.
+`workload_imbalance_cost` updates an ordered set on every change. That is what a global with a costly update does to every move.
 
 **What it buys**: compare the results at the same budget over several seeds, before and after.
 

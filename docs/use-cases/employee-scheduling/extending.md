@@ -81,8 +81,9 @@ The example adds up one employee's shifts, so it is the third row.
 
 namespace es {
 
-// Skills that an assigned shift leaves unused. Per employee: over their shifts, the skills they
-// hold that some shift requires and this one does not. Pinned shifts are left out.
+// Opt-in: not in defaultConstraints(). Skills that an assigned shift leaves unused. Per employee:
+// over their shifts, the skills they hold that some shift requires and this one does not. Pinned
+// shifts are left out.
 struct UnusedSkillCost final : EsUnitConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
