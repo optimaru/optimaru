@@ -96,6 +96,7 @@ A perturbation takes part of a solution out and puts it back another way. Half t
 half the time the best one:
 
 1. A ruin operator picks what to take out: by default 10 to 30 % of the solution, at most 60 entities or elements.
+   On a small problem it can take out up to 6 whatever the share.
 2. The repair puts it back. In lists this is regret-k insertion (k = 3 by default): what would lose the most by
    waiting goes first. With `regret_k` below 2 it is cheapest insertion.
 3. A short hill climb with the small moves follows.

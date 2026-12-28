@@ -281,6 +281,8 @@ struct AcceptanceSettings {
 struct PerturbationSettings {
     bool enabled = false;
     std::int64_t unimproved_step_trigger = 5000;
+    // A kick on a few entities can take more than the largest fraction
+    // (StagnationKick::kFewEntities).
     double min_ruin_fraction = 0.10;
     double max_ruin_fraction = 0.30;
     // Absolute cap on entities ruined per kick (Ropke & Pisinger's q <= ~60):

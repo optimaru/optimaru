@@ -8,6 +8,9 @@
   than a second and spent the rest of the time waiting. Half the perturbations start from the best solution instead of
   the current one, and where late acceptance runs in stages the next stage starts later. A seeded solve that stalls ends
   on another solution than before.
+- **A perturbation of a small problem takes out up to 6 entities.** 10 to 30 % of a problem with fewer than 20 is one or
+  two, too few to leave a local optimum: a max-cut of 6 nodes ended on 30 with every seed, where 36 is possible. Seeded
+  solves of such problems can end on another solution than before.
 - **New moves, on by default.** Facility location: `custom_moves.resite_facility` opens and closes up to two facilities
   around a consumer and settles who goes where. Maintenance scheduling: `custom_moves.insert_job` puts a job on another
   date and pushes the crew's jobs in its way. Sports league scheduling, school timetabling and bed allocation:
@@ -21,6 +24,8 @@
 - **Engine: `DecomposedObjective::members_of(unit)`** gives a move the entities on a value or the elements of a list.
 - **Food packaging takes times with a UTC offset** (`2026-01-05T08:00Z`) and converts them, as flight crew scheduling does.
   They raised a `TypeError`.
+- **Assembly line balancing: `fixed_station` or `max_station` of 0 needs its cost too.** Constraints that left the cost out
+  were accepted, and the station was ignored.
 - **The Claude Code plugin runs optimaru 0.22.0** (plugin version 1.1.10). Nothing changes in the package.
 - **Clearer Korean constraint texts.** The Korean descriptions (`description_ko`) of the constraint specs are reworded, and
   16 Korean labels (`label_ko`) change. Names, parameters, defaults and the English texts are the same.
