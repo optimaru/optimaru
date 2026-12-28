@@ -8,17 +8,13 @@
 
 namespace optimaru {
 
-// How many of its `n` candidates (n >= 1) a ruin removes: `drawn`, kept to at
-// most n - 1 and the configured maximum, and to at least one. One also where
-// n - 1 or the maximum is below one (a single entity or element): a ruin that
-// removes nothing is no ruin. The stagnation kick, the destroy-repair move and
-// the iterated local search all draw their count through here.
+// How many of its `n` candidates (n >= 1) a ruin removes: `drawn`, at most n - 1 and
+// max_ruin_count, and always at least one.
 inline int kick_ruin_count(int drawn, int n, int max_ruin_count) {
     return std::clamp(drawn, 1, std::max(1, std::min(n - 1, max_ruin_count)));
 }
 
-// The same without a maximum of its own: at least one, at most n - 1. For
-// n >= 2 exactly std::clamp(drawn, 1, n - 1).
+// The same without a maximum: at least one, at most n - 1.
 inline int clamp_ruin_count(int drawn, int n) { return kick_ruin_count(drawn, n, n - 1); }
 
 }  // namespace optimaru

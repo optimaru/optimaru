@@ -18,16 +18,13 @@
 
 namespace optimaru {
 
-// Which steps of a library's moves are checked without ScoreChecks::Full: the
-// first ones of each move, until they have looked at a million variables, which
-// is a few milliseconds of a solve whatever the size of its solution. Of each,
-// so that one that is drawn once in a thousand steps gets as many as the one
-// that is drawn in all the others. A library is native code in somebody's
-// program, and most mistakes show within that. The same for its repairs.
+// Which steps of a library's moves and repairs are checked without ScoreChecks::Full: the first
+// ones of each, until they have looked at a million variables (a few milliseconds). Most mistakes
+// show within that.
 class FirstLooks {
 public:
-    // Whether `solution` is looked at once more for the move, or the repair,
-    // number `which`: its place in the move table, or among the repairs.
+    // Whether to look once more at the move or repair number `which`: its place in the move table,
+    // or among the repairs.
     template <typename Solution>
     bool look(std::size_t which, const Solution& solution) {
         using Traits = SolutionTraits<Solution>;
@@ -46,23 +43,13 @@ private:
     std::vector<std::int64_t> left_;  // variables, of each
 };
 
-// ---------------------------------------------------------------------------
-// MoveContractCheck
-// ---------------------------------------------------------------------------
-// The part of a move's contract (MoveOperator, move/custom/operators.hpp) that
-// the score does not show. ScoreChecks::Full compares the incremental score
-// with a full recompute, and a move that drops an element, moves a pinned
-// entity, changes the solution before it returns false or takes itself back
-// inexactly leaves the two equal: on a solution that is no longer the one the
-// search believes it has. That ends in a wrong answer or a crash far from the
-// move. So does a write past the Editor, which the score would show only under
-// Full, and only if it can still be read.
+// Checks the part of a move's contract (MoveOperator, move/custom/operators.hpp) that the score
+// does not show: a move that drops an element, moves a pinned entity, changes the solution before
+// it returns false, undoes itself inexactly or writes past the Editor.
 //
-// So the step loop (Solver::run) shows this class the solution around a move of
-// the caller, and the first broken promise throws std::logic_error with the
-// move's name and what it did: every step under Full, and without it the first
-// steps of each move of a library (FirstLooks). Each look copies or compares
-// every variable.
+// The step loop shows it the solution around a caller's move; the first broken promise throws
+// std::logic_error with the move's name. Runs every step under ScoreChecks::Full, else for the
+// first steps of a library's moves (FirstLooks). Each look copies or compares every variable.
 template <typename Solution>
 class MoveContractCheck {
     using Traits = SolutionTraits<Solution>;
@@ -71,9 +58,8 @@ class MoveContractCheck {
 public:
     explicit MoveContractCheck(Editor<Solution>& editor) : editor_(editor) {}
 
-    // Just before apply(), with the editor tracking the lists it touches.
-    // `entry`: the move's place in the move table; `library`: it is of a move
-    // library.
+    // Just before apply(). `entry`: the move's place in the move table; `library`: it is from a
+    // move library.
     void before_apply(const MoveOperator<Solution>& move, std::size_t entry, bool library) {
         active_ = editor_.score_checks() == ScoreChecks::Full ||
                   (library && first_.look(entry, editor_.solution()));
@@ -84,9 +70,8 @@ public:
         assigns_before_ = editor_.assigns();
     }
 
-    // After apply() and, when it found a move, previewed(): a move that found
-    // none or only priced one has written nothing, any other has kept the
-    // solution whole.
+    // After apply() and, when it found a move, previewed(). A move that found none or only priced
+    // one must have written nothing.
     void after_apply(bool applied, bool previewed) {
         if (!active_) return;
         if (!applied) {
@@ -104,8 +89,8 @@ public:
         require_whole();
         // The incremental score, as the preview's is, and not counted as work of the move.
         const Score made = editor_.objective().score();
-        // The size of the costs is asked only when they seem to differ: this check also runs
-        // without ScoreChecks::Full, where the editor does not keep it.
+        // Ask for the size of the costs only when the scores seem to differ: without
+        // ScoreChecks::Full the editor does not keep it.
         if (!editor_.agree(previewed, made) &&
             !scores_agree(previewed, made, editor_.objective().soft_magnitude())) {
             broken("previewed the score " + previewed.str() + " and made a move that scores " +
@@ -141,8 +126,8 @@ private:
         }
     }
 
-    // The editor knows of what has changed; as much is placed as was, each
-    // element once; what is pinned has not moved.
+    // The editor knows of every change; as much is placed as before, each element once; nothing
+    // pinned moved.
     void require_whole() {
         const Solution& solution = editor_.solution();
         if constexpr (Traits::shape == Shape::Assignment) {

@@ -15,18 +15,10 @@
 
 namespace optimaru {
 
-// ---------------------------------------------------------------------------
-// BatchMove (assignment shape)
-// ---------------------------------------------------------------------------
-// A custom move that is a list of entities and the values they get: close a
-// facility, empty a bin, swap two blocks. The subclass only says which, in
-// propose(); scoring, writing and undoing are done here. While every
-// constraint can price a batch before it is made
-// (Objective::previews_batches), a rejected move never touches the solution;
-// otherwise it is written in one batch, scored and undone.
-//
-// A move that looks at several candidates and makes the best of them says how
-// many in candidates(): propose() is then called once per candidate.
+// A custom move that is a list of entities and their new values: close a facility, empty a bin,
+// swap two blocks (assignment shape). The subclass only says which, in propose(); scoring, writing
+// and undoing are done here. When every constraint can price a batch (Objective::previews_batches),
+// a rejected move never touches the solution.
 //
 //     class CloseFacilityMove final : public optimaru::BatchMove<Problem> {
 //         const char* name() const override { return "closeFacility"; }
@@ -34,7 +26,8 @@ namespace optimaru {
 //                      std::vector<optimaru::EntityChange>& changes) override;
 //     };
 //
-// Its counterpart for lists is ListBatchMove (move/custom/list_batch_move.hpp).
+// Override candidates() to draw several and make the best. For lists: ListBatchMove
+// (move/custom/list_batch_move.hpp).
 template <typename Solution>
 class BatchMove : public MoveOperator<Solution> {
     static_assert(SolutionTraits<Solution>::shape == Shape::Assignment,
@@ -42,16 +35,14 @@ class BatchMove : public MoveOperator<Solution> {
                   "lists");
 
 public:
-    // One random move: append the entities and their new values to `changes`
-    // (empty on entry), each entity at most once and none that is pinned. An
-    // entity may be given the value it already holds, and one without a value
-    // stands for -1: no more of them than before, unless may_unassign(). False,
-    // or no change at all, when no move is possible.
+    // One random move: append the entities and their new values to `changes` (empty on entry), each
+    // entity at most once and none that is pinned. The value -1 leaves an entity without one: only
+    // for as many as had none before, unless may_unassign(). Return false, or add nothing, when no
+    // move is possible.
     virtual bool propose(const Solution& solution, std::mt19937_64& rng,
                          std::vector<EntityChange>& changes) = 0;
-    // Called at the start of every step, before propose(): how many candidates
-    // the step draws, of which the best scored is the move. What they share
-    // (a seed entity, say) is drawn here. 0 = no move this step. Default: one.
+    // Called at the start of every step: how many candidates to draw (0 = no move this step), of
+    // which the best scored is made. Draw what they share here, such as a seed entity.
     virtual int candidates(const Solution& /*solution*/, std::mt19937_64& /*rng*/) { return 1; }
 
     bool apply(OperatorContext<Solution>& ctx, std::mt19937_64& rng,
@@ -59,8 +50,7 @@ public:
         const int candidate_count = candidates(ctx.editor.solution(), rng);
         bool found = false;
         for (int i = 0; i < candidate_count; ++i) {
-            // The best so far, when it was written, is taken back first: every
-            // candidate starts from the same solution.
+            // Take back the best so far, so that every candidate starts from the same solution.
             if (found && !previewed_) undo_last(ctx);
             candidate_.clear();
             const bool drawn =
@@ -139,8 +129,7 @@ private:
     std::vector<EntityChange> candidate_;
     std::vector<EntityChange> tried_before_;
     std::vector<EntityChange> changes_;
-    // What undo_last() writes back. Out of date while previewed_: a previewed
-    // move was not written, so nothing takes it back.
+    // What undo_last() writes back. Out of date while previewed_.
     std::vector<EntityChange> before_;
     std::vector<int> listed_;  // require_contract() only
     Score score_;

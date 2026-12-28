@@ -22,57 +22,28 @@
 
 namespace optimaru {
 
-// ---------------------------------------------------------------------------
-// Descent — best-improvement over one nearby pair
-// ---------------------------------------------------------------------------
-// The engine's ordinary step samples ONE random move and asks the acceptor.
-// That is enough while the instance is small enough for a random draw to land
-// on an improvement reasonably often; at a thousand elements it is not, and no
-// amount of extra move TYPES fixes it — adding CROSS-exchange to the random
-// mix measurably did nothing. What changed the numbers was searching a
-// neighbourhood exhaustively instead of sampling it.
+// Descent: draws a nearby pair and applies the best improving move over it until there is none or
+// the sweep cap is reached. On large instances a random draw rarely hits an improvement; an
+// exhaustive search of a small neighbourhood finds it.
 //
-// So: pick a nearby pair, then repeatedly apply the single best improving move
-// over it until the pair is locally optimal or the sweep cap hits. This is the
-// difference between "is this one random move an improvement?" and "what is
-// the best move available here?". The pair is per shape:
+//  - sequence: two nearby lists and every relocation between them, both ways. The granular mode
+//    adds swaps, 2-opt, 2-opt* and small CROSS-exchange moves.
+//  - assignment: a nearby entity pair, every value of each and the swap of the two.
 //
-//  - sequence:  two geometrically nearby lists; every relocation between them, in
-//           both directions. An opt-in granular mode also enumerates
-//           Exchange11, 2-opt, 2-opt*, and bounded ExchangeNM/CROSS moves.
-//  - assignment: a nearby entity pair; every value of each entity (the same
-//           enumeration the construction heuristic and the LNS repair already
-//           do for one entity) plus the swap of the two. What makes it a
-//           descent rather than a greedy placement is that it keeps sweeping —
-//           after e1 takes its best value, e2 is re-evaluated against the new
-//           assignment, and so on.
+// One application costs about |l1| * |l2| evaluations on sequence and 2 * value_count on
+// assignment, so set its weight by the size of the neighbourhood
+// (StrategySettings::descent_weight).
 //
-// One application is worth O(|l1| * |l2|) score evaluations on sequence and
-// ~2 * value_count on assignment, against 1 for an ordinary move. It earns its place
-// in the pool only because it nearly always improves — which is also why the
-// weight it is drawn at has to be set against what it costs, and why on assignment
-// that cost is set by the VALUE RANGE and so the usable weight differs by two
-// orders of magnitude between domains (see StrategySettings::descent_weight).
-//
-// As a plugin this goes through the acceptor like any other move rather than
-// being applied directly on the grounds that it is improving by construction.
-// It only ever reports a strictly improving result, and every acceptor takes
-// those, so the invariant is "relies on the acceptor accepting an
-// improvement". Note also that an element relocated on more than one sweep
-// appears in `entities` more than once, which entity tabu tolerates.
-//
-// Both shapes.
+// It reports only strictly improving results, but still goes through the acceptor. An element
+// relocated twice appears twice in `entities`.
 template <typename Solution>
 class Descent final : public MoveOperator<Solution> {
     using Traits = SolutionTraits<Solution>;
 
 public:
-    // `entity_hint` is the assignment-only guided-selection hook: when a use
-    // case supplies one, the descent starts where the violations are instead of
-    // at a uniform draw. May be empty.
-    // `unordered_list` (sequence shape, -1 = none) is a list whose element order
-    // carries no score, such as an unassigned pool: reordering moves within
-    // it (2-opt, same-list swap) are never improving and are not scanned.
+    // `entity_hint` (assignment only, may be empty): where to start, e.g. at a violation, instead
+    // of a uniform draw. `unordered_list` (sequence, -1 = none): a list whose order carries no
+    // score, such as an unassigned pool; moves within it are not scanned.
     Descent(ElementIndex<Solution>& index, const Neighborhoods& nearby, int max_sweeps,
             const std::function<int(std::mt19937_64&)>& entity_hint, bool advanced_list = false,
             int list_max_segment = 2, int list_candidate_routes = 4, int unordered_list = -1)
@@ -106,11 +77,8 @@ public:
             const int l1 = index_.list_of(seed);
             if (l1 < 0) return false;
 
-            // The pair: the seed's list and one of the closest routes that
-            // contains a granular-neighbour. Sampling from a bounded candidate
-            // set rather than considering every route pair keeps the
-            // exhaustive move scan predictable on large instances while
-            // avoiding unrelated route exchanges.
+            // The pair: the seed's list and one of the closest lists that holds a neighbour of the
+            // seed.
             int l2 = -1;
             std::vector<int> route_candidates;
             if (advanced_list_ && nearby_.enabled()) {
@@ -163,9 +131,7 @@ public:
 
     void undo_last(OperatorContext<Solution>& ctx) override {
         if constexpr (Traits::shape == Shape::Assignment) {
-            // Reverse order: each entry restores the value that entity held
-            // before its own change, so replaying backwards unwinds a swap
-            // correctly too.
+            // In reverse order, so that a swap is undone correctly too.
             ctx.editor.begin_batch();
             for (auto it = assignments_.rbegin(); it != assignments_.rend(); ++it) {
                 ctx.editor.assign(it->entity, it->previous_value);
@@ -192,9 +158,8 @@ private:
 
     // --- assignment ---
 
-    // Picks an entity (through the entity hint when the use case supplies one)
-    // plus a nearby partner, then repeatedly applies the single best improving
-    // change-or-swap over the two until none is left or the sweep cap hits.
+    // Draws an entity and a nearby partner, then applies the best improving change or swap of the
+    // two until none is left or the sweep cap is reached.
     bool apply_basic(OperatorContext<Solution>& ctx, std::mt19937_64& rng,
                      std::vector<int>& entities) {
         if constexpr (Traits::shape != Shape::Assignment) {
@@ -212,13 +177,11 @@ private:
             int e1 = entity_hint_ ? entity_hint_(rng) : -1;
             if (e1 < 0 || e1 >= entity_count) e1 = random_index(rng, entity_count);
             e1 = movable_entity(solution, e1, rng);
-            // Degenerate all-pinned case: movable_entity hands back the pinned
-            // entity it was given rather than corrupting the assignment.
+            // Every entity is pinned: movable_entity returns the one it was given.
             if (entity_is_pinned<Traits>(solution, e1)) return false;
 
-            // Partner: a nearby entity when nearby selection is configured
-            // (classmates in timetabling, same-day shifts in rostering), else a
-            // uniform draw. -1 = descend on e1 alone.
+            // A nearby entity when nearby selection is configured, else a uniform draw. -1 =
+            // descend on e1 alone.
             int e2 = -1;
             if (entity_count >= 2) {
                 if (nearby_.enabled() && !nearby_.of(e1).empty()) {
@@ -246,9 +209,8 @@ private:
         }
     }
 
-    // One pass: try every value for e1, every value for e2, and the swap of the
-    // two; keep the best strictly-improving one and apply it. Returns whether
-    // anything was applied. e2 < 0 restricts the pass to e1.
+    // One pass: tries every value for e1, every value for e2 and their swap, and applies the best
+    // strictly improving one. Returns whether anything was applied. e2 < 0 restricts it to e1.
     bool best_change_or_swap_between(Editor<Solution>& editor, const Score& current_score, int e1,
                                      int e2, int value_count) {
         Solution& solution = editor.solution();
@@ -275,8 +237,7 @@ private:
             if (Traits::value_of(solution, e) != old) editor.assign(e, old);
         }
 
-        // The swap is evaluated last, so it only wins by beating every single
-        // change above — which is what makes best_is_swap unambiguous.
+        // Evaluated last, so that the swap wins only when it beats every single change.
         if (e2 >= 0 && old1 != old2) {
             editor.begin_batch();
             editor.assign(e1, old2);
@@ -308,15 +269,10 @@ private:
         return true;
     }
 
-    // Score every relocation of an element of `from` into `to` and hand each
-    // (score, p, q, element) to `visit`. `visit` must not read `from` itself:
-    // on the slow path the element is out of the list while it runs. Each
-    // slot is one evaluate_with_preview (a served preview is used as is, and
-    // verified under ScoreChecks::Full); once the objective declines, the element
-    // comes out of `from` once and every remaining slot costs one insert and
-    // one remove. Trial insertions go straight through the editor: the
-    // index is not consulted between the remove and the matching put back,
-    // and keeping it in sync here would cost a reindex per candidate.
+    // Scores every relocation of an element of `from` into `to` and calls visit(score, p, q,
+    // element). `visit` must not read `from`: without previews the element is out of it. Trial
+    // insertions go straight through the editor, because reindexing per candidate would be too
+    // slow.
     template <typename Visit>
     void scan_relocations(Editor<Solution>& editor, int from, int to, Visit&& visit) {
         Solution& solution = editor.solution();
@@ -345,8 +301,8 @@ private:
                             &served);
                     visit(score, p, q, element);
                     if (served) continue;
-                    // Declined: the remaining slots take the slow path with
-                    // the element out of `from` for all of them.
+                    // Declined: score the remaining slots with the element taken out of `from`
+                    // once.
                     editor.remove(from, p);
                     out = true;
                     continue;
@@ -359,9 +315,8 @@ private:
         }
     }
 
-    // One pass: try relocating every element of l1 into every position of l2
-    // and vice versa, keep the best strictly-improving one, apply it.
-    // Returns whether anything was applied.
+    // One pass: relocates between l1 and l2, both ways, and applies the best strictly improving
+    // move. Returns whether anything was applied.
     bool best_relocate_between(Editor<Solution>& editor, const Score& current_score, int l1,
                                int l2) {
         Score best = current_score;
@@ -391,12 +346,8 @@ private:
         return true;
     }
 
-    // Granular route-pair descent. The ordinary sequence move selector samples
-    // one candidate and scores it. This pass enumerates the bounded
-    // granular neighbourhood (Toth & Vigo 2003) and applies the single
-    // best improving move. All trial moves are reverted immediately, so the
-    // live element index remains coherent and undo_last() can restore the
-    // accepted sequence atomically if the acceptor rejects it.
+    // One pass over the granular neighbourhood of a route pair (Toth & Vigo 2003): applies the best
+    // improving move. Every trial is reverted at once, so the element index stays current.
     bool best_granular_move(Editor<Solution>& editor, const Score& current_score, int l1, int l2) {
         Solution& solution = editor.solution();
         Score best = current_score;
@@ -409,9 +360,7 @@ private:
             }
         };
 
-        // Exchange(1,0): relocate an element between the two routes. This is
-        // the existing descent neighbourhood and is still the most valuable
-        // move for capacity balancing.
+        // Exchange(1,0): relocate an element between the two routes.
         for (int direction = 0; direction < 2; ++direction) {
             const int from = direction == 0 ? l1 : l2;
             const int to = direction == 0 ? l2 : l1;
@@ -421,9 +370,7 @@ private:
                              });
         }
 
-        // Exchange(1,1), both between routes and within each route. The
-        // intra-route form is important for ordering and is the cheap
-        // counterpart of the inter-route exchange.
+        // Exchange(1,1), between the routes and within each.
         consider_swaps(editor, l1, l2, remember);
 
         // 2-opt/2-opt inside either route.
@@ -441,8 +388,7 @@ private:
             }
         }
 
-        // 2-opt*: exchange route tails at every pair of cuts. Empty tails are
-        // allowed, so this also covers a route-level relocate near a depot.
+        // 2-opt*: exchange the tails at every pair of cuts, empty tails included.
         const int size1 = Traits::list_size(solution, l1);
         const int size2 = Traits::list_size(solution, l2);
         for (int cut1 = 0; cut1 <= size1 && !throttle_.stopped(); ++cut1) {
@@ -457,9 +403,7 @@ private:
             }
         }
 
-        // Small CROSS-exchange (ExchangeNM). A bounded segment length keeps
-        // the scan granular; larger segments are left to ruin/recreate and
-        // the sampled inter-exchange move.
+        // Small CROSS-exchange. The segment length is bounded to keep the scan cheap.
         const int max_segment = std::max(1, list_max_segment_);
         for (int p1 = 0; p1 < size1 && !throttle_.stopped(); ++p1) {
             for (int len1 = 0; len1 <= max_segment && p1 + len1 <= size1; ++len1) {
@@ -477,8 +421,7 @@ private:
             }
         }
 
-        // A scan cut short by the stop condition still applies what it found:
-        // an improvement is an improvement, and the sweep loop stops after.
+        // A scan cut short by the stop condition still applies the improvement it found.
         if (!best_move.valid()) return false;
         Moves::apply(editor, index_, best_move);
         applied_.push_back(best_move);
@@ -501,9 +444,7 @@ private:
             }
         }
 
-        // Same-route Exchange11. It is deliberately kept separate from the
-        // cross-route loop because ElementIndex::swap_elements handles both
-        // positions correctly, but the pair enumeration must avoid p == q.
+        // Within one route, apart from the cross-route loop because the pairs must avoid p == q.
         for (int list : {l1, l2}) {
             if (list == unordered_list_) continue;  // order carries no score
             const int size = Traits::list_size(solution, list);
@@ -519,11 +460,8 @@ private:
         }
     }
 
-    // One scan of a route pair is thousands of evaluations; on an objective
-    // whose previews cost O(route) (a decomposed assembly, a plan with
-    // waiting) that is long enough to overrun a short time limit, so the
-    // stop condition is consulted through the throttle and the scan stops
-    // where it is.
+    // One scan can be thousands of evaluations, so the stop condition is asked through the
+    // throttle.
     void count_evaluation() { throttle_.reached(++evaluations_); }
 
     ElementIndex<Solution>& index_;

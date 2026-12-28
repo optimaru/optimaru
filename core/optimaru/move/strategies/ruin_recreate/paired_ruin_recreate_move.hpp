@@ -28,9 +28,7 @@
 
 namespace optimaru {
 
-// A ruin and a repair of the caller with the size and the weight of the move
-// they make, checked as they are added (add_ruin_recreate_move of Solver and,
-// in a move library, of LibraryMoves).
+// A caller's ruin and repair with the size and weight of their move, checked as they are added.
 template <typename Solution>
 struct AddedPair {
     AddedPair(std::string its_name, std::unique_ptr<RuinOperator<Solution>> its_ruin,
@@ -58,10 +56,8 @@ struct AddedPair {
     double weight;
 };
 
-// One given ruin with one given repair as an ordinary move (registered with
-// Solver::add_ruin_recreate_move): every apply ruins with `ruin`, sized by
-// `size`, and recreates with `repair`. Neither is in the solve's pools, so
-// the built-in ruin and recreate draw exactly as they would without it.
+// One given ruin with one given repair as an ordinary move (Solver::add_ruin_recreate_move).
+// Neither is in the solve's pools.
 template <typename Solution>
 class PairedRuinRecreateMove final : public MoveOperator<Solution> {
 public:
