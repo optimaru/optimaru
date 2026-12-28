@@ -84,7 +84,7 @@ print(score(raw, picks))                  # the score those picks give this sche
 
 A constraint is a struct in its own header. It returns a **raw cost**: positive for a violation, 0 for none. The engine applies the weight and the level.
 
-Pick the base in [`score/constraint/common.hpp`](../../../optimaru/flight_crew_scheduling/cpp/fcs/score/constraint/common.hpp) by what the constraint reads:
+Pick its base in [`score/constraint/common.hpp`](../../../optimaru/flight_crew_scheduling/cpp/fcs/score/constraint/common.hpp):
 
 | The constraint reads | Base | You write |
 | --- | --- | --- |
@@ -106,12 +106,9 @@ The example judges one seat, so it is one function.
 
 namespace fcs {
 
-// Soft, off by default (weight 0): unavailabilityBufferCost — an assignment
-// whose flight lands on the day before a day its employee is unavailable, or
-// leaves on the day after one, so the time off starts or ends with a flight.
-// Raw cost per employee = the number of such assignments, so 0 = every
-// unavailable day has a free day on both sides. A flight that touches the
-// unavailable day itself is employeeUnavailabilityCost's, not this constraint's.
+// Off by default (weight 0). Flights right before or after time off. Per employee: the assignments
+// that land the day before a day they are unavailable, or leave the day after one. A flight on the
+// unavailable day itself is employeeUnavailabilityCost's.
 struct UnavailabilityBufferCost final : PerAssignmentConstraint {
     static constexpr double kDefaultWeight = 0.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
@@ -155,7 +152,7 @@ from ..._constraint import Constraint
 
 
 class UnavailabilityBufferCost(Constraint):
-    """Assignments that land the day before, or leave the day after, a day off. Opt-in: soft, weight 0."""
+    """Flights that land the day before a day off or leave the day after. Default: soft, weight 0 (off)."""
 
     name = "unavailability_buffer_cost"
     label_en = "Flight next to an unavailable day"
@@ -166,8 +163,8 @@ class UnavailabilityBufferCost(Constraint):
         "a free day on both sides."
     )
     description_ko = (
-        "승무원이 근무할 수 없는 날의 전날에 도착하거나 다음 날에 출발하는 항공편 배정을 셉니다. "
-        "그런 배정 하나가 비용 1이며, 0이면 근무 불가일 앞뒤로 하루씩 비행이 없습니다."
+        "승무원의 근무 불가일 전날에 도착하거나 다음 날에 출발하는 항공편 배정의 수입니다. "
+        "배정 하나가 비용 1이며, 0이면 근무 불가일 전날과 다음 날에 비행이 없습니다."
     )
 ```
 
@@ -202,8 +199,7 @@ The constraint is already incremental: the engine asks `violated()` only for the
 **A case worked out by hand**, in `verifyPartialAssemblies()` of `tests/flight_crew_scheduling/cpp/fcs_plugin_test.cpp`. Add a positive and a zero case to `verifyRawCostsByHand()` too.
 
 ```cpp
-    {  // unavailabilityBufferCost alone: the employee is off on day 2; one
-        // flight lands on day 1, one leaves on day 3, one flies on day 5.
+    {  // unavailabilityBufferCost alone: off on day 2, flights on days 1, 3 and 5.
         FlightCrewSchedule s = makeBase(2, 1);
         s.employees[0].unavailableDays = {2};
         const Minutes day = MINUTES_PER_DAY;
@@ -253,10 +249,10 @@ A move asks each constraint with a weight for the employee a seat leaves and the
 The first two bases need no work here: `FcsDeltaGroup` in `common.hpp` prices all their constraints in one call per join or leave, and a new constraint on either joins it by itself.
 
 - **`violated()` reads facts only**, never who holds which seat. The delta group asks it once for every seat and employee when the solve starts and keeps the answers, so it may walk a list or a set.
-- **`delta_cost()`** must equal `cost(with the seat) - cost(without it)` exactly. `full_assert` checks it. With `cost()` alone the engine recomputes the whole employee on every change.
-- **A constraint on another base** builds its tables in `on_reset()`, which runs before the first score.
+- **`delta_cost()`** is exactly `cost(with the seat) - cost(without it)`. `full_assert` checks it. With `cost()` alone the engine recomputes the whole employee on every change.
 - **Raw costs are whole numbers.** The delta group tells the engine so (`has_integral_raw_deltas()`).
-- **`scoped_units()`** could name the employees a constraint can charge, so the engine skips the others. None of the six does, and the example does not: `clip=False` with an offset would then charge only those employees.
+
+[Adding a cost](../../adding-a-cost.md#2-the-component) says what each function promises.
 
 What a base is worth, at 2 million steps on the generated instance:
 

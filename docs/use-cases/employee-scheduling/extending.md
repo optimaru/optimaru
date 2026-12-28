@@ -81,11 +81,8 @@ The example adds up one employee's shifts, so it is the third row.
 
 namespace es {
 
-// Soft, weight 1, opt-in: unusedSkillCost. Raw cost per employee = for each
-// of its assigned, non-pinned shifts, the number of skills it holds that some
-// shift requires and this shift does not, so 0 = nobody with a spare skill
-// covers a shift that does not need it. Keeps multi-skilled workers free for
-// the shifts only they can take.
+// Skills that an assigned shift leaves unused. Per employee: over their shifts, the skills they
+// hold that some shift requires and this one does not. Pinned shifts are left out.
 struct UnusedSkillCost final : EsUnitConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
@@ -144,8 +141,7 @@ from ._common import _Scoped
 
 @dataclass(frozen=True)
 class UnusedSkillCost(_Scoped):
-    """Per assigned shift, the skills the employee holds that some shift requires and this
-    one does not. Default: soft, weight 1."""
+    """Skills an assigned shift leaves unused, of those that some shift requires. Default: soft, weight 1."""
 
     name = "unused_skill_cost"
     label_en = "Unused skills"
@@ -156,9 +152,9 @@ class UnusedSkillCost(_Scoped):
         "with a spare skill covers a shift that does not need it."
     )
     description_ko = (
-        "배정된 근무마다, 맡은 직원이 가진 기술 가운데 어떤 근무에는 필요하지만 이 근무에는 필요하지 않은 기술의 "
-        "수를 더합니다(고정 근무는 세지 않습니다). 근무 하나에서 그런 기술 하나가 비용 1이며, 0이면 남는 기술을 "
-        "가진 직원이 그 기술이 필요 없는 근무를 맡은 경우가 없습니다."
+        "배정된 근무마다 직원이 가진 기술 중 이 근무에는 필요 없고 다른 근무에 필요한 기술의 수를 더합니다"
+        "(고정 근무 제외). 그런 기술 하나가 비용 1입니다. 0이면 다른 근무에 필요한 기술을 가진 직원이 그 기술이 "
+        "필요 없는 근무에 배정되지 않았습니다."
     )
 ```
 
@@ -195,8 +191,7 @@ On the demo (84 shifts, 12 workers) a default solve leaves that sum at 119; the 
 
 ```python
 def test_unused_skill_cost():
-    # Shifts need A (E0), nothing (E0) and B (E1). E0 holds A, B and C, but no shift needs C:
-    # B is spare on the first shift (1), A and B on the second (2). E1 holds only B (0).
+    # No shift needs C. E0 leaves B unused on the first shift, A and B on the second: 3.
     shifts = [(0, 9, 8, "L", "A", 0), (1, 9, 8, "L", "", 0), (2, 9, 8, "L", "B", 1)]
     spec = UnusedSkillCost()
     assert raw(roster([es.Employee("E0", {"A", "B", "C"}), es.Employee("E1", {"B"})], shifts), spec) == [3.0, 0.0]
@@ -237,7 +232,7 @@ uv run pytest -q tests/employee_scheduling tests/test_constraints_contract.py
 
 ## 4. Make it cheaper per move
 
-A unit constraint with `cost()` alone is correct, but the engine then computes the whole employee again on every change. `delta_cost()` returns what one shift adds, given the others. It must equal `cost(with the shift) - cost(without it)` exactly; the checks of step 3 test that.
+With `cost()` alone the engine computes the whole employee again on every change. `delta_cost()` returns what one shift adds, given the others: exactly `cost(with the shift) - cost(without it)`, which the checks of step 3 test. The other functions are in [Adding a cost](../../adding-a-cost.md#2-the-component).
 
 | The constraint is | Use | Per move | Example to copy |
 | --- | --- | --- | --- |
@@ -249,10 +244,9 @@ A unit constraint with `cost()` alone is correct, but the engine then computes t
 
 The example is the first row. It takes two changes.
 
-**A table and a delta.** Skills never change during a solve, so the term becomes a table, filled once per solve (`<cstdint>` and `<vector>` come with `common.hpp`):
+**A table and a delta.** Skills never change during a solve, so a table holds the term (`<cstdint>` and `<vector>` come with `common.hpp`):
 
 ```cpp
-    // One table per solve: (employee, shift) -> spare skills.
     void on_reset(const EmployeeSchedule& s) override {
         shiftCount_ = static_cast<int>(s.shifts.size());
         spare_.assign(s.employees.size() * s.shifts.size(), 0);
@@ -320,7 +314,6 @@ Do this when every solve should use the constraint. Requests without `constraint
 ```cpp
 std::int64_t ScoreCalculator::shiftSoftDelta(const Employee& emp, const Shift& shift) {
     if (shift.pinned) return 0;  // settled history, as in shiftHardPenalty
-    // unusedSkillCost: the required skills the employee holds that this shift does not need.
     const std::int64_t spare = std::bitset<64>(emp.skillMask & ~shift.requiredSkillBit).count();
     return overlapWithDates(shift, emp.desiredDates)       // desiredDayCost (reward)
            - overlapWithDates(shift, emp.undesiredDates)   // undesiredDayCost (penalty)

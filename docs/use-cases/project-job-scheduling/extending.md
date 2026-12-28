@@ -76,12 +76,8 @@ Start from the base in [`score/constraint/common.hpp`](../../../optimaru/project
 
 namespace pjs {
 
-// Soft, off by default (weight 0): nonRenewableResourceUsageCost — how much
-// of the non-renewable resources the assigned execution modes consume, within
-// capacity or not. Raw cost (one global total) = sum over the assigned
-// allocations of their mode's requirements on non-renewable resources, in
-// resource units, so 0 = no stock is consumed. The capacity constraint charges only
-// what exceeds a stock; this one prices every unit taken from it.
+// Off by default (weight 0). Use of the non-renewable resources, within capacity or not. One total:
+// the sum over the assigned allocations of their mode's requirements on such resources.
 struct NonRenewableResourceUsageCost final : ScheduleAggregateConstraint {
     static constexpr double kDefaultWeight = 0.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
@@ -93,7 +89,7 @@ struct NonRenewableResourceUsageCost final : ScheduleAggregateConstraint {
         std::int64_t usage = 0;
         for (int a = 0; a < schedule.allocationCount(); ++a) {
             const int value = schedule.allocations[a].modeDelay;
-            if (value < 0) continue;  // unassigned: no resource usage
+            if (value < 0) continue;  // unassigned
             for (const ResourceRequirement& requirement :
                  schedule.executionModeOf(a, value).resourceRequirements) {
                 if (!schedule.resources[requirement.resource].renewable)
@@ -132,7 +128,7 @@ from ..._constraint import Constraint
 
 
 class NonRenewableResourceUsageCost(Constraint):
-    """Total use of the non-renewable resources, within capacity or not. Opt-in: soft, weight 0."""
+    """Total use of the non-renewable resources, within capacity or not. Default: soft, weight 0 (off)."""
 
     name = "non_renewable_resource_usage_cost"
     label_en = "Non-renewable resource usage"
@@ -143,8 +139,8 @@ class NonRenewableResourceUsageCost(Constraint):
         "is one resource unit; 0 means no stock is consumed."
     )
     description_ko = (
-        "각 작업에 선택된 실행 모드가 비재생 자원(예산처럼 한 번 쓰면 없어지는 자원)을 쓰는 양을, 용량을 "
-        "넘는지와 관계없이 모두 더합니다. 자원 1단위가 비용 1이며, 0이면 비재생 자원을 전혀 쓰지 않습니다."
+        "모든 작업의 실행 모드가 사용하는 비재생 자원(예산처럼 쓰면 없어지는 자원)의 양을 더합니다. 용량을 "
+        "넘지 않아도 더합니다. 자원 1단위가 비용 1이며, 0이면 비재생 자원을 사용하지 않습니다."
     )
 ```
 
@@ -169,7 +165,7 @@ result = pj.solve(schedule, config=config, constraints=picks)
 print(pj.constraint_costs(result.to_core(), picks)["non_renewable_resource_usage_cost"]["costs"])
 ```
 
-On the demo instance this prints 17, with a makespan of 10 days. A default solve of the same length ends at 48 and 7 days (0.20.0): the constraint gives three days for 31 units of stock.
+On the demo instance this prints 17, with a makespan of 10 days. A default solve of the same length ends at 48 and 7 days (0.20.0).
 
 The base runs `evaluate()` over the whole schedule once per score. It does so at weight 0 too, so leave this constraint out of the picks, as `others` does, instead of passing it at weight 0. Step 4 removes both costs.
 
@@ -178,8 +174,7 @@ The base runs `evaluate()` over the whole schedule once per score. It does so at
 **A case worked out by hand**, in `verifyPartialAssemblies()` of `tests/project_job_scheduling/cpp/pjs_plugin_test.cpp`:
 
 ```cpp
-    {  // nonRenewableResourceUsageCost alone: two jobs take 7 + 6 from a
-        // stock of 100, far within its capacity.
+    {  // nonRenewableResourceUsageCost alone: two jobs take 7 + 6 from a stock of 100.
         ProjectJobSchedule s = makeBase(100, /*renewable*/ false, 0);
         addJob(s, JobType::SOURCE, 0, 0, {}, 0);
         addJob(s, JobType::STANDARD, 1, 7, {0}, 0);
@@ -229,9 +224,6 @@ For the second row, add the total to `ScheduleDates::recompute()`, the one place
 The example reads no date, so it is in the third row. The engine tells a member-change global which allocation left which value and which it joined. Change the base, in the struct and in the constructor, to `optimaru::MemberChangeGlobalConstraint<ProjectJobSchedule>`, and replace `evaluate()` with:
 
 ```cpp
-    // A unit is one value of the composite variable (delay x mode slot), its
-    // members the allocations that hold it. The table has what each allocation
-    // consumes in each mode slot; the total starts from the members as they are.
     void reset(const ProjectJobSchedule& schedule,
                const std::vector<std::vector<int>>& members_per_unit) override {
         detail::requirePrepared(schedule);
@@ -256,23 +248,22 @@ The example reads no date, so it is in the third row. The engine tells a member-
         total_ += joined ? usage_[cell(entity, unit)] : -usage_[cell(entity, unit)];
     }
     double cost() const override { return static_cast<double>(total_); }
-    // Nothing but cost() reads the table and the total, and reset() rebuilds both.
     bool idle_at_weight_zero() const override { return true; }
 
 private:
-    // (allocation, value) -> the table cell of the value's mode slot.
+    // The table cell of the mode slot in `value`.
     std::size_t cell(int allocation, int value) const {
         return static_cast<std::size_t>(allocation) * slotCount_ + value % slotCount_;
     }
 
     int slotCount_ = 1;
-    std::vector<std::int64_t> usage_;  // allocations x mode slots
+    std::vector<std::int64_t> usage_;  // (allocation, mode slot) -> its use
     std::int64_t total_ = 0;
 ```
 
 - **Joins and leaves must cancel exactly.** The engine undoes a rejected move through the same calls. An integer total does that, and `full_assert` checks it.
 - **`reset()` may be slow.** It runs at the start of a solve and for the final score, not per move.
-- **`idle_at_weight_zero()`** lets the engine skip the constraint while its weight is 0. Declare it only when nothing but its own `cost()` reads what it keeps, and `reset()` rebuilds all of it.
+- **`idle_at_weight_zero()`** lets the engine skip the constraint while its weight is 0 ([what it promises](../../adding-a-cost.md#2-the-component)).
 - **Keep it a global.** As a unit constraint, `exponent` and `offset` would shape each value's cost instead of the one total.
 - **Keep raw costs whole numbers.** Return `static_cast<double>` of an integer count.
 
@@ -329,7 +320,7 @@ for label, picked in (("default", None), ("picks", get_constraints())):
     print(f"{label:8s} {steps / seconds / 1e6:5.2f} M steps/s  medium {result.score_medium} soft {result.score_soft}")
 ```
 
-Both lines must end on the same score. Compare two rates only when the solves end on the same score: then they made the same moves, and the difference is the scoring. The second line follows the tree it runs on, because `get_constraints()` returns the new constraint from step 2 on.
+Both lines must end on the same score. Compare two rates only when the solves end on the same score: then they made the same moves. The second line follows the tree it runs on, because `get_constraints()` returns the new constraint from step 2 on.
 
 Measured with optimaru 0.20.0, one thread of an Apple M4 Max, 2 million steps, median of at least seven runs, in CPU time. Differences up to a tenth are noise. `medium` is the instance of that name in the CP-SAT comparison (72 jobs, 4 projects, 13 resources).
 

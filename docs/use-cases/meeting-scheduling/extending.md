@@ -76,10 +76,8 @@ The example reads the start only, so it is the first.
 
 namespace ms {
 
-// Soft, off by default (weight 0): lateStartCost — how late in its day each
-// meeting starts, which keeps the afternoons free. Raw cost per meeting = the
-// grains between the first grain of the day it starts on and its starting
-// grain; 0 = the meeting starts with the first grain of its day.
+// Off by default (weight 0). How late in its day each meeting starts. Raw cost per meeting = the
+// grains between the first grain of that day and its starting grain.
 struct LateStartCost final : PerAssignmentConstraint {
     static constexpr double kDefaultWeight = 0.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
@@ -89,7 +87,7 @@ struct LateStartCost final : PerAssignmentConstraint {
     double assignmentCost(const MeetingSchedule& schedule, int unit,
                           int /*assignmentIndex*/) const override {
         const TimeGrain& start = schedule.timeGrains[schedule.timeGrainPosOf(unit)];
-        int firstMinute = start.startingMinuteOfDay;  // of the first grain of that day
+        int firstMinute = start.startingMinuteOfDay;
         for (const TimeGrain& grain : schedule.timeGrains) {
             if (grain.dayOfYear == start.dayOfYear)
                 firstMinute = std::min(firstMinute, grain.startingMinuteOfDay);
@@ -126,9 +124,7 @@ from ..._constraint import Constraint
 
 
 class LateStartCost(Constraint):
-    """How late in its day each meeting starts. Opt-in: soft, weight 0.
-
-    Keeps the afternoons free: a meeting that opens its day costs nothing."""
+    """How late in its day each meeting starts, in time grains. Default: soft, weight 0 (off)."""
 
     name = "late_start_cost"
     label_en = "Late start in the day"
@@ -139,8 +135,8 @@ class LateStartCost(Constraint):
         "its day."
     )
     description_ko = (
-        "회의마다 시작하는 날의 첫 그레인부터 회의의 시작 그레인까지의 그레인 수를 더합니다. "
-        "그레인 1개가 비용 1이며, 0이면 모든 회의가 그날의 첫 그레인에 시작합니다."
+        "회의마다 그날의 첫 그레인부터 시작 그레인까지의 그레인 수를 더합니다. "
+        "그레인 하나가 비용 1이며, 0이면 모든 회의가 그날의 첫 그레인에 시작합니다."
     )
 ```
 
@@ -175,8 +171,8 @@ The constraint is already incremental: when a meeting moves, the base asks `assi
 **A case worked out by hand**, in `verifyPartialAssemblies()` of `tests/meeting_scheduling/cpp/ms_plugin_test.cpp`:
 
 ```cpp
-    {  // lateStartCost alone: two days of 8 grains. One meeting starts on the
-        // third grain of day 1 (2 grains in), the other opens day 2 (0).
+    {  // lateStartCost alone, on days of 8 grains: one meeting starts 2 grains into day 1, one
+        // opens day 2.
         MeetingSchedule s = makeBase(2, 8, {5, 5});
         addMeeting(s, 2, {}, {}, 2, 0);
         addMeeting(s, 2, {}, {}, 8, 1);
@@ -212,7 +208,7 @@ Give the constraint a weight here. At weight 0 a stale cost scores the same and 
 
 ## 4. Make it cheaper per move
 
-Most moves change the cell of one meeting, and most are rejected. The assembly prices such a change without making it. A swap of two meetings is made, and undone when it is rejected.
+The assembly prices a change of one meeting's cell without making it. A swap of two meetings is made, and undone when it is rejected.
 
 | The constraint is | Use | Per move | Example to copy |
 | --- | --- | --- | --- |
@@ -249,10 +245,11 @@ A pair constraint writes one loop. `placedUnit()` says where every other meeting
 - **Weight 0.** A constraint with a cost per cell costs a move nothing at weight 0. One that reads `GrainOccupancy` or `AttendanceArcs` still costs that shared pass.
 - **Keep raw costs whole numbers**, so that sums stay exact: `static_cast<double>` of an integer.
 
-**Compute once per solve.** The facts never change during a solve, and the term of step 2 walks all 160 time grains on every call. `on_reset()` runs when the solve starts, so the walk can become a table there. Call the base's `on_reset()` first: it refuses a schedule that `ScoreCalculator::prepare()` has not seen. In the header, with `<map>` and `<vector>` included:
+[Adding a cost](../../adding-a-cost.md#2-the-component) says what each of these functions promises.
+
+**Compute once per solve.** The term of step 2 walks all 160 time grains on every call. Build a table in `on_reset()` instead, which runs when the solve starts. Call the base's `on_reset()` first: it refuses a schedule that `ScoreCalculator::prepare()` has not seen. In the header, with `<map>` and `<vector>` included:
 
 ```cpp
-    // One table per solve: assignmentCost() below is then an array read.
     void on_reset(const MeetingSchedule& schedule) override {
         PerAssignmentConstraint::on_reset(schedule);
         grainsIntoDay_ = grainsIntoDay(schedule);
@@ -262,8 +259,7 @@ A pair constraint writes one loop. `placedUnit()` says where every other meeting
         return static_cast<double>(grainsIntoDay_[schedule.timeGrainPosOf(unit)]);
     }
 
-    // Per time grain position: the grains between the first grain of its day
-    // and it.
+    // Per time grain position: the grains since the first grain of its day.
     static std::vector<int> grainsIntoDay(const MeetingSchedule& schedule) {
         std::map<int, int> firstMinute;  // day of year -> its earliest starting minute
         for (const TimeGrain& grain : schedule.timeGrains) {
@@ -312,7 +308,7 @@ The table at the start of `computeBreakdown()`, and the term in its first loop, 
 ```
 
 ```cpp
-        // 13. lateStartCost.
+        // lateStartCost
         b.lateStartCost += grainsIntoDay[pos];
 ```
 

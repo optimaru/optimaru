@@ -70,13 +70,13 @@ The example reads one talk and its room, so it is the first row.
 **1. The term.** A member of `Breakdown` in `cpp/cs/score/calculation/score_calculator.hpp`, after `speakerMakespanCost`:
 
 ```cpp
-    std::int64_t roomOverflowCost = 0;     // favorites beyond the capacity x duration
+    std::int64_t roomOverflowCost = 0;     // missing seats x duration
 ```
 
 Its sum in `score_calculator.cpp`, in the first loop of `breakdownOfPrepared()`, which has `talk`, its room `r` and the timeslot's minutes `dur`:
 
 ```cpp
-        // roomOverflowCost: the favorites that do not fit the room.
+        // roomOverflowCost
         const std::int64_t overflow = talk.favoriteCount - schedule.rooms[r].capacity;
         if (overflow > 0) b.roomOverflowCost += overflow * dur;
 ```
@@ -84,7 +84,7 @@ Its sum in `score_calculator.cpp`, in the first loop of `breakdownOfPrepared()`,
 **2. The tallies**, `cpp/cs/score/calculation/tallies.cpp`, at the end of `addUnaryUnits()` (`units` is the timeslot's minutes with the sign of the change):
 
 ```cpp
-    // roomOverflowCost: the favorites that do not fit the room.
+    // roomOverflowCost
     const std::int64_t overflow = s.talks[talk].favoriteCount - s.rooms[room].capacity;
     if (overflow > 0) b.roomOverflowCost += overflow * units;
 ```
@@ -99,12 +99,8 @@ Its sum in `score_calculator.cpp`, in the first loop of `breakdownOfPrepared()`,
 
 namespace cs {
 
-// Soft, off by default (weight 0): roomOverflowCost — a talk that more people
-// marked as a favorite than its room seats, weighed by the missing seats times
-// the timeslot's duration.
-// Raw cost (one global total) = the sum of (favorites beyond the room's
-// capacity) x the timeslot's duration, per talk; 0 = no violation (every room
-// seats all the favorites of its talks).
+// Off by default (weight 0). Talks that more people marked as a favorite than their room seats. Raw
+// cost = the missing seats x the timeslot's duration, per talk.
 struct RoomOverflowCost final : BreakdownConstraint {
     static constexpr double kDefaultWeight = 0.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
@@ -141,7 +137,7 @@ from ..._constraint import Constraint
 
 
 class RoomOverflowCost(Constraint):
-    """A talk with more favorites than its room seats. Valued by missing seats × duration. Opt-in: soft, weight 0."""
+    """Talks with more favorites than their room seats, by missing seats * minutes. Default: soft, weight 0 (off)."""
 
     name = "room_overflow_cost"
     label_en = "Room overflow"
@@ -151,8 +147,8 @@ class RoomOverflowCost(Constraint):
         "means every room seats all the favorites of its talks."
     )
     description_ko = (
-        "발표마다 즐겨찾기 수가 배정된 방의 수용 인원을 넘는 만큼에 시간대 길이(분)를 곱해 더합니다. 0이면 즐겨찾기 수가 "
-        "방의 수용 인원을 넘는 발표가 없습니다."
+        "발표마다 즐겨찾기 수에서 배정된 방의 수용 인원을 뺀 값에 시간대 길이(분)를 곱해 더합니다. 0이면 즐겨찾기 "
+        "수가 방의 수용 인원을 넘는 발표가 없습니다."
     )
 ```
 
@@ -185,14 +181,12 @@ On the demo this prints 183,960 seat-minutes. A default solve of the same length
 **A case worked out by hand**, in `verifyRawCostsByHand()` of `tests/conference_scheduling/cpp/cs_plugin_test.cpp`. Its base has rooms of 100, 200 and 300 seats and timeslots of 60 minutes:
 
 ```cpp
-    // roomOverflowCost: 250 favorites in r0 (100 seats) for the 60 minutes
-    // of s0: 150 missing seats x 60. r2 (300 seats) holds them all.
+    // roomOverflowCost: 250 favorites miss 150 seats in r0 for 60 minutes. r2 seats them all.
     {
         ConferenceSchedule c = rawBase();
         placeTalk(c, {0}, 0, 0).favoriteCount = 250;
         checkRaw(c, {{"roomOverflowCost", 9000.0}}, "roomOverflowCost: 150 seats x 60");
-        // Off by default, so the default assembly never scores it: once
-        // with a weight.
+        // Off by default, so score it once with a weight.
         DecomposedCalculator weighted;
         weighted.emplace<RoomOverflowCost>(2.0);
         const Score score = scoreWith(weighted, c);
@@ -234,11 +228,9 @@ Give the constraint a weight here. At weight 0 a stale total scores the same and
 
 A move costs one update of the tallies, whatever was picked. A constraint adds its term to that update, and the example's term is one comparison. Next to the defaults, nothing is cheaper.
 
-A component that keeps its own total does not need the tallies. That pays only in a pick list where **no** constraint reads them. The base is `optimaru::MemberChangeGlobalConstraint<ConferenceSchedule>`. Name it in the struct line and in the constructor, drop the `Breakdown` member from the constructor's arguments, include `<cstddef>`, `<cstdint>` and `<vector>`, and add:
+A component that keeps its own total does not need the tallies. That pays only in a pick list where **no** constraint reads them. Derive from `optimaru::MemberChangeGlobalConstraint<ConferenceSchedule>` (also in the constructor, without the `Breakdown` member), include `<cstddef>`, `<cstdint>` and `<vector>`, and add:
 
 ```cpp
-    // Once per solve: the total of the schedule the solve starts from. A unit
-    // is one (timeslot, room) cell, its members the talks placed there.
     void reset(const ConferenceSchedule& schedule,
                const std::vector<std::vector<int>>& members_per_unit) override {
         total_ = 0;
@@ -247,17 +239,14 @@ A component that keeps its own total does not need the tallies. That pays only i
                 total_ += term(schedule, static_cast<int>(unit), talk);
         }
     }
-    // Once per talk that joins or leaves a cell.
     void on_member_changed(const ConferenceSchedule& schedule, int unit,
                            const std::vector<int>& /*members*/, int talk, bool joined) override {
         total_ += (joined ? 1 : -1) * term(schedule, unit, talk);
     }
     double cost() const override { return static_cast<double>(total_); }
-    // At weight 0 (the default until step 5): send it no change, see below.
     bool idle_at_weight_zero() const override { return true; }
 
 private:
-    // Reads the facts only, so it does not need ScoreCalculator::prepare().
     static std::int64_t term(const ConferenceSchedule& schedule, int unit, int talk) {
         const std::int64_t missing = schedule.talks[talk].favoriteCount -
                                      schedule.rooms[schedule.roomIndexOf(unit)].capacity;
@@ -269,8 +258,7 @@ private:
 ```
 
 - **A leave subtracts exactly what the join added.** `on_member_changed()` also runs when a move is rolled back. `full_assert` (step 3) checks it.
-- **`reset()` runs when a solve starts** and once more for the final score, so what it prepares is paid once.
-- **`idle_at_weight_zero()`**: a global at weight 0 is still sent every change, unless it declares this. It may when only its own `cost()` reads what it keeps and `reset()` rebuilds all of it.
+- **`idle_at_weight_zero()`** lets the engine send a global at weight 0 no changes ([what it promises](../../adding-a-cost.md#2-the-component)).
 - `Breakdown::roomOverflowCost` stays: the tests compare the component with it, and step 5 weighs it.
 
 Measured on the conference of step 6, in thousand steps per second (same score for both forms):

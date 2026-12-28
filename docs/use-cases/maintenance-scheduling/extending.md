@@ -74,12 +74,9 @@ Anything else is the engine's `UnitConstraint` or `GlobalConstraint` directly ([
 
 namespace mnt {
 
-// Soft, off by default (weight 0): weekendSpanCost — the weekend days a job
-// stays open across. Raw cost per (start date, crew) cell = the summed
-// calendar days its jobs span beyond their working days, i.e. the Saturdays
-// and Sundays between a job's first and last working day; 0 = every job
-// there starts and ends within one working week. A job left open over a
-// weekend keeps its site out of service on days nobody works on it.
+// Off by default (weight 0). Weekend days the jobs of a (start date, crew) cell stay open across:
+//
+//   cost(cell) = sum over its jobs of (calendar days - working days)
 struct WeekendSpanCost final : PerJobConstraint {
     static constexpr double kDefaultWeight = 0.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
@@ -120,7 +117,7 @@ from ..._constraint import Constraint
 
 
 class WeekendSpanCost(Constraint):
-    """Weekend days a job stays open across. Opt-in: soft, weight 0."""
+    """Weekend days a job stays open across. Default: soft, weight 0 (off)."""
 
     name = "weekend_span_cost"
     label_en = "Jobs open over a weekend"
@@ -131,8 +128,8 @@ class WeekendSpanCost(Constraint):
         "starts and ends within one working week."
     )
     description_ko = (
-        "배정된 작업마다 첫 작업일과 마지막 작업일 사이에 낀 주말 날수를 모두 더합니다. 작업이 걸쳐 있는 "
-        "토요일이나 일요일 하루가 비용 1이며, 0이면 모든 작업이 한 주의 평일 안에서 시작하고 끝납니다."
+        "배정된 작업마다 첫 작업일과 마지막 작업일 사이에 있는 토요일과 일요일의 수를 더합니다. "
+        "하루가 비용 1이며, 0이면 모든 작업이 월요일부터 금요일 사이에 시작하고 끝납니다."
     )
 ```
 
@@ -164,9 +161,7 @@ This prints 56. A default solve of the same length leaves 88, which is 44 weeken
 **Cases worked out by hand**, in `tests/maintenance_scheduling/cpp/mnt_plugin_test.cpp`. One in `verifyPartialAssemblies()`:
 
 ```cpp
-    {  // weekendSpanCost alone: 3 working days from a Thursday are Thu, Fri
-        // and Mon, so the job stays open over one weekend: 2 days, at
-        // weight 3.
+    {  // weekendSpanCost alone: 3 working days from a Thursday span one weekend, 2 days.
         MaintenanceSchedule s = makeBase();
         addJob(s, 3);
         ScoreCalculator::prepare(s);
@@ -203,7 +198,7 @@ Give the constraint a weight here: at weight 0 a wrong value scores the same. Ru
 
 ## 4. Make it cheaper per move
 
-Most moves change one job, and most are rejected. The assembly prices such a change before it is made, and writes only what the search keeps.
+The assembly prices a change of one job before it is made, and writes only what the search keeps.
 
 | The constraint is | Use | Per move | Example to copy |
 | --- | --- | --- | --- |
@@ -214,7 +209,6 @@ Most moves change one job, and most are rejected. The assembly prices such a cha
 - **Answer previews.** One constraint with a weight that cannot price a change before it is made sends every move back to being written and undone. The two bases here answer. A global of your own needs `supports_change_preview()` and `change_preview_cost(schedule, job, from_unit, to_unit)`, its total after the change; `overlapAfter()` in `common.hpp` is the example.
 - **Compare jobs with a global, not with a unit's `cost()`.** Two jobs of one crew that start on different dates are in different units, so a unit constraint never sees their overlap.
 - **Compute once per solve.** A term that walks a job's days or tags can be a table: build it in `on_reset()` and read it in `jobCost`.
-- **Name the units it can charge.** `scoped_units()` returns them, and the engine skips the constraint on the others. The default, `nullptr`, means every unit.
 - **Weight 0 is not free here.** The per-job constraints are priced as one group, a weight of 0 included. The cost is small: see [step 6](#6-measure).
 
 ## 5. Turn it on by default
@@ -230,7 +224,7 @@ Do this when every solve should use the constraint. `mnt_plugin_test` fails from
 - declare `std::int64_t weekendSpan = 0;` before the loop over the jobs in `score()`, and add this after the ideal-date terms:
 
 ```cpp
-        // soft 7: the weekend days between the job's first and last working day.
+        // weekendSpanCost
         weekendSpan += endDate - startDate - job.durationInDays;
 ```
 

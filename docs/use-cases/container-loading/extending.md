@@ -78,11 +78,9 @@ A `Packing` has `boxes` (the placed items in loading order, each with `item`, `x
 
 namespace cl {
 
-// Soft, weight 0 (opt-in, default_enabled = false): gravityHeightCost -- how
-// high a container's load sits. Raw cost per container = the height of its
-// placed items' centre of gravity, in thousandths of the container's height
-// (0 = on the floor, 500 = half way up); 0 for a container whose placed items
-// weigh nothing. Give it a weight to put the heavy items at the bottom.
+// Off by default (weight 0). How high the load sits. Per container: the height of its placed items'
+// centre of gravity, in thousandths of the container's height (500 = half way up); 0 when they
+// weigh nothing.
 struct GravityHeightCost final : detail::PackedConstraint {
     static constexpr double kDefaultWeight = 0.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
@@ -135,7 +133,7 @@ from ..._constraint import Constraint
 
 
 class GravityHeightCost(Constraint):
-    """How high each load's centre of gravity sits. Default: soft, weight 0 (opt-in)."""
+    """Height of each load's centre of gravity. Default: soft, weight 0 (off)."""
 
     name = "gravity_height_cost"
     label_en = "Height of the centre of gravity"
@@ -146,8 +144,8 @@ class GravityHeightCost(Constraint):
         "placed items weigh nothing. Off until it is given a weight."
     )
     description_ko = (
-        "컨테이너마다 적재물 무게중심의 높이를 컨테이너 높이의 천분율로 더합니다(0 = 바닥, "
-        "500 = 절반 높이). 놓인 물품의 무게가 0이면 0입니다. 가중치를 주기 전에는 꺼져 있습니다."
+        "컨테이너마다 적재물 무게중심의 높이를 더합니다. 단위는 컨테이너 높이의 1/1000입니다(0 = 바닥, "
+        "500 = 절반 높이). 적재된 물품의 무게가 0이면 0입니다. 가중치를 지정해야 점수에 반영됩니다."
     )
 ```
 
@@ -174,7 +172,7 @@ raw = cl.constraint_costs(problem, picks)
 print(problem.score, problem.containers_used(), raw["gravity_height_cost"]["costs"])
 ```
 
-This prints `0hard/-32.48soft` with 5 pallets, and the centres of gravity at 370 thousandths of the height on average. At weight 0 the solve ends on 6 pallets and 439 (0.8.0). The loads sit lower and the stores are split more often: a weight is a price.
+This prints `0hard/-32.48soft` with 5 pallets, and the centres of gravity at 370 thousandths of the height on average. At weight 0 the solve ends on 6 pallets and 439 (0.8.0). The loads sit lower, but the stores are split more often.
 
 ## 3. Check it
 
@@ -182,10 +180,9 @@ This prints `0hard/-32.48soft` with 5 pallets, and the centres of gravity at 370
 
 ```cpp
     {
-        // gravityHeightCost: a column of two boxes of 4 x 4 x 4 in a space 16
-        // high. The heavy one (30) below the light one (10): the centre of
-        // gravity is at (30 * 2 + 10 * 6) / 40 = 3, 188 thousandths of 16. The
-        // other way round: (10 * 2 + 30 * 6) / 40 = 5, 313 thousandths.
+        // gravityHeightCost: two boxes 4 high, 30 and 10 heavy, in a space 16 high.
+        // Heavy below: (30 * 2 + 10 * 6) / 40 = 3, 188 thousandths of 16.
+        // Light below: (10 * 2 + 30 * 6) / 40 = 5, 313 thousandths.
         ContainerLoadingProblem p;
         addContainer(p, 4, 4, 16);
         addContainer(p, 4, 4, 16);
@@ -267,13 +264,15 @@ int gravityPerMille(const ContainerLoadingProblem& problem, int container, const
 - **A constraint at weight 0 costs a move nothing.**
 - **Return whole numbers** as `static_cast<double>`, so that sums stay exact.
 
+[Adding a cost](../../adding-a-cost.md#2-the-component) says what each of these functions promises.
+
 ## 5. Turn it on by default
 
 Do this when every solve should use the constraint. The default assembly already holds it. `cl_plugin_test` fails from the moment the weight is not 0 until the full recompute adds the constraint too.
 
 **1. The weight**, in the component: `static constexpr double kDefaultWeight = 0.01;`.
 
-Better still, make it a whole number by counting the raw cost in a coarser unit, as every default weight in the engine's use cases is. A fraction makes the search's running sum differ from the full recompute in the last bits, and `test_on_new_best_reports_step_and_score` and `test_solve_stops_at_the_first_feasible_solution_and_reports_it` compare the two exactly.
+A whole number, with the raw cost in a coarser unit, is better. A fraction makes the search's running sum differ from the full recompute in the last bits, and `test_on_new_best_reports_step_and_score` and `test_solve_stops_at_the_first_feasible_solution_and_reports_it` compare the two exactly.
 
 **2. The full recompute**, `cpp/cl/score/calculation/score_calculator.hpp` and `.cpp`: a member `gravityHeightCost` in `ConstraintTotals`, its term in `toScore()`,
 

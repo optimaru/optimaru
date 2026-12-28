@@ -89,11 +89,9 @@ The example is the first row. `cost()` is all it needs at first.
 
 namespace st::canon {
 
-// specialRoomLastPeriodCost — soft, off by default (weight 0). Raw cost per
-// slot = the special rooms its lessons need (roomTypeDemand summed; a merged
-// lesson counts every member's room) when the slot is the last period of its
-// day, so 0 = the special rooms stay free in the last period, for the clubs
-// that use them after school.
+// Off by default (weight 0). Special rooms taken in the last period of a day. Per slot: the special
+// rooms its lessons need if it is the last period of its day, else 0. A merged lesson counts every
+// member's room.
 struct SpecialRoomLastPeriodCost final : CanonUnitConstraint {
     static constexpr double kDefaultWeight = 0.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
@@ -109,7 +107,7 @@ struct SpecialRoomLastPeriodCost final : CanonUnitConstraint {
     }
 
 private:
-    // No later period of the same day exists (days may differ in length).
+    // Days may differ in length.
     static bool lastOfDay(const Timetable& table, int slot) {
         const int day = table.dayOfSlot[slot];
         for (int period = table.periodOfSlot[slot] + 1; period <= table.maxPeriod; ++period) {
@@ -151,7 +149,7 @@ from ..._constraint import Constraint
 
 
 class SpecialRoomLastPeriodCost(Constraint):
-    """Special rooms taken in the last period of a day. Opt-in: soft, weight 0."""
+    """Special rooms taken in the last period of a day. Default: soft, weight 0 (off)."""
 
     name = "special_room_last_period_cost"
     label_en = "Special rooms in the last period"
@@ -161,8 +159,8 @@ class SpecialRoomLastPeriodCost(Constraint):
         "section's room). 0 means every special room is free in the last period, for after-school use."
     )
     description_ko = (
-        "그날 마지막 교시에 놓인 수업이 쓰는 특별실 수입니다(분반 묶음은 분반마다 셉니다). "
-        "0이면 마지막 교시에 모든 특별실이 비어 방과 후에 쓸 수 있습니다."
+        "요일마다 마지막 교시 수업이 사용하는 특별실의 수를 더합니다(분반 묶음은 분반마다 따로 계산). "
+        "0이면 마지막 교시에 특별실이 모두 비어 있어 방과 후 활동에 쓸 수 있습니다."
     )
 ```
 
@@ -200,8 +198,7 @@ On this school (12 classes) the count is 7; a default solve of the same length l
 **A case worked out by hand**, one positive and one zero, in `verifyRawCostsByHand()` of `tests/school_timetabling/cpp/st_canonical_plugin_test.cpp`:
 
 ```cpp
-    // Two lab lessons and a gym lesson on Tue 5, the last period -> 3 rooms;
-    // the same lessons on Tue 4 -> 0.
+    // Two lab lessons and a gym lesson on Tue 5, the last period: 3 rooms. On Tue 4: 0.
     checkRaw(
             "specialRoomLastPeriodCost",
             [](Timetable& t) {
@@ -254,7 +251,7 @@ uv run pytest -q tests/school_timetabling tests/test_constraints_contract.py
 
 ## 4. Make it cheaper per move
 
-Most moves a search tries are rejected. When every constraint can say what a move would cost before it is made (a **preview**), the engine makes only the moves it keeps. One constraint without a preview, such as the example with `cost()` alone, means that every move is made, scored and undone.
+When every constraint can say what a move would cost before it is made (a **preview**), the engine makes only the moves it keeps. One constraint without a preview, such as the example with `cost()` alone, means that every move is made, scored and undone.
 
 | The constraint is | Use | Per move | Example to copy |
 | --- | --- | --- | --- |
@@ -266,7 +263,6 @@ Most moves a search tries are rejected. When every constraint can say what a mov
 The example is the first row, so it can state what one lesson adds:
 
 ```cpp
-    // What one lesson adds to its slot: a fact of the problem, whoever else is there.
     bool sums_member_facts() const override { return true; }
     double delta_cost(const Timetable& table, int unit, const std::vector<int>& /*members*/,
                       int entity) const override {
@@ -276,7 +272,7 @@ The example is the first row, so it can state what one lesson adds:
 
 This takes the solve from 0.37 to 1.30 million steps per second ([step 6](#6-measure)).
 
-Rules:
+Rules ([Adding a cost](../../adding-a-cost.md#2-the-component) has the full contract):
 
 - `delta_cost()` equals `cost(with the lesson) - cost(without it)` exactly. The checked solve of step 3 tests that.
 - With `sums_member_facts()` it reads only facts of the problem, never where a lesson is now. The engine looks up every term once, when the solve starts.
@@ -343,7 +339,7 @@ for label, picked in (("default", None), ("picks", get_constraints())):
     print(f"{label:8s} {steps / seconds / 1e6:5.2f} M steps/s  objective {result['objective_value']}")
 ```
 
-Both lines end on the same objective. Compare two rates only when they do: the solves then made the same moves, and the difference is the scoring.
+Both lines end on the same objective. Compare two rates only when they do: the solves then made the same moves.
 
 Measured on the M school (12 classes, 408 lessons, 34 slots), 2 million steps, one thread of an Apple M4 Max, 0.20.0. CPU time, medians of five runs.
 

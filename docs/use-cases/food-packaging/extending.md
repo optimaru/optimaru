@@ -72,11 +72,8 @@ Pick what to build on, in [`score/constraint/common.hpp`](../../../optimaru/food
 
 namespace fp {
 
-// Soft, off by default (weight 0): beforeIdealEndTimeCost — the minutes a job
-// is done before the time it should ideally be done by (Job::idealEndTime),
-// the mirror of afterIdealEndTimeCost. Raw cost per line = the sum over its
-// jobs of max(0, idealEndTime - end), so 0 = no job on the line ends early.
-// What is packaged early has to be stored until it is due.
+// Off by default (weight 0). Minutes before the ideal end time, the mirror of
+// afterIdealEndTimeCost. Per line: the sum over its jobs of max(0, idealEndTime - end).
 struct BeforeIdealEndTimeCost final : detail::PerLineConstraint {
     static constexpr double kDefaultWeight = 0.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
@@ -127,9 +124,7 @@ from ..._constraint import Constraint
 
 
 class BeforeIdealEndTimeCost(Constraint):
-    """Minutes by which a job is done before its ideal end time. Opt-in: soft, weight 0.
-
-    The mirror of `after_ideal_end_time_cost`: what is packaged early has to be stored."""
+    """Minutes by which jobs end before their ideal end time. Default: soft, weight 0 (off)."""
 
     name = "before_ideal_end_time_cost"
     label_en = "Job done before its ideal end time"
@@ -140,8 +135,8 @@ class BeforeIdealEndTimeCost(Constraint):
         "ends before its ideal time."
     )
     description_ko = (
-        "라인에 배정된 작업이 이상적인 종료 시각(ideal_end_time)보다 일찍 끝난 시간(분)을 모든 라인에 걸쳐 "
-        "더합니다. 1분 일찍 끝날 때마다 비용 1이며, 0이면 이상적인 종료 시각보다 일찍 끝나는 작업이 없습니다."
+        "라인에 배정된 작업이 이상적 종료 시각(ideal_end_time)보다 일찍 끝난 시간(분)을 모두 더합니다. "
+        "1분이 비용 1이며, 0이면 이상적 종료 시각보다 일찍 끝나는 작업이 없습니다."
     )
 ```
 
@@ -175,8 +170,7 @@ On the demo plant this prints 72,795 minutes. A default solve of the same length
 
 ```cpp
     {
-        // Line 0: J0 ends 200 (ideal 500) -> 300 early, J1 ends 350 (ideal
-        // 400) -> 50 early. Line 1's job ends at 100, exactly when it is due.
+        // Line 0: J0 ends at 200, ideal 500; J1 at 350, ideal 400. Line 1's job ends on time.
         PackagingSchedule s = handSchedule(2);
         addLine(s, 0, {{PA_S, 200, 500, BIG}, {PA_S, 150, 400, BIG}});
         addLine(s, 1, {{PB, 100, 100, BIG}});
@@ -239,7 +233,7 @@ The component then derives from `detail::LineTimesConstraint<BeforeIdealEndTimeC
     }
 ```
 
-The base answers both `cost()` and the preview from it. The walk now adds the term in every solve, also where the constraint is not picked. That is fine for one subtraction per job; keep a costlier term in a component of its own.
+The base answers both `cost()` and the preview from it. The walk now adds the term in every solve, also where the constraint is not picked: keep a term that costs more than a subtraction per job in a component of its own.
 
 Measured at weight 1000 (million steps per second; both make the same moves):
 
@@ -262,6 +256,8 @@ What each kind of constraint costs:
 - **Compute once per solve.** A term that reads only facts can be a table built in `on_reset()`. Call the base's `on_reset()` first.
 - **Keep raw costs whole numbers.** Return `static_cast<double>` of an integer count.
 
+[Adding a cost](../../adding-a-cost.md#2-the-component) says what each of these functions promises.
+
 ## 5. Turn it on by default
 
 Do this when every solve should use the constraint. `fp_plugin_test` fails from the moment the weight is not 0 until the full recompute adds the constraint too.
@@ -277,7 +273,7 @@ Do this when every solve should use the constraint. `fp_plugin_test` fails from 
 - add the term to the loop over the jobs in `ScoreCalculator::analyze()`:
 
 ```cpp
-        // beforeIdealEndTimeCost (soft): the mirror image.
+        // beforeIdealEndTimeCost
         if (job.endDateTime < job.idealEndTime)
             breakdown.beforeIdealEndTimeCost += job.idealEndTime - job.endDateTime;
 ```
@@ -314,7 +310,7 @@ for label, picked in (("default", None), ("picks", get_constraints())):
     print(f"{label:8s} {steps / seconds / 1e6:5.2f} M steps/s  {schedule.score}")
 ```
 
-Both lines must end on the same score. Compare two rates only when the solves end on the same score: then they made the same moves, and the difference is the scoring.
+Both lines must end on the same score. Compare two rates only when the solves end on the same score: then they made the same moves.
 
 Measured with optimaru 0.20.0 (one thread of an Apple M4 Max, 2 million steps, median of seven runs, CPU time). A few percent is noise.
 

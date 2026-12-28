@@ -80,11 +80,8 @@ It derives from `detail::SelectionConstraint` in [`score/constraint/common.hpp`]
 
 namespace ks {
 
-// Soft, off by default (weight 0): unusedCapacityCost — the capacity the
-// selection leaves unused. Raw cost = max(0, capacity - sum of selected
-// weights), one total; 0 = the knapsack is full (a selection over the
-// capacity costs 0 here: the overflow is knapsackCapacityCost's). Keeps the
-// selected load, O(1) per flip.
+// Off by default (weight 0). Capacity left unused. One total: max(0, capacity - selected weight).
+// O(1) per flip.
 struct UnusedCapacityCost final : detail::SelectionConstraint {
     static constexpr double kDefaultWeight = 0.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
@@ -92,7 +89,6 @@ struct UnusedCapacityCost final : detail::SelectionConstraint {
     explicit UnusedCapacityCost(double weight = kDefaultWeight)
         : detail::SelectionConstraint("unusedCapacityCost", weight, kDefaultLevel) {}
 
-    // The aggregate from scratch: the load of the selected items.
     void reset(const KnapsackProblem& problem,
                const std::vector<std::vector<int>>& members_per_unit) override {
         detail::requirePrepared(problem);
@@ -104,13 +100,11 @@ struct UnusedCapacityCost final : detail::SelectionConstraint {
         }
     }
 
-    // One flip: the item's weight joins or leaves the load.
     void onSelectionChanged(const KnapsackProblem& problem, int item, bool selected) override {
         const std::int64_t weight = problem.items[item].weight;
         load_ += selected ? weight : -weight;
     }
 
-    // The raw total, asked at every score.
     double cost() const override {
         const std::int64_t unused = capacity_ - load_;
         return unused > 0 ? static_cast<double>(unused) : 0.0;
@@ -150,7 +144,7 @@ from ..._constraint import Constraint
 
 
 class UnusedCapacityCost(Constraint):
-    """Capacity the selection leaves unused. Opt-in: soft, weight 0."""
+    """Capacity the selection leaves unused. Default: soft, weight 0 (off)."""
 
     name = "unused_capacity_cost"
     label_en = "Unused capacity"
@@ -160,8 +154,7 @@ class UnusedCapacityCost(Constraint):
         "One unit of cost is one unit of weight below the capacity; 0 means the knapsack is full."
     )
     description_ko = (
-        "선택한 물품의 무게 합이 배낭 용량에 못 미치는 양입니다. "
-        "남는 무게 1단위가 비용 1이며, 0이면 배낭 용량을 남김없이 채운 것입니다."
+        "선택한 물품을 담고 남은 배낭 용량입니다. 남은 용량 1단위가 비용 1이며, 0이면 배낭이 가득 찬 상태입니다."
     )
 ```
 
@@ -193,8 +186,7 @@ On n500 this prints `[0.0] 17445`: the knapsack is full. A default solve of the 
 **A case worked out by hand**, in `verifyRawCostsByHand()` of `tests/knapsack/cpp/ks_plugin_test.cpp`: a positive total and its score at a weight. Add two zero cases, at the capacity and over it.
 
 ```cpp
-        // unusedCapacityCost: what the selection leaves of capacity 10, and 0
-        // from the capacity upwards. It is opt-in, so it scores at a weight.
+        // unusedCapacityCost is off by default, so score it once with a weight.
         KnapsackProblem p = basicInstance();
         select(p, {1});  // B: 4 on 10
         check(rawCosts(p, "unusedCapacityCost") == Costs{6.0},
@@ -245,10 +237,9 @@ Give the constraint a weight here. At weight 0 a stale total scores the same and
 
 The example is the second row and has nothing left to cut. With a `cost()` that adds up all 500 items instead, the search ran at 0.44 instead of 1.0 million steps per second.
 
-**Let it sit out at weight 0.** The engine calls a global constraint at weight 0 too, unless it says it can be left out. It can when only its own `cost()` reads what it keeps and `reset()` rebuilds all of it:
+**Let it sit out at weight 0.** The engine calls a global constraint at weight 0 too, unless it says it can be left out ([when it can](../../adding-a-cost.md#2-the-component)):
 
 ```cpp
-    // Nothing but cost() reads the load, and reset() rebuilds it.
     bool idle_at_weight_zero() const override { return true; }
 ```
 
@@ -271,7 +262,7 @@ Do this when every solve should use the constraint. `ks_plugin_test` fails from 
 In `score_calculator.cpp`, include the header, read the weight off the component as `kUnusedWeight`, and add the weight to the first `static_assert` and the level to the second. Then the total in `rawCosts()`, stored in `raw.capacityUnused`, and the term in `score()`:
 
 ```cpp
-    // soft 7. unusedCapacityCost: the other side of the same load.
+    // unusedCapacityCost
     const std::int64_t capacityUnused = load < problem.capacity ? problem.capacity - load : 0;
 ```
 
