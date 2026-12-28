@@ -71,6 +71,10 @@ public:
         // for a random one, looking for a crew that is free for the job's
         // whole span. 0 disables (uniform crew).
         int free_crew_candidates = 4;
+
+        // InsertJobMove (move/custom/insert_job_move.hpp): a job goes to
+        // another date and the crew's jobs in its way make room.
+        bool insert_job_moves = true;
     };
 
     Solver() = default;

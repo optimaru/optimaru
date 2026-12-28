@@ -70,8 +70,8 @@ Each has a [notebook](../examples) that opens in Colab.
 
 **Benchmark:** vehicle routing on CVRPLIB Set X (100 instances, 100–1000 customers) comes within a
 mean gap of **1.42%** of the best-known solutions (100/100 complete runs) at **30 s per run**,
-single-threaded, seed 0; the OR-Tools Routing solver gets 6.19% at the same budget
-([details](../benchmarks/vehicle-routing/README.md), measured 2026-12-17;
+single-threaded, seed 0; the OR-Tools Routing solver gets 6.22% at the same budget
+([details](../benchmarks/vehicle-routing/README.md), measured 2026-12-27;
 [every other use case](../benchmarks/README.md)).
 
 ## Where to go next

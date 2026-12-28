@@ -271,6 +271,6 @@ ctest --test-dir build --output-on-failure
 
 ## Benchmark
 
-[`benchmarks/pickup-delivery`](../../../benchmarks/pickup-delivery/README.md#results) compares this use case with OR-Tools CP-SAT on generated instances, every plan rechecked by an independent scorer. In the run of 2026-12-17 (30 s per solver, 20 instances of 10 to 200 requests) it was better on 13 and equal on 7.
+[`benchmarks/pickup-delivery`](../../../benchmarks/pickup-delivery/README.md#results) compares this use case with OR-Tools CP-SAT on generated instances, every plan rechecked by an independent scorer. In the run of 2026-12-27 (30 s per solver, 20 instances of 10 to 200 requests) it was better on 12 and equal on 8.
 
 The [Li & Lim instances](../../../benchmarks/pickup-delivery/cpsat/PUBLIC_BENCHMARKS.md) (56, about 50 requests each) are measured there too.

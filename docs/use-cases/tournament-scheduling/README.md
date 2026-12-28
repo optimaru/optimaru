@@ -65,6 +65,7 @@ result = ts.solve(schedule, constraints=[
 - **Start**: slots are filled one by one, in list order, each with its best team.
 - **Moves**: change the team of one slot, swap the teams of two, ruin and recreate, and `TeamCountMove`.
 - **`TeamCountMove`** (`custom_moves.team_count`, on by default) empties or refills whole teams in one move. It reaches the fairer number of teams that single changes cannot. It assumes the two imbalance constraints at their default weights: turn it off when your picks leave both out, because it then only costs time.
+- A solve from nothing runs [late acceptance in stages](../README.md#late-acceptance-in-stages).
 
 ## Starting from an existing solution
 
@@ -105,4 +106,4 @@ ctest --test-dir build --output-on-failure
 
 ## Benchmark
 
-[`benchmarks/tournament-scheduling`](../../../benchmarks/tournament-scheduling/README.md#results) compares this use case with OR-Tools CP-SAT on the same instances. In the latest run (2026-12-17, 30 s per solver, 20 instances) the engine was better on 8 (all with 180 slots or more), CP-SAT on 1, and 11 were ties. CP-SAT minimizes a whole-number stand-in for the two imbalance costs ([why](../../../benchmarks/tournament-scheduling/cpsat/README.md#constraints-and-parity-with-the-engine)); both answers are scored by the engine.
+[`benchmarks/tournament-scheduling`](../../../benchmarks/tournament-scheduling/README.md#results) compares this use case with OR-Tools CP-SAT on the same instances. In the latest run (2026-12-27, 30 s per solver, 20 instances) the engine was better on 9 (among them all 8 with 180 slots or more), CP-SAT on 1, and 10 were ties. CP-SAT minimizes a whole-number stand-in for the two imbalance costs ([why](../../../benchmarks/tournament-scheduling/cpsat/README.md#constraints-and-parity-with-the-engine)); both answers are scored by the engine.

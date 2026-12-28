@@ -48,6 +48,10 @@ public:
         // cost the RoundBuckets context keeps. 1 (or 0) selects uniformly.
         // The guidance stands down while the solution is infeasible.
         int costliest_match_sample = 4;
+
+        // KempeChainMove (move/custom/kempe_chain.hpp): two rounds trade a
+        // ring of matches that share teams, so both stay complete.
+        bool kempe_chain_moves = true;
     };
 
     Solver() = default;

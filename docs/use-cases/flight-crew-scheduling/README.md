@@ -120,4 +120,4 @@ ctest --test-dir build --output-on-failure
 
 ## Benchmark
 
-[`benchmarks/flight-crew-scheduling`](../../../benchmarks/flight-crew-scheduling/README.md#results) compares this use case with OR-Tools CP-SAT on the same instances, scored by the same evaluator. On 2026-12-17 (30 s per solver, 20 instances) the engine had the better score on 11, CP-SAT on 2, and 7 were ties.
+[`benchmarks/flight-crew-scheduling`](../../../benchmarks/flight-crew-scheduling/README.md#results) compares this use case with OR-Tools CP-SAT on the same instances, scored by the same evaluator. On 2026-12-27 (30 s per solver, 20 instances) the engine had the better score on 12 and 8 were ties.

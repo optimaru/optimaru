@@ -232,3 +232,37 @@ def test_open_facility_moves_are_off_by_default_and_keep_the_score_exact():
         recomputed = fl.calculate_score(problem)
         assert problem.score.hard == recomputed.hard == 0
         assert problem.score.soft == pytest.approx(recomputed.soft)
+
+
+def test_resite_facility_moves_keep_the_score_exact_and_help():
+    """ResiteFacilitiesMove opens and closes up to two facilities each around a consumer and
+    settles who goes where. On by default; under full_assert (the score re-checked after every move
+    and undo) on both scoring paths, and from a solved assignment."""
+    from optimaru.facility_location.constraints import get_constraints
+
+    assert fl.SolverConfig().custom_moves.resite_facility is True
+    for constraints in (None, get_constraints()):
+        problem = demo_problem(20, 60, seed=2)
+        config = fl.SolverConfig()
+        config.stop.step_limit = 4_000
+        config.run.random_seed = 3
+        for _ in range(2):
+            fl.solve(problem, time_limit_seconds=600.0, config=config, constraints=constraints, full_assert=True)
+        recomputed = fl.calculate_score(problem)
+        assert problem.score.hard == recomputed.hard == 0
+        assert problem.score.soft == pytest.approx(recomputed.soft)
+
+    def soft(resite_facility: bool) -> float:
+        total = 0.0
+        for seed in range(1, 5):
+            problem = demo_problem(50, 200, seed=1)
+            config = fl.SolverConfig()
+            config.stop.step_limit = 20_000
+            config.run.random_seed = seed
+            config.custom_moves.resite_facility = resite_facility
+            fl.solve(problem, time_limit_seconds=600.0, config=config)
+            assert problem.score.hard == 0
+            total += problem.score.soft
+        return total
+
+    assert soft(True) > soft(False)

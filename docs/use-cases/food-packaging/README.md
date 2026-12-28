@@ -105,4 +105,4 @@ ctest --test-dir build --output-on-failure
 
 ## Benchmark
 
-[`benchmarks/food-packaging`](../../../benchmarks/food-packaging/README.md#results) compares this use case with OR-Tools CP-SAT on the same instances, scored by the same evaluator. On 2026-12-17 (30 s per solver, 20 instances) the engine had the better score on 19 and CP-SAT on 1.
+[`benchmarks/food-packaging`](../../../benchmarks/food-packaging/README.md#results) compares this use case with OR-Tools CP-SAT on the same instances, scored by the same evaluator. On 2026-12-27 (30 s per solver, 20 instances) the engine had the better score on 19 and CP-SAT on 1.

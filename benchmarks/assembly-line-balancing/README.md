@@ -58,15 +58,15 @@ it, otherwise the best its authors' solver found in 100 s.
 | large | instance_n=100_1 | 100 | 23 | **23** | **23** |
 | large | instance_n=100_125 | 100 | 14 | **14** | **14** |
 | large | instance_n=100_250 | 100 | 24 | **24** | **24** |
-| large | instance_n=100_375 | 100 | 57 | **57** | **57** |
+| large | instance_n=100_375 | 100 | 57 | **57** | 58 |
 | large | instance_n=100_500 | 100 | 14 | **14** | **14** |
-| very-large | instance_n=1000_1 | 1000 | 135 | 137 | not run (size cap) |
-| very-large | instance_n=1000_125 | 1000 | 546 | 548 | not run (size cap) |
-| very-large | instance_n=1000_250 | 1000 | 140 | 145 | not run (size cap) |
-| very-large | instance_n=1000_375 | 1000 | 229 | 236 | not run (size cap) |
-| very-large | instance_n=1000_500 | 1000 | 591 | 566 | not run (size cap) |
+| very-large | instance_n=1000_1 | 1000 | 135 | 136 | not run (size cap) |
+| very-large | instance_n=1000_125 | 1000 | 546 | 521 | not run (size cap) |
+| very-large | instance_n=1000_250 | 1000 | 140 | 144 | not run (size cap) |
+| very-large | instance_n=1000_375 | 1000 | 229 | 230 | not run (size cap) |
+| very-large | instance_n=1000_500 | 1000 | 591 | 551 | not run (size cap) |
 
-CP-SAT runs only up to the exact-model size cap (`--exact-max-size`, 100 tasks). Measured 2026-12-17 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 1. The engine runs single-threaded; CP-SAT uses 8 workers and its budget starts once its model is built. Single runs — a snapshot, not a statistical study.
+CP-SAT runs only up to the exact-model size cap (`--exact-max-size`, 100 tasks). Measured 2026-12-27 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 1. The engine runs single-threaded; CP-SAT uses 8 workers and its budget starts once its model is built. Single runs — a snapshot, not a statistical study.
 <!-- results:end -->
 
 ## Time budgets
@@ -92,17 +92,17 @@ uv run assembly-line-balancing-public-bench --dataset large --instance instance_
 
 | Budget | Complete | Mean gap | Median gap | At best known or better | Within 1% | Within 2% |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| 10 s | 20/20 | 0.91% | 0.00% | 14/20 | 14/20 | 16/20 |
-| 60 s | 20/20 | 0.91% | 0.00% | 14/20 | 14/20 | 16/20 |
+| 10 s | 20/20 | -0.34% | 0.00% | 17/20 | 19/20 | 19/20 |
+| 60 s | 20/20 | -0.39% | 0.00% | 17/20 | 19/20 | 19/20 |
 
 | Data set | Instances | 10 s | 60 s |
 | --- | ---: | ---: | ---: |
 | small | 5 | 0.00% | 0.00% |
 | medium | 5 | 0.00% | 0.00% |
-| large | 5 | 2.40% | 2.40% |
-| very-large | 5 | 1.25% | 1.25% |
+| large | 5 | 0.00% | 0.00% |
+| very-large | 5 | -1.36% | -1.54% |
 
-Between budgets, same seed: from 10 s to 60 s no instance's result changed.
+Between budgets, same seed: from 10 s to 60 s 2 instances ended better and 1 worse.
 
-Measured 2026-12-03 on one Apple M4 Max Mac (16 cores) with optimaru main at 1122cd3 (after 0.13.0, before 0.14.0): the engine alone, single-threaded, one run per instance and budget (seed 1), at most 4 runs side by side. One seed per row — a snapshot, not a statistical study.
+Measured 2026-12-27 on one Apple M4 Max Mac (16 cores) with optimaru 0.22.0: the engine alone, single-threaded, one run per instance and budget (seed 1), at most 8 runs side by side. One seed per row — a snapshot, not a statistical study.
 <!-- budgets:end -->

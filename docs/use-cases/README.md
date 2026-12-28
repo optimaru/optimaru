@@ -115,7 +115,7 @@ It is not done in vehicle routing, pickup and delivery, employee scheduling, sch
 
 ### Late acceptance in stages
 
-A short late acceptance history converges fast; a long one finds more and needs longer. In bed allocation, facility location, food packaging, knapsack, maintenance scheduling, max-cut, quadratic assignment and sports league scheduling the search uses both: when a stage has converged, it starts over with the history doubled, as long as the next stage fits in the limit. The best solution is kept throughout.
+A short late acceptance history converges fast; a long one finds more and needs longer. In bed allocation, facility location, food packaging, knapsack, maintenance scheduling, max-cut, quadratic assignment, sports league scheduling and tournament scheduling the search uses both: when a stage has converged and the perturbations find nothing better for four times the length of the next stage, it starts over with the history doubled, as long as the next stage fits in the limit. The best solution is kept throughout.
 
 - `acceptance.late_acceptance_size` is the history of the first stage. It stops growing at 2^20 entries (16 MB per start).
 - An `unimproved_*` limit shorter than a stage ends the solve inside that stage.

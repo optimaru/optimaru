@@ -439,6 +439,8 @@ void testIncrementalMatchesFull(int instances, int moves) {
                 editor.assign(row, randomValue(s, rng, false));
                 editor.score();
                 editor.assign(row, value);
+                // Often the next move of the same row comes before the next score.
+                if (rng() % 2 == 0) editor.assign(row, randomValue(s, rng, false));
             } else if (s.seedComplete && rng() % 4 == 0) {
                 // Back to the seed state.
                 editor.begin_batch();
@@ -488,6 +490,41 @@ void testSuffixDecode() {
     evaluator.markChanged(last);
     check(evaluator.totals() == ScoreCalculator::searchStateRawCosts(s),
           "after a change the cached totals are those of the new values");
+}
+
+// The rest of the schedule is copied where it stands: after a change that is
+// taken back, and behind a change that leaves the schedule as it was.
+void testReusedDecode() {
+    SemiconductorSchedule s = fabProblem(false).build();
+    s.pinnedAssignments.clear();
+    s.prepared = false;
+    beginSearch(s);
+    ScheduleEvaluator evaluator;
+    evaluator.reset(s);
+    const RawTotals start = evaluator.totals();
+    auto& row = s.rows[0];
+    const int value = row.value;
+    row.value = s.valueOf(s.rowCount() - 1, s.slotOf(value));
+    evaluator.markChanged(0);
+    evaluator.totals();
+    const std::int64_t decided = evaluator.decodedSteps();
+    row.value = value;
+    evaluator.markChanged(0);
+    check(evaluator.totals() == start, "a change taken back brings the totals back");
+    check(evaluator.decodedSteps() == decided, "and decides no step again");
+    // Another rank that still picks row 0 first: its own step, nothing else.
+    for (std::size_t r = 1; r < s.rows.size(); ++r) {
+        s.rows[r].value =
+                s.valueOf(std::max(2, s.rankOf(s.rows[r].value)), s.slotOf(s.rows[r].value));
+        evaluator.markChanged(static_cast<int>(r));
+    }
+    evaluator.totals();
+    const std::int64_t before = evaluator.decodedSteps();
+    row.value = s.valueOf(1, s.slotOf(value));
+    evaluator.markChanged(0);
+    check(evaluator.totals() == ScoreCalculator::searchStateRawCosts(s),
+          "a reused rest scores as a full decode");
+    check(evaluator.decodedSteps() == before + 1, "a rank that changes nothing decides one step");
 }
 
 // --------------------------------------------------------------------------
@@ -696,6 +733,7 @@ int main(int argc, char** argv) {
     testHandCalculated();
     testIncrementalMatchesFull(quick ? 40 : 300, quick ? 200 : 1000);
     testSuffixDecode();
+    testReusedDecode();
     testSolver();
     testCheckedArithmetic();
     testCatalog();

@@ -72,7 +72,8 @@ mnt.solve(schedule, time_limit_seconds=1.0, constraints=[
 ## How it searches
 
 - **Start**: jobs in their order, each at its best place.
-- **Moves**: give one job another place, swap two jobs, ruin and recreate. There is no move of this use case's own.
+- **Moves**: give one job another place, swap two jobs, ruin and recreate, and `InsertJobMove`.
+- **`InsertJobMove`** (`custom_moves.insert_job`, on by default) puts a job on another date, on its crew or another one, and the crew's jobs in its way make room: later ones go later, earlier ones go earlier.
 - **Guided moves**: a changed job gets a start date inside its own window (from `min_start_date` to the last start that ends by `ideal_end_date`) and a crew that is free, when one is found. Half of the moves try a job that is in a tag conflict. The settings are `selection.window_value_probability` (1.0), `selection.free_crew_candidates` (4) and `selection.hot_job_probability` (0.5).
 - **With `constraints=` the guided moves are off**, because they aim at the default constraints.
 - **Ruin and recreate as an ordinary move**: `strategies.ruin_recreate_weight` is its share of the steps (0 = off, the default) and `strategies.ruin_recreate_max_ruin` its size (12).
@@ -117,6 +118,7 @@ These 3 constraints belong to the optimaru Enterprise edition. `optimaru.mainten
 | `score/constraint/` | one component per constraint; `common.hpp` has the bases and the per-day counts |
 | `constraints.hpp` | the default set, `defaultConstraints()` |
 | `score/calculation/score_calculator.cpp` | the full recompute, the reference the components are checked against |
+| `move/custom/insert_job_move.hpp` | `InsertJobMove` |
 | `solver.cpp` | the engine setup and the guided moves; register a move of your own here |
 
 Build and test:
@@ -130,4 +132,4 @@ ctest --test-dir build --output-on-failure
 
 ## Benchmark
 
-[`benchmarks/maintenance-scheduling`](../../../benchmarks/maintenance-scheduling/README.md#results) compares this use case with OR-Tools CP-SAT on 20 instances, scored by the same evaluator (2026-12-17, 30 s per solver). From 28 jobs up CP-SAT found no solution in that time.
+[`benchmarks/maintenance-scheduling`](../../../benchmarks/maintenance-scheduling/README.md#results) compares this use case with OR-Tools CP-SAT on 20 instances, scored by the same evaluator (2026-12-27, 30 s per solver). From 28 jobs up CP-SAT found no solution in that time.

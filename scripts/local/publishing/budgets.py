@@ -264,7 +264,7 @@ def _seconds(value: float) -> str:
 
 
 def _gap_text(value: float | None) -> str:
-    return "—" if value is None else f"{value:.2f}%"
+    return "—" if value is None else f"{round(value, 2) + 0.0:.2f}%"  # + 0.0: no "-0.00%"
 
 
 def _budgets_footer(entry: dict, args: argparse.Namespace) -> str:
@@ -344,7 +344,8 @@ def _moved_lines(budgets: dict[float, dict]) -> list[str]:
             else:
                 worse += 1
         steps.append(
-            f"from {_seconds(shorter)} to {_seconds(longer)} {better} instances ended better and {worse} worse"
+            f"from {_seconds(shorter)} to {_seconds(longer)} {better} {'instance' if better == 1 else 'instances'} "
+            f"ended better and {worse} worse"
             if better or worse
             else f"from {_seconds(shorter)} to {_seconds(longer)} no instance's result changed"
         )

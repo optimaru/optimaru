@@ -223,6 +223,8 @@ PYBIND11_MODULE(_core, m) {
             // Nearby selection: two stays are close when their date windows are.
             // 0 disables it.
             .def_readwrite("nearby_probability", &Solver::Config::nearby_probability)
+            // KempeChainMove: two beds trade the stays that share nights (cpp/ba/move/custom/).
+            .def_readwrite("kempe_chain_moves", &Solver::Config::kempe_chain_moves)
             .def_readwrite("nearby_size", &Solver::Config::nearby_size)
             // Early termination once bestScore >= (hard, medium, soft), e.g.
             // (0, -2**63, -2**63) stops at the first feasible solution: INT64_MIN

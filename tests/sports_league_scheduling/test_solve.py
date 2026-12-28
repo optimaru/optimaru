@@ -3,6 +3,7 @@
 import pytest
 
 import optimaru.sports_league_scheduling as sl
+from optimaru.sports_league_scheduling.constraints import get_constraints
 from optimaru.sports_league_scheduling.models import LeagueScheduleModel, SolveConfig
 
 
@@ -157,3 +158,34 @@ def test_stop_at_first_feasible_stops_whatever_the_soft_total():
     )
     assert time.monotonic() - started < 20.0
     assert seen[-1].hard == 0 and seen[-1].soft < -1e18
+
+
+def test_kempe_chain_moves_keep_the_score_exact_and_help():
+    """KempeChainMove trades a ring of matches between two rounds. On by default; under
+    full_assert (the score re-checked after every move and undo) on both scoring paths, and
+    from a solved schedule."""
+    assert sl.SolverConfig().custom_moves.kempe_chain is True
+    for constraints in (None, get_constraints()):
+        schedule = sl.generate_demo_data()
+        config = sl.SolverConfig()
+        config.stop.step_limit = 3_000
+        config.run.random_seed = 3
+        for _ in range(2):
+            sl.solve(schedule, time_limit_seconds=600.0, config=config, constraints=constraints, full_assert=True)
+        recomputed = sl.calculate_score(schedule)
+        assert (schedule.score.hard, schedule.score.soft) == (recomputed.hard, recomputed.soft)
+
+    def soft(kempe_chain: bool) -> float:
+        total = 0.0
+        for seed in range(1, 4):
+            schedule = sl.generate_demo_data()
+            config = sl.SolverConfig()
+            config.stop.step_limit = 200_000
+            config.run.random_seed = seed
+            config.custom_moves.kempe_chain = kempe_chain
+            sl.solve(schedule, time_limit_seconds=600.0, config=config)
+            assert schedule.score.hard == 0
+            total += schedule.score.soft
+        return total
+
+    assert soft(True) > soft(False)

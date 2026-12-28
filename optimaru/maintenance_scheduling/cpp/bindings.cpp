@@ -264,7 +264,10 @@ PYBIND11_MODULE(_core, m) {
             // for the whole span.
             .def_readwrite("window_value_probability", &Solver::Config::window_value_probability)
             .def_readwrite("hot_job_probability", &Solver::Config::hot_job_probability)
-            .def_readwrite("free_crew_candidates", &Solver::Config::free_crew_candidates);
+            .def_readwrite("free_crew_candidates", &Solver::Config::free_crew_candidates)
+            // InsertJobMove: a job goes to another date and the crew's jobs in its way
+            // make room (cpp/mnt/move/custom/insert_job_move.hpp).
+            .def_readwrite("insert_job_moves", &Solver::Config::insert_job_moves);
 
     py::class_<Solver>(m, "Solver", py::module_local())
             .def(py::init<>())

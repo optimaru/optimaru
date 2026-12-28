@@ -9,6 +9,7 @@
 #include "st/canonical_constraints.hpp"
 #include "st/score/calculation/canonical_score_calculator.hpp"
 #include "st/move/custom/reassign.hpp"
+#include "st/move/custom/kempe_chain.hpp"
 #include "st/move/custom/smart_class_swap.hpp"
 #include "st/move/custom/unassign.hpp"
 #include "optimaru/solver.hpp"
@@ -25,6 +26,9 @@
 namespace st::canon {
 
 namespace {
+
+// Half the part of a move of weight 1 (registerMoves).
+constexpr double kKempeChainWeight = 0.5;
 
 // Guided-search tables the custom moves need after the engine config is built.
 struct GuidedSetup {
@@ -152,6 +156,11 @@ void registerMoves(optimaru::Solver<Timetable>& engine, const Solver::Config& co
         engine.add_move_operator(std::make_unique<SmartClassSwapMove>(
                 setup.lessonsOfClass, *setup.classOf, setup.allowedSlots,
                 config.smart_class_swap_candidates, calculator));
+    }
+    if (config.kempe_chain_moves) {
+        engine.add_move_operator(std::make_unique<KempeChainMove>(
+                                         SharedClassOrTeacher(calculator, setup.allowedSlots)),
+                                 kKempeChainWeight);
     }
     // Unassigning is only worth a share of the steps when the assembly prices it
     // as a soft penalty; with unassignedLessonsCost hard, it is always a loss.

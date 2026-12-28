@@ -13,6 +13,7 @@
 #include "fl/move/custom/close_facility_move.hpp"
 #include "fl/move/custom/swap_facility_move.hpp"
 #include "fl/move/custom/open_facility_move.hpp"
+#include "fl/move/custom/resite_facilities_move.hpp"
 #include "optimaru/solver.hpp"
 #include "optimaru/settings.hpp"
 #include "optimaru/move/custom/operators.hpp"
@@ -29,10 +30,6 @@ namespace fl {
 
 namespace {
 
-// The share of Config::custom_move_probability that the macro moves are
-// drawn with once late acceptance has started over (see runEngine).
-constexpr double kLaterStageShare = 0.1;
-
 // The use case's own moves (in Python: config.custom_moves), each an entry of the
 // step's move table beside the small moves and the built-in strategies
 // (core/optimaru/move/move_table.hpp). To add a move:
@@ -47,13 +44,20 @@ void registerMoves(optimaru::Solver<FacilityLocationProblem>& engine, const Solv
     // Enough consumers for a facility to fill itself from (pullReach).
     int reach = 0;
     std::shared_ptr<std::vector<int>> nearest;
-    if ((preference && config.swap_facility_moves) || config.open_facility_moves) {
+    if ((preference && (config.swap_facility_moves || config.resite_facility_moves)) ||
+        config.open_facility_moves) {
         reach = pullReach(problem);
         nearest = buildNearestConsumers(problem, reach);
     }
     if (preference && config.swap_facility_moves) {
         engine.add_move_operator(
                 std::make_unique<SwapFacilityMove>(preference, preferenceKeep, nearest, reach));
+    }
+    if (preference && config.resite_facility_moves) {
+        const int wide = std::min(problem.facilityCount(), ResiteFacilitiesMove::kSurroundings);
+        engine.add_move_operator(std::make_unique<ResiteFacilitiesMove>(
+                preference, preferenceKeep, buildFacilityPreference(problem, wide), wide, nearest,
+                reach));
     }
     if (config.open_facility_moves) {
         engine.add_move_operator(std::make_unique<OpenFacilityMove>(nearest, reach));
@@ -82,19 +86,9 @@ void runEngine(const Solver::Config& config, FacilityLocationProblem& problem,
     engineConfig.custom_moves.share = config.custom_move_probability;
     // A solve that the construction starts restarts late acceptance with a
     // doubled history when it stalls (AcceptanceSettings::history_growth).
-    // The first stage is the descent in which the macro moves close what the
-    // construction opened, at the full share. From the first restart on they
-    // are drawn on a tenth of the steps the share allows: a later stage takes
-    // a worse solution for a long while, the macro moves cost a pass over
-    // every consumer each, and at the full share they take the steps that
-    // settle who goes where (Config::swap_facility_moves has the
-    // measurements). A solve from a given assignment has no stages, for
-    // there is no worse score to start over from, and so the full share
-    // throughout.
-    if (optimaru::nothing_placed(problem)) {
-        engineConfig.acceptance.history_growth = 2.0;
-        engineConfig.acceptance.later_stage_custom_move_share = kLaterStageShare;
-    }
+    // A solve from a given assignment has no stages, for there is no worse
+    // score to start over from.
+    if (optimaru::nothing_placed(problem)) engineConfig.acceptance.history_growth = 2.0;
 
     // Nearby selection: consumer-to-consumer Euclidean degree distance (the
     // ordering is what matters, so the sqrt/meter scaling is skipped). The
@@ -113,12 +107,14 @@ void runEngine(const Solver::Config& config, FacilityLocationProblem& problem,
     }
 
     // Distance-ordered facility shortlist per consumer: where
-    // CloseFacilityMove and SwapFacilityMove look for a new home for each
-    // evicted consumer. A shortlist of 0 (close_facility_keep) leaves both
-    // moves out.
+    // CloseFacilityMove, SwapFacilityMove and ResiteFacilitiesMove look for a
+    // new home for each evicted consumer. A shortlist of 0
+    // (close_facility_keep) leaves the three moves out.
     const int preferenceKeep = std::min(config.close_facility_keep, problem.facilityCount());
     std::shared_ptr<std::vector<int>> preference;
-    if ((config.close_facility_moves || config.swap_facility_moves) && preferenceKeep > 0)
+    if ((config.close_facility_moves || config.swap_facility_moves ||
+         config.resite_facility_moves) &&
+        preferenceKeep > 0)
         preference = buildFacilityPreference(problem, preferenceKeep);
 
     // Guided change-move targets: draw the consumer's new facility from its

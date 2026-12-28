@@ -298,7 +298,10 @@ For entities that conflict in pairs when they hold the same value: lessons in on
 one round, patients in one bed. The engine's
 [`KempeChainMove`](../core/optimaru/move/small/kempe_chain.hpp) takes an entity on value `a` and a
 second value `b`, follows the conflicts between the entities on `a` and `b`, and swaps the two values
-on the whole chain. A solution without conflicts stays without conflicts. No use case registers it.
+on the whole chain. A solution without conflicts stays without conflicts. Three use cases have one, in
+`move/custom/kempe_chain.hpp`: [sports league](../optimaru/sports_league_scheduling/cpp/sls/move/custom/kempe_chain.hpp),
+[school timetabling](../optimaru/school_timetabling/cpp/st/move/custom/kempe_chain.hpp) and
+[bed allocation](../optimaru/bed_allocation/cpp/ba/move/custom/kempe_chain.hpp).
 
 You write the conflict relation:
 
@@ -324,7 +327,9 @@ engine.add_move_operator(
 ```
 
 `neighbours` must be **symmetric**, and **complete** for the guarantee: a conflict it leaves out can
-be created by a swap. The optional parts:
+be created by a swap. Instead of a list of all clashes you can keep the calculator:
+`calculator->members_of(value)` is who is on a value now, as in the three use cases above. The optional
+parts:
 
 | Member or setting | What it does |
 | --- | --- |
@@ -722,7 +727,7 @@ Headers of the use cases' own moves that a build can reuse:
 
 | Header | What it has |
 | --- | --- |
-| `fl/move/custom/facility_plan.hpp`, `open_facility_move.hpp` | shortlists, the add and pull steps |
+| `fl/move/custom/facility_plan.hpp`, `open_facility_move.hpp`, `resite_facilities_move.hpp` | shortlists, the add, pull and settle steps |
 | `ts/move/custom/team_count_targets.hpp` | team-count targets |
 | `es/move/custom/eligible_employees.hpp`, `window_swap.hpp` | eligible employees per shift, the window swap. Pass `noPenalizedEmployees()` and `noShiftsOf()`; a getter of your own returns a reference to a list that outlives the call |
 | `pjs/move/custom/serial_schedule.hpp` | the schedule decoder. `serialScheduleInOrder` checks its list only in debug builds, so validate outside input |
@@ -760,8 +765,8 @@ add them. The caller chooses in `config.construction`:
 | `portfolio` | `"off"` | `"off"`: entry 0 only. `"rotate"`: start `i` of `run.parallel_solver_count` uses entry `i mod n`. `"best"`: every start runs every entry and keeps the best score, the earlier entry on ties |
 | `portfolio_seconds` | `0` | `"best"` only: the time all entries of one start may take. `0` is a tenth of `stop.time_limit_seconds`. Entry 0 is never cut by it; the entry running when it ends is stopped, and the rest are skipped |
 
-- **Set a time limit with `"rotate"` and `"best"`.** With a limit of 0 they stop at once and place
-  nothing. With `"off"` a limit of 0 runs the construction to its end.
+- **With a time limit of 0** the construction runs to its end, as with `"off"`. `"best"` then runs the
+  other entries only within `portfolio_seconds`, so set it.
 - **`"best"` repeats for a seed only when every entry finishes** within `portfolio_seconds`.
   `"rotate"` repeats when the construction finishes within the time limit.
 - **The rules of [a construction](#construction-instead-of-search) apply** to each entry: place only

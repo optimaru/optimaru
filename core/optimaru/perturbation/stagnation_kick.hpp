@@ -40,6 +40,10 @@ public:
                    RuinPool<Solution>& ruins, MoveMixSampler<Solution>& moves)
         : lns_(lns), repairs_(repairs), repair_(repairs.greedy()), ruins_(ruins), moves_(moves) {}
 
+    // The part of the kicks that the step loop starts from the best solution
+    // instead of the current one.
+    static constexpr double kFromBest = 0.5;
+
     // One kick; returns the score of the solution it leaves in place.
     Score apply(OperatorContext<Solution>& ctx, const Score& current_score, const Score& best_score,
                 std::mt19937_64& rng) {

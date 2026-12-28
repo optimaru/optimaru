@@ -115,6 +115,18 @@ def test_the_time_limit_counts_from_the_call(use_case):
     assert len(score_of(solved)) >= 2
 
 
+@pytest.mark.parametrize("portfolio", ["rotate", "best"])
+@pytest.mark.parametrize("use_case", optimaru.__all__)
+def test_a_time_limit_of_zero_runs_the_construction_with_a_portfolio_too(use_case, portfolio):
+    """Entry 0 of the portfolio is the plain construction, and without a time limit nothing stops it."""
+    module = use_case_module(use_case)
+    plain = module.solve(small_problem(use_case), time_limit_seconds=0, random_seed=1)
+    config = module.SolverConfig()
+    config.construction.portfolio = portfolio
+    built = module.solve(small_problem(use_case), time_limit_seconds=0, random_seed=1, config=config)
+    assert score_of(built) == score_of(plain)
+
+
 LISTED_WEIGHT = 3
 
 

@@ -5,6 +5,21 @@
 - **A move that takes clashing items apart in bin packing.** `config.custom_moves.separate = True` adds `SeparateMove`: it
   takes one item out of a bin that holds another of its colour or a conflict partner, and puts it where it clashes with
   nothing. It is off by default.
+- **A stalled search is kicked again sooner.** Whether a search has stalled is now judged by the run since the last
+  perturbation, not by the best solution of the solve, and the wait between two perturbations grows to at most 8 times
+  `perturbation.unimproved_steps` or 1,000 steps per entity, where it was 4096 times. Small problems converge in less
+  than a second and spent the rest of the time waiting. Half the perturbations start from the best solution instead of
+  the current one, and where late acceptance runs in stages the next stage starts later. A seeded solve that stalls ends
+  on another solution than before.
+- **New moves, on by default.** Facility location: `custom_moves.resite_facility` opens and closes up to two facilities
+  around a consumer and settles who goes where. Maintenance scheduling: `custom_moves.insert_job` puts a job on another
+  date and pushes the crew's jobs in its way. Sports league scheduling, school timetabling and bed allocation:
+  `custom_moves.kempe_chain` trades a chain of matches, lessons or stays between two rounds, slots or beds.
+- **Tournament scheduling runs late acceptance in stages**, as eight other use cases do.
+- **Semiconductor scheduling searches 1.2 to 2 times as many steps per second**, the more the larger the schedule, with
+  the same steps and the same score. A decode stops where it meets the schedule before the move and copies the rest,
+  and a rejected move is taken back without a decode.
+- **Engine: `DecomposedObjective::members_of(unit)`** gives a move the entities on a value or the elements of a list.
 - **The Claude Code plugin runs optimaru 0.22.0** (plugin version 1.1.10). Nothing changes in the package.
 - **Clearer Korean constraint texts.** The Korean descriptions (`description_ko`) of the constraint specs are reworded, and
   16 Korean labels (`label_ko`) change. Names, parameters, defaults and the English texts are the same.
@@ -12,6 +27,11 @@
   project job scheduling and the quickstart model of school timetabling read past their tables on a value that
   `set_assignment` or a constructor had accepted, and the process could crash. Values below -1 are refused too; they
   counted as unassigned, so use -1 for that. The models checked this already.
+- **Bin packing keeps the bin numbers that mean something.** The renumbering after a search made `disruption_cost` and
+  `disruption` count items that had not moved, and broke constraints on single bins (`allowed_bin_cost`,
+  `bin_price_cost`). A warm start now keeps its bin numbers, so `bin_loads` can hold an emptied bin with 0; a plain solve
+  still renumbers, unless that changes the score.
+- **`construction.portfolio` with a time limit of 0 runs the construction**, as without a portfolio. It placed nothing.
 
 ## 0.22.0
 

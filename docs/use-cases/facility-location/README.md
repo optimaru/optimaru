@@ -73,11 +73,12 @@ fl.solve(problem, time_limit_seconds=1.0, constraints=[
 |---|---|---|
 | `custom_moves.close_facility` | on | empties one facility: its consumers go to the nearest ones with room, or all to one other site |
 | `custom_moves.swap_facility` | on | opens a closed facility and closes the one that serves its surroundings |
+| `custom_moves.resite_facility` | on | opens and closes up to two facilities each around one consumer, then settles who goes where |
 | `custom_moves.open_facility` | off | opens a closed facility and closes none |
 
-- **Turn `open_facility` on** when you start from an existing solution that needs one more facility: no other move opens one without closing another. From nothing it made the result worse (mean cost 3.18 against 3.12 million; 50 facilities, 200 consumers).
-- `custom_moves.close_facility_keep` (8) is how many near facilities the first two moves look at; 0 turns both off.
-- A solve from nothing runs [late acceptance in stages](../README.md#late-acceptance-in-stages). From the first restart on, these moves get a tenth of their share of steps (`custom_moves.share`).
+- `custom_moves.close_facility_keep` (8) is how many near facilities the first three moves look at for a consumer that has to leave; 0 turns them off.
+- `custom_moves.share` (1) is the share of the steps these moves divide with the small ones.
+- A solve from nothing runs [late acceptance in stages](../README.md#late-acceptance-in-stages).
 
 ## Starting from an existing solution
 
@@ -131,4 +132,4 @@ ctest --test-dir build --output-on-failure
 
 ## Benchmark
 
-[`benchmarks/facility-location`](../../../benchmarks/facility-location/README.md#results) compares this use case with OR-Tools CP-SAT on 20 instances, scored by the same evaluator (2026-12-17, 30 s per solver). Both reach the same score on the 8 instances with up to 60 consumers. On the 7 with 600 and 1,200 consumers CP-SAT is 0.5% to 2.0% better.
+[`benchmarks/facility-location`](../../../benchmarks/facility-location/README.md#results) compares this use case with OR-Tools CP-SAT on 20 instances, scored by the same evaluator (2026-12-27, 30 s per solver). Both reach the same score on 10 of the 13 instances with up to 200 consumers, and CP-SAT is up to 0.7% better on the other three. On the 7 with 600 and 1,200 consumers CP-SAT is 0.5% to 2.0% better.

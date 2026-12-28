@@ -37,7 +37,7 @@ list element its best list and position (cheapest insertion).
 At the time limit or a stop request, the rest is placed without a search: in the unassigned list where there is one,
 else at the ends of the lists in turn, or at the first value. Such a start can break hard constraints with no time
 left to repair it, so give a solve the time its construction needs. With a time limit of 0 only the
-construction runs, to its end; use this without a `portfolio`, which would place nothing.
+construction runs, to its end.
 
 - Code: [`core/optimaru/construct/construction.hpp`](../core/optimaru/construct/construction.hpp), with
   `first_fit.hpp` and `cheapest_insertion.hpp` beside it.
@@ -76,21 +76,24 @@ Long moves check the limits while they run, so one cannot go far past the time l
 
 ### 4. Search stalled?
 
-The search has stalled when no new best has come for `config.perturbation.unimproved_steps` steps, and for eight
-times the usual number of steps between new bests (a moving average). Each perturbation doubles the first of the
-two, up to 4096 times the setting. A new best resets it.
+A run is what lies between two perturbations, and it is judged by itself, not by the best of the solve. It has
+stalled when it has not beaten its own best for `config.perturbation.unimproved_steps` steps, and for eight times the
+usual number of steps between two bests of a run (a moving average). Each perturbation doubles the first of the two, up
+to eight times the setting or 1,000 steps per entity (in lists: per element), whichever is more. A new best of the solve
+resets it.
 
 Where a use case runs late acceptance in stages (`AcceptanceSettings::history_growth` in C++), a stall can start the
 next stage, with a longer history, instead of a perturbation.
 
-- Code: `patience` and `stalled` in `Solver::run`, [`core/optimaru/solver.hpp`](../core/optimaru/solver.hpp), and
+- Code: [`core/optimaru/perturbation/stall_watch.hpp`](../core/optimaru/perturbation/stall_watch.hpp) and
   [`core/optimaru/accept/history_stages.hpp`](../core/optimaru/accept/history_stages.hpp).
 
 <a id="5-ruin-and-recreate-kick"></a>
 
 ### 5. Perturbation
 
-A perturbation takes part of the solution out and puts it back another way:
+A perturbation takes part of a solution out and puts it back another way. Half the time that is the current solution,
+half the time the best one:
 
 1. A ruin operator picks what to take out: by default 10 to 30 % of the solution, at most 60 entities or elements.
 2. The repair puts it back. In lists this is regret-k insertion (k = 3 by default): what would lose the most by

@@ -50,6 +50,10 @@ public:
         // Probability 0.8 and neighbourhood size 40 were both worse.
         double nearby_probability = 0.4;
         int nearby_size = 20;
+
+        // KempeChainMove (move/custom/kempe_chain.hpp): two beds trade the
+        // stays that share nights.
+        bool kempe_chain_moves = true;
     };
 
     Solver() = default;

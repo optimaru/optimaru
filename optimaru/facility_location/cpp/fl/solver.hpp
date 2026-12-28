@@ -65,13 +65,11 @@ public:
         double descent_weight = 0.0;
 
         // The share of the steps the built-in strategies leave that the
-        // domain's macro moves (CloseFacilityMove, SwapFacilityMove) and the
-        // small moves (change, swap) divide in equal parts; the small moves
-        // have the rest too. 1 (the engine's default): with both macro moves
-        // on, each is drawn on a third of those steps. In a solve that the
-        // construction starts, the macro moves are drawn on a tenth of this
-        // from the first restart of late acceptance on (see runEngine in
-        // solver.cpp, and swap_facility_moves for what that is worth).
+        // domain's macro moves (CloseFacilityMove, SwapFacilityMove,
+        // ResiteFacilitiesMove) and the small moves (change, swap) divide in
+        // equal parts; the small moves have the rest too. 1 (the engine's
+        // default): with the three macro moves on, each is drawn on a quarter
+        // of those steps.
         double custom_move_probability = 1.0;
 
         // CloseFacilityMove: empty one used facility in a single move (see
@@ -80,9 +78,9 @@ public:
         // of a second and then stops improving.
         bool close_facility_moves = true;
         // How far down a consumer's distance-ordered facility list the move
-        // looks for a new home. SwapFacilityMove uses the same shortlist for
-        // the consumers of the facility it closes, so 0 switches both moves
-        // off.
+        // looks for a new home. SwapFacilityMove and ResiteFacilitiesMove use
+        // the same shortlist for the consumers of the facilities they close,
+        // so 0 switches the three moves off.
         int close_facility_keep = 8;
         // Probability that the emptied facility's consumers migrate together
         // to one alternative site instead of being redistributed over the
@@ -110,7 +108,9 @@ public:
         //   swaps, stages                                        0.51%
         //   swaps, stages, a share of 0.1                        0.04%
         //   the same, the share from the first restart on only   0.07%
-        // The last row is what a solve does. With the share from the start
+        // The last row is what a solve did up to 0.22.0. Since then
+        // ResiteFacilitiesMove is there too and the share is the same in every
+        // stage: with that move a share of 0.1 made no difference. With the share from the start
         // the macro moves are too rare to close what the construction opens,
         // and a short solve pays for it: after 50,000 steps the mean cost of
         // a 200-consumer instance over 8 seeds was 3.90 million, against
@@ -118,13 +118,14 @@ public:
         // first restart on (which is ahead of 0.5.0 at every step limit from
         // 20,000 to 2 million, also on 30 and on 1,200 consumers).
         //
-        // From a given assignment (no stages, so the full share; 300,000
-        // steps, 36 seeds, the mean cost above CP-SAT's score of the
-        // instance), from a rough assignment and from a solved 80% of the
-        // consumers with the rest left to place, with swaps against without:
+        // Also before ResiteFacilitiesMove, from a given assignment (no
+        // stages, so the full share; 300,000 steps, 36 seeds, the mean cost
+        // above CP-SAT's score of the instance), from a rough assignment and
+        // from a solved 80% of the consumers with the rest left to place, with
+        // swaps against without:
         //   30 consumers    0.00% against 0.18%; from the solved 80% no run
         //                   of either gets below 8.77% above: it takes one
-        //                   facility more, and no move opens one without
+        //                   facility more, and no move opened one without
         //                   closing another
         //   60 consumers    0.15% against 2.40%, 0.19% against 2.62%
         //   200 consumers   0.78% against 3.00%, 0.80% against 2.72%
@@ -136,13 +137,17 @@ public:
         // facility and let it take the consumers nearer to it than to their
         // facility, while it has room, then the facilities that gave consumers
         // away take theirs (two rounds), the pull step of SwapFacilityMove on
-        // its own. It reaches a solution with one facility more, which no
-        // other move does (see swap_facility_moves: from the solved 80% of 30
-        // consumers). Off by default: from nothing on 50 facilities and 200
+        // its own. It reaches a solution with one facility more, as
+        // ResiteFacilitiesMove does. Off by default: from nothing on 50 facilities and 200
         // consumers (tests/facility_location demo_problem(50, 200, seed=1),
         // 50,000 steps, six seeds) it raised the mean cost from 3.12 to 3.18
         // million; a search that has to add a facility is where to try it.
         bool open_facility_moves = false;
+
+        // ResiteFacilitiesMove (move/custom/resite_facilities_move.hpp): open
+        // and close up to two facilities each around one consumer, then settle
+        // who goes where.
+        bool resite_facility_moves = true;
     };
 
     Solver() = default;

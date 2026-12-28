@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "mnt/constraints.hpp"
+#include "mnt/move/custom/insert_job_move.hpp"
 #include "mnt/score/calculation/score_calculator.hpp"
 #include "optimaru/solver.hpp"
 #include "optimaru/settings.hpp"
@@ -26,7 +27,7 @@ namespace mnt {
 
 namespace {
 
-// Per-job start-date window, in startDates indices.
+// Per-job start-date window, in startDates indices (DateWindows, insert_job_move.hpp).
 //
 // The (crew, date) composite value range is dateCount x crewCount wide, but
 // only a narrow slice of the date axis is worth proposing for a given job:
@@ -40,10 +41,6 @@ namespace {
 // Since endDateFor(dur, i) is nondecreasing in i, each bound is a binary
 // search. `hi` only enters through the clamping of `top`, so the search
 // itself proposes dates from [lo, top].
-struct DateWindows {
-    std::vector<int> lo, top;
-};
-
 DateWindows buildDateWindows(const MaintenanceSchedule& schedule) {
     const int dateCount = schedule.dateCount();
     DateWindows w;
@@ -106,6 +103,24 @@ optimaru::Settings buildEngineConfig(const Solver::Config& config,
     engineConfig.strategies.descent_weight = config.descent_weight;
     engineConfig.strategies.descent_max_sweeps = config.descent_max_sweeps;
     return engineConfig;
+}
+
+// InsertJobMove's part of the use-case share, against 1 for change and swap together.
+constexpr double kInsertJobWeight = 0.3;
+
+// The use case's own moves (in Python: config.custom_moves), each an entry of the
+// step's move table beside the small moves and the built-in strategies
+// (core/optimaru/move/move_table.hpp). To add a move:
+// write it in move/custom/ and register it here, behind a switch of the Config.
+void registerMoves(optimaru::Solver<MaintenanceSchedule>& engine, const Solver::Config& config,
+                   const MaintenanceSchedule& schedule,
+                   const optimaru::DecomposedObjective<MaintenanceSchedule>& calculator) {
+    // Making room pays where two jobs of a crew may not share a day.
+    if (config.insert_job_moves && calculator.shared_context<CrewDays>() != nullptr) {
+        engine.add_move_operator(
+                std::make_unique<InsertJobMove>(calculator, buildDateWindows(schedule)),
+                kInsertJobWeight);
+    }
 }
 
 // Jobs with nowhere to go: no crew, or no working day in [fromDate, toDate).
@@ -246,6 +261,7 @@ void Solver::solve(MaintenanceSchedule& schedule) {
     // Construction heuristic + late-acceptance local search (+ ALNS kicks).
     optimaru::Solver<MaintenanceSchedule> engine(std::move(engineConfig));
     if (config_.stop_flag) engine.share_stop_flag(config_.stop_flag);
+    registerMoves(engine, config_, schedule, calculator);
     engine.solve(schedule, calculator);
 
     // The authoritative final score: a full recompute on the best solution.
@@ -261,12 +277,13 @@ void Solver::solve(MaintenanceSchedule& schedule,
         // No guided value/entity hooks here: they aim at the default
         // constraints (a start inside the job's date window, a crew that is
         // free, a job in a tag conflict), which the caller's picks may leave
-        // out or price differently. The built-in move mix plus the ALNS kicks
-        // remain.
+        // out or price differently. The built-in move mix, the insert move and
+        // the ALNS kicks remain.
         optimaru::Settings engineConfig = buildEngineConfig(config_, schedule);
 
         optimaru::Solver<MaintenanceSchedule> engine(std::move(engineConfig));
         if (config_.stop_flag) engine.share_stop_flag(config_.stop_flag);
+        registerMoves(engine, config_, schedule, calculator);
         engine.solve(schedule, calculator);
     }
 

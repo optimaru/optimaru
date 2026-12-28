@@ -7,13 +7,16 @@
 //     shortlists (per consumer its nearest facilities, per facility its nearest
 //     consumers);
 //   - FacilityPlan, a reassignment planned off the editor: its census, the add step
-//     (a consumer to its nearest facility with room) and the pull step (a facility
-//     with room takes the consumers nearer to it), handed over as the changes it makes.
+//     (a consumer to its nearest facility with room), the pull step (a facility
+//     with room takes the consumers nearer to it) and the settle step (consumers move
+//     and trade places while the distance falls), handed over as the changes it makes.
 // The moves are in headers of their own beside this one: OpenFacilityMove
 // (open_facility_move.hpp) is the pull step on its own: open a closed facility and let
 // it take the consumers nearer to it (Solver::Config::open_facility_moves, off by
 // default); SwapFacilityMove (swap_facility_move.hpp) is the census, the add step for
-// the consumers of the facility it closes and the pull step from the one it opens.
+// the consumers of the facility it closes and the pull step from the one it opens;
+// ResiteFacilitiesMove (resite_facilities_move.hpp) opens and closes up to two
+// facilities each and uses all three steps.
 
 #include <algorithm>
 #include <cstddef>
@@ -215,6 +218,39 @@ public:
         }
     }
 
+    // The settle step: who goes where around the facilities the plan touched,
+    // improved until nothing here shortens the weighted distance, or `limit`
+    // improvements were made. A consumer goes to a nearer open facility of its
+    // shortlist with room; into a full one it goes when a member there makes
+    // place, by taking the consumer's old place or by going to the nearest
+    // other facility with room. Every improvement keeps the capacities.
+    // `preference` and `keep` as buildFacilityPreference gives them.
+    void settle(const FacilityLocationProblem& problem, const std::vector<int>& preference,
+                int keep, int limit) {
+        listMembers(problem);
+        queued_.assign(open_.size(), 0);
+        queue_.clear();
+        for (int c : touched_) {
+            enqueue(plan_[c]);
+            enqueue(problem.consumers[c].facility);
+        }
+        for (std::size_t next = 0; next < queue_.size(); ++next) {
+            const int home = queue_[next];
+            queued_[home] = 0;
+            for (std::size_t i = 0; i < members_[home].size();) {
+                const int c = members_[home][i];
+                const Improvement found = bestImprovement(problem, preference, keep, c);
+                if (found.to < 0) {
+                    ++i;
+                    continue;
+                }
+                if (limit-- <= 0) return;
+                if (found.leaving >= 0) relocate(problem, found.leaving, found.leavingTo);
+                relocate(problem, c, found.to);  // another member is at i now
+            }
+        }
+    }
+
     // The consumers whose facility the plan changed, with the new one, in the
     // order they were first placed.
     void propose(const FacilityLocationProblem& problem,
@@ -225,6 +261,89 @@ public:
     }
 
 private:
+    // What settle() found for a consumer: its new facility (-1: nothing) and,
+    // when that one is full, the member that leaves it and where to.
+    struct Improvement {
+        int to = -1;
+        int leaving = -1;
+        int leavingTo = -1;
+    };
+
+    void listMembers(const FacilityLocationProblem& problem) {
+        members_.resize(open_.size());
+        for (std::vector<int>& members : members_) members.clear();
+        for (int c = 0; c < problem.consumerCount(); ++c) {
+            if (plan_[c] >= 0) members_[plan_[c]].push_back(c);
+        }
+    }
+
+    void enqueue(int facility) {
+        if (facility < 0 || !open_[facility] || queued_[facility]) return;
+        queued_[facility] = 1;
+        queue_.push_back(facility);
+    }
+
+    // place(), with the member lists and the queue kept.
+    void relocate(const FacilityLocationProblem& problem, int consumerIndex, int facility) {
+        const int from = plan_[consumerIndex];
+        std::vector<int>& members = members_[from];
+        *std::find(members.begin(), members.end(), consumerIndex) = members.back();
+        members.pop_back();
+        members_[facility].push_back(consumerIndex);
+        place(problem, consumerIndex, facility);
+        enqueue(from);
+        enqueue(facility);
+    }
+
+    Improvement bestImprovement(const FacilityLocationProblem& problem,
+                                const std::vector<int>& preference, int keep,
+                                int consumerIndex) const {
+        const int home = plan_[consumerIndex];
+        const std::int64_t here = problem.weightedDistanceOf(consumerIndex, home);
+        const std::int64_t demand = problem.consumers[consumerIndex].demand;
+        const int* order = preference.data() + static_cast<std::size_t>(consumerIndex) * keep;
+        std::int64_t best = 0;
+        Improvement found;
+        for (int rank = 0; rank < keep && order[rank] != home; ++rank) {
+            const int f = order[rank];
+            if (!open_[f]) continue;
+            const std::int64_t gain = here - problem.weightedDistanceOf(consumerIndex, f);
+            // Whoever makes place there is best where it is, or near enough
+            // that a trade is found from its side.
+            if (gain <= best) continue;
+            if (fits(problem, f, demand)) {
+                best = gain;
+                found = {f, -1, -1};
+                continue;
+            }
+            for (int member : members_[f]) {
+                const std::int64_t freed = problem.consumers[member].demand;
+                if (!fits(problem, f, demand - freed)) continue;
+                const std::int64_t there = gain + problem.weightedDistanceOf(member, f);
+                if (fits(problem, home, freed - demand)) {
+                    const std::int64_t trade = there - problem.weightedDistanceOf(member, home);
+                    if (trade > best) {
+                        best = trade;
+                        found = {f, member, home};
+                    }
+                }
+                const int* away = preference.data() + static_cast<std::size_t>(member) * keep;
+                for (int k = 0; k < keep; ++k) {
+                    const int third = away[k];
+                    if (third == f || third == home || !open_[third]) continue;
+                    if (!fits(problem, third, freed)) continue;
+                    const std::int64_t shift = there - problem.weightedDistanceOf(member, third);
+                    if (shift > best) {
+                        best = shift;
+                        found = {f, member, third};
+                    }
+                    break;  // the nearest with room
+                }
+            }
+        }
+        return found;
+    }
+
     std::vector<char> open_;           // per facility, as planned
     std::vector<std::int64_t> load_;   // per facility, as planned
     std::int64_t smallestDemand_ = 0;  // over every consumer
@@ -233,6 +352,10 @@ private:
     std::vector<char> isTouched_;      // per consumer
     std::vector<int> takers_;
     std::vector<int> givers_;
+    // settle(): the members per facility, and the facilities to look at.
+    std::vector<std::vector<int>> members_;
+    std::vector<int> queue_;
+    std::vector<char> queued_;  // per facility: waiting in queue_
 };
 
 }  // namespace fl
