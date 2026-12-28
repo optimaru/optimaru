@@ -105,8 +105,8 @@ struct KnapsackProblem {
     // seed is used once.
     bool warmStart = false;
 
-    // No constraint weights here: the defaults are the components'
-    // kDefaultWeight, and a caller re-weights through a constraint assembly.
+    // No weights here: the defaults are the components' kDefaultWeight, and a caller changes them
+    // in the constraint assembly.
 
     Score score;
 

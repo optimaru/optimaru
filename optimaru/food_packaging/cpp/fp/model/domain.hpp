@@ -273,11 +273,7 @@ struct optimaru::SolutionTraits<fp::PackagingSchedule> {
     }
 };
 
-// ---------------------------------------------------------------------------
-// Medium fold registration
-// ---------------------------------------------------------------------------
-// The decomposed calculator folds its medium accumulator with the domain's
-// kMediumFold (see the Score adapter above).
+// The decomposed calculator folds the medium level with the domain's kMediumFold.
 template <>
 struct optimaru::MediumFoldOf<fp::PackagingSchedule> {
     static constexpr optimaru::MediumFold value = fp::kMediumFold;

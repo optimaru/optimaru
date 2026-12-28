@@ -18,9 +18,7 @@
 #include "optimaru/settings.hpp"
 #include "optimaru/solver.hpp"
 
-// A build's own moves (docs/build-extensions.md, "A build's own moves"): its header
-// registers a MoveExtension for this use case's solution type, which every engine
-// below adds before it solves. This repository has none.
+// A build's own moves (docs/build-extensions.md, "A build's own moves"). This repository has none.
 #if __has_include("bs/ext/moves.hpp")
 #include "bs/ext/moves.hpp"
 #endif
@@ -68,10 +66,9 @@ Pricing pricingOf(const optimaru::DecomposedObjective<BoxSizingProblem>& calcula
     return pricing;
 }
 
-// The use case's own moves (in Python: config.custom_moves), each an entry of the
-// step's move table beside the small moves and the built-in strategies
-// (core/optimaru/move/move_table.hpp). To add a move:
-// write it in move/custom/ and register it here, behind a switch of the Config.
+// The use case's own moves (in Python: config.custom_moves), entries of the step's move table
+// (core/optimaru/move/move_table.hpp). To add one: write it in move/custom/ and register it here,
+// behind a switch of the Config.
 void registerMoves(optimaru::Solver<BoxSizingProblem>& engine, const Solver::Config& config,
                    const BoxSizingProblem& problem,
                    const std::shared_ptr<const BoxRanking>& ranking) {
@@ -93,8 +90,8 @@ void runEngine(const Solver::Config& config, BoxSizingProblem& problem,
                optimaru::Objective<BoxSizingProblem>& calculator,
                const std::shared_ptr<const BoxRanking>& ranking, bool built) {
     optimaru::Settings engineConfig = optimaru::settings_from(config);
-    // Built by constructGreedy, not seeded by the caller: the construction
-    // portfolio (construct/construction_extension.hpp) may replace it.
+    // Built by constructGreedy, not given by the caller, so the construction portfolio
+    // (construct/construction_extension.hpp) may replace it.
     engineConfig.construction.prebuilt = built;
     // history_length 0 = auto-scale with the instance (see Config).
     engineConfig.acceptance.history_length =
@@ -133,8 +130,7 @@ void searchOneStart(const Solver::Config& config, BoxSizingProblem& problem) {
     DecomposedCalculator calculator;
     addDefaultConstraints(calculator);
     runEngine(config, problem, calculator, ranking, built);
-    // The final score: the full recompute, which scores the default
-    // constraints exactly as the default assembly does.
+    // The final score: a full recompute, equal to the default assembly's.
     problem.score = ScoreCalculator::score(problem);
 }
 
@@ -171,9 +167,8 @@ void Solver::solve(BoxSizingProblem& problem,
         runEngine(config_, problem, calculator, ranking, built);
     }
 
-    // Score the final solution with the caller's constraint assembly (custom
-    // weights included) and leave the calculator primed on it, so
-    // constraint_totals() explains exactly that score.
+    // Score the best solution with the caller's assembly. The calculator stays on it, so
+    // constraint_totals() explains this score.
     calculator.rebuild(problem);
     problem.score = calculator.score();
 }

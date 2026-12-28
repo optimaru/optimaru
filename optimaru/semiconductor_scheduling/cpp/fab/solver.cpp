@@ -18,9 +18,7 @@
 #include "optimaru/accept/acceptors.hpp"
 #include "optimaru/utils/random.hpp"
 
-// A build's own moves (docs/build-extensions.md, "A build's own moves"): its header
-// registers a MoveExtension for this use case's solution type, which every engine
-// below adds before it solves. This repository has none.
+// A build's own moves (docs/build-extensions.md, "A build's own moves"). This repository has none.
 #if __has_include("fab/ext/moves.hpp")
 #include "fab/ext/moves.hpp"
 #endif
@@ -119,10 +117,9 @@ std::function<int(std::mt19937_64&, int)> value_hint(const SemiconductorSchedule
 
 }  // namespace
 
-// The use case's own moves (in Python: config.custom_moves), each an entry of the
-// step's move table beside the small moves and the built-in strategies
-// (core/optimaru/move/move_table.hpp). To add a move:
-// write it in move/custom/ and register it here, behind a switch of the Config.
+// The use case's own moves (in Python: config.custom_moves), entries of the step's move table
+// (core/optimaru/move/move_table.hpp). To add one: write it in move/custom/ and register it here,
+// behind a switch of the Config.
 static void registerMoves(optimaru::Solver<SemiconductorSchedule>& engine,
                           const Solver::Config& config) {
     if (config.priority_swap_moves) engine.add_move_operator(std::make_unique<PrioritySwapMove>());

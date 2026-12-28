@@ -17,10 +17,9 @@ namespace fp {
 
 namespace {
 
-// The full recompute is the default assembly, so it reads the same
-// constants the components carry. Integral, so every level is computed in
-// int64, exactly. The medium weights are in
-// medium units; toEngineScore folds the medium level (kMediumFold).
+// The components' own default weights. They are integral, so the score is computed exactly, in
+// int64. The medium weights are in medium units; toEngineScore folds the medium level
+// (kMediumFold).
 constexpr auto kMaxEndWeight = static_cast<std::int64_t>(MaxEndTimeCost::kDefaultWeight);
 constexpr auto kCleaningConflictWeight =
         static_cast<std::int64_t>(OperatorCleaningConflictCost::kDefaultWeight);

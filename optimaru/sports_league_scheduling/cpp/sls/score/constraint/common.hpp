@@ -80,11 +80,8 @@ using DecomposedCalculator = optimaru::DecomposedObjective<LeagueSchedule>;
 using ConstraintAssembly = optimaru::ConstraintAssembly<LeagueSchedule>;
 using SlsUnitConstraint = optimaru::UnitConstraint<LeagueSchedule>;
 
-// A component's kDefaultWeight as an exact integer, for the full recompute
-// (ScoreCalculator's Breakdown weighted totals), which is the default
-// assembly computed in int64. Fails to compile if a default weight stops
-// being integral or if a component leaves the level the full recompute sums
-// it into.
+// A component's kDefaultWeight as an integer, for the full recompute in int64. Fails to compile
+// when a default weight is not integral or the component is on another level.
 template <typename Component, optimaru::Level kLevel>
 constexpr std::int64_t fullRecomputeWeight() {
     static_assert(Component::kDefaultLevel == kLevel,

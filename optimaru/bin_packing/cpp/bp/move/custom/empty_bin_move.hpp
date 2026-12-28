@@ -122,7 +122,7 @@ private:
 
     int candidates_;
 
-    // Scratch, reused across moves (no per-move allocation).
+    // Scratch, reused across moves.
     std::vector<std::int64_t> load_;
     std::vector<int> count_;
     std::vector<Candidate> used_;

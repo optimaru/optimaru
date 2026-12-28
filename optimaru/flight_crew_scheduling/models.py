@@ -112,7 +112,7 @@ class FlightAssignmentModel(StrictModel):
 
 
 class FlightCrewScheduleModel(StrictModel):
-    """Solution mirror. score is a read-only result, kept as a separate field."""
+    """The problem and its solution. `score` is a read-only result."""
 
     airports: list[AirportModel]
     employees: list[EmployeeModel]
@@ -134,7 +134,7 @@ class FlightCrewScheduleModel(StrictModel):
         return self
 
     def to_core(self) -> "_core.FlightCrewSchedule":
-        """pydantic -> engine object (the score field is ignored; the engine recomputes it)."""
+        """The engine object of this model. The score is not passed on: the engine recomputes it."""
         airport_index = {a.code: i for i, a in enumerate(self.airports)}
         employee_index = {e.id: i for i, e in enumerate(self.employees)}
         flight_index = {f.flight_number: i for i, f in enumerate(self.flights)}
@@ -189,7 +189,7 @@ class FlightCrewScheduleModel(StrictModel):
 
     @classmethod
     def from_core(cls, schedule: "_core.FlightCrewSchedule") -> "FlightCrewScheduleModel":
-        """engine object -> pydantic (including the current assignment and score)."""
+        """The model of an engine object, with its assignment and score."""
         # Read once: each read copies the whole list out of the engine.
         airports, employees, flights = schedule.airports, schedule.employees, schedule.flights
         return cls(
@@ -301,11 +301,10 @@ class FlightCrewScheduleRequest(SolveRequest):
 
 
 def solve_request(request: FlightCrewScheduleRequest, *, constraints=None) -> FlightCrewScheduleModel:
-    """Solve a pydantic request and return the solved problem model.
+    """Solve a pydantic request and return the solved problem model. The request is not changed.
 
-    This is ``solve(request.model_input, ...)`` with the request's settings as the keywords
-    of the same names (see `SolveRequest`), and ``constraints`` the selection ``solve``
-    takes. The request is not changed.
+    The same as ``solve(request.model_input, ...)`` with the request's settings as keywords (see
+    `SolveRequest`); ``constraints`` is the selection ``solve`` takes.
     """
     from . import SolverConfig, solve
 
@@ -313,10 +312,9 @@ def solve_request(request: FlightCrewScheduleRequest, *, constraints=None) -> Fl
 
 
 def parameter_uses(schedule: FlightCrewScheduleModel) -> list[ParameterUse]:
-    """The parameters `schedule` sets away from their defaults that act only through a cost.
-
-    `fcs.solve` (and so `solve_request`) refuses a selection that holds none of a
-    parameter's costs (`optimaru._constraint.require_costs`). The table is in docs/input-fields.md."""
+    """The parameters `schedule` sets that act only through a cost (docs/input-fields.md). A selection without any
+    of their costs is refused.
+    """
     uses = []
     for employee in schedule.employees:
         if employee.unavailable_days:

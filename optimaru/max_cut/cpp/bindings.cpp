@@ -1,7 +1,4 @@
-// pybind11 bindings for the max-cut C++ domain.
-// The Python extension links the mc::* implementations and imports the
-// generic optimaru engine from core/optimaru; the engine itself is not
-// modified here.
+// Python bindings of the max-cut use case.
 #include <pybind11/functional.h>  // std::function <-> Python callable (on_new_best)
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>  // std::vector / std::optional conversions
@@ -115,8 +112,8 @@ PYBIND11_MODULE(_core, m) {
             // Start the next solve from the current partition (unassigned
             // vertices take the default start); the solve resets it to False.
             .def_readwrite("warm_start", &MaxCutProblem::warmStart)
-            // No weight fields: weights come only from constraint selections; the
-            // defaults are the components' kDefaultWeight (constraint_info()).
+            // No weight fields: weights come from the constraint selection (defaults:
+            // constraint_info()).
             .def_readonly("score", &MaxCutProblem::score)
             // True once calculate_score or a solve has scored the partition.
             .def_readonly("scored", &MaxCutProblem::scored)
@@ -160,7 +157,7 @@ PYBIND11_MODULE(_core, m) {
             // side-1 vertex. Exact-size mode forces 0 / 1 (swaps only).
             .def_readwrite("change_move_weight", &Solver::Config::change_weight)
             .def_readwrite("swap_move_weight", &Solver::Config::swap_weight)
-            // Assignment best-improvement descent strategy weight. 0 = off.
+            // Weight of the best-improvement descent. 0 = off.
             .def_readwrite("descent_weight", &Solver::Config::descent_weight);
 
     py::class_<Solver>(m, "Solver", py::module_local())
@@ -172,11 +169,8 @@ PYBIND11_MODULE(_core, m) {
             // on_new_best.
             .def("solve", py::overload_cast<MaxCutProblem&>(&Solver::solve), py::arg("problem"),
                  py::call_guard<py::gil_scoped_release>())
-            // Same solve, scored by a caller-chosen constraint set (see
-            // optimaru.max_cut.constraints). The picks replace the defaults; None keeps
-            // them. A name may be picked several times: every pick
-            // is its own instance (a fresh copy of the default component) with
-            // its own knobs.
+            // The same solve, scored by the constraints given (optimaru.max_cut.constraints); None
+            // = the default set. A name may be picked several times, each pick with its own knobs.
             .def(
                     "solve_with_constraints",
                     [](Solver& solver, MaxCutProblem& problem, const py::object& constraints) {
@@ -185,14 +179,12 @@ PYBIND11_MODULE(_core, m) {
                     },
                     py::arg("problem"), py::arg("constraints") = py::none());
 
-    // constraint_costs(), list_constraints() and constraint_info(), off the
-    // default assembly. constraint_costs() reports the four unit constraints per
-    // side ([side 0, side 1]) and the two globals as one total each.
+    // constraint_costs() reports the four unit constraints per side ([side 0, side 1]) and the two
+    // globals as one total each.
     opy::bind_constraints<MaxCutProblem>(
             m, "problem", [] { return defaultConstraints(); }, &ScoreCalculator::prepare);
 
-    // recommend_placements() and explain_placements() on the objective of
-    // constraint_costs(). A vertex is named by its id, a value is its side (0 or 1).
+    // A vertex is named by its id, a value is its side (0 or 1).
     opy::PlacementNames<MaxCutProblem> names;
     names.noun = "vertex";
     names.element = [](const MaxCutProblem& s, int i) {

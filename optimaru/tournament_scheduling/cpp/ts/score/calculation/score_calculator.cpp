@@ -10,10 +10,8 @@
 
 namespace ts {
 
-// The full recompute is the default assembly (ts/constraints.hpp), so it
-// reads the same kDefaultWeight constants the components carry (kHardWeight /
-// kMediumWeight / kSoftWeight check that each one is integral and on the
-// level it is summed into).
+// The components' own default weights; kHardWeight / kMediumWeight / kSoftWeight check that each is
+// integral and on the level it is summed into.
 
 double ScoreCalculator::unfairnessFromAggregates(std::int64_t sumOfLoads, std::int64_t sumOfSquares,
                                                  int itemCount) {

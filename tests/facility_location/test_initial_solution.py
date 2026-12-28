@@ -43,7 +43,7 @@ def _solve(model, seconds):
 
 
 def _construct(model):
-    """Construction only: step_count_limit = 0 means "no limit", a zero time budget stops before the first step."""
+    """Construction only: a zero time budget stops before the first step (a step limit of 0 means none)."""
     return _solve(model, 0)
 
 

@@ -22,7 +22,7 @@ public:
     //   history_length 0  clamp(8 * assignmentCount, 400, 3200), the scaling
     //                     adopted on the school-timetabling quality bench
     struct Config : optimaru::SolverConfigBase<Score>, optimaru::RuinRecreateConfig {
-        // Assignment move mix. Weights are relative; 0 disables a move.
+        // Relative weights of the moves; 0 turns one off.
         double change_weight = 0.75;
         double swap_weight = 0.25;
 

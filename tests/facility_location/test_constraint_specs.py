@@ -1,4 +1,4 @@
-"""optimaru.facility_location.constraints — an API for picking the cost function declaratively."""
+"""The constraint specs of `optimaru.facility_location`: selection, the catalog, the five knobs and repeated picks."""
 
 import random
 from fractions import Fraction
@@ -44,7 +44,7 @@ def solve(constraints=None):
 
 
 def test_list_constraints_matches_the_spec_names():
-    """Names carried by specs must be names the core actually knows."""
+    """The core knows every spec's name."""
     available = fl.list_constraints()
     assert available == [
         "facility_capacity_cost",
@@ -64,7 +64,7 @@ def test_default_solve_equals_explicit_default_constraints():
 
 
 def test_picking_a_subset_drops_the_other_terms():
-    """Unlisted constraints are not scored — the soft term disappears entirely."""
+    """Constraints left out are not scored."""
     hard_only = solve([capacity])
     assert hard_only.soft == 0.0
 
@@ -90,7 +90,6 @@ def test_level_can_be_flipped():
 
 
 def test_module_level_instances_keep_every_default():
-    """Module-level instances must keep the defaults (weight=None, level=None, exponent=1)."""
     for spec in (facility_capacity_cost, facility_setup_cost, distance_from_facility_cost):
         assert (spec.weight, spec.level, spec.exponent) == (None, None, 1.0)
     assert [spec.name for spec in get_constraints()] == [
@@ -100,12 +99,9 @@ def test_module_level_instances_keep_every_default():
     ]
 
 
-# --- The catalog (constraint_info) -------------------------------------------
-
-
 def test_constraint_info_reports_the_cpp_defaults():
     """The defaults live in C++ only; constraint_info() reads them off the default assembly."""
-    # Not disruption_cost, the catalog's last row: it is in no default set (it needs a reference plan).
+    # disruption_cost is in no default set: it needs a reference plan.
     rows = [row for row in fl.constraint_info() if row.name != "disruption_cost"]
     assert [row.name for row in rows] == fl.list_constraints()
     assert [
@@ -120,7 +116,7 @@ def test_constraint_info_reports_the_cpp_defaults():
 def test_constraint_info_matches_the_raw_cost_metadata():
     """constraint_costs() reports the same defaults (weight, level) for every constraint."""
     raw = fl.constraint_costs(build_problem())
-    # Not disruption_cost, the catalog's last row: it is in no default set (it needs a reference plan).
+    # disruption_cost is in no default set: it needs a reference plan.
     for row in fl.constraint_info():
         if row.name == "disruption_cost":
             continue
@@ -132,9 +128,6 @@ def test_constraint_info_matches_the_raw_cost_metadata():
         assert (entry["level_flippable"], entry["reward"], entry["global"]) == (True, False, False)
         assert (entry["name"], entry["label"]) == (row.name, "")  # one instance per name, no label
         assert "medium_fold" not in entry  # no medium level in this domain
-
-
-# --- The knobs ------------------------------------------------------------------
 
 
 def test_weight_none_means_the_component_default():
@@ -189,9 +182,6 @@ def test_constraint_costs_match_capacity_setup_and_distance_by_hand():
     assert score(raw).soft == pytest.approx(-(2 * 100 + 6 * 777))
 
 
-# --- Pure-Python scoring (constraint_costs -> score) ------------------------
-
-
 def _solved(constraints=None):
     problem = build_problem()
     fl.solve(problem, time_limit_seconds=0.4, random_seed=1, constraints=constraints)
@@ -228,10 +218,7 @@ def test_score_equals_the_engine_for_the_default_assembly():
     ],
 )
 def test_score_matches_the_engine_for_arbitrary_specs(specs):
-    """Rescoring a solution solved with arbitrary specs under those specs must equal the engine score.
-
-    exponent applies per unit, so reproducing it needs the per-unit raw costs —
-    totals alone are not enough."""
+    """Rescoring a solve with the specs it was made with gives the engine's score."""
     problem = _solved(specs)
     python = score(fl.constraint_costs(problem), specs)
     assert python.hard == problem.score.hard
@@ -249,10 +236,7 @@ def test_score_is_additive_over_the_picked_constraints():
 
 
 def test_naming_a_constraint_twice_scores_both_picks():
-    """A constraint may be picked several times: each pick is scored on its own.
-
-    Neither pick wins in silence, nor is it an error: both are
-    instances with their own knobs, and they add up."""
+    """Each pick of a constraint is scored on its own, and the picks add up."""
     picks = [FacilityCapacityCost(), DistanceFromFacilityCost(weight=10), DistanceFromFacilityCost()]
     problem = _zero_budget_solve(_two_assigned(), picks)
     assert problem.score.hard == -2  # demand 7 on capacity 5
@@ -327,9 +311,6 @@ def test_the_overflow_message_reads_the_same_on_both_paths():
     assert score(fl.constraint_costs(_three_overloaded()), zero) == (-9, 0.0)
     solved = _zero_budget_solve(_three_overloaded(), zero)
     assert (solved.score.hard, solved.score.soft) == (-9, 0.0)
-
-
-# --- repeated picks and the offset / clip knobs ------------------------------
 
 
 def _two_assigned():
@@ -423,7 +404,9 @@ def test_the_keys_follow_the_pick_order_of_each_name():
     ],
 )
 def test_offsets_by_hand_on_both_paths(pick, expected):
-    """threshold sign(x) max(0, |x| - offset)^e and literal (x - offset)^e: Python mirror == engine == hand."""
+    """Threshold sign(x) max(0, |x| - offset)^e and literal (x - offset)^e by hand: the mirror and the engine
+    agree.
+    """
     assert score(fl.constraint_costs(_two_assigned()), [pick]) == expected
     raw = fl.constraint_costs(_two_assigned(), [pick])
     entry = next(iter(raw.values()))
@@ -435,7 +418,7 @@ def test_offsets_by_hand_on_both_paths(pick, expected):
 
 
 def test_offset_zero_reproduces_the_plain_scores():
-    """offset 0 is the plain shaping in both modes, so a selection scores the same with offset 0."""
+    """With offset 0 both modes give the plain shaping."""
     plain = [FacilityCapacityCost(), FacilitySetupCost(), DistanceFromFacilityCost(exponent=2)]
     shifted = [
         FacilityCapacityCost(offset=0.0, clip=False),
@@ -510,8 +493,6 @@ def test_full_assert_solves_with_repeats_and_offsets(picks):
     assert score(fl.constraint_costs(problem), picks) == python  # the default costs score the repeats too
 
 
-# --- clip=False with an offset stays off the hard score -------------------------
-
 HARD_REFUSAL = (
     "constraint {q}: clip=False with a non-zero offset cannot be hard, because hard 0 must mean no "
     "violation; use clip=True (a threshold) or another level"
@@ -579,7 +560,7 @@ def test_the_allowed_combinations_on_hard(pick, expected):
 
 
 def test_the_refusal_comes_after_every_knob_of_a_duck_typed_pick():
-    """The engine checks once a pick's knobs are all re-stated: the level a pick moves to decides."""
+    """The check runs after all knobs of a pick are read: the level it ends on decides."""
     moved = SimpleNamespace(
         name="facility_capacity_cost", weight=None, level="soft", exponent=1.0, offset=3.0, clip=False
     )

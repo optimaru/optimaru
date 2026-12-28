@@ -24,8 +24,7 @@ namespace alb {
 
 namespace {
 
-// The full recompute is the default assembly, so it reads the same
-// constants the components carry. Integral, so both levels are computed in
+// The components' own default weights. They are integral, so the score is computed exactly, in
 // int64.
 template <typename Component>
 constexpr std::int64_t weightOf() {

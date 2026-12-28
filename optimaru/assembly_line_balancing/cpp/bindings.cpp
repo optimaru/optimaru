@@ -1,7 +1,4 @@
-// pybind11 bindings for the assembly-line-balancing C++ domain.
-// The Python extension links the alb::* implementations and imports the
-// generic optimaru engine from core/optimaru; the engine itself is not
-// modified here.
+// Python bindings of the assembly-line-balancing use case.
 #include <pybind11/functional.h>  // std::function <-> Python callable (on_new_best)
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>  // std::vector / std::string / std::optional conversions
@@ -101,8 +98,7 @@ PYBIND11_MODULE(_core, m) {
                  py::arg("same_station_groups") = std::vector<TaskGroup>{},
                  py::arg("different_station_pairs") = std::vector<TaskPair>{},
                  py::arg("warm_start") = false)
-            // NOTE: element access returns copies; use set_assignment for bulk
-            // station writes.
+            // Element access returns copies; write many station values with set_assignment.
             .def_readwrite("cycle_time", &AssemblyLineBalancingProblem::cycleTime)
             .def_readwrite("tasks", &AssemblyLineBalancingProblem::tasks)
             .def_readwrite("precedences", &AssemblyLineBalancingProblem::precedences)
@@ -113,8 +109,8 @@ PYBIND11_MODULE(_core, m) {
             // Start the next solve from the current stations (tasks at -1 go
             // through the construction); the solve resets it to False.
             .def_readwrite("warm_start", &AssemblyLineBalancingProblem::warmStart)
-            // No weight fields: weights come only from constraint selections; the
-            // defaults are the components' kDefaultWeight (constraint_info()).
+            // No weight fields: weights come from the constraint selection (defaults:
+            // constraint_info()).
             .def_readonly("score", &AssemblyLineBalancingProblem::score)
             // The frozen value range of the last solve / scoring:
             // max(task count, 1 + max station).
@@ -165,7 +161,7 @@ PYBIND11_MODULE(_core, m) {
             // window. probability 0 = off.
             .def_readwrite("value_recommender_probability",
                            &Solver::Config::value_recommender_probability)
-            // Assignment best-improvement descent strategy weight. 0 = off.
+            // Weight of the best-improvement descent. 0 = off.
             .def_readwrite("descent_weight", &Solver::Config::descent_weight)
             // Share of the steps the built-in strategies leave that may draw CloseStationMove. 1 =
             // engine default, every step the built-in strategies leave.
@@ -182,11 +178,9 @@ PYBIND11_MODULE(_core, m) {
             // parallel multi-start workers can fire on_new_best.
             .def("solve", py::overload_cast<AssemblyLineBalancingProblem&>(&Solver::solve),
                  py::arg("problem"), py::call_guard<py::gil_scoped_release>())
-            // Same solve, scored by a caller-chosen constraint set (see
-            // optimaru.assembly_line_balancing.constraints). The picks replace the
-            // defaults; None keeps them. A name may be picked
-            // several times: every pick is its own instance (a fresh copy of the
-            // default component) with its own knobs.
+            // The same solve, scored by the constraints given
+            // (optimaru.assembly_line_balancing.constraints); None = the default set. A name may be
+            // picked several times, each pick with its own knobs.
             .def(
                     "solve_with_constraints",
                     [](Solver& solver, AssemblyLineBalancingProblem& problem,
@@ -231,8 +225,7 @@ PYBIND11_MODULE(_core, m) {
             py::arg("problem"), py::arg("constraints") = py::none(),
             "Raw per-unit cost of every constraint, before weight/exponent/offset/level.");
 
-    // recommend_placements() and explain_placements() on the objective of
-    // constraint_costs(). A value is a station index.
+    // A value is a station index.
     opy::PlacementNames<AssemblyLineBalancingProblem> names;
     names.noun = "task";
     names.element = [](const AssemblyLineBalancingProblem& problem, int i) {

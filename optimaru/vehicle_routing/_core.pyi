@@ -44,7 +44,7 @@ class Score:
     @property
     def soft(self) -> int: ...
     def is_feasible(self) -> bool:
-        """True when hard >= 0: no hard constraint is violated."""
+        """True when no hard constraint is violated (hard >= 0)."""
 
 class Location:
     def __init__(self, latitude: float, longitude: float) -> None: ...
@@ -270,10 +270,9 @@ def calculate_score(plan: VehicleRoutePlan) -> Score:
     """
 
 class SolverConfig:
-    """The solver settings, by stage of the solve: ``construction``, ``stop``, ``perturbation``, ``strategies``, ``custom_moves``, ``moves``, ``selection``, ``acceptance``, ``ruin_recreate``, ``run``.
-
-    Read and write a setting as ``config.<group>.<name>``, or give whole groups when making it:
-    ``SolverConfig(stop={"time_limit_seconds": 10})``. See `optimaru._config`."""
+    """The solver settings, by stage of the solve. Read and write one as ``config.<group>.<name>``, or give whole
+    groups when making it: ``SolverConfig(stop={"time_limit_seconds": 10})``. See `optimaru._config`.
+    """
 
     def __init__(
         self,
@@ -301,17 +300,16 @@ class SolverConfig:
         """Construction heuristic order: tightest time window and largest demand
         first (True), or plain input order (False)."""
         portfolio: str
-        """The construction portfolio: "off" (default), "rotate" (start i of a multi-start
-        run uses construction i mod n) or "best" (every start runs every registered
-        construction and keeps the best). Without a registered construction it changes
-        nothing as long as the construction finishes within the time limit (under a
-        portfolio it stops there and places the rest without a scan: the result may
-        leave elements unassigned or break hard constraints). See
-        docs/build-extensions.md, "Constructions of your own"."""
+        """The construction portfolio: "off" (default), "rotate" (start i of a multi-start run uses construction i
+        mod n) or "best" (every start runs every registered construction and keeps the best). Under a portfolio
+        a construction stops at the time limit, which may leave elements unassigned or hard constraints broken.
+        See docs/build-extensions.md, "Constructions of your own".
+        """
         portfolio_seconds: float
-        """"best": the wall time all constructions of a start may take together. 0 = a
-        tenth of the time limit. "best" depends on the clock, so it is not reproducible for a
-        seed; "rotate" is, as long as the construction finishes within the time limit."""
+        """"best": the wall time all constructions of a start may take together; 0 = a tenth of the time limit.
+        "best" is not reproducible for a seed, "rotate" is (while the construction finishes within the time
+        limit).
+        """
 
     construction: Construction
     """The first solution s0."""
@@ -324,9 +322,9 @@ class SolverConfig:
         unimproved_step_limit: int
         unimproved_time_limit_seconds: float
         target_score: tuple[int, int, int]
-        """(hard, medium, soft): stop early once bestScore >= this. -(2**63) on
-        medium or soft means no floor on the soft side (only hard is compared), so
-        (0, -(2**63), -(2**63)) stops at the first feasible solution."""
+        """(hard, medium, soft): stop once the best score reaches this. -(2**63) on medium or soft compares hard
+        only, so (0, -(2**63), -(2**63)) stops at the first feasible solution.
+        """
 
     stop: Stop
     """When the search stops: the first limit reached."""
@@ -374,11 +372,11 @@ class SolverConfig:
         """``config.custom_moves``: A step's move: your own moves in C++ (`optimaru.moves`), by their share of all steps."""
 
         libraries: Sequence[MoveLibrary]
-        """Moves of your own in C++: what `optimaru.moves.build` and `optimaru.moves.load`
-        return. None by default. See docs/move-libraries.md."""
+        """Moves of your own in C++, from `optimaru.moves.build` or `optimaru.moves.load`. None by default. See
+        docs/move-libraries.md.
+        """
         library_share: float
-        """The part of all steps, 0 to 1, that the libraries' moves take together (0.1); the
-        other moves share the rest as they would without a library."""
+        """The part of all steps, 0 to 1, that the libraries' moves take together (0.1)."""
 
     custom_moves: CustomMoves
     """A step's move: your own moves in C++ (`optimaru.moves`), by their share of all steps."""
@@ -437,13 +435,12 @@ class SolverConfig:
         """STEP_COUNTING_HILL_CLIMBING: the bar is reset to the current score every this many
         steps (400 by default; > 0)."""
         record_to_record_start_gap: float
-        """RECORD_TO_RECORD_TRAVEL: the gap below the best score that is still accepted at the
-        start of the solve, as a fraction of the start's |soft| (0.02 by default; >= 0). The
-        medium level is included here, at 10^9 per unit: a start that leaves work unassigned
-        widens the gap."""
+        """RECORD_TO_RECORD_TRAVEL: the gap below the best score still accepted at the start of the solve, as a
+        fraction of the start's |soft| (0.02 by default; >= 0). The medium level is included here, at 10^9 per
+        unit: a start that leaves work unassigned widens the gap.
+        """
         record_to_record_end_gap: float
-        """RECORD_TO_RECORD_TRAVEL: the same gap at the end of the solve (0.0 by default; >= 0);
-        the gap shrinks from the start gap to this one."""
+        """RECORD_TO_RECORD_TRAVEL: the gap at the end of the solve (0.0 by default; >= 0)."""
 
     acceptance: Acceptance
     """Whether the candidate becomes the current solution."""
@@ -553,13 +550,13 @@ def recommend_placements(
     several is refused (ValueError) and skipped by explain_placements: its group moves together."""
 
 def explain_placements(plan: VehicleRoutePlan, constraints: Iterable[Any] | None = None) -> dict[str, Any]:
-    """Per placed one, the score with the element taken out (to the unassigned pool where there is
-    one), by constraint; per unplaced one, its best place and "blocked_by". Read-only. A visit in a
-    group of several is refused (ValueError) and skipped by explain_placements: its group moves
-    together."""
+    """For each placed one, the score with it taken out (to the unassigned pool where there is one), by constraint.
+    For each unplaced one, its best place and "blocked_by". Read-only. A visit in a group of several is refused
+    (ValueError) and skipped by explain_placements: its group moves together.
+    """
 
 class ConstraintInfo(NamedTuple):
-    """One constraint-catalog row, read off the C++ default assembly."""
+    """One row of the constraint catalog."""
 
     name: str
     default_level: Literal["hard", "medium", "soft"]

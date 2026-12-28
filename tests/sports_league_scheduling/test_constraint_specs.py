@@ -1,8 +1,5 @@
-"""optimaru.sports_league_scheduling.constraints — an API for picking the cost function declaratively.
-
-Spot checks of individual constraint values live in `test_constraints.py`. This
-file covers the selection path that picks "which constraints are on", the five
-knobs (the level included) and repeated picks.
+"""The constraint specs of `optimaru.sports_league_scheduling`: selection, the catalog, the five knobs and repeated
+picks.
 """
 
 from types import SimpleNamespace
@@ -75,7 +72,7 @@ def solve(constraints=None):
 
 
 def test_list_constraints_matches_the_spec_names():
-    """Names carried by specs must be names the core actually knows."""
+    """The core knows every spec's name."""
     # Unit constraints first, global constraints after — differs from emplace order.
     available = sl.list_constraints()
     assert available == [
@@ -104,7 +101,7 @@ def test_default_constraints_reproduce_the_full_recompute():
 
 
 def test_picking_a_subset_drops_the_other_terms():
-    """Unlisted constraints are not scored — the soft term disappears entirely."""
+    """Constraints left out are not scored."""
     baseline = solve()
     assert baseline.soft < 0
 
@@ -135,7 +132,6 @@ def test_level_can_be_flipped():
 
 
 def test_default_instances_carry_no_overrides():
-    """Module-level instances must keep the defaults (weight=None, level=None, exponent 1)."""
     for spec in get_constraints():
         assert (spec.weight, spec.level, spec.exponent) == (None, None, 1.0)
 
@@ -147,9 +143,6 @@ def test_every_spec_has_the_four_labels():
             assert getattr(cls, attr), f"{cls.__name__}.{attr} is empty"
 
 
-# --- Pure-Python scoring (constraint_costs -> score) ------------------------
-
-
 def _raw():
     """Raw per-constraint costs of one solved solution."""
     schedule = build_schedule()
@@ -158,11 +151,7 @@ def _raw():
 
 
 def test_score_reproduces_the_engine_score_exactly():
-    """Python scoring must match the engine's hard/soft exactly.
-
-    This domain has only two levels, so the comparison needs no folding. This
-    assertion pins down, in this package, that `score()` reproduces the engine's
-    applyRaw arithmetic (weights, shaping, per-unit hard rounding)."""
+    """Python scoring must match the engine's hard and soft exactly."""
     raw, solution = _raw()
     engine = sl.calculate_score(solution)
     python = score(raw)
@@ -171,11 +160,7 @@ def test_score_reproduces_the_engine_score_exactly():
 
 
 def test_score_is_additive_over_the_picked_constraints():
-    """The total score is the sum of per-constraint scores — unlisted terms simply drop out.
-
-    Hard rounding happens per unit contribution, so splitting by constraint and
-    summing gives the same value. "How much does this term add to the score"
-    can be read without rescoring."""
+    """The total is the sum of the single constraints' scores."""
     raw, _ = _raw()
     specs = get_constraints()
     full = score(raw, specs)
@@ -185,7 +170,7 @@ def test_score_is_additive_over_the_picked_constraints():
 
 
 def test_score_reweighting_is_linear_without_rescoring():
-    """Changing only the weight scales that term linearly — no rescoring."""
+    """Changing a weight scales its term linearly."""
     raw, _ = _raw()
     base = score(raw, [workday_classic_matches_cost])
     ten = score(raw, [WorkdayClassicMatchesCost(weight=10)])
@@ -216,7 +201,7 @@ CATALOG = [
 
 def test_constraint_info_reports_the_cpp_defaults():
     """The defaults live in C++ only; constraint_info() reads them off the default assembly."""
-    # Not disruption_cost, the catalog's last row: it is in no default set (it needs a reference plan).
+    # disruption_cost is in no default set: it needs a reference plan.
     rows = [row for row in sl.constraint_info() if row.name != "disruption_cost"]
     assert [row.name for row in rows] == sl.list_constraints() == [cls.name for cls, *_ in CATALOG]
     assert [
@@ -228,7 +213,7 @@ def test_constraint_info_matches_the_raw_cost_metadata():
     """constraint_costs() reports the same defaults (weight, level) for every constraint."""
     raw = sl.constraint_costs(build_schedule())
     assert list(raw) == sl.list_constraints()
-    # Not disruption_cost, the catalog's last row: it is in no default set (it needs a reference plan).
+    # disruption_cost is in no default set: it needs a reference plan.
     rows = [row for row in sl.constraint_info() if row.name != "disruption_cost"]
     for row, (_, _, _, is_global) in zip(rows, CATALOG, strict=True):
         entry = raw[row.name]
@@ -272,10 +257,7 @@ def test_demoting_a_hard_constraint_scores_it_as_soft():
 
 
 def test_a_constraint_named_twice_scores_both_picks():
-    """A constraint may be picked several times: each pick is scored on its own.
-
-    The later pick neither wins in silence nor is an error: both are
-    instances with their own knobs, and they add up."""
+    """Each pick of a constraint is scored on its own, and the picks add up."""
     assert get_constraints([TeamConflictCost(), TeamConflictCost(weight=2)]) == [
         TeamConflictCost(),
         TeamConflictCost(weight=2),
@@ -284,9 +266,6 @@ def test_a_constraint_named_twice_scores_both_picks():
     solved = forced_conflict_schedule()
     sl.solve(solved, time_limit_seconds=0.3, random_seed=1, constraints=picks)
     assert (solved.score.hard, solved.score.soft) == (-(1 + 2), 0.0)  # the one unavoidable conflict, twice
-
-
-# --- repeated picks and the offset / clip knobs -----------------------------------
 
 
 def _two_rounds():
@@ -416,7 +395,9 @@ def test_the_keys_follow_the_pick_order_of_each_name():
     ],
 )
 def test_offsets_by_hand_on_both_paths(pick, expected):
-    """threshold sign(x) max(0, |x| - offset)^e and literal (x - offset)^e: Python mirror == engine == hand."""
+    """Threshold sign(x) max(0, |x| - offset)^e and literal (x - offset)^e by hand: the mirror and the engine
+    agree.
+    """
     assert score(sl.constraint_costs(_two_rounds()), [pick]) == expected
     raw = sl.constraint_costs(_two_rounds(), [pick])
     entry = next(iter(raw.values()))
@@ -427,7 +408,7 @@ def test_offsets_by_hand_on_both_paths(pick, expected):
 
 
 def test_offset_zero_is_the_plain_shaping():
-    """offset 0 is the plain shaping in both modes: a pick with offset 0 scores like one without it."""
+    """With offset 0 both modes give the plain shaping."""
     plain = replace_default(get_constraints(), "away_to_home_hop_cost", AwayToHomeHopCost(exponent=2))
     shifted = [
         AwayToHomeHopCost(exponent=2, offset=0, clip=False)
@@ -522,9 +503,6 @@ def test_full_assert_solves_with_repeats_and_offsets(picks):
     assert score(sl.constraint_costs(schedule), picks) == python
 
 
-# --- Levels: hard and soft, each pick (a repeat included) on the level it names ------
-
-
 @pytest.mark.parametrize(
     ("picks", "expected"),
     [
@@ -548,7 +526,7 @@ def test_full_assert_solves_with_repeats_and_offsets(picks):
     ],
 )
 def test_levels_by_hand_on_both_paths(picks, expected):
-    """A pick's level moves its term, with the weight in units of that level: engine == mirror == hand."""
+    """A pick's level moves its term; the weight is in units of that level."""
     assert score(sl.constraint_costs(_two_rounds()), picks) == expected
     raw = sl.constraint_costs(_two_rounds(), picks)
     for pick, key in zip(picks, instance_keys(picks)):
@@ -559,7 +537,7 @@ def test_levels_by_hand_on_both_paths(picks, expected):
 
 @pytest.mark.parametrize("level", ["medium", Level.MEDIUM])
 def test_medium_is_refused_without_a_medium_level(level):
-    """The domain has no medium level: every path refuses the pick before scoring, a repeat too."""
+    """The use case has no medium level: every path refuses the pick, a repeat too."""
     message = "constraint 'home_to_away_hop_cost': this use case has no medium level"
     pick = HomeToAwayHopCost(level=level)  # the spec cannot know the domain
     for picks in ([pick], [HomeToAwayHopCost(), pick]):
@@ -572,8 +550,6 @@ def test_medium_is_refused_without_a_medium_level(level):
         with pytest.raises(ValueError, match=message):
             score(sl.constraint_costs(_two_rounds()), picks)
 
-
-# --- clip=False with an offset stays off the hard score ---------------------------
 
 HARD_REFUSAL = (
     "constraint {q}: clip=False with a non-zero offset cannot be hard, because hard 0 must mean no "
@@ -645,7 +621,7 @@ def test_the_allowed_combinations_on_hard(pick, expected):
 
 
 def test_the_refusal_comes_after_every_knob_of_a_duck_typed_pick():
-    """The engine checks once a pick's knobs are all re-stated: the level a pick moves to decides."""
+    """The check runs after all knobs of a pick are read: the level it ends on decides."""
     moved = SimpleNamespace(name="team_conflict_cost", weight=None, level="soft", exponent=1.0, offset=3.0, clip=False)
     assert _engine([moved]) == (0, 3.0)
     kept = SimpleNamespace(name="team_conflict_cost", weight=None, level=None, exponent=1.0, offset=3.0, clip=False)

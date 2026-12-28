@@ -566,9 +566,8 @@ PYBIND11_MODULE(_core, m) {
             "picked more than once is keyed '<name>#<k>'; a worker-scoped rule "
             "carries the employees it evaluates as 'units'.");
 
-    // recommend_placements() and explain_placements() on the objective of
-    // constraint_costs(). A value is an employee name; a pinned shift is
-    // answered by recommend_placements() and skipped by explain_placements().
+    // A value is an employee name; a pinned shift is answered by recommend_placements() and skipped
+    // by explain_placements().
     opy::PlacementNames<EmployeeSchedule> names;
     names.noun = "shift";
     names.element = [](const EmployeeSchedule& schedule, int i) {

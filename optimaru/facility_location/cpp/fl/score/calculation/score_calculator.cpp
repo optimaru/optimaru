@@ -17,9 +17,8 @@ namespace fl {
 
 namespace {
 
-// The full recompute is the default assembly, so it reads the same
-// constants the components carry. Integral, so the soft level is computed
-// exactly, in int64.
+// The components' own default weights. They are integral, so the score is computed exactly, in
+// int64.
 constexpr auto kCapacityWeight = static_cast<std::int64_t>(FacilityCapacityCost::kDefaultWeight);
 constexpr auto kSetupWeight = static_cast<std::int64_t>(FacilitySetupCost::kDefaultWeight);
 constexpr auto kDistanceWeight =

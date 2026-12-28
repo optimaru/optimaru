@@ -1,7 +1,4 @@
-// pybind11 bindings for the quadratic-assignment C++ domain.
-// The Python extension links the qap::* implementations and imports the
-// generic optimaru engine from core/optimaru; the engine itself is not
-// modified here.
+// Python bindings of the quadratic-assignment use case.
 #include <pybind11/functional.h>  // std::function <-> Python callable (on_new_best)
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>  // std::vector / std::optional conversions
@@ -165,10 +162,8 @@ PYBIND11_MODULE(_core, m) {
             // Start the next solve from the current assignment (a full bijection);
             // the solve resets it to False.
             .def_readwrite("warm_start", &QuadraticAssignmentProblem::warmStart)
-            // No weight fields: weights come only from constraint selections; the
-            // defaults are the components' kDefaultWeight (constraint_info()).
-            // The score last computed on this problem (a copy): None until
-            // calculate_score() or a solve has scored it.
+            // No weight fields: weights come from the constraint selection (defaults:
+            // constraint_info()).
             .def_property_readonly("score",
                                    [](const QuadraticAssignmentProblem& p) { return p.score; })
             .def("size", &QuadraticAssignmentProblem::size)
@@ -207,11 +202,9 @@ PYBIND11_MODULE(_core, m) {
             // parallel multi-start workers can fire on_new_best.
             .def("solve", py::overload_cast<QuadraticAssignmentProblem&>(&Solver::solve),
                  py::arg("problem"), py::call_guard<py::gil_scoped_release>())
-            // Same solve, scored by a caller-chosen constraint set (see
-            // optimaru.quadratic_assignment.constraints). The picks replace the defaults;
-            // None keeps them. A name may be picked several times:
-            // every pick is its own instance (a fresh copy of the default
-            // component) with its own knobs.
+            // The same solve, scored by the constraints given
+            // (optimaru.quadratic_assignment.constraints); None = the default set. A name may be
+            // picked several times, each pick with its own knobs.
             .def(
                     "solve_with_constraints",
                     [](Solver& solver, QuadraticAssignmentProblem& problem,
@@ -221,15 +214,11 @@ PYBIND11_MODULE(_core, m) {
                     },
                     py::arg("problem"), py::arg("constraints") = py::none());
 
-    // constraint_costs(), list_constraints() and constraint_info(), off the
-    // default assembly. constraint_costs() reports the three side constraints per
-    // location (each also lists the locations it evaluates as "units") and the two
-    // objectives as one total each.
+    // constraint_costs() reports the three side constraints per location (each also lists the
+    // locations it evaluates as "units") and the two objectives as one total each.
     opy::bind_constraints<QuadraticAssignmentProblem>(
             m, "problem", [] { return defaultConstraints(); }, &ScoreCalculator::prepare);
 
-    // recommend_placements() and explain_placements() on the objective of
-    // constraint_costs().
     opy::PlacementNames<QuadraticAssignmentProblem> names;
     names.noun = "facility";
     names.element = [](const QuadraticAssignmentProblem& s, int i) {

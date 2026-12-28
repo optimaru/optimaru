@@ -58,7 +58,7 @@ Names (``name``) are the C++ component names in snake_case
 from .._constraint import Constraint, Level, Score, adopt_spec_classes, score_costs, select
 from .._constraint import Disruption as Disruption
 
-# The spec classes, one per file, in definition order: the order of the reference docs.
+# In definition order, the order of the reference docs.
 # isort: off
 from ._constraints.machine_eligibility_cost import MachineEligibilityCost
 from ._constraints.lot_route_precedence_cost import LotRoutePrecedenceCost

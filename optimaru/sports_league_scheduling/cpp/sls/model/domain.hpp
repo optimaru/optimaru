@@ -73,9 +73,7 @@ struct Match {
     int reversePairId = -1;
 };
 
-// ---------------------------------------------------------------------------
-// LeagueSchedule  (the problem and its solution)
-// ---------------------------------------------------------------------------
+// The problem and its solution.
 struct LeagueSchedule {
     std::vector<Team> teams;
     std::vector<Round> rounds;

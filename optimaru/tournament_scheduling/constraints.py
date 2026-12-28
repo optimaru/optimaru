@@ -75,7 +75,7 @@ so they match the strings `list_constraints()` prints.
 from .._constraint import Constraint, Level, Score, adopt_spec_classes, score_costs, select
 from .._constraint import Disruption as Disruption
 
-# The spec classes, one per file, in definition order: the order of the reference docs.
+# In definition order, the order of the reference docs.
 # isort: off
 from ._constraints.team_conflict_cost import TeamConflictCost
 from ._constraints.team_unavailability_cost import TeamUnavailabilityCost
@@ -124,16 +124,12 @@ _DEFAULTS = (
 
 
 def get_constraints(constraints: list[Constraint] | None = None) -> list[Constraint]:
-    """Return the cost function. Without arguments, all four default constraints.
+    """The cost function to solve with: the default constraints, or the list given.
 
-    When `constraints` is given, that list is used as-is — only the listed
-    constraints are scored::
+    Only the listed constraints are scored, one named several times once per pick. An empty list raises
+    ValueError. For example::
 
         get_constraints([TeamConflictCost(), ConfrontationCountImbalanceCost(weight=10)])
-
-    Same contract as the C++ applyConstraints: an empty list is an error (pass
-    None for the defaults); a constraint named several times is scored once per
-    pick, each with its own knobs.
     """
     return select(constraints, _DEFAULTS)
 

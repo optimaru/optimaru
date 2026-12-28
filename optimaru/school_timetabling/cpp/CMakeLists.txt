@@ -1,5 +1,4 @@
-# school_timetabling: the C++ core, its demo and its tests. Added by the root CMakeLists.txt,
-# which defines the header-only engine target `optimaru`.
+# school_timetabling: the C++ core, its demo and its tests. Added by the root CMakeLists.txt.
 
 add_library(st_core
     st/score/calculation/score_calculator.cpp

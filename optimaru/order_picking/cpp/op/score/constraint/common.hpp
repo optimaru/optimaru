@@ -50,10 +50,8 @@ using ConstraintAssembly = optimaru::ConstraintAssembly<OrderPickingSolution>;
 using OpUnitConstraint = optimaru::UnitConstraint<OrderPickingSolution>;
 using OpGlobalConstraint = optimaru::GlobalConstraint<OrderPickingSolution>;
 
-// A component's kDefaultWeight as an exact integer, for the full recompute
-// (ScoreCalculator), which is the default assembly computed in int64. Fails to
-// compile if a default weight stops being integral or if a component leaves
-// the level the recompute sums it into.
+// A component's kDefaultWeight as an integer, for the full recompute in int64. Fails to compile
+// when a default weight is not integral or the component is on another level.
 template <typename Component, optimaru::Level kLevel>
 constexpr std::int64_t integralWeight() {
     static_assert(Component::kDefaultLevel == kLevel,

@@ -9,9 +9,7 @@
 #include "optimaru/solver.hpp"
 #include "optimaru/settings.hpp"
 
-// A build's own moves (docs/build-extensions.md, "A build's own moves"): its header
-// registers a MoveExtension for this use case's solution type, which every engine
-// below adds before it solves. This repository has none.
+// A build's own moves (docs/build-extensions.md, "A build's own moves"). This repository has none.
 #if __has_include("ta/ext/moves.hpp")
 #include "ta/ext/moves.hpp"
 #endif
@@ -41,8 +39,8 @@ optimaru::Settings buildEngineConfig(const Solver::Config& config,
                     ? config.history_length
                     : std::clamp<std::size_t>(8 * solution.tasks.size(), 400, 3200);
     // A limit that comes before late acceptance has converged ends on a descent
-    // (AcceptanceSettings::closing_descent). A length the caller set may be
-    // the one that converges at the limit, which a descent would cut short.
+    // (AcceptanceSettings::closing_descent). Not for a length the caller set: that one may converge
+    // at the limit.
     if (config.history_length == 0) engineConfig.acceptance.closing_descent = 0.1;
     auto& moves = engineConfig.moves;
     moves.relocate_weight = config.relocate_weight;

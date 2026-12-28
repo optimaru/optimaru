@@ -249,7 +249,6 @@ void verifySolveFullAssert() {
     check(ok, "(f) solve(schedule, calculator) under FULL_ASSERT; the score is the assembly's");
 }
 
-// (g) raw costs by hand, through constraint_costs().
 void verifyRawCostsByHand() {
     SemiconductorSchedule s = fabProblem();
     auto raw = rawByName(s);

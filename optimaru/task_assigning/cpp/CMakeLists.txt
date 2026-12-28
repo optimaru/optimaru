@@ -1,5 +1,4 @@
-# task_assigning: the C++ core, its demo and its tests. Added by the root CMakeLists.txt,
-# which defines the header-only engine target `optimaru`.
+# task_assigning: the C++ core, its demo and its tests. Added by the root CMakeLists.txt.
 
 add_library(ta_core
     ta/score/calculation/score_calculator.cpp

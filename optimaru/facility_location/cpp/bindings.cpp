@@ -20,9 +20,7 @@
 #include "optimaru/python/placement_binding.hpp"
 #include "optimaru/python/score_binding.hpp"
 
-// Constraints a build scores beyond the default assembly (optimaru::python::ConstraintExtension,
-// constraint_binding.hpp). This repository has none: the header exists only in builds that add
-// them.
+// A build's own constraints (optimaru::python::ConstraintExtension). This repository has none.
 #if __has_include("fl/ext/constraints.hpp")
 #include "fl/ext/constraints.hpp"
 #endif
@@ -130,9 +128,8 @@ PYBIND11_MODULE(_core, m) {
             // assign the whole matrix. Checked (checkDistances) when the problem is
             // scored and by total_distance_meters.
             .def_readwrite("distances", &FacilityLocationProblem::distances)
-            // No weight fields: weights come only from
-            // constraint selections; the defaults are the components'
-            // kDefaultWeight, reported by constraint_info().
+            // No weight fields: weights come from the constraint selection (defaults:
+            // constraint_info()).
             .def_readonly("score", &FacilityLocationProblem::score)
             .def("facility_count", &FacilityLocationProblem::facilityCount)
             .def("consumer_count", &FacilityLocationProblem::consumerCount)
@@ -193,7 +190,7 @@ PYBIND11_MODULE(_core, m) {
             .def_readwrite("value_recommender_probability",
                            &Solver::Config::value_recommender_probability)
             .def_readwrite("value_recommender_keep", &Solver::Config::value_recommender_keep)
-            // Assignment best-improvement descent strategy weight. 0 = off.
+            // Weight of the best-improvement descent. 0 = off.
             .def_readwrite("descent_weight", &Solver::Config::descent_weight)
             // Share of the steps the built-in strategies leave that may draw a macro move
             // (cpp/fl/move/custom/). 1 = every step the built-in strategies leave.
@@ -227,11 +224,9 @@ PYBIND11_MODULE(_core, m) {
                         solver.solve(problem);
                     },
                     py::arg("problem"))
-            // Same solve, scored by a caller-chosen constraint set (see
-            // optimaru.facility_location.constraints). The picks replace the defaults;
-            // None keeps them. A name may be picked several times: every pick is
-            // its own instance (a fresh copy of the default component) with its
-            // own knobs.
+            // The same solve, scored by the constraints given
+            // (optimaru.facility_location.constraints); None = the default set. A name may be
+            // picked several times, each pick with its own knobs.
             .def(
                     "solve_with_constraints",
                     [](Solver& solver, FacilityLocationProblem& problem,
@@ -242,13 +237,9 @@ PYBIND11_MODULE(_core, m) {
                     },
                     py::arg("problem"), py::arg("constraints") = py::none());
 
-    // constraint_costs(), list_constraints() and constraint_info(), off the
-    // default assembly.
     opy::bind_constraints<FacilityLocationProblem>(
             m, "problem", [] { return defaultConstraints(); }, &fresh);
 
-    // recommend_placements() and explain_placements() on the objective of
-    // constraint_costs().
     opy::PlacementNames<FacilityLocationProblem> names;
     names.noun = "consumer";
     names.element = [](const FacilityLocationProblem& s, int i) {

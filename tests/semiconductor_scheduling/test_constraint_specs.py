@@ -101,11 +101,8 @@ def test_get_constraints_contract():
             pass
 
 
-# --- The catalog (constraint_info) -------------------------------------------
-
-
 def test_constraint_info_reports_the_cpp_defaults():
-    # Not disruption_cost, the catalog's last row: it is in no default set (it needs a reference plan).
+    # disruption_cost is in no default set: it needs a reference plan.
     rows = [row for row in fab.constraint_info() if row.name != "disruption_cost"]
     assert [row.name for row in rows] == NAMES
     expected = [("hard", 1.0)] * 14 + [("soft", 1.0)] * 3 + [("soft", 10.0), ("soft", 1.0), ("soft", 1.0)]
@@ -116,7 +113,7 @@ def test_constraint_info_reports_the_cpp_defaults():
 def test_constraint_info_matches_the_raw_cost_metadata():
     raw = fab.constraint_costs(_problem())
     assert list(raw) == NAMES
-    # Not disruption_cost, the catalog's last row: it is in no default set (it needs a reference plan).
+    # disruption_cost is in no default set: it needs a reference plan.
     for row in fab.constraint_info():
         if row.name == "disruption_cost":
             continue
@@ -129,9 +126,6 @@ def test_constraint_info_matches_the_raw_cost_metadata():
         assert (entry["name"], entry["label"], entry["exponent"]) == (row.name, "", 1.0)
         assert len(entry["costs"]) == 1  # a global constraint reports its total
         assert "medium_fold" not in entry
-
-
-# --- The knobs ----------------------------------------------------------------
 
 
 def test_weight_none_means_the_component_default():
@@ -242,8 +236,6 @@ def _steps(count: int) -> fab.SolverConfig:
     return config
 
 
-# --- repeated picks and the offset / clip knobs -----------------------------------
-
 HARD_REFUSAL = (
     "constraint {q}: clip=False with a non-zero offset cannot be hard, because hard 0 must mean no "
     "violation; use clip=True (a threshold) or another level"
@@ -350,7 +342,9 @@ def test_the_keys_follow_the_pick_order_of_each_name():
     ],
 )
 def test_offsets_by_hand_on_both_paths(pick, expected):
-    """threshold sign(x) max(0, |x| - offset)^e and literal (x - offset)^e: Python mirror == engine == hand."""
+    """Threshold sign(x) max(0, |x| - offset)^e and literal (x - offset)^e by hand: the mirror and the engine
+    agree.
+    """
     problem = _busy_problem()
     assert score(fab.constraint_costs(problem), [pick]) == expected
     raw = fab.constraint_costs(problem, [pick])
@@ -362,7 +356,7 @@ def test_offsets_by_hand_on_both_paths(pick, expected):
 
 
 def test_offset_zero_is_the_plain_shaping():
-    """offset 0 is the plain shaping in both modes: a pick with offset 0 scores like one without it."""
+    """With offset 0 both modes give the plain shaping."""
     plain = [MaxQueueTimeCost(weight=0.5), specs.CycleTimeCost(exponent=2), WeightedTardinessCost(exponent=1.5)]
     shifted = [
         MaxQueueTimeCost(weight=0.5, offset=0.0, clip=False),
@@ -470,9 +464,6 @@ def test_full_assert_solves_with_repeats_and_offsets(picks):
     assert score(fab.constraint_costs(problem), picks) == python  # the default costs score the repeats too
 
 
-# --- Levels: hard and soft, each pick (a repeat included) on the level it names ------
-
-
 @pytest.mark.parametrize(
     ("picks", "expected"),
     [
@@ -501,7 +492,7 @@ def test_full_assert_solves_with_repeats_and_offsets(picks):
     ],
 )
 def test_levels_by_hand_on_both_paths(picks, expected):
-    """A pick's level moves its term, with the weight in units of that level: engine == mirror == hand."""
+    """A pick's level moves its term; the weight is in units of that level."""
     problem = _busy_problem()
     assert score(fab.constraint_costs(problem), picks) == expected
     raw = fab.constraint_costs(problem, picks)
@@ -514,7 +505,7 @@ def test_levels_by_hand_on_both_paths(picks, expected):
 
 @pytest.mark.parametrize("level", ["medium", Level.MEDIUM])
 def test_medium_is_refused_without_a_medium_level(level):
-    """The domain has no medium level: every path refuses the pick before scoring, a repeat too."""
+    """The use case has no medium level: every path refuses the pick, a repeat too."""
     for name, spec in (("machine_capacity_cost", MachineCapacityCost), ("makespan_cost", specs.MakespanCost)):
         message = f"constraint '{name}': this use case has no medium level"
         pick = spec(level=level)  # the spec cannot know the domain
@@ -527,9 +518,6 @@ def test_medium_is_refused_without_a_medium_level(level):
                 fab.constraint_costs(_problem(), picks)
             with pytest.raises(ValueError, match=message):
                 score(fab.constraint_costs(_problem()), picks)
-
-
-# --- clip=False with an offset stays off the hard score ---------------------------
 
 
 @pytest.mark.parametrize("offset", [3.0, -3.0])
@@ -605,7 +593,7 @@ def test_the_allowed_combinations_on_hard(pick, expected):
 
 
 def test_the_refusal_comes_after_every_knob_of_a_duck_typed_pick():
-    """The engine checks once a pick's knobs are all re-stated: the level a pick ends on decides."""
+    """The check runs after all knobs of a pick are read: the level it ends on decides."""
     name = "machine_capacity_cost"
     problem = _busy_problem()
     moved = SimpleNamespace(name=name, weight=None, level="soft", exponent=1.0, offset=3.0, clip=False)

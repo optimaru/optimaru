@@ -21,9 +21,7 @@
 #include "optimaru/python/placement_binding.hpp"
 #include "optimaru/python/score_binding.hpp"
 
-// Constraints a build scores beyond the default assembly (optimaru::python::ConstraintExtension,
-// constraint_binding.hpp). This repository has none: the header exists only in builds that add
-// them.
+// A build's own constraints (optimaru::python::ConstraintExtension). This repository has none.
 #if __has_include("op/ext/constraints.hpp")
 #include "op/ext/constraints.hpp"
 #endif
@@ -305,10 +303,8 @@ PYBIND11_MODULE(_core, m) {
             // from the engine's worker threads.
             .def("solve", py::overload_cast<OrderPickingSolution&>(&Solver::solve),
                  py::arg("solution"), py::call_guard<py::gil_scoped_release>())
-            // Same solve, scored by a caller-chosen constraint set (see
-            // optimaru.order_picking.constraints). The picks replace the defaults; None
-            // keeps them. A name may be picked several times: every pick is its
-            // own instance (a fresh copy of the default component) with its own
+            // The same solve, scored by the constraints given (optimaru.order_picking.constraints);
+            // None = the default set. A name may be picked several times, each pick with its own
             // knobs.
             .def(
                     "solve_with_constraints",
@@ -322,15 +318,12 @@ PYBIND11_MODULE(_core, m) {
                     },
                     py::arg("solution"), py::arg("constraints") = py::none());
 
-    // constraint_costs(), list_constraints() and constraint_info(), off the
-    // default assembly. The units of constraint_costs() are the trolleys.
-    // Like calculate_score, it checks the locations first.
+    // The units of constraint_costs() are the trolleys. Like calculate_score, it checks the
+    // locations first.
     opy::bind_constraints<OrderPickingSolution>(
             m, "solution", [] { return defaultConstraints(); },
             [](OrderPickingSolution& solution) { checkLayout(solution); });
 
-    // recommend_placements() and explain_placements() on the objective of
-    // constraint_costs().
     opy::PlacementNames<OrderPickingSolution> names;
     names.noun = "pick task";
     names.element = [](const OrderPickingSolution& s, int i) {

@@ -164,9 +164,6 @@ Score scoreWith(DecomposedCalculator& calculator, ProjectJobSchedule& s) {
     return fromEngineScore(calculator.score());
 }
 
-// -------------------------------------------------------------------------
-// (a) The default assembly == the full recompute.
-// -------------------------------------------------------------------------
 void verifyAssemblyParity() {
     std::printf("== (a) Default assembly == full recompute ==\n");
     ProjectJobSchedule s = buildRandomInstance(/*projects*/ 2,
@@ -201,9 +198,6 @@ void verifyAssemblyParity() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (b) Incremental score == full recompute across a random walk.
-// -------------------------------------------------------------------------
 void verifyIncremental() {
     std::printf("== (b) Plugin incremental == full recompute ==\n");
     ProjectJobSchedule s = buildRandomInstance(/*projects*/ 2,
@@ -366,9 +360,6 @@ void verifyPartialAssemblies() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (d) Metadata overrides.
-// -------------------------------------------------------------------------
 void verifyOverrides() {
     std::printf("== (d) Weight / level overrides ==\n");
     ProjectJobSchedule s = makeBase(10, /*renewable*/ false, 0);
@@ -402,9 +393,6 @@ void verifyOverrides() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (e) constraint_totals(): the per-constraint breakdown adds up.
-// -------------------------------------------------------------------------
 void verifyConstraintTotals() {
     std::printf("== (e) constraintTotals() explains the score ==\n");
     ProjectJobSchedule s = buildRandomInstance(/*projects*/ 2,
@@ -442,9 +430,6 @@ void verifyConstraintTotals() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (f) ScoreChecks::Full solve on the plugin path.
-// -------------------------------------------------------------------------
 void verifyFullAssertSolve() {
     std::printf("== (f) FULL_ASSERT plugin solve ==\n");
     ProjectJobSchedule s = buildRandomInstance(/*projects*/ 2,
@@ -568,10 +553,8 @@ void verifyRawCostsByHand() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (h) The catalog read off the default assembly is exactly the components'
-// constants, and the level/weight guards hold on the domain's assembly.
-// -------------------------------------------------------------------------
+// The catalog of the default assembly holds the components' constants, and its guards on level and
+// weight hold.
 bool throwsInvalid(const std::function<void()>& edit) {
     try {
         edit();
@@ -826,8 +809,7 @@ ConstraintAssembly repeatedAssembly() {
                                              .weight("makespanCost", 2.0)
                                              .offset("makespanCost", 10.0)
                                              .clip("makespanCost", false)));
-    // The literal renewable copy sits on soft: hard refuses the literal
-    // formula with an offset (hard 0 must mean no violation).
+    // On soft: hard refuses the literal formula with an offset.
     assembly.add_instances(std::move(copyOf("renewableResourceCapacityCost")
                                              .soft("renewableResourceCapacityCost")
                                              .weight("renewableResourceCapacityCost", 2.0)

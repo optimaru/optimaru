@@ -68,9 +68,6 @@ Score scoreWith(ConstraintAssembly assembly, AssemblyLineBalancingProblem p) {
     return calculator.score();
 }
 
-// -------------------------------------------------------------------------
-// (a) Default assembly == full recompute.
-// -------------------------------------------------------------------------
 void verifyAssemblyParity() {
     std::printf("== (a) Default assembly == full recompute ==\n");
     int scoreMismatches = 0;
@@ -249,9 +246,6 @@ void verifyOverrides() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (e) constraint_totals explains the score.
-// -------------------------------------------------------------------------
 void verifyConstraintTotals() {
     std::printf("== (e) constraintTotals ==\n");
     AssemblyLineBalancingProblem p = fixtureH();
@@ -342,9 +336,6 @@ void verifyAssemblyBuilder() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (h) Raw costs by hand through constraint_costs().
-// -------------------------------------------------------------------------
 void verifyRawCostsByHand() {
     std::printf("== (h) Raw costs by hand ==\n");
     using V = std::vector<double>;
@@ -451,12 +442,8 @@ void verifyCatalog() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (j) Repeated components and offsets. A repeat is a fresh copy of a
-// default component (another defaultConstraints(), the one name kept, its
-// knobs re-stated) appended with add_instances(), as the Python bindings
-// build it from a pick list.
-// -------------------------------------------------------------------------
+// A copy of a default component, for add_instances(): the way the Python bindings build a repeated
+// pick.
 ConstraintAssembly copyOf(const std::string& name) {
     ConstraintAssembly copy = defaultConstraints();
     copy.only({name});
@@ -777,8 +764,8 @@ void verifyRepeatsAndOffsets() {
                 fresh.rebuild(shadow);
                 const Score full = fresh.score();
                 drift = std::max(drift, std::fabs(full.soft - incremental.soft));
-                // The engine's ScoreChecks::Full rule (scores_agree): hard exact,
-                // soft within 1e-6 (the fractional weights accumulate ulps).
+                // As ScoreChecks::Full compares: hard exact, soft within 1e-6 (fractional weights
+                // leave rounding errors).
                 if (!optimaru::scores_agree(incremental, full) && ++mismatches <= 3)
                     std::printf("  MISMATCH seed %llu step %d: incremental=%s full=%s\n",
                                 static_cast<unsigned long long>(seed), step,

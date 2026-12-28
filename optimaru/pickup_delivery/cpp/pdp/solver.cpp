@@ -25,9 +25,7 @@
 #include "optimaru/utils/random.hpp"
 #include "optimaru/utils/unique_ids.hpp"
 
-// A build's own moves (docs/build-extensions.md, "A build's own moves"): its header
-// registers a MoveExtension for this use case's solution type, which every engine
-// below adds before it solves. This repository has none.
+// A build's own moves (docs/build-extensions.md, "A build's own moves"). This repository has none.
 #if __has_include("pdp/ext/moves.hpp")
 #include "pdp/ext/moves.hpp"
 #endif
@@ -488,13 +486,11 @@ std::shared_ptr<const RequestGroups> requestGroupsOf(const PdpRoutePlan& plan) {
     return groups;
 }
 
-// The use case's own moves (in Python: config.custom_moves), each an entry of the
-// step's move table beside the small moves and the built-in strategies
-// (core/optimaru/move/move_table.hpp). To add a move:
-// write it in move/custom/ and register it here, behind a switch of the Config.
-// Here: the request-level operators both solve() overloads register. They read the
-// plan (which request a stop belongs to, the windows, the vehicle limits),
-// never the calculator, so a caller's constraint assembly keeps them.
+// The use case's own moves (in Python: config.custom_moves), entries of the step's move table
+// (core/optimaru/move/move_table.hpp). To add one: write it in move/custom/ and register it here,
+// behind a switch of the Config. Here: the request-level operators both solve() overloads register.
+// They read the plan (which request a stop belongs to, the windows, the vehicle limits), never the
+// calculator, so a caller's constraint assembly keeps them.
 void registerMoves(optimaru::Solver<PdpRoutePlan>& engine, const Solver::Config& config,
                    const PdpRoutePlan& plan, const std::shared_ptr<const RequestGroups>& groups) {
     if (config.pair_moves) {

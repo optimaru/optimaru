@@ -121,9 +121,6 @@ Score scoreWith(DecomposedCalculator& calculator, TournamentSchedule& s) {
     return calculator.score();
 }
 
-// -------------------------------------------------------------------------
-// (a) The default assembly == the full recompute.
-// -------------------------------------------------------------------------
 void verifyAssemblyParity() {
     std::printf("== (a) Default assembly == full recompute ==\n");
     TournamentSchedule s = buildRandomInstance(/*teams*/ 5,
@@ -155,9 +152,6 @@ void verifyAssemblyParity() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (b) Incremental score == full recompute across a random walk.
-// -------------------------------------------------------------------------
 void verifyIncremental() {
     std::printf("== (b) Plugin incremental == full recompute ==\n");
     TournamentSchedule s = buildRandomInstance(/*teams*/ 5,
@@ -205,9 +199,6 @@ void verifyIncremental() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (c) Single-component assemblies on hand-computed instances.
-// -------------------------------------------------------------------------
 void verifyPartialAssemblies() {
     std::printf("== (c) Single-component assemblies ==\n");
 
@@ -275,9 +266,6 @@ void verifyPartialAssemblies() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (d) Metadata overrides.
-// -------------------------------------------------------------------------
 void verifyOverrides() {
     std::printf("== (d) Weight / level overrides ==\n");
     TournamentSchedule s = makeBase(/*teams*/ 2, /*days*/ 2);
@@ -308,9 +296,6 @@ void verifyOverrides() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (e) constraint_totals(): the per-constraint breakdown adds up.
-// -------------------------------------------------------------------------
 void verifyConstraintTotals() {
     std::printf("== (e) constraintTotals() explains the score ==\n");
     TournamentSchedule s = buildRandomInstance(/*teams*/ 5,
@@ -343,9 +328,6 @@ void verifyConstraintTotals() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (f) ScoreChecks::Full solve on the plugin path.
-// -------------------------------------------------------------------------
 void verifyFullAssertSolve() {
     std::printf("== (f) FULL_ASSERT plugin solve ==\n");
     TournamentSchedule s = buildRandomInstance(/*teams*/ 6,
@@ -482,9 +464,6 @@ void verifyRawCostsByHand() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (h) The catalog read off the default assembly == the components' constants.
-// -------------------------------------------------------------------------
 template <typename Component>
 bool rowIs(const optimaru::ConstraintInfo& row, const char* name, optimaru::Level level,
            double weight, bool is_global) {
@@ -500,8 +479,7 @@ void verifyCatalog() {
     const auto rows = defaultConstraints().info();
     check(rows.size() == 4, "4 catalog rows");
     if (rows.size() != 4) return;
-    // Unit constraints first, then the globals, in emplace order: the
-    // list_constraints() order.
+    // The list_constraints() order: unit constraints, then the globals.
     check(rowIs<TeamConflictCost>(rows[0], "teamConflictCost", Level::Hard, 1.0, false) &&
                   rowIs<TeamUnavailabilityCost>(rows[1], "teamUnavailabilityCost", Level::Hard, 1.0,
                                                 false) &&
@@ -651,12 +629,8 @@ void verifyMediumIncremental() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (j) Repeated components and offsets. A repeat is a fresh copy of a
-// default component (another defaultConstraints(), the one name kept, its
-// knobs re-stated) appended with add_instances(), as the Python bindings
-// build it from a pick list.
-// -------------------------------------------------------------------------
+// A copy of a default component, for add_instances(): the way the Python bindings build a repeated
+// pick.
 ConstraintAssembly copyOf(const std::string& name) {
     ConstraintAssembly copy = defaultConstraints();
     copy.only({name});

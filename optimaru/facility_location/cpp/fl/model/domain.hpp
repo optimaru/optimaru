@@ -114,9 +114,8 @@ struct FacilityLocationProblem {
     // `prepared = false` (the Python setters do that), or the old matrices stay in use.
     std::vector<std::vector<std::int64_t>> distances;
 
-    // No constraint weights here: the defaults are the
-    // components' kDefaultWeight (setup 2, distance 6), and a caller
-    // re-weights through a constraint assembly instead.
+    // No weights here: the defaults are the components' kDefaultWeight, and a caller changes them
+    // in the constraint assembly.
 
     Score score;
 

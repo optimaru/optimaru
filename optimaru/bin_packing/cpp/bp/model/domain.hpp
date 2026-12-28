@@ -56,9 +56,8 @@ struct BinPackingProblem {
     // or reversed pair counts once per listing.
     std::vector<std::pair<std::string, std::string>> conflicts;
 
-    // No constraint weights here: the defaults are the
-    // components' kDefaultWeight (every one is 1), and a caller re-weights
-    // through a constraint assembly instead.
+    // No weights here: the defaults are the components' kDefaultWeight, and a caller changes them
+    // in the constraint assembly.
 
     // true = start the search from items[*].bin (a seed, completed by the
     // construction where an item is still -1); false = a plain solve

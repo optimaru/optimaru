@@ -1,11 +1,4 @@
-"""optimaru.task_assigning.constraints — an API for picking the cost function declaratively.
-
-Spot checks of individual constraint values live in `test_constraints.py`. This
-file covers the selection path that picks "which constraints are on", the catalog
-(`constraint_info()`), the five knobs, repeated picks, and the pure-Python `score()`
-against the engine — including the domain's medium level (`unassigned_tasks_cost`,
-folded below hard).
-"""
+"""The constraint specs of `optimaru.task_assigning`: selection, the catalog, the five knobs and repeated picks."""
 
 from types import SimpleNamespace
 
@@ -54,7 +47,7 @@ def engine(levels):
 
 
 def test_list_constraints_matches_the_spec_names():
-    """Names carried by specs must be names the core actually knows."""
+    """The core knows every spec's name."""
     # Unit constraints first, the global constraint (unassigned_tasks_cost) after.
     available = ta.list_constraints()
     assert available == [
@@ -127,10 +120,7 @@ def test_level_can_be_flipped():
 
 
 def test_naming_a_constraint_twice_scores_both_picks():
-    """A constraint may be picked several times: each pick is scored on its own.
-
-    The later pick neither wins in silence nor is an error: both are
-    instances with their own knobs, and they add up."""
+    """Each pick of a constraint is scored on its own, and the picks add up."""
     picks = [RequiredSkillCost(), SquaredMakespanCost(weight=10), SquaredMakespanCost()]
     assert _zero_budget(_hand(), picks) == (-MEDIUM_PER_HARD, -(10 + SOFT1_WEIGHT) * (900 + 25))
     solution = build_solution()
@@ -142,7 +132,6 @@ def test_naming_a_constraint_twice_scores_both_picks():
 
 
 def test_module_level_instances_keep_every_default():
-    """Module-level instances must keep the defaults (weight=None, level=None, exponent=1)."""
     instances = (
         required_skill_cost,
         squared_makespan_cost,
@@ -156,12 +145,9 @@ def test_module_level_instances_keep_every_default():
     assert list(get_constraints()) == list(instances)
 
 
-# --- The catalog (constraint_info) -------------------------------------------
-
-
 def test_constraint_info_reports_the_cpp_defaults():
     """The defaults live in C++ only; constraint_info() reads them off the default assembly."""
-    # Not disruption_cost, the catalog's last row: it is in no default set (it needs a reference plan).
+    # disruption_cost is in no default set: it needs a reference plan.
     rows = [row for row in ta.constraint_info() if row.name != "disruption_cost"]
     assert [row.name for row in rows] == ta.list_constraints()
     assert [
@@ -180,7 +166,7 @@ def test_constraint_info_matches_the_raw_cost_metadata():
     """constraint_costs() reports the same defaults (weight, level) for every constraint,
     and the domain's below-hard medium fold on EVERY entry."""
     raw = ta.constraint_costs(build_solution())
-    # Not disruption_cost, the catalog's last row: it is in no default set (it needs a reference plan).
+    # disruption_cost is in no default set: it needs a reference plan.
     for row in ta.constraint_info():
         if row.name == "disruption_cost":
             continue
@@ -193,9 +179,6 @@ def test_constraint_info_matches_the_raw_cost_metadata():
         assert entry["global"] == (row.name == "unassigned_tasks_cost")
         assert (entry["name"], entry["label"]) == (row.name, "")  # one instance per name, no label
         assert entry["medium_fold"] == {"kind": "below_hard", "unit": 1e9}
-
-
-# --- The knobs ------------------------------------------------------------------
 
 
 def _solved(constraints=None):
@@ -322,9 +305,6 @@ def test_required_skills_alone_still_fold_hard_by_the_medium_unit():
     assert score(ta.constraint_costs(solution), [RequiredSkillCost()]) == (hard * MEDIUM_PER_HARD, 0.0)
 
 
-# --- Pure-Python scoring (constraint_costs -> score) ------------------------
-
-
 def _raw():
     """Raw per-constraint costs of one solved solution."""
     solution = _solved()
@@ -356,10 +336,7 @@ def test_score_equals_the_engine_for_the_default_assembly():
     ],
 )
 def test_score_matches_the_engine_for_arbitrary_specs(specs):
-    """Rescoring a solution solved with arbitrary specs under those specs must equal the engine score.
-
-    exponent applies per unit, so reproducing it needs the per-unit raw costs —
-    totals alone are not enough."""
+    """Rescoring a solve with the specs it was made with gives the engine's score."""
     solution = _solved(specs)
     python = score(ta.constraint_costs(solution), specs)
     expected = engine(solution.score)
@@ -368,11 +345,7 @@ def test_score_matches_the_engine_for_arbitrary_specs(specs):
 
 
 def test_score_is_additive_over_the_picked_constraints():
-    """The total score is the sum of per-constraint scores — unlisted terms simply drop out.
-
-    Hard rounding happens per unit contribution, so splitting by constraint and
-    summing gives the same value. "How much does this term add to the score"
-    can be read without rescoring."""
+    """The total is the sum of the single constraints' scores."""
     raw, _ = _raw()
     specs = get_constraints()
     full = score(raw, specs)
@@ -382,7 +355,7 @@ def test_score_is_additive_over_the_picked_constraints():
 
 
 def test_score_reweighting_is_linear_without_rescoring():
-    """Changing only the weight scales that term linearly — no rescoring."""
+    """Changing a weight scales its term linearly."""
     raw, _ = _raw()
     base = score(raw, [squared_makespan_cost])
     ten = score(raw, [SquaredMakespanCost(weight=10)])
@@ -533,7 +506,9 @@ def test_a_repeated_medium_pick_adds_up():
     ],
 )
 def test_offsets_by_hand_on_both_paths(pick, expected):
-    """threshold sign(x) max(0, |x| - offset)^e and literal (x - offset)^e: Python mirror == engine == hand."""
+    """Threshold sign(x) max(0, |x| - offset)^e and literal (x - offset)^e by hand: the mirror and the engine
+    agree.
+    """
     assert score(ta.constraint_costs(_hand()), [pick]) == expected
     raw = ta.constraint_costs(_hand(), [pick])
     entry = next(iter(raw.values()))
@@ -562,7 +537,7 @@ def test_the_global_total_is_shaped_once(make_pick, expected):
 
 
 def test_offset_zero_is_the_plain_shaping():
-    """offset 0 is the plain shaping in both modes: a pick with offset 0 scores like one without it."""
+    """With offset 0 both modes give the plain shaping."""
     plain = replace_default(get_constraints(), "unassigned_tasks_cost", UnassignedTasksCost(exponent=2))
     shifted = [type(spec)(exponent=spec.exponent, offset=0.0, clip=False) for spec in plain]
     raw, solved = _raw()
@@ -623,9 +598,6 @@ def test_full_assert_solves_with_repeats_and_offsets(picks):
     assert score(ta.constraint_costs(solution), picks) == python
 
 
-# --- Levels: each pick, a repeat included, on the level it names --------------------
-
-
 def test_a_soft_constraint_can_move_to_medium():
     """On medium the critical end times land on soft0 (below hard, above every soft term),
     and score() folds them below hard like the engine."""
@@ -648,8 +620,7 @@ def test_core_refuses_an_unknown_level_like_the_python_base():
 
 
 def test_a_pick_without_a_level_is_refused():
-    """A duck-typed pick without `level` is refused on every path instead of running at the
-    default level."""
+    """A duck-typed pick without `level` is refused on every path."""
     pick = SimpleNamespace(name="required_skill_cost", weight=None, exponent=1.0)
     with pytest.raises(AttributeError, match="level"):
         ta.solve(build_solution(), time_limit_seconds=0.1, constraints=[pick])
@@ -696,7 +667,7 @@ def test_a_pick_without_a_level_is_refused():
     ],
 )
 def test_levels_by_hand_on_both_paths(picks, expected):
-    """A pick's level moves its term, with the weight in units of that level: engine == mirror == hand."""
+    """A pick's level moves its term; the weight is in units of that level."""
     assert score(ta.constraint_costs(_hand()), picks) == expected
     raw = ta.constraint_costs(_hand(), picks)
     for pick, key in zip(picks, instance_keys(picks)):
@@ -714,7 +685,7 @@ def test_a_repeat_on_medium_reports_its_level_unfolded():
 
 
 def test_a_repeat_is_checked_on_its_own_level():
-    """The second pick's level is read and checked like the first's, on both paths."""
+    """The second pick's level is checked like the first's, on both paths."""
     pick = SimpleNamespace(name="required_skill_cost", weight=None, level="firm", exponent=1.0)
     with pytest.raises(ValueError, match="constraint 'required_skill_cost': level must be 'hard', 'medium' or 'soft'"):
         _zero_budget(_hand(), [RequiredSkillCost(), pick])
@@ -767,11 +738,9 @@ def _refusal(call):
     ],
 )
 def test_the_literal_offset_is_refused_where_it_counts_toward_hard(pick, refusal, offset):
-    """A positive offset would reward the employees below it, so one employee's slack would
-    cancel another's missing skill (or a left-out task) and an infeasible plan could score
-    hard 0; a negative one would charge every employee, an idle one included. The engine
-    (solve, solve_with_constraints, constraint_costs) and the score() mirror refuse it with
-    the same message; the CP-SAT reference's test_solve.py checks the same words."""
+    """One unit's slack could cancel another's violation, and an infeasible solution could score hard 0. The engine
+    and the `score()` mirror refuse it with the same message.
+    """
     spec = pick(offset)
     message = refusal.format(q=repr(spec.name))
     repeated = [type(spec)(), spec]  # a refused repeat next to its accepted first instance
@@ -824,7 +793,7 @@ def test_the_allowed_combinations_on_hard_and_medium(pick, expected):
 
 
 def test_the_refusal_comes_after_every_knob_of_a_duck_typed_pick():
-    """The engine checks once a pick's knobs are all re-stated: the level a pick moves to decides."""
+    """The check runs after all knobs of a pick are read: the level it ends on decides."""
     moved = SimpleNamespace(
         name="unassigned_tasks_cost", weight=None, level="soft", exponent=1.0, offset=1.0, clip=False
     )

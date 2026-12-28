@@ -27,13 +27,12 @@ public:
     //                     sets of sizes, so the history follows the candidates,
     //                     not the parcels
     struct Config : optimaru::SolverConfigBase<Score>, optimaru::RuinRecreateConfig {
-        // Destroy-and-repair as an ORDINARY acceptor-judged move (the
-        // engine's strategies.ruin_recreate_weight); one costs ~ruinCount *
-        // boxCount score evaluations. 0 disables it.
+        // Ruin and recreate as an ordinary move, judged by the acceptance rule; one costs
+        // ~ruinCount * boxCount score evaluations. 0 disables it.
         double ruin_recreate_as_move_weight = 0.0;
         int ruin_recreate_as_move_max_ruin = 12;
 
-        // Assignment move mix. Weights are relative; 0 disables a move.
+        // Relative weights of the moves; 0 turns one off.
         double change_weight = 0.75;
         double swap_weight = 0.25;
 

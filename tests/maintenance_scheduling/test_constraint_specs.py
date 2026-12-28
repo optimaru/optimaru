@@ -1,8 +1,5 @@
-"""optimaru.maintenance_scheduling.constraints — an API for picking the cost function declaratively.
-
-Spot checks of individual constraint values live in `test_constraints.py`. This
-file covers the selection path that picks "which constraints are on", the catalog
-(`constraint_info()`), the five knobs (the level included) and repeated picks.
+"""The constraint specs of `optimaru.maintenance_scheduling`: selection, the catalog, the five knobs and repeated
+picks.
 """
 
 from dataclasses import replace
@@ -49,7 +46,7 @@ def solve(constraints=None):
 
 
 def test_list_constraints_matches_the_spec_names():
-    """Names carried by specs must be names the core actually knows."""
+    """The core knows every spec's name."""
     # Unit constraints first, global constraints (crew/tag conflicts) after.
     available = mnt.list_constraints()
     assert available == [
@@ -82,7 +79,7 @@ def test_default_constraints_reproduce_the_full_recompute():
 
 
 def test_picking_a_subset_drops_the_other_terms():
-    """Unlisted constraints are not scored — the soft term disappears entirely."""
+    """Constraints left out are not scored."""
     baseline = solve()
     assert baseline.soft < 0
 
@@ -111,7 +108,6 @@ def test_level_can_be_flipped():
 
 
 def test_module_level_instances_keep_every_default():
-    """Module-level instances must keep the defaults (weight=None, level=None, exponent=1)."""
     for spec in (
         min_start_date_cost,
         max_end_date_cost,
@@ -131,12 +127,9 @@ def test_module_level_instances_keep_every_default():
     ]
 
 
-# --- The catalog (constraint_info) -------------------------------------------
-
-
 def test_constraint_info_reports_the_cpp_defaults():
     """The defaults live in C++ only; constraint_info() reads them off the default assembly."""
-    # Not disruption_cost, the catalog's last row: it is in no default set (it needs a reference plan).
+    # disruption_cost is in no default set: it needs a reference plan.
     rows = [row for row in mnt.constraint_info() if row.name != "disruption_cost"]
     assert [row.name for row in rows] == mnt.list_constraints()
     assert [
@@ -155,7 +148,7 @@ def test_constraint_info_matches_the_raw_cost_metadata():
     """constraint_costs() reports the same defaults (weight, level) for every constraint."""
     raw = mnt.constraint_costs(build_schedule())
     global_names = {"crew_conflict_cost", "tag_conflict_cost"}
-    # Not disruption_cost, the catalog's last row: it is in no default set (it needs a reference plan).
+    # disruption_cost is in no default set: it needs a reference plan.
     for row in mnt.constraint_info():
         if row.name == "disruption_cost":
             continue
@@ -168,9 +161,6 @@ def test_constraint_info_matches_the_raw_cost_metadata():
         assert entry["global"] == (row.name in global_names)
         assert (entry["name"], entry["label"]) == (row.name, "")  # one instance per name, no label
         assert "medium_fold" not in entry  # no medium level in this domain
-
-
-# --- The knobs ------------------------------------------------------------------
 
 
 def test_weight_none_means_the_component_default():
@@ -273,9 +263,6 @@ def test_constraint_costs_are_zero_without_violations():
     assert score(raw) == (0, 0.0)
 
 
-# --- Pure-Python scoring (constraint_costs -> score) ------------------------
-
-
 def _solved(constraints=None):
     schedule = build_schedule()
     mnt.solve(schedule, time_limit_seconds=0.4, random_seed=1, constraints=constraints)
@@ -289,11 +276,7 @@ def _raw():
 
 
 def test_score_reproduces_the_engine_score_exactly():
-    """Python scoring must match the engine's hard/soft exactly.
-
-    This domain has only two levels, so the comparison needs no folding. This
-    assertion pins down, in this package, that `score()` reproduces the engine's
-    applyRaw arithmetic (weights, shaping, per-unit hard rounding)."""
+    """Python scoring must match the engine's hard and soft exactly."""
     raw, solution = _raw()
     engine = mnt.calculate_score(solution)
     python = score(raw)
@@ -323,10 +306,7 @@ def test_score_reproduces_the_engine_score_exactly():
     ],
 )
 def test_score_matches_the_engine_for_arbitrary_specs(specs):
-    """Rescoring a solution solved with arbitrary specs under those specs must equal the engine score.
-
-    exponent applies per unit (per cell for the date constraints, on the total for the
-    two global conflict constraints), so reproducing it needs the per-unit raw costs."""
+    """Rescoring a solve with the specs it was made with gives the engine's score."""
     schedule = _solved(specs)
     python = score(mnt.constraint_costs(schedule), specs)
     assert python.hard == schedule.score.hard
@@ -334,11 +314,7 @@ def test_score_matches_the_engine_for_arbitrary_specs(specs):
 
 
 def test_score_is_additive_over_the_picked_constraints():
-    """The total score is the sum of per-constraint scores — unlisted terms simply drop out.
-
-    Hard rounding happens per unit contribution, so splitting by constraint and
-    summing gives the same value. "How much does this term add to the score"
-    can be read without rescoring."""
+    """The total is the sum of the single constraints' scores."""
     raw, _ = _raw()
     specs = get_constraints()
     full = score(raw, specs)
@@ -348,7 +324,7 @@ def test_score_is_additive_over_the_picked_constraints():
 
 
 def test_score_reweighting_is_linear_without_rescoring():
-    """Changing only the weight scales that term linearly — no rescoring."""
+    """Changing a weight scales its term linearly."""
     raw, _ = _raw()
     base = score(raw, [tag_conflict_cost])
     ten = score(raw, [TagConflictCost(weight=10)])
@@ -361,18 +337,12 @@ def test_score_reweighting_is_linear_without_rescoring():
 
 
 def test_naming_a_constraint_twice_scores_both_picks():
-    """A constraint may be picked several times: each pick is scored on its own.
-
-    Neither pick wins in silence, nor is it an error: both are
-    instances with their own knobs, and they add up."""
+    """Each pick of a constraint is scored on its own, and the picks add up."""
     picks = [CrewConflictCost(), TagConflictCost(weight=10), TagConflictCost()]
     schedule = _zero_budget_solve(_two_jobs(), picks)
     assert schedule.score.hard == -2  # two days of crew conflict
     assert schedule.score.soft == -(10 + 1000) * 4  # both tag picks
     assert get_constraints([CrewConflictCost(), CrewConflictCost()]) == [CrewConflictCost(), CrewConflictCost()]
-
-
-# --- repeated picks and the offset / clip knobs ------------------------------
 
 
 def _two_jobs():
@@ -497,7 +467,9 @@ def test_the_keys_follow_the_pick_order_of_each_name():
     ],
 )
 def test_offsets_by_hand_on_both_paths(pick, expected):
-    """threshold sign(x) max(0, |x| - offset)^e and literal (x - offset)^e: Python mirror == engine == hand."""
+    """Threshold sign(x) max(0, |x| - offset)^e and literal (x - offset)^e by hand: the mirror and the engine
+    agree.
+    """
     assert score(mnt.constraint_costs(_two_jobs()), [pick]) == expected
     raw = mnt.constraint_costs(_two_jobs(), [pick])
     entry = next(iter(raw.values()))
@@ -508,11 +480,7 @@ def test_offsets_by_hand_on_both_paths(pick, expected):
 
 
 def test_offset_zero_reproduces_the_plain_scores():
-    """offset 0 is the plain shaping in both modes, so a selection scores the same with offset 0.
-
-    Every default is picked, the tag conflicts squared; the shifted copy states offset 0 on each
-    (int and float in turn), alternating the two modes. A constraint added to the catalog is covered.
-    """
+    """With offset 0 both modes give the plain shaping."""
     plain = [TagConflictCost(exponent=2) if spec.name == "tag_conflict_cost" else spec for spec in get_constraints()]
     assert [spec.exponent for spec in plain if spec.name == "tag_conflict_cost"] == [2]
     shifted = [replace(spec, offset=(0.0, 0)[index % 2], clip=bool(index % 2)) for index, spec in enumerate(plain)]
@@ -573,9 +541,6 @@ def test_full_assert_solves_with_repeats_and_offsets(picks):
     assert score(mnt.constraint_costs(schedule), picks) == python  # the default costs score the repeats too
 
 
-# --- Levels: hard and soft, each pick (a repeat included) on the level it names ------
-
-
 @pytest.mark.parametrize(
     ("picks", "expected"),
     [
@@ -602,7 +567,7 @@ def test_full_assert_solves_with_repeats_and_offsets(picks):
     ],
 )
 def test_levels_by_hand_on_both_paths(picks, expected):
-    """A pick's level moves its term, with the weight in units of that level: engine == mirror == hand."""
+    """A pick's level moves its term; the weight is in units of that level."""
     assert score(mnt.constraint_costs(_two_jobs()), picks) == expected
     raw = mnt.constraint_costs(_two_jobs(), picks)
     for pick, key in zip(picks, instance_keys(picks)):
@@ -613,7 +578,7 @@ def test_levels_by_hand_on_both_paths(picks, expected):
 
 @pytest.mark.parametrize("level", ["medium", Level.MEDIUM])
 def test_medium_is_refused_without_a_medium_level(level):
-    """The domain has no medium level: every path refuses the pick before scoring, a repeat too."""
+    """The use case has no medium level: every path refuses the pick, a repeat too."""
     message = "constraint 'tag_conflict_cost': this use case has no medium level"
     pick = TagConflictCost(level=level)  # the spec cannot know the domain
     for picks in ([pick], [TagConflictCost(), pick]):
@@ -626,8 +591,6 @@ def test_medium_is_refused_without_a_medium_level(level):
         with pytest.raises(ValueError, match=message):
             score(mnt.constraint_costs(_two_jobs()), picks)
 
-
-# --- clip=False with an offset stays off the hard score -------------------------
 
 HARD_REFUSAL = (
     "constraint {q}: clip=False with a non-zero offset cannot be hard, because hard 0 must mean no "
@@ -700,7 +663,7 @@ def test_the_allowed_combinations_on_hard(pick, expected):
 
 
 def test_the_refusal_comes_after_every_knob_of_a_duck_typed_pick():
-    """The engine checks once a pick's knobs are all re-stated: the level a pick moves to decides."""
+    """The check runs after all knobs of a pick are read: the level it ends on decides."""
     moved = SimpleNamespace(name="min_start_date_cost", weight=None, level="soft", exponent=1.0, offset=3.0, clip=False)
     assert _engine([moved]) == (0, 118.0)
     kept = SimpleNamespace(name="min_start_date_cost", weight=None, level=None, exponent=1.0, offset=3.0, clip=False)

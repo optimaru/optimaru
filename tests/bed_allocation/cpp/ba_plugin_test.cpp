@@ -401,10 +401,6 @@ void verifyOverrides() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (e) constraint_totals(): the per-constraint breakdown adds up to the score
-// the same assembly reports.
-// -------------------------------------------------------------------------
 void verifyConstraintTotals() {
     std::printf("== (e) constraintTotals() explains the score ==\n");
     BedPlan plan = buildRandomInstance(/*stayCount*/ 24, /*seed*/ 13);
@@ -724,9 +720,6 @@ void verifyRawCostsByHand() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (h) The catalog read off the default assembly == the components' constants.
-// -------------------------------------------------------------------------
 template <typename Component>
 bool rowIs(const optimaru::ConstraintInfo& row, const char* name, optimaru::Level level,
            double weight, bool is_global) {
@@ -742,8 +735,7 @@ void verifyCatalog() {
     const auto rows = defaultConstraints().info();
     check(rows.size() == 12, "12 catalog rows");
     if (rows.size() != 12) return;
-    // Unit constraints first, then the global, in emplace order: the
-    // list_constraints() order (mixedGenderRoomCost last).
+    // The list_constraints() order: unit constraints, then the globals.
     check(rowIs<BedConflictCost>(rows[0], "bedConflictCost", Level::Hard, 1000.0, false) &&
                   rowIs<FemaleInMaleRoomCost>(rows[1], "femaleInMaleRoomCost", Level::Hard, 50.0,
                                               false) &&
@@ -921,12 +913,8 @@ void verifyMediumIncremental() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (j) Repeated components and offsets. A repeat is a fresh copy of a
-// default component (another defaultConstraints(), the one name kept, its
-// knobs re-stated) appended with add_instances(), as the Python bindings
-// build it from a pick list.
-// -------------------------------------------------------------------------
+// A copy of a default component, for add_instances(): the way the Python bindings build a repeated
+// pick.
 ConstraintAssembly copyOf(const std::string& name) {
     ConstraintAssembly copy = defaultConstraints();
     copy.only({name});

@@ -1,5 +1,4 @@
-# meeting_scheduling: the C++ core, its demo and its tests. Added by the root CMakeLists.txt,
-# which defines the header-only engine target `optimaru`.
+# meeting_scheduling: the C++ core, its demo and its tests. Added by the root CMakeLists.txt.
 
 add_library(ms_core
     ms/score/calculation/score_calculator.cpp
@@ -24,8 +23,6 @@ add_executable(ms_quality_bench ${OPTIMARU_BENCHMARKS_DIR}/meeting-scheduling/cp
 target_link_libraries(ms_quality_bench PRIVATE ms_core)
 target_compile_options(ms_quality_bench PRIVATE -Wall -Wextra)
 
-# The constraint assembly every solve searches on (ms/constraints.hpp), checked
-# bit-for-bit against the full recompute (ScoreCalculator).
 add_executable(ms_plugin_test ${OPTIMARU_TESTS_DIR}/meeting_scheduling/cpp/ms_plugin_test.cpp)
 target_link_libraries(ms_plugin_test PRIVATE ms_core)
 target_compile_options(ms_plugin_test PRIVATE -Wall -Wextra)

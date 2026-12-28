@@ -68,7 +68,7 @@ from .._constraint import Disruption as Disruption
 from .._constraint import EnterpriseConstraint as EnterpriseConstraint
 from .._constraint import enterprise_constraints as _enterprise_constraints
 
-# The spec classes, one per file, in definition order: the order of the reference docs.
+# In definition order, the order of the reference docs.
 # isort: off
 from ._constraints.non_renewable_resource_capacity_cost import NonRenewableResourceCapacityCost
 from ._constraints.renewable_resource_capacity_cost import RenewableResourceCapacityCost
@@ -129,13 +129,8 @@ _DEFAULTS = (
 )
 
 
-# ---------------------------------------------------------------------------
-# Enterprise edition constraints
-# ---------------------------------------------------------------------------
-# Declared here so that code can name them, check their parameters and send them to the
-# optimaru API. This engine does not score them: a local solve, constraint_costs() or
-# score() with one of them raises optimaru.EnterpriseOnlyError (EnterpriseConstraint in
-# optimaru/_constraint.py). They are not part of get_constraints().
+# The Enterprise edition's constraints, solved on the optimaru API. This engine checks their parameters and
+# raises optimaru.EnterpriseOnlyError when asked to score one.
 
 
 resource_leveling_cost = ResourceLevelingCost()
@@ -145,24 +140,21 @@ job_time_window_cost = JobTimeWindowCost()
 
 
 def enterprise_constraints() -> list[Constraint]:
-    """The Enterprise edition's constraints of this use case: one ready-made instance each.
+    """The Enterprise edition's constraints of this use case, one ready-made instance each.
 
-    They are named and checked here and solved on the optimaru API by an account with the
-    Enterprise edition; this engine raises `optimaru.EnterpriseOnlyError` for them."""
+    An Enterprise account solves them on the optimaru API; this engine raises `optimaru.EnterpriseOnlyError` for
+    them.
+    """
     return _enterprise_constraints(globals())
 
 
 def get_constraints(constraints: list[Constraint] | None = None) -> list[Constraint]:
-    """Return the cost function. Without arguments, all four default constraints.
+    """The cost function to solve with: the default constraints, or the list given.
 
-    When `constraints` is given, that list is used as-is — only the listed
-    constraints are scored::
+    Only the listed constraints are scored, one named several times once per pick. An empty list raises
+    ValueError. For example::
 
         get_constraints([RenewableResourceCapacityCost(), MakespanCost(weight=10)])
-
-    Same contract as the C++ applyConstraints: an empty list (most likely a filter
-    that came out empty) raises ValueError; a constraint named several times is
-    scored once per pick, each with its own knobs.
     """
     return select(constraints, _DEFAULTS)
 

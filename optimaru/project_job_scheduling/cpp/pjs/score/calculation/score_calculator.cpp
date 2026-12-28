@@ -18,10 +18,8 @@ namespace pjs {
 
 namespace {
 
-// The full recompute is the default assembly, so it reads the same
-// constants the components carry. Integral, so every level is computed
-// exactly in int64. The medium weight is in medium units; toEngineScore folds the medium level
-// (kMediumFold).
+// The components' own default weights. They are integral, so the score is computed exactly, in
+// int64. The medium weight is in medium units; toEngineScore folds the medium level (kMediumFold).
 constexpr auto kNonRenewableWeight =
         static_cast<std::int64_t>(NonRenewableResourceCapacityCost::kDefaultWeight);
 constexpr auto kRenewableWeight =

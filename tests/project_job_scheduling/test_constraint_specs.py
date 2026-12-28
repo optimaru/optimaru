@@ -1,9 +1,5 @@
-"""optimaru.project_job_scheduling.constraints — an API for picking the cost function declaratively.
-
-Spot checks of individual constraint values live in `test_constraints.py` and the C++
-tests (one hand-calculated positive and zero case per constraint). This file covers the
-selection path that picks "which constraints are on", the catalog (`constraint_info()`),
-the five knobs, repeated picks and the medium level.
+"""The constraint specs of `optimaru.project_job_scheduling`: selection, the catalog, the five knobs and repeated
+picks.
 """
 
 from itertools import pairwise
@@ -56,7 +52,7 @@ def solve(constraints=None):
 
 
 def test_list_constraints_matches_the_spec_names():
-    """Names carried by specs must be names the core actually knows."""
+    """The core knows every spec's name."""
     available = pjs.list_constraints()
     assert available == [
         "non_renewable_resource_capacity_cost",
@@ -78,7 +74,7 @@ def test_default_solve_equals_explicit_default_constraints():
 
 
 def test_picking_a_subset_drops_the_other_terms():
-    """Unlisted constraints are not scored — the medium term disappears entirely."""
+    """Constraints left out are not scored."""
     baseline = solve([renewable_resource_capacity_cost, project_delay_cost, makespan_cost])
     assert baseline.soft < 0
 
@@ -108,16 +104,12 @@ def test_level_can_be_flipped():
 
 
 def test_default_instance_carries_no_overrides():
-    """Module-level instances must keep the defaults (weight=None)."""
     assert makespan_cost.weight is None
     assert makespan_cost.level is None
     assert makespan_cost.exponent == 1.0
     for spec in get_constraints():
         assert (spec.weight, spec.level, spec.exponent) == (None, None, 1.0), spec.name
         assert getattr(specs, spec.name) is spec  # the instance is named after the constraint
-
-
-# --- Pure-Python scoring (constraint_costs -> score) ------------------------
 
 
 def _raw():
@@ -140,11 +132,7 @@ def test_score_reproduces_the_engine_score():
 
 
 def test_score_is_additive_over_the_picked_constraints():
-    """The total score is the sum of per-constraint scores — unlisted terms simply drop out.
-
-    Hard rounding happens per unit contribution, so splitting by constraint and
-    summing gives the same value. "How much does this term add to the score"
-    can be read without rescoring."""
+    """The total is the sum of the single constraints' scores."""
     raw, _ = _raw()
     picked = get_constraints()
     full = score(raw, picked)
@@ -154,7 +142,7 @@ def test_score_is_additive_over_the_picked_constraints():
 
 
 def test_score_reweighting_is_linear_without_rescoring():
-    """Changing only the weight scales that term linearly — no rescoring."""
+    """Changing a weight scales its term linearly."""
     raw, _ = _raw()
     base = score(raw, [makespan_cost])
     ten = score(raw, [MakespanCost(weight=10)])
@@ -165,8 +153,6 @@ def test_score_reweighting_is_linear_without_rescoring():
     else:
         assert ten.soft == pytest.approx(base.soft * factor, rel=1e-9)
 
-
-# --- The catalog: constraint_info() -------------------------------------------
 
 # (name, default level, default weight), in list_constraints() order. The medium
 # weight is in medium units (1, not the 10^9 fold).
@@ -180,7 +166,7 @@ EXPECTED_INFO = [
 
 def test_constraint_info_reports_the_cpp_defaults():
     """The defaults live in C++ only; constraint_info() reads them off the default assembly."""
-    # Not disruption_cost, the catalog's last row: it is in no default set (it needs a reference plan).
+    # disruption_cost is in no default set: it needs a reference plan.
     rows = [row for row in pjs.constraint_info() if row.name != "disruption_cost"]
     assert [row.name for row in rows] == pjs.list_constraints()
     assert [(row.name, row.default_level, row.default_weight) for row in rows] == EXPECTED_INFO
@@ -192,7 +178,7 @@ def test_constraint_info_matches_the_raw_cost_metadata():
     """constraint_costs() reports the same defaults and carries the domain's medium fold on every entry."""
     raw = pjs.constraint_costs(build_schedule())
     assert list(raw) == pjs.list_constraints()
-    # Not disruption_cost, the catalog's last row: it is in no default set (it needs a reference plan).
+    # disruption_cost is in no default set: it needs a reference plan.
     for row in pjs.constraint_info():
         if row.name == "disruption_cost":
             continue
@@ -427,10 +413,7 @@ REPEAT = [MakespanCost(), MakespanCost(weight=2, exponent=2)]
 
 
 def test_naming_a_constraint_twice_scores_both_picks():
-    """A constraint may be picked several times: each pick is scored on its own.
-
-    The later pick does not replace the earlier one, nor is it an error: both are
-    instances with their own knobs, and they add up."""
+    """Each pick of a constraint is scored on its own, and the picks add up."""
     picks = [ProjectDelayCost(), MakespanCost(weight=10), MakespanCost()]
     assert _zero_budget(_late_schedule(), picks) == (0, -2 * MEDIUM_UNIT - 11 * 3)
     assert get_constraints([MakespanCost(), MakespanCost()]) == [MakespanCost(), MakespanCost()]
@@ -526,7 +509,9 @@ def test_a_repeated_medium_pick_adds_up():
     ],
 )
 def test_offsets_by_hand_on_both_paths(pick, expected):
-    """threshold sign(x) max(0, |x| - offset)^e and literal (x - offset)^e: Python mirror == engine == hand."""
+    """Threshold sign(x) max(0, |x| - offset)^e and literal (x - offset)^e by hand: the mirror and the engine
+    agree.
+    """
     assert score(pjs.constraint_costs(_late_schedule()), [pick]) == expected
     raw = pjs.constraint_costs(_late_schedule(), [pick])
     entry = next(iter(raw.values()))
@@ -536,7 +521,7 @@ def test_offsets_by_hand_on_both_paths(pick, expected):
 
 
 def test_offset_zero_reproduces_the_plain_scores():
-    """offset 0 is the plain shaping in both modes, so a selection scores the same with or without it."""
+    """With offset 0 both modes give the plain shaping."""
     plain = replace_default(get_constraints(), "makespan_cost", MakespanCost(exponent=2))
     shifted = [type(spec)(exponent=spec.exponent, offset=0.0, clip=False) for spec in plain]
     raw, solved = _raw()
@@ -595,9 +580,6 @@ def test_full_assert_solves_with_repeats_and_offsets(picks):
     assert score(pjs.constraint_costs(schedule), picks) == python
 
 
-# --- Levels: each pick, a repeat included, on the level it names --------------------
-
-
 def test_a_soft_constraint_can_move_to_medium():
     """With the doubled makespan on medium next to the delay, 3 + 2 * 3 = 9 medium days beat
     1 + 2 * 5 = 11 (at the default levels the delay alone decides: P fast)."""
@@ -618,8 +600,7 @@ def test_core_refuses_an_unknown_level_like_the_python_base():
 
 
 def test_a_pick_without_level_is_refused():
-    """A duck-typed pick without `level` is refused on every path instead of running at the
-    default level."""
+    """A duck-typed pick without `level` is refused on every path."""
     pick = SimpleNamespace(name="makespan_cost", weight=None, exponent=1.0)
     with pytest.raises(AttributeError, match="level"):
         pjs.solve(build_schedule(), time_limit_seconds=0.1, constraints=[pick])
@@ -663,7 +644,7 @@ def test_a_pick_without_level_is_refused():
     ],
 )
 def test_levels_by_hand_on_both_paths(picks, expected):
-    """A pick's level moves its term, with the weight in units of that level: engine == mirror == hand."""
+    """A pick's level moves its term; the weight is in units of that level."""
     assert score(pjs.constraint_costs(_late_schedule()), picks) == expected
     raw = pjs.constraint_costs(_late_schedule(), picks)
     for pick, key in zip(picks, instance_keys(picks)):
@@ -681,15 +662,13 @@ def test_a_repeat_on_medium_reports_its_level_unfolded():
 
 
 def test_a_repeat_is_checked_on_its_own_level():
-    """The second pick's level is read and checked like the first's, on both paths."""
+    """The second pick's level is checked like the first's, on both paths."""
     pick = SimpleNamespace(name="makespan_cost", weight=None, level="firm", exponent=1.0)
     with pytest.raises(ValueError, match="constraint 'makespan_cost': level must be 'hard', 'medium' or 'soft'"):
         _zero_budget(_late_schedule(), [MakespanCost(), pick])
     with pytest.raises(ValueError, match="constraint 'makespan_cost': level must be 'hard', 'medium' or 'soft'"):
         score(pjs.constraint_costs(_late_schedule()), [MakespanCost(), pick])
 
-
-# --- clip=False with an offset stays off the hard score -------------------------------
 
 HARD_REFUSAL = (
     "constraint {q}: clip=False with a non-zero offset cannot be hard, because hard 0 must mean no "
@@ -776,7 +755,7 @@ def test_the_allowed_combinations_on_hard(pick, expected):
 
 
 def test_the_refusal_comes_after_every_knob_of_a_duck_typed_pick():
-    """The engine checks once a pick's knobs are all re-stated: the level a pick moves to decides."""
+    """The check runs after all knobs of a pick are read: the level it ends on decides."""
     moved = SimpleNamespace(
         name="renewable_resource_capacity_cost", weight=None, level="soft", exponent=1.0, offset=1.0, clip=False
     )

@@ -60,21 +60,18 @@ public:
     //                          a local optimum within milliseconds on small
     //                          instances and never escape
     struct Config : optimaru::SolverConfigBase<Score>, optimaru::RuinRecreateConfig {
-        // Destroy-and-repair as an ORDINARY acceptor-judged move (the engine's
-        // strategies.ruin_recreate_weight), in addition to the stagnation kick:
-        // the probability per step that a small ruin+repair candidate is drawn
-        // instead of a change/swap. One repair costs ~ruinCount x
-        // grainRoomCount evaluations, so this must stay orders of magnitude
-        // below 1 (school-timetabling's budget-share rule). Tuned on the
-        // quality bench (10s, interleaved A/B, seeds 101..112): 2e-4 wins
-        // scaled:48 -19% (8/12 seeds) and scaled:96 -8.7% (5/6), demo neutral
-        // (-0.3%); 1e-4 only -2% and 3e-4/5e-4 noisier-to-worse at scaled:96,
-        // 4e-4 worse at scaled:48 — the peak is flat 2e-4 across sizes, not
-        // the 0.2/cells scaling rule. 0 disables.
+        // Ruin and recreate as an ordinary move, judged by the acceptance rule, in addition to the
+        // stagnation kick: the probability per step that a small ruin+repair candidate is drawn
+        // instead of a change/swap. One repair costs ~ruinCount x grainRoomCount evaluations, so
+        // this must stay orders of magnitude below 1 (school-timetabling's budget-share rule).
+        // Tuned on the quality bench (10s, interleaved A/B, seeds 101..112): 2e-4 wins scaled:48
+        // -19% (8/12 seeds) and scaled:96 -8.7% (5/6), demo neutral (-0.3%); 1e-4 only -2% and
+        // 3e-4/5e-4 noisier-to-worse at scaled:96, 4e-4 worse at scaled:48 — the peak is flat 2e-4
+        // across sizes, not the 0.2/cells scaling rule. 0 disables.
         double ruin_recreate_as_move_weight = 2e-4;
         int ruin_recreate_as_move_max_ruin = 12;
 
-        // Assignment move mix. Weights are relative; 0 disables a move.
+        // Relative weights of the moves; 0 turns one off.
         double change_weight = 0.75;
         double swap_weight = 0.25;
 

@@ -15,9 +15,7 @@
 #include "optimaru/settings.hpp"
 #include "optimaru/move/custom/operators.hpp"
 
-// A build's own moves (docs/build-extensions.md, "A build's own moves"): its header
-// registers a MoveExtension for this use case's solution type, which every engine
-// below adds before it solves. This repository has none.
+// A build's own moves (docs/build-extensions.md, "A build's own moves"). This repository has none.
 #if __has_include("op/ext/moves.hpp")
 #include "op/ext/moves.hpp"
 #endif
@@ -400,8 +398,8 @@ optimaru::Settings buildEngineConfig(const Solver::Config& config,
                     ? config.history_length
                     : std::clamp<std::size_t>(4 * solution.pickTasks.size(), 200, 1600);
     // A limit that comes before late acceptance has converged ends on a descent
-    // (AcceptanceSettings::closing_descent). A length the caller set may be
-    // the one that converges at the limit, which a descent would cut short.
+    // (AcceptanceSettings::closing_descent). Not for a length the caller set: that one may converge
+    // at the limit.
     if (config.history_length == 0) engineConfig.acceptance.closing_descent = 0.1;
     auto& moves = engineConfig.moves;
     moves.relocate_weight = config.relocate_weight;
@@ -435,10 +433,9 @@ optimaru::Settings buildEngineConfig(const Solver::Config& config,
 
 }  // namespace
 
-// The use case's own moves (in Python: config.custom_moves), each an entry of the
-// step's move table beside the small moves and the built-in strategies
-// (core/optimaru/move/move_table.hpp). To add a move:
-// write it in move/custom/ and register it here, behind a switch of the Config.
+// The use case's own moves (in Python: config.custom_moves), entries of the step's move table
+// (core/optimaru/move/move_table.hpp). To add one: write it in move/custom/ and register it here,
+// behind a switch of the Config.
 static void registerMoves(optimaru::Solver<OrderPickingSolution>& engine,
                           const Solver::Config& config, const DecomposedCalculator& calculator) {
     // Null when no component of the assembly reads the trolleys' loads (a
@@ -498,9 +495,8 @@ void Solver::solve(OrderPickingSolution& solution) {
         engine.solve(solution, calculator);
     }
 
-    // The authoritative final score: a full recompute on the best solution,
-    // off the layout itself and not the solve's table. Also refreshes the
-    // derived fields (trolley / previous / next).
+    // The final score: a full recompute on the best solution, off the layout itself and not the
+    // solve's table. Also refreshes the derived fields (trolley / previous / next).
     solution.score = ScoreCalculator::score(solution);
 }
 

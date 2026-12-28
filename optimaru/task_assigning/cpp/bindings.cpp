@@ -24,9 +24,7 @@
 #include "optimaru/python/placement_binding.hpp"
 #include "optimaru/utils/unique_ids.hpp"
 
-// Constraints a build scores beyond the default assembly (optimaru::python::ConstraintExtension,
-// constraint_binding.hpp). This repository has none: the header exists only in builds that add
-// them.
+// A build's own constraints (optimaru::python::ConstraintExtension). This repository has none.
 #if __has_include("ta/ext/constraints.hpp")
 #include "ta/ext/constraints.hpp"
 #endif
@@ -296,11 +294,9 @@ PYBIND11_MODULE(_core, m) {
             // parallel multi-start workers can fire on_new_best.
             .def("solve", py::overload_cast<TaskAssigningSolution&>(&Solver::solve),
                  py::arg("solution"), py::call_guard<py::gil_scoped_release>())
-            // Same solve, scored by a caller-chosen constraint set (see
-            // optimaru.task_assigning.constraints). The picks replace the defaults; None
-            // keeps them. A name may be picked several times: every pick is its
-            // own instance (a fresh copy of the default component) with its own
-            // knobs.
+            // The same solve, scored by the constraints given
+            // (optimaru.task_assigning.constraints); None = the default set. A name may be picked
+            // several times, each pick with its own knobs.
             .def(
                     "solve_with_constraints",
                     [](Solver& solver, TaskAssigningSolution& solution,
@@ -310,13 +306,10 @@ PYBIND11_MODULE(_core, m) {
                     },
                     py::arg("solution"), py::arg("constraints") = py::none());
 
-    // constraint_costs(), list_constraints() and constraint_info(), off the
-    // default assembly.
     opy::bind_constraints<TaskAssigningSolution>(m, "solution",
                                                  [] { return defaultConstraints(); });
 
-    // recommend_placements() and explain_placements() on the objective of
-    // constraint_costs(). A task is placed alone; a task in no list is unassigned.
+    // A task is placed alone; a task in no list is unassigned.
     opy::PlacementNames<TaskAssigningSolution> names;
     names.noun = "task";
     names.element = [](const TaskAssigningSolution& s, int i) {

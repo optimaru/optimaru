@@ -191,7 +191,7 @@ class PackagingScheduleModel(StrictModel):
 
     @classmethod
     def from_core(cls, schedule: "_core.PackagingSchedule") -> "PackagingScheduleModel":
-        """engine object -> pydantic (including the current assignment, derived times and score)."""
+        """The model of an engine object, with its assignment, derived times and score."""
         schedule.update_shadow_variables()
         # Accessing a pybind vector field copies the whole list, so read it
         # only once.
@@ -354,11 +354,10 @@ class PackagingScheduleRequest(SolveRequest):
 
 
 def solve_request(request: PackagingScheduleRequest, *, constraints=None) -> PackagingScheduleModel:
-    """Solve a pydantic request and return the solved problem model.
+    """Solve a pydantic request and return the solved problem model. The request is not changed.
 
-    This is ``solve(request.model_input, ...)`` with the request's settings as the keywords
-    of the same names (see `SolveRequest`), and ``constraints`` the selection ``solve``
-    takes. The request is not changed.
+    The same as ``solve(request.model_input, ...)`` with the request's settings as keywords (see
+    `SolveRequest`); ``constraints`` is the selection ``solve`` takes.
     """
     from . import SolverConfig, solve
 

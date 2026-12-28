@@ -747,9 +747,6 @@ void verifyOverrides() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (f) constraint_totals() explains the score.
-// -------------------------------------------------------------------------
 void verifyConstraintTotals() {
     std::printf("== (f) constraint_totals() explains the score ==\n");
     ContainerLoadingProblem p = busyProblem(5);

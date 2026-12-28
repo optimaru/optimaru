@@ -89,9 +89,7 @@ struct TeamAssignment {
     bool pinned = false;
 };
 
-// ---------------------------------------------------------------------------
-// TournamentSchedule  (the problem and its solution)
-// ---------------------------------------------------------------------------
+// The problem and its solution.
 struct TournamentSchedule {
     std::vector<Team> teams;
     std::vector<Day> days;
@@ -130,11 +128,8 @@ struct optimaru::SolutionTraits<ts::TournamentSchedule> {
     }
 };
 
-// ---------------------------------------------------------------------------
-// Medium fold registration
-// ---------------------------------------------------------------------------
-// The decomposed calculator folds its medium accumulator with the domain's
-// kMediumFold (see the Score adapter above): engine soft = soft + medium * 1e6.
+// The decomposed calculator folds the medium level with the domain's kMediumFold: engine soft =
+// soft + medium * 1e6.
 template <>
 struct optimaru::MediumFoldOf<ts::TournamentSchedule> {
     static constexpr optimaru::MediumFold value = ts::kMediumFold;

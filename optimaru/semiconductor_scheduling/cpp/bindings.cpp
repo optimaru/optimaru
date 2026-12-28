@@ -374,14 +374,11 @@ PYBIND11_MODULE(_core, m) {
                     },
                     py::arg("schedule"), py::arg("constraints") = py::none());
 
-    // constraint_costs(), list_constraints() and constraint_info(), off the
-    // default assembly. constraint_costs() reads schedule.assignments; a global
-    // constraint reports its total as one element.
+    // constraint_costs() reads schedule.assignments; a global constraint reports its total as one
+    // element.
     opy::bind_constraints<SemiconductorSchedule>(
             m, "schedule", [] { return defaultConstraints(); }, &ScoreCalculator::prepare);
 
-    // recommend_placements() and explain_placements() on the objective of
-    // constraint_costs().
     opy::PlacementNames<SemiconductorSchedule> names;
     names.noun = "operation";
     names.unsupported =

@@ -30,10 +30,8 @@ namespace opy = optimaru::python;
 
 namespace {
 
-// prepare() runs once per object (its `prepared` flag), and Python may have changed
-// the problem since the last score or solve: a list hands out its elements in place,
-// and a field can be assigned. Every call from Python that scores or solves therefore
-// prepares again, on the problem as it is now. O(problem size), once per call.
+// Prepares again before every score or solve from Python, which may have changed the problem since
+// the last one. O(problem size).
 void fresh(BedPlan& plan) {
     plan.prepared = false;
     ScoreCalculator::prepare(plan);
@@ -176,8 +174,7 @@ PYBIND11_MODULE(_core, m) {
             .def_readonly("departments", &BedPlan::departments)
             .def_readonly("rooms", &BedPlan::rooms)
             .def_readonly("beds", &BedPlan::beds)
-            // NOTE: element access returns copies; use set_assignment for bulk
-            // bed writes.
+            // Element access returns copies; write many bed values with set_assignment.
             .def_readonly("stays", &BedPlan::stays)
             .def_readonly("score", &BedPlan::score)
             .def("bed_count", &BedPlan::bedCount)
@@ -254,11 +251,9 @@ PYBIND11_MODULE(_core, m) {
                         solver.solve(plan);
                     },
                     py::arg("plan"))
-            // Same solve, scored by a caller-chosen constraint set (see
-            // optimaru.bed_allocation.constraints). The picks replace the defaults;
-            // None keeps them. A name may be picked several times: every pick is
-            // its own instance (a fresh copy of the default component) with its
-            // own knobs.
+            // The same solve, scored by the constraints given
+            // (optimaru.bed_allocation.constraints); None = the default set. A name may be picked
+            // several times, each pick with its own knobs.
             .def(
                     "solve_with_constraints",
                     [](Solver& solver, BedPlan& plan, const py::object& constraints) {
@@ -268,15 +263,12 @@ PYBIND11_MODULE(_core, m) {
                     },
                     py::arg("plan"), py::arg("constraints") = py::none());
 
-    // constraint_costs(), list_constraints() and constraint_info(), off the
-    // default assembly. The units of constraint_costs() are the assignable values
-    // (the beds in order, then the "no bed" sentinel); "units" lists what a unit
-    // constraint evaluates: the real beds for the per-bed rules, the sentinel for
-    // unassigned_stays_cost.
+    // The units of constraint_costs() are the assignable values (the beds in order, then the "no
+    // bed" sentinel); "units" lists what a unit constraint evaluates: the real beds for the per-bed
+    // rules, the sentinel for unassigned_stays_cost.
     opy::bind_constraints<BedPlan>(m, "plan", [] { return defaultConstraints(); }, &fresh);
 
-    // recommend_placements() and explain_placements() on the objective of
-    // constraint_costs(). A stay's values are the beds and "no bed" (None).
+    // A stay's values are the beds and "no bed" (None).
     opy::PlacementNames<BedPlan> names;
     names.noun = "stay";
     names.element = [](const BedPlan& s, int i) {

@@ -119,9 +119,6 @@ Score scoreWith(DecomposedCalculator& calculator, MaintenanceSchedule& s) {
     return calculator.score();
 }
 
-// -------------------------------------------------------------------------
-// (a) The default assembly == the full recompute.
-// -------------------------------------------------------------------------
 void verifyAssemblyParity() {
     std::printf("== (a) Default assembly == full recompute ==\n");
     MaintenanceSchedule s = buildRandomInstance(/*jobCount*/ 24, /*seed*/ 7);
@@ -151,9 +148,6 @@ void verifyAssemblyParity() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (b) Incremental score == full recompute across a random walk.
-// -------------------------------------------------------------------------
 void verifyIncremental() {
     std::printf("== (b) Plugin incremental == full recompute ==\n");
     MaintenanceSchedule s = buildRandomInstance(/*jobCount*/ 24, /*seed*/ 7);
@@ -210,9 +204,6 @@ void verifyIncremental() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (c) Single-component assemblies on hand-computed instances.
-// -------------------------------------------------------------------------
 void verifyPartialAssemblies() {
     std::printf("== (c) Single-component assemblies ==\n");
 
@@ -298,9 +289,6 @@ void verifyPartialAssemblies() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (d) Metadata overrides.
-// -------------------------------------------------------------------------
 void verifyOverrides() {
     std::printf("== (d) Weight / level overrides ==\n");
     MaintenanceSchedule s = makeBase();
@@ -331,9 +319,6 @@ void verifyOverrides() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (e) constraint_totals(): the per-constraint breakdown adds up.
-// -------------------------------------------------------------------------
 void verifyConstraintTotals() {
     std::printf("== (e) constraintTotals() explains the score ==\n");
     MaintenanceSchedule s = buildRandomInstance(/*jobCount*/ 16, /*seed*/ 13);
@@ -356,9 +341,6 @@ void verifyConstraintTotals() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (f) ScoreChecks::Full solve on the plugin path.
-// -------------------------------------------------------------------------
 void verifyFullAssertSolve() {
     std::printf("== (f) FULL_ASSERT plugin solve ==\n");
     MaintenanceSchedule s = buildRandomInstance(/*jobCount*/ 16, /*seed*/ 11);
@@ -605,10 +587,8 @@ void verifyRawCostsByHand() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (i) The catalog read off the default assembly is exactly the components'
-// constants, and the level/weight guards hold on the domain's assembly.
-// -------------------------------------------------------------------------
+// The catalog of the default assembly holds the components' constants, and its guards on level and
+// weight hold.
 bool throwsInvalid(const std::function<void()>& edit) {
     try {
         edit();
@@ -656,12 +636,8 @@ void verifyCatalog() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (j) Repeated components and offsets. A repeat is a fresh copy of a
-// default component (another defaultConstraints(), the one name kept, its
-// knobs re-stated) appended with add_instances(), as the Python bindings
-// build it from a pick list.
-// -------------------------------------------------------------------------
+// A copy of a default component, for add_instances(): the way the Python bindings build a repeated
+// pick.
 ConstraintAssembly copyOf(const std::string& name) {
     ConstraintAssembly copy = defaultConstraints();
     copy.only({name});
@@ -938,8 +914,8 @@ void verifyRepeatsAndOffsets() {
             const Score full = scoreWith(fresh, shadow);
             const Score incremental = editor.score();
             drift = std::max(drift, std::fabs(full.soft - incremental.soft));
-            // The engine's ScoreChecks::Full rule (scores_agree): hard exact, soft
-            // within 1e-6 (the fractional weights accumulate a few ulps).
+            // As ScoreChecks::Full compares: hard exact, soft within 1e-6 (fractional weights leave
+            // rounding errors).
             if (!optimaru::scores_agree(incremental, full)) {
                 if (++mismatches <= 3) {
                     std::printf("  MISMATCH @step %d: incremental=%s full=%s\n", step,

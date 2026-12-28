@@ -133,9 +133,6 @@ Score scoreWith(DecomposedCalculator& calculator, MeetingSchedule& s) {
     return calculator.score();
 }
 
-// -------------------------------------------------------------------------
-// (a) The default assembly == the full recompute.
-// -------------------------------------------------------------------------
 void verifyAssemblyParity() {
     std::printf("== (a) Default assembly == full recompute ==\n");
     MeetingSchedule s = buildRandomInstance(/*meetings*/ 14, /*seed*/ 7);
@@ -166,9 +163,6 @@ void verifyAssemblyParity() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (b) Incremental score == full recompute across a random walk.
-// -------------------------------------------------------------------------
 void verifyIncremental() {
     std::printf("== (b) Plugin incremental == full recompute ==\n");
     MeetingSchedule s = buildRandomInstance(/*meetings*/ 14, /*seed*/ 7);
@@ -232,9 +226,6 @@ void verifyIncremental() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (c) Single-component assemblies on hand-computed cases.
-// -------------------------------------------------------------------------
 void verifyPartialAssemblies() {
     std::printf("== (c) Single-component assemblies ==\n");
 
@@ -334,9 +325,6 @@ void verifyPartialAssemblies() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (d) Metadata overrides.
-// -------------------------------------------------------------------------
 void verifyOverrides() {
     std::printf("== (d) Weight / level overrides ==\n");
     MeetingSchedule s = makeBase(1, 12, {5, 5});
@@ -366,9 +354,6 @@ void verifyOverrides() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (e) constraint_totals(): the per-constraint breakdown adds up.
-// -------------------------------------------------------------------------
 void verifyConstraintTotals() {
     std::printf("== (e) constraintTotals() explains the score ==\n");
     MeetingSchedule s = buildRandomInstance(/*meetings*/ 10, /*seed*/ 13);
@@ -381,8 +366,7 @@ void verifyConstraintTotals() {
     addDefaultConstraints(calculator);
     const Score score = scoreWith(calculator, s);
 
-    // A medium total is in medium units (not multiplied by the fold), so it
-    // is folded here the way the calculator folds its medium accumulator.
+    // A medium total is in medium units: fold it as the calculator does.
     double hard = 0.0;
     double soft = 0.0;
     for (const optimaru::ConstraintTotal& total : calculator.constraint_totals()) {
@@ -400,9 +384,6 @@ void verifyConstraintTotals() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (f) ScoreChecks::Full solve on the plugin path.
-// -------------------------------------------------------------------------
 void verifyFullAssertSolve() {
     std::printf("== (f) FULL_ASSERT plugin solve ==\n");
     MeetingSchedule s = buildRandomInstance(/*meetings*/ 8, /*seed*/ 11);
@@ -588,9 +569,6 @@ void verifyRawCostsByHand() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (h) The catalog read off the default assembly == the components' constants.
-// -------------------------------------------------------------------------
 template <typename Component>
 bool rowIs(const optimaru::ConstraintInfo& row, const char* name, optimaru::Level level,
            double weight, bool is_global) {
@@ -606,8 +584,7 @@ void verifyCatalog() {
     const auto rows = defaultConstraints().info();
     check(rows.size() == 12, "12 catalog rows");
     if (rows.size() != 12) return;
-    // Unit constraints first, then the globals, in emplace order: the
-    // list_constraints() order.
+    // The list_constraints() order: unit constraints, then the globals.
     check(rowIs<OvertimeCost>(rows[0], "overtimeCost", Level::Hard, 1.0, false) &&
                   rowIs<RoomCapacityCost>(rows[1], "roomCapacityCost", Level::Hard, 1.0, false) &&
                   rowIs<DayCrossingCost>(rows[2], "dayCrossingCost", Level::Hard, 1.0, false) &&
@@ -748,12 +725,8 @@ void verifyMediumIncremental() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (j) Repeated components and offsets. A repeat is a fresh copy of a
-// default component (another defaultConstraints(), the one name kept, its
-// knobs re-stated) appended with add_instances(), as the Python bindings
-// build it from a pick list.
-// -------------------------------------------------------------------------
+// A copy of a default component, for add_instances(): the way the Python bindings build a repeated
+// pick.
 ConstraintAssembly copyOf(const std::string& name) {
     ConstraintAssembly copy = defaultConstraints();
     copy.only({name});

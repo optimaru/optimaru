@@ -80,7 +80,7 @@ __all__ = [
 ]
 
 
-# solve() returns what it was given: the compiled problem, or its pydantic model.
+# solve() returns the type it was given: the compiled problem or its pydantic model.
 _Problem = TypeVar("_Problem")
 
 

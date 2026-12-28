@@ -305,8 +305,9 @@ def test_invalid_location_rejected():
 
 
 def test_a_raising_on_new_best_stops_every_parallel_worker():
-    """Four workers and a 30 s budget: the callback's exception (worker 0) stops the other
-    workers too, so it reaches the caller at once instead of after their whole budget."""
+    """Four workers and a 30 s budget: the callback's exception stops the other workers too and reaches the caller
+    at once.
+    """
     import time
 
     def boom(_step, _score):
@@ -324,9 +325,7 @@ def test_a_raising_on_new_best_stops_every_parallel_worker():
 
 
 def test_a_worker_thread_that_cannot_start_raises_instead_of_aborting():
-    """Creating worker thread 1 fails (std::system_error, injected through the module's test
-    seam): the worker already running is stopped and joined, and the error reaches the caller
-    at once. A joinable std::thread destroyed on that path would call std::terminate."""
+    """Worker thread 1 fails to start (a test seam): the running worker is joined and the error raised at once."""
     import time
 
     from optimaru.order_picking import _core
@@ -342,11 +341,8 @@ def test_a_worker_thread_that_cannot_start_raises_instead_of_aborting():
 
 
 def test_stop_at_first_feasible_stops_whatever_the_soft_total():
-    """stop_at_first_feasible compares the hard level only (best_score_limit (0, -inf)).
-
-    Every enabled soft penalty at weight 1e21 puts the soft score far below -1e18 at the
-    first feasible solution: the solve still stops there instead of running its whole
-    30 s. A limit of (0, -1e18) would never be reached by such a score.
+    """Soft weights of 1e21 put the score far below -1e18 at the first feasible solution. The solve must still stop
+    there: only the hard level counts.
     """
     import dataclasses
     import time

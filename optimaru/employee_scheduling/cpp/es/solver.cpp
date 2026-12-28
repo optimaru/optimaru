@@ -25,9 +25,7 @@
 #include "optimaru/solver.hpp"
 #include "optimaru/utils/random.hpp"
 
-// A build's own moves (docs/build-extensions.md, "A build's own moves"): its header
-// registers a MoveExtension for this use case's solution type, which every engine
-// below adds before it solves. This repository has none.
+// A build's own moves (docs/build-extensions.md, "A build's own moves"). This repository has none.
 #if __has_include("es/ext/moves.hpp")
 #include "es/ext/moves.hpp"
 #endif
@@ -461,10 +459,9 @@ void greedyHardRepair(const Solver::Config& config, EmployeeSchedule& schedule,
     }
 }
 
-// The use case's own moves (in Python: config.custom_moves), each an entry of the
-// step's move table beside the small moves and the built-in strategies
-// (core/optimaru/move/move_table.hpp). To add a move:
-// write it in move/custom/ and register it here, behind a switch of the Config.
+// The use case's own moves (in Python: config.custom_moves), entries of the step's move table
+// (core/optimaru/move/move_table.hpp). To add one: write it in move/custom/ and register it here,
+// behind a switch of the Config.
 void registerMoves(optimaru::Solver<EmployeeSchedule>& engine, const Solver::Config& config,
                    const EmployeeSchedule& schedule,
                    const std::shared_ptr<const std::vector<std::vector<int>>>& eligible,
@@ -637,8 +634,7 @@ void Solver::solve(EmployeeSchedule& schedule) {
     addDefaultConstraints(calculator);
     search(config_, own, schedule, calculator, deadline);
 
-    // The final score: the full recompute, which scores the eight defaults
-    // exactly as the default assembly does.
+    // The final score: a full recompute, equal to the default assembly's.
     schedule.score = ScoreCalculator::score(schedule);
 }
 
@@ -656,9 +652,8 @@ void Solver::solve(EmployeeSchedule& schedule,
         search(config_, own, schedule, calculator, deadline);
     }
 
-    // Score the final solution with the caller's constraint assembly (custom
-    // weights included) and leave the calculator primed on it, so
-    // constraint_totals() explains exactly this score.
+    // Score the best solution with the caller's assembly. The calculator stays on it, so
+    // constraint_totals() explains this score.
     calculator.rebuild(schedule);
     schedule.score = calculator.score();
 }

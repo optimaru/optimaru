@@ -45,8 +45,7 @@ def test_the_report_counts_the_jobs_that_moved_cell():
 def test_a_heavy_disruption_cost_keeps_the_reference_cells_of_a_grown_problem(as_dict):
     reference = mnt.solve(_problem(), time_limit_seconds=0.2, random_seed=1)
     given = reference.model_dump(mode="json") if as_dict else reference
-    # A hard rule: soft weight 1000 does not outweigh this use case's other soft costs
-    # (or its higher levels) on a solve from scratch.
+    # Hard, because a soft weight of 1000 does not outweigh this use case's other costs on a solve from scratch.
     picks = [*get_constraints(), DisruptionCost(reference=given, weight=1000, level="hard")]
     kept = mnt.solve(_grown(), time_limit_seconds=0.3, random_seed=2, constraints=picks)
     assert _moved(kept, reference) == []

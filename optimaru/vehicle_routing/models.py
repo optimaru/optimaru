@@ -744,13 +744,12 @@ _VISIT_COSTS = (
 
 
 def parameter_uses(model_input: RoutingInput) -> list[ParameterUse]:
-    """The parameters `model_input` sets away from their defaults that act only through a cost.
+    """The parameters `model_input` sets that act only through a cost (docs/input-fields.md). A selection without
+    any of their costs is refused.
 
-    `solve_request` refuses a selection that holds none of a parameter's costs
-    (`optimaru._constraint.require_costs`). The table is in
-    docs/input-fields.md. Forbidden visits are not here (their cost is always on), nor demand and profile
-    distances (the solution reports the load and the driving meters from them, whatever the
-    constraints)."""
+    Forbidden visits are not here (their cost is always on), nor demand and profile distances (the solution
+    reports the load and the driving meters from them, whatever the constraints).
+    """
     uses = []
     for vehicle in model_input.vehicles:
         for field, default, costs in _VEHICLE_COSTS:

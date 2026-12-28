@@ -56,8 +56,7 @@ def test_reordering_within_a_line_counts_only_as_reordered():
 def test_a_heavy_disruption_cost_keeps_the_reference_lines_of_a_grown_problem(as_dict):
     reference = fp.solve(_problem(), time_limit_seconds=0.3, random_seed=1)
     given = reference.model_dump(mode="json") if as_dict else reference
-    # A hard rule: soft weight 1000 does not outweigh this use case's other soft costs
-    # (or its higher levels) on a solve from scratch.
+    # Hard, because a soft weight of 1000 does not outweigh this use case's other costs on a solve from scratch.
     picks = [*get_constraints(), DisruptionCost(reference=given, weight=1000, level="hard")]
     kept = fp.solve(_grown(), time_limit_seconds=0.3, random_seed=2, constraints=picks)
     assert _moved(kept, reference) == []

@@ -255,9 +255,6 @@ void verifyIncremental() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (c) Single-component assemblies on hand-computed instances.
-// -------------------------------------------------------------------------
 void verifyPartialAssemblies() {
     std::printf("== (c) Single-component assemblies ==\n");
 
@@ -395,10 +392,6 @@ void verifyOverrides() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (e) constraint_totals(): the per-constraint breakdown adds up to the score
-// the same assembly reports.
-// -------------------------------------------------------------------------
 void verifyConstraintTotals() {
     std::printf("== (e) constraintTotals() explains the score ==\n");
     TaskAssigningSolution solution = buildRandomInstance(/*taskCount*/ 24, /*employeeCount*/ 5, 13);
@@ -416,9 +409,8 @@ void verifyConstraintTotals() {
     calculator.rebuild(solution);
     const optimaru::Score score = calculator.score();
 
-    // A medium total is in medium units (not multiplied by the fold), so it
-    // is folded here the way the calculator folds its medium accumulator:
-    // engine.hard = hard * kMissingSkillUnit + medium.
+    // A medium total is in medium units: fold it as the calculator does: engine.hard = hard *
+    // kMissingSkillUnit + medium.
     double hard = 0.0;
     double medium = 0.0;
     double soft = 0.0;
@@ -601,12 +593,7 @@ void verifyMediumIncremental() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (h) Each component's raw cost on hand-built instances: one violating
-// (positive) case and one clean (zero) case per constraint, read through
-// constraint_costs() — the raw per-unit (per-employee; one total for the
-// global unassignedTasksCost) numbers before weight and level.
-// -------------------------------------------------------------------------
+// Raw costs by hand, before weight and level: one violating and one clean case per constraint.
 std::vector<double> rawCosts(TaskAssigningSolution& solution, const std::string& name) {
     DecomposedCalculator calculator;
     addDefaultConstraints(calculator);
@@ -710,11 +697,8 @@ void verifyRawCostsByHand() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (i) The catalog read off the default assembly is exactly the components'
-// constants (units first, the global after: the list_constraints() order),
-// and the level/weight guards hold on the domain's assembly.
-// -------------------------------------------------------------------------
+// The catalog of the default assembly holds the components' constants, and its guards on level and
+// weight hold.
 bool throwsInvalid(const std::function<void()>& edit) {
     try {
         edit();
@@ -771,12 +755,8 @@ void verifyCatalog() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (j) Repeated components and offsets. A repeat is a fresh copy of a
-// default component (another defaultConstraints(), the one name kept, its
-// knobs re-stated) appended with add_instances(), as the Python bindings
-// build it from a pick list.
-// -------------------------------------------------------------------------
+// A copy of a default component, for add_instances(): the way the Python bindings build a repeated
+// pick.
 ConstraintAssembly copyOf(const std::string& name) {
     ConstraintAssembly copy = defaultConstraints();
     copy.only({name});

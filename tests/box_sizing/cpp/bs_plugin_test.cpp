@@ -59,9 +59,6 @@ void randomAssignment(BoxSizingProblem& problem, std::mt19937_64& rng) {
     }
 }
 
-// -------------------------------------------------------------------------
-// (a) Default assembly == full recompute.
-// -------------------------------------------------------------------------
 void verifyAssemblyParity() {
     std::printf("== (a) Default assembly == full recompute ==\n");
     for (double costStep : {0.0, 250.0, 0.37}) {
@@ -129,9 +126,6 @@ void verifyIncremental() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (c) Raw costs by hand, read through constraint_costs().
-// -------------------------------------------------------------------------
 std::vector<double> rawCosts(BoxSizingProblem& problem, const std::string& name) {
     DecomposedCalculator calculator;
     addDefaultConstraints(calculator);

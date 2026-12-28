@@ -272,11 +272,10 @@ class KnapsackRequest(SolveRequest):
 
 
 def solve_request(request: KnapsackRequest, *, constraints=None) -> KnapsackProblemModel:
-    """Solve a pydantic request and return the solved problem model.
+    """Solve a pydantic request and return the solved problem model. The request is not changed.
 
-    This is ``solve(request.model_input, ...)`` with the request's settings as the keywords
-    of the same names (see `SolveRequest`), and ``constraints`` the selection ``solve``
-    takes. The request is not changed.
+    The same as ``solve(request.model_input, ...)`` with the request's settings as keywords (see
+    `SolveRequest`); ``constraints`` is the selection ``solve`` takes.
     """
     from . import SolverConfig, solve
 
@@ -284,10 +283,9 @@ def solve_request(request: KnapsackRequest, *, constraints=None) -> KnapsackProb
 
 
 def parameter_uses(problem: KnapsackProblemModel) -> list[ParameterUse]:
-    """The parameters `problem` sets away from their defaults that act only through a cost.
-
-    `knapsack.solve` (and so `solve_request`) refuses a selection that holds none of a
-    parameter's costs (`optimaru._constraint.require_costs`). The table is in docs/input-fields.md."""
+    """The parameters `problem` sets that act only through a cost (docs/input-fields.md). A selection without any
+    of their costs is refused.
+    """
     uses = []
     if problem.resource_capacities:
         uses.append(ParameterUse("the problem", "resource_capacities", {}, ("resource_capacity_cost",)))

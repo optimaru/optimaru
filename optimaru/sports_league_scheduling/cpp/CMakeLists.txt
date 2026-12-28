@@ -1,5 +1,4 @@
-# sports_league_scheduling: the C++ core, its demo and its tests. Added by the root CMakeLists.txt,
-# which defines the header-only engine target `optimaru`.
+# sports_league_scheduling: the C++ core, its demo and its tests. Added by the root CMakeLists.txt.
 
 add_library(sls_core
     sls/score/calculation/score_calculator.cpp

@@ -1,5 +1,4 @@
-# order_picking: the C++ core, its demo and its tests. Added by the root CMakeLists.txt,
-# which defines the header-only engine target `optimaru`.
+# order_picking: the C++ core, its demo and its tests. Added by the root CMakeLists.txt.
 
 add_library(op_core
     op/score/calculation/score_calculator.cpp

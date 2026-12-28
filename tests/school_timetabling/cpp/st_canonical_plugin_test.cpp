@@ -485,7 +485,7 @@ void verifyFullAssertSolve() {
     config.time_limit = std::chrono::seconds(2);
     config.seed = 3;
     config.score_checks = optimaru::ScoreChecks::Full;
-    // Kick early so the LNS ruin/recreate path also runs under ScoreChecks::Full.
+    // Kick early, so that ScoreChecks::Full covers ruin and recreate too.
     config.ruin_recreate_unimproved_step_trigger = 200;
     config.ruin_recreate_polish_steps = 100;
 

@@ -146,7 +146,7 @@ private:
     int keep_;
     double migrateProbability_;
 
-    // Scratch, reused across moves (no per-move allocation).
+    // Scratch, reused across moves.
     std::vector<int> count_;
     std::vector<std::int64_t> load_;
     std::vector<int> first_;  // facility -> its first consumer, or -1

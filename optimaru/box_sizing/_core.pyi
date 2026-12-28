@@ -23,7 +23,7 @@ class Score:
     @property
     def soft(self) -> float: ...
     def is_feasible(self) -> bool:
-        """True when hard >= 0: no hard constraint is violated."""
+        """True when no hard constraint is violated (hard >= 0)."""
 
 class Box:
     """Problem fact: one candidate box size. Lengths and weights are whole numbers in
@@ -167,10 +167,9 @@ def calculate_score(problem: BoxSizingProblem, constraints: Iterable[Any] | None
     2^53."""
 
 class SolverConfig:
-    """The solver settings, by stage of the solve: ``stop``, ``perturbation``, ``strategies``, ``custom_moves``, ``moves``, ``acceptance``, ``ruin_recreate``, ``run``.
-
-    Read and write a setting as ``config.<group>.<name>``, or give whole groups when making it:
-    ``SolverConfig(stop={"time_limit_seconds": 10})``. See `optimaru._config`."""
+    """The solver settings, by stage of the solve. Read and write one as ``config.<group>.<name>``, or give whole
+    groups when making it: ``SolverConfig(stop={"time_limit_seconds": 10})``. See `optimaru._config`.
+    """
 
     def __init__(
         self,
@@ -193,17 +192,16 @@ class SolverConfig:
         """``config.construction``: The first solution s0."""
 
         portfolio: str
-        """The construction portfolio: "off" (default), "rotate" (start i of a multi-start
-        run uses construction i mod n) or "best" (every start runs every registered
-        construction and keeps the best). Without a registered construction it changes
-        nothing as long as the construction finishes within the time limit (under a
-        portfolio it stops there and places the rest without a scan: the result may
-        leave elements unassigned or break hard constraints). See
-        docs/build-extensions.md, "Constructions of your own"."""
+        """The construction portfolio: "off" (default), "rotate" (start i of a multi-start run uses construction i
+        mod n) or "best" (every start runs every registered construction and keeps the best). Under a portfolio
+        a construction stops at the time limit, which may leave elements unassigned or hard constraints broken.
+        See docs/build-extensions.md, "Constructions of your own".
+        """
         portfolio_seconds: float
-        """"best": the wall time all constructions of a start may take together. 0 = a
-        tenth of the time limit. "best" depends on the clock, so it is not reproducible for a
-        seed; "rotate" is, as long as the construction finishes within the time limit."""
+        """"best": the wall time all constructions of a start may take together; 0 = a tenth of the time limit.
+        "best" is not reproducible for a seed, "rotate" is (while the construction finishes within the time
+        limit).
+        """
 
     construction: Construction
     """The first solution s0."""
@@ -218,8 +216,7 @@ class SolverConfig:
         step_limit: int
         unimproved_step_limit: int
         target_score: tuple[int, float]
-        """(hard, soft): stop early once bestScore >= this. (0, -inf) stops at
-        the first feasible solution."""
+        """(hard, soft): stop once the best score reaches this. (0, -inf) stops at the first feasible solution."""
 
     stop: Stop
     """When the search stops: the first limit reached."""
@@ -243,8 +240,7 @@ class SolverConfig:
         """``config.strategies``: A step's move: built-in strategies, each with its weight as its share of steps."""
 
         ruin_recreate_weight: float
-        """Destroy-and-repair as an ordinary acceptor-judged move (the engine's
-        strategies.ruin_recreate_weight). 0 = off."""
+        """Ruin and recreate as an ordinary move, judged by the acceptance rule. 0 = off."""
         ruin_recreate_max_ruin: int
 
     strategies: Strategies
@@ -268,11 +264,11 @@ class SolverConfig:
         whose closing costs the least three times in four. At max_box_types the only
         way to another set of sizes."""
         libraries: Sequence[MoveLibrary]
-        """Moves of your own in C++: what `optimaru.moves.build` and `optimaru.moves.load`
-        return. None by default. See docs/move-libraries.md."""
+        """Moves of your own in C++, from `optimaru.moves.build` or `optimaru.moves.load`. None by default. See
+        docs/move-libraries.md.
+        """
         library_share: float
-        """The part of all steps, 0 to 1, that the libraries' moves take together (0.1); the
-        other moves share the rest as they would without a library."""
+        """The part of all steps, 0 to 1, that the libraries' moves take together (0.1)."""
 
     custom_moves: CustomMoves
     """A step's move: this use case's own moves, taking turns evenly with the move mix on their share of steps; and your own in C++ (`libraries`)."""
@@ -368,11 +364,12 @@ def recommend_placements(
     "score", "score_change" and "constraints". Read-only."""
 
 def explain_placements(problem: BoxSizingProblem, constraints: Iterable[Any] | None = None) -> dict[str, Any]:
-    """Per placed one, the score with the entity moved to its best other value ("alternative"), by
-    constraint; per unplaced one, its best place and "blocked_by". Read-only."""
+    """For each placed one, the score at its best other value ("alternative"), by constraint. For each unplaced
+    one, its best place and "blocked_by". Read-only.
+    """
 
 class ConstraintInfo(NamedTuple):
-    """One constraint-catalog row, read off the C++ default assembly."""
+    """One row of the constraint catalog."""
 
     name: str
     default_level: Literal["hard", "medium", "soft"]

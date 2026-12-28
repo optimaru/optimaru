@@ -129,8 +129,9 @@ def _boom(_step, _score):
 
 
 def test_a_raising_on_new_best_raises_from_a_multi_start_solve():
-    """Two parallel starts: the callback's exception reaches Python instead of aborting the process,
-    and the other start stops at once instead of running out its 10 s budget."""
+    """Two parallel starts with a 10 s budget: the callback's exception reaches Python, and the other starts stop
+    at once.
+    """
     started = time.monotonic()
     with pytest.raises(RuntimeError, match="boom"):
         fc.solve(
@@ -143,9 +144,7 @@ def test_a_raising_on_new_best_raises_from_a_multi_start_solve():
 
 
 def test_a_worker_thread_that_cannot_start_raises_instead_of_aborting():
-    """Creating worker thread 1 fails (std::system_error, injected through the module's test
-    seam): the worker already running is stopped and joined, and the error reaches the caller
-    at once. A joinable std::thread destroyed on that path would call std::terminate."""
+    """Worker thread 1 fails to start (a test seam): the running worker is joined and the error raised at once."""
     from optimaru.flight_crew_scheduling import _core
 
     _core._fail_worker_thread_start(1)

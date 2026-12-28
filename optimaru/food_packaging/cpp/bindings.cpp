@@ -254,12 +254,10 @@ PYBIND11_MODULE(_core, m) {
             // parallel multi-start workers can fire on_new_best.
             .def("solve", py::overload_cast<PackagingSchedule&>(&Solver::solve),
                  py::arg("schedule"), py::call_guard<py::gil_scoped_release>())
-            // Same solve, scored by a caller-chosen constraint set (see
-            // optimaru.food_packaging.constraints). The picks replace the defaults; None
-            // keeps them. A name may be picked several times: every pick is its
-            // own instance (a fresh copy of the default component) with its own
-            // knobs. schedule.score then reports the three levels the assembly
-            // put the terms on (a medium constraint with level='soft' lands on
+            // The same solve, scored by the constraints given
+            // (optimaru.food_packaging.constraints); None = the default set. A name may be picked
+            // several times, each pick with its own knobs. schedule.score then reports the three
+            // levels the assembly put the terms on (a medium constraint with level='soft' lands on
             // soft).
             .def(
                     "solve_with_constraints",
@@ -278,16 +276,14 @@ PYBIND11_MODULE(_core, m) {
                     },
                     py::arg("schedule"), py::arg("constraints") = py::none());
 
-    // constraint_costs(), list_constraints() and constraint_info(), off the
-    // default assembly. The units of constraint_costs() are the lists (the
-    // packaging lines in order, then the unassigned pool); a per-line constraint
-    // lists the lines it evaluates as "units" (never the pool).
+    // The units of constraint_costs() are the lists (the packaging lines in order, then the
+    // unassigned pool); a per-line constraint lists the lines it evaluates as "units" (never the
+    // pool).
     opy::bind_constraints<PackagingSchedule>(
             m, "schedule", [] { return defaultConstraints(); }, &ScoreCalculator::refresh);
 
-    // recommend_placements() and explain_placements() on the objective of
-    // constraint_costs(). A job is placed alone at a position after a line's pinned jobs; the
-    // unassigned jobs are the pool.
+    // A job is placed alone at a position after a line's pinned jobs; the unassigned jobs are the
+    // pool.
     opy::PlacementNames<PackagingSchedule> names;
     names.noun = "job";
     names.element = [](const PackagingSchedule& s, int i) {

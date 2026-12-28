@@ -81,7 +81,7 @@ public:
     static Score score(LeagueSchedule& schedule);
     static Breakdown computeBreakdown(LeagueSchedule& schedule);
 
-    // --- shared building blocks (also used by the plugin components) ---
+    // Shared with the constraint components.
 
     // Penalty of one team side (home or away): the summed length of every
     // maximal consecutive round-index run covering >= MAX_CONSECUTIVE

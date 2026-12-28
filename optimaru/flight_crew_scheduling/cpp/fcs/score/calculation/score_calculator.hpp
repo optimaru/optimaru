@@ -78,7 +78,7 @@ public:
     // scoring; score/solve call it.
     static void prepare(FlightCrewSchedule& schedule);
 
-    // --- shared building blocks (also used by the constraint components) --
+    // Shared with the constraint components.
 
     // Unary constraint predicates for one (assignment, employee) pairing.
     static bool missingRequiredSkill(const FlightCrewSchedule& schedule, int assignmentIndex,

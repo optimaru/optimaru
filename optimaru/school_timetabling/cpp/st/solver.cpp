@@ -70,7 +70,7 @@ void Solver::solve(Timetable& table) {
         return calculator;
     });
 
-    // The authoritative final score: a full recompute on the best solution.
+    // The final score: a full recompute on the best solution.
     table.score = ScoreCalculator::score(table);
 }
 

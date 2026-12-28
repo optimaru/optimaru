@@ -142,8 +142,7 @@ struct ConferenceSchedule {
 
     Score score;
 
-    // Set once by ScoreCalculator::prepare; guards against re-interning the
-    // tag/day tables on every score call.
+    // Set by ScoreCalculator::prepare, so that the tag/day tables are interned once.
     bool prepared = false;
 
     // --- filled by ScoreCalculator::prepare -------------------------------

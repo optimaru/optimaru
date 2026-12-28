@@ -23,9 +23,7 @@
 #include "optimaru/python/placement_binding.hpp"
 #include "optimaru/python/score_binding.hpp"
 
-// Constraints a build scores beyond the default assembly (optimaru::python::ConstraintExtension,
-// constraint_binding.hpp). This repository has none: the header exists only in builds that add
-// them.
+// A build's own constraints (optimaru::python::ConstraintExtension). This repository has none.
 #if __has_include("pdp/ext/constraints.hpp")
 #include "pdp/ext/constraints.hpp"
 #endif
@@ -394,31 +392,25 @@ PYBIND11_MODULE(_core, m) {
                     // workers copy, call and destroy the on_new_best wrapper, each
                     // of which takes the GIL back (holding it here deadlocked).
                     py::call_guard<py::gil_scoped_release>())
-            // Same solve, scored by a caller-chosen constraint set (see
-            // optimaru.pickup_delivery.constraints). The picks replace the defaults; None
-            // keeps them. A name may be picked several times: every pick is its
-            // own instance (a fresh copy of the default component) with its own
-            // knobs.
+            // The same solve, scored by the constraints given
+            // (optimaru.pickup_delivery.constraints); None = the default set. A name may be picked
+            // several times, each pick with its own knobs.
             //
-            // updateShadowVariables, not score: the solve already
-            // stored the score THIS calculator computed, and a full recompute
-            // would overwrite it with the default one.
+            // updateShadowVariables, not score: the solve already stored the score THIS calculator
+            // computed, and a full recompute would overwrite it with the default one.
             //
-            // The picks go through withAlwaysOnConstraints: a plan with
-            // forbidden requests is scored on profileForbiddenRequestCost
-            // whether the picks list it or not, and one with preferred
-            // requests needs profilePreferredRequestCost among them
-            // (ValueError otherwise).
+            // The picks go through withAlwaysOnConstraints: a plan with forbidden requests is
+            // scored on profileForbiddenRequestCost whether the picks list it or not, and one with
+            // preferred requests needs profilePreferredRequestCost among them (ValueError
+            // otherwise).
             //
-            // Every parallel start gets a calculator of its own, built from the
-            // same picks. The picks are Python objects, read with the GIL held:
-            // the first calculator is built before the solve releases the GIL
-            // (so a bad pick raises with nothing started), the others by the
-            // factory, which takes the GIL back for the read. A calculator
-            // holds the values read from the picks and no Python reference, so
-            // it is used and destroyed without the GIL. The solve itself runs
-            // without it, like solve() above (an on_new_best callback takes
-            // it back).
+            // Every parallel start gets a calculator of its own, built from the same picks. The
+            // picks are Python objects, read with the GIL held: the first calculator is built
+            // before the solve releases the GIL (so a bad pick raises with nothing started), the
+            // others by the factory, which takes the GIL back for the read. A calculator holds the
+            // values read from the picks and no Python reference, so it is used and destroyed
+            // without the GIL. The solve itself runs without it, like solve() above (an on_new_best
+            // callback takes it back).
             .def(
                     "solve_with_constraints",
                     [](Solver& solver, PdpRoutePlan& plan, const py::object& constraints) {
@@ -473,11 +465,9 @@ PYBIND11_MODULE(_core, m) {
             "The constraint names of this use case, in default-assembly order.");
     opy::bind_constraint_info(m, [] { return defaultConstraints(); });
 
-    // recommend_placements() and explain_placements() on the objective of
-    // constraint_costs(). The unit is a request: its pickup and its dropoff go
-    // into one vehicle, the pickup first, and are taken out together; a
-    // request in a group of several (Delivery::groupIndex) is refused, since
-    // its group moves as one.
+    // The unit is a request: its pickup and its dropoff go into one vehicle, the pickup first, and
+    // are taken out together; a request in a group of several (Delivery::groupIndex) is refused,
+    // since its group moves as one.
     opy::PlacementNames<PdpRoutePlan> names;
     names.noun = "request";
     names.list = [](const PdpRoutePlan& plan, int l) {

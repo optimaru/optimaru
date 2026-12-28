@@ -1,7 +1,4 @@
-// pybind11 bindings for the box-sizing C++ domain.
-// The Python extension links the bs::* implementations and imports the
-// generic optimaru engine from core/optimaru; the engine itself is not
-// modified here.
+// Python bindings of the box-sizing use case.
 #include <pybind11/functional.h>  // std::function <-> Python callable (on_new_best)
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>  // std::vector / std::string / std::optional conversions
@@ -21,9 +18,7 @@
 #include "optimaru/python/placement_binding.hpp"
 #include "optimaru/python/score_binding.hpp"
 
-// Constraints a build scores beyond the default assembly (optimaru::python::ConstraintExtension,
-// constraint_binding.hpp). This repository has none: the header exists only in builds that add
-// them.
+// A build's own constraints (optimaru::python::ConstraintExtension). This repository has none.
 #if __has_include("bs/ext/constraints.hpp")
 #include "bs/ext/constraints.hpp"
 #endif
@@ -194,9 +189,8 @@ PYBIND11_MODULE(_core, m) {
                     })
             .def_readwrite("max_box_types", &BoxSizingProblem::maxBoxTypes)
             .def_readwrite("warm_start", &BoxSizingProblem::warmStart)
-            // No weight fields: weights come only from constraint selections;
-            // the defaults are the components' kDefaultWeight, reported by
-            // constraint_info().
+            // No weight fields: weights come from the constraint selection (defaults:
+            // constraint_info()).
             .def_readonly("score", &BoxSizingProblem::score)
             .def("box_count", &BoxSizingProblem::boxCount)
             .def("parcel_count", &BoxSizingProblem::parcelCount)
@@ -258,10 +252,9 @@ PYBIND11_MODULE(_core, m) {
             // released so parallel multi-start workers can fire on_new_best.
             .def("solve", py::overload_cast<BoxSizingProblem&>(&Solver::solve), py::arg("problem"),
                  py::call_guard<py::gil_scoped_release>())
-            // Same solve, scored by a caller-chosen constraint set (see
-            // optimaru.box_sizing.constraints). The picks replace the defaults;
-            // None keeps them. A name may be picked several times: every pick
-            // is its own instance with its own knobs.
+            // The same solve, scored by the constraints given (optimaru.box_sizing.constraints);
+            // None = the default set. A name may be picked several times, each pick with its own
+            // knobs.
             .def(
                     "solve_with_constraints",
                     [](Solver& solver, BoxSizingProblem& problem, const py::object& constraints) {
@@ -271,13 +264,9 @@ PYBIND11_MODULE(_core, m) {
                     },
                     py::arg("problem"), py::arg("constraints") = py::none());
 
-    // constraint_costs(), list_constraints() and constraint_info(), off the
-    // default assembly.
     opy::bind_constraints<BoxSizingProblem>(
             m, "problem", [] { return defaultConstraints(); }, &ScoreCalculator::prepare);
 
-    // recommend_placements() and explain_placements() on the objective of
-    // constraint_costs().
     opy::PlacementNames<BoxSizingProblem> names;
     names.noun = "parcel";
     names.element = [](const BoxSizingProblem& s, int i) {

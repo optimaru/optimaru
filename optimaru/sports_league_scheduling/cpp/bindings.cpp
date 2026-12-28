@@ -155,11 +155,9 @@ PYBIND11_MODULE(_core, m) {
             // released so parallel multi-start workers can fire on_new_best.
             .def("solve", py::overload_cast<LeagueSchedule&>(&Solver::solve), py::arg("schedule"),
                  py::call_guard<py::gil_scoped_release>())
-            // Same solve, scored by a caller-chosen constraint set (see
-            // optimaru.sports_league_scheduling.constraints). The picks replace the defaults; None
-            // keeps them. A name may be picked several times: every pick is its
-            // own instance (a fresh copy of the default component) with its own
-            // knobs.
+            // The same solve, scored by the constraints given
+            // (optimaru.sports_league_scheduling.constraints); None = the default set. A name may
+            // be picked several times, each pick with its own knobs.
             .def(
                     "solve_with_constraints",
                     [](Solver& solver, LeagueSchedule& schedule, const py::object& constraints) {
@@ -169,13 +167,10 @@ PYBIND11_MODULE(_core, m) {
                     },
                     py::arg("schedule"), py::arg("constraints") = py::none());
 
-    // constraint_costs(), list_constraints() and constraint_info(), off the
-    // default assembly.
     opy::bind_constraints<LeagueSchedule>(
             m, "schedule", [] { return defaultConstraints(); }, &ScoreCalculator::refresh);
 
-    // recommend_placements() and explain_placements() on the objective of
-    // constraint_costs(). A value is a round index.
+    // A value is a round index.
     opy::PlacementNames<LeagueSchedule> names;
     names.noun = "match";
     names.element = [](const LeagueSchedule& s, int i) {

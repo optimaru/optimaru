@@ -112,7 +112,7 @@ public:
     // malformed input. Must run before scoring; score/solve call it.
     static void prepare(Timetable& table);
 
-    // --- shared building blocks (also used by the constraints) ---
+    // Shared with the constraint components.
 
     // Unordered pairs among n items: C(n, 2).
     static std::int64_t pairs(std::int64_t n) { return n * (n - 1) / 2; }

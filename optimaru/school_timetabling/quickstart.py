@@ -208,7 +208,7 @@ class TimetableModel(StrictModel):
         return self
 
     def to_core(self) -> "Timetable":
-        """pydantic -> engine objects (the score field is ignored; the engine recomputes it)."""
+        """The engine object of this model. The score is not passed on: the engine recomputes it."""
         self._check_indices()  # the fields stay mutable after validation
         return Timetable(
             [Timeslot(t.day, t.period) for t in self.timeslots],

@@ -25,7 +25,7 @@ public:
     //   on_new_best       reports each new best in the same levels as the final
     //                     schedule.score of the solve() overload in use
     struct Config : optimaru::SolverConfigBase<Score>, optimaru::RuinRecreateConfig {
-        // Assignment move mix. Weights are relative; 0 disables a move.
+        // Relative weights of the moves; 0 turns one off.
         double change_weight = 0.75;
         double swap_weight = 0.25;
 

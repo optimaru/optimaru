@@ -202,9 +202,6 @@ def test_solve_accepts_the_spec_list(problem):
     assert result["objective_value"] is not None
 
 
-# ------------------------------------------------------------------------- the knobs
-
-
 @pytest.mark.parametrize(
     ("knobs", "error", "message"),
     [
@@ -391,7 +388,9 @@ def test_the_keys_follow_the_pick_order_of_each_name():
     ],
 )
 def test_offsets_by_hand_on_both_paths(pick, expected):
-    """threshold sign(x) max(0, |x| - offset)^e and literal (x - offset)^e: Python mirror == engine == hand."""
+    """Threshold sign(x) max(0, |x| - offset)^e and literal (x - offset)^e by hand: the mirror and the engine
+    agree.
+    """
     assert score(st.constraint_costs(_tiny_table()), [pick]) == expected
     raw = st.constraint_costs(_tiny_table(), [pick])
     entry = next(iter(raw.values()))
@@ -473,7 +472,7 @@ def test_add_takes_the_offset_and_clip_knobs():
 
 
 def test_offset_zero_reproduces_the_plain_scores(problem):
-    """offset 0 is the plain shaping in both modes, so a selection scores the same with or without it."""
+    """With offset 0 both modes give the plain shaping."""
     converted = st.convert_problem(problem)
     st.inject_solution(converted, solve_dict(problem, time_limit_seconds=1.0, random_seed=3)["lessons"])
     table = converted.table
@@ -525,8 +524,6 @@ def test_full_assert_solves_with_repeats_and_offsets(problem, picks):
     assert python.soft == pytest.approx(reported.soft)
     assert score(st.constraint_costs(converted.table), picks) == python
 
-
-# ------------------------------------------------ clip=False with an offset stays off hard
 
 HARD_REFUSAL = (
     "constraint {q}: clip=False with a non-zero offset cannot be hard, because hard 0 must mean no "
@@ -606,7 +603,7 @@ def test_the_allowed_combinations_on_hard(pick, expected):
 
 
 def test_the_refusal_comes_after_every_knob_of_a_duck_typed_pick():
-    """The engine checks once a pick's knobs are all re-stated: the level a pick moves to decides."""
+    """The check runs after all knobs of a pick are read: the level it ends on decides."""
     moved = SimpleNamespace(name="teacher_conflict_cost", weight=3, level="soft", exponent=1.0, offset=0.5, clip=False)
     assert _engine([moved]) == (0, 6.0)
     kept = SimpleNamespace(name="teacher_conflict_cost", weight=3, level=None, exponent=1.0, offset=0.5, clip=False)

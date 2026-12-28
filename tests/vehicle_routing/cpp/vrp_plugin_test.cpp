@@ -233,9 +233,6 @@ void verifyPartialAssemblies() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (d) Metadata overrides.
-// -------------------------------------------------------------------------
 void verifyOverrides() {
     std::printf("== (d) Weight / level overrides ==\n");
     VehicleRoutePlan plan = buildRandomInstance(30, 3, /*seed=*/31);
@@ -264,9 +261,6 @@ void verifyOverrides() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (e) constraint_totals(): the per-constraint breakdown adds up.
-// -------------------------------------------------------------------------
 void verifyConstraintTotals() {
     std::printf("== (e) constraintTotals() explains the score ==\n");
     VehicleRoutePlan plan = buildRandomInstance(25, 4, /*seed=*/9);
@@ -279,8 +273,7 @@ void verifyConstraintTotals() {
     calculator.rebuild(plan);
     const optimaru::Score score = calculator.score();
 
-    // A medium total is in medium units (not multiplied by the fold), so it
-    // is folded here the way the calculator folds its medium accumulator.
+    // A medium total is in medium units: fold it as the calculator does.
     double hard = 0.0;
     double soft = 0.0;
     for (const optimaru::ConstraintTotal& total : calculator.constraint_totals()) {
@@ -299,9 +292,6 @@ void verifyConstraintTotals() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (f) ScoreChecks::Full solve on the plugin path.
-// -------------------------------------------------------------------------
 void verifyFullAssertSolve() {
     std::printf("== (f) FULL_ASSERT plugin solve ==\n");
     VehicleRoutePlan plan = buildRandomInstance(25, 4, /*seed=*/9);
@@ -1230,9 +1220,6 @@ void verifyRawCostsByHand() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (k) The catalog read off the default assembly == the components' constants.
-// -------------------------------------------------------------------------
 template <typename Component>
 bool rowIs(const optimaru::ConstraintInfo& row, const char* name, optimaru::Level level,
            double weight, bool is_global) {
@@ -1248,8 +1235,7 @@ void verifyCatalog() {
     const auto rows = defaultConstraints().info();
     check(rows.size() == 22, "22 catalog rows");
     if (rows.size() != 22) return;
-    // Unit constraints first, then the globals, in emplace order: the
-    // list_constraints() order.
+    // The list_constraints() order: unit constraints, then the globals.
     check(rowIs<VehicleCapacityCost>(rows[0], "vehicleCapacityCost", Level::Hard, 1.0, false) &&
                   rowIs<VehicleCapacitiesCost>(rows[1], "vehicleCapacitiesCost", Level::Hard, 1.0,
                                                false) &&
@@ -1458,12 +1444,8 @@ void verifyPluginCallbackLevels() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (n) Repeated components and offsets. A repeat is a fresh copy of a
-// default component (another defaultConstraints(), the one name kept, its
-// knobs re-stated) appended with add_instances(), as the Python bindings
-// build it from a pick list.
-// -------------------------------------------------------------------------
+// A copy of a default component, for add_instances(): the way the Python bindings build a repeated
+// pick.
 ConstraintAssembly copyOf(const std::string& name) {
     ConstraintAssembly copy = defaultConstraints();
     copy.only({name});
@@ -1502,8 +1484,7 @@ ConstraintAssembly repeatedAssembly() {
                                              .weight("travelTimeCost", 0.001)
                                              .exponent("travelTimeCost", 2.0)
                                              .offset("travelTimeCost", 2000.0)));
-    // The literal capacity copy sits on soft: hard refuses the literal
-    // formula with an offset (hard 0 must mean no violation).
+    // On soft: hard refuses the literal formula with an offset.
     assembly.add_instances(std::move(copyOf("vehicleCapacityCost")
                                              .soft("vehicleCapacityCost")
                                              .weight("vehicleCapacityCost", 2.0)

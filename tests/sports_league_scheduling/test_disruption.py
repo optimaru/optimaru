@@ -43,8 +43,7 @@ def test_a_heavy_disruption_cost_keeps_the_reference_rounds_with_one_match_new(r
         given["matches"] = [match for match in given["matches"] if match["id"] != new]
     else:
         given.matches[0].round = -1
-    # A hard rule: soft weight 1000 does not outweigh this use case's other soft costs
-    # (or its higher levels) on a solve from scratch.
+    # Hard, because a soft weight of 1000 does not outweigh this use case's other costs on a solve from scratch.
     picks = [*get_constraints(), DisruptionCost(reference=given, weight=1000, level="hard")]
     kept = sls.solve(_problem(), time_limit_seconds=0.5, random_seed=2, constraints=picks)
     assert set(_moved(kept, reference)) <= {new}

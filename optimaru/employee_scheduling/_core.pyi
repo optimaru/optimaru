@@ -147,7 +147,7 @@ class Score:
     @property
     def soft(self) -> float: ...
     def is_feasible(self) -> bool:
-        """True when hard >= 0: no hard constraint is violated."""
+        """True when no hard constraint is violated (hard >= 0)."""
 
 class Employee:
     """Problem fact: a person with skills and per-day availability preferences.
@@ -345,8 +345,9 @@ def recommend_placements(
     name), "score", "score_change" and "constraints". Read-only."""
 
 def explain_placements(schedule: EmployeeSchedule, constraints: Iterable[Any] | None = None) -> dict[str, Any]:
-    """Per placed one, the score with the entity moved to its best other value ("alternative"), by
-    constraint; per unplaced one, its best place and "blocked_by". Read-only."""
+    """For each placed one, the score at its best other value ("alternative"), by constraint. For each unplaced
+    one, its best place and "blocked_by". Read-only.
+    """
 
 class ConstraintInfo(NamedTuple):
     """One constraint-catalog row, read off the C++ default and catalog assemblies."""
@@ -371,10 +372,9 @@ def constraint_info() -> list[ConstraintInfo]:
     DisruptionCost(reference=...)."""
 
 class SolverConfig:
-    """The solver settings, by stage of the solve: ``construction``, ``stop``, ``perturbation``, ``strategies``, ``custom_moves``, ``moves``, ``selection``, ``acceptance``, ``ruin_recreate``, ``run``.
-
-    Read and write a setting as ``config.<group>.<name>``, or give whole groups when making it:
-    ``SolverConfig(stop={"time_limit_seconds": 10})``. See `optimaru._config`."""
+    """The solver settings, by stage of the solve. Read and write one as ``config.<group>.<name>``, or give whole
+    groups when making it: ``SolverConfig(stop={"time_limit_seconds": 10})``. See `optimaru._config`.
+    """
 
     def __init__(
         self,
@@ -406,17 +406,16 @@ class SolverConfig:
         hard-repair; local search gets the rest, so total wall time honors the
         limit. Default 0.0 (off). Range [0, 0.9)."""
         portfolio: str
-        """The construction portfolio: "off" (default), "rotate" (start i of a multi-start
-        run uses construction i mod n) or "best" (every start runs every registered
-        construction and keeps the best). Without a registered construction it changes
-        nothing as long as the construction finishes within the time limit (under a
-        portfolio it stops there and places the rest without a scan: the result may
-        leave elements unassigned or break hard constraints). See
-        docs/build-extensions.md, "Constructions of your own"."""
+        """The construction portfolio: "off" (default), "rotate" (start i of a multi-start run uses construction i
+        mod n) or "best" (every start runs every registered construction and keeps the best). Under a portfolio
+        a construction stops at the time limit, which may leave elements unassigned or hard constraints broken.
+        See docs/build-extensions.md, "Constructions of your own".
+        """
         portfolio_seconds: float
-        """"best": the wall time all constructions of a start may take together. 0 = a
-        tenth of the time limit. "best" depends on the clock, so it is not reproducible for a
-        seed; "rotate" is, as long as the construction finishes within the time limit."""
+        """"best": the wall time all constructions of a start may take together; 0 = a tenth of the time limit.
+        "best" is not reproducible for a seed, "rotate" is (while the construction finishes within the time
+        limit).
+        """
 
     construction: Construction
     """The first solution s0."""
@@ -525,11 +524,11 @@ class SolverConfig:
         leaving a shift open must cost less than filling it: give ``unassigned_shifts_cost`` the
         soft level."""
         libraries: Sequence[MoveLibrary]
-        """Moves of your own in C++: what `optimaru.moves.build` and `optimaru.moves.load`
-        return. None by default. See docs/move-libraries.md."""
+        """Moves of your own in C++, from `optimaru.moves.build` or `optimaru.moves.load`. None by default. See
+        docs/move-libraries.md.
+        """
         library_share: float
-        """The part of all steps, 0 to 1, that the libraries' moves take together (0.1); the
-        other moves share the rest as they would without a library."""
+        """The part of all steps, 0 to 1, that the libraries' moves take together (0.1)."""
 
     custom_moves: CustomMoves
     """A step's move: this use case's own moves, each with an equal part of their share of steps (one part stays with the small moves); and your own in C++ (`libraries`)."""

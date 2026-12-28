@@ -133,9 +133,6 @@ void assemble(DecomposedCalculator& calculator, bool shaped) {
             .into(calculator);
 }
 
-// -------------------------------------------------------------------------
-// (a) default assembly == full recompute
-// -------------------------------------------------------------------------
 void verifyAssemblyParity() {
     std::printf("== (a) default assembly == full recompute ==\n");
     BinPackingProblem p = randomInstance(24, 3, 4, 20);
@@ -464,9 +461,6 @@ void verifyAssemblyBuilder() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (h) raw costs by hand
-// -------------------------------------------------------------------------
 std::vector<double> rawCosts(BinPackingProblem p, const std::string& name) {
     ScoreCalculator::prepare(p);
     DecomposedCalculator calculator;
@@ -648,12 +642,8 @@ void verifyMacroMoves() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (k) Repeated components and offsets. A repeat is a fresh copy of a
-// default component (another defaultConstraints(), the one name kept, its
-// knobs re-stated) appended with add_instances(), as the Python bindings
-// build it from a pick list.
-// -------------------------------------------------------------------------
+// A copy of a default component, for add_instances(): the way the Python bindings build a repeated
+// pick.
 ConstraintAssembly copyOf(const std::string& name) {
     ConstraintAssembly copy = defaultConstraints();
     copy.only({name});
@@ -892,8 +882,8 @@ void verifyRepeatsAndOffsets() {
             const Score full = scoreWith(fresh, shadow);
             const Score incremental = editor.score();
             drift = std::max(drift, std::fabs(full.soft - incremental.soft));
-            // The engine's ScoreChecks::Full rule (scores_agree): hard exact, soft
-            // within 1e-6 (the fractional weights accumulate a few ulps).
+            // As ScoreChecks::Full compares: hard exact, soft within 1e-6 (fractional weights leave
+            // rounding errors).
             return optimaru::scores_agree(incremental, full);
         };
         const int steps = 3000;

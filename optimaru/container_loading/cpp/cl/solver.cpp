@@ -18,9 +18,7 @@
 #include "optimaru/settings.hpp"
 #include "optimaru/solver.hpp"
 
-// A build's own moves (docs/build-extensions.md, "A build's own moves"): its header
-// registers a MoveExtension for this use case's solution type, which every engine
-// below adds before it solves. This repository has none.
+// A build's own moves (docs/build-extensions.md, "A build's own moves"). This repository has none.
 #if __has_include("cl/ext/moves.hpp")
 #include "cl/ext/moves.hpp"
 #endif
@@ -29,10 +27,9 @@ namespace cl {
 
 namespace {
 
-// The use case's own moves (in Python: config.custom_moves), each an entry of the
-// step's move table beside the small moves and the built-in strategies
-// (core/optimaru/move/move_table.hpp). To add a move:
-// write it in move/custom/ and register it here, behind a switch of the Config.
+// The use case's own moves (in Python: config.custom_moves), entries of the step's move table
+// (core/optimaru/move/move_table.hpp). To add one: write it in move/custom/ and register it here,
+// behind a switch of the Config.
 void registerMoves(optimaru::Solver<ContainerLoadingProblem>& engine, const Solver::Config& config,
                    const ContainerLoadingProblem& problem) {
     if (config.stop_order_moves && StopOrderMove::applies(problem))
@@ -114,8 +111,8 @@ void setBreakWeights(ContainerLoadingProblem& problem,
 void runEngine(const Solver::Config& config, ContainerLoadingProblem& problem,
                optimaru::Objective<ContainerLoadingProblem>& calculator, bool built) {
     optimaru::Settings engineConfig = optimaru::settings_from(config);
-    // Built by constructLoading, not seeded by the caller: the construction
-    // portfolio (construct/construction_extension.hpp) may replace it.
+    // Built by constructLoading, not given by the caller, so the construction portfolio
+    // (construct/construction_extension.hpp) may replace it.
     engineConfig.construction.prebuilt = built;
     engineConfig.run.parallel_starts = 1;
     // history_length 0 = auto-scale with the instance (see Config).
@@ -124,8 +121,8 @@ void runEngine(const Solver::Config& config, ContainerLoadingProblem& problem,
                     ? config.history_length
                     : std::clamp<std::size_t>(4 * problem.items.size(), 200, 1600);
     // A limit that comes before late acceptance has converged ends on a descent
-    // (AcceptanceSettings::closing_descent). A length the caller set may be
-    // the one that converges at the limit, which a descent would cut short.
+    // (AcceptanceSettings::closing_descent). Not for a length the caller set: that one may converge
+    // at the limit.
     if (config.history_length == 0) engineConfig.acceptance.closing_descent = 0.1;
     engineConfig.moves.relocate_weight = config.relocate_weight;
     engineConfig.moves.list_swap_weight = config.list_swap_weight;
@@ -174,8 +171,8 @@ void searchOneStart(const Solver::Config& config, ContainerLoadingProblem& probl
     const bool built = config.first_fit_decreasing && optimaru::nothing_placed(problem);
     if (config.first_fit_decreasing) constructLoading(problem);
     runEngine(config, problem, calculator, built);
-    // The authoritative final score: a full recompute on the best solution,
-    // which also writes where every item stands.
+    // The final score: a full recompute on the best solution, which also writes where every item
+    // stands.
     ScoreCalculator::score(problem);
 }
 

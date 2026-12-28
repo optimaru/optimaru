@@ -120,7 +120,7 @@ class MeetingAssignmentModel(StrictModel):
 
 
 class MeetingScheduleModel(StrictModel):
-    """Mirror of the whole schedule. score is a read-only result, kept as a separate field."""
+    """The problem and its solution. `score` is a read-only result."""
 
     people: list[PersonModel] = Field(description="Everybody who attends a meeting.")
     time_grains: list[TimeGrainModel] = Field(description="The times a meeting can start at.")
@@ -154,7 +154,7 @@ class MeetingScheduleModel(StrictModel):
         return self
 
     def to_core(self) -> "_core.MeetingSchedule":
-        """pydantic -> engine object (the score field is ignored; the engine recomputes it)."""
+        """The engine object of this model. The score is not passed on: the engine recomputes it."""
         self._check_indices()  # the fields stay mutable after validation
         return _core.MeetingSchedule(
             [_core.Person(p.id, p.full_name) for p in self.people],
@@ -184,7 +184,7 @@ class MeetingScheduleModel(StrictModel):
 
     @classmethod
     def from_core(cls, schedule: "_core.MeetingSchedule") -> "MeetingScheduleModel":
-        """engine object -> pydantic (including the current assignment and score)."""
+        """The model of an engine object, with its assignment and score."""
         return cls(
             people=[PersonModel(id=p.id, full_name=p.full_name) for p in schedule.people],
             time_grains=[
@@ -322,11 +322,9 @@ _MEETING_COSTS = (
 
 
 def parameter_uses(model: MeetingScheduleModel) -> list[ParameterUse]:
-    """The parameters `model` sets away from their defaults that act only through a cost.
-
-    `solve` refuses a selection that holds none of a parameter's costs
-    (`optimaru._constraint.require_costs`); the table is in
-    docs/input-fields.md."""
+    """The parameters `model` sets that act only through a cost (docs/input-fields.md). A selection without any of
+    their costs is refused.
+    """
     uses = [
         ParameterUse(f"room {room.id}", field, default, costs)
         for room in model.rooms
@@ -349,11 +347,10 @@ class MeetingScheduleRequest(SolveRequest):
 
 
 def solve_request(request: MeetingScheduleRequest, *, constraints=None) -> MeetingScheduleModel:
-    """Solve a pydantic request and return the solved problem model.
+    """Solve a pydantic request and return the solved problem model. The request is not changed.
 
-    This is ``solve(request.model_input, ...)`` with the request's settings as the keywords
-    of the same names (see `SolveRequest`), and ``constraints`` the selection ``solve``
-    takes. The request is not changed.
+    The same as ``solve(request.model_input, ...)`` with the request's settings as keywords (see
+    `SolveRequest`); ``constraints`` is the selection ``solve`` takes.
     """
     from . import SolverConfig, solve
 

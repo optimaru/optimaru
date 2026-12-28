@@ -74,9 +74,6 @@ const char* const kCatalogNames[] = {"knapsackCapacityCost",     "resourceCapaci
                                      "selectionGroupBoundsCost", "itemDependencyCost",
                                      "selectedValueCost"};
 
-// -------------------------------------------------------------------------
-// (a) The default assembly == the full recompute.
-// -------------------------------------------------------------------------
 void verifyAssemblyParity() {
     std::printf("== (a) Default assembly == full recompute ==\n");
     int mismatches = 0;
@@ -278,9 +275,6 @@ void verifyOverrides() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (e) constraint_totals() explains the score.
-// -------------------------------------------------------------------------
 void verifyConstraintTotals() {
     std::printf("== (e) constraintTotals() explains the score ==\n");
     KnapsackProblem p = randomInstance(30, 13);
@@ -302,9 +296,6 @@ void verifyConstraintTotals() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (f) ScoreChecks::Full solve on the plugin path.
-// -------------------------------------------------------------------------
 void verifyFullAssertSolve() {
     std::printf("== (f) FULL_ASSERT plugin solve ==\n");
     KnapsackProblem p = randomInstance(30, 11);
@@ -373,9 +364,6 @@ void verifyAssemblyBuilder() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (h) Raw costs by hand, read through constraint_costs().
-// -------------------------------------------------------------------------
 std::vector<double> rawCosts(KnapsackProblem& problem, const std::string& name) {
     DecomposedCalculator calculator;
     addDefaultConstraints(calculator);

@@ -153,7 +153,7 @@ protected:
 
     std::shared_ptr<const BoxRanking> ranking_;
 
-    // Scratch, reused across moves (no per-move allocation).
+    // Scratch, reused across moves.
     std::vector<int> count_;     // parcels per box
     std::vector<char> planned_;  // per box: in the planned set
     std::vector<int> closable_;  // sizes in use that are not required

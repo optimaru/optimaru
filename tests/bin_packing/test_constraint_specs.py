@@ -1,8 +1,4 @@
-"""optimaru.bin_packing.constraints — an API for picking the cost function declaratively.
-
-"Which constraints are on", the catalog, the five knobs (the level included) and repeated
-picks are covered here.
-"""
+"""The constraint specs of `optimaru.bin_packing`: selection, the catalog, the five knobs and repeated picks."""
 
 import random
 from types import SimpleNamespace
@@ -64,7 +60,7 @@ def _solved(constraints=None) -> bp.BinPackingProblem:
 
 
 def test_list_constraints_matches_the_spec_names():
-    """Names carried by specs must be names the core actually knows."""
+    """The core knows every spec's name."""
     assert bp.list_constraints() == NAMES
     for spec in get_constraints():
         assert spec.name in bp.list_constraints()
@@ -84,7 +80,7 @@ def test_default_solve_equals_explicit_default_constraints():
 
 
 def test_picking_a_subset_drops_the_other_terms():
-    """Unlisted constraints are not scored — the soft term disappears entirely."""
+    """Constraints left out are not scored."""
     hard_only = solve([bin_capacity_cost, color_conflict_cost, item_conflict_cost])
     assert hard_only == bp.Score(0, 0.0)
 
@@ -120,7 +116,6 @@ def test_calculate_score_with_constraints_stores_the_score():
 
 
 def test_module_level_instances_keep_every_default():
-    """Module-level instances must keep the defaults (weight=None, level=None, exponent=1)."""
     for spec in (bin_capacity_cost, color_conflict_cost, item_conflict_cost, used_bins_cost):
         assert (spec.weight, spec.level, spec.exponent) == (None, None, 1.0)
     assert [spec.name for spec in get_constraints()] == NAMES
@@ -134,12 +129,9 @@ def test_every_default_instance_is_exported():
         assert getattr(module, name).name == name
 
 
-# --- The catalog (constraint_info) -------------------------------------------
-
-
 def test_constraint_info_reports_the_cpp_defaults():
     """The defaults live in C++ only; constraint_info() reads them off the default assembly."""
-    # Not disruption_cost, the catalog's last row: it is in no default set (it needs a reference plan).
+    # disruption_cost is in no default set: it needs a reference plan.
     rows = [row for row in bp.constraint_info() if row.name != "disruption_cost"]
     assert [row.name for row in rows] == bp.list_constraints()
     assert [
@@ -156,7 +148,7 @@ def test_constraint_info_matches_the_raw_cost_metadata():
     """constraint_costs() reports the same defaults (weight, level) for every constraint."""
     raw = bp.constraint_costs(build_problem())
     assert list(raw) == NAMES
-    # Not disruption_cost, the catalog's last row: it is in no default set (it needs a reference plan).
+    # disruption_cost is in no default set: it needs a reference plan.
     for row in bp.constraint_info():
         if row.name == "disruption_cost":
             continue
@@ -184,9 +176,6 @@ def test_constraint_costs_shapes():
     assert raw["bin_capacity_cost"]["costs"] == [0, 0, 0, 0, 0]
 
 
-# --- The knobs ------------------------------------------------------------------
-
-
 def test_weight_none_means_the_component_default():
     """weight=None scores exactly like the explicit default weights (1 each)."""
     explicit = [
@@ -199,9 +188,6 @@ def test_weight_none_means_the_component_default():
     raw = bp.constraint_costs(problem)
     assert score(raw) == score(raw, explicit)
     assert score(raw) == (problem.score.hard, problem.score.soft)
-
-
-# --- Pure-Python scoring (constraint_costs -> score) ------------------------
 
 
 def test_score_equals_the_engine_for_the_default_assembly():
@@ -234,7 +220,7 @@ def test_score_equals_the_engine_for_the_default_assembly():
     ],
 )
 def test_score_matches_the_engine_for_arbitrary_specs(specs):
-    """Rescoring a solution solved with arbitrary specs under those specs must equal the engine score."""
+    """Rescoring a solve with the specs it was made with gives the engine's score."""
     problem = _solved(specs)
     python = score(bp.constraint_costs(problem), specs)
     assert python.hard == problem.score.hard
@@ -289,17 +275,12 @@ def test_score_is_additive_over_the_picked_constraints():
 
 
 def test_naming_a_constraint_twice_scores_both_picks():
-    """A constraint may be picked several times: each pick is scored on its own.
-
-    The later pick does not win in silence, nor is it an error: both are
-    instances with their own knobs, and they add up."""
+    """Each pick of a constraint is scored on its own, and the picks add up."""
     picks = [UsedBinsCost(), UsedBinsCost(weight=10)]
     problem = _zero_budget_solve(_hand(), picks)
     assert problem.score == bp.Score(0, -(1 + 10) * 2)
     assert get_constraints([UsedBinsCost(), UsedBinsCost()]) == [UsedBinsCost(), UsedBinsCost()]
 
-
-# --- repeated picks and the offset / clip knobs ------------------------------------
 
 HARD_REFUSAL = (
     "constraint {q}: clip=False with a non-zero offset cannot be hard, because hard 0 must mean no "
@@ -436,7 +417,9 @@ def test_the_keys_follow_the_pick_order_of_each_name():
     ],
 )
 def test_offsets_by_hand_on_both_paths(pick, expected):
-    """threshold sign(x) max(0, |x| - offset)^e and literal (x - offset)^e: Python mirror == engine == hand."""
+    """Threshold sign(x) max(0, |x| - offset)^e and literal (x - offset)^e by hand: the mirror and the engine
+    agree.
+    """
     assert score(bp.constraint_costs(_hand()), [pick]) == expected
     raw = bp.constraint_costs(_hand(), [pick])
     entry = next(iter(raw.values()))
@@ -447,7 +430,7 @@ def test_offsets_by_hand_on_both_paths(pick, expected):
 
 
 def test_offset_zero_reproduces_the_plain_scores():
-    """offset 0 is the plain shaping in both modes, so a selection scores the same with or without it."""
+    """With offset 0 both modes give the plain shaping."""
     plain = [BinCapacityCost(exponent=2), ColorConflictCost(), ItemConflictCost(), UsedBinsCost(exponent=2)]
     shifted = [
         BinCapacityCost(exponent=2, offset=0.0, clip=False),
@@ -567,9 +550,6 @@ def test_full_assert_solves_with_repeats_and_offsets(picks):
     assert engine.soft == pytest.approx(python.soft)
 
 
-# --- Levels: hard and soft, each pick (a repeat included) on the level it names ------
-
-
 @pytest.mark.parametrize(
     ("picks", "expected"),
     [
@@ -592,7 +572,7 @@ def test_full_assert_solves_with_repeats_and_offsets(picks):
     ],
 )
 def test_levels_by_hand_on_both_paths(picks, expected):
-    """A pick's level moves its term, with the weight in units of that level: engine == mirror == hand."""
+    """A pick's level moves its term; the weight is in units of that level."""
     assert score(bp.constraint_costs(_hand()), picks) == expected
     raw = bp.constraint_costs(_hand(), picks)
     for pick, key in zip(picks, instance_keys(picks)):
@@ -603,7 +583,7 @@ def test_levels_by_hand_on_both_paths(picks, expected):
 
 @pytest.mark.parametrize("level", ["medium", Level.MEDIUM])
 def test_medium_is_refused_without_a_medium_level(level):
-    """The domain has no medium level: every path refuses the pick before scoring, a repeat too."""
+    """The use case has no medium level: every path refuses the pick, a repeat too."""
     message = "constraint 'used_bins_cost': this use case has no medium level"
     pick = UsedBinsCost(level=level)  # the spec cannot know the domain
     for picks in ([pick], [UsedBinsCost(), pick]):
@@ -617,9 +597,6 @@ def test_medium_is_refused_without_a_medium_level(level):
             bp.constraint_costs(_hand(), picks)
         with pytest.raises(ValueError, match=message):
             score(bp.constraint_costs(_hand()), picks)
-
-
-# --- clip=False with an offset stays off the hard score -------------------------------
 
 
 @pytest.mark.parametrize("offset", [3.0, -3.0])
@@ -681,7 +658,7 @@ def test_the_allowed_combinations_on_hard(pick, expected):
 
 
 def test_the_refusal_comes_after_every_knob_of_a_duck_typed_pick():
-    """The engine checks once a pick's knobs are all re-stated: the level a pick moves to decides."""
+    """The check runs after all knobs of a pick are read: the level it ends on decides."""
     moved = SimpleNamespace(name="bin_capacity_cost", weight=None, level="soft", exponent=1.0, offset=3.0, clip=False)
     assert _engine([moved]) == (0, 12.0)
     kept = SimpleNamespace(name="bin_capacity_cost", weight=None, level=None, exponent=1.0, offset=3.0, clip=False)

@@ -86,8 +86,7 @@ struct Timetable {
 
     Score score;
 
-    // Set once by ScoreCalculator::prepare; guards against re-interning the
-    // teacher/group ids on every score call.
+    // Set by ScoreCalculator::prepare, so that the teacher/group ids are interned once.
     bool prepared = false;
 
     // Filled by ScoreCalculator::prepare:

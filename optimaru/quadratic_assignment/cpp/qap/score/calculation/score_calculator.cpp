@@ -20,9 +20,8 @@ namespace qap {
 
 namespace {
 
-// The full recompute is the default assembly, so it reads the same
-// constants the components carry. Integral, so both levels are computed in
-// int64 exactly.
+// The components' own default weights. They are integral, so the score is computed exactly, in
+// int64.
 constexpr auto kPinnedWeight = static_cast<std::int64_t>(PinnedAssignmentsCost::kDefaultWeight);
 constexpr auto kForbiddenWeight =
         static_cast<std::int64_t>(ForbiddenAssignmentsCost::kDefaultWeight);

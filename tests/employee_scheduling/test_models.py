@@ -645,8 +645,6 @@ def test_the_json_schema_carries_the_offset_and_clip_knobs():
     assert properties["clip"]["default"] is True and properties["clip"]["type"] == "boolean"
 
 
-# --- clip=False with an offset stays off the hard score -------------------------------
-
 HARD_REFUSAL = (
     "constraint {q}: clip=False with a non-zero offset cannot be hard, because hard 0 must mean no "
     "violation; use clip=True (a threshold) or another level"

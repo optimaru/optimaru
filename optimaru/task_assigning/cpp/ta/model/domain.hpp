@@ -221,9 +221,7 @@ struct Employee {
     }
 };
 
-// ---------------------------------------------------------------------------
-// TaskAssigningSolution  (the problem and its solution)
-// ---------------------------------------------------------------------------
+// The problem and its solution.
 struct TaskAssigningSolution {
     std::vector<TaskType> taskTypes;
     std::vector<Customer> customers;

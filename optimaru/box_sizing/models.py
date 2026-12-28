@@ -378,11 +378,11 @@ class BoxSizingProblemModel(StrictModel):
 
 
 def parameter_uses(problem: BoxSizingProblemModel) -> list[ParameterUse]:
-    """The parameters `problem` sets away from their defaults that act only through a cost.
+    """The parameters `problem` sets that act only through a cost (docs/input-fields.md). A selection without any
+    of their costs is refused.
 
-    `solve` refuses a model whose selection holds none of a parameter's costs
-    (`optimaru._constraint.require_costs`); the table is in
-    docs/input-fields.md. The sizes and the quantities are required, so never "set"."""
+    The sizes and the quantities are required, so never "set".
+    """
     uses = []
     for box in problem.boxes:
         where = f"box {box.id}"
@@ -458,11 +458,10 @@ class BoxSizingRequest(SolveRequest):
 
 
 def solve_request(request: BoxSizingRequest, *, constraints=None) -> BoxSizingProblemModel:
-    """Solve a pydantic request and return the solved problem model.
+    """Solve a pydantic request and return the solved problem model. The request is not changed.
 
-    This is ``solve(request.model_input, ...)`` with the request's settings as the keywords
-    of the same names (see `SolveRequest`), and ``constraints`` the selection ``solve``
-    takes. The request is not changed.
+    The same as ``solve(request.model_input, ...)`` with the request's settings as keywords (see
+    `SolveRequest`); ``constraints`` is the selection ``solve`` takes.
     """
     from . import SolverConfig, solve
 
@@ -470,9 +469,8 @@ def solve_request(request: BoxSizingRequest, *, constraints=None) -> BoxSizingPr
 
 
 def disruption_reference(problem, plan):
-    """The reference of a ``DisruptionCost`` pick on `problem`: `plan` (a solved model or its dict) as the engine reads it.
+    """`plan` (a solved model or its dict) as a ``DisruptionCost`` reference on `problem`, matched by id.
 
-    Matched by id like `with_initial_solution`. ``solve()`` of a model calls it for a reference
-    given as a model or dict; call it to give the reference with a compiled problem (the
-    optimaru API does)."""
+    ``solve()`` of a model converts its reference itself; call this for a compiled problem.
+    """
     return with_initial_solution(problem, plan).to_core()

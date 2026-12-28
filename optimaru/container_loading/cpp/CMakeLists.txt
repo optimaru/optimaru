@@ -1,5 +1,4 @@
-# container_loading: the C++ core, its demo and its tests. Added by the root CMakeLists.txt,
-# which defines the header-only engine target `optimaru`.
+# container_loading: the C++ core, its demo and its tests. Added by the root CMakeLists.txt.
 
 add_library(cl_core
     cl/score/calculation/packing.cpp

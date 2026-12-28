@@ -176,10 +176,8 @@ void ScoreCalculator::prepare(MeetingSchedule& schedule) {
     schedule.prepared = true;
 }
 
-// The full recompute is the default assembly (ms/constraints.hpp) in int64, so the
-// weighted totals read the same kDefaultWeight constants the components carry
-// (kHardWeight / kMediumWeight / kSoftWeight check that each one is integral
-// and on the level it is summed into).
+// The components' own default weights; kHardWeight / kMediumWeight / kSoftWeight check that each is
+// integral and on the level it is summed into.
 std::int64_t Breakdown::hardTotal() const {
     return kHardWeight<RoomConflictCost> * roomConflictCost +
            kHardWeight<OvertimeCost> * overtimeCost +

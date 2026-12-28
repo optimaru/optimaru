@@ -1,5 +1,4 @@
-# pickup_delivery: the C++ core, its demo and its tests. Added by the root CMakeLists.txt,
-# which defines the header-only engine target `optimaru`.
+# pickup_delivery: the C++ core, its demo and its tests. Added by the root CMakeLists.txt.
 
 add_library(pdp_core
     pdp/model/haversine.cpp

@@ -208,10 +208,9 @@ _PROBLEM_COSTS = (
 
 
 def parameter_uses(problem: QuadraticAssignmentProblemModel) -> list[ParameterUse]:
-    """The parameters `problem` sets away from their defaults that act only through a cost.
-
-    `quadratic_assignment.solve` refuses a selection that holds none of a parameter's costs
-    (`optimaru._constraint.require_costs`); the table is in docs/input-fields.md."""
+    """The parameters `problem` sets that act only through a cost (docs/input-fields.md). A selection without any
+    of their costs is refused.
+    """
     return [
         ParameterUse("the problem", field, default, costs)
         for field, default, costs in _PROBLEM_COSTS
@@ -283,11 +282,10 @@ class QuadraticAssignmentRequest(SolveRequest):
 
 
 def solve_request(request: QuadraticAssignmentRequest, *, constraints=None) -> QuadraticAssignmentProblemModel:
-    """Solve a pydantic request and return the solved problem model.
+    """Solve a pydantic request and return the solved problem model. The request is not changed.
 
-    This is ``solve(request.model_input, ...)`` with the request's settings as the keywords
-    of the same names (see `SolveRequest`), and ``constraints`` the selection ``solve``
-    takes. The request is not changed.
+    The same as ``solve(request.model_input, ...)`` with the request's settings as keywords (see
+    `SolveRequest`); ``constraints`` is the selection ``solve`` takes.
     """
     from . import SolverConfig, solve
 

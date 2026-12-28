@@ -58,9 +58,8 @@ constexpr optimaru::MediumFold kMediumFold =
 
 using Score = optimaru::HardMediumSoftScore;
 
-// On the medium or the soft level of Solver::Config::target_score: no floor on
-// the soft side, so only the hard level is compared. stop_at_first_feasible
-// passes (0, kNoLevelFloor, kNoLevelFloor).
+// On the medium or soft level of Solver::Config::target_score: compare hard only.
+// stop_at_first_feasible passes (0, kNoLevelFloor, kNoLevelFloor).
 using optimaru::kNoLevelFloor;
 
 inline optimaru::Score toEngineScore(const Score& s) {
@@ -357,11 +356,7 @@ struct optimaru::SolutionTraits<pdp::PdpRoutePlan> {
     }
 };
 
-// ---------------------------------------------------------------------------
-// Medium fold registration
-// ---------------------------------------------------------------------------
-// The decomposed calculator folds its medium accumulator with the domain's
-// kMediumFold (see the Score adapter above).
+// The decomposed calculator folds the medium level with the domain's kMediumFold.
 template <>
 struct optimaru::MediumFoldOf<pdp::PdpRoutePlan> {
     static constexpr optimaru::MediumFold value = pdp::kMediumFold;

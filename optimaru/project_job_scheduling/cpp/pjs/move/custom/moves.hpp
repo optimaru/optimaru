@@ -259,7 +259,7 @@ private:
         value_[allocation] = schedule.valueOf(schedule.delayOfValue(value_[allocation]), next);
     }
 
-    // Scratch, reused across moves (no per-move allocation).
+    // Scratch, reused across moves.
     std::vector<int> value_;         // per allocation: its value, with the changed mode
     std::vector<int> start_;         // per allocation: start, first as read, then as placed
     std::vector<int> end_;           // per allocation: end, likewise

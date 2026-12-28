@@ -115,7 +115,7 @@ class TalkModel(StrictModel):
 
 
 class ConferenceScheduleModel(StrictModel):
-    """Solution mirror. score is a read-only result, kept as a separate field."""
+    """The problem and its solution. `score` is a read-only result."""
 
     name: str
     talk_types: list[str]
@@ -151,7 +151,7 @@ class ConferenceScheduleModel(StrictModel):
         return self
 
     def to_core(self) -> "_core.ConferenceSchedule":
-        """pydantic -> engine object (the score field is ignored; the engine recomputes it)."""
+        """The engine object of this model. The score is not passed on: the engine recomputes it."""
         self._check_indices()  # the fields stay mutable after validation
         return _core.ConferenceSchedule(
             name=self.name,
@@ -165,7 +165,7 @@ class ConferenceScheduleModel(StrictModel):
 
     @classmethod
     def from_core(cls, schedule: "_core.ConferenceSchedule") -> "ConferenceScheduleModel":
-        """engine object -> pydantic (including the current assignment and score)."""
+        """The model of an engine object, with its assignment and score."""
         return cls(
             name=schedule.name,
             talk_types=list(schedule.talk_types),
@@ -335,12 +335,12 @@ _TIMESLOT_COSTS = (
 
 
 def parameter_uses(schedule: ConferenceScheduleModel) -> list[ParameterUse]:
-    """The parameters `schedule` sets away from their defaults that act only through a cost.
+    """The parameters `schedule` sets that act only through a cost (docs/input-fields.md). A selection without any
+    of their costs is refused.
 
-    `solve` refuses a model whose selection holds none of a parameter's costs
-    (`optimaru._constraint.require_costs`); the table is in
-    docs/input-fields.md. The timeslots' `talk_types`, their times and a talk's
-    `talk_type` describe the problem itself and are not checked; neither are pins."""
+    The timeslots' `talk_types`, their times and a talk's `talk_type` describe the problem itself and are not
+    checked; neither are pins.
+    """
     uses = []
     for kind, items, key, table in (
         ("talk", schedule.talks, "code", _TALK_COSTS),
@@ -419,11 +419,10 @@ class ConferenceScheduleRequest(SolveRequest):
 
 
 def solve_request(request: ConferenceScheduleRequest, *, constraints=None) -> ConferenceScheduleModel:
-    """Solve a pydantic request and return the solved problem model.
+    """Solve a pydantic request and return the solved problem model. The request is not changed.
 
-    This is ``solve(request.model_input, ...)`` with the request's settings as the keywords
-    of the same names (see `SolveRequest`), and ``constraints`` the selection ``solve``
-    takes. The request is not changed.
+    The same as ``solve(request.model_input, ...)`` with the request's settings as keywords (see
+    `SolveRequest`); ``constraints`` is the selection ``solve`` takes.
     """
     from . import SolverConfig, solve
 
@@ -431,9 +430,8 @@ def solve_request(request: ConferenceScheduleRequest, *, constraints=None) -> Co
 
 
 def disruption_reference(problem, plan):
-    """The reference of a ``DisruptionCost`` pick on `problem`: `plan` (a solved model or its dict) as the engine reads it.
+    """`plan` (a solved model or its dict) as a ``DisruptionCost`` reference on `problem`, matched by id.
 
-    Matched by id like `with_initial_solution`. ``solve()`` of a model calls it for a reference
-    given as a model or dict; call it to give the reference with a compiled problem (the
-    optimaru API does)."""
+    ``solve()`` of a model converts its reference itself; call this for a compiled problem.
+    """
     return with_initial_solution(problem, plan).to_core()

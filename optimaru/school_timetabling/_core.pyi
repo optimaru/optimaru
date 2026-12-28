@@ -51,7 +51,7 @@ from typing import Any, Literal, NamedTuple, Protocol, TypedDict, overload
 from optimaru.moves import MoveLibrary
 
 class ConstraintInfo(NamedTuple):
-    """One constraint-catalog row, read off the C++ default assembly."""
+    """One row of the constraint catalog."""
 
     name: str
     default_level: Literal["hard", "medium", "soft"]
@@ -74,14 +74,13 @@ def list_constraints() -> list[str]:
     """The canonical constraint names, in catalog order (= canon.CONSTRAINT_NAMES)."""
 
 class Score:
-    """Two-level score (hard, soft). `hard` is the integer violation sum (0 == feasible);
-    `soft` is the objective. Compared lexicographically (hard first)."""
+    """The score. `hard` is the sum of violations (0 = feasible), `soft` the objective. Hard is compared first."""
     @property
     def hard(self) -> int: ...
     @property
     def soft(self) -> float: ...
     def is_feasible(self) -> bool:
-        """True when hard >= 0: no hard constraint is violated."""
+        """True when no hard constraint is violated (hard >= 0)."""
 
 class Timeslot:
     """Problem fact: one (weekday, period) cell. day 0 = Monday; period is
@@ -152,10 +151,9 @@ def calculate_score(table: Timetable) -> Score:
     """Full recompute of all 7 constraints (also stored in `table.score`)."""
 
 class SolverConfig:
-    """The solver settings, by stage of the solve: ``stop``, ``perturbation``, ``strategies``, ``custom_moves``, ``moves``, ``selection``, ``acceptance``, ``ruin_recreate``, ``run``.
-
-    Read and write a setting as ``config.<group>.<name>``, or give whole groups when making it:
-    ``SolverConfig(stop={"time_limit_seconds": 10})``. See `optimaru._config`."""
+    """The solver settings, by stage of the solve. Read and write one as ``config.<group>.<name>``, or give whole
+    groups when making it: ``SolverConfig(stop={"time_limit_seconds": 10})``. See `optimaru._config`.
+    """
 
     def __init__(
         self,
@@ -179,17 +177,16 @@ class SolverConfig:
         """``config.construction``: The first solution s0."""
 
         portfolio: str
-        """The construction portfolio: "off" (default), "rotate" (start i of a multi-start
-        run uses construction i mod n) or "best" (every start runs every registered
-        construction and keeps the best). Without a registered construction it changes
-        nothing as long as the construction finishes within the time limit (under a
-        portfolio it stops there and places the rest without a scan: the result may
-        leave elements unassigned or break hard constraints). See
-        docs/build-extensions.md, "Constructions of your own"."""
+        """The construction portfolio: "off" (default), "rotate" (start i of a multi-start run uses construction i
+        mod n) or "best" (every start runs every registered construction and keeps the best). Under a portfolio
+        a construction stops at the time limit, which may leave elements unassigned or hard constraints broken.
+        See docs/build-extensions.md, "Constructions of your own".
+        """
         portfolio_seconds: float
-        """"best": the wall time all constructions of a start may take together. 0 = a
-        tenth of the time limit. "best" depends on the clock, so it is not reproducible for a
-        seed; "rotate" is, as long as the construction finishes within the time limit."""
+        """"best": the wall time all constructions of a start may take together; 0 = a tenth of the time limit.
+        "best" is not reproducible for a seed, "rotate" is (while the construction finishes within the time
+        limit).
+        """
 
     construction: Construction
     """The first solution s0."""
@@ -256,11 +253,11 @@ class SolverConfig:
         """``config.custom_moves``: A step's move: your own moves in C++ (`optimaru.moves`), by their share of all steps."""
 
         libraries: Sequence[MoveLibrary]
-        """Moves of your own in C++: what `optimaru.moves.build` and `optimaru.moves.load`
-        return. None by default. See docs/move-libraries.md."""
+        """Moves of your own in C++, from `optimaru.moves.build` or `optimaru.moves.load`. None by default. See
+        docs/move-libraries.md.
+        """
         library_share: float
-        """The part of all steps, 0 to 1, that the libraries' moves take together (0.1); the
-        other moves share the rest as they would without a library."""
+        """The part of all steps, 0 to 1, that the libraries' moves take together (0.1)."""
 
     custom_moves: CustomMoves
     """A step's move: your own moves in C++ (`optimaru.moves`), by their share of all steps."""
@@ -501,8 +498,9 @@ class canon:
 
     @staticmethod
     def explain_placements(table: canon.Timetable, constraints: Iterable[Any] | None = None) -> dict[str, Any]:
-        """Per placed one, the score with the entity moved to its best other value ("alternative"), by
-        constraint; per unplaced one, its best place and "blocked_by". Read-only."""
+        """For each placed one, the score at its best other value ("alternative"), by constraint. For each unplaced
+        one, its best place and "blocked_by". Read-only.
+        """
 
     class ConstraintSpec(Protocol):
         """Constraint-pick duck type: the `Constraint` specs of
@@ -612,10 +610,9 @@ class canon:
         default weight and level (scores like `calculate_score`)."""
 
     class SolverConfig:
-        """The solver settings, by stage of the solve: ``stop``, ``cost``, ``perturbation``, ``strategies``, ``custom_moves``, ``moves``, ``selection``, ``acceptance``, ``ruin_recreate``, ``run``.
-
-        Read and write a setting as ``config.<group>.<name>``, or give whole groups when making it:
-        ``SolverConfig(stop={"time_limit_seconds": 10})``. See `optimaru._config`."""
+        """The solver settings, by stage of the solve. Read and write one as ``config.<group>.<name>``, or give
+        whole groups when making it: ``SolverConfig(stop={"time_limit_seconds": 10})``. See `optimaru._config`.
+        """
 
         def __init__(
             self,
@@ -702,11 +699,11 @@ class canon:
             hence a larger k than the swap's. Track-3 sweep (partial_M, 10 s):
             8 -> 325 cells, 16 -> 328, 32 -> 342, 64 -> 341."""
             libraries: Sequence[MoveLibrary]
-            """Moves of your own in C++: what `optimaru.moves.build` and `optimaru.moves.load`
-            return. None by default. See docs/move-libraries.md."""
+            """Moves of your own in C++, from `optimaru.moves.build` or `optimaru.moves.load`. None by default. See
+            docs/move-libraries.md.
+            """
             library_share: float
-            """The part of all steps, 0 to 1, that the libraries' moves take together (0.1); the
-            other moves share the rest as they would without a library."""
+            """The part of all steps, 0 to 1, that the libraries' moves take together (0.1)."""
 
         custom_moves: CustomMoves
         """A step's move: this use case's own moves, each with an equal part of their share of steps (one part stays with the small moves); and your own in C++ (`libraries`)."""

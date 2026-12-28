@@ -33,9 +33,7 @@
 #include "optimaru/python/placement_binding.hpp"
 #include "optimaru/python/score_binding.hpp"
 
-// Constraints a build scores beyond the default assembly (optimaru::python::ConstraintExtension,
-// constraint_binding.hpp). This repository has none: the header exists only in builds that add
-// them.
+// A build's own constraints (optimaru::python::ConstraintExtension). This repository has none.
 #if __has_include("st/ext/constraints.hpp")
 #include "st/ext/constraints.hpp"
 #endif
@@ -47,10 +45,8 @@ namespace cn = st::canon;
 
 namespace {
 
-// prepare() runs once per object (its `prepared` flag), and Python may have changed
-// the problem since the last score or solve: a list hands out its elements in place,
-// and a field can be assigned. Every call from Python that scores or solves therefore
-// prepares again, on the problem as it is now. O(problem size), once per call.
+// Prepares again before every score or solve from Python, which may have changed the problem since
+// the last one. O(problem size).
 void fresh(cn::Timetable& table) {
     table.prepared = false;
     cn::ScoreCalculator::prepare(table);
@@ -501,9 +497,8 @@ void bindCanon(py::module_& canon) {
             "list_constraints() order; the k-th pick of a name is keyed "
             "'<name>#<k>', next to the name's first instance.");
 
-    // recommend_placements() and explain_placements() on the objective of
-    // constraint_costs(). A value is a (day, period) pair; a pinned lesson is
-    // answered by recommend_placements() and skipped by explain_placements().
+    // A value is a (day, period) pair; a pinned lesson is answered by recommend_placements() and
+    // skipped by explain_placements().
     opy::PlacementNames<cn::Timetable> names;
     names.noun = "lesson";
     names.element = [](const cn::Timetable& table, int i) {

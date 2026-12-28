@@ -77,7 +77,7 @@ class ScoreCalculator {
 public:
     static Score score(MeetingSchedule& schedule);
 
-    // --- shared building blocks (also used by the plugin components) ---
+    // Shared with the constraint components.
 
     // Overlap of two grain-index
     // intervals [start, end) (start inclusive, end exclusive).

@@ -228,11 +228,8 @@ struct optimaru::SolutionTraits<ms::MeetingSchedule> {
     }
 };
 
-// ---------------------------------------------------------------------------
-// Medium fold registration
-// ---------------------------------------------------------------------------
-// The decomposed calculator folds its medium accumulator with the domain's
-// kMediumFold (see the Score adapter above): engine soft = soft + medium * 1e6.
+// The decomposed calculator folds the medium level with the domain's kMediumFold: engine soft =
+// soft + medium * 1e6.
 template <>
 struct optimaru::MediumFoldOf<ms::MeetingSchedule> {
     static constexpr optimaru::MediumFold value = ms::kMediumFold;

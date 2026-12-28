@@ -90,7 +90,7 @@ public:
         // soft terms). For large-only workloads prefer 0.8.
         double nearby_shifts_probability = 0.65;
 
-        // Assignment move mix. Weights are relative; 0 disables a move.
+        // Relative weights of the moves; 0 turns one off.
         double change_weight = 0.75;
         double swap_weight = 0.25;
 

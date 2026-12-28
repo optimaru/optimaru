@@ -82,7 +82,7 @@ class JobModel(StrictModel):
 
 
 class MaintenanceScheduleModel(StrictModel):
-    """Pydantic mirror of the schedule. score is a read-only result, kept as a separate field."""
+    """The problem and its solution. `score` is a read-only result."""
 
     from_date: date  # inclusive
     to_date: date  # exclusive
@@ -237,11 +237,9 @@ _JOB_COSTS = (
 
 
 def parameter_uses(model: MaintenanceScheduleModel) -> list[ParameterUse]:
-    """The parameters `model` sets away from their defaults that act only through a cost.
-
-    `solve` refuses a selection that holds none of a parameter's costs
-    (`optimaru._constraint.require_costs`); the table is in
-    docs/input-fields.md."""
+    """The parameters `model` sets that act only through a cost (docs/input-fields.md). A selection without any of
+    their costs is refused.
+    """
     return [
         ParameterUse(f"job {job.id}", field, default, costs)
         for job in model.jobs
@@ -257,11 +255,10 @@ class MaintenanceScheduleRequest(SolveRequest):
 
 
 def solve_request(request: MaintenanceScheduleRequest, *, constraints=None) -> MaintenanceScheduleModel:
-    """Solve a pydantic request and return the solved problem model.
+    """Solve a pydantic request and return the solved problem model. The request is not changed.
 
-    This is ``solve(request.model_input, ...)`` with the request's settings as the keywords
-    of the same names (see `SolveRequest`), and ``constraints`` the selection ``solve``
-    takes. The request is not changed.
+    The same as ``solve(request.model_input, ...)`` with the request's settings as keywords (see
+    `SolveRequest`); ``constraints`` is the selection ``solve`` takes.
     """
     from . import SolverConfig, solve
 

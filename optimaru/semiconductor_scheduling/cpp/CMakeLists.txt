@@ -1,5 +1,4 @@
-# semiconductor_scheduling: the C++ core, its demo and its tests. Added by the root CMakeLists.txt,
-# which defines the header-only engine target `optimaru`.
+# semiconductor_scheduling: the C++ core, its demo and its tests. Added by the root CMakeLists.txt.
 
 find_package(Threads REQUIRED)
 

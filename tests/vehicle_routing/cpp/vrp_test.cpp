@@ -823,12 +823,8 @@ void testTimedPreviewsMatchAppliedScore(bool staggered, bool profiles) {
     check(currentScore(calculator).hard < 0, "the routes are late (lateness is exercised)");
     std::printf("\n");
 }
-// -------------------------------------------------------------------------
-// stop_at_first_feasible's best-score limit (0, INT64_MIN, INT64_MIN): the
-// engine compares hard only (soft -inf), so no soft score, however low,
-// misses the stop. Through toEngineScore the sentinel folded into a finite
-// engine soft that a soft score below it never reached.
-// -------------------------------------------------------------------------
+// stop_at_first_feasible's limit (0, INT64_MIN, INT64_MIN) compares hard only: no soft score,
+// however low, misses the stop.
 void verifyStopAtFirstFeasibleLimit() {
     std::printf("== stop_at_first_feasible's limit is hard-only ==\n");
     const optimaru::Score limit = toEngineScoreLimit(Score{0, kNoLevelFloor, kNoLevelFloor});

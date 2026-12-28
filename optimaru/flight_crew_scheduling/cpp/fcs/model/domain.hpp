@@ -107,8 +107,7 @@ struct FlightCrewSchedule {
 
     Score score;
 
-    // Set once by ScoreCalculator::prepare; guards against re-interning the
-    // skill ids on every score call.
+    // Set by ScoreCalculator::prepare, so that the skill ids are interned once.
     bool prepared = false;
 
     // Filled by ScoreCalculator::prepare:

@@ -368,11 +368,8 @@ void verifyIncremental() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (c) ScoreChecks::Full solve: the engine cross-checks the incremental score
-// against a full reset + recompute after every single move and throws
-// ScoreMismatchError on any divergence.
-// -------------------------------------------------------------------------
+// The engine checks every move's incremental score against a full recompute and throws
+// ScoreMismatchError when they differ.
 void verifyFullAssertSolve() {
     std::printf("== (c) FULL_ASSERT solve ==\n");
     ProjectJobSchedule t = buildRandomInstance(/*projects*/ 2,
@@ -384,7 +381,7 @@ void verifyFullAssertSolve() {
     config.time_limit = std::chrono::seconds(2);
     config.seed = 3;
     config.score_checks = optimaru::ScoreChecks::Full;
-    // Kick early so the LNS ruin/recreate path also runs under ScoreChecks::Full.
+    // Kick early, so that ScoreChecks::Full covers ruin and recreate too.
     config.ruin_recreate_unimproved_step_trigger = 200;
     config.ruin_recreate_polish_steps = 100;
 
@@ -722,12 +719,8 @@ void verifySerialScheduleMove() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// stop_at_first_feasible's best-score limit (0, INT64_MIN, INT64_MIN): the
-// engine compares hard only (soft -inf), so no soft score, however low,
-// misses the stop. Through toEngineScore the sentinel folded into a finite
-// engine soft that a soft score below it never reached.
-// -------------------------------------------------------------------------
+// stop_at_first_feasible's limit (0, INT64_MIN, INT64_MIN) compares hard only: no soft score,
+// however low, misses the stop.
 void verifyStopAtFirstFeasibleLimit() {
     std::printf("== stop_at_first_feasible's limit is hard-only ==\n");
     const optimaru::Score limit = toEngineScoreLimit(Score{0, kNoLevelFloor, kNoLevelFloor});

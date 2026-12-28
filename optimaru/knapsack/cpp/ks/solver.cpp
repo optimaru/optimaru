@@ -16,9 +16,7 @@
 #include "optimaru/settings.hpp"
 #include "optimaru/solver_config.hpp"
 
-// A build's own moves (docs/build-extensions.md, "A build's own moves"): its header
-// registers a MoveExtension for this use case's solution type, which every engine
-// below adds before it solves. This repository has none.
+// A build's own moves (docs/build-extensions.md, "A build's own moves"). This repository has none.
 #if __has_include("ks/ext/moves.hpp")
 #include "ks/ext/moves.hpp"
 #endif
@@ -39,8 +37,8 @@ optimaru::Settings engineConfigOf(const Solver::Config& config, const KnapsackPr
                     ? config.history_length
                     : std::clamp<std::size_t>(8 * problem.items.size(), 400, 3200);
     // A limit that comes before late acceptance has converged ends on a descent
-    // (AcceptanceSettings::closing_descent). A length the caller set may be
-    // the one that converges at the limit, which a descent would cut short.
+    // (AcceptanceSettings::closing_descent). Not for a length the caller set: that one may converge
+    // at the limit.
     if (config.history_length == 0) engineConfig.acceptance.closing_descent = 0.1;
     // Restart late acceptance with a doubled history when the search stalls
     // (see AcceptanceSettings::history_growth): measured on every instance of
@@ -85,10 +83,9 @@ bool construct(KnapsackProblem& problem) {
     return seeded;
 }
 
-// The use case's own moves (in Python: config.custom_moves), each an entry of the
-// step's move table beside the small moves and the built-in strategies
-// (core/optimaru/move/move_table.hpp). To add a move:
-// write it in move/custom/ and register it here, behind a switch of the Config.
+// The use case's own moves (in Python: config.custom_moves), entries of the step's move table
+// (core/optimaru/move/move_table.hpp). To add one: write it in move/custom/ and register it here,
+// behind a switch of the Config.
 void registerMoves(optimaru::Solver<KnapsackProblem>& engine, const Solver::Config& config,
                    const KnapsackProblem& problem) {
     if (config.core_repack_moves && problem.itemCount() >= 2) {
@@ -126,8 +123,7 @@ void Solver::solve(KnapsackProblem& problem) {
                     candidate.score = runEngine(config, candidate, calculator, seeded);
                 });
     }
-    // The final score: the full recompute, which scores the default
-    // constraints exactly as the default assembly does.
+    // The final score: a full recompute, equal to the default assembly's.
     ScoreCalculator::score(problem);
 }
 
@@ -139,9 +135,8 @@ void Solver::solve(KnapsackProblem& problem,
         // Single-start: the caller-owned calculator cannot be cloned.
         runEngine(config_, problem, calculator, seeded);
     }
-    // Score the final solution with the caller's constraint assembly (custom
-    // weights included) and leave the calculator primed on it, so
-    // constraint_totals() explains exactly this score.
+    // Score the best solution with the caller's assembly. The calculator stays on it, so
+    // constraint_totals() explains this score.
     calculator.rebuild(problem);
     problem.score = calculator.score();
 }

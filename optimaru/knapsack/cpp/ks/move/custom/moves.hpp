@@ -163,7 +163,7 @@ private:
     std::vector<int> order_;  // item indices by descending density
     int breakRank_ = 0;
 
-    // Scratch, reused across moves (no per-move allocation once grown).
+    // Scratch, reused across moves.
     std::vector<int> window_;
     std::vector<std::int64_t> best_;
     std::vector<char> taken_;

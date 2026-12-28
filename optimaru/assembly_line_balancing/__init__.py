@@ -140,7 +140,7 @@ def calculate_score(problem, constraints=None):
     return result
 
 
-# solve() returns what it was given: the compiled problem, or its pydantic model.
+# solve() returns the type it was given: the compiled problem or its pydantic model.
 _Problem = TypeVar("_Problem")
 
 
@@ -206,9 +206,8 @@ def solve(
         )
     solve_in_place(Solver(cfg), core, constraints)
     if isinstance(problem, AssemblyLineBalancingProblemModel):
-        # A model is not solved in place: the caller's stays the problem it was. A copy
-        # updated from the core, not from_core(): the copy keeps the model's own fields
-        # and their order, which the core does not carry.
+        # A copy, so that the caller's model stays as it was and the result keeps the fields and the order the
+        # core does not carry.
         solved = problem.model_copy(deep=True)
         solved._update_from_core(core)
         return solved

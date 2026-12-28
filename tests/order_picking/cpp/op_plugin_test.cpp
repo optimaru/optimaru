@@ -230,9 +230,6 @@ void verifyIncremental() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (c) Single-component assemblies on hand-computed data.
-// -------------------------------------------------------------------------
 void verifyPartialAssemblies() {
     std::printf("== (c) Single-component assemblies ==\n");
     const WarehouseLocation origin = loc('A', 1, Side::LEFT, 0);
@@ -290,9 +287,6 @@ void verifyPartialAssemblies() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (d) Metadata overrides.
-// -------------------------------------------------------------------------
 void verifyOverrides() {
     std::printf("== (d) Weight / level overrides ==\n");
     const WarehouseLocation origin = loc('A', 1, Side::LEFT, 0);
@@ -325,9 +319,6 @@ void verifyOverrides() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (e) constraint_totals(): the per-constraint breakdown adds up.
-// -------------------------------------------------------------------------
 void verifyConstraintTotals() {
     std::printf("== (e) constraintTotals() explains the score ==\n");
     OrderPickingSolution s = buildDemoData();
@@ -452,12 +443,8 @@ void verifyAssemblyBuilder() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (h) Each component's raw cost on hand-built instances: one violating
-// (positive) case and one clean (zero) case per constraint, read through
-// constraint_costs() — the raw per-trolley numbers before weight and level.
+// Raw costs by hand, before weight and level: one violating and one clean case per constraint.
 // Same-shelving, same-side distances are the row difference (op_test (a)).
-// -------------------------------------------------------------------------
 std::vector<double> rawCosts(OrderPickingSolution& solution, const std::string& name) {
     DecomposedCalculator calculator;
     addDefaultConstraints(calculator);
@@ -559,10 +546,8 @@ void verifyRawCostsByHand() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (i) The catalog read off the default assembly is exactly the components'
-// constants, and the level/weight guards hold on the domain's assembly.
-// -------------------------------------------------------------------------
+// The catalog of the default assembly holds the components' constants, and its guards on level and
+// weight hold.
 bool throwsInvalid(const std::function<void()>& edit) {
     try {
         edit();
@@ -607,12 +592,8 @@ void verifyCatalog() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (j) Repeated components and offsets. A repeat is a fresh copy of a
-// default component (another defaultConstraints(), the one name kept, its
-// knobs re-stated) appended with add_instances(), as the Python bindings
-// build it from a pick list.
-// -------------------------------------------------------------------------
+// A copy of a default component, for add_instances(): the way the Python bindings build a repeated
+// pick.
 ConstraintAssembly copyOf(const std::string& name) {
     ConstraintAssembly copy = defaultConstraints();
     copy.only({name});
@@ -652,8 +633,7 @@ ConstraintAssembly repeatedAssembly() {
                                              .weight("distanceFromPreviousPickTaskCost", 0.01)
                                              .exponent("distanceFromPreviousPickTaskCost", 2.0)
                                              .offset("distanceFromPreviousPickTaskCost", 20.0)));
-    // The literal bucket copy sits on soft: hard refuses the literal formula
-    // with an offset (hard 0 must mean no violation).
+    // On soft: hard refuses the literal formula with an offset.
     assembly.add_instances(std::move(copyOf("trolleyCapacityCost")
                                              .soft("trolleyCapacityCost")
                                              .weight("trolleyCapacityCost", 2.0)

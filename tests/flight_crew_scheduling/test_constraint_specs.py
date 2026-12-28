@@ -1,8 +1,5 @@
-"""optimaru.flight_crew_scheduling.constraints — an API for picking the cost function declaratively.
-
-Spot checks of individual constraint values live in `test_constraints.py`. This
-file covers the selection path that picks "which constraints are on", the five knobs
-(the level included) and repeated picks.
+"""The constraint specs of `optimaru.flight_crew_scheduling`: selection, the catalog, the five knobs and repeated
+picks.
 """
 
 from types import SimpleNamespace
@@ -68,7 +65,7 @@ def solve(constraints=None):
 
 
 def test_list_constraints_matches_the_spec_names():
-    """Names carried by specs must be names the core actually knows."""
+    """The core knows every spec's name."""
     available = fc.list_constraints()
     assert available == [
         "required_skill_cost",
@@ -117,7 +114,6 @@ def test_level_can_be_flipped():
 
 
 def test_module_level_instances_keep_every_default():
-    """Module-level instances must keep the defaults (weight=None, level=None, exponent=1)."""
     instances = (
         required_skill_cost,
         flight_conflict_cost,
@@ -132,9 +128,6 @@ def test_module_level_instances_keep_every_default():
     assert [spec.name for spec in instances] == fc.list_constraints()
 
 
-# --- Pure-Python scoring (constraint_costs -> score) ------------------------
-
-
 def _raw():
     """Raw per-constraint costs of one solved solution."""
     schedule = build_schedule()
@@ -143,11 +136,7 @@ def _raw():
 
 
 def test_score_reproduces_the_engine_score_exactly():
-    """Python scoring must match the engine's hard/soft exactly.
-
-    This domain has only two levels, so the comparison needs no folding. This
-    assertion pins down, in this package, that `score()` reproduces the engine's
-    applyRaw arithmetic (weights, shaping, per-unit hard rounding)."""
+    """Python scoring must match the engine's hard and soft exactly."""
     raw, solution = _raw()
     engine = fc.calculate_score(solution)
     python = score(raw)
@@ -156,11 +145,7 @@ def test_score_reproduces_the_engine_score_exactly():
 
 
 def test_score_is_additive_over_the_picked_constraints():
-    """The total score is the sum of per-constraint scores — unlisted terms simply drop out.
-
-    Hard rounding happens per unit contribution, so splitting by constraint and
-    summing gives the same value. "How much does this term add to the score"
-    can be read without rescoring."""
+    """The total is the sum of the single constraints' scores."""
     raw, _ = _raw()
     specs = get_constraints()
     full = score(raw, specs)
@@ -170,7 +155,7 @@ def test_score_is_additive_over_the_picked_constraints():
 
 
 def test_score_reweighting_is_linear_without_rescoring():
-    """Changing only the weight scales that term linearly — no rescoring."""
+    """Changing a weight scales its term linearly."""
     raw, _ = _raw()
     base = score(raw, [required_skill_cost])
     ten = score(raw, [RequiredSkillCost(weight=10)])
@@ -210,10 +195,7 @@ def test_score_reweighting_is_linear_without_rescoring():
     ],
 )
 def test_score_matches_the_engine_for_arbitrary_specs(specs):
-    """Rescoring a solution solved with arbitrary specs under those specs must equal the engine score.
-
-    exponent applies per employee, so reproducing it needs the per-employee raw costs —
-    totals alone are not enough."""
+    """Rescoring a solve with the specs it was made with gives the engine's score."""
     schedule = build_schedule()
     fc.solve(schedule, time_limit_seconds=0.3, random_seed=1, constraints=specs)
     python = score(fc.constraint_costs(schedule), specs)
@@ -226,10 +208,7 @@ def test_score_matches_the_engine_for_arbitrary_specs(specs):
 
 
 def test_naming_a_constraint_twice_scores_both_picks():
-    """A constraint may be picked several times: each pick is scored on its own.
-
-    Neither pick wins in silence, nor is it an error: both are
-    instances with their own knobs, and they add up."""
+    """Each pick of a constraint is scored on its own, and the picks add up."""
     picks = [RequiredSkillCost(), RequiredSkillCost(weight=10)]
     assert _zero_budget(picks) == (-(100 + 10), 0.0)  # X1's one unqualified seat, twice
     assert get_constraints([FlightConflictCost(), FlightConflictCost()]) == [
@@ -238,12 +217,9 @@ def test_naming_a_constraint_twice_scores_both_picks():
     ]
 
 
-# --- The catalog (constraint_info) -------------------------------------------
-
-
 def test_constraint_info_reports_the_cpp_defaults():
     """The defaults live in C++ only; constraint_info() reads them off the default assembly."""
-    # Not disruption_cost, the catalog's last row: it is in no default set (it needs a reference plan).
+    # disruption_cost is in no default set: it needs a reference plan.
     rows = [row for row in fc.constraint_info() if row.name != "disruption_cost"]
     assert [row.name for row in rows] == fc.list_constraints()
     assert [
@@ -262,7 +238,7 @@ def test_constraint_info_matches_the_raw_cost_metadata():
     """constraint_costs() reports the same defaults (weight, level) for every constraint."""
     raw = fc.constraint_costs(build_schedule())
     assert list(raw) == fc.list_constraints()
-    # Not disruption_cost, the catalog's last row: it is in no default set (it needs a reference plan).
+    # disruption_cost is in no default set: it needs a reference plan.
     for row in fc.constraint_info():
         if row.name == "disruption_cost":
             continue
@@ -274,9 +250,6 @@ def test_constraint_info_matches_the_raw_cost_metadata():
         assert (entry["level_flippable"], entry["reward"], entry["global"]) == (True, False, False)
         assert (entry["name"], entry["label"]) == (row.name, "")  # one instance per name, no label
         assert "medium_fold" not in entry  # no medium level in this domain
-
-
-# --- The knobs ------------------------------------------------------------------
 
 
 def test_weight_none_means_the_component_default():
@@ -292,9 +265,6 @@ def test_weight_none_means_the_component_default():
     raw, schedule = _raw()
     assert score(raw) == score(raw, explicit)
     assert score(raw) == (schedule.score.hard, schedule.score.soft)
-
-
-# --- Raw costs by hand ------------------------------------------------------------
 
 
 def test_constraint_costs_match_every_constraint_by_hand():
@@ -341,9 +311,6 @@ def test_constraint_costs_match_every_constraint_by_hand():
     schedule.set_assignment([-1] * 5)
     for name, entry in fc.constraint_costs(schedule).items():
         assert entry["costs"] == [0.0, 0.0, 0.0], name
-
-
-# --- repeated picks and the offset / clip knobs ------------------------------
 
 
 def _hand_schedule():
@@ -460,7 +427,9 @@ def test_the_keys_follow_the_pick_order_of_each_name():
     ],
 )
 def test_offsets_by_hand_on_both_paths(pick, expected):
-    """threshold sign(x) max(0, |x| - offset)^e and literal (x - offset)^e: Python mirror == engine == hand."""
+    """Threshold sign(x) max(0, |x| - offset)^e and literal (x - offset)^e by hand: the mirror and the engine
+    agree.
+    """
     assert score(fc.constraint_costs(_hand_schedule()), [pick]) == expected
     raw = fc.constraint_costs(_hand_schedule(), [pick])
     entry = next(iter(raw.values()))
@@ -470,7 +439,7 @@ def test_offsets_by_hand_on_both_paths(pick, expected):
 
 
 def test_offset_zero_reproduces_the_plain_scores():
-    """offset 0 is the plain shaping in both modes, so a selection scores the same with offset 0."""
+    """With offset 0 both modes give the plain shaping."""
     plain = [RequiredSkillCost(), EmployeeUnavailabilityCost(exponent=2), LastAssignmentNotArrivingAtHomeCost()]
     shifted = [
         RequiredSkillCost(offset=0.0, clip=False),
@@ -521,9 +490,6 @@ def test_full_assert_solves_with_repeats_and_offsets(picks):
     assert score(fc.constraint_costs(schedule), picks) == python  # the default costs score the repeats too
 
 
-# --- Levels: hard and soft, each pick (a repeat included) on the level it names ------
-
-
 @pytest.mark.parametrize(
     ("picks", "expected"),
     [
@@ -544,7 +510,7 @@ def test_full_assert_solves_with_repeats_and_offsets(picks):
     ],
 )
 def test_levels_by_hand_on_both_paths(picks, expected):
-    """A pick's level moves its term, with the weight in units of that level: engine == mirror == hand."""
+    """A pick's level moves its term; the weight is in units of that level."""
     assert score(fc.constraint_costs(_hand_schedule()), picks) == expected
     raw = fc.constraint_costs(_hand_schedule(), picks)
     for pick, key in zip(picks, instance_keys(picks)):
@@ -555,7 +521,7 @@ def test_levels_by_hand_on_both_paths(picks, expected):
 
 @pytest.mark.parametrize("level", ["medium", Level.MEDIUM])
 def test_medium_is_refused_without_a_medium_level(level):
-    """The domain has no medium level: every path refuses the pick before scoring, a repeat too."""
+    """The use case has no medium level: every path refuses the pick, a repeat too."""
     message = "constraint 'flight_conflict_cost': this use case has no medium level"
     pick = FlightConflictCost(level=level)  # the spec cannot know the domain
     for picks in ([pick], [FlightConflictCost(), pick]):
@@ -566,8 +532,6 @@ def test_medium_is_refused_without_a_medium_level(level):
         with pytest.raises(ValueError, match=message):
             score(fc.constraint_costs(_hand_schedule()), picks)
 
-
-# --- clip=False with an offset stays off the hard score -------------------------
 
 HARD_REFUSAL = (
     "constraint {q}: clip=False with a non-zero offset cannot be hard, because hard 0 must mean no "
@@ -593,11 +557,9 @@ def _refusal(call):
     ids=["skill-default-hard", "conflict-level-hard", "unavailability-default-hard", "last-home-moved-to-hard"],
 )
 def test_the_literal_offset_is_refused_on_hard_on_every_path(pick, offset):
-    """A positive offset would reward the employees below it, so one employee's slack would
-    cancel another's violation and an infeasible schedule could score hard 0; a negative
-    one would charge every employee, an idle one included. The engine (solve, Solver,
-    constraint_costs) and the score() mirror refuse it with the same message; the CP-SAT
-    reference's test_solve.py checks the same words."""
+    """One unit's slack could cancel another's violation, and an infeasible solution could score hard 0. The engine
+    and the `score()` mirror refuse it with the same message.
+    """
     spec = pick(offset)
     message = HARD_REFUSAL.format(q=repr(spec.name))
     repeated = [type(spec)(), spec]  # a refused repeat next to its accepted first instance
@@ -639,7 +601,7 @@ def test_the_allowed_combinations_on_hard(pick, expected):
 
 
 def test_the_refusal_comes_after_every_knob_of_a_duck_typed_pick():
-    """The engine checks once a pick's knobs are all re-stated: the level a pick moves to decides."""
+    """The check runs after all knobs of a pick are read: the level it ends on decides."""
     moved = SimpleNamespace(name="required_skill_cost", weight=None, level="soft", exponent=1.0, offset=3.0, clip=False)
     assert _zero_budget([moved]) == (0, 800.0)
     kept = SimpleNamespace(name="required_skill_cost", weight=None, level=None, exponent=1.0, offset=3.0, clip=False)

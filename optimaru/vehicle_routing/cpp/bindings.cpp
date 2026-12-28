@@ -23,9 +23,7 @@
 #include "vrp/score/calculation/score_calculator.hpp"
 #include "vrp/solver.hpp"
 
-// Constraints a build scores beyond the default assembly (optimaru::python::ConstraintExtension,
-// constraint_binding.hpp). This repository has none: the header exists only in builds that add
-// them.
+// A build's own constraints (optimaru::python::ConstraintExtension). This repository has none.
 #if __has_include("vrp/ext/constraints.hpp")
 #include "vrp/ext/constraints.hpp"
 #endif
@@ -495,30 +493,25 @@ PYBIND11_MODULE(_core, m) {
                     // workers copy, call and destroy the on_new_best wrapper, each
                     // of which takes the GIL back (holding it here deadlocked).
                     py::call_guard<py::gil_scoped_release>())
-            // Same solve, scored by a caller-chosen constraint set (see
-            // optimaru.vehicle_routing.constraints). The picks replace the defaults; None
-            // keeps them. A name may be picked several times: every pick is its
-            // own instance (a fresh copy of the default component) with its own
-            // knobs.
+            // The same solve, scored by the constraints given
+            // (optimaru.vehicle_routing.constraints); None = the default set. A name may be picked
+            // several times, each pick with its own knobs.
             //
-            // updateShadowVariables, not score: the solve already stored the
-            // score THIS calculator computed, and the reference full recompute
-            // would overwrite it with the four core constraints' one.
+            // updateShadowVariables, not score: the solve already stored the score THIS calculator
+            // computed, and the reference full recompute would overwrite it with the four core
+            // constraints' one.
             //
-            // The picks go through withAlwaysOnConstraints: a plan with
-            // forbidden visits is scored on profileForbiddenVisitCost whether
-            // the picks list it or not, and one with preferred visits needs
-            // profilePreferredVisitCost among them (ValueError otherwise).
+            // The picks go through withAlwaysOnConstraints: a plan with forbidden visits is scored
+            // on profileForbiddenVisitCost whether the picks list it or not, and one with preferred
+            // visits needs profilePreferredVisitCost among them (ValueError otherwise).
             //
-            // Every parallel start gets a calculator of its own, built from the
-            // same picks. The picks are Python objects, read with the GIL held:
-            // the first calculator is built before the solve releases the GIL
-            // (so a bad pick raises with nothing started), the others by the
-            // factory, which takes the GIL back for the read. A calculator
-            // holds the values read from the picks and no Python reference, so
-            // it is used and destroyed without the GIL. The solve itself runs
-            // without it, like solve() above (an on_new_best callback takes
-            // it back).
+            // Every parallel start gets a calculator of its own, built from the same picks. The
+            // picks are Python objects, read with the GIL held: the first calculator is built
+            // before the solve releases the GIL (so a bad pick raises with nothing started), the
+            // others by the factory, which takes the GIL back for the read. A calculator holds the
+            // values read from the picks and no Python reference, so it is used and destroyed
+            // without the GIL. The solve itself runs without it, like solve() above (an on_new_best
+            // callback takes it back).
             .def(
                     "solve_with_constraints",
                     [](Solver& solver, VehicleRoutePlan& plan, const py::object& constraints) {

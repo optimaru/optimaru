@@ -1,9 +1,4 @@
-"""optimaru.vehicle_routing.constraints — an API for picking the cost function declaratively.
-
-"Which constraints are on", the catalog (`constraint_info()`), the five knobs, repeated
-picks and the medium level are covered here. Per-constraint values are covered by
-`test_routing.py` and the C++ tests (one hand-calculated positive and zero case each).
-"""
+"""The constraint specs of `optimaru.vehicle_routing`: selection, the catalog, the five knobs and repeated picks."""
 
 import random
 from types import SimpleNamespace
@@ -70,7 +65,7 @@ def solve(constraints=None, seconds=0.4, seed=7):
 
 
 def test_list_constraints_matches_the_spec_names():
-    """Names carried by specs must be names the core actually knows."""
+    """The core knows every spec's name."""
     # Unit constraints first, the two global constraints (visit_group_cost, unassigned_visits_cost) after.
     available = vrp.list_constraints()
     assert available == [
@@ -250,7 +245,7 @@ def test_solve_request_without_constraints_scores_every_vehicle_limit(monkeypatc
 
 
 def test_picking_a_subset_drops_the_other_terms():
-    """Unlisted constraints are not scored — the travel-time term disappears entirely."""
+    """Constraints left out are not scored."""
     baseline = solve(get_constraints()).score
     assert baseline.soft < 0
 
@@ -317,15 +312,11 @@ def test_score_agrees_with_the_engine_when_a_constraint_moves_to_medium():
 
 
 def test_default_instance_carries_no_overrides():
-    """Module-level instances must keep the defaults (weight=None, level=None, exponent=1)."""
     for spec in get_constraints():
         assert (spec.weight, spec.level, spec.exponent) == (None, None, 1.0)
         assert getattr(specs, spec.name) is spec  # the instance is named after the constraint
     # The opt-in objectives pass no explicit weight=0: the C++ default is 0.
     assert specs.enclosing_circle_radius_cost.weight is None
-
-
-# --- Pure-Python scoring (constraint_costs -> score) ------------------------
 
 
 def _raw():
@@ -341,7 +332,7 @@ def test_score_reproduces_the_engine_hard_level():
 
 
 def test_score_is_additive_over_the_picked_constraints():
-    """The total score is the sum of per-constraint scores — unlisted terms simply drop out."""
+    """The total is the sum of the single constraints' scores."""
     raw, _ = _raw()
     picked = get_constraints()
     full = score(raw, picked)
@@ -351,7 +342,7 @@ def test_score_is_additive_over_the_picked_constraints():
 
 
 def test_score_reweighting_is_linear_without_rescoring():
-    """Changing only the weight scales that term linearly — no rescoring."""
+    """Changing a weight scales its term linearly."""
     raw, _ = _raw()
     base = score(raw, [travel_time_cost])
     ten = score(raw, [TravelTimeCost(weight=10)])
@@ -361,8 +352,6 @@ def test_score_reweighting_is_linear_without_rescoring():
     else:
         assert ten.soft == pytest.approx(base.soft * factor, rel=1e-9)
 
-
-# --- The catalog: constraint_info() ------------------------------------------
 
 # (name, default_level, default_weight, default_enabled), list_constraints() order.
 EXPECTED_INFO = [
@@ -393,7 +382,7 @@ EXPECTED_INFO = [
 
 def test_constraint_info_reports_the_cpp_defaults():
     """The defaults live in C++ only; constraint_info() reads them off the default assembly."""
-    # Not disruption_cost, the catalog's last row: it is in no default set (it needs a reference plan).
+    # disruption_cost is in no default set: it needs a reference plan.
     rows = [row for row in vrp.constraint_info() if row.name != "disruption_cost"]
     assert [row.name for row in rows] == vrp.list_constraints()
     assert [(row.name, row.default_level, row.default_weight, row.default_enabled) for row in rows] == EXPECTED_INFO
@@ -407,7 +396,7 @@ def test_constraint_info_matches_the_raw_cost_metadata():
     plan.rebuild_unassigned_pool()
     raw = vrp.constraint_costs(plan)
     assert list(raw) == vrp.list_constraints()
-    # Not disruption_cost, the catalog's last row: it is in no default set (it needs a reference plan).
+    # disruption_cost is in no default set: it needs a reference plan.
     for row in vrp.constraint_info():
         if row.name == "disruption_cost":
             continue
@@ -423,9 +412,6 @@ def test_constraint_info_matches_the_raw_cost_metadata():
         )
         assert (entry["name"], entry["label"]) == (row.name, "")
         assert entry["medium_fold"] == {"kind": "into_soft", "unit": float(MEDIUM_UNIT)}
-
-
-# --- The knobs ------------------------------------------------------------------
 
 
 def _engine(score_):
@@ -571,8 +557,9 @@ def test_on_new_best_with_two_workers_neither_hangs_nor_aborts():
 
 
 def test_a_raising_on_new_best_stops_every_parallel_worker():
-    """Four workers and a 30 s budget: the callback's exception (worker 0) stops the other
-    workers too, so it reaches the caller at once instead of after their whole budget."""
+    """Four workers and a 30 s budget: the callback's exception stops the other workers too and reaches the caller
+    at once.
+    """
     import time
 
     def boom(_step, _score):
@@ -589,9 +576,7 @@ def test_a_raising_on_new_best_stops_every_parallel_worker():
 
 
 def test_a_worker_thread_that_cannot_start_raises_instead_of_aborting():
-    """Creating worker thread 1 fails (std::system_error, injected through the module's test
-    seam): the worker already running is stopped and joined, and the error reaches the caller
-    at once. A joinable std::thread destroyed on that path would call std::terminate."""
+    """Worker thread 1 fails to start (a test seam): the running worker is joined and the error raised at once."""
     import time
 
     from optimaru.vehicle_routing import _core
@@ -608,8 +593,6 @@ def test_a_worker_thread_that_cannot_start_raises_instead_of_aborting():
     finally:
         _core._fail_worker_thread_start(-1)
 
-
-# --- repeated picks and the offset / clip knobs -----------------------------------
 
 # Everything on a line, the position in seconds of driving from the depots.
 HAND_PLACES = {"v": 0, "w": 0, "x": 0, "a": 100, "b": 300, "c": 600, "d": 900, "e": 1000}
@@ -739,7 +722,9 @@ def test_a_repeated_medium_pick_adds_up():
     ],
 )
 def test_offsets_by_hand_on_both_paths(pick, expected):
-    """threshold sign(x) max(0, |x| - offset)^e and literal (x - offset)^e: Python mirror == engine == hand."""
+    """Threshold sign(x) max(0, |x| - offset)^e and literal (x - offset)^e by hand: the mirror and the engine
+    agree.
+    """
     assert score(vrp.constraint_costs(_hand_plan()), [pick]) == expected
     raw = vrp.constraint_costs(_hand_plan(), [pick])
     entry = next(iter(raw.values()))
@@ -767,7 +752,7 @@ def test_the_route_constraints_evaluate_the_vehicles_and_not_the_pool():
 
 
 def test_offset_zero_is_the_plain_shaping():
-    """offset 0 is the plain shaping in both modes: a pick with offset 0 scores like one without it."""
+    """With offset 0 both modes give the plain shaping."""
     plain = [VehicleCapacityCost(), UnassignedVisitsCost(), TravelTimeCost(exponent=2)]
     shifted = [
         VehicleCapacityCost(offset=0.0, clip=False),
@@ -815,9 +800,6 @@ def test_naming_a_constraint_twice_scores_both_picks():
     assert _zero_budget(picks) == (-1, -(10 + 1) * 900.0)
 
 
-# --- Levels: each pick, a repeat included, on the level it names --------------------
-
-
 @pytest.mark.parametrize(
     ("picks", "expected"),
     [
@@ -842,7 +824,7 @@ def test_naming_a_constraint_twice_scores_both_picks():
     ],
 )
 def test_levels_by_hand_on_both_paths(picks, expected):
-    """A pick's level moves its term, with the weight in units of that level: engine == mirror == hand."""
+    """A pick's level moves its term; the weight is in units of that level."""
     assert score(vrp.constraint_costs(_hand_plan()), picks) == expected
     raw = vrp.constraint_costs(_hand_plan(), picks)
     for pick, key in zip(picks, instance_keys(picks)):
@@ -852,15 +834,13 @@ def test_levels_by_hand_on_both_paths(picks, expected):
 
 
 def test_a_repeat_is_checked_on_its_own_level():
-    """The second pick's level is read and checked like the first's, on both paths."""
+    """The second pick's level is checked like the first's, on both paths."""
     pick = SimpleNamespace(name="travel_time_cost", weight=None, level="firm", exponent=1.0)
     with pytest.raises(ValueError, match="constraint 'travel_time_cost': level must be 'hard', 'medium' or 'soft'"):
         _zero_budget([TravelTimeCost(), pick])
     with pytest.raises(ValueError, match="constraint 'travel_time_cost': level must be 'hard', 'medium' or 'soft'"):
         score(vrp.constraint_costs(_hand_plan()), [TravelTimeCost(), pick])
 
-
-# --- clip=False with an offset stays off the hard score ---------------------------
 
 HARD_REFUSAL = (
     "constraint {q}: clip=False with a non-zero offset cannot be hard, because hard 0 must mean no "
@@ -886,11 +866,9 @@ def _refusal(call):
     ids=["capacity-default-hard", "capacity-level-hard", "travel-moved-to-hard", "unassigned-moved-to-hard"],
 )
 def test_the_literal_offset_is_refused_on_hard_on_every_path(pick, offset):
-    """A positive offset would reward the vehicles below it, so one vehicle's spare capacity
-    would cancel another's overload and an infeasible plan could score hard 0; a negative
-    one would charge every vehicle, an idle one included. The engine (solve_with_constraints,
-    constraint_costs) and the score() mirror refuse it with the same message; vehicle routing
-    has no CP-SAT reference (benchmarks/vehicle-routing takes no picks)."""
+    """One unit's slack could cancel another's violation, and an infeasible solution could score hard 0. The engine
+    and the `score()` mirror refuse it with the same message.
+    """
     spec = pick(offset)
     message = HARD_REFUSAL.format(q=repr(spec.name))
     repeated = [type(spec)(), spec]  # a refused repeat next to its accepted first instance
@@ -933,7 +911,7 @@ def test_the_allowed_combinations_on_hard(pick, expected):
 
 
 def test_the_refusal_comes_after_every_knob_of_a_duck_typed_pick():
-    """The engine checks once a pick's knobs are all re-stated: the level a pick moves to decides."""
+    """The check runs after all knobs of a pick are read: the level it ends on decides."""
     moved = SimpleNamespace(
         name="vehicle_capacity_cost", weight=None, level="soft", exponent=1.0, offset=3.0, clip=False
     )

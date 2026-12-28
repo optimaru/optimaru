@@ -1,8 +1,5 @@
-"""optimaru.conference_scheduling.constraints — an API for picking the cost function declaratively.
-
-Spot checks of individual constraint values live in `test_constraints.py`. This
-file covers the selection path that picks "which constraints are on", the catalog
-(`constraint_info()`), the five knobs and repeated picks.
+"""The constraint specs of `optimaru.conference_scheduling`: selection, the catalog, the five knobs and repeated
+picks.
 """
 
 from types import SimpleNamespace
@@ -131,7 +128,7 @@ def solve(constraints=None):
 
 
 def test_list_constraints_matches_the_spec_names():
-    """Names carried by specs must be names the core actually knows, in the core's order."""
+    """The core knows every spec's name, in the same order."""
     available = cs.list_constraints()
     assert len(available) == 37
     assert available == EXPECTED_NAMES
@@ -149,7 +146,7 @@ def test_default_constraints_reproduce_the_monolithic_cost_function():
 
 
 def test_picking_a_subset_drops_the_other_terms():
-    """Unlisted constraints are not scored — the soft term disappears entirely."""
+    """Constraints left out are not scored."""
     baseline = solve()
     assert baseline.soft != 0
 
@@ -183,10 +180,7 @@ def test_level_can_be_flipped():
 
 
 def test_naming_a_constraint_twice_scores_both_picks():
-    """A constraint may be picked several times: each pick is scored on its own.
-
-    The later pick does not win in silence, nor is it an error: both are
-    instances with their own knobs, and they add up."""
+    """Each pick of a constraint is scored on its own, and the picks add up."""
     picks = [RoomConflictCost(), RoomConflictCost(weight=10)]
     solved = _pinned_solve(_three_talks(), picks)
     assert solved.score.hard == -(1000 + 10) * 60  # one 60-minute room conflict, both picks
@@ -194,7 +188,6 @@ def test_naming_a_constraint_twice_scores_both_picks():
 
 
 def test_module_level_instances_keep_every_default():
-    """Module-level instances must keep the defaults (weight=None, level=None, exponent=1)."""
     defaults = get_constraints()
     assert [spec.name for spec in defaults] == EXPECTED_NAMES
     for spec in defaults:
@@ -211,12 +204,9 @@ def test_every_spec_has_labels_and_descriptions_in_both_languages():
         assert not hasattr(cls, "default_weight") and not hasattr(cls, "default_level")
 
 
-# --- The catalog (constraint_info) -------------------------------------------
-
-
 def test_constraint_info_reports_the_cpp_defaults():
     """The defaults live in C++ only; constraint_info() reads them off the default assembly."""
-    # Not disruption_cost, the catalog's last row: it is in no default set (it needs a reference plan).
+    # disruption_cost is in no default set: it needs a reference plan.
     rows = [row for row in cs.constraint_info() if row.name != "disruption_cost"]
     assert [row.name for row in rows] == cs.list_constraints()
     assert [tuple(row) for row in rows] == EXPECTED_INFO
@@ -228,7 +218,7 @@ def test_constraint_info_matches_the_raw_cost_metadata():
     """constraint_costs() reports the same defaults for every constraint."""
     raw = cs.constraint_costs(build_schedule())
     assert list(raw) == cs.list_constraints()
-    # Not disruption_cost, the catalog's last row: it is in no default set (it needs a reference plan).
+    # disruption_cost is in no default set: it needs a reference plan.
     for row in cs.constraint_info():
         if row.name == "disruption_cost":
             continue
@@ -241,9 +231,6 @@ def test_constraint_info_matches_the_raw_cost_metadata():
         assert entry["global"] is True and len(entry["costs"]) == 1  # one total per constraint
         assert (entry["name"], entry["label"]) == (row.name, "")
         assert "medium_fold" not in entry  # no medium level in this domain
-
-
-# --- The knobs ------------------------------------------------------------------
 
 
 def _solved(constraints=None):
@@ -329,9 +316,6 @@ def test_a_reward_stays_soft_and_raises_the_score():
     )
 
 
-# --- Pure-Python scoring (constraint_costs -> score) ------------------------
-
-
 def _raw():
     """Raw per-constraint costs of one solved solution."""
     schedule = build_schedule()
@@ -340,11 +324,7 @@ def _raw():
 
 
 def test_score_reproduces_the_engine_score_exactly():
-    """Python scoring must match the engine's hard/soft exactly.
-
-    This domain has only two levels, so the comparison needs no folding. This
-    assertion pins down, in this package, that `score()` reproduces the engine's
-    applyRaw arithmetic (weights, shaping, per-unit hard rounding)."""
+    """Python scoring must match the engine's hard and soft exactly."""
     raw, solution = _raw()
     engine = cs.calculate_score(solution)
     python = score(raw)
@@ -373,10 +353,7 @@ def test_score_reproduces_the_engine_score_exactly():
     ],
 )
 def test_score_matches_the_engine_for_arbitrary_specs(specs):
-    """Rescoring a solution solved with arbitrary specs under those specs must equal the engine score.
-
-    Every constraint is global, so exponent shapes the one total; the rewards keep
-    their sign under shaping."""
+    """Rescoring a solve with the specs it was made with gives the engine's score."""
     schedule = _solved(specs)
     python = score(cs.constraint_costs(schedule), specs)
     assert python.hard == schedule.score.hard
@@ -384,11 +361,7 @@ def test_score_matches_the_engine_for_arbitrary_specs(specs):
 
 
 def test_score_is_additive_over_the_picked_constraints():
-    """The total score is the sum of per-constraint scores — unlisted terms simply drop out.
-
-    Hard rounding happens per unit contribution, so splitting by constraint and
-    summing gives the same value. "How much does this term add to the score"
-    can be read without rescoring."""
+    """The total is the sum of the single constraints' scores."""
     raw, _ = _raw()
     specs = get_constraints()
     full = score(raw, specs)
@@ -398,7 +371,7 @@ def test_score_is_additive_over_the_picked_constraints():
 
 
 def test_score_reweighting_is_linear_without_rescoring():
-    """Changing only the weight scales that term linearly — no rescoring."""
+    """Changing a weight scales its term linearly."""
     raw, _ = _raw()
     base = score(raw, [room_conflict_cost])
     ten = score(raw, [RoomConflictCost(weight=10)])
@@ -408,9 +381,6 @@ def test_score_reweighting_is_linear_without_rescoring():
         assert ten.hard == pytest.approx(base.hard * factor, rel=1e-6)
     else:
         assert ten.soft == pytest.approx(base.soft * factor, rel=1e-9)
-
-
-# --- repeated picks and the offset / clip knobs ------------------------------------
 
 
 def _three_talks():
@@ -552,7 +522,9 @@ def test_the_keys_follow_the_pick_order_of_each_name():
     ],
 )
 def test_offsets_by_hand_on_both_paths(pick, expected):
-    """threshold sign(x) max(0, |x| - offset)^e and literal (x - offset)^e: Python mirror == engine == hand."""
+    """Threshold sign(x) max(0, |x| - offset)^e and literal (x - offset)^e by hand: the mirror and the engine
+    agree.
+    """
     assert score(cs.constraint_costs(_three_talks()), [pick]) == expected
     raw = cs.constraint_costs(_three_talks(), [pick])
     entry = next(iter(raw.values()))
@@ -613,7 +585,7 @@ def test_a_second_reward_pick_still_refuses_hard():
 
 
 def test_offset_zero_reproduces_the_plain_scores():
-    """offset 0 is the plain shaping in both modes, so a selection scores the same with or without it."""
+    """With offset 0 both modes give the plain shaping."""
     plain = [*HARD_PICKS, ContentConflictCost(exponent=2), LanguageDiversityCost()]
     shifted = [
         *HARD_PICKS[:2],
@@ -672,8 +644,6 @@ def test_full_assert_solves_with_repeats_and_offsets(picks):
     assert python.soft == pytest.approx(schedule.score.soft)
     assert score(cs.constraint_costs(schedule), picks) == python  # the default costs score the repeats too
 
-
-# --- clip=False with an offset stays off the hard score -------------------------------
 
 HARD_REFUSAL = (
     "constraint {q}: clip=False with a non-zero offset cannot be hard, because hard 0 must mean no "
@@ -747,7 +717,7 @@ def test_the_allowed_combinations_on_hard(pick, expected):
 
 
 def test_the_refusal_comes_after_every_knob_of_a_duck_typed_pick():
-    """The engine checks once a pick's knobs are all re-stated: the level a pick moves to decides."""
+    """The check runs after all knobs of a pick are read: the level it ends on decides."""
     moved = SimpleNamespace(
         name="room_conflict_cost", weight=None, level="soft", exponent=1.0, offset=100.0, clip=False
     )

@@ -1,7 +1,4 @@
-// pybind11 bindings for the knapsack C++ domain.
-// The Python extension links the ks::* implementations and imports the
-// generic optimaru engine from core/optimaru; the engine itself is not
-// modified here.
+// Python bindings of the knapsack use case.
 #include <pybind11/functional.h>  // std::function <-> Python callable (on_new_best)
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>  // std::vector / std::map / std::optional conversions
@@ -103,8 +100,7 @@ PYBIND11_MODULE(_core, m) {
                  py::arg("forbidden_items") = std::vector<int>{},
                  py::arg("selection_groups") = std::vector<SelectionGroup>{},
                  py::arg("warm_start") = false)
-            // NOTE: element access returns copies; use set_assignment for bulk
-            // selection writes.
+            // Element access returns copies; write many selection values with set_assignment.
             .def_readwrite("capacity", &KnapsackProblem::capacity)
             .def_readwrite("items", &KnapsackProblem::items)
             // In declaration order (the model's resource_capacities dict order).
@@ -115,8 +111,8 @@ PYBIND11_MODULE(_core, m) {
             // Start the next solve from the current selection (undecided items go
             // through the greedy construction); the solve resets it to False.
             .def_readwrite("warm_start", &KnapsackProblem::warmStart)
-            // No weight fields: weights come only from constraint selections; the
-            // defaults are the components' kDefaultWeight (constraint_info()).
+            // No weight fields: weights come from the constraint selection (defaults:
+            // constraint_info()).
             .def_readonly("score", &KnapsackProblem::score)
             .def("item_count", &KnapsackProblem::itemCount)
             .def("total_weight", &KnapsackProblem::totalWeight)
@@ -167,7 +163,7 @@ PYBIND11_MODULE(_core, m) {
             // for an unselected one.
             .def_readwrite("change_move_weight", &Solver::Config::change_weight)
             .def_readwrite("swap_move_weight", &Solver::Config::swap_weight)
-            // Assignment best-improvement descent strategy weight. 0 = off.
+            // Weight of the best-improvement descent. 0 = off.
             .def_readwrite("descent_weight", &Solver::Config::descent_weight)
             // Nearby swap partners: items of similar weight. probability 0 = off.
             .def_readwrite("nearby_probability", &Solver::Config::nearby_probability)
@@ -183,11 +179,8 @@ PYBIND11_MODULE(_core, m) {
             // parallel multi-start workers can fire on_new_best.
             .def("solve", py::overload_cast<KnapsackProblem&>(&Solver::solve), py::arg("problem"),
                  py::call_guard<py::gil_scoped_release>())
-            // Same solve, scored by a caller-chosen constraint set (see
-            // optimaru.knapsack.constraints). The picks replace the defaults; None keeps
-            // them. A name may be picked several times: every pick
-            // is its own instance (a fresh copy of the default component) with
-            // its own knobs.
+            // The same solve, scored by the constraints given (optimaru.knapsack.constraints); None
+            // = the default set. A name may be picked several times, each pick with its own knobs.
             .def(
                     "solve_with_constraints",
                     [](Solver& solver, KnapsackProblem& problem, const py::object& constraints) {
@@ -196,14 +189,11 @@ PYBIND11_MODULE(_core, m) {
                     },
                     py::arg("problem"), py::arg("constraints") = py::none());
 
-    // constraint_costs(), list_constraints() and constraint_info(), off the
-    // default assembly. Every constraint is global, so constraint_costs() reports
-    // one total each.
+    // Every constraint is global, so constraint_costs() reports one total each.
     opy::bind_constraints<KnapsackProblem>(
             m, "problem", [] { return defaultConstraints(); }, &ScoreCalculator::prepare);
 
-    // recommend_placements() and explain_placements() on the objective of
-    // constraint_costs(). A value is True (selected) or False.
+    // A value is True (selected) or False.
     opy::PlacementNames<KnapsackProblem> names;
     names.noun = "item";
     names.element = [](const KnapsackProblem& s, int i) {

@@ -294,10 +294,6 @@ void verifyOverrides() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (e) constraint_totals(): the per-constraint breakdown adds up to the score
-// the same assembly reports.
-// -------------------------------------------------------------------------
 void verifyConstraintTotals() {
     std::printf("== (e) constraintTotals() explains the score ==\n");
     FacilityLocationProblem p = buildRandomInstance(/*facilities*/ 6,
@@ -425,12 +421,8 @@ void verifyAssemblyBuilder() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (h) Each component's raw cost on hand-built instances: one violating
-// (positive) case and one clean (zero) case per constraint, read through
-// constraint_costs() — the raw per-unit numbers before weight and level.
+// Raw costs by hand, before weight and level: one violating and one clean case per constraint.
 // Degree offsets are binary-exact (0.25 deg = 27750 m, see fl_test).
-// -------------------------------------------------------------------------
 std::vector<double> rawCosts(FacilityLocationProblem& problem, const std::string& name) {
     ScoreCalculator::prepare(problem);
     DecomposedCalculator calculator;
@@ -522,10 +514,8 @@ void verifyRawCostsByHand() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (i) The catalog read off the default assembly is exactly the components'
-// constants, and the level/weight guards hold on the domain's assembly.
-// -------------------------------------------------------------------------
+// The catalog of the default assembly holds the components' constants, and its guards on level and
+// weight hold.
 bool throwsInvalid(const std::function<void()>& edit) {
     try {
         edit();
@@ -566,12 +556,8 @@ void verifyCatalog() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (j) Repeated components and offsets. A repeat is a fresh copy of a
-// default component (another defaultConstraints(), the one name kept, its
-// knobs re-stated) appended with add_instances(), as the Python bindings
-// build it from a pick list.
-// -------------------------------------------------------------------------
+// A copy of a default component, for add_instances(): the way the Python bindings build a repeated
+// pick.
 ConstraintAssembly copyOf(const std::string& name) {
     ConstraintAssembly copy = defaultConstraints();
     copy.only({name});
@@ -598,8 +584,7 @@ ConstraintAssembly repeatedAssembly() {
                                              .exponent("distanceFromFacilityCost", 2.0)
                                              .offset("distanceFromFacilityCost", 4000.0)
                                              .clip("distanceFromFacilityCost", false)));
-    // The literal capacity copy sits on soft: hard refuses the literal
-    // formula with an offset (hard 0 must mean no violation).
+    // On soft: hard refuses the literal formula with an offset.
     assembly.add_instances(std::move(copyOf("facilityCapacityCost")
                                              .soft("facilityCapacityCost")
                                              .weight("facilityCapacityCost", 2.0)
@@ -731,9 +716,8 @@ void verifyRepeatsAndOffsets() {
             const Score full = scoreWith(fresh, shadow);
             const Score incremental = editor.score();
             drift = std::max(drift, std::fabs(full.soft - incremental.soft));
-            // The engine's ScoreChecks::Full rule (scores_agree): hard exact, soft
-            // within 1e-6. The fractional weights (0.001 x distance^2,
-            // 0.25 x setup) leave a few ulps of accumulation drift.
+            // As ScoreChecks::Full compares: hard exact, soft within 1e-6 (fractional weights leave
+            // rounding errors).
             if (!optimaru::scores_agree(incremental, full)) ++mismatches;
         }
         std::printf("    largest soft drift %.3g\n", drift);

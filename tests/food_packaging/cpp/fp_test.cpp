@@ -346,11 +346,8 @@ void verifyIncremental() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (c) ScoreChecks::Full solve: the engine cross-checks the incremental score
-// against a full reset + recompute after every single move (including the
-// LNS ruin/recreate path) and throws ScoreMismatchError on divergence.
-// -------------------------------------------------------------------------
+// The engine checks every move's incremental score against a full recompute and throws
+// ScoreMismatchError when they differ.
 void verifyFullAssertSolve() {
     std::printf("== (c) FULL_ASSERT solve ==\n");
     PackagingSchedule s = buildRandomInstance(/*jobCount*/ 14, /*seed*/ 11);

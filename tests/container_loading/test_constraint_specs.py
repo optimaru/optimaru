@@ -1,8 +1,4 @@
-"""optimaru.container_loading.constraints — an API for picking the cost function declaratively.
-
-"Which constraints are on", the catalog, the five knobs (the level included) and repeated
-picks are covered here; what every use case's specs share is in tests/test_constraints_contract.py.
-"""
+"""The constraint specs of `optimaru.container_loading`: selection, the catalog, the five knobs and repeated picks."""
 
 import math
 import random
@@ -179,7 +175,7 @@ def test_every_default_instance_is_exported():
 
 def test_constraint_info_reports_the_cpp_defaults():
     """The defaults live in C++ only; constraint_info() reads them off the default assembly."""
-    # Not disruption_cost, the catalog's last row: it is in no default set (it needs a reference plan).
+    # disruption_cost is in no default set: it needs a reference plan.
     rows = [row for row in cl.constraint_info() if row.name != "disruption_cost"]
     assert [row.name for row in rows] == NAMES
     assert [
@@ -227,7 +223,7 @@ def test_constraint_costs_are_the_raw_costs_by_hand():
         "incomplete_group_cost": [0],
         "single_container_cost": [0],
     }
-    # Not disruption_cost, the catalog's last row: it is in no default set (it needs a reference plan).
+    # disruption_cost is in no default set: it needs a reference plan.
     for row in cl.constraint_info():
         if row.name == "disruption_cost":
             continue

@@ -26,10 +26,8 @@ namespace opy = optimaru::python;
 
 namespace {
 
-// prepare() runs once per object (its `prepared` flag), and Python may have changed
-// the problem since the last score or solve: a list hands out its elements in place,
-// and a field can be assigned. Every call from Python that scores or solves therefore
-// prepares again, on the problem as it is now. O(problem size), once per call.
+// Prepares again before every score or solve from Python, which may have changed the problem since
+// the last one. O(problem size).
 void fresh(MeetingSchedule& schedule) {
     schedule.prepared = false;
     ScoreCalculator::prepare(schedule);
@@ -150,8 +148,7 @@ PYBIND11_MODULE(_core, m) {
             .def_readwrite("time_grains", &MeetingSchedule::timeGrains)
             .def_readwrite("rooms", &MeetingSchedule::rooms)
             .def_readwrite("meetings", &MeetingSchedule::meetings)
-            // NOTE: element access returns copies; use set_assignment for bulk
-            // grain_room writes.
+            // Element access returns copies; write many grain_room values with set_assignment.
             .def_readwrite("meeting_assignments", &MeetingSchedule::meetingAssignments)
             .def_readonly("score", &MeetingSchedule::score)
             .def_readonly("prepared", &MeetingSchedule::prepared)
@@ -228,11 +225,9 @@ PYBIND11_MODULE(_core, m) {
                         solver.solve(schedule);
                     },
                     py::arg("schedule"))
-            // Same solve, scored by a caller-chosen constraint set (see
-            // optimaru.meeting_scheduling.constraints). The picks replace the defaults; None
-            // keeps them. A name may be picked several times: every pick is its
-            // own instance (a fresh copy of the default component) with its own
-            // knobs.
+            // The same solve, scored by the constraints given
+            // (optimaru.meeting_scheduling.constraints); None = the default set. A name may be
+            // picked several times, each pick with its own knobs.
             .def(
                     "solve_with_constraints",
                     [](Solver& solver, MeetingSchedule& schedule, const py::object& constraints) {
@@ -242,13 +237,10 @@ PYBIND11_MODULE(_core, m) {
                     },
                     py::arg("schedule"), py::arg("constraints") = py::none());
 
-    // constraint_costs(), list_constraints() and constraint_info(), off the
-    // default assembly.
     opy::bind_constraints<MeetingSchedule>(
             m, "schedule", [] { return defaultConstraints(); }, &fresh);
 
-    // recommend_placements() and explain_placements() on the objective of
-    // constraint_costs(). A value is a (start time grain id, room id) pair.
+    // A value is a (start time grain id, room id) pair.
     opy::PlacementNames<MeetingSchedule> names;
     names.noun = "meeting assignment";
     names.element = [](const MeetingSchedule& s, int i) {

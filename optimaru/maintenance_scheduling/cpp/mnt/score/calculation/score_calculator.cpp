@@ -19,9 +19,8 @@ namespace mnt {
 
 namespace {
 
-// The full recompute is the default assembly, so it reads the same
-// constants the components carry. Integral, so both levels are computed in
-// int64 exactly.
+// The components' own default weights. They are integral, so the score is computed exactly, in
+// int64.
 constexpr auto kCrewWeight = static_cast<std::int64_t>(CrewConflictCost::kDefaultWeight);
 constexpr auto kMinStartWeight = static_cast<std::int64_t>(MinStartDateCost::kDefaultWeight);
 constexpr auto kMaxEndWeight = static_cast<std::int64_t>(MaxEndDateCost::kDefaultWeight);

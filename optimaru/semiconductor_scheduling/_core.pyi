@@ -25,7 +25,7 @@ class Score:
     @property
     def soft(self) -> float: ...
     def is_feasible(self) -> bool:
-        """True when hard >= 0: no hard constraint is violated."""
+        """True when no hard constraint is violated (hard >= 0)."""
     def __len__(self) -> int: ...
     def __iter__(self) -> Iterator[int | float]: ...
     def __getitem__(self, index: int) -> int | float: ...
@@ -236,10 +236,9 @@ class AcceptorType:
     def value(self) -> int: ...
 
 class SolverConfig:
-    """The solver settings, by stage of the solve: ``stop``, ``perturbation``, ``custom_moves``, ``moves``, ``selection``, ``acceptance``, ``ruin_recreate``, ``run``.
-
-    Read and write a setting as ``config.<group>.<name>``, or give whole groups when making it:
-    ``SolverConfig(stop={"time_limit_seconds": 10})``. See `optimaru._config`."""
+    """The solver settings, by stage of the solve. Read and write one as ``config.<group>.<name>``, or give whole
+    groups when making it: ``SolverConfig(stop={"time_limit_seconds": 10})``. See `optimaru._config`.
+    """
 
     def __init__(
         self,
@@ -262,17 +261,16 @@ class SolverConfig:
         """``config.construction``: The first solution s0."""
 
         portfolio: str
-        """The construction portfolio: "off" (default), "rotate" (start i of a multi-start
-        run uses construction i mod n) or "best" (every start runs every registered
-        construction and keeps the best). Without a registered construction it changes
-        nothing as long as the construction finishes within the time limit (under a
-        portfolio it stops there and places the rest without a scan: the result may
-        leave elements unassigned or break hard constraints). See
-        docs/build-extensions.md, "Constructions of your own"."""
+        """The construction portfolio: "off" (default), "rotate" (start i of a multi-start run uses construction i
+        mod n) or "best" (every start runs every registered construction and keeps the best). Under a portfolio
+        a construction stops at the time limit, which may leave elements unassigned or hard constraints broken.
+        See docs/build-extensions.md, "Constructions of your own".
+        """
         portfolio_seconds: float
-        """"best": the wall time all constructions of a start may take together. 0 = a
-        tenth of the time limit. "best" depends on the clock, so it is not reproducible for a
-        seed; "rotate" is, as long as the construction finishes within the time limit."""
+        """"best": the wall time all constructions of a start may take together; 0 = a tenth of the time limit.
+        "best" is not reproducible for a seed, "rotate" is (while the construction finishes within the time
+        limit).
+        """
 
     construction: Construction
     """The first solution s0."""
@@ -314,11 +312,11 @@ class SolverConfig:
         share: float
         """Share of the steps the built-in strategies leave that may draw the priority swap (half of it: the other half stays with the small moves)."""
         libraries: Sequence[MoveLibrary]
-        """Moves of your own in C++: what `optimaru.moves.build` and `optimaru.moves.load`
-        return. None by default. See docs/move-libraries.md."""
+        """Moves of your own in C++, from `optimaru.moves.build` or `optimaru.moves.load`. None by default. See
+        docs/move-libraries.md.
+        """
         library_share: float
-        """The part of all steps, 0 to 1, that the libraries' moves take together (0.1); the
-        other moves share the rest as they would without a library."""
+        """The part of all steps, 0 to 1, that the libraries' moves take together (0.1)."""
 
     custom_moves: CustomMoves
     """A step's move: this use case's own moves, each with an equal part of their share of steps (one part stays with the small moves); and your own in C++ (`libraries`)."""
@@ -363,11 +361,11 @@ class SolverConfig:
         """STEP_COUNTING_HILL_CLIMBING: the bar is reset to the current score every this many
         steps (400 by default; > 0)."""
         record_to_record_start_gap: float
-        """RECORD_TO_RECORD_TRAVEL: the gap below the best score that is still accepted at the
-        start of the solve, as a fraction of the start's |soft| (0.02 by default; >= 0)."""
+        """RECORD_TO_RECORD_TRAVEL: the gap below the best score still accepted at the start of the solve, as a
+        fraction of the start's |soft| (0.02 by default; >= 0).
+        """
         record_to_record_end_gap: float
-        """RECORD_TO_RECORD_TRAVEL: the same gap at the end of the solve (0.0 by default; >= 0);
-        the gap shrinks from the start gap to this one."""
+        """RECORD_TO_RECORD_TRAVEL: the gap at the end of the solve (0.0 by default; >= 0)."""
         late_acceptance_size: int
         """LATE_ACCEPTANCE: 0 = auto: clamp(16 * operation rows, 400, 3200)."""
 
@@ -441,7 +439,7 @@ def constraint_items(schedule: SemiconductorSchedule) -> dict[str, list[int]]:
     """Per-item raw costs (one item per lot, route pair, machine, window, ...)."""
 
 class ConstraintInfo(NamedTuple):
-    """One constraint-catalog row, read off the C++ default assembly."""
+    """One row of the constraint catalog."""
 
     name: str
     default_level: Literal["hard", "medium", "soft"]

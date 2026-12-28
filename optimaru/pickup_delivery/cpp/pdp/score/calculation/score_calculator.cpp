@@ -16,9 +16,8 @@ namespace pdp {
 
 namespace {
 
-// The default assembly is checked against this score, so it reads the same
-// constants the components carry. Integral, so every level is computed
-// in int64 (the medium weight is in medium units; toEngineScore folds it).
+// The components' own default weights. They are integral, so the score is computed exactly, in
+// int64 (the medium weight is in medium units; toEngineScore folds it).
 constexpr auto kCapacityWeight = static_cast<std::int64_t>(VehicleCapacityCost::kDefaultWeight);
 constexpr auto kTimeWindowWeight = static_cast<std::int64_t>(MaxEndTimeCost::kDefaultWeight);
 constexpr auto kPairedWeight = static_cast<std::int64_t>(PairedRequestCost::kDefaultWeight);

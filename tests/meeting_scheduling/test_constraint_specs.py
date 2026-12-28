@@ -1,8 +1,5 @@
-"""optimaru.meeting_scheduling.constraints — an API for picking the cost function declaratively.
-
-Spot checks of individual constraint values live in `test_constraints.py`. This
-file covers the selection path that picks "which constraints are on", the
-catalog (`constraint_info()`), the knobs, the medium level and repeated picks.
+"""The constraint specs of `optimaru.meeting_scheduling`: selection, the catalog, the five knobs and repeated
+picks.
 """
 
 from types import SimpleNamespace
@@ -57,7 +54,7 @@ def solve(constraints=None):
 
 
 def test_list_constraints_matches_the_spec_names():
-    """Names carried by specs must be names the core actually knows."""
+    """The core knows every spec's name."""
     # Unit constraints first, global constraints after — differs from emplace order.
     available = ms.list_constraints()
     assert available == [
@@ -88,7 +85,7 @@ def test_default_constraints_reproduce_the_full_recompute():
 
 
 def test_picking_a_subset_drops_the_other_terms():
-    """Unlisted constraints are not scored — the soft term disappears entirely."""
+    """Constraints left out are not scored."""
     baseline = solve()
     assert baseline.soft < 0
 
@@ -118,7 +115,6 @@ def test_level_can_be_flipped():
 
 
 def test_module_level_instances_keep_every_default():
-    """Module-level instances must keep the defaults (weight=None, level=None, exponent=1)."""
     instances = (
         overtime_cost,
         room_capacity_cost,
@@ -138,12 +134,9 @@ def test_module_level_instances_keep_every_default():
     assert [spec.name for spec in instances] == ms.list_constraints()
 
 
-# --- The catalog (constraint_info) -------------------------------------------
-
-
 def test_constraint_info_reports_the_cpp_defaults():
     """The defaults live in C++ only; constraint_info() reads them off the default assembly."""
-    # Not disruption_cost, the catalog's last row: it is in no default set (it needs a reference plan).
+    # disruption_cost is in no default set: it needs a reference plan.
     rows = [row for row in ms.constraint_info() if row.name != "disruption_cost"]
     assert [row.name for row in rows] == ms.list_constraints()
     assert [
@@ -178,7 +171,7 @@ def test_constraint_info_matches_the_raw_cost_metadata():
     """constraint_costs() reports the same defaults (weight, level) for every constraint,
     and every entry carries the domain's medium fold (1e6 into soft)."""
     raw = ms.constraint_costs(build_schedule())
-    # Not disruption_cost, the catalog's last row: it is in no default set (it needs a reference plan).
+    # disruption_cost is in no default set: it needs a reference plan.
     for row in ms.constraint_info():
         if row.name == "disruption_cost":
             continue
@@ -193,9 +186,6 @@ def test_constraint_info_matches_the_raw_cost_metadata():
         assert entry["medium_fold"] == {"kind": "into_soft", "unit": ms.MEDIUM_SCALE}
     assert ms.MEDIUM_SCALE == 1e6
     assert sorted(row.name for row in ms.constraint_info() if row.default_level == "medium") == sorted(MEDIUM)
-
-
-# --- The knobs ------------------------------------------------------------------
 
 
 def test_weight_none_means_the_component_default():
@@ -273,9 +263,6 @@ def test_demoting_both_mediums_scores_like_the_engine_on_a_solve():
     assert python.soft == pytest.approx(schedule.score.soft)
 
 
-# --- Pure-Python scoring (constraint_costs -> score) ------------------------
-
-
 def _solved(constraints=None):
     schedule = build_schedule()
     ms.solve(schedule, time_limit_seconds=0.4, random_seed=1, constraints=constraints)
@@ -323,11 +310,7 @@ def test_score_reproduces_the_engine_score_exactly():
     ],
 )
 def test_score_matches_the_engine_for_arbitrary_specs(specs):
-    """Rescoring a solution solved with arbitrary specs under those specs must equal the engine score.
-
-    exponent applies per unit (a (grain, room) cell) for the per-meeting constraints
-    and on the total for the pair constraints, so reproducing it needs the per-unit
-    raw costs — totals alone are not enough."""
+    """Rescoring a solve with the specs it was made with gives the engine's score."""
     schedule = _solved(specs)
     python = score(ms.constraint_costs(schedule), specs)
     assert python.hard == schedule.score.hard
@@ -335,11 +318,7 @@ def test_score_matches_the_engine_for_arbitrary_specs(specs):
 
 
 def test_score_is_additive_over_the_picked_constraints():
-    """The total score is the sum of per-constraint scores — unlisted terms simply drop out.
-
-    Hard rounding happens per unit contribution, so splitting by constraint and
-    summing gives the same value. "How much does this term add to the score"
-    can be read without rescoring."""
+    """The total is the sum of the single constraints' scores."""
     raw, _ = _raw()
     specs = get_constraints()
     full = score(raw, specs)
@@ -349,7 +328,7 @@ def test_score_is_additive_over_the_picked_constraints():
 
 
 def test_score_reweighting_is_linear_without_rescoring():
-    """Changing only the weight scales that term linearly — no rescoring."""
+    """Changing a weight scales its term linearly."""
     raw, _ = _raw()
     base = score(raw, [meeting_overlap_cost])
     ten = score(raw, [MeetingOverlapCost(weight=10)])
@@ -362,10 +341,7 @@ def test_score_reweighting_is_linear_without_rescoring():
 
 
 def test_naming_a_constraint_twice_scores_both_picks():
-    """A constraint may be picked several times: each pick is scored on its own.
-
-    The later pick does not replace the earlier one, nor is it an error: both are
-    instances with their own knobs, and they add up."""
+    """Each pick of a constraint is scored on its own, and the picks add up."""
     picks = [RoomConflictCost(), MeetingOverlapCost(weight=10), MeetingOverlapCost()]
     assert _engine_score(picks) == (0, -(10 + 10) * 2)  # overlap 2, default weight 10 twice
     assert get_constraints([RoomConflictCost(), RoomConflictCost()]) == [RoomConflictCost(), RoomConflictCost()]
@@ -469,7 +445,9 @@ def test_the_keys_follow_the_pick_order_of_each_name():
     ],
 )
 def test_offsets_by_hand_on_both_paths(pick, expected):
-    """threshold sign(x) max(0, |x| - offset)^e and literal (x - offset)^e: Python mirror == engine == hand."""
+    """Threshold sign(x) max(0, |x| - offset)^e and literal (x - offset)^e by hand: the mirror and the engine
+    agree.
+    """
     assert score(ms.constraint_costs(_attendance_clash()), [pick]) == expected
     raw = ms.constraint_costs(_attendance_clash(), [pick])
     entry = next(iter(raw.values()))
@@ -547,7 +525,7 @@ def test_any_flippable_constraint_may_move_onto_medium(spec, level, expected):
 
 
 def test_offset_zero_reproduces_the_plain_scores():
-    """offset 0 is the plain shaping in both modes, so a selection scores the same with or without it."""
+    """With offset 0 both modes give the plain shaping."""
     plain = [*HARD_PICKS, MeetingEndTimeCost(exponent=2), meeting_overlap_cost, preferred_attendance_conflict_cost]
     shifted = [
         *HARD_PICKS,
@@ -597,8 +575,6 @@ def test_full_assert_solves_with_repeats_and_offsets(picks):
     assert python.soft == pytest.approx(schedule.score.soft)
     assert score(ms.constraint_costs(schedule), picks) == python  # the default costs score the repeats too
 
-
-# --- clip=False with an offset stays off the hard score -------------------------------
 
 HARD_REFUSAL = (
     "constraint {q}: clip=False with a non-zero offset cannot be hard, because hard 0 must mean no "
@@ -685,7 +661,7 @@ def test_the_allowed_combinations_on_hard(pick, expected):
 
 
 def test_the_refusal_comes_after_every_knob_of_a_duck_typed_pick():
-    """The engine checks once a pick's knobs are all re-stated: the level a pick moves to decides."""
+    """The check runs after all knobs of a pick are read: the level it ends on decides."""
     moved = SimpleNamespace(name="overtime_cost", weight=3, level="soft", exponent=1.0, offset=0.5, clip=False)
     assert _pinned_solve([moved]) == (0, 36.0)
     kept = SimpleNamespace(name="overtime_cost", weight=3, level=None, exponent=1.0, offset=0.5, clip=False)

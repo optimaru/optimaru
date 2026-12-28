@@ -20,9 +20,7 @@
 #include "optimaru/move/custom/operators.hpp"
 #include "optimaru/utils/random.hpp"
 
-// A build's own moves (docs/build-extensions.md, "A build's own moves"): its header
-// registers a MoveExtension for this use case's solution type, which every engine
-// below adds before it solves. This repository has none.
+// A build's own moves (docs/build-extensions.md, "A build's own moves"). This repository has none.
 #if __has_include("bp/ext/moves.hpp")
 #include "bp/ext/moves.hpp"
 #endif
@@ -53,10 +51,9 @@ void prepareSolve(BinPackingProblem& problem) {
     ScoreCalculator::prepare(problem);
 }
 
-// The use case's own moves (in Python: config.custom_moves), each an entry of the
-// step's move table beside the small moves and the built-in strategies
-// (core/optimaru/move/move_table.hpp). To add a move:
-// write it in move/custom/ and register it here, behind a switch of the Config.
+// The use case's own moves (in Python: config.custom_moves), entries of the step's move table
+// (core/optimaru/move/move_table.hpp). To add one: write it in move/custom/ and register it here,
+// behind a switch of the Config.
 void registerMoves(optimaru::Solver<BinPackingProblem>& engine, const Solver::Config& config,
                    const BinPackingProblem& problem) {
     if (config.empty_bin_moves && problem.itemCount() >= 2)
@@ -78,8 +75,8 @@ void registerMoves(optimaru::Solver<BinPackingProblem>& engine, const Solver::Co
 void runEngine(const Solver::Config& config, BinPackingProblem& problem,
                optimaru::Objective<BinPackingProblem>& calculator, bool built) {
     optimaru::Settings engineConfig = optimaru::settings_from(config);
-    // Built by constructBins, not seeded by the caller: the construction
-    // portfolio (construct/construction_extension.hpp) may replace it.
+    // Built by constructBins, not given by the caller, so the construction portfolio
+    // (construct/construction_extension.hpp) may replace it.
     engineConfig.construction.prebuilt = built;
     // history_length 0 = auto-scale with the instance (see Config).
     engineConfig.acceptance.history_length =
@@ -187,8 +184,8 @@ void Solver::solve(BinPackingProblem& problem) {
                                         DecomposedCalculator calculator;
                                         addDefaultConstraints(calculator);
                                         searchOneStart(config, candidate, calculator);
-                                        // The final score: the full recompute, which scores the
-                                        // default constraints exactly as the default assembly does.
+                                        // The final score: a full recompute, equal to the default
+                                        // assembly's.
                                         candidate.score = ScoreCalculator::score(candidate);
                                     });
 }
@@ -200,9 +197,8 @@ void Solver::solve(BinPackingProblem& problem,
     problem.warmStart = false;  // a seed is used once
     if (!problem.items.empty()) searchOneStart(config_, problem, calculator);
 
-    // Score the final solution with the caller's constraint assembly (custom
-    // weights included) and leave the calculator primed on it, so
-    // constraint_totals() explains exactly this score.
+    // Score the best solution with the caller's assembly. The calculator stays on it, so
+    // constraint_totals() explains this score.
     calculator.rebuild(problem);
     problem.score = calculator.score();
 }

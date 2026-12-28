@@ -16,9 +16,7 @@
 #include "optimaru/settings.hpp"
 #include "optimaru/utils/random.hpp"
 
-// A build's own moves (docs/build-extensions.md, "A build's own moves"): its header
-// registers a MoveExtension for this use case's solution type, which every engine
-// below adds before it solves. This repository has none.
+// A build's own moves (docs/build-extensions.md, "A build's own moves"). This repository has none.
 #if __has_include("mnt/ext/moves.hpp")
 #include "mnt/ext/moves.hpp"
 #endif
@@ -85,8 +83,8 @@ optimaru::Settings buildEngineConfig(const Solver::Config& config,
                     ? config.history_length
                     : std::clamp<std::size_t>(8 * schedule.jobs.size(), 400, 3200);
     // A limit that comes before late acceptance has converged ends on a descent
-    // (AcceptanceSettings::closing_descent). A length the caller set may be
-    // the one that converges at the limit, which a descent would cut short.
+    // (AcceptanceSettings::closing_descent). Not for a length the caller set: that one may converge
+    // at the limit.
     if (config.history_length == 0) engineConfig.acceptance.closing_descent = 0.1;
     // Restart late acceptance with a doubled history when the search stalls
     // (see AcceptanceSettings::history_growth). Measured on the five instances
@@ -108,10 +106,9 @@ optimaru::Settings buildEngineConfig(const Solver::Config& config,
 // InsertJobMove's part of the use-case share, against 1 for change and swap together.
 constexpr double kInsertJobWeight = 0.3;
 
-// The use case's own moves (in Python: config.custom_moves), each an entry of the
-// step's move table beside the small moves and the built-in strategies
-// (core/optimaru/move/move_table.hpp). To add a move:
-// write it in move/custom/ and register it here, behind a switch of the Config.
+// The use case's own moves (in Python: config.custom_moves), entries of the step's move table
+// (core/optimaru/move/move_table.hpp). To add one: write it in move/custom/ and register it here,
+// behind a switch of the Config.
 void registerMoves(optimaru::Solver<MaintenanceSchedule>& engine, const Solver::Config& config,
                    const MaintenanceSchedule& schedule,
                    const optimaru::DecomposedObjective<MaintenanceSchedule>& calculator) {
@@ -258,13 +255,12 @@ void Solver::solve(MaintenanceSchedule& schedule) {
         };
     }
 
-    // Construction heuristic + late-acceptance local search (+ ALNS kicks).
     optimaru::Solver<MaintenanceSchedule> engine(std::move(engineConfig));
     if (config_.stop_flag) engine.share_stop_flag(config_.stop_flag);
     registerMoves(engine, config_, schedule, calculator);
     engine.solve(schedule, calculator);
 
-    // The authoritative final score: a full recompute on the best solution.
+    // The final score: a full recompute on the best solution.
     schedule.score = ScoreCalculator::score(schedule);
 }
 
@@ -287,9 +283,8 @@ void Solver::solve(MaintenanceSchedule& schedule,
         engine.solve(schedule, calculator);
     }
 
-    // Score the final solution with the caller's constraint assembly (custom
-    // weights included) and leave the calculator primed on it, so
-    // constraint_totals() explains exactly this score.
+    // Score the best solution with the caller's assembly. The calculator stays on it, so
+    // constraint_totals() explains this score.
     calculator.rebuild(schedule);
     schedule.score = calculator.score();
 }

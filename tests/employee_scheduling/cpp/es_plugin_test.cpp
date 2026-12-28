@@ -273,9 +273,6 @@ void verifyCatalog() {
           "WorkerDayCountInRangeCost refuses a day range outside the horizon limit");
 }
 
-// ---------------------------------------------------------------------------
-// (b) default assembly == full recompute
-// ---------------------------------------------------------------------------
 void verifyDefaultAssemblyEqualsFull() {
     std::printf("== (b) default assembly == full recompute ==\n");
     EmployeeSchedule s = buildRoster(3);

@@ -208,10 +208,8 @@ void ScoreCalculator::prepare(ConferenceSchedule& schedule) {
     schedule.prepared = true;
 }
 
-// The monolithic score is the default assembly (cs/constraints.hpp), so the
-// weighted totals read the same kDefaultWeight constants the components carry
-// (kHardWeight / kSoftWeight check that each one is integral and on the level
-// it is summed into).
+// The components' own default weights; kHardWeight / kSoftWeight check that each is integral and on
+// the level it is summed into.
 std::int64_t Breakdown::hardTotal() const {
     return kHardWeight<TalkTypeIncompatibilityCost> * talkTypeIncompatibilityCost +
            kHardWeight<RoomUnavailabilityCost> * roomUnavailabilityCost +

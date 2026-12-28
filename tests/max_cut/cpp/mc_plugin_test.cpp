@@ -269,9 +269,6 @@ void verifyOverrides() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (e) constraint_totals() explains the score.
-// -------------------------------------------------------------------------
 void verifyConstraintTotals() {
     std::printf("== (e) constraintTotals() ==\n");
     MaxCutProblem p = randomInstance(30, 41);
@@ -295,9 +292,6 @@ void verifyConstraintTotals() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (f) ScoreChecks::Full solve on the plugin path.
-// -------------------------------------------------------------------------
 bool fullAssertSolve(MaxCutProblem& p, ConstraintAssembly assembly, const std::string& label) {
     Solver::Config config;
     config.time_limit = std::chrono::seconds(10);
@@ -393,9 +387,6 @@ void verifyAssemblyBuilder() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (h) Raw costs by hand, read through constraint_costs().
-// -------------------------------------------------------------------------
 using Costs = std::vector<double>;
 
 Costs rawCosts(MaxCutProblem& problem, const std::string& name) {

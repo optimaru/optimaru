@@ -104,8 +104,7 @@ PYBIND11_MODULE(_core, m) {
             .def_readwrite("teams", &TournamentSchedule::teams)
             .def_readwrite("days", &TournamentSchedule::days)
             .def_readwrite("unavailability_penalties", &TournamentSchedule::unavailabilityPenalties)
-            // NOTE: element access returns copies; use set_assignment for bulk
-            // team writes.
+            // Element access returns copies; write many team values with set_assignment.
             .def_readwrite("team_assignments", &TournamentSchedule::teamAssignments)
             .def_readonly("score", &TournamentSchedule::score)
             .def("team_count", &TournamentSchedule::teamCount)
@@ -167,11 +166,9 @@ PYBIND11_MODULE(_core, m) {
             // on_new_best.
             .def("solve", py::overload_cast<TournamentSchedule&>(&Solver::solve),
                  py::arg("schedule"), py::call_guard<py::gil_scoped_release>())
-            // Same solve, scored by a caller-chosen constraint set (see
-            // optimaru.tournament_scheduling.constraints). The picks replace the defaults;
-            // None keeps them. A name may be picked several times: every pick is
-            // its own instance (a fresh copy of the default component) with its
-            // own knobs.
+            // The same solve, scored by the constraints given
+            // (optimaru.tournament_scheduling.constraints); None = the default set. A name may be
+            // picked several times, each pick with its own knobs.
             .def(
                     "solve_with_constraints",
                     [](Solver& solver, TournamentSchedule& schedule,
@@ -182,16 +179,14 @@ PYBIND11_MODULE(_core, m) {
                     },
                     py::arg("schedule"), py::arg("constraints") = py::none());
 
-    // constraint_costs(), list_constraints() and constraint_info(), off the
-    // default assembly. In constraint_costs() the scoped team_unavailability_cost
-    // lists the teams it evaluates (those with an unavailability fact) as "units".
-    // Both check the schedule's indices first (ScoreCalculator::validate), like every entry
-    // point that scores: the fields are writable from Python.
+    // In constraint_costs() the scoped team_unavailability_cost lists the teams it evaluates (those
+    // with an unavailability fact) as "units". Both check the schedule's indices first
+    // (ScoreCalculator::validate), like every entry point that scores: the fields are writable from
+    // Python.
     opy::bind_constraints<TournamentSchedule>(
             m, "schedule", [] { return defaultConstraints(); }, &validateSchedule);
 
-    // recommend_placements() and explain_placements() on the objective of
-    // constraint_costs(). A value is a team name.
+    // A value is a team name.
     opy::PlacementNames<TournamentSchedule> names;
     names.noun = "team assignment";
     names.element = [](const TournamentSchedule& s, int i) {

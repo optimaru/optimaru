@@ -18,7 +18,7 @@ def _problem(**fields) -> AssemblyLineBalancingProblemModel:
 
 
 def _no_search() -> SolverConfig:
-    """Construction only: a zero time budget stops before the first step (step_count_limit = 0 means "no limit")."""
+    """Construction only: a zero time budget stops before the first step (a step limit of 0 means none)."""
     config = SolverConfig()
     config.stop.time_limit_seconds = 0
     return config

@@ -81,9 +81,6 @@ void randomizeRoutes(PdpRoutePlan& plan, std::mt19937_64& rng, double poolRate) 
     }
 }
 
-// -------------------------------------------------------------------------
-// (a) The default assembly == the full recompute.
-// -------------------------------------------------------------------------
 void verifyAssemblyParity() {
     std::printf("== (a) Default assembly == ScoreCalculator::score ==\n");
     PdpRoutePlan plan = buildRandomInstance(20, 4, /*seed=*/11);
@@ -192,9 +189,6 @@ void verifyPartialAssemblies() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (d) Metadata overrides.
-// -------------------------------------------------------------------------
 void verifyOverrides() {
     std::printf("== (d) Weight / level overrides ==\n");
     PdpRoutePlan plan = buildRandomInstance(16, 3, /*seed=*/31);
@@ -223,9 +217,6 @@ void verifyOverrides() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (e) constraint_totals(): the per-constraint breakdown adds up.
-// -------------------------------------------------------------------------
 void verifyConstraintTotals() {
     std::printf("== (e) constraintTotals() explains the score ==\n");
     PdpRoutePlan plan = buildRandomInstance(14, 3, /*seed=*/9);
@@ -238,8 +229,7 @@ void verifyConstraintTotals() {
     calculator.rebuild(plan);
     const optimaru::Score score = calculator.score();
 
-    // A medium total is in medium units (not multiplied by the fold), so it
-    // is folded here the way the calculator folds its medium accumulator.
+    // A medium total is in medium units: fold it as the calculator does.
     double hard = 0.0;
     double soft = 0.0;
     for (const optimaru::ConstraintTotal& total : calculator.constraint_totals()) {
@@ -623,9 +613,6 @@ void verifyRawCostsByHand() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (j) The catalog read off the default assembly == the components' constants.
-// -------------------------------------------------------------------------
 template <typename Component>
 bool rowIs(const optimaru::ConstraintInfo& row, const char* name, optimaru::Level level,
            double weight, bool is_global) {
@@ -641,8 +628,7 @@ void verifyCatalog() {
     const auto rows = defaultConstraints().info();
     check(rows.size() == 24, "24 catalog rows");
     if (rows.size() != 24) return;
-    // Unit constraints first, then the globals, in emplace order: the
-    // list_constraints() order.
+    // The list_constraints() order: unit constraints, then the globals.
     check(rowIs<VehicleCapacityCost>(rows[0], "vehicleCapacityCost", Level::Hard, 1.0, false) &&
                   rowIs<MaxEndTimeCost>(rows[1], "maxEndTimeCost", Level::Hard, 1.0, false) &&
                   rowIs<TravelTimeCost>(rows[2], "travelTimeCost", Level::Soft, 1.0, false) &&
@@ -815,12 +801,8 @@ void verifyMediumIncremental() {
     std::printf("\n");
 }
 
-// -------------------------------------------------------------------------
-// (l) Repeated components and offsets. A repeat is a fresh copy of a
-// default component (another defaultConstraints(), the one name kept, its
-// knobs re-stated) appended with add_instances(), as the Python bindings
-// build it from a pick list.
-// -------------------------------------------------------------------------
+// A copy of a default component, for add_instances(): the way the Python bindings build a repeated
+// pick.
 ConstraintAssembly copyOf(const std::string& name) {
     ConstraintAssembly copy = defaultConstraints();
     copy.only({name});

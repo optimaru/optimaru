@@ -16,9 +16,7 @@
 #include "optimaru/settings.hpp"
 #include "optimaru/utils/random.hpp"
 
-// A build's own moves (docs/build-extensions.md, "A build's own moves"): its header
-// registers a MoveExtension for this use case's solution type, which every engine
-// below adds before it solves. This repository has none.
+// A build's own moves (docs/build-extensions.md, "A build's own moves"). This repository has none.
 #if __has_include("st/ext/moves.hpp")
 #include "st/ext/moves.hpp"
 #endif
@@ -144,11 +142,9 @@ bool allowsUnassigned(const DecomposedCalculator& calculator) {
     return true;
 }
 
-// The use case's own moves (in Python: config.custom_moves), each an entry of the
-// step's move table beside the small moves and the built-in strategies
-// (core/optimaru/move/move_table.hpp). To add a move:
-// write it in move/custom/ and register it here, behind a switch of the Config.
-// Which lessons break a hard constraint the moves ask the calculator
+// The use case's own moves (in Python: config.custom_moves), entries of the step's move table
+// (core/optimaru/move/move_table.hpp). To add one: write it in move/custom/ and register it here,
+// behind a switch of the Config. Which lessons break a hard constraint the moves ask the calculator
 // (violating_entity).
 void registerMoves(optimaru::Solver<Timetable>& engine, const Solver::Config& config,
                    const GuidedSetup& setup, const DecomposedCalculator& calculator) {
@@ -212,7 +208,7 @@ void Solver::solve(Timetable& table) {
     weightedDefaults(config_.weights).into(calculator);
     solve(table, calculator);
 
-    // The authoritative final score: a full recompute on the best solution.
+    // The final score: a full recompute on the best solution.
     table.score = ScoreCalculator::score(table, config_.weights);
 }
 
@@ -241,15 +237,13 @@ void Solver::solve(Timetable& table, optimaru::DecomposedObjective<Timetable>& c
         };
     }
 
-    // Construction heuristic + late-acceptance local search (+ ALNS kicks).
     optimaru::Solver<Timetable> engine(std::move(engineConfig));
     if (config_.stop_flag) engine.share_stop_flag(config_.stop_flag);
     registerMoves(engine, config_, setup, calculator);
     engine.solve(table, calculator);
 
-    // Score the final solution with the caller's constraint assembly (custom
-    // weights included) and leave the calculator primed on it, so
-    // constraint_totals() explains exactly this score (the es pattern).
+    // Score the best solution with the caller's assembly. The calculator stays on it, so
+    // constraint_totals() explains this score.
     calculator.rebuild(table);
     table.score = calculator.score();
 }

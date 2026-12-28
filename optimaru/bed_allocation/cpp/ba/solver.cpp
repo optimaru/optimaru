@@ -14,9 +14,7 @@
 #include "optimaru/solver.hpp"
 #include "optimaru/settings.hpp"
 
-// A build's own moves (docs/build-extensions.md, "A build's own moves"): its header
-// registers a MoveExtension for this use case's solution type, which every engine
-// below adds before it solves. This repository has none.
+// A build's own moves (docs/build-extensions.md, "A build's own moves"). This repository has none.
 #if __has_include("ba/ext/moves.hpp")
 #include "ba/ext/moves.hpp"
 #endif
@@ -48,8 +46,8 @@ optimaru::Settings configureEngine(const Solver::Config& config, const BedPlan& 
                     ? config.history_length
                     : std::clamp<std::size_t>(8 * plan.stays.size(), 8000, 12000);
     // A limit that comes before late acceptance has converged ends on a descent
-    // (AcceptanceSettings::closing_descent). A length the caller set may be
-    // the one that converges at the limit, which a descent would cut short.
+    // (AcceptanceSettings::closing_descent). Not for a length the caller set: that one may converge
+    // at the limit.
     if (config.history_length == 0) engineConfig.acceptance.closing_descent = 0.1;
     // Restart late acceptance with a doubled history when the search stalls
     // (see AcceptanceSettings::history_growth). Measured on the six instances
@@ -146,9 +144,8 @@ void Solver::solve(BedPlan& plan) {
     // the very plan its start solves instead of a solution shared across
     // threads.
     const auto solveOne = [](const Config& config, BedPlan& candidate, int) {
-        // Construction heuristic + late-acceptance local search (+ ALNS kicks).
         solveSingle(config, candidate);
-        // The authoritative final score: a full recompute on the best solution.
+        // The final score: a full recompute on the best solution.
         ScoreCalculator::score(candidate);
     };
     optimaru::solve_parallel_starts(config_, plan, solveOne);

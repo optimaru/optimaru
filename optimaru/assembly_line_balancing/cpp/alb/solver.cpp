@@ -17,9 +17,7 @@
 #include "optimaru/move/custom/operators.hpp"
 #include "optimaru/utils/random.hpp"
 
-// A build's own moves (docs/build-extensions.md, "A build's own moves"): its header
-// registers a MoveExtension for this use case's solution type, which every engine
-// below adds before it solves. This repository has none.
+// A build's own moves (docs/build-extensions.md, "A build's own moves"). This repository has none.
 #if __has_include("alb/ext/moves.hpp")
 #include "alb/ext/moves.hpp"
 #endif
@@ -166,7 +164,7 @@ private:
 
     std::shared_ptr<const std::vector<int>> rank_;  // topological rank per task
 
-    // Scratch, reused across moves (no per-move allocation).
+    // Scratch, reused across moves.
     std::vector<std::int64_t> load_;
     std::vector<int> count_;
     std::vector<int> used_;
@@ -192,10 +190,9 @@ std::shared_ptr<const std::vector<int>> construct(AssemblyLineBalancingProblem& 
     return rank;
 }
 
-// The use case's own moves (in Python: config.custom_moves), each an entry of the
-// step's move table beside the small moves and the built-in strategies
-// (core/optimaru/move/move_table.hpp). To add a move:
-// write it in move/custom/ and register it here, behind a switch of the Config.
+// The use case's own moves (in Python: config.custom_moves), entries of the step's move table
+// (core/optimaru/move/move_table.hpp). To add one: write it in move/custom/ and register it here,
+// behind a switch of the Config.
 void registerMoves(optimaru::Solver<AssemblyLineBalancingProblem>& engine,
                    const Solver::Config& config, const AssemblyLineBalancingProblem& problem,
                    const std::shared_ptr<const std::vector<int>>& rank) {
@@ -212,16 +209,16 @@ void runEngine(const Solver::Config& config, AssemblyLineBalancingProblem& probl
                const std::shared_ptr<const std::vector<int>>& rank,
                optimaru::Objective<AssemblyLineBalancingProblem>& calculator, bool built) {
     optimaru::Settings engineConfig = optimaru::settings_from(config);
-    // Built by the domain construction, not seeded by the caller: the
-    // construction portfolio (construct/construction_extension.hpp) may replace it.
+    // Built by the domain construction, not given by the caller, so the construction portfolio
+    // (construct/construction_extension.hpp) may replace it.
     engineConfig.construction.prebuilt = built;
     engineConfig.acceptance.history_length =
             config.history_length != 0
                     ? config.history_length
                     : std::clamp<std::size_t>(8 * problem.tasks.size(), 400, 3200);
     // A limit that comes before late acceptance has converged ends on a descent
-    // (AcceptanceSettings::closing_descent). A length the caller set may be
-    // the one that converges at the limit, which a descent would cut short.
+    // (AcceptanceSettings::closing_descent). Not for a length the caller set: that one may converge
+    // at the limit.
     if (config.history_length == 0) engineConfig.acceptance.closing_descent = 0.1;
     engineConfig.moves.change_weight = config.change_weight;
     engineConfig.moves.swap_weight = config.swap_weight;
@@ -260,8 +257,7 @@ void searchConstructed(const Solver::Config& config, AssemblyLineBalancingProble
     DecomposedCalculator calculator;
     addDefaultConstraints(calculator);
     runEngine(config, problem, rank, calculator, built);
-    // The final score: the full recompute, which scores the default
-    // constraints exactly as the default assembly does.
+    // The final score: a full recompute, equal to the default assembly's.
     problem.score = ScoreCalculator::score(problem);
 }
 
@@ -296,9 +292,8 @@ void Solver::solve(AssemblyLineBalancingProblem& problem,
     problem.warmStart = false;  // a seed is used once
     if (!problem.tasks.empty()) runEngine(config_, problem, rank, calculator, built);
 
-    // Score the final solution with the caller's constraint assembly (custom
-    // weights included) and leave the calculator primed on it, so
-    // constraint_totals() explains exactly this score.
+    // Score the best solution with the caller's assembly. The calculator stays on it, so
+    // constraint_totals() explains this score.
     calculator.rebuild(problem);
     problem.score = calculator.score();
 }

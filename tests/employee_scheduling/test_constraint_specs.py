@@ -320,11 +320,6 @@ def test_the_run_repair_default_is_the_same_on_both_sides():
     )
 
 
-# ---------------------------------------------------------------------------
-# The knobs
-# ---------------------------------------------------------------------------
-
-
 def test_specs_carry_the_documented_defaults():
     """Spec knobs default to weight None (= the C++ default), hard None, exponent 1.0."""
     for spec in get_constraints():
@@ -573,7 +568,9 @@ def test_the_keys_follow_the_pick_order_of_each_name():
     ],
 )
 def test_offsets_by_hand_on_both_paths(pick, expected):
-    """threshold sign(x) max(0, |x| - offset)^e and literal (x - offset)^e: Python mirror == engine == hand."""
+    """Threshold sign(x) max(0, |x| - offset)^e and literal (x - offset)^e by hand: the mirror and the engine
+    agree.
+    """
     raw = es.constraint_costs(reference_schedule(), [pick])
     entry = next(iter(raw.values()))
     assert (entry["offset"], entry["clip"]) == (float(pick.offset), pick.clip)
@@ -821,7 +818,7 @@ def test_add_takes_the_offset_and_clip_knobs():
 
 
 def test_offset_zero_reproduces_the_plain_scores():
-    """offset 0 is the plain shaping in both modes, so a selection scores the same with or without it."""
+    """With offset 0 both modes give the plain shaping."""
     plain = [*get_constraints(), UndesiredDayCost(exponent=2), DayPatternCost(pattern="WORK,WORK")]
     defaults = [type(spec)(offset=0.0, clip=False) for spec in get_constraints()]  # every default, offset 0
     shifted = [
@@ -884,10 +881,6 @@ def test_a_solve_with_repeated_and_shifted_picks_reports_the_mirror_score(picks)
     assert python.hard == reported.hard == fresh.hard
     assert python.soft == pytest.approx(reported.soft) == pytest.approx(fresh.soft)
 
-
-# ---------------------------------------------------------------------------
-# clip=False with an offset stays off the hard score
-# ---------------------------------------------------------------------------
 
 HARD_REFUSAL = (
     "constraint {q}: clip=False with a non-zero offset cannot be hard, because hard 0 must mean no "
@@ -970,7 +963,7 @@ def test_the_allowed_combinations_on_hard(pick, expected):
 
 
 def test_the_refusal_comes_after_every_knob_of_a_duck_typed_pick():
-    """The engine checks once a pick's knobs are all re-stated: the level a pick moves to decides."""
+    """The check runs after all knobs of a pick are read: the level it ends on decides."""
     moved = SimpleNamespace(
         name="employee_unavailability_cost", weight=3, level="soft", exponent=1.0, offset=0.5, clip=False
     )

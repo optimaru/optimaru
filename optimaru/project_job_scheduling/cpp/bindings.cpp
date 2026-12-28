@@ -24,9 +24,7 @@
 #include "optimaru/python/score_binding.hpp"
 #include "optimaru/utils/value_range.hpp"
 
-// Constraints a build scores beyond the default assembly (optimaru::python::ConstraintExtension,
-// constraint_binding.hpp). This repository has none: the header exists only in builds that add
-// them.
+// A build's own constraints (optimaru::python::ConstraintExtension). This repository has none.
 #if __has_include("pjs/ext/constraints.hpp")
 #include "pjs/ext/constraints.hpp"
 #endif
@@ -174,8 +172,7 @@ PYBIND11_MODULE(_core, m) {
             .def_readonly("projects", &ProjectJobSchedule::projects)
             .def_readonly("resources", &ProjectJobSchedule::resources)
             .def_readonly("jobs", &ProjectJobSchedule::jobs)
-            // NOTE: element access returns copies; use set_assignment for bulk
-            // mode_delay writes.
+            // Element access returns copies; write many mode_delay values with set_assignment.
             .def_readonly("allocations", &ProjectJobSchedule::allocations)
             .def_readonly("delay_range_size", &ProjectJobSchedule::delayRangeSize)
             .def_readonly("score", &ProjectJobSchedule::score)
@@ -263,13 +260,11 @@ PYBIND11_MODULE(_core, m) {
             // workers can fire on_new_best.
             .def("solve", py::overload_cast<ProjectJobSchedule&>(&Solver::solve),
                  py::arg("schedule"), py::call_guard<py::gil_scoped_release>())
-            // Same solve, scored by a caller-chosen constraint set (see
-            // optimaru.project_job_scheduling.constraints). The picks replace the defaults; None
-            // keeps them. A name may be picked several times: every pick is its
-            // own instance (a fresh copy of the default component) with its own
-            // knobs. schedule.score then reports the three levels the assembly
-            // put the terms on (a medium constraint with level='soft' lands on
-            // soft).
+            // The same solve, scored by the constraints given
+            // (optimaru.project_job_scheduling.constraints); None = the default set. A name may be
+            // picked several times, each pick with its own knobs. schedule.score then reports the
+            // three levels the assembly put the terms on (a medium constraint with level='soft'
+            // lands on soft).
             .def(
                     "solve_with_constraints",
                     [](Solver& solver, ProjectJobSchedule& schedule,
@@ -280,15 +275,11 @@ PYBIND11_MODULE(_core, m) {
                     },
                     py::arg("schedule"), py::arg("constraints") = py::none());
 
-    // constraint_costs(), list_constraints() and constraint_info(), off the
-    // default assembly. All four constraints are global, so constraint_costs()
-    // reports one total each.
+    // All four constraints are global, so constraint_costs() reports one total each.
     opy::bind_constraints<ProjectJobSchedule>(
             m, "schedule", [] { return defaultConstraints(); }, &ScoreCalculator::prepare);
 
-    // recommend_placements() and explain_placements() on the objective of
-    // constraint_costs(). A value is an (execution mode id, delay) pair; the decoder schedules from
-    // it, as in a solve.
+    // A value is an (execution mode id, delay) pair; the decoder schedules from it, as in a solve.
     opy::PlacementNames<ProjectJobSchedule> names;
     names.noun = "allocation";
     names.element = [](const ProjectJobSchedule& s, int i) {

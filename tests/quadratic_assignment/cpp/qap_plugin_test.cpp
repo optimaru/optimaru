@@ -94,9 +94,6 @@ ConstraintAssembly shapedAssembly() {
             .soft("pinnedAssignmentsCost");
 }
 
-// -------------------------------------------------------------------------
-// (a) The default assembly == the full recompute.
-// -------------------------------------------------------------------------
 void verifyAssemblyParity() {
     std::printf("== (a) Default assembly == full recompute ==\n");
     int mismatches = 0;

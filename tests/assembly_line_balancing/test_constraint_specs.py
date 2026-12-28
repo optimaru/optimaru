@@ -1,7 +1,5 @@
-"""optimaru.assembly_line_balancing.constraints — an API for picking the cost function declaratively.
-
-"Which constraints are on", the catalog, the five knobs (the level included) and repeated
-picks are covered here.
+"""The constraint specs of `optimaru.assembly_line_balancing`: selection, the catalog, the five knobs and repeated
+picks.
 """
 
 from types import SimpleNamespace
@@ -142,7 +140,7 @@ def _with_workload(**knobs):
 
 
 def test_list_constraints_matches_the_spec_names():
-    """Names carried by specs must be names the core actually knows, in catalog order."""
+    """The core knows every spec's name, in the same order."""
     assert alb.list_constraints() == NAMES
     for spec in get_constraints():
         assert spec.name in alb.list_constraints()
@@ -156,7 +154,7 @@ def test_default_solve_equals_explicit_default_constraints():
 
 
 def test_picking_a_subset_drops_the_other_terms():
-    """Unlisted constraints are not scored — the soft term disappears entirely."""
+    """Constraints left out are not scored."""
     hard_only = solve([station_capacity_cost, task_precedence_cost])
     assert (hard_only.hard, hard_only.soft) == (0, 0.0)
 
@@ -205,12 +203,9 @@ def test_every_spec_has_labels_and_descriptions_in_both_languages():
         assert "Default:" in cls.__doc__
 
 
-# --- The catalog (constraint_info) -------------------------------------------
-
-
 def test_constraint_info_reports_the_cpp_defaults():
     """The defaults live in C++ only; constraint_info() reads them off the default assembly."""
-    # Not disruption_cost, the catalog's last row: it is in no default set (it needs a reference plan).
+    # disruption_cost is in no default set: it needs a reference plan.
     rows = [row for row in alb.constraint_info() if row.name != "disruption_cost"]
     assert [row.name for row in rows] == alb.list_constraints()
     assert [
@@ -225,7 +220,7 @@ def test_constraint_info_matches_the_raw_cost_metadata():
     """constraint_costs() reports the same defaults (weight, level) for every constraint, in catalog order."""
     raw = alb.constraint_costs(build_problem())
     assert list(raw) == alb.list_constraints()
-    # Not disruption_cost, the catalog's last row: it is in no default set (it needs a reference plan).
+    # disruption_cost is in no default set: it needs a reference plan.
     for row in alb.constraint_info():
         if row.name == "disruption_cost":
             continue
@@ -238,9 +233,6 @@ def test_constraint_info_matches_the_raw_cost_metadata():
         assert entry["global"] == (row.name in GLOBALS)
         assert (entry["name"], entry["label"]) == (row.name, "")
         assert "medium_fold" not in entry  # no medium level in this domain
-
-
-# --- The knobs ------------------------------------------------------------------
 
 
 def test_weight_none_means_the_component_default():
@@ -285,9 +277,6 @@ def test_exponent_shapes_per_station_and_global_totals():
         assert score(raw, [spec(exponent=2.0)]).hard == -1
 
 
-# --- Pure-Python scoring (constraint_costs -> score) ------------------------
-
-
 def test_score_equals_the_engine_for_the_default_assembly():
     problem = _solved()
     engine = alb.calculate_score(problem)
@@ -320,7 +309,7 @@ def test_score_equals_the_engine_for_the_default_assembly():
     ],
 )
 def test_score_matches_the_engine_for_arbitrary_specs(specs):
-    """Rescoring a solution solved with arbitrary specs under those specs must equal the engine score."""
+    """Rescoring a solve with the specs it was made with gives the engine's score."""
     problem = _solved(specs)
     python = score(alb.constraint_costs(problem), specs)
     assert python.hard == problem.score.hard
@@ -339,10 +328,7 @@ def test_score_is_additive_over_the_picked_constraints():
 
 
 def test_naming_a_constraint_twice_scores_both_picks():
-    """A constraint may be picked several times: each pick is scored on its own.
-
-    The later pick does not win in silence, nor is it an error: both are
-    instances with their own knobs, and they add up."""
+    """Each pick of a constraint is scored on its own, and the picks add up."""
     picks = [StationCapacityCost(), UsedStationsCost(weight=10), UsedStationsCost()]
     problem = _zero_budget_solve(fixture_h(), picks)
     assert (problem.score.hard, problem.score.soft) == (-1, -(10 + 1) * 3)
@@ -360,9 +346,6 @@ def test_unassigned_tasks_contribute_nothing():
     assert {name: sum(entry["costs"]) for name, entry in raw.items()} == dict.fromkeys(NAMES, 0)
     score_ = alb.calculate_score(problem)
     assert (score_.hard, score_.soft) == (0, 0.0)
-
-
-# --- repeated picks and the offset / clip knobs ------------------------------------
 
 
 def _zero_budget_solve(problem, picks):
@@ -465,7 +448,9 @@ def test_the_keys_follow_the_catalog_and_the_pick_order_of_each_name():
     ],
 )
 def test_offsets_by_hand_on_both_paths(pick, expected):
-    """threshold sign(x) max(0, |x| - offset)^e and literal (x - offset)^e: Python mirror == engine == hand."""
+    """Threshold sign(x) max(0, |x| - offset)^e and literal (x - offset)^e by hand: the mirror and the engine
+    agree.
+    """
     assert score(alb.constraint_costs(fixture_h()), [pick]) == expected
     raw = alb.constraint_costs(fixture_h(), [pick])
     entry = next(iter(raw.values()))
@@ -507,7 +492,7 @@ def test_the_scoped_constraints_report_and_charge_their_units_only():
 
 
 def test_offset_zero_reproduces_the_plain_scores():
-    """offset 0 is the plain shaping in both modes, so a selection scores the same with or without it."""
+    """With offset 0 both modes give the plain shaping."""
     plain = _with_workload(weight=2, exponent=2)
     shifted = [
         WorkloadImbalanceCost(weight=2, exponent=2, offset=0, clip=False)
@@ -570,9 +555,6 @@ def test_full_assert_solves_with_repeats_and_offsets(picks):
     assert score(alb.constraint_costs(core), picks) == python  # the default costs score the repeats too
 
 
-# --- Levels: hard and soft, each pick (a repeat included) on the level it names ------
-
-
 @pytest.mark.parametrize(
     ("picks", "expected"),
     [
@@ -597,7 +579,7 @@ def test_full_assert_solves_with_repeats_and_offsets(picks):
     ],
 )
 def test_levels_by_hand_on_both_paths(picks, expected):
-    """A pick's level moves its term, with the weight in units of that level: engine == mirror == hand."""
+    """A pick's level moves its term; the weight is in units of that level."""
     assert score(alb.constraint_costs(fixture_h()), picks) == expected
     raw = alb.constraint_costs(fixture_h(), picks)
     for pick, key in zip(picks, instance_keys(picks)):
@@ -609,7 +591,7 @@ def test_levels_by_hand_on_both_paths(picks, expected):
 
 @pytest.mark.parametrize("level", ["medium", Level.MEDIUM])
 def test_medium_is_refused_without_a_medium_level(level):
-    """The domain has no medium level: every path refuses the pick before scoring, a repeat too."""
+    """The use case has no medium level: every path refuses the pick, a repeat too."""
     message = "constraint 'used_stations_cost': this use case has no medium level"
     pick = UsedStationsCost(level=level)  # the spec cannot know the domain
     for picks in ([pick], [UsedStationsCost(), pick]):
@@ -624,8 +606,6 @@ def test_medium_is_refused_without_a_medium_level(level):
         with pytest.raises(ValueError, match=message):
             alb.calculate_score(fixture_h(), picks)
 
-
-# --- clip=False with an offset stays off the hard score -------------------------------
 
 HARD_REFUSAL = (
     "constraint {q}: clip=False with a non-zero offset cannot be hard, because hard 0 must mean no "
@@ -702,7 +682,7 @@ def test_the_allowed_combinations_on_hard(pick, expected):
 
 
 def test_the_refusal_comes_after_every_knob_of_a_duck_typed_pick():
-    """The engine checks once a pick's knobs are all re-stated: the level a pick moves to decides."""
+    """The check runs after all knobs of a pick are read: the level it ends on decides."""
     moved = SimpleNamespace(
         name="station_capacity_cost", weight=None, level="soft", exponent=1.0, offset=3.0, clip=False
     )

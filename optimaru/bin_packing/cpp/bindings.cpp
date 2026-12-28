@@ -1,7 +1,4 @@
-// pybind11 bindings for the bin-packing C++ domain.
-// The Python extension links the bp::* implementations and imports the
-// generic optimaru engine from core/optimaru; the engine itself is not
-// modified here.
+// Python bindings of the bin-packing use case.
 #include <pybind11/functional.h>  // std::function <-> Python callable (on_new_best)
 #include <pybind11/operators.h>
 #include <pybind11/pybind11.h>
@@ -23,9 +20,7 @@
 #include "optimaru/python/placement_binding.hpp"
 #include "optimaru/python/score_binding.hpp"
 
-// Constraints a build scores beyond the default assembly (optimaru::python::ConstraintExtension,
-// constraint_binding.hpp). This repository has none: the header exists only in builds that add
-// them.
+// A build's own constraints (optimaru::python::ConstraintExtension). This repository has none.
 #if __has_include("bp/ext/constraints.hpp")
 #include "bp/ext/constraints.hpp"
 #endif
@@ -116,9 +111,8 @@ PYBIND11_MODULE(_core, m) {
             // true = the next solve starts from the items' bins (a seed); every
             // solve clears it.
             .def_readwrite("warm_start", &BinPackingProblem::warmStart)
-            // No weight fields: weights come only from
-            // constraint selections; the defaults are the components'
-            // kDefaultWeight, reported by constraint_info().
+            // No weight fields: weights come from the constraint selection (defaults:
+            // constraint_info()).
             .def_readonly("score", &BinPackingProblem::score)
             .def("item_count", &BinPackingProblem::itemCount)
             .def("bins_used", &BinPackingProblem::binsUsed)
@@ -165,7 +159,7 @@ PYBIND11_MODULE(_core, m) {
             // in use). probability 0 = off (uniform over all n bins).
             .def_readwrite("value_recommender_probability",
                            &Solver::Config::value_recommender_probability)
-            // Assignment best-improvement descent strategy weight. 0 = off.
+            // Weight of the best-improvement descent. 0 = off.
             .def_readwrite("descent_weight", &Solver::Config::descent_weight)
             // Share of the steps the built-in strategies leave that may draw a macro move
             // (EmptyBinMove, RepackMove, TradeMove). 1 = engine default, every step the built-in
@@ -207,10 +201,8 @@ PYBIND11_MODULE(_core, m) {
             // The GIL is released so parallel workers can fire on_new_best.
             .def("solve", py::overload_cast<BinPackingProblem&>(&Solver::solve), py::arg("problem"),
                  py::call_guard<py::gil_scoped_release>())
-            // Same solve, scored by a caller-chosen constraint set (see
-            // optimaru.bin_packing.constraints). The picks replace the defaults; None
-            // keeps them. A name may be picked several times: every pick is its
-            // own instance (a fresh copy of the default component) with its own
+            // The same solve, scored by the constraints given (optimaru.bin_packing.constraints);
+            // None = the default set. A name may be picked several times, each pick with its own
             // knobs.
             .def(
                     "solve_with_constraints",
@@ -220,13 +212,11 @@ PYBIND11_MODULE(_core, m) {
                     },
                     py::arg("problem"), py::arg("constraints") = py::none());
 
-    // constraint_costs(), list_constraints() and constraint_info(), off the
-    // default assembly. The units of constraint_costs() are the bins.
+    // The units of constraint_costs() are the bins.
     opy::bind_constraints<BinPackingProblem>(
             m, "problem", [] { return defaultConstraints(); }, &ScoreCalculator::prepare);
 
-    // recommend_placements() and explain_placements() on the objective of
-    // constraint_costs(). A value is a bin number.
+    // A value is a bin number.
     opy::PlacementNames<BinPackingProblem> names;
     names.noun = "item";
     names.element = [](const BinPackingProblem& s, int i) {

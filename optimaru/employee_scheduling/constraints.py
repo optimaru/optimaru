@@ -75,7 +75,7 @@ from ._constraints._common import _EsConstraint as _EsConstraint
 from ._constraints._common import _Scoped as _Scoped
 from ._core import MAX_DAY as MAX_DAY
 
-# The spec classes, one per file, in definition order: the order of the reference docs.
+# In definition order, the order of the reference docs.
 # isort: off
 from ._constraints.required_skill_cost import RequiredSkillCost
 from ._constraints.employee_unavailability_cost import EmployeeUnavailabilityCost
@@ -328,13 +328,8 @@ _DEFAULTS: tuple[Constraint, ...] = (
 )
 
 
-# ---------------------------------------------------------------------------
-# Enterprise edition constraints
-# ---------------------------------------------------------------------------
-# Declared here so that code can name them, check their parameters and send them to the
-# optimaru API. This engine does not score them: a local solve, constraint_costs() or
-# score() with one of them raises optimaru.EnterpriseOnlyError (EnterpriseConstraint in
-# optimaru/_constraint.py). They are not part of get_constraints().
+# The Enterprise edition's constraints, solved on the optimaru API. This engine checks their parameters and
+# raises optimaru.EnterpriseOnlyError when asked to score one.
 
 
 #: Every Enterprise spec (see `enterprise_constraints()`): declared, checked and sent to the API, not scored here.
@@ -382,10 +377,11 @@ site_change_rest_cost = SiteChangeRestCost()
 
 
 def enterprise_constraints() -> list[Constraint]:
-    """The Enterprise edition's constraints of this use case: one ready-made instance each.
+    """The Enterprise edition's constraints of this use case, one ready-made instance each.
 
-    They are named and checked here and solved on the optimaru API by an account with the
-    Enterprise edition; this engine raises `optimaru.EnterpriseOnlyError` for them."""
+    An Enterprise account solves them on the optimaru API; this engine raises `optimaru.EnterpriseOnlyError` for
+    them.
+    """
     return _enterprise_constraints(globals())
 
 

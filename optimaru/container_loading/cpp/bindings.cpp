@@ -21,9 +21,7 @@
 #include "optimaru/python/placement_binding.hpp"
 #include "optimaru/python/score_binding.hpp"
 
-// Constraints a build scores beyond the default assembly (optimaru::python::ConstraintExtension,
-// constraint_binding.hpp). This repository has none: the header exists only in builds that add
-// them.
+// A build's own constraints (optimaru::python::ConstraintExtension). This repository has none.
 #if __has_include("cl/ext/constraints.hpp")
 #include "cl/ext/constraints.hpp"
 #endif
@@ -500,11 +498,9 @@ PYBIND11_MODULE(_core, m) {
             // on_new_best.
             .def("solve", py::overload_cast<ContainerLoadingProblem&>(&Solver::solve),
                  py::arg("problem"), py::call_guard<py::gil_scoped_release>())
-            // Same solve, scored by a caller-chosen constraint set (see
-            // optimaru.container_loading.constraints). The picks replace the
-            // defaults; None keeps them. A name may be picked several times:
-            // every pick is its own instance (a fresh copy of the default
-            // component) with its own knobs.
+            // The same solve, scored by the constraints given
+            // (optimaru.container_loading.constraints); None = the default set. A name may be
+            // picked several times, each pick with its own knobs.
             .def(
                     "solve_with_constraints",
                     [](Solver& solver, ContainerLoadingProblem& problem,
@@ -514,14 +510,12 @@ PYBIND11_MODULE(_core, m) {
                     },
                     py::arg("problem"), py::arg("constraints") = py::none());
 
-    // constraint_costs(), list_constraints() and constraint_info(), off the
-    // default assembly. The units of constraint_costs() are the containers.
+    // The units of constraint_costs() are the containers.
     opy::bind_constraints<ContainerLoadingProblem>(
             m, "problem", [] { return defaultConstraints(); }, &ScoreCalculator::prepare);
 
-    // recommend_placements() and explain_placements() on the objective of
-    // constraint_costs(). An item is placed alone at a position of a container's loading order; the
-    // decoder turns the order into the item's place, as in a solve.
+    // An item is placed alone at a position of a container's loading order; the decoder turns the
+    // order into the item's place, as in a solve.
     opy::PlacementNames<ContainerLoadingProblem> names;
     names.noun = "item";
     names.element = [](const ContainerLoadingProblem& s, int i) {

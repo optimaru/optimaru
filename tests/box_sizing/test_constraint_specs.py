@@ -1,4 +1,4 @@
-"""optimaru.box_sizing.constraints — an API for picking the cost function declaratively."""
+"""The constraint specs of `optimaru.box_sizing`: selection, the catalog, the five knobs and repeated picks."""
 
 import pytest
 
@@ -89,7 +89,7 @@ def test_module_level_instances_keep_every_default():
 
 
 def test_constraint_info_reports_the_cpp_defaults():
-    # Not disruption_cost, the catalog's last row: it is in no default set (it needs a reference plan).
+    # disruption_cost is in no default set: it needs a reference plan.
     rows = [row for row in bs.constraint_info() if row.name != "disruption_cost"]
     assert [row.name for row in rows] == NAMES
     assert [
@@ -108,7 +108,7 @@ def test_constraint_info_reports_the_cpp_defaults():
 
 def test_constraint_info_matches_the_raw_cost_metadata():
     raw = bs.constraint_costs(by_hand())
-    # Not disruption_cost, the catalog's last row: it is in no default set (it needs a reference plan).
+    # disruption_cost is in no default set: it needs a reference plan.
     for row in bs.constraint_info():
         if row.name == "disruption_cost":
             continue

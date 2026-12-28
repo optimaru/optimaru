@@ -1,5 +1,4 @@
-# bed_allocation: the C++ core, its demo and its tests. Added by the root CMakeLists.txt,
-# which defines the header-only engine target `optimaru`.
+# bed_allocation: the C++ core, its demo and its tests. Added by the root CMakeLists.txt.
 
 add_library(ba_core
     ba/score/calculation/score_calculator.cpp

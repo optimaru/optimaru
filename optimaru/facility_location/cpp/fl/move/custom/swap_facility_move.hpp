@@ -114,7 +114,7 @@ private:
     std::shared_ptr<std::vector<int>> nearest_;
     int reach_;
 
-    // Scratch, reused across moves (no per-move allocation).
+    // Scratch, reused across moves.
     FacilityPlan plan_;
     std::vector<int> closed_;
     std::vector<int> members_;

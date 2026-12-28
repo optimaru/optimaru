@@ -1,5 +1,4 @@
-# food_packaging: the C++ core, its demo and its tests. Added by the root CMakeLists.txt,
-# which defines the header-only engine target `optimaru`.
+# food_packaging: the C++ core, its demo and its tests. Added by the root CMakeLists.txt.
 
 add_library(fp_core
     fp/score/calculation/score_calculator.cpp

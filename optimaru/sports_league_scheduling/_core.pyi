@@ -41,14 +41,13 @@ from typing import Any, Literal, NamedTuple
 from optimaru.moves import MoveLibrary
 
 class Score:
-    """Two-level score (hard, soft). `hard` is the integer violation sum (0 == feasible); `soft`
-    is the objective. Lexicographic comparison (hard first)."""
+    """The score. `hard` is the sum of violations (0 = feasible), `soft` the objective. Hard is compared first."""
     @property
     def hard(self) -> int: ...
     @property
     def soft(self) -> float: ...
     def is_feasible(self) -> bool:
-        """True when hard >= 0: no hard constraint is violated."""
+        """True when no hard constraint is violated (hard >= 0)."""
 
 class Team:
     """Problem fact: a team. Matches reference teams by position in the team list."""
@@ -113,10 +112,9 @@ def calculate_score(schedule: LeagueSchedule) -> Score:
     """Full recompute of all 10 constraints (also stored in `schedule.score`)."""
 
 class SolverConfig:
-    """The solver settings, by stage of the solve: ``stop``, ``perturbation``, ``custom_moves``, ``moves``, ``selection``, ``acceptance``, ``ruin_recreate``, ``run``.
-
-    Read and write a setting as ``config.<group>.<name>``, or give whole groups when making it:
-    ``SolverConfig(stop={"time_limit_seconds": 10})``. See `optimaru._config`."""
+    """The solver settings, by stage of the solve. Read and write one as ``config.<group>.<name>``, or give whole
+    groups when making it: ``SolverConfig(stop={"time_limit_seconds": 10})``. See `optimaru._config`.
+    """
 
     def __init__(
         self,
@@ -139,17 +137,16 @@ class SolverConfig:
         """``config.construction``: The first solution s0."""
 
         portfolio: str
-        """The construction portfolio: "off" (default), "rotate" (start i of a multi-start
-        run uses construction i mod n) or "best" (every start runs every registered
-        construction and keeps the best). Without a registered construction it changes
-        nothing as long as the construction finishes within the time limit (under a
-        portfolio it stops there and places the rest without a scan: the result may
-        leave elements unassigned or break hard constraints). See
-        docs/build-extensions.md, "Constructions of your own"."""
+        """The construction portfolio: "off" (default), "rotate" (start i of a multi-start run uses construction i
+        mod n) or "best" (every start runs every registered construction and keeps the best). Under a portfolio
+        a construction stops at the time limit, which may leave elements unassigned or hard constraints broken.
+        See docs/build-extensions.md, "Constructions of your own".
+        """
         portfolio_seconds: float
-        """"best": the wall time all constructions of a start may take together. 0 = a
-        tenth of the time limit. "best" depends on the clock, so it is not reproducible for a
-        seed; "rotate" is, as long as the construction finishes within the time limit."""
+        """"best": the wall time all constructions of a start may take together; 0 = a tenth of the time limit.
+        "best" is not reproducible for a seed, "rotate" is (while the construction finishes within the time
+        limit).
+        """
 
     construction: Construction
     """The first solution s0."""
@@ -166,8 +163,7 @@ class SolverConfig:
         unimproved_step_limit: int
         """Step limit since the last new best; 0 disables."""
         target_score: tuple[int, float]
-        """Stop early once bestScore >= (hard, soft). (0, -inf) stops at the first
-        feasible."""
+        """(hard, soft): stop once the best score reaches this. (0, -inf) stops at the first feasible solution."""
 
     stop: Stop
     """When the search stops: the first limit reached."""
@@ -192,11 +188,11 @@ class SolverConfig:
         """Enable KempeChainMove: two rounds trade a ring of matches that share teams, so that every
         team still plays once in both."""
         libraries: Sequence[MoveLibrary]
-        """Moves of your own in C++: what `optimaru.moves.build` and `optimaru.moves.load`
-        return. None by default. See docs/move-libraries.md."""
+        """Moves of your own in C++, from `optimaru.moves.build` or `optimaru.moves.load`. None by default. See
+        docs/move-libraries.md.
+        """
         library_share: float
-        """The part of all steps, 0 to 1, that the libraries' moves take together (0.1); the
-        other moves share the rest as they would without a library."""
+        """The part of all steps, 0 to 1, that the libraries' moves take together (0.1)."""
 
     custom_moves: CustomMoves
     """A step's move: this use case's own move, and your own in C++ (`libraries`)."""
@@ -231,10 +227,11 @@ class SolverConfig:
         """``config.acceptance``: Whether the candidate becomes the current solution."""
 
         late_acceptance_size: int
-        """LA history length. 0 = automatic (clamp(32 * matches, 400, 3200)). The first stage's length: the search restarts with
-        a doubled history when it stalls and the next stage fits in the budget. A solve that starts
-        from a given solution keeps this one length.
-        The automatic length ends on a descent, which takes the last tenth of the limit; one of your own does not."""
+        """LA history length. 0 = automatic (clamp(32 * matches, 400, 3200)). It is the first stage's length: a
+        stalled search restarts with twice the history while the next stage fits in the budget, unless the solve
+        starts from a given solution. The automatic length ends on a descent over the last tenth of the limit;
+        one you set does not.
+        """
 
     acceptance: Acceptance
     """Whether the candidate becomes the current solution."""
@@ -268,10 +265,10 @@ class Solver:
         """Solves in place: writes matches[*].round and schedule.score."""
 
     def solve_with_constraints(self, schedule: LeagueSchedule, constraints: Iterable[Any] | None = ...) -> None:
-        """Score the same solve with a caller-chosen constraint set
-        (see optimaru.sports_league_scheduling.constraints). The given list replaces the default set; None
-        keeps the default set. A name may be picked several times: each pick is its own
-        instance with its own knobs, and the instances add up."""
+        """The same solve, scored by the constraints given (see `optimaru.sports_league_scheduling.constraints`);
+        None = the default set. A name may be picked several times, each pick with its own knobs, and the picks
+        add up.
+        """
 
 def list_constraints() -> list[str]:
     """Constraint names scored by this domain (default assembly order, snake_case: the
@@ -301,11 +298,12 @@ def recommend_placements(
     index), "score", "score_change" and "constraints". Read-only."""
 
 def explain_placements(schedule: LeagueSchedule, constraints: Iterable[Any] | None = None) -> dict[str, Any]:
-    """Per placed one, the score with the entity moved to its best other value ("alternative"), by
-    constraint; per unplaced one, its best place and "blocked_by". Read-only."""
+    """For each placed one, the score at its best other value ("alternative"), by constraint. For each unplaced
+    one, its best place and "blocked_by". Read-only.
+    """
 
 class ConstraintInfo(NamedTuple):
-    """One constraint-catalog row, read off the C++ default assembly."""
+    """One row of the constraint catalog."""
 
     name: str
     default_level: Literal["hard", "medium", "soft"]

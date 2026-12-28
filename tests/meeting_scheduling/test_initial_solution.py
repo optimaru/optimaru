@@ -19,7 +19,7 @@ def _value_count(model):
 
 
 def _construct(model):
-    """Construction only: step_count_limit = 0 means "no limit", a zero time budget stops before the first step."""
+    """Construction only: a zero time budget stops before the first step (a step limit of 0 means none)."""
     return ms.solve(model, time_limit_seconds=0, random_seed=1)
 
 
