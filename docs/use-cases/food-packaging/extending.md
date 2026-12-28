@@ -72,7 +72,7 @@ Pick what to build on, in [`score/constraint/common.hpp`](../../../optimaru/food
 
 namespace fp {
 
-// Off by default (weight 0). Minutes before the ideal end time, the mirror of afterIdealEndTimeCost.
+// Off by default (weight 0). Minutes before the ideal end time: mirrors afterIdealEndTimeCost.
 // Per line: the sum over its jobs of max(0, idealEndTime - end).
 struct BeforeIdealEndTimeCost final : detail::PerLineConstraint {
     static constexpr double kDefaultWeight = 0.0;
