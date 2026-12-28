@@ -8,9 +8,8 @@ if(NOT CMAKE_BUILD_TYPE)
     set(CMAKE_BUILD_TYPE Release)
 endif()
 
-# The engine: header-only, in core/optimaru/ (#include "optimaru/...").
-# Multi-start solves run on std::thread, so consumers link the platform's
-# thread library through the target.
+# The engine: header-only, in core/optimaru/ (#include "optimaru/..."). Multi-start solves need
+# threads.
 find_package(Threads REQUIRED)
 add_library(optimaru INTERFACE)
 add_library(optimaru::optimaru ALIAS optimaru)
@@ -18,14 +17,12 @@ target_include_directories(optimaru INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/core)
 target_compile_features(optimaru INTERFACE cxx_std_17)
 target_link_libraries(optimaru INTERFACE Threads::Threads)
 
-# Tests, demos and benches only when built standalone, not when pulled in via
-# add_subdirectory.
+# Tests, demos and benches only when built standalone.
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     enable_testing()
 
-    # Sanitizers for everything built below (tests, demos, benches), e.g.
-    # -DOPTIMARU_SANITIZE=address,undefined or -DOPTIMARU_SANITIZE=thread
-    # (docs/testing.md, "Sanitizers"). A finding fails the test that hit it.
+    # Sanitizers for the tests, demos and benches, e.g. address,undefined or thread
+    # (CONTRIBUTING.md, "Sanitizers").
     set(OPTIMARU_SANITIZE "" CACHE STRING
         "Sanitizers to build the tests with: address,undefined or thread (empty: none)")
     set_property(CACHE OPTIMARU_SANITIZE PROPERTY STRINGS "" "address,undefined" "thread")
@@ -73,9 +70,9 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
         target_link_libraries(run_extension_test PRIVATE optimaru)
         target_compile_options(run_extension_test PRIVATE -Wall -Wextra)
 
-        # Moves loaded into a running program: the test loads what these build. The third is the
-        # first with the id of other headers. Their writes are checked, as optimaru.moves builds a
-        # library, and so are the test's own moves.
+        # Libraries that move_library_test loads. The third is the first with the id of other
+        # headers. OPTIMARU_CHECK_WRITES checks their writes, as in a build by optimaru.moves, and
+        # those of the test's own moves.
         add_library(move_library_levels MODULE tests/engine/move_library/levels_library.cpp)
         add_library(move_library_lines MODULE tests/engine/move_library/lines_library.cpp)
         add_library(move_library_other_headers MODULE
@@ -97,8 +94,8 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
         target_compile_definitions(move_library_test PRIVATE OPTIMARU_CHECK_WRITES)
         add_dependencies(move_library_test ${move_libraries})
 
-        # The step-by-step example of docs/extending-step-by-step.md: built and
-        # checked with the engine tests so that its code keeps compiling.
+        # The example of docs/extending-step-by-step.md, built with the engine tests so that it
+        # keeps compiling.
         add_executable(extending_tutorial examples/extending/tutorial.cpp)
         target_link_libraries(extending_tutorial PRIVATE optimaru)
         target_compile_options(extending_tutorial PRIVATE -Wall -Wextra)
@@ -116,9 +113,8 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
         add_test(NAME extending_tutorial COMMAND extending_tutorial)
     endif()
 
-    # Use cases: each optimaru/<use case>/cpp/ builds its core library, its demo,
-    # the C++ tests in tests/<use case>/cpp/ and, where there is one, the quality
-    # bench in benchmarks/<slug>/cpp/.
+    # Each optimaru/<use case>/cpp/ builds its core library, its demo, the C++ tests in tests/<use
+    # case>/cpp/ and, where there is one, the quality bench in benchmarks/<slug>/cpp/.
     set(OPTIMARU_ALL_USE_CASES
         assembly_line_balancing bed_allocation bin_packing box_sizing conference_scheduling
         container_loading employee_scheduling facility_location flight_crew_scheduling
