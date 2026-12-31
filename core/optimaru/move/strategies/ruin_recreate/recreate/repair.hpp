@@ -233,7 +233,7 @@ private:
                     },
                     [&] { editor.insert(c.list, c.position, e); },
                     [&] { editor.remove(c.list, c.position); });
-            const Score score = hard_price_ ? hard_price_->priced(scored) : scored;
+            const Score score = priced(hard_price_, scored);
 
             if (!entry.evaluated || score > entry.best_score) {
                 entry.best_score = score;

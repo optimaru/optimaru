@@ -20,8 +20,12 @@ namespace optimaru {
 //
 // Only comparisons inside the search are priced. The best solution is always chosen by the real
 // score, hard before soft. Off until the search meets a feasible candidate that costs nothing on
-// the medium level: before that, hard comes first as usual. A medium unit is worth more than any
-// price, so a plan that has to leave visits out would otherwise trade hard points for them.
+// the medium level: before that, hard comes first as usual. One medium unit usually
+// outweighs many hard points at their price, so a plan that has to leave visits out would break
+// limits to serve them.
+//
+// What an acceptor remembers keeps the price of its time. That is on purpose: a step of the price
+// is small, and a new acceptor at each would forget the search's history.
 class HardPrice {
 public:
     // Candidates between two changes of the price, and the changes.
@@ -68,6 +72,11 @@ private:
     int seen_ = 0;
     int feasible_ = 0;
 };
+
+// `score` at the price, or as it is without one.
+inline Score priced(const HardPrice* price, const Score& score) {
+    return price != nullptr ? price->priced(score) : score;
+}
 
 }  // namespace optimaru
 

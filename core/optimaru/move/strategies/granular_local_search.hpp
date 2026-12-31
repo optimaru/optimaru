@@ -180,16 +180,13 @@ private:
     // Applies the first improving move around u and marks both lists it touched.
     bool improve_around(Editor<Solution>& editor, int u) {
         const Solution& solution = editor.solution();
-        const auto priced = [this](const Score& score) {
-            return hard_price_ ? hard_price_->priced(score) : score;
-        };
-        const Score current = priced(editor.score());
+        const Score current = priced(hard_price_, editor.score());
         const int lu = index_.list_of(u);
         const int pu = index_.position_of(u);
         const int su = Traits::list_size(solution, lu);
 
         auto try_move = [&](const ListMove& m) {
-            if (improves(priced(evaluate(editor, m)), current)) {
+            if (improves(priced(hard_price_, evaluate(editor, m)), current)) {
                 if (mark_near_) {
                     copy_list(editor.solution(), m.l1, before1_);
                     if (m.l2 != m.l1) copy_list(editor.solution(), m.l2, before2_);

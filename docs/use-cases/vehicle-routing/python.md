@@ -165,7 +165,7 @@ config.strategies.iterated_local_search_max_ruin = 20
 config.acceptance.adaptive_penalty = True
 ```
 
-`acceptance.adaptive_penalty` lets the search pass through plans that break a hard constraint, such as an overloaded vehicle. What a hard point costs follows the search, so that about half of the candidates are feasible. The plan you get is still the best one found, hard before soft. The penalty begins once a plan serves every visit: where vehicles are too few for that, the setting changes nothing.
+`acceptance.adaptive_penalty` lets the search pass through plans that break a hard constraint, such as an overloaded vehicle. What a hard point costs follows the search, so that about half of the candidates are feasible. The plan you get is still the best one found, hard before soft. The penalty begins once a plan serves every visit: where vehicles are too few for that, or the soft cost of the plan is 10^9 or more, the setting changes nothing.
 
 Mean gap to the best known distance, one start, 15 seconds, two seeds (2 cores, x86-64 Linux):
 
