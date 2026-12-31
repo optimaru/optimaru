@@ -78,7 +78,8 @@ def test_the_adaptive_penalty_returns_a_feasible_plan():
     priced = _solve_capacity(9, True)
     assert priced == _solve_capacity(9, True)
     assert priced != _solve_capacity(9, False)
-    _solve_capacity(9, True, steps=300, full=True)
+    # In fewer steps, as the full check is slow, but with the penalty at work.
+    assert _solve_capacity(9, True, steps=300, full=True) != _solve_capacity(9, False, steps=300)
 
 
 def test_the_adaptive_penalty_waits_while_visits_have_to_stay_out():

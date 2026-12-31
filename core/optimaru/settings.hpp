@@ -198,7 +198,8 @@ struct AcceptanceSettings {
     // solution is still chosen hard before soft. It begins with the first candidate that is
     // feasible and costs nothing on the medium level, so a plan that has to leave visits out is
     // searched as without it. The closing descent goes on without it. Ignored in a search in stages
-    // (history_growth), whose acceptors start from the unpriced score of the start.
+    // (history_growth), whose acceptors start from the unpriced score of the start. An
+    // acceptor of the caller's (Solver::set_acceptor_factory) is asked with priced scores too.
     bool adaptive_penalty = false;
 };
 
