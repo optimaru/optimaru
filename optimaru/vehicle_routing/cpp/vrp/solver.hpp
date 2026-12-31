@@ -126,6 +126,10 @@ public:
         // 600 visits up, 0.02 and 1 gave better routes.
         double driving_time_nearby_wait_weight = 0.0;
         double driving_time_nearby_late_weight = 0.0;
+
+        // Let the search pass through plans that break a hard constraint, at an adaptive price
+        // (AcceptanceSettings::adaptive_penalty). The best plan is still chosen hard before soft.
+        bool adaptive_penalty = false;
     };
 
     Solver() = default;

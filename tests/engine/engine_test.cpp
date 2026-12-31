@@ -39,6 +39,7 @@
 #include "optimaru/move/custom/operators.hpp"
 #include "optimaru/settings.hpp"
 #include "optimaru/solver.hpp"
+#include "optimaru/accept/hard_price.hpp"
 #include "optimaru/construct/construction_extension.hpp"
 #include "optimaru/solver_config.hpp"
 #include "optimaru/utils/worker_threads.hpp"
@@ -277,6 +278,35 @@ void testHistoryGrowth(const Score& separableOptimum) {
         threw = true;
     }
     check(!threw, "history growth passes ScoreChecks::Full");
+}
+
+// The price of a hard point (AcceptanceSettings::adaptive_penalty).
+void testHardPrice() {
+    using optimaru::HardPrice;
+    HardPrice price;
+    check(!price.on() && price.priced({-2, -5.0}) == Score{-2, -5.0},
+          "hard price: off, a score stays as it is");
+    check(!price.report({-1, -30.0}, -30.0, 10) && !price.on(),
+          "... and an infeasible candidate leaves it off");
+    check(!price.report({0, -1e9 - 30.0}, -30.0, 10) && !price.on(),
+          "... and so does one with a medium cost");
+    check(price.report({0, -30.0}, -30.0, 10) && price.price() == 3.0,
+          "... until the first feasible one, at the usual price");
+    check(price.priced({-2, -5.0}) == Score{0, -11.0}, "a hard point costs the price in soft ones");
+    // A window of infeasible candidates raises the price once, a feasible one lowers it once.
+    for (int i = 0; i + 1 < HardPrice::kWindow; ++i) price.report({-1, 0.0}, 0.0, 10);
+    check(price.price() == 3.0, "the price holds within a window");
+    check(!price.report({-1, 0.0}, 0.0, 10) && price.price() == 3.0 * HardPrice::kRaise,
+          "... and rises after one of infeasible candidates");
+    const double raised = price.price();
+    for (int i = 0; i < HardPrice::kWindow; ++i) price.report({0, 0.0}, 0.0, 10);
+    check(price.price() == raised * HardPrice::kLower, "... and falls after one of feasible ones");
+    for (int i = 0; i < 1000 * HardPrice::kWindow; ++i) price.report({0, 0.0}, 0.0, 10);
+    check(price.on() && price.price() >= HardPrice::kLeast, "... but never to 0");
+    for (int i = 0; i < 1000 * HardPrice::kWindow; ++i) price.report({-1, 0.0}, 0.0, 10);
+    check(price.price() == 3.0 * HardPrice::kMost, "... nor without end");
+    HardPrice free;
+    check(free.report({0, 0.0}, 0.0, 10) && free.on(), "a start at soft 0 still has a price");
 }
 
 // StallWatch on its own: a run is judged by its own best, and by how long it is given.
@@ -5459,6 +5489,7 @@ int main() {
     testScoresAgree();
     testFailingCustomMoveCostsNoSteps();
     testLnsEscapesLocalOptimum(optimum);
+    testHardPrice();
     testStallWatch();
     testHistoryStages();
     testOperatorPools();

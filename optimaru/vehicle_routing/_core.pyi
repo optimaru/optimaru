@@ -423,6 +423,11 @@ class SolverConfig:
         """
         record_to_record_end_gap: float
         """RECORD_TO_RECORD_TRAVEL: the gap at the end of the solve (0.0 by default; >= 0)."""
+        adaptive_penalty: bool
+        """Whether the search may pass through plans that break a hard constraint, at a price that keeps about half of
+        the candidates feasible (off by default). It begins once a plan leaves no visit out. The plan returned is
+        still the best one, hard before soft.
+        """
 
     acceptance: Acceptance
     """Whether the candidate becomes the current solution."""

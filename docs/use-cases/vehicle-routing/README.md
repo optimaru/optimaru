@@ -298,6 +298,7 @@ VehicleModel(id="rear-1", capacity=20, start_depot="D", end_depot="D", backhauls
 - **Moves**: small moves inside and between routes, and stronger steps, each a small share of all steps: an iterated local search (ruin a few visits, repair, polish the neighbourhood), ruin and recreate, emptying a route, ejection chains and a descent on nearby routes. Weights: `config.moves` and `config.strategies`.
 - **Groups** move as a unit with `groupRuinRecreate` (`ruin_recreate.group_ruin`, `ruin_recreate.group_ruin_max_visits`). It runs only when a plan has a group of two or more.
 - **Neighbours** are the 25 nearest visits by driving time (`selection.driving_time_nearby_size`). With wide windows and about 600 visits or more, `selection.driving_time_nearby_wait_weight = 0.02` and `selection.driving_time_nearby_late_weight = 1` gave better plans: they also rank by how well the windows fit. Both are 0 by default, because smaller plans gain nothing.
+- **For larger plans** a longer iterated local search with `acceptance.adaptive_penalty` gave better routes than the defaults, but not where the fleet is barely enough: [Longer iterated local search](python.md#longer-iterated-local-search).
 - The rule for accepting moves is `acceptance.rule`: [Choosing the acceptance rule](../../solving.md#choosing-the-acceptance-rule).
 
 [cpp.md](cpp.md#how-it-runs-on-the-generic-engine) has the details.

@@ -352,6 +352,7 @@ optimaru::Settings buildEngineConfig(const Solver::Config& config, const Vehicle
     }
 
     auto& acceptor = engineConfig.acceptance;
+    acceptor.adaptive_penalty = config.adaptive_penalty;
     // 0 = auto. Shorter for larger instances, because their steps are slower: the history should
     // cover about the same wall time.
     acceptor.history_length =
