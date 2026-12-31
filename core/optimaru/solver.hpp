@@ -448,7 +448,7 @@ private:
         HistoryStages stages(config_, acceptor_factory_ != nullptr, current_score, stop.progress());
         ClosingDescent closing(config_.acceptance, acceptor_factory_ != nullptr);
         // AcceptanceSettings::adaptive_penalty: what the search compares a score as.
-        const bool prices_hard = config_.acceptance.adaptive_penalty;
+        bool prices_hard = config_.acceptance.adaptive_penalty && !stages.enabled();
         HardPrice hard_price;
         if (prices_hard) {
             repair.set_hard_price(&hard_price);
@@ -493,6 +493,8 @@ private:
                 if (current_score < best_score) {
                     current_score = back_to_best();
                 }
+                prices_hard = false;  // from here on hard comes first again
+                hard_price = HardPrice{};
                 acceptor = fresh_acceptor(current_score);
                 stall.start_run(current_score);
                 stall.on_new_best();

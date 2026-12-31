@@ -29,6 +29,9 @@ public:
     static constexpr double kRaise = 1.2;
     static constexpr double kLower = 0.87;
     static constexpr double kLeast = 1e-6;
+    // The most, as a multiple of the price it began with. Without it a search that finds nothing
+    // feasible would raise the price until a score overflows.
+    static constexpr double kMost = 1e4;
 
     bool on() const { return price_ > 0.0; }
     double price() const { return price_; }
@@ -39,18 +42,21 @@ public:
 
     // Reports a candidate; `soft` is its soft level without the medium one (unfolded_soft in
     // score/levels.hpp), of `items` entities or elements. The price begins at what one of them adds
-    // to it. True when this turned the price on.
+    // to it. True when this turned the price on. (A soft level beyond the medium unit reads as a
+    // medium cost here, and leaves the price off.)
     bool report(const Score& candidate, double soft, int items) {
         if (!on()) {
             if (!candidate.feasible() || candidate.soft != soft) return false;
-            const double usual = std::fabs(soft) / std::max(1, items);
-            price_ = std::max(usual, kLeast);
+            // 1 where the soft level says nothing yet.
+            price_ = std::max(1.0, std::fabs(soft) / std::max(1, items));
+            most_ = kMost * price_;
             return true;
         }
         ++seen_;
         if (candidate.feasible()) ++feasible_;
         if (seen_ == kWindow) {
-            price_ = std::max(kLeast, price_ * (2 * feasible_ < kWindow ? kRaise : kLower));
+            price_ =
+                    std::clamp(price_ * (2 * feasible_ < kWindow ? kRaise : kLower), kLeast, most_);
             seen_ = feasible_ = 0;
         }
         return false;
@@ -58,6 +64,7 @@ public:
 
 private:
     double price_ = 0.0;  // 0: off
+    double most_ = 0.0;
     int seen_ = 0;
     int feasible_ = 0;
 };

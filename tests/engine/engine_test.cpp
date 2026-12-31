@@ -280,7 +280,6 @@ void testHistoryGrowth(const Score& separableOptimum) {
     check(!threw, "history growth passes ScoreChecks::Full");
 }
 
-// StallWatch on its own: a run is judged by its own best, and by how long it is given.
 // The price of a hard point (AcceptanceSettings::adaptive_penalty).
 void testHardPrice() {
     using optimaru::HardPrice;
@@ -304,10 +303,13 @@ void testHardPrice() {
     check(price.price() == raised * HardPrice::kLower, "... and falls after one of feasible ones");
     for (int i = 0; i < 1000 * HardPrice::kWindow; ++i) price.report({0, 0.0}, 0.0, 10);
     check(price.on() && price.price() >= HardPrice::kLeast, "... but never to 0");
+    for (int i = 0; i < 1000 * HardPrice::kWindow; ++i) price.report({-1, 0.0}, 0.0, 10);
+    check(price.price() == 3.0 * HardPrice::kMost, "... nor without end");
     HardPrice free;
     check(free.report({0, 0.0}, 0.0, 10) && free.on(), "a start at soft 0 still has a price");
 }
 
+// StallWatch on its own: a run is judged by its own best, and by how long it is given.
 void testStallWatch() {
     std::printf("== stalled: a run judged by its own best ==\n");
     constexpr std::int64_t kTrigger = 10;

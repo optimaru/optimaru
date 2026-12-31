@@ -5,8 +5,7 @@
 - **Vehicle routing: `acceptance.adaptive_penalty`**, off by default, lets the search pass through plans that break a hard
   constraint, at a price that keeps about half of the candidates feasible. With a longer iterated local search it took
   the mean gap from 6.85% to 3.39% on 12 Gehring & Homberger instances and from 2.45% to 1.54% on 10 X instances
-  (15 seconds). The guide has [the settings](docs/use-cases/vehicle-routing/python.md#longer-iterated-local-search) and
-  when to leave them out. In C++: `AcceptanceSettings::adaptive_penalty`. No default changes.
+  (15 seconds). "Longer iterated local search" in the guide has the settings and when to leave them out. In C++: `AcceptanceSettings::adaptive_penalty`. No default changes.
 - **A stalled search is kicked again sooner.** Whether a search has stalled is now judged by the run since the last
   perturbation, not by the best solution of the solve, and the wait between two perturbations grows to at most 8 times
   `perturbation.unimproved_steps` or 1,000 steps per entity, where it was 4096 times. Small problems converge in less
