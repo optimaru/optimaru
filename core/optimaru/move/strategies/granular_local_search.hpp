@@ -16,6 +16,7 @@
 #include "optimaru/solution/neighborhoods.hpp"
 #include "optimaru/solution/solution_traits.hpp"
 #include "optimaru/score/score.hpp"
+#include "optimaru/accept/hard_price.hpp"
 #include "optimaru/move/small/list_move.hpp"
 #include "optimaru/stop/stop_throttle.hpp"
 #include "optimaru/utils/random.hpp"
@@ -49,6 +50,9 @@ public:
     // vertex caching, Accorsi & Vigo 2021).
     void set_mark_near(bool on) { mark_near_ = on; }
     bool mark_near() const { return mark_near_; }
+
+    // Compares moves at this price of a hard point (accept/hard_price.hpp); null: hard before soft.
+    void set_hard_price(const HardPrice* price) { hard_price_ = price; }
 
     // Whether `e` is marked for the next run(), and no element marked (for tests).
     bool marked(int e) const {
@@ -176,13 +180,16 @@ private:
     // Applies the first improving move around u and marks both lists it touched.
     bool improve_around(Editor<Solution>& editor, int u) {
         const Solution& solution = editor.solution();
-        const Score current = editor.score();
+        const auto priced = [this](const Score& score) {
+            return hard_price_ ? hard_price_->priced(score) : score;
+        };
+        const Score current = priced(editor.score());
         const int lu = index_.list_of(u);
         const int pu = index_.position_of(u);
         const int su = Traits::list_size(solution, lu);
 
         auto try_move = [&](const ListMove& m) {
-            if (improves(evaluate(editor, m), current)) {
+            if (improves(priced(evaluate(editor, m)), current)) {
                 if (mark_near_) {
                     copy_list(editor.solution(), m.l1, before1_);
                     if (m.l2 != m.l1) copy_list(editor.solution(), m.l2, before2_);
@@ -269,6 +276,7 @@ private:
     ElementIndex<Solution>& index_;
     const Neighborhoods& nearby_;
     int max_segment_;
+    const HardPrice* hard_price_ = nullptr;
     bool mark_near_ = false;
     EmptyListKinds<Traits, Solution> empty_kinds_;
     // mark_changed's scratch: the earlier neighbours of the elements of the old list, stamped.

@@ -151,6 +151,33 @@ The default time limit is 30 seconds, and it still applies next to a step limit.
 - `strategies.granular_descent = False` replaces the descent on nearby routes with a cheaper sampled one.
 - `strategies.iterated_local_search_near = False` makes the iterated local search look again at every visit of a changed route: fewer iterations in the same time on long routes.
 
+### Longer iterated local search
+
+On the public benchmark instances of 150 visits and more these settings gave clearly shorter routes in the same time than the defaults:
+
+```python
+config = vrp.SolverConfig()
+config.selection.driving_time_nearby_wait_weight = 0.2
+config.selection.driving_time_nearby_late_weight = 1.0
+config.strategies.iterated_local_search_weight = 0.5
+config.strategies.iterated_local_search_min_ruin = 5
+config.strategies.iterated_local_search_max_ruin = 20
+config.acceptance.adaptive_penalty = True
+```
+
+`acceptance.adaptive_penalty` lets the search pass through plans that break a hard constraint, such as an overloaded vehicle. What a hard point costs follows the search, so that about half of the candidates are feasible. The plan you get is still the best one found, hard before soft. The penalty begins once a plan serves every visit: where vehicles are too few for that, the setting changes nothing.
+
+Mean gap to the best known distance, one start, 15 seconds, two seeds (2 cores, x86-64 Linux):
+
+| Instances | Defaults | The settings without the penalty | All of them |
+| --- | ---: | ---: | ---: |
+| X, 10 instances of 152 to 894 visits | 2.45% | 1.81% | 1.54% |
+| Gehring & Homberger, 12 instances of 200 to 1,000 visits | 6.85% | 3.67% | 3.39% |
+| X with the least number of vehicles, 8 instances (12 seconds, three seeds) | 1.99% | 2.32% | 2.18% |
+
+- Keep the defaults when the fleet is barely enough or too small, or compare first: with the least number of vehicles, two of the eight instances got clearly worse (5.0% to 8.6%, and 2.2% to 4.0%).
+- Do not turn on the penalty alone. With the other settings at their defaults the Gehring & Homberger instances got worse (7.87%).
+
 ## Replanning
 
 Pick `DisruptionCost` with the earlier plan as its reference to solve a changed problem without moving more than needed ([Replanning with minimal disruption](../../solving.md#replanning-with-minimal-disruption)):

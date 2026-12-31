@@ -193,6 +193,7 @@ FIELDS: dict[str, tuple[str, str]] = {
     "restart_segments": ("acceptance", "restart_segments"),
     "fill_tie_break": ("acceptance", "fill_tie_break"),
     "reheat": ("acceptance", "reheat"),
+    "adaptive_penalty": ("acceptance", "adaptive_penalty"),
     # the kick's size (perturbation) and what every ruin & recreate shares (ruin_recreate)
     "ruin_recreate_min_ruin_fraction": ("perturbation", "min_ruin_fraction"),
     "ruin_recreate_max_ruin_fraction": ("perturbation", "max_ruin_fraction"),

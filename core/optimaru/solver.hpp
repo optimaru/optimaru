@@ -19,6 +19,7 @@
 #include <vector>
 
 #include "optimaru/solution/solution_traits.hpp"
+#include "optimaru/score/levels.hpp"
 #include "optimaru/score/score.hpp"
 #include "optimaru/score/calculation/objective.hpp"
 #include "optimaru/solution/editor.hpp"
@@ -30,6 +31,7 @@
 #include "optimaru/solution/neighborhoods.hpp"
 #include "optimaru/accept/acceptors.hpp"
 #include "optimaru/accept/closing_descent.hpp"
+#include "optimaru/accept/hard_price.hpp"
 #include "optimaru/accept/history_stages.hpp"
 #include "optimaru/move/small/move_mix.hpp"
 #include "optimaru/move/move_table.hpp"
@@ -445,10 +447,18 @@ private:
         // (AcceptanceSettings::history_growth).
         HistoryStages stages(config_, acceptor_factory_ != nullptr, current_score, stop.progress());
         ClosingDescent closing(config_.acceptance, acceptor_factory_ != nullptr);
+        // AcceptanceSettings::adaptive_penalty: what the search compares a score as.
+        const bool prices_hard = config_.acceptance.adaptive_penalty;
+        HardPrice hard_price;
+        if (prices_hard) {
+            repair.set_hard_price(&hard_price);
+            strategies.set_hard_price(&hard_price);
+        }
         // The acceptor of a search that starts over from a solution of that score.
         const auto fresh_acceptor = [&](const Score& score) -> std::unique_ptr<Acceptor> {
             if (closing.descending()) return std::make_unique<HillClimbing>();
-            return stages.enabled() ? stages.acceptor(score) : new_acceptor(score);
+            return stages.enabled() ? stages.acceptor(score)
+                                    : new_acceptor(hard_price.priced(score));
         };
 
         // How it solves, 3: the stop condition, at the head of every step.
@@ -569,8 +579,15 @@ private:
                 }
                 // How it solves, 8: the acceptor.
                 if (applied) {
+                    if (prices_hard &&
+                        hard_price.report(candidate_score, unfolded_soft<Solution>(candidate_score),
+                                          item_count(solution))) {
+                        // Priced from here on: what the acceptor remembers was not.
+                        acceptor = fresh_acceptor(current_score);
+                    }
                     const bool accepted = acceptor->accepts(
-                            candidate_score, current_score, best_score, entities, entity_count,
+                            hard_price.priced(candidate_score), hard_price.priced(current_score),
+                            hard_price.priced(best_score), entities, entity_count,
                             needs_time_gradient ? stop.progress() : 0.0, rng);
                     const MoveOutcome outcome =
                             classify_outcome(candidate_score, current_score, best_score, accepted);
@@ -623,7 +640,7 @@ private:
                                 std::max(best_score, current_score), score_before, current_score);
                 }
             }
-            acceptor->on_step_end(current_score);
+            acceptor->on_step_end(hard_price.priced(current_score));
             stall.on_step(current_score);
 
             // How it solves, 9: a new best.

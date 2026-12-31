@@ -47,6 +47,45 @@ def _spread_windows_plan(visit_count: int, vehicle_count: int, seed: int) -> vrp
     return vrp.VehicleRoutePlan("spread-windows", locations, vehicles, visits)
 
 
+def _capacity_plan(visits: int, vehicles: int, capacity: int) -> vrp.VehicleRoutePlan:
+    rng = random.Random(5)
+    locations = [vrp.Location(37.55, 126.98)]
+    stops = []
+    for i in range(visits):
+        locations.append(vrp.Location(37.45 + rng.uniform(0, 0.2), 126.85 + rng.uniform(0, 0.3)))
+        stops.append(vrp.Visit(f"C{i}", f"Customer {i}", i + 1, 1 + i % 4, 8 * 3600, 20 * 3600, 300))
+    fleet = [vrp.Vehicle(f"V{k}", capacity, 0, departure_time=7 * 3600) for k in range(vehicles)]
+    return vrp.VehicleRoutePlan("capacity", locations, fleet, stops)
+
+
+def _solve_capacity(vehicles: int, penalty: bool, steps: int = 1500, full: bool = False):
+    plan = _capacity_plan(60, vehicles, 18)
+    config = vrp.SolverConfig()
+    config.acceptance.adaptive_penalty = penalty
+    config.stop.step_limit = steps
+    config.stop.time_limit_seconds = 60.0  # the step limit ends the solve
+    config.run.random_seed = 7
+    config.run.full_assert = full
+    vrp.solve(plan, config=config)
+    assert plan.score.hard == 0
+    return str(plan.score), [list(vehicle.visit_indices) for vehicle in plan.vehicles]
+
+
+def test_the_adaptive_penalty_returns_a_feasible_plan():
+    # Off by default. On, the search takes another way, repeats itself, agrees with the full recompute and
+    # returns a plan that breaks no hard constraint.
+    assert vrp.SolverConfig().acceptance.adaptive_penalty is False
+    priced = _solve_capacity(9, True)
+    assert priced == _solve_capacity(9, True)
+    assert priced != _solve_capacity(9, False)
+    _solve_capacity(9, True, steps=300, full=True)
+
+
+def test_the_adaptive_penalty_waits_while_visits_have_to_stay_out():
+    # 150 units of demand and room for 90: no plan serves every visit, so the penalty never begins.
+    assert _solve_capacity(5, True) == _solve_capacity(5, False)
+
+
 def test_time_windows_in_the_nearby_lists_are_public_settings():
     # Off by default. On, a seeded step-limited solve is feasible, repeats itself and differs from one with the
     # weights at 0.

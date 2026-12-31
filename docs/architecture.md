@@ -38,7 +38,7 @@ follows a solve through them.
 | `move/` | `move_table.hpp` (the one draw per step), `small/`, `strategies/` with `ruin_recreate/`, and `custom/`, the plugin points for your own moves |
 | `select/` | which ruin and repair to draw next, learned from how they did |
 | `score/` | `Score` and its levels; `calculation/` (the incremental objective); `constraint/` (constraint bases, shaping, assembly, and helpers such as `UnitLoads` and `OccupancyGrid`) |
-| `accept/` | one file per acceptance rule |
+| `accept/` | one file per acceptance rule, and the adaptive price of a hard point |
 | `analysis/` | read-only questions about a solution: recommend and explain placements |
 | `utils/`, `python/`, `testing/` | shared helpers, pybind11 helpers, C++ test helpers |
 

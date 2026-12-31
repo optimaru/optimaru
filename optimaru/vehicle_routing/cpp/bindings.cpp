@@ -454,7 +454,8 @@ PYBIND11_MODULE(_core, m) {
             .def_readwrite("driving_time_nearby_wait_weight",
                            &Solver::Config::driving_time_nearby_wait_weight)
             .def_readwrite("driving_time_nearby_late_weight",
-                           &Solver::Config::driving_time_nearby_late_weight);
+                           &Solver::Config::driving_time_nearby_late_weight)
+            .def_readwrite("adaptive_penalty", &Solver::Config::adaptive_penalty);
 
     py::class_<Solver>(m, "Solver", py::module_local())
             .def(py::init<>())
