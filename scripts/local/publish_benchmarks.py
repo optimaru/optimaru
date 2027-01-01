@@ -35,8 +35,9 @@ results in a directory. ``--seconds`` and ``--workers`` are what the harnesses w
 records others is refused.
 
 Every README block between ``<!-- results:start -->`` and ``<!-- results:end -->`` of a data set with results is
-regenerated. The homepage file (``src/data/benchmarks.ts``) holds one entry per data set; its prose lives in the
-homepage repository. The package ``publishing/`` beside this script has the tables and the homepage entries.
+regenerated. The homepage file (``src/data/generated/benchmarks.json``) holds one entry per data set; its prose
+and types live in the homepage repository. The package ``publishing/`` beside this script has the tables and the
+homepage entries.
 """
 
 import argparse
@@ -268,9 +269,9 @@ def _publish_homepage(datasets: dict[str, dict], args: argparse.Namespace) -> No
         dataset.setdefault("date", args.date)
         dataset.setdefault("seconds", int(args.seconds) if float(args.seconds).is_integer() else args.seconds)
         dataset["machine"] = {"en": args.machine, "ko": args.machine_ko}
-        # Keep the key order of the TypeScript interface: the tables last.
+        # The tables last, as in the file.
         dataset["sections"] = dataset.pop("sections")
-    target = args.homepage / "src" / "data" / "benchmarks.ts"
+    target = args.homepage / "src" / "data" / "generated" / "benchmarks.json"
     merged = {**current_datasets(target), **datasets}
     ordered = [merged[slug] for slug in ORDER if slug in merged]
     ordered += [entry for slug, entry in merged.items() if slug not in ORDER]

@@ -270,6 +270,7 @@ dev = [
     { name = "mcp", specifier = ">=2.3,<3" },
     { name = "numpy" },
     { name = "pytest" },
+    { name = "pytest-cov" },
     { name = "ruff" },
 ]
 lint = [

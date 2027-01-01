@@ -109,8 +109,8 @@ and no sitemaps, for a copy that should not be indexed; neither published copy u
 Reads what the benchmark harnesses wrote into a results directory and regenerates every README
 results block (between `<!-- results:start -->` and `<!-- results:end -->`) of each data set it
 has results for, and, with `--homepage`, the homepage repository's
-`src/data/benchmarks.ts`. Every file in the directory is optional: a data set without one
-keeps its text. The file names each harness writes are in the script's docstring.
+`src/data/generated/benchmarks.json`. Every file in the directory is optional: a data set
+without one keeps its text. The file names each harness writes are in the script's docstring.
 `tests/scripts/test_publish_benchmarks.py` covers it (CI runs that test).
 
 The script takes the arguments and goes through the kinds of results; what it does with each is in

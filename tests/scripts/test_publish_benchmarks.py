@@ -196,15 +196,6 @@ def test_vrptw_rows_are_in_tenths_and_grouped_by_class_or_size() -> None:
         )
 
 
-def test_every_data_set_names_its_machine(tmp_path) -> None:
-    # A file from before data sets named their machine: its one machine goes into each data set.
-    target = tmp_path / "benchmarks.ts"
-    old = {"slug": "qaplib", "date": "2026-01-01", "sections": []}
-    homepage_files.write_homepage(target, {"ortools": "9.15", "machine": {"en": "old", "ko": "옛"}}, [old])
-    kept = homepage_files.current_datasets(target)["qaplib"]
-    assert kept["machine"] == {"en": "old", "ko": "옛"} and list(kept)[-1] == "sections"
-
-
 def _pdp(instance, requests, total, engine, cpsat=None, best=None):
     def run(solver, outcome):
         if isinstance(outcome, str):
@@ -294,17 +285,6 @@ def test_replace_block_keeps_the_text_around_the_markers(tmp_path) -> None:
     )
     with pytest.raises(ValueError):
         tables.replace_block(readme, "x", "missing")
-
-
-def test_homepage_file_round_trips_and_keeps_data_sets_a_run_did_not_measure(tmp_path) -> None:
-    target = tmp_path / "benchmarks.ts"
-    target.write_text("// an older file without data sets\n")
-    assert homepage_files.current_datasets(target) == {}
-    kept = {"slug": "qaplib", "date": "2025-12-01", "sections": []}
-    homepage_files.write_homepage(target, {"ortools": "9.15"}, [kept])
-    text = target.read_text()
-    assert text.startswith("// GENERATED") and "export const datasets: Dataset[] = [" in text
-    assert homepage_files.current_datasets(target) == {"qaplib": kept}
 
 
 def test_a_use_case_that_scores_a_reward_is_shown_as_scores() -> None:
@@ -651,8 +631,10 @@ def test_generated_pickup_delivery_is_published_from_the_shared_runners_results(
         "--homepage",
         str(tmp_path),
     ]
-    (tmp_path / "src" / "data").mkdir(parents=True)
-    (tmp_path / "src" / "data" / "benchmarks.ts").write_text("// an older file without data sets\n")
+    homepage = tmp_path / "src" / "data" / "generated" / "benchmarks.json"
+    homepage.parent.mkdir(parents=True)
+    kept = {"slug": "qaplib", "date": "2025-12-01", "sections": []}
+    homepage.write_text(json.dumps({"meta": {}, "datasets": [kept]}))
     monkeypatch.setattr("sys.argv", argv)
     publish_benchmarks.main()
 
@@ -671,12 +653,12 @@ def test_generated_pickup_delivery_is_published_from_the_shared_runners_results(
         < text.index("<!-- results:end -->")
     )
 
-    # The homepage data set keeps its slug and its place; the use case is pickup-delivery.
-    homepage = (tmp_path / "src" / "data" / "benchmarks.ts").read_text()
-    datasets = json.loads(
-        homepage[homepage.index("= [", homepage.index("export const datasets")) + 2 :].rstrip().rstrip(";")
-    )
-    (dataset,) = datasets
+    # The homepage data set keeps its slug and its place; the use case is pickup-delivery. The set this run did not
+    # measure stays as it was.
+    published = json.loads(homepage.read_text())
+    assert published["meta"] == {"ortools": "9.15", "workers": 8}
+    unmeasured, dataset = published["datasets"]
+    assert unmeasured == kept
     assert (dataset["slug"], dataset["useCase"], dataset["code"]) == (
         "pickup-delivery-synthetic",
         "pickup-delivery",
