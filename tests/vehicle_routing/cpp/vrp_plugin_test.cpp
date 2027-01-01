@@ -240,7 +240,7 @@ void verifyFullAssertSolve() {
         solver.solve(plan, calculator);
     } catch (const optimaru::ScoreMismatchError& e) {
         corrupted = true;
-        std::printf("  ScoreCorruptionError: %s\n", e.what());
+        std::printf("  ScoreMismatchError: %s\n", e.what());
     }
     check(!corrupted, "2s FULL_ASSERT plugin solve without score corruption");
     if (!corrupted) {
@@ -1566,7 +1566,7 @@ void verifyRepeatsAndOffsets() {
             solver.solve(plan, calculator);
         } catch (const optimaru::ScoreMismatchError& e) {
             corrupted = true;
-            std::printf("  ScoreCorruptionError: %s\n", e.what());
+            std::printf("  ScoreMismatchError: %s\n", e.what());
         }
         check(!corrupted, "2s FULL_ASSERT solve with repeated, shifted components");
         // plan.score rounds each level on its own.
@@ -1637,7 +1637,7 @@ void verifyNegativeThresholds() {
             Solver(config).solve(plan, calculator);
         } catch (const optimaru::ScoreMismatchError& e) {
             corrupted = true;
-            std::printf("  ScoreCorruptionError: %s\n", e.what());
+            std::printf("  ScoreMismatchError: %s\n", e.what());
         }
         check(!corrupted, "2s FULL_ASSERT solve with negative thresholds");
     }
@@ -2195,7 +2195,7 @@ void verifyVehicleDeadlineOnCorePath() {
             Solver(config).solve(plan);
         } catch (const optimaru::ScoreMismatchError& e) {
             corrupted = true;
-            std::printf("  ScoreCorruptionError: %s\n", e.what());
+            std::printf("  ScoreMismatchError: %s\n", e.what());
         }
         DecomposedCalculator assembly;
         addDefaultConstraints(assembly);

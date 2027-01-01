@@ -27,6 +27,8 @@ from optimaru.knapsack.constraints import (
 )
 from optimaru.knapsack.models import ItemModel, KnapsackProblemModel, SelectionGroupModel, parameter_uses
 
+from .._picks import refusal
+
 NAMES = [
     "knapsack_capacity_cost",
     "resource_capacity_cost",
@@ -596,47 +598,6 @@ def test_a_level_name_equals_its_enum():
     assert MandatoryItemsCost(level="soft") == MandatoryItemsCost(level=Level.SOFT)
 
 
-HARD_REFUSAL = (
-    "constraint {q}: clip=False with a non-zero offset cannot be hard, because hard 0 must mean no "
-    "violation; use clip=True (a threshold) or another level"
-)
-
-
-def _refusal(call) -> str:
-    with pytest.raises(ValueError) as refused:
-        call()
-    return str(refused.value)
-
-
-@pytest.mark.parametrize("offset", [3.0, -3.0])
-@pytest.mark.parametrize(
-    "pick",
-    [
-        lambda offset: KnapsackCapacityCost(offset=offset, clip=False),  # the default level, hard
-        lambda offset: ResourceCapacityCost(level="hard", offset=offset, clip=False),
-        lambda offset: ItemDependencyCost(level=Level.HARD, weight=2, offset=offset, clip=False),
-    ],
-    ids=["capacity-default-hard", "resource-level-hard", "dependency-level-hard"],
-)
-def test_the_literal_offset_is_refused_on_hard_on_every_path(pick, offset):
-    """A positive offset would reward a total below it: on shifted(), KnapsackCapacityCost(offset=5, clip=False)
-    would score +5 and cancel the resource overflow, so an infeasible selection could score hard 0. The engine
-    and the `score()` mirror refuse it with the same message.
-    """
-    spec = pick(offset)
-    message = HARD_REFUSAL.format(q=repr(spec.name))
-    picks = [*get_constraints(), spec]  # a repeat next to the defaults
-    covered = with_its_costs(shifted(), [spec])
-    assert _refusal(lambda: knapsack.solve(shifted(), time_limit_seconds=0, constraints=covered)) == message
-    assert _refusal(lambda: solved(with_its_costs(extended(), [spec]))) == message
-    assert _refusal(lambda: engine_solve(shifted(), [spec])) == message
-    assert _refusal(lambda: engine_solve(shifted(), picks)) == message
-    assert _refusal(lambda: knapsack.constraint_costs(shifted(), [spec])) == message
-    assert _refusal(lambda: knapsack.calculate_score(shifted(), [spec])) == message
-    assert _refusal(lambda: score(knapsack.constraint_costs(shifted()), [spec])) == message
-    assert _refusal(lambda: score(knapsack.constraint_costs(shifted()), picks)) == message
-
-
 @pytest.mark.parametrize("offset", [3.0, -3.0])
 def test_the_same_literal_pick_on_soft_is_accepted(offset):
     """The capacity total 0 costs -(0 - offset) on soft. Beside the hard defaults, those still give -(5 + 3)."""
@@ -676,17 +637,5 @@ def test_the_reward_keeps_its_own_refusal_first():
     """
     pick = SelectedValueCost(level="hard", offset=3, clip=False)
     message = "constraint 'selected_value_cost' is a reward (raw cost <= 0) and cannot be hard"
-    assert _refusal(lambda: engine_solve(shifted(), [pick])) == message
-    assert _refusal(lambda: score(knapsack.constraint_costs(shifted()), [pick])) == message
-
-
-def test_the_refusal_comes_after_every_knob_of_a_duck_typed_pick():
-    """The check runs after all knobs of a pick are read: the level it ends on decides."""
-    moved = SimpleNamespace(
-        name="knapsack_capacity_cost", weight=None, level="soft", exponent=1.0, offset=3.0, clip=False
-    )
-    assert engine_score(shifted(), [moved]) == score(knapsack.constraint_costs(shifted()), [moved]) == (0, 3.0)
-    kept = SimpleNamespace(name="knapsack_capacity_cost", weight=None, level=None, exponent=1.0, offset=3.0, clip=False)
-    message = HARD_REFUSAL.format(q="'knapsack_capacity_cost'")
-    assert _refusal(lambda: engine_score(shifted(), [kept])) == message
-    assert _refusal(lambda: score(knapsack.constraint_costs(shifted()), [kept])) == message
+    assert refusal(lambda: engine_solve(shifted(), [pick])) == message
+    assert refusal(lambda: score(knapsack.constraint_costs(shifted()), [pick])) == message

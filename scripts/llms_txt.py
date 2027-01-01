@@ -1,7 +1,7 @@
 """Write llms.txt and llms-full.txt (https://llmstxt.org/) for the documentation site.
 
 scripts/gen_docs_pages.py builds the navigation from `site_pages` and calls `llms_txt` and `llms_full_txt` on
-every MkDocs build. Plain text work without MkDocs, so tests/test_llms_txt.py runs it directly.
+every MkDocs build. Plain text work without MkDocs, so tests/scripts/test_llms_txt.py runs it directly.
 
 - llms.txt: the title, a summary, then one link per page by section with the page's first sentence. The
   per-use-case extending guides and the changelog are under "Optional".

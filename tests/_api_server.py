@@ -191,7 +191,7 @@ class ApiStandIn:
         """The requests that asked for a solve job."""
         return [request for request in self.requests if request.method == "POST" and request.path.endswith("/jobs")]
 
-    # --- the job protocol -------------------------------------------------------------------
+    # The job protocol
 
     def _document(self, job_id: str) -> dict[str, Any]:
         job = self.jobs[job_id]

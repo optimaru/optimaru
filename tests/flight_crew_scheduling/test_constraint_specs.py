@@ -1,7 +1,5 @@
 """The constraint specs: selection, the catalog, the five knobs and repeated picks."""
 
-from types import SimpleNamespace
-
 import pytest
 
 import optimaru.flight_crew_scheduling as fc
@@ -517,47 +515,6 @@ def test_medium_is_refused_without_a_medium_level(level):
             score(fc.constraint_costs(_hand_schedule()), picks)
 
 
-HARD_REFUSAL = (
-    "constraint {q}: clip=False with a non-zero offset cannot be hard, because hard 0 must mean no "
-    "violation; use clip=True (a threshold) or another level"
-)
-
-
-def _refusal(call):
-    with pytest.raises(ValueError) as refused:
-        call()
-    return str(refused.value)
-
-
-@pytest.mark.parametrize("offset", [1.5, -1.5])
-@pytest.mark.parametrize(
-    "pick",
-    [
-        lambda offset: RequiredSkillCost(offset=offset, clip=False),  # the default level, hard
-        lambda offset: FlightConflictCost(level="hard", offset=offset, clip=False),
-        lambda offset: EmployeeUnavailabilityCost(offset=offset, clip=False),
-        lambda offset: LastAssignmentNotArrivingAtHomeCost(level=Level.HARD, offset=offset, clip=False),
-    ],
-    ids=["skill-default-hard", "conflict-level-hard", "unavailability-default-hard", "last-home-moved-to-hard"],
-)
-def test_the_literal_offset_is_refused_on_hard_on_every_path(pick, offset):
-    """One unit's slack could cancel another's violation, and an infeasible solution could score hard 0. The engine
-    and the `score()` mirror refuse it with the same message.
-    """
-    spec = pick(offset)
-    message = HARD_REFUSAL.format(q=repr(spec.name))
-    repeated = [type(spec)(), spec]  # a refused repeat next to its accepted first instance
-    assert _refusal(lambda: fc.solve(build_schedule(), time_limit_seconds=0.1, constraints=[spec])) == message
-    assert _refusal(lambda: _zero_budget(repeated)) == message
-    config = fc.SolverConfig()
-    config.stop.time_limit_seconds = 0.1
-    assert _refusal(lambda: fc.Solver(config).solve_with_constraints(_hand_schedule(), [spec])) == message
-    assert _refusal(lambda: fc.constraint_costs(_hand_schedule(), [spec])) == message
-    assert _refusal(lambda: fc.constraint_costs(_hand_schedule(), repeated)) == message
-    assert _refusal(lambda: score(fc.constraint_costs(_hand_schedule()), [spec])) == message
-    assert _refusal(lambda: score(fc.constraint_costs(_hand_schedule()), repeated)) == message
-
-
 @pytest.mark.parametrize("offset", [3.0, -3.0])
 def test_the_same_literal_pick_on_soft_is_accepted(offset):
     """100 x ((0 - offset) + (0 - offset) + (1 - offset))."""
@@ -582,13 +539,3 @@ def test_the_same_literal_pick_on_soft_is_accepted(offset):
 def test_the_allowed_combinations_on_hard(pick, expected):
     assert score(fc.constraint_costs(_hand_schedule()), [pick]) == expected
     assert _zero_budget([pick]) == expected
-
-
-def test_the_refusal_comes_after_every_knob_of_a_duck_typed_pick():
-    """The check runs after all knobs of a pick are read: the level it ends on decides."""
-    moved = SimpleNamespace(name="required_skill_cost", weight=None, level="soft", exponent=1.0, offset=3.0, clip=False)
-    assert _zero_budget([moved]) == (0, 800.0)
-    kept = SimpleNamespace(name="required_skill_cost", weight=None, level=None, exponent=1.0, offset=3.0, clip=False)
-    message = HARD_REFUSAL.format(q="'required_skill_cost'")
-    assert _refusal(lambda: _zero_budget([kept])) == message
-    assert _refusal(lambda: score(fc.constraint_costs(_hand_schedule()), [kept])) == message

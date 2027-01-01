@@ -26,6 +26,7 @@ namespace {
 
 using optimaru::testing::check;
 using optimaru::testing::failures;
+using optimaru::testing::throwsInvalid;
 
 bool sameScore(const Score& a, const Score& b) {
     return a.hard == b.hard && a.medium == b.medium && a.soft == b.soft;
@@ -298,7 +299,7 @@ void verifyFullAssertSolve() {
         solver.solve(s, calculator);
     } catch (const optimaru::ScoreMismatchError& e) {
         corrupted = true;
-        std::printf("  ScoreCorruptionError: %s\n", e.what());
+        std::printf("  ScoreMismatchError: %s\n", e.what());
     }
     check(!corrupted, "2s FULL_ASSERT plugin solve without score corruption");
     if (!corrupted) {
@@ -457,17 +458,6 @@ void verifyRawCostsByHand() {
     std::printf("\n");
 }
 
-// The catalog of the default assembly holds the components' constants, and its guards on level and
-// weight hold.
-bool throwsInvalid(const std::function<void()>& edit) {
-    try {
-        edit();
-    } catch (const std::invalid_argument&) {
-        return true;
-    }
-    return false;
-}
-
 template <typename Component>
 bool rowIs(const optimaru::ConstraintInfo& row, const char* name, optimaru::Level level,
            double weight, bool is_global) {
@@ -477,6 +467,8 @@ bool rowIs(const optimaru::ConstraintInfo& row, const char* name, optimaru::Leve
            row.is_global == is_global && row.default_enabled;
 }
 
+// The catalog of the default assembly holds the components' constants, and its guards on level and
+// weight hold.
 void verifyCatalog() {
     std::printf("== (g) Catalog and guards ==\n");
     using optimaru::Level;
@@ -1011,7 +1003,7 @@ void verifyRepeatsAndOffsets() {
             solver.solve(s, calculator);
         } catch (const optimaru::ScoreMismatchError& e) {
             corrupted = true;
-            std::printf("  ScoreCorruptionError: %s\n", e.what());
+            std::printf("  ScoreMismatchError: %s\n", e.what());
         }
         check(!corrupted, "2s FULL_ASSERT solve with repeated, shifted components");
         DecomposedCalculator fresh;

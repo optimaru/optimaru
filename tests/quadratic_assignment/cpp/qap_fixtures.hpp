@@ -4,7 +4,6 @@
 
 #include <algorithm>
 #include <array>
-#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <numeric>
@@ -24,10 +23,7 @@ using namespace qap;
 
 using optimaru::testing::check;
 using optimaru::testing::failures;
-
-inline bool sameScore(const Score& a, const Score& b) {
-    return a.hard == b.hard && std::fabs(a.soft - b.soft) < 1e-9;
-}
+using optimaru::testing::sameScore;
 
 // In catalog order.
 inline constexpr std::array<const char*, 5> kConstraintNames = {

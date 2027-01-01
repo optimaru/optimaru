@@ -6,7 +6,7 @@ import optimaru.semiconductor_scheduling as fab
 from optimaru.semiconductor_scheduling.constraints import MinBatchSizeCost, get_constraints
 from optimaru.semiconductor_scheduling.models import parameter_uses
 
-from .test_semiconductor_scheduling import _fab_problem
+from .test_solve import _fab_problem
 
 QUICK = {"time_limit_seconds": 0.05, "random_seed": 1}
 

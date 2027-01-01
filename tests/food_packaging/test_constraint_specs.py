@@ -177,11 +177,6 @@ def test_constraint_info_matches_the_raw_cost_metadata():
         assert entry["medium_fold"] == {"kind": "into_soft", "unit": float(MEDIUM_UNIT)}
 
 
-def test_constraint_costs_is_the_only_per_constraint_surface():
-    assert not hasattr(fp, "analyze") and not hasattr(fp._core, "analyze")
-    assert not hasattr(fp, "ConstraintBreakdown") and not hasattr(fp._core, "ConstraintBreakdown")
-
-
 def _engine(score_):
     """The engine-level (hard, soft) of a score: medium folded into soft."""
     return score_.hard, score_.medium * MEDIUM_UNIT + score_.soft
@@ -617,53 +612,6 @@ def test_a_repeat_is_checked_on_its_own_level():
         score(fp.constraint_costs(_hand_schedule()), [MaxEndTimeCost(), pick])
 
 
-HARD_REFUSAL = (
-    "constraint {q}: clip=False with a non-zero offset cannot be hard, because hard 0 must mean no "
-    "violation; use clip=True (a threshold) or another level"
-)
-
-
-def _refusal(call):
-    with pytest.raises(ValueError) as refused:
-        call()
-    return str(refused.value)
-
-
-@pytest.mark.parametrize("offset", [2.5, -2.5])
-@pytest.mark.parametrize(
-    "pick",
-    [
-        lambda offset: MaxEndTimeCost(offset=offset, clip=False),  # the default level, hard
-        lambda offset: MaxEndTimeCost(level="hard", offset=offset, clip=False),
-        lambda offset: OperatorCleaningConflictCost(offset=offset, clip=False),  # a global, hard by default
-        lambda offset: SquaredMakespanCost(level="hard", offset=offset, clip=False),
-        lambda offset: AfterIdealEndTimeCost(level=Level.HARD, offset=offset, clip=False),
-        lambda offset: UnassignedJobsCost(level="hard", offset=offset, clip=False),
-    ],
-    ids=[
-        "max-end-default-hard",
-        "max-end-level-hard",
-        "cleaning-conflict-default-hard",
-        "makespan-moved-to-hard",
-        "after-ideal-moved-to-hard",
-        "unassigned-moved-to-hard",
-    ],
-)
-def test_the_literal_offset_is_refused_on_hard_on_every_path(pick, offset):
-    """One unit's slack could cancel another's violation, and an infeasible solution could score hard 0. The engine
-    and the `score()` mirror refuse it with the same message.
-    """
-    spec = pick(offset)
-    message = HARD_REFUSAL.format(q=repr(spec.name))
-    repeated = [type(spec)(), spec]  # a refused repeat next to its accepted first instance
-    assert _refusal(lambda: fp.solve(build_schedule(), time_limit_seconds=0.1, constraints=[spec])) == message
-    assert _refusal(lambda: _zero_budget(_hand_schedule(), repeated)) == message
-    assert _refusal(lambda: fp.constraint_costs(_hand_schedule(), [spec])) == message
-    assert _refusal(lambda: fp.constraint_costs(_hand_schedule(), repeated)) == message
-    assert _refusal(lambda: score(fp.constraint_costs(_hand_schedule()), [spec])) == message
-    assert _refusal(lambda: score(fp.constraint_costs(_hand_schedule()), repeated)) == message
-
-
 @pytest.mark.parametrize("offset", [3.0, -3.0])
 def test_the_same_literal_pick_on_soft_is_accepted(offset):
     """(0 - offset) on each of the two lines, on soft; medium folds into soft here, so it takes the literal formula
@@ -698,14 +646,3 @@ def test_the_same_literal_pick_on_soft_is_accepted(offset):
 def test_the_allowed_combinations_on_hard(pick, expected):
     assert score(fp.constraint_costs(_hand_schedule()), [pick]) == expected
     assert _zero_budget(_hand_schedule(), [pick]) == expected
-
-
-def test_the_refusal_comes_after_every_knob_of_a_duck_typed_pick():
-    """The check runs after all knobs of a pick are read: the level it ends on decides."""
-    moved = SimpleNamespace(name="max_end_time_cost", weight=None, level="soft", exponent=1.0, offset=1.0, clip=False)
-    assert _zero_budget(_hand_schedule(), [moved]) == (0, 2.0)
-    kept = SimpleNamespace(name="max_end_time_cost", weight=None, level=None, exponent=1.0, offset=1.0, clip=False)
-    message = HARD_REFUSAL.format(q="'max_end_time_cost'")
-    assert _refusal(lambda: _zero_budget(_hand_schedule(), [kept])) == message
-    assert _refusal(lambda: fp.constraint_costs(_hand_schedule(), [kept])) == message
-    assert _refusal(lambda: score(fp.constraint_costs(_hand_schedule()), [kept])) == message

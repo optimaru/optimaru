@@ -81,16 +81,6 @@ def test_solver_config_refuses_invalid_values(attribute, value):
         set_setting(config, attribute, value)
 
 
-def test_unknown_config_knobs_are_refused():
-    config = max_cut.SolverConfig()
-    for unknown in ("max_iterations", "stagnation_limit", "temperature", "cooling_rate"):
-        assert not hasattr(config, unknown)
-        with pytest.raises(AttributeError):
-            setattr(config, unknown, 1)
-    with pytest.raises(TypeError):
-        max_cut.SolverConfig(max_iterations=0)
-
-
 def test_solve_on_the_engine_object_and_on_the_model_agree():
     core = demo().to_core()
     assert max_cut.solve(core, config=steps(3000, seed=7)) is core

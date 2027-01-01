@@ -5,7 +5,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
-#include <functional>
 #include <memory>
 #include <random>
 #include <stdexcept>
@@ -29,20 +28,8 @@ namespace {
 
 using optimaru::testing::check;
 using optimaru::testing::failures;
-
-bool sameScore(const Score& a, const Score& b) {
-    return a.hard == b.hard && std::fabs(a.soft - b.soft) < 1e-9;
-}
-
-Item makeItem(const std::string& id, std::int64_t weight, int bin = -1,
-              const char* color = nullptr) {
-    Item item;
-    item.id = id;
-    item.weight = weight;
-    item.bin = bin;
-    if (color != nullptr) item.color = std::string(color);
-    return item;
-}
+using optimaru::testing::sameScore;
+using optimaru::testing::throwsInvalid;
 
 BinPackingProblem randomInstance(int n, std::uint64_t seed, int colors, int conflicts) {
     std::mt19937_64 rng(seed);
@@ -363,7 +350,7 @@ void verifyFullAssertSolve() {
         Solver(config).solve(p, calculator);
     } catch (const optimaru::ScoreMismatchError& e) {
         corrupted = true;
-        std::printf("  ScoreCorruptionError: %s\n", e.what());
+        std::printf("  ScoreMismatchError: %s\n", e.what());
     }
     check(!corrupted, "2s FULL_ASSERT plugin solve without score corruption");
     if (!corrupted) {
@@ -462,15 +449,6 @@ void verifyRawCostsByHand() {
               "itemConflictCost: a duplicated pair counts per listing -> 3");
     }
     std::printf("\n");
-}
-
-bool throwsInvalid(const std::function<void()>& edit) {
-    try {
-        edit();
-    } catch (const std::invalid_argument&) {
-        return true;
-    }
-    return false;
 }
 
 template <typename Component>
@@ -876,7 +854,7 @@ void verifyRepeatsAndOffsets() {
             Solver(config).solve(p, calculator);
         } catch (const optimaru::ScoreMismatchError& e) {
             corrupted = true;
-            std::printf("  ScoreCorruptionError: %s\n", e.what());
+            std::printf("  ScoreMismatchError: %s\n", e.what());
         }
         check(!corrupted, "2s FULL_ASSERT solve with repeated, shifted components");
         DecomposedCalculator fresh;

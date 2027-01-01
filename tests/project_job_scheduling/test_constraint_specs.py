@@ -645,52 +645,6 @@ def test_a_repeat_is_checked_on_its_own_level():
         score(pjs.constraint_costs(_late_schedule()), [MakespanCost(), pick])
 
 
-HARD_REFUSAL = (
-    "constraint {q}: clip=False with a non-zero offset cannot be hard, because hard 0 must mean no "
-    "violation; use clip=True (a threshold) or another level"
-)
-
-
-def _refusal(call):
-    with pytest.raises(ValueError) as refused:
-        call()
-    return str(refused.value)
-
-
-@pytest.mark.parametrize("offset", [2.5, -2.5])
-@pytest.mark.parametrize(
-    "pick",
-    [
-        lambda offset: RenewableResourceCapacityCost(offset=offset, clip=False),  # the default level, hard
-        lambda offset: RenewableResourceCapacityCost(level="hard", offset=offset, clip=False),
-        lambda offset: NonRenewableResourceCapacityCost(offset=offset, clip=False),  # hard by default
-        lambda offset: MakespanCost(level="hard", offset=offset, clip=False),
-        lambda offset: ProjectDelayCost(level=Level.HARD, offset=offset, clip=False),
-    ],
-    ids=[
-        "renewable-default-hard",
-        "renewable-level-hard",
-        "non-renewable-default-hard",
-        "makespan-moved-to-hard",
-        "delay-moved-to-hard",
-    ],
-)
-def test_the_literal_offset_is_refused_on_hard_on_every_path(pick, offset):
-    """A positive offset would turn an unused capacity into a reward that cancels another hard violation; a
-    negative one would charge a schedule without any. The engine and the `score()` mirror refuse it with the
-    same message.
-    """
-    spec = pick(offset)
-    message = HARD_REFUSAL.format(q=repr(spec.name))
-    repeated = [type(spec)(), spec]  # a refused repeat next to its accepted first instance
-    assert _refusal(lambda: pjs.solve(build_schedule(), time_limit_seconds=0.1, constraints=[spec])) == message
-    assert _refusal(lambda: _zero_budget(_late_schedule(), repeated)) == message
-    assert _refusal(lambda: pjs.constraint_costs(_late_schedule(), [spec])) == message
-    assert _refusal(lambda: pjs.constraint_costs(_late_schedule(), repeated)) == message
-    assert _refusal(lambda: score(pjs.constraint_costs(_late_schedule()), [spec])) == message
-    assert _refusal(lambda: score(pjs.constraint_costs(_late_schedule()), repeated)) == message
-
-
 @pytest.mark.parametrize("offset", [3.0, -3.0])
 def test_the_same_literal_pick_on_soft_is_accepted(offset):
     """(0 - offset) on the renewable total, on soft; medium folds into soft here, so it takes the literal formula
@@ -727,18 +681,3 @@ def test_the_same_literal_pick_on_soft_is_accepted(offset):
 def test_the_allowed_combinations_on_hard(pick, expected):
     assert score(pjs.constraint_costs(_late_schedule()), [pick]) == expected
     assert _zero_budget(_late_schedule(), [pick]) == expected
-
-
-def test_the_refusal_comes_after_every_knob_of_a_duck_typed_pick():
-    """The check runs after all knobs of a pick are read: the level it ends on decides."""
-    moved = SimpleNamespace(
-        name="renewable_resource_capacity_cost", weight=None, level="soft", exponent=1.0, offset=1.0, clip=False
-    )
-    assert _zero_budget(_late_schedule(), [moved]) == (0, 1.0)
-    kept = SimpleNamespace(
-        name="renewable_resource_capacity_cost", weight=None, level=None, exponent=1.0, offset=1.0, clip=False
-    )
-    message = HARD_REFUSAL.format(q="'renewable_resource_capacity_cost'")
-    assert _refusal(lambda: _zero_budget(_late_schedule(), [kept])) == message
-    assert _refusal(lambda: pjs.constraint_costs(_late_schedule(), [kept])) == message
-    assert _refusal(lambda: score(pjs.constraint_costs(_late_schedule()), [kept])) == message

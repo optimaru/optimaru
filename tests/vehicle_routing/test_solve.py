@@ -206,8 +206,8 @@ def test_pydantic_models_round_trip():
     from optimaru.vehicle_routing import models
 
     request = models.RoutePlanRequest(
-        timelimit=0.3,
-        num_workers=2,
+        time_limit_seconds=0.3,
+        parallel_solver_count=2,
         model_input=models.RoutingInput(
             depots=[
                 models.DepotModel(id="D1", location=(37.5665, 126.9780)),
@@ -231,7 +231,7 @@ def test_pydantic_models_round_trip():
         ),
     )
     clone = models.RoutePlanRequest.model_validate_json(request.model_dump_json())
-    assert clone.num_workers == 2
+    assert clone.parallel_solver_count == 2
     solution = models.solve_request(clone)
 
     assert solution.feasible and not solution.unassigned
@@ -346,7 +346,7 @@ def test_without_profiles_every_vehicle_drives_straight_lines():
 def _line(vehicle_fields, durations, *, constraints=None, depots=("S", "E")):
     """One vehicle and two visits, A and B; `durations` keyed by place id."""
     request = models.RoutePlanRequest(
-        timelimit=0.2,
+        time_limit_seconds=0.2,
         model_input=models.RoutingInput(
             depots=[models.DepotModel(id=name, location=(0, 0)) for name in depots],
             vehicles=[models.VehicleModel(id="V", capacity=5, start_depot="S", **vehicle_fields)],
@@ -412,7 +412,7 @@ def test_a_route_may_end_at_another_depot():
 
 def test_an_idle_vehicle_drives_nothing_even_between_two_depots():
     request = models.RoutePlanRequest(
-        timelimit=0.1,
+        time_limit_seconds=0.1,
         model_input=models.RoutingInput(
             depots=[models.DepotModel(id="S", location=(0, 0)), models.DepotModel(id="E", location=(0, 1))],
             vehicles=[models.VehicleModel(id="V", capacity=5, start_depot="S", end_depot="E")],
@@ -437,7 +437,7 @@ def test_each_vehicle_drives_on_its_profile():
     """The bike is slow, so the car takes both visits."""
     places = ["D", "A", "B"]
     request = models.RoutePlanRequest(
-        timelimit=0.2,
+        time_limit_seconds=0.2,
         model_input=models.RoutingInput(
             depots=[models.DepotModel(id="D", location=(0, 0))],
             vehicles=[
@@ -463,7 +463,7 @@ def test_travel_distance_cost_prices_the_distance_matrix():
     meters = {"S": {"A": 100, "B": 2}, "A": {"B": 2}, "B": {"A": 2}}
     picks = [UnassignedVisitsCost(), TravelDistanceCost(weight=1)]
     request = models.RoutePlanRequest(
-        timelimit=0.2,
+        time_limit_seconds=0.2,
         model_input=models.RoutingInput(
             depots=[models.DepotModel(id="S", location=(0, 0))],
             vehicles=[models.VehicleModel(id="V", capacity=5, start_depot="S")],
@@ -484,7 +484,7 @@ def _far_visit_request(hired_cost: float, own_cost: float) -> models.RoutePlanRe
     """Two vehicles from one depot, one visit 100 m away; only the price per meter differs."""
     places = ["S", "F"]
     return models.RoutePlanRequest(
-        timelimit=0.2,
+        time_limit_seconds=0.2,
         model_input=models.RoutingInput(
             depots=[models.DepotModel(id="S", location=(0, 0))],
             vehicles=[

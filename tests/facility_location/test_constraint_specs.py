@@ -478,42 +478,6 @@ def test_full_assert_solves_with_repeats_and_offsets(picks):
     assert score(fl.constraint_costs(problem), picks) == python  # the default costs score the repeats too
 
 
-HARD_REFUSAL = (
-    "constraint {q}: clip=False with a non-zero offset cannot be hard, because hard 0 must mean no "
-    "violation; use clip=True (a threshold) or another level"
-)
-
-
-def _refusal(call):
-    with pytest.raises(ValueError) as refused:
-        call()
-    return str(refused.value)
-
-
-@pytest.mark.parametrize("offset", [3.0, -3.0])
-@pytest.mark.parametrize(
-    "pick",
-    [
-        lambda offset: FacilityCapacityCost(offset=offset, clip=False),  # the default level, hard
-        lambda offset: FacilityCapacityCost(level="hard", offset=offset, clip=False),
-        lambda offset: DistanceFromFacilityCost(level="hard", offset=offset, clip=False),
-    ],
-    ids=["capacity-default-hard", "capacity-level-hard", "distance-moved-to-hard"],
-)
-def test_the_literal_offset_is_refused_on_hard_on_every_path(pick, offset):
-    """A positive offset would reward the facilities below it and cancel another's overload, so an infeasible
-    solution could score hard 0. The engine and the `score()` mirror refuse it with the same message.
-    """
-    spec = pick(offset)
-    message = HARD_REFUSAL.format(q=repr(spec.name))
-    picks = [FacilityCapacityCost(), spec] if spec.name == "facility_capacity_cost" else [spec]
-    assert _refusal(lambda: fl.solve(build_problem(), time_limit_seconds=0.1, constraints=[spec])) == message
-    assert _refusal(lambda: _zero_budget_solve(_two_assigned(), picks)) == message  # a repeat too
-    assert _refusal(lambda: fl.constraint_costs(_two_assigned(), [spec])) == message
-    assert _refusal(lambda: score(fl.constraint_costs(_two_assigned()), [spec])) == message
-    assert _refusal(lambda: score(fl.constraint_costs(_two_assigned()), picks)) == message
-
-
 @pytest.mark.parametrize("offset", [3.0, -3.0])
 def test_the_same_literal_pick_on_soft_is_accepted(offset):
     """(2 - offset) + (0 - offset) over the two facilities."""
@@ -540,18 +504,6 @@ def test_the_allowed_combinations_on_hard(pick, expected):
     assert score(fl.constraint_costs(_two_assigned()), [pick]) == expected
     engine = _zero_budget_solve(_two_assigned(), [pick])
     assert (engine.score.hard, engine.score.soft) == expected
-
-
-def test_the_refusal_comes_after_every_knob_of_a_duck_typed_pick():
-    """The check runs after all knobs of a pick are read: the level it ends on decides."""
-    moved = SimpleNamespace(
-        name="facility_capacity_cost", weight=None, level="soft", exponent=1.0, offset=3.0, clip=False
-    )
-    assert _zero_budget_solve(_two_assigned(), [moved]).score.soft == 4.0
-    kept = SimpleNamespace(name="facility_capacity_cost", weight=None, level=None, exponent=1.0, offset=3.0, clip=False)
-    message = HARD_REFUSAL.format(q="'facility_capacity_cost'")
-    assert _refusal(lambda: _zero_budget_solve(_two_assigned(), [kept])) == message
-    assert _refusal(lambda: score(fl.constraint_costs(_two_assigned()), [kept])) == message
 
 
 @pytest.mark.parametrize(

@@ -112,6 +112,16 @@ def test_pinned_assignment_survives_solve():
     assert result.score_hard == 0
 
 
+def test_the_one_free_seat_leaves_the_employee_without_the_skill():
+    schedule = _mini_problem().to_core()
+    for seat in schedule.flight_assignments:
+        seat.employee, seat.pinned = 2, True  # C1, who is no pilot
+    schedule.flight_assignments[0].pinned = False  # a pilot's seat
+    fc.solve(schedule, time_limit_seconds=0.2, random_seed=2)
+    first, *others = [seat.employee for seat in schedule.flight_assignments]
+    assert first != 2 and others == [2] * 7
+
+
 def test_unavailability_affects_score():
     model = _mini_problem()
     # Everyone unavailable on the first day: its round trip (4 seats) must violate it.

@@ -3,7 +3,6 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
-#include <functional>
 #include <memory>
 #include <stdexcept>
 #include <random>
@@ -28,6 +27,8 @@ namespace {
 
 using optimaru::testing::check;
 using optimaru::testing::failures;
+using optimaru::testing::sameScore;
+using optimaru::testing::throwsInvalid;
 
 void checkScore(const std::string& label, const Score& actual, long long expectedHard,
                 double expectedSoft) {
@@ -35,10 +36,6 @@ void checkScore(const std::string& label, const Score& actual, long long expecte
     std::printf("  [%s] %-52s got=%s expected=%lldhard/%gsoft\n", ok ? "PASS" : "FAIL",
                 label.c_str(), actual.str().c_str(), expectedHard, expectedSoft);
     if (!ok) ++failures;
-}
-
-bool sameScore(const Score& a, const Score& b) {
-    return a.hard == b.hard && std::fabs(a.soft - b.soft) < 1e-9;
 }
 
 WarehouseLocation loc(char column, int shelvingRow1Based, Side side, int row) {
@@ -328,7 +325,7 @@ void verifyFullAssertSolve() {
         solver.solve(s, calculator);
     } catch (const optimaru::ScoreMismatchError& e) {
         corrupted = true;
-        std::printf("  ScoreCorruptionError: %s\n", e.what());
+        std::printf("  ScoreMismatchError: %s\n", e.what());
     }
     check(!corrupted, "2s FULL_ASSERT plugin solve without score corruption");
     if (!corrupted) {
@@ -499,17 +496,6 @@ void verifyRawCostsByHand() {
     std::printf("\n");
 }
 
-// The catalog of the default assembly holds the components' constants, and its guards on level and
-// weight hold.
-bool throwsInvalid(const std::function<void()>& edit) {
-    try {
-        edit();
-    } catch (const std::invalid_argument&) {
-        return true;
-    }
-    return false;
-}
-
 template <typename Component>
 bool rowIs(const optimaru::ConstraintInfo& row, const char* name, optimaru::Level level,
            double weight) {
@@ -519,6 +505,8 @@ bool rowIs(const optimaru::ConstraintInfo& row, const char* name, optimaru::Leve
            row.default_enabled;
 }
 
+// The catalog of the default assembly holds the components' constants, and its guards on level and
+// weight hold.
 void verifyCatalog() {
     std::printf("== (i) Catalog and guards ==\n");
     const auto rows = defaultConstraints().info();
@@ -791,7 +779,7 @@ void verifyRepeatsAndOffsets() {
             solver.solve(s, calculator);
         } catch (const optimaru::ScoreMismatchError& e) {
             corrupted = true;
-            std::printf("  ScoreCorruptionError: %s\n", e.what());
+            std::printf("  ScoreMismatchError: %s\n", e.what());
         }
         check(!corrupted, "2s FULL_ASSERT solve with repeated, shifted components");
         DecomposedCalculator fresh;
@@ -871,7 +859,7 @@ void verifyLayouts() {
             Solver(config).solve(*s, calculator);
         } catch (const optimaru::ScoreMismatchError& e) {
             corrupted = true;
-            std::printf("  ScoreCorruptionError: %s\n", e.what());
+            std::printf("  ScoreMismatchError: %s\n", e.what());
         }
         const Score reported = s->score;
         check(!corrupted && reported.feasible() && s->warehouse.active == nullptr &&

@@ -130,7 +130,7 @@ def test_the_picks_are_scored(use_case, name):
         assert {entry["name"] for entry in row["constraints"]} <= {name}
 
 
-# --- parity: the recommended score is the score of the solution with that placement applied --
+# Parity: the recommended score is the score of the solution with that placement applied
 
 
 def test_vehicle_routing_parity_with_calculate_score():
@@ -231,14 +231,14 @@ def test_pickup_delivery_places_a_request_as_a_pair():
     assert request in {row["id"] for row in explained["placed"] + explained["unplaced"]}
 
 
-# --- the request layer -----------------------------------------------------------------
+# The request layer
 
 
 def test_vehicle_routing_request_helpers_answer_in_json():
     vrp = use_case_module("vehicle_routing")
     from .vehicle_routing.test_initial_solution import problem
 
-    request = problem(timelimit=0.3)
+    request = problem(time_limit_seconds=0.3)
     solution = vrp.solve_request(request)
     seeded = vrp.models.with_initial_solution(request, solution)
     rows = vrp.recommend_request(seeded, "a", top=3)
@@ -267,7 +267,7 @@ def test_employee_scheduling_request_helpers_answer_in_json():
     from .employee_scheduling.test_models import _small_input
 
     request = es.models.ScheduleRequest(
-        timelimit=0.3, model_input=_small_input(), settings=es.models.SolverSettings(random_seed=7)
+        time_limit_seconds=0.3, model_input=_small_input(), settings=es.models.SolverSettings(random_seed=7)
     )
     solution = es.solve_request(request)
     seeded = es.models.with_initial_solution(request, solution)

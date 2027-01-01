@@ -25,7 +25,7 @@ from optimaru.task_assigning.constraints import (
 )
 from optimaru.task_assigning.demo import generate_demo_data
 
-from .._picks import replace_default
+from .._picks import HARD_REFUSAL, MEDIUM_REFUSAL, refusal, replace_default
 
 MEDIUM_PER_HARD = 10**9  # kMissingSkillUnit: the below-hard medium fold
 SOFT1_WEIGHT = 10**7  # squared_makespan_cost's default weight (soft1 over soft2)
@@ -670,25 +670,10 @@ def test_a_repeat_is_checked_on_its_own_level():
 # Medium folds in below hard, so it counts toward the hard score and refuses the literal formula with an offset
 # too, with its own message.
 
-HARD_REFUSAL = (
-    "constraint {q}: clip=False with a non-zero offset cannot be hard, because hard 0 must mean no "
-    "violation; use clip=True (a threshold) or another level"
-)
-MEDIUM_REFUSAL = (
-    "constraint {q}: clip=False with a non-zero offset cannot be medium here, where medium counts "
-    "toward the hard score; use clip=True (a threshold) or level='soft'"
-)
-
-
-def _refusal(call):
-    with pytest.raises(ValueError) as refused:
-        call()
-    return str(refused.value)
-
 
 @pytest.mark.parametrize("offset", [2.5, -2.5])
 @pytest.mark.parametrize(
-    ("pick", "refusal"),
+    ("pick", "text"),
     [
         (lambda offset: RequiredSkillCost(offset=offset, clip=False), HARD_REFUSAL),  # the default, hard
         (lambda offset: RequiredSkillCost(level="hard", offset=offset, clip=False), HARD_REFUSAL),
@@ -710,19 +695,19 @@ def _refusal(call):
         "makespan-moved-to-medium",
     ],
 )
-def test_the_literal_offset_is_refused_where_it_counts_toward_hard(pick, refusal, offset):
+def test_the_literal_offset_is_refused_where_it_counts_toward_hard(pick, text, offset):
     """One unit's slack could cancel another's violation, and an infeasible solution could score hard 0. The engine
     and the `score()` mirror refuse it with the same message.
     """
     spec = pick(offset)
-    message = refusal.format(q=repr(spec.name))
+    message = text.format(q=repr(spec.name))
     repeated = [type(spec)(), spec]  # a refused repeat next to its accepted first instance
-    assert _refusal(lambda: ta.solve(build_solution(), time_limit_seconds=0.1, constraints=[spec])) == message
-    assert _refusal(lambda: _zero_budget(_hand(), repeated)) == message
-    assert _refusal(lambda: ta.constraint_costs(_hand(), [spec])) == message
-    assert _refusal(lambda: ta.constraint_costs(_hand(), repeated)) == message
-    assert _refusal(lambda: score(ta.constraint_costs(_hand()), [spec])) == message
-    assert _refusal(lambda: score(ta.constraint_costs(_hand()), repeated)) == message
+    assert refusal(lambda: ta.solve(build_solution(), time_limit_seconds=0.1, constraints=[spec])) == message
+    assert refusal(lambda: _zero_budget(_hand(), repeated)) == message
+    assert refusal(lambda: ta.constraint_costs(_hand(), [spec])) == message
+    assert refusal(lambda: ta.constraint_costs(_hand(), repeated)) == message
+    assert refusal(lambda: score(ta.constraint_costs(_hand()), [spec])) == message
+    assert refusal(lambda: score(ta.constraint_costs(_hand()), repeated)) == message
 
 
 @pytest.mark.parametrize("offset", [3.0, -3.0])
@@ -764,20 +749,3 @@ def test_the_same_literal_pick_on_soft_is_accepted(offset):
 def test_the_allowed_combinations_on_hard_and_medium(pick, expected):
     assert score(ta.constraint_costs(_hand()), [pick]) == expected
     assert _zero_budget(_hand(), [pick]) == expected
-
-
-def test_the_refusal_comes_after_every_knob_of_a_duck_typed_pick():
-    """The check runs after all knobs of a pick are read: the level it ends on decides."""
-    moved = SimpleNamespace(
-        name="unassigned_tasks_cost", weight=None, level="soft", exponent=1.0, offset=1.0, clip=False
-    )
-    assert _zero_budget(_hand(), [moved]) == (0, 1.0)
-    kept = SimpleNamespace(name="unassigned_tasks_cost", weight=None, level=None, exponent=1.0, offset=1.0, clip=False)
-    message = MEDIUM_REFUSAL.format(q="'unassigned_tasks_cost'")
-    assert _refusal(lambda: _zero_budget(_hand(), [kept])) == message
-    assert _refusal(lambda: ta.constraint_costs(_hand(), [kept])) == message
-    assert _refusal(lambda: score(ta.constraint_costs(_hand()), [kept])) == message
-    hard = SimpleNamespace(name="required_skill_cost", weight=None, level=None, exponent=1.0, offset=1.0, clip=False)
-    message = HARD_REFUSAL.format(q="'required_skill_cost'")
-    assert _refusal(lambda: _zero_budget(_hand(), [hard])) == message
-    assert _refusal(lambda: score(ta.constraint_costs(_hand()), [hard])) == message

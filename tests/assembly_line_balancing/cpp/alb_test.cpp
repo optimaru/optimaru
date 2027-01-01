@@ -361,7 +361,7 @@ bool fullAssertSolve(AssemblyLineBalancingProblem p, const std::string& label) {
         Solver(config).solve(p);
     } catch (const optimaru::ScoreMismatchError& e) {
         corrupted = true;
-        std::printf("  ScoreCorruptionError: %s\n", e.what());
+        std::printf("  ScoreMismatchError: %s\n", e.what());
     }
     check(!corrupted, label + ": FULL_ASSERT solve without score corruption");
     if (corrupted) return false;

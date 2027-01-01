@@ -22,6 +22,8 @@ import pytest
 
 from optimaru import _constraint as base
 
+from ._picks import HARD_REFUSAL, MEDIUM_REFUSAL
+
 Constraint = base.Constraint
 Level = base.Level
 Score = base.Score
@@ -120,7 +122,7 @@ BELOW_HARD = ("below_hard", 100.0)
 INTO_SOFT = ("into_soft", 1000.0)
 
 
-# --- the medium fold ----------------------------------------------------------
+# The medium fold
 
 
 @pytest.mark.parametrize(
@@ -190,7 +192,7 @@ def test_disagreeing_folds_are_refused():
         score_costs(costs, [ConflictCost()])
 
 
-# --- guards ---------------------------------------------------------------------
+# Guards
 
 
 def test_a_reward_refuses_hard_true():
@@ -227,7 +229,7 @@ def test_rounding_matches_llround_at_the_double_edges():
     assert score_costs(costs, [ConflictCost(weight=1 / 98)]).hard == 0
 
 
-# --- the range of a score (level.hpp "The range of a score") --------------------
+# The range of a score (level.hpp "The range of a score")
 
 
 def test_the_hard_total_saturates_instead_of_wrapping():
@@ -333,7 +335,7 @@ def test_an_unknown_name_is_refused():
         score_costs(costs_a(INTO_SOFT), [Typo()])
 
 
-# --- knob validation ------------------------------------------------------------
+# Knob validation
 
 
 @pytest.mark.parametrize(
@@ -388,7 +390,7 @@ def test_specs_are_frozen_and_need_a_name():
     assert Member().name == "member_cost"
 
 
-# --- select, parameters and repeated instances ------------------------------------
+# Select, parameters and repeated instances
 
 
 @dataclass(frozen=True)
@@ -535,7 +537,7 @@ def test_the_repeated_assembly_of_the_engine_test_by_hand():
     assert score_costs(costs_a(INTO_SOFT), picks) == (-4, -6155.5)
 
 
-# --- offset / clip --------------------------------------------------------------
+# Offset / clip
 
 
 def test_shape_with_an_offset_threshold_and_literal():
@@ -648,16 +650,7 @@ def test_on_hard_the_literal_refusal_comes_before_the_overflow():
         score_costs(costs, [ConflictCost(offset=1000.0, exponent=201.0, clip=False)])
 
 
-# --- clip=False with an offset stays off the hard score ---------------------------
-
-HARD_REFUSAL = (
-    "constraint {q}: clip=False with a non-zero offset cannot be hard, because hard 0 must mean no "
-    "violation; use clip=True (a threshold) or another level"
-)
-MEDIUM_REFUSAL = (
-    "constraint {q}: clip=False with a non-zero offset cannot be medium here, where medium counts toward "
-    "the hard score; use clip=True (a threshold) or level='soft'"
-)
+# clip=False with an offset stays off the hard score
 
 
 @pytest.mark.parametrize("offset", [2.0, -2.0])
@@ -735,7 +728,7 @@ def test_costs_without_clip_cannot_score_the_literal_formula():
     assert score_costs(_tasks_only(costs_a()), [TaskCostCost(offset=5.0, clip=False)]) == (0, -8.0)
 
 
-# --- a numeric knob counts as the double the engine reads --------------------------
+# A numeric knob counts as the double the engine reads
 
 # != 0, but 0.0 as a double. The longdouble case needs an extended long double.
 _TINY = [
@@ -791,7 +784,7 @@ def test_knob_ranges_are_checked_on_the_double():
     assert score_costs(_tasks_only(costs_a()), [pick]) == (0, 0.0)
 
 
-# --- the sign rule: a raw cost that can be negative on this problem stays off hard -------
+# The sign rule: a raw cost that can be negative on this problem stays off hard
 
 SIGN_REFUSAL = "constraint {q} can have a negative raw cost on this problem (a bonus) and cannot be {where}"
 MEDIUM_HERE = "medium here, where medium counts toward the hard score"

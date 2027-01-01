@@ -42,7 +42,7 @@ def test_what_the_request_no_longer_has_drops_out_of_the_reference():
 
 @pytest.mark.parametrize("as_dict", [False, True])
 def test_a_heavy_disruption_cost_keeps_the_reference_routes(as_dict):
-    request = problem(timelimit=0.3)
+    request = problem(time_limit_seconds=0.3)
     reference = solution_of(REFERENCE)
     given = reference.model_dump(mode="json") if as_dict else reference
     picks = [*get_constraints(), DisruptionCost(reference=given, weight=1e6)]

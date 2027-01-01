@@ -2,15 +2,13 @@
 
 from __future__ import annotations
 
-import importlib.util
 from pathlib import Path
 
 import pytest
 
-_SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "build_versioned_docs.py"
-_spec = importlib.util.spec_from_file_location("build_versioned_docs", _SCRIPT)
-docs = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(docs)
+from ._load import load_script
+
+docs = load_script("build_versioned_docs")
 
 
 def test_newest_patch_per_minor_newest_first():

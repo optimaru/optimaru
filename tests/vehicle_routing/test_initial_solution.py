@@ -29,11 +29,11 @@ VISITS = ["a", "b", "c", "d", "e", "f"]
 PATHS = [pytest.param(lambda: None, id="default"), pytest.param(get_constraints, id="constraints")]
 
 
-def problem(timelimit: float = 0, **vehicle_fields) -> RoutePlanRequest:
+def problem(time_limit_seconds: float = 0, **vehicle_fields) -> RoutePlanRequest:
     """Everything is on a line. A time limit of 0 runs only the construction."""
     order = ["v", "w", *VISITS]
     return RoutePlanRequest(
-        timelimit=timelimit,
+        time_limit_seconds=time_limit_seconds,
         model_input=RoutingInput(
             depots=[DepotModel(id=name, location=(37.5, 127.0)) for name in "vw"],
             vehicles=[VehicleModel(id=name, capacity=10, start_depot=name, **vehicle_fields) for name in "vw"],
@@ -75,7 +75,7 @@ def test_a_complete_seed_comes_back_unchanged(constraints):
 
 @pytest.mark.parametrize("as_seed", [lambda s: s, lambda s: json.loads(json.dumps(s.model_dump(mode="json")))])
 def test_a_solved_result_feeds_back_as_model_and_as_json(as_seed):
-    solved = solve_request(problem(timelimit=0.1))
+    solved = solve_request(problem(time_limit_seconds=0.1))
 
     seeded = with_initial_solution(problem(), as_seed(solved))
 
@@ -143,7 +143,7 @@ def test_a_short_search_is_not_worse_than_its_seed(constraints):
     start = solve_request(with_initial_solution(problem(), solution_of(NOT_GREEDY)), constraints=constraints())
 
     improved = solve_request(
-        with_initial_solution(problem(timelimit=0.2), solution_of(NOT_GREEDY)), constraints=constraints()
+        with_initial_solution(problem(time_limit_seconds=0.2), solution_of(NOT_GREEDY)), constraints=constraints()
     )
 
     assert score(improved) >= score(start)

@@ -15,6 +15,8 @@ int addLocation(VehicleRoutePlan& plan, double latitude, double longitude) {
     return index;
 }
 
+namespace {
+
 // A uniform location in the demo's box. Two statements, because the evaluation order of call
 // arguments depends on the compiler.
 int addRandomLocation(VehicleRoutePlan& plan, std::mt19937_64& rng) {
@@ -23,15 +25,7 @@ int addRandomLocation(VehicleRoutePlan& plan, std::mt19937_64& rng) {
     return addLocation(plan, latitude, longitude);
 }
 
-VehicleRoutePlan buildFixturePlan() {
-    VehicleRoutePlan plan;
-    plan.name = "fixture";
-    addLocation(plan, 49.288087, 16.562172);                 // LOCATION_1 (depot)
-    addLocation(plan, 49.190922, 16.624466);                 // LOCATION_2
-    addLocation(plan, 49.1767533245638, 16.50422914190477);  // LOCATION_3
-    HaversineDrivingTimeCalculator::fillMissingMatrices(plan);
-    return plan;
-}
+}  // namespace
 
 VehicleRoutePlan buildRandomInstance(int visitCount, int vehicleCount, std::uint64_t seed) {
     VehicleRoutePlan plan;

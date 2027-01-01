@@ -32,6 +32,7 @@ from optimaru.employee_scheduling.constraints import (
     score,
 )
 
+from .._picks import HARD_REFUSAL, refusal
 from ._reference import REFERENCE_SCORE, reference_schedule
 
 #: Every name the factory accepts, in factory order.
@@ -843,48 +844,17 @@ def test_a_solve_with_repeated_and_shifted_picks_reports_the_mirror_score(picks)
     assert python.soft == pytest.approx(reported.soft) == pytest.approx(fresh.soft)
 
 
-HARD_REFUSAL = (
-    "constraint {q}: clip=False with a non-zero offset cannot be hard, because hard 0 must mean no "
-    "violation; use clip=True (a threshold) or another level"
-)
-
-
-def _refusal(call):
-    with pytest.raises(ValueError) as refused:
-        call()
-    return str(refused.value)
-
-
 def _knobs(pick):
     return {knob: getattr(pick, knob) for knob in ("weight", "level", "exponent", "offset", "clip")}
 
 
-@pytest.mark.parametrize("offset", [0.5, -0.5])
-@pytest.mark.parametrize(
-    "pick",
-    [
-        lambda offset: EmployeeUnavailabilityCost(offset=offset, clip=False),  # the default level, hard
-        lambda offset: RequiredSkillCost(level=Level.HARD, offset=offset, clip=False),
-        lambda offset: UndesiredDayCost(level="hard", offset=offset, clip=False),  # soft moved to hard
-        lambda offset: MaxConsecutiveDaysCost(value=3, offset=offset, clip=False, worker_indices=(1,)),  # scoped
-    ],
-    ids=["unavailability-default-hard", "skill-level-hard", "undesired-moved-to-hard", "scoped-default-hard"],
-)
-def test_the_literal_offset_is_refused_on_hard_on_every_path(pick, offset):
-    """A positive offset would reward employees without a violation and hide another one, a negative one would
-    charge everybody. The calculator, add(), constraint_costs() and score() refuse it with the same message,
-    also as a repeat.
-    """
-    spec = pick(offset)
-    message = HARD_REFUSAL.format(q=repr(spec.name))
-    repeat = [*get_constraints(), spec]
-    assert _refusal(lambda: es.DecomposedCalculator([spec])) == message
-    assert _refusal(lambda: es.DecomposedCalculator(repeat)) == message
-    assert _refusal(lambda: es.DecomposedCalculator().add(spec.name, **_knobs(spec), **spec.params())) == message
-    assert _refusal(lambda: es.constraint_costs(reference_schedule(), [spec])) == message
-    # score() reads the entry of an allowed pick with the same parameters.
-    allowed = type(spec)(**spec.params())
-    assert _refusal(lambda: score(es.constraint_costs(reference_schedule(), [allowed]), [spec])) == message
+def test_the_calculator_refuses_a_literal_offset_on_hard():
+    """The other paths are in tests/test_constraints_contract.py."""
+    message = HARD_REFUSAL.format(q="'max_consecutive_days_cost'")
+    spec = MaxConsecutiveDaysCost(value=3, offset=0.5, clip=False, worker_indices=(1,))
+    by_name = es.DecomposedCalculator()
+    assert refusal(lambda: es.DecomposedCalculator([spec])) == message
+    assert refusal(lambda: by_name.add(spec.name, **_knobs(spec), **spec.params())) == message
 
 
 @pytest.mark.parametrize("offset", [0.5, -0.5])
@@ -920,17 +890,3 @@ def test_the_same_literal_pick_on_soft_is_accepted(offset):
 def test_the_allowed_combinations_on_hard(pick, expected):
     assert score(es.constraint_costs(reference_schedule(), [pick]), [pick]) == expected
     assert _engine([pick]) == expected
-
-
-def test_the_refusal_comes_after_every_knob_of_a_duck_typed_pick():
-    """The check runs after all knobs of a pick are read: the level it ends on decides."""
-    moved = SimpleNamespace(
-        name="employee_unavailability_cost", weight=3, level="soft", exponent=1.0, offset=0.5, clip=False
-    )
-    assert _engine([moved]) == (0, -3 * (479.5 - 1.5))
-    kept = SimpleNamespace(
-        name="employee_unavailability_cost", weight=3, level=None, exponent=1.0, offset=0.5, clip=False
-    )
-    message = HARD_REFUSAL.format(q="'employee_unavailability_cost'")
-    assert _refusal(lambda: es.DecomposedCalculator([kept])) == message
-    assert _refusal(lambda: score(es.constraint_costs(reference_schedule()), [kept])) == message

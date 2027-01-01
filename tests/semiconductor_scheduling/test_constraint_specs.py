@@ -2,7 +2,6 @@
 
 import math
 import random
-from types import SimpleNamespace
 
 import pytest
 
@@ -20,6 +19,7 @@ from optimaru.semiconductor_scheduling.constraints import (
 )
 from optimaru.semiconductor_scheduling.models import SemiconductorScheduleModel
 
+from .._picks import HARD_REFUSAL
 from .fab_random import instance
 
 NAMES = [
@@ -225,18 +225,6 @@ def _steps(count: int) -> fab.SolverConfig:
     config = fab.SolverConfig()
     config.stop.step_limit = count
     return config
-
-
-HARD_REFUSAL = (
-    "constraint {q}: clip=False with a non-zero offset cannot be hard, because hard 0 must mean no "
-    "violation; use clip=True (a threshold) or another level"
-)
-
-
-def _refusal(call) -> str:
-    with pytest.raises(ValueError) as refused:
-        call()
-    return str(refused.value)
 
 
 # The raw totals of the busy instance that the hand cases below use (checked by a test).
@@ -508,36 +496,6 @@ def test_medium_is_refused_without_a_medium_level(level):
 
 
 @pytest.mark.parametrize("offset", [3.0, -3.0])
-@pytest.mark.parametrize(
-    "pick",
-    [
-        lambda offset: MachineCapacityCost(offset=offset, clip=False),  # the default level, hard
-        lambda offset: specs.LotRoutePrecedenceCost(level="hard", offset=offset, clip=False),
-        lambda offset: specs.MakespanCost(level=Level.HARD, offset=offset, clip=False),  # an objective moved to hard
-    ],
-    ids=["capacity-default-hard", "precedence-level-hard", "makespan-moved-to-hard"],
-)
-def test_the_literal_offset_is_refused_on_hard_on_every_path(pick, offset):
-    """On hard a positive offset would reward a total without a violation: here MachineCapacityCost(offset=26,
-    clip=False) would score +26 and cancel the 26 of the precedences. A negative one would charge such a total.
-    The engine and the `score()` mirror refuse it with the same message, alone and as a repeat.
-    """
-    spec = pick(offset)
-    message = HARD_REFUSAL.format(q=repr(spec.name))
-    picks = [*get_constraints(), spec]  # a repeat next to the defaults
-    problem = _busy_problem()
-    assert _refusal(lambda: fab.solve(problem.model_copy(deep=True), time_limit_seconds=0, constraints=[spec])) == (
-        message
-    )
-    assert _refusal(lambda: fab.solve(problem.model_copy(deep=True), config=_steps(10), constraints=picks)) == message
-    assert _refusal(lambda: _engine(problem, [spec])) == message
-    assert _refusal(lambda: _engine(problem, picks)) == message
-    assert _refusal(lambda: fab.constraint_costs(problem, [spec])) == message
-    assert _refusal(lambda: score(fab.constraint_costs(problem), [spec])) == message
-    assert _refusal(lambda: score(fab.constraint_costs(problem), picks)) == message
-
-
-@pytest.mark.parametrize("offset", [3.0, -3.0])
 def test_the_same_literal_pick_on_soft_is_accepted(offset):
     """-(0 - offset) for a capacity total of 0, on soft, next to the hard defaults."""
     pick = MachineCapacityCost(level="soft", offset=offset, clip=False)
@@ -573,15 +531,3 @@ def test_the_allowed_combinations_on_hard(pick, expected):
     assert score(fab.constraint_costs(problem), [pick]) == expected
     assert score(fab.constraint_costs(problem, [pick]), [pick]) == expected
     assert _engine(problem, [pick]) == expected
-
-
-def test_the_refusal_comes_after_every_knob_of_a_duck_typed_pick():
-    """The check runs after all knobs of a pick are read: the level it ends on decides."""
-    name = "machine_capacity_cost"
-    problem = _busy_problem()
-    moved = SimpleNamespace(name=name, weight=None, level="soft", exponent=1.0, offset=3.0, clip=False)
-    assert _engine(problem, [moved]) == score(fab.constraint_costs(problem), [moved]) == (0, 3.0)
-    kept = SimpleNamespace(name=name, weight=None, level=None, exponent=1.0, offset=3.0, clip=False)
-    message = HARD_REFUSAL.format(q=repr(name))
-    assert _refusal(lambda: _engine(problem, [kept])) == message
-    assert _refusal(lambda: score(fab.constraint_costs(problem), [kept])) == message

@@ -53,7 +53,7 @@ using toy::Lines;
 
 namespace {
 
-// --- the two problems --------------------------------------------------------
+// The two problems
 
 class LevelsObjective : public optimaru::Objective<Levels> {
 public:
@@ -146,7 +146,7 @@ Settings steps(std::int64_t count) {
     return settings;
 }
 
-// --- the libraries -----------------------------------------------------------
+// The libraries
 
 struct Loaded {
     const MoveLibrary* library = nullptr;
@@ -172,8 +172,6 @@ Loaded load(const char* path) {
 }
 
 enum Count { kEngines, kProposed, kKept, kRuined, kRepaired, kDestroyed };
-
-// --- helpers -----------------------------------------------------------------
 
 template <typename Expected>
 std::string message_of(const std::function<void()>& run) {
@@ -210,7 +208,7 @@ private:
     long& drawn_;
 };
 
-// --- (a) every engine asks once ----------------------------------------------
+// (a) every engine asks once
 
 void test_engines(const Loaded& levels) {
     const Levels start = some_levels();
@@ -275,8 +273,6 @@ void test_engines(const Loaded& levels) {
     twice_solver.solve(solution, objective);
     check(levels.count(kEngines) == before_twice + 2, "libraries are asked in turn");
 }
-
-// --- (b) the share -----------------------------------------------------------
 
 void test_share(const Loaded& levels) {
     const Levels start = some_levels();
@@ -373,7 +369,7 @@ void test_share(const Loaded& levels) {
                   "custom_moves.library_share must be a finite number");
 }
 
-// --- (c) what is refused -----------------------------------------------------
+// (c) what is refused
 
 template <typename Solution, typename Objective>
 std::string refusal(const MoveLibrary* library, Solution solution, int starts) {
@@ -446,7 +442,7 @@ void test_refusals(const Loaded& levels, const Loaded& other_headers) {
     check_message(stale, "levels_library.cpp");
 }
 
-// --- (d) a library that throws -----------------------------------------------
+// (d) a library that throws
 
 void test_failures(const Loaded& levels) {
     const auto fail = [&](const char* how, int starts) {
@@ -483,7 +479,7 @@ void test_failures(const Loaded& levels) {
     }
 }
 
-// --- (e) the sequence shape --------------------------------------------------
+// (e) the sequence shape
 
 void test_lines(const Loaded& lines) {
     LinesObjective objective;
@@ -567,7 +563,7 @@ void test_list_batch() {
           "a list emptied");
 }
 
-// --- (f), (g) what a move is held to -----------------------------------------
+// (f), (g) what a move is held to
 
 // A move made of three functions, for one broken promise each.
 template <typename Solution>
@@ -1070,7 +1066,7 @@ void test_contract() {
     check(lines_now.lists == lists_before, "nor is an element, and an empty list can be reversed");
 }
 
-// --- (h) a library's moves without ScoreChecks::Full -------------------------
+// (h) a library's moves without ScoreChecks::Full
 
 void test_library_checks(const Loaded& levels) {
     const auto breaks = [&](const char* how, ScoreChecks checks) {

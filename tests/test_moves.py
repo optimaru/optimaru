@@ -69,7 +69,7 @@ def with_library(config, library, *, steps=400, share=1.0):
     return config
 
 
-# --- every solution type --------------------------------------------------------------------
+# Every solution type
 
 
 def _problem_and_module(use_case: str, model: "moves._Model"):
@@ -187,7 +187,7 @@ def test_the_guide_lists_every_solution_type():
         assert moves._Model(header or usual, solution) in moves._MODELS[use_case]
 
 
-# --- the share --------------------------------------------------------------------------------
+# The share
 
 
 def _knapsack_library():
@@ -242,7 +242,7 @@ def test_a_config_without_a_library_solves_as_if_there_were_none():
     assert steps(0.1) == steps(1.0) == steps(0.0)
 
 
-# --- the setting ------------------------------------------------------------------------------
+# The setting
 
 
 def test_the_setting_holds_the_libraries():
@@ -380,7 +380,7 @@ def test_a_library_reaches_starts_in_processes_of_their_own():
         employees.solve(problem_model_of("employee-scheduling")[0], parallel_solver_count=2, config=config)
 
 
-# --- what goes wrong in a library ---------------------------------------------------------------
+# What goes wrong in a library
 
 FAILING = ROOT / "tests" / "moves" / "failing.cpp"
 
@@ -419,7 +419,7 @@ def test_what_a_library_does_wrong_ends_the_solve_with_its_reason(failure, error
             )
 
 
-# --- building -----------------------------------------------------------------------------------
+# Building
 
 
 @pytest.fixture
@@ -685,7 +685,7 @@ def test_an_entry_of_the_cache_that_lost_its_library_is_filled_again(tmp_path):
         assert _native.compile_library(source, []) == library and library.is_file()
 
 
-# --- loading --------------------------------------------------------------------------------------
+# Loading
 
 
 def test_load_refuses_what_is_not_a_move_library(tmp_path):
@@ -761,7 +761,7 @@ def test_the_moves_of_a_mode_are_refused_in_the_other():
         timetabling.solve(small_problem("school_timetabling"), config=config)
 
 
-# --- the two sides of the interface -----------------------------------------------------------------
+# The two sides of the interface
 
 
 def test_the_descriptor_is_read_as_the_engine_writes_it():

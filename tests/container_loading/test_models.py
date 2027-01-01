@@ -233,7 +233,7 @@ def test_solve_request_is_solve_with_the_request_settings():
     )
     solved = solve_request(request)
     assert (solved.score_hard, solved.score_soft) == (0, -2.0)
-    data = {"model_input": small().model_dump(), "timelimit": 0.2, "num_workers": 2}
+    data = {"model_input": small().model_dump(), "time_limit_seconds": 0.2, "parallel_solver_count": 2}
     assert solve_request(ContainerLoadingRequest.model_validate(data)).score_hard == 0
 
 

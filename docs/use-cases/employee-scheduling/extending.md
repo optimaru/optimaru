@@ -188,7 +188,7 @@ On the demo (84 shifts, 12 workers) a default solve leaves that sum at 119; the 
 
 ## 3. Check it
 
-**A case worked out by hand**, one positive and one zero, in `tests/employee_scheduling/test_constraint_costs.py`:
+**A case worked out by hand**, one positive and one zero, in `tests/employee_scheduling/test_constraints.py`:
 
 ```python
 def test_unused_skill_cost():
@@ -327,7 +327,7 @@ Other kinds of constraints have other places: a hard one per shift, `shiftHardPe
 **3. What states the defaults**, and changes with them:
 
 - `verifyCatalog()` in `es_plugin_test.cpp`: `defaults.size() == 9`, the new row at `defaults[7]` and `shiftCountImbalanceCost` at `defaults[8]`. The opt-in rows start at `rows[9]`, without the new constraint.
-- The tests that count or list the eight defaults, in `test_constraint_specs.py` and `test_scheduling.py`.
+- The tests that count or list the eight defaults, in `test_constraint_specs.py` and `test_solve.py`.
 - `REFERENCE_SCORE` in `tests/employee_scheduling/_reference.py`: with the example it goes from `-602hard/357.34169soft` to `-602hard/351.34169soft`.
 - The tables and the word "eight" in [README.md](README.md), [python.md](python.md), `constraints.py`, `__init__.py`, `helpers.py`, `_core.pyi`, `bindings.cpp`, `constraints.hpp`, `common.hpp` and `score_calculator.cpp`.
 - The CP-SAT model of the benchmark, `external_solver.employee_scheduling` in [external-solver](https://github.com/optimaru/external-solver): one plugin per constraint, which subclasses the spec of step 2 and adds `build()`. An opt-in constraint needs one too, for requests that pick it.
@@ -391,12 +391,12 @@ Against CP-SAT: `uv run employee-scheduling-compare --seconds 10 --workers 8` in
 | `cpp/bindings.cpp` | factory entry | | | counts in the text |
 | `_constraints/unused_skill_cost.py`, `constraints.py` | spec (new file); import, instance, `SPEC_CLASSES`, `__all__` | | | `_DEFAULTS` |
 | `cpp/es/score/constraint/assignment_delta_group.hpp` | | | the new member | |
-| `tests/employee_scheduling/test_constraint_costs.py` | | case | | |
+| `tests/employee_scheduling/test_constraints.py` | | case | | |
 | `tests/employee_scheduling/cpp/es_plugin_test.cpp` | | `addEveryComponent()`, catalog | | catalog |
 | `tests/employee_scheduling/test_constraint_specs.py` | | `NAMES` | | default lists |
 | `docs/use-cases/employee-scheduling/README.md` | | table row | | defaults |
 | `cpp/es/score/calculation/score_calculator.cpp` | | | | the term, `static_assert`s |
-| `tests/employee_scheduling/_reference.py`, `test_scheduling.py` | | | | expected scores |
+| `tests/employee_scheduling/_reference.py`, `test_solve.py` | | | | expected scores |
 | external-solver, `benchmarks/employee-scheduling` | | | | the same constraint, results |
 
 Moves and the construction are a different subject: [Extending](README.md#extending) in the guide.

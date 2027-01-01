@@ -67,7 +67,7 @@ Not run by hand: `mkdocs.yml` loads them on every `mkdocs build` / `mkdocs serve
   navigation (`SUMMARY.md`), and calls `llms_txt.py`.
 - `llms_txt.py` holds the page list of the site (a new page under `docs/` needs a line in
   `site_pages` or `CLOSING_PAGES`) and writes `llms.txt` and `llms-full.txt` (llmstxt.org).
-  `tests/test_llms_txt.py` imports it.
+  `tests/scripts/test_llms_txt.py` imports it.
 - `mkdocs_hooks.py` rewrites the guides' GitHub-style relative links for the site, gives every
   page its own `<title>` (its heading) and meta description (its first paragraph of prose), and
   leaves the navigation file's page out of the site, its sitemap and its search.
@@ -111,7 +111,7 @@ results block (between `<!-- results:start -->` and `<!-- results:end -->`) of e
 has results for, and, with `--homepage`, the homepage repository's
 `src/data/benchmarks.ts`. Every file in the directory is optional: a data set without one
 keeps its text. The file names each harness writes are in the script's docstring.
-`tests/test_publish_benchmarks.py` covers it (CI runs that test).
+`tests/scripts/test_publish_benchmarks.py` covers it (CI runs that test).
 
 The script takes the arguments and goes through the kinds of results; what it does with each is in
 the package beside it, `scripts/local/publishing/`:

@@ -50,7 +50,7 @@ def line_input(vehicles, deliveries, places: dict[str, int]) -> PdpInput:
 
 
 def solve(model_input: PdpInput) -> dict[str, list[str]]:
-    solution = solve_request(PdpRequest(model_input=model_input, timelimit=0.3))
+    solution = solve_request(PdpRequest(model_input=model_input, time_limit_seconds=0.3))
     assert solution.feasible
     return {vehicle: [s.stop_id for s in route] for vehicle, route in solution.routes.items()}
 
@@ -125,7 +125,7 @@ def test_an_initial_route_is_where_the_solve_starts():
     model_input = line_input([vehicle("v", ["bp", "bd", "ap", "ad"])], [request("a"), request("b")], NEARBY)
     request_model = PdpRequest(
         model_input=model_input,
-        timelimit=0,
+        time_limit_seconds=0,
         solver_parameters={"stop": {"step_limit": 1}, "perturbation": {"enabled": False}},
     )
 
@@ -154,7 +154,7 @@ def test_constraints_can_be_replaced_with_pins_in_place():
     kept = [c for c in get_constraints() if c.name != "travel_time_cost"]
 
     solution = solve_request(
-        PdpRequest(model_input=model_input, timelimit=0.2),
+        PdpRequest(model_input=model_input, time_limit_seconds=0.2),
         constraints=[*kept, TravelTimeCost(weight=2)],
     )
 
@@ -207,7 +207,7 @@ def stops_of(solution, vehicle_id: str) -> list[str]:
 
 
 def construct(model_input: PdpInput):
-    return solve_request(PdpRequest(model_input=model_input, timelimit=0))
+    return solve_request(PdpRequest(model_input=model_input, time_limit_seconds=0))
 
 
 def test_construction_puts_a_required_request_on_its_vehicle():
@@ -318,7 +318,7 @@ def test_the_search_takes_a_misplaced_required_request_to_its_vehicle():
             # The time limit is only a safety net.
             PdpRequest(
                 model_input=model_input,
-                timelimit=60,
+                time_limit_seconds=60,
                 random_seed=seed,
                 solver_parameters=only_the_pair_move,
             )
@@ -351,7 +351,7 @@ def search(model_input: PdpInput, seed: int = 0):
     return solve_request(
         PdpRequest(
             model_input=model_input,
-            timelimit=60,
+            time_limit_seconds=60,
             random_seed=seed,
             solver_parameters={"stop": {"step_limit": 20000}},
         )

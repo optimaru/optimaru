@@ -3,7 +3,6 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
-#include <functional>
 #include <memory>
 #include <random>
 #include <stdexcept>
@@ -23,10 +22,8 @@ namespace {
 
 using optimaru::testing::check;
 using optimaru::testing::failures;
-
-bool sameScore(const Score& a, const Score& b) {
-    return a.hard == b.hard && std::fabs(a.soft - b.soft) < 1e-9;
-}
+using optimaru::testing::sameScore;
+using optimaru::testing::throwsInvalid;
 
 // A random instance: total capacity `slack` times the total demand, spread evenly over the
 // facilities.
@@ -306,7 +303,7 @@ void verifyFullAssertSolve() {
         solver.solve(p, calculator);
     } catch (const optimaru::ScoreMismatchError& e) {
         corrupted = true;
-        std::printf("  ScoreCorruptionError: %s\n", e.what());
+        std::printf("  ScoreMismatchError: %s\n", e.what());
     }
     check(!corrupted, "2s FULL_ASSERT plugin solve without score corruption");
     if (!corrupted) {
@@ -457,17 +454,6 @@ void verifyRawCostsByHand() {
     std::printf("\n");
 }
 
-// The catalog of the default assembly holds the components' constants, and its guards on level and
-// weight hold.
-bool throwsInvalid(const std::function<void()>& edit) {
-    try {
-        edit();
-    } catch (const std::invalid_argument&) {
-        return true;
-    }
-    return false;
-}
-
 template <typename Component>
 bool rowIs(const optimaru::ConstraintInfo& row, const char* name, optimaru::Level level,
            double weight) {
@@ -477,6 +463,8 @@ bool rowIs(const optimaru::ConstraintInfo& row, const char* name, optimaru::Leve
            row.default_enabled;
 }
 
+// The catalog of the default assembly holds the components' constants, and its guards on level and
+// weight hold.
 void verifyCatalog() {
     std::printf("== (i) Catalog and guards ==\n");
     const auto rows = defaultConstraints().info();
@@ -679,7 +667,7 @@ void verifyRepeatsAndOffsets() {
             solver.solve(p, calculator);
         } catch (const optimaru::ScoreMismatchError& e) {
             corrupted = true;
-            std::printf("  ScoreCorruptionError: %s\n", e.what());
+            std::printf("  ScoreMismatchError: %s\n", e.what());
         }
         check(!corrupted, "2s FULL_ASSERT solve with repeated, shifted components");
         DecomposedCalculator fresh;

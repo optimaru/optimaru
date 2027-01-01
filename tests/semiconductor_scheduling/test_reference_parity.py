@@ -30,7 +30,7 @@ def _samples() -> list[tuple[str, dict]]:
         ]
         out.append(("web-demo-pinned", pinned))
     from .test_initial_solution import QUEUE_SEED, _batch_problem, _choice_problem, _queue_problem
-    from .test_semiconductor_scheduling import _fab_problem
+    from .test_solve import _fab_problem
 
     out.append(("fab", _fab_problem(with_assignments=True).model_dump(mode="json")))
     out.append(("fab-empty", _fab_problem(with_assignments=False).model_dump(mode="json")))

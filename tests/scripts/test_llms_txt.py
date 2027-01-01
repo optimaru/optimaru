@@ -2,18 +2,11 @@
 
 from __future__ import annotations
 
-import importlib.util
 import re
-import sys
-from pathlib import Path
 
-_SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "llms_txt.py"
-_spec = importlib.util.spec_from_file_location("llms_txt", _SCRIPT)
-llms = importlib.util.module_from_spec(_spec)
-sys.modules[_spec.name] = llms  # dataclasses look their module up
-_spec.loader.exec_module(llms)
+from ._load import ROOT, load_script
 
-ROOT = _SCRIPT.parent.parent
+llms = load_script("llms_txt")
 SITE = "https://example.org/docs/dev/"
 USE_CASES = sorted(path.parent.name for path in (ROOT / "optimaru").glob("*/_core.pyi"))
 

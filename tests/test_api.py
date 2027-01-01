@@ -93,7 +93,7 @@ def request_of(slug: str):
     )
 
 
-# --- the setting ----------------------------------------------------------------------------
+# The setting
 
 
 def test_without_a_key_nothing_is_sent():
@@ -285,9 +285,6 @@ def test_a_set_of_mixed_values_travels_in_an_order_of_its_own():
 def test_the_settings_are_not_use_cases():
     assert {"use_api", "use_local", "ApiError"} <= set(dir(optimaru))
     assert not {"use_api", "use_local", "ApiError"} & set(optimaru.__all__)
-
-
-# --- every use case is on the API ------------------------------------------------------------------
 
 
 def test_every_use_case_is_on_the_api():
@@ -663,7 +660,7 @@ def test_school_timetablings_starting_solution_and_mode_travel_in_the_request(ap
     )
 
 
-# --- constraints and config as the API reads them back ------------------------------------------
+# Constraints and config as the API reads them back
 
 
 def test_a_constraint_selection_arrives_as_the_same_picks(api):
@@ -1020,7 +1017,7 @@ def test_a_select_callback_is_refused_before_anything_is_sent(api):
     assert not api.requests
 
 
-# --- the job, and what the API says when it says no ---------------------------------------------
+# The job, and what the API says when it says no
 
 
 def test_a_solve_waits_for_a_job_that_takes_several_looks(api):

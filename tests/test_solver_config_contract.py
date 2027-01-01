@@ -148,6 +148,40 @@ def test_no_setting_outside_the_table(use_case):
             set_nested(config, {"run": {name: 1}})
 
 
+# What optimaru/_config.py adds to a config is the same code for every use case: one is enough.
+
+
+def test_an_unknown_group_is_refused():
+    config = _config("knapsack")
+    with pytest.raises(AttributeError):
+        config.no_such_group = 1
+    with pytest.raises(TypeError):
+        type(config)(no_such_group={})
+
+
+def test_configs_and_groups_compare_by_their_settings():
+    first, second = _config("knapsack"), _config("knapsack")
+    assert first == second and first.stop == second.stop
+    assert first.stop != first.run  # another group
+    assert first.stop != {}  # not a group
+    second.stop.step_limit = 5
+    assert first != second and first.stop != second.stop
+    assert first.run == second.run
+
+
+def test_a_group_is_not_hashable():
+    with pytest.raises(TypeError):
+        hash(_config("knapsack").stop)
+
+
+def test_group_of_names_the_group_and_the_name_there():
+    from optimaru._config import group_of
+
+    assert group_of("step_count_limit") == ("stop", "step_limit")
+    with pytest.raises(KeyError):
+        group_of("no_such_setting")
+
+
 def _compiled(extra=None):
     """A stand-in for a compiled SolverConfig: two flat properties on a plain class."""
     store = {}

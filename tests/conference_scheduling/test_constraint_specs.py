@@ -627,43 +627,6 @@ def test_full_assert_solves_with_repeats_and_offsets(picks):
     assert score(cs.constraint_costs(schedule), picks) == python  # the default costs score the repeats too
 
 
-HARD_REFUSAL = (
-    "constraint {q}: clip=False with a non-zero offset cannot be hard, because hard 0 must mean no "
-    "violation; use clip=True (a threshold) or another level"
-)
-
-
-def _refusal(call):
-    with pytest.raises(ValueError) as refused:
-        call()
-    return str(refused.value)
-
-
-@pytest.mark.parametrize("offset", [100.0, -20.0])
-@pytest.mark.parametrize(
-    "pick",
-    [
-        lambda offset: RoomConflictCost(offset=offset, clip=False),  # the default level, hard
-        lambda offset: RoomConflictCost(level=Level.HARD, offset=offset, clip=False),
-        lambda offset: ContentConflictCost(level="hard", offset=offset, clip=False),
-    ],
-    ids=["room-default-hard", "room-level-hard", "content-moved-to-hard"],
-)
-def test_the_literal_offset_is_refused_on_hard_on_every_path(pick, offset):
-    """An offset without clip on hard would reward or charge a schedule without room conflicts. Every path refuses
-    it with the same message, also next to the default pick.
-    """
-    spec = pick(offset)
-    message = HARD_REFUSAL.format(q=repr(spec.name))
-    repeat = [RoomConflictCost(), ContentConflictCost(), spec]
-    assert _refusal(lambda: cs.solve(build_schedule(), time_limit_seconds=0.1, constraints=[spec])) == message
-    assert _refusal(lambda: _pinned_solve(_three_talks(), [spec])) == message
-    assert _refusal(lambda: _pinned_solve(_three_talks(), repeat)) == message
-    assert _refusal(lambda: cs.constraint_costs(_three_talks(), [spec])) == message
-    assert _refusal(lambda: score(cs.constraint_costs(_three_talks()), [spec])) == message
-    assert _refusal(lambda: score(cs.constraint_costs(_three_talks()), repeat)) == message
-
-
 @pytest.mark.parametrize("offset", [100.0, -20.0])
 def test_the_same_literal_pick_on_soft_is_accepted(offset):
     """1000 x (60 - offset): a reward at 100, a charge at -20."""
@@ -694,15 +657,3 @@ def test_the_allowed_combinations_on_hard(pick, expected):
     assert score(cs.constraint_costs(_three_talks()), [pick]) == expected
     engine = _pinned_solve(_three_talks(), [pick])
     assert (engine.score.hard, engine.score.soft) == expected
-
-
-def test_the_refusal_comes_after_every_knob_of_a_duck_typed_pick():
-    """The check runs after all knobs of a pick are read: the level it ends on decides."""
-    moved = SimpleNamespace(
-        name="room_conflict_cost", weight=None, level="soft", exponent=1.0, offset=100.0, clip=False
-    )
-    assert _pinned_solve(_three_talks(), [moved]).score.soft == 40000.0
-    kept = SimpleNamespace(name="room_conflict_cost", weight=None, level=None, exponent=1.0, offset=100.0, clip=False)
-    message = HARD_REFUSAL.format(q="'room_conflict_cost'")
-    assert _refusal(lambda: _pinned_solve(_three_talks(), [kept])) == message
-    assert _refusal(lambda: score(cs.constraint_costs(_three_talks()), [kept])) == message

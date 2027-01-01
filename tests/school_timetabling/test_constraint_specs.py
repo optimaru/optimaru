@@ -25,7 +25,7 @@ from optimaru.school_timetabling.constraints import (
     spec_named,
 )
 
-from .._picks import replace_default
+from .._picks import HARD_REFUSAL, refusal, replace_default
 from .conftest import solve_dict
 
 NAMES = [
@@ -492,45 +492,15 @@ def test_full_assert_solves_with_repeats_and_offsets(problem, picks):
     assert score(st.constraint_costs(converted.table), picks) == python
 
 
-HARD_REFUSAL = (
-    "constraint {q}: clip=False with a non-zero offset cannot be hard, because hard 0 must mean no "
-    "violation; use clip=True (a threshold) or another level"
-)
-
-
-def _refusal(call):
-    with pytest.raises(ValueError) as refused:
-        call()
-    return str(refused.value)
-
-
-@pytest.mark.parametrize("offset", [0.5, -0.5])
-@pytest.mark.parametrize(
-    "pick",
-    [
-        lambda offset: TeacherConflictCost(offset=offset, clip=False),  # the default level, hard (per slot)
-        lambda offset: TeacherGapCost(level=Level.HARD, offset=offset, clip=False),  # soft moved to hard
-        lambda offset: FixedSlotsCost(offset=offset, clip=False),  # structural, never flippable
-        lambda offset: ParallelGroupsCost(level="hard", offset=offset, clip=False),  # structural
-    ],
-    ids=["teacher-conflict-default-hard", "teacher-gap-moved-to-hard", "fixed-slots", "parallel-groups"],
-)
-def test_the_literal_offset_is_refused_on_hard_on_every_path(problem, pick, offset):
-    """A positive offset would reward the 4 slots without a conflict and could cancel another violation; a negative
-    one would charge them. The engine and the score() mirror refuse both with the same message, also as a
-    repeat.
-    """
-    spec = pick(offset)
-    message = HARD_REFUSAL.format(q=repr(spec.name))
-    repeat = [*get_constraints(), spec]
-    knobs = {knob: getattr(spec, knob) for knob in ("weight", "level", "offset", "clip")}
-    assert _refusal(lambda: st.DecomposedCalculator([spec])) == message
-    assert _refusal(lambda: st.DecomposedCalculator(repeat)) == message
-    assert _refusal(lambda: st.DecomposedCalculator().add(spec.name, **knobs)) == message
-    assert _refusal(lambda: st.constraint_costs(_tiny_table(), [spec])) == message
-    assert _refusal(lambda: score(st.constraint_costs(_tiny_table()), [spec])) == message
-    assert _refusal(lambda: score(st.constraint_costs(_tiny_table()), repeat)) == message
-    assert _refusal(lambda: solve_dict(problem, time_limit_seconds=0.1, constraints=[spec])) == message
+def test_the_core_refuses_a_literal_offset_on_hard():
+    """The paths tests/test_constraints_contract.py does not take, with a constraint that is always hard."""
+    message = HARD_REFUSAL.format(q="'fixed_slots_cost'")
+    spec = FixedSlotsCost(offset=0.5, clip=False)
+    by_name = st.DecomposedCalculator()
+    assert refusal(lambda: st.DecomposedCalculator([spec])) == message
+    assert refusal(lambda: by_name.add(spec.name, offset=0.5, clip=False)) == message
+    assert refusal(lambda: st.constraint_costs(_tiny_table(), [spec])) == message
+    assert refusal(lambda: score(st.constraint_costs(_tiny_table()), [spec])) == message
 
 
 @pytest.mark.parametrize("offset", [0.5, -0.5])
@@ -566,13 +536,3 @@ def test_the_same_literal_pick_on_soft_is_accepted(offset):
 def test_the_allowed_combinations_on_hard(pick, expected):
     assert score(st.constraint_costs(_tiny_table()), [pick]) == expected
     assert _engine([pick]) == expected
-
-
-def test_the_refusal_comes_after_every_knob_of_a_duck_typed_pick():
-    """The check runs after all knobs of a pick are read: the level it ends on decides."""
-    moved = SimpleNamespace(name="teacher_conflict_cost", weight=3, level="soft", exponent=1.0, offset=0.5, clip=False)
-    assert _engine([moved]) == (0, 6.0)
-    kept = SimpleNamespace(name="teacher_conflict_cost", weight=3, level=None, exponent=1.0, offset=0.5, clip=False)
-    message = HARD_REFUSAL.format(q="'teacher_conflict_cost'")
-    assert _refusal(lambda: st.DecomposedCalculator([kept])) == message
-    assert _refusal(lambda: score(st.constraint_costs(_tiny_table()), [kept])) == message

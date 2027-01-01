@@ -197,9 +197,9 @@ def test_pydantic_models_round_trip():
     from optimaru.order_picking import models
 
     request = models.OrderPickingRequest(
-        timelimit=1.0,
+        time_limit_seconds=1.0,
         random_seed=1,
-        num_workers=2,
+        parallel_solver_count=2,
         stop_at_first_feasible=True,
         trolleys=[
             models.TrolleyModel(
@@ -232,7 +232,7 @@ def test_pydantic_models_round_trip():
         ],
     )
     clone = models.OrderPickingRequest.model_validate_json(request.model_dump_json())
-    assert clone.num_workers == 2
+    assert clone.parallel_solver_count == 2
     solution = models.solve_request(clone)
 
     assert solution.feasible and not solution.unassigned

@@ -1,7 +1,5 @@
 """The constraint specs: selection, the catalog, the five knobs and repeated picks."""
 
-from types import SimpleNamespace
-
 import pytest
 
 import optimaru.assembly_line_balancing as alb
@@ -592,46 +590,6 @@ def test_medium_is_refused_without_a_medium_level(level):
             alb.calculate_score(fixture_h(), picks)
 
 
-HARD_REFUSAL = (
-    "constraint {q}: clip=False with a non-zero offset cannot be hard, because hard 0 must mean no "
-    "violation; use clip=True (a threshold) or another level"
-)
-
-
-def _refusal(call):
-    with pytest.raises(ValueError) as refused:
-        call()
-    return str(refused.value)
-
-
-@pytest.mark.parametrize("offset", [3.0, -3.0])
-@pytest.mark.parametrize(
-    "pick",
-    [
-        lambda offset: StationCapacityCost(offset=offset, clip=False),  # the default level, hard
-        lambda offset: StationCapacityCost(level="hard", offset=offset, clip=False),
-        lambda offset: MaxStationsCost(offset=offset, clip=False),  # scoped, hard by default
-        lambda offset: TaskPrecedenceCost(offset=offset, clip=False),  # a global, hard by default
-        lambda offset: UsedStationsCost(level=Level.HARD, offset=offset, clip=False),
-    ],
-    ids=["capacity-default-hard", "capacity-level-hard", "max-stations", "precedence", "used-stations-moved-to-hard"],
-)
-def test_the_literal_offset_is_refused_on_hard_on_every_path(pick, offset):
-    """One station's slack could cancel another's violation, and an infeasible solution could score hard 0. The
-    engine and the `score()` mirror refuse it with the same message.
-    """
-    spec = pick(offset)
-    message = HARD_REFUSAL.format(q=repr(spec.name))
-    picks = [*get_constraints(), spec]  # a repeat next to the defaults
-    assert _refusal(lambda: alb.solve(build_problem(), config=_config(steps=10), constraints=[spec])) == message
-    assert _refusal(lambda: _zero_budget_solve(fixture_h(), [spec])) == message
-    assert _refusal(lambda: _zero_budget_solve(fixture_h(), picks)) == message
-    assert _refusal(lambda: alb.constraint_costs(fixture_h(), [spec])) == message
-    assert _refusal(lambda: alb.calculate_score(fixture_h(), [spec])) == message
-    assert _refusal(lambda: score(alb.constraint_costs(fixture_h()), [spec])) == message
-    assert _refusal(lambda: score(alb.constraint_costs(fixture_h()), picks)) == message
-
-
 @pytest.mark.parametrize("offset", [3.0, -3.0])
 def test_the_same_literal_pick_on_soft_is_accepted(offset):
     """Capacity [0, 0, 0, 1] minus the offset on each station."""
@@ -661,15 +619,3 @@ def test_the_same_literal_pick_on_soft_is_accepted(offset):
 def test_the_allowed_combinations_on_hard(pick, expected):
     assert score(alb.constraint_costs(fixture_h()), [pick]) == expected
     assert _engine([pick]) == expected
-
-
-def test_the_refusal_comes_after_every_knob_of_a_duck_typed_pick():
-    """The check runs after all knobs of a pick are read: the level it ends on decides."""
-    moved = SimpleNamespace(
-        name="station_capacity_cost", weight=None, level="soft", exponent=1.0, offset=3.0, clip=False
-    )
-    assert _engine([moved]) == (0, 11.0)
-    kept = SimpleNamespace(name="station_capacity_cost", weight=None, level=None, exponent=1.0, offset=3.0, clip=False)
-    message = HARD_REFUSAL.format(q="'station_capacity_cost'")
-    assert _refusal(lambda: _engine([kept])) == message
-    assert _refusal(lambda: score(alb.constraint_costs(fixture_h()), [kept])) == message

@@ -25,6 +25,8 @@ from optimaru.quadratic_assignment.constraints import (
 )
 from optimaru.quadratic_assignment.models import ForbiddenAssignmentModel, QuadraticAssignmentProblemModel
 
+from .._picks import HARD_REFUSAL, refusal
+
 NAMES = [
     "pinned_assignments_cost",
     "forbidden_assignments_cost",
@@ -599,47 +601,6 @@ def test_medium_is_refused_without_a_medium_level(level):
                 qap.calculate_score(side(), picks)
 
 
-HARD_REFUSAL = (
-    "constraint {q}: clip=False with a non-zero offset cannot be hard, because hard 0 must mean no "
-    "violation; use clip=True (a threshold) or another level"
-)
-
-
-def _refusal(call) -> str:
-    with pytest.raises(ValueError) as refused:
-        call()
-    return str(refused.value)
-
-
-@pytest.mark.parametrize("offset", [3.0, -3.0])
-@pytest.mark.parametrize(
-    "pick",
-    [
-        lambda offset: LocationCapacityCost(offset=offset, clip=False),  # the default level, hard
-        lambda offset: PinnedAssignmentsCost(level="hard", offset=offset, clip=False),
-        lambda offset: FlowDistanceCost(level=Level.HARD, offset=offset, clip=False),  # an objective moved to hard
-    ],
-    ids=["capacity-default-hard", "pinned-level-hard", "flow-moved-to-hard"],
-)
-def test_the_literal_offset_is_refused_on_hard_on_every_path(pick, offset):
-    """A positive offset would reward the locations below it and cancel another one's violation: on side(),
-    LocationCapacityCost(offset=2, clip=False) would score L1's overload as 0 and L2 as +2 hard. A negative one
-    would charge locations without a violation. Every path refuses it with the same message, alone and as a
-    repeat.
-    """
-    spec = pick(offset)
-    message = HARD_REFUSAL.format(q=repr(spec.name))
-    picks = [*get_constraints(), spec]  # a repeat next to the defaults
-    assert _refusal(lambda: qap.solve(side(), time_limit_seconds=0, constraints=[spec])) == message
-    assert _refusal(lambda: solved([spec])) == message
-    assert _refusal(lambda: engine_solve(side(), [spec])) == message
-    assert _refusal(lambda: engine_solve(side(), picks)) == message
-    assert _refusal(lambda: qap.constraint_costs(side(), [spec])) == message
-    assert _refusal(lambda: qap.calculate_score(side(), [spec])) == message
-    assert _refusal(lambda: score(qap.constraint_costs(side()), [spec])) == message
-    assert _refusal(lambda: score(qap.constraint_costs(side()), picks)) == message
-
-
 @pytest.mark.parametrize("offset", [3.0, -3.0])
 def test_the_same_literal_pick_on_soft_is_accepted(offset):
     """Capacity [2, 0]: -((2 - offset) + (0 - offset)) on soft. Beside the hard defaults, those still give -4."""
@@ -702,14 +663,14 @@ def test_an_objective_that_can_be_negative_is_refused_on_hard(pick):
     message = SIGN_REFUSAL.format(q="'assignment_cost'")
     picks = [PinnedAssignmentsCost(), pick]
     problem = _signed()
-    assert _refusal(lambda: qap.constraint_costs(problem, picks)) == message
-    assert _refusal(lambda: qap.calculate_score(problem, picks)) == message
-    assert _refusal(lambda: engine_solve(problem, picks)) == message
-    assert _refusal(lambda: qap.solve(_signed(), time_limit_seconds=0, constraints=[pick])) == message
+    assert refusal(lambda: qap.constraint_costs(problem, picks)) == message
+    assert refusal(lambda: qap.calculate_score(problem, picks)) == message
+    assert refusal(lambda: engine_solve(problem, picks)) == message
+    assert refusal(lambda: qap.solve(_signed(), time_limit_seconds=0, constraints=[pick])) == message
     raw = qap.constraint_costs(problem)
     assert raw["assignment_cost"]["signed"] is True and raw["assignment_cost"]["costs"] == [-20.0]
     assert "signed" not in raw["flow_distance_cost"]  # the flows and distances are >= 0
-    assert _refusal(lambda: score(raw, picks)) == message
+    assert refusal(lambda: score(raw, picks)) == message
     # On soft the negative total is a bonus.
     assert score(raw, [PinnedAssignmentsCost(), AssignmentCost()]) == (-1, 20.0)
     assert engine_score(problem, [PinnedAssignmentsCost(), AssignmentCost()]) == (-1, 20.0)
@@ -720,25 +681,14 @@ def test_negative_flows_or_distances_keep_the_flow_off_hard():
     problem = _signed(direct=[[7, 1], [2, 8]], flows=flows)
     message = SIGN_REFUSAL.format(q="'flow_distance_cost'")
     for pick in (FlowDistanceCost(level="hard"), FlowDistanceCost(level="hard", offset=1)):
-        assert _refusal(lambda pick=pick: engine_score(problem, [pick])) == message
-        assert _refusal(lambda pick=pick: score(qap.constraint_costs(problem), [pick])) == message
+        assert refusal(lambda pick=pick: engine_score(problem, [pick])) == message
+        assert refusal(lambda pick=pick: score(qap.constraint_costs(problem), [pick])) == message
     # Without negative direct costs assignment_cost may be hard (15 at the identity).
     assert engine_score(problem, [AssignmentCost(level="hard")]) == (-15, 0.0)
     assert score(qap.constraint_costs(problem), [AssignmentCost(level="hard")]) == (-15, 0.0)
     # The literal offset is checked first, as in the engine.
     literal = FlowDistanceCost(level="hard", offset=1, clip=False)
-    assert _refusal(lambda: engine_score(problem, [literal])) == HARD_REFUSAL.format(q="'flow_distance_cost'")
-    assert _refusal(lambda: score(qap.constraint_costs(problem), [literal])) == HARD_REFUSAL.format(
+    assert refusal(lambda: engine_score(problem, [literal])) == HARD_REFUSAL.format(q="'flow_distance_cost'")
+    assert refusal(lambda: score(qap.constraint_costs(problem), [literal])) == HARD_REFUSAL.format(
         q="'flow_distance_cost'"
     )
-
-
-def test_the_refusal_comes_after_every_knob_of_a_duck_typed_pick():
-    """The check runs after all knobs of a pick are read: the level it ends on decides."""
-    name = "location_capacity_cost"
-    moved = SimpleNamespace(name=name, weight=None, level="soft", exponent=1.0, offset=3.0, clip=False)
-    assert engine_score(side(), [moved]) == score(qap.constraint_costs(side()), [moved]) == (0, 4.0)
-    kept = SimpleNamespace(name=name, weight=None, level=None, exponent=1.0, offset=3.0, clip=False)
-    message = HARD_REFUSAL.format(q=repr(name))
-    assert _refusal(lambda: engine_score(side(), [kept])) == message
-    assert _refusal(lambda: score(qap.constraint_costs(side()), [kept])) == message

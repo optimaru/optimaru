@@ -3,14 +3,11 @@
 from __future__ import annotations
 
 import gzip
-import importlib.util
-from pathlib import Path
 from types import SimpleNamespace
 
-_ROOT = Path(__file__).resolve().parent.parent
-_spec = importlib.util.spec_from_file_location("mkdocs_hooks", _ROOT / "scripts" / "mkdocs_hooks.py")
-hooks = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(hooks)
+from ._load import ROOT, load_script
+
+hooks = load_script("mkdocs_hooks")
 
 CONFIG = SimpleNamespace(site_description="The site.", site_url="https://example.org/docs/")
 
@@ -26,7 +23,7 @@ def _page(src: str, nav_title: str, meta: dict | None = None, homepage: bool = F
 
 def _meta(src: str, nav_title: str = "Guide", meta: dict | None = None):
     page = _page(src, nav_title, meta)
-    hooks.set_search_meta((_ROOT / "docs" / src).read_text(), page, CONFIG)
+    hooks.set_search_meta((ROOT / "docs" / src).read_text(), page, CONFIG)
     return page.meta
 
 
@@ -77,7 +74,7 @@ def test_an_attribution_sentence_leaves_the_rest_of_its_paragraph():
 
 
 def test_every_use_case_guide_gets_its_own_title_and_description():
-    guides = sorted((_ROOT / "docs" / "use-cases").glob("*/README.md"))
+    guides = sorted((ROOT / "docs" / "use-cases").glob("*/README.md"))
     titles, descriptions = set(), set()
     for kind in ("README.md", "python.md", "extending.md"):
         for guide in guides:

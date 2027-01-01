@@ -77,7 +77,7 @@ def apart(model_input: PdpInput) -> float:
 
 def test_requests_in_no_group_go_to_the_vehicle_nearest_each():
     solution = solve_request(
-        PdpRequest(model_input=two_ends([request("a"), request("b"), request("c")]), timelimit=0.3)
+        PdpRequest(model_input=two_ends([request("a"), request("b"), request("c")]), time_limit_seconds=0.3)
     )
 
     assert solution.feasible
@@ -87,45 +87,49 @@ def test_requests_in_no_group_go_to_the_vehicle_nearest_each():
 def test_a_group_rides_one_vehicle_though_each_request_alone_would_not():
     deliveries = [request("a", group="g"), request("b", group="g"), request("c")]
 
-    solution = solve_request(PdpRequest(model_input=two_ends(deliveries), timelimit=0.3))
+    solution = solve_request(PdpRequest(model_input=two_ends(deliveries), time_limit_seconds=0.3))
 
     assert solution.feasible and not solution.unassigned
     riding = vehicle_of(solution)
     assert riding["a"] == riding["b"]
 
 
-@pytest.mark.parametrize("timelimit", [0, 0.3])
-def test_a_group_no_vehicle_takes_whole_stays_unassigned_together(timelimit):
+@pytest.mark.parametrize("time_limit_seconds", [0, 0.3])
+def test_a_group_no_vehicle_takes_whole_stays_unassigned_together(time_limit_seconds):
     # Each vehicle takes one request (two stops), so the group of two fits on neither.
     vehicles = [vehicle("v", max_stops=2), vehicle("w", max_stops=2)]
     deliveries = [request("a", group="g"), request("b", group="g"), request("c")]
 
-    solution = solve_request(PdpRequest(model_input=two_ends(deliveries, vehicles), timelimit=timelimit))
+    solution = solve_request(
+        PdpRequest(model_input=two_ends(deliveries, vehicles), time_limit_seconds=time_limit_seconds)
+    )
 
     assert solution.feasible
     assert sorted(solution.unassigned) == ["a", "b"]
     assert "c" in vehicle_of(solution)
 
 
-@pytest.mark.parametrize("timelimit", [0, 0.3])
-def test_a_required_vehicle_on_one_request_takes_its_group_there(timelimit):
+@pytest.mark.parametrize("time_limit_seconds", [0, 0.3])
+def test_a_required_vehicle_on_one_request_takes_its_group_there(time_limit_seconds):
     # `a` is next to v, but `b` must ride w.
     deliveries = [request("a", group="g"), request("b", group="g", required_vehicle="w"), request("c")]
 
-    solution = solve_request(PdpRequest(model_input=two_ends(deliveries), timelimit=timelimit))
+    solution = solve_request(PdpRequest(model_input=two_ends(deliveries), time_limit_seconds=time_limit_seconds))
 
     assert solution.feasible
     riding = vehicle_of(solution)
     assert riding["a"] == riding["b"] == "w"
 
 
-@pytest.mark.parametrize("timelimit", [0, 0.3])
-def test_a_group_joins_its_pinned_request(timelimit):
+@pytest.mark.parametrize("time_limit_seconds", [0, 0.3])
+def test_a_group_joins_its_pinned_request(time_limit_seconds):
     # `b` is on v with its pickup pinned, so `a` and `c` join it there.
     vehicles = [vehicle("v", ["bp", "bd"], pinned=1), vehicle("w")]
     deliveries = [request("a", group="g"), request("b", group="g"), request("c", group="g")]
 
-    solution = solve_request(PdpRequest(model_input=two_ends(deliveries, vehicles), timelimit=timelimit))
+    solution = solve_request(
+        PdpRequest(model_input=two_ends(deliveries, vehicles), time_limit_seconds=time_limit_seconds)
+    )
 
     assert solution.feasible
     assert vehicle_of(solution) == {"a": "v", "b": "v", "c": "v"}
@@ -137,7 +141,7 @@ def test_a_request_that_starts_off_its_groups_required_vehicle_is_brought_over()
     vehicles = [vehicle("v", ["bp", "bd"]), vehicle("w")]
     deliveries = [request("a", group="g", required_vehicle="w"), request("b", group="g"), request("c")]
 
-    solution = solve_request(PdpRequest(model_input=two_ends(deliveries, vehicles), timelimit=0.3))
+    solution = solve_request(PdpRequest(model_input=two_ends(deliveries, vehicles), time_limit_seconds=0.3))
 
     assert solution.feasible and not solution.unassigned
     riding = vehicle_of(solution)
@@ -149,7 +153,7 @@ def test_construction_puts_waiting_requests_where_their_group_already_rides():
     vehicles = [vehicle("v", ["ap", "ad"]), vehicle("w")]
     deliveries = [request("a", group="g"), request("b", group="g"), request("c", group="g")]
 
-    solution = solve_request(PdpRequest(model_input=two_ends(deliveries, vehicles), timelimit=0))
+    solution = solve_request(PdpRequest(model_input=two_ends(deliveries, vehicles), time_limit_seconds=0))
 
     assert solution.feasible
     assert vehicle_of(solution) == {"a": "v", "b": "v", "c": "v"}
@@ -161,7 +165,7 @@ def test_the_search_mends_a_group_that_starts_on_two_vehicles():
     model_input = two_ends(deliveries, vehicles)
     assert apart(model_input) == 1
 
-    solution = solve_request(PdpRequest(model_input=model_input, timelimit=0.3))
+    solution = solve_request(PdpRequest(model_input=model_input, time_limit_seconds=0.3))
 
     assert solution.feasible and not solution.unassigned
     riding = vehicle_of(solution)
@@ -201,13 +205,13 @@ def test_the_group_constraint_can_be_made_soft_but_not_left_out():
     others = [spec for spec in get_constraints() if spec.name != "request_group_cost"]
 
     soft = solve_request(
-        PdpRequest(model_input=model_input, timelimit=0.3),
+        PdpRequest(model_input=model_input, time_limit_seconds=0.3),
         constraints=[*others, RequestGroupCost(weight=1, level="soft")],
     )
     assert soft.feasible and not soft.unassigned
     assert vehicle_of(soft) == {"a": "v", "b": "w"}
     with pytest.raises(ValueError, match="sets group, but the constraints leave out request_group_cost"):
-        solve_request(PdpRequest(model_input=model_input, timelimit=0.3), constraints=others)
+        solve_request(PdpRequest(model_input=model_input, time_limit_seconds=0.3), constraints=others)
 
 
 def test_requests_of_one_group_cannot_require_different_vehicles():
@@ -237,7 +241,7 @@ def test_a_group_pinned_and_required_on_the_same_vehicle_is_fine():
     vehicles = [vehicle("v", ["ap", "ad"], pinned=1), vehicle("w")]
     deliveries = [request("a", group="g"), request("b", group="g", required_vehicle="v"), request("c")]
 
-    solution = solve_request(PdpRequest(model_input=two_ends(deliveries, vehicles), timelimit=0.3))
+    solution = solve_request(PdpRequest(model_input=two_ends(deliveries, vehicles), time_limit_seconds=0.3))
 
     assert solution.feasible
     riding = vehicle_of(solution)
@@ -249,7 +253,7 @@ def test_an_unpinned_start_on_two_vehicles_is_not_a_clash():
     vehicles = [vehicle("v", ["ap", "ad"]), vehicle("w", ["bp", "bd"])]
     deliveries = [request("a", group="g"), request("b", group="g"), request("c", group="g")]
 
-    solution = solve_request(PdpRequest(model_input=two_ends(deliveries, vehicles), timelimit=0.3))
+    solution = solve_request(PdpRequest(model_input=two_ends(deliveries, vehicles), time_limit_seconds=0.3))
 
     assert solution.feasible and not solution.unassigned
     assert len(set(vehicle_of(solution).values())) == 1
@@ -261,7 +265,7 @@ def test_construction_adds_waiting_requests_to_the_vehicle_that_holds_most_of_th
     vehicles = [vehicle("v", ["ap", "ad"]), vehicle("w", ["bp", "bd", "cp", "cd"])]
     deliveries = [request(name, group="g") for name in "abcd"]
 
-    solution = solve_request(PdpRequest(model_input=line_input(vehicles, deliveries, places), timelimit=0))
+    solution = solve_request(PdpRequest(model_input=line_input(vehicles, deliveries, places), time_limit_seconds=0))
 
     assert vehicle_of(solution) == {"a": "v", "b": "w", "c": "w", "d": "w"}
 
@@ -324,7 +328,7 @@ def test_an_empty_group_name_is_no_group():
     model_input = two_ends(deliveries)
 
     assert [delivery.group_index for delivery in to_plan(model_input).deliveries] == [-1, -1, -1]
-    solution = solve_request(PdpRequest(model_input=model_input, timelimit=0.3))
+    solution = solve_request(PdpRequest(model_input=model_input, time_limit_seconds=0.3))
     assert vehicle_of(solution) == {"a": "v", "b": "w", "c": "w"}
 
 
@@ -479,7 +483,7 @@ def test_parallel_starts_return_the_best_single_start_on_the_constraint_path(pat
         assert score(seed, 3) == max(singles)
 
 
-def test_a_grouped_request_with_num_workers_solves():
+def test_a_grouped_request_with_parallel_solvers_solves():
     # A problem this small has one answer, whatever the starts.
     deliveries = [request(name, group="g" if name in "ab" else None) for name in "abc"]
 
@@ -487,9 +491,9 @@ def test_a_grouped_request_with_num_workers_solves():
         return solve_request(
             PdpRequest(
                 model_input=two_ends(deliveries),
-                timelimit=60,
+                time_limit_seconds=60,
                 random_seed=seed,
-                num_workers=workers,
+                parallel_solver_count=workers,
                 solver_parameters={"stop": {"step_limit": 500}},
             )
         ).score

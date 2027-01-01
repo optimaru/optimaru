@@ -27,7 +27,7 @@ from optimaru.max_cut.constraints import (
 )
 from optimaru.max_cut.models import EdgeModel, MaxCutProblemModel, VertexPairModel
 
-from .._picks import replace_default
+from .._picks import refusal, replace_default
 
 NAMES = [
     "fixed_partition_cost",
@@ -580,46 +580,6 @@ def test_a_level_name_equals_its_enum():
     assert PartitionImbalanceCost(level="hard") == PartitionImbalanceCost(level=Level.HARD)
 
 
-HARD_REFUSAL = (
-    "constraint {q}: clip=False with a non-zero offset cannot be hard, because hard 0 must mean no "
-    "violation; use clip=True (a threshold) or another level"
-)
-
-
-def _refusal(call) -> str:
-    with pytest.raises(ValueError) as refused:
-        call()
-    return str(refused.value)
-
-
-@pytest.mark.parametrize("offset", [3.0, -3.0])
-@pytest.mark.parametrize(
-    "pick",
-    [
-        lambda offset: FixedPartitionCost(offset=offset, clip=False),  # the default level, hard
-        lambda offset: SamePartitionPairsCost(level="hard", offset=offset, clip=False),
-        lambda offset: PartitionImbalanceCost(level=Level.HARD, weight=1, offset=offset, clip=False),
-    ],
-    ids=["fixed-default-hard", "same-level-hard", "imbalance-moved-to-hard"],
-)
-def test_the_literal_offset_is_refused_on_hard_on_every_path(pick, offset):
-    """A positive offset would reward the clean side and cancel the other one's violation: on fixture_h(),
-    DifferentPartitionPairsCost(offset=1, clip=False) would score +1 hard for a pair on one side. The engine and
-    the `score()` mirror refuse it with the same message.
-    """
-    spec = pick(offset)
-    message = HARD_REFUSAL.format(q=repr(spec.name))
-    picks = [*get_constraints(), spec]  # a repeat next to the defaults
-    assert _refusal(lambda: max_cut.solve(fixture_h(), time_limit_seconds=0, constraints=[*COSTED, spec])) == message
-    assert _refusal(lambda: solved([*COSTED, spec])) == message
-    assert _refusal(lambda: engine_solve(fixture_h(), [spec])) == message
-    assert _refusal(lambda: engine_solve(fixture_h(), picks)) == message
-    assert _refusal(lambda: max_cut.constraint_costs(fixture_h(), [spec])) == message
-    assert _refusal(lambda: max_cut.calculate_score(fixture_h(), [spec])) == message
-    assert _refusal(lambda: score(max_cut.constraint_costs(fixture_h()), [spec])) == message
-    assert _refusal(lambda: score(max_cut.constraint_costs(fixture_h()), picks)) == message
-
-
 @pytest.mark.parametrize("offset", [3.0, -3.0])
 def test_the_same_literal_pick_on_soft_is_accepted(offset):
     """Different [0, 1]: -((0 - offset) + (1 - offset)) on soft. Beside the hard defaults, those still give -5."""
@@ -660,16 +620,5 @@ def test_the_reward_keeps_its_own_refusal_first():
     """
     pick = CutWeightCost(level="hard", offset=3, clip=False)
     message = "constraint 'cut_weight_cost' is a reward (raw cost <= 0) and cannot be hard"
-    assert _refusal(lambda: engine_solve(fixture_h(), [pick])) == message
-    assert _refusal(lambda: score(max_cut.constraint_costs(fixture_h()), [pick])) == message
-
-
-def test_the_refusal_comes_after_every_knob_of_a_duck_typed_pick():
-    """The check runs after all knobs of a pick are read: the level it ends on decides."""
-    name = "different_partition_pairs_cost"
-    moved = SimpleNamespace(name=name, weight=None, level="soft", exponent=1.0, offset=3.0, clip=False)
-    assert engine_score(fixture_h(), [moved]) == score(max_cut.constraint_costs(fixture_h()), [moved]) == (0, 5.0)
-    kept = SimpleNamespace(name=name, weight=None, level=None, exponent=1.0, offset=3.0, clip=False)
-    message = HARD_REFUSAL.format(q=repr(name))
-    assert _refusal(lambda: engine_score(fixture_h(), [kept])) == message
-    assert _refusal(lambda: score(max_cut.constraint_costs(fixture_h()), [kept])) == message
+    assert refusal(lambda: engine_solve(fixture_h(), [pick])) == message
+    assert refusal(lambda: score(max_cut.constraint_costs(fixture_h()), [pick])) == message

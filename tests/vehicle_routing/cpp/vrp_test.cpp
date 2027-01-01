@@ -43,6 +43,17 @@ void checkEqual(const std::string& label, long actual, long expected) {
     if (!ok) ++failures;
 }
 
+// Three locations in Brno, with driving times of 843, 639 and 941 seconds.
+VehicleRoutePlan buildFixturePlan() {
+    VehicleRoutePlan plan;
+    plan.name = "fixture";
+    addLocation(plan, 49.288087, 16.562172);                 // LOCATION_1 (depot)
+    addLocation(plan, 49.190922, 16.624466);                 // LOCATION_2
+    addLocation(plan, 49.1767533245638, 16.50422914190477);  // LOCATION_3
+    HaversineDrivingTimeCalculator::fillMissingMatrices(plan);
+    return plan;
+}
+
 // Every other field keeps its default.
 Vehicle vehicleAt(std::string id, int capacity, int home, Seconds departure) {
     Vehicle vehicle;

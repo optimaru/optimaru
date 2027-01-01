@@ -257,7 +257,7 @@ def test_a_multi_start_solve_with_a_target_returns_the_score_of_its_solution(use
     score of the solution on it: a stopped start hands over a scored candidate.
 
     This checks the scoring only. On problems this small every start is feasible within
-    milliseconds, so the stop itself is what tests/engine/engine_test.cpp checks."""
+    milliseconds, so the stop itself is what tests/engine/stop_test.cpp checks."""
     module = use_case_module(use_case)
     picks = selection(use_case)
     for seed in (0, 1, 2):

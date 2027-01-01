@@ -32,7 +32,7 @@ bool sameTotals(const std::vector<optimaru::ConstraintTotal>& a,
     return true;
 }
 
-// --- (a) assignment shape ---------------------------------------------------
+// (a) assignment shape
 
 struct Tasks {
     int workerCount = 4;
@@ -191,7 +191,7 @@ void testAssignment() {
     check(tasks.assignment == original.assignment, "assignment: explain changes nothing");
 }
 
-// --- (b) sequence shape -----------------------------------------------------
+// (b) sequence shape
 
 struct Routes {
     std::vector<std::pair<int, int>> city{{1, 2},  {3, 1},  {-2, 4},  {5, 5}, {-1, -3},

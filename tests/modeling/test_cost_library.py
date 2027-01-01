@@ -78,7 +78,7 @@ def build(directory: Path, text: str, *, name: str = "costs", flags=(), **keywor
     return build_costs(source, flags=["-O0", *flags], **keywords)
 
 
-# --- a cost is its Python function ----------------------------------------------------------
+# A cost is its Python function
 
 
 def routes_data(seed: int) -> dict:
@@ -161,7 +161,7 @@ def test_a_cost_is_what_its_python_function_returns(routes, seed):
             assert ask(costs["time"], vehicle, visits, scenario) == python.time(vehicle, visits, scenario)
 
 
-# --- the data -------------------------------------------------------------------------------
+# The data
 
 
 class Level(IntEnum):
@@ -309,7 +309,7 @@ def test_the_data_lives_as_long_as_a_cost_does(routes):
     assert library() is None
 
 
-# --- no answer ------------------------------------------------------------------------------
+# No answer
 
 
 @pytest.mark.parametrize(
@@ -376,7 +376,7 @@ def test_several_threads_ask_at_once(routes, reader):
         assert all(pool.map(work, range(8)))
 
 
-# --- building -------------------------------------------------------------------------------
+# Building
 
 
 def test_only_another_type_is_compiled_again(tmp_path, compiler_runs):
@@ -442,7 +442,7 @@ def test_windows_is_refused_and_not_tried(routes, monkeypatch):
             attempt()
 
 
-# --- a library ------------------------------------------------------------------------------
+# A library
 
 
 @pytest.mark.parametrize("name", ["capacty", "wait", "floor"])
@@ -541,7 +541,7 @@ def test_what_is_not_a_library_is_refused(tmp_path):
         load_costs(text)
 
 
-# --- functions without the macros -----------------------------------------------------------
+# Functions without the macros
 
 PLAIN = {"limit": 4.0, "weights": [1, 2, 3], "road": [[0.5, 1], [2, 3]], "groups": [[1], [2, 3]]}
 

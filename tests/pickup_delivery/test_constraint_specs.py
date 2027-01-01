@@ -291,7 +291,7 @@ def test_solving_for_order_age_serves_the_oldest_order_first():
     replaced = {"travel_time_cost", "squared_order_age_cost"}
     constraints = [c for c in pdp.constraints.get_constraints() if c.name not in replaced]
     constraints.append(pdp.constraints.SquaredOrderAgeCost(weight=1))
-    request = pdp.models.PdpRequest(model_input=model_input, timelimit=0.3)
+    request = pdp.models.PdpRequest(model_input=model_input, time_limit_seconds=0.3)
 
     solution = pdp.models.solve_request(request, constraints=constraints)
 
@@ -813,55 +813,6 @@ def test_a_repeat_is_checked_on_its_own_level():
         score(pdp.constraint_costs(_hand_plan()), [TravelTimeCost(), pick])
 
 
-HARD_REFUSAL = (
-    "constraint {q}: clip=False with a non-zero offset cannot be hard, because hard 0 must mean no "
-    "violation; use clip=True (a threshold) or another level"
-)
-
-
-def _refusal(call):
-    with pytest.raises(ValueError) as refused:
-        call()
-    return str(refused.value)
-
-
-@pytest.mark.parametrize("offset", [2.5, -2.5])
-@pytest.mark.parametrize(
-    "pick",
-    [
-        lambda offset: VehicleCapacityCost(offset=offset, clip=False),  # the default level, hard
-        lambda offset: VehicleCapacityCost(level="hard", offset=offset, clip=False),
-        lambda offset: RequiredVehicleCost(offset=offset, clip=False),  # hard, on the unassigned list too
-        lambda offset: PairedRequestCost(offset=offset, clip=False),  # a coupling global, hard
-        lambda offset: TravelTimeCost(level="hard", offset=offset, clip=False),
-        lambda offset: UnassignedRequestsCost(level=Level.HARD, offset=offset, clip=False),
-    ],
-    ids=[
-        "capacity-default-hard",
-        "capacity-level-hard",
-        "required-vehicle-default-hard",
-        "paired-default-hard",
-        "travel-moved-to-hard",
-        "unassigned-moved-to-hard",
-    ],
-)
-def test_the_literal_offset_is_refused_on_hard_on_every_path(pick, offset):
-    """One unit's slack could cancel another's violation, and an infeasible solution could score hard 0. The engine
-    and the `score()` mirror refuse it with the same message.
-    """
-    spec = pick(offset)
-    message = HARD_REFUSAL.format(q=repr(spec.name))
-    repeated = [type(spec)(), spec]  # a refused repeat next to its accepted first instance
-    assert _refusal(lambda: solve([spec], seconds=0.1)) == message
-    assert _refusal(lambda: _zero_budget(repeated)) == message
-    request = pdp.models.PdpRequest(model_input=_hand_input(), timelimit=0.1)
-    assert _refusal(lambda: pdp.models.solve_request(request, constraints=[spec])) == message
-    assert _refusal(lambda: pdp.constraint_costs(_hand_plan(), [spec])) == message
-    assert _refusal(lambda: pdp.constraint_costs(_hand_plan(), repeated)) == message
-    assert _refusal(lambda: score(pdp.constraint_costs(_hand_plan()), [spec])) == message
-    assert _refusal(lambda: score(pdp.constraint_costs(_hand_plan()), repeated)) == message
-
-
 @pytest.mark.parametrize("offset", [3.0, -3.0])
 def test_the_same_literal_pick_on_soft_is_accepted(offset):
     """(2 - offset) + (0 - offset) x 2 per vehicle, on every path."""
@@ -891,18 +842,6 @@ def test_the_same_literal_pick_on_soft_is_accepted(offset):
 def test_the_allowed_combinations_on_hard(pick, expected):
     assert score(pdp.constraint_costs(_hand_plan()), [pick]) == expected
     assert _zero_budget([pick]) == expected
-
-
-def test_the_refusal_comes_after_every_knob_of_a_duck_typed_pick():
-    """The check runs after all knobs of a pick are read: the level it ends on decides."""
-    moved = SimpleNamespace(
-        name="vehicle_capacity_cost", weight=None, level="soft", exponent=1.0, offset=3.0, clip=False
-    )
-    assert _zero_budget([moved]) == (0, 7.0)
-    kept = SimpleNamespace(name="vehicle_capacity_cost", weight=None, level=None, exponent=1.0, offset=3.0, clip=False)
-    message = HARD_REFUSAL.format(q="'vehicle_capacity_cost'")
-    assert _refusal(lambda: _zero_budget([kept])) == message
-    assert _refusal(lambda: score(pdp.constraint_costs(_hand_plan()), [kept])) == message
 
 
 def _replacing(base, *picks):

@@ -14,9 +14,10 @@ How to run the tests, and the two checks CI adds to them.
    ```
 
 Every use case runs the same contract tests (`tests/test_solve_contract.py`,
-`tests/test_solver_config_contract.py`, `tests/test_constraints_contract.py`, `tests/test_api.py`). They
-skip the use cases `OPTIMARU_USE_CASES` leaves out. The engine tests compare every feature with brute
-force on two small problems.
+`tests/test_solver_config_contract.py`, `tests/test_constraints_contract.py`, `tests/test_api.py`). Six
+that pin one value per entity also run `tests/test_pinned_contract.py`. These tests skip the use cases
+`OPTIMARU_USE_CASES` leaves out. The engine tests compare every feature with brute force on two small
+problems.
 
 ## Coverage
 

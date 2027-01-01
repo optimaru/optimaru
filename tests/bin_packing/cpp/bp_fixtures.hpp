@@ -3,7 +3,9 @@
 #define BP_TEST_FIXTURES_HPP
 
 #include <cstddef>
+#include <cstdint>
 #include <iterator>
+#include <string>
 #include <vector>
 
 #include "bp/constraints.hpp"
@@ -15,6 +17,16 @@ namespace bp_fixtures {
 inline const char* const kConstraintNames[] = {"binCapacityCost", "colorConflictCost",
                                                "itemConflictCost", "usedBinsCost"};
 inline constexpr std::size_t kConstraintCount = std::size(kConstraintNames);
+
+inline bp::Item makeItem(const std::string& id, std::int64_t weight, int bin = -1,
+                         const char* color = nullptr) {
+    bp::Item item;
+    item.id = id;
+    item.weight = weight;
+    item.bin = bin;
+    if (color != nullptr) item.color = std::string(color);
+    return item;
+}
 
 // Each component's unit costs summed, in catalog order.
 inline std::vector<double> rawTotals(const bp::DecomposedCalculator& calculator) {

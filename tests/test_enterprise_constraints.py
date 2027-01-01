@@ -204,7 +204,7 @@ def test_an_enterprise_pick_travels_to_the_api_with_its_parameters(api):
     assert keywords["constraints"][-1] == pick
 
 
-# --- the docs ---------------------------------------------------------------------------------
+# The docs
 
 ROOT = __import__("pathlib").Path(__file__).resolve().parents[1]
 _NUMBERS = {11: "Eleven", 12: "Twelve", 13: "Thirteen"}

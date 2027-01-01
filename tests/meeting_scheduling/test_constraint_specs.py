@@ -1,7 +1,5 @@
 """The constraint specs of meeting scheduling: selection, catalog, knobs and repeated picks."""
 
-from types import SimpleNamespace
-
 import pytest
 
 import optimaru.meeting_scheduling as ms
@@ -548,18 +546,6 @@ def test_full_assert_solves_with_repeats_and_offsets(picks):
     assert score(ms.constraint_costs(schedule), picks) == python  # the default costs score the repeats too
 
 
-HARD_REFUSAL = (
-    "constraint {q}: clip=False with a non-zero offset cannot be hard, because hard 0 must mean no "
-    "violation; use clip=True (a threshold) or another level"
-)
-
-
-def _refusal(call):
-    with pytest.raises(ValueError) as refused:
-        call()
-    return str(refused.value)
-
-
 def _pinned_solve(picks):
     """Time limit 0 on the pinned attendance clash: the engine's score."""
     schedule = _attendance_clash()
@@ -567,32 +553,6 @@ def _pinned_solve(picks):
     config.stop.time_limit_seconds = 0
     ms.Solver(config).solve_with_constraints(schedule, picks)
     return schedule.score.hard, schedule.score.soft
-
-
-@pytest.mark.parametrize("offset", [0.5, -0.5])
-@pytest.mark.parametrize(
-    "pick",
-    [
-        lambda offset: OvertimeCost(offset=offset, clip=False),  # the default level, hard (per cell)
-        lambda offset: RoomConflictCost(level=Level.HARD, offset=offset, clip=False),  # global
-        lambda offset: MeetingEndTimeCost(level="hard", offset=offset, clip=False),  # soft moved to hard
-        lambda offset: PreferredAttendanceConflictCost(level="hard", offset=offset, clip=False),  # medium
-    ],
-    ids=["overtime-default-hard", "room-conflict-level-hard", "end-time-moved-to-hard", "medium-moved-to-hard"],
-)
-def test_the_literal_offset_is_refused_on_hard_on_every_path(pick, offset):
-    """An offset without clip on hard would reward or charge the cells without overtime. Every path refuses it with
-    the same message, also next to the default picks.
-    """
-    spec = pick(offset)
-    message = HARD_REFUSAL.format(q=repr(spec.name))
-    repeat = [*get_constraints(), spec]
-    assert _refusal(lambda: ms.solve(build_schedule(), time_limit_seconds=0.1, constraints=[spec])) == message
-    assert _refusal(lambda: _pinned_solve([spec])) == message
-    assert _refusal(lambda: _pinned_solve(repeat)) == message
-    assert _refusal(lambda: ms.constraint_costs(_attendance_clash(), [spec])) == message
-    assert _refusal(lambda: score(ms.constraint_costs(_attendance_clash()), [spec])) == message
-    assert _refusal(lambda: score(ms.constraint_costs(_attendance_clash()), repeat)) == message
 
 
 @pytest.mark.parametrize("offset", [0.5, -0.5])
@@ -628,13 +588,3 @@ def test_the_same_literal_pick_on_soft_or_medium_is_accepted(offset, level, unit
 def test_the_allowed_combinations_on_hard(pick, expected):
     assert score(ms.constraint_costs(_attendance_clash()), [pick]) == expected
     assert _pinned_solve([pick]) == expected
-
-
-def test_the_refusal_comes_after_every_knob_of_a_duck_typed_pick():
-    """The check runs after all knobs of a pick are read: the level it ends on decides."""
-    moved = SimpleNamespace(name="overtime_cost", weight=3, level="soft", exponent=1.0, offset=0.5, clip=False)
-    assert _pinned_solve([moved]) == (0, 36.0)
-    kept = SimpleNamespace(name="overtime_cost", weight=3, level=None, exponent=1.0, offset=0.5, clip=False)
-    message = HARD_REFUSAL.format(q="'overtime_cost'")
-    assert _refusal(lambda: _pinned_solve([kept])) == message
-    assert _refusal(lambda: score(ms.constraint_costs(_attendance_clash()), [kept])) == message

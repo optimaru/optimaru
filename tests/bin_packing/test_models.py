@@ -60,16 +60,6 @@ def test_from_core_reports_the_solved_outputs():
     assert solved.warm_start is False
 
 
-@pytest.mark.parametrize("field", ["capacity_weight", "used_bin_weight", "color_weight", "conflict_weight"])
-def test_weight_fields_are_refused(field):
-    data = BinPackingProblemModel.from_core(rich_model().to_core()).model_dump()
-    assert field not in data
-    data[field] = 2
-    with pytest.raises(ValidationError):
-        BinPackingProblemModel.model_validate(data)
-    assert not hasattr(bp.BinPackingProblem(10, []), field)
-
-
 @pytest.mark.parametrize(
     ("change", "message"),
     [
@@ -78,6 +68,7 @@ def test_weight_fields_are_refused(field):
         ({"conflicts": [{"first": "A", "second": "A"}]}, "conflict endpoints"),
         ({"items": [{"id": "A", "weight": 0}]}, "greater than 0"),
         ({"bin_capacity": 0}, "greater than 0"),
+        ({"capacity_weight": 2}, "Extra inputs are not permitted"),
         ({"items": [{"id": "A", "weight": 1, "bin": -2}]}, "greater than or equal to -1"),
     ],
 )

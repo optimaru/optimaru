@@ -58,7 +58,7 @@
 `tests/test_layout.py`, `tests/test_api.py`, `tests/test_moves.py`, `tests/test_mcp.py` and `tests/test_placements_contract.py` fail until all of this is there:
 
 1. `optimaru/<use case>/` with `_core.pyi` and `cpp/`, `tests/<use case>/`, `docs/use-cases/<slug>/`, `benchmarks/<slug>/`.
-2. Its name in `__all__` of `optimaru/__init__.py`, `OPTIMARU_ALL_USE_CASES` of the root `CMakeLists.txt`, and `tests/_problems.py`. CI needs no line.
+2. Its name in `__all__` of `optimaru/__init__.py` and in `tests/_problems.py`. CI and the root `CMakeLists.txt` find it by its `_core.pyi`.
 3. `recommend_placements` and `explain_placements` (`core/optimaru/python/placement_binding.hpp`, keyed by its ids).
 4. `#include` of `<ns>/ext/moves.hpp` behind `__has_include` in its solver file (moves a build adds, below).
 5. Its solution type and model header in `_MODELS` of `optimaru/moves.py` and in the tables of `docs/move-libraries.md`.
@@ -123,7 +123,7 @@
 - `README.md` is for someone who sees optimaru for the first time: what it is, a first solve, links. Keep it under 160 lines; details go to a page in `docs/`, and nothing about building wheels or releasing goes in.
 - The demo and the notebook of every use case are linked from the table in `docs/use-cases/README.md` (`https://app.optimaru.com/demos/<slug>/`).
 - Site: `uv run --no-project --with-requirements docs/requirements.txt mkdocs build --strict`.
-  - A new page under `docs/` needs a line in `site_pages` or `CLOSING_PAGES` of `scripts/llms_txt.py`, which the navigation and `llms.txt` are both made from (`tests/test_llms_txt.py`).
+  - A new page under `docs/` needs a line in `site_pages` or `CLOSING_PAGES` of `scripts/llms_txt.py`, which the navigation and `llms.txt` are both made from (`tests/scripts/test_llms_txt.py`).
   - Docstrings and `_core.pyi` render as Markdown: put bracketed index expressions in backticks.
   - `scripts/build_versioned_docs.py` builds `main` and the newest tag of every minor since 0.4, so `docs/requirements.txt` has to stay able to build the old ones. Old tags are built as they are, except for links that name the tag and the banner (`overrides/main.html`, `overrides/partials/javascripts/outdated.html`). The homepage's workflows run it: do not move it.
 - `scripts/` holds only what CI or the docs build runs, `scripts/local/` what a person runs. `scripts/README.md` has a heading for each.

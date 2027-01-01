@@ -4,7 +4,6 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
-#include <functional>
 #include <memory>
 #include <random>
 #include <stdexcept>
@@ -22,6 +21,8 @@ using namespace ks;
 using namespace ks_test;
 
 namespace {
+
+using optimaru::testing::throwsInvalid;
 
 // The score of the current selection on a freshly reset assembly.
 Score scoreWith(DecomposedCalculator& calculator, KnapsackProblem& problem) {
@@ -276,7 +277,7 @@ void verifyFullAssertSolve() {
         Solver(config).solve(p, calculator);
     } catch (const optimaru::ScoreMismatchError& e) {
         corrupted = true;
-        std::printf("  ScoreCorruptionError: %s\n", e.what());
+        std::printf("  ScoreMismatchError: %s\n", e.what());
     }
     check(!corrupted, "FULL_ASSERT plugin solve without score corruption");
     if (!corrupted) {
@@ -402,15 +403,6 @@ void verifyRawCostsByHand() {
               "selectionGroupBoundsCost: [0] without a max");
     }
     std::printf("\n");
-}
-
-bool throwsInvalid(const std::function<void()>& edit) {
-    try {
-        edit();
-    } catch (const std::invalid_argument&) {
-        return true;
-    }
-    return false;
 }
 
 template <typename Component>
@@ -781,7 +773,7 @@ void verifyRepeatsAndOffsets() {
             Solver(config).solve(p, calculator);
         } catch (const optimaru::ScoreMismatchError& e) {
             corrupted = true;
-            std::printf("  ScoreCorruptionError: %s\n", e.what());
+            std::printf("  ScoreMismatchError: %s\n", e.what());
         }
         check(!corrupted, "FULL_ASSERT solve with repeated, shifted components");
         DecomposedCalculator fresh;

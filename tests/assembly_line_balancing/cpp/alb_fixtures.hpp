@@ -23,10 +23,7 @@ using namespace alb;
 
 using optimaru::testing::check;
 using optimaru::testing::failures;
-
-inline bool sameScore(const Score& a, const Score& b) {
-    return a.hard == b.hard && std::fabs(a.soft - b.soft) < 1e-9;
-}
+using optimaru::testing::sameScore;
 
 // The constraint names, in catalog order.
 inline const std::vector<std::string> kNames = {

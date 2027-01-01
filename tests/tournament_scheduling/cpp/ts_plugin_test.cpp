@@ -17,14 +17,14 @@
 #include "ts/model/domain.hpp"
 #include "ts/score/calculation/score_calculator.hpp"
 #include "ts/solver.hpp"
-#include "optimaru/testing/check.hpp"
+#include "ts_fixtures.hpp"
 
 using namespace ts;
+using namespace ts_test;
 
 namespace {
 
-using optimaru::testing::check;
-using optimaru::testing::failures;
+using optimaru::testing::sameScore;
 
 void checkScore(const std::string& label, const Score& actual, long expectedHard,
                 double expectedSoft) {
@@ -32,53 +32,6 @@ void checkScore(const std::string& label, const Score& actual, long expectedHard
     std::printf("  [%s] %-46s got=%s expected=%ldhard/%gsoft\n", ok ? "PASS" : "FAIL",
                 label.c_str(), actual.str().c_str(), expectedHard, expectedSoft);
     if (!ok) ++failures;
-}
-
-bool sameScore(const Score& a, const Score& b) {
-    return a.hard == b.hard && std::fabs(a.soft - b.soft) < 1e-9;
-}
-
-TournamentSchedule makeBase(int teamCount, int dayCount) {
-    TournamentSchedule s;
-    for (int t = 0; t < teamCount; ++t) s.teams.push_back({"T" + std::to_string(t)});
-    for (int d = 0; d < dayCount; ++d) s.days.push_back({d});
-    return s;
-}
-
-void addAssignment(TournamentSchedule& s, int day, int team = -1) {
-    TeamAssignment assignment;
-    assignment.id = static_cast<std::int64_t>(s.teamAssignments.size());
-    assignment.day = day;
-    assignment.indexInDay = 0;
-    assignment.team = team;
-    s.teamAssignments.push_back(assignment);
-}
-
-TournamentSchedule buildRandomInstance(int teamCount, int dayCount, int perDay,
-                                       std::uint64_t seed) {
-    TournamentSchedule s = makeBase(teamCount, dayCount);
-    std::mt19937_64 rng(seed);
-    std::int64_t id = 0;
-    for (int d = 0; d < dayCount; ++d) {
-        for (int i = 0; i < perDay; ++i) {
-            TeamAssignment assignment;
-            assignment.id = id++;
-            assignment.day = d;
-            assignment.indexInDay = i;
-            s.teamAssignments.push_back(assignment);
-        }
-    }
-    const int penaltyCount = teamCount * dayCount / 8;
-    while (static_cast<int>(s.unavailabilityPenalties.size()) < penaltyCount) {
-        const int team = static_cast<int>(rng() % teamCount);
-        const int day = static_cast<int>(rng() % dayCount);
-        bool duplicate = false;
-        for (const UnavailabilityPenalty& penalty : s.unavailabilityPenalties) {
-            if (penalty.team == team && penalty.day == day) duplicate = true;
-        }
-        if (!duplicate) s.unavailabilityPenalties.push_back({team, day});
-    }
-    return s;
 }
 
 Score scoreWith(DecomposedCalculator& calculator, TournamentSchedule& s) {
@@ -315,7 +268,7 @@ void verifyFullAssertSolve() {
         solver.solve(s, calculator);
     } catch (const optimaru::ScoreMismatchError& e) {
         corrupted = true;
-        std::printf("  ScoreCorruptionError: %s\n", e.what());
+        std::printf("  ScoreMismatchError: %s\n", e.what());
     }
     check(!corrupted, "2s FULL_ASSERT plugin solve without score corruption");
     if (!corrupted) {
@@ -833,7 +786,7 @@ void verifyRepeatsAndOffsets() {
             solver.solve(s, calculator);
         } catch (const optimaru::ScoreMismatchError& e) {
             corrupted = true;
-            std::printf("  ScoreCorruptionError: %s\n", e.what());
+            std::printf("  ScoreMismatchError: %s\n", e.what());
         }
         check(!corrupted, "2s FULL_ASSERT solve with repeated, shifted components");
         DecomposedCalculator fresh;
@@ -901,7 +854,7 @@ TeamCountRun solveTeamCountInstance(bool teamCountMoves, optimaru::ScoreChecks c
         }
     } catch (const optimaru::ScoreMismatchError& e) {
         run.corrupted = true;
-        std::printf("  ScoreCorruptionError: %s\n", e.what());
+        std::printf("  ScoreMismatchError: %s\n", e.what());
     }
     std::vector<std::int64_t> loads(s.teamCount(), 0);
     for (const TeamAssignment& assignment : s.teamAssignments) {

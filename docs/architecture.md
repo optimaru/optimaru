@@ -14,7 +14,7 @@ optimaru/                 the Python package
     ├── __init__.py, models.py, constraints.py, _constraints/   the Python API
     ├── _core.pyi         stubs of the extension
     └── cpp/              bindings.cpp, main.cpp (the demo) and <ns>/: model/, score/, move/
-tests/                    mirrors the package; engine/ and <use case>/cpp/ are C++
+tests/                    mirrors the package and scripts/; engine/ and <use case>/cpp/ are C++
 docs/                     the documentation site, one guide per use case in use-cases/<slug>/
 examples/                 one notebook per use case; extending/ and moves/ for C++
 benchmarks/<slug>/        the same problems against OR-Tools; competing solvers live only here

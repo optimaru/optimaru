@@ -6,19 +6,15 @@ add_library(pjs_core
 )
 target_include_directories(pjs_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(pjs_core PUBLIC optimaru)
-target_compile_options(pjs_core PRIVATE -Wall -Wextra)
 
 add_executable(pjs_demo main.cpp)
 target_link_libraries(pjs_demo PRIVATE pjs_core)
-target_compile_options(pjs_demo PRIVATE -Wall -Wextra)
 
 add_executable(pjs_test ${OPTIMARU_TESTS_DIR}/project_job_scheduling/cpp/pjs_test.cpp)
 target_link_libraries(pjs_test PRIVATE pjs_core)
-target_compile_options(pjs_test PRIVATE -Wall -Wextra)
 
 add_executable(pjs_plugin_test ${OPTIMARU_TESTS_DIR}/project_job_scheduling/cpp/pjs_plugin_test.cpp)
 target_link_libraries(pjs_plugin_test PRIVATE pjs_core)
-target_compile_options(pjs_plugin_test PRIVATE -Wall -Wextra)
 
 add_test(NAME pjs_test COMMAND pjs_test)
 add_test(NAME pjs_plugin_test COMMAND pjs_plugin_test)

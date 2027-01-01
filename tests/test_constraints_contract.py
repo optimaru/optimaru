@@ -17,6 +17,7 @@ import pytest
 import optimaru
 
 from ._build import use_case_module
+from ._picks import HARD_REFUSAL, refusal, replace_default
 from ._problems import small_problem
 
 # Its catalog holds more constraints than it scores by default: list_constraints() names all of
@@ -247,3 +248,36 @@ def test_the_core_refuses_invalid_knobs_from_duck_typed_picks(use_case, knobs, m
             module.calculate_score(_solved(use_case), [pick])
     with pytest.raises(ValueError, match=message):
         spec(**knobs)
+
+
+@pytest.mark.parametrize("use_case", optimaru.__all__)
+@pytest.mark.parametrize("offset", [3.0, -3.0])
+def test_a_literal_offset_is_refused_on_hard(use_case, offset):
+    """Without clip an offset rewards or charges what breaks no rule, so hard 0 would no longer mean "no
+    violation". Every path that takes picks refuses it in the same words, and only after it has read the whole
+    pick: the level the pick ends on decides.
+    """
+    module, constraints = _specs(use_case)
+    solution = _solved(use_case)
+    rows = [row for row in module.constraint_info() if row.level_flippable and not row.reward]
+    hard = next(row.name for row in rows if row.default_level == "hard")
+    # The disruption cost needs a plan to compare with. Knapsack has no other cost that is not hard.
+    others = [row.name for row in rows if row.default_level != "hard" and row.name != "disruption_cost"]
+
+    def paths(picks):
+        yield lambda: module.solve(small_problem(use_case), time_limit_seconds=0.1, constraints=picks)
+        if use_case not in COSTS_OFF_THE_CORE_ONLY:
+            yield lambda: module.constraint_costs(solution, picks)
+            yield lambda: constraints.score(module.constraint_costs(solution), picks)
+        if use_case in SCORES_WITH_PICKS:
+            yield lambda: module.calculate_score(solution, picks)
+
+    pick = _pick(hard, offset=offset, clip=False)
+    refused = [([pick], hard), ([*constraints.get_constraints(), pick], hard)]
+    refused += [([_pick(name, level="hard", offset=offset, clip=False)], name) for name in others[:1]]
+    for picks, name in refused:
+        for call in paths(picks):
+            assert refusal(call) == HARD_REFUSAL.format(q=repr(name))
+    soft = _pick(hard, level="soft", offset=offset, clip=False)
+    for call in paths(replace_default(constraints.get_constraints(), hard, soft)):
+        call()

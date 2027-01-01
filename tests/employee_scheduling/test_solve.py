@@ -1200,7 +1200,7 @@ def test_too_few_workers_leave_single_person_shifts_open(workers, open_shifts):
     request = ScheduleRequest.model_validate(
         {
             "name": "understaffed",
-            "timelimit": 60,
+            "time_limit_seconds": 60,
             "random_seed": 1,
             "settings": {"custom_moves": {"employee_unassign": True}},
             "solver_parameters": {"stop": {"step_limit": 100_000}},
@@ -1219,7 +1219,7 @@ def test_a_pinned_shift_stays_with_an_employee_who_breaks_a_hard_rule():
     request = ScheduleRequest.model_validate(
         {
             "name": "pinned",
-            "timelimit": 60,
+            "time_limit_seconds": 60,
             "random_seed": 1,
             "settings": {"custom_moves": {"employee_unassign": True}},
             "solver_parameters": {"stop": {"step_limit": 20_000}},

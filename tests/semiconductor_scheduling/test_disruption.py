@@ -11,7 +11,7 @@ from optimaru.semiconductor_scheduling.models import (
     search_values,
 )
 
-from .test_semiconductor_scheduling import _fab_problem
+from .test_solve import _fab_problem
 
 
 def _grown():

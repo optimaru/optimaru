@@ -3,15 +3,13 @@
 Pure Python, no extension needed.
 """
 
-import importlib.util
 from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[1]
-_spec = importlib.util.spec_from_file_location("lcov_merge_instances", ROOT / "scripts" / "lcov_merge_instances.py")
-lcov = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(lcov)
+from ._load import load_script
+
+lcov = load_script("lcov_merge_instances")
 
 
 def _record(path, body):

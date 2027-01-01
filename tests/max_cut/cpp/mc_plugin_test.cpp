@@ -4,7 +4,6 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
-#include <functional>
 #include <memory>
 #include <random>
 #include <stdexcept>
@@ -22,6 +21,8 @@ using namespace mc;
 using namespace mc_test;
 
 namespace {
+
+using optimaru::testing::throwsInvalid;
 
 Score scoreWith(DecomposedCalculator& calculator, MaxCutProblem& problem) {
     ScoreCalculator::prepare(problem);
@@ -271,7 +272,7 @@ bool fullAssertSolve(MaxCutProblem& p, ConstraintAssembly assembly, const std::s
     try {
         Solver(config).solve(p, calculator);
     } catch (const optimaru::ScoreMismatchError& e) {
-        std::printf("  ScoreCorruptionError: %s\n", e.what());
+        std::printf("  ScoreMismatchError: %s\n", e.what());
         check(false, label);
         return false;
     }
@@ -425,15 +426,6 @@ void verifyRawCostsByHand() {
               "-1: the imbalance counts assigned vertices");
     }
     std::printf("\n");
-}
-
-bool throwsInvalid(const std::function<void()>& edit) {
-    try {
-        edit();
-    } catch (const std::invalid_argument&) {
-        return true;
-    }
-    return false;
 }
 
 template <typename Component>

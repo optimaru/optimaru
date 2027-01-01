@@ -284,7 +284,7 @@ def test_json_vehicles_default_to_twenty_stops_and_open_routes():
 
 def _solve(vehicle_fields, durations, *, depots=("H",), distances=None, constraints=None):
     request = models.PdpRequest(
-        timelimit=0.2,
+        time_limit_seconds=0.2,
         model_input=models.PdpInput(
             depots=[models.DepotModel(id=name, location=(0, 0)) for name in depots],
             vehicles=[models.VehicleModel(id="V", capacity=1, start_depot="H", **vehicle_fields)],
@@ -359,7 +359,7 @@ def test_travel_distance_cost_reads_the_distance_matrix():
 def test_each_vehicle_drives_on_its_profile():
     places = ["H", "P", "D", "Q", "E"]
     request = models.PdpRequest(
-        timelimit=0.2,
+        time_limit_seconds=0.2,
         model_input=models.PdpInput(
             depots=[models.DepotModel(id="H", location=(0, 0))],
             vehicles=[

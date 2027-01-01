@@ -630,51 +630,6 @@ def test_a_repeat_is_checked_on_its_own_level():
         score(ts.constraint_costs(_hand()), [TeamConflictCost(), pick])
 
 
-HARD_REFUSAL = (
-    "constraint {q}: clip=False with a non-zero offset cannot be hard, because hard 0 must mean no "
-    "violation; use clip=True (a threshold) or another level"
-)
-
-
-def _refusal(call):
-    with pytest.raises(ValueError) as refused:
-        call()
-    return str(refused.value)
-
-
-@pytest.mark.parametrize("offset", [2.5, -2.5])
-@pytest.mark.parametrize(
-    "pick",
-    [
-        lambda offset: TeamConflictCost(offset=offset, clip=False),  # the default level, hard
-        lambda offset: TeamConflictCost(level="hard", offset=offset, clip=False),
-        lambda offset: TeamUnavailabilityCost(offset=offset, clip=False),  # scoped, hard by default
-        lambda offset: ConfrontationCountImbalanceCost(level="hard", offset=offset, clip=False),
-        lambda offset: AssignmentCountImbalanceCost(level=Level.HARD, offset=offset, clip=False),
-    ],
-    ids=[
-        "conflict-default-hard",
-        "conflict-level-hard",
-        "unavailability-default-hard",
-        "confrontation-moved-to-hard",
-        "assignment-moved-to-hard",
-    ],
-)
-def test_the_literal_offset_is_refused_on_hard_on_every_path(pick, offset):
-    """One unit's slack could cancel another's violation, and an infeasible solution could score hard 0. The engine
-    and the `score()` mirror refuse it with the same message.
-    """
-    spec = pick(offset)
-    message = HARD_REFUSAL.format(q=repr(spec.name))
-    repeated = [type(spec)(), spec]  # a refused repeat next to its accepted first instance
-    assert _refusal(lambda: ts.solve(build_schedule(), time_limit_seconds=0.1, constraints=[spec])) == message
-    assert _refusal(lambda: _zero_budget(_hand(), repeated)) == message
-    assert _refusal(lambda: ts.constraint_costs(_hand(), [spec])) == message
-    assert _refusal(lambda: ts.constraint_costs(_hand(), repeated)) == message
-    assert _refusal(lambda: score(ts.constraint_costs(_hand()), [spec])) == message
-    assert _refusal(lambda: score(ts.constraint_costs(_hand()), repeated)) == message
-
-
 @pytest.mark.parametrize("offset", [3.0, -3.0])
 def test_the_same_literal_pick_on_soft_is_accepted(offset):
     """(0 - offset) on each of the three teams. Medium folds into soft, so it takes the literal formula too."""
@@ -710,14 +665,3 @@ def test_the_same_literal_pick_on_soft_is_accepted(offset):
 def test_the_allowed_combinations_on_hard(pick, expected):
     assert _agrees(score(ts.constraint_costs(_hand()), [pick]), expected)
     assert _agrees(_zero_budget(_hand(), [pick]), expected)
-
-
-def test_the_refusal_comes_after_every_knob_of_a_duck_typed_pick():
-    """The check runs after all knobs of a pick are read: the level it ends on decides."""
-    moved = SimpleNamespace(name="team_conflict_cost", weight=None, level="soft", exponent=1.0, offset=1.0, clip=False)
-    assert _agrees(_zero_budget(_hand(), [moved]), (0, 3.0))
-    kept = SimpleNamespace(name="team_conflict_cost", weight=None, level=None, exponent=1.0, offset=1.0, clip=False)
-    message = HARD_REFUSAL.format(q="'team_conflict_cost'")
-    assert _refusal(lambda: _zero_budget(_hand(), [kept])) == message
-    assert _refusal(lambda: ts.constraint_costs(_hand(), [kept])) == message
-    assert _refusal(lambda: score(ts.constraint_costs(_hand()), [kept])) == message

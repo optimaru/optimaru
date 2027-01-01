@@ -102,7 +102,7 @@ def changes_its_default(unit, members, acc=[]):  # noqa: B006
     return len(members)
 
 
-# -- what is changed is the function's own -------------------------------------------------------
+# What is changed is the function's own
 
 
 @cases.add
@@ -170,7 +170,7 @@ def function_inside_that_assigns(unit, members):
     return total
 
 
-# -- statements that have no translation ---------------------------------------------------------
+# Statements that have no translation
 
 
 @cases.refused("`try`", at="try:")
