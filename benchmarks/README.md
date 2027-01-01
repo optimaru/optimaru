@@ -34,24 +34,29 @@ taken as the result.
 | [task-assigning](task-assigning) | OR-Tools CP-SAT | the demo instance + generated, 4 sizes (20) |
 | [tournament-scheduling](tournament-scheduling) | OR-Tools CP-SAT | generated, 6 sizes (20) |
 
-The CP-SAT models come from
+Most CP-SAT models come from
 [external-solver](https://github.com/optimaru/external-solver), installed from
 its GitHub release tag (`external_solver.<subpackage>`); the models and their
-own tests live there. Four benchmarks are set up differently: school-timetabling
-keeps its CP-SAT model (`teacher_scheduling`) and its parity test in
-[`school-timetabling/cpsat`](school-timetabling/cpsat), the project that also holds its
-comparison (`school_timetabling_cpsat`, `school-timetabling-compare`, rescored by the model's
-own `validate.py` through `school_timetabling_cpsat.validator`, and two more tracks of its own:
-`school-timetabling-quickstart-compare` and `school-timetabling-partial-compare`), box-sizing keeps its
-model (`box_sizing_cpsat.model`) and the model's tests in [`box-sizing/cpsat`](box-sizing/cpsat)
-and does not install external-solver; container-loading keeps its CP-SAT model in
-[`container-loading/cpsat`](container-loading/cpsat) (`container_loading_cpsat.model`) and does
-not install it either: that model places items freely where the engine decodes loading
-orders, so the comparison scores both answers from where the items stand
-(`container_loading_cpsat.evaluator`); and vehicle-routing is
-the single `uv` project [`vehicle-routing`](vehicle-routing), which runs the
-OR-Tools Routing solver. Every other comparison is a `uv` project in
-`benchmarks/<slug>/cpsat` that installs `optimaru` from this checkout (an
+own tests live there. Five benchmarks are set up differently:
+
+- [`school-timetabling/cpsat`](school-timetabling/cpsat) has its own model
+  (`school_timetabling_cpsat.model`) and its parity test. `school-timetabling-compare` rescores
+  with the model's `validate.py` through `school_timetabling_cpsat.validator`, and there are two
+  more tracks: `school-timetabling-quickstart-compare` and `school-timetabling-partial-compare`.
+- [`box-sizing/cpsat`](box-sizing/cpsat) has its own model (`box_sizing_cpsat.model`) and the
+  model's tests, and does not install external-solver.
+- [`container-loading/cpsat`](container-loading/cpsat) has its own model
+  (`container_loading_cpsat.model`) and does not install external-solver either. The model places
+  items freely where the engine decodes loading orders, so the comparison scores both answers from
+  where the items stand (`container_loading_cpsat.evaluator`).
+- [`pickup-delivery/cpsat`](pickup-delivery/cpsat) has its own model
+  (`pickup_delivery_cpsat.model`) and its parity tests, because external-solver is frozen at the
+  0.5 routing input.
+- [`vehicle-routing`](vehicle-routing) is a single `uv` project that runs the OR-Tools Routing
+  solver.
+
+Every comparison is a `uv` project (`benchmarks/<slug>/cpsat`, for vehicle routing
+`benchmarks/vehicle-routing`) that installs `optimaru` from this checkout (an
 editable path dependency, `optimaru = { path = "../../.." }`), so a run always
 measures the engine in this checkout. external-solver's pin on the published
 release is overridden (`override-dependencies`), so external-solver builds and
@@ -62,8 +67,7 @@ environment (with a key the engine would solve on the optimaru API; a benchmark 
 this machine, and the vehicle routing harness does the same). `OPTIMARU_USE_CASES=<subpackage>`
 before `uv sync` builds only that extension. [`cpsat-common`](cpsat-common) holds
 that check, the comparison runner (`run_cli`) and the results file of the
-public-instance runners (`write_results`). To pick up a new external-solver release,
-bump the `tag` in each project's `[tool.uv.sources]` and run `uv lock`.
+public-instance runners (`write_results`).
 
 The five use cases that also run on public instance sets (pickup & delivery,
 project-job scheduling, bin packing, quadratic assignment, assembly-line
@@ -81,12 +85,13 @@ timetabling) also have an engine-only C++ bench for tuning runs,
 arguments are in the comment at the top of the file. A C++ bench generates no data: every
 instance is built in Python and written to a plain token file the bench reads, so a tuning
 run solves the problems the comparison solves and an instance is the same on every
-platform. `benchmarks/<slug>/dump_instances.py` writes the comparison's instances for bed
-allocation, conference scheduling and meeting scheduling (the file format is in its
-docstring; conference and meeting scheduling's also prints the score of a fixed assignment,
-which `<ns>_quality_bench crosscheck <file>` reproduces, and CI compares the two on every
-instance with the script's `--check` whenever that benchmark job runs its tests); school timetabling's track-1 generator,
-`school_timetabling_cpsat/gen_quickstart.py`, writes its own.
+platform. `uv run <slug>-dump-instances` writes the comparison's instances for bed
+allocation, conference scheduling and meeting scheduling (the file format is in the docstring
+of `<use case>_cpsat/dump_instances.py`; conference and meeting scheduling's also prints the
+score of a fixed assignment, which `<ns>_quality_bench crosscheck <file>` reproduces, and CI
+compares the two on every instance with `--check` whenever that benchmark job runs its tests);
+school timetabling's track-1 generator, `school_timetabling_cpsat/gen_quickstart.py`, writes
+its own.
 
 A CP-SAT constraint is a plugin that subclasses the use case's own constraint
 spec (`<Subject>Cost`), so both solvers take the same selection: the same
@@ -108,7 +113,8 @@ limits, including the plugins that refuse an offset.
 
 ## Instances of the generated comparisons
 
-Every comparison runs a ladder of 20 instances of growing size. The smallest
+A comparison runs a ladder of 20 instances of growing size. Bin packing and assembly-line
+balancing have a ladder of three, because their published results use public instances. The smallest
 are ones both solvers finish; on the largest the exact model often returns
 nothing within the budget, which the results show as "no solution in time".
 Where a use case ships a demo instance it is one rung, and the others come
@@ -157,14 +163,11 @@ starts with the first level and keeps running between levels, while each
 level's solution is written into the model as the next level's hint. A row
 that this split shapes stays in its table, with a note beside it (five plants
 of food packaging), and is not left out.
-(Before external-solver `v0.2.2` a first level without a solution ended the
-run at its share; two rungs were left out of the ladders for that reason, and
-both are back.)
 
 The `<slug>-compare` commands in the READMEs use `--seconds 10` for a quick
 check, and the public-instance runners show their own budgets. Every results
-block, `RESULTS.md` and `PUBLIC_BENCHMARKS.md` state the budget it was measured with (30 s per solver
-and instance for most); pass that `--seconds` to reproduce it.
+block states the budget it was measured with (30 s per solver and instance for
+most); pass that `--seconds` to reproduce it.
 
 ## Gap to the best known by time budget
 
@@ -193,15 +196,10 @@ gap by size or class where the set has them.
 - **Left out**: Augerat Set A (27 small instances, most at their optimum within 30 s already) and
   RG30, whose runner carries no reference makespans. The generated comparisons have no best known.
 
-The runs are made on one machine with at most eight single-threaded runs side by side, and the
-measuring session's own other work (builds, tests) kept to the efficiency cores (`taskpolicy -b`);
-every table states the machine, the engine and how many runs shared it. The tables below were
-measured on 2026-12-27 from 03:54 to 07:39 KST on optimaru 0.22.0 (the wheel from PyPI): the
-vehicle routing sets in lanes of four runs, two lanes at once (the seed spread two runs per seed,
-side by side), then the public sets of pickup and delivery, bin packing, QAPLIB and SALBP. The
-one-minute load average had a median of 11 and a peak of 20 (16 cores), every run used its whole
-budget, and the machine did not sleep. Set X's 30 s table in the vehicle routing README, from the
-same night, has a mean gap of 1.42%, between this table's 10 s and 60 s rows.
+The runs are made on one machine, at most eight single-threaded runs side by side; every table
+states the machine, the engine and how many runs shared it. Set X's 30 s table in the vehicle
+routing README, measured on the same machine and engine, has a mean gap of 1.42%, between this
+table's 10 s and 60 s rows.
 
 <!-- budgets:start -->
 | Set | Instances | 10 s: mean gap · within 1% | 60 s: mean gap · within 1% | 300 s: mean gap · within 1% |
@@ -225,59 +223,22 @@ results blocks of these READMEs (between `<!-- results:start -->` and
 benchmark data from the JSON the harnesses print; its docstring lists the file each harness's
 output goes in. The time-budget files (`budgets/<set>.<seconds>s.json`) are published all
 together, with `--engine` naming the engine they measured and `--side-by-side` the most runs
-that shared the machine at once; the homepage gets them in
-`src/data/benchmarkBudgets.ts`.
+that shared the machine at once. They go into the READMEs only.
 A refresh may cover some data sets only: the others keep their text and their
 date. When publishing new 30-second routing results, update the rows and run
 conditions of [Benchmarks](../README.md#benchmarks) in the repository README and the Set X sentences in
 `docs/pypi.md` and `docs/index.md`. The guides in [`docs/use-cases/`](../docs/use-cases/README.md) quote the results by hand in
 their benchmark paragraph.
 
-The published numbers are single runs on one machine, one Apple M4 Max Mac (16 cores), and
-every results block and homepage data set names it. The whole set was measured again there
-from 2026-12-26 18:58 to 2026-12-27 10:57 KST on optimaru 0.22.0 (the wheel from PyPI) and
-OR-Tools 9.15.6755, at most ten solver threads at once, with the measuring session's builds kept
-to the efficiency cores (`taskpolicy -b` on macOS) and the solvers at normal priority. The
-session measured the Enterprise edition too, on threads of its own beside these runs. The
-generated comparisons ran first, the engine's runs in four single-threaded lanes; then one CP-SAT
-job at a time (8 workers) beside the CVRPLIB Set X, Set A and engine-only Li & Lim runs (one
-thread); then Gehring & Homberger and Solomon with four runs side by side (`--jobs 4`); and last
-of the planned runs, with nothing of the session beside them, the time budgets above. Each phase
-started only once the one-minute load average had stayed under 6 for five minutes, and the
-machine did not sleep. While the solvers ran the load had a median of 12 to 13 in the first three
-phases and 6 in the Solomon runs (16 cores).
+The published numbers are single runs on one machine, which every results block names: optimaru
+0.22.0 (the wheel from PyPI) and OR-Tools 9.15 on one Apple M4 Max Mac (16 cores), at most ten
+solver threads at once. School timetabling's track 1 and container loading's engine-only tables
+are older and carry their own dates. A run is made again when other programs kept the machine busy
+during it, and the second run is the published one, whichever way it moved.
 
-Other programs used the machine between 23:08 and 23:50, and the load rose to 58. Every run
-with a tenth or more of its load samples above 20 was made again from 09:02 to 10:57 (median load
-8, peak 17), and the second run is the published one, whichever way it moved. The rule was fixed
-before the results were compared. It covers CP-SAT on task assigning, sports league scheduling,
-pickup and delivery, tournament scheduling, quadratic assignment and meeting scheduling, two Li &
-Lim head-to-heads, the synthetic RCPSP set and Falkenauer bin packing. School timetabling's
-track 1 and container loading's engine-only tables were not measured again and keep their dates.
-
-How far a number repeats differs by use case. Against the tables this run replaced
-(2026-12-17 on optimaru 0.19.1), with the releases up to 0.22.0 between them:
-
-- Generated comparisons: the engine's score was the same on 258 of the 420 instances
-  (21 × 20), better on 94 and worse on 68. It was the same on all 20 of box sizing, container
-  loading, knapsack, quadratic assignment and tournament scheduling, on 17 to 19 of employee
-  scheduling, order picking and project job scheduling, and on 5 or fewer of conference
-  scheduling, maintenance scheduling, school timetabling and sports league scheduling.
-  Bed allocation (4 better, 9 worse), conference scheduling (6 and 9), school timetabling (9 and
-  11), semiconductor scheduling (6 and 8) and max-cut (2 and 3) got worse more often than better;
-  the others that moved got better more often, among them maintenance scheduling (14 and 3), sports
-  league scheduling (11 and 6) and meeting scheduling (9 and 4). CP-SAT's result was the same on 274 of them (eight workers under a time
-  limit), better on 65 and worse on 81.
-- Public sets: the engine repeated every row of Li & Lim (80), Falkenauer bin packing (24),
-  QAPLIB (28) and RG30 (5), and 15 of 20 SALBP-1 instances (5 with fewer stations). On the
-  synthetic RCPSP set 3 of 20 repeated (10 better, 7 worse).
-- Vehicle routing: on CVRPLIB Set X 2 of 100 distances repeated (48 shorter, 50 longer) and the
-  mean gap stayed at 1.42%; on Set A 21 of 27 repeated and the mean went from 0.14% to 0.19%. On
-  Solomon it went from 0.63% to 0.70% (14 shorter, 20 longer) and on Gehring & Homberger from
-  5.74% to 4.66% (210 shorter, 69 longer).
-- OR-Tools Routing, the same version with the same setup, was longer on 13 of Set X, 4 of Solomon
-  and 108 of Gehring & Homberger and shorter on one instance in all. That points to a busier
-  machine than on 2026-12-17, which would hold back the engine's numbers too.
+How far a number repeats differs by use case. With an equal time limit the engine gives the same
+score again on some use cases (box sizing, knapsack, quadratic assignment) and moves by a little on
+others, and CP-SAT with eight workers varies too.
 
 Bed allocation, facility location, food packaging, knapsack, maintenance
 scheduling, max-cut, quadratic assignment and sports league scheduling search in

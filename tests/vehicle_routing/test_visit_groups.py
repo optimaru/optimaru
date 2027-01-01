@@ -18,6 +18,7 @@ from optimaru.vehicle_routing.models import (
 )
 
 from .._picks import only
+from .._settings import STEP_LIMITED
 
 
 def visit(name: str, group: str | None = None, after=()) -> VisitModel:
@@ -57,8 +58,11 @@ def two_ends(visits, vehicles=None) -> RoutingInput:
     return line_input(vehicles or [vehicle("v"), vehicle("w")], visits, TWO_ENDS)
 
 
-def solve(model_input: RoutingInput, timelimit: float = 0.3, constraints=None):
-    return solve_request(RoutePlanRequest(model_input=model_input, timelimit=timelimit), constraints=constraints)
+def solve(model_input: RoutingInput, time_limit_seconds: float = 30, constraints=None):
+    request = RoutePlanRequest(
+        model_input=model_input, time_limit_seconds=time_limit_seconds, solver_parameters=STEP_LIMITED
+    )
+    return solve_request(request, constraints=constraints)
 
 
 def vehicle_of(solution) -> dict[str, str]:
@@ -88,12 +92,12 @@ def test_a_group_rides_one_vehicle_though_each_visit_alone_would_not():
     assert riding["a"] == riding["b"]
 
 
-@pytest.mark.parametrize("timelimit", [0, 0.3])
-def test_a_group_no_vehicle_takes_whole_stays_unassigned_together(timelimit):
+@pytest.mark.parametrize("time_limit_seconds", [0, 30])
+def test_a_group_no_vehicle_takes_whole_stays_unassigned_together(time_limit_seconds):
     # Each vehicle takes one visit: the group of two fits neither.
     vehicles = [vehicle("v", max_stops=1), vehicle("w", max_stops=1)]
 
-    solution = solve(two_ends([visit("a", "g"), visit("b", "g"), visit("c")], vehicles), timelimit)
+    solution = solve(two_ends([visit("a", "g"), visit("b", "g"), visit("c")], vehicles), time_limit_seconds)
 
     assert solution.feasible
     assert sorted(solution.unassigned) == ["a", "b"]
@@ -130,17 +134,17 @@ def test_an_order_is_partial_visits_it_does_not_relate_stay_free():
     assert order_of(solution, "v") == ["d", "c", "b"]
 
 
-@pytest.mark.parametrize("timelimit", [0, 0.3])
-def test_construction_puts_waiting_visits_where_their_group_already_rides(timelimit):
+@pytest.mark.parametrize("time_limit_seconds", [0, 30])
+def test_construction_puts_waiting_visits_where_their_group_already_rides(time_limit_seconds):
     # `b` and `c` are next to w, but `a` of their group starts on v.
     vehicles = [vehicle("v", ["a"]), vehicle("w")]
     visits = [visit("a", "g"), visit("b", "g"), visit("c", "g")]
 
-    solution = solve(two_ends(visits, vehicles), timelimit)
+    solution = solve(two_ends(visits, vehicles), time_limit_seconds)
 
     assert solution.feasible
     assert len(set(vehicle_of(solution).values())) == 1
-    if timelimit == 0:
+    if time_limit_seconds == 0:
         assert vehicle_of(solution) == {"a": "v", "b": "v", "c": "v"}
 
 
@@ -151,7 +155,7 @@ def test_a_group_whose_start_vehicle_has_no_room_for_the_rest_is_moved_whole():
     visits = [visit("a", "g"), visit("b", "g"), visit("c", "g")]
     model_input = two_ends(visits, vehicles)
 
-    start = solve(model_input, timelimit=0)
+    start = solve(model_input, time_limit_seconds=0)
     assert vehicle_of(start) == {"a": "v"} and sorted(start.unassigned) == ["b", "c"]
 
     solution = solve(model_input)
@@ -445,8 +449,7 @@ def test_the_group_operator_can_be_turned_off_and_its_knob_is_checked():
     solution = solve_request(
         RoutePlanRequest(
             model_input=two_ends([visit("a", "g"), visit("b", "g"), visit("c")]),
-            timelimit=0.3,
-            solver_parameters={"ruin_recreate": {"group_ruin": False}},
+            solver_parameters={**STEP_LIMITED, "ruin_recreate": {"group_ruin": False}},
         )
     )
     riding = vehicle_of(solution)
@@ -508,9 +511,9 @@ def test_parallel_starts_return_the_best_single_start_on_the_constraint_path(pat
         if path == "solve_request":
             request = RoutePlanRequest(
                 model_input=model_input,
-                timelimit=60,
+                time_limit_seconds=60,
                 random_seed=seed,
-                num_workers=starts,
+                parallel_solver_count=starts,
                 solver_parameters={"stop": {"step_limit": 2000}},
             )
             return solve_request(request).score
@@ -564,7 +567,7 @@ def test_groups_stay_whole_and_in_order_in_a_larger_solve(group_operator):
     model_input = grouped_input(36, 4, 3, seed=3)
     request = RoutePlanRequest(
         model_input=model_input,
-        timelimit=60,  # the step limit ends the solve
+        time_limit_seconds=60,  # the step limit ends the solve
         random_seed=3,
         solver_parameters={
             "stop": {"step_limit": 6000},

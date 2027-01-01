@@ -34,7 +34,7 @@ def knapsack(weights, values, capacity) -> om.AssignmentModel:
     return model
 
 
-# -- assignment ----------------------------------------------------------------------------
+# Assignment
 
 
 def test_a_small_knapsack_is_solved_to_its_optimum():
@@ -134,7 +134,7 @@ def test_a_seeded_solve_is_repeatable():
     assert first == second
 
 
-# -- lists ---------------------------------------------------------------------------------
+# Lists
 
 
 def tsp_like(points):
@@ -195,7 +195,7 @@ def test_a_warm_start_is_kept_with_no_search():
     assert solution.lists == [[2, 1, 0], []]
 
 
-# -- scenarios -----------------------------------------------------------------------------
+# Scenarios
 
 
 @pytest.mark.parametrize(
@@ -285,7 +285,7 @@ def test_stochastic_routing_solves_with_full_assert():
     om.solve(model, config=config, full_assert=True)
 
 
-# -- refusals ------------------------------------------------------------------------------
+# Refusals
 
 
 def test_bad_constraints_are_refused():

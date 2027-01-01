@@ -19,7 +19,7 @@ class RestAfterConsecutiveWorkCost(_Scoped):
     )
     description_ko = (
         "work_days(기본 6)일 이상 연속으로 일한 뒤에는 다시 일하기 전에 rest_days(기본 3)일을 쉬어야 합니다. "
-        "계획 기간 끝에 걸친 묶음은 세지 않습니다. "
+        "계획 기간 끝에 걸친 묶음은 제외합니다. "
         "모자란 휴식일 하루가 비용 1이며, 0이면 긴 연속 근무 뒤에 늘 충분히 쉽니다."
     )
     bounds = {"work_days": {"ge": 1}, "rest_days": {"ge": 1}}

@@ -21,14 +21,3 @@ total, so an integral `offset` shapes each cell (or the total) exactly as the en
 in both `clip` modes; a fractional offset is refused (`offset must be an integer for
 CP-SAT`). `clip=False` with an offset on a hard pick is refused with the engine's message
 when the objective is built.
-
-## Engine comparison
-
-The comparison runner is owned by this use case. It builds deterministic
-instances, gives both backends the same solve budget, and re-scores both answers
-with the engine evaluator.
-
-```sh
-uv run maintenance-scheduling-compare --seconds 10
-uv run maintenance-scheduling-compare --instance small --seconds 2 --json
-```

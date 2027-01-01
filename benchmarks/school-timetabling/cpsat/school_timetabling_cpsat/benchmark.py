@@ -1,9 +1,9 @@
 """Engine vs CP-SAT comparison for school timetabling (the canonical model, track 2).
 
 Both solvers get the same canonical `TimetableProblem` and wall-clock budget: the engine is
-`optimaru.school_timetabling.solve` on the converted `Timetable` (single-threaded), CP-SAT is `teacher_scheduling.solve`,
+`optimaru.school_timetabling.solve` on the converted `Timetable` (single-threaded), CP-SAT is `model.solve`,
 the reference model of this project. Both timetables are rescored by
-`teacher_scheduling.validate` (`school_timetabling_cpsat.validator`): hard violations, then the
+`model.validate` (`school_timetabling_cpsat.validator`): hard violations, then the
 soft penalty at the default weights.
 
 The instances are the 20 schools of `gen_canonical.LADDER`, 3 to 60 classes in steps of 3,
@@ -30,7 +30,6 @@ use_checkout_engine("school_timetabling")
 
 NAME = "school-timetabling"
 PACKAGE = "school_timetabling_cpsat.validator"
-CPSAT_EXACT = True
 CPSAT_CAVEAT = ""
 
 
@@ -80,7 +79,7 @@ def self_report(problem: School) -> tuple[float, float] | None:
 
 
 def solve_cpsat(problem: School, seconds: float, seed: int, workers: int) -> School:
-    from teacher_scheduling import SolverConfig, TimetableProblem, solve
+    from .model import SolverConfig, TimetableProblem, solve
 
     timetable = solve(
         TimetableProblem.model_validate(problem.problem),

@@ -1,8 +1,8 @@
 #ifndef TS_MOVE_CUSTOM_TEAM_COUNT_TARGETS_HPP
 #define TS_MOVE_CUSTOM_TEAM_COUNT_TARGETS_HPP
 
-// The numbers of loaded teams TeamCountMove (solver.cpp) steers toward. A header of its own, so
-// that a build's own move (docs/build-extensions.md) can use them too.
+// The numbers of loaded teams TeamCountMove (team_count_move.hpp) steers toward. A header of its
+// own, so that a build's own move (docs/build-extensions.md) can use them too.
 
 #include <algorithm>
 #include <cmath>

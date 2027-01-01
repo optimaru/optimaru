@@ -67,7 +67,7 @@ struct ConfrontationCountImbalanceCost final : MemberChangeGlobalConstraint {
     }
 
     double cost() const override {
-        return optimaru::unfairnessFromAggregates(sum_, sumSquares_, loaded_);
+        return optimaru::unfairness_from_aggregates(sum_, sumSquares_, loaded_);
     }
 
 private:

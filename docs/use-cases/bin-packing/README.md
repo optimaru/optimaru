@@ -82,15 +82,15 @@ These 9 constraints belong to the optimaru Enterprise edition. `optimaru.bin_pac
 
 | Constraint | Default level | Parameters | What one unit of cost is |
 | --- | --- | --- | --- |
-| `bin_load_balance_cost` | soft | none | The gap between the heaviest and the lightest used bin, so that the load is shared evenly (pallets, trucks, machines). One unit of cost is one unit of weight; 0 means every used bin carries as much. |
-| `item_group_split_cost` | soft | `groups` | For every group in groups (items sharing a label, such as one customer's order), the number of bins beyond one that hold its items. One unit of cost is one extra bin; 0 means every group is in one bin. |
-| `max_items_per_bin_cost` | hard | `value` | Items a bin holds beyond value, such as slots or handling limits. One unit of cost is one item too many; 0 means no bin holds more than value items. |
-| `bin_extra_capacity_cost` | hard | `amounts`, `limit`, `per_bin` | The sum of a second measure of a bin's items (volume, pieces, the weight of one ingredient) beyond the bin's limit: limit, or the bin's own entry in per_bin. amounts gives each item's amount; an item without an entry adds nothing, and a bin without a limit is never counted. Pick it once per extra measure. One unit of cost is one unit of that measure over; 0 means every bin is within its limit. |
-| `max_distinct_classes_per_bin_cost` | hard | `classes`, `value` | Distinct classes among a bin's items beyond value. classes gives each item one class label, such as its product, its order or its department; an item without a class is never counted. One unit of cost is one class too many in one bin; 0 means no bin holds more than value classes. |
-| `ship_alone_cost` | hard | `items` | For every item in items that is in a bin, the other items in that bin, for goods that must have a bin to themselves. Two listed items in one bin count each other. One unit of cost is one item sharing a bin with a listed item; 0 means every listed item is alone in its bin. |
 | `allowed_bin_cost` | hard | `allowed` | Items placed in a bin that is not among their allowed bins. allowed lists (item, bin) pairs, the bin being its position among the bins (0 is the first); an item with no pair may go in any bin. One unit of cost is one such item; 0 means every item is in a bin it may use. |
+| `bin_extra_capacity_cost` | hard | `amounts`, `limit`, `per_bin` | The sum of a second measure of a bin's items (volume, pieces, the weight of one ingredient) beyond the bin's limit: limit, or the bin's own entry in per_bin. amounts gives each item's amount; an item without an entry adds nothing, and a bin without a limit is never counted. Pick it once per extra measure. One unit of cost is one unit of that measure over; 0 means every bin is within its limit. |
+| `bin_load_balance_cost` | soft | none | The gap between the heaviest and the lightest used bin, so that the load is shared evenly (pallets, trucks, machines). One unit of cost is one unit of weight; 0 means every used bin carries as much. |
 | `bin_price_cost` | soft | `prices`, `price` | The price of every bin that holds an item: the bin's entry in prices, or price for a bin without one, the bin being its position among the bins (0 is the first). One unit of cost is one unit of price; 0 means only free bins are in use. |
+| `item_group_split_cost` | soft | `groups` | For every group in groups (items sharing a label, such as one customer's order), the number of bins beyond one that hold its items. One unit of cost is one extra bin; 0 means every group is in one bin. |
+| `max_distinct_classes_per_bin_cost` | hard | `classes`, `value` | Distinct classes among a bin's items beyond value. classes gives each item one class label, such as its product, its order or its department; an item without a class is never counted. One unit of cost is one class too many in one bin; 0 means no bin holds more than value classes. |
+| `max_items_per_bin_cost` | hard | `value` | Items a bin holds beyond value, such as slots or handling limits. One unit of cost is one item too many; 0 means no bin holds more than value items. |
 | `min_bin_fill_cost` | soft | `min_ratio` | For every bin that holds an item, the weight its load falls short of min_ratio times the bin capacity, so that no bin ships mostly empty. An empty bin is never counted. One unit of cost is one unit of weight missing; 0 means every used bin is filled to min_ratio at least. |
+| `ship_alone_cost` | hard | `items` | For every item in items that is in a bin, the other items in that bin, for goods that must have a bin to themselves. Two listed items in one bin count each other. One unit of cost is one item sharing a bin with a listed item; 0 means every listed item is alone in its bin. |
 
 ## Starting from an existing solution
 
@@ -120,12 +120,12 @@ print(again.bins_used, again.bin_loads)
 |---|---|
 | `model/domain.hpp` | the problem and its `optimaru::SolutionTraits` (**assignment** shape: the bin of each item) |
 | `score/constraint/` | one component per constraint; `common.hpp` has the bases |
-| `constraints.hpp` | the default set, `defaultConstraints()` |
-| `score/calculation/score_calculator.cpp` | the input checks, and the full recompute the components are checked against |
+| `constraints.hpp` | the default set, `defaultConstraints()`, made from the files of `score/constraint/` |
+| `score/calculation/score_calculator.cpp` | the input checks, and the score of a finished packing built from nothing |
 | `construct/construction.cpp` | best fit, heaviest first; parallel start *i* > 0 shuffles items of equal weight |
-| `move/custom/` | `EmptyBinMove`, `RepackMove`, `TradeMove` and `SeparateMove`; copy one for a move of your own |
+| `move/custom/` | one move per file, each with its switch in `custom_moves`; copy one for a move of your own. The build registers it and the tests walk it |
 | `accept/fill_late_acceptance.hpp` | late acceptance with the fill tie-break |
-| `solver.cpp` | the engine setup; register a move in `registerMoves`, and give it a walk in `bp_test` |
+| `solver.cpp` | the engine setup |
 
 `tests/bin_packing/reference_bin_packing.py` is an independent scorer and construction in Python; tests compare both with the C++ ones.
 

@@ -4,26 +4,12 @@
 #ifndef OPTIMARU_SCORE_CONSTRAINT_CONSTRAINT_METADATA_HPP
 #define OPTIMARU_SCORE_CONSTRAINT_CONSTRAINT_METADATA_HPP
 
-#include <algorithm>
-#include <cassert>
 #include <cmath>
-#include <cstdint>
-#include <cstdio>
-#include <limits>
-#include <memory>
-#include <optional>
 #include <stdexcept>
 #include <string>
-#include <typeinfo>
-#include <unordered_map>
 #include <utility>
-#include <vector>
 
-#include "optimaru/solution/solution_traits.hpp"
-#include "optimaru/score/score.hpp"
-#include "optimaru/score/calculation/objective.hpp"
 #include "optimaru/score/levels.hpp"
-#include "optimaru/score/constraint/cost_shaping.hpp"
 
 namespace optimaru {
 
@@ -31,7 +17,7 @@ namespace optimaru {
 // (raw_cost_can_be_negative) on a level that counts toward the hard score: a negative hard
 // contribution could cancel a violation and make an infeasible solution look feasible. constraint()
 // is the registry name. The Python bindings raise ValueError with message(...), which must stay
-// word for word the text of _constraint.py _check_signed.
+// word for word the text of _scoring.py _check_signed.
 class SignedCostLevelError : public std::invalid_argument {
 public:
     SignedCostLevelError(std::string constraint, Level level)

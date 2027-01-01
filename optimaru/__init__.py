@@ -23,7 +23,7 @@ from importlib.metadata import PackageNotFoundError, version
 from ._api import ApiError as ApiError
 from ._api import use_api as use_api
 from ._api import use_local as use_local
-from ._constraint import EnterpriseOnlyError as EnterpriseOnlyError
+from ._enterprise_constraint import EnterpriseOnlyError as EnterpriseOnlyError
 
 try:
     __version__ = version("optimaru")

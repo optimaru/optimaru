@@ -2,9 +2,12 @@
 
 import pytest
 
+from optimaru import assembly_line_balancing
 from optimaru.assembly_line_balancing import disruption, solve
 from optimaru.assembly_line_balancing.constraints import DisruptionCost, get_constraints
 from optimaru.assembly_line_balancing.models import AssemblyLineBalancingProblemModel, TaskModel
+
+from .._settings import step_limited
 
 
 def _problem(*extra) -> AssemblyLineBalancingProblemModel:
@@ -23,7 +26,7 @@ def _moved(plan, earlier):
 
 
 def test_the_report_counts_the_tasks_that_left_their_station():
-    reference = solve(_problem(), time_limit_seconds=0.2, random_seed=1)
+    reference = solve(_problem(), config=step_limited(assembly_line_balancing, 10_000), random_seed=1)
     assert disruption(reference, reference) == (0, {}, None)
     swapped = reference.model_copy(deep=True)
     first = swapped.tasks[0]
@@ -40,11 +43,11 @@ def test_the_report_counts_the_tasks_that_left_their_station():
 
 @pytest.mark.parametrize("as_dict", [False, True])
 def test_a_heavy_disruption_cost_keeps_the_reference_stations_of_a_grown_problem(as_dict):
-    reference = solve(_problem(), time_limit_seconds=0.2, random_seed=1)
+    reference = solve(_problem(), config=step_limited(assembly_line_balancing, 10_000), random_seed=1)
     grown = _problem(TaskModel(id="new", duration=1))  # a new task: it never counts
     given = reference.model_dump(mode="json") if as_dict else reference
     picks = [*get_constraints(), DisruptionCost(reference=given, weight=1000)]
-    kept = solve(grown, time_limit_seconds=0.3, random_seed=2, constraints=picks)
+    kept = solve(grown, config=step_limited(assembly_line_balancing, 10_000), random_seed=2, constraints=picks)
     assert kept.score_hard == 0
     assert _moved(kept, reference) == []
     assert disruption(kept, reference).changed == 0

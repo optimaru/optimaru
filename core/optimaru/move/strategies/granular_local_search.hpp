@@ -16,6 +16,7 @@
 #include "optimaru/solution/neighborhoods.hpp"
 #include "optimaru/solution/solution_traits.hpp"
 #include "optimaru/score/score.hpp"
+#include "optimaru/accept/hard_price.hpp"
 #include "optimaru/move/small/list_move.hpp"
 #include "optimaru/stop/stop_throttle.hpp"
 #include "optimaru/utils/random.hpp"
@@ -29,7 +30,7 @@ namespace optimaru {
 // its lists has changed ("don't look bits").
 //
 // With previews an evaluation is O(1) and a pass O(elements x nearby); without, it works but
-// slowly. The excluded list (an unassigned pool) is neither source nor target.
+// slowly. The unassigned list is neither source nor target.
 template <typename Solution>
 class GranularLocalSearch {
     using Traits = SolutionTraits<Solution>;
@@ -49,6 +50,9 @@ public:
     // vertex caching, Accorsi & Vigo 2021).
     void set_mark_near(bool on) { mark_near_ = on; }
     bool mark_near() const { return mark_near_; }
+
+    // Compares moves at this price of a hard point (accept/hard_price.hpp); null: hard before soft.
+    void set_hard_price(const HardPrice* price) { hard_price_ = price; }
 
     // Whether `e` is marked for the next run(), and no element marked (for tests).
     bool marked(int e) const {
@@ -109,12 +113,12 @@ public:
     // Descends until no marked element has an improving move or the evaluation budget is spent;
     // returns the number of moves applied. `stop_requested` (may be null) is asked through a
     // StopThrottle, because the budget alone can take seconds where a preview costs O(route).
-    int run(Editor<Solution>& editor, std::mt19937_64& rng, int exclude_list,
+    int run(Editor<Solution>& editor, std::mt19937_64& rng, int unassigned_list,
             std::int64_t max_evaluations, const std::function<bool()>* stop_requested = nullptr) {
         if constexpr (Traits::shape != Shape::Sequence) {
             (void)editor;
             (void)rng;
-            (void)exclude_list;
+            (void)unassigned_list;
             (void)max_evaluations;
             (void)stop_requested;
             return 0;
@@ -127,7 +131,7 @@ public:
             for (int e = 0; e < element_count; ++e) order_[static_cast<std::size_t>(e)] = e;
             evaluations_ = 0;
             declined_ = 0;
-            exclude_list_ = exclude_list;
+            unassigned_list_ = unassigned_list;
             int applied = 0;
             bool any = true;
             // A declined preview is scored by applying the move, O(list) each, so a descent that
@@ -145,7 +149,7 @@ public:
                     if (!dirty_[static_cast<std::size_t>(u)]) continue;
                     dirty_[static_cast<std::size_t>(u)] = 0;
                     const int lu = index_.list_of(u);
-                    if (lu < 0 || lu == exclude_list) continue;
+                    if (lu < 0 || lu == unassigned_list) continue;
                     if (improve_around(editor, u)) {
                         ++applied;
                         any = true;
@@ -176,13 +180,13 @@ private:
     // Applies the first improving move around u and marks both lists it touched.
     bool improve_around(Editor<Solution>& editor, int u) {
         const Solution& solution = editor.solution();
-        const Score current = editor.score();
+        const Score current = priced(hard_price_, editor.score());
         const int lu = index_.list_of(u);
         const int pu = index_.position_of(u);
         const int su = Traits::list_size(solution, lu);
 
         auto try_move = [&](const ListMove& m) {
-            if (improves(evaluate(editor, m), current)) {
+            if (improves(priced(hard_price_, evaluate(editor, m)), current)) {
                 if (mark_near_) {
                     copy_list(editor.solution(), m.l1, before1_);
                     if (m.l2 != m.l1) copy_list(editor.solution(), m.l2, before2_);
@@ -204,7 +208,7 @@ private:
         // alike.
         bool moved = false;
         const bool grouped = editor.objective().alike_lists_score_alike();
-        empty_kinds_.for_each_empty(solution, lu, exclude_list_, grouped, [&](int l) {
+        empty_kinds_.for_each_empty(solution, lu, unassigned_list_, grouped, [&](int l) {
             moved = try_move(ListMove::segment(lu, pu, 1, l, 0));
             return moved;
         });
@@ -212,7 +216,7 @@ private:
 
         for (int v : nearby_.of(u)) {
             const int lv = index_.list_of(v);
-            if (lv < 0 || lv == exclude_list_) continue;
+            if (lv < 0 || lv == unassigned_list_) continue;
             const int pv = index_.position_of(v);
             const int sv = Traits::list_size(solution, lv);
             const bool same = lu == lv;
@@ -269,13 +273,14 @@ private:
     ElementIndex<Solution>& index_;
     const Neighborhoods& nearby_;
     int max_segment_;
+    const HardPrice* hard_price_ = nullptr;
     bool mark_near_ = false;
     EmptyListKinds<Traits, Solution> empty_kinds_;
     // mark_changed's scratch: the earlier neighbours of the elements of the old list, stamped.
     std::vector<int> old_pred_, old_succ_, before1_, before2_;
     std::vector<std::uint64_t> seen_;
     std::uint64_t stamp_ = 0;
-    int exclude_list_ = -1;
+    int unassigned_list_ = -1;
     std::int64_t evaluations_ = 0;
     StopThrottle throttle_;
     std::int64_t declined_ = 0;

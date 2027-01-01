@@ -13,6 +13,7 @@
 #include "bs/model/domain.hpp"
 #include "bs/score/calculation/score_calculator.hpp"
 #include "bs/solver.hpp"
+#include "optimaru/python/config_binding.hpp"
 #include "optimaru/python/constraint_binding.hpp"
 #include "optimaru/python/placement_binding.hpp"
 #include "optimaru/python/score_binding.hpp"
@@ -68,7 +69,7 @@ std::string rateTableRepr(const RateTable& table) {
 }  // namespace
 
 PYBIND11_MODULE(_core, m) {
-    m.doc() = "Box sizing — optimaru engine-backed C++ wrapper exposed to Python";
+    m.doc() = "Box sizing: the compiled engine module.";
 
     opy::bind_score<Score>(m);
 
@@ -226,13 +227,13 @@ PYBIND11_MODULE(_core, m) {
     optimaru::python::bind_solver_config(
             py::class_<Solver::Config>(m, "SolverConfig", py::module_local()))
             .def(py::init<>())
-            .def_readwrite("change_move_weight", &Solver::Config::change_weight)
-            .def_readwrite("swap_move_weight", &Solver::Config::swap_weight)
-            .def_readwrite("custom_move_probability", &Solver::Config::custom_move_probability)
-            .def_readwrite("close_box_moves", &Solver::Config::close_box_moves)
-            .def_readwrite("open_box_moves", &Solver::Config::open_box_moves)
-            .def_readwrite("swap_box_moves", &Solver::Config::swap_box_moves)
-            .def_readwrite("reheat", &Solver::Config::reheat);
+            .def_readwrite("custom_moves.share", &Solver::Config::custom_move_probability)
+            .def_readwrite("custom_moves.close_box", &Solver::Config::close_box_moves)
+            .def_readwrite("custom_moves.open_box", &Solver::Config::open_box_moves)
+            .def_readwrite("custom_moves.swap_box", &Solver::Config::swap_box_moves)
+            .def_readwrite("moves.change_weight", &Solver::Config::change_weight)
+            .def_readwrite("moves.swap_weight", &Solver::Config::swap_weight)
+            .def_readwrite("acceptance.reheat", &Solver::Config::reheat);
 
     py::class_<Solver>(m, "Solver", py::module_local())
             .def(py::init<>())
@@ -257,18 +258,12 @@ PYBIND11_MODULE(_core, m) {
     names.element = [](const BoxSizingProblem& s, int i) {
         return py::cast(s.parcels[static_cast<std::size_t>(i)].id);
     };
-    names.value = [](const BoxSizingProblem& s, int e, int v) -> py::object {
-        (void)e;
+    names.value = [](const BoxSizingProblem& s, int, int v) -> py::object {
         return py::cast(s.boxes[static_cast<std::size_t>(v)].id);
     };
     opy::bind_placement_analysis<BoxSizingProblem, Score>(
             m, "problem",
-            opy::placement_objective<BoxSizingProblem>(
-                    [] {
-                        {
-                            return defaultConstraints();
-                        }
-                    },
-                    &ScoreCalculator::prepare),
+            opy::placement_objective<BoxSizingProblem>([] { return defaultConstraints(); },
+                                                       &ScoreCalculator::prepare),
             names);
 }

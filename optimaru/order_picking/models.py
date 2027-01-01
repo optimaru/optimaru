@@ -40,8 +40,8 @@ from pydantic import Field, model_serializer, model_validator
 
 from .. import _api
 from .._constraint import ParameterUse
-from .._models import SolveRequest, StrictModel, apply_solver_parameters, move_libraries_of
-from .._solve import FIRST_FEASIBLE_LIMIT, DisruptionReport, compile_references, disruption_report, solve_in_place
+from .._models import SolveRequest, StrictModel, request_config
+from .._solve import DisruptionReport, compile_references, disruption_report, solve_in_place
 from . import _core
 from .constraints import DisruptionCost, get_constraints
 
@@ -298,6 +298,9 @@ class OrderPickingRequest(SolveRequest):
     trolleys: list[TrolleyModel] = Field(min_length=1)
     orders: list[OrderModel] = Field(min_length=1)
 
+    def to_core(self) -> "_core.OrderPickingSolution":
+        return to_solution(self)
+
     @model_serializer(mode="wrap")
     def _without_a_layout_left_out(self, handler):
         """Leaves the three layout fields out of the dump when the request does not set them, so that an API that
@@ -455,17 +458,8 @@ def solve_request(request: OrderPickingRequest, *, constraints=None) -> OrderPic
     if constraints is not None:
         constraints = compile_references(constraints, lambda plan: disruption_reference(request, plan))
         constraints = get_constraints(constraints)
-    solution = to_solution(request)
-    config = _core.SolverConfig()
-    config.stop.time_limit_seconds = request.time_limit_seconds
-    config.run.random_seed = request.random_seed
-    config.run.parallel_solver_count = request.parallel_solver_count
-    config.run.full_assert = request.full_assert
-    apply_solver_parameters(config, request.solver_parameters)
-    config.custom_moves = move_libraries_of(request)
-    if request.stop_at_first_feasible:
-        config.stop.target_score = FIRST_FEASIBLE_LIMIT
-    solve_in_place(_core.Solver(config), solution, constraints)
+    solution = request.to_core()
+    solve_in_place(_core.Solver(request_config(_core.SolverConfig, request)), solution, constraints)
 
     routes: dict[str, list[PickStop]] = {}
     distance_by_trolley: dict[str, int] = {}
@@ -539,7 +533,7 @@ def disruption_reference(request: OrderPickingRequest, reference: OrderPickingRe
     """The reference plan of a ``DisruptionCost`` on `request` (a response or its dict) as the engine reads it,
     matched by trolley and pick task id.
     """
-    return to_solution(with_initial_solution(request, reference))
+    return with_initial_solution(request, reference).to_core()
 
 
 def disruption(
@@ -553,7 +547,7 @@ def disruption(
     ``by_unit``: the same by the trolley id they left. ``reordered``: the pick tasks whose predecessor on their
     route changed. Pick tasks the reference does not route are new and never count.
     """
-    plan = to_solution(with_initial_solution(request, solution))
+    plan = with_initial_solution(request, solution).to_core()
     earlier = disruption_reference(request, reference)
     units = [trolley.id for trolley in request.trolleys]
     return disruption_report(_core.constraint_costs, DisruptionCost, plan, earlier, units)

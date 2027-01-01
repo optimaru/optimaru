@@ -1,28 +1,17 @@
-"""`benchmarks/conference-scheduling/dump_instances.py` writes what its docstring says.
+"""`conference_scheduling_cpsat/dump_instances.py` writes what its docstring says.
 
-The C++ reader is checked against the writer by the script's `--check` (CI runs it with the
+The C++ reader is checked against the writer by its `--check` (CI runs it with the
 built bench); here the writer alone, without a binary.
 """
 
-import importlib.util
 import shlex
-from pathlib import Path
 
 from conference_scheduling_cpsat import benchmark
+from conference_scheduling_cpsat import dump_instances as dump
 from optimaru.conference_scheduling.models import ConferenceScheduleModel
-
-SCRIPT = Path(__file__).resolve().parents[2] / "dump_instances.py"
-
-
-def _load():
-    spec = importlib.util.spec_from_file_location("dump_instances", SCRIPT)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
 
 
 def test_the_demo_conference_is_written_in_the_documented_order():
-    dump = _load()
     problem = benchmark.instances()["demo"]()
     model = ConferenceScheduleModel.from_core(problem)
     lines = dump.to_text(model).splitlines()
@@ -48,12 +37,10 @@ def test_the_demo_conference_is_written_in_the_documented_order():
 
 
 def test_a_quote_or_a_backslash_in_a_string_is_escaped():
-    dump = _load()
     assert dump._string('a "b" \\ c') == '"a \\"b\\" \\\\ c"'
 
 
 def test_the_fixed_assignment_scores_the_same_twice_and_leaves_the_problem_alone():
-    dump = _load()
     problem = benchmark.instances()["demo"]()
     before = ConferenceScheduleModel.from_core(problem).model_dump()
     score, costs = dump.crosscheck(problem)

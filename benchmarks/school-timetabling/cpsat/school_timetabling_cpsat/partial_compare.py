@@ -52,20 +52,20 @@ def _drop_day(problem: dict, day: int) -> int:
 def _rescore(problem, problem_dict: dict, timetable) -> dict:
     """Shared rescoring. Separates the weekly-period shortfall from the other hard constraints.
 
-    The other hard constraints are checked on **the placed part only** — the
+    The other hard constraints are checked on **the placed part only**: the
     problem is re-validated with the weekly periods reduced to the placed counts,
     and courses with nothing placed are dropped. validate.py assumes a complete
     timetable and would report "no 2-period block" even for a block course
-    dropped as a whole — in partial timetabling that is the intended shortfall,
-    not a violation. Leaving only one cell of a 2-period block, on the other
+    dropped as a whole, which in partial timetabling is the intended shortfall
+    and not a violation. Leaving only one cell of a 2-period block, on the other
     hand, is still caught as a violation here.
     """
     from pydantic import ValidationError
 
-    from teacher_scheduling import TimetableProblem
-    from teacher_scheduling.partial import unassigned_courses
-    from teacher_scheduling.solver.config import ObjectiveWeights
-    from teacher_scheduling.validate import compute_penalties, validate_timetable
+    from .model import TimetableProblem
+    from .model.partial import unassigned_courses
+    from .model.solver.config import ObjectiveWeights
+    from .model.validate import compute_penalties, validate_timetable
 
     missing = sum(item.missing for item in unassigned_courses(problem, timetable))
     scheduled = Counter(lesson.course_id for lesson in timetable.lessons)
@@ -95,8 +95,8 @@ def _rescore(problem, problem_dict: dict, timetable) -> dict:
 
 
 def _solve_cpsat(problem, args):
-    from teacher_scheduling import SolverConfig
-    from teacher_scheduling.partial import solve_partial
+    from .model import SolverConfig
+    from .model.partial import solve_partial
 
     return solve_partial(
         problem,
@@ -113,7 +113,8 @@ def _solve_engine(problem_dict: dict, args) -> tuple[dict, float]:
     """The engine's timetable and the seconds it took, conversions included."""
     import optimaru.school_timetabling as st
     from optimaru.school_timetabling.constraints import UnassignedLessonsCost, get_constraints
-    from teacher_scheduling.partial import UNASSIGNED_WEIGHT
+
+    from .model.partial import UNASSIGNED_WEIGHT
 
     start = time.perf_counter()
     # Same contract as cpsat's relaxed mode: one unassigned period = UNASSIGNED_WEIGHT.
@@ -130,10 +131,10 @@ def _solve_engine(problem_dict: dict, args) -> tuple[dict, float]:
 
 
 def _report(rows: list[dict], args) -> str:
-    from teacher_scheduling.partial import UNASSIGNED_WEIGHT
+    from .model.partial import UNASSIGNED_WEIGHT
 
     lines = [
-        f"## Track 3: partial timetabling — C++ canonical vs CP-SAT ({args.seconds}s, seed {args.seed})",
+        f"## Track 3: partial timetabling, C++ canonical vs CP-SAT ({args.seconds}s, seed {args.seed})",
         "",
         f"Instances made unfillable (periods > cells) by removing weekday {args.drop_day}. Both sides relax the"
         f" weekly periods (CP-SAT `solve_partial`, engine `unassigned_lessons_cost level=soft"
@@ -156,10 +157,10 @@ def _report(rows: list[dict], args) -> str:
         )
     lines += [
         "",
-        "- The **total objective** (unassigned×10000 + soft) is what both solvers actually minimise — lower is better.",
+        "- The **total objective** (unassigned×10000 + soft) is what both solvers actually minimise. Lower is better.",
         "- **placed/required** dominates that objective: one more placed cell is worth 10000 soft points.",
         "- **hard left** are the hard violations besides unassigned lessons. Anything above 0 is a broken solution, not a partial one.",
-        "- The weighted penalty is the six soft costs (default weights) over the placed part — it drops when less is placed, so read it with the placed count.",
+        "- The weighted penalty is the six soft costs (default weights) over the placed part. It drops when less is placed, so read it with the placed count.",
         "- The two statuses use different axes: CP-SAT proves the relaxed model (OPTIMAL/FEASIBLE), the engine is FEASIBLE when the hard"
         " constraints besides unassigned lessons are 0.",
     ]
@@ -172,7 +173,7 @@ def _report(rows: list[dict], args) -> str:
 
 def _compare(size: str, args, out_dir: Path) -> list[dict]:
     """One instance solved by both backends: a table row each."""
-    from teacher_scheduling import Timetable, TimetableProblem
+    from .model import Timetable, TimetableProblem
 
     problem_dict = gen_canonical.generate(size)
     required = sum(c["periods_per_week"] for c in problem_dict["courses"])
@@ -199,7 +200,7 @@ def _compare(size: str, args, out_dir: Path) -> list[dict]:
     print(f"== engine partial_{size} ({args.seconds}s) ==")
     try:
         result, wall = _solve_engine(problem_dict, args)
-    except Exception as e:  # noqa: BLE001 — show backend failures in the table as they are
+    except Exception as e:  # noqa: BLE001 - show backend failures in the table as they are
         nothing = {"placed": None, "missing": None, "violations": [], "penalties": {}, "weighted": None}
         return [cpsat, {**instance, "backend": "engine", "status": f"error: {e}", "wall": None, **nothing}]
     timetable = Timetable.model_validate(result)

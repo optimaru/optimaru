@@ -80,11 +80,8 @@ It derives from `detail::SelectionConstraint` in [`score/constraint/common.hpp`]
 
 namespace ks {
 
-// Soft, off by default (weight 0): unusedCapacityCost — the capacity the
-// selection leaves unused. Raw cost = max(0, capacity - sum of selected
-// weights), one total; 0 = the knapsack is full (a selection over the
-// capacity costs 0 here: the overflow is knapsackCapacityCost's). Keeps the
-// selected load, O(1) per flip.
+// Off by default (weight 0). Capacity left unused. One total: max(0, capacity - selected weight).
+// O(1) per flip.
 struct UnusedCapacityCost final : detail::SelectionConstraint {
     static constexpr double kDefaultWeight = 0.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
@@ -92,7 +89,6 @@ struct UnusedCapacityCost final : detail::SelectionConstraint {
     explicit UnusedCapacityCost(double weight = kDefaultWeight)
         : detail::SelectionConstraint("unusedCapacityCost", weight, kDefaultLevel) {}
 
-    // The aggregate from scratch: the load of the selected items.
     void reset(const KnapsackProblem& problem,
                const std::vector<std::vector<int>>& members_per_unit) override {
         detail::requirePrepared(problem);
@@ -104,13 +100,11 @@ struct UnusedCapacityCost final : detail::SelectionConstraint {
         }
     }
 
-    // One flip: the item's weight joins or leaves the load.
     void onSelectionChanged(const KnapsackProblem& problem, int item, bool selected) override {
         const std::int64_t weight = problem.items[item].weight;
         load_ += selected ? weight : -weight;
     }
 
-    // The raw total, asked at every score.
     double cost() const override {
         const std::int64_t unused = capacity_ - load_;
         return unused > 0 ? static_cast<double>(unused) : 0.0;
@@ -150,7 +144,7 @@ from ..._constraint import Constraint
 
 
 class UnusedCapacityCost(Constraint):
-    """Capacity the selection leaves unused. Opt-in: soft, weight 0."""
+    """Capacity the selection leaves unused. Default: soft, weight 0 (off)."""
 
     name = "unused_capacity_cost"
     label_en = "Unused capacity"
@@ -160,8 +154,7 @@ class UnusedCapacityCost(Constraint):
         "One unit of cost is one unit of weight below the capacity; 0 means the knapsack is full."
     )
     description_ko = (
-        "선택한 물품의 무게 합이 배낭 용량에 못 미치는 양입니다. "
-        "남는 무게 1단위가 비용 1이며, 0이면 배낭 용량을 남김없이 채운 것입니다."
+        "선택한 물품을 담고 남은 배낭 용량입니다. 남은 용량 1단위가 비용 1이며, 0이면 배낭이 가득 찬 상태입니다."
     )
 ```
 
@@ -193,8 +186,7 @@ On n500 this prints `[0.0] 17445`: the knapsack is full. A default solve of the 
 **A case worked out by hand**, in `verifyRawCostsByHand()` of `tests/knapsack/cpp/ks_plugin_test.cpp`: a positive total and its score at a weight. Add two zero cases, at the capacity and over it.
 
 ```cpp
-        // unusedCapacityCost: what the selection leaves of capacity 10, and 0
-        // from the capacity upwards. It is opt-in, so it scores at a weight.
+        // unusedCapacityCost is off by default, so score it once with a weight.
         KnapsackProblem p = basicInstance();
         select(p, {1});  // B: 4 on 10
         check(rawCosts(p, "unusedCapacityCost") == Costs{6.0},
@@ -218,7 +210,6 @@ ctest --test-dir build --output-on-failure
 | `tests/knapsack/test_constraint_specs.py` | the name, the instance, the `constraint_info()` row and the raw total by hand; a case that picks it, at a weight and on the hard level |
 | `tests/knapsack/reference_knapsack.py`, the independent scorer in Python | `REFERENCE_NAMES`, `ENGINE_NAME`, `REFERENCE_DEFAULTS`, and the total in `constraint_costs()`, below |
 | [README.md](README.md) | the row in the constraint table, equal to `knapsack.constraint_info()` |
-| [external-solver](https://github.com/optimaru/external-solver), `external_solver.knapsack` | the same constraint for CP-SAT; its parity test fails for a constraint without one |
 
 ```python
         "unused_capacity": [max(0, problem["capacity"] - weight)],
@@ -245,10 +236,9 @@ Give the constraint a weight here. At weight 0 a stale total scores the same and
 
 The example is the second row and has nothing left to cut. With a `cost()` that adds up all 500 items instead, the search ran at 0.44 instead of 1.0 million steps per second.
 
-**Let it sit out at weight 0.** The engine calls a global constraint at weight 0 too, unless it says it can be left out. It can when only its own `cost()` reads what it keeps and `reset()` rebuilds all of it:
+**Let it sit out at weight 0.** The engine calls a global constraint at weight 0 too, unless it says it can be left out ([when it can](../../adding-a-cost.md#2-the-component)):
 
 ```cpp
-    // Nothing but cost() reads the load, and reset() rebuilds it.
     bool idle_at_weight_zero() const override { return true; }
 ```
 
@@ -271,7 +261,7 @@ Do this when every solve should use the constraint. `ks_plugin_test` fails from 
 In `score_calculator.cpp`, include the header, read the weight off the component as `kUnusedWeight`, and add the weight to the first `static_assert` and the level to the second. Then the total in `rawCosts()`, stored in `raw.capacityUnused`, and the term in `score()`:
 
 ```cpp
-    // soft 7. unusedCapacityCost: the other side of the same load.
+    // unusedCapacityCost
     const std::int64_t capacityUnused = load < problem.capacity ? problem.capacity - load : 0;
 ```
 
@@ -289,7 +279,7 @@ In `score_calculator.cpp`, include the header, read the weight off the component
 
 - Expected scores in `ks_test`, `verifyPartialAssemblies()` of `ks_plugin_test`, `test_constraint_specs.py` and `test_solve.py`.
 - The constraint table, lists and counts in [README.md](README.md), [python.md](python.md), the C++ comments and the Python docstrings.
-- The CP-SAT model in `external_solver.knapsack`, and then the published results of [`benchmarks/knapsack`](../../../benchmarks/knapsack) and `CHANGELOG.md`. Until the model has the constraint, the benchmark compares two objectives.
+- The published results of [`benchmarks/knapsack`](../../../benchmarks/knapsack) and `CHANGELOG.md`. The CP-SAT model of the benchmark stays as it is, because [external-solver](https://github.com/optimaru/external-solver) is frozen. Say so in the pull request: the benchmark then compares two objectives.
 
 ## 6. Measure
 
@@ -336,7 +326,7 @@ for seed in range(1, 6):
 
 Each line is the value and the unused capacity, first without the constraint, then with it. On n500 the solves without it leave 2 to 5 unused; with it 0 or 1, at 6 to 34 less value (0.4.3).
 
-Against CP-SAT, after step 5 and with the constraint in the CP-SAT model: `uv run knapsack-compare --seconds 10 --workers 8` in `benchmarks/knapsack/cpsat` ([README](../../../benchmarks/knapsack/README.md)).
+Against CP-SAT, after step 5: `uv run knapsack-compare --seconds 10 --workers 8` in `benchmarks/knapsack/cpsat` ([README](../../../benchmarks/knapsack/README.md)).
 
 ## What each step touched
 
@@ -351,6 +341,6 @@ Against CP-SAT, after step 5 and with the constraint in the CP-SAT model: `uv ru
 | `docs/use-cases/knapsack/README.md`, `python.md` | | table row | | defaults |
 | `cpp/ks/score/calculation/score_calculator.hpp`, `.cpp` | | | | `RawCosts` field, the term |
 | `tests/knapsack/cpp/ks_test.cpp` | | | | totals, expected scores |
-| external-solver, `benchmarks/knapsack` | | the same constraint | | results |
+| `benchmarks/knapsack` | | | | results |
 
 Moves and the construction are a different subject: [Extending](README.md#extending) in the guide.

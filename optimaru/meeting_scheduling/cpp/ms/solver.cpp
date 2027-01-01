@@ -55,14 +55,9 @@ template <typename Search>
 void runEngine(const Solver::Config& config, MeetingSchedule& schedule, int parallel_starts,
                const Search& search) {
     optimaru::Settings engineConfig = optimaru::settings_from(config);
-    engineConfig.acceptance.history_length =
-            config.history_length != 0
-                    ? config.history_length
-                    : std::clamp<std::size_t>(128 * schedule.meetingAssignments.size(), 3200, 6400);
-    // A limit that comes before late acceptance has converged ends on a descent
-    // (AcceptanceSettings::closing_descent). Not for a length the caller set: that one may converge
-    // at the limit.
-    if (config.history_length == 0) engineConfig.acceptance.closing_descent = 0.1;
+    optimaru::set_late_acceptance(
+            engineConfig.acceptance, config.history_length,
+            std::clamp<std::size_t>(128 * schedule.meetingAssignments.size(), 3200, 6400));
     engineConfig.moves.change_weight = config.change_weight;
     engineConfig.moves.swap_weight = config.swap_weight;
 

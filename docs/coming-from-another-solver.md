@@ -89,7 +89,7 @@ A new constraint is a C++ component in the use case it belongs to. The engine do
 
 1. [Extending, step by step](extending-step-by-step.md) takes one constraint from a plain function,
    `cost()`, to an incremental `delta_cost()`, and checks each step.
-2. [Extending a use case](adding-a-cost.md) says which files a constraint needs in the
+2. [Adding a cost](adding-a-cost.md) says which files a constraint needs in the
    package.
 3. `docs/use-cases/<slug>/extending.md` does the same steps in each use case's own code, for example
    [knapsack's](use-cases/knapsack/extending.md).

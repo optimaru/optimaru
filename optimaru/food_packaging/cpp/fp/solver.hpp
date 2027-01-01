@@ -1,7 +1,6 @@
 #ifndef FP_SOLVER_HPP
 #define FP_SOLVER_HPP
 
-#include <chrono>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -33,52 +32,20 @@ bool improveOperatorAssignment(PackagingSchedule& schedule);
 // time limit.
 class Solver {
 public:
-    // The ruin and recreate settings are the shared ones (optimaru/solver_config.hpp); kicks are
-    // off below 4 movable jobs. The rest is declared here because SolverConfigBase gives
-    // target_score and on_new_best one score type, and here target_score is the engine's score and
-    // on_new_best reports the three levels.
-    struct Config : optimaru::RuinRecreateConfig {
-        // Wall-clock budget of all legs together, counted from started_at.
-        std::chrono::milliseconds time_limit{std::chrono::seconds(30)};
-        // When time_limit started counting (SolverConfigBase::started_at).
-        std::chrono::steady_clock::time_point started_at{};
-
+    // time_limit is the budget of all legs together; the other limits, the seed and the parallel
+    // starts are per leg: the best start wins, and all starts of the next leg go on from it.
+    // history_length 0 is clamp(8 * unpinned job count, 400, 3200); a stalled search restarts with
+    // twice the history, unless the solve starts from a given plan. Kicks are off below 4 movable
+    // jobs.
+    //
+    // Not on SolverConfigBase, which gives target_score and on_new_best one score type: here
+    // target_score is the engine's score, and on_new_best reports the three levels of
+    // schedule.score, with a step count that restarts with every leg.
+    struct Config : optimaru::SharedConfig, optimaru::RuinRecreateConfig {
         // Stop once the best score reaches this engine score (soft = medium * kMediumUnit + soft);
         // {0, -inf} stops at the first feasible solution. The default never fires.
         optimaru::Score target_score = optimaru::Score::unreachable();
-        // Per leg; 0 = off.
-        std::chrono::milliseconds stall_time_limit{0};
-        std::int64_t step_limit = 0;
-        std::int64_t stall_step_limit = 0;
-
-        // 0 = automatic: clamp(8 * unpinned job count, 400, 3200). A stalled search restarts with
-        // twice the history, unless the solve starts from a given plan.
-        std::size_t history_length = 0;
-        std::uint64_t seed = 0;
-
-        // See optimaru/construct/construction_extension.hpp; read by settings_from(), as are the
-        // next two.
-        optimaru::ConstructionPortfolioMode construction_portfolio =
-                optimaru::ConstructionPortfolioMode::Off;
-        double construction_portfolio_seconds = 0.0;
-
-        // The caller's move libraries and their share of all steps
-        // (optimaru/move/custom/move_library.hpp).
-        std::vector<const optimaru::MoveLibrary*> move_libraries;
-        double move_library_share = 0.1;
-
-#ifdef OPTIMARU_EXT_RUN
-        // The build's own run settings (SolverConfigBase::extension), for every leg.
-        optimaru::ext::RunExtension extension;
-#endif
-
-        // Independent starts per leg, each with seed + i and the leg's full budget. The best
-        // solution wins, and all starts of the next leg go on from it.
-        int parallel_solver_count = 1;
-
-        // ScoreChecks::Full checks the incremental score against a full recompute after every move
-        // (debugging, much slower).
-        optimaru::ScoreChecks score_checks = optimaru::ScoreChecks::Off;
+        std::function<void(std::int64_t, const Score&)> on_new_best;
 
         // The number of searches (legs) that share the time budget. The operators are reassigned
         // after each, and the next goes on from its plan. 0 = automatic: 1, or 5 for a solve that
@@ -100,10 +67,6 @@ public:
         // benchmark; sizes 20 and 40 and probability 0.5 were worse.
         double nearby_probability = 0.8;
         int nearby_size = 10;
-
-        // Called on every new best solution with (step, score); the score has the levels of the
-        // final schedule.score. The step count restarts with every leg, and only start 0 reports.
-        std::function<void(std::int64_t, const Score&)> on_new_best;
     };
 
     Solver() = default;

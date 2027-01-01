@@ -72,7 +72,7 @@ solution = optimaru.vehicle_routing.solve_request(request, constraints=picks)
 
 | Use case | Enterprise constraints |
 | --- | --- |
-| [Bin packing](use-cases/bin-packing/README.md#enterprise-constraints) | `bin_load_balance_cost`, `item_group_split_cost`, `max_items_per_bin_cost`, `bin_extra_capacity_cost`, `max_distinct_classes_per_bin_cost`, `ship_alone_cost`, `allowed_bin_cost`, `bin_price_cost`, `min_bin_fill_cost` |
+| [Bin packing](use-cases/bin-packing/README.md#enterprise-constraints) | `allowed_bin_cost`, `bin_extra_capacity_cost`, `bin_load_balance_cost`, `bin_price_cost`, `item_group_split_cost`, `max_distinct_classes_per_bin_cost`, `max_items_per_bin_cost`, `min_bin_fill_cost`, `ship_alone_cost` |
 | [Box sizing](use-cases/box-sizing/README.md#enterprise-constraints) | `min_box_fill_cost`, `allowed_box_cost`, `parcel_clearance_cost` |
 | [Container loading](use-cases/container-loading/README.md#enterprise-constraints) | `center_of_gravity_height_cost`, `heavy_on_top_cost`, `preferred_orientation_cost`, `group_contiguity_cost`, `group_mixing_cost`, `max_containers_cost`, `used_height_cost`, `mixed_support_cost` |
 | [Employee scheduling](use-cases/employee-scheduling/README.md#enterprise-constraints) | `weekend_share_imbalance_cost`, `split_weekend_cost`, `backward_rotation_cost`, `max_consecutive_nights_cost`, `night_share_imbalance_cost`, `min_senior_per_day_cost`, `shift_start_variation_cost`, `max_total_minutes_cost`, `max_working_weekends_cost`, `max_consecutive_weekends_cost`, `identical_weekend_shift_cost`, `rolling_window_cost`, `min_consecutive_days_off_cost`, `weekly_continuous_rest_cost`, `min_total_minutes_cost`, `undesired_shift_cost`, `shift_near_day_off_cost`, `max_distinct_locations_cost`, `site_change_rest_cost` |

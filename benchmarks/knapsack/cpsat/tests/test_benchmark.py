@@ -7,8 +7,6 @@ def test_comparison_runner_owns_its_instances() -> None:
     # One name per size, and the other draws of a size numbered after it.
     assert [name for name in names if "-" not in name] == ["n50", "n100", "n200", "n500", "n1000", "n2000", "n5000"]
     assert names[:4] == ["n50", "n50-2", "n50-3", "n100"]
-    assert callable(benchmark.solve_engine)
-    assert callable(benchmark.solve_cpsat)
 
 
 def test_the_engine_reports_its_own_score() -> None:

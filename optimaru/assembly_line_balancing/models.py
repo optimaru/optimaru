@@ -12,12 +12,13 @@ with stations and results::
 
 from __future__ import annotations
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import Field, model_validator
 
 from .._constraint import ParameterUse, is_set
-from .._models import SolveRequest, StrictModel, solve_model_request
+from .._models import SolveRequest, StrictModel, entities_by_id, solution_dict, solve_model_request
 from .._solve import DisruptionReport, disruption_report
 from . import _core
+from .constraints import DisruptionCost
 
 __all__ = [
     "AssemblyLineBalancingProblemModel",
@@ -227,22 +228,11 @@ def with_initial_solution(problem, solution):
     Tasks are matched by id. One left out, or at -1, is placed by the construction. Any solution is accepted,
     feasible or not: `max_stations`, station domains and `fixed_station` are hard costs.
     """
-    if isinstance(solution, BaseModel):
-        solution = solution.model_dump(mode="json")
-    if not isinstance(solution, dict) or not isinstance(solution.get("tasks"), list):
-        raise ValueError("solution must be a problem model or a dict with a 'tasks' list")
-    known = {task.id for task in problem.tasks}
-    stations: dict[str, int] = {}
-    for entry in solution["tasks"]:
-        if not isinstance(entry, dict) or not isinstance(entry.get("id"), str) or entry["id"] not in known:
-            raise ValueError(f"solution references unknown task: {entry!r}")
-        task_id = entry["id"]
-        if task_id in stations:
-            raise ValueError(f"solution assigns task {task_id!r} more than once")
-        station = entry.get("station", -1)
+    tasks = entities_by_id(solution_dict(solution), "tasks", [task.id for task in problem.tasks])
+    stations = {task_id: task.get("station", -1) for task_id, task in tasks.items()}
+    for task_id, station in stations.items():
         if type(station) is not int or station < -1:
             raise ValueError(f"task {task_id!r} has invalid station {station!r}")
-        stations[task_id] = station
     seeded = problem.model_copy(deep=True)
     for task in seeded.tasks:
         task.station = stations.get(task.id, -1)
@@ -257,8 +247,6 @@ def disruption(solved, reference) -> DisruptionReport:
     ``changed``: the tasks on another station, or now unassigned (what `DisruptionCost` counts). ``by_unit``:
     the same by the station index they left. Tasks the reference leaves out are new and never count.
     """
-    from .constraints import DisruptionCost
-
     plan = with_initial_solution(solved, solved).to_core()
     earlier = with_initial_solution(solved, reference).to_core()
     return disruption_report(_core.constraint_costs, DisruptionCost, plan, earlier)

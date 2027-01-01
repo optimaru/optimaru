@@ -19,6 +19,7 @@ from .._constraint import ParameterUse
 from .._models import SolveRequest, StrictModel, solve_model_request
 from .._solve import DisruptionReport, disruption_report
 from . import _core
+from .constraints import DisruptionCost
 
 __all__ = [
     "AFFINITIES",
@@ -245,8 +246,6 @@ def disruption(solved: TaskAssigningSolutionModel, reference: TaskAssigningSolut
     the same by the employee id they left. ``reordered``: the tasks whose predecessor in the queue changed.
     Tasks the reference does not assign are new and never count.
     """
-    from .constraints import DisruptionCost
-
     plan = with_initial_solution(solved, solved).to_core()
     earlier = with_initial_solution(solved, reference).to_core()
     units = [employee.id for employee in solved.employees]

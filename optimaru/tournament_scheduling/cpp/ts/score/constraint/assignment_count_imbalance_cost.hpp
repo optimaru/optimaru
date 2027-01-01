@@ -50,7 +50,7 @@ struct AssignmentCountImbalanceCost final : MemberChangeGlobalConstraint {
         if (load == 0) --loaded_;
     }
     double cost() const override {
-        return optimaru::unfairnessFromAggregates(sum_, sumSquares_, loaded_);
+        return optimaru::unfairness_from_aggregates(sum_, sumSquares_, loaded_);
     }
 
 private:

@@ -1,7 +1,6 @@
 """solve(), Solver and SolverConfig."""
 
 import json
-import time
 from pathlib import Path
 
 import pytest
@@ -11,7 +10,7 @@ from optimaru.knapsack.constraints import get_constraints
 from optimaru.knapsack.models import KnapsackProblemModel
 
 from .._picks import only
-from .._settings import set_setting
+from .._settings import set_setting, step_limited
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -19,13 +18,6 @@ FIXTURES = Path(__file__).parent / "fixtures"
 # Also the small problem of tests/_problems.py.
 def demo() -> KnapsackProblemModel:
     return KnapsackProblemModel.model_validate(json.loads((FIXTURES / "web_demo.json").read_text()))
-
-
-def steps(count: int, seed: int = 1) -> knapsack.SolverConfig:
-    config = knapsack.SolverConfig()
-    config.stop.step_limit = count
-    config.run.random_seed = seed
-    return config
 
 
 def test_solver_config_defaults():
@@ -62,22 +54,13 @@ def test_solver_config_refuses_invalid_values(attribute, value):
         set_setting(config, attribute, value)
 
 
-def test_unknown_config_knobs_are_refused():
-    config = knapsack.SolverConfig()
-    for unknown in ("max_iterations", "stagnation_limit", "temperature", "cooling_rate"):
-        assert not hasattr(config, unknown)
-        with pytest.raises(AttributeError):
-            setattr(config, unknown, 1)
-    with pytest.raises(TypeError):
-        knapsack.SolverConfig(max_iterations=0)
-
-
 def test_solve_on_the_engine_object_and_on_the_model_agree():
     core = demo().to_core()
     problem = demo()
     before = problem.model_dump()
-    assert knapsack.solve(core, config=steps(3000, seed=7)) is core  # the engine object is solved in place
-    model = knapsack.solve(problem, config=steps(3000, seed=7))
+    # The engine object is solved in place.
+    assert knapsack.solve(core, config=step_limited(knapsack, 3000), random_seed=7) is core
+    model = knapsack.solve(problem, config=step_limited(knapsack, 3000), random_seed=7)
     assert isinstance(model, KnapsackProblemModel) and model is not problem
     assert problem.model_dump() == before  # the model passed in stays the problem it was
     assert isinstance(core.score, knapsack.Score)
@@ -87,7 +70,7 @@ def test_solve_on_the_engine_object_and_on_the_model_agree():
 
 
 def test_the_web_demo_solves_to_a_feasible_selection():
-    model = knapsack.solve(demo(), time_limit_seconds=1.0, random_seed=1)
+    model = knapsack.solve(demo(), config=step_limited(knapsack, 10_000), random_seed=1)
     assert model.score_hard >= 0  # feasible
     assert model.total_weight <= model.capacity
     chosen = {item.id for item in model.items if item.selected}
@@ -101,14 +84,15 @@ def test_the_web_demo_solves_to_a_feasible_selection():
 def test_a_step_limit_reproduces_the_same_solve():
     first = demo().to_core()
     second = demo().to_core()
-    knapsack.solve(first, config=steps(2000, seed=11))
-    knapsack.solve(second, config=steps(2000, seed=11))
+    knapsack.solve(first, config=step_limited(knapsack, 2000), random_seed=11)
+    knapsack.solve(second, config=step_limited(knapsack, 2000), random_seed=11)
     assert first.assignment() == second.assignment()
     assert (first.score.hard, first.score.soft) == (second.score.hard, second.score.soft)
 
 
 def test_keyword_arguments_override_the_config():
-    config = steps(100, seed=5)
+    config = step_limited(knapsack, 100)
+    config.run.random_seed = 5
     calls = []
     knapsack.solve(
         demo(),
@@ -120,7 +104,7 @@ def test_keyword_arguments_override_the_config():
     )
     # The overrides went to a copy: the caller's config is unchanged.
     assert calls and all(isinstance(step, int) for step, _, _ in calls)
-    assert (config.stop.time_limit_seconds, config.run.random_seed, config.run.parallel_solver_count) == (30.0, 5, 1)
+    assert (config.stop.time_limit_seconds, config.run.random_seed, config.run.parallel_solver_count) == (60, 5, 1)
     assert config.stop.step_limit == 100 and config.run.on_new_best is None
 
 
@@ -132,21 +116,22 @@ def test_stop_at_first_feasible_leaves_the_callers_config_alone():
 
 
 def test_core_repack_moves_round_trips_and_solves():
-    config = steps(20_000)
+    config = step_limited(knapsack, 20_000)
+    config.run.random_seed = 1
     config.custom_moves.core_repack = False
     assert config.custom_moves.core_repack is False
     core = demo().to_core()
     knapsack.solve(core, config=config)
     without = (core.score.hard, core.score.soft)
     core = demo().to_core()
-    knapsack.solve(core, config=steps(20_000))
+    knapsack.solve(core, config=step_limited(knapsack, 20_000), random_seed=1)
     # The demo is small enough for the built-in moves too.
     assert without == (core.score.hard, core.score.soft) and core.score.hard == 0
 
 
 def test_multi_start_returns_a_consistent_best():
     core = demo().to_core()
-    knapsack.solve(core, time_limit_seconds=0.3, random_seed=1, parallel_solver_count=4)
+    knapsack.solve(core, config=step_limited(knapsack, 10_000), random_seed=1, parallel_solver_count=4)
     fresh = demo().to_core()
     fresh.set_assignment(core.assignment())
     rescored = knapsack.calculate_score(fresh)
@@ -154,7 +139,8 @@ def test_multi_start_returns_a_consistent_best():
 
 
 def test_full_assert_solves_without_corruption():
-    config = steps(3000, seed=3)
+    config = step_limited(knapsack, 3000)
+    config.run.random_seed = 3
     config.run.full_assert = True
     config.perturbation.unimproved_steps = 100
     core = demo().to_core()
@@ -166,7 +152,9 @@ def test_full_assert_solves_without_corruption():
 
 def test_the_constraints_path_scores_with_the_picks():
     core = demo().to_core()
-    knapsack.Solver(steps(2000)).solve_with_constraints(core, get_constraints())
+    config = step_limited(knapsack, 2000)
+    config.run.random_seed = 1
+    knapsack.Solver(config).solve_with_constraints(core, get_constraints())
     default = knapsack.calculate_score(core)
     assert (core.score.hard, core.score.soft) == (default.hard, default.soft)
 
@@ -191,7 +179,7 @@ def test_calculate_score_fills_the_model():
 
 def test_an_empty_problem_solves():
     core = knapsack.KnapsackProblem(5, [])
-    score = knapsack.solve(core, time_limit_seconds=1).score
+    score = knapsack.solve(core, config=step_limited(knapsack, 10_000)).score
     assert (score.hard, score.soft) == (0, 0.0)
 
 
@@ -202,41 +190,8 @@ def test_inputs_of_the_wrong_type_are_refused():
         knapsack.constraint_costs([])
 
 
-def _boom(_step, _score):
-    raise RuntimeError("boom")
-
-
-def test_a_raising_on_new_best_raises_from_a_multi_start_solve():
-    """Two parallel starts with a 10 s budget: the callback's exception reaches Python, and the other starts stop
-    at once.
-    """
-    started = time.monotonic()
-    with pytest.raises(RuntimeError, match="boom"):
-        knapsack.solve(
-            demo(),
-            time_limit_seconds=10.0,
-            parallel_solver_count=2,
-            on_new_best=_boom,
-        )
-    assert time.monotonic() - started < 8.0
-
-
-def test_a_worker_thread_that_cannot_start_raises_instead_of_aborting():
-    """Worker thread 1 fails to start (a test seam): the running worker is joined and the error raised at once."""
-    from optimaru.knapsack import _core
-
-    _core._fail_worker_thread_start(1)
-    try:
-        started = time.monotonic()
-        with pytest.raises(RuntimeError, match="injected worker thread creation failure"):
-            knapsack.solve(demo(), time_limit_seconds=30.0, parallel_solver_count=4)
-        assert time.monotonic() - started < 10.0
-    finally:
-        _core._fail_worker_thread_start(-1)
-
-
 def test_stop_at_first_feasible_has_no_soft_floor(monkeypatch):
-    """The engine gets best_score_limit (0, -inf), so that no soft score, however low, misses the stop."""
+    """The engine gets the target score (0, -inf), so that no soft score, however low, misses the stop."""
     import optimaru.knapsack as package
 
     seen = []

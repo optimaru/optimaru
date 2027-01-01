@@ -39,10 +39,10 @@ inline std::unique_ptr<OperatorSelectionScheme> make_operator_selection_scheme(
 
 // The scheme the ALNS settings configure, over `operator_count` operators.
 inline std::unique_ptr<OperatorSelectionScheme> make_operator_selection_scheme(
-        const RuinRecreateSettings& lns, std::size_t operator_count) {
-    return make_operator_selection_scheme(lns.selection_type, static_cast<int>(operator_count),
-                                          lns.rewards, lns.operator_decay,
-                                          lns.selection_segment_length, lns.selection_alpha);
+        const RuinRecreateSettings& settings, std::size_t operator_count) {
+    return make_operator_selection_scheme(
+            settings.selection_type, static_cast<int>(operator_count), settings.rewards,
+            settings.operator_decay, settings.selection_segment_length, settings.selection_alpha);
 }
 
 }  // namespace optimaru

@@ -30,7 +30,7 @@ from typing import Any, TypeVar
 from .. import _api
 from .._config import grouped as _grouped
 from .._placements import wrap as _wrap_placements
-from .._solve import check_parameters, solve_in_place, solver_config
+from .._solve import solve_in_place, solve_model, solver_config
 from ._core import (
     ConstraintInfo,
     Edge,
@@ -49,7 +49,7 @@ from ._core import recommend_placements as _recommend_placements
 from .constraints import get_constraints as _get_constraints
 from .constraints import score as _score
 from .models import MaxCutProblemModel, disruption, solve_request, with_initial_solution
-from .models import disruption_reference as _disruption_reference
+from .models import disruption_reference as _reference
 from .models import parameter_uses as _parameter_uses
 
 # The settings by stage of the solve (optimaru._config): config.stop, config.perturbation, ...
@@ -184,20 +184,14 @@ def solve(
         full_assert=full_assert,
         on_new_best=on_new_best,
     )
-    core = _core_of(problem)
     if isinstance(problem, MaxCutProblemModel):
-        constraints = check_parameters(
-            _parameter_uses(problem),
-            constraints,
-            _get_constraints,
-            lambda picks: _constraint_costs(core, picks),
-            reference=lambda plan: _disruption_reference(problem, plan),
+        core = solve_model(
+            Solver(cfg), problem, constraints, _parameter_uses, _get_constraints, _constraint_costs, _reference
         )
-    solve_in_place(Solver(cfg), core, constraints)
-    if isinstance(problem, MaxCutProblemModel):
         # A copy, so that the caller's model stays as it was and the result keeps the fields and the order the
         # core does not carry.
         solved = problem.model_copy(deep=True)
         solved._update_from_core(core)
         return solved
+    solve_in_place(Solver(cfg), _core_of(problem), constraints)
     return problem

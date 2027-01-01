@@ -6,7 +6,7 @@
 #
 # Tracks (tracks 2 and 3 are re-scored by the CP-SAT package's validate.py):
 #   1. school-timetabling-quickstart-compare: the quickstart model's six constraints.
-#   2. school-timetabling-compare: the canonical full-constraint model (H1~H10 + S1~S6).
+#   2. school-timetabling-compare: the canonical model with every constraint.
 #   3. school-timetabling-partial-compare: the same with a day removed, so that both solvers
 #      must leave lessons unassigned (unassigned_lessons_cost relaxed).
 name: school-timetabling-bench
@@ -75,7 +75,7 @@ jobs:
           CC: ccache cc
           CXX: ccache c++
 
-      - name: Track 1 — quickstart six constraints (C++ / CP-SAT)
+      - name: "Track 1: quickstart six constraints (C++ / CP-SAT)"
         # Checks the score parity first ($QBENCH_DIR/crosscheck.txt), then solves the S/M/L
         # instances with both solvers and re-scores every solution.
         working-directory: benchmarks/school-timetabling/cpsat
@@ -84,7 +84,7 @@ jobs:
             --cpp-bin "$GITHUB_WORKSPACE/build/st/school_timetabling/st_quality_bench" \
             --out-dir "$QBENCH_DIR"
 
-      - name: Track 2 — canonical full-parity model (C++ canonical vs CP-SAT)
+      - name: "Track 2: canonical model with every constraint (C++ vs CP-SAT)"
         working-directory: benchmarks/school-timetabling/cpsat
         run: |
           # The S, M and L schools are the ladder's 6-, 12- and 24-class rungs.
@@ -92,7 +92,7 @@ jobs:
           uv run school-timetabling-compare --instance canonical_6 --instance canonical_12 --instance canonical_24 \
             --seconds "$SECONDS_BUDGET" --markdown > "$QBENCH_DIR/RESULTS_track2.md"
 
-      - name: Track 3 — partial solving with unassigned lessons relaxed (C++ canonical vs CP-SAT)
+      - name: "Track 3: partial solving with unassigned lessons relaxed (C++ canonical vs CP-SAT)"
         working-directory: benchmarks/school-timetabling/cpsat
         run: |
           uv run school-timetabling-partial-compare --sizes S,M,L --seconds "$SECONDS_BUDGET" \
@@ -111,7 +111,7 @@ jobs:
             echo ""
             cat "$QBENCH_DIR/RESULTS_track1.md"
             echo ""
-            echo "## Track 2: full canonical constraints — C++ canonical vs CP-SAT"
+            echo "## Track 2: full canonical constraints, C++ canonical vs CP-SAT"
             echo ""
             cat "$QBENCH_DIR/RESULTS_track2.md"
             echo ""

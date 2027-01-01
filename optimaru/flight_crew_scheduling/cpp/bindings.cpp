@@ -11,6 +11,7 @@
 #include "fcs/model/domain.hpp"
 #include "fcs/score/calculation/score_calculator.hpp"
 #include "fcs/solver.hpp"
+#include "optimaru/python/config_binding.hpp"
 #include "optimaru/python/constraint_binding.hpp"
 #include "optimaru/python/placement_binding.hpp"
 #include "optimaru/python/score_binding.hpp"
@@ -31,9 +32,7 @@ void fresh(FlightCrewSchedule& schedule) {
 }  // namespace
 
 PYBIND11_MODULE(_core, m) {
-    m.doc() =
-            "Flight crew scheduling — optimaru engine-backed C++ wrapper "
-            "exposed to Python";
+    m.doc() = "Flight crew scheduling: the compiled engine module.";
 
     opy::bind_score<Score>(m);
 
@@ -165,8 +164,8 @@ PYBIND11_MODULE(_core, m) {
     optimaru::python::bind_solver_config(
             py::class_<Solver::Config>(m, "SolverConfig", py::module_local()))
             .def(py::init<>())
-            .def_readwrite("change_move_weight", &Solver::Config::change_weight)
-            .def_readwrite("swap_move_weight", &Solver::Config::swap_weight);
+            .def_readwrite("moves.change_weight", &Solver::Config::change_weight)
+            .def_readwrite("moves.swap_weight", &Solver::Config::swap_weight);
 
     py::class_<Solver>(m, "Solver", py::module_local())
             .def(py::init<>())
@@ -199,18 +198,12 @@ PYBIND11_MODULE(_core, m) {
     names.element = [](const FlightCrewSchedule& s, int i) {
         return py::cast(s.flightAssignments[static_cast<std::size_t>(i)].id);
     };
-    names.value = [](const FlightCrewSchedule& s, int e, int v) -> py::object {
-        (void)e;
+    names.value = [](const FlightCrewSchedule& s, int, int v) -> py::object {
         return py::cast(s.employees[static_cast<std::size_t>(v)].id);
     };
     opy::bind_placement_analysis<FlightCrewSchedule, Score>(
             m, "schedule",
-            opy::placement_objective<FlightCrewSchedule>(
-                    [] {
-                        {
-                            return defaultConstraints();
-                        }
-                    },
-                    &fresh),
+            opy::placement_objective<FlightCrewSchedule>([] { return defaultConstraints(); },
+                                                         &fresh),
             names);
 }

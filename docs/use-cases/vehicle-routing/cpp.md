@@ -1,10 +1,10 @@
-# Vehicle Routing: C++
+# Vehicle routing (C++)
 
 The C++ core of the [vehicle-routing](README.md) use case: the domain model, the scoring and the solve, on the generic engine in [`core/optimaru/`](../../../core/optimaru). It has no REST layer and no user interface.
 
 It lives in [`optimaru/vehicle_routing/cpp/`](../../../optimaru/vehicle_routing/cpp); the paths below are relative to `vrp/` in it. The tests are in [`tests/vehicle_routing/cpp/`](../../../tests/vehicle_routing/cpp). Derived from the Timefold Quickstarts `vehicle-routing` example (Apache-2.0; see the repository [NOTICE](../../../NOTICE)).
 
-## Build & run
+## Build and run
 
 ```sh
 cmake -B build -DOPTIMARU_USE_CASES=vehicle_routing && cmake --build build -j
@@ -62,6 +62,7 @@ The demo turns the kick of a stalled search on. `Solver::Config` has it off by d
 
 - The ruins are random, related, worst, whole-route and SISR substring removal. They are selected by roulette wheel, segmented roulette wheel, α-UCB or at random (`ruin_recreate_selection_type`).
 - **Nearby lists**: moves and ruins take partners from the `driving_time_nearby_size` nearest visits by driving time. With `driving_time_nearby_wait_weight` or `driving_time_nearby_late_weight` above 0, the least wait and lateness between the two visits count too (`timeWindowProximity` in `model/nearby.hpp`; Vidal et al. 2013). A visit with several windows counts as open from the first start to the last end.
+- **Adaptive penalty** (`adaptive_penalty`, off by default): the acceptance rule, the greedy repair (also in route elimination and the kick) and the iterated local search compare hard points at a price (`core/optimaru/accept/hard_price.hpp`) that keeps about half of the candidates feasible. [Measured with the settings it is for](python.md#longer-iterated-local-search).
 - **Previews**: a candidate route is priced from sums kept per route (`score/constraint/route_sums.hpp`) and from time-window segments (`model/time_segments.hpp`), without walking it. Constraints that cannot answer that way get the candidate route written out. [Make it cheaper per move](extending.md#4-make-it-cheaper-per-move) has the choices.
 - **The kick**: `ruin_recreate = true` (`perturbation.enabled` in Python) ruins and repairs a stalled solution whatever the result scores. It is off by default because it did harm on tightly loaded fleets.
 

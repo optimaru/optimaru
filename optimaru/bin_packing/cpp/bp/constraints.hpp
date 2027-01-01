@@ -1,20 +1,17 @@
 #ifndef BP_CONSTRAINTS_HPP
 #define BP_CONSTRAINTS_HPP
 
-// All constraint components. Each has its own file under score/constraint/, named after its struct;
-// what they share is in common.hpp. To add one: a file, an include here and, for the default set, a
-// line in defaultConstraints() below.
+// The default constraints: one component per file of score/constraint/, in the order of the file
+// names. To add one, add a file: scripts/catalog.py writes the list at every build. What the
+// components share is in common.hpp.
 
-#include "bp/score/constraint/bin_capacity_cost.hpp"
-#include "bp/score/constraint/color_conflict_cost.hpp"
+#include "bp/catalog/constraints.hpp"
 #include "bp/score/constraint/common.hpp"
-#include "bp/score/constraint/item_conflict_cost.hpp"
-#include "bp/score/constraint/used_bins_cost.hpp"
 
 namespace bp {
 
-// The default constraints, each with its own defaults. constraint_info() reads the catalog off this
-// assembly. Change single ones by name:
+// Each constraint with its own defaults. constraint_info() reads the catalog off this assembly.
+// Change single ones by name:
 //
 //     DecomposedCalculator calc;
 //     defaultConstraints()
@@ -24,10 +21,8 @@ namespace bp {
 //         .into(calc);
 inline ConstraintAssembly defaultConstraints() {
     ConstraintAssembly assembly;
-    assembly.emplace<BinCapacityCost>();
-    assembly.emplace<ColorConflictCost>();
-    assembly.emplace<ItemConflictCost>();
-    assembly.emplace<UsedBinsCost>();
+    CatalogConstraints::for_each(
+            [&](auto tag) { assembly.emplace<typename decltype(tag)::type>(); });
     return assembly;
 }
 

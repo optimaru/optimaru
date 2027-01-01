@@ -2,9 +2,9 @@
 
 The [`quadratic-assignment`](../../docs/use-cases/quadratic-assignment) use case against **OR-Tools CP-SAT**
 ([`cpsat/`](cpsat), package `quadratic_assignment_cpsat`). The CP-SAT model implements the
-same constraints under the same names and units — one external-solver `ConstraintPlugin` per
+same constraints under the same names and units, one external-solver `ConstraintPlugin` per
 constraint ([`external_solver.quadratic_assignment.constraints`](https://github.com/optimaru/external-solver/blob/v0.3.1/src/external_solver/quadratic_assignment/constraints.py)), each a subclass of the domain spec with its
-defaults read from `quadratic_assignment.constraint_info()` — so both answers are rescored by the use
+defaults read from `quadratic_assignment.constraint_info()`, so both answers are rescored by the use
 case's own evaluator. External-solver's [`tests/quadratic_assignment/test_constraint_parity.py`](https://github.com/optimaru/external-solver/blob/v0.3.1/tests/quadratic_assignment/test_constraint_parity.py) pins every permutation of small
 feature-rich instances (and 100 random ones of a 6-facility instance) and checks that each constraint's
 CP-SAT term equals the engine's `constraint_costs()` total (0 exactly when the engine reports no
@@ -107,7 +107,7 @@ Every cell is the score of that solver's final solution under the use case's own
 | random25 | 25 facilities | **0hard/-10594soft** | 0hard/-10964soft |
 | random25-2 | 25 facilities | **0hard/-12304soft** | 0hard/-12610soft |
 
-Measured 2026-12-27 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 1. The engine runs single-threaded; CP-SAT uses 8 workers and its budget starts once its model is built. Single runs — treat small differences as noise. How the runs were made: [benchmarks/README.md](../README.md#publishing-results).
+Measured 2026-12-27 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 1. The engine runs single-threaded; CP-SAT uses 8 workers and its budget starts once its model is built. Single runs: treat small differences as noise. How the runs were made: [benchmarks/README.md](../README.md#publishing-results).
 <!-- results:end -->
 
 <!-- qaplib:start -->
@@ -155,5 +155,5 @@ The archive has no solution file for esc32a, esc32b, esc32c, esc32d, esc32h, so 
 | tho40 | 40 | 240,516 | 240,542 | 0.01% |
 | wil50 | 50 | 48,816 | 48,846 | 0.06% |
 
-Mean gap 0.17%, median 0.00%, worst 1.33%. Measured 2026-12-27 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 1. Single runs — a snapshot, not a statistical study.
+Mean gap 0.17%, median 0.00%, worst 1.33%. Measured 2026-12-27 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 1. Single runs, so a snapshot and not a statistical study.
 <!-- qaplib:end -->

@@ -1,10 +1,8 @@
 import pytest
 
+from optimaru import semiconductor_scheduling
 from optimaru.semiconductor_scheduling import (
     SolverConfig,
-    _construct,
-    _operation_rows,
-    _seed_state,
     calculate_score,
     constraint_costs,
     solve,
@@ -18,6 +16,9 @@ from optimaru.semiconductor_scheduling.models import (
     OperationModel,
     SemiconductorScheduleModel,
 )
+
+from .._settings import step_limited
+from ._decoder import construct, operation_rows, seed_state
 
 
 def _config(**groups) -> SolverConfig:
@@ -108,8 +109,7 @@ def _batch_problem() -> SemiconductorScheduleModel:
 
 
 def _decoded(seeded: SemiconductorScheduleModel) -> list[AssignmentModel]:
-    rows = _operation_rows(seeded)
-    return _construct(seeded, *_seed_state(seeded, rows, [0] * len(rows)))
+    return construct(seeded, *seed_state(seeded, [0] * len(operation_rows(seeded))))
 
 
 def test_complete_seed_comes_back_unchanged_with_zero_budget():
@@ -164,7 +164,7 @@ def test_seed_with_idle_time_stays_as_given_until_the_search_runs():
 @pytest.mark.parametrize("as_dict", [False, True])
 def test_solved_result_feeds_back(as_dict):
     solved = _queue_problem()
-    solved = solve(solved, time_limit_seconds=0.05, random_seed=3)
+    solved = solve(solved, config=step_limited(semiconductor_scheduling, 500), random_seed=3)
     solution = solved.model_dump(mode="json") if as_dict else solved
     seeded = with_initial_solution(_queue_problem(), solution)
     assert seeded.warm_start is True
@@ -285,7 +285,7 @@ def test_result_on_a_repeated_machine_option_feeds_back_with_its_own_choice():
     assert solved.score_hard == 0
     assert (solved.assignments[0].start, solved.assignments[0].end) == (0, 5)
     seeded = with_initial_solution(problem, solved)
-    assert _seed_state(seeded, _operation_rows(seeded), [0])[0] == [1]
+    assert seed_state(seeded, [0])[0] == [1]
     seeded = solve(seeded, config=_no_search())
     assert seeded.assignments == solved.assignments
 

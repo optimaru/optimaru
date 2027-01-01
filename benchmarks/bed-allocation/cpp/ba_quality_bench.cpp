@@ -1,7 +1,7 @@
-// Engine-only quality bench: solves a dumped comparison instance (see
-// benchmarks/bed-allocation/dump_instances.py) for N seconds with one seed and prints the
+// Engine-only quality bench: solves a comparison instance written by
+// bed-allocation-dump-instances for N seconds with one seed and prints the
 // authoritative re-scored levels. This is the A/B half of the
-// `bed-allocation-compare` harness — same instances, same single-threaded
+// `bed-allocation-compare` harness: same instances, same single-threaded
 // engine path, without the CP-SAT run or the Python round-trip, so tuning
 // rounds can interleave two binaries cheaply.
 //
@@ -125,7 +125,7 @@ int main(int argc, char** argv) {
 
     ba::BedPlan plan = loadPlan(path);
 
-    // seconds <= 0: no solve — score the deterministic fixed assignment
+    // seconds <= 0: score, without a solve, the deterministic fixed assignment
     // stay i -> bed (i % (bedCount + 1)) and exit. Used to crosscheck the
     // dumped instance against the Python domain scorer byte-for-byte.
     if (seconds <= 0.0) {

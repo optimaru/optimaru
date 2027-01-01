@@ -3,6 +3,7 @@
 
 #include "es/score/constraint/common.hpp"
 #include "es/score/constraint/row_rules.hpp"
+#include "optimaru/utils/bits.hpp"
 
 namespace es {
 
@@ -56,7 +57,7 @@ struct WorkerDayCountInRangeCost final : EsUnitConstraint, DescribesRow {
         if (fastMask_) {
             std::uint64_t seen = 0;
             for (int i : members) seen |= dayBit_[i];
-            cnt = bitCount(seen);
+            cnt = optimaru::bit_count(seen);
         } else {
             for (int i : members) {
                 const std::int32_t d = day_[i];
@@ -87,15 +88,6 @@ struct WorkerDayCountInRangeCost final : EsUnitConstraint, DescribesRow {
     }
 
 private:
-    static int bitCount(std::uint64_t value) {
-        int count = 0;
-        while (value != 0) {
-            value &= value - 1;
-            ++count;
-        }
-        return count;
-    }
-
     int lo_, hi_, min_, max_;
     std::string loc_;
     std::vector<std::int32_t> day_;

@@ -17,7 +17,7 @@ struct BedConflictCost final : BaUnitConstraint {
     void on_reset(const BedPlan& plan) override {
         detail::requirePrepared(plan);
         beds_.reset(plan);
-        nights_->resetOnce(plan);
+        nights_->reset_once(plan);
     }
     const char* shared_context_key() const override { return NightOccupancy::kKey; }
     std::unique_ptr<optimaru::SharedConstraintContext> create_shared_context() const override {

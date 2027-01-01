@@ -23,6 +23,7 @@ from .._models import (
 )
 from .._solve import DisruptionReport, disruption_report
 from . import _core
+from .constraints import DisruptionCost
 
 __all__ = [
     "ConferenceScheduleModel",
@@ -388,8 +389,6 @@ def disruption(solved, reference) -> DisruptionReport:
     ``by_unit``: the same by the ``(timeslot id, room id)`` they left. Talks the reference leaves out are new
     and never count.
     """
-    from .constraints import DisruptionCost
-
     plan = with_initial_solution(solved, solved).to_core()
     earlier = with_initial_solution(solved, reference).to_core()
     # In the order of slot_room.

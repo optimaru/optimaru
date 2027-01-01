@@ -25,6 +25,7 @@ from optimaru.vehicle_routing.models import (
 )
 
 from .._picks import without
+from .._settings import STEP_LIMITED, step_limited
 
 
 def visit(name: str, group: str | None = None) -> VisitModel:
@@ -60,8 +61,13 @@ def line_input(lists: dict[str, dict], visits=None, vehicles=None, places=PLACES
     )
 
 
-def solve(model_input: RoutingInput, timelimit: float = 0.3, constraints=None, seed: int = 0):
-    request = RoutePlanRequest(model_input=model_input, timelimit=timelimit, random_seed=seed)
+def solve(model_input: RoutingInput, time_limit_seconds: float = 30, constraints=None, seed: int = 0):
+    request = RoutePlanRequest(
+        model_input=model_input,
+        time_limit_seconds=time_limit_seconds,
+        random_seed=seed,
+        solver_parameters=STEP_LIMITED,
+    )
     return solve_request(request, constraints=constraints)
 
 
@@ -206,7 +212,7 @@ def test_a_preference_of_a_profile_no_vehicle_drives_on_counts_nowhere():
     # Nor does it ask for its cost.
     solve(
         model_input,
-        timelimit=0,
+        time_limit_seconds=0,
         constraints=[VehicleCapacityCost(), UnassignedVisitsCost(), TravelTimeCost(), MaxEndTimeCost()],
     )
 
@@ -239,22 +245,22 @@ def test_the_two_costs_score_with_their_default_weights_and_levels():
     assert score(vrp.constraint_costs(plan)) == (-1000, -(travel + 600) + plan.score.medium * 10**9)
 
 
-@pytest.mark.parametrize("timelimit", [0, 0.3])
-def test_a_forbidden_visit_goes_to_a_vehicle_that_may_serve_it(timelimit):
+@pytest.mark.parametrize("time_limit_seconds", [0, 30])
+def test_a_forbidden_visit_goes_to_a_vehicle_that_may_serve_it(time_limit_seconds):
     # a is right by v, but v may not serve it: w drives over.
     model_input = line_input({"basic": {"forbidden_visits": ["a"]}})
 
-    solution = solve(model_input, timelimit)
+    solution = solve(model_input, time_limit_seconds)
 
     assert solution.feasible and not solution.unassigned
     assert vehicle_of(solution)["a"] == "w"
 
 
-@pytest.mark.parametrize("timelimit", [0, 0.3])
-def test_a_visit_no_vehicle_may_serve_stays_unassigned(timelimit):
+@pytest.mark.parametrize("time_limit_seconds", [0, 30])
+def test_a_visit_no_vehicle_may_serve_stays_unassigned(time_limit_seconds):
     model_input = line_input({"basic": {"forbidden_visits": ["a"]}, "skilled": {"forbidden_visits": ["a", "c"]}})
 
-    solution = solve(model_input, timelimit)
+    solution = solve(model_input, time_limit_seconds)
 
     assert solution.feasible
     assert sorted(solution.unassigned) == ["a"]
@@ -359,8 +365,8 @@ def test_a_group_goes_to_a_vehicle_that_may_serve_all_of_it():
         {"basic": {"forbidden_visits": ["b"]}}, visits=[visit("a", "g"), visit("b", "g"), visit("c")]
     )
 
-    for timelimit in (0, 0.3):
-        solution = solve(model_input, timelimit)
+    for time_limit_seconds in (0, 30):
+        solution = solve(model_input, time_limit_seconds)
         assert solution.feasible and not solution.unassigned
         assert vehicle_of(solution)["a"] == vehicle_of(solution)["b"] == "w"
 
@@ -368,6 +374,6 @@ def test_a_group_goes_to_a_vehicle_that_may_serve_all_of_it():
 def test_a_solve_with_lists_scores_on_the_default_constraints():
     model_input = line_input({"basic": {"forbidden_visits": ["c"]}})
     plan = to_plan(model_input)
-    vrp.solve(plan, time_limit_seconds=0.2, random_seed=1)
+    vrp.solve(plan, config=step_limited(vrp, 10_000), random_seed=1)
     assert plan.score.hard == 0
     assert all(vrp_visit.vehicle_index != 0 for vrp_visit in plan.visits if vrp_visit.id == "c")

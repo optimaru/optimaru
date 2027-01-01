@@ -16,7 +16,6 @@
 #include "optimaru/solution/element_index.hpp"
 #include "optimaru/move/strategies/ruin_recreate/recreate/repair.hpp"
 #include "optimaru/move/strategies/ruin_recreate/recreate/repair_pool.hpp"
-#include "optimaru/move/strategies/ruin_recreate/ruin/removal_gain.hpp"
 #include "optimaru/move/strategies/ruin_recreate/ruin/count.hpp"
 #include "optimaru/solution/snapshot.hpp"
 #include "optimaru/move/custom/operators.hpp"

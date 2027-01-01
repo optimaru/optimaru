@@ -106,8 +106,8 @@ class Itineraries final : public optimaru::ResetOnceContext {
 public:
     static constexpr const char* kKey = "fcs.itineraries";
 
-    void resetOnce(const FlightCrewSchedule& schedule) {
-        if (!claimReset()) return;
+    void reset_once(const FlightCrewSchedule& schedule) {
+        if (!claim_reset()) return;
         const std::size_t employees = schedule.employees.size();
         home_.resize(employees);
         for (std::size_t e = 0; e < employees; ++e) home_[e] = schedule.employees[e].homeAirport;
@@ -243,7 +243,7 @@ struct ItineraryConstraint : FcsUnitConstraint {
 
     void on_reset(const FlightCrewSchedule& schedule) override {
         detail::requirePrepared(schedule);
-        itineraries_->resetOnce(schedule);
+        itineraries_->reset_once(schedule);
     }
     double cost(const FlightCrewSchedule& schedule, int unit,
                 const std::vector<int>& members) const override {

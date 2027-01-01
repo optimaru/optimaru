@@ -81,10 +81,8 @@ The example reads the last step of one lot, so it is a `lotCost`. Six edits:
 
 namespace fab {
 
-// Soft, off by default (weight 0): lateLotsCost — the number of late lots,
-// whatever their delay and priority. Raw cost per lot with its last route step
-// assigned = 1 when that step ends after the due time, else 0. 0 = every
-// completed lot is on time.
+// Off by default (weight 0). Lots that complete after their due time, whatever the delay and the
+// priority. Per lot with its last route step assigned: 1 when it is late, else 0.
 struct LateLotsCost final : ScheduleViewConstraint {
     static constexpr double kDefaultWeight = 0.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
@@ -150,7 +148,7 @@ from ..._constraint import Constraint
 
 
 class LateLotsCost(Constraint):
-    """Number of late lots, whatever their delay. Default: soft, weight 0 (opt-in)."""
+    """Number of late lots, whatever their delay. Default: soft, weight 0 (off)."""
 
     name = "late_lots_cost"
     label_en = "Late lots"
@@ -160,7 +158,7 @@ class LateLotsCost(Constraint):
         "and the priority. One unit is one late lot; 0 means every completed lot is on time."
     )
     description_ko = (
-        "공정을 모두 마친 로트 가운데 완료 시각이 납기를 넘긴 로트의 수입니다. 지연 시간과 우선순위는 따지지 않습니다. "
+        "공정을 모두 마친 로트 가운데 납기를 넘겨 완료된 로트의 수입니다. 지연 시간과 우선순위는 반영하지 않습니다. "
         "지연 로트 1개가 비용 1이며, 0이면 공정을 마친 모든 로트가 납기를 지킵니다."
     )
 ```
@@ -202,7 +200,7 @@ The zero case is there already: a loop over the zero fixture checks every term. 
 
 ```cpp
     {
-        // lateLotsCost is opt-in: weight 0 by default, so it scores at a weight.
+        // lateLotsCost is off by default, so score it once with a weight.
         DecomposedCalculator calculator;
         defaultConstraints().weight("lateLotsCost", 5).into(calculator);
         const Score score = scoreWith(calculator, s);
@@ -242,8 +240,6 @@ with `late_lots = []` before the loop and `"late_lots": late_lots` in the dict i
 ```python
 fab.solve(problem, time_limit_seconds=1, random_seed=1, constraints=picks, full_assert=True)
 ```
-
-**The CP-SAT model.** `external_solver.semiconductor_scheduling` in [external-solver](https://github.com/optimaru/external-solver) has one plugin per constraint, and its catalog equals `constraint_info()`. Add the plugin there, with a positive and a zero case in its parity test.
 
 ## 4. Make it cheaper per move
 
@@ -293,7 +289,7 @@ A constraint that is hard by default needs more: its `Term` goes into the hard b
 
 - Expected scores in `fab_test.cpp` and in `verifyOverrides()` of `fab_plugin_test.cpp`; the row in `verifyCatalog()` and in `test_constraint_info_reports_the_cpp_defaults`.
 - The table and counts in [README.md](README.md), the C++ comments and the Python docstrings.
-- The weight in the CP-SAT model, and then the published results of [`benchmarks/semiconductor-scheduling`](../../../benchmarks/semiconductor-scheduling) and `CHANGELOG.md`. Until the model has the same weight, the benchmark compares two objectives.
+- The published results of [`benchmarks/semiconductor-scheduling`](../../../benchmarks/semiconductor-scheduling) and `CHANGELOG.md`. The CP-SAT model of the benchmark stays as it is, because [external-solver](https://github.com/optimaru/external-solver) is frozen. Say so in the pull request: the benchmark then compares two objectives.
 
 ## 6. Measure
 
@@ -351,7 +347,7 @@ for label, picked in (("default", None), ("get_constraints", get_constraints()))
     print(f"{label:16s} {steps / seconds / 1e3:6.1f} k steps/s  {result.score_hard} hard {result.score_soft} soft")
 ```
 
-Both lines must end on the same score: they make the same moves. If they differ after a change, the default assembly and `get_constraints()` no longer agree.
+Both lines must end on the same score. If they differ after a change, the default assembly and `get_constraints()` no longer agree.
 
 Measured on lots24 (optimaru 0.20.0, one thread of an Apple M4 Max, 500,000 steps, median of five runs). Runs of one row differ by up to 6 thousand steps per second, so these differences are noise.
 
@@ -397,6 +393,6 @@ Against CP-SAT: `uv run semiconductor-scheduling-compare --seconds 10 --workers 
 | `tests/semiconductor_scheduling/test_constraint_specs.py` | | lists | | row |
 | `tests/semiconductor_scheduling/reference_semiconductor_scheduling.py` | | the constraint | | weight |
 | `docs/use-cases/semiconductor-scheduling/README.md` | | table row | | defaults |
-| external-solver, `benchmarks/semiconductor-scheduling` | | the same constraint | | results |
+| `benchmarks/semiconductor-scheduling` | | | | results |
 
 Moves and the construction are a different subject: [Extending](README.md#extending) in the guide.

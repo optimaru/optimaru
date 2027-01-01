@@ -11,12 +11,13 @@
 
 from __future__ import annotations
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import Field, model_validator
 
 from .._constraint import ParameterUse
-from .._models import SolveRequest, StrictModel, solve_model_request
+from .._models import SolveRequest, StrictModel, entities_by_id, solution_dict, solve_model_request
 from .._solve import DisruptionReport, disruption_report
 from . import _core
+from .constraints import DisruptionCost
 
 __all__ = [
     "BinPackingProblemModel",
@@ -124,22 +125,11 @@ def with_initial_solution(problem, solution):
     Items are matched by id. One left out, or at -1, is placed by the construction. Raises
     ValueError for an unknown or repeated item and a bin outside -1..item count - 1.
     """
-    if isinstance(solution, BaseModel):
-        solution = solution.model_dump(mode="json")
-    if not isinstance(solution, dict) or not isinstance(solution.get("items"), list):
-        raise ValueError("solution must be a problem model or a dict with an 'items' list")
-    known = {item.id for item in problem.items}
-    bins: dict[str, int] = {}
-    for entry in solution["items"]:
-        if not isinstance(entry, dict) or not isinstance(entry.get("id"), str) or entry["id"] not in known:
-            raise ValueError(f"solution references unknown item: {entry!r}")
-        item_id = entry["id"]
-        if item_id in bins:
-            raise ValueError(f"solution assigns item {item_id!r} more than once")
-        bin_index = entry.get("bin", -1)
+    items = entities_by_id(solution_dict(solution), "items", [item.id for item in problem.items])
+    bins = {item_id: item.get("bin", -1) for item_id, item in items.items()}
+    for item_id, bin_index in bins.items():
         if type(bin_index) is not int or not -1 <= bin_index < len(problem.items):
             raise ValueError(f"item {item_id!r} has bin {bin_index!r}, outside -1..{len(problem.items) - 1}")
-        bins[item_id] = bin_index
     seeded = problem.model_copy(deep=True)
     for item in seeded.items:
         item.bin = bins.get(item.id, -1)
@@ -154,8 +144,6 @@ def disruption(solved, reference) -> DisruptionReport:
     ``changed``: the items in another bin (what `DisruptionCost` counts). ``by_unit``: the same by the bin they
     left. Items the reference leaves out are new and never count.
     """
-    from .constraints import DisruptionCost
-
     plan = with_initial_solution(solved, solved).to_core()
     earlier = with_initial_solution(solved, reference).to_core()
     return disruption_report(_core.constraint_costs, DisruptionCost, plan, earlier)

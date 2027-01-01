@@ -2,12 +2,6 @@ from cpsat_plugins.benchmark import run_instance
 from employee_scheduling_cpsat import benchmark
 
 
-def test_comparison_runner_owns_its_instances() -> None:
-    assert benchmark.instances()
-    assert callable(benchmark.solve_engine)
-    assert callable(benchmark.solve_cpsat)
-
-
 def test_instances_are_the_seeded_demo_at_growing_sizes() -> None:
     built = {name: factory() for name, factory in benchmark.instances().items()}
 

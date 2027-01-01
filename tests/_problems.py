@@ -51,13 +51,11 @@ SMALL_PROBLEMS = {
     "project_job_scheduling": _core(_call("optimaru.project_job_scheduling.demo", "generate_demo_data")),
     "quadratic_assignment": _call(".quadratic_assignment.test_solve", "demo"),
     "school_timetabling": _timetable(_call(".school_timetabling.conftest", "demo_problem")),
-    "semiconductor_scheduling": _call(
-        ".semiconductor_scheduling.test_semiconductor_scheduling", "_fab_problem", with_assignments=False
-    ),
+    "semiconductor_scheduling": _call(".semiconductor_scheduling.test_solve", "_fab_problem", with_assignments=False),
     "sports_league_scheduling": _call("optimaru.sports_league_scheduling", "generate_demo_data"),
     "task_assigning": _core(_call("optimaru.task_assigning.demo", "generate_demo_data")),
     "tournament_scheduling": _core(_call("optimaru.tournament_scheduling.models", "generate_demo_data")),
-    "vehicle_routing": _call(".vehicle_routing.test_routing", "small_plan"),
+    "vehicle_routing": _call(".vehicle_routing.test_solve", "small_plan"),
 }
 
 _LEVELS = ("hard", "medium", "soft", "soft0", "soft1", "soft2")

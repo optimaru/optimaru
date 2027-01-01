@@ -2,9 +2,12 @@
 
 import pytest
 
+from optimaru import bed_allocation
 from optimaru.bed_allocation import constraint_costs, disruption, solve
 from optimaru.bed_allocation.constraints import DisruptionCost, get_constraints
 from optimaru.bed_allocation.demo import generate_demo_data
+
+from .._settings import step_limited
 
 
 def _moved(plan, earlier):
@@ -19,7 +22,7 @@ def _without_last_stay():
 
 
 def test_the_report_counts_the_stays_that_left_their_bed():
-    reference = solve(generate_demo_data(), time_limit_seconds=0.2, random_seed=1)
+    reference = solve(generate_demo_data(), config=step_limited(bed_allocation, 200_000), random_seed=1)
     assert disruption(reference, reference) == (0, {}, None)
     changed = reference.model_copy(deep=True)
     placed = [stay for stay in changed.stays if stay.bed_id is not None]
@@ -37,17 +40,17 @@ def test_the_report_counts_the_stays_that_left_their_bed():
 
 @pytest.mark.parametrize("as_dict", [False, True])
 def test_a_heavy_disruption_cost_keeps_the_reference_beds_of_a_grown_plan(as_dict):
-    reference = solve(_without_last_stay(), time_limit_seconds=0.3, random_seed=1)
+    reference = solve(_without_last_stay(), config=step_limited(bed_allocation, 200_000), random_seed=1)
     grown = generate_demo_data()  # one stay more: it never counts
     given = reference.model_dump(mode="json") if as_dict else reference
     picks = [*get_constraints(), DisruptionCost(reference=given, weight=1000)]
-    kept = solve(grown, time_limit_seconds=0.5, random_seed=2, constraints=picks)
+    kept = solve(grown, config=step_limited(bed_allocation, 200_000), random_seed=2, constraints=picks)
     assert _moved(kept, reference) == []
     assert disruption(kept, reference).changed == 0
 
 
 def test_a_stay_without_a_bed_in_a_compiled_reference_never_counts():
-    solved = solve(generate_demo_data(), time_limit_seconds=0.2, random_seed=1)
+    solved = solve(generate_demo_data(), config=step_limited(bed_allocation, 200_000), random_seed=1)
     plan, reference = solved.to_core(), solved.to_core()
     assert plan.stays[0].bed >= 0
     reference.stays[0].bed = len(reference.beds)  # "no bed" as the engine writes it

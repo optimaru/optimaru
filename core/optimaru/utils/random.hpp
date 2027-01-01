@@ -11,10 +11,11 @@
 
 namespace optimaru {
 
-// Every random draw of the engine and the use cases goes through these, from a std::mt19937_64. The
-// std:: distributions and std::shuffle differ between libstdc++ and libc++, so a seeded solve would
-// end differently on Linux and macOS. tests/engine pins the first outputs, and tests/test_layout.py
-// keeps the std:: ones out of core/ and the use cases' C++.
+// Use these on a std::mt19937_64 instead of a std:: distribution, std::shuffle or std::sample.
+// Those differ between libstdc++ and libc++, so a seeded solve would end differently on Linux and
+// macOS; tests/test_layout.py keeps them out of core/ and the use cases' C++. Never put two draws
+// in the arguments of one call: compilers evaluate them in different orders. tests/engine pins the
+// first outputs.
 //
 // Only the draws are guaranteed. Floating-point results can still differ between platforms in the
 // last bit (std::exp, std::log, fused multiply-add).

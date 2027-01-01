@@ -3,7 +3,6 @@
 
 #include <cstdint>
 #include <string>
-#include <utility>
 #include <vector>
 
 #include "optimaru/solution/solution_traits.hpp"
@@ -113,8 +112,6 @@ struct MeetingSchedule {
     std::vector<int> assignmentOfMeeting;  // meeting -> assignment index (1:1)
     // For the full recompute.
     std::vector<ConflictArc> conflictArcs;
-    // Per meeting: (other meeting, attendanceWeight).
-    std::vector<std::vector<std::pair<int, std::int64_t>>> roomChangeNeighbors;
     // Attendance pairs within one meeting: not 0 only when it lists a person twice.
     std::vector<std::int64_t> selfRequiredPairs;      // per meeting
     std::vector<std::int64_t> selfPreferredPairs;     // per meeting

@@ -5,65 +5,25 @@
 #include <cstdio>
 #include <random>
 #include <string>
-#include <vector>
 
 #include "ms/constraints.hpp"
 #include "ms/model/demo_data.hpp"
 #include "ms/model/domain.hpp"
 #include "ms/score/calculation/score_calculator.hpp"
 #include "ms/solver.hpp"
+#include "ms_fixtures.hpp"
 #include "optimaru/solution/editor.hpp"
-#include "optimaru/testing/check.hpp"
 
 using namespace ms;
+using namespace ms_test;
 
 namespace {
-
-using optimaru::testing::check;
-using optimaru::testing::failures;
 
 void checkCount(const std::string& label, std::int64_t actual, std::int64_t expected) {
     const bool ok = actual == expected;
     std::printf("  [%s] %-46s got=%lld expected=%lld\n", ok ? "PASS" : "FAIL", label.c_str(),
                 static_cast<long long>(actual), static_cast<long long>(expected));
     if (!ok) ++failures;
-}
-
-// `days` x `grainsPerDay` consecutive time grains (grainIndex from 0, dayOfYear from 100, from
-// 08:00) and one room per capacity. No meetings yet.
-MeetingSchedule makeBase(int days, int grainsPerDay, const std::vector<int>& roomCapacities,
-                         int personCount = 4) {
-    MeetingSchedule s;
-    for (int p = 0; p < personCount; ++p) s.people.push_back({"P" + std::to_string(p), "Person"});
-    int index = 0;
-    for (int d = 0; d < days; ++d) {
-        for (int g = 0; g < grainsPerDay; ++g) {
-            s.timeGrains.push_back({std::to_string(index), index, 100 + d, 8 * 60 + 15 * g});
-            ++index;
-        }
-    }
-    for (std::size_t r = 0; r < roomCapacities.size(); ++r) {
-        s.rooms.push_back({"R" + std::to_string(r), "Room", roomCapacities[r]});
-    }
-    return s;
-}
-
-// A meeting and its assignment; grainPos < 0 leaves it unassigned.
-void addMeeting(MeetingSchedule& s, int durationInGrains, const std::vector<int>& required,
-                const std::vector<int>& preferred, int grainPos = -1, int roomIndex = 0) {
-    Meeting meeting;
-    meeting.id = std::to_string(s.meetings.size());
-    meeting.topic = "M" + meeting.id;
-    meeting.durationInGrains = durationInGrains;
-    meeting.requiredAttendees = required;
-    meeting.preferredAttendees = preferred;
-    s.meetings.push_back(meeting);
-
-    MeetingAssignment assignment;
-    assignment.id = meeting.id;
-    assignment.meeting = static_cast<int>(s.meetings.size()) - 1;
-    assignment.grainRoom = grainPos < 0 ? -1 : s.grainRoomOf(grainPos, roomIndex);
-    s.meetingAssignments.push_back(assignment);
 }
 
 // Each constraint against hand-calculated costs.
@@ -294,34 +254,6 @@ void verifyConstraints() {
     std::printf("\n");
 }
 
-// A random instance for the incremental check and the solves.
-MeetingSchedule buildRandomInstance(int meetingCount, std::uint64_t seed) {
-    MeetingSchedule s = makeBase(/*days*/ 2, /*grainsPerDay*/ 14, {8, 5, 3}, /*people*/ 8);
-    std::mt19937_64 rng(seed);
-    for (int i = 0; i < meetingCount; ++i) {
-        const int duration = 1 + static_cast<int>(rng() % 6);
-        std::vector<int> required;
-        std::vector<int> preferred;
-        const int requiredCount = 1 + static_cast<int>(rng() % 3);
-        for (int k = 0; k < requiredCount; ++k) {
-            const int person = static_cast<int>(rng() % s.people.size());
-            bool duplicate = false;
-            for (int existing : required) duplicate = duplicate || existing == person;
-            if (!duplicate) required.push_back(person);
-        }
-        const int preferredCount = static_cast<int>(rng() % 3);
-        for (int k = 0; k < preferredCount; ++k) {
-            const int person = static_cast<int>(rng() % s.people.size());
-            bool duplicate = false;
-            for (int existing : preferred) duplicate = duplicate || existing == person;
-            for (int existing : required) duplicate = duplicate || existing == person;
-            if (!duplicate) preferred.push_back(person);
-        }
-        addMeeting(s, duration, required, preferred);
-    }
-    return s;
-}
-
 // Random walk of change and swap moves: incremental == full recompute.
 void verifyIncremental() {
     std::printf("== (b) Verifying incremental scoring == full recompute ==\n");
@@ -378,6 +310,7 @@ void verifyFullAssertSolve() {
 
     Solver::Config config;
     config.time_limit = std::chrono::seconds(2);
+    config.step_limit = 5000;
     config.seed = 3;
     config.score_checks = optimaru::ScoreChecks::Full;
     // Kick early, so that ScoreChecks::Full covers ruin and recreate too.
@@ -392,9 +325,9 @@ void verifyFullAssertSolve() {
         final = s.score;
     } catch (const optimaru::ScoreMismatchError& e) {
         corrupted = true;
-        std::printf("  ScoreCorruptionError: %s\n", e.what());
+        std::printf("  ScoreMismatchError: %s\n", e.what());
     }
-    check(!corrupted, "2s FULL_ASSERT solve without score corruption");
+    check(!corrupted, "FULL_ASSERT solve without score corruption");
     if (!corrupted) {
         const Score recomputed = ScoreCalculator::score(s);
         check(final.hard == recomputed.hard && std::fabs(final.soft - recomputed.soft) < 1e-6,
@@ -413,6 +346,7 @@ void verifyPinnedAndDemoSolve() {
 
     Solver::Config config;
     config.time_limit = std::chrono::seconds(2);
+    config.step_limit = 20000;
     config.seed = 5;
     Solver solver(config);
     solver.solve(s);

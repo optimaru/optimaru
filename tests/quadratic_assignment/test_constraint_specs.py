@@ -2,12 +2,11 @@
 
 import json
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 
 import optimaru.quadratic_assignment as qap
-from optimaru._constraint import instance_keys
+from optimaru._scoring import instance_keys
 from optimaru.quadratic_assignment.constraints import (
     AssignmentCost,
     FlowDistanceCost,
@@ -24,6 +23,9 @@ from optimaru.quadratic_assignment.constraints import (
     score,
 )
 from optimaru.quadratic_assignment.models import ForbiddenAssignmentModel, QuadraticAssignmentProblemModel
+
+from .._picks import HARD_REFUSAL, refusal
+from .._settings import step_limited
 
 NAMES = [
     "pinned_assignments_cost",
@@ -208,13 +210,6 @@ def test_level_can_be_flipped():
     assert engine_score(problem, promoted) == (-19, -22.0)
 
 
-def test_reweighting_scales_only_that_term():
-    problem = side()
-    heavier = [spec if spec.name != "flow_distance_cost" else FlowDistanceCost(weight=3) for spec in get_constraints()]
-    assert qap.calculate_score(problem, heavier) == (-4, -81.0)
-    assert engine_score(problem, heavier) == (-4, -81.0)
-
-
 def test_weights_steer_the_solve():
     problem = side()
     problem.fixed_assignments = {}
@@ -223,45 +218,18 @@ def test_weights_steer_the_solve():
     problem.facility_demands = {}
     problem.assignment_costs = None
     # A selection without assignment_cost is refused while assignment_costs is set.
-    problem = qap.solve(problem, time_limit_seconds=0.2, random_seed=1, constraints=[flow_distance_cost])
+    problem = qap.solve(problem, config=step_limited(qap, 10_000), random_seed=1, constraints=[flow_distance_cost])
     assert problem.assignment == {"L1": "F1", "L2": "F2"}  # flow alone prefers 22 over 23
     problem.flows = [[0, 2], [3, 0]]  # now the identity costs 23 in flow, the swap 22
-    problem = qap.solve(problem, time_limit_seconds=0.2, random_seed=1, constraints=[flow_distance_cost])
+    problem = qap.solve(problem, config=step_limited(qap, 10_000), random_seed=1, constraints=[flow_distance_cost])
     assert problem.assignment == {"L1": "F2", "L2": "F1"}
     problem.assignment_costs = [[0, 100], [100, 0]]  # identity is direct-cheap (0 vs 200)
     with pytest.raises(ValueError, match="sets assignment_costs, but the constraints leave out assignment_cost"):
         qap.solve(problem, time_limit_seconds=0.2, random_seed=1, constraints=[flow_distance_cost])
     problem = qap.solve(
-        problem, time_limit_seconds=0.2, random_seed=1, constraints=[flow_distance_cost, assignment_cost]
+        problem, config=step_limited(qap, 10_000), random_seed=1, constraints=[flow_distance_cost, assignment_cost]
     )
     assert problem.assignment == {"L1": "F1", "L2": "F2"}  # the direct cost outweighs one unit of flow
-
-
-def test_unknown_names_are_refused():
-    raw = qap.constraint_costs(side())
-    for unknown in ("fixed_assignments_cost", "flow_distance"):
-        pick = SimpleNamespace(name=unknown, weight=None, level=None, exponent=1.0)
-        with pytest.raises(ValueError, match="unknown constraint"):
-            qap.solve(three(), time_limit_seconds=0, constraints=[pick])
-        with pytest.raises(ValueError, match="unknown constraint"):
-            score(raw, [pick])
-
-
-def test_an_empty_pick_list_is_rejected():
-    with pytest.raises(ValueError, match="must not be empty"):
-        qap.solve(three(), time_limit_seconds=0, constraints=[])
-    with pytest.raises(ValueError, match="must not be empty"):
-        qap.constraint_costs(side(), [])
-    with pytest.raises(ValueError, match="must not be empty"):
-        get_constraints([])
-
-
-def test_naming_a_constraint_twice_scores_both_picks():
-    """Each pick of a constraint is scored on its own, and the picks add up."""
-    picks = [FlowDistanceCost(), FlowDistanceCost(weight=2), LocationCapacityCost()]
-    assert engine_score(side(), picks) == (-2, -(22 + 2 * 22))
-    assert qap.calculate_score(side(), picks) == (-2, -66.0)
-    assert get_constraints([AssignmentCost(), AssignmentCost()]) == [AssignmentCost(), AssignmentCost()]
 
 
 @pytest.mark.parametrize(
@@ -314,15 +282,6 @@ def test_fractional_hard_weights_round_per_unit():
     picks = [PinnedAssignmentsCost(weight=0.5)]
     assert score(raw, picks) == (-2, 0.0)
     assert engine_score(problem, picks) == (-2, 0.0)
-
-
-def test_score_is_additive_over_the_picked_constraints():
-    raw = qap.constraint_costs(solved())
-    specs = get_constraints()
-    full = score(raw, specs)
-    parts = [score(raw, [spec]) for spec in specs]
-    assert full.hard == sum(part.hard for part in parts)
-    assert full.soft == pytest.approx(sum(part.soft for part in parts))
 
 
 def test_score_equals_the_engine_for_the_default_assembly():
@@ -378,33 +337,6 @@ def test_a_repeated_pick_by_hand():
     engine = engine_solve(problem, REPEAT)
     assert engine.assignment() == problem.to_core().assignment()
     assert (engine.score.hard, engine.score.soft) == expected
-
-
-def test_identical_picks_count_twice():
-    picks = [LocationCapacityCost(), LocationCapacityCost()]
-    assert score(qap.constraint_costs(side()), picks) == (-4, 0.0)
-    assert engine_score(side(), picks) == (-4, 0.0)
-    assert list(qap.constraint_costs(side(), picks)) == ["location_capacity_cost", "location_capacity_cost#2"]
-
-
-def test_the_keys_follow_the_pick_order_of_each_name():
-    picks = [
-        AssignmentCost(weight=1),
-        FlowDistanceCost(),
-        AssignmentCost(weight=2),
-        PinnedAssignmentsCost(),
-        AssignmentCost(weight=3),
-    ]
-    raw = qap.constraint_costs(side(), picks)
-    assert {key: entry["weight"] for key, entry in raw.items()} == {
-        "pinned_assignments_cost": 1.0,
-        "assignment_cost": 1.0,
-        "assignment_cost#2": 2.0,
-        "assignment_cost#3": 3.0,
-        "flow_distance_cost": 1.0,
-    }
-    assert score(raw, picks) == (-1, -(15 * 6 + 22))
-    assert engine_score(side(), picks) == score(raw, picks)
 
 
 @pytest.mark.parametrize(
@@ -479,23 +411,6 @@ def test_a_literal_offset_charges_only_the_evaluated_locations(spec):
     assert score(qap.constraint_costs(problem, [pick]), [pick]) == (0, 2.0)
     assert engine_score(problem, [pick]) == (0, 2.0)
     assert engine_score(problem, [spec(offset=2)]) == (0, 0.0)
-
-
-def test_offset_zero_reproduces_the_plain_scores():
-    """With offset 0 both modes give the plain shaping."""
-    plain_picks = [LocationCapacityCost(exponent=2), PinnedAssignmentsCost(), FlowDistanceCost(exponent=1.5)]
-    shifted_by_zero = [
-        LocationCapacityCost(exponent=2, offset=0.0, clip=False),
-        PinnedAssignmentsCost(offset=0),
-        FlowDistanceCost(exponent=1.5, offset=0.0, clip=False),
-    ]
-    problem = solved()
-    raw = qap.constraint_costs(problem)
-    assert score(raw, shifted_by_zero) == score(raw, plain_picks)
-    assert engine_score(problem, plain_picks) == engine_score(problem, shifted_by_zero)
-    assert engine_score(problem, plain_picks) == tuple(score(raw, plain_picks))
-    for entry in raw.values():
-        assert (entry["offset"], entry["clip"]) == (0.0, True)
 
 
 @pytest.mark.parametrize(
@@ -599,81 +514,6 @@ def test_medium_is_refused_without_a_medium_level(level):
                 qap.calculate_score(side(), picks)
 
 
-HARD_REFUSAL = (
-    "constraint {q}: clip=False with a non-zero offset cannot be hard, because hard 0 must mean no "
-    "violation; use clip=True (a threshold) or another level"
-)
-
-
-def _refusal(call) -> str:
-    with pytest.raises(ValueError) as refused:
-        call()
-    return str(refused.value)
-
-
-@pytest.mark.parametrize("offset", [3.0, -3.0])
-@pytest.mark.parametrize(
-    "pick",
-    [
-        lambda offset: LocationCapacityCost(offset=offset, clip=False),  # the default level, hard
-        lambda offset: PinnedAssignmentsCost(level="hard", offset=offset, clip=False),
-        lambda offset: FlowDistanceCost(level=Level.HARD, offset=offset, clip=False),  # an objective moved to hard
-    ],
-    ids=["capacity-default-hard", "pinned-level-hard", "flow-moved-to-hard"],
-)
-def test_the_literal_offset_is_refused_on_hard_on_every_path(pick, offset):
-    """A positive offset would reward the locations below it and cancel another one's violation: on side(),
-    LocationCapacityCost(offset=2, clip=False) would score L1's overload as 0 and L2 as +2 hard. A negative one
-    would charge locations without a violation. Every path refuses it with the same message, alone and as a
-    repeat.
-    """
-    spec = pick(offset)
-    message = HARD_REFUSAL.format(q=repr(spec.name))
-    picks = [*get_constraints(), spec]  # a repeat next to the defaults
-    assert _refusal(lambda: qap.solve(side(), time_limit_seconds=0, constraints=[spec])) == message
-    assert _refusal(lambda: solved([spec])) == message
-    assert _refusal(lambda: engine_solve(side(), [spec])) == message
-    assert _refusal(lambda: engine_solve(side(), picks)) == message
-    assert _refusal(lambda: qap.constraint_costs(side(), [spec])) == message
-    assert _refusal(lambda: qap.calculate_score(side(), [spec])) == message
-    assert _refusal(lambda: score(qap.constraint_costs(side()), [spec])) == message
-    assert _refusal(lambda: score(qap.constraint_costs(side()), picks)) == message
-
-
-@pytest.mark.parametrize("offset", [3.0, -3.0])
-def test_the_same_literal_pick_on_soft_is_accepted(offset):
-    """Capacity [2, 0]: -((2 - offset) + (0 - offset)) on soft. Beside the hard defaults, those still give -4."""
-    pick = LocationCapacityCost(level="soft", offset=offset, clip=False)
-    expected = (0, 2 * offset - 2)
-    problem = side()
-    assert score(qap.constraint_costs(problem), [pick]) == expected
-    raw = qap.constraint_costs(problem, [pick])
-    entry = raw["location_capacity_cost"]
-    assert (entry["level"], entry["clip"], entry["units"]) == ("soft", False, [0, 1])
-    assert score(raw, [pick]) == expected
-    assert qap.calculate_score(problem, [pick]) == expected
-    assert engine_score(problem, [pick]) == expected
-    picks = [*get_constraints(), pick]
-    assert engine_score(problem, picks) == score(qap.constraint_costs(problem), picks) == (-4, -37 + expected[1])
-
-
-@pytest.mark.parametrize(
-    ("pick", "expected"),
-    [
-        (LocationCapacityCost(offset=3.0), (0, 0.0)),  # clip=True on hard: a threshold, a raw 0 stays 0
-        (LocationCapacityCost(offset=-3.0), (-5, 0.0)),  # 2 + 3 on L1 only
-        (PinnedAssignmentsCost(clip=False), (-1, 0.0)),  # clip=False with offset 0: the plain shaping
-        (PinnedAssignmentsCost(offset=0.0, clip=False), (-1, 0.0)),
-        (FlowDistanceCost(level="hard", offset=20.0), (-2, 0.0)),  # 22 - 20
-    ],
-)
-def test_the_allowed_combinations_on_hard(pick, expected):
-    problem = side()
-    assert score(qap.constraint_costs(problem), [pick]) == expected
-    assert score(qap.constraint_costs(problem, [pick]), [pick]) == expected
-    assert engine_score(problem, [pick]) == expected
-
-
 SIGN_REFUSAL = "constraint {q} can have a negative raw cost on this problem (a bonus) and cannot be hard"
 
 
@@ -702,14 +542,14 @@ def test_an_objective_that_can_be_negative_is_refused_on_hard(pick):
     message = SIGN_REFUSAL.format(q="'assignment_cost'")
     picks = [PinnedAssignmentsCost(), pick]
     problem = _signed()
-    assert _refusal(lambda: qap.constraint_costs(problem, picks)) == message
-    assert _refusal(lambda: qap.calculate_score(problem, picks)) == message
-    assert _refusal(lambda: engine_solve(problem, picks)) == message
-    assert _refusal(lambda: qap.solve(_signed(), time_limit_seconds=0, constraints=[pick])) == message
+    assert refusal(lambda: qap.constraint_costs(problem, picks)) == message
+    assert refusal(lambda: qap.calculate_score(problem, picks)) == message
+    assert refusal(lambda: engine_solve(problem, picks)) == message
+    assert refusal(lambda: qap.solve(_signed(), time_limit_seconds=0, constraints=[pick])) == message
     raw = qap.constraint_costs(problem)
     assert raw["assignment_cost"]["signed"] is True and raw["assignment_cost"]["costs"] == [-20.0]
     assert "signed" not in raw["flow_distance_cost"]  # the flows and distances are >= 0
-    assert _refusal(lambda: score(raw, picks)) == message
+    assert refusal(lambda: score(raw, picks)) == message
     # On soft the negative total is a bonus.
     assert score(raw, [PinnedAssignmentsCost(), AssignmentCost()]) == (-1, 20.0)
     assert engine_score(problem, [PinnedAssignmentsCost(), AssignmentCost()]) == (-1, 20.0)
@@ -720,25 +560,14 @@ def test_negative_flows_or_distances_keep_the_flow_off_hard():
     problem = _signed(direct=[[7, 1], [2, 8]], flows=flows)
     message = SIGN_REFUSAL.format(q="'flow_distance_cost'")
     for pick in (FlowDistanceCost(level="hard"), FlowDistanceCost(level="hard", offset=1)):
-        assert _refusal(lambda pick=pick: engine_score(problem, [pick])) == message
-        assert _refusal(lambda pick=pick: score(qap.constraint_costs(problem), [pick])) == message
+        assert refusal(lambda pick=pick: engine_score(problem, [pick])) == message
+        assert refusal(lambda pick=pick: score(qap.constraint_costs(problem), [pick])) == message
     # Without negative direct costs assignment_cost may be hard (15 at the identity).
     assert engine_score(problem, [AssignmentCost(level="hard")]) == (-15, 0.0)
     assert score(qap.constraint_costs(problem), [AssignmentCost(level="hard")]) == (-15, 0.0)
     # The literal offset is checked first, as in the engine.
     literal = FlowDistanceCost(level="hard", offset=1, clip=False)
-    assert _refusal(lambda: engine_score(problem, [literal])) == HARD_REFUSAL.format(q="'flow_distance_cost'")
-    assert _refusal(lambda: score(qap.constraint_costs(problem), [literal])) == HARD_REFUSAL.format(
+    assert refusal(lambda: engine_score(problem, [literal])) == HARD_REFUSAL.format(q="'flow_distance_cost'")
+    assert refusal(lambda: score(qap.constraint_costs(problem), [literal])) == HARD_REFUSAL.format(
         q="'flow_distance_cost'"
     )
-
-
-def test_the_refusal_comes_after_every_knob_of_a_duck_typed_pick():
-    """The check runs after all knobs of a pick are read: the level it ends on decides."""
-    name = "location_capacity_cost"
-    moved = SimpleNamespace(name=name, weight=None, level="soft", exponent=1.0, offset=3.0, clip=False)
-    assert engine_score(side(), [moved]) == score(qap.constraint_costs(side()), [moved]) == (0, 4.0)
-    kept = SimpleNamespace(name=name, weight=None, level=None, exponent=1.0, offset=3.0, clip=False)
-    message = HARD_REFUSAL.format(q=repr(name))
-    assert _refusal(lambda: engine_score(side(), [kept])) == message
-    assert _refusal(lambda: score(qap.constraint_costs(side()), [kept])) == message

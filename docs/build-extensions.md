@@ -45,9 +45,6 @@ Headers of the use cases' own moves that a build can reuse:
 | `es/move/custom/eligible_employees.hpp`, `window_swap.hpp` | eligible employees per shift, the window swap. Pass `noPenalizedEmployees()` and `noShiftsOf()`; a getter of your own returns a reference to a list that outlives the call |
 | `pjs/move/custom/serial_schedule.hpp` | the schedule decoder. `serialScheduleInOrder` checks its list only in debug builds, so validate outside input |
 
-Builds for 0.18.1 and earlier defined `<ns>::ext::register_moves(...)`. It still compiles, but nothing
-calls it: move its body into `add_moves`.
-
 ## Constructions of your own
 
 A build or a use case can register several constructions, and let a solve try them across its starts.
@@ -125,7 +122,7 @@ exchange solutions between starts. Put two headers on the include path.
 
 | Name | When it is called | Notes |
 | --- | --- | --- |
-| `RunExtension` | (your settings) | the member `extension` of `RunSettings`, `SolverConfigBase` and food packaging's `Config`; copied to every start |
+| `RunExtension` | (your settings) | the member `extension` of `RunSettings` and `SharedConfig`; copied to every start |
 | `StartGroup(const RunExtension&, int starts)` | once per multi-start run, before the starts | the state the starts share. There is none with one start |
 | `StartGroup::enter(RunExtension&, int start)` | before a start runs, on its copy of the settings | |
 | `StartGroup::leave(int start)` | when a start returned or threw | a start whose thread could not be created neither enters nor leaves; the stop flag is raised instead |
@@ -136,5 +133,4 @@ exchange solutions between starts. Put two headers on the include path.
 | `StepHook::finish(best, best_score)` | when the search ends normally | |
 
 **`optimaru/ext/python_config.hpp`** defines `ext::bind_config(cls)`, which binds the settings on the
-Python `SolverConfig`. Give each one a group in the class's `_optimaru_fields`:
-`{flat name: (group, name)}`.
+Python `SolverConfig`, each under its group and name: `"run.my_setting"`.

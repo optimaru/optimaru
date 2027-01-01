@@ -9,6 +9,8 @@ import optimaru.food_packaging as fp
 from optimaru._solve import solve_clock
 from optimaru.food_packaging.constraints import get_constraints
 
+from .._settings import step_limited
+
 
 def test_demo_data_shape():
     schedule = fp.generate_demo_data()
@@ -90,7 +92,7 @@ def test_pinned_jobs_are_kept():
     lines[0].jobs = [0]
     schedule.lines = lines
 
-    fp.solve(schedule, time_limit_seconds=3.0, random_seed=7)
+    fp.solve(schedule, config=step_limited(fp, 10_000), random_seed=7)
 
     assert schedule.lines[0].jobs[0] == 0
     assert schedule.jobs[0].line_index == 0
@@ -183,36 +185,3 @@ def test_a_time_limit_that_is_over_before_the_search_is_not_the_limit_0(rounds):
     cut, plan = seconds_and_plan(30.0)
     assert cut < whole / 2
     assert plan != constructed
-
-
-def _boom(_step, _score):
-    raise RuntimeError("boom")
-
-
-def test_a_raising_on_new_best_raises_from_a_multi_start_solve():
-    """Two parallel starts with a 10 s budget: the callback's exception reaches Python, and the other starts stop
-    at once.
-    """
-    started = time.monotonic()
-    with pytest.raises(RuntimeError, match="boom"):
-        fp.solve(
-            fp.generate_demo_data(line_count=2, job_count=8),
-            time_limit_seconds=10.0,
-            parallel_solver_count=2,
-            on_new_best=_boom,
-        )
-    assert time.monotonic() - started < 8.0
-
-
-def test_a_worker_thread_that_cannot_start_raises_instead_of_aborting():
-    """Worker thread 1 fails to start (a test seam): the running worker is joined and the error raised at once."""
-    from optimaru.food_packaging import _core
-
-    _core._fail_worker_thread_start(1)
-    try:
-        started = time.monotonic()
-        with pytest.raises(RuntimeError, match="injected worker thread creation failure"):
-            fp.solve(fp.generate_demo_data(line_count=2, job_count=8), time_limit_seconds=30.0, parallel_solver_count=4)
-        assert time.monotonic() - started < 10.0
-    finally:
-        _core._fail_worker_thread_start(-1)

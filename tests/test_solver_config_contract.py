@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 import optimaru
+from optimaru._config import grouped, set_nested
 from optimaru._solve import solve_clock, solver_config
 
 from ._build import use_case_module
@@ -132,63 +133,61 @@ def test_the_acceptance_parameters_refuse_the_same_values_with_the_same_words(us
         setattr(config.acceptance, name, value)
 
 
-@pytest.mark.parametrize("use_case", optimaru.__all__)
-def test_no_setting_outside_the_table(use_case):
-    """This build binds no settings of its own (no `_optimaru_fields`), and the settings of
-    0.15.0's cooperative starts are gone: refused by name, like any unknown setting."""
-    from optimaru._config import set_nested
-
-    config = _config(use_case)
-    assert "_optimaru_fields" not in type(config).__dict__
-    for name in ("cooperation_interval", "cooperation_seconds", "cooperation_margin"):
-        assert name not in dir(config.run)
-        with pytest.raises(AttributeError, match=name):
-            setattr(config.run, name, 1)
-        with pytest.raises(ValueError, match=f"unknown solver parameter: run.{name}"):
-            set_nested(config, {"run": {name: 1}})
+# What optimaru/_config.py adds to a config is the same code for every use case: one is enough.
 
 
-def _compiled(extra=None):
-    """A stand-in for a compiled SolverConfig: two flat properties on a plain class."""
-    store = {}
+def test_an_unknown_group_or_setting_is_refused():
+    config = _config("knapsack")
+    with pytest.raises(AttributeError, match="no group 'time_limit_seconds'"):
+        config.time_limit_seconds = 1
+    with pytest.raises(TypeError, match="no group 'time_limit_seconds'"):
+        type(config)(time_limit_seconds=1)
+    with pytest.raises(AttributeError, match="stop has no setting 'step_count_limit'"):
+        config.stop.step_count_limit = 1
+    with pytest.raises(ValueError, match=r"unknown solver parameter: stop\.step_count_limit"):
+        set_nested(config, {"stop": {"step_count_limit": 1}})
 
-    def field(name):
-        return property(lambda self: store.get(name, 0), lambda self, value: store.__setitem__(name, value))
 
-    members = {"random_seed": field("random_seed"), "build_own": field("build_own")}
-    if extra is not None:
-        members["_optimaru_fields"] = extra
-    return type("SolverConfig", (), members)
+def test_configs_and_groups_compare_by_their_settings():
+    first, second = _config("knapsack"), _config("knapsack")
+    assert first == second and first.stop == second.stop
+    assert first.stop != first.run  # another group
+    assert first.stop != {}  # not a group
+    second.stop.step_limit = 5
+    assert first != second and first.stop != second.stop
+    assert first.run == second.run
+
+
+def test_a_group_is_not_hashable():
+    with pytest.raises(TypeError):
+        hash(_config("knapsack").stop)
+
+
+def test_the_groups_come_from_the_paths_the_settings_are_bound_under():
+    """In the order of GROUPS, each with its settings as they are bound. A path without a known group is refused."""
+
+    def compiled(*paths):
+        store = {}
+
+        def setting(path):
+            return property(lambda self: store.get(path, 0), lambda self, value: store.__setitem__(path, value))
+
+        return type("SolverConfig", (), {path: setting(path) for path in paths})
+
+    config = grouped(compiled("run.random_seed", "stop.step_limit", "run.own"))()
+    config.run.own = 3
+    assert json.dumps(config.to_dict()) == '{"stop": {"step_limit": 0}, "run": {"random_seed": 0, "own": 3}}'
+    for path in ("own", "nowhere.own"):
+        with pytest.raises(RuntimeError, match=f"{path} is not <group>.<name>"):
+            grouped(compiled(path))
 
 
 @pytest.mark.parametrize("use_case", optimaru.__all__)
 def test_the_solver_parameters_a_guide_shows_are_settings_of_its_use_case(use_case):
     """The ones its text shows in backticks; a code block is not read."""
-    from optimaru._config import set_nested
-
     guide = Path(__file__).parent.parent / "docs" / "use-cases" / use_case.replace("_", "-") / "python.md"
     for shown in re.findall(r'`(\{"\w+": \{[^`]*\}\})`', guide.read_text(encoding="utf-8")):
         set_nested(_config(use_case), json.loads(shown))
-
-
-def test_a_build_places_its_own_settings():
-    """The extension point of grouped(): `_optimaru_fields` places a setting FIELDS does not
-    know, after the table's own; without it the setting has no group."""
-    from optimaru._config import grouped
-
-    with pytest.raises(RuntimeError, match="no group for build_own"):
-        grouped(_compiled())
-    config = grouped(_compiled({"build_own": ("run", "own")}))()
-    config.run.own = 3
-    assert list(config.to_dict()["run"].items()) == [("random_seed", 0), ("own", 3)]
-    with pytest.raises(AttributeError, match="SolverConfig.build_own is now SolverConfig.run.own"):
-        config.build_own  # noqa: B018
-    with pytest.raises(RuntimeError, match="cannot place random_seed at stop.seed"):
-        grouped(_compiled({"build_own": ("run", "own"), "random_seed": ("stop", "seed")}))
-    with pytest.raises(RuntimeError, match="cannot place build_own at nowhere.own"):
-        grouped(_compiled({"build_own": ("nowhere", "own")}))
-    with pytest.raises(RuntimeError, match="cannot place build_own at run.random_seed"):
-        grouped(_compiled({"build_own": ("run", "random_seed")}))
 
 
 @pytest.mark.parametrize("use_case", optimaru.__all__)
@@ -196,7 +195,6 @@ def test_the_construction_portfolio_settings(use_case):
     """construction.portfolio and construction.portfolio_seconds (construct/construction_extension.hpp):
     off and 0 by default, so a default config sends neither to the API, and the usual refusals."""
     from optimaru._api import _config_json
-    from optimaru._config import set_nested
 
     config = _config(use_case)
     assert (config.construction.portfolio, config.construction.portfolio_seconds) == ("off", 0.0)

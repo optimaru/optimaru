@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-from ..._constraint import EnterpriseConstraint
+from ..._enterprise_constraint import EnterpriseConstraint
 from ._common import _Scoped
 
 
@@ -17,7 +17,7 @@ class SplitWeekendCost(_Scoped, EnterpriseConstraint):
         "weekend; 0 means nobody has a weekend cut in half."
     )
     description_ko = (
-        "토요일과 일요일 가운데 하루만 일한 주말을 셉니다. 주말을 통째로 일하거나 통째로 쉬게 합니다(first_weekday는 "
+        "토요일과 일요일 가운데 하루만 일한 주말의 수입니다. 주말을 통째로 일하거나 통째로 쉬게 합니다(first_weekday는 "
         "0일째의 요일, 0 = 월요일). 하루만 일한 주말 하나가 비용 1이며, 0이면 모두 주말 이틀을 다 일하거나 다 쉽니다."
     )
     bounds = {"first_weekday": {"ge": 0, "le": 6}}

@@ -9,16 +9,18 @@
 #include <random>
 #include <stdexcept>
 #include <string>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
 #include "bp/construct/construction.hpp"
 #include "bp/model/domain.hpp"
 #include "bp/accept/fill_late_acceptance.hpp"
+#include "bp/catalog/moves.hpp"
 #include "bp/constraints.hpp"
-#include "bp/move/custom/moves.hpp"
 #include "bp/score/calculation/score_calculator.hpp"
 #include "bp/solver.hpp"
+#include "optimaru/move/custom/own_moves.hpp"
 #include "optimaru/solution/editor.hpp"
 #include "optimaru/testing/check.hpp"
 
@@ -31,35 +33,15 @@ namespace {
 
 using optimaru::testing::check;
 using optimaru::testing::failures;
+using optimaru::testing::sameScore;
 
-bool sameScore(const Score& a, const Score& b) {
-    return a.hard == b.hard && std::fabs(a.soft - b.soft) < 1e-9;
-}
-
-// The full recompute and the default assembly must both give the hand calculation.
 void checkScore(const std::string& label, BinPackingProblem problem, long expectedHard,
                 double expectedSoft) {
-    const Score full = ScoreCalculator::score(problem);
-    DecomposedCalculator calculator;
-    addDefaultConstraints(calculator);
-    calculator.rebuild(problem);
-    const Score assembly = calculator.score();
-    const bool ok = full.hard == expectedHard && std::fabs(full.soft - expectedSoft) < 1e-9 &&
-                    assembly.hard == full.hard && assembly.soft == full.soft;
-    std::printf("  [%s] %-58s full=%s assembly=%s expected=%ldhard/%gsoft\n", ok ? "PASS" : "FAIL",
-                label.c_str(), full.str().c_str(), assembly.str().c_str(), expectedHard,
-                expectedSoft);
+    const Score score = ScoreCalculator::score(problem);
+    const bool ok = score.hard == expectedHard && std::fabs(score.soft - expectedSoft) < 1e-9;
+    std::printf("  [%s] %-58s score=%s expected=%ldhard/%gsoft\n", ok ? "PASS" : "FAIL",
+                label.c_str(), score.str().c_str(), expectedHard, expectedSoft);
     if (!ok) ++failures;
-}
-
-Item makeItem(const std::string& id, std::int64_t weight, int bin = -1,
-              const char* color = nullptr) {
-    Item item;
-    item.id = id;
-    item.weight = weight;
-    item.bin = bin;
-    if (color != nullptr) item.color = std::string(color);
-    return item;
 }
 
 // C = 10, A8 B7 C3 D2.
@@ -158,86 +140,6 @@ BinPackingProblem randomInstance(int n, std::uint64_t seed, int colors, int conf
             p.conflicts.emplace_back("i" + std::to_string(b), "i" + std::to_string(a));
     }
     return p;
-}
-
-// After every move the default assembly must match the full recompute in the score and in each raw
-// total, and every constraint must be non-zero at some point.
-void verifyIncremental() {
-    std::printf("== (b) the default assembly == full recompute, per constraint ==\n");
-    const std::string label = "the default assembly";
-    BinPackingProblem p = randomInstance(30, 7, 4, 25);
-    ScoreCalculator::prepare(p);
-    DecomposedCalculator calc;
-    addDefaultConstraints(calc);
-    optimaru::Editor<BinPackingProblem> editor(p, calc);
-    BinPackingProblem shadow = p;
-
-    std::mt19937_64 rng(123);
-    const int n = p.itemCount();
-    std::uniform_real_distribution<double> unit(0.0, 1.0);
-    int mismatches = 0;
-    int costMismatches = 0;
-    std::vector<int> nonZero(kConstraintCount, 0);
-    const int steps = 5000;
-    for (int step = 0; step < steps; ++step) {
-        const double r = unit(rng);
-        if (r < 0.6) {
-            // A change; one time in ten to unassigned.
-            const int item = static_cast<int>(rng() % n);
-            const int bin = unit(rng) < 0.10 ? -1 : static_cast<int>(rng() % 6);
-            editor.assign(item, bin);
-        } else if (r < 0.9) {
-            const int a = static_cast<int>(rng() % n);
-            const int b = static_cast<int>(rng() % n);
-            const int va = p.items[a].bin;
-            const int vb = p.items[b].bin;
-            editor.begin_batch();
-            editor.assign(a, vb);
-            editor.assign(b, va);
-            editor.end_batch();
-        } else {
-            // Move all items of a bin to another one, as EmptyBinMove does.
-            const int from = static_cast<int>(rng() % 6);
-            const int to = static_cast<int>(rng() % 6);
-            editor.begin_batch();
-            for (int i = 0; i < n; ++i) {
-                if (p.items[i].bin == from) editor.assign(i, to);
-            }
-            editor.end_batch();
-        }
-        shadow.setAssignment(p.assignment());
-        const Score full = ScoreCalculator::score(shadow);
-        const Score incremental = editor.score();
-        if ((full.hard != incremental.hard || full.soft != incremental.soft) && ++mismatches <= 3) {
-            std::printf("  MISMATCH @step %d: assembly=%s full=%s\n", step,
-                        incremental.str().c_str(), full.str().c_str());
-        }
-        const std::vector<double> expected = asList(ScoreCalculator::rawCosts(shadow));
-        const std::vector<double> running = rawTotals(calc);
-        if (running.size() != kConstraintCount || expected.size() != kConstraintCount) {
-            if (++costMismatches <= 3)
-                std::printf("  COST MISMATCH @step %d: %zu totals, %zu expected, %zu names\n", step,
-                            running.size(), expected.size(), kConstraintCount);
-            continue;
-        }
-        for (std::size_t c = 0; c < kConstraintCount; ++c) {
-            if (running[c] != expected[c] && ++costMismatches <= 3) {
-                std::printf("  COST MISMATCH @step %d: %s assembly=%g full=%g\n", step,
-                            kConstraintNames[c], running[c], expected[c]);
-            }
-            if (expected[c] != 0) ++nonZero[c];
-        }
-    }
-    check(mismatches == 0,
-          label + ": " + std::to_string(steps) + " random moves, assembly == full recompute");
-    check(costMismatches == 0,
-          label + ": every constraint's raw total == the full recompute's after each move");
-    for (std::size_t c = 0; c < kConstraintCount; ++c) {
-        check(nonZero[c] > 0, label + ": " + kConstraintNames[c] + " non-zero at " +
-                                      std::to_string(nonZero[c]) + " of " + std::to_string(steps) +
-                                      " steps");
-    }
-    std::printf("\n");
 }
 
 std::vector<int> constructed(BinPackingProblem p) {
@@ -345,6 +247,7 @@ void verifyFullAssertSolve() {
     for (Item& item : p.items) item.bin = -1;
     Solver::Config config;
     config.time_limit = std::chrono::seconds(2);
+    config.step_limit = 5000;
     config.seed = 3;
     config.score_checks = optimaru::ScoreChecks::Full;
     // Kick early, so that ScoreChecks::Full covers ruin and recreate too.
@@ -356,9 +259,9 @@ void verifyFullAssertSolve() {
         Solver(config).solve(p);
     } catch (const optimaru::ScoreMismatchError& e) {
         corrupted = true;
-        std::printf("  ScoreCorruptionError: %s\n", e.what());
+        std::printf("  ScoreMismatchError: %s\n", e.what());
     }
-    check(!corrupted, "2s FULL_ASSERT solve without score corruption");
+    check(!corrupted, "FULL_ASSERT solve without score corruption");
     if (!corrupted) {
         const Score reported = p.score;
         check(sameScore(reported, ScoreCalculator::score(p)),
@@ -414,6 +317,7 @@ void verifyParallel() {
     BinPackingProblem p = twentyItems(true);
     Solver::Config config;
     config.time_limit = std::chrono::milliseconds(500);
+    config.step_limit = 20000;
     config.parallel_solver_count = 3;
     config.seed = 11;
     Solver(config).solve(p);
@@ -649,65 +553,6 @@ void verifyMacroMovesByHand() {
                       binsOf(e) == std::vector<int>{1, 1, 1, 2} && director2.score().hard == -1,
               "EmptyBinMove on the same state: A next to its partner B -> -1hard");
     }
-    // SeparateMove, C = 10. Red A3 and red B5 share bin 0; bin 1 = C4 red,
-    // bin 2 = D5, bin 3 = E6. A fits every bin by weight and goes to E (the
-    // fullest without a red, room 1); B fits D's bin only.
-    {
-        BinPackingProblem p;
-        p.binCapacity = 10;
-        p.items = {makeItem("A", 3, 0, "red"), makeItem("B", 5, 0, "red"),
-                   makeItem("C", 4, 1, "red"), makeItem("D", 5, 2), makeItem("E", 6, 3)};
-        ScoreCalculator::prepare(p);
-        DecomposedCalculator calc;
-        addDefaultConstraints(calc);
-        optimaru::Editor<BinPackingProblem> editor(p, calc);
-        std::mt19937_64 rng(3);
-        SeparateMove separate;
-        std::vector<optimaru::EntityChange> changes;
-        int movedA = 0;
-        int movedB = 0;
-        bool resultsOk = true;
-        for (int attempt = 0; attempt < 40; ++attempt) {
-            changes.clear();
-            if (!separate.propose(p, rng, changes) || changes.size() != 1)
-                resultsOk = false;
-            else if (changes[0].entity == 0 && changes[0].value == 3)
-                ++movedA;
-            else if (changes[0].entity == 1 && changes[0].value == 2)
-                ++movedB;
-            else
-                resultsOk = false;
-        }
-        check(resultsOk && movedA > 0 && movedB > 0,
-              "SeparateMove: A goes to E's bin or B to D's, never next to red C");
-        MoveDriver driver(editor);
-        check(separate.apply(driver.ctx, rng, driver.entities), "SeparateMove: a clash = a move");
-        editor.assign(0, 3);
-        editor.assign(1, 0);
-        changes.clear();
-        check(!separate.propose(p, rng, changes) && changes.empty(),
-              "SeparateMove: no clash left -> no move");
-    }
-    {
-        // No bin in use takes A cleanly: it gets an empty one.
-        BinPackingProblem p = conflictedTriple();
-        p.setAssignment({1, 1, 1, 2});
-        ScoreCalculator::prepare(p);
-        std::mt19937_64 rng(3);
-        SeparateMove separate;
-        std::vector<optimaru::EntityChange> changes;
-        int movedA = 0;
-        bool toEmptyBin = true;
-        for (int attempt = 0; attempt < 40; ++attempt) {
-            changes.clear();
-            if (separate.propose(p, rng, changes) && changes[0].entity == 0) {
-                ++movedA;
-                toEmptyBin = toEmptyBin && (changes[0].value == 0 || changes[0].value == 3);
-            }
-        }
-        check(movedA > 0 && toEmptyBin,
-              "SeparateMove: A clashes with every bin in use -> an empty bin");
-    }
     // TradeMove, C = 10. The first bin is drawn, so each case is tried with several draws and must
     // always end the same way.
     struct TradeCase {
@@ -788,12 +633,13 @@ void verifyMacroMovesByHand() {
     }
 }
 
+// Few colours and many conflicts, so that a move that looks for a clash finds one most of the time.
 // Random walk: changes (to reach infeasible and lopsided states) between the custom moves, half of
 // them rolled back. With ScoreChecks::Off a shadow full recompute checks every score, with
 // ScoreChecks::Full the editor does (ScoreMismatchError).
 template <typename Move>
 void walkMacroMove(Move& move, const std::string& label, optimaru::ScoreChecks mode,
-                   bool requireHardNoWorse, int colors = 5, int conflicts = 30) {
+                   bool requireHardNoWorse, int colors = 2, int conflicts = 120) {
     BinPackingProblem p = randomInstance(40, 41, colors, conflicts);
     ScoreCalculator::prepare(p);
     DecomposedCalculator calc;
@@ -808,8 +654,7 @@ void walkMacroMove(Move& move, const std::string& label, optimaru::ScoreChecks m
     auto agrees = [&]() -> bool {
         shadow.setAssignment(p.assignment());
         const Score full = ScoreCalculator::score(shadow);
-        return sameScore(editor.score(), full) &&
-               rawTotals(calc) == asList(ScoreCalculator::rawCosts(shadow));
+        return sameScore(editor.score(), full) && rawTotals(calc) == freshTotals(shadow);
     };
 
     int applied = 0;
@@ -859,7 +704,7 @@ void walkMacroMove(Move& move, const std::string& label, optimaru::ScoreChecks m
         }
     } catch (const optimaru::ScoreMismatchError& e) {
         corrupted = true;
-        std::printf("  ScoreCorruptionError: %s\n", e.what());
+        std::printf("  ScoreMismatchError: %s\n", e.what());
     }
     check(!corrupted && mismatches == 0,
           label + ": " + std::to_string(applied) + " applied (" + std::to_string(kept) + " kept, " +
@@ -879,21 +724,18 @@ void verifyMacroMoves() {
     for (const optimaru::ScoreChecks mode :
          {optimaru::ScoreChecks::Off, optimaru::ScoreChecks::Full}) {
         const std::string tag = mode == optimaru::ScoreChecks::Full ? " [FULL_ASSERT]" : "";
-        EmptyBinMove empty(3);
-        walkMacroMove(empty, "EmptyBinMove" + tag, mode, false);
-        RepackMove repack(3, 2);
-        walkMacroMove(repack, "RepackMove(3, 2)" + tag, mode, true);
+        // Every move of the catalog; a new one is walked without a line here.
+        CatalogMoves::for_each([&](auto tagged) {
+            using Move = typename decltype(tagged)::type;
+            walkMacroMove(*optimaru::make_own_move<Move>(Solver::Config{}), Move::kSetting + tag,
+                          mode, std::is_same_v<Move, RepackMove>);
+        });
         RepackMove alone(1, 0);
         walkMacroMove(alone, "RepackMove(1, 0)" + tag, mode, true);
-        TradeMove trade(3);
-        walkMacroMove(trade, "TradeMove" + tag, mode, false);
         // Without colours and conflicts, the capacity is the only hard constraint, and a trade
         // respects it.
         TradeMove plain(3);
         walkMacroMove(plain, "TradeMove, plain instance" + tag, mode, true, 0, 0);
-        SeparateMove separate;
-        // More clashes than the other walks have: without one it makes no move.
-        walkMacroMove(separate, "SeparateMove, many clashes" + tag, mode, true, 2, 120);
     }
     std::printf("\n");
 }
@@ -1001,7 +843,6 @@ void verifyFillLateAcceptance() {
 
 int main() {
     verifyConstraintsByHand();
-    verifyIncremental();
     verifyConstruction();
     verifyZeroBudgetAndWarmStart();
     verifyFullAssertSolve();

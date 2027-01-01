@@ -8,6 +8,9 @@ none. A reward returns `0` or less. The engine applies the level, the weight and
 The steps follow a vehicle routing cost,
 [`latency_cost.hpp`](../optimaru/vehicle_routing/cpp/vrp/score/constraint/latency_cost.hpp).
 
+In **bin packing** the build lists the constraints for you: write the component and the Python spec, and
+skip step 3, step 4 and the list in step 5 ([its guide](use-cases/bin-packing/extending.md)).
+
 ## 1. Facts (only if the cost needs new input)
 
 Add the field to `domain.hpp`, read it in `bindings.cpp`, and carry it through `to_core()` and
@@ -31,9 +34,9 @@ Most costs are a **unit constraint**: a function of one unit and its members.
 
 namespace vrp {
 
-// Soft, weight 1: what one unit of raw cost means; when it is 0.
+// What it measures. Per route: how the raw cost is computed.
 struct MyRuleCost final : detail::PerVehicleConstraint {
-    static constexpr double kDefaultWeight = 1.0;
+    static constexpr double kDefaultWeight = 0.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
 
     explicit MyRuleCost(double weight = kDefaultWeight)
@@ -79,13 +82,14 @@ engine's bases and helpers are in [`score/constraint/`](../core/optimaru/score/c
 | the same, kept from joins and leaves (assignment) | `MemberChangeGlobalConstraint`: write `on_member_changed()`, exactly reversible | [`cut_weight_cost.hpp`](../optimaru/max_cut/cpp/mc/score/constraint/cut_weight_cost.hpp) |
 | shares its totals with other constraints | `ContextGlobalConstraint` with a `ResetOnceContext` (`context_global.hpp`) | [`occupancy.hpp`](../optimaru/school_timetabling/cpp/st/score/constraint/occupancy.hpp) |
 | counts members that overlap on a resource over time | `OccupancyGrid` (`occupancy_grid.hpp`): `join()` and `leave()` return the pairs made or broken | bed allocation's `NightOccupancy` |
-| charges an uneven spread | `unfairnessFromAggregates` (`fairness.hpp`), on the sum and the sum of squares; six significant figures | [`shift_count_imbalance_cost.hpp`](../optimaru/employee_scheduling/cpp/es/score/constraint/shift_count_imbalance_cost.hpp) |
+| charges an uneven spread | `unfairness_from_aggregates` (`fairness.hpp`), on the sum and the sum of squares; six significant figures | [`shift_count_imbalance_cost.hpp`](../optimaru/employee_scheduling/cpp/es/score/constraint/shift_count_imbalance_cost.hpp) |
 | charges runs of consecutive positions | `RunRows` (`run_rows.hpp`): `change()`, `preview_move()` | `TeamSideRunConstraint` in [`sls/.../common.hpp`](../optimaru/sports_league_scheduling/cpp/sls/score/constraint/common.hpp) |
+| measures distances on the globe | `haversine_meters()`, `smallest_enclosing_radius()` (`geo.hpp`) | [`max_route_radius_cost.hpp`](../optimaru/vehicle_routing/cpp/vrp/score/constraint/max_route_radius_cost.hpp) |
 | keeps a group in one list (sequence) | `GroupPlacement` (`group_placement.hpp`) | [`visit_group_cost.hpp`](../optimaru/vehicle_routing/cpp/vrp/score/constraint/visit_group_cost.hpp) |
 
 **A shared context.** The context derives from `optimaru::ResetOnceContext`, names its key in `kKey`,
-and rebuilds in `resetOnce(solution)` or `resetOnce(solution, members_per_unit)` behind
-`claimReset()`. A `ContextGlobalConstraint<Solution, Context>` only writes `cost()` from `context()`. A
+and rebuilds in `reset_once(solution)` or `reset_once(solution, members_per_unit)` behind
+`claim_reset()`. A `ContextGlobalConstraint<Solution, Context>` only writes `cost()` from `context()`. A
 unit constraint binds the context with `optimaru::shared_context_as<Context>()`. The solver reaches it
 with `DecomposedObjective::shared_context<Context>()`, which returns `nullptr` when no global uses it.
 
@@ -181,7 +185,7 @@ from ..._constraint import Constraint
 
 
 class MyRuleCost(Constraint):
-    """What it measures. Default: soft, weight 1."""
+    """What it measures. Default: soft, weight 0 (off)."""
 
     name = "my_rule_cost"
     label_en = "My constraint"
@@ -190,7 +194,7 @@ class MyRuleCost(Constraint):
     description_ko = "..."
 ```
 
-In `optimaru/<uc>/constraints.py`:
+In `optimaru/<uc>/constraints.py` (bin packing: nothing, the build writes `_catalog.py`, which you commit):
 
 1. import the class;
 2. add an instance, `my_rule_cost = MyRuleCost()`;
@@ -208,13 +212,15 @@ The spec holds no level or weight: they come from `constraint_info()`.
   `constraints.score(constraint_costs(...), picks)` equals the solver's score.
   `tests/test_constraints_contract.py` already checks what all use cases share.
 - **Reference scorer**: seven use cases have an independent one in Python,
-  `tests/<uc>/reference_<uc>.py`. Add the cost there too.
+  `tests/<uc>/reference_<uc>.py`. A maintainer adds the cost there after your pull request.
 
 ## 7. Docs and the CP-SAT comparison
 
 - Add the constraint to the table in `docs/use-cases/<slug>/README.md`. It must equal
   `constraint_info()`.
 - Update `_core.pyi` and the use case's notebook in `examples/` if they list constraints.
-- A cost that is on by default also needs its CP-SAT counterpart in
-  [external-solver](https://github.com/optimaru/external-solver). Without it, `benchmarks/<slug>/`
-  compares two different objectives.
+- Most CP-SAT models are in [external-solver](https://github.com/optimaru/external-solver), which is
+  frozen, so a new cost has no CP-SAT side there. If the cost is on by default, say so in the pull
+  request: `benchmarks/<slug>/` then compares two different objectives. The models of box sizing,
+  container loading, pickup and delivery, and school timetabling are in this repository, in
+  `benchmarks/<slug>/cpsat`: add the cost there.

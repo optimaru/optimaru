@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-from ..._constraint import EnterpriseConstraint
+from ..._enterprise_constraint import EnterpriseConstraint
 from ._common import _Scoped
 
 
@@ -18,8 +18,8 @@ class BackwardRotationCost(_Scoped, EnterpriseConstraint):
         "rotation goes forward."
     )
     description_ko = (
-        "연이어 일한 두 날 가운데 둘째 날 근무의 하루 중 시작 시각이 첫째 날보다 min_minutes 넘게 이른 경우를 "
-        "셉니다(예: 저녁 근무 다음 날 아침 근무). 아침에서 저녁, 밤으로 도는 정방향 교대가 수면에 덜 해롭습니다. "
+        "연이어 일한 두 날 가운데 둘째 날 근무의 하루 중 시작 시각이 첫째 날보다 min_minutes 넘게 이른 경우의 "
+        "수입니다(예: 저녁 근무 다음 날 아침 근무). 아침에서 저녁, 밤으로 도는 정방향 교대가 수면에 덜 해롭습니다. "
         "그런 경우 하나가 비용 1이며, 0이면 모든 교대가 정방향입니다."
     )
     bounds = {"min_minutes": {"ge": 0}}

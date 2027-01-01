@@ -16,6 +16,7 @@
 #include "fp/model/domain.hpp"
 #include "fp/score/calculation/score_calculator.hpp"
 #include "fp/solver.hpp"
+#include "optimaru/python/config_binding.hpp"
 #include "optimaru/python/constraint_binding.hpp"
 #include "optimaru/python/placement_binding.hpp"
 #include "optimaru/python/score_binding.hpp"
@@ -34,9 +35,7 @@ std::optional<std::int64_t> timeToPy(Minutes minute) {
 }  // namespace
 
 PYBIND11_MODULE(_core, m) {
-    m.doc() =
-            "Food packaging — optimaru engine-backed C++ wrapper exposed "
-            "to Python";
+    m.doc() = "Food packaging: the compiled engine module.";
 
     opy::bind_score<Score>(m)
             .def(py::init([](std::int64_t hard, std::int64_t medium, std::int64_t soft) {
@@ -200,23 +199,14 @@ PYBIND11_MODULE(_core, m) {
 
     optimaru::python::bind_solver_config(config);
     config.def(py::init<>())
-            .def_readwrite("operator_rounds", &Solver::Config::operator_rounds)
-            .def_readwrite("relocate_move_weight", &Solver::Config::relocate_weight)
-            .def_readwrite("list_swap_move_weight", &Solver::Config::list_swap_weight)
-            .def_readwrite("two_opt_move_weight", &Solver::Config::two_opt_weight)
-            .def_readwrite("or_opt_move_weight", &Solver::Config::or_opt_weight)
-            .def_readwrite("tail_swap_move_weight", &Solver::Config::tail_swap_weight)
-            .def_readwrite("nearby_probability", &Solver::Config::nearby_probability)
-            .def_readwrite("nearby_size", &Solver::Config::nearby_size)
-            .def_property(
-                    "best_score_limit",
-                    [](const Solver::Config& c) {
-                        return py::make_tuple(c.target_score.hard, c.target_score.soft);
-                    },
-                    [](Solver::Config& c, std::pair<std::int64_t, double> hs) {
-                        c.target_score = optimaru::Score{hs.first, hs.second};
-                    })
-            .def_readwrite("on_new_best", &Solver::Config::on_new_best);
+            .def_readwrite("moves.relocate_weight", &Solver::Config::relocate_weight)
+            .def_readwrite("moves.list_swap_weight", &Solver::Config::list_swap_weight)
+            .def_readwrite("moves.two_opt_weight", &Solver::Config::two_opt_weight)
+            .def_readwrite("moves.or_opt_weight", &Solver::Config::or_opt_weight)
+            .def_readwrite("moves.tail_swap_weight", &Solver::Config::tail_swap_weight)
+            .def_readwrite("selection.nearby_size", &Solver::Config::nearby_size)
+            .def_readwrite("selection.nearby_probability", &Solver::Config::nearby_probability)
+            .def_readwrite("run.operator_rounds", &Solver::Config::operator_rounds);
 
     py::class_<Solver>(m, "Solver", py::module_local())
             .def(py::init<>())
@@ -256,12 +246,7 @@ PYBIND11_MODULE(_core, m) {
     names.pool = [](const PackagingSchedule& s) { return s.lineCount(); };
     opy::bind_placement_analysis<PackagingSchedule, Score>(
             m, "schedule",
-            opy::placement_objective<PackagingSchedule>(
-                    [] {
-                        {
-                            return defaultConstraints();
-                        }
-                    },
-                    &ScoreCalculator::refresh),
+            opy::placement_objective<PackagingSchedule>([] { return defaultConstraints(); },
+                                                        &ScoreCalculator::refresh),
             names);
 }

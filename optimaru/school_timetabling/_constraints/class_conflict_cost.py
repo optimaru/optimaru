@@ -12,6 +12,6 @@ class ClassConflictCost(Constraint):
         "One unit of cost is one clashing pair; 0 means no class has two lessons at once."
     )
     description_ko = (
-        "같은 학급의 수업이 같은 교시에 겹친 쌍의 수입니다(분반 묶음은 한 수업으로 셉니다). "
+        "같은 학급의 수업이 같은 교시에 겹친 쌍의 수입니다(분반 묶음은 한 수업으로 계산합니다). "
         "겹친 한 쌍이 비용 1이며, 0이면 어느 학급도 한 교시에 수업이 둘 이상 없습니다."
     )

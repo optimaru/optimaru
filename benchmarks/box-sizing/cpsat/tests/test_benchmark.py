@@ -1,12 +1,6 @@
 from box_sizing_cpsat import benchmark
 
 
-def test_comparison_runner_owns_its_instances() -> None:
-    assert benchmark.instances()
-    assert callable(benchmark.solve_engine)
-    assert callable(benchmark.solve_cpsat)
-
-
 def test_the_ladder_has_twenty_instances_and_the_small_ones_build() -> None:
     ladder = benchmark.instances()
     assert len(ladder) == 20

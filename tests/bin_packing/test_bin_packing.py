@@ -1,6 +1,9 @@
+from optimaru import bin_packing
 from optimaru.bin_packing import BinPackingProblem, Item, SolverConfig, calculate_score, constraint_costs, solve
 from optimaru.bin_packing.constraints import BinCapacityCost, UsedBinsCost, score
 from optimaru.bin_packing.models import BinPackingProblemModel, ConflictModel
+
+from .._settings import step_limited
 
 
 def problem() -> BinPackingProblem:
@@ -20,7 +23,7 @@ def test_constraint_costs_match_hand_calculation() -> None:
 
 def test_metaheuristic_finds_two_bin_optimum() -> None:
     candidate = problem()
-    solved = solve(candidate, time_limit_seconds=0.1, random_seed=7).score
+    solved = solve(candidate, config=step_limited(bin_packing, 10_000), random_seed=7).score
     assert solved.hard == 0
     assert candidate.bins_used() == 2
     assert sorted(candidate.bin_loads()) == [10, 10]
@@ -45,7 +48,6 @@ def test_metaheuristic_accepts_all_solver_parameters() -> None:
     config.custom_moves.repack = True
     config.custom_moves.repack_partner_bins = 1
     config.custom_moves.trade = True
-    config.custom_moves.separate = True
     config.acceptance.fill_tie_break = True
     config.stop.target_score = (0, -2)
     solve(candidate, config=config)
@@ -56,7 +58,7 @@ def test_nontrivial_sample_reaches_hand_calculated_eight_bin_lower_bound() -> No
     weights = [48, 30, 19, 36, 36, 27, 42, 42, 42, 42, 42, 42, 24, 24, 51, 49, 55, 45, 33, 17]
     assert sum(weights) == 746  # ceil(746 / 100) proves that at least eight bins are needed.
     candidate = BinPackingProblem(100, [Item(str(index), weight) for index, weight in enumerate(weights)])
-    solve(candidate, time_limit_seconds=0.2, random_seed=7, parallel_solver_count=4)
+    solve(candidate, config=step_limited(bin_packing, 10_000), random_seed=7, parallel_solver_count=4)
     assert candidate.score.hard == 0
     assert candidate.bins_used() == 8
 

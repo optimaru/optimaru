@@ -17,10 +17,8 @@ public:
     // 3200), tuned on the benchmark: 3200 is worse for the small school and best for the large one.
     struct Config : optimaru::SolverConfigBase<Score>, optimaru::RuinRecreateConfig {
         // Weight of ruin and recreate as an ordinary move, judged by the acceptance rule; one costs
-        // ruinCount * slotRoomCount evaluations. Negative = automatic: 0.2 / slotRoomCount for 900
-        // to 1300 cells, else off (tuned on the benchmark, see
-        // benchmarks/school-timetabling/RESULTS.md). 0 = off.
-        double ruin_recreate_as_move_weight = -1.0;
+        // ruinCount * slotRoomCount evaluations. 0 = off.
+        double ruin_recreate_as_move_weight = 0.0;
         int ruin_recreate_as_move_max_ruin = 12;
 
         // Weight of the best-improvement descent over a nearby lesson pair; ~2 * slotRoomCount

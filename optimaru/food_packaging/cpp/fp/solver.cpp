@@ -30,14 +30,9 @@ namespace {
 // before, a stage would take the place of the kicks.
 void setLateAcceptance(optimaru::AcceptanceSettings& acceptance, std::size_t historyLength,
                        int movableJobs, const PackagingSchedule& schedule) {
-    acceptance.history_length =
-            historyLength != 0
-                    ? historyLength
-                    : std::clamp<std::size_t>(8 * static_cast<std::size_t>(movableJobs), 400, 3200);
-    // A limit that comes before late acceptance has converged ends on a descent
-    // (AcceptanceSettings::closing_descent). Not for a length the caller set: that one may converge
-    // at the limit.
-    if (historyLength == 0) acceptance.closing_descent = 0.1;
+    optimaru::set_late_acceptance(
+            acceptance, historyLength,
+            std::clamp<std::size_t>(8 * static_cast<std::size_t>(movableJobs), 400, 3200));
     if (optimaru::nothing_placed(schedule)) acceptance.history_growth = 2.0;
 }
 

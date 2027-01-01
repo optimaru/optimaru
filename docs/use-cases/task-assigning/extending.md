@@ -75,11 +75,8 @@ The example reads one list in order.
 
 namespace ta {
 
-// Soft, off by default (weight 0): customerSwitchCost — the times an employee
-// goes from a task of one customer to a task of another. Raw cost per
-// employee = the number of consecutive task pairs on its list whose customers
-// differ, so 0 = all of the employee's tasks are for one customer. It keeps
-// an employee's work for one customer together.
+// Off by default (weight 0). Changes of customer along an employee's list. Per employee: the
+// consecutive task pairs whose customers differ.
 struct CustomerSwitchCost final : TaUnitConstraint {
     static constexpr double kDefaultWeight = 0.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
@@ -126,7 +123,7 @@ from ..._constraint import Constraint
 
 
 class CustomerSwitchCost(Constraint):
-    """Times an employee goes from one customer's task to another's. Opt-in: soft, weight 0."""
+    """Times an employee goes from one customer's task to another's. Default: soft, weight 0 (off)."""
 
     name = "customer_switch_cost"
     label_en = "Customer switches"
@@ -136,8 +133,8 @@ class CustomerSwitchCost(Constraint):
         "One unit of cost is one switch; 0 means all tasks of every employee are for one customer."
     )
     description_ko = (
-        "직원마다 목록에서 연달아 놓인 두 작업의 고객이 서로 다른 횟수를 셉니다. 고객이 바뀌는 1회가 비용 "
-        "1이며, 0이면 모든 직원이 한 고객의 작업만 맡습니다."
+        "직원마다 이어지는 두 작업의 고객이 서로 다른 횟수를 더합니다. 고객이 한 번 바뀔 때마다 비용이 "
+        "1이며, 0이면 모든 직원이 각자 한 고객의 작업만 맡습니다."
     )
 ```
 
@@ -169,9 +166,7 @@ On the demo instance this prints 8. A default solve of the same length leaves it
 **Cases worked out by hand**, in `tests/task_assigning/cpp/ta_plugin_test.cpp`. One in `verifyPartialAssemblies()`, below, and in `verifyRawCostsByHand()` a violating and a clean case.
 
 ```cpp
-    {  // customerSwitchCost alone: four tasks for customers 0, 1, 1, 0 in a
-        // row -> the employee changes customer twice; at weight 3 that is 6
-        // on soft[2].
+    {  // customerSwitchCost alone: customers 0, 1, 1, 0 in a row are two switches.
         Builder b;
         const int other = b.addCustomer();
         b.addEmployee({});
@@ -240,8 +235,7 @@ inline std::int64_t customerSwitchWeight() {
 **3. The term**, in the loop over an employee's tasks of `ScoreCalculator::score()` in `cpp/ta/score/calculation/score_calculator.cpp`, with `const Task* previous = nullptr;` declared before the loop:
 
 ```cpp
-            // customerSwitchCost: a task for another customer than the one
-            // before it. A soft term, so it joins soft[2].
+            // customerSwitchCost, a soft term: it joins soft[2].
             if (previous != nullptr && previous->customer != task.customer)
                 weightedEndTimeTotal += customerSwitchWeight();
             previous = &task;
@@ -255,7 +249,7 @@ The level decides the total a term joins: hard `missingSkillTotal`, medium `unas
 - `test_weight_none_means_the_component_default`: its list of default weights.
 - `ta_test.cpp`: add a violating and a clean case. No case there checks `soft2` on a list that mixes customers.
 - The tables and counts in [README.md](README.md) and [python.md](python.md), the C++ comments (`domain.hpp` says what soft[2] holds) and the Python docstrings.
-- The CP-SAT model, [`external_solver.task_assigning.constraints`](https://github.com/optimaru/external-solver/blob/v0.3.1/src/external_solver/task_assigning/constraints.py) in external-solver, and then the published results of [`benchmarks/task-assigning`](../../../benchmarks/task-assigning) and `CHANGELOG.md`. Until the model has the constraint, the benchmark compares two objectives.
+- The published results of [`benchmarks/task-assigning`](../../../benchmarks/task-assigning) and `CHANGELOG.md`. The CP-SAT model of the benchmark stays as it is, because [external-solver](https://github.com/optimaru/external-solver) is frozen. Say so in the pull request: the benchmark then compares two objectives.
 
 ## 6. Measure
 
@@ -318,6 +312,6 @@ There is no C++ quality bench. To compare the default before and after step 5, s
 | `cpp/ta/score/constraint/common.hpp` | | | a term of `TaskChains`, if it joins | |
 | `cpp/ta/score/calculation/score_calculator.cpp` | | | | the term |
 | `tests/task_assigning/cpp/ta_test.cpp` | | | | new cases |
-| external-solver, `benchmarks/task-assigning` | | | | the same constraint, results |
+| `benchmarks/task-assigning` | | | | results |
 
 Moves and the construction are a different subject: [Extending](README.md#extending) in the guide.

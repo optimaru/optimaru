@@ -1,7 +1,10 @@
 import pytest
 
+from optimaru import quadratic_assignment
 from optimaru.quadratic_assignment import SolverConfig, calculate_score, solve, with_initial_solution
 from optimaru.quadratic_assignment.models import QuadraticAssignmentProblemModel
+
+from .._settings import step_limited
 
 
 def _problem(**fields) -> QuadraticAssignmentProblemModel:
@@ -17,13 +20,6 @@ def _problem(**fields) -> QuadraticAssignmentProblemModel:
 def _no_search() -> SolverConfig:
     config = SolverConfig()
     config.stop.time_limit_seconds = 0.0
-    return config
-
-
-def _steps(count: int, seed: int) -> SolverConfig:
-    config = SolverConfig()
-    config.stop.step_limit = count
-    config.run.random_seed = seed
     return config
 
 
@@ -60,7 +56,7 @@ def test_complete_seed_keeps_a_broken_fixed_assignment_with_zero_budget():
 @pytest.mark.parametrize("as_dict", [False, True])
 def test_solved_result_feeds_back(as_dict):
     solved = _problem()
-    solved = solve(solved, time_limit_seconds=0.05, random_seed=3)
+    solved = solve(solved, config=step_limited(quadratic_assignment, 500), random_seed=3)
     solution = solved.model_dump(mode="json") if as_dict else solved
     seeded = with_initial_solution(_problem(), solution)
     assert seeded.warm_start is True
@@ -72,7 +68,7 @@ def test_solved_result_feeds_back(as_dict):
 def test_search_from_a_seed_never_scores_below_it():
     seeded = with_initial_solution(_problem(), {"assignment": {"L1": "F3", "L2": "F1", "L3": "F2"}})
     seed_score = calculate_score(seeded.model_copy(deep=True))
-    seeded = solve(seeded, config=_steps(200, seed=1))
+    seeded = solve(seeded, config=step_limited(quadratic_assignment, 200), random_seed=1)
     assert (seeded.score_hard, seeded.score_soft) >= (seed_score.hard, seed_score.soft)
 
 
@@ -104,7 +100,7 @@ def test_malformed_solution_raises(solution):
 def test_hard_infeasible_result_feeds_back_unchanged():
     problem = _problem(fixed_assignments={"L1": "F1", "L2": "F1"})
     solved = problem.model_copy(deep=True)
-    solved = solve(solved, config=_steps(50, seed=1))
+    solved = solve(solved, config=step_limited(quadratic_assignment, 50), random_seed=1)
     assert solved.score_hard < 0
     seeded = with_initial_solution(problem, solved.model_dump(mode="json"))
     seeded = solve(seeded, config=_no_search())

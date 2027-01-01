@@ -189,6 +189,10 @@ and record-to-record travel.
 A use case can end late acceptance on a descent (`AcceptanceSettings::closing_descent` in C++): for the last part of
 the time or steps, the search goes on from its best solution and takes nothing worse.
 
+With `AcceptanceSettings::adaptive_penalty` (vehicle routing: `config.acceptance.adaptive_penalty`) the acceptor compares
+hard points at a price in soft ones, so the search can pass through infeasible solutions. The best solution is still
+chosen hard before soft.
+
 - Code: one file per rule in [`core/optimaru/accept/`](../core/optimaru/accept/); the interface is `acceptor.hpp`.
 - Settings: `config.acceptance`, with `rule` where the use case lets you choose it.
 - To add one: `Solver::set_acceptor_factory` for one use case. A built-in rule is a file there, a line in

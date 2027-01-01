@@ -42,7 +42,7 @@ one of these forms. `load_costs` gives it the same struct::
     // distance=
     double distance(int a, int b, const void* data);
 
-It returns NaN where it has no answer, and the Python function is asked for that one. It can also export
+Where it returns NaN, the Python function is called instead. It can also export
 ``const char* optimaru_costs_layout(void)``, the types and names of the struct as C++ has them:
 ``"Array<long long> demand; long long capacity"``. The data is then compared with it, as it is for a library of
 `build_costs`; without it the types are the caller's to get right.
@@ -117,7 +117,7 @@ _INSTEAD = (
 
 
 class _Entry(NamedTuple):
-    """An entry of ``data=``, copied."""
+    """One entry of ``data=``, copied."""
 
     shape: str  #: the class it is in C++, Array, Table or Rows, and "" for a number
     number: str  #: one of `_NUMBERS`
@@ -130,10 +130,10 @@ class _Entry(NamedTuple):
         return f"{self.shape}<{self.number}>" if self.shape else self.number
 
     def as_type(self, wanted: str) -> _Entry | None:
-        """The entry as the type a library was built for, None when that does not hold it.
+        """Return the entry as the type ``wanted`` that a library was built for, or None when that type cannot hold it.
 
-        The type of a list follows from what is in it: floats can all happen to be whole numbers, and an
-        empty list may be of any type. Rows of one length are also a table, and a table is also rows.
+        The type of a list depends on its values: floats can all happen to be whole numbers, and an empty list fits
+        every type. Rows of one length are also a table, and a table is also rows.
         """
         shape, _, number = wanted.rstrip(">").rpartition("<")
         numbers = list(_NUMBERS)
@@ -152,7 +152,7 @@ class _Entry(NamedTuple):
         return _Entry(shape, number, array(_NUMBERS[number], self.values), starts, cols)
 
     def in_c(self) -> Any:
-        """The member of the struct, which points into this entry."""
+        """Return the struct member for this entry. It points into the entry's arrays."""
         address, size = self.values.buffer_info()
         starts, ends = self.starts.buffer_info()
         if self.shape == "Array":
@@ -166,7 +166,7 @@ class _Entry(NamedTuple):
 
 
 def _entries(data: Mapping[str, Any] | None) -> dict[str, _Entry]:
-    """``data=``, checked and copied."""
+    """Check and copy ``data=``."""
     if data is None:
         return {}
     if not isinstance(data, Mapping):
@@ -192,7 +192,7 @@ def _entry(label: str, value: Any) -> _Entry:
 
 
 def _array_entry(label: str, value: Any) -> _Entry:
-    """An array that knows the type of its numbers: one of numpy, which need not be there, or of `array`."""
+    """Read an array that knows the type of its numbers: one of numpy, which is not imported here, or of `array`."""
     try:
         view = memoryview(value)
         number = _FORMATS[view.format, view.itemsize]
@@ -220,7 +220,7 @@ def _is_row(value: Any) -> bool:
 
 
 def _row(label: str, row: Any) -> Sequence[float]:
-    """The numbers of a row, each a bool, an int or a float."""
+    """Return the numbers of a row, each a bool, an int or a float."""
     if not _is_row(row):
         raise TypeError(f"{label} is {reprlib.repr(row)}, among rows: give a list of rows or a list of numbers")
     values = row if isinstance(row, (list, tuple, range)) else row.tolist()
@@ -240,7 +240,7 @@ def _number(label: str, value: Any) -> float:
 
 
 def _packed(label: str, rows: Sequence[Sequence[float]]) -> tuple[str, array]:
-    """The type that holds all the numbers, and the numbers in it."""
+    """Return the type that holds all the numbers, and the numbers as an array of it."""
     kinds = set(map(type, chain.from_iterable(rows)))
     number = "double" if float in kinds else "bool" if kinds == {bool} else "long long"
     try:
@@ -257,12 +257,14 @@ def _packed(label: str, rows: Sequence[Sequence[float]]) -> tuple[str, array]:
 
 
 def _layout(entries: Mapping[str, _Entry]) -> str:
-    """The types and names of the entries, the text that a library carries."""
+    """Return the types and names of the entries as the text that a library carries."""
     return "; ".join(f"{entry.type} {name}" for name, entry in entries.items())
 
 
 def _header(entries: Mapping[str, _Entry]) -> Path:
-    """The header a source is compiled with. Its name follows its content: data of the same types is no new command."""
+    """Write the header that a source is compiled with and return its path. The file name is a hash of the content, so
+    data of the same types gives the same compiler command.
+    """
     members = "".join(
         f"    {'optimaru::' if entry.shape else ''}{entry.type} {name};\n" for name, entry in entries.items()
     )
@@ -290,7 +292,9 @@ OPTIMARU_COST_LIBRARY("{_layout(entries)}")
 
 
 def _fitted(path: Path, entries: dict[str, _Entry], layout: str) -> dict[str, _Entry]:
-    """The entries in the order and the types of the library at ``path``; ValueError with all that differs."""
+    """Return the entries in the order and types of the library at ``path``. Raises ValueError with everything that
+    differs.
+    """
     built = {}
     for member in filter(None, map(str.strip, layout.split(";"))):
         type_, _, name = member.rpartition(" ")
@@ -324,7 +328,7 @@ def _address(library: ctypes.CDLL, function: str) -> int | None:
 
 
 def _text(library: ctypes.CDLL, function: str) -> str | None:
-    """What a function of the library without arguments says, None when the library does not export it."""
+    """Call a function of the library that returns text. The result is None when the library does not export it."""
     try:
         say = library[function]
     except AttributeError:
@@ -337,9 +341,9 @@ def _text(library: ctypes.CDLL, function: str) -> str | None:
 class CostLibrary:
     """Costs in C++ and the data they read: what `build_costs` and `load_costs` return.
 
-    ``costs["capacity"]`` is one of the costs, for the ``native=`` of a constraint. The data is a
-    copy, which stays as it is and lives as long as this object or one of its costs. For other data
-    of the same types, `load_costs` with `path` needs no compiler.
+    ``costs["capacity"]`` is one of the costs, for the ``native=`` of a constraint. The data is a copy that does not
+    change and lives as long as this object or one of its costs. For other data of the same types, `load_costs` with
+    `path` needs no compiler.
     """
 
     path: Path
@@ -373,9 +377,9 @@ class CostLibrary:
         return NativeCost(name, address, ctypes.addressof(self._data), keep=self, form=form)
 
     def last_error(self) -> str:
-        """Why the last cost that was NaN had no value: the index out of range, the exception. "" when none was.
+        """Return why the last cost was NaN: the index out of range, or the exception. "" when there was no error.
 
-        It is about what this thread asked the library for, and only a library of `build_costs` says it.
+        It covers the calls of this thread only, and only a library of `build_costs` reports it.
         """
         return _text(self.handle, "optimaru_costs_error") or ""
 
@@ -433,12 +437,12 @@ def build_costs(
 
 
 def load_costs(path: str | Path, *, data: Mapping[str, Any] | None = None) -> CostLibrary:
-    """Load cost functions that were compiled before, here or on a machine like this one, or by another tool.
+    """Load cost functions that were compiled before, on this machine or one like it, or by another tool.
 
-    ``data`` has the names and types that the library was built for; a ValueError says where it
-    does not. Ints are taken for floats, rows of one length for a table, a table for rows, and an
-    empty list for any. Loading a library runs code in it, so load only files you trust. Raises OSError when
-    the file cannot be loaded, and RuntimeError when this process has loaded another library from there.
+    ``data`` must have the names and types that the library was built for, or a ValueError lists the differences. Ints
+    are accepted for floats, rows of one length for a table, a table for rows, and an empty list for any of them.
+    Loading a library runs code in it, so load only files you trust. Raises OSError when the file cannot be loaded, and
+    RuntimeError when this process has loaded another library from the same path.
     """
     from ..moves import _SOURCES  # when it is needed: optimaru.modeling is imported without it
 

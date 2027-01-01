@@ -37,11 +37,13 @@ stay unassigned (`request_group_cost`). A vehicle's profile (`TravelProfile`) ma
 (`profile_preferred_request_cost`).
 """
 
+from typing import Unpack, overload
+
 from .. import _api
 from .._config import grouped as _grouped
 from .._models import solve_as_request as _solve_as_request
 from .._placements import unplaced_reasons as _unplaced_reasons
-from .._solve import solve_in_place, solver_config
+from .._solve import FIRST_FEASIBLE_LIMIT_WITH_MEDIUM, SolveKeywords, solve_in_place, solver_config
 from ._core import (
     AcceptorType,
     ConstraintInfo,
@@ -63,7 +65,6 @@ from ._core import (
     list_constraints,
     recommend_placements,
 )
-from .constraints import get_constraints
 from .models import PdpInput, PdpRequest, PdpSolution, disruption, solve_request, with_initial_solution
 
 # The settings by stage of the solve (optimaru._config): config.stop, config.perturbation, ...
@@ -112,6 +113,10 @@ def _solve_model(problem, **keywords):
     )
 
 
+@overload
+def solve(plan: PdpRoutePlan, **keywords: Unpack[SolveKeywords[SolverConfig]]) -> PdpRoutePlan: ...
+@overload
+def solve(plan: PdpInput, **keywords: Unpack[SolveKeywords[SolverConfig]]) -> PdpSolution: ...
 @_api.compiled_solve(PdpInput, _solve_model)
 def solve(
     plan: "PdpRoutePlan | PdpInput",
@@ -161,8 +166,7 @@ def solve(
         stop_at_first_feasible=stop_at_first_feasible,
         full_assert=full_assert,
         on_new_best=on_new_best,
-        # Hard 0; -(2**63) on medium and soft is "no floor".
-        first_feasible_limit=(0, -(2**63), -(2**63)),
+        first_feasible_limit=FIRST_FEASIBLE_LIMIT_WITH_MEDIUM,
     )
     solve_in_place(Solver(cfg), plan, constraints)
     return plan

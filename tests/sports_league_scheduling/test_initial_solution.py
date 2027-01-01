@@ -5,6 +5,8 @@ import pytest
 import optimaru.sports_league_scheduling as sl
 from optimaru.sports_league_scheduling.models import LeagueScheduleModel
 
+from .._settings import step_limited
+
 
 def _problem():
     return LeagueScheduleModel.from_core(sl.generate_demo_data())
@@ -18,9 +20,9 @@ def _score(model):
     return (model.score_hard, model.score_soft)
 
 
-def _solve(model, seconds):
+def _solve(model, seconds=60):
     core = model.to_core()
-    sl.solve(core, time_limit_seconds=seconds, random_seed=1)
+    sl.solve(core, config=step_limited(sl, 10_000), time_limit_seconds=seconds, random_seed=1)
     return LeagueScheduleModel.from_core(core)
 
 
@@ -52,7 +54,7 @@ def test_complete_seed_skips_construction():
 @pytest.mark.parametrize("as_json", [False, True])
 def test_solved_result_feeds_back(as_json):
     problem = _problem()
-    solved = _solve(problem, 0.3)
+    solved = _solve(problem)
     solution = solved.model_dump(mode="json") if as_json else solved
     result = _construct(sl.with_initial_solution(problem, solution))
     assert _rounds(result) == _rounds(solved)
@@ -158,4 +160,4 @@ def test_seeded_solve_is_not_worse_than_the_seed():
     problem = _problem()
     seeded = sl.with_initial_solution(problem, _non_greedy_seed(problem))
     start = _construct(seeded)
-    assert _score(_solve(seeded, 0.3)) >= _score(start)
+    assert _score(_solve(seeded)) >= _score(start)

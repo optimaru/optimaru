@@ -3,7 +3,9 @@
 
 #include <utility>
 
+#include "bp/catalog/moves.hpp"
 #include "bp/model/domain.hpp"
+#include "optimaru/move/custom/own_moves.hpp"
 #include "optimaru/score/calculation/decomposed_objective.hpp"
 #include "optimaru/solution/editor.hpp"
 #include "optimaru/solver_config.hpp"
@@ -37,34 +39,21 @@ public:
 
         // The share of the steps left by the built-in strategies that the custom moves that are on
         // and the small moves (change, swap) divide equally; the small moves have the rest too. 1:
-        // with the three moves on by default, each is drawn on a quarter of those steps.
+        // with three custom moves on, each is drawn on a quarter of those steps.
         double custom_move_probability = 1.0;
 
-        // EmptyBinMove: empty one light bin in a single move.
-        bool empty_bin_moves = true;
+        // The moves of move/custom/, each with its own switch: own_moves.on<TradeMove>() = false.
+        optimaru::OwnMoves<CatalogMoves> own_moves;
         // EmptyBinMove and RepackMove empty one of this many lightest non-empty bins (1 = always
         // the lightest); TradeMove takes its first bin from them every second time.
         int empty_bin_candidates = 3;
 
-        // RepackMove: empty a light bin with 1 to repack_partner_bins others and put the items back
-        // without a new violation. The move that closes bins on instances with colours or
-        // conflicts. repack_partner_bins 0 = the source bin alone.
-        bool repack_moves = true;
+        // Most partner bins RepackMove empties with its source. 0 = the source bin alone.
         int repack_partner_bins = 2;
-
-        // TradeMove: trade up to two items of a bin for up to two of another, so that the fuller
-        // one gets fuller. It works towards closing a bin while the score stands still.
-        bool trade_moves = true;
-
-        // SeparateMove: take an item out of a bin that holds another of its colour or a conflict
-        // partner, into the fullest bin that takes it cleanly. Off by default: the other moves
-        // reach packings without a clash, and every move that is on takes an equal part of the
-        // steps.
-        bool separate_moves = false;
 
         // Late acceptance takes a step that keeps the score when it does not lower the sum of the
         // squared bin loads, and otherwise one time in eight. False = it takes every such step.
-        // Only useful with trade_moves.
+        // Only useful with TradeMove.
         bool fill_tie_break = true;
     };
 

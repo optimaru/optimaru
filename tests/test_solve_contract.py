@@ -16,6 +16,7 @@ from optimaru._solve import solve_clock
 
 from ._build import use_case_module
 from ._problems import levels_of, score_of, small_problem
+from ._settings import step_limited
 
 SHARED_KEYWORDS = {
     "time_limit_seconds",
@@ -168,9 +169,7 @@ def test_parallel_starts_return_the_best_single_start(use_case, selection):
     picks = selection(use_case)
 
     def solve(seed, starts, steps):
-        config = module.SolverConfig()
-        config.stop.time_limit_seconds = 60.0  # the step limit ends the solve
-        config.stop.step_limit = steps
+        config = step_limited(module, steps)
         config.run.random_seed = seed
         config.run.parallel_solver_count = starts
         reported = []
@@ -193,12 +192,9 @@ def test_every_start_reads_a_generator_of_picks(use_case):
 
     def solve(picks):
         problem = small_problem(use_case)
-        config = module.SolverConfig()
-        config.stop.time_limit_seconds = 60.0  # the step limit ends the solve
-        config.stop.step_limit = 10
-        config.run.parallel_solver_count = 3
         compiled = problem.to_core() if hasattr(problem, "to_core") else problem
-        return score_of(module.solve(compiled, config=config, constraints=picks))
+        config = step_limited(module, 10)
+        return score_of(module.solve(compiled, config=config, parallel_solver_count=3, constraints=picks))
 
     assert solve(pick for pick in _tripled(use_case)) == solve(_tripled(use_case))
 
@@ -257,7 +253,7 @@ def test_a_multi_start_solve_with_a_target_returns_the_score_of_its_solution(use
     score of the solution on it: a stopped start hands over a scored candidate.
 
     This checks the scoring only. On problems this small every start is feasible within
-    milliseconds, so the stop itself is what tests/engine/engine_test.cpp checks."""
+    milliseconds, so the stop itself is what tests/engine/stop_test.cpp checks."""
     module = use_case_module(use_case)
     picks = selection(use_case)
     for seed in (0, 1, 2):
@@ -398,9 +394,7 @@ def test_solve_request_is_solve_with_the_request_settings(use_case):
     )
     before = request.model_dump()
     solved = module.solve_request(request)
-    config = module.SolverConfig()
-    config.stop.step_limit = 500
-    direct = module.solve(model, time_limit_seconds=60.0, random_seed=3, config=config)
+    direct = module.solve(model, random_seed=3, config=step_limited(module, 500))
     assert type(solved) is type(direct)
     assert score_of(solved) == score_of(direct)
     assert request.model_dump() == before

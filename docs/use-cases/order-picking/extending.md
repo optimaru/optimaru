@@ -3,7 +3,7 @@
 Add a constraint to order picking in six steps, from a change in Python to one that every solve uses by default.
 Each step is complete by itself: stop at the first one that does what you need.
 The engine's contracts are in [Extending a use case](../../extending.md);
-the model and its four constraints are in the [guide](README.md), the C++ files in [cpp.md](cpp.md).
+the model and its four constraints are in the [guide](README.md), with [its C++ files](README.md#extending).
 
 | Step | What you do | What it touches |
 | --- | --- | --- |
@@ -68,12 +68,8 @@ It derives from `OpUnitConstraint` ([`score/constraint/common.hpp`](../../../opt
 
 namespace op {
 
-// Soft, weight 0 (opt-in, default_enabled = false): orderRevisitCost — a
-// trolley that leaves an order for another and comes back to it later. Each
-// order has its own bucket, so a picker who jumps between orders has to find
-// the right bucket again. Raw cost per trolley = the picks whose order is
-// not the previous pick's but was picked earlier on this trolley; 0 = every
-// order's picks follow each other. Give it a weight to pick order by order.
+// Off by default (weight 0). Returns to an order the trolley already left. Per trolley: the picks
+// whose order differs from the previous pick's but was picked earlier on this trolley.
 struct OrderRevisitCost final : OpUnitConstraint {
     static constexpr double kDefaultWeight = 0.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
@@ -125,7 +121,7 @@ from ..._constraint import Constraint
 
 
 class OrderRevisitCost(Constraint):
-    """Picks that return to an order the trolley already left. Default: soft, weight 0 (opt-in)."""
+    """Picks that return to an order the trolley already left. Default: soft, weight 0 (off)."""
 
     name = "order_revisit_cost"
     label_en = "Orders picked in pieces"
@@ -134,13 +130,12 @@ class OrderRevisitCost(Constraint):
         "For each trolley, the picks whose order is not the previous pick's but was picked "
         "earlier on that trolley: each order has its own bucket, and every return means finding "
         "it again. One unit of cost is one return; 0 means every order's picks follow each other. "
-        "Opt-in: the default weight is 0."
+        "Off by default (weight 0)."
     )
     description_ko = (
-        "트롤리마다, 바로 앞 피킹과 주문이 다르지만 그 트롤리에서 앞서 피킹한 적이 있는 주문의 피킹 "
-        "수를 셉니다. 주문마다 버킷이 따로 있어 다시 돌아올 때마다 그 버킷을 찾아야 합니다. 한 번 "
-        "돌아오는 것이 비용 1이며, 0이면 모든 주문의 피킹이 이어서 이루어집니다. 기본 가중치가 0이므로 "
-        "쓰려면 가중치를 직접 지정해야 합니다."
+        "트롤리마다 다른 주문을 피킹하다가 앞서 피킹하던 주문으로 돌아온 횟수를 더합니다. 주문마다 버킷이 "
+        "따로 있어 돌아올 때마다 버킷을 다시 찾아야 합니다. 한 번이 비용 1이며, 0이면 모든 주문을 끊지 않고 "
+        "이어서 피킹합니다. 기본 가중치가 0이라 가중치를 지정해야 점수에 반영됩니다."
     )
 ```
 
@@ -178,9 +173,8 @@ This prints 43 returns and 2,054 m of walking. At weight 0 the same solve leaves
 
 ```cpp
     {
-        // Orders 0 1 0 1 0 on the first trolley: the third, fourth and fifth
-        // picks each come back to an order the trolley left. Orders 0 0 1 on
-        // the second: none does.
+        // Orders 0 1 0 1 0 on the first trolley: the last three picks are returns. Orders 0 0 1 on
+        // the second: none is.
         OrderPickingSolution s = makeBase(2);
         const int t1 = addTrolley(s, 10, 100, origin);
         const int t2 = addTrolley(s, 10, 100, origin);
@@ -205,8 +199,8 @@ uv run pytest -q tests/order_picking tests/test_constraints_contract.py
 | --- | --- |
 | `tests/order_picking/cpp/op_plugin_test.cpp` | the count in `verifyConstraintTotals()`; the count and the row in `verifyCatalog()`. `rowIs()` expects a constraint that is on by default, so check the new row's fields directly (`rows[4].name == "orderRevisitCost"`, `!rows[4].default_enabled`, ...) |
 | `tests/order_picking/test_constraint_specs.py` | the lists in `test_list_constraints_matches_the_spec_names`, `test_default_instance_carries_no_overrides` and `test_constraint_info_reports_the_cpp_defaults` |
-| [README.md](README.md) | the row in the constraint table, equal to `op.constraint_info()` |
-| [cpp.md](cpp.md), `constraints.py`, `_core.pyi`, `common.hpp`, `constraints.hpp`, `examples/order-picking.ipynb` | the counts and lists in the text |
+| [README.md](README.md) | the row in the constraint table, equal to `op.constraint_info()`, and the counts in the text |
+| `constraints.py`, `_core.pyi`, `common.hpp`, `constraints.hpp`, `examples/order-picking.ipynb` | the counts and lists in the text |
 
 **Incremental against full.** Solve with every score checked against a full recompute, and every preview against the score after the move. A difference raises `RuntimeError` ("Score corruption: ..."):
 
@@ -289,11 +283,11 @@ The component of step 2 gets each candidate list written out and walks all of it
     }
 ```
 
-The base answers `cost()` and the preview from it. The walk now adds the term in every solve, picked or not: here one comparison per pick. A term that costs more is better left in a component of its own.
+The base answers `cost()` and the preview from it. The walk now adds the term in every solve, picked or not: keep a term that costs more than a comparison per pick in a component of its own.
 
-**Three more rules**
+**Three more rules** ([Adding a cost](../../adding-a-cost.md#2-the-component) has the full contract)
 
-- **Answer the preview in a global.** One global constraint without `supports_preview()` and `preview_cost()` (or `supports_piecewise_preview()` and `piecewise_preview_cost()`) makes the engine apply every move, score it and undo the rejected ones. The scores stay right, but the search is slower.
+- **Answer the preview in a global.** One global constraint without `supports_preview()` and `preview_cost()` (or `supports_piecewise_preview()` and `piecewise_preview_cost()`) makes the engine apply every move, score it and undo the rejected ones.
 - **Allocate nothing in `cost()`.** Size buffers in `on_reset()`, which runs a few times in a solve, and clear them after each call.
 - **Keep raw costs whole numbers**, so sums stay exact.
 
@@ -309,7 +303,7 @@ Do this when every solve should use the constraint. `op_plugin_test` fails from 
 - `score_calculator.cpp`: `kRevisitWeight = kSoftWeight<OrderRevisitCost>` next to the other weights, and the term at the end of `ScoreCalculator::calculateTotals()`:
 
 ```cpp
-    // --- soft: orderRevisitCost, picks back on an order the trolley left --
+    // orderRevisitCost
     std::vector<char> left(static_cast<std::size_t>(orderCount), 0);
     for (const Trolley& trolley : solution.trolleys) {
         int previous = -1;
@@ -331,7 +325,7 @@ It counts the returns as they are defined, not as runs minus orders, so the test
 - The row in `verifyCatalog()` and in `test_constraint_info_reports_the_cpp_defaults`, and the weights in `test_weight_none_means_the_component_default`.
 - `op_test`: the exact scores on the one-way loop of named locations.
 - The constraint table and the score text in [README.md](README.md), [python.md](python.md), the C++ comments and the Python docstrings, and `CHANGELOG.md`.
-- The CP-SAT model, `external_solver.order_picking` in [external-solver](https://github.com/optimaru/external-solver), and then the published results of [`benchmarks/order-picking`](../../../benchmarks/order-picking). Until the model has the constraint, the benchmark compares two objectives.
+- The published results of [`benchmarks/order-picking`](../../../benchmarks/order-picking). The CP-SAT model of the benchmark stays as it is, because [external-solver](https://github.com/optimaru/external-solver) is frozen. Say so in the pull request: the benchmark then compares two objectives.
 
 ## 6. Measure
 
@@ -392,9 +386,9 @@ For a constraint that is on by default, `./build/order_picking/op_demo` solves t
 | `_constraints/order_revisit_cost.py`, `constraints.py` | spec (new file); import, instance, `_DEFAULTS`, `__all__` | | | the default in the text |
 | `tests/order_picking/cpp/op_plugin_test.cpp` | | case, catalog row, count | | catalog row |
 | `tests/order_picking/test_constraint_specs.py` | | lists | | catalog list, default weights |
-| `docs/use-cases/order-picking/README.md`, `python.md`, `cpp.md`, `_core.pyi`, the notebook | | table row, counts | | defaults, score text |
+| `docs/use-cases/order-picking/README.md`, `python.md`, `_core.pyi`, the notebook | | table row, counts | | defaults, score text |
 | `cpp/op/score/calculation/score_calculator.hpp`, `cpp/op/score/calculation/score_calculator.cpp` | | | | `ConstraintTotals` member, the term |
-| external-solver, `benchmarks/order-picking` | | | | the same constraint, results |
+| `benchmarks/order-picking` | | | | results |
 
 Moves and the construction heuristic are a different subject: see
 [Extending](README.md#extending) in the guide.

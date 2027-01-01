@@ -6,10 +6,11 @@ service minutes of the unassigned requests, which the engine folds into soft as 
 """
 
 import enum
-from collections.abc import Iterable, Sequence
-from typing import Any, Callable, Literal, NamedTuple
+from collections.abc import Iterable
+from typing import Any, Callable
 
-from optimaru.moves import MoveLibrary
+from .. import _settings
+from .._settings import ConstraintInfo as ConstraintInfo
 
 class AcceptorType(enum.Enum):
     """Local-search acceptance criterion."""
@@ -229,35 +230,20 @@ class SolverConfig:
         """Every setting by group and name: the shape of a request's ``solver_parameters``."""
         ...
 
-    class Construction:
+    class Construction(_settings.Construction):
         """``config.construction``: The first solution s0."""
 
         first_fit_decreasing: bool
         """Construction order: tightest time window and largest demand first (True), or input order (False)."""
         pair_heuristic: bool
         """Construct with the cheapest feasible insertion of whole requests."""
-        portfolio: str
-        """The construction portfolio: "off" (default), "rotate" (start i of a multi-start run uses construction i
-        mod n) or "best" (every start runs every registered construction and keeps the best). Under a portfolio
-        a construction stops at the time limit, which may leave elements unassigned or hard constraints broken.
-        See docs/build-extensions.md, "Constructions of your own".
-        """
-        portfolio_seconds: float
-        """"best": the wall time all constructions of a start may take together; 0 = a tenth of the time limit.
-        "best" is not reproducible for a seed, "rotate" is (while the construction finishes within the time
-        limit).
-        """
 
     construction: Construction
     """The first solution s0."""
 
-    class Stop:
+    class Stop(_settings.Stop):
         """``config.stop``: When the search stops: the first limit reached."""
 
-        time_limit_seconds: float
-        step_limit: int
-        unimproved_step_limit: int
-        unimproved_time_limit_seconds: float
         target_score: tuple[int, int, int]
         """(hard, medium, soft): stop once the best score reaches this. -(2**63) on medium or soft compares hard
         only, so (0, -(2**63), -(2**63)) stops at the first feasible solution.
@@ -266,15 +252,8 @@ class SolverConfig:
     stop: Stop
     """When the search stops: the first limit reached."""
 
-    class Perturbation:
+    class Perturbation(_settings.Perturbation):
         """``config.perturbation``: When a stalled search is kicked, and the kick: a large ruin & recreate taken whatever it scores."""
-
-        enabled: bool
-        unimproved_steps: int
-        min_ruin_fraction: float
-        max_ruin_fraction: float
-        max_ruin_count: int
-        polish_steps: int
 
     perturbation: Perturbation
     """When a stalled search is kicked, and the kick: a large ruin and recreate taken whatever it scores."""
@@ -292,7 +271,7 @@ class SolverConfig:
     strategies: Strategies
     """A step's move: built-in strategies, each with its weight as its share of steps."""
 
-    class CustomMoves:
+    class CustomMoves(_settings.CustomMoves):
         """``config.custom_moves``: A step's move: this use case's own moves, each with an equal part of their share of steps (one part stays with the small moves); and your own in C++ (`libraries`)."""
 
         pair: bool
@@ -308,12 +287,6 @@ class SolverConfig:
         """
         bundle_max_requests: int
         """The most requests in one bundle, a group counting as one."""
-        libraries: Sequence[MoveLibrary]
-        """Moves of your own in C++, from `optimaru.moves.build` or `optimaru.moves.load`. None by default. See
-        docs/move-libraries.md.
-        """
-        library_share: float
-        """The part of all steps, 0 to 1, that the libraries' moves take together (0.1)."""
 
     custom_moves: CustomMoves
     """A step's move: this use case's own moves, which divide their share of the steps equally (one part stays with
@@ -378,7 +351,7 @@ class SolverConfig:
     acceptance: Acceptance
     """Whether the candidate becomes the current solution."""
 
-    class RuinRecreate:
+    class RuinRecreate(_settings.RuinRecreate):
         """``config.ruin_recreate``: The ruin operators, their adaptive selection and the repair, shared by the kick and the strategies that ruin."""
 
         pair_ruin: bool
@@ -393,9 +366,6 @@ class SolverConfig:
         whole group, which can take the count past that.
         """
         selection_type: OperatorSelectionType
-        operator_decay: float
-        rewards: list[float]
-        """Four rewards, indexed NEW_BEST / BETTER / ACCEPTED / REJECTED."""
         selection_segment_length: int
         selection_alpha: float
         sisr_ruin: bool
@@ -409,14 +379,9 @@ class SolverConfig:
     ruin_recreate: RuinRecreate
     """The ruin operators, their adaptive selection and the repair, shared by the kick and the strategies that ruin."""
 
-    class Run:
+    class Run(_settings.Run):
         """``config.run``: Seeds, parallel starts and debugging aids."""
 
-        random_seed: int
-        parallel_solver_count: int
-        """Independent parallel starts; the best final score wins."""
-        full_assert: bool
-        """Check every incremental score against a full recompute (debugging, much slower)."""
         on_new_best: Callable[[int, Score], None] | None
         """Called with (step, best score) on every new best solution. The score has the levels of plan.score."""
 
@@ -475,16 +440,6 @@ def explain_placements(plan: PdpRoutePlan, constraints: Iterable[Any] | None = N
     its best place and "blocked_by". Read-only. Requests in a group of several are skipped: their group moves
     together.
     """
-
-class ConstraintInfo(NamedTuple):
-    """One row of the constraint catalog."""
-
-    name: str
-    default_level: Literal["hard", "medium", "soft"]
-    default_weight: float
-    level_flippable: bool
-    reward: bool
-    default_enabled: bool
 
 def constraint_info() -> list[ConstraintInfo]:
     """The constraint catalog, in list_constraints() order. default_enabled is False for the constraints at weight

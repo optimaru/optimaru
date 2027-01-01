@@ -16,7 +16,6 @@ from cpsat_plugins.benchmark import run_cli, seeded
 
 NAME = "sports-league-scheduling"
 PACKAGE = "optimaru.sports_league_scheduling"
-CPSAT_EXACT = True
 CPSAT_CAVEAT = ""
 
 

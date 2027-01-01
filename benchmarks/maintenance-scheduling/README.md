@@ -47,5 +47,5 @@ Every cell is the score of that solver's final solution under the use case's own
 | xlarge-2 | 96 jobs / 8 crews / 120 dates | **0hard/-7497soft** | — (no solution in time) |
 | xlarge-3 | 96 jobs / 8 crews / 120 dates | **0hard/-30554soft** | — (no solution in time) |
 
-Measured 2026-12-27 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 1. The engine runs single-threaded; CP-SAT uses 8 workers and its budget starts once its model is built. Single runs — treat small differences as noise. How the runs were made: [benchmarks/README.md](../README.md#publishing-results).
+Measured 2026-12-27 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 1. The engine runs single-threaded; CP-SAT uses 8 workers and its budget starts once its model is built. Single runs: treat small differences as noise. How the runs were made: [benchmarks/README.md](../README.md#publishing-results).
 <!-- results:end -->

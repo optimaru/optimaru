@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-from ..._constraint import EnterpriseConstraint
+from ..._enterprise_constraint import EnterpriseConstraint
 
 
 @dataclass(frozen=True)
@@ -17,7 +17,7 @@ class MinStopsCost(EnterpriseConstraint):
     )
     description_ko = (
         "운행하는 차량의 방문 수가 최소치(모든 차량에 min_stops, 또는 per_vehicle의 차량별 값)에 모자란 수입니다. "
-        "방문이 없는 차량은 세지 않고, 재적재 지점은 방문으로 세지 않습니다. 모자란 방문 하나가 비용 1이며, 0이면 "
+        "방문이 없는 차량은 제외하고, 재적재 지점은 방문 수에 포함하지 않습니다. 모자란 방문 하나가 비용 1이며, 0이면 "
         "운행하는 모든 차량이 최소치를 채웁니다."
     )
     kinds = {"min_stops": "count", "per_vehicle": "index_counts"}

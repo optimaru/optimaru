@@ -21,6 +21,8 @@ from optimaru.flight_crew_scheduling.models import (
     solve_request,
 )
 
+from .._settings import STEP_LIMITED, step_limited
+
 DAY0 = datetime(2026, 8, 10)
 
 
@@ -50,7 +52,7 @@ def schedule(skill: str = "", unavailable=()) -> FlightCrewScheduleModel:
 
 
 def solve(model, constraints=None):
-    return fc.solve(model, time_limit_seconds=0.05, random_seed=1, constraints=constraints)
+    return fc.solve(model, config=step_limited(fc, 500), random_seed=1, constraints=constraints)
 
 
 def test_the_default_constraints_take_every_parameter():
@@ -58,7 +60,7 @@ def test_the_default_constraints_take_every_parameter():
     assert {use.field for use in parameter_uses(model)} == {"required_skill", "unavailable_days"}
     solve(model)
     solve(model.model_dump(mode="json"))  # a dict is checked too
-    solve_request(FlightCrewScheduleRequest(model_input=model, time_limit_seconds=0.05))
+    solve_request(FlightCrewScheduleRequest(model_input=model, solver_parameters=STEP_LIMITED))
 
 
 @pytest.mark.parametrize(

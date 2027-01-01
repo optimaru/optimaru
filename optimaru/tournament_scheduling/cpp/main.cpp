@@ -149,7 +149,7 @@ int main(int argc, char** argv) {
             for (int t2 = t1 + 1; t2 < schedule.teamCount(); ++t2) {
                 std::int64_t count = 0;
                 for (int d = 0; d < schedule.dayCount(); ++d)
-                    count += perDay[t1][d] * perDay[t2][d];
+                    count += static_cast<std::int64_t>(perDay[t1][d]) * perDay[t2][d];
                 if (count > 0) confrontations.push_back(count);
             }
         }

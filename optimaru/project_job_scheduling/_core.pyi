@@ -12,11 +12,12 @@ The score has three levels, hard / medium / soft. The engine folds medium into s
 keeps the order of the levels while |soft| < 10^9. Medium weights are in medium units (days).
 """
 
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable
 from enum import Enum
-from typing import Any, Literal, NamedTuple
+from typing import Any
 
-from optimaru.moves import MoveLibrary
+from .. import _settings
+from .._settings import ConstraintInfo as ConstraintInfo
 
 class Score:
     """Hard / medium / soft, compared in that order. Hard 0 = feasible."""
@@ -158,6 +159,7 @@ class SolverConfig:
     def __init__(
         self,
         *,
+        construction: dict[str, object] | None = None,
         stop: dict[str, object] | None = None,
         perturbation: dict[str, object] | None = None,
         custom_moves: dict[str, object] | None = None,
@@ -171,31 +173,15 @@ class SolverConfig:
         """Every setting by group and name: the shape of a request's ``solver_parameters``."""
         ...
 
-    class Construction:
+    class Construction(_settings.Construction):
         """``config.construction``: The first solution s0."""
-
-        portfolio: str
-        """The construction portfolio: "off" (default), "rotate" (start i of a multi-start run uses construction i
-        mod n) or "best" (every start runs every registered construction and keeps the best). Under a portfolio
-        a construction stops at the time limit, which may leave elements unassigned or hard constraints broken.
-        See docs/build-extensions.md, "Constructions of your own".
-        """
-        portfolio_seconds: float
-        """"best": the wall time all constructions of a start may take together; 0 = a tenth of the time limit.
-        "best" is not reproducible for a seed, "rotate" is (while the construction finishes within the time
-        limit).
-        """
 
     construction: Construction
     """The first solution s0."""
 
-    class Stop:
+    class Stop(_settings.Stop):
         """``config.stop``: When the search stops: the first limit reached."""
 
-        time_limit_seconds: float
-        unimproved_time_limit_seconds: float
-        step_limit: int
-        unimproved_step_limit: int
         target_score: tuple[int, int, int]
         """(hard, medium, soft): stop once the best score reaches this. -(2**63) on medium or soft compares hard
         only, so (0, -(2**63), -(2**63)) stops at the first feasible solution.
@@ -204,20 +190,13 @@ class SolverConfig:
     stop: Stop
     """When the search stops: the first limit reached."""
 
-    class Perturbation:
+    class Perturbation(_settings.Perturbation):
         """``config.perturbation``: When a stalled search is kicked, and the kick: a large ruin & recreate taken whatever it scores."""
-
-        enabled: bool
-        unimproved_steps: int
-        min_ruin_fraction: float
-        max_ruin_fraction: float
-        max_ruin_count: int
-        polish_steps: int
 
     perturbation: Perturbation
     """When a stalled search is kicked, and the kick: a large ruin & recreate taken whatever it scores."""
 
-    class CustomMoves:
+    class CustomMoves(_settings.CustomMoves):
         """``config.custom_moves``: A step's move: this use case's own moves, each with an equal part of their share of steps (one part stays with the small moves); and your own in C++ (`libraries`)."""
 
         serial_schedule: bool
@@ -229,12 +208,6 @@ class SolverConfig:
         """The share of the steps left by the built-in strategies that the serial schedule move and the small moves
         divide equally (0.2: the move has a tenth of them). The move costs a few passes over the schedule.
         """
-        libraries: Sequence[MoveLibrary]
-        """Moves of your own in C++, from `optimaru.moves.build` or `optimaru.moves.load`. None by default. See
-        docs/move-libraries.md.
-        """
-        library_share: float
-        """The part of all steps, 0 to 1, that the libraries' moves take together (0.1)."""
 
     custom_moves: CustomMoves
     """A step's move: this use case's own moves, each with an equal part of their share of steps (one part stays with the small moves); and your own in C++ (`libraries`)."""
@@ -259,22 +232,15 @@ class SolverConfig:
     acceptance: Acceptance
     """Whether the candidate becomes the current solution."""
 
-    class RuinRecreate:
+    class RuinRecreate(_settings.RuinRecreate):
         """``config.ruin_recreate``: The ruin operators, their adaptive selection and the repair, shared by the kick and the strategies that ruin."""
-
-        operator_decay: float
-        rewards: list[float]
 
     ruin_recreate: RuinRecreate
     """The ruin operators, their adaptive selection and the repair, shared by the kick and the strategies that ruin."""
 
-    class Run:
+    class Run(_settings.Run):
         """``config.run``: Seeds, parallel starts and debugging aids."""
 
-        random_seed: int
-        parallel_solver_count: int
-        full_assert: bool
-        """Check every incremental score against a full recompute (debugging, much slower)."""
         on_new_best: Callable[[int, Score], None] | None
         """Called on every new best solution with (step, score). The score has the levels of the final
         schedule.score.
@@ -287,7 +253,7 @@ class Solver:
     def __init__(self, config: SolverConfig = ...) -> None: ...
     def solve(self, schedule: ProjectJobSchedule) -> None:
         """Solves in place: fills mode_delay, the derived dates and schedule.score. Pinned allocations keep their
-        value; one that is unassigned is first set to (first mode, delay 0).
+        value and need one (ValueError); an unassigned SOURCE or SINK is first set to (first mode, delay 0).
         """
 
     def solve_with_constraints(self, schedule: ProjectJobSchedule, constraints: Iterable[Any] | None = ...) -> None:
@@ -325,16 +291,6 @@ def explain_placements(schedule: ProjectJobSchedule, constraints: Iterable[Any] 
     """For each placed one, the score at its best other value ("alternative"), by constraint. For each unplaced
     one, its best place and "blocked_by". Read-only.
     """
-
-class ConstraintInfo(NamedTuple):
-    """One row of the constraint catalog."""
-
-    name: str
-    default_level: Literal["hard", "medium", "soft"]
-    default_weight: float
-    level_flippable: bool
-    reward: bool
-    default_enabled: bool
 
 def constraint_info() -> list[ConstraintInfo]:
     """The constraint catalog, in list_constraints() order. The last row, disruption_cost, is in no default set: it

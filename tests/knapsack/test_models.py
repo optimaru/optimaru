@@ -9,6 +9,8 @@ from pydantic import ValidationError
 from optimaru import knapsack
 from optimaru.knapsack.models import ItemModel, KnapsackProblemModel, SelectionGroupModel
 
+from .._settings import step_limited
+
 FIXTURES = Path(__file__).parent / "fixtures"
 
 
@@ -63,7 +65,7 @@ def test_from_core_round_trips_the_facts_and_fills_the_results():
 
 def test_from_core_of_a_solved_core_fills_the_totals():
     core = rich().to_core()
-    knapsack.solve(core, time_limit_seconds=0.2, random_seed=1)
+    knapsack.solve(core, config=step_limited(knapsack, 10_000), random_seed=1)
     back = KnapsackProblemModel.from_core(core)
     selected = [item for item in back.items if item.selected]
     assert back.total_weight == sum(item.weight for item in selected) == core.total_weight()
@@ -89,7 +91,7 @@ def test_solving_the_model_returns_a_new_solved_model():
     problem = rich()
     problem.warm_start = True
     before = problem.model_dump()
-    model = knapsack.solve(problem, time_limit_seconds=0.2, random_seed=3)
+    model = knapsack.solve(problem, config=step_limited(knapsack, 10_000), random_seed=3)
     assert isinstance(model, KnapsackProblemModel) and model is not problem
     assert problem.model_dump() == before  # the model passed in stays the problem it was
     result = knapsack.calculate_score(model.model_copy(deep=True))

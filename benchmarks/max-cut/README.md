@@ -2,10 +2,10 @@
 
 The [`max-cut`](../../docs/use-cases/max-cut) use case against **OR-Tools CP-SAT**
 ([`cpsat/`](cpsat), package `max_cut_cpsat`). The CP-SAT model implements the
-same constraints under the same names and units — one external-solver
+same constraints under the same names and units, one external-solver
 `ConstraintPlugin` per constraint ([`external_solver.max_cut.constraints`](https://github.com/optimaru/external-solver/blob/v0.3.1/src/external_solver/max_cut/constraints.py)), each a
 subclass of the domain spec with its defaults read from
-`max_cut.constraint_info()` — so both answers are rescored by the use case's
+`max_cut.constraint_info()`, so both answers are rescored by the use case's
 own evaluator. The model has one bool per vertex (its side) and one per edge
 (crossed); every term is an exact function of the sides (equalities, not
 one-sided bounds), and the first vertex is put on side 0 when nothing is fixed
@@ -69,5 +69,5 @@ Every cell is the score of that solver's final solution under the use case's own
 | g800-2 | 800 vertices / 4863 edges | **0hard/19738soft** | 0hard/19278soft |
 | g1600 | 1600 vertices / 9516 edges | **0hard/38981soft** | 0hard/37248soft |
 
-Measured 2026-12-27 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 1. The engine runs single-threaded; CP-SAT uses 8 workers and its budget starts once its model is built. Single runs — treat small differences as noise. How the runs were made: [benchmarks/README.md](../README.md#publishing-results).
+Measured 2026-12-27 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 1. The engine runs single-threaded; CP-SAT uses 8 workers and its budget starts once its model is built. Single runs: treat small differences as noise. How the runs were made: [benchmarks/README.md](../README.md#publishing-results).
 <!-- results:end -->

@@ -6,6 +6,8 @@ import optimaru.container_loading as cl
 from optimaru.container_loading.constraints import DisruptionCost, get_constraints
 from optimaru.container_loading.models import ContainerLoadingProblemModel
 
+from .._settings import step_limited
+
 #: Two containers where one would do: a plan a plain solve would not keep.
 SPREAD = {"containers": [{"id": "c0", "items": ["i0", "i1", "i2"]}, {"id": "c1", "items": ["i3", "i4", "i5"]}]}
 SPREAD_ORDERS = {container["id"]: container["items"] for container in SPREAD["containers"]}
@@ -47,7 +49,7 @@ def test_a_heavy_disruption_cost_keeps_the_reference_containers_of_a_grown_probl
     assert _orders(reference) == SPREAD_ORDERS
     given = reference.model_dump(mode="json") if as_dict else reference
     picks = [*get_constraints(), DisruptionCost(reference=given, weight=1000)]
-    kept = cl.solve(_problem(7), time_limit_seconds=0.3, random_seed=2, constraints=picks)  # one item more
+    kept = cl.solve(_problem(7), config=step_limited(cl, 2_000), random_seed=2, constraints=picks)  # one item more
     orders = _orders(kept)
     assert set(orders["c0"]) >= {"i0", "i1", "i2"} and set(orders["c1"]) >= {"i3", "i4", "i5"}
     assert cl.disruption(kept, reference).changed == 0

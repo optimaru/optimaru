@@ -36,7 +36,7 @@ from pydantic import Field, model_validator
 
 from .. import _api, _placements, _routing
 from .._constraint import ParameterUse, is_set
-from .._models import SolveRequest, StrictModel, apply_solver_parameters, move_libraries_of
+from .._models import SolveRequest, StrictModel, request_config
 from .._routing import (
     DEFAULT_PROFILE,
     MISSING_TRAVEL_VALUE,
@@ -46,9 +46,15 @@ from .._routing import (
     profile_job_rules,
     profile_matrices,
 )
-from .._solve import DisruptionReport, check_parameters, disruption_report
+from .._solve import (
+    FIRST_FEASIBLE_LIMIT_WITH_MEDIUM,
+    DisruptionReport,
+    check_parameters,
+    disruption_report,
+    solve_in_place,
+)
 from . import _core
-from .constraints import get_constraints
+from .constraints import DisruptionCost, get_constraints
 
 __all__ = [
     "DEFAULT_PROFILE",
@@ -454,6 +460,18 @@ class RoutePlanRequest(SolveRequest):
 
     model_input: RoutingInput = Field(description="The problem to solve.")
 
+    def to_core(self) -> "_core.VehicleRoutePlan":
+        return to_plan(self.model_input)
+
+    def checked_constraints(self, core: "_core.VehicleRoutePlan", constraints):
+        return check_parameters(
+            parameter_uses(self.model_input),
+            constraints,
+            get_constraints,
+            lambda picks: _core.constraint_costs(core, picks),
+            reference=lambda solution: disruption_reference(self, solution),
+        )
+
 
 class VisitStop(StrictModel):
     visit_id: str = Field(description="Id of the visit.")
@@ -758,17 +776,6 @@ def parameter_uses(model_input: RoutingInput) -> list[ParameterUse]:
     return uses
 
 
-def _scoring_constraints(request: RoutePlanRequest, plan, constraints):
-    """The constraints `solve_request` would score ``request`` on (None = the defaults)."""
-    constraints = check_parameters(
-        parameter_uses(request.model_input),
-        constraints,
-        get_constraints,
-        lambda picks: _core.constraint_costs(plan, picks),
-    )
-    return constraints
-
-
 @_api.request_solve("vehicle-routing", "RouteSolution")
 def solve_request(request: RoutePlanRequest, *, constraints=None) -> RouteSolution:
     """Solve a request and return the solution as a model.
@@ -777,30 +784,10 @@ def solve_request(request: RoutePlanRequest, *, constraints=None) -> RouteSoluti
     request that sets a parameter whose costs the selection leaves out is refused with ValueError
     (`parameter_uses`).
     """
-    plan = to_plan(request.model_input)
-    constraints = check_parameters(
-        parameter_uses(request.model_input),
-        constraints,
-        get_constraints,
-        lambda picks: _core.constraint_costs(plan, picks),
-        reference=lambda solution: disruption_reference(request, solution),
-    )
-
-    cfg = _core.SolverConfig()
-    cfg.stop.time_limit_seconds = request.time_limit_seconds
-    cfg.run.random_seed = request.random_seed
-    cfg.run.parallel_solver_count = request.parallel_solver_count
-    cfg.run.full_assert = request.full_assert
-    apply_solver_parameters(cfg, request.solver_parameters)
-    cfg.custom_moves = move_libraries_of(request)
-    if request.stop_at_first_feasible:
-        # Hard 0; -(2**63) on medium and soft is "no floor".
-        cfg.stop.target_score = (0, -(2**63), -(2**63))
-    solver = _core.Solver(cfg)
-    if constraints is None:
-        solver.solve(plan)
-    else:
-        solver.solve_with_constraints(plan, constraints)
+    plan = request.to_core()
+    constraints = request.checked_constraints(plan, constraints)
+    config = request_config(_core.SolverConfig, request, FIRST_FEASIBLE_LIMIT_WITH_MEDIUM)
+    solve_in_place(_core.Solver(config), plan, constraints)
 
     routes: dict[str, list[VisitStop]] = {}
     assigned: set[str] = set()
@@ -859,9 +846,7 @@ def disruption(
     the same by the vehicle id they left. ``reordered``: the visits whose predecessor on their route changed.
     `reference` may come from an earlier request (`disruption_reference`).
     """
-    from .constraints import DisruptionCost
-
-    plan = to_plan(with_initial_solution(request, solution).model_input)
+    plan = with_initial_solution(request, solution).to_core()
     earlier = disruption_reference(request, reference)
     units = [vehicle.id for vehicle in request.model_input.vehicles] + ["(unassigned)"]
     return disruption_report(_core.constraint_costs, DisruptionCost, plan, earlier, units)
@@ -887,7 +872,7 @@ def disruption_reference(
     data = request.model_dump()
     for vehicle in data["model_input"]["vehicles"]:
         vehicle["initial_route"] = known.get(vehicle["id"], [])
-    return to_plan(RoutePlanRequest.model_validate(data).model_input)
+    return RoutePlanRequest.model_validate(data).to_core()
 
 
 def recommend_request(
@@ -901,8 +886,8 @@ def recommend_request(
     function, as for `solve_request`. Local and read-only: never sent to the optimaru API. A visit in a group of
     several, or a reload stop, is refused with ValueError.
     """
-    plan = to_plan(request.model_input)
-    constraints = _scoring_constraints(request, plan, constraints)
+    plan = request.to_core()
+    constraints = request.checked_constraints(plan, constraints)
     return _placements.as_json(_core.recommend_placements(plan, visit_id, top=top, constraints=constraints))
 
 
@@ -913,6 +898,6 @@ def explain_request(request: RoutePlanRequest, *, constraints=None) -> dict[str,
     the plan with it unassigned, an unassigned one's its best place and the constraints in the way
     (``"blocked_by"``). Visits in a group of several are under ``"skipped"``. Local and read-only.
     """
-    plan = to_plan(request.model_input)
-    constraints = _scoring_constraints(request, plan, constraints)
+    plan = request.to_core()
+    constraints = request.checked_constraints(plan, constraints)
     return _placements.as_json(_core.explain_placements(plan, constraints=constraints))

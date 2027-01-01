@@ -6,6 +6,8 @@ import optimaru.conference_scheduling as cs
 from optimaru.conference_scheduling.constraints import DisruptionCost, get_constraints
 from optimaru.conference_scheduling.models import ConferenceScheduleModel
 
+from .._settings import step_limited
+
 
 def _problem():
     return ConferenceScheduleModel.from_core(cs.generate_demo_data())
@@ -30,7 +32,7 @@ def _moved(plan, earlier):
 
 
 def test_the_report_counts_the_talks_that_left_their_timeslot_and_room():
-    reference = cs.solve(_problem(), time_limit_seconds=0.2, random_seed=1)
+    reference = cs.solve(_problem(), config=step_limited(cs, 10_000), random_seed=1)
     assert cs.disruption(reference, reference) == (0, {}, None)
     changed = reference.model_copy(deep=True)
     # A pinned talk keeps the problem's value.
@@ -50,9 +52,9 @@ def test_the_report_counts_the_talks_that_left_their_timeslot_and_room():
 
 @pytest.mark.parametrize("as_dict", [False, True])
 def test_a_heavy_disruption_cost_keeps_the_reference_schedule_of_a_grown_conference(as_dict):
-    reference = cs.solve(_without_last_talk(), time_limit_seconds=0.3, random_seed=1)
+    reference = cs.solve(_without_last_talk(), config=step_limited(cs, 10_000), random_seed=1)
     given = reference.model_dump(mode="json") if as_dict else reference
     picks = [*get_constraints(), DisruptionCost(reference=given, weight=10**6)]
-    kept = cs.solve(_problem(), time_limit_seconds=0.5, random_seed=2, constraints=picks)  # one talk more
+    kept = cs.solve(_problem(), config=step_limited(cs, 10_000), random_seed=2, constraints=picks)  # one talk more
     assert _moved(kept, reference) == []
     assert cs.disruption(kept, reference).changed == 0

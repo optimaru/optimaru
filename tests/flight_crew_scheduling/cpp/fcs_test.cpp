@@ -5,69 +5,18 @@
 #include <random>
 #include <stdexcept>
 #include <string>
-#include <vector>
 
 #include "fcs/constraints.hpp"
 #include "fcs/model/domain.hpp"
 #include "fcs/score/calculation/score_calculator.hpp"
 #include "fcs/solver.hpp"
+#include "fcs_fixtures.hpp"
 #include "optimaru/solution/editor.hpp"
-#include "optimaru/testing/check.hpp"
 
 using namespace fcs;
+using namespace fcs_test;
 
 namespace {
-
-using optimaru::testing::check;
-using optimaru::testing::failures;
-
-void checkScore(const std::string& label, const Score& actual, long expectedHard,
-                double expectedSoft) {
-    const bool ok = (actual.hard == expectedHard && std::fabs(actual.soft - expectedSoft) < 1e-9);
-    std::printf("  [%s] %-46s got=%s expected=%ldhard/%gsoft\n", ok ? "PASS" : "FAIL",
-                label.c_str(), actual.str().c_str(), expectedHard, expectedSoft);
-    if (!ok) ++failures;
-}
-
-// `airportCount` airports and `employeeCount` crew members with the same skill and home airport 0.
-FlightCrewSchedule makeBase(int airportCount, int employeeCount) {
-    FlightCrewSchedule s;
-    for (int a = 0; a < airportCount; ++a)
-        s.airports.push_back({"A" + std::to_string(a), "", 0.0, 0.0});
-    for (int e = 0; e < employeeCount; ++e) {
-        Employee employee;
-        employee.id = std::to_string(e);
-        employee.name = "E" + std::to_string(e);
-        employee.homeAirport = 0;
-        employee.skills = {"Pilot"};
-        s.employees.push_back(employee);
-    }
-    return s;
-}
-
-int addFlight(FlightCrewSchedule& s, int departureAirport, Minutes departure, int arrivalAirport,
-              Minutes arrival) {
-    Flight flight;
-    flight.flightNumber = "F" + std::to_string(s.flights.size());
-    flight.departureAirport = departureAirport;
-    flight.departureUTC = departure;
-    flight.arrivalAirport = arrivalAirport;
-    flight.arrivalUTC = arrival;
-    s.flights.push_back(flight);
-    return static_cast<int>(s.flights.size()) - 1;
-}
-
-int addAssignment(FlightCrewSchedule& s, int flight, int employee,
-                  const std::string& requiredSkill = "Pilot") {
-    FlightAssignment assignment;
-    assignment.id = std::to_string(s.flightAssignments.size());
-    assignment.flight = flight;
-    assignment.indexInFlight = static_cast<int>(s.flightAssignments.size()) + 1;
-    assignment.requiredSkill = requiredSkill;
-    assignment.employee = employee;
-    s.flightAssignments.push_back(assignment);
-    return static_cast<int>(s.flightAssignments.size()) - 1;
-}
 
 // Each constraint alone, against scores computed by hand.
 void verifyConstraints() {
@@ -264,28 +213,6 @@ void verifyConstraints() {
     std::printf("\n");
 }
 
-// A random instance for the incremental check and the solves.
-FlightCrewSchedule buildRandomInstance(int flightCount, int employeeCount, std::uint64_t seed) {
-    std::mt19937_64 rng(seed);
-    FlightCrewSchedule s = makeBase(4, employeeCount);
-    const std::vector<std::string> skills = {"Pilot", "Flight attendant"};
-    for (int e = 0; e < employeeCount; ++e) {
-        s.employees[e].homeAirport = static_cast<int>(rng() % 4);
-        s.employees[e].skills = {skills[rng() % 2]};
-        if (rng() % 4 == 0) s.employees[e].unavailableDays = {static_cast<DayIndex>(rng() % 3)};
-    }
-    for (int f = 0; f < flightCount; ++f) {
-        const int dep = static_cast<int>(rng() % 4);
-        const int arr = static_cast<int>(rng() % 4);  // same airport allowed
-        const Minutes depTime = static_cast<Minutes>(rng() % (3 * 24)) * 60;
-        const Minutes duration = 60 + static_cast<Minutes>(rng() % (12 * 60));
-        const int flight = addFlight(s, dep, depTime, arr, depTime + duration);
-        addAssignment(s, flight, -1, skills[rng() % 2]);
-        if (rng() % 2 == 0) addAssignment(s, flight, -1, skills[rng() % 2]);
-    }
-    return s;
-}
-
 // Random changes and swaps (unassignments included) through the Editor: the kept-up score of the
 // default assembly equals the full recompute.
 void verifyIncremental() {
@@ -345,6 +272,7 @@ void verifyFullAssertSolve() {
 
     Solver::Config config;
     config.time_limit = std::chrono::seconds(2);
+    config.step_limit = 5000;
     config.seed = 3;
     config.score_checks = optimaru::ScoreChecks::Full;
     // Kick early, so that ScoreChecks::Full covers ruin and recreate too.
@@ -359,9 +287,9 @@ void verifyFullAssertSolve() {
         final = s.score;
     } catch (const optimaru::ScoreMismatchError& e) {
         corrupted = true;
-        std::printf("  ScoreCorruptionError: %s\n", e.what());
+        std::printf("  ScoreMismatchError: %s\n", e.what());
     }
-    check(!corrupted, "2s FULL_ASSERT solve without score corruption");
+    check(!corrupted, "FULL_ASSERT solve without score corruption");
     if (!corrupted) {
         const Score recomputed = ScoreCalculator::score(s);
         check(final.hard == recomputed.hard && std::fabs(final.soft - recomputed.soft) < 1e-9,
@@ -379,6 +307,7 @@ void verifyPinnedSolve() {
 
     Solver::Config config;
     config.time_limit = std::chrono::seconds(1);
+    config.step_limit = 20000;
     config.seed = 5;
     Solver solver(config);
     solver.solve(s);

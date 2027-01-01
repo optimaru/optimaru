@@ -70,6 +70,7 @@ print(solution.model_dump_json())        # ready to send over the wire
 - A request takes its seed as `random_seed` and its search settings in `settings`, by group: `{"custom_moves": {"employee_unassign": true}}`. [One way to solve](../../solving.md) lists the other fields.
 - A field that acts only through a cost (`desired_shifts`, `required_skill`, ...) is refused with `ValueError` when the constraints leave that cost out: [Parameters and their costs](../../input-fields.md). `desired_shift_cost` is off by default, so `desired_shifts` needs it picked. Engine objects are not checked.
 - `recommend_request(request, shift_id)` and `explain_request(request)` in `models` are the two placement functions in JSON values. They read the plan from each shift's `worker`.
+- `request.to_core()` is the request's problem as an `EmployeeSchedule`.
 - `disruption(request, solution, reference)` counts the shifts that changed worker since an earlier solution.
 - With an API key set, a request is solved on the [optimaru API](../../api.md). An `EmployeeSchedule` is then refused, because the API cannot solve in place.
 

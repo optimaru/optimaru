@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-from ..._constraint import EnterpriseConstraint
+from ..._enterprise_constraint import EnterpriseConstraint
 from ._common import _Scoped
 
 
@@ -17,9 +17,9 @@ class WeekendShareImbalanceCost(_Scoped, EnterpriseConstraint):
         "0 = Monday). One unit of cost is one weekend; 0 means everyone works as many weekends."
     )
     description_ko = (
-        "주말 근무가 가장 많은 직원과 가장 적은 직원의 차이입니다. 토요일이나 일요일에 근무가 하나라도 있으면 그 주말을 "
-        "일한 것으로 셉니다(first_weekday는 0일째의 요일, 0 = 월요일). 주말 하나가 비용 1이며, 0이면 모두 같은 수의 "
-        "주말을 일합니다."
+        "주말 근무가 가장 많은 직원과 가장 적은 직원의 차이입니다. 토요일이나 일요일에 근무가 하나라도 있으면 그 "
+        "주말은 일한 주말로 계산합니다(first_weekday는 0일째의 요일, 0 = 월요일). 주말 하나가 비용 1이며, 0이면 모두 "
+        "같은 수의 주말을 일합니다."
     )
     bounds = {"first_weekday": {"ge": 0, "le": 6}}
     first_weekday: int = 0

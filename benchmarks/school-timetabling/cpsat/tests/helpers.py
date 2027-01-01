@@ -4,11 +4,11 @@ Subjects and classes are generated from the course definitions, so each test
 can spell out just the constraint it checks.
 """
 
-from teacher_scheduling.domain.entities import ClassGroup, Course, Room, Subject, Teacher, TimeSlot
-from teacher_scheduling.domain.enums import Weekday
-from teacher_scheduling.domain.problem import SchoolCalendar, TimetableProblem
-from teacher_scheduling.solver.config import ObjectiveWeights, SolverConfig
-from teacher_scheduling.solver.solver import solve
+from school_timetabling_cpsat.model.domain.entities import ClassGroup, Course, Room, Subject, Teacher, TimeSlot
+from school_timetabling_cpsat.model.domain.enums import Weekday
+from school_timetabling_cpsat.model.domain.problem import SchoolCalendar, TimetableProblem
+from school_timetabling_cpsat.model.solver.config import ObjectiveWeights, SolverConfig
+from school_timetabling_cpsat.model.solver.solver import solve
 
 # Hard-constraint tests solve as a pure satisfaction problem, without an objective.
 NO_WEIGHTS = ObjectiveWeights(

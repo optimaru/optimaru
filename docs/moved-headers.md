@@ -1,7 +1,20 @@
 # Moved headers
 
-0.20.0 renamed folders. The old paths have no forwarding headers, so an extension written for 0.19.1 or
-earlier changes its includes. File names are the same, and include guards follow the new paths.
+The old paths have no forwarding headers: an extension written for an earlier version changes its includes.
+
+## After 0.22.0
+
+| Before | Now |
+| --- | --- |
+| `bp/move/custom/moves.hpp` | `bp/move/custom/empty_bin_move.hpp`, `repack_move.hpp`, `trade_move.hpp` |
+| `ks/move/custom/moves.hpp` | `ks/move/custom/core_repack_move.hpp` |
+| `pjs/move/custom/moves.hpp` | `pjs/move/custom/serial_schedule_move.hpp` |
+| `vrp/score/constraint/route_geometry.hpp`, `pdp/score/constraint/route_geometry.hpp` | `optimaru/score/constraint/geo.hpp` |
+| `optimaru/python/solver_config.hpp` | `optimaru/python/config_binding.hpp` |
+
+## 0.20.0
+
+0.20.0 renamed folders. File names are the same, and include guards follow the new paths.
 
 In a use case:
 

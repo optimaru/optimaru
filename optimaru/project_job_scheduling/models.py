@@ -20,6 +20,7 @@ from .._constraint import ParameterUse, is_set
 from .._models import SolveRequest, StrictModel, entities_by_id, solution_dict, solve_model_request
 from .._solve import DisruptionReport, disruption_report
 from . import _core
+from .constraints import DisruptionCost
 
 __all__ = [
     "JOB_TYPES",
@@ -372,8 +373,6 @@ def disruption(solved, reference) -> DisruptionReport:
     ``by_unit``: the same by the engine value they left (``delay * max_mode_count + mode_slot``). Allocations
     the reference leaves out are new and never count, nor do SOURCE, SINK and pinned ones.
     """
-    from .constraints import DisruptionCost
-
     plan = with_initial_solution(solved, solved).to_core()
     earlier = with_initial_solution(solved, reference).to_core()
     return disruption_report(_core.constraint_costs, DisruptionCost, plan, earlier)

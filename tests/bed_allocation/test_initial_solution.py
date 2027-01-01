@@ -8,6 +8,8 @@ import optimaru.bed_allocation as ba
 from optimaru.bed_allocation.demo import generate_demo_data
 from optimaru.bed_allocation.models import BedPlanModel
 
+from .._settings import step_limited
+
 FIXTURES = Path(__file__).parent / "fixtures"
 
 
@@ -49,7 +51,7 @@ def test_complete_seed_skips_construction():
 @pytest.mark.parametrize("as_json", [False, True])
 def test_solved_result_feeds_back(as_json):
     plan = generate_demo_data()
-    solved = ba.solve(plan, time_limit_seconds=0.5, random_seed=1)
+    solved = ba.solve(plan, config=step_limited(ba, 10_000), random_seed=1)
     solution = solved.model_dump(mode="json") if as_json else solved
     seeded = ba.with_initial_solution(plan, solution)
     assert _beds(seeded) == _beds(solved)
@@ -146,7 +148,7 @@ def test_seeded_solve_is_not_worse_than_the_seed():
     plan = generate_demo_data()
     seeded = ba.with_initial_solution(plan, _non_greedy_seed(plan))
     start = _construct(seeded)
-    assert _score(ba.solve(seeded, time_limit_seconds=0.3, random_seed=1)) >= _score(start)
+    assert _score(ba.solve(seeded, config=step_limited(ba, 10_000), random_seed=1)) >= _score(start)
 
 
 def test_a_restart_from_a_plan_finds_the_same_under_a_larger_budget():

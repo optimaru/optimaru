@@ -3,7 +3,7 @@ from optimaru import bin_packing
 from optimaru.bin_packing.models import BinPackingProblemModel
 
 
-def test_the_review_instance_is_reproduced() -> None:
+def test_the_coloured_instance_is_reproduced() -> None:
     data = quality_bench.instances()["sq1"]()
     assert len(data["items"]) == 120
     assert len(data["conflicts"]) == 10
@@ -14,7 +14,7 @@ def test_the_review_instance_is_reproduced() -> None:
 
 def test_plain_twins_keep_the_weights_and_drop_the_rest() -> None:
     built = quality_bench.instances()
-    for name in quality_bench.REVIEW_SEEDS:
+    for name in quality_bench.COLOURED_SEEDS:
         coloured, plain = built[name](), built[f"plain-{name}"]()
         assert [item["weight"] for item in plain["items"]] == [item["weight"] for item in coloured["items"]]
         assert not plain["conflicts"]

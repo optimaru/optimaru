@@ -31,14 +31,8 @@ optimaru::Settings buildEngineConfig(const Solver::Config& config,
         };
     }
     engineConfig.stop.target_score = toEngineScoreLimit(config.target_score);
-    engineConfig.acceptance.history_length =
-            config.history_length != 0
-                    ? config.history_length
-                    : std::clamp<std::size_t>(8 * solution.tasks.size(), 400, 3200);
-    // A limit that comes before late acceptance has converged ends on a descent
-    // (AcceptanceSettings::closing_descent). Not for a length the caller set: that one may converge
-    // at the limit.
-    if (config.history_length == 0) engineConfig.acceptance.closing_descent = 0.1;
+    optimaru::set_late_acceptance(engineConfig.acceptance, config.history_length,
+                                  std::clamp<std::size_t>(8 * solution.tasks.size(), 400, 3200));
     auto& moves = engineConfig.moves;
     moves.relocate_weight = config.relocate_weight;
     moves.list_swap_weight = config.list_swap_weight;

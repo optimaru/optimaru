@@ -9,6 +9,8 @@ from pydantic import ValidationError
 import optimaru.quadratic_assignment as qap
 from optimaru.quadratic_assignment.models import ForbiddenAssignmentModel, QuadraticAssignmentProblemModel
 
+from .._settings import step_limited
+
 FIXTURES = Path(__file__).parent / "fixtures"
 
 
@@ -108,7 +110,7 @@ def test_from_core_of_an_unscored_core_leaves_the_score_empty():
 
 def test_from_core_of_a_solved_core_fills_the_results():
     core = rich().to_core()
-    qap.solve(core, time_limit_seconds=0.2, random_seed=1)
+    qap.solve(core, config=step_limited(qap, 10_000), random_seed=1)
     back = QuadraticAssignmentProblemModel.from_core(core)
     assert sorted(back.assignment.values()) == sorted(back.facilities)
     assert back.total_cost == core.total_cost() == core.flow_distance_cost() + core.assignment_cost()
@@ -129,7 +131,7 @@ def test_solving_the_model_returns_a_new_solved_model_and_leaves_the_input_alone
     problem = rich()
     problem.warm_start = True
     before = problem.model_dump()
-    model = qap.solve(problem, time_limit_seconds=0.2, random_seed=3)
+    model = qap.solve(problem, config=step_limited(qap, 10_000), random_seed=3)
     assert isinstance(model, qap.QuadraticAssignmentProblemModel) and model is not problem
     assert problem.model_dump() == before
     result = qap.calculate_score(model.model_copy(deep=True))

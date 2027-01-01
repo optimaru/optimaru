@@ -18,8 +18,7 @@ class UndesiredDayCost(_Scoped):
         "One unit of cost is one minute (one shift with per_day); 0 means nobody works on a day they wanted off."
     )
     description_ko = (
-        "직원이 피하고 싶다고 한 날에 배정된 근무 시간을 분 단위로 더하고, per_day이면 그런 근무를 하나씩 셉니다"
-        "(고정 근무는 세지 않습니다). "
-        "1분(per_day이면 근무 하나)이 비용 1이며, 0이면 아무도 기피일에 일하지 않습니다."
+        "직원이 피하고 싶다고 한 날에 배정된 근무 시간(분)을 더합니다. per_day이면 시간 대신 근무 수를 더합니다. 고정 "
+        "근무는 제외합니다. 1분(per_day이면 근무 하나)이 비용 1이며, 0이면 아무도 기피일에 일하지 않습니다."
     )
     per_day: bool = False

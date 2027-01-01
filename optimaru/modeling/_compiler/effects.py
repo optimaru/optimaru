@@ -1,6 +1,6 @@
-"""Whether Python can be asked beforehand what a call answers.
+"""Decides whether Python can compute the result of a call beforehand.
 
-Not when the call has a side effect (it appends to a log, it prints) or answers differently every time (a random
+It cannot when the call has a side effect (it appends to a log, it prints) or a different result every time (a random
 number, the clock). Filling a memo dict is allowed.
 """
 
@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import ast
 import datetime
+import dis
 from collections.abc import Iterator, Mapping
 from types import CodeType, FunctionType, ModuleType
 from typing import Any
@@ -35,8 +36,8 @@ _STORES = {"STORE_GLOBAL", "DELETE_GLOBAL", "STORE_ATTR", "DELETE_ATTR", "STORE_
 
 
 def effect_of(function: Any, known: dict[int, str | None]) -> str | None:
-    """Why Python cannot be asked beforehand, in words that follow the function's name; None when it can. `known`
-    has the answers so far, by the id of the function.
+    """Return why the function cannot be computed beforehand, as words that follow its name, or None when it can.
+    `known` stores the results by the id of the function.
     """
     if id(function) in known:
         return known[id(function)]
@@ -82,7 +83,9 @@ def _effect(function: Any, known: dict[int, str | None]) -> str | None:
 
 
 def effect_of_expression(node: ast.expr, names: Mapping[str, Any], known: dict[int, str | None]) -> str | None:
-    """The same of a whole expression, whose names are the caller's; it begins with what does it."""
+    """Return why an expression cannot be computed beforehand, or None. `names` are the caller's names, and the text
+    begins with the call or name at fault.
+    """
     return _done(node, names, known, inside=False)
 
 
@@ -98,9 +101,9 @@ def _names_of(code: CodeType) -> list[str]:
 
 
 def _is_suspect(code: CodeType) -> bool:
-    """Whether the bytecode stores something somewhere, or calls what is named like a method that does."""
-    import dis
-
+    """Whether the bytecode stores into an object or an outer variable, or uses the name of a method or a module that
+    may have a side effect.
+    """
     if not CHANGING.isdisjoint(_names_of(code)) or not set(_names_of(code)).isdisjoint(_MODULES):
         return True
     for part in _codes(code):
@@ -113,7 +116,7 @@ def _is_suspect(code: CodeType) -> bool:
 
 
 def _done(node: ast.AST, names: Mapping[str, Any], known: dict[int, str | None], *, inside: bool) -> str | None:
-    """What a function (`inside`) or an expression does besides answering."""
+    """Return the side effect of a function (`inside`) or of an expression, or None."""
     own = {part.id for part in ast.walk(node) if isinstance(part, ast.Name) and isinstance(part.ctx, ast.Store)}
     given = _changed_parameters(node) if inside else set()
     memos = {id(target) for part in ast.walk(node) if isinstance(part, ast.Assign) for target in _memo(part)}
@@ -157,7 +160,7 @@ def _done(node: ast.AST, names: Mapping[str, Any], known: dict[int, str | None],
 
 
 def _root(node: ast.expr) -> ast.expr:
-    """The name that `name.part[index].part` begins with, or what is there instead of a name."""
+    """Return the name at the start of `name.part[index].part`, or the expression there when it is not a name."""
     while True:
         if isinstance(node, (ast.Subscript, ast.Attribute)):
             node = node.value
@@ -168,7 +171,7 @@ def _root(node: ast.expr) -> ast.expr:
 
 
 def _memo(node: ast.Assign) -> list[ast.expr]:
-    """The places that an assignment fills with what does not depend on what is there."""
+    """Return the places an assignment fills without reading the container they are in, as a memo dict is filled."""
     read = {ast.dump(part) for part in ast.walk(node.value) if isinstance(part, (ast.Name, ast.Attribute))}
     return [
         part
@@ -178,7 +181,7 @@ def _memo(node: ast.Assign) -> list[ast.expr]:
 
 
 def _changed_parameters(node: ast.FunctionDef | ast.Lambda) -> set[str]:
-    """The parameters whose list or dict a function changes, or (when that cannot be told) all."""
+    """Return the parameters whose list or dict a function changes, or all of them when that is unknown."""
     arguments = node.args
     every = [*arguments.posonlyargs, *arguments.args, *arguments.kwonlyargs]
     try:
@@ -193,7 +196,7 @@ def _is_container(node: ast.Attribute, names: Mapping[str, Any], own: set[str]) 
 
 
 def _resolved(node: ast.expr, names: Mapping[str, Any], own: set[str]) -> Any:
-    """The object that a name, or an attribute of one, has in the caller's program; None when it is not known."""
+    """Return the caller's object behind a name or an attribute, or None when it is unknown."""
     if isinstance(node, ast.Name):
         return None if node.id in own else names.get(node.id)
     if isinstance(node, ast.Attribute):

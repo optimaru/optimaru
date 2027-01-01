@@ -20,14 +20,14 @@ namespace optimaru {
 // weight per bin. A shared context (assignment shape) that hears joins and leaves itself, which
 // gives a cost that is a function of the load an O(1) delta.
 //
-// A domain derives from it, names a `kKey` and calls reset() from resetOnce(); LoadConstraint below
-// does the rest:
+// A domain derives from it, names a `kKey` and calls reset() from reset_once(); LoadConstraint
+// below does the rest:
 //
 //     class FacilityLoads final : public optimaru::UnitLoads {
 //     public:
 //         static constexpr const char* kKey = "fl.loads";
-//         void resetOnce(const Problem& problem) {
-//             if (!claimReset()) return;
+//         void reset_once(const Problem& problem) {
+//             if (!claim_reset()) return;
 //             reset(problem.facilityCount(), problem.consumerCount(),
 //                   [&](int consumer) { return problem.consumers[consumer].demand; },
 //                   [&](int consumer) { return problem.consumers[consumer].facility; });
@@ -79,7 +79,7 @@ private:
 };
 
 // A unit constraint whose raw cost is a function of the unit's load, read from `Loads`, a UnitLoads
-// with a kKey and a resetOnce(solution). The subclass writes load_cost(solution, unit, load), a
+// with a kKey and a reset_once(solution). The subclass writes load_cost(solution, unit, load), a
 // whole number. A unit without members costs 0 and is not asked.
 //
 //     struct CapacityCost final : LoadConstraint<CapacityCost, Problem, FacilityLoads> {
@@ -103,7 +103,7 @@ struct LoadConstraint : UnitConstraint<Solution> {
     void bind_shared_context(SharedConstraintContext& context) override {
         loads_ = &shared_context_as<Loads>(context);
     }
-    void on_reset(const Solution& solution) override { loads_->resetOnce(solution); }
+    void on_reset(const Solution& solution) override { loads_->reset_once(solution); }
 
     double cost(const Solution& solution, int unit,
                 const std::vector<int>& members) const override {

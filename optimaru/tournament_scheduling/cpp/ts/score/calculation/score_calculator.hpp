@@ -13,13 +13,11 @@ namespace ts {
 // default weights:
 //
 //   hard    teamConflictCost                 pairs of assignments of one team on one day, C(c, 2)
-//   hard    teamUnavailabilityCost           unavailability facts whose (team, day) has an
-//   assignment
-//   medium  assignmentCountImbalanceCost     unfairness of the assignments per team, over teams
-//   with any
+//   hard    teamUnavailabilityCost           unavailability facts whose team is assigned that day
+//   medium  assignmentCountImbalanceCost     unfairness of the assignments per team, over the
+//                                            teams with any
 //   soft    confrontationCountImbalanceCost  unfairness of the same-day meetings per pair of
-//   different
-//                                            teams, over pairs with any
+//                                            different teams, over the pairs with any
 //
 // Unfairness is sqrt(sum(load^2) - sum(load)^2 / n), rounded to 6 significant digits (HALF_EVEN).
 class ScoreCalculator {
@@ -33,12 +31,10 @@ public:
 
     static std::int64_t pairs(std::int64_t n) { return n * (n - 1) / 2; }
 
-    // See optimaru::unfairnessFromAggregates (score/constraint/fairness.hpp).
-    static double unfairnessFromAggregates(std::int64_t sumOfLoads, std::int64_t sumOfSquares,
-                                           int itemCount);
-
+    // See optimaru::unfairness (score/constraint/fairness.hpp).
     static double unfairness(const std::vector<std::int64_t>& loads);
 
+private:
     // -(soft + medium * 1e6), with positive penalties. The same arithmetic as in the decomposed
     // calculator, so that ScoreChecks::Full compares equal doubles.
     static double combinedSoft(double mediumPenalty, double softPenalty) {

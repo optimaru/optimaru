@@ -32,7 +32,6 @@ from .public_benchmark import (
 
 NAME = "pickup-delivery"
 PACKAGE = "pickup_delivery_cpsat.evaluator"
-CPSAT_EXACT = True
 CPSAT_CAVEAT = ""
 
 #: Request counts of the ladder, each with instance seeds 0 and 1. At 400 requests the CP-SAT

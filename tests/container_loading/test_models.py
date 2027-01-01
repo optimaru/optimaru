@@ -16,6 +16,8 @@ from optimaru.container_loading.models import (
     with_initial_solution,
 )
 
+from .._settings import step_limited
+
 FIXTURES = Path(__file__).parent / "fixtures"
 
 
@@ -131,7 +133,7 @@ def test_the_defaults():
 def test_a_solve_fills_in_the_outputs_and_leaves_the_input_alone():
     model = small()
     before = model.model_dump()
-    solved = cl.solve(model, time_limit_seconds=0.3, random_seed=1)
+    solved = cl.solve(model, config=step_limited(cl, 2_000), random_seed=1)
     assert model.model_dump() == before
     assert isinstance(solved, ContainerLoadingProblemModel) and solved is not model
     assert (solved.score_hard, solved.score_soft, solved.containers_used) == (0, -2.0, 2)
@@ -160,7 +162,7 @@ def test_an_item_without_a_place_has_no_position():
             {"id": "ok", "length": 5, "width": 5, "height": 5, "weight": 3},
         ],
     )
-    solved = cl.solve(model, time_limit_seconds=0.2)
+    solved = cl.solve(model, config=step_limited(cl, 2_000))
     big = solved.items[0]
     assert (big.container, big.sequence, big.x, big.y, big.z) == (None, None, None, None, None)
     assert (big.placed_length, big.placed_width, big.placed_height) == (None, None, None)
@@ -176,7 +178,7 @@ def test_a_solved_model_scores_as_solved_and_solves_on():
     """to_core() loads the items and the unplaced ones after them: the same score, the same positions."""
     model = ContainerLoadingProblemModel.model_validate(van())
     model.items.append(ItemModel(id="too-long", length=3500, width=100, height=100, weight=1000))
-    solved = cl.solve(model, time_limit_seconds=1.0, random_seed=0)
+    solved = cl.solve(model, config=step_limited(cl, 2_000), random_seed=0)
     assert solved.score_hard == -1 and solved.unplaced_items == ["too-long"]
     core = solved.to_core()
     score = cl.calculate_score(core)
@@ -233,7 +235,11 @@ def test_solve_request_is_solve_with_the_request_settings():
     )
     solved = solve_request(request)
     assert (solved.score_hard, solved.score_soft) == (0, -2.0)
-    data = {"model_input": small().model_dump(), "timelimit": 0.2, "num_workers": 2}
+    data = {
+        "model_input": small().model_dump(),
+        "solver_parameters": {"stop": {"step_limit": 200}},
+        "parallel_solver_count": 2,
+    }
     assert solve_request(ContainerLoadingRequest.model_validate(data)).score_hard == 0
 
 
@@ -381,7 +387,7 @@ def test_the_stacking_inputs_go_through_to_the_engine_and_back():
     assert core.stacking_rules == [("chem", "food")]
     assert (core.containers[0].max_stack_height, core.containers[0].max_offset_width) == (8, 0.5)
     assert (core.items[2].bottom_only, core.items[3].max_stack_layers, core.items[0].stack_group) == (True, 2, "food")
-    solved = cl.solve(model, time_limit_seconds=1.0, random_seed=0)
+    solved = cl.solve(model, config=step_limited(cl, 2_000), random_seed=0)
     assert solved.score_hard == 0 and solved.unplaced_items == []
     by_id = {item.id: item for item in solved.items}
     assert by_id["pallet"].z == 0
@@ -428,7 +434,7 @@ def test_allowed_containers_and_segregation_go_through_to_the_engine_and_back():
     core = model.to_core()
     assert core.segregation_rules == [("chem", "food", None)]
     assert (core.containers[1].tags, core.items[0].allowed_containers) == (["reefer"], ["reefer"])
-    solved = cl.solve(model, time_limit_seconds=1.0, random_seed=0)
+    solved = cl.solve(model, config=step_limited(cl, 2_000), random_seed=0)
     by_id = {item.id: item for item in solved.items}
     assert solved.score_hard == 0 and by_id["milk"].container == "cold"
     assert by_id["bleach"].container != by_id["bread"].container
@@ -492,7 +498,7 @@ def test_a_type_with_a_quantity_is_its_copies_and_reports_the_used_ones():
     model = _cartons(4)
     assert [copy_id for _, copy_id, _ in model.copies()] == ["box#1", "box#2", "box#3", "box#4"]
     assert len(_cartons(10_000).copies()) == 5  # no more copies than items
-    solved = cl.solve(model, time_limit_seconds=1.0, random_seed=0)
+    solved = cl.solve(model, config=step_limited(cl, 2_000), random_seed=0)
     box = solved.containers[0]
     assert (solved.score_hard, solved.containers_used) == (0, 3)
     assert box.items is None and box.quantity == 4
@@ -509,11 +515,11 @@ def test_a_type_with_a_quantity_is_its_copies_and_reports_the_used_ones():
 
 
 def test_too_few_copies_leave_items_out_and_as_many_as_needed_does_not():
-    short = cl.solve(_cartons(2), time_limit_seconds=0.5, random_seed=0)
+    short = cl.solve(_cartons(2), config=step_limited(cl, 2_000), random_seed=0)
     assert short.score_hard == -1 and len(short.unplaced_items) == 1
     needed = _cartons(None)
     assert needed.needed_copies(needed.containers[0]) == 5  # 2 x 3 + 1 for five cubes, at most one per cube
-    solved = cl.solve(needed, time_limit_seconds=0.5, random_seed=0)
+    solved = cl.solve(needed, config=step_limited(cl, 2_000), random_seed=0)
     assert (solved.score_hard, solved.containers_used) == (0, 3)
 
 
@@ -530,18 +536,18 @@ def test_listing_copies_still_works_and_allowed_containers_name_a_type():
             ],
         }
     )
-    solved = cl.solve(model, time_limit_seconds=0.5, random_seed=0)
+    solved = cl.solve(model, config=step_limited(cl, 2_000), random_seed=0)
     by_id = {item.id: item for item in solved.items}
     assert solved.score_hard == 0
     assert by_id["milk"].container == "cold-1" and by_id["flour"].container.startswith("dry#")
 
 
 def test_a_warm_start_follows_a_change_of_quantity():
-    solved = cl.solve(_cartons(4), time_limit_seconds=0.5, random_seed=0)
+    solved = cl.solve(_cartons(4), config=step_limited(cl, 2_000), random_seed=0)
     single = _cartons(1)
     seeded = with_initial_solution(single, solved)
     assert sorted(seeded.containers[0].initial_items) == sorted(item.id for item in solved.items if item.container)
-    flat = cl.solve(single, time_limit_seconds=0.2, random_seed=0)
+    flat = cl.solve(single, config=step_limited(cl, 2_000), random_seed=0)
     as_type = with_initial_solution(_cartons(3), flat)
     assert as_type.containers[0].initial_instances == [flat.containers[0].items]
     with pytest.raises(ValueError, match="'instances' must be a list of objects"):
@@ -556,7 +562,7 @@ def test_the_instances_carry_their_axle_loads():
             {"id": "rear", "position": 10, "max_load": 1000},
         ],
     )
-    solved = cl.solve(model, time_limit_seconds=0.5, random_seed=0)
+    solved = cl.solve(model, config=step_limited(cl, 2_000), random_seed=0)
     box = solved.containers[0]
     assert box.axle_loads is None and box.instances
     assert all(instance.axle_loads and instance.axle_loads[0].after_stop is None for instance in box.instances)
@@ -571,7 +577,7 @@ def test_items_that_cannot_share_a_box_each_get_a_copy():
         }
     )
     assert model.needed_copies(model.containers[0]) == 10
-    solved = cl.solve(model, time_limit_seconds=0.5, random_seed=0)
+    solved = cl.solve(model, config=step_limited(cl, 2_000), random_seed=0)
     assert (solved.score_hard, solved.containers_used) == (0, 10)
 
 
@@ -585,7 +591,7 @@ def test_two_types_number_their_instances_apart():
             "items": [{"id": f"c{i}", "length": 4, "width": 4, "height": 4, "rotations": "fixed"} for i in range(5)],
         }
     )
-    solved = cl.solve(model, time_limit_seconds=1.0, random_seed=0)
+    solved = cl.solve(model, config=step_limited(cl, 2_000), random_seed=0)
     assert solved.score_hard == 0
     for container in solved.containers:
         assert [instance.id for instance in container.instances] == [

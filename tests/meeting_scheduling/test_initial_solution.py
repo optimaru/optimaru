@@ -5,6 +5,8 @@ import pytest
 import optimaru.meeting_scheduling as ms
 from optimaru.meeting_scheduling.models import MeetingScheduleModel, generate_demo_data
 
+from .._settings import step_limited
+
 
 def _slots(model):
     return {assignment.id: assignment.grain_room for assignment in model.meeting_assignments}
@@ -46,7 +48,7 @@ def test_complete_seed_skips_construction():
 @pytest.mark.parametrize("as_json", [False, True])
 def test_solved_result_feeds_back(as_json):
     problem = generate_demo_data()
-    solved = ms.solve(problem, time_limit_seconds=0.3, random_seed=1)
+    solved = ms.solve(problem, config=step_limited(ms, 10_000), random_seed=1)
     solution = solved.model_dump(mode="json") if as_json else solved
     result = _construct(ms.with_initial_solution(problem, solution))
     assert isinstance(result, MeetingScheduleModel)
@@ -171,7 +173,10 @@ def test_pinned_assignment_keeps_its_value_whatever_the_solution_says():
     seeded = ms.with_initial_solution(problem, seed)
     assert seeded.meeting_assignments[0].grain_room == pinned_value
     assert seeded.meeting_assignments[0].pinned is True
-    assert ms.solve(seeded, time_limit_seconds=0.2, random_seed=1).meeting_assignments[0].grain_room == pinned_value
+    assert (
+        ms.solve(seeded, config=step_limited(ms, 10_000), random_seed=1).meeting_assignments[0].grain_room
+        == pinned_value
+    )
 
     garbage = {"meeting_assignments": [{"id": problem.meeting_assignments[0].id, "grain_room": 10**9}]}
     assert ms.with_initial_solution(problem, garbage).meeting_assignments[0].grain_room == pinned_value
@@ -196,4 +201,4 @@ def test_seeded_solve_is_not_worse_than_the_seed():
     problem = generate_demo_data()
     seeded = ms.with_initial_solution(problem, _non_greedy_seed(problem))
     start = _construct(seeded)
-    assert _score(ms.solve(seeded, time_limit_seconds=0.3, random_seed=1)) >= _score(start)
+    assert _score(ms.solve(seeded, config=step_limited(ms, 10_000), random_seed=1)) >= _score(start)

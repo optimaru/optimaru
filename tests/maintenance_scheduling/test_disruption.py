@@ -6,6 +6,8 @@ import optimaru.maintenance_scheduling as mnt
 from optimaru.maintenance_scheduling.constraints import DisruptionCost, get_constraints
 from optimaru.maintenance_scheduling.models import JobModel, MaintenanceScheduleModel
 
+from .._settings import step_limited
+
 
 def _problem():
     return MaintenanceScheduleModel.from_core(mnt.generate_demo_data("SMALL"))
@@ -28,7 +30,7 @@ def _moved(plan, earlier):
 
 
 def test_the_report_counts_the_jobs_that_moved_cell():
-    reference = mnt.solve(_problem(), time_limit_seconds=0.2, random_seed=1)
+    reference = mnt.solve(_problem(), config=step_limited(mnt, 10_000), random_seed=1)
     assert mnt.disruption(reference, reference) == (0, {}, None)
     changed = reference.model_copy(deep=True)
     first, second = changed.jobs[0], changed.jobs[1]
@@ -43,10 +45,10 @@ def test_the_report_counts_the_jobs_that_moved_cell():
 
 @pytest.mark.parametrize("as_dict", [False, True])
 def test_a_heavy_disruption_cost_keeps_the_reference_cells_of_a_grown_problem(as_dict):
-    reference = mnt.solve(_problem(), time_limit_seconds=0.2, random_seed=1)
+    reference = mnt.solve(_problem(), config=step_limited(mnt, 10_000), random_seed=1)
     given = reference.model_dump(mode="json") if as_dict else reference
     # Hard, because a soft weight of 1000 does not outweigh this use case's other costs on a solve from scratch.
     picks = [*get_constraints(), DisruptionCost(reference=given, weight=1000, level="hard")]
-    kept = mnt.solve(_grown(), time_limit_seconds=0.3, random_seed=2, constraints=picks)
+    kept = mnt.solve(_grown(), config=step_limited(mnt, 10_000), random_seed=2, constraints=picks)
     assert _moved(kept, reference) == []
     assert mnt.disruption(kept, reference).changed == 0

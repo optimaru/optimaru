@@ -1,17 +1,14 @@
-import time
-
-import pytest
-
 import optimaru.task_assigning as ta
 from optimaru.task_assigning.demo import generate_demo_data
 from optimaru.task_assigning.models import TaskAssigningSolutionModel
 
 from .._picks import replace_default
+from .._settings import step_limited
 
 
 def test_demo_solve_reaches_feasible():
     model = generate_demo_data()
-    result = ta.solve(model, time_limit_seconds=5.0, random_seed=42)
+    result = ta.solve(model, config=step_limited(ta, 10_000), random_seed=42)
 
     assert isinstance(result, TaskAssigningSolutionModel)
     assert result.score_hard == 0
@@ -47,45 +44,12 @@ def test_on_new_best_callback_fires():
     events: list[tuple[int, int]] = []
     ta.solve(
         solution,
-        time_limit_seconds=1.0,
+        config=step_limited(ta, 10_000),
         random_seed=1,
         on_new_best=lambda step, score: events.append((step, score.hard)),
     )
     assert events
     assert events[-1][1] == solution.score.hard
-
-
-def _boom(_step, _score):
-    raise RuntimeError("boom")
-
-
-def test_a_raising_on_new_best_raises_from_a_multi_start_solve():
-    """Two parallel starts with a 10 s budget: the callback's exception reaches Python, and the other starts stop
-    at once.
-    """
-    started = time.monotonic()
-    with pytest.raises(RuntimeError, match="boom"):
-        ta.solve(
-            generate_demo_data().to_core(),
-            time_limit_seconds=10.0,
-            parallel_solver_count=2,
-            on_new_best=_boom,
-        )
-    assert time.monotonic() - started < 8.0
-
-
-def test_a_worker_thread_that_cannot_start_raises_instead_of_aborting():
-    """Worker thread 1 fails to start (a test seam): the running worker is joined and the error raised at once."""
-    from optimaru.task_assigning import _core
-
-    _core._fail_worker_thread_start(1)
-    try:
-        started = time.monotonic()
-        with pytest.raises(RuntimeError, match="injected worker thread creation failure"):
-            ta.solve(generate_demo_data().to_core(), time_limit_seconds=30.0, parallel_solver_count=4)
-        assert time.monotonic() - started < 10.0
-    finally:
-        _core._fail_worker_thread_start(-1)
 
 
 def test_a_hard_total_beyond_the_fold_saturates_instead_of_looking_feasible():

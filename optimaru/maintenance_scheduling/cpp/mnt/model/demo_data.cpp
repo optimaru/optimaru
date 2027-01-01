@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <cstdio>
-#include <ctime>
 #include <limits>
 #include <utility>
 #include <vector>
@@ -26,13 +25,6 @@ constexpr int kJobTargetNameCount =
         static_cast<int>(sizeof(kJobTargetNames) / sizeof(kJobTargetNames[0]));
 
 }  // namespace
-
-std::int64_t todayEpochDay() { return static_cast<std::int64_t>(std::time(nullptr)) / 86400; }
-
-std::int64_t nextMonday(std::int64_t epochDay) {
-    const int offset = (7 - weekdayOf(epochDay)) % 7;
-    return epochDay + (offset == 0 ? 7 : offset);
-}
 
 std::string formatDate(std::int64_t epochDay) {
     // Howard Hinnant's civil_from_days.

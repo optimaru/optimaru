@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-from ..._constraint import EnterpriseConstraint
+from ..._enterprise_constraint import EnterpriseConstraint
 
 
 @dataclass(frozen=True)
@@ -18,8 +18,8 @@ class BinExtraCapacityCost(EnterpriseConstraint):
     )
     description_ko = (
         "상자에 담긴 물품들의 무게 외에 제한할 양(부피, 개수, 특정 성분의 무게 등)의 합이 상자의 한도(limit, 또는 "
-        "per_bin에 지정한 그 상자의 값)를 넘긴 양입니다. amounts에 물품별 양을 지정하며, 지정하지 않은 물품은 0이고 "
-        "한도가 없는 상자는 세지 않습니다. 제한할 양이 여러 가지면 양마다 이 제약을 하나씩 추가합니다. 초과한 양 "
+        "per_bin에 지정한 그 상자의 값)를 넘긴 양입니다. amounts에 물품별 양을 지정하며, 지정하지 않은 물품은 0으로 "
+        "계산하고 한도가 없는 상자는 제외합니다. 제한할 양이 여러 가지면 양마다 이 제약을 하나씩 추가합니다. 초과한 양 "
         "1단위가 비용 1이며, 0이면 모든 상자가 한도 안에 있습니다."
     )
     kinds = {"amounts": "index_numbers", "limit": "amount", "per_bin": "index_numbers"}

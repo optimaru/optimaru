@@ -9,7 +9,7 @@ are each at most the box's sorted sides (any rotation). At the default weights::
   soft = -(quantity x (box volume - parcel volume), over the parcels
            + quantity x the box's cost, over the parcels)
 
-Three soft costs are off until picked with a weight: `box_type_cost` (one more size in stock), `board_area_cost`
+Three soft costs are off by default: `box_type_cost` (one more size in stock), `board_area_cost`
 and `shipping_cost` (by billed weight).
 
 Weights come from the constraints of a solve (`optimaru.box_sizing.constraints`); `constraint_info()` lists them
@@ -29,7 +29,7 @@ from typing import TypeVar
 
 from .. import _api
 from .._config import grouped as _grouped
-from .._solve import check_parameters, solve_in_place, solver_config
+from .._solve import solve_in_place, solve_model, solver_config
 from ._core import (
     Box,
     BoxSizingProblem,
@@ -50,7 +50,7 @@ from ._core import (
 from .constraints import get_constraints as _get_constraints
 from .demo import generate_demo_data
 from .models import BoxSizingProblemModel, disruption, solve_request, with_initial_solution
-from .models import disruption_reference as _disruption_reference
+from .models import disruption_reference as _reference
 from .models import parameter_uses as _parameter_uses
 
 # The settings by stage of the solve (optimaru._config): config.stop, config.custom_moves, ...
@@ -134,14 +134,8 @@ def solve(
         solve_in_place(Solver(cfg), problem, constraints)
         return problem
     if isinstance(problem, BoxSizingProblemModel):
-        core = problem.to_core()
-        constraints = check_parameters(
-            _parameter_uses(problem),
-            constraints,
-            _get_constraints,
-            lambda picks: constraint_costs(core, picks),
-            reference=lambda plan: _disruption_reference(problem, plan),
+        core = solve_model(
+            Solver(cfg), problem, constraints, _parameter_uses, _get_constraints, constraint_costs, _reference
         )
-        solve_in_place(Solver(cfg), core, constraints)
         return BoxSizingProblemModel.from_core(core)
     raise TypeError(f"problem must be a BoxSizingProblem or a models.BoxSizingProblemModel: {type(problem)!r}")

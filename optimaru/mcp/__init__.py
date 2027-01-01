@@ -20,11 +20,14 @@ import importlib
 import inspect
 import os
 import re
+import sys
 import threading
 import typing
 from pathlib import Path
 from typing import Any
 
+from .. import __version__, _api
+from .._placements import as_json
 from .._solve import compile_references
 
 __all__ = [
@@ -256,9 +259,7 @@ def _seconds(time_limit_seconds: float | None) -> float:
 
 
 def _where() -> str:
-    from .. import _api
-
-    return "optimaru API" if _api._api_on() else "this machine"
+    return "optimaru API" if _api.api_is_on() else "this machine"
 
 
 def solve(
@@ -310,50 +311,37 @@ def _solve(
     return models.solve_request(model.model_validate(data), constraints=picks)
 
 
-def _compiled(use_case: str, solution: dict[str, Any], request: dict[str, Any] | None, picks: Any) -> tuple[Any, Any]:
+def _compiled(
+    use_case: str,
+    solution: dict[str, Any],
+    request: dict[str, Any] | None,
+    constraints: Any,
+    *,
+    placements: bool = False,
+) -> tuple[Any, Any]:
     """The compiled problem of a solution, with the solution's assignment on it, and the picks to score with.
 
-    A request's own constraints (employee scheduling's ``model_input.constraints``) are used unless `picks` are
-    given. A request whose scoring the compiled problem cannot carry (school timetabling's ``weights`` or
-    quickstart mode) is refused without picks.
+    ``constraints`` are JSON picks; without any, a request's own constraints are used. ``placements``: the picks are
+    for recommend and explain, which refuse what the use case's own functions refuse.
     """
-    package, models = _modules(use_case)
+    _, models = _modules(use_case)
     kind, model = _input(use_case)
+    picks = _picks(use_case, constraints)
     if kind == "problem":
         if request is not None:
             raise ValueError(f"{use_case} takes the solved problem alone as the solution; leave request out")
         problem = model.model_validate(solution)
         # A disruption_cost pick's reference (an earlier solution, as JSON) read onto this problem.
-        picks = compile_references(picks, lambda plan: models.disruption_reference(problem, plan))
-        return problem.to_core(), picks
+        return problem.to_core(), compile_references(picks, lambda plan: models.disruption_reference(problem, plan))
     if request is None:
         raise ValueError(f"{use_case} scores a solution against its request: pass the request too")
-    asked = model.model_validate(request)
-    picks = compile_references(picks, lambda plan: models.disruption_reference(asked, plan))
-    seeded = models.with_initial_solution(asked, solution)
-    if use_case in ("vehicle_routing", "pickup_delivery"):
-        return models.to_plan(seeded.model_input), picks
-    if use_case == "order_picking":
-        return models.to_solution(seeded), picks
-    if use_case == "employee_scheduling":
-        if picks is None:
-            picks = compile_references(
-                models._constraint_specs(seeded.model_input.constraints),
-                lambda plan: models.disruption_reference(asked, plan),
-            )
-        return models.to_schedule(seeded.model_input), picks
-    if use_case == "school_timetabling":
-        from ..school_timetabling import convert
-
-        if seeded.mode != "canonical":
-            raise ValueError(f"only the canonical school timetabling model is scored, not mode={seeded.mode!r}")
-        if seeded.weights is not None and picks is None:
-            raise ValueError("this request sets weights: pass the same costs as constraints")
-
-        converted = convert.convert_problem(seeded.model_input.model_dump(mode="json", exclude_none=True))
-        convert.inject_solution(converted, seeded.initial_solution.model_dump(mode="json")["lessons"])
-        return converted.table, picks
-    raise ValueError(f"cannot read a solution of {use_case}")
+    asked = models.with_initial_solution(model.model_validate(request), solution)
+    core = asked.to_core()
+    if picks is None:
+        picks = asked.own_constraints()
+    else:
+        picks = compile_references(picks, lambda plan: models.disruption_reference(asked, plan))
+    return core, asked.checked_constraints(core, picks) if placements else picks
 
 
 def score_solution(
@@ -374,7 +362,7 @@ def score_solution(
     name = _package_name(use_case)
     package, _ = _modules(name)
     specs = importlib.import_module(f"optimaru.{name}.constraints")
-    core, picks = _compiled(name, solution, request, _picks(name, constraints))
+    core, picks = _compiled(name, solution, request, constraints)
     costs = package.constraint_costs(core, picks)
     total = specs.score(costs, picks)
     rows = []
@@ -408,12 +396,8 @@ def _placement_input(
 ) -> tuple[str, Any, Any, Any]:
     """The use case, its package, the compiled solution and the picks recommend and explain score."""
     name = _package_name(use_case)
-    package, models = _modules(name)
-    core, picks = _compiled(name, solution, request, _picks(name, constraints))
-    if name == "vehicle_routing":
-        # As recommend_request does: refuse picks that leave out a limit the request sets.
-        _, model = _input(name)
-        picks = models._scoring_constraints(model.model_validate(request), core, picks)
+    package, _ = _modules(name)
+    core, picks = _compiled(name, solution, request, constraints, placements=True)
     return name, package, core, picks
 
 
@@ -438,8 +422,6 @@ def recommend(
     change of zero. Nothing is changed.
     """
     name, package, core, picks = _placement_input(use_case, solution, request, constraints)
-    from .._placements import as_json
-
     top = _rows(top, 5)
     with _SOLVING:
         rows = package.recommend_placements(core, target, top=top, constraints=picks)
@@ -465,8 +447,6 @@ def explain(
     refused. Nothing is changed; calls run one at a time, as solves do.
     """
     name, package, core, picks = _placement_input(use_case, solution, request, constraints)
-    from .._placements import as_json
-
     rows = _rows(top, 20)
     with _SOLVING:
         report = as_json(package.explain_placements(core, constraints=picks))
@@ -486,8 +466,6 @@ def create_server() -> Any:
         raise ImportError(
             'the optimaru MCP server needs the MCP Python SDK 2.x: pip install "optimaru[mcp]"'
         ) from error
-    from .. import __version__
-    from .._api import ApiError
 
     def reported(tool: Any) -> Any:
         """`tool`, with what a bad input or the API raises passed to the client as its message."""
@@ -500,7 +478,7 @@ def create_server() -> Any:
                 ValueError,
                 TypeError,
                 NotImplementedError,
-                ApiError,
+                _api.ApiError,
             ) as error:  # pydantic's ValidationError is a ValueError
                 raise ToolError(f"{type(error).__name__}: {error}") from error
 
@@ -518,8 +496,6 @@ def create_server() -> Any:
 
 def main() -> None:
     """Run the server on stdio (``python -m optimaru.mcp``, ``optimaru-mcp``)."""
-    import sys
-
     try:
         max_seconds()  # a bad cap fails at start, not at the first solve
         server = create_server()

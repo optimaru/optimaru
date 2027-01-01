@@ -64,21 +64,14 @@ void registerMoves(optimaru::Solver<FacilityLocationProblem>& engine, const Solv
 void runEngine(const Solver::Config& config, FacilityLocationProblem& problem,
                optimaru::Objective<FacilityLocationProblem>& calculator) {
     optimaru::Settings engineConfig = optimaru::settings_from(config);
-    // 0 = scaled with the instance.
-    engineConfig.acceptance.history_length =
-            config.history_length != 0
-                    ? config.history_length
-                    : std::clamp<std::size_t>(8 * problem.consumers.size(), 400, 3200);
-    // A limit that comes before late acceptance has converged ends on a descent
-    // (AcceptanceSettings::closing_descent). Not for a length the caller set: that one may converge
-    // at the limit.
-    if (config.history_length == 0) engineConfig.acceptance.closing_descent = 0.1;
+    optimaru::set_late_acceptance(engineConfig.acceptance, config.history_length,
+                                  std::clamp<std::size_t>(8 * problem.consumers.size(), 400, 3200));
     engineConfig.moves.change_weight = config.change_weight;
     engineConfig.moves.swap_weight = config.swap_weight;
     engineConfig.strategies.descent_weight = config.descent_weight;
     engineConfig.custom_moves.share = config.custom_move_probability;
-    // A stalled search restarts with twice the history (AcceptanceSettings::history_growth). Not
-    // for a solve that starts from a given solution: there is no worse score to start over from.
+    // A stalled search starts over with twice the history (AcceptanceSettings::history_growth), but
+    // not from a given solution: that would take the place of a kick.
     if (optimaru::nothing_placed(problem)) engineConfig.acceptance.history_growth = 2.0;
 
     // Squared distance in degrees between consumers: only the order matters. `problem` outlives the
@@ -140,22 +133,14 @@ void Solver::solve(FacilityLocationProblem& problem) {
 
     // Parallel starts of this solver, not the engine's: the custom moves have state and are
     // registered per engine, so the engine's worker threads would not have them.
-    if (config_.parallel_solver_count > 1) {
-        optimaru::solve_parallel_starts(
-                config_, problem,
-                [](const Config& config, FacilityLocationProblem& candidate, int) {
-                    Solver worker(config);
-                    worker.solve(candidate);
-                });
-        return;
-    }
-
-    DecomposedCalculator calculator;
-    addDefaultConstraints(calculator);
-    runEngine(config_, problem, calculator);
-
-    // The final score: a full recompute on the best solution.
-    problem.score = ScoreCalculator::score(problem);
+    optimaru::solve_parallel_starts(
+            config_, problem, [](const Config& config, FacilityLocationProblem& candidate, int) {
+                DecomposedCalculator calculator;
+                addDefaultConstraints(calculator);
+                runEngine(config, candidate, calculator);
+                // The final score: a full recompute on the best solution.
+                candidate.score = ScoreCalculator::score(candidate);
+            });
 }
 
 void Solver::solve(FacilityLocationProblem& problem,

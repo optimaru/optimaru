@@ -21,6 +21,7 @@
 #include "st/score/calculation/objective_weights.hpp"
 #include "st/score/calculation/score_calculator.hpp"
 #include "st/solver.hpp"
+#include "optimaru/python/config_binding.hpp"
 #include "optimaru/python/constraint_binding.hpp"
 #include "optimaru/python/placement_binding.hpp"
 #include "optimaru/python/score_binding.hpp"
@@ -54,10 +55,10 @@ void fresh(Timetable& table) {
 template <typename Config>
 void bindSolverConfigCommon(py::class_<Config>& cls) {
     cls.def(py::init<>())
-            .def_readwrite("descent_weight", &Config::descent_weight)
-            .def_readwrite("descent_max_sweeps", &Config::descent_max_sweeps)
-            .def_readwrite("change_move_weight", &Config::change_weight)
-            .def_readwrite("swap_move_weight", &Config::swap_weight);
+            .def_readwrite("strategies.descent_weight", &Config::descent_weight)
+            .def_readwrite("strategies.descent_max_sweeps", &Config::descent_max_sweeps)
+            .def_readwrite("moves.change_weight", &Config::change_weight)
+            .def_readwrite("moves.swap_weight", &Config::swap_weight);
 }
 
 // Canonical constraint picks, resolved by name against the default assembly
@@ -302,9 +303,9 @@ void bindCanon(py::module_& canon) {
 
     py::class_<cn::DecomposedCalculator>(
             canon, "DecomposedCalculator", py::module_local(),
-            "Pluggable score calculator: assemble canonical constraints — either "
+            "Pluggable score calculator. Assemble canonical constraints "
             "from constraint picks (see optimaru.school_timetabling.constraints) or one by one "
-            "via add(name, ...) — then pass to Solver.solve(table, calc). The "
+            "via add(name, ...), then pass it to Solver.solve(table, calc). The "
             "default set (default_calculator) reproduces canon.calculate_score "
             "exactly.")
             .def(py::init<>())
@@ -465,16 +466,19 @@ void bindCanon(py::module_& canon) {
 
     optimaru::python::bind_solver_config(config);
     bindSolverConfigCommon(config);
-    config.def_readwrite("weights", &cn::Solver::Config::weights);
-    config.def_readwrite("same_class_nearby", &cn::Solver::Config::same_class_nearby);
-    config.def_readwrite("same_class_nearby_probability",
+    config.def_readwrite("cost.weights", &cn::Solver::Config::weights);
+    config.def_readwrite("selection.same_class_nearby", &cn::Solver::Config::same_class_nearby);
+    config.def_readwrite("selection.same_class_nearby_probability",
                          &cn::Solver::Config::same_class_nearby_probability);
-    config.def_readwrite("hot_lesson_probability", &cn::Solver::Config::hot_lesson_probability);
-    config.def_readwrite("smart_class_swap_moves", &cn::Solver::Config::smart_class_swap_moves);
-    config.def_readwrite("smart_class_swap_candidates",
+    config.def_readwrite("selection.hot_lesson_probability",
+                         &cn::Solver::Config::hot_lesson_probability);
+    config.def_readwrite("custom_moves.kempe_chain", &cn::Solver::Config::kempe_chain_moves);
+    config.def_readwrite("custom_moves.reassign_candidates",
+                         &cn::Solver::Config::reassign_candidates);
+    config.def_readwrite("custom_moves.smart_class_swap",
+                         &cn::Solver::Config::smart_class_swap_moves);
+    config.def_readwrite("custom_moves.smart_class_swap_candidates",
                          &cn::Solver::Config::smart_class_swap_candidates);
-    config.def_readwrite("kempe_chain_moves", &cn::Solver::Config::kempe_chain_moves);
-    config.def_readwrite("reassign_candidates", &cn::Solver::Config::reassign_candidates);
 
     py::class_<cn::Solver>(canon, "Solver", py::module_local())
             .def(py::init<>())
@@ -512,9 +516,7 @@ void bindCanon(py::module_& canon) {
 }  // namespace
 
 PYBIND11_MODULE(_core, m) {
-    m.doc() =
-            "School timetabling — optimaru engine-backed C++ wrapper "
-            "exposed to Python";
+    m.doc() = "School timetabling: the compiled engine module.";
 
     opy::bind_score<Score>(m);
 
@@ -611,8 +613,8 @@ PYBIND11_MODULE(_core, m) {
 
     optimaru::python::bind_solver_config(config);
     bindSolverConfigCommon(config);
-    config.def_readwrite("same_group_nearby", &Solver::Config::same_group_nearby);
-    config.def_readwrite("same_group_nearby_probability",
+    config.def_readwrite("selection.same_group_nearby", &Solver::Config::same_group_nearby);
+    config.def_readwrite("selection.same_group_nearby_probability",
                          &Solver::Config::same_group_nearby_probability);
 
     py::class_<Solver>(m, "Solver", py::module_local())

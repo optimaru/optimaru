@@ -53,7 +53,6 @@ struct ConstraintInfo {
 //
 // The Python constraint_costs() keys follow that order: instance 0 is "<name>", instance 1 is
 // "<name>#2". So a name must not contain '#' (std::invalid_argument).
-
 template <typename Solution>
 class ConstraintAssembly {
 public:
@@ -329,8 +328,6 @@ public:
         return std::move(*this);
     }
 
-    // --- inspecting -------------------------------------------------------
-
     bool contains(const std::string& name) const { return instance_count(name) > 0; }
     // How many instances of a name the assembly holds (0 = none).
     std::size_t instance_count(const std::string& name) const {
@@ -372,8 +369,6 @@ public:
         }
         return rows;
     }
-
-    // --- spending ---------------------------------------------------------
 
     // Moves the components into `objective` and leaves this assembly empty.
     void into(DecomposedObjective<Solution>& objective) {

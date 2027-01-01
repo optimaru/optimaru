@@ -17,18 +17,18 @@
 namespace optimaru {
 
 // A shared context that several components reset: it rebuilds on the first call after a calculator
-// reset and ignores the others. begin_reset() moves `generation`; claimReset() is true once per
+// reset and ignores the others. begin_reset() moves `generation`; claim_reset() is true once per
 // generation.
 struct ResetOnceContext : SharedConstraintContext {
 protected:
-    bool claimReset() {
-        if (resetGeneration_ == generation) return false;
-        resetGeneration_ = generation;
+    bool claim_reset() {
+        if (reset_generation_ == generation) return false;
+        reset_generation_ = generation;
         return true;
     }
 
 private:
-    std::uint64_t resetGeneration_ = ~std::uint64_t{0};
+    std::uint64_t reset_generation_ = ~std::uint64_t{0};
 };
 
 // The context bound under Context::kKey, as a Context. Throws when another type is bound under that
@@ -51,11 +51,11 @@ struct ResetsFromSolution : std::false_type {};
 template <typename Context, typename Solution>
 struct ResetsFromSolution<
         Context, Solution,
-        std::void_t<decltype(std::declval<Context&>().resetOnce(std::declval<const Solution&>()))>>
+        std::void_t<decltype(std::declval<Context&>().reset_once(std::declval<const Solution&>()))>>
     : std::true_type {};
 template <typename Context, typename Solution>
 struct ResetsFromMembers<Context, Solution,
-                         std::void_t<decltype(std::declval<Context&>().resetOnce(
+                         std::void_t<decltype(std::declval<Context&>().reset_once(
                                  std::declval<const Solution&>(),
                                  std::declval<const std::vector<std::vector<int>>&>()))>>
     : std::true_type {};
@@ -65,8 +65,9 @@ struct ResetsFromMembers<Context, Solution,
 // objective notifies the context and not the component (notified_through_context). The base finds
 // or creates the context, resets it and hands it to the subclass by context().
 //
-// Context needs `static constexpr const char* kKey` and `resetOnce(solution)`, or
-// `resetOnce(solution, members_per_unit)` when it rebuilds from the members (see ResetOnceContext).
+// Context needs `static constexpr const char* kKey` and `reset_once(solution)`, or
+// `reset_once(solution, members_per_unit)` when it rebuilds from the members (see
+// ResetOnceContext).
 template <typename Solution, typename Context>
 struct ContextGlobalConstraint : GlobalConstraint<Solution> {
     using GlobalConstraint<Solution>::GlobalConstraint;
@@ -87,13 +88,13 @@ struct ContextGlobalConstraint : GlobalConstraint<Solution> {
                const std::vector<std::vector<int>>& members_per_unit) override {
         static_assert(detail::ResetsFromMembers<Context, Solution>::value !=
                               detail::ResetsFromSolution<Context, Solution>::value,
-                      "the context needs exactly one of resetOnce(const Solution&) and "
-                      "resetOnce(const Solution&, const std::vector<std::vector<int>>&)");
+                      "the context needs exactly one of reset_once(const Solution&) and "
+                      "reset_once(const Solution&, const std::vector<std::vector<int>>&)");
         if constexpr (detail::ResetsFromMembers<Context, Solution>::value) {
-            context_->resetOnce(solution, members_per_unit);
+            context_->reset_once(solution, members_per_unit);
         } else {
             static_cast<void>(members_per_unit);
-            context_->resetOnce(solution);
+            context_->reset_once(solution);
         }
     }
     // Unreachable: the context hears the changes (notified_through_context).

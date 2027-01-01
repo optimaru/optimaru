@@ -11,14 +11,12 @@
 #include "ts/constraints.hpp"
 #include "ts/score/calculation/score_calculator.hpp"
 #include "ts/solver.hpp"
-#include "optimaru/testing/check.hpp"
+#include "ts_fixtures.hpp"
 
 using namespace ts;
+using namespace ts_test;
 
 namespace {
-
-using optimaru::testing::check;
-using optimaru::testing::failures;
 
 void checkScore(const std::string& label, const Score& actual, long expectedHard,
                 double expectedSoft) {
@@ -26,23 +24,6 @@ void checkScore(const std::string& label, const Score& actual, long expectedHard
     std::printf("  [%s] %-44s got=%s expected=%ldhard/%gsoft\n", ok ? "PASS" : "FAIL",
                 label.c_str(), actual.str().c_str(), expectedHard, expectedSoft);
     if (!ok) ++failures;
-}
-
-// `teamCount` teams and `dayCount` days, no assignments yet.
-TournamentSchedule makeBase(int teamCount, int dayCount) {
-    TournamentSchedule s;
-    for (int t = 0; t < teamCount; ++t) s.teams.push_back({"T" + std::to_string(t)});
-    for (int d = 0; d < dayCount; ++d) s.days.push_back({d});
-    return s;
-}
-
-void addAssignment(TournamentSchedule& s, int day, int team = -1) {
-    TeamAssignment assignment;
-    assignment.id = static_cast<std::int64_t>(s.teamAssignments.size());
-    assignment.day = day;
-    assignment.indexInDay = 0;
-    assignment.team = team;
-    s.teamAssignments.push_back(assignment);
 }
 
 // Each constraint by hand, with (6 significant digits, HALF_EVEN):
@@ -154,34 +135,6 @@ void verifyConstraints() {
     std::printf("\n");
 }
 
-// A random instance for the incremental check and the solves.
-TournamentSchedule buildRandomInstance(int teamCount, int dayCount, int perDay,
-                                       std::uint64_t seed) {
-    TournamentSchedule s = makeBase(teamCount, dayCount);
-    std::mt19937_64 rng(seed);
-    std::int64_t id = 0;
-    for (int d = 0; d < dayCount; ++d) {
-        for (int i = 0; i < perDay; ++i) {
-            TeamAssignment assignment;
-            assignment.id = id++;
-            assignment.day = d;
-            assignment.indexInDay = i;
-            s.teamAssignments.push_back(assignment);
-        }
-    }
-    const int penaltyCount = teamCount * dayCount / 8;
-    while (static_cast<int>(s.unavailabilityPenalties.size()) < penaltyCount) {
-        const int team = static_cast<int>(rng() % teamCount);
-        const int day = static_cast<int>(rng() % dayCount);
-        bool duplicate = false;
-        for (const UnavailabilityPenalty& penalty : s.unavailabilityPenalties) {
-            if (penalty.team == team && penalty.day == day) duplicate = true;
-        }
-        if (!duplicate) s.unavailabilityPenalties.push_back({team, day});
-    }
-    return s;
-}
-
 // Random change and swap moves through the engine's Editor, unassignments too: incremental == full
 // recompute.
 void verifyIncremental() {
@@ -245,6 +198,7 @@ void verifyFullAssertSolve() {
 
     Solver::Config config;
     config.time_limit = std::chrono::seconds(2);
+    config.step_limit = 5000;
     config.seed = 3;
     config.score_checks = optimaru::ScoreChecks::Full;
     // Kick early, so that ScoreChecks::Full covers ruin and recreate too.
@@ -259,9 +213,9 @@ void verifyFullAssertSolve() {
         final = s.score;
     } catch (const optimaru::ScoreMismatchError& e) {
         corrupted = true;
-        std::printf("  ScoreCorruptionError: %s\n", e.what());
+        std::printf("  ScoreMismatchError: %s\n", e.what());
     }
-    check(!corrupted, "2s FULL_ASSERT solve without score corruption");
+    check(!corrupted, "FULL_ASSERT solve without score corruption");
     if (!corrupted) {
         const Score recomputed = ScoreCalculator::score(s);
         check(final.hard == recomputed.hard && std::fabs(final.soft - recomputed.soft) < 1e-9,
@@ -282,6 +236,7 @@ void verifyPinnedSolve() {
 
     Solver::Config config;
     config.time_limit = std::chrono::seconds(1);
+    config.step_limit = 20000;
     config.seed = 5;
     Solver solver(config);
     solver.solve(s);
@@ -309,6 +264,7 @@ void verifyTeamCountMove() {
 
     Solver::Config config;
     config.time_limit = std::chrono::seconds(2);
+    config.step_limit = 20000;
     config.seed = 42;
     Solver solver(config);
     solver.solve(s);

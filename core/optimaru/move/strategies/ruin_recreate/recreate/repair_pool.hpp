@@ -74,9 +74,9 @@ class RepairPool {
 
 public:
     RepairPool(GreedyRepair<Solution>& greedy, ElementIndex<Solution>& index,
-               const Neighborhoods& nearby, const RuinRecreateSettings& lns,
+               const Neighborhoods& nearby, const RuinRecreateSettings& settings,
                const std::vector<CustomRepair<Solution>>& custom)
-        : greedy_(greedy), index_(index), nearby_(nearby), lns_(lns), custom_(custom) {
+        : greedy_(greedy), index_(index), nearby_(nearby), settings_(settings), custom_(custom) {
         selector_ = make_selector();
     }
 
@@ -91,7 +91,7 @@ public:
     // shared one (the iterated local search). nullptr without a custom repair.
     std::unique_ptr<OperatorSelectionScheme> make_selector() const {
         if (custom_.empty()) return nullptr;
-        return make_operator_selection_scheme(lns_, size());
+        return make_operator_selection_scheme(settings_, size());
     }
     OperatorSelectionScheme* selector() { return selector_.get(); }
 
@@ -170,7 +170,7 @@ private:
     GreedyRepair<Solution>& greedy_;
     ElementIndex<Solution>& index_;
     const Neighborhoods& nearby_;
-    const RuinRecreateSettings& lns_;
+    const RuinRecreateSettings& settings_;
     const std::vector<CustomRepair<Solution>>& custom_;  // the solver's, whole before a search
     FirstLooks first_;
     std::unique_ptr<OperatorSelectionScheme> selector_;

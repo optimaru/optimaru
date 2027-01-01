@@ -10,6 +10,8 @@ import optimaru.bin_packing as bp
 from optimaru.bin_packing.constraints import get_constraints
 from optimaru.bin_packing.models import BinPackingProblemModel, ConflictModel, ItemModel
 
+from .._settings import step_limited
+
 WEB_DEMO = Path(__file__).parent / "fixtures" / "web_demo.json"
 
 
@@ -52,22 +54,12 @@ def test_round_trip_through_the_core_is_lossless():
 
 def test_from_core_reports_the_solved_outputs():
     core = BinPackingProblemModel.model_validate(json.loads(WEB_DEMO.read_text())).to_core()
-    bp.solve(core, time_limit_seconds=0.5, random_seed=7)
+    bp.solve(core, config=step_limited(bp, 10_000), random_seed=7)
     solved = BinPackingProblemModel.from_core(core)
     assert (solved.score_hard, solved.score_soft) == (core.score.hard, core.score.soft)
     assert solved.bins_used == core.bins_used() == len(solved.bin_loads)
     assert sum(solved.bin_loads) == sum(item.weight for item in solved.items)
     assert solved.warm_start is False
-
-
-@pytest.mark.parametrize("field", ["capacity_weight", "used_bin_weight", "color_weight", "conflict_weight"])
-def test_weight_fields_are_refused(field):
-    data = BinPackingProblemModel.from_core(rich_model().to_core()).model_dump()
-    assert field not in data
-    data[field] = 2
-    with pytest.raises(ValidationError):
-        BinPackingProblemModel.model_validate(data)
-    assert not hasattr(bp.BinPackingProblem(10, []), field)
 
 
 @pytest.mark.parametrize(
@@ -78,6 +70,7 @@ def test_weight_fields_are_refused(field):
         ({"conflicts": [{"first": "A", "second": "A"}]}, "conflict endpoints"),
         ({"items": [{"id": "A", "weight": 0}]}, "greater than 0"),
         ({"bin_capacity": 0}, "greater than 0"),
+        ({"capacity_weight": 2}, "Extra inputs are not permitted"),
         ({"items": [{"id": "A", "weight": 1, "bin": -2}]}, "greater than or equal to -1"),
     ],
 )
@@ -156,18 +149,12 @@ def test_score_and_item_are_plain_values():
     assert repr(bp.Item("A", 3, 1, "red")) == "Item(id='A', weight=3, bin=1, color='red')"
 
 
-def _steps(steps):
-    config = bp.SolverConfig()
-    config.stop.step_limit = steps
-    return config
-
-
 def test_solve_takes_the_model_and_returns_a_solved_model():
     model = rich_model()
-    solved = bp.solve(model, config=_steps(500), random_seed=3)
+    solved = bp.solve(model, config=step_limited(bp, 500), random_seed=3)
     assert isinstance(solved, BinPackingProblemModel)
     core = model.to_core()
-    bp.solve(core, config=_steps(500), random_seed=3)
+    bp.solve(core, config=step_limited(bp, 500), random_seed=3)
     assert (solved.score_hard, solved.score_soft) == (core.score.hard, core.score.soft)
 
 

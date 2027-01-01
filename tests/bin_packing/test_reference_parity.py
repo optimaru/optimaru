@@ -88,13 +88,25 @@ def _with_bins(problem: dict, bins: list[int]) -> dict:
     return data
 
 
+REFERENCED = [spec() for spec in SPEC_OF.values()]
+
+
+@pytest.mark.parametrize("row", bp.constraint_info(), ids=lambda row: row.name)
+def test_a_constraint_has_a_reference(row):
+    """A maintainer writes the reference of a contributed constraint, at the latest before it is on by default."""
+    if row.name == "disruption_cost" or row.name in ref.ENGINE_NAME.values():
+        return
+    assert row.default_weight == 0, f"{row.name} is on by default and has no reference in reference_bin_packing.py"
+    pytest.skip(f"{row.name} has no reference in reference_bin_packing.py yet")
+
+
 def _cpp_totals(data: dict) -> dict[str, float]:
-    costs = bp.constraint_costs(Model.model_validate(data).to_core())
+    costs = bp.constraint_costs(Model.model_validate(data).to_core(), REFERENCED)
     return {name: sum(entry["costs"]) for name, entry in costs.items()}
 
 
 def _cpp_score(data: dict) -> tuple[int, float]:
-    result = bp.calculate_score(Model.model_validate(data).to_core())
+    result = bp.calculate_score(Model.model_validate(data).to_core(), REFERENCED)
     return result.hard, result.soft
 
 
@@ -143,15 +155,15 @@ def test_seeded_random_instances_and_assignments():
 
 
 def test_the_score_at_the_default_weights_on_solved_states():
-    for name, problem in _samples().items():
+    for problem in _samples().values():
         core = Model.model_validate(problem).to_core()
         config = bp.SolverConfig()
         config.stop.step_limit = 1000
         config.run.random_seed = 42
         bp.solve(core, config=config)
         dump = Model.from_core(core).model_dump()
-        assert (core.score.hard, core.score.soft) == ref.default_score(dump), name
-        assert {k: sum(v["costs"]) for k, v in bp.constraint_costs(core).items()} == ref.totals(dump), name
+        assert (core.score.hard, core.score.soft) == ref.default_score(dump)
+        _assert_parity(dump)
 
 
 def test_exponent_one_scores_equal_for_any_selection():

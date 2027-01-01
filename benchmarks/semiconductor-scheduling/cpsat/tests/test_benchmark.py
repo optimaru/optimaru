@@ -7,8 +7,6 @@ def test_comparison_runner_owns_its_instances() -> None:
     # One name per size, and the other draws of a size numbered after it.
     assert [name for name in names if "-" not in name] == ["lots6", "lots12", "lots18", "lots24", "lots36", "lots48"]
     assert names[:5] == ["lots6", "lots6-2", "lots6-3", "lots6-4", "lots12"]
-    assert callable(benchmark.solve_engine)
-    assert callable(benchmark.solve_cpsat)
     problem = benchmark.instances()["lots6"]()
     assert benchmark.describe(problem) == "6 lots / 6 machines"
 

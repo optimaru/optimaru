@@ -25,6 +25,12 @@ namespace bp {
 // ScoreCalculator::prepare().
 class SeparateMove final : public optimaru::BatchMove<BinPackingProblem> {
 public:
+    static constexpr const char* kSetting = "separate";
+    static constexpr bool kDefaultOn = false;
+    static constexpr const char* kDescription =
+            "take one item out of a bin that holds another of its colour or a conflict partner, "
+            "and put it into the fullest bin that takes it without a clash, or an empty one.";
+
     const char* name() const override { return "separate"; }
 
     bool propose(const BinPackingProblem& problem, std::mt19937_64& rng,

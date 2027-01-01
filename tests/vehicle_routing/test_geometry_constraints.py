@@ -1,4 +1,4 @@
-"""Geometry constraints, with expected values by hand."""
+"""Geometry constraints, with expected values by hand. tests/engine/score_test.cpp tests the geometry itself."""
 
 import math
 
@@ -27,24 +27,6 @@ def _cost(plan, name="enclosing_circle_radius_cost"):
 @pytest.mark.parametrize("points", [[], [(1.0, 1.0)], [(1.0, 1.0), (1.0, 1.0)]])
 def test_zero_radius_for_fewer_than_two_distinct_points(points):
     assert _cost(_plan(points)) == pytest.approx(0.0)
-
-
-def test_two_points_and_collinear_middle_use_half_the_endpoint_distance():
-    # At the equator a longitude is R * radians(lon) from 0, so the circle around 0.00° and 0.02° has radius R *
-    # radians(0.01°).
-    expected = EARTH_RADIUS * math.radians(0.01)
-    assert _cost(_plan([(0.0, 0.0), (0.0, 0.02)])) == pytest.approx(expected)
-    assert _cost(_plan([(0.0, 0.0), (0.0, 0.01), (0.0, 0.02)])) == pytest.approx(expected)
-
-
-def test_right_triangle_uses_half_its_hypotenuse():
-    # The right angle is at (0, 0), so the hypotenuse is the diameter.
-    points = [(0.0, 0.0), (0.0, 0.02), (0.02, 0.0)]
-    mean_latitude = math.radians(sum(point[0] for point in points) / len(points))
-    east = EARTH_RADIUS * math.radians(0.02) * math.cos(mean_latitude)
-    north = EARTH_RADIUS * math.radians(0.02)
-    expected = math.hypot(east, north) / 2
-    assert _cost(_plan(points)) == pytest.approx(expected)
 
 
 def test_enclosing_circle_is_not_depot_radius_and_shaping_is_exact():

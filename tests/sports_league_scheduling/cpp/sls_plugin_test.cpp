@@ -2,9 +2,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
-#include <cstdint>
 #include <cstdio>
-#include <functional>
 #include <memory>
 #include <random>
 #include <stdexcept>
@@ -15,85 +13,16 @@
 #include "sls/model/domain.hpp"
 #include "sls/score/calculation/score_calculator.hpp"
 #include "sls/solver.hpp"
+#include "sls_fixtures.hpp"
 #include "optimaru/solution/editor.hpp"
-#include "optimaru/testing/check.hpp"
 
 using namespace sls;
+using namespace sls_test;
 
 namespace {
 
-using optimaru::testing::check;
-using optimaru::testing::failures;
-
-void checkScore(const std::string& label, const Score& actual, long long expectedHard,
-                double expectedSoft) {
-    const bool ok = (actual.hard == expectedHard && std::fabs(actual.soft - expectedSoft) < 1e-9);
-    std::printf("  [%s] %-46s got=%s expected=%lldhard/%gsoft\n", ok ? "PASS" : "FAIL",
-                label.c_str(), actual.str().c_str(), expectedHard, expectedSoft);
-    if (!ok) ++failures;
-}
-
-bool sameScore(const Score& a, const Score& b) {
-    return a.hard == b.hard && std::fabs(a.soft - b.soft) < 1e-9;
-}
-
-LeagueSchedule makeBase(int teamCount, const std::vector<int>& roundIndices) {
-    LeagueSchedule s;
-    for (int t = 0; t < teamCount; ++t)
-        s.teams.push_back({"T" + std::to_string(t), "Team " + std::to_string(t)});
-    for (int index : roundIndices) {
-        Round round;
-        round.index = index;
-        s.rounds.push_back(round);
-    }
-    return s;
-}
-
-LeagueSchedule makeBaseContiguous(int teamCount, int roundCount) {
-    std::vector<int> indices(roundCount);
-    for (int i = 0; i < roundCount; ++i) indices[i] = i;
-    return makeBase(teamCount, indices);
-}
-
-void useSyntheticDistances(LeagueSchedule& s) {
-    const int n = s.teamCount();
-    s.distanceToTeam.assign(n, std::vector<int>(n, 0));
-    for (int a = 0; a < n; ++a) {
-        for (int b = 0; b < n; ++b) {
-            if (a != b) s.distanceToTeam[a][b] = 10 * (a + 1) + (b + 1);
-        }
-    }
-}
-
-void addMatch(LeagueSchedule& s, int homeTeam, int awayTeam, int round = -1, bool classic = false) {
-    Match match;
-    match.id = "M" + std::to_string(s.matches.size());
-    match.homeTeam = homeTeam;
-    match.awayTeam = awayTeam;
-    match.round = round;
-    match.classicMatch = classic;
-    s.matches.push_back(match);
-}
-
-LeagueSchedule buildRandomInstance(int matchCount, std::uint64_t seed) {
-    std::mt19937_64 rng(seed);
-    LeagueSchedule s = makeBaseContiguous(/*teams*/ 6, /*rounds*/ 10);
-    for (Round& round : s.rounds) round.weekendOrHoliday = (rng() % 3) == 0;
-    const int n = s.teamCount();
-    s.distanceToTeam.assign(n, std::vector<int>(n, 0));
-    for (int a = 0; a < n; ++a) {
-        for (int b = 0; b < n; ++b) {
-            if (a != b) s.distanceToTeam[a][b] = static_cast<int>(rng() % 100);
-        }
-    }
-    for (int i = 0; i < matchCount; ++i) {
-        const int home = static_cast<int>(rng() % n);
-        int away = static_cast<int>(rng() % (n - 1));
-        if (away >= home) ++away;
-        addMatch(s, home, away, /*round*/ -1, /*classic*/ (rng() % 5) == 0);
-    }
-    return s;
-}
+using optimaru::testing::sameScore;
+using optimaru::testing::throwsInvalid;
 
 Score scoreWith(DecomposedCalculator& calculator, LeagueSchedule& s) {
     ScoreCalculator::prepare(s);  // idempotent; the components require it
@@ -364,6 +293,7 @@ void verifyFullAssertSolve() {
 
     Solver::Config config;
     config.time_limit = std::chrono::seconds(2);
+    config.step_limit = 5000;
     config.seed = 3;
     config.score_checks = optimaru::ScoreChecks::Full;
     config.ruin_recreate_unimproved_step_trigger = 200;
@@ -378,23 +308,14 @@ void verifyFullAssertSolve() {
         solver.solve(s, calculator);
     } catch (const optimaru::ScoreMismatchError& e) {
         corrupted = true;
-        std::printf("  ScoreCorruptionError: %s\n", e.what());
+        std::printf("  ScoreMismatchError: %s\n", e.what());
     }
-    check(!corrupted, "2s FULL_ASSERT plugin solve without score corruption");
+    check(!corrupted, "FULL_ASSERT plugin solve without score corruption");
     if (!corrupted) {
         const Score recomputed = ScoreCalculator::score(s);
         check(sameScore(s.score, recomputed), "plugin-reported score == full recompute");
     }
     std::printf("\n");
-}
-
-bool throwsInvalid(const std::function<void()>& edit) {
-    try {
-        edit();
-    } catch (const std::invalid_argument&) {
-        return true;
-    }
-    return false;
 }
 
 void verifyAssemblyBuilder() {
@@ -951,6 +872,7 @@ void verifyRepeatsAndOffsets() {
         LeagueSchedule s = buildRandomInstance(/*matches*/ 20, /*seed*/ 11);
         Solver::Config config;
         config.time_limit = std::chrono::seconds(2);
+        config.step_limit = 5000;
         config.seed = 5;
         config.score_checks = optimaru::ScoreChecks::Full;
         config.ruin_recreate_unimproved_step_trigger = 200;
@@ -963,9 +885,9 @@ void verifyRepeatsAndOffsets() {
             solver.solve(s, calculator);
         } catch (const optimaru::ScoreMismatchError& e) {
             corrupted = true;
-            std::printf("  ScoreCorruptionError: %s\n", e.what());
+            std::printf("  ScoreMismatchError: %s\n", e.what());
         }
-        check(!corrupted, "2s FULL_ASSERT solve with repeated, shifted components");
+        check(!corrupted, "FULL_ASSERT solve with repeated, shifted components");
         DecomposedCalculator fresh;
         repeatedAssembly().into(fresh);
         check(!corrupted && optimaru::scores_agree(s.score, scoreWith(fresh, s)),

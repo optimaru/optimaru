@@ -54,7 +54,7 @@ print(score(raw, picks))                            # the score those picks give
 
 A constraint is a struct in its own header. It returns a **raw cost**: positive for a violation, 0 for none. The engine applies the weight and the level.
 
-Ten of the twelve are a sum of one term per stay. Pick the base in [`score/constraint/common.hpp`](../../../optimaru/bed_allocation/cpp/ba/score/constraint/common.hpp) by what the term reads:
+Ten of the twelve are a sum of one term per stay. Pick its base in [`score/constraint/common.hpp`](../../../optimaru/bed_allocation/cpp/ba/score/constraint/common.hpp) by what the term reads:
 
 | The term reads | Base | You write |
 | --- | --- | --- |
@@ -73,11 +73,8 @@ Ten of the twelve are a sum of one term per stay. Pick the base in [`score/const
 
 namespace ba {
 
-// Soft, off by default (weight 0): unusedRoomEquipmentCost — every night a
-// stay spends in a room, weighed by the equipment of that room the patient
-// neither requires nor prefers. Raw cost per bed = sum over its stays of
-// nights * (unused items), so 0 = no equipped room is taken by a patient with
-// no use for its equipment.
+// Off by default (weight 0). Room equipment the patient has no use for. Per bed: the sum over its
+// stays of nights * the items of the room that the patient neither requires nor prefers.
 struct UnusedRoomEquipmentCost final : PerStayRoomConstraint {
     static constexpr double kDefaultWeight = 0.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
@@ -126,7 +123,7 @@ from ..._constraint import Constraint
 
 
 class UnusedRoomEquipmentCost(Constraint):
-    """Nights in a room, valued by the room equipment the patient has no use for. Opt-in: soft, weight 0."""
+    """Nights in a room * its equipment the patient has no use for. Default: soft, weight 0 (off)."""
 
     name = "unused_room_equipment_cost"
     label_en = "Unused room equipment"
@@ -136,8 +133,8 @@ class UnusedRoomEquipmentCost(Constraint):
         "neither requires nor prefers. 0 means no equipped room is taken by a patient with no use for it."
     )
     description_ko = (
-        "입원마다 재원 밤 수에, 병실 장비 중 환자가 필요로 하지도 선호하지도 않는 장비 수를 곱해 더합니다. "
-        "0이면 장비를 쓰지 않는 환자가 장비를 갖춘 병실을 차지한 경우가 없습니다."
+        "입원마다 환자에게 필요하지도 않고 환자가 선호하지도 않는 병실 장비 수에 재원 일수(박)를 곱해 더합니다. "
+        "0이면 쓰지 않을 장비가 있는 병실에 배정된 환자가 없습니다."
     )
 ```
 
@@ -169,8 +166,7 @@ On the demo instance this prints 143. A default solve of the same length leaves 
 **A case worked out by hand**, in `verifyPartialAssemblies()` of `tests/bed_allocation/cpp/ba_plugin_test.cpp`:
 
 ```cpp
-    {  // unusedRoomEquipmentCost alone: six nights in a room with two items,
-        // one of them preferred, so 6 nights * 1 unused item.
+    {  // unusedRoomEquipmentCost alone: 6 nights * 1 unused item. The other one is preferred.
         BedPlan plan = makeBase();
         const int room = addRoom(plan, GenderLimitation::ANY_GENDER, 1, {"oxygen", "monitor"});
         const int stay = addStay(plan, 0, 5, Gender::MALE, addBed(plan, room));
@@ -205,7 +201,7 @@ Give the constraint a weight here. At weight 0 a wrong score would not show.
 
 ## 4. Make it cheaper per move
 
-Most changes a search tries are rejected. So the engine asks what a change would cost before it makes it (a **preview**), and makes only the ones it keeps. What a constraint does then depends on its base:
+The engine asks what a change would cost before it makes it (a **preview**), and makes only the ones it keeps. What a constraint does then depends on its base:
 
 | The constraint is | Use | Per change | Example to copy |
 | --- | --- | --- | --- |
@@ -216,11 +212,13 @@ Most changes a search tries are rejected. So the engine asks what a change would
 
 The example is in the first row and has nothing left to cut.
 
-- **Write the delta.** With `cost()` alone the engine recomputes the whole bed on every change. `delta_cost()`, announced by `supports_delta()`, returns what one stay adds given the others. It must equal `cost(with the stay) - cost(without it)` exactly.
+- **Write the delta.** With `cost()` alone the engine recomputes the whole bed on every change. `delta_cost()` returns what one stay adds given the others: exactly `cost(with the stay) - cost(without it)`.
 - **Answer the previews.** One constraint that does not makes the engine write and undo every change of the solve. `supports_change_preview()` covers one stay that moves (a unit constraint answers with `delta_cost()`). `supports_batch_preview()` covers several at once, such as a swap: `batch_delta_cost()` for a unit constraint, `batch_preview_cost()` for a global. `full_assert` checks every delta and preview.
-- **Share counts.** `NightOccupancy` in `common.hpp` counts the stays per night of every bed and, per gender, of every `SAME_GENDER` room. A unit constraint binds it with `shared_context_key()`, `create_shared_context()` and `bind_shared_context()`, and calls `resetOnce(plan)` in its reset, as `bed_conflict_cost.hpp` does.
+- **Share counts.** `NightOccupancy` in `common.hpp` counts the stays per night of every bed and, per gender, of every `SAME_GENDER` room. A unit constraint binds it with `shared_context_key()`, `create_shared_context()` and `bind_shared_context()`, and calls `reset_once(plan)` in its reset, as `bed_conflict_cost.hpp` does.
 - **Say which units it can charge.** `scoped_units()` returns them, and the engine skips the others. `PerStayRoomConstraint` returns the real beds, so "no bed" is never asked.
 - **Keep raw costs whole numbers.** Return `static_cast<double>` of an integer count. A hard term that is not whole stays out of the shared table.
+
+[Adding a cost](../../adding-a-cost.md#2-the-component) says what each of these functions promises.
 
 ## 5. Turn it on by default
 
@@ -235,8 +233,7 @@ constexpr std::int64_t kUnusedEquipmentWeight = integralWeight<UnusedRoomEquipme
 ```
 
 ```cpp
-    // soft 13: unusedRoomEquipmentCost — weigh by the room equipment the
-    // patient neither requires nor prefers.
+    // unusedRoomEquipmentCost
     const auto listed = [](const std::vector<int>& ids, int id) {
         return std::find(ids.begin(), ids.end(), id) != ids.end();
     };
@@ -256,7 +253,7 @@ A constraint over pairs adds its sum to the loops over the beds or the rooms in 
 - The catalog checks of step 3: the row's weight, and that it is on by default.
 - Expected scores in `tests/bed_allocation/cpp/ba_test.cpp` and in the Python tests. With the example at weight 2, one case of `ba_test` that expected a soft score of 0 gets -12.
 - The table and counts in [README.md](README.md), the C++ comments and the Python docstrings.
-- The CP-SAT model, `external_solver.bed_allocation` in [external-solver](https://github.com/optimaru/external-solver), and then the published results of [`benchmarks/bed-allocation`](../../../benchmarks/bed-allocation) and `CHANGELOG.md`. Until the model has the constraint, the benchmark compares two objectives.
+- The published results of [`benchmarks/bed-allocation`](../../../benchmarks/bed-allocation) and `CHANGELOG.md`. The CP-SAT model of the benchmark stays as it is, because [external-solver](https://github.com/optimaru/external-solver) is frozen. Say so in the pull request: the benchmark then compares two objectives.
 
 ## 6. Measure
 
@@ -282,7 +279,7 @@ for label, picked in (("default", None), ("picks", get_constraints())):
     print(f"{label:8s} {steps / seconds / 1e6:5.2f} M steps/s  soft {result.score_soft}")
 ```
 
-Both lines must end on the same soft score. Compare two rates only when the solves end on the same score: then they made the same moves, and the difference is the scoring.
+Both lines must end on the same soft score. Compare two rates only when the solves end on the same score: then they made the same moves.
 
 Measured on the demo instance (optimaru 0.20.0, one thread of an Apple M4 Max, 2 million steps, median of five runs). Runs differ by 1 to 3 percent, so these differences are noise.
 
@@ -298,8 +295,7 @@ Measured on the demo instance (optimaru 0.20.0, one thread of an Apple M4 Max, 2
 
 ```sh
 cmake --build build --target ba_quality_bench
-uv run --project benchmarks/bed-allocation/cpsat \
-    python benchmarks/bed-allocation/dump_instances.py /tmp/ba        # the comparison instances
+uv run --project benchmarks/bed-allocation/cpsat bed-allocation-dump-instances /tmp/ba   # the comparison instances
 ./build/bed_allocation/ba_quality_bench /tmp/ba/<name>.batxt 10 1    # seconds, seed
 ```
 
@@ -317,6 +313,6 @@ uv run --project benchmarks/bed-allocation/cpsat \
 | `docs/use-cases/bed-allocation/README.md` | | table row | | defaults |
 | `cpp/ba/score/calculation/score_calculator.cpp` | | | | the term |
 | `tests/bed_allocation/cpp/ba_test.cpp` | | | | expected scores |
-| external-solver, `benchmarks/bed-allocation` | | | | the same constraint, results |
+| `benchmarks/bed-allocation` | | | | results |
 
 Moves and the construction are a different subject: [Extending](README.md#extending) in the guide.

@@ -21,6 +21,7 @@ from .._models import (
 )
 from .._solve import DisruptionReport, disruption_report
 from . import _core
+from .constraints import DisruptionCost
 
 __all__ = [
     "LeagueScheduleModel",
@@ -167,8 +168,6 @@ def disruption(solved, reference) -> DisruptionReport:
     ``changed``: the matches in another round, or now unassigned (what `DisruptionCost` counts). ``by_unit``:
     the same by the index of the round they left. Matches the reference leaves out are new and never count.
     """
-    from .constraints import DisruptionCost
-
     plan = with_initial_solution(solved, solved).to_core()
     earlier = with_initial_solution(solved, reference).to_core()
     units = [round_.index for round_ in solved.rounds]

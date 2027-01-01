@@ -109,7 +109,6 @@ class InstanceResult:
     size: str
     budget: float
     runs: list[SolverRun]
-    exact: bool = True
     caveat: str = ""
 
 
@@ -120,7 +119,6 @@ SOLVERS = ("engine", "cp-sat")
 class BenchmarkCase(Protocol):
     NAME: str
     PACKAGE: str
-    CPSAT_EXACT: bool
     CPSAT_CAVEAT: str
 
     def instances(self) -> dict[str, Callable[[], Any]]: ...
@@ -286,7 +284,6 @@ def run_instance(
         size=case.describe(engine_problem),
         budget=seconds,
         runs=runs,
-        exact=getattr(case, "CPSAT_EXACT", True),
         caveat=getattr(case, "CPSAT_CAVEAT", ""),
     )
 
@@ -332,7 +329,6 @@ def _as_dict(result: InstanceResult) -> dict:
         "size": result.size,
         "budget": result.budget,
         "runs": runs,
-        "exact": result.exact,
         "caveat": result.caveat,
     }
 
@@ -349,7 +345,7 @@ def _solvers(results: list[dict]) -> list[str]:
 def render_console(results: list[dict], seconds: float, workers: int, seed: int) -> str:
     solvers = _solvers(results)
     lines = [
-        f"{' vs '.join(solvers)} — {seconds:g}s solve budget each, seed {seed}",
+        f"{' vs '.join(solvers)}: {seconds:g}s solve budget each, seed {seed}",
         f"engine: 1 thread   cp-sat: {workers} workers (time includes model build)",
         "",
         f"{'instance':<10} {'size':<28} " + " ".join(f"{name:>24}" for name in solvers) + "  verdict",
@@ -357,7 +353,7 @@ def render_console(results: list[dict], seconds: float, workers: int, seed: int)
     ]
     for result in results:
         if "error" in result:
-            lines.append(f"{result['instance']:<10} FAILED — {result['error'].splitlines()[-1]}")
+            lines.append(f"{result['instance']:<10} FAILED: {result['error'].splitlines()[-1]}")
             continue
         cells = " ".join(f"{_score_text(_run(result, name)):>24}" for name in solvers)
         lines.append(f"{result['instance']:<10} {result['size']:<28} {cells}  {_verdict(result)}")

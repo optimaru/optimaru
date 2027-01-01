@@ -19,7 +19,7 @@ class MinWeeklyMinutesCost(_Scoped):
     )
     description_ko = (
         "week_anchor(기본 0일)부터 7일씩 나눈 모든 주에서 배정 시간이 minutes(기본 480분)에 못 미치는 분을 "
-        "더합니다. 근무가 없는 주는 minutes 전체를 셉니다. "
+        "더합니다. 근무가 없는 주는 minutes 전체를 더합니다. "
         "모자란 1분이 비용 1이며, 0이면 모두 주간 최소 시간을 채웁니다."
     )
     bounds = {"minutes": {"ge": 0}}

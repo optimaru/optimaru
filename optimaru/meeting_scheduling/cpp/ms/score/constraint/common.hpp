@@ -132,8 +132,8 @@ public:
     static constexpr const char* kKey = "ms.grains";
 
     // Runs once per calculator reset.
-    void resetOnce(const MeetingSchedule& schedule) {
-        if (!claimReset()) return;
+    void reset_once(const MeetingSchedule& schedule) {
+        if (!claim_reset()) return;
         after_.forget();
         detail::requirePrepared(schedule);
         schedule_ = &schedule;
@@ -379,8 +379,8 @@ public:
 
     enum Term : int { Required = 0, Preferred, RequiredAndPreferred, RoomChange, kTermCount };
 
-    void resetOnce(const MeetingSchedule& schedule) {
-        if (!claimReset()) return;
+    void reset_once(const MeetingSchedule& schedule) {
+        if (!claim_reset()) return;
         after_.forget();
         detail::requirePrepared(schedule);
         schedule_ = &schedule;

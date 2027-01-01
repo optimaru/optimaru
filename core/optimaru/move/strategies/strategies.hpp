@@ -88,6 +88,9 @@ public:
     BuiltinStrategies(const BuiltinStrategies&) = delete;
     BuiltinStrategies& operator=(const BuiltinStrategies&) = delete;
 
+    // GranularLocalSearch::set_hard_price.
+    void set_hard_price(const HardPrice* price) { granular_local_search_.set_hard_price(price); }
+
     // How many strategies this solve draws among.
     std::size_t size() const { return shares_.size(); }
 

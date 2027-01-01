@@ -28,10 +28,11 @@ plus their square beyond three a week::
 of ``Timetable.penalties`` and of a request's ``weights``.
 """
 
-from .._constraint import Constraint, Level, Score, adopt_spec_classes, score_costs, select
+from .._constraint import Constraint, Level, adopt_spec_classes, select
 from .._constraint import Disruption as Disruption
-from .._constraint import EnterpriseConstraint as EnterpriseConstraint
-from .._constraint import enterprise_constraints as _enterprise_constraints
+from .._enterprise_constraint import EnterpriseConstraint as EnterpriseConstraint
+from .._enterprise_constraint import enterprise_constraints as _enterprise_constraints
+from .._scoring import Score, score_costs
 from ._core import canon, constraint_info
 
 # In definition order, the order of the reference docs.

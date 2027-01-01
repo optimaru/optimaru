@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <memory>
+#include <stdexcept>
 #include <utility>
 #include <vector>
 
@@ -19,6 +20,10 @@ void Solver::solve(Timetable& table) {
         return;
     }
     optimaru::check_config(config_);
+    // Negative was "automatic" up to 0.22; as a plain weight it would silently mean off.
+    if (!(config_.ruin_recreate_as_move_weight >= 0.0)) {
+        throw std::invalid_argument("strategies.ruin_recreate_weight must be >= 0");
+    }
 
     optimaru::Settings engineConfig = optimaru::settings_from(config_);
     engineConfig.run.parallel_starts = std::max(1, config_.parallel_solver_count);
@@ -28,13 +33,6 @@ void Solver::solve(Timetable& table) {
                     : std::clamp<std::size_t>(8 * table.lessons.size(), 400, 3200);
     engineConfig.moves.change_weight = config_.change_weight;
     engineConfig.moves.swap_weight = config_.swap_weight;
-    // Automatic: a budget share of 0.2 where it pays (see Config), else off. settings_from() has
-    // copied a weight >= 0.
-    if (config_.ruin_recreate_as_move_weight < 0.0) {
-        const int cells = table.slotRoomCount();
-        engineConfig.strategies.ruin_recreate_weight =
-                (cells >= 900 && cells <= 1300) ? 0.2 / cells : 0.0;
-    }
     engineConfig.strategies.descent_weight = config_.descent_weight;
     engineConfig.strategies.descent_max_sweeps = config_.descent_max_sweeps;
 

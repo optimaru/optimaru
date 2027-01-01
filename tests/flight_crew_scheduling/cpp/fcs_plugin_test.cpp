@@ -2,9 +2,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
-#include <cstdint>
 #include <cstdio>
-#include <functional>
 #include <memory>
 #include <random>
 #include <stdexcept>
@@ -15,87 +13,16 @@
 #include "fcs/model/domain.hpp"
 #include "fcs/score/calculation/score_calculator.hpp"
 #include "fcs/solver.hpp"
+#include "fcs_fixtures.hpp"
 #include "optimaru/solution/editor.hpp"
-#include "optimaru/testing/check.hpp"
 
 using namespace fcs;
+using namespace fcs_test;
 
 namespace {
 
-using optimaru::testing::check;
-using optimaru::testing::failures;
-
-void checkScore(const std::string& label, const Score& actual, long long expectedHard,
-                double expectedSoft) {
-    const bool ok = (actual.hard == expectedHard && std::fabs(actual.soft - expectedSoft) < 1e-9);
-    std::printf("  [%s] %-48s got=%s expected=%lldhard/%gsoft\n", ok ? "PASS" : "FAIL",
-                label.c_str(), actual.str().c_str(), expectedHard, expectedSoft);
-    if (!ok) ++failures;
-}
-
-bool sameScore(const Score& a, const Score& b) {
-    return a.hard == b.hard && std::fabs(a.soft - b.soft) < 1e-9;
-}
-
-FlightCrewSchedule makeBase(int airportCount, int employeeCount) {
-    FlightCrewSchedule s;
-    for (int a = 0; a < airportCount; ++a)
-        s.airports.push_back({"A" + std::to_string(a), "", 0.0, 0.0});
-    for (int e = 0; e < employeeCount; ++e) {
-        Employee employee;
-        employee.id = std::to_string(e);
-        employee.name = "E" + std::to_string(e);
-        employee.homeAirport = 0;
-        employee.skills = {"Pilot"};
-        s.employees.push_back(employee);
-    }
-    return s;
-}
-
-int addFlight(FlightCrewSchedule& s, int departureAirport, Minutes departure, int arrivalAirport,
-              Minutes arrival) {
-    Flight flight;
-    flight.flightNumber = "F" + std::to_string(s.flights.size());
-    flight.departureAirport = departureAirport;
-    flight.departureUTC = departure;
-    flight.arrivalAirport = arrivalAirport;
-    flight.arrivalUTC = arrival;
-    s.flights.push_back(flight);
-    return static_cast<int>(s.flights.size()) - 1;
-}
-
-int addAssignment(FlightCrewSchedule& s, int flight, int employee,
-                  const std::string& requiredSkill = "Pilot") {
-    FlightAssignment assignment;
-    assignment.id = std::to_string(s.flightAssignments.size());
-    assignment.flight = flight;
-    assignment.indexInFlight = static_cast<int>(s.flightAssignments.size()) + 1;
-    assignment.requiredSkill = requiredSkill;
-    assignment.employee = employee;
-    s.flightAssignments.push_back(assignment);
-    return static_cast<int>(s.flightAssignments.size()) - 1;
-}
-
-FlightCrewSchedule buildRandomInstance(int flightCount, int employeeCount, std::uint64_t seed) {
-    std::mt19937_64 rng(seed);
-    FlightCrewSchedule s = makeBase(4, employeeCount);
-    const std::vector<std::string> skills = {"Pilot", "Flight attendant"};
-    for (int e = 0; e < employeeCount; ++e) {
-        s.employees[e].homeAirport = static_cast<int>(rng() % 4);
-        s.employees[e].skills = {skills[rng() % 2]};
-        if (rng() % 4 == 0) s.employees[e].unavailableDays = {static_cast<DayIndex>(rng() % 3)};
-    }
-    for (int f = 0; f < flightCount; ++f) {
-        const int dep = static_cast<int>(rng() % 4);
-        const int arr = static_cast<int>(rng() % 4);  // same airport allowed
-        const Minutes depTime = static_cast<Minutes>(rng() % (3 * 24)) * 60;
-        const Minutes duration = 60 + static_cast<Minutes>(rng() % (12 * 60));
-        const int flight = addFlight(s, dep, depTime, arr, depTime + duration);
-        addAssignment(s, flight, -1, skills[rng() % 2]);
-        if (rng() % 2 == 0) addAssignment(s, flight, -1, skills[rng() % 2]);
-    }
-    return s;
-}
+using optimaru::testing::sameScore;
+using optimaru::testing::throwsInvalid;
 
 Score scoreWith(DecomposedCalculator& calculator, FlightCrewSchedule& s) {
     ScoreCalculator::prepare(s);  // idempotent; the components require it
@@ -323,6 +250,7 @@ void verifyFullAssertSolve() {
 
     Solver::Config config;
     config.time_limit = std::chrono::seconds(2);
+    config.step_limit = 5000;
     config.seed = 3;
     config.score_checks = optimaru::ScoreChecks::Full;
     config.ruin_recreate_unimproved_step_trigger = 200;
@@ -337,9 +265,9 @@ void verifyFullAssertSolve() {
         solver.solve(s, calculator);
     } catch (const optimaru::ScoreMismatchError& e) {
         corrupted = true;
-        std::printf("  ScoreCorruptionError: %s\n", e.what());
+        std::printf("  ScoreMismatchError: %s\n", e.what());
     }
-    check(!corrupted, "2s FULL_ASSERT plugin solve without score corruption");
+    check(!corrupted, "FULL_ASSERT plugin solve without score corruption");
     if (!corrupted) {
         const Score recomputed = ScoreCalculator::score(s);
         check(sameScore(s.score, recomputed), "plugin-reported score == full recompute");
@@ -548,17 +476,6 @@ void verifyRawCostsByHand() {
     std::printf("\n");
 }
 
-// The catalog of the default assembly holds the components' constants, and its guards on level and
-// weight hold.
-bool throwsInvalid(const std::function<void()>& edit) {
-    try {
-        edit();
-    } catch (const std::invalid_argument&) {
-        return true;
-    }
-    return false;
-}
-
 template <typename Component>
 bool rowIs(const optimaru::ConstraintInfo& row, const char* name, optimaru::Level level,
            double weight) {
@@ -568,6 +485,8 @@ bool rowIs(const optimaru::ConstraintInfo& row, const char* name, optimaru::Leve
            row.default_enabled;
 }
 
+// The catalog of the default assembly holds the components' constants, and its guards on level and
+// weight hold.
 void verifyCatalog() {
     std::printf("== (i) Catalog and guards ==\n");
     using optimaru::Level;
@@ -803,6 +722,7 @@ void verifyRepeatsAndOffsets() {
         FlightCrewSchedule s = buildRandomInstance(/*flights*/ 12, /*employees*/ 6, /*seed*/ 11);
         Solver::Config config;
         config.time_limit = std::chrono::seconds(2);
+        config.step_limit = 5000;
         config.seed = 3;
         config.score_checks = optimaru::ScoreChecks::Full;
         config.ruin_recreate_unimproved_step_trigger = 200;
@@ -815,9 +735,9 @@ void verifyRepeatsAndOffsets() {
             solver.solve(s, calculator);
         } catch (const optimaru::ScoreMismatchError& e) {
             corrupted = true;
-            std::printf("  ScoreCorruptionError: %s\n", e.what());
+            std::printf("  ScoreMismatchError: %s\n", e.what());
         }
-        check(!corrupted, "2s FULL_ASSERT solve with repeated, shifted components");
+        check(!corrupted, "FULL_ASSERT solve with repeated, shifted components");
         DecomposedCalculator fresh;
         repeatedAssembly().into(fresh);
         check(!corrupted && optimaru::scores_agree(s.score, scoreWith(fresh, s)),
@@ -834,7 +754,7 @@ void verifyItineraries() {
     FlightCrewSchedule s = buildRandomInstance(/*flights*/ 14, /*employees*/ 3, /*seed*/ 23);
     ScoreCalculator::prepare(s);
     Itineraries kept;
-    kept.resetOnce(s);
+    kept.reset_once(s);
 
     const int count = static_cast<int>(s.flightAssignments.size());
     const auto statsOf = [&](int unit, int extra, int without) {
@@ -877,7 +797,7 @@ void verifyItineraries() {
         if (rng() % 2 == 0) move(entity, from);  // a rejected move
         if (round % 500 == 499) {                // and a reset in the middle
             ++kept.generation;
-            kept.resetOnce(s);
+            kept.reset_once(s);
         }
     }
     check(wrong == 0, "every marginal over 2000 moves, half of them undone");

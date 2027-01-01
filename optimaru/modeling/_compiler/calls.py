@@ -1,4 +1,4 @@
-"""Calls: the caller's functions, tabulated or written out, and which method translates one of Python's own."""
+"""Calls: finds the method that translates one of Python's own functions, and tabulates or inlines the caller's."""
 
 from __future__ import annotations
 
@@ -33,7 +33,7 @@ _DEEPEST = 12
 
 
 class Calls(LibraryCalls):
-    """The answer of a call, and of an attribute."""
+    """Translates calls and attributes."""
 
     _target = ""  # the function that is being called, by its own name
 
@@ -49,7 +49,7 @@ class Calls(LibraryCalls):
         return self.data.apply(("attribute", node.attr), operator.attrgetter(node.attr), value)
 
     def call(self, node: ast.Call, own: bool = False) -> Value:
-        """The answer of a call; `own`: when it is a list or an array, it is going to be changed."""
+        """The result of a call. `own` says that the list or array it returns is changed later."""
         if any(keyword.arg is None for keyword in node.keywords):
             raise Refused("`**` in a call", node)
         method = node.func.attr if isinstance(node.func, ast.Attribute) else None
@@ -79,14 +79,14 @@ class Calls(LibraryCalls):
         return self._method(base, method, values, named, node)
 
     def _wants_truth(self, function: ast.expr) -> bool:
-        """Whether it is any() or all(), which only ask whether an element is true."""
+        """Whether the function is any() or all(), which only need to know whether an element is true."""
         if not isinstance(function, ast.Name) or function.id not in ("any", "all"):
             return False
         found = self.lookup(function, quiet=True)
         return isinstance(found, Obj) and found.pool.items[0] in (any, all)
 
     def _spread_out(self, value: Value, node: ast.AST) -> list[Value]:
-        """What `*value` is in a call."""
+        """The arguments that `*value` stands for in a call."""
         count = None
         if isinstance(value, Tup):
             count = len(value.items)
@@ -130,7 +130,7 @@ class Calls(LibraryCalls):
         finally:
             self._target = outside
 
-    # -- the caller's functions ----------------------------------------------------------------------------------------
+    # The caller's functions
 
     def _tabulated(
         self,
@@ -141,7 +141,7 @@ class Calls(LibraryCalls):
         node: ast.AST,
         most: int,
     ) -> Value:
-        """The call as Python answers it for everything the arguments can be."""
+        """Let Python compute the call for all values the arguments can have, and read the result from a table."""
         found = [self.finite(value) for value in (*values, *named.values())]
         if None in found:
             raise Refused("a call with what is computed", node)
@@ -163,7 +163,7 @@ class Calls(LibraryCalls):
         return self.data.apply(("call", key, names), call, *found, most=most)
 
     def _ask_beforehand(self, functions: Iterable[Any], node: ast.AST) -> None:
-        """Refuses a call that does more than answer."""
+        """Refuse functions with side effects or changing results, which Python cannot compute beforehand."""
         for function in functions:
             effect = effect_of(function, self.data.once("effects", dict)) if callable(function) else None
             if effect:
@@ -172,7 +172,7 @@ class Calls(LibraryCalls):
     def _python(
         self, target: Any, values: list[Value], named: dict[str, Value], node: ast.AST, own: bool = False
     ) -> Value:
-        """A call of a Python function: a table when it is small, else its own source."""
+        """Call a Python function: from a table when the table is small, otherwise by translating its source."""
         more: DoesMore | None = None
         name, in_numpy = _name(target), numpy_name(target)
         if in_numpy and (
@@ -230,7 +230,7 @@ class Calls(LibraryCalls):
         defaults: Mapping[str, Value],
         node: ast.AST,
     ) -> Value:
-        """The body of a function in place of its call."""
+        """Write the body of a function in place of its call."""
         flow_of(function)
         frame = Frame(function, names, outer=outer, path=(*self.frame.path, node))
         if len(frame.path) > _DEEPEST:
@@ -289,7 +289,9 @@ class Calls(LibraryCalls):
         return self.new(self.read(kind, name))
 
     def _generated(self, frame: Any, bound: list[tuple[ast.arg, Value]]) -> Stream:
-        """What a generator function yields: its body, with what is done with an element where it yields one."""
+        """The elements that a generator function yields. Its body is written with the code of the reader at every
+        yield.
+        """
 
         def run(body: Callable[[Value], None]) -> None:
             reader, reading, ends = self.frame, self.frame.scopes, self._ends
@@ -319,7 +321,7 @@ class Calls(LibraryCalls):
         return Stream(run)
 
     def _passed(self, value: Value, node: ast.AST) -> Value:
-        """An argument, computed once. A list is not copied: a function that changes one it was given is refused."""
+        """Compute an argument once. A list is not copied, so a function that changes a list it was given is refused."""
         if isinstance(value, (Items, Keyed)) and not self.steady(value.code):
             if value.code.isidentifier():
                 return value
@@ -331,7 +333,9 @@ class Calls(LibraryCalls):
 
 
 def _truths(node: ast.GeneratorExp | ast.ListComp) -> ast.expr:
-    """The same, with `not not element` for an element that is an `and` or an `or`."""
+    """Write the element of a comprehension as `not not element` when it is an `and` or an `or`: only its truth is
+    needed.
+    """
     if not isinstance(node.elt, ast.BoolOp):
         return node
     opposite = ast.copy_location(ast.UnaryOp(ast.Not(), node.elt), node.elt)
@@ -340,7 +344,9 @@ def _truths(node: ast.GeneratorExp | ast.ListComp) -> ast.expr:
 
 
 class Elsewhere(Refused):
-    """What stops a function in one that it calls: the node is the call, and the message has the place."""
+    """A refusal inside a function that is called. `node` is the call, and the message names the place in the called
+    function.
+    """
 
 
 def _name(function: Any) -> str:

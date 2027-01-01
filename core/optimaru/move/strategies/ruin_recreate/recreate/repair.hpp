@@ -16,6 +16,7 @@
 #include "optimaru/solution/solution_traits.hpp"
 #include "optimaru/solution/editor.hpp"
 #include "optimaru/settings.hpp"
+#include "optimaru/accept/hard_price.hpp"
 #include "optimaru/construct/placement.hpp"
 #include "optimaru/solution/neighborhoods.hpp"
 #include "optimaru/solution/element_index.hpp"
@@ -37,6 +38,10 @@ public:
     GreedyRepair(ElementIndex<Solution>& index, const Neighborhoods& nearby,
                  const RuinRecreateSettings& config, int unassigned_list = -1)
         : index_(index), nearby_(nearby), config_(config), unassigned_list_(unassigned_list) {}
+
+    // Compares places at this price of a hard point (accept/hard_price.hpp); null: hard before
+    // soft.
+    void set_hard_price(const HardPrice* price) { hard_price_ = price; }
 
     // The list the repair is configured never to place into (-1 = none).
     int excluded_list() const { return unassigned_list_; }
@@ -109,7 +114,7 @@ public:
             // Assignment: plain best value, since every value is tried anyway.
             (void)exclude_list;
             const int value_count = Traits::value_count(solution);
-            for (int e : ruined) optimaru::place_best_value(editor, e, value_count);
+            for (int e : ruined) place_best_value(editor, e, value_count);
         } else {
             recreate_list(editor, std::move(ruined), rng, exclude_list);
         }
@@ -221,13 +226,14 @@ private:
         for (const Placement& c : candidate_scratch_) {
             if (c.position > Traits::list_size(solution, c.list)) continue;
             if (entry.evaluated && blink_rate > 0.0 && random_unit(rng) < blink_rate) continue;
-            const Score score = evaluate_with_preview(
+            const Score scored = evaluate_with_preview(
                     editor,
                     [&](Objective<Solution>& calc, Score& out) {
                         return calc.preview_insert(c.list, c.position, e, out);
                     },
                     [&] { editor.insert(c.list, c.position, e); },
                     [&] { editor.remove(c.list, c.position); });
+            const Score score = priced(hard_price_, scored);
 
             if (!entry.evaluated || score > entry.best_score) {
                 entry.best_score = score;
@@ -324,6 +330,7 @@ private:
     ElementIndex<Solution>& index_;
     const Neighborhoods& nearby_;
     const RuinRecreateSettings& config_;
+    const HardPrice* hard_price_ = nullptr;
     int unassigned_list_;
 
     // Scratch, reused across repairs so a repair allocates nothing.

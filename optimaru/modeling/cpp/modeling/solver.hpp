@@ -242,8 +242,8 @@ LevelScore solve(const ModelSpec& spec, const Config& config, Solution& solution
     const bool several = config.parallel_solver_count > 1;
     if (several && !python.empty()) {
         throw std::invalid_argument(
-                "parallel_solver_count must be 1: these constraints are Python functions, which "
-                "run one at a time, so the model is solved single-start: " +
+                "run.parallel_solver_count must be 1: these constraints are Python functions, "
+                "which run one at a time, so the model is solved single-start: " +
                 python);
     }
     optimaru::Settings settings = settings_of(config, spec, solution);

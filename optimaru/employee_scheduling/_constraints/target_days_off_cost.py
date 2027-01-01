@@ -19,7 +19,7 @@ class TargetDaysOffCost(_Scoped):
     )
     description_ko = (
         "직원마다 target_days(주말이나 공휴일 같은 날짜 번호) 가운데 적어도 min_count일은 쉬어야 하며, "
-        "모자란 일수를 비용으로 셉니다. "
+        "모자란 일수를 더합니다. "
         "모자란 휴무일 하루가 비용 1이며, 0이면 모두 충분히 쉽니다."
     )
     bounds = {"min_count": {"ge": 0}}

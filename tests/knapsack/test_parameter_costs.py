@@ -22,6 +22,8 @@ from optimaru.knapsack.models import (
     solve_request,
 )
 
+from .._settings import STEP_LIMITED, step_limited
+
 PLAIN = [KnapsackCapacityCost(), SelectedValueCost()]
 
 
@@ -36,7 +38,7 @@ def problem(**fields) -> KnapsackProblemModel:
 
 
 def solve(model, constraints=None):
-    return knapsack.solve(model, time_limit_seconds=0.05, random_seed=1, constraints=constraints)
+    return knapsack.solve(model, config=step_limited(knapsack, 500), random_seed=1, constraints=constraints)
 
 
 EVERYTHING = {
@@ -60,7 +62,7 @@ def test_the_default_constraints_take_every_parameter():
         "min_selected / max_selected",
     }
     solve(model)
-    solve_request(KnapsackRequest(model_input=problem(**dict(EVERYTHING)), time_limit_seconds=0.05))
+    solve_request(KnapsackRequest(model_input=problem(**dict(EVERYTHING)), solver_parameters=STEP_LIMITED))
 
 
 @pytest.mark.parametrize(

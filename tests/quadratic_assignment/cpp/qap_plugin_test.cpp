@@ -4,7 +4,6 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
-#include <functional>
 #include <memory>
 #include <random>
 #include <stdexcept>
@@ -23,6 +22,8 @@ using namespace qap;
 using namespace qap_test;
 
 namespace {
+
+using optimaru::testing::throwsInvalid;
 
 using Costs = std::vector<DecomposedCalculator::ConstraintCosts>;
 
@@ -424,15 +425,6 @@ bool rowIs(const optimaru::ConstraintInfo& row, const char* name, optimaru::Leve
            row.default_weight == Component::kDefaultWeight && row.default_level == level &&
            row.default_weight == weight && row.level_flippable && !row.reward &&
            row.is_global == global && row.default_enabled;
-}
-
-bool throwsInvalid(const std::function<void()>& edit) {
-    try {
-        edit();
-    } catch (const std::invalid_argument&) {
-        return true;
-    }
-    return false;
 }
 
 void verifyCatalog() {

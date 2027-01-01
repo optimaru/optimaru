@@ -191,6 +191,16 @@ struct AcceptanceSettings {
     // soft magnitude.
     double rrt_start_gap = 0.02;
     double rrt_end_gap = 0.0;
+
+    // Lets the search pass through solutions that break a hard constraint: the acceptance rule, the
+    // greedy repair (wherever it is used) and the iterated local search compare candidates at a
+    // price per hard point that keeps about half of them feasible (accept/hard_price.hpp). The best
+    // solution is still chosen hard before soft. It begins with the first candidate that is
+    // feasible and costs nothing on the medium level, so a plan that has to leave visits out is
+    // searched as without it. The closing descent goes on without it. Ignored in a search in stages
+    // (history_growth), whose acceptors start from the unpriced score of the start. An
+    // acceptor of the caller's (Solver::set_acceptor_factory) is asked with priced scores too.
+    bool adaptive_penalty = false;
 };
 
 // When the search counts as stalled, and the kick it then takes. After unimproved_step_trigger

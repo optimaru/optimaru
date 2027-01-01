@@ -1,6 +1,7 @@
 #ifndef PDP_SCORE_CONSTRAINT_MAX_ROUTE_RADIUS_COST_HPP
 #define PDP_SCORE_CONSTRAINT_MAX_ROUTE_RADIUS_COST_HPP
 
+#include "optimaru/score/constraint/geo.hpp"
 #include "pdp/score/constraint/common.hpp"
 
 namespace pdp {
@@ -18,8 +19,8 @@ struct MaxRouteRadiusCost final : detail::PerVehicleConstraint {
         const Location& home = p.locations[p.vehicles[u].startLocationIndex];
         double furthest = 0;
         for (int i : m)
-            furthest = std::max(
-                    furthest, detail::haversineMeters(home, p.locations[p.nodes[i].locationIndex]));
+            furthest = std::max(furthest, optimaru::haversine_meters(
+                                                  home, p.locations[p.nodes[i].locationIndex]));
         return std::max(0.0, furthest - p.vehicles[u].maxRouteRadiusMeters);
     }
 

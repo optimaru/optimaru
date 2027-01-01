@@ -5,7 +5,7 @@ import json
 import pytest
 
 from school_timetabling_cpsat import benchmark, gen_canonical
-from teacher_scheduling import TimetableProblem
+from school_timetabling_cpsat.model import TimetableProblem
 
 
 def test_a_size_is_a_preset_or_a_class_count() -> None:

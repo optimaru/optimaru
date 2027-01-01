@@ -85,9 +85,9 @@ leg rounded to a tenth of a unit; lower is better. Cells are vehicles / distance
 | lrc201 | first 25 of 51 requests | **4 / 933.7** | 6 / 1,178.4 |
 | lrc201 | all 51 requests | **4 / 1,406.5** | incomplete (leaves stops unserved) |
 
-**Engine on 56 whole instances**, beside the best-known solution (which ranks by
-fewest vehicles first, then distance, on unrounded distances — a reference, not this
-harness's objective):
+**Engine on 56 whole instances**, beside the best-known solution, which ranks by
+fewest vehicles first, then distance, on unrounded distances. It is a reference, not
+this harness's objective.
 
 | Instance | Requests | Best known | engine | Distance vs best known |
 | --- | ---: | --- | --- | ---: |
@@ -148,7 +148,7 @@ harness's objective):
 | lrc207 | 51 | 3 / 1,062.05 | 3 / 1,061.8 | 0.0% |
 | lrc208 | 51 | 3 / 852.76 | 3 / 852.7 | 0.0% |
 
-Measured 2026-12-27 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 0. The engine runs single-threaded; CP-SAT uses 8 workers and its budget starts once its model is built. Single runs — a snapshot, not a statistical study.
+Measured 2026-12-27 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 0. The engine runs single-threaded; CP-SAT uses 8 workers and its budget starts once its model is built. Single runs, so a snapshot and not a statistical study.
 <!-- results:end -->
 
 The independent scorer verifies every stop exactly once, same vehicle,
@@ -192,5 +192,5 @@ done
 
 Between budgets, same seed: from 10 s to 60 s 1 instance ended better and 0 worse.
 
-Measured 2026-12-27 on one Apple M4 Max Mac (16 cores) with optimaru 0.22.0: the engine alone, single-threaded, one run per instance and budget (seed 0), at most 8 runs side by side. One seed per row — a snapshot, not a statistical study.
+Measured 2026-12-27 on one Apple M4 Max Mac (16 cores) with optimaru 0.22.0: the engine alone, single-threaded, one run per instance and budget (seed 0), at most 8 runs side by side. One seed per row, so a snapshot and not a statistical study.
 <!-- budgets:end -->
