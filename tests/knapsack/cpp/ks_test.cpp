@@ -14,7 +14,7 @@
 #include "ks/constraints.hpp"
 #include "ks/construct/construction.hpp"
 #include "ks/model/domain.hpp"
-#include "ks/move/custom/moves.hpp"
+#include "ks/move/custom/core_repack_move.hpp"
 #include "ks/score/calculation/score_calculator.hpp"
 #include "ks/solver.hpp"
 #include "ks_fixtures.hpp"
@@ -413,6 +413,7 @@ void verifySolver() {
         KnapsackProblem p = randomInstance(80, 6);
         Solver::Config config;
         config.time_limit = std::chrono::milliseconds(300);
+        config.step_limit = 20000;
         config.parallel_solver_count = 4;
         config.seed = 1;
         std::int64_t calls = 0;

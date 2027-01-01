@@ -43,6 +43,17 @@ void checkEqual(const std::string& label, long actual, long expected) {
     if (!ok) ++failures;
 }
 
+// Three locations in Brno, with driving times of 843, 639 and 941 seconds.
+VehicleRoutePlan buildFixturePlan() {
+    VehicleRoutePlan plan;
+    plan.name = "fixture";
+    addLocation(plan, 49.288087, 16.562172);                 // LOCATION_1 (depot)
+    addLocation(plan, 49.190922, 16.624466);                 // LOCATION_2
+    addLocation(plan, 49.1767533245638, 16.50422914190477);  // LOCATION_3
+    HaversineDrivingTimeCalculator::fillMissingMatrices(plan);
+    return plan;
+}
+
 // Every other field keeps its default.
 Vehicle vehicleAt(std::string id, int capacity, int home, Seconds departure) {
     Vehicle vehicle;
@@ -160,7 +171,7 @@ void testLargeDemandsAndPlanChecks() {
     plan.unassignedVisitIndices = {-1};
     check(refuses(plan), "a pool with a visit index out of range is refused");
     plan = good;
-    plan.durationMatrices.front().pop_back();
+    plan.durationMatrices.front().edit().pop_back();
     check(refuses(plan), "a matrix that is not square over the locations is refused");
     plan = good;
     plan.visits[1].serviceDuration = -60;
@@ -260,6 +271,7 @@ void testSolveIntegrity() {
 
     Solver::Config config;
     config.time_limit = std::chrono::seconds(3);
+    config.step_limit = 20000;
     config.seed = 5;
     Solver(config).solve(plan);
 
@@ -281,13 +293,14 @@ void testSolveIntegrity() {
     const Score reported = plan.score;
     const Score recomputed = ScoreCalculator::score(plan);
     check(reported == recomputed, "reported score matches a full recompute");
-    std::printf("    solved 60 visits / 6 vehicles in 3s: %s\n", plan.score.str().c_str());
+    std::printf("    solved 60 visits / 6 vehicles: %s\n", plan.score.str().c_str());
 
     // One vehicle: route elimination must decline, and the repair must not drop a visit when the
     // unassigned list is the only one left.
     VehicleRoutePlan single = buildRandomInstance(8, 1, /*seed=*/3);
     Solver::Config singleConfig;
     singleConfig.time_limit = std::chrono::seconds(1);
+    singleConfig.step_limit = 1000;
     singleConfig.seed = 3;
     singleConfig.score_checks = optimaru::ScoreChecks::Full;
     Solver(singleConfig).solve(single);
@@ -309,6 +322,7 @@ void testFullAssert() {
 
     Solver::Config config;
     config.time_limit = std::chrono::seconds(2);
+    config.step_limit = 1000;
     config.seed = 9;
     config.score_checks = optimaru::ScoreChecks::Full;
     // Kick often, so that ruin and recreate runs within the budget.
@@ -328,6 +342,7 @@ void testFullAssert() {
     VehicleRoutePlan ilsPlan = buildRandomInstance(40, 5, /*seed=*/11);
     Solver::Config ilsConfig;
     ilsConfig.time_limit = std::chrono::seconds(2);
+    ilsConfig.step_limit = 200;
     ilsConfig.seed = 11;
     ilsConfig.score_checks = optimaru::ScoreChecks::Full;
     ilsConfig.iterated_local_search_weight = 1.0;
@@ -363,6 +378,7 @@ void testAlnsBeatsPlainLocalSearch() {
 
         Solver::Config base;
         base.time_limit = std::chrono::seconds(3);
+        base.step_limit = 20000;
         base.seed = static_cast<std::uint64_t>(seed);
 
         Solver::Config plainConfig = base;
@@ -408,6 +424,7 @@ void testSearchStrategiesAreConsistent() {
         VehicleRoutePlan plan = buildRandomInstance(40, 5, /*seed=*/3);
         Solver::Config config;
         config.time_limit = std::chrono::seconds(2);
+        config.step_limit = 500;
         config.seed = 3;
         config.score_checks = optimaru::ScoreChecks::Full;
         config.descent_weight = testCase.descent;
@@ -592,7 +609,7 @@ void testPreviewsMatchAppliedScore(bool nonMetric, bool waiting = false, bool st
     }
     if (waiting) plan.visits.front().minStartTime = 3600;  // opens after the 0s departure
     if (nonMetric) {
-        for (auto& row : plan.durationMatrices.front())
+        for (auto& row : plan.durationMatrices.front().edit())
             for (Seconds& cell : row) cell = static_cast<Seconds>(matrixRng() % 3600);
     }
     for (std::size_t v = 0; v < plan.vehicles.size(); ++v) {
@@ -771,9 +788,21 @@ static_assert(optimaru::has_unassigned_list_v<optimaru::SolutionTraits<vrp::Vehi
                                               vrp::VehicleRoutePlan>,
               "the traits name the unassigned pool");
 
+// Copies of a plan share its matrices until one is edited.
+void testCopiesShareTheMatrices() {
+    const VehicleRoutePlan plan = buildFixturePlan();
+    VehicleRoutePlan copy = plan;
+    check(&copy.durationMatrices.front().get() == &plan.durationMatrices.front().get(),
+          "a copy shares the matrices of its plan");
+    copy.durationMatrices.front().edit()[0][1] += 1;
+    check(copy.durationMatrices.front()[0][1] == plan.durationMatrices.front()[0][1] + 1,
+          "an edit changes one plan only");
+}
+
 int main() {
     verifyStopAtFirstFeasibleLimit();
     testFixtures();
+    testCopiesShareTheMatrices();
     testLargeDemandsAndPlanChecks();
     testScorePacking();
     testIncrementalMatchesFullRecompute();

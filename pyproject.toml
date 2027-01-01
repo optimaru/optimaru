@@ -8,7 +8,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "optimaru"
 version = "0.22.0"
-description = "Metaheuristic optimization engine for routing, scheduling, timetabling and allocation — 24 ready-to-use models."
+description = "Metaheuristic optimization engine for routing, scheduling, timetabling and allocation, with 24 ready-to-use models."
 readme = "docs/pypi.md"
 requires-python = ">=3.11"
 license = "Apache-2.0"
@@ -74,7 +74,9 @@ cache-keys = [
   { file = "setup.py" },
   { file = "optimaru/**/*.cpp" },
   { file = "optimaru/**/*.hpp" },
+  { file = "optimaru/*/_constraints/*.py" },
   { file = "optimaru/_headers.py" },
+  { file = "scripts/catalog.py" },
   { file = "core/**/*.hpp" },
   { env = "OPTIMARU_USE_CASES" },
 ]
@@ -104,22 +106,22 @@ force-exclude = true
 exclude = ["*.md", "*.ipynb"]
 
 [tool.ruff.lint]
+# DTZ: a time read or made in code names its zone.
 # RUF022: every `__all__` is sorted, so a new name has one place to go.
-select = ["E4", "E7", "E9", "F", "I", "RUF022"]
+select = ["DTZ", "E4", "E7", "E9", "F", "I", "RUF022"]
 ignore = ["E731", "E741"]
 
 [tool.ruff.lint.per-file-ignores]
 "__init__.py" = ["F401"]
-# A notebook's import cell keeps its hand layout too (several names on a line).
-"*.ipynb" = ["I001"]
+# DTZ001: the times in notebooks and tests are user input, where a time without a zone is UTC.
+# I001: a notebook's import cell keeps its hand layout too (several names on a line).
+"*.ipynb" = ["DTZ001", "I001"]
+"tests/**" = ["DTZ001"]
 
 [tool.ruff.lint.isort]
 # This file configures ruff for the whole repository, benchmark projects included. Naming
 # their packages here sorts an import the same way from any directory and any environment.
-known-first-party = [
-  "optimaru", "cpsat_plugins", "*_cpsat", "teacher_scheduling", "vrp_benchmark",
-  "dump_instances",
-]
+known-first-party = ["optimaru", "cpsat_plugins", "*_cpsat", "vrp_benchmark"]
 
 [tool.cibuildwheel]
 build = "cp311-* cp312-* cp313-* cp314-*"

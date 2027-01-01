@@ -3,7 +3,6 @@
 #define KS_TEST_FIXTURES_HPP
 
 #include <algorithm>
-#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <random>
@@ -20,10 +19,7 @@ using namespace ks;
 
 using optimaru::testing::check;
 using optimaru::testing::failures;
-
-inline bool sameScore(const Score& a, const Score& b) {
-    return a.hard == b.hard && std::fabs(a.soft - b.soft) < 1e-9;
-}
+using optimaru::testing::sameScore;
 
 // The raw total of each component, in assembly order.
 inline std::vector<double> rawTotals(const DecomposedCalculator& calculator) {

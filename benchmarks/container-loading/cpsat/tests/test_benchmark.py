@@ -1,5 +1,3 @@
-import sys
-
 import pytest
 
 from container_loading_cpsat import benchmark, evaluator, instances, known_optimum, vehicle_loads
@@ -8,8 +6,7 @@ from container_loading_cpsat.evaluator import constraints as pricing
 from optimaru import container_loading
 
 
-def test_the_comparison_uses_the_engine_in_this_checkout():
-    assert sys.modules["optimaru.container_loading"] is container_loading
+def test_both_answers_are_scored_by_the_comparisons_evaluator():
     assert benchmark.PACKAGE == evaluator.__name__
 
 

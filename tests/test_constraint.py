@@ -1,4 +1,4 @@
-"""Unit tests for the shared constraint-spec base, ``optimaru/_constraint.py``.
+"""Unit tests for the constraint-spec base (``optimaru/_constraint.py``) and scoring in Python (``_scoring.py``).
 
 The raw costs below are those of the engine's own level test
 (``tests/engine/constraint_level_test.cpp``, assignment A on the four-worker toy
@@ -20,15 +20,10 @@ from typing import Any
 import numpy as np
 import pytest
 
-from optimaru import _constraint as base
+from optimaru._constraint import Constraint, Level, check_knobs, select
+from optimaru._scoring import Score, _round_half_away, check_literal_offset, instance_keys, score_costs, shape
 
-Constraint = base.Constraint
-Level = base.Level
-Score = base.Score
-score_costs = base.score_costs
-select = base.select
-instance_keys = base.instance_keys
-shape = base.shape
+from ._picks import HARD_REFUSAL, MEDIUM_REFUSAL
 
 
 class ConflictCost(Constraint):
@@ -120,7 +115,7 @@ BELOW_HARD = ("below_hard", 100.0)
 INTO_SOFT = ("into_soft", 1000.0)
 
 
-# --- the medium fold ----------------------------------------------------------
+# The medium fold
 
 
 @pytest.mark.parametrize(
@@ -190,7 +185,7 @@ def test_disagreeing_folds_are_refused():
         score_costs(costs, [ConflictCost()])
 
 
-# --- guards ---------------------------------------------------------------------
+# Guards
 
 
 def test_a_reward_refuses_hard_true():
@@ -216,18 +211,17 @@ def test_hard_rounds_per_unit_half_away_from_zero():
 
 def test_rounding_matches_llround_at_the_double_edges():
     """value + 0.5 rounds in floating point; the exact formula does not."""
-    round_half_away = base._round_half_away
-    assert round_half_away(0.49999999999999994) == 0
-    assert round_half_away(-0.49999999999999994) == 0
-    assert round_half_away(4503599627370497.0) == 4503599627370497
-    assert round_half_away(-4503599627370497.0) == -4503599627370497
-    assert [round_half_away(v) for v in (0.5, -0.5, 1.5, -2.5, 2.4999)] == [1, -1, 2, -3, 2]
+    assert _round_half_away(0.49999999999999994) == 0
+    assert _round_half_away(-0.49999999999999994) == 0
+    assert _round_half_away(4503599627370497.0) == 4503599627370497
+    assert _round_half_away(-4503599627370497.0) == -4503599627370497
+    assert [_round_half_away(v) for v in (0.5, -0.5, 1.5, -2.5, 2.4999)] == [1, -1, 2, -3, 2]
     # Through score_costs: weight 1/98 on a raw 49 is 0.49999999999999994 -> 0 (the engine's 0).
     costs = {"conflict_cost": _entry([49.0], level="hard", name="conflict_cost")}
     assert score_costs(costs, [ConflictCost(weight=1 / 98)]).hard == 0
 
 
-# --- the range of a score (level.hpp "The range of a score") --------------------
+# The range of a score (level.hpp "The range of a score")
 
 
 def test_the_hard_total_saturates_instead_of_wrapping():
@@ -333,7 +327,7 @@ def test_an_unknown_name_is_refused():
         score_costs(costs_a(INTO_SOFT), [Typo()])
 
 
-# --- knob validation ------------------------------------------------------------
+# Knob validation
 
 
 @pytest.mark.parametrize(
@@ -388,7 +382,7 @@ def test_specs_are_frozen_and_need_a_name():
     assert Member().name == "member_cost"
 
 
-# --- select, parameters and repeated instances ------------------------------------
+# Select, parameters and repeated instances
 
 
 @dataclass(frozen=True)
@@ -535,7 +529,7 @@ def test_the_repeated_assembly_of_the_engine_test_by_hand():
     assert score_costs(costs_a(INTO_SOFT), picks) == (-4, -6155.5)
 
 
-# --- offset / clip --------------------------------------------------------------
+# Offset / clip
 
 
 def test_shape_with_an_offset_threshold_and_literal():
@@ -648,16 +642,7 @@ def test_on_hard_the_literal_refusal_comes_before_the_overflow():
         score_costs(costs, [ConflictCost(offset=1000.0, exponent=201.0, clip=False)])
 
 
-# --- clip=False with an offset stays off the hard score ---------------------------
-
-HARD_REFUSAL = (
-    "constraint {q}: clip=False with a non-zero offset cannot be hard, because hard 0 must mean no "
-    "violation; use clip=True (a threshold) or another level"
-)
-MEDIUM_REFUSAL = (
-    "constraint {q}: clip=False with a non-zero offset cannot be medium here, where medium counts toward "
-    "the hard score; use clip=True (a threshold) or level='soft'"
-)
+# clip=False with an offset stays off the hard score
 
 
 @pytest.mark.parametrize("offset", [2.0, -2.0])
@@ -735,7 +720,7 @@ def test_costs_without_clip_cannot_score_the_literal_formula():
     assert score_costs(_tasks_only(costs_a()), [TaskCostCost(offset=5.0, clip=False)]) == (0, -8.0)
 
 
-# --- a numeric knob counts as the double the engine reads --------------------------
+# A numeric knob counts as the double the engine reads
 
 # != 0, but 0.0 as a double. The longdouble case needs an extended long double.
 _TINY = [
@@ -762,8 +747,8 @@ def test_an_offset_that_is_zero_as_a_double_is_no_offset(offset):
     pick = ConflictCost(offset=offset, clip=False)  # default-level hard
     assert score_costs(costs_a(), [pick]) == score_costs(costs_a(), [ConflictCost()]) == (-3, 0.0)
     # The literal-offset rule on its own sees the same double.
-    base._check_literal_offset("conflict_cost", "hard", offset, False, None)
-    assert base._check_knobs("conflict_cost", None, None, 1.0, offset, False) == (None, 1.0, 0.0)
+    check_literal_offset("conflict_cost", "hard", offset, False, None)
+    assert check_knobs("conflict_cost", None, None, 1.0, offset, False) == (None, 1.0, 0.0)
 
 
 def test_numeric_knobs_are_shaped_as_doubles():
@@ -791,7 +776,7 @@ def test_knob_ranges_are_checked_on_the_double():
     assert score_costs(_tasks_only(costs_a()), [pick]) == (0, 0.0)
 
 
-# --- the sign rule: a raw cost that can be negative on this problem stays off hard -------
+# The sign rule: a raw cost that can be negative on this problem stays off hard
 
 SIGN_REFUSAL = "constraint {q} can have a negative raw cost on this problem (a bonus) and cannot be {where}"
 MEDIUM_HERE = "medium here, where medium counts toward the hard score"

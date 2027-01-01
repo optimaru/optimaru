@@ -9,12 +9,12 @@ class ItemConflictCost(Constraint):
 
     name = "item_conflict_cost"
     label_en = "Item conflicts"
-    label_ko = "물건 충돌"
+    label_ko = "물품 충돌"
     description_en = (
         "Conflict pairs whose two items share a bin, one per listed pair. "
         "0 means every conflicting pair is packed apart."
     )
     description_ko = (
-        "함께 담으면 안 되는 물건 쌍 가운데 두 물건이 같은 상자에 담긴 쌍의 수입니다. 목록에 지정된 쌍 하나당 1이며, "
+        "함께 담으면 안 되는 물품 쌍 가운데 두 물품이 같은 상자에 담긴 쌍의 수입니다. 목록에 지정된 쌍 하나당 1이며, "
         "0이면 모든 충돌 쌍이 서로 다른 상자에 담겨 있습니다."
     )

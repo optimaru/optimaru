@@ -1,8 +1,8 @@
-"""The data of the compiled functions: what Python answers for every combination, computed beforehand.
+"""The data of the compiled functions: results that Python computes beforehand, in tables.
 
-A part of an expression over the caller's data, the unit and the members has finitely many values, so Python
-computes it for all of them (an attribute, a comparison of dates, a dict lookup, a helper) and the compiled
-function reads a table.
+A part of an expression over the caller's data, the unit and the members has finitely many values. Python computes all
+of them (an attribute, a comparison of dates, a dict lookup, a helper function), and the compiled function reads the
+table.
 """
 
 from __future__ import annotations
@@ -41,12 +41,12 @@ _EXACT = 2**53
 
 
 class TooLong(Refused):
-    """The time for reading the data is over."""
+    """Reading the data takes longer than the solve allows."""
 
 
 @dataclass(frozen=True)
 class Block:
-    """numpy's arrays of a pool in one table, each as wide as the longest."""
+    """The numpy arrays of a pool in one table, each padded to the longest."""
 
     name: str  # the table
     kind: str
@@ -58,7 +58,7 @@ class Block:
 
 
 class Data:
-    """Pools of objects, and the numbers and tables that a compiled function finds at its `data` pointer."""
+    """The pools of objects, and the numbers and tables that a compiled function reads through its `data` pointer."""
 
     def __init__(self, deadline: float = math.inf) -> None:
         self.deadline = deadline
@@ -71,14 +71,14 @@ class Data:
         return self._made[key]
 
     def _take(self, seconds: float) -> None:
-        """Before something that takes so long."""
+        """Raise `TooLong` when a step of about `seconds` would pass the deadline."""
         if time.perf_counter() + seconds > self.deadline:
             raise TooLong("reading its data takes longer than this solve waits for it (compile=True waits)")
 
-    # -- slots ---------------------------------------------------------------------------------------------------------
-
     def slot(self, key: Hashable, value: int | float | array) -> str:
-        """The C++ name of a number or a table. The key and not the value decides, so other data gives the same text."""
+        """The C++ name of a number or a table. The name depends on the key and not on the value, so other data gives
+        the same C++.
+        """
 
         def make() -> str:
             letter = "T" if isinstance(value, array) else "R" if isinstance(value, float) else "N"
@@ -89,7 +89,7 @@ class Data:
         return self.once(("slot", key), make)
 
     def declaration(self, name: str) -> str:
-        """The line that gives a slot its name in a compiled function."""
+        """The C++ line that declares a slot in a compiled function."""
         slot, value = f"slots[{name[1:]}]", self.slots[name]
         if isinstance(value, array):
             cell = _CELLS[value.typecode]
@@ -99,7 +99,7 @@ class Data:
         return f"const Int {name} = {slot}.integer;"
 
     def block(self) -> array:
-        """The slots as they are in memory. They point into the tables, which have to be kept."""
+        """The slots as they are in memory. They point into the tables, so keep those alive."""
         packed = array("q")
         for value in self.slots.values():
             if isinstance(value, array):
@@ -108,7 +108,7 @@ class Data:
                 packed.frombytes(struct.pack("=d" if isinstance(value, float) else "=q", value))
         return packed
 
-    # -- objects -------------------------------------------------------------------------------------------------------
+    # Objects
 
     def constant(self, item: Any, *, literal: bool = False) -> Obj:
         key = ("literal", type(item), repr(item)) if literal else ("constant", id(item))
@@ -118,7 +118,7 @@ class Data:
         return Axis(code, size, self.slot(("size", key), size))
 
     def optional(self, low: int, high: int) -> Pool:
-        """None, or an int of a range."""
+        """The pool of None and the ints from low to high."""
 
         def make() -> Pool:
             pool = Pool([None, *range(low, high + 1)])
@@ -143,12 +143,12 @@ class Data:
         return self.once(("union", a, b), make)
 
     def variable(self, pool: Pool, code: str) -> Obj:
-        """The object whose number is kept in `code`."""
+        """The object of the pool whose number is in the C++ variable or expression `code`."""
         pool = pool.flat
         return Obj(pool, (self.axis(code, pool, len(pool.items)),))
 
     def index(self, value: Obj, *, checked: bool = False) -> str:
-        """The number of the object; `checked`: Python would have computed it here, so what it raises counts here."""
+        """The C++ for the number of the object. With `checked`, Python is asked when computing the object raised."""
         code = ""
         for axis in value.axes:
             code = f"({code} * {axis.length} + {axis.code})" if code else axis.code
@@ -159,10 +159,10 @@ class Data:
             return f"cell({self._table(('there', value.pool), numbers)}[{code}])"
         return code
 
-    # -- what Python answers -------------------------------------------------------------------------------------------
+    # Results computed beforehand
 
     def apply(self, key: Hashable, function: Callable[..., Any], *operands: Obj, most: int = MOST) -> Obj | Never:
-        """`function` of every combination of the operands. Two that depend on the same number go together."""
+        """Apply `function` to every combination of the operands. Those that depend on the same number vary together."""
         axes = _axes(operands)
         if _count(axes) > FEW:
             operands = tuple(self.compact(operand) for operand in operands)
@@ -200,7 +200,7 @@ class Data:
         return results
 
     def compact(self, value: Obj) -> Obj:
-        """The same object by its number among the different ones, when that says much less."""
+        """Number the object among the different ones of its pool, when at least half of them are repeats."""
 
         def make() -> tuple[Pool, list[int]] | None:
             numbers: dict[Hashable, int] = {}
@@ -217,10 +217,10 @@ class Data:
         table = self._table(("places", value.pool), places)
         return self.variable(pool, f"Int({table}[{self.index(value)}])")
 
-    # -- objects as numbers --------------------------------------------------------------------------------------------
+    # Objects as numbers
 
     def number(self, value: Obj) -> Num | None:
-        """The object as a number (None raises); None when it can be something else."""
+        """The object as a number, or None when it can be something else. Python is asked when it is None."""
         pool = value.pool
         if pool.optional is not None:
             low, high = pool.optional, pool.optional + len(pool.items) - 2
@@ -275,7 +275,7 @@ class Data:
         return kind, low, high, numpy, self._table(("numbers", pool), items, kind), raises
 
     def _table(self, key: Hashable, items: Iterable[Any], kind: str = "int") -> str:
-        """The numbers in memory, with a mark where there is none."""
+        """Store the numbers in a table. A missing one is stored as a mark."""
         items = items if isinstance(items, (list, tuple, range)) else list(items)
         for code in {"bool": "B", "int": "iq", "float": "d"}[kind]:
             mark = _MARKS[code]
@@ -297,14 +297,14 @@ class Data:
         raise AssertionError(kind)
 
     def truth(self, value: Obj) -> bool | str:
-        """Whether the object is true: known now, or in C++."""
+        """Whether the object is true: a bool when that is known now, otherwise C++."""
         answer = self.apply("truth", _truth, value)
         if isinstance(answer, Never):
             return "ask<bool>()"
         return answer.pool.items[0] if not answer.axes else self.number(answer).code
 
     def rank(self, value: Obj) -> Num | None:
-        """A number that orders the objects as Python does; None when it cannot."""
+        """A number that sorts the objects as Python does, or None when they have no order."""
 
         def make() -> list[int] | None:
             items = value.pool.items
@@ -323,7 +323,7 @@ class Data:
         )
 
     def key(self, value: Obj, keys: Pool) -> str:
-        """The number of the first object of `keys` that equals the value, as a dict finds it; -1 without one."""
+        """The number of the first object of `keys` that equals the value, or -1. Equality is that of a dict."""
 
         def make() -> list[Any]:
             try:
@@ -343,7 +343,7 @@ class Data:
         return f"cell({read})" if value.pool.raises else f"Int({read})"
 
     def hash(self, value: Obj) -> str:
-        """What hash() of the object is, in C++."""
+        """The C++ for hash() of the object."""
 
         def make() -> list[Any]:
             try:
@@ -354,10 +354,10 @@ class Data:
         read = f"{self._table(('hashes', value.pool), self.once(('hash', value.pool), make))}[{self.index(value)}]"
         return f"cell({read})" if value.pool.raises else f"Int({read})"
 
-    # -- objects as sequences ------------------------------------------------------------------------------------------
+    # Objects as sequences
 
     def rows(self, value: Obj) -> Indexed:
-        """The elements of the object: of every object in one table, as wide as the longest."""
+        """The elements of the object. Those of all objects are in one table, padded to the longest."""
         pool = value.pool
         sizes, elements, width = self.once(("rows", pool), lambda: self._rows(pool))
         size = self.number(Obj(sizes, value.axes if sizes.shape == pool.shape else ()))
@@ -368,7 +368,7 @@ class Data:
         return Indexed(size.code, lambda i: Obj(elements, (*value.axes, Axis(i, width, length))), size.high, least)
 
     def arrays(self, pool: Pool) -> Block | None:
-        """The objects as numpy's arrays; None when some are none, or of a type that the compiled function has not."""
+        """The objects as one block of numpy arrays, or None when one is no array or has a type that C++ cannot read."""
         return self.once(("arrays", pool), lambda: self._arrays(pool))
 
     def _arrays(self, pool: Pool) -> Block | None:
@@ -429,7 +429,7 @@ _ARRAY_KINDS = {"float64": "float", "int64": "int", "bool": "bool"}
 
 
 def is_array(item: Any) -> bool:
-    """Whether an object is one of numpy's arrays (which this package does not import)."""
+    """Whether an object is a numpy array. This package does not import numpy."""
     return type(item).__name__ == "ndarray" and type(item).__module__ == "numpy"
 
 
@@ -455,7 +455,7 @@ def _count(axes: Iterable[Axis]) -> int:
 
 
 def _spread(operand: Obj, axes: tuple[Axis, ...]) -> Sequence[Any]:
-    """The operand's object for every combination of the axes."""
+    """Return the operand's object for every combination of the axes."""
     items = operand.pool.items
     if operand.axes == axes:
         return items
@@ -470,7 +470,7 @@ def _spread(operand: Obj, axes: tuple[Axis, ...]) -> Sequence[Any]:
 
 
 def _kind(kind: type) -> tuple[str, bool] | None:
-    """Which number a type is, and whether it is numpy's; "" for what is not there, None for anything else."""
+    """Return the kind of number a type is and whether it is numpy's: "" for a missing value, None for anything else."""
     if kind in (type(None), type(RAISED)):
         return "", False
     if kind in (bool, int, float):
@@ -493,7 +493,7 @@ _SHOWN_WHOLE = (
 
 
 def _identity(item: Any) -> Hashable:
-    """Equal for two objects only when no Python code tells them apart."""
+    """Return a key that is equal for two objects only when Python code cannot tell them apart."""
     kind = type(item)
     if kind in (int, str, bytes, bool, type(None)):
         return kind, item

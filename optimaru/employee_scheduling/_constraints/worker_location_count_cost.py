@@ -19,7 +19,7 @@ class WorkerLocationCountCost(_Scoped):
     )
     description_ko = (
         "worker_skill을 가진 직원(비우면 모두)마다 계획 기간 동안 location(비우면 모든 장소)에서 맡은 근무 수가 "
-        "min_count에서 max_count(-1이면 상한 없음) 사이여야 합니다. 고정 근무는 세지 않습니다. "
+        "min_count에서 max_count(-1이면 상한 없음) 사이여야 합니다. 고정 근무는 제외합니다. "
         "모자라거나 넘는 근무 하나가 비용 1이며, 0이면 모두 범위 안에 있습니다."
     )
     bounds = {"min_count": {"ge": 0}, "max_count": {"ge": -1}}

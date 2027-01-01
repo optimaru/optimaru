@@ -17,7 +17,6 @@ namespace optimaru {
 //
 //   select(rng)              -> which operator to apply this iteration
 //   update(index, outcome)   -> what that application achieved
-//   reset()                  -> forget everything (after a perturbation)
 
 enum class MoveOutcome { NewBest = 0, Better = 1, Accepted = 2, Rejected = 3 };
 
@@ -45,7 +44,6 @@ public:
 
     virtual int select(std::mt19937_64& rng) = 0;
     virtual void update(int operator_index, MoveOutcome outcome) = 0;
-    virtual void reset() {}
 
 protected:
     int operator_count_;

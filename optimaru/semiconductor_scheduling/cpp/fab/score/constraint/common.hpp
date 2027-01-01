@@ -49,9 +49,9 @@ struct ScheduleView final : optimaru::ResetOnceContext {
     void on_member_changed(int /*unit*/, int row, bool /*joined*/) override {
         evaluator_.markChanged(row);
     }
-    void resetOnce(const SemiconductorSchedule& schedule) {
+    void reset_once(const SemiconductorSchedule& schedule) {
         detail::requirePrepared(schedule);
-        if (!claimReset()) return;
+        if (!claim_reset()) return;
         evaluator_.reset(schedule);
     }
     std::int64_t total(Term term) { return evaluator_.totals()[termIndex(term)]; }

@@ -2,7 +2,7 @@ from ..._constraint import Constraint
 
 
 class WorkloadImbalanceCost(Constraint):
-    """Load range of the used stations. Default: soft, weight 0 (opt-in)."""
+    """Load range of the used stations. Default: soft, weight 0 (off)."""
 
     name = "workload_imbalance_cost"
     label_en = "Workload imbalance"

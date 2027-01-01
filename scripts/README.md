@@ -4,7 +4,7 @@ Where the repository's scripts are and how to run them. They are placed by use:
 
 | Place | What |
 | --- | --- |
-| `scripts/` | what CI or the docs build runs (here and in the homepage repository) |
+| `scripts/` | what a build, CI or the docs build runs (here and in the homepage repository) |
 | `scripts/local/` | tools a person runs on a dev machine (CI does not call them) |
 
 Benchmark runners are not here: each comparison is a `uv` project under `benchmarks/<slug>/`
@@ -13,6 +13,18 @@ checks that every script under `scripts/` has a heading here, in the section of 
 every heading names a script that exists.
 
 ## CI and the docs build (`scripts/`)
+
+### `catalog.py`: the lists of constraints and moves
+
+Writes the lists of a use case that has a `_catalog.py` from its files: `_catalog.py` itself (imports, default
+instances, `__all__`), the moves' switches in `_core.pyi`, and the C++ headers `<ns>/catalog/constraints.hpp`
+and `moves.hpp`. `uv sync`, a wheel build and CMake run it, so you rarely have to. `--check` writes nothing and
+exits 1 when a committed file is out of date; `tests/test_layout.py` runs it.
+
+```bash
+python3 scripts/catalog.py
+python3 scripts/catalog.py --check
+```
 
 ### `check_license_headers.py`: the license header of every engine header
 
@@ -65,9 +77,9 @@ Not run by hand: `mkdocs.yml` loads them on every `mkdocs build` / `mkdocs serve
 
 - `gen_docs_pages.py` (a mkdocs-gen-files script) writes the API reference pages and the
   navigation (`SUMMARY.md`), and calls `llms_txt.py`.
-- `llms_txt.py` holds the page list of the site (`site_pages`: a new page under `docs/` needs a
-  line there) and writes `llms.txt` and `llms-full.txt` (llmstxt.org). `tests/test_llms_txt.py`
-  imports it.
+- `llms_txt.py` holds the page list of the site (a new page under `docs/` needs a line in
+  `site_pages` or `CLOSING_PAGES`) and writes `llms.txt` and `llms-full.txt` (llmstxt.org).
+  `tests/scripts/test_llms_txt.py` imports it.
 - `mkdocs_hooks.py` rewrites the guides' GitHub-style relative links for the site, gives every
   page its own `<title>` (its heading) and meta description (its first paragraph of prose), and
   leaves the navigation file's page out of the site, its sitemap and its search.
@@ -108,10 +120,10 @@ and no sitemaps, for a copy that should not be indexed; neither published copy u
 
 Reads what the benchmark harnesses wrote into a results directory and regenerates every README
 results block (between `<!-- results:start -->` and `<!-- results:end -->`) of each data set it
-has results for, and, with `--homepage`, the homepage repository's `src/data/benchmarks.ts` and
-`src/data/benchmarkBudgets.ts`. Every file in the directory is optional: a data set without one
-keeps its text. The file names each harness writes are in the script's docstring.
-`tests/test_publish_benchmarks.py` covers it (CI runs that test).
+has results for, and, with `--homepage`, the homepage repository's
+`src/data/generated/benchmarks.json`. Every file in the directory is optional: a data set
+without one keeps its text. The file names each harness writes are in the script's docstring.
+`tests/scripts/test_publish_benchmarks.py` covers it (CI runs that test).
 
 The script takes the arguments and goes through the kinds of results; what it does with each is in
 the package beside it, `scripts/local/publishing/`:
@@ -123,7 +135,7 @@ the package beside it, `scripts/local/publishing/`:
 - `publishing/public_sets.py`: RCPSP, bin packing, QAPLIB and SALBP-1;
 - `publishing/budgets.py`: the engine alone at several time budgets (`budgets/`);
 - `publishing/tables.py`: number texts, cells, footers and README blocks that these share;
-- `publishing/homepage_files.py`: the homepage's two data files.
+- `publishing/homepage_files.py`: the homepage's data file.
 
 Put one machine's results in a directory; `--machine` / `--machine-ko` name that machine.
 `--seconds` (default 30) and `--workers` (default 8) must equal what the harnesses ran with: a

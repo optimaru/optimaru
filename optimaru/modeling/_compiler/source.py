@@ -1,4 +1,4 @@
-"""What a Python function is made of: its syntax tree, and the values of the names it reads."""
+"""The source of a Python function: its syntax tree, and the values of the names it reads."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ __all__ = ["NoSource", "Source", "source_of", "unwrapped"]
 
 
 class NoSource(Exception):
-    """There is no text that a function was certainly made from."""
+    """The source of a function cannot be found, or may not be what the function was made from."""
 
 
 class Source(NamedTuple):
@@ -25,7 +25,9 @@ class Source(NamedTuple):
 
 
 def unwrapped(function: Callable[..., Any]) -> tuple[Callable[..., Any], tuple, dict[str, Any]]:
-    """The plain function behind a method, a `functools.partial` or a cache, and the arguments it already has."""
+    """Return the plain function behind a method, a `functools.partial` or a cache, and the arguments already bound to
+    it.
+    """
     before: tuple = ()
     named: dict[str, Any] = {}
     while True:
@@ -48,21 +50,25 @@ def unwrapped(function: Callable[..., Any]) -> tuple[Callable[..., Any], tuple, 
 
 
 def source_of(function: FunctionType) -> Source:
-    """The source of a function, checked against its bytecode: a file that was edited after the import is refused."""
+    """Return the source of a function. It is compiled again and compared, so a file that was edited after the import is
+    refused.
+    """
     code = function.__code__
     lines = linecache.getlines(code.co_filename, function.__globals__)
     if not lines:
         raise NoSource("its source is not in a file (it was typed at a prompt, or made by exec)")
     functions, compiled = _module("".join(lines), code.co_filename)
     node = _node(functions.get((code.co_name, code.co_firstlineno), ()), code)
-    if node is None or not any(_same(other, code) for other in compiled if other.co_name == code.co_name):
+    if node is None or not any(
+        _same(other, code, _order_counts(node)) for other in compiled if other.co_name == code.co_name
+    ):
         raise NoSource(f"{code.co_filename} is not what it was when the function was defined")
     return Source(node, _names(function), lines)
 
 
 @functools.lru_cache(maxsize=32)
 def _module(text: str, filename: str) -> tuple[dict[tuple[str, int], list], list[CodeType]]:
-    """The functions of a module by name and first line, from the outside in, and what they compile to."""
+    """Return the functions of a module by name and first line, outer ones first, and all its code objects."""
     try:
         tree = ast.parse(text, filename)
         # A notebook's cell can `await` outside of a function.
@@ -85,7 +91,7 @@ def _codes(code: CodeType) -> Iterator[CodeType]:
 
 
 def _node(nodes: Iterable[ast.FunctionDef | ast.Lambda], code: CodeType) -> ast.FunctionDef | ast.Lambda | None:
-    """The innermost of the functions that has every position of the bytecode in it."""
+    """Return the innermost of the functions that contains every position of the bytecode."""
     places = [
         ((line, column), (end, last))
         for line, end, column, last in code.co_positions()
@@ -99,7 +105,23 @@ def _node(nodes: Iterable[ast.FunctionDef | ast.Lambda], code: CodeType) -> ast.
     return found
 
 
-def _same(a: CodeType, b: CodeType) -> bool:
+def _order_counts(node: ast.AST) -> bool:
+    """Whether the function does more with a set display than look something up in it (`x in {1, 2}`)."""
+    parts = list(ast.walk(node))
+    looked_in = [
+        right
+        for part in parts
+        if isinstance(part, ast.Compare)
+        for operator, right in zip(part.ops, part.comparators)
+        if isinstance(operator, (ast.In, ast.NotIn))
+    ]
+    return any(isinstance(part, ast.Set) and part not in looked_in for part in parts)
+
+
+def _same(a: CodeType, b: CodeType, ordered: bool) -> bool:
+    """`ordered`: a set constant in another order is another one. Loaded from a .pyc it can have another order than
+    the source gives it.
+    """
     if (a.co_code, a.co_names, a.co_varnames, a.co_freevars, a.co_firstlineno, len(a.co_consts)) != (
         b.co_code,
         b.co_names,
@@ -110,9 +132,18 @@ def _same(a: CodeType, b: CodeType) -> bool:
     ):
         return False
     return all(
-        _same(x, y) if isinstance(x, CodeType) and isinstance(y, CodeType) else (type(x), repr(x)) == (type(y), repr(y))
+        _same(x, y, ordered)
+        if isinstance(x, CodeType) and isinstance(y, CodeType)
+        else _constant(x, ordered) == _constant(y, ordered)
         for x, y in zip(a.co_consts, b.co_consts)
     )
+
+
+def _constant(value: Any, ordered: bool) -> Any:
+    """What to compare a constant by: 1, 1.0 and True are not the same."""
+    if isinstance(value, frozenset) and not ordered:
+        return {(type(item), repr(item)) for item in value}
+    return type(value), repr(value)
 
 
 def _names(function: FunctionType) -> dict[str, Any]:

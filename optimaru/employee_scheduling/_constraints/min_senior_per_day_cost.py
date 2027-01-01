@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-from ..._constraint import EnterpriseConstraint
+from ..._enterprise_constraint import EnterpriseConstraint
 from ._common import _Scoped
 
 
@@ -17,8 +17,8 @@ class MinSeniorPerDayCost(_Scoped, EnterpriseConstraint):
         "means every working day has enough experienced staff."
     )
     description_ko = (
-        "배정된 근무가 있는 날마다 senior_worker_indices의 숙련 직원이 min_count명에 몇 명 모자라는지 셉니다. "
-        "하루에 모자란 숙련자 한 명이 비용 1이며, 0이면 근무가 있는 모든 날에 숙련자가 충분합니다."
+        "배정된 근무가 있는 날마다 senior_worker_indices에 지정한 숙련 직원이 min_count명보다 적으면 모자란 인원을 "
+        "더합니다. 하루에 모자란 숙련자 한 명이 비용 1이며, 0이면 근무가 있는 모든 날에 숙련자가 충분합니다."
     )
     kinds = {"senior_worker_indices": "indices"}
     default_level = "hard"

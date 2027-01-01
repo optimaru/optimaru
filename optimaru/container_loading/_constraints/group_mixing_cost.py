@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-from ..._constraint import EnterpriseConstraint
+from ..._enterprise_constraint import EnterpriseConstraint
 
 
 @dataclass(frozen=True)
@@ -17,8 +17,8 @@ class GroupMixingCost(EnterpriseConstraint):
     )
     description_ko = (
         "컨테이너마다 놓인 물품들의 서로 다른 그룹(물품의 group) 수가 max_distinct(기본 1: 화물을 섞지 않음)를 넘는 "
-        "만큼입니다. 그룹이 없는 물품은 세지 않습니다. 초과한 그룹 하나가 비용 1이며, 0이면 어떤 컨테이너도 max_distinct보다 "
-        "많은 그룹을 섞지 않습니다."
+        "만큼입니다. 그룹이 없는 물품은 제외합니다. 초과한 그룹 하나가 비용 1이며, 0이면 어떤 컨테이너도 "
+        "max_distinct보다 많은 그룹을 섞지 않습니다."
     )
     kinds = {"max_distinct": "count"}
     default_level = "hard"

@@ -1,0 +1,448 @@
+"""Constraint catalog: a registry with one class per constraint.
+
+Each built-in constraint is a subclass of the engine's spec of the same name
+(`optimaru.school_timetabling.constraints`), with the same five knobs, ``(weight=None, level=None, exponent=1.0,
+*, offset=0.0, clip=True)``. The default levels and weights are read from
+`optimaru.school_timetabling.constraint_info()`.
+
+`solve()` takes one list of these objects. `build()` either blocks with `model.add()` (hard) and returns None,
+or returns a penalty expression (soft), which becomes the penalty term named `name`.
+
+    from school_timetabling_cpsat.model.solver.registry import UnassignedLessonsCost, default_constraints, merge
+
+    # Turn unfillable periods into a very expensive penalty instead of INFEASIBLE (= solve_partial)
+    timetable = solve(
+        problem,
+        config,
+        constraints=merge(default_constraints(), UnassignedLessonsCost(level="soft", weight=10_000)),
+    )
+
+The knobs in CP-SAT:
+
+- ``weight``   ``None`` = the engine default; otherwise a non-negative integer
+               (CP-SAT objectives are integral). On a hard constraint 0
+               leaves it out and anything else enforces it.
+- ``level``    ``None`` = the default level. ``"hard"`` on a soft constraint
+               forbids every violation (``model.add(expr == 0)``). ``"soft"``
+               works on ``unassigned_lessons_cost`` only (partial
+               timetabling: the shortfall is a penalty); the other hard
+               constraints refuse it.
+- ``exponent`` only 1.0: the objective is linear.
+- ``offset`` / ``clip``  an integral offset on a soft constraint, shaped as in
+               the engine: on the one total of a global constraint, or on
+               each calendar slot of `avoided_period_cost` /
+               `non_preferred_period_cost`, empty ones included. A fractional
+               offset, and any offset on a hard constraint, are refused.
+
+The same constraint may be listed several times in `solve(constraints=...)`: each entry adds its own objective
+term (``Timetable.penalties`` reports each name's raw count once). `merge` replaces by name.
+
+`CONSTRAINT_TYPES` lists the constraints; read it instead of copying the names.
+
+`validate.validate_timetable` checks the default configuration: a timetable with unassigned lessons fails it.
+"""
+
+from collections.abc import Iterable, Sequence
+from typing import Any, ClassVar
+
+from ortools.sat.python import cp_model
+
+from optimaru.school_timetabling import constraint_info as _engine_constraint_info
+from optimaru.school_timetabling import constraints as domain
+
+from . import constraints as hard_impl
+from . import objective
+from .config import ObjectiveWeights
+from .variables import TimetableVariables
+
+#: Penalty per unassigned period in partial timetabling: the engine's documented soft weight of
+#: unassigned_lessons_cost (C++ UnassignedLessonsCost::kSoftWeight). Clearly larger than the sum
+#: of the other soft terms.
+UNASSIGNED_WEIGHT = int(domain.UNASSIGNED_LESSONS_SOFT_WEIGHT)
+
+#: The engine's catalog rows, by name: the default level / weight / flippability of each constraint.
+ENGINE_DEFAULTS: dict[str, Any] = {row.name: row for row in _engine_constraint_info()}
+
+
+def _check_literal_offset(name: str, level: str, offset: float, clip: bool) -> None:
+    """Refuse ``clip=False`` with an offset != 0 on the hard level, in the engine's words.
+
+    Without the clip every unit is charged ``shape(x - offset)``, also at a raw cost of 0, so one unit's slack
+    could cancel another's violation, and hard 0 must mean no violation. ``level`` is the effective one. The
+    offset is compared as the double the engine reads (``Fraction(1, 10**400)`` is 0.0).
+    """
+    if clip or float(offset) == 0.0:
+        return
+    if level == "hard":
+        raise ValueError(
+            f"constraint {name!r}: clip=False with a non-zero offset cannot be hard, because hard 0 "
+            "must mean no violation; use clip=True (a threshold) or another level"
+        )
+
+
+class _EnginePlugin:
+    """The CP-SAT side of one engine constraint spec: the knob rules and `build()`.
+
+    Mixed into a subclass of the matching `optimaru.school_timetabling.constraints` spec, so
+    the name, the labels and the knob fields (weight / level / exponent / offset /
+    clip) are the spec's own.
+    """
+
+    name: ClassVar[str]
+    weight: float | None
+    level: str | None
+    exponent: float
+    offset: float
+    clip: bool
+
+    @property
+    def default_level(self) -> str:
+        return ENGINE_DEFAULTS[self.name].default_level
+
+    @property
+    def effective_level(self) -> str:
+        """The level the knobs ask for, with the engine's rules (level=None keeps the default)."""
+        row = ENGINE_DEFAULTS[self.name]
+        if self.level is None:
+            return row.default_level
+        wanted = str(self.level)
+        if wanted == "medium":
+            raise ValueError(f"constraint {self.name!r}: this use case has no medium level")
+        if wanted == "hard" and row.reward:
+            raise ValueError(f"constraint {self.name!r} is a reward (raw cost <= 0) and cannot be hard")
+        if wanted != row.default_level and not row.level_flippable:
+            raise ValueError(f"constraint {self.name!r} is always {row.default_level}; level={wanted!r} is not allowed")
+        return wanted
+
+    @property
+    def effective_weight(self) -> int:
+        """The weight in effect: the knob, or the engine default when it is None. Integral on CP-SAT."""
+        weight = ENGINE_DEFAULTS[self.name].default_weight if self.weight is None else self.weight
+        value = float(weight)  # the double the engine reads
+        if not value.is_integer():
+            raise ValueError(f"constraint {self.name!r}: CP-SAT needs an integer weight, not {weight!r}")
+        return int(value)
+
+    @property
+    def effective_offset(self) -> int:
+        """The offset, integral on CP-SAT (the objective is)."""
+        offset = float(self.offset)  # the double the engine reads
+        if not offset.is_integer():
+            raise ValueError(f"constraint {self.name!r} offset must be an integer for CP-SAT")
+        return int(offset)
+
+    def build(self, model: cp_model.CpModel, variables: TimetableVariables) -> cp_model.LinearExpr | None:
+        # The engine's knob rules first (the same refusals, in the same words), then the
+        # CP-SAT model's own limits.
+        level = self.effective_level
+        _check_literal_offset(self.name, level, self.offset, self.clip)
+        if float(self.exponent) != 1.0:
+            raise ValueError(f"constraint {self.name!r}: exponent {self.exponent!r} is not supported by CP-SAT")
+        weight = self.effective_weight
+        if self.effective_offset != 0 and level == "hard":
+            raise ValueError(
+                f"constraint {self.name!r} offset is not supported by this CP-SAT model on the hard level "
+                "(a hard constraint is a model constraint here)"
+            )
+        if level == "hard":
+            if weight == 0:
+                return None  # a zero weight switches the constraint off
+            return self._build_hard(model, variables)
+        return self._build_soft(model, variables)
+
+    def objective_term(
+        self, model: cp_model.CpModel, variables: TimetableVariables, penalty: cp_model.LinearExpr
+    ) -> cp_model.LinearExpr | int:
+        """The term the objective weighs: ``penalty`` shaped by the offset / clip.
+
+        A global constraint shapes its one total; a per-slot one
+        (`_unit_expressions`) shapes each calendar slot and sums them."""
+        offset = self.effective_offset
+        if offset == 0:
+            return penalty
+        units = self._unit_expressions(model, variables)
+        if units is None:
+            return objective.shaped(model, penalty, offset, self.clip)
+        return sum(objective.shaped(model, unit, offset, self.clip) for unit in units)
+
+    def _unit_expressions(self, model: cp_model.CpModel, variables: TimetableVariables) -> list | None:
+        """The engine units' penalties of a per-slot constraint; None = a global one (the total)."""
+        return None
+
+    def _build_hard(self, model: cp_model.CpModel, variables: TimetableVariables) -> None:  # pragma: no cover
+        raise NotImplementedError
+
+    def _build_soft(self, model: cp_model.CpModel, variables: TimetableVariables) -> cp_model.LinearExpr | None:
+        raise ValueError(
+            f"constraint {self.name!r}: the CP-SAT model enforces it structurally, so level='soft' is not supported"
+        )
+
+
+class _Structural(_EnginePlugin):
+    """A hard constraint the CP-SAT model states directly (`model.add`), without a penalty form."""
+
+    def _build_hard(self, model: cp_model.CpModel, variables: TimetableVariables) -> None:
+        self._impl(model, variables)
+
+    @staticmethod
+    def _impl(model: cp_model.CpModel, variables: TimetableVariables) -> None:  # pragma: no cover - set by subclasses
+        raise NotImplementedError
+
+
+class _Penalty(_EnginePlugin):
+    """A soft constraint: a penalty expression, or with level="hard" a constraint that it is 0."""
+
+    def _build_hard(self, model: cp_model.CpModel, variables: TimetableVariables) -> None:
+        expr = self._expression(model, variables)
+        if expr is not None:
+            model.add(expr == 0)
+
+    def _build_soft(self, model: cp_model.CpModel, variables: TimetableVariables) -> cp_model.LinearExpr | None:
+        return self._expression(model, variables)
+
+    def _expression(
+        self, model: cp_model.CpModel, variables: TimetableVariables
+    ) -> cp_model.LinearExpr | None:  # pragma: no cover
+        raise NotImplementedError
+
+
+# hard constraints
+
+
+class UnassignedLessonsCost(domain.UnassignedLessonsCost, _EnginePlugin):
+    """Weekly periods per course.
+
+    Hard (the default) matches them exactly; ``level="soft"`` relaxes to "at
+    most" and turns unfilled periods into a penalty (an unassigned list).
+    With the relaxed mode's `weight` above the sum of the
+    other soft terms (`UNASSIGNED_WEIGHT`), every period that can be filled is
+    filled and only the truly impossible ones stay unassigned.
+    """
+
+    def _build_hard(self, model: cp_model.CpModel, variables: TimetableVariables) -> None:
+        hard_impl._add_unassigned_lessons_cost(model, variables)
+
+    def _build_soft(self, model: cp_model.CpModel, variables: TimetableVariables) -> cp_model.LinearExpr | None:
+        for course in variables.problem.courses:
+            model.add(sum(variables.course_vars(course.id)) <= course.periods_per_week)
+        # A parallel group counts only its representative course. The parallel-groups rule ties
+        # the whole group to the same times, so its unassigned periods are always equal; counting
+        # every member would charge one missing cell group-size times and unfairly favour parallel
+        # groups over ordinary courses (the engine's merged lesson is one lesson too).
+        terms = [
+            course.periods_per_week - sum(variables.course_vars(course.id))
+            for course in variables.occupancy_representatives()
+        ]
+        return sum(terms) if terms else None
+
+
+class FixedSlotsCost(domain.FixedSlotsCost, _Structural):
+    """Fixed-time placement (never flippable)."""
+
+    _impl = staticmethod(hard_impl._add_fixed_slots_cost)
+
+
+class ParallelGroupsCost(domain.ParallelGroupsCost, _Structural):
+    """Parallel sections run together (never flippable)."""
+
+    _impl = staticmethod(hard_impl._add_parallel_groups_cost)
+
+
+class ClassConflictCost(domain.ClassConflictCost, _Structural):
+    """No class clashes."""
+
+    _impl = staticmethod(hard_impl._add_class_conflict_cost)
+
+
+class TeacherConflictCost(domain.TeacherConflictCost, _Structural):
+    """No teacher clashes."""
+
+    _impl = staticmethod(hard_impl._add_teacher_conflict_cost)
+
+
+class DisallowedSlotCost(domain.DisallowedSlotCost, _Structural):
+    """Lessons only on allowed times: structural here. CP-SAT never creates a variable for a forbidden
+    time or an unavailable teacher/class (variables.py), so there is nothing to add."""
+
+    @staticmethod
+    def _impl(model: cp_model.CpModel, variables: TimetableVariables) -> None:
+        return None
+
+
+class RoomCapacityCost(domain.RoomCapacityCost, _Structural):
+    """Special-room capacity."""
+
+    _impl = staticmethod(hard_impl._add_room_capacity_cost)
+
+
+class CourseMaxPeriodsPerDayCost(domain.CourseMaxPeriodsPerDayCost, _Structural):
+    """Daily maximum periods per course."""
+
+    _impl = staticmethod(hard_impl._add_course_max_periods_per_day_cost)
+
+
+class BlockAdjacencyCost(domain.BlockAdjacencyCost, _Structural):
+    """Block time (consecutive periods)."""
+
+    _impl = staticmethod(hard_impl._add_block_adjacency_cost)
+
+
+class TeacherMaxPeriodsCost(domain.TeacherMaxPeriodsCost, _Structural):
+    """Daily/weekly maximum periods per teacher."""
+
+    _impl = staticmethod(hard_impl._add_teacher_max_periods_cost)
+
+
+class TeacherMaxConsecutivePeriodsCost(domain.TeacherMaxConsecutivePeriodsCost, _Structural):
+    """Teacher consecutive-lessons limit."""
+
+    _impl = staticmethod(hard_impl._add_teacher_max_consecutive_periods_cost)
+
+
+# soft constraints
+
+
+class TeacherGapCost(domain.TeacherGapCost, _Penalty):
+    """Idle periods in the middle of a teacher's day."""
+
+    def _expression(self, model: cp_model.CpModel, variables: TimetableVariables) -> cp_model.LinearExpr | None:
+        return objective._sum_or_none([span.gap for span in variables.teacher_day_spans().values()])
+
+
+class TeacherWorkdayCost(domain.TeacherWorkdayCost, _Penalty):
+    """Number of teacher working days."""
+
+    def _expression(self, model: cp_model.CpModel, variables: TimetableVariables) -> cp_model.LinearExpr | None:
+        return objective._sum_or_none([span.working for span in variables.teacher_day_spans().values()])
+
+
+class TeacherFreeDayCost(domain.TeacherFreeDayCost, _Penalty):
+    """Worked requested free days: a teacher's working day on one of their preferred free days."""
+
+    def _expression(self, model: cp_model.CpModel, variables: TimetableVariables) -> cp_model.LinearExpr | None:
+        spans = variables.teacher_day_spans()
+        return objective._sum_or_none(objective._free_day_violations(variables, spans))
+
+
+class ClassGapCost(domain.ClassGapCost, _Penalty):
+    """Idle periods in the middle of a class's day."""
+
+    def _expression(self, model: cp_model.CpModel, variables: TimetableVariables) -> cp_model.LinearExpr | None:
+        return objective._sum_or_none([span.gap for span in variables.class_day_spans().values()])
+
+
+class AvoidedPeriodCost(domain.AvoidedPeriodCost, _Penalty):
+    """Lessons placed in a subject's avoided periods (a per-slot constraint in the engine)."""
+
+    def _expression(self, model: cp_model.CpModel, variables: TimetableVariables) -> cp_model.LinearExpr | None:
+        return objective._sum_or_none(objective._period_preference_vars(variables, avoided=True))
+
+    def _unit_expressions(self, model: cp_model.CpModel, variables: TimetableVariables) -> list:
+        return objective._period_preference_units(variables, avoided=True)
+
+
+class NonPreferredPeriodCost(domain.NonPreferredPeriodCost, _Penalty):
+    """Lessons placed outside a subject's preferred periods (a per-slot constraint in the engine)."""
+
+    def _expression(self, model: cp_model.CpModel, variables: TimetableVariables) -> cp_model.LinearExpr | None:
+        return objective._sum_or_none(objective._period_preference_vars(variables, avoided=False))
+
+    def _unit_expressions(self, model: cp_model.CpModel, variables: TimetableVariables) -> list:
+        return objective._period_preference_units(variables, avoided=False)
+
+
+#: Every registered constraint, in the engine's list_constraints() order (the default assembly order).
+CONSTRAINT_TYPES: tuple[type[_EnginePlugin], ...] = (
+    UnassignedLessonsCost,
+    ClassConflictCost,
+    TeacherConflictCost,
+    DisallowedSlotCost,
+    RoomCapacityCost,
+    CourseMaxPeriodsPerDayCost,
+    BlockAdjacencyCost,
+    TeacherMaxPeriodsCost,
+    TeacherMaxConsecutivePeriodsCost,
+    TeacherGapCost,
+    TeacherWorkdayCost,
+    TeacherFreeDayCost,
+    ClassGapCost,
+    AvoidedPeriodCost,
+    NonPreferredPeriodCost,
+    FixedSlotsCost,
+    ParallelGroupsCost,
+)
+
+CONSTRAINT_TYPE_BY_NAME: dict[str, type[_EnginePlugin]] = {c.name: c for c in CONSTRAINT_TYPES}
+
+
+def default_constraints(weights: ObjectiveWeights | None = None) -> tuple[_EnginePlugin, ...]:
+    """The default configuration, its soft constraints at `weights` when given."""
+    given = weights.model_dump() if weights is not None else {}
+    return tuple(constraint_type(weight=given.get(constraint_type.name)) for constraint_type in CONSTRAINT_TYPES)
+
+
+def merge(base: Sequence[_EnginePlugin], *overrides: _EnginePlugin) -> tuple[_EnginePlugin, ...]:
+    """Replaces same-named entries of `base` with `overrides` and appends new names.
+
+    Keeps positions so the assembly order (= variable creation order) does not change.
+    """
+    replacement = {constraint.name: constraint for constraint in overrides}
+    merged = [replacement.pop(constraint.name, constraint) for constraint in base]
+    merged.extend(constraint for constraint in overrides if constraint.name in replacement)
+    return tuple(merged)
+
+
+def instance_keys(constraints: Iterable[_EnginePlugin]) -> list[str]:
+    """Each entry's key: its name, ``"<name>#<k>"`` for the k-th entry of a name (the engine's
+    constraint_costs() key rule)."""
+    seen: dict[str, int] = {}
+    keys = []
+    for constraint in constraints:
+        count = seen[constraint.name] = seen.get(constraint.name, 0) + 1
+        keys.append(constraint.name if count == 1 else f"{constraint.name}#{count}")
+    return keys
+
+
+def build_all(
+    model: cp_model.CpModel,
+    variables: TimetableVariables,
+    constraints: Iterable[_EnginePlugin],
+) -> objective.PenaltyTerms:
+    """Assembles the constraints in order and collects the ones that returned a penalty expression,
+    keyed like `instance_keys` (a constraint listed twice adds two entries)."""
+    constraints = list(constraints)
+    penalties: objective.PenaltyTerms = {}
+    for key, constraint in zip(instance_keys(constraints), constraints, strict=True):
+        expr = constraint.build(model, variables)
+        if expr is not None:
+            penalties[key] = expr
+    return penalties
+
+
+__all__ = [
+    "CONSTRAINT_TYPES",
+    "CONSTRAINT_TYPE_BY_NAME",
+    "ENGINE_DEFAULTS",
+    "UNASSIGNED_WEIGHT",
+    "AvoidedPeriodCost",
+    "BlockAdjacencyCost",
+    "ClassConflictCost",
+    "ClassGapCost",
+    "CourseMaxPeriodsPerDayCost",
+    "DisallowedSlotCost",
+    "FixedSlotsCost",
+    "NonPreferredPeriodCost",
+    "ParallelGroupsCost",
+    "RoomCapacityCost",
+    "TeacherConflictCost",
+    "TeacherFreeDayCost",
+    "TeacherGapCost",
+    "TeacherMaxConsecutivePeriodsCost",
+    "TeacherMaxPeriodsCost",
+    "TeacherWorkdayCost",
+    "UnassignedLessonsCost",
+    "build_all",
+    "default_constraints",
+    "instance_keys",
+    "merge",
+]

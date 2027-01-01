@@ -16,6 +16,7 @@ dev = ["pytest"]
 
 [project.scripts]
 bed-allocation-compare = "bed_allocation_cpsat.benchmark:main"
+bed-allocation-dump-instances = "bed_allocation_cpsat.dump_instances:main"
 
 [tool.uv]
 # external-solver pins the published optimaru; the benchmarks measure the engine in

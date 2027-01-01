@@ -199,7 +199,8 @@ print(solve_request(with_initial_solution(request, solution)).score_soft)
 | `score/calculation/score_calculator.cpp` | the full recompute of the eight defaults, the reference they are checked against |
 | `move/custom/` | the moves of its own, one header each. `eligible_employees.hpp` says who may work a shift; `window_swap.hpp` can be registered again with other settings |
 | `move/strategies/ruin_recreate/ruin/` | the ruin around employees with broken hard rules |
-| `solver.cpp` | the start (`seedDayAwareInitialRoster`), the repair and the engine setup; register a move or a ruin of your own in `registerMoves` |
+| `construct/construction.cpp` | the start, `seedDayAwareInitialRoster()` |
+| `solver.cpp` | the repair and the engine setup; register a move or a ruin of your own in `registerMoves` |
 
 Build and test:
 

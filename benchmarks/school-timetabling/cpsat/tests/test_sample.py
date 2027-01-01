@@ -2,11 +2,10 @@
 
 import pytest
 
-from teacher_scheduling.report import render_report
-from teacher_scheduling.sample import build_sample_problem
-from teacher_scheduling.solver.config import SolverConfig
-from teacher_scheduling.solver.solver import solve
-from teacher_scheduling.validate import compute_penalties, validate_timetable
+from school_timetabling_cpsat.model.sample import build_sample_problem
+from school_timetabling_cpsat.model.solver.config import SolverConfig
+from school_timetabling_cpsat.model.solver.solver import solve
+from school_timetabling_cpsat.model.validate import compute_penalties, validate_timetable
 
 
 @pytest.fixture(scope="module")
@@ -21,7 +20,9 @@ def test_sample_hours_fill_calendar():
     problem = build_sample_problem()
     total_slots = len(problem.calendar.slots)
     for class_group in problem.class_groups:
-        by_occupancy = {c.occupancy_key: c.periods_per_week for c in problem.courses_by_class_group[class_group.id]}
+        by_occupancy = {
+            c.occupancy_key: c.periods_per_week for c in problem.courses if c.class_group_id == class_group.id
+        }
         assert sum(by_occupancy.values()) == total_slots, class_group.id
 
 
@@ -48,11 +49,3 @@ def test_sample_special_rooms_assigned(sample_result):
     for lesson in timetable.lessons:
         required = problem.required_room_type(problem.course_by_id[lesson.course_id])
         assert (lesson.room_id is not None) == (required is not None), lesson.course_id
-
-
-def test_report_renders(sample_result):
-    problem, timetable = sample_result
-    report = render_report(problem, timetable, SolverConfig().weights)
-    assert "status" in report
-    assert "[1-1 timetable]" in report
-    assert "[Kim (Korean) timetable]" in report

@@ -28,7 +28,7 @@ for lesson in timetable.lessons:
     print(lesson.course_id, lesson.slot.day, lesson.slot.period, lesson.room_id)
 ```
 
-The settings of a request are the same in every use case: [One way to solve](../../solving.md). [python.md](python.md) has the rest of the Python API, and [API_SPEC.md](API_SPEC.md) the JSON of the problem and the result.
+The settings of a request are the same in every use case: [One way to solve](../../solving.md). [python.md](python.md) has the rest of the Python API, and [json.md](json.md) the JSON of the problem and the result.
 
 ## Model
 
@@ -209,4 +209,4 @@ ctest --test-dir build --output-on-failure
 
 ## Benchmark
 
-[`benchmarks/school-timetabling`](../../../benchmarks/school-timetabling/RESULTS.md) compares this use case with OR-Tools CP-SAT on the same schools, scored by the same validator. In the latest run (2026-12-27, 30 s per solver, 20 schools of 3 to 60 classes) the engine was better on the 17 schools with 12 classes or more, CP-SAT on the 3 smaller ones. CP-SAT found no solution in time for one school.
+[`benchmarks/school-timetabling`](../../../benchmarks/school-timetabling/README.md#results) compares this use case with OR-Tools CP-SAT on the same schools, scored by the same validator. In the latest run (2026-12-27, 30 s per solver, 20 schools of 3 to 60 classes) the engine was better on the 17 schools with 12 classes or more, CP-SAT on the 3 smaller ones. CP-SAT found no solution in time for one school.

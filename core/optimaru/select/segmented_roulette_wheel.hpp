@@ -35,12 +35,6 @@ public:
         segment_scores_.assign(segment_scores_.size(), 0.0);
     }
 
-    void reset() override {
-        RouletteWheelSelector::reset();
-        segment_scores_.assign(segment_scores_.size(), 0.0);
-        iteration_ = 0;
-    }
-
 private:
     std::vector<double> segment_scores_;
     std::int64_t segment_length_;

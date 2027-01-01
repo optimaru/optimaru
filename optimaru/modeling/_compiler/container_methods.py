@@ -19,7 +19,7 @@ __all__ = ["ContainerMethods"]
 
 
 class ContainerMethods(Containers):
-    """`_method` finds the one of a type and a name: `_list_append`, `_dict_get`, `_set_union`."""
+    """One method per type and name, such as `_list_append`, `_dict_get` and `_set_union`. `_method` finds it."""
 
     def _method(self, base: Value, name: str, values: list[Value], named: dict[str, Value], node: ast.Call) -> Value:
         if isinstance(base, Obj):
@@ -124,7 +124,7 @@ class ContainerMethods(Containers):
         self.emit(f"{base.code}.take_out(place({self._found(base, value, node)}, {base.code}.size()));")
 
     def _found(self, base: Items, value: Value, node: ast.AST) -> str:
-        """The place of a value in a list; ValueError without one."""
+        """The index of a value in a list. Python is asked when it is not there, to raise its ValueError."""
         name = self.fresh("v")
         self.emit(f"Int {name} = -1;")
         value = self.hold(value, node)

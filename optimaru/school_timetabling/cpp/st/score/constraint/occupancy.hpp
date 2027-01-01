@@ -170,16 +170,13 @@ private:
     const optimaru::ViolationSource& b_;
 };
 
-// Who is busy when: the shared context of the constraints about classes, teachers and rooms. It
-// keeps
+// Who is busy when: the shared context of the class, teacher and room constraints. It keeps
 //
 //   - what each slot takes of every class, teacher and room type, from which the conflict and
-//     capacity
-//     constraints price a change without a walk over the slot;
+//     capacity constraints price a change without a walk over the slot;
 //   - the busy periods of each class and teacher, one bit mask per day, and the totals over them
 //     (Metric). A bit flips with the first lesson in and the last one out, so team teaching and
-//     merged
-//     lessons count a period once;
+//     merged lessons count a period once;
 //   - the violated places, for the guided moves.
 //
 // A preview (preview_pass) computes all totals once, for every constraint that asks.
@@ -199,9 +196,9 @@ public:
     using Totals = std::array<std::int64_t, kMetricCount>;
 
     // Rebuilt once per calculator reset, from the lessons' current slots.
-    void resetOnce(const Timetable& table) {
+    void reset_once(const Timetable& table) {
         detail::requirePrepared(table);
-        if (!claimReset()) return;
+        if (!claim_reset()) return;
         table_ = &table;
         const int slots = table.slotCount();
         const std::size_t lessons = table.lessons.size();
@@ -528,7 +525,7 @@ struct SlotLoadConstraint : CanonUnitConstraint {
     void bind_shared_context(optimaru::SharedConstraintContext& context) override {
         occupancy_ = &optimaru::shared_context_as<Occupancy>(context);
     }
-    void on_reset(const Timetable& table) override { occupancy_->resetOnce(table); }
+    void on_reset(const Timetable& table) override { occupancy_->reset_once(table); }
     // The occupancy knows whether it counts the lesson in the slot already.
     bool supports_delta() const override { return true; }
     bool supports_change_preview() const override { return true; }

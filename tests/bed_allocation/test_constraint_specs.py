@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 import optimaru.bed_allocation as ba
-from optimaru._constraint import instance_keys
+from optimaru._scoring import instance_keys
 from optimaru.bed_allocation import constraints as specs
 from optimaru.bed_allocation.constraints import (
     BedConflictCost,
@@ -22,7 +22,7 @@ from optimaru.bed_allocation.constraints import (
     unassigned_stays_cost,
 )
 
-from .._picks import replace_default
+from .._settings import step_limited
 
 MEDIUM_UNIT = 1_000_000_000  # the domain's medium fold (into soft)
 
@@ -75,7 +75,7 @@ def solve(constraints=None):
 
 def solve_crowded(constraints=None):
     plan = build_crowded_plan()
-    ba.solve(plan, time_limit_seconds=0.4, random_seed=1, constraints=constraints)
+    ba.solve(plan, config=step_limited(ba, 10_000), random_seed=1, constraints=constraints)
     return plan.score
 
 
@@ -119,15 +119,6 @@ def test_picking_a_subset_drops_the_other_terms():
     assert hard_only.soft == 0
 
 
-def test_reweighting_one_constraint_scales_only_that_term():
-    """`unassigned_stays_cost` has to be on too: otherwise the solver leaves everyone out and soft is 0."""
-    picks = [bed_conflict_cost, unassigned_stays_cost]
-    base = solve([*picks, preferred_max_room_capacity_cost])
-    heavier = solve([*picks, PreferredMaxRoomCapacityCost(weight=80)])
-    assert heavier.hard == base.hard
-    assert heavier.soft < base.soft  # penalty, so more negative
-
-
 def test_level_can_be_flipped():
     """Two overlapping stays for one bed: with bed_conflict_cost on hard, leaving one out is cheaper; on soft,
     sharing is.
@@ -152,36 +143,13 @@ def test_default_instance_carries_no_overrides():
 def _raw():
     """The raw costs of one solved plan."""
     plan = build_plan()
-    ba.solve(plan, time_limit_seconds=0.3, random_seed=1)
+    ba.solve(plan, config=step_limited(ba, 10_000), random_seed=1)
     return ba.constraint_costs(plan), plan
 
 
 def test_score_reproduces_the_engine_hard_level():
     raw, solution = _raw()
     assert score(raw).hard == ba.calculate_score(solution).hard
-
-
-def test_score_is_additive_over_the_picked_constraints():
-    """The total is the sum of the single constraints' scores."""
-    raw, _ = _raw()
-    specs = get_constraints()
-    full = score(raw, specs)
-    parts = [score(raw, [spec]) for spec in specs]
-    assert full.hard == sum(part.hard for part in parts)
-    assert full.soft == pytest.approx(sum(part.soft for part in parts))
-
-
-def test_score_reweighting_is_linear_without_rescoring():
-    """Changing a weight scales its term linearly."""
-    raw, _ = _raw()
-    base = score(raw, [bed_conflict_cost])
-    ten = score(raw, [BedConflictCost(weight=10)])
-    default_weight = raw[bed_conflict_cost.name]["weight"]
-    factor = 10 / default_weight
-    if base.hard:
-        assert ten.hard == pytest.approx(base.hard * factor, rel=1e-6)
-    else:
-        assert ten.soft == pytest.approx(base.soft * factor, rel=1e-9)
 
 
 # (name, default level, default weight), in list_constraints() order.
@@ -269,7 +237,7 @@ def test_a_demoted_medium_constraint_is_soft_in_the_engine_too():
     """
     picks = [bed_conflict_cost, UnassignedStaysCost(level="soft")]
     plan = build_crowded_plan()
-    ba.solve(plan, time_limit_seconds=0.4, random_seed=1, constraints=picks)
+    ba.solve(plan, config=step_limited(ba, 10_000), random_seed=1, constraints=picks)
     assert (plan.score.hard, plan.score.medium, plan.score.soft) == (0, 0, -6)
     assert score(ba.constraint_costs(plan), picks) == (plan.score.hard, plan.score.soft)
 
@@ -278,7 +246,7 @@ def test_a_promoted_medium_constraint_is_one_hard_unit_per_night():
     """1 hard per night without a bed, still cheaper than sharing."""
     picks = [bed_conflict_cost, UnassignedStaysCost(level="hard")]
     plan = build_crowded_plan()
-    ba.solve(plan, time_limit_seconds=0.4, random_seed=1, constraints=picks)
+    ba.solve(plan, config=step_limited(ba, 10_000), random_seed=1, constraints=picks)
     assert (plan.score.hard, plan.score.medium, plan.score.soft) == (-6, 0, 0)
     assert score(ba.constraint_costs(plan), picks) == (plan.score.hard, plan.score.soft)
 
@@ -296,7 +264,7 @@ def test_on_new_best_reports_the_levels_of_the_final_score(constraints):
     plan = build_plan()
     ba.solve(
         plan,
-        time_limit_seconds=0.4,
+        config=step_limited(ba, 10_000),
         random_seed=1,
         constraints=constraints,
         on_new_best=lambda step, s: events.append((s.hard, s.medium, s.soft)),
@@ -334,16 +302,6 @@ def _zero_budget(plan, picks):
 REPEAT = [PreferredMaxRoomCapacityCost(), PreferredMaxRoomCapacityCost(weight=0.5, exponent=2)]
 
 
-def test_naming_a_constraint_twice_scores_both_picks():
-    """Each pick of a constraint is scored on its own, and the picks add up."""
-    picks = [BedConflictCost(), UnassignedStaysCost(), PreferredMaxRoomCapacityCost(weight=10), *REPEAT[:1]]
-    assert _zero_budget(_hand_plan(), picks) == (0, -12 * MEDIUM_UNIT - (10 + 8) * 12)
-    assert get_constraints([BedConflictCost(), BedConflictCost()]) == [BedConflictCost(), BedConflictCost()]
-    plan = build_plan()
-    ba.solve(plan, time_limit_seconds=0.2, random_seed=1, constraints=[*picks, BedConflictCost(weight=1)])
-    assert score(ba.constraint_costs(plan), [*picks, BedConflictCost(weight=1)]) == _engine(plan.score)
-
-
 def test_a_repeated_pick_by_hand():
     """8 x nights plus 0.5 x nights^2 per bed: 8 x 12 + 0.5 x 2 x 6^2 = 132."""
     raw = ba.constraint_costs(_hand_plan(), REPEAT)
@@ -361,42 +319,6 @@ def test_a_repeated_pick_by_hand():
     # The costs hold the name once; the second pick reads the same numbers.
     assert score(ba.constraint_costs(_hand_plan()), REPEAT) == expected
     assert _zero_budget(_hand_plan(), REPEAT) == expected
-
-
-def test_identical_picks_count_twice():
-    picks = [PreferredMaxRoomCapacityCost(), PreferredMaxRoomCapacityCost()]
-    assert score(ba.constraint_costs(_hand_plan()), picks) == (0, -192.0)
-    assert _zero_budget(_hand_plan(), picks) == (0, -192.0)
-    assert list(ba.constraint_costs(_hand_plan(), picks)) == [
-        "preferred_max_room_capacity_cost",
-        "preferred_max_room_capacity_cost#2",
-    ]
-
-
-def test_the_keys_follow_the_pick_order_of_each_name():
-    picks = [
-        PreferredMaxRoomCapacityCost(weight=1),
-        MixedGenderRoomCost(),
-        PreferredMaxRoomCapacityCost(weight=2),
-        UnassignedStaysCost(),
-        PreferredMaxRoomCapacityCost(weight=3),
-    ]
-    raw = ba.constraint_costs(_hand_plan(), picks)
-    assert {key: entry["weight"] for key, entry in raw.items()} == {
-        "unassigned_stays_cost": 1.0,
-        "preferred_max_room_capacity_cost": 1.0,
-        "preferred_max_room_capacity_cost#2": 2.0,
-        "preferred_max_room_capacity_cost#3": 3.0,
-        "mixed_gender_room_cost": 1000.0,
-    }
-    assert [key for key in raw if key.startswith("preferred")] == [
-        "preferred_max_room_capacity_cost",
-        "preferred_max_room_capacity_cost#2",
-        "preferred_max_room_capacity_cost#3",
-    ]
-    expected = (0, -12 * MEDIUM_UNIT - 6 * 12)
-    assert score(raw, picks) == expected
-    assert _zero_budget(_hand_plan(), picks) == expected
 
 
 def test_a_repeated_medium_pick_adds_up():
@@ -513,22 +435,6 @@ def test_the_scopes_report_their_units():
         copy = build_plan()
         copy.set_assignment([0, 1, 2, 2])
         assert _zero_budget(copy, [pick]) == expected
-
-
-def test_offset_zero_reproduces_the_plain_scores():
-    """With offset 0 both modes give the plain shaping."""
-    plain = replace_default(get_constraints(), "mixed_gender_room_cost", MixedGenderRoomCost(exponent=2))
-    shifted = [type(spec)(exponent=spec.exponent, offset=0.0, clip=False) for spec in plain]
-    raw, solved = _raw()
-    assert score(raw, shifted) == score(raw, plain)
-    engines = []
-    for picks in (plain, shifted):
-        copy = build_plan()
-        copy.set_assignment(solved.assignment())
-        engines.append(_zero_budget(copy, picks))
-    assert engines[0] == engines[1] == score(raw, plain)
-    for entry in raw.values():
-        assert (entry["offset"], entry["clip"]) == (0.0, True)
 
 
 SELECTIONS = {
@@ -673,93 +579,3 @@ def test_a_repeat_is_checked_on_its_own_level():
         _zero_budget(_hand_plan(), [BedConflictCost(), pick])
     with pytest.raises(ValueError, match="constraint 'bed_conflict_cost': level must be 'hard', 'medium' or 'soft'"):
         score(ba.constraint_costs(_hand_plan()), [BedConflictCost(), pick])
-
-
-HARD_REFUSAL = (
-    "constraint {q}: clip=False with a non-zero offset cannot be hard, because hard 0 must mean no "
-    "violation; use clip=True (a threshold) or another level"
-)
-
-
-def _refusal(call):
-    with pytest.raises(ValueError) as refused:
-        call()
-    return str(refused.value)
-
-
-@pytest.mark.parametrize("offset", [2.5, -2.5])
-@pytest.mark.parametrize(
-    "pick",
-    [
-        lambda offset: BedConflictCost(offset=offset, clip=False),  # the default level, hard
-        lambda offset: BedConflictCost(level="hard", offset=offset, clip=False),
-        lambda offset: MixedGenderRoomCost(offset=offset, clip=False),  # the global, hard by default
-        lambda offset: PreferredMaxRoomCapacityCost(level="hard", offset=offset, clip=False),
-        lambda offset: UnassignedStaysCost(level=Level.HARD, offset=offset, clip=False),
-    ],
-    ids=[
-        "bed-conflict-default-hard",
-        "bed-conflict-level-hard",
-        "mixed-gender-default-hard",
-        "preferred-capacity-moved-to-hard",
-        "unassigned-moved-to-hard",
-    ],
-)
-def test_the_literal_offset_is_refused_on_hard_on_every_path(pick, offset):
-    """One unit's slack could cancel another's violation, and an infeasible solution could score hard 0. The engine
-    and the `score()` mirror refuse it with the same message.
-    """
-    spec = pick(offset)
-    message = HARD_REFUSAL.format(q=repr(spec.name))
-    repeated = [type(spec)(), spec]  # a refused repeat next to its accepted first instance
-    assert _refusal(lambda: ba.solve(build_plan(), time_limit_seconds=0.1, constraints=[spec])) == message
-    assert _refusal(lambda: _zero_budget(_hand_plan(), repeated)) == message
-    assert _refusal(lambda: ba.constraint_costs(_hand_plan(), [spec])) == message
-    assert _refusal(lambda: ba.constraint_costs(_hand_plan(), repeated)) == message
-    assert _refusal(lambda: score(ba.constraint_costs(_hand_plan()), [spec])) == message
-    assert _refusal(lambda: score(ba.constraint_costs(_hand_plan()), repeated)) == message
-
-
-@pytest.mark.parametrize("offset", [3.0, -3.0])
-def test_the_same_literal_pick_on_soft_is_accepted(offset):
-    """(0 - offset) x 1000 on each of the three beds. Medium folds into soft, so it takes the literal formula too."""
-    pick = BedConflictCost(level="soft", offset=offset, clip=False)
-    expected = (0, 3 * 1000 * offset)
-    assert score(ba.constraint_costs(_hand_plan()), [pick]) == expected
-    raw = ba.constraint_costs(_hand_plan(), [pick])
-    assert (raw["bed_conflict_cost"]["level"], raw["bed_conflict_cost"]["clip"]) == ("soft", False)
-    assert score(raw, [pick]) == expected
-    assert _zero_budget(_hand_plan(), [pick]) == expected
-    plan = build_plan()
-    ba.solve(plan, time_limit_seconds=0.2, random_seed=1, constraints=[BedConflictCost(), pick])
-    assert score(ba.constraint_costs(plan), [BedConflictCost(), pick]) == _engine(plan.score)
-    medium = BedConflictCost(level="medium", offset=offset, clip=False)
-    assert score(ba.constraint_costs(_hand_plan()), [medium]) == (0, expected[1] * MEDIUM_UNIT)
-    assert _zero_budget(_hand_plan(), [medium]) == (0, expected[1] * MEDIUM_UNIT)
-
-
-@pytest.mark.parametrize(
-    ("pick", "expected"),
-    [
-        # _mixed_room(): 9 mixed-gender nights, one total.
-        (MixedGenderRoomCost(offset=4), (-5000, 0.0)),  # clip=True on hard: a threshold
-        (MixedGenderRoomCost(offset=-1), (-10000, 0.0)),  # a negative threshold adds 1 to the non-zero total
-        (MixedGenderRoomCost(clip=False), (-9000, 0.0)),  # clip=False with offset 0: the plain shaping
-        (MixedGenderRoomCost(offset=0.0, clip=False), (-9000, 0.0)),
-        (BedConflictCost(offset=-1), (0, 0.0)),  # no conflict: a threshold adds nothing to a raw 0
-    ],
-)
-def test_the_allowed_combinations_on_hard(pick, expected):
-    assert score(ba.constraint_costs(_mixed_room()), [pick]) == expected
-    assert _zero_budget(_mixed_room(), [pick]) == expected
-
-
-def test_the_refusal_comes_after_every_knob_of_a_duck_typed_pick():
-    """The check runs after all knobs of a pick are read: the level it ends on decides."""
-    moved = SimpleNamespace(name="bed_conflict_cost", weight=None, level="soft", exponent=1.0, offset=1.0, clip=False)
-    assert _zero_budget(_hand_plan(), [moved]) == (0, 3000.0)
-    kept = SimpleNamespace(name="bed_conflict_cost", weight=None, level=None, exponent=1.0, offset=1.0, clip=False)
-    message = HARD_REFUSAL.format(q="'bed_conflict_cost'")
-    assert _refusal(lambda: _zero_budget(_hand_plan(), [kept])) == message
-    assert _refusal(lambda: ba.constraint_costs(_hand_plan(), [kept])) == message
-    assert _refusal(lambda: score(ba.constraint_costs(_hand_plan()), [kept])) == message

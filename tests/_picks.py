@@ -1,10 +1,22 @@
-"""Pick lists built from the defaults by name, for the tests.
+"""Pick lists built from the defaults by name, and how the engine refuses a pick, for the tests.
 
 The docs write the plain comprehension (``[X() if spec.name == "x_cost" else spec for spec in
 get_constraints()]``); here a misspelt name fails instead of leaving the list unchanged.
 """
 
 from __future__ import annotations
+
+import pytest
+
+# An offset without clip where it would count toward the hard score. {q} is the name in quotes.
+HARD_REFUSAL = (
+    "constraint {q}: clip=False with a non-zero offset cannot be hard, because hard 0 must mean no "
+    "violation; use clip=True (a threshold) or another level"
+)
+MEDIUM_REFUSAL = (
+    "constraint {q}: clip=False with a non-zero offset cannot be medium here, where medium counts toward "
+    "the hard score; use clip=True (a threshold) or level='soft'"
+)
 
 
 def _assert_one(specs, name: str) -> None:
@@ -30,3 +42,10 @@ def only(specs, *names: str):
     for name in names:
         _assert_one(specs, name)
     return [spec for spec in specs if spec.name in names]
+
+
+def refusal(call) -> str:
+    """The text of the ValueError that ``call`` raises."""
+    with pytest.raises(ValueError) as refused:
+        call()
+    return str(refused.value)

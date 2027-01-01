@@ -80,7 +80,7 @@ Every cell is the score of that solver's final solution under the use case's own
 | r200 | 200 requests / 67 vehicles | **0hard/-10498.4soft** | — (no solution in time) |
 | r200-2 | 200 requests / 67 vehicles | **0hard/-11629.1soft** | — (no solution in time) |
 
-Measured 2026-12-27 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 1. The engine runs single-threaded; CP-SAT uses 8 workers and its budget starts once its model is built. Single runs — treat small differences as noise. How the runs were made: [benchmarks/README.md](../README.md#publishing-results).
+Measured 2026-12-27 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 1. The engine runs single-threaded; CP-SAT uses 8 workers and its budget starts once its model is built. Single runs: treat small differences as noise. How the runs were made: [benchmarks/README.md](../README.md#publishing-results).
 
 The Li & Lim results are in [`cpsat/PUBLIC_BENCHMARKS.md`](cpsat/PUBLIC_BENCHMARKS.md).
 <!-- results:end -->

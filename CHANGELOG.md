@@ -4,6 +4,20 @@
 
 - **Bin packing can spread the weight evenly.** `LoadBalanceCost` charges each bin in use for the weight it is short of the
   even share. It is off by default (weight 0): give it a weight in `constraints=` to use it.
+- **Bin packing: a new constraint or move is a new file.** The build lists what is in `score/constraint/`, `move/custom/`
+  and `_constraints/` (`scripts/catalog.py`), so the include lists, the instances in `constraints.py`, the bindings of the
+  switches and the lists in the tests are gone. Solves, settings and the Python names are the same.
+  `enterprise_constraints()` lists in alphabetical order. In C++, `Solver::Config` has `own_moves.on<TradeMove>()` for
+  `trade_moves`, `empty_bin_moves` and `repack_moves`, and `RawCosts` and `ScoreCalculator::rawCosts()` are gone:
+  `constraint_costs()` of a calculator gives the raw costs.
+- **Vehicle routing: `acceptance.adaptive_penalty`**, off by default, lets the search pass through plans that break a hard
+  constraint, at a price that keeps about half of the candidates feasible. With a longer iterated local search it took
+  the mean gap from 6.85% to 3.39% on 12 Gehring & Homberger instances and from 2.45% to 1.54% on 10 X instances
+  (15 seconds). "Longer iterated local search" in the guide has the settings and when to leave them out. In C++: `AcceptanceSettings::adaptive_penalty`. No default changes.
+- **Vehicle routing and pickup and delivery: parallel starts share the distance and driving time matrices** of a plan. Each
+  start had copies of its own, which at 15,000 locations are 3.6 GB a start, and 1.8 GB more for the nearby lists. In
+  C++ the matrices of a plan are `optimaru::Shared<Matrix>`: they read like a `Matrix`, and `edit()` changes one.
+  Build move libraries again for this version.
 - **A stalled search is kicked again sooner.** Whether a search has stalled is now judged by the run since the last
   perturbation, not by the best solution of the solve, and the wait between two perturbations grows to at most 8 times
   `perturbation.unimproved_steps` or 1,000 steps per entity, where it was 4096 times. Small problems converge in less
@@ -21,9 +35,15 @@
 - **Semiconductor scheduling searches 1.2 to 2 times as many steps per second**, the more the larger the schedule, with
   the same steps and the same score. A decode stops where it meets the schedule before the move and copies the rest,
   and a rejected move is taken back without a decode.
+- **The private module `optimaru._constraint` is three modules.** `EnterpriseConstraint`, `EnterpriseOnlyError`,
+  `enterprise_constraints`, `enterprise_message` and `refuse_enterprise_picks` are in `optimaru._enterprise_constraint`;
+  `Score`, `score_costs`, `shape` and `instance_keys` in `optimaru._scoring`. The public names (`optimaru.EnterpriseOnlyError`
+  and what each `constraints` module offers) do not change.
 - **Engine: `AcceptanceSettings::later_stage_custom_move_share` is removed.** No use case set it any more: the use case's
   moves keep one share for the whole solve. `MoveTable::Entry::share` is one number and `draw(rng)` takes no stage.
 - **Engine: `DecomposedObjective::members_of(unit)`** gives a move the entities on a value or the elements of a list.
+- **Two unused tables are gone from the C++ models**: `MeetingSchedule::roomChangeNeighbors` and
+  `QuadraticAssignmentProblem::fixedLocationsOf`. Build move libraries again for this version.
 - **Food packaging takes times with a UTC offset** (`2026-01-05T08:00Z`) and converts them, as flight crew scheduling does.
   They raised a `TypeError`.
 - **A limit or a pin of 0 needs its cost too**: `fixed_station` and `max_station` in assembly line balancing,
@@ -31,7 +51,7 @@
   the 0 was ignored.
 - **The Claude Code plugin runs optimaru 0.22.0** (plugin version 1.1.10). Nothing changes in the package.
 - **Clearer Korean constraint texts.** The Korean descriptions (`description_ko`) of the constraint specs are reworded, and
-  16 Korean labels (`label_ko`) change. Names, parameters, defaults and the English texts are the same.
+  20 Korean labels (`label_ko`) change. Names, parameters, defaults and the English texts are the same.
 - **A value out of range on an engine object raises `ValueError`.** Bed allocation, flight crew, maintenance, meeting and
   project job scheduling and the quickstart model of school timetabling read past their tables on a value that
   `set_assignment` or a constructor had accepted, and the process could crash. Values below -1 are refused too; they
@@ -43,6 +63,69 @@
 - **A repair offered as a construction (`portfolio.add_repair`) keeps out of the unassigned pool** that a use case names
   only in its traits, as pickup and delivery does. The engine's insertion could leave elements in it.
 - **`construction.portfolio` with a time limit of 0 runs the construction**, as without a portfolio. It placed nothing.
+- **A `config` of another type raises `TypeError` in every use case** and names the class it should be. Conference, flight
+  crew and sports league scheduling raised `ValueError`.
+- **Requests have `to_core()`**, the compiled problem to solve or score, as the problem models have. In school timetabling
+  it holds the request's `initial_solution`.
+- **`recommend_request` and `explain_request` take a `DisruptionCost` with a solution as its reference**, in vehicle routing
+  and employee scheduling, as `solve_request` does. They raised a `TypeError`.
+- **`with_initial_solution` of bin packing, knapsack and assembly line balancing** refuses an unknown or repeated id in the
+  words the other use cases use: `solution has an unknown id in 'items': 'Z'`. It is a `ValueError` as before.
+- **`optimaru.employee_scheduling.helpers` is gone.** `make_random_roster` is in `demo`, `list_constraints` in `constraints`,
+  `summary` and `to_dataframe` in `report`. `optimaru.employee_scheduling` offers all four as before.
+- **The notes of a timetable are plain sentences**, such as `block_periods is not supported and was ignored: C1-KOR`. In
+  quickstart mode they now also name the teachers whose `max_periods_per_day` or `max_consecutive_periods` is ignored;
+  only `max_periods_per_week` was named.
+- **Project job scheduling refuses a pinned allocation without a mode** with a `ValueError`, as the other use cases refuse
+  a pin without a value. It was put in the first mode without delay. SOURCE and SINK still need no mode.
+- **The description of `ShiftModel.pinned`** (employee scheduling) is worded in plain sentences. It is in the JSON schema of
+  a request; the field works as before.
+- **C++: a header per move.** `bp/move/custom/moves.hpp`, `ks/move/custom/moves.hpp` and `pjs/move/custom/moves.hpp` are
+  gone, and code that includes one takes the new path from `docs/moved-headers.md`. `OrderConsolidateMove` and
+  `TeamCountMove` moved from their `solver.cpp` to `op/move/custom/order_consolidate_move.hpp` and
+  `ts/move/custom/team_count_move.hpp`. Solves do not change.
+- **C++: distances on the globe are in the engine.** `optimaru::haversine_meters` and
+  `optimaru::smallest_enclosing_radius` (`optimaru/score/constraint/geo.hpp`) replace `detail::haversineMeters` and
+  `detail::smallestEnclosingRadius` of vehicle routing and of pickup and delivery, with the same results.
+- **C++: the binding of the solver settings is `optimaru/python/config_binding.hpp`.** It had the name of
+  `optimaru/solver_config.hpp`. A `bindings.cpp` that calls `bind_solver_config` includes it itself;
+  `constraint_binding.hpp` no longer does.
+- **A solver setting has one name in Python and in the binding.** `bindings.cpp` binds it under its path,
+  `"stop.time_limit_seconds"`, and the table that translated the names is gone. A flat name from before 0.8.0
+  (`spent_limit_seconds`) gets the message of any unknown name instead of its new place, a wrong value in a C++ `Config`
+  is refused with the Python path (`acceptance.entity_tabu_size must be >= 0`), and a group's settings are printed
+  and listed by `to_dict()` in the order they are bound. A build binds its own settings the same way; `_optimaru_fields`
+  is gone.
+- **The stubs list every setting**, and the reference pages show every setting that all use cases share. Those are
+  declared once, in `optimaru/_settings.pyi`, each with a text; `perturbation`, `run.random_seed` and others had none
+  and were missing from the pages. The stubs of `optimaru.modeling` and `school_timetabling._core.canon` lacked the
+  `construction` group, and the quickstart's said that `run.random_seed = 0` is a random seed: it is a seed like any
+  other.
+- **C++: `optimaru::SharedConfig`** holds the settings that every `Solver::Config` has whatever its score type, food
+  packaging's included, which repeated them. `SolverConfigBase<Score>` adds the target score and the callback.
+- **C++: helpers that only a `ScoreCalculator` calls are private**, in bed allocation, employee, sports league and
+  tournament scheduling and the quickstart model of school timetabling.
+- **C++: the last camelCase names of the engine are snake_case.** `unfairnessFromAggregates` is
+  `unfairness_from_aggregates`, `RunRows::rowCost` is `row_cost`, and a shared context has `reset_once` and `claim_reset`
+  where it had `resetOnce` and `claimReset`. Code that uses one takes the new name. The operator selectors' `reset()`,
+  which nothing called, is gone.
+- **Solving on the API: two small corrections.** A `Retry-After` date without a zone is read as UTC, not in the machine's
+  time zone. A call with wrong arguments still raises `TypeError` before anything is sent, in Python's shorter words.
+- **Maintenance scheduling: `generate_demo_data()` starts on a fixed day**, Monday 2026-01-05, and gives the same dates in
+  every week. It started on the next Monday after today. In C++ `mnt::nextMonday` and `mnt::todayEpochDay` are gone.
+- **Tournament scheduling: picks without both hard constraints search without `custom_moves.team_count` and
+  `selection.value_recommender`.** Both read counts that only the hard constraints keep; for such picks the solver kept
+  a second set of counts. Every other solve is the same.
+- **School timetabling: the quickstart model no longer turns on ruin and recreate as a move by itself.**
+  `strategies.ruin_recreate_weight` is 0 (off) by default, as in the main model; it was `0.2 / cells` for 900 to 1300
+  cells (timeslots times rooms) and 0 elsewhere. Solves of that size change; set the weight to `0.2 / cells` to get the
+  old ones back. A negative weight, which meant automatic, raises `ValueError`.
+- **The MCP tools `recommend` and `explain` refuse constraints that leave out the cost of a limit** of a pickup and
+  delivery request, such as `max_stops`, as `solve` does and as they do for vehicle routing.
+- **Types: `solve` has one result per kind of problem** in the five use cases that solve a request. A model gives the
+  solution model and a compiled plan gives that plan, where a type checker saw either of the two.
+- **`optimaru.modeling` compiles more functions that look something up in a written-out set** (`x in {8, 0}`). One loaded
+  from a `.pyc` file could count as changed since the import, and ran in Python.
 
 ## 0.22.0
 

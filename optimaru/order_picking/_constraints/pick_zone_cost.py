@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-from ..._constraint import EnterpriseConstraint
+from ..._enterprise_constraint import EnterpriseConstraint
 
 
 @dataclass(frozen=True)
@@ -16,8 +16,8 @@ class PickZoneCost(EnterpriseConstraint):
         "never counted. One unit of cost is one such pick; 0 means every trolley stays in its zones."
     )
     description_ko = (
-        "작업의 구역이 트롤리의 구역에 없는데 그 트롤리가 맡은 피킹 작업을 셉니다. 냉장 창고, 고가품 구역처럼 일부 "
-        "작업자만 들어가는 곳에 씁니다. 구역이 없는 작업이나 구역이 없는 트롤리는 세지 않습니다. 그런 피킹 하나가 "
+        "트롤리가 맡은 피킹 작업 가운데 그 트롤리의 구역 밖에 있는 작업의 수입니다. 냉장 창고, 고가품 구역처럼 일부 "
+        "작업자만 들어가는 곳에 씁니다. 구역이 없는 작업이나 구역이 없는 트롤리는 제외합니다. 그런 피킹 하나가 "
         "비용 1이며, 0이면 모든 트롤리가 자기 구역 안에서만 피킹합니다."
     )
     kinds = {"task_zones": "index_labels", "trolley_zones": "index_labels"}

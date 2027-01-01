@@ -63,8 +63,7 @@ int main(int argc, char** argv) {
             seconds = std::atoi(argv[i]);
     }
 
-    const std::int64_t fromDate = nextMonday(todayEpochDay());
-    MaintenanceSchedule schedule = generateDemoData(size, fromDate);
+    MaintenanceSchedule schedule = generateDemoData(size, /*fromDate=*/20458);  // 2026-01-05
     std::printf(
             "== maintenance scheduling demo (%s: %d crews, %zu jobs, %s ~ %s, "
             "%d s) ==\n",

@@ -27,21 +27,19 @@ from optimaru.bin_packing.models import BinPackingProblemModel
 
 WEB_DEMO = Path(__file__).resolve().parents[4] / "tests" / "bin_packing" / "fixtures" / "web_demo.json"
 
-# Generator seeds: 20261031 is the review's instance; 11, 22 and 33 are the ones that
-# show the gap is not specific to one instance.
-REVIEW_SEEDS = {"sq1": 20261031, "g11": 11, "g22": 22, "g33": 33}
+# Generator seeds of the four coloured instances.
+COLOURED_SEEDS = {"sq1": 20261031, "g11": 11, "g22": 22, "g33": 33}
 
-# The recorded baseline (the pure-Python simulated annealing, seeds 1-3 at 2 s and
+# The recorded baseline (a pure-Python simulated annealing, seeds 1-3 at 2 s and
 # 10 s, measured when RepackMove was added in commit
 # 5e3f7d3a5f85ed7c5263be34c126f94b4cb2afa8, whose README table lists the runs):
-# the most bins it used on each coloured review instance. --check fails above.
+# the most bins it used on each coloured instance. --check fails above.
 BASELINE_BINS = {"sq1": 44, "g11": 43, "g22": 45, "g33": 43}
 
 
-def review_instance(seed: int, *, count: int = 120, conflicts: int = 10, coloured: bool = True) -> dict:
-    """The review recipe: weights 10..60 on capacity 100, about 40% of the items in one
-    of 4 colours, `conflicts` random pairs. ``coloured=False`` draws the same numbers and
-    drops the colours and conflicts (the plain twin)."""
+def coloured_instance(seed: int, *, count: int = 120, conflicts: int = 10, coloured: bool = True) -> dict:
+    """Weights 10..60 on capacity 100, about 40% of the items in one of 4 colours, `conflicts` random pairs.
+    ``coloured=False`` draws the same numbers and drops the colours and conflicts (the plain twin)."""
     rng = random.Random(seed)
     for _ in range(60):  # the recipe's burn-in, kept so the instances stay the same
         rng.randint(1, 10)
@@ -109,17 +107,17 @@ def web_demo(copies: int = 1) -> dict:
 
 
 def instances(extra: bool = False) -> dict[str, Callable[[], dict]]:
-    """name -> instance builder (a JSON dict). The review set; ``extra`` adds the rest."""
+    """name -> instance builder (a JSON dict). The coloured instances and their plain twins; ``extra`` adds the rest."""
     built: dict[str, Callable[[], dict]] = {}
-    for name, seed in REVIEW_SEEDS.items():
-        built[name] = lambda seed=seed: review_instance(seed)
-        built[f"plain-{name}"] = lambda seed=seed: review_instance(seed, coloured=False)
+    for name, seed in COLOURED_SEEDS.items():
+        built[name] = lambda seed=seed: coloured_instance(seed)
+        built[f"plain-{name}"] = lambda seed=seed: coloured_instance(seed, coloured=False)
     if extra:
         built["colours-only-sq1"] = lambda: {
-            **review_instance(20261031),
+            **coloured_instance(20261031),
             "conflicts": [],
         }
-        built["review-250"] = lambda: review_instance(4242, count=250, conflicts=25)
+        built["coloured-250"] = lambda: coloured_instance(4242, count=250, conflicts=25)
         built["web-demo"] = web_demo
         built["web-demo-x6"] = lambda: web_demo(6)
         built["bench-small"] = lambda: uniform_instance(12, 100, 20, 60, seed=0, colors=3)
@@ -154,11 +152,11 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     parser.add_argument("--seconds", type=float, default=2.0)
     parser.add_argument("--seeds", default="1,2,3", help="comma-separated random seeds")
-    parser.add_argument("--extra", action="store_true", help="also the instances beyond the review set")
+    parser.add_argument("--extra", action="store_true", help="also the other instances of the README table")
     parser.add_argument(
         "--check",
         action="store_true",
-        help="fail when a review run uses more bins than the recorded baseline",
+        help="fail when a coloured instance needs more bins than the recorded baseline, or a run ends infeasible",
     )
     parser.add_argument("--json", action="store_true", dest="as_json")
     args = parser.parse_args(argv)

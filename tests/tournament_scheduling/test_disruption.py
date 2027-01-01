@@ -6,6 +6,8 @@ import optimaru.tournament_scheduling as ts
 from optimaru.tournament_scheduling.constraints import DisruptionCost, get_constraints
 from optimaru.tournament_scheduling.models import DayModel, TeamAssignmentModel, generate_demo_data
 
+from .._settings import step_limited
+
 
 def _grown():
     """The demo with one more day of four slots."""
@@ -24,7 +26,7 @@ def _moved(plan, earlier):
 
 @pytest.fixture(scope="module")
 def reference():
-    return ts.solve(generate_demo_data(), time_limit_seconds=0.3, random_seed=1)
+    return ts.solve(generate_demo_data(), config=step_limited(ts, 10_000), random_seed=1)
 
 
 def test_the_report_counts_the_slots_that_lost_their_team(reference):
@@ -45,6 +47,6 @@ def test_a_heavy_disruption_cost_keeps_the_reference_teams_of_a_grown_problem(re
     given = reference.model_dump(mode="json") if as_dict else reference
     # Hard, because a soft weight of 1000 does not outweigh this use case's other costs on a solve from scratch.
     picks = [*get_constraints(), DisruptionCost(reference=given, weight=1000, level="hard")]
-    kept = ts.solve(_grown(), time_limit_seconds=0.5, random_seed=2, constraints=picks)
+    kept = ts.solve(_grown(), config=step_limited(ts, 10_000), random_seed=2, constraints=picks)
     assert _moved(kept, reference) == []
     assert ts.disruption(kept, reference).changed == 0

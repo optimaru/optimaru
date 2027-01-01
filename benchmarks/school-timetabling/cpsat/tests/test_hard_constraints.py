@@ -5,9 +5,9 @@ from collections import Counter
 import pytest
 from helpers import course, make_problem, quick_solve, slot, teacher
 
-from teacher_scheduling.domain.entities import ClassGroup, Room, Subject
-from teacher_scheduling.domain.solution import SolveStatus
-from teacher_scheduling.validate import validate_timetable
+from school_timetabling_cpsat.model.domain.entities import ClassGroup, Room, Subject
+from school_timetabling_cpsat.model.domain.solution import SolveStatus
+from school_timetabling_cpsat.model.validate import validate_timetable
 
 
 def _solved_and_valid(problem, timetable):
@@ -15,7 +15,7 @@ def _solved_and_valid(problem, timetable):
     assert validate_timetable(problem, timetable) == []
 
 
-# ---------------------------------------------------------------- unassigned_lessons_cost (weekly periods)
+# unassigned_lessons_cost (weekly periods)
 
 
 def test_unassigned_lessons_cost_meets_the_weekly_periods():
@@ -25,7 +25,7 @@ def test_unassigned_lessons_cost_meets_the_weekly_periods():
     assert len(timetable.lessons) == 3
 
 
-# ---------------------------------------------------------------- fixed_slots_cost (fixed time)
+# fixed_slots_cost (fixed time)
 
 
 def test_fixed_slot_is_scheduled():
@@ -51,7 +51,7 @@ def test_fixed_slot_conflicting_with_unavailable_raises():
         quick_solve(problem)
 
 
-# ---------------------------------------------------------------- disallowed_slot_cost (forbidden/unavailable times)
+# disallowed_slot_cost (forbidden/unavailable times)
 
 
 def test_forbidden_and_unavailable_slots_are_avoided():
@@ -67,7 +67,7 @@ def test_forbidden_and_unavailable_slots_are_avoided():
     assert {lesson.slot.period for lesson in timetable.lessons} == {1, 3}
 
 
-# ---------------------------------------------------------------- class_conflict_cost / teacher_conflict_cost
+# class_conflict_cost / teacher_conflict_cost
 
 
 def test_class_conflicts_forbidden():
@@ -94,7 +94,7 @@ def test_teacher_conflicts_forbidden():
     assert len({lesson.slot for lesson in timetable.lessons}) == 4
 
 
-# ---------------------------------------------------------------- parallel_groups_cost (parallel sections)
+# parallel_groups_cost (parallel sections)
 
 
 def test_parallel_group_runs_simultaneously():
@@ -113,7 +113,7 @@ def test_parallel_group_runs_simultaneously():
     assert slots_a.isdisjoint(slots_rest)  # a parallel group takes one class cell too
 
 
-# ---------------------------------------------------------------- room_capacity_cost (special-room capacity)
+# room_capacity_cost (special-room capacity)
 
 
 def test_room_capacity_respected():
@@ -157,7 +157,7 @@ def test_two_rooms_shared_in_same_slot():
     assert all(count == 1 for count in used.values())
 
 
-# ---------------------------------------------------------------- course_max_periods_per_day_cost (course daily cap)
+# course_max_periods_per_day_cost (course daily cap)
 
 
 def test_course_max_periods_per_day():
@@ -168,7 +168,7 @@ def test_course_max_periods_per_day():
     assert sorted(per_day.values()) == [2, 2]
 
 
-# ---------------------------------------------------------------- block_adjacency_cost (block time)
+# block_adjacency_cost (block time)
 
 
 def test_block_periods_are_consecutive():
@@ -195,7 +195,7 @@ def test_block_without_room_raises_value_error():
         quick_solve(problem)
 
 
-# ---------------------------------------------------------------- teacher_max_periods_cost (teacher daily/weekly caps)
+# teacher_max_periods_cost (teacher daily/weekly caps)
 
 
 def test_teacher_weekly_max():
@@ -227,7 +227,7 @@ def test_teacher_daily_max():
     assert sorted(per_day.values()) == [2, 2]
 
 
-# ---------------------------------------------------------------- teacher_max_consecutive_periods_cost
+# teacher_max_consecutive_periods_cost
 
 
 def test_teacher_max_consecutive_periods():
@@ -241,9 +241,6 @@ def test_teacher_max_consecutive_periods():
     _solved_and_valid(problem, timetable)  # the validator catches a consecutive-cap violation
     periods = sorted(lesson.slot.period for lesson in timetable.lessons)
     assert periods[2] - periods[0] != 2  # the three periods are not back to back
-
-
-# ---------------------------------------------------------------- INFEASIBLE
 
 
 def test_overfull_class_is_infeasible():

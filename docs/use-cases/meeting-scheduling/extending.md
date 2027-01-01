@@ -76,10 +76,8 @@ The example reads the start only, so it is the first.
 
 namespace ms {
 
-// Soft, off by default (weight 0): lateStartCost — how late in its day each
-// meeting starts, which keeps the afternoons free. Raw cost per meeting = the
-// grains between the first grain of the day it starts on and its starting
-// grain; 0 = the meeting starts with the first grain of its day.
+// Off by default (weight 0). How late in its day each meeting starts. Raw cost per meeting = the
+// grains between the first grain of that day and its starting grain.
 struct LateStartCost final : PerAssignmentConstraint {
     static constexpr double kDefaultWeight = 0.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
@@ -89,7 +87,7 @@ struct LateStartCost final : PerAssignmentConstraint {
     double assignmentCost(const MeetingSchedule& schedule, int unit,
                           int /*assignmentIndex*/) const override {
         const TimeGrain& start = schedule.timeGrains[schedule.timeGrainPosOf(unit)];
-        int firstMinute = start.startingMinuteOfDay;  // of the first grain of that day
+        int firstMinute = start.startingMinuteOfDay;
         for (const TimeGrain& grain : schedule.timeGrains) {
             if (grain.dayOfYear == start.dayOfYear)
                 firstMinute = std::min(firstMinute, grain.startingMinuteOfDay);
@@ -126,9 +124,7 @@ from ..._constraint import Constraint
 
 
 class LateStartCost(Constraint):
-    """How late in its day each meeting starts. Opt-in: soft, weight 0.
-
-    Keeps the afternoons free: a meeting that opens its day costs nothing."""
+    """How late in its day each meeting starts, in time grains. Default: soft, weight 0 (off)."""
 
     name = "late_start_cost"
     label_en = "Late start in the day"
@@ -139,8 +135,8 @@ class LateStartCost(Constraint):
         "its day."
     )
     description_ko = (
-        "회의마다 시작하는 날의 첫 그레인부터 회의의 시작 그레인까지의 그레인 수를 더합니다. "
-        "그레인 1개가 비용 1이며, 0이면 모든 회의가 그날의 첫 그레인에 시작합니다."
+        "회의마다 그날의 첫 그레인부터 시작 그레인까지의 그레인 수를 더합니다. "
+        "그레인 하나가 비용 1이며, 0이면 모든 회의가 그날의 첫 그레인에 시작합니다."
     )
 ```
 
@@ -175,8 +171,8 @@ The constraint is already incremental: when a meeting moves, the base asks `assi
 **A case worked out by hand**, in `verifyPartialAssemblies()` of `tests/meeting_scheduling/cpp/ms_plugin_test.cpp`:
 
 ```cpp
-    {  // lateStartCost alone: two days of 8 grains. One meeting starts on the
-        // third grain of day 1 (2 grains in), the other opens day 2 (0).
+    {  // lateStartCost alone, on days of 8 grains: one meeting starts 2 grains into day 1, one
+        // opens day 2.
         MeetingSchedule s = makeBase(2, 8, {5, 5});
         addMeeting(s, 2, {}, {}, 2, 0);
         addMeeting(s, 2, {}, {}, 8, 1);
@@ -200,7 +196,6 @@ ctest --test-dir build --output-on-failure
 | `ms_plugin_test.cpp` | the two counts of 12 (`constraint_totals().size()`, and `rows.size()` in `verifyCatalog()`); the row is `rows[5]`, with the global ones one down. `rowIs()` expects a constraint that is on by default, so check the fields of the new row directly (`!rows[5].default_enabled`) |
 | `tests/meeting_scheduling/test_constraint_specs.py` | the name, the instance, the row `("soft", 0.0, True, False, False)`, the name in `UNIT_CONSTRAINTS`, the weight in `test_weight_none_means_the_component_default`; in `test_the_attendance_clash_raw_costs` the raw cost, 2 in cell 5 |
 | [README.md](README.md) | the row in the constraint table, equal to `ms.constraint_info()` |
-| [external-solver](https://github.com/optimaru/external-solver), `external_solver.meeting_scheduling` | a plugin for it, also while it is off: its test compares its list with `ms.list_constraints()` |
 
 **Incremental against full.** Solve with every score checked against a full recompute. A move that leaves the score stale raises `RuntimeError` ("Score corruption: ..."):
 
@@ -212,7 +207,7 @@ Give the constraint a weight here. At weight 0 a stale cost scores the same and 
 
 ## 4. Make it cheaper per move
 
-Most moves change the cell of one meeting, and most are rejected. The assembly prices such a change without making it. A swap of two meetings is made, and undone when it is rejected.
+The assembly prices a change of one meeting's cell without making it. A swap of two meetings is made, and undone when it is rejected.
 
 | The constraint is | Use | Per move | Example to copy |
 | --- | --- | --- | --- |
@@ -249,10 +244,11 @@ A pair constraint writes one loop. `placedUnit()` says where every other meeting
 - **Weight 0.** A constraint with a cost per cell costs a move nothing at weight 0. One that reads `GrainOccupancy` or `AttendanceArcs` still costs that shared pass.
 - **Keep raw costs whole numbers**, so that sums stay exact: `static_cast<double>` of an integer.
 
-**Compute once per solve.** The facts never change during a solve, and the term of step 2 walks all 160 time grains on every call. `on_reset()` runs when the solve starts, so the walk can become a table there. Call the base's `on_reset()` first: it refuses a schedule that `ScoreCalculator::prepare()` has not seen. In the header, with `<map>` and `<vector>` included:
+[Adding a cost](../../adding-a-cost.md#2-the-component) says what each of these functions promises.
+
+**Compute once per solve.** The term of step 2 walks all 160 time grains on every call. Build a table in `on_reset()` instead, which runs when the solve starts. Call the base's `on_reset()` first: it refuses a schedule that `ScoreCalculator::prepare()` has not seen. In the header, with `<map>` and `<vector>` included:
 
 ```cpp
-    // One table per solve: assignmentCost() below is then an array read.
     void on_reset(const MeetingSchedule& schedule) override {
         PerAssignmentConstraint::on_reset(schedule);
         grainsIntoDay_ = grainsIntoDay(schedule);
@@ -262,8 +258,7 @@ A pair constraint writes one loop. `placedUnit()` says where every other meeting
         return static_cast<double>(grainsIntoDay_[schedule.timeGrainPosOf(unit)]);
     }
 
-    // Per time grain position: the grains between the first grain of its day
-    // and it.
+    // Per time grain position: the grains since the first grain of its day.
     static std::vector<int> grainsIntoDay(const MeetingSchedule& schedule) {
         std::map<int, int> firstMinute;  // day of year -> its earliest starting minute
         for (const TimeGrain& grain : schedule.timeGrains) {
@@ -312,7 +307,7 @@ The table at the start of `computeBreakdown()`, and the term in its first loop, 
 ```
 
 ```cpp
-        // 13. lateStartCost.
+        // lateStartCost
         b.lateStartCost += grainsIntoDay[pos];
 ```
 
@@ -323,7 +318,7 @@ The table at the start of `computeBreakdown()`, and the term in its first loop, 
 - `ms_test.cpp`: add the constraint's own case, as `Breakdown` members are worked out by hand there.
 - The tables and the counts ("twelve", "5 hard + 2 medium + 5 soft") in [README.md](README.md), [python.md](python.md), `constraints.py`, `__init__.py`, `_core.pyi`, `score_calculator.hpp`, `constraints.hpp` and `common.hpp`.
 - `printBreakdown()` in `benchmarks/meeting-scheduling/cpp/ms_quality_bench.cpp`: add the row, or step 6 does not show the constraint.
-- The published results of [`benchmarks/meeting-scheduling`](../../../benchmarks/meeting-scheduling) and `CHANGELOG.md`.
+- The published results of [`benchmarks/meeting-scheduling`](../../../benchmarks/meeting-scheduling) and `CHANGELOG.md`. The CP-SAT model of the benchmark stays as it is, because [external-solver](https://github.com/optimaru/external-solver) is frozen. Say so in the pull request: the benchmark then compares two objectives.
 
 ## 6. Measure
 
@@ -365,13 +360,13 @@ Measured on the demo (24 meetings, 480 cells), 5 million steps, one thread of an
 
 ```sh
 uv run --project benchmarks/meeting-scheduling/cpsat \
-    python benchmarks/meeting-scheduling/dump_instances.py /tmp/ms    # the comparison instances
+    meeting-scheduling-dump-instances /tmp/ms   # the comparison instances
 cmake --build build --target ms_quality_bench
 ./build/meeting_scheduling/ms_quality_bench /tmp/ms/large.mstxt 1 10     # instance, seed, seconds
 ```
 
 - It prints the hard, medium and soft totals, every non-zero `Breakdown` member and an estimate of the moves per second.
-- `dump_instances.py` writes the instances of the CP-SAT comparison (`small`, `medium`, `demo`, `large`, `xlarge`).
+- `meeting-scheduling-dump-instances` writes the instances of the CP-SAT comparison (`small`, `medium`, `demo`, `large`, `xlarge`).
 - Build the tree before and after the change into two build directories, and run the two binaries in turn on the same instances and seeds.
 
 Against CP-SAT: `uv run meeting-scheduling-compare --seconds 10 --workers 8` in `benchmarks/meeting-scheduling/cpsat` ([README](../../../benchmarks/meeting-scheduling/README.md)).
@@ -389,6 +384,6 @@ Against CP-SAT: `uv run meeting-scheduling-compare --seconds 10 --workers 8` in 
 | `cpp/ms/score/calculation/score_calculator.hpp`, `cpp/ms/score/calculation/score_calculator.cpp` | | | | member, weight, term |
 | `tests/meeting_scheduling/cpp/ms_test.cpp` | | | | a case by hand |
 | `benchmarks/meeting-scheduling/cpp/ms_quality_bench.cpp` | | | | breakdown row |
-| external-solver, `benchmarks/meeting-scheduling` | | the plugin | | results |
+| `benchmarks/meeting-scheduling` | | | | results |
 
 Moves and the construction are a different subject: [Extending](README.md#extending) in the guide.

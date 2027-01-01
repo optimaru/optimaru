@@ -1,7 +1,10 @@
 import pytest
 
+from optimaru import knapsack
 from optimaru.knapsack import SolverConfig, calculate_score, solve, with_initial_solution
 from optimaru.knapsack.models import ItemModel, KnapsackProblemModel
+
+from .._settings import step_limited
 
 
 def _problem() -> KnapsackProblemModel:
@@ -18,13 +21,6 @@ def _problem() -> KnapsackProblemModel:
 def _no_search() -> SolverConfig:
     config = SolverConfig()
     config.stop.time_limit_seconds = 0
-    return config
-
-
-def _steps(count: int, seed: int) -> SolverConfig:
-    config = SolverConfig()
-    config.stop.step_limit = count
-    config.run.random_seed = seed
     return config
 
 
@@ -70,7 +66,7 @@ def test_complete_seed_keeps_an_overweight_selection_with_zero_budget():
 @pytest.mark.parametrize("as_dict", [False, True])
 def test_solved_result_feeds_back(as_dict):
     solved = _problem()
-    solved = solve(solved, time_limit_seconds=0.05, random_seed=3)
+    solved = solve(solved, config=step_limited(knapsack, 500), random_seed=3)
     solution = solved.model_dump(mode="json") if as_dict else solved
     seeded = with_initial_solution(_problem(), solution)
     assert seeded.warm_start is True
@@ -82,7 +78,7 @@ def test_solved_result_feeds_back(as_dict):
 def test_search_from_a_seed_never_scores_below_it():
     seeded = with_initial_solution(_problem(), {"items": [{"id": item_id, "selected": False} for item_id in "ABC"]})
     seed_score = calculate_score(seeded.model_copy(deep=True))
-    seeded = solve(seeded, config=_steps(500, seed=1))
+    seeded = solve(seeded, config=step_limited(knapsack, 500), random_seed=1)
     assert (seeded.score_hard, seeded.score_soft) >= (seed_score.hard, seed_score.soft)
 
 
@@ -114,9 +110,9 @@ def test_prior_selection_is_replaced():
 @pytest.mark.parametrize(
     "entry, message",
     [
-        ({"id": "Z", "selected": True}, "unknown item"),
-        ({"selected": True}, "unknown item"),
-        ("A", "unknown item"),
+        ({"id": "Z", "selected": True}, "unknown id in 'items'"),
+        ({"selected": True}, "unknown id in 'items'"),
+        ("A", "unknown id in 'items'"),
         ({"id": "A", "selected": 1}, "'A'"),
         ({"id": "A", "selected": 2}, "'A'"),
         ({"id": "A", "selected": "yes"}, "'A'"),
@@ -129,13 +125,13 @@ def test_invalid_entries_raise(entry, message):
 
 
 def test_duplicate_item_raises():
-    with pytest.raises(ValueError, match="'A' more than once"):
+    with pytest.raises(ValueError, match="repeats an id in 'items': 'A'"):
         with_initial_solution(_problem(), {"items": [{"id": "A", "selected": True}, {"id": "A", "selected": False}]})
 
 
 @pytest.mark.parametrize("solution", [{}, [], None, {"items": {}}])
 def test_malformed_solution_raises(solution):
-    with pytest.raises(ValueError, match="'items' list"):
+    with pytest.raises(ValueError, match="'items' list|solved model or a dict"):
         with_initial_solution(_problem(), solution)
 
 
@@ -146,7 +142,7 @@ def test_hard_infeasible_result_feeds_back_unchanged():
         items=[ItemModel(id="A", weight=5, value=1), ItemModel(id="B", weight=1, value=1)],
     )
     solved = problem.model_copy(deep=True)
-    solved = solve(solved, config=_steps(50, seed=1))
+    solved = solve(solved, config=step_limited(knapsack, 50), random_seed=1)
     assert solved.score_hard < 0
     seeded = with_initial_solution(problem, solved.model_dump(mode="json"))
     seeded = solve(seeded, config=_no_search())
@@ -169,8 +165,8 @@ def test_plain_solve_still_ignores_input_selection():
     for item in preset.items:
         item.selected = True
     assert preset.warm_start is False
-    fresh = solve(fresh, time_limit_seconds=0.05, random_seed=5)
-    preset = solve(preset, time_limit_seconds=0.05, random_seed=5)
+    fresh = solve(fresh, config=step_limited(knapsack, 500), random_seed=5)
+    preset = solve(preset, config=step_limited(knapsack, 500), random_seed=5)
     assert _selected(fresh) == _selected(preset)
 
 
@@ -182,5 +178,5 @@ def test_a_seed_is_used_once():
 
 
 def test_a_repeated_item_without_a_decision_is_rejected():
-    with pytest.raises(ValueError, match="more than once"):
+    with pytest.raises(ValueError, match="repeats an id in 'items'"):
         with_initial_solution(_problem(), {"items": [{"id": "A"}, {"id": "A", "selected": True}]})

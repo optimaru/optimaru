@@ -14,6 +14,7 @@
 #include "mnt/model/domain.hpp"
 #include "mnt/score/calculation/score_calculator.hpp"
 #include "mnt/solver.hpp"
+#include "optimaru/python/config_binding.hpp"
 #include "optimaru/python/constraint_binding.hpp"
 #include "optimaru/python/placement_binding.hpp"
 #include "optimaru/python/score_binding.hpp"
@@ -60,9 +61,7 @@ void defOptionalDate(py::class_<Class>& cls, const char* name, std::int64_t Clas
 }  // namespace
 
 PYBIND11_MODULE(_core, m) {
-    m.doc() =
-            "Maintenance scheduling — optimaru engine-backed C++ wrapper "
-            "exposed to Python";
+    m.doc() = "Maintenance scheduling: the compiled engine module.";
 
     opy::bind_score<Score>(m);
 
@@ -219,7 +218,7 @@ PYBIND11_MODULE(_core, m) {
 
     m.def(
             "generate_demo_data",
-            [](const std::string& size, std::optional<std::int64_t> fromDate) {
+            [](const std::string& size, std::int64_t fromDate) {
                 DemoData demoData;
                 if (size == "SMALL")
                     demoData = DemoData::SMALL;
@@ -227,24 +226,23 @@ PYBIND11_MODULE(_core, m) {
                     demoData = DemoData::LARGE;
                 else
                     throw py::value_error("size must be 'SMALL' or 'LARGE'");
-                const std::int64_t from =
-                        fromDate.has_value() ? *fromDate : nextMonday(todayEpochDay());
-                return generateDemoData(demoData, from);
+                return generateDemoData(demoData, fromDate);
             },
-            py::arg("size") = "SMALL", py::arg("from_date") = py::none(),
-            "A demo instance (deterministic, seed 17). from_date defaults to "
-            "the next Monday; pass a fixed Monday epoch day for reproducibility.");
+            py::arg("size") = "SMALL", py::arg("from_date") = 20458,
+            "A demo instance (deterministic, seed 17). from_date is the first day, a Monday as an "
+            "epoch day; the default is 2026-01-05.");
 
     py::class_<Solver::Config> config(m, "SolverConfig", py::module_local());
 
     optimaru::python::bind_solver_config(config);
     config.def(py::init<>())
-            .def_readwrite("change_move_weight", &Solver::Config::change_weight)
-            .def_readwrite("swap_move_weight", &Solver::Config::swap_weight)
-            .def_readwrite("window_value_probability", &Solver::Config::window_value_probability)
-            .def_readwrite("hot_job_probability", &Solver::Config::hot_job_probability)
-            .def_readwrite("free_crew_candidates", &Solver::Config::free_crew_candidates)
-            .def_readwrite("insert_job_moves", &Solver::Config::insert_job_moves);
+            .def_readwrite("custom_moves.insert_job", &Solver::Config::insert_job_moves)
+            .def_readwrite("moves.change_weight", &Solver::Config::change_weight)
+            .def_readwrite("moves.swap_weight", &Solver::Config::swap_weight)
+            .def_readwrite("selection.window_value_probability",
+                           &Solver::Config::window_value_probability)
+            .def_readwrite("selection.hot_job_probability", &Solver::Config::hot_job_probability)
+            .def_readwrite("selection.free_crew_candidates", &Solver::Config::free_crew_candidates);
 
     py::class_<Solver>(m, "Solver", py::module_local())
             .def(py::init<>())
@@ -276,19 +274,13 @@ PYBIND11_MODULE(_core, m) {
     names.element = [](const MaintenanceSchedule& s, int i) {
         return py::cast(s.jobs[static_cast<std::size_t>(i)].id);
     };
-    names.value = [](const MaintenanceSchedule& s, int e, int v) -> py::object {
-        (void)e;
+    names.value = [](const MaintenanceSchedule& s, int, int v) -> py::object {
         return py::make_tuple(s.crews[static_cast<std::size_t>(s.crewIndexOf(v))].id,
                               s.startDates[static_cast<std::size_t>(s.dateIndexOf(v))]);
     };
     opy::bind_placement_analysis<MaintenanceSchedule, Score>(
             m, "schedule",
-            opy::placement_objective<MaintenanceSchedule>(
-                    [] {
-                        {
-                            return defaultConstraints();
-                        }
-                    },
-                    &fresh),
+            opy::placement_objective<MaintenanceSchedule>([] { return defaultConstraints(); },
+                                                          &fresh),
             names);
 }

@@ -13,5 +13,5 @@ class ForbiddenAssignmentsCost(Constraint):
     )
     description_ko = (
         "forbidden_assignments가 금지한 위치에 놓인 시설의 수이며, 같은 시설-위치 쌍이 두 번 나열되어도 한 번만 "
-        "셉니다. 금지된 배치 하나가 비용 1이며, 0이면 금지된 배치가 하나도 없습니다."
+        "계산합니다. 금지된 배치 하나가 비용 1이며, 0이면 금지된 배치가 하나도 없습니다."
     )

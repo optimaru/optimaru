@@ -86,10 +86,6 @@ inline void addRates(bs::BoxSizingProblem& problem, std::int64_t divisor = 5000)
     problem.prepared = false;
 }
 
-inline bool sameScore(const bs::Score& a, const bs::Score& b) {
-    return a.hard == b.hard && std::fabs(a.soft - b.soft) < 1e-9;
-}
-
 // Equal hard levels, and soft levels equal to 1e-12 of their size: fractional costs near 1e9 summed
 // in another order.
 inline bool closeScore(const bs::Score& a, const bs::Score& b) {

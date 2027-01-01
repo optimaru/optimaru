@@ -44,12 +44,6 @@ public:
     static Score score(LeagueSchedule& schedule);
     static Breakdown computeBreakdown(LeagueSchedule& schedule);
 
-    // Shared with the constraint components.
-
-    // The cost of one team's home (or away) side: the lengths of all its runs of MAX_CONSECUTIVE or
-    // more round indices. `cnt` has the matches per round index; several on one index count once.
-    static std::int64_t runPenalty(const std::vector<int>& cnt);
-
     // Checks the ids, the distances, the round indices and the teams and round of every match
     // (std::invalid_argument) and fills the derived fields: pair ids, the dense round numbers and
     // an empty distance matrix. Does nothing on a prepared schedule. Must run before scoring.
@@ -57,6 +51,11 @@ public:
 
     // prepare() again, for a schedule whose teams, rounds, matches or distances may have changed.
     static void refresh(LeagueSchedule& schedule);
+
+private:
+    // The cost of one team's home (or away) side: the lengths of all its runs of MAX_CONSECUTIVE or
+    // more round indices. `cnt` has the matches per round index; several on one index count once.
+    static std::int64_t runPenalty(const std::vector<int>& cnt);
 
     // Throws std::invalid_argument for a Match::round that is neither -1 nor a position in
     // `rounds`.

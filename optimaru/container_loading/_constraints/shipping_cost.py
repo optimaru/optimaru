@@ -2,7 +2,7 @@ from ..._constraint import Constraint
 
 
 class ShippingCost(Constraint):
-    """What the containers in use cost to ship. Default: soft, weight 0 (off until picked with a weight).
+    """What the containers in use cost to ship. Default: soft, weight 0 (off).
 
     Per container with a placed item: the price of its billed weight in the rate table of its `zone`. The billed
     weight is that of its placed items plus its `tare_weight`, or its dimensional weight (ceil(volume /

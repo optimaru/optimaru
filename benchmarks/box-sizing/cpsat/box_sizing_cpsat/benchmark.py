@@ -1,7 +1,6 @@
-"""Use-case-local engine/CP-SAT comparison.
+"""Engine vs CP-SAT comparison for box sizing.
 
-The deterministic comparison instances and the CLI entry point live in this use-case
-package; the CP-SAT formulation is `box_sizing_cpsat.model`.
+Both solvers get the same instances and the same time. The CP-SAT model is `box_sizing_cpsat.model`.
 """
 
 from __future__ import annotations
@@ -15,7 +14,6 @@ from cpsat_plugins.benchmark import run_cli, seeded
 
 NAME = "box-sizing"
 PACKAGE = "optimaru.box_sizing"
-CPSAT_EXACT = True
 CPSAT_CAVEAT = ""
 
 # The largest candidate: it takes every parcel, so every instance is feasible.

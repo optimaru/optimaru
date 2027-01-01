@@ -15,6 +15,6 @@ class MaxOneShiftPerDayCost(_Scoped):
         "One unit of cost is one pair; 0 means everyone works at most one shift a day."
     )
     description_ko = (
-        "같은 날 시작하는 같은 직원의 근무 쌍을 셉니다(하루에 세 근무면 세 쌍입니다). "
+        "한 직원의 근무 가운데 같은 날 시작하는 근무 쌍의 수입니다(하루에 근무가 셋이면 세 쌍). "
         "한 쌍이 비용 1이며, 0이면 모두 하루에 한 근무 이하로 일합니다."
     )

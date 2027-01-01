@@ -14,7 +14,7 @@ from pydantic import Field, model_validator
 
 from .. import _api, _routing
 from .._constraint import ParameterUse, is_set
-from .._models import SolveRequest, StrictModel, apply_solver_parameters, move_libraries_of
+from .._models import SolveRequest, StrictModel, request_config
 from .._routing import (
     DEFAULT_PROFILE,
     MISSING_TRAVEL_VALUE,
@@ -24,7 +24,13 @@ from .._routing import (
     profile_job_rules,
     profile_matrices,
 )
-from .._solve import DisruptionReport, check_parameters, disruption_report
+from .._solve import (
+    FIRST_FEASIBLE_LIMIT_WITH_MEDIUM,
+    DisruptionReport,
+    check_parameters,
+    disruption_report,
+    solve_in_place,
+)
 from . import _core
 from .constraints import DisruptionCost, get_constraints
 
@@ -283,6 +289,18 @@ class PdpRequest(SolveRequest):
 
     model_input: PdpInput
 
+    def to_core(self) -> _core.PdpRoutePlan:
+        return to_plan(self.model_input, name=self.name or "plan")
+
+    def checked_constraints(self, core: _core.PdpRoutePlan, constraints):
+        return check_parameters(
+            parameter_uses(self.model_input),
+            constraints,
+            get_constraints,
+            lambda picks: _core.constraint_costs(core, picks),
+            reference=lambda solution: disruption_reference(self, solution),
+        )
+
 
 class PdpStop(StrictModel):
     stop_id: str
@@ -528,29 +546,10 @@ def solve_request(request: PdpRequest, *, constraints=None) -> PdpSolution:
     request that sets a parameter whose costs the selection leaves out is refused with ValueError
     (`parameter_uses`).
     """
-    plan = to_plan(request.model_input, name=request.name or "plan")
-    constraints = check_parameters(
-        parameter_uses(request.model_input),
-        constraints,
-        get_constraints,
-        lambda picks: _core.constraint_costs(plan, picks),
-        reference=lambda solution: disruption_reference(request, solution),
-    )
-    config = _core.SolverConfig()
-    config.stop.time_limit_seconds = request.time_limit_seconds
-    config.run.random_seed = request.random_seed
-    config.run.parallel_solver_count = request.parallel_solver_count
-    config.run.full_assert = request.full_assert
-    apply_solver_parameters(config, request.solver_parameters)
-    config.custom_moves = move_libraries_of(request)
-    if request.stop_at_first_feasible:
-        # Hard 0; -(2**63) on medium and soft is "no floor".
-        config.stop.target_score = (0, -(2**63), -(2**63))
-    solver = _core.Solver(config)
-    if constraints is None:
-        solver.solve(plan)
-    else:
-        solver.solve_with_constraints(plan, constraints)
+    plan = request.to_core()
+    constraints = request.checked_constraints(plan, constraints)
+    config = request_config(_core.SolverConfig, request, FIRST_FEASIBLE_LIMIT_WITH_MEDIUM)
+    solve_in_place(_core.Solver(config), plan, constraints)
 
     routes: dict[str, list[PdpStop]] = {}
     nodes, deliveries = plan.nodes, plan.deliveries  # read once: each read copies the whole list out of the engine
@@ -610,7 +609,7 @@ def disruption_reference(request: PdpRequest, reference: PdpSolution | dict[str,
     Its unassigned list stays empty: the engine would count a stop in it that a later plan routes, and a stop
     the reference does not route has no vehicle to keep.
     """
-    plan = to_plan(with_initial_solution(request, reference).model_input)
+    plan = with_initial_solution(request, reference).to_core()
     plan.unassigned_node_indices = []
     return plan
 
@@ -624,7 +623,7 @@ def disruption(
     counts). ``by_unit``: the same by the vehicle id they left. ``reordered``: the stops whose predecessor on
     their route changed. `reference` may come from an earlier request: stops it does not route never count.
     """
-    plan = to_plan(with_initial_solution(request, solution).model_input)
+    plan = with_initial_solution(request, solution).to_core()
     earlier = disruption_reference(request, reference)
     units = [vehicle.id for vehicle in request.model_input.vehicles] + ["(unassigned)"]
     return disruption_report(_core.constraint_costs, DisruptionCost, plan, earlier, units)

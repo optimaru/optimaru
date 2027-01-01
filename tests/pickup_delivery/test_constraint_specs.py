@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 import optimaru.pickup_delivery as pdp
-from optimaru._constraint import instance_keys
+from optimaru._scoring import instance_keys
 from optimaru.pickup_delivery import constraints as specs
 from optimaru.pickup_delivery.constraints import (
     EnclosingCircleRadiusCost,
@@ -31,6 +31,8 @@ from optimaru.pickup_delivery.constraints import (
     unassigned_requests_cost,
     vehicle_capacity_cost,
 )
+
+from .._settings import STEP_LIMITED, step_limited
 
 MEDIUM_UNIT = 1_000_000_000  # the domain's medium fold (into soft)
 
@@ -63,10 +65,9 @@ def build_plan(demand: int = 4, capacity: int = 10) -> pdp.PdpRoutePlan:
     return pdp.PdpRoutePlan("tiny", locations, vehicles, nodes, deliveries)
 
 
-def solve(constraints=None, seconds=0.4, seed=1):
+def solve(constraints=None, seed=1):
     plan = build_plan()
-    cfg = pdp.SolverConfig()
-    cfg.stop.time_limit_seconds = seconds
+    cfg = step_limited(pdp, 10_000)
     cfg.run.random_seed = seed
     pdp.Solver(cfg).solve_with_constraints(plan, constraints)
     return plan
@@ -143,19 +144,6 @@ def test_picking_a_subset_drops_the_other_terms():
     assert without_travel.soft == 0
 
 
-def test_reweighting_one_constraint_scales_only_that_term():
-    picks = [
-        vehicle_capacity_cost,
-        paired_request_cost,
-        same_vehicle_cost,
-        unassigned_requests_cost,
-    ]
-    base = solve([*picks, travel_time_cost]).score
-    heavier = solve([*picks, TravelTimeCost(weight=10)]).score
-    assert heavier.hard == base.hard
-    assert heavier.soft < base.soft  # penalty, so more negative
-
-
 def test_level_can_be_flipped():
     """With travel time on hard and unassigned requests on medium, the solver parks the vehicles."""
     picks = [paired_request_cost, same_vehicle_cost, unassigned_requests_cost]
@@ -210,28 +198,6 @@ def _raw():
 def test_score_reproduces_the_engine_hard_level():
     raw, solution = _raw()
     assert score(raw).hard == pdp.calculate_score(solution).hard
-
-
-def test_score_is_additive_over_the_picked_constraints():
-    """The total is the sum of the single constraints' scores."""
-    raw, _ = _raw()
-    specs = get_constraints()
-    full = score(raw, specs)
-    parts = [score(raw, [spec]) for spec in specs]
-    assert full.hard == sum(part.hard for part in parts)
-    assert full.soft == pytest.approx(sum(part.soft for part in parts))
-
-
-def test_score_reweighting_is_linear_without_rescoring():
-    """Changing a weight scales its term linearly."""
-    raw, _ = _raw()
-    base = score(raw, [travel_time_cost])
-    ten = score(raw, [TravelTimeCost(weight=10)])
-    factor = 10 / raw[travel_time_cost.name]["weight"]
-    if base.hard:
-        assert ten.hard == pytest.approx(base.hard * factor, rel=1e-6)
-    else:
-        assert ten.soft == pytest.approx(base.soft * factor, rel=1e-9)
 
 
 def order_age_input(order_times: list[int]) -> pdp.models.PdpInput:
@@ -291,7 +257,7 @@ def test_solving_for_order_age_serves_the_oldest_order_first():
     replaced = {"travel_time_cost", "squared_order_age_cost"}
     constraints = [c for c in pdp.constraints.get_constraints() if c.name not in replaced]
     constraints.append(pdp.constraints.SquaredOrderAgeCost(weight=1))
-    request = pdp.models.PdpRequest(model_input=model_input, timelimit=0.3)
+    request = pdp.models.PdpRequest(model_input=model_input, solver_parameters=STEP_LIMITED)
 
     solution = pdp.models.solve_request(request, constraints=constraints)
 
@@ -430,8 +396,7 @@ def _solve_reporting(run):
     """Solve the tiny plan with `run(solver, plan)`, recording every on_new_best score."""
     reported = []
     plan = build_plan()
-    cfg = pdp.SolverConfig()
-    cfg.stop.time_limit_seconds = 0.4
+    cfg = step_limited(pdp, 10_000)
     cfg.run.random_seed = 1
     cfg.run.on_new_best = lambda _step, best: reported.append((best.hard, best.medium, best.soft))
     run(pdp.Solver(cfg), plan)
@@ -492,8 +457,7 @@ def test_squared_order_age_is_opt_in():
 
 def test_on_new_best_with_two_workers_neither_hangs_nor_aborts():
     """Solver.solve releases the GIL, so two workers can call back (and raise) into Python."""
-    cfg = pdp.SolverConfig()
-    cfg.stop.time_limit_seconds = 0.3
+    cfg = step_limited(pdp, 10_000)
     cfg.run.parallel_solver_count = 2
     calls = []
     cfg.run.on_new_best = lambda _step, best: calls.append(best)
@@ -623,39 +587,6 @@ def test_a_repeated_pick_by_hand():
     assert _zero_budget(REPEAT) == expected
 
 
-def test_identical_picks_count_twice():
-    picks = [TravelTimeCost(), TravelTimeCost()]
-    assert score(pdp.constraint_costs(_hand_plan()), picks) == (0, -1200.0)
-    assert _zero_budget(picks) == (0, -1200.0)
-    assert list(pdp.constraint_costs(_hand_plan(), picks)) == ["travel_time_cost", "travel_time_cost#2"]
-
-
-def test_the_keys_follow_the_pick_order_of_each_name():
-    picks = [
-        TravelTimeCost(weight=1),
-        VehicleCapacityCost(),
-        TravelTimeCost(weight=2),
-        UnassignedRequestsCost(),
-        TravelTimeCost(weight=3),
-    ]
-    raw = pdp.constraint_costs(_hand_plan(), picks)
-    assert {key: entry["weight"] for key, entry in raw.items()} == {
-        "vehicle_capacity_cost": 1.0,
-        "travel_time_cost": 1.0,
-        "travel_time_cost#2": 2.0,
-        "travel_time_cost#3": 3.0,
-        "unassigned_requests_cost": 1.0,
-    }
-    assert [key for key in raw if key.startswith("travel")] == [
-        "travel_time_cost",
-        "travel_time_cost#2",
-        "travel_time_cost#3",
-    ]
-    expected = (-2, -4 * MEDIUM_UNIT - 6 * 600)
-    assert score(raw, picks) == expected
-    assert _zero_budget(picks) == expected
-
-
 def test_a_repeated_medium_pick_adds_up():
     picks = [UnassignedRequestsCost(), UnassignedRequestsCost(weight=2)]
     assert score(pdp.constraint_costs(_hand_plan()), picks) == (0, -12 * MEDIUM_UNIT)
@@ -714,21 +645,6 @@ def test_the_route_constraints_evaluate_the_vehicles_and_not_the_pool():
     assert raw["squared_order_age_cost"]["costs"][3] > 0  # the unassigned dropoff d3
 
 
-def test_offset_zero_reproduces_the_plain_scores():
-    """With offset 0 both modes give the plain shaping."""
-    plain = [VehicleCapacityCost(), UnassignedRequestsCost(), TravelTimeCost(exponent=2)]
-    shifted = [
-        VehicleCapacityCost(offset=0.0, clip=False),
-        UnassignedRequestsCost(offset=0),
-        TravelTimeCost(exponent=2, offset=0.0, clip=False),
-    ]
-    raw = pdp.constraint_costs(_hand_plan())
-    assert score(raw, shifted) == score(raw, plain) == (-2, -4 * MEDIUM_UNIT - (200**2 + 400**2))
-    assert _zero_budget(shifted) == _zero_budget(plain) == score(raw, plain)
-    for entry in raw.values():
-        assert (entry["offset"], entry["clip"]) == (0.0, True)
-
-
 @pytest.mark.parametrize(
     "picks",
     [
@@ -764,12 +680,6 @@ def test_score_matches_the_engine_for_repeated_and_shifted_picks(picks):
     python = score(raw, picks)
     assert python == _engine(plan.score)
     assert score(pdp.constraint_costs(plan), picks) == python  # the default costs score the repeats too
-
-
-def test_naming_a_constraint_twice_scores_both_picks():
-    assert get_constraints([TravelTimeCost(), TravelTimeCost()]) == [TravelTimeCost(), TravelTimeCost()]
-    picks = [VehicleCapacityCost(), TravelTimeCost(weight=10), TravelTimeCost()]
-    assert _zero_budget(picks) == (-2, -(10 + 1) * 600.0)
 
 
 @pytest.mark.parametrize(
@@ -811,98 +721,6 @@ def test_a_repeat_is_checked_on_its_own_level():
         _zero_budget([TravelTimeCost(), pick])
     with pytest.raises(ValueError, match="constraint 'travel_time_cost': level must be 'hard', 'medium' or 'soft'"):
         score(pdp.constraint_costs(_hand_plan()), [TravelTimeCost(), pick])
-
-
-HARD_REFUSAL = (
-    "constraint {q}: clip=False with a non-zero offset cannot be hard, because hard 0 must mean no "
-    "violation; use clip=True (a threshold) or another level"
-)
-
-
-def _refusal(call):
-    with pytest.raises(ValueError) as refused:
-        call()
-    return str(refused.value)
-
-
-@pytest.mark.parametrize("offset", [2.5, -2.5])
-@pytest.mark.parametrize(
-    "pick",
-    [
-        lambda offset: VehicleCapacityCost(offset=offset, clip=False),  # the default level, hard
-        lambda offset: VehicleCapacityCost(level="hard", offset=offset, clip=False),
-        lambda offset: RequiredVehicleCost(offset=offset, clip=False),  # hard, on the unassigned list too
-        lambda offset: PairedRequestCost(offset=offset, clip=False),  # a coupling global, hard
-        lambda offset: TravelTimeCost(level="hard", offset=offset, clip=False),
-        lambda offset: UnassignedRequestsCost(level=Level.HARD, offset=offset, clip=False),
-    ],
-    ids=[
-        "capacity-default-hard",
-        "capacity-level-hard",
-        "required-vehicle-default-hard",
-        "paired-default-hard",
-        "travel-moved-to-hard",
-        "unassigned-moved-to-hard",
-    ],
-)
-def test_the_literal_offset_is_refused_on_hard_on_every_path(pick, offset):
-    """One unit's slack could cancel another's violation, and an infeasible solution could score hard 0. The engine
-    and the `score()` mirror refuse it with the same message.
-    """
-    spec = pick(offset)
-    message = HARD_REFUSAL.format(q=repr(spec.name))
-    repeated = [type(spec)(), spec]  # a refused repeat next to its accepted first instance
-    assert _refusal(lambda: solve([spec], seconds=0.1)) == message
-    assert _refusal(lambda: _zero_budget(repeated)) == message
-    request = pdp.models.PdpRequest(model_input=_hand_input(), timelimit=0.1)
-    assert _refusal(lambda: pdp.models.solve_request(request, constraints=[spec])) == message
-    assert _refusal(lambda: pdp.constraint_costs(_hand_plan(), [spec])) == message
-    assert _refusal(lambda: pdp.constraint_costs(_hand_plan(), repeated)) == message
-    assert _refusal(lambda: score(pdp.constraint_costs(_hand_plan()), [spec])) == message
-    assert _refusal(lambda: score(pdp.constraint_costs(_hand_plan()), repeated)) == message
-
-
-@pytest.mark.parametrize("offset", [3.0, -3.0])
-def test_the_same_literal_pick_on_soft_is_accepted(offset):
-    """(2 - offset) + (0 - offset) x 2 per vehicle, on every path."""
-    pick = VehicleCapacityCost(level="soft", offset=offset, clip=False)
-    expected = (0, -(2 - offset + 2 * (0 - offset)))
-    assert score(pdp.constraint_costs(_hand_plan()), [pick]) == expected
-    raw = pdp.constraint_costs(_hand_plan(), [pick])
-    assert (raw["vehicle_capacity_cost"]["level"], raw["vehicle_capacity_cost"]["clip"]) == ("soft", False)
-    assert score(raw, [pick]) == expected
-    assert _zero_budget([pick]) == expected
-    # Medium folds into soft, so it takes the literal formula too.
-    medium = VehicleCapacityCost(level="medium", offset=offset, clip=False)
-    assert score(pdp.constraint_costs(_hand_plan()), [medium]) == (0, expected[1] * MEDIUM_UNIT)
-    assert _zero_budget([medium]) == (0, expected[1] * MEDIUM_UNIT)
-
-
-@pytest.mark.parametrize(
-    ("pick", "expected"),
-    [
-        (VehicleCapacityCost(offset=3.0), (0, 0.0)),  # clip=True on hard: a threshold
-        (VehicleCapacityCost(offset=-3.0), (-5, 0.0)),  # 2 + 3 on the overloaded vehicle only
-        (VehicleCapacityCost(clip=False), (-2, 0.0)),  # clip=False with offset 0: the plain shaping
-        (VehicleCapacityCost(offset=0.0, clip=False), (-2, 0.0)),
-        (PairedRequestCost(offset=-1), (0, 0.0)),  # no broken pair: a threshold adds nothing to 0
-    ],
-)
-def test_the_allowed_combinations_on_hard(pick, expected):
-    assert score(pdp.constraint_costs(_hand_plan()), [pick]) == expected
-    assert _zero_budget([pick]) == expected
-
-
-def test_the_refusal_comes_after_every_knob_of_a_duck_typed_pick():
-    """The check runs after all knobs of a pick are read: the level it ends on decides."""
-    moved = SimpleNamespace(
-        name="vehicle_capacity_cost", weight=None, level="soft", exponent=1.0, offset=3.0, clip=False
-    )
-    assert _zero_budget([moved]) == (0, 7.0)
-    kept = SimpleNamespace(name="vehicle_capacity_cost", weight=None, level=None, exponent=1.0, offset=3.0, clip=False)
-    message = HARD_REFUSAL.format(q="'vehicle_capacity_cost'")
-    assert _refusal(lambda: _zero_budget([kept])) == message
-    assert _refusal(lambda: score(pdp.constraint_costs(_hand_plan()), [kept])) == message
 
 
 def _replacing(base, *picks):

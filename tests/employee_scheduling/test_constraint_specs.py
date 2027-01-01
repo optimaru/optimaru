@@ -32,6 +32,8 @@ from optimaru.employee_scheduling.constraints import (
     score,
 )
 
+from .._picks import HARD_REFUSAL, refusal
+from .._settings import step_limited
 from ._reference import REFERENCE_SCORE, reference_schedule
 
 #: Every name the factory accepts, in factory order.
@@ -479,19 +481,6 @@ def test_a_repeated_pick_by_hand():
         score(es.constraint_costs(reference_schedule()), REPEAT)
 
 
-def test_identical_picks_count_twice():
-    picks = [UndesiredDayCost(), UndesiredDayCost()]
-    raw = es.constraint_costs(reference_schedule(), picks)
-    assert list(raw) == ["undesired_day_cost", "undesired_day_cost#2"]
-    assert score(raw, picks) == _engine(picks) == (0, -960.0)
-    totals = es.DecomposedCalculator(picks)
-    totals.score(reference_schedule())
-    assert [(t["name"], t["cost"]) for t in totals.constraint_totals()] == [
-        ("undesired_day_cost", 480.0),
-        ("undesired_day_cost", 480.0),
-    ]
-
-
 def test_the_keys_follow_the_pick_order_of_each_name():
     picks = [
         UndesiredDayCost(weight=1),
@@ -577,7 +566,7 @@ def test_a_scoped_rule_reports_and_charges_exactly_its_units():
     assert "units" not in shift_scoped["min_rest_cost"]  # a shift scope evaluates every employee
     # full_assert checks that a search counts each of them once too.
     schedule = reference_schedule()
-    es.solve(schedule, config=_step_limited(300), constraints=[pick], full_assert=True)
+    es.solve(schedule, config=step_limited(es, 300), random_seed=3, constraints=[pick], full_assert=True)
     assert (schedule.score.hard, schedule.score.soft) == _engine([pick], schedule) == (0, 2 * 5.0)
 
 
@@ -601,14 +590,6 @@ WITH_A_DELTA = {
     "assignment_cost, shaped": lambda **scope: AssignmentCost(cost_per_shift=3.0, exponent=2.0, **scope),
 }
 SCOPES = {"workers": False, "workers and shifts": True}
-
-
-def _step_limited(steps):
-    config = es.SolverConfig()
-    config.run.random_seed = 3
-    config.stop.step_limit = steps
-    config.stop.time_limit_seconds = 600  # never the limit that ends the solve
-    return config
 
 
 def _crowded_roster():
@@ -659,7 +640,7 @@ def test_a_solve_counts_a_worker_named_twice_once(make, with_shifts):
         schedule = _crowded_roster()
         (start,) = es.constraint_costs(schedule, picks[:1]).values()
         assert start["costs"][2] != 0  # something to price on the employee named twice
-        es.solve(schedule, config=_step_limited(400), constraints=picks, full_assert=True)
+        es.solve(schedule, config=step_limited(es, 400), random_seed=3, constraints=picks, full_assert=True)
         hard, soft = _engine(picks, schedule)
         assert (schedule.score.hard, schedule.score.soft) == (hard, pytest.approx(soft))
         ended.append((schedule.assignment(), schedule.score.hard, schedule.score.soft))
@@ -779,23 +760,6 @@ def test_add_takes_the_offset_and_clip_knobs():
         es.DecomposedCalculator().add("undesired_day_cost", 1.0, None, 1.0, 100.0)  # keyword-only
 
 
-def test_offset_zero_reproduces_the_plain_scores():
-    """With offset 0 both modes give the plain shaping."""
-    plain = [*get_constraints(), UndesiredDayCost(exponent=2), DayPatternCost(pattern="WORK,WORK")]
-    defaults = [type(spec)(offset=0.0, clip=False) for spec in get_constraints()]  # every default, offset 0
-    shifted = [
-        *defaults,
-        UndesiredDayCost(exponent=2, offset=0),
-        DayPatternCost(pattern="WORK,WORK", offset=0.0, clip=False),
-    ]
-    schedule = _assigned_roster()
-    assert score(es.constraint_costs(schedule, shifted), shifted) == score(es.constraint_costs(schedule, plain), plain)
-    assert _engine(plain, schedule) == _engine(shifted, schedule)
-    assert str(es.DecomposedCalculator(defaults).score(reference_schedule())) == REFERENCE_SCORE
-    for entry in es.constraint_costs(schedule).values():
-        assert (entry["offset"], entry["clip"]) == (0.0, True)
-
-
 PICKS = {
     "repeat": [*get_constraints(), *REPEAT, DayPatternCost(pattern="WORK,WORK"), DayPatternCost(pattern="WORK,WORK")],
     "repeat-and-offsets": [
@@ -843,94 +807,14 @@ def test_a_solve_with_repeated_and_shifted_picks_reports_the_mirror_score(picks)
     assert python.soft == pytest.approx(reported.soft) == pytest.approx(fresh.soft)
 
 
-HARD_REFUSAL = (
-    "constraint {q}: clip=False with a non-zero offset cannot be hard, because hard 0 must mean no "
-    "violation; use clip=True (a threshold) or another level"
-)
-
-
-def _refusal(call):
-    with pytest.raises(ValueError) as refused:
-        call()
-    return str(refused.value)
-
-
 def _knobs(pick):
     return {knob: getattr(pick, knob) for knob in ("weight", "level", "exponent", "offset", "clip")}
 
 
-@pytest.mark.parametrize("offset", [0.5, -0.5])
-@pytest.mark.parametrize(
-    "pick",
-    [
-        lambda offset: EmployeeUnavailabilityCost(offset=offset, clip=False),  # the default level, hard
-        lambda offset: RequiredSkillCost(level=Level.HARD, offset=offset, clip=False),
-        lambda offset: UndesiredDayCost(level="hard", offset=offset, clip=False),  # soft moved to hard
-        lambda offset: MaxConsecutiveDaysCost(value=3, offset=offset, clip=False, worker_indices=(1,)),  # scoped
-    ],
-    ids=["unavailability-default-hard", "skill-level-hard", "undesired-moved-to-hard", "scoped-default-hard"],
-)
-def test_the_literal_offset_is_refused_on_hard_on_every_path(pick, offset):
-    """A positive offset would reward employees without a violation and hide another one, a negative one would
-    charge everybody. The calculator, add(), constraint_costs() and score() refuse it with the same message,
-    also as a repeat.
-    """
-    spec = pick(offset)
-    message = HARD_REFUSAL.format(q=repr(spec.name))
-    repeat = [*get_constraints(), spec]
-    assert _refusal(lambda: es.DecomposedCalculator([spec])) == message
-    assert _refusal(lambda: es.DecomposedCalculator(repeat)) == message
-    assert _refusal(lambda: es.DecomposedCalculator().add(spec.name, **_knobs(spec), **spec.params())) == message
-    assert _refusal(lambda: es.constraint_costs(reference_schedule(), [spec])) == message
-    # score() reads the entry of an allowed pick with the same parameters.
-    allowed = type(spec)(**spec.params())
-    assert _refusal(lambda: score(es.constraint_costs(reference_schedule(), [allowed]), [spec])) == message
-
-
-@pytest.mark.parametrize("offset", [0.5, -0.5])
-def test_the_same_literal_pick_on_soft_is_accepted(offset):
-    """3 x (480 - offset) + 3 x 3 x (0 - offset): everyone is charged."""
-    pick = EmployeeUnavailabilityCost(level="soft", weight=3, offset=offset, clip=False)
-    expected = (0, -3 * ((480 - offset) + 3 * (0 - offset)))
-    raw = es.constraint_costs(reference_schedule(), [pick])
-    entry = raw["employee_unavailability_cost"]
-    assert (entry["level"], entry["clip"]) == ("soft", False)
-    assert score(raw, [pick]) == expected
-    assert score(es.constraint_costs(reference_schedule()), [pick]) == expected
-    assert _engine([pick]) == expected
+def test_the_calculator_refuses_a_literal_offset_on_hard():
+    """The other paths are in tests/test_constraints_contract.py."""
+    message = HARD_REFUSAL.format(q="'max_consecutive_days_cost'")
+    spec = MaxConsecutiveDaysCost(value=3, offset=0.5, clip=False, worker_indices=(1,))
     by_name = es.DecomposedCalculator()
-    by_name.add(pick.name, **_knobs(pick))
-    result = by_name.score(reference_schedule())
-    assert (result.hard, result.soft) == expected
-    # Fine next to the hard default as well.
-    both = [EmployeeUnavailabilityCost(), pick]
-    assert _engine(both) == (-480, expected[1])
-
-
-@pytest.mark.parametrize(
-    ("pick", "expected"),
-    [
-        (EmployeeUnavailabilityCost(offset=0.5), (-480, 0.0)),  # clip=True on hard: a threshold, 479.5 -> 480
-        (EmployeeUnavailabilityCost(offset=-0.5), (-481, 0.0)),  # adds 0.5 to the non-zero employee only
-        (EmployeeUnavailabilityCost(clip=False), (-480, 0.0)),  # clip=False with offset 0: the plain shaping
-        (MinRestCost(offset=0.0, clip=False), (0, 0.0)),
-        (MinRestCost(offset=-5), (0, 0.0)),  # a threshold keeps a 0 at 0
-    ],
-)
-def test_the_allowed_combinations_on_hard(pick, expected):
-    assert score(es.constraint_costs(reference_schedule(), [pick]), [pick]) == expected
-    assert _engine([pick]) == expected
-
-
-def test_the_refusal_comes_after_every_knob_of_a_duck_typed_pick():
-    """The check runs after all knobs of a pick are read: the level it ends on decides."""
-    moved = SimpleNamespace(
-        name="employee_unavailability_cost", weight=3, level="soft", exponent=1.0, offset=0.5, clip=False
-    )
-    assert _engine([moved]) == (0, -3 * (479.5 - 1.5))
-    kept = SimpleNamespace(
-        name="employee_unavailability_cost", weight=3, level=None, exponent=1.0, offset=0.5, clip=False
-    )
-    message = HARD_REFUSAL.format(q="'employee_unavailability_cost'")
-    assert _refusal(lambda: es.DecomposedCalculator([kept])) == message
-    assert _refusal(lambda: score(es.constraint_costs(reference_schedule()), [kept])) == message
+    assert refusal(lambda: es.DecomposedCalculator([spec])) == message
+    assert refusal(lambda: by_name.add(spec.name, **_knobs(spec), **spec.params())) == message

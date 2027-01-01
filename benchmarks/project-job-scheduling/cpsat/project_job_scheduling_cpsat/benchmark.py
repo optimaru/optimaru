@@ -1,7 +1,6 @@
-"""Use-case-local engine/CP-SAT comparison.
+"""Engine vs CP-SAT comparison for project job scheduling.
 
-The formulation, deterministic comparison instances, and CLI entry point live
-together in this use-case package.
+Both solvers get the same instances and the same time.
 """
 
 from __future__ import annotations
@@ -15,7 +14,6 @@ from cpsat_plugins.benchmark import run_cli, seeded
 
 NAME = "project-job-scheduling"
 PACKAGE = "optimaru.project_job_scheduling"
-CPSAT_EXACT = True
 CPSAT_CAVEAT = ""
 
 

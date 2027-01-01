@@ -170,7 +170,7 @@ class _StructuralPlugin(ConstraintPlugin[PdpContext]):
     solve.py assigns each request to one vehicle or to none (``assigned`` /
     ``unassigned``: exactly one) and orders its pickup before its dropoff, so
     the raw cost is 0 in every CP-SAT solution and nothing joins the
-    objective. That is the engine's constraint at its default (hard, weight 1000) —
+    objective. That is the engine's constraint at its default (hard, weight 1000)
     in the limit; the model cannot price a violation, so it refuses a
     selection that would make one acceptable: a level other than hard
     (``"medium"`` or ``"soft"``), or an explicit weight other than the

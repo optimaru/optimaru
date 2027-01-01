@@ -19,8 +19,7 @@ namespace fab {
 //      is complete: while every row holds its values, `assignments` is scored as given.
 //   2. The search. Of several parallel starts (seed + i) the strictly best wins.
 //   3. The result: the seed as given if the best values are the seed's, else their decode with
-//      batch
-//      ids; the score, makespan and totals in data mode; warmStart = false.
+//      batch ids; the score, makespan and totals in data mode; warmStart = false.
 class Solver {
 public:
     // Shared settings: optimaru/solver_config.hpp. time_limit 0 returns the start unchanged.

@@ -32,33 +32,30 @@ public:
 
     int select(std::mt19937_64& rng) override {
         // Untried actions first, so every operator is measured at least once.
-        untried_.clear();
+        candidates_.clear();
         for (std::size_t i = 0; i < times_.size(); ++i) {
-            if (times_[i] == 0) untried_.push_back(static_cast<int>(i));
+            if (times_[i] == 0) candidates_.push_back(static_cast<int>(i));
         }
-        if (!untried_.empty()) {
-            return untried_[rng() % static_cast<std::uint64_t>(untried_.size())];
+        if (!candidates_.empty()) {
+            return candidates_[rng() % static_cast<std::uint64_t>(candidates_.size())];
         }
 
         const double bonus_numerator = alpha_ * std::log(1.0 + static_cast<double>(iteration_));
+        const auto value = [&](std::size_t i) {
+            return avg_rewards_[i] +
+                   std::sqrt(bonus_numerator /
+                             static_cast<double>(std::max<std::int64_t>(times_[i], 1)));
+        };
         double best_value = -std::numeric_limits<double>::infinity();
         for (std::size_t i = 0; i < avg_rewards_.size(); ++i) {
-            const double value =
-                    avg_rewards_[i] +
-                    std::sqrt(bonus_numerator /
-                              static_cast<double>(std::max<std::int64_t>(times_[i], 1)));
-            if (value > best_value) best_value = value;
+            best_value = std::max(best_value, value(i));
         }
-        // Ties broken uniformly, matching numpy's isclose-then-choose.
-        untried_.clear();
+        // Ties are broken uniformly.
+        candidates_.clear();
         for (std::size_t i = 0; i < avg_rewards_.size(); ++i) {
-            const double value =
-                    avg_rewards_[i] +
-                    std::sqrt(bonus_numerator /
-                              static_cast<double>(std::max<std::int64_t>(times_[i], 1)));
-            if (value >= best_value - 1e-9) untried_.push_back(static_cast<int>(i));
+            if (value(i) >= best_value - 1e-9) candidates_.push_back(static_cast<int>(i));
         }
-        return untried_[rng() % static_cast<std::uint64_t>(untried_.size())];
+        return candidates_[rng() % static_cast<std::uint64_t>(candidates_.size())];
     }
 
     void update(int operator_index, MoveOutcome outcome) override {
@@ -70,19 +67,13 @@ public:
         ++iteration_;
     }
 
-    void reset() override {
-        avg_rewards_.assign(avg_rewards_.size(), 1.0);
-        times_.assign(times_.size(), 0);
-        iteration_ = 0;
-    }
-
 private:
     std::vector<double> rewards_;
     double alpha_;
     std::vector<double> avg_rewards_;
     std::vector<std::int64_t> times_;
     std::int64_t iteration_ = 0;
-    std::vector<int> untried_;  // scratch, reused across selects
+    std::vector<int> candidates_;  // scratch, reused across selects
 };
 
 }  // namespace optimaru

@@ -24,6 +24,8 @@ from optimaru.vehicle_routing.models import (
     solve_request,
 )
 
+from .._settings import STEP_LIMITED
+
 # Places on one line, 100 s of driving per step: the depot D (and its reload stops) at 0.
 POSITION = {"D": 0, "R1": 0, "R2": 0, "A": 1, "B": 2, "C": 3, "E": 4, "P": 1, "Q": 3}
 
@@ -55,8 +57,10 @@ def routed(model_input, *routes):
     return plan
 
 
-def solve(model_input, constraints=None, seconds=0.5):
-    request = RoutePlanRequest(model_input=model_input, time_limit_seconds=seconds, random_seed=1)
+def solve(model_input, constraints=None, seconds=30):
+    request = RoutePlanRequest(
+        model_input=model_input, time_limit_seconds=seconds, random_seed=1, solver_parameters=STEP_LIMITED
+    )
     return solve_request(request, constraints=constraints)
 
 

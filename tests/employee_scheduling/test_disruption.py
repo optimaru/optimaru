@@ -7,11 +7,19 @@ import pytest
 from optimaru.employee_scheduling import disruption, solve_request
 from optimaru.employee_scheduling.constraints import DisruptionCost, get_constraints
 from optimaru.employee_scheduling.demo import generate_demo_data
-from optimaru.employee_scheduling.models import disruption_reference
+from optimaru.employee_scheduling.models import (
+    SolverSettings,
+    disruption_reference,
+    explain_request,
+    recommend_request,
+    with_initial_solution,
+)
 
 
 def _request():
-    return generate_demo_data(workers=6, days=4).model_copy(update={"time_limit_seconds": 0.3})
+    return generate_demo_data(workers=6, days=4).model_copy(
+        update={"settings": SolverSettings(stop={"step_limit": 10_000})}
+    )
 
 
 @functools.cache
@@ -62,3 +70,13 @@ def test_a_heavy_disruption_cost_keeps_the_reference(as_dict):
     kept = solve_request(request.model_copy(update={"random_seed": 5}), constraints=picks)
     assert disruption(request, kept, reference).changed == 0
     assert _owner(kept) == _owner(reference)
+
+
+def test_recommend_and_explain_count_against_a_reference():
+    reference = _reference()
+    request = with_initial_solution(_request(), reference)
+    picks = [*get_constraints(), DisruptionCost(reference=reference, weight=1_000_000, level="hard")]
+    shift, worker = next(iter(_owner(reference).items()))
+    assert recommend_request(request, shift, constraints=picks)[0]["value"] == worker
+    placed = explain_request(request, constraints=picks)["placed"]
+    assert all(row["score_change"][0] <= -900_000 for row in placed)  # every move leaves the reference

@@ -1,4 +1,4 @@
-"""One run through a function: its variables, and what the names in it are."""
+"""The state of one function while it is translated: its variables and the meaning of its names."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ __all__ = ["Frame"]
 
 
 class Frame:
-    """One run through a function: the compiled one, or one that it calls."""
+    """One function being translated: the cost function itself, or one that it calls."""
 
     def __init__(
         self,

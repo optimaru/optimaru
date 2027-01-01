@@ -16,9 +16,29 @@ target_include_directories(optimaru INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/core)
 target_compile_features(optimaru INTERFACE cxx_std_17)
 target_link_libraries(optimaru INTERFACE Threads::Threads)
 
+# Writes the lists of constraints and moves of a use case (scripts/catalog.py) and puts them on
+# the include path of `target`. Adding or removing a file configures again.
+function(optimaru_catalog target namespace)
+    find_package(Python3 COMPONENTS Interpreter REQUIRED)
+    set(cpp ${CMAKE_CURRENT_SOURCE_DIR})
+    file(GLOB files CONFIGURE_DEPENDS
+        ${cpp}/${namespace}/score/constraint/*.hpp ${cpp}/${namespace}/move/custom/*.hpp)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+        ${optimaru_SOURCE_DIR}/scripts/catalog.py)
+    execute_process(
+        COMMAND ${Python3_EXECUTABLE} ${optimaru_SOURCE_DIR}/scripts/catalog.py
+            --headers ${cpp} ${CMAKE_CURRENT_BINARY_DIR}/catalog
+        RESULT_VARIABLE failed)
+    if(failed)
+        message(FATAL_ERROR "scripts/catalog.py failed for ${cpp}")
+    endif()
+    target_include_directories(${target} PUBLIC ${CMAKE_CURRENT_BINARY_DIR}/catalog)
+endfunction()
+
 # Tests, demos and benches only when built standalone.
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     enable_testing()
+    add_compile_options(-Wall -Wextra)
 
     # Sanitizers for the tests, demos and benches, e.g. address,undefined or thread
     # (docs/testing.md, "Sanitizers").
@@ -36,38 +56,19 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     # Engine tests.
     option(OPTIMARU_ENGINE_TESTS "Build the engine tests in tests/engine" ON)
     if(OPTIMARU_ENGINE_TESTS)
-        add_executable(engine_test tests/engine/engine_test.cpp)
-        target_link_libraries(engine_test PRIVATE optimaru Threads::Threads)
-        target_compile_options(engine_test PRIVATE -Wall -Wextra)
+        file(GLOB tests CONFIGURE_DEPENDS ${OPTIMARU_TESTS_DIR}/engine/*_test.cpp)
+        foreach(source IN LISTS tests)
+            get_filename_component(test ${source} NAME_WE)
+            add_executable(${test} ${source})
+            target_link_libraries(${test} PRIVATE optimaru)
+            if(NOT test STREQUAL move_library_test)  # started with its libraries, below
+                add_test(NAME ${test} COMMAND ${test})
+            endif()
+        endforeach()
 
-        # Levels, the medium fold and the knob guards.
-        add_executable(constraint_level_test tests/engine/constraint_level_test.cpp)
-        target_link_libraries(constraint_level_test PRIVATE optimaru)
-        target_compile_options(constraint_level_test PRIVATE -Wall -Wextra)
-
-        # The bookkeeping behind the routing use cases' group constraints.
-        add_executable(group_placement_test tests/engine/group_placement_test.cpp)
-        target_link_libraries(group_placement_test PRIVATE optimaru)
-        target_compile_options(group_placement_test PRIVATE -Wall -Wextra)
-
-        # The distance from a reference plan (minimal-disruption replanning).
-        add_executable(disruption_test tests/engine/disruption_test.cpp)
-        target_link_libraries(disruption_test PRIVATE optimaru Threads::Threads)
-        target_compile_options(disruption_test PRIVATE -Wall -Wextra)
-        # Recommend and explain placements, against brute force.
-        add_executable(placement_analysis_test tests/engine/placement_analysis_test.cpp)
-        target_link_libraries(placement_analysis_test PRIVATE optimaru)
-        target_compile_options(placement_analysis_test PRIVATE -Wall -Wextra)
-        # The generic Kempe chain move of the assignment shape.
-        add_executable(kempe_chain_test tests/engine/kempe_chain_test.cpp)
-        target_link_libraries(kempe_chain_test PRIVATE optimaru Threads::Threads)
-        target_compile_options(kempe_chain_test PRIVATE -Wall -Wextra)
         # A build's own run settings, with a pretend build's header on the include path.
-        add_executable(run_extension_test tests/engine/run_extension_test.cpp)
         target_include_directories(run_extension_test PRIVATE tests/engine/run_extension
                                    optimaru/food_packaging/cpp)
-        target_link_libraries(run_extension_test PRIVATE optimaru)
-        target_compile_options(run_extension_test PRIVATE -Wall -Wextra)
 
         # Libraries that move_library_test loads. The third is the first with the id of other
         # headers. OPTIMARU_CHECK_WRITES checks their writes, as in a build by optimaru.moves, and
@@ -81,51 +82,33 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
         set(move_libraries move_library_levels move_library_lines move_library_other_headers)
         foreach(library IN LISTS move_libraries)
             target_link_libraries(${library} PRIVATE optimaru)
-            target_compile_options(${library} PRIVATE -Wall -Wextra)
             target_compile_definitions(${library} PRIVATE OPTIMARU_CHECK_WRITES)
             set_target_properties(${library} PROPERTIES
                 CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON)
         endforeach()
-        add_executable(move_library_test tests/engine/move_library_test.cpp)
-        target_link_libraries(move_library_test PRIVATE
-            optimaru Threads::Threads ${CMAKE_DL_LIBS})
-        target_compile_options(move_library_test PRIVATE -Wall -Wextra)
+        target_link_libraries(move_library_test PRIVATE ${CMAKE_DL_LIBS})
         target_compile_definitions(move_library_test PRIVATE OPTIMARU_CHECK_WRITES)
         add_dependencies(move_library_test ${move_libraries})
+        add_test(NAME move_library_test COMMAND move_library_test
+            $<TARGET_FILE:move_library_levels> $<TARGET_FILE:move_library_lines>
+            $<TARGET_FILE:move_library_other_headers>)
 
         # The example of docs/extending-step-by-step.md, built with the engine tests so that it
         # keeps compiling.
         add_executable(extending_tutorial examples/extending/tutorial.cpp)
         target_link_libraries(extending_tutorial PRIVATE optimaru)
-        target_compile_options(extending_tutorial PRIVATE -Wall -Wextra)
-
-        add_test(NAME engine_test COMMAND engine_test)
-        add_test(NAME constraint_level_test COMMAND constraint_level_test)
-        add_test(NAME group_placement_test COMMAND group_placement_test)
-        add_test(NAME disruption_test COMMAND disruption_test)
-        add_test(NAME placement_analysis_test COMMAND placement_analysis_test)
-        add_test(NAME kempe_chain_test COMMAND kempe_chain_test)
-        add_test(NAME run_extension_test COMMAND run_extension_test)
-        add_test(NAME move_library_test COMMAND move_library_test
-            $<TARGET_FILE:move_library_levels> $<TARGET_FILE:move_library_lines>
-            $<TARGET_FILE:move_library_other_headers>)
         add_test(NAME extending_tutorial COMMAND extending_tutorial)
     endif()
 
     # Each optimaru/<use case>/cpp/ builds its core library, its demo, the C++ tests in tests/<use
     # case>/cpp/ and, where there is one, the quality bench in benchmarks/<slug>/cpp/.
-    set(OPTIMARU_ALL_USE_CASES
-        assembly_line_balancing bed_allocation bin_packing box_sizing conference_scheduling
-        container_loading employee_scheduling facility_location flight_crew_scheduling
-        food_packaging
-        knapsack maintenance_scheduling max_cut meeting_scheduling order_picking
-        pickup_delivery project_job_scheduling quadratic_assignment school_timetabling
-        semiconductor_scheduling sports_league_scheduling task_assigning
-        tournament_scheduling vehicle_routing)
+    file(GLOB use_cases RELATIVE ${CMAKE_CURRENT_SOURCE_DIR}/optimaru CONFIGURE_DEPENDS
+         optimaru/*/_core.pyi)
+    list(TRANSFORM use_cases REPLACE "/_core.pyi" "")
     set(OPTIMARU_USE_CASES "all" CACHE STRING
         "Use cases to build: \"all\", \"none\" or a list such as knapsack,vehicle_routing")
     if(OPTIMARU_USE_CASES STREQUAL "all")
-        set(selected ${OPTIMARU_ALL_USE_CASES})
+        set(selected ${use_cases})
     elseif(OPTIMARU_USE_CASES STREQUAL "none")
         set(selected "")
     else()
@@ -134,7 +117,7 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
         string(REGEX REPLACE "^;|;$" "" selected "${selected}")
     endif()
     foreach(use_case IN LISTS selected)
-        if(NOT use_case IN_LIST OPTIMARU_ALL_USE_CASES)
+        if(NOT use_case IN_LIST use_cases)
             message(FATAL_ERROR "OPTIMARU_USE_CASES: unknown use case '${use_case}'")
         endif()
         add_subdirectory(optimaru/${use_case}/cpp ${use_case})

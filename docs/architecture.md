@@ -14,7 +14,7 @@ optimaru/                 the Python package
     ├── __init__.py, models.py, constraints.py, _constraints/   the Python API
     ├── _core.pyi         stubs of the extension
     └── cpp/              bindings.cpp, main.cpp (the demo) and <ns>/: model/, score/, move/
-tests/                    mirrors the package; engine/ and <use case>/cpp/ are C++
+tests/                    mirrors the package and scripts/; engine/ and <use case>/cpp/ are C++
 docs/                     the documentation site, one guide per use case in use-cases/<slug>/
 examples/                 one notebook per use case; extending/ and moves/ for C++
 benchmarks/<slug>/        the same problems against OR-Tools; competing solvers live only here
@@ -38,7 +38,7 @@ follows a solve through them.
 | `move/` | `move_table.hpp` (the one draw per step), `small/`, `strategies/` with `ruin_recreate/`, and `custom/`, the plugin points for your own moves |
 | `select/` | which ruin and repair to draw next, learned from how they did |
 | `score/` | `Score` and its levels; `calculation/` (the incremental objective); `constraint/` (constraint bases, shaping, assembly, and helpers such as `UnitLoads` and `OccupancyGrid`) |
-| `accept/` | one file per acceptance rule |
+| `accept/` | one file per acceptance rule, and the adaptive price of a hard point |
 | `analysis/` | read-only questions about a solution: recommend and explain placements |
 | `utils/`, `python/`, `testing/` | shared helpers, pybind11 helpers, C++ test helpers |
 
@@ -67,13 +67,22 @@ tests/<use case>/                    test_*.py, and cpp/ with the C++ tests
 docs/use-cases/<slug>/               its guide
 ```
 
-Shared by all of them:
+The Python they share:
 
 | File | What it holds |
 | --- | --- |
-| [`optimaru/_constraint.py`](../optimaru/_constraint.py) | the base class of the constraint specs |
+| [`optimaru/_constraint.py`](../optimaru/_constraint.py) | the base class of the constraint specs, and what `constraints=` accepts |
+| [`optimaru/_enterprise_constraint.py`](../optimaru/_enterprise_constraint.py) | the base class of the Enterprise constraints, and the error a local solve raises for one |
+| [`optimaru/_scoring.py`](../optimaru/_scoring.py) | a score in plain Python, from raw costs |
 | [`optimaru/_models.py`](../optimaru/_models.py) | the model base, the request fields, the checks of `with_initial_solution` |
-| [`optimaru/_solve.py`](../optimaru/_solve.py) | the keyword overrides on a copy of the config, and the solver call |
+| [`optimaru/_solve.py`](../optimaru/_solve.py) | the keyword overrides on a copy of the config, the solve of a problem model, and the solver call |
+| [`optimaru/_config.py`](../optimaru/_config.py) | the solver settings in groups |
+| [`optimaru/_settings.pyi`](../optimaru/_settings.pyi) | what every `_core.pyi` declares alike: the settings all use cases have, and `ConstraintInfo` |
+| [`optimaru/_placements.py`](../optimaru/_placements.py) | `recommend_placements` and `explain_placements` |
+| [`optimaru/_routing.py`](../optimaru/_routing.py) | depots and travel profiles, for vehicle routing and pickup-delivery |
+| [`optimaru/moves.py`](../optimaru/moves.py) | move libraries: your own C++ moves for an installed optimaru |
+| [`optimaru/_native.py`](../optimaru/_native.py) | compiles a C++ source file and loads it, for `moves.py` and `modeling` |
+| [`optimaru/_headers.py`](../optimaru/_headers.py) | the headers a move library is compiled against, and their id |
 | [`optimaru/_api.py`](../optimaru/_api.py) | where a solve runs: a decorator per case (`model_solve`, `request_solve`, `compiled_solve`). `tests/test_api.py` fails until a new use case has its own |
 
 Seven use cases also have a reference scorer in plain Python, `tests/<use case>/reference_<use case>.py`, that the C++ costs are tested against: assembly line balancing, bin packing, container loading, knapsack, max-cut, quadratic assignment and semiconductor scheduling. Comparisons with other solvers are in [`benchmarks/`](../benchmarks), never in the package.
@@ -94,4 +103,4 @@ uv run pytest -q tests/<use case>
 
 - `uv sync` installs the package in editable mode and builds the extensions in place.
 - `OPTIMARU_USE_CASES` (comma-separated, `modeling` included) limits the build.
-- uv rebuilds when a `.cpp` or `.hpp` under `optimaru/`, `setup.py`, `pyproject.toml` or `OPTIMARU_USE_CASES` changes. `uv sync --reinstall-package optimaru` forces it.
+- uv rebuilds when a `.cpp` or `.hpp` under `optimaru/`, a header under `core/`, `optimaru/_headers.py`, `setup.py`, `pyproject.toml` or `OPTIMARU_USE_CASES` changes. `uv sync --reinstall-package optimaru` forces it.

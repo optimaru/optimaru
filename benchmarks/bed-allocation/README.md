@@ -18,8 +18,8 @@ uv run bed-allocation-compare --seconds 10 --workers 8   # engine vs CP-SAT (--m
 
 CP-SAT formulation notes: [`cpsat/README.md`](cpsat/README.md).
 
-`dump_instances.py` writes the comparison instances for the engine-only
-C++ bench ([`cpp/ba_quality_bench.cpp`](cpp/ba_quality_bench.cpp)).
+`uv run bed-allocation-dump-instances <outdir>` writes the comparison instances
+for the engine-only C++ bench ([`cpp/ba_quality_bench.cpp`](cpp/ba_quality_bench.cpp)).
 
 The engine runs single-threaded. CP-SAT gets `--workers` search workers;
 its budget starts once its model is built, and the time the runner reports
@@ -53,5 +53,5 @@ Every cell is the score of that solver's final solution under the use case's own
 | xlarge-2 | 1218 stays / 104 beds / 80 rooms | **0hard/0medium/-55044soft** | — (no solution in time) |
 | xlarge-3 | 1216 stays / 104 beds / 80 rooms | **0hard/0medium/-37304soft** | — (no solution in time) |
 
-Measured 2026-12-27 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 1. The engine runs single-threaded; CP-SAT uses 8 workers and its budget starts once its model is built. Single runs — treat small differences as noise. How the runs were made: [benchmarks/README.md](../README.md#publishing-results).
+Measured 2026-12-27 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 1. The engine runs single-threaded; CP-SAT uses 8 workers and its budget starts once its model is built. Single runs: treat small differences as noise. How the runs were made: [benchmarks/README.md](../README.md#publishing-results).
 <!-- results:end -->

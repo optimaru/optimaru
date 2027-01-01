@@ -8,6 +8,8 @@ import optimaru.maintenance_scheduling as mnt
 from optimaru.maintenance_scheduling.constraints import get_constraints
 from optimaru.maintenance_scheduling.models import CrewModel, JobModel, MaintenanceScheduleModel
 
+from .._settings import step_limited
+
 MONDAY, FRIDAY, SATURDAY = date(2026, 1, 5), date(2026, 1, 9), date(2026, 1, 10)
 CREW = [CrewModel(id="c", name="Crew")]
 JOBS = [JobModel(id="j", name="Job", duration_in_days=1)]
@@ -43,5 +45,5 @@ def test_a_field_assigned_after_a_score_is_prepared_again():
     core.to_date = core.to_date + 3  # the Friday too
     assert core.start_dates() == [20458, 20459, 20460, 20461, 20462]
     core.jobs = [mnt.Job("long", "Long", 30)]  # longer than the end-date table of the first score
-    solved = mnt.solve(core, time_limit_seconds=0.1, random_seed=1)
+    solved = mnt.solve(core, config=step_limited(mnt, 10_000), random_seed=1)
     assert solved.jobs[0].crew_date >= 0

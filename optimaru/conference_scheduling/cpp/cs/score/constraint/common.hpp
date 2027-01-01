@@ -65,9 +65,9 @@ inline void requirePrepared(const ConferenceSchedule& schedule) {
 struct BreakdownProjection final : optimaru::ResetOnceContext {
     static constexpr const char* kKey = "cs.breakdown";
 
-    void resetOnce(const ConferenceSchedule& schedule) {
+    void reset_once(const ConferenceSchedule& schedule) {
         detail::requirePrepared(schedule);
-        if (!claimReset()) return;
+        if (!claim_reset()) return;
         tallies_.reset(schedule);
     }
     bool hears_member_changes() const override { return true; }

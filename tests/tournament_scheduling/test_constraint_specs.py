@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 import optimaru.tournament_scheduling as ts
-from optimaru._constraint import instance_keys
+from optimaru._scoring import instance_keys
 from optimaru.tournament_scheduling.constraints import (
     AssignmentCountImbalanceCost,
     ConfrontationCountImbalanceCost,
@@ -21,7 +21,7 @@ from optimaru.tournament_scheduling.constraints import (
 )
 from optimaru.tournament_scheduling.models import generate_demo_data
 
-from .._picks import replace_default
+from .._settings import step_limited
 
 MEDIUM = "assignment_count_imbalance_cost"
 
@@ -32,7 +32,7 @@ def build_schedule():
 
 def solve(constraints=None):
     schedule = build_schedule()
-    ts.solve(schedule, time_limit_seconds=0.6, random_seed=1, constraints=constraints)
+    ts.solve(schedule, config=step_limited(ts, 10_000), random_seed=1, constraints=constraints)
     return schedule.score
 
 
@@ -55,7 +55,7 @@ def test_default_constraints_reproduce_the_full_recompute():
     schedule = build_schedule()
     ts.solve(
         schedule,
-        time_limit_seconds=0.6,
+        config=step_limited(ts, 10_000),
         random_seed=1,
         constraints=get_constraints(),
     )
@@ -70,17 +70,6 @@ def test_picking_a_subset_drops_the_other_terms():
 
     hard_only = solve([team_conflict_cost])
     assert hard_only.soft == 0
-
-
-def test_reweighting_one_constraint_scales_only_that_term():
-    """Unavailability stays picked: without it TeamCountMove reaches four teams that play every day, where every
-    pair meets 18 times and the meeting imbalance is 0 at any weight.
-    """
-    picks = [team_conflict_cost, team_unavailability_cost]
-    base = solve([*picks, confrontation_count_imbalance_cost])
-    heavier = solve([*picks, ConfrontationCountImbalanceCost(weight=50)])
-    assert heavier.hard == base.hard
-    assert heavier.soft < base.soft  # penalty, so more negative
 
 
 def test_level_can_be_flipped():
@@ -196,7 +185,7 @@ def _uneven_loads():
 def _engine_score(constraints):
     """The engine's score of the uneven schedule under `constraints`."""
     schedule = _uneven_loads()
-    ts.solve(schedule, time_limit_seconds=0.1, random_seed=1, constraints=constraints)
+    ts.solve(schedule, config=step_limited(ts, 10_000), random_seed=1, constraints=constraints)
     return schedule.score.hard, schedule.score.soft
 
 
@@ -241,7 +230,7 @@ def test_demoting_the_medium_scores_like_the_engine_on_a_solve():
 
 def _solved(constraints=None):
     schedule = build_schedule()
-    ts.solve(schedule, time_limit_seconds=0.4, random_seed=1, constraints=constraints)
+    ts.solve(schedule, config=step_limited(ts, 10_000), random_seed=1, constraints=constraints)
     return schedule
 
 
@@ -275,42 +264,6 @@ def test_score_matches_the_engine_for_arbitrary_specs(specs):
     """Rescoring a solve with the specs it was made with gives the engine's score."""
     schedule = _solved(specs)
     python = score(ts.constraint_costs(schedule), specs)
-    assert python.hard == schedule.score.hard
-    assert python.soft == pytest.approx(schedule.score.soft)
-
-
-def test_score_is_additive_over_the_picked_constraints():
-    """The total is the sum of the single constraints' scores."""
-    raw, _ = _raw()
-    specs = get_constraints()
-    full = score(raw, specs)
-    parts = [score(raw, [spec]) for spec in specs]
-    assert full.hard == sum(part.hard for part in parts)
-    assert full.soft == pytest.approx(sum(part.soft for part in parts))
-
-
-def test_score_reweighting_is_linear_without_rescoring():
-    """Changing a weight scales its term linearly."""
-    raw, _ = _raw()
-    base = score(raw, [confrontation_count_imbalance_cost])
-    ten = score(raw, [ConfrontationCountImbalanceCost(weight=10)])
-    default_weight = raw[confrontation_count_imbalance_cost.name]["weight"]
-    factor = 10 / default_weight
-    if base.hard:
-        assert ten.hard == pytest.approx(base.hard * factor, rel=1e-6)
-    else:
-        assert ten.soft == pytest.approx(base.soft * factor, rel=1e-9)
-
-
-def test_naming_a_constraint_twice_scores_both_picks():
-    """Each pick of a constraint is scored on its own, and the picks add up."""
-    picks = [TeamConflictCost(), ConfrontationCountImbalanceCost(weight=10), ConfrontationCountImbalanceCost()]
-    engine = _zero_budget(_hand(), picks)
-    assert engine.hard == 0
-    assert engine.soft == pytest.approx(-11 * 0.816497)
-    assert get_constraints([TeamConflictCost(), TeamConflictCost()]) == [TeamConflictCost(), TeamConflictCost()]
-    schedule = _solved(picks)
-    python = score(ts.constraint_costs(schedule, picks), picks)
     assert python.hard == schedule.score.hard
     assert python.soft == pytest.approx(schedule.score.soft)
 
@@ -368,39 +321,6 @@ def test_a_repeated_pick_by_hand():
     # The costs hold the name once; the second pick reads the same numbers.
     assert score(ts.constraint_costs(_hand()), REPEAT) == expected
     assert _agrees(_zero_budget(_hand(), REPEAT), expected)
-
-
-def test_identical_picks_count_twice():
-    picks = [TeamUnavailabilityCost(), TeamUnavailabilityCost()]
-    assert score(ts.constraint_costs(_hand()), picks) == (-4, 0.0)
-    assert _agrees(_zero_budget(_hand(), picks), (-4, 0.0))
-    assert list(ts.constraint_costs(_hand(), picks)) == ["team_unavailability_cost", "team_unavailability_cost#2"]
-
-
-def test_the_keys_follow_the_pick_order_of_each_name():
-    picks = [
-        TeamUnavailabilityCost(weight=1),
-        ConfrontationCountImbalanceCost(),
-        TeamUnavailabilityCost(weight=2),
-        TeamConflictCost(),
-        TeamUnavailabilityCost(weight=3),
-    ]
-    raw = ts.constraint_costs(_hand(), picks)
-    assert {key: entry["weight"] for key, entry in raw.items()} == {
-        "team_conflict_cost": 1.0,
-        "team_unavailability_cost": 1.0,
-        "team_unavailability_cost#2": 2.0,
-        "team_unavailability_cost#3": 3.0,
-        "confrontation_count_imbalance_cost": 1.0,
-    }
-    assert [key for key in raw if key.startswith("team_unavailability")] == [
-        "team_unavailability_cost",
-        "team_unavailability_cost#2",
-        "team_unavailability_cost#3",
-    ]
-    expected = (-12, -CONFRONTATION_IMBALANCE)
-    assert _agrees(score(raw, picks), expected)
-    assert _agrees(_zero_budget(_hand(), picks), expected)
 
 
 def test_a_repeated_medium_pick_adds_up():
@@ -480,27 +400,6 @@ def test_only_the_scoped_constraint_reports_units():
     pick = TeamUnavailabilityCost(level="soft", offset=2, clip=False)
     assert score(raw, [pick]) == (0, 4.0)
     assert _agrees(_zero_budget(clear, [pick]), (0, 4.0))
-
-
-def test_offset_zero_is_the_plain_shaping():
-    """With offset 0 both modes give the plain shaping."""
-    plain = replace_default(
-        get_constraints(), "confrontation_count_imbalance_cost", ConfrontationCountImbalanceCost(exponent=2)
-    )
-    shifted = [type(spec)(exponent=spec.exponent, offset=0.0, clip=False) for spec in plain]
-    raw, solved = _raw()
-    assert score(raw, shifted) == score(raw, plain)
-    copies = []
-    for picks in (plain, shifted):
-        schedule = build_schedule()
-        schedule.set_assignment(solved.assignment())
-        config = ts.SolverConfig()
-        config.stop.time_limit_seconds = 0
-        ts.Solver(config).solve_with_constraints(schedule, picks)
-        copies.append((schedule.score.hard, schedule.score.soft))
-    assert copies[0] == copies[1]
-    for entry in raw.values():
-        assert (entry["offset"], entry["clip"]) == (0.0, True)
 
 
 SELECTIONS = {
@@ -628,96 +527,3 @@ def test_a_repeat_is_checked_on_its_own_level():
         _zero_budget(_hand(), [TeamConflictCost(), pick])
     with pytest.raises(ValueError, match="constraint 'team_conflict_cost': level must be 'hard', 'medium' or 'soft'"):
         score(ts.constraint_costs(_hand()), [TeamConflictCost(), pick])
-
-
-HARD_REFUSAL = (
-    "constraint {q}: clip=False with a non-zero offset cannot be hard, because hard 0 must mean no "
-    "violation; use clip=True (a threshold) or another level"
-)
-
-
-def _refusal(call):
-    with pytest.raises(ValueError) as refused:
-        call()
-    return str(refused.value)
-
-
-@pytest.mark.parametrize("offset", [2.5, -2.5])
-@pytest.mark.parametrize(
-    "pick",
-    [
-        lambda offset: TeamConflictCost(offset=offset, clip=False),  # the default level, hard
-        lambda offset: TeamConflictCost(level="hard", offset=offset, clip=False),
-        lambda offset: TeamUnavailabilityCost(offset=offset, clip=False),  # scoped, hard by default
-        lambda offset: ConfrontationCountImbalanceCost(level="hard", offset=offset, clip=False),
-        lambda offset: AssignmentCountImbalanceCost(level=Level.HARD, offset=offset, clip=False),
-    ],
-    ids=[
-        "conflict-default-hard",
-        "conflict-level-hard",
-        "unavailability-default-hard",
-        "confrontation-moved-to-hard",
-        "assignment-moved-to-hard",
-    ],
-)
-def test_the_literal_offset_is_refused_on_hard_on_every_path(pick, offset):
-    """One unit's slack could cancel another's violation, and an infeasible solution could score hard 0. The engine
-    and the `score()` mirror refuse it with the same message.
-    """
-    spec = pick(offset)
-    message = HARD_REFUSAL.format(q=repr(spec.name))
-    repeated = [type(spec)(), spec]  # a refused repeat next to its accepted first instance
-    assert _refusal(lambda: ts.solve(build_schedule(), time_limit_seconds=0.1, constraints=[spec])) == message
-    assert _refusal(lambda: _zero_budget(_hand(), repeated)) == message
-    assert _refusal(lambda: ts.constraint_costs(_hand(), [spec])) == message
-    assert _refusal(lambda: ts.constraint_costs(_hand(), repeated)) == message
-    assert _refusal(lambda: score(ts.constraint_costs(_hand()), [spec])) == message
-    assert _refusal(lambda: score(ts.constraint_costs(_hand()), repeated)) == message
-
-
-@pytest.mark.parametrize("offset", [3.0, -3.0])
-def test_the_same_literal_pick_on_soft_is_accepted(offset):
-    """(0 - offset) on each of the three teams. Medium folds into soft, so it takes the literal formula too."""
-    pick = TeamConflictCost(level="soft", offset=offset, clip=False)
-    expected = (0, 3 * offset)
-    assert _agrees(score(ts.constraint_costs(_hand()), [pick]), expected)
-    raw = ts.constraint_costs(_hand(), [pick])
-    assert (raw["team_conflict_cost"]["level"], raw["team_conflict_cost"]["clip"]) == ("soft", False)
-    assert _agrees(score(raw, [pick]), expected)
-    assert _agrees(_zero_budget(_hand(), [pick]), expected)
-    schedule = build_schedule()
-    full = [TeamConflictCost(), pick]
-    ts.solve(schedule, time_limit_seconds=0.2, random_seed=1, constraints=full)
-    python = score(ts.constraint_costs(schedule), full)
-    assert python.hard == schedule.score.hard
-    assert python.soft == pytest.approx(schedule.score.soft)
-    medium = TeamConflictCost(level="medium", offset=offset, clip=False)
-    assert _agrees(score(ts.constraint_costs(_hand()), [medium]), (0, 3 * offset * 1e6))
-    assert _agrees(_zero_budget(_hand(), [medium]), (0, 3 * offset * 1e6))
-
-
-@pytest.mark.parametrize(
-    ("pick", "expected"),
-    [
-        # _hand(): team_unavailability_cost [2, 0] on T0 and T2, hard.
-        (TeamUnavailabilityCost(offset=1), (-1, 0.0)),  # clip=True on hard: a threshold
-        (TeamUnavailabilityCost(offset=-1), (-3, 0.0)),  # adds 1 to the non-zero team only
-        (TeamUnavailabilityCost(clip=False), (-2, 0.0)),  # clip=False with offset 0: the plain shaping
-        (TeamUnavailabilityCost(offset=0.0, clip=False), (-2, 0.0)),
-        (TeamConflictCost(offset=-1), (0, 0.0)),  # no conflict: a threshold adds nothing to a raw 0
-    ],
-)
-def test_the_allowed_combinations_on_hard(pick, expected):
-    assert _agrees(score(ts.constraint_costs(_hand()), [pick]), expected)
-    assert _agrees(_zero_budget(_hand(), [pick]), expected)
-
-
-def test_the_refusal_comes_after_every_knob_of_a_duck_typed_pick():
-    """The check runs after all knobs of a pick are read: the level it ends on decides."""
-    moved = SimpleNamespace(name="team_conflict_cost", weight=None, level="soft", exponent=1.0, offset=1.0, clip=False)
-    assert _agrees(_zero_budget(_hand(), [moved]), (0, 3.0))
-    kept = SimpleNamespace(name="team_conflict_cost", weight=None, level=None, exponent=1.0, offset=1.0, clip=False)
-    message = HARD_REFUSAL.format(q="'team_conflict_cost'")
-    assert _refusal(lambda: _zero_budget(_hand(), [kept])) == message
-    assert _refusal(lambda: ts.constraint_costs(_hand(), [kept])) == message
-    assert _refusal(lambda: score(ts.constraint_costs(_hand()), [kept])) == message

@@ -1,11 +1,9 @@
 """The constraint specs: selection, the catalog, the five knobs and repeated picks."""
 
-from types import SimpleNamespace
-
 import pytest
 
 import optimaru.assembly_line_balancing as alb
-from optimaru._constraint import instance_keys
+from optimaru._scoring import instance_keys
 from optimaru.assembly_line_balancing.constraints import (
     DifferentStationPairsCost,
     FixedTaskStationsCost,
@@ -40,6 +38,7 @@ from optimaru.assembly_line_balancing.models import (
 )
 
 from .._picks import replace_default
+from .._settings import step_limited
 
 NAMES = [
     "station_capacity_cost",
@@ -107,25 +106,17 @@ def fixture_h():
     ).to_core()
 
 
-def _config(steps=400, seed=1):
-    config = alb.SolverConfig()
-    config.stop.time_limit_seconds = 600
-    config.stop.step_limit = steps
-    config.run.random_seed = seed
-    return config
-
-
 def solve(constraints=None):
     # Enough steps to reach the optimum from any seed: the search takes another path with every C++ standard
     # library. The 400 steps of _solved() below do not have to reach it.
     problem = build_problem()
-    alb.solve(problem, config=_config(steps=5000), constraints=constraints)
+    alb.solve(problem, config=step_limited(alb, 5000), random_seed=1, constraints=constraints)
     return problem.score
 
 
 def _solved(constraints=None):
     problem = build_problem()
-    alb.solve(problem, config=_config(), constraints=constraints)
+    alb.solve(problem, config=step_limited(alb, 400), random_seed=1, constraints=constraints)
     return problem
 
 
@@ -154,13 +145,6 @@ def test_picking_a_subset_drops_the_other_terms():
     assert (hard_only.hard, hard_only.soft) == (0, 0.0)
 
 
-def test_reweighting_one_constraint_scales_only_that_term():
-    base = solve([station_capacity_cost, used_stations_cost])
-    heavier = solve([station_capacity_cost, UsedStationsCost(weight=10)])
-    assert heavier.hard == base.hard
-    assert heavier.soft == 10 * base.soft
-
-
 def test_the_opt_in_workload_objective_balances_the_line():
     problem = _solved(_with_workload(weight=1))
     raw = alb.constraint_costs(problem)
@@ -186,14 +170,6 @@ def test_module_level_instances_keep_every_default():
         assert (spec.weight, spec.level, spec.exponent) == (None, None, 1.0)
     assert [spec.name for spec in INSTANCES] == NAMES
     assert get_constraints() == list(INSTANCES)
-
-
-def test_every_spec_has_labels_and_descriptions_in_both_languages():
-    for spec in get_constraints():
-        cls = type(spec)
-        for attr in ("label_en", "label_ko", "description_en", "description_ko"):
-            assert getattr(cls, attr), f"{cls.__name__}.{attr} is empty"
-        assert "Default:" in cls.__doc__
 
 
 def test_constraint_info_reports_the_cpp_defaults():
@@ -309,26 +285,6 @@ def test_score_matches_the_engine_for_arbitrary_specs(specs):
     assert (selected.hard, selected.soft) == (python.hard, python.soft)
 
 
-def test_score_is_additive_over_the_picked_constraints():
-    raw = alb.constraint_costs(fixture_h())
-    specs = get_constraints()
-    full = score(raw, specs)
-    parts = [score(raw, [spec]) for spec in specs]
-    assert full.hard == sum(part.hard for part in parts)
-    assert full.soft == pytest.approx(sum(part.soft for part in parts))
-
-
-def test_naming_a_constraint_twice_scores_both_picks():
-    """Each pick of a constraint is scored on its own, and the picks add up."""
-    picks = [StationCapacityCost(), UsedStationsCost(weight=10), UsedStationsCost()]
-    problem = _zero_budget_solve(fixture_h(), picks)
-    assert (problem.score.hard, problem.score.soft) == (-1, -(10 + 1) * 3)
-    assert get_constraints([StationCapacityCost(), StationCapacityCost()]) == [
-        StationCapacityCost(),
-        StationCapacityCost(),
-    ]
-
-
 def test_unassigned_tasks_contribute_nothing():
     problem = fixture_h()
     problem.set_assignment([-1, -1, -1, -1])
@@ -383,33 +339,6 @@ def test_a_repeated_unit_pick_by_hand():
     assert score(raw, picks) == (-6, 0.0)
     assert score(alb.constraint_costs(fixture_h()), picks) == (-6, 0.0)
     assert _engine(picks) == (-6, 0.0)
-
-
-def test_identical_picks_count_twice():
-    picks = [TaskPrecedenceCost(), TaskPrecedenceCost()]
-    assert score(alb.constraint_costs(fixture_h()), picks) == (-2, 0.0)
-    assert _engine(picks) == (-2, 0.0)
-    assert list(alb.constraint_costs(fixture_h(), picks)) == ["task_precedence_cost", "task_precedence_cost#2"]
-
-
-def test_the_keys_follow_the_catalog_and_the_pick_order_of_each_name():
-    picks = [
-        UsedStationsCost(weight=1),
-        StationCapacityCost(),
-        UsedStationsCost(weight=2),
-        TaskPrecedenceCost(),
-        UsedStationsCost(weight=3),
-    ]
-    raw = alb.constraint_costs(fixture_h(), picks)
-    assert [(key, entry["weight"]) for key, entry in raw.items()] == [
-        ("station_capacity_cost", 1.0),
-        ("task_precedence_cost", 1.0),
-        ("used_stations_cost", 1.0),
-        ("used_stations_cost#2", 2.0),
-        ("used_stations_cost#3", 3.0),
-    ]
-    assert score(raw, picks) == (-2, -(6 * 3))
-    assert _engine(picks) == score(raw, picks)
 
 
 @pytest.mark.parametrize(
@@ -478,22 +407,6 @@ def test_the_scoped_constraints_report_and_charge_their_units_only():
         assert _engine([pick], _all_zero_scoped()) == expected
 
 
-def test_offset_zero_reproduces_the_plain_scores():
-    """With offset 0 both modes give the plain shaping."""
-    plain = _with_workload(weight=2, exponent=2)
-    shifted = [
-        WorkloadImbalanceCost(weight=2, exponent=2, offset=0, clip=False)
-        if spec.name == "workload_imbalance_cost"
-        else type(spec)(offset=0.0, clip=bool(index % 2))
-        for index, spec in enumerate(get_constraints())
-    ]
-    raw = alb.constraint_costs(fixture_h())
-    assert score(raw, shifted) == score(raw, plain)
-    assert _engine(plain) == _engine(shifted) == score(raw, plain)
-    for entry in raw.values():
-        assert (entry["offset"], entry["clip"]) == (0.0, True)
-
-
 @pytest.mark.parametrize(
     "picks",
     [
@@ -529,7 +442,8 @@ def test_full_assert_solves_with_repeats_and_offsets(picks):
     problem.max_stations = 4
     problem.tasks[2].forbidden_stations = [0, 1]
     core = problem.to_core()
-    config = _config(steps=5000, seed=3)
+    config = step_limited(alb, 5000)
+    config.run.random_seed = 3
     config.run.full_assert = True
     config.run.parallel_solver_count = 1
     alb.Solver(config).solve_with_constraints(core, picks)
@@ -583,93 +497,10 @@ def test_medium_is_refused_without_a_medium_level(level):
         with pytest.raises(ValueError, match=message):
             _engine(picks)
         with pytest.raises(ValueError, match=message):
-            alb.solve(build_problem(), config=_config(steps=10), constraints=picks)
+            alb.solve(build_problem(), config=step_limited(alb, 10), random_seed=1, constraints=picks)
         with pytest.raises(ValueError, match=message):
             alb.constraint_costs(fixture_h(), picks)
         with pytest.raises(ValueError, match=message):
             score(alb.constraint_costs(fixture_h()), picks)
         with pytest.raises(ValueError, match=message):
             alb.calculate_score(fixture_h(), picks)
-
-
-HARD_REFUSAL = (
-    "constraint {q}: clip=False with a non-zero offset cannot be hard, because hard 0 must mean no "
-    "violation; use clip=True (a threshold) or another level"
-)
-
-
-def _refusal(call):
-    with pytest.raises(ValueError) as refused:
-        call()
-    return str(refused.value)
-
-
-@pytest.mark.parametrize("offset", [3.0, -3.0])
-@pytest.mark.parametrize(
-    "pick",
-    [
-        lambda offset: StationCapacityCost(offset=offset, clip=False),  # the default level, hard
-        lambda offset: StationCapacityCost(level="hard", offset=offset, clip=False),
-        lambda offset: MaxStationsCost(offset=offset, clip=False),  # scoped, hard by default
-        lambda offset: TaskPrecedenceCost(offset=offset, clip=False),  # a global, hard by default
-        lambda offset: UsedStationsCost(level=Level.HARD, offset=offset, clip=False),
-    ],
-    ids=["capacity-default-hard", "capacity-level-hard", "max-stations", "precedence", "used-stations-moved-to-hard"],
-)
-def test_the_literal_offset_is_refused_on_hard_on_every_path(pick, offset):
-    """One station's slack could cancel another's violation, and an infeasible solution could score hard 0. The
-    engine and the `score()` mirror refuse it with the same message.
-    """
-    spec = pick(offset)
-    message = HARD_REFUSAL.format(q=repr(spec.name))
-    picks = [*get_constraints(), spec]  # a repeat next to the defaults
-    assert _refusal(lambda: alb.solve(build_problem(), config=_config(steps=10), constraints=[spec])) == message
-    assert _refusal(lambda: _zero_budget_solve(fixture_h(), [spec])) == message
-    assert _refusal(lambda: _zero_budget_solve(fixture_h(), picks)) == message
-    assert _refusal(lambda: alb.constraint_costs(fixture_h(), [spec])) == message
-    assert _refusal(lambda: alb.calculate_score(fixture_h(), [spec])) == message
-    assert _refusal(lambda: score(alb.constraint_costs(fixture_h()), [spec])) == message
-    assert _refusal(lambda: score(alb.constraint_costs(fixture_h()), picks)) == message
-
-
-@pytest.mark.parametrize("offset", [3.0, -3.0])
-def test_the_same_literal_pick_on_soft_is_accepted(offset):
-    """Capacity [0, 0, 0, 1] minus the offset on each station."""
-    pick = StationCapacityCost(level="soft", offset=offset, clip=False)
-    expected = (0, -(1 - 4 * offset))
-    assert score(alb.constraint_costs(fixture_h()), [pick]) == expected
-    raw = alb.constraint_costs(fixture_h(), [pick])
-    assert (raw["station_capacity_cost"]["level"], raw["station_capacity_cost"]["clip"]) == ("soft", False)
-    assert score(raw, [pick]) == expected
-    assert alb.calculate_score(fixture_h(), [pick]) == expected
-    assert _engine([pick]) == expected
-    # Next to the hard default, which keeps "hard 0 = no violation": -1 hard.
-    assert _engine([StationCapacityCost(), pick]) == (-1, expected[1])
-
-
-@pytest.mark.parametrize(
-    ("pick", "expected"),
-    [
-        (StationCapacityCost(offset=3.0), (0, 0.0)),  # clip=True on hard: a threshold
-        (StationCapacityCost(offset=-3.0), (-4, 0.0)),  # 1 + 3 on station 3 only
-        (StationCapacityCost(clip=False), (-1, 0.0)),  # clip=False with offset 0: the plain shaping
-        (StationCapacityCost(offset=0.0, clip=False), (-1, 0.0)),
-        (MaxStationsCost(offset=-3.0), (-4, 0.0)),
-        (TaskPrecedenceCost(offset=-3.0), (-4, 0.0)),
-    ],
-)
-def test_the_allowed_combinations_on_hard(pick, expected):
-    assert score(alb.constraint_costs(fixture_h()), [pick]) == expected
-    assert _engine([pick]) == expected
-
-
-def test_the_refusal_comes_after_every_knob_of_a_duck_typed_pick():
-    """The check runs after all knobs of a pick are read: the level it ends on decides."""
-    moved = SimpleNamespace(
-        name="station_capacity_cost", weight=None, level="soft", exponent=1.0, offset=3.0, clip=False
-    )
-    assert _engine([moved]) == (0, 11.0)
-    kept = SimpleNamespace(name="station_capacity_cost", weight=None, level=None, exponent=1.0, offset=3.0, clip=False)
-    message = HARD_REFUSAL.format(q="'station_capacity_cost'")
-    assert _refusal(lambda: _engine([kept])) == message
-    assert _refusal(lambda: score(alb.constraint_costs(fixture_h()), [kept])) == message

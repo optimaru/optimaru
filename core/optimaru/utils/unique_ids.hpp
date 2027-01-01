@@ -15,25 +15,25 @@ namespace optimaru {
 namespace detail {
 
 // The one wording of the checks below: the Python tests and the guides quote it.
-[[noreturn]] inline void throw_key_used_twice(const char* what, const char* keyName,
+[[noreturn]] inline void throw_key_used_twice(const char* what, const char* key_name,
                                               const std::string& key) {
-    throw std::invalid_argument(std::string(what) + " " + keyName + " '" + key +
+    throw std::invalid_argument(std::string(what) + " " + key_name + " '" + key +
                                 "' is used more than once: every " + what + " needs its own " +
-                                keyName);
+                                key_name);
 }
 
 }  // namespace detail
 
 // An input check for a use case whose results are read by id, where two items with one id would
 // fold into one entry. `items` is any range, `key` the member the results name them by, `what` one
-// item in the message ("talk") and `keyName` the member ("code").
+// item in the message ("talk") and `key_name` the member ("code").
 template <typename Items, typename Item>
 void require_unique_keys(const Items& items, std::string Item::* key, const char* what,
-                         const char* keyName) {
+                         const char* key_name) {
     std::unordered_set<std::string_view> seen;
     seen.reserve(items.size());
     for (const auto& item : items) {
-        if (!seen.insert(item.*key).second) detail::throw_key_used_twice(what, keyName, item.*key);
+        if (!seen.insert(item.*key).second) detail::throw_key_used_twice(what, key_name, item.*key);
     }
 }
 
@@ -41,12 +41,12 @@ void require_unique_keys(const Items& items, std::string Item::* key, const char
 template <typename Items, typename Item, typename Key,
           typename = std::enable_if_t<std::is_integral_v<Key>>>
 void require_unique_keys(const Items& items, Key Item::* key, const char* what,
-                         const char* keyName) {
+                         const char* key_name) {
     std::unordered_set<Key> seen;
     seen.reserve(items.size());
     for (const auto& item : items) {
         if (!seen.insert(item.*key).second) {
-            detail::throw_key_used_twice(what, keyName, std::to_string(item.*key));
+            detail::throw_key_used_twice(what, key_name, std::to_string(item.*key));
         }
     }
 }

@@ -1,6 +1,6 @@
 """Parity gate: st::canon engine score == cpsat validate.py (ground truth).
 
-The same canonical problem is (i) solved with CP-SAT (teacher_scheduling), the
+The same canonical problem is (i) solved with CP-SAT (school_timetabling_cpsat.model), the
 solution injected into the st::canon domain to compute the engine's raw
 constraint costs (`constraint_costs`), and (ii) compared with cpsat's
 validate_timetable (the hard constraints) + compute_penalties (the soft ones,
@@ -27,11 +27,11 @@ from optimaru.school_timetabling.constraints import (
     UnassignedLessonsCost,
     get_constraints,
 )
-from teacher_scheduling import SolverConfig as CpsatConfig
-from teacher_scheduling import Timetable, TimetableProblem
-from teacher_scheduling import solve as solve_cpsat
-from teacher_scheduling.sample import build_sample_problem
-from teacher_scheduling.validate import compute_penalties, validate_timetable
+from school_timetabling_cpsat.model import SolverConfig as CpsatConfig
+from school_timetabling_cpsat.model import Timetable, TimetableProblem
+from school_timetabling_cpsat.model import solve as solve_cpsat
+from school_timetabling_cpsat.model.sample import build_sample_problem
+from school_timetabling_cpsat.model.validate import compute_penalties, validate_timetable
 
 # Problem 3: a small instance with parallel sections (members with different preferred/avoided
 # masks) + a block + forbidden times + class unavailability + a teacher consecutive cap and a free day.
@@ -191,21 +191,21 @@ def test_parity_demo_fixture(problem):
 
 
 def test_parity_feature_problem_with_custom_weights():
-    """Small all-features instance + non-default weights — checks weighted-sum parity too."""
+    """Small all-features instance + non-default weights: checks weighted-sum parity too."""
     _solve_and_assert(feature_problem(), weights=_FEATURE_WEIGHTS, time_limit=10.0)
 
 
 def test_parity_partial_solution(problem):
-    """Partial timetabling (unassigned lessons relaxed) follows the same contract — cpsat solve_partial is the
+    """Partial timetabling (unassigned lessons relaxed) follows the same contract; cpsat solve_partial is the
     ground truth.
 
     The unassigned count cannot be matched (local search proves no optimality).
     What is pinned down is the **semantics**: unassigned lessons are not a hard
     violation (FEASIBLE), the placed part respects every hard constraint, and the
-    unassigned periods are reported as the penalty term with cpsat's name — they
+    unassigned periods are reported as the penalty term with cpsat's name. They
     can be worse than cpsat's optimum by that much, never better.
     """
-    from teacher_scheduling.partial import solve_partial
+    from school_timetabling_cpsat.model.partial import solve_partial
 
     problem["calendar"]["periods_per_day"]["4"] = 0  # remove Friday: 20 periods / 16 cells
     required = sum(course["periods_per_week"] for course in problem["courses"])
@@ -234,7 +234,7 @@ def test_parity_partial_solution(problem):
     # It cannot fill more than the optimum (cpsat proves optimality).
     assert 0 < len(result["lessons"]) <= len(optimum.lessons)
 
-    # The placed part respects every hard constraint — viewed as the problem with the
+    # The placed part respects every hard constraint: viewed as the problem with the
     # weekly periods reduced to the placed counts, cpsat validate must find no
     # violation (the same as checking everything but unassigned_lessons_cost).
     timetable = Timetable.model_validate(result)
@@ -257,7 +257,7 @@ def test_parity_engine_solution_backwards():
         time_limit_seconds=15.0,
         random_seed=42,
         parallel_solver_count=4,
-        stop_at_first_feasible=True,  # parity does not depend on quality — the first hard 0 is enough
+        stop_at_first_feasible=True,  # parity does not depend on quality, the first hard 0 is enough
     )
     result = st.convert_solution(converted)
     assert result["status"] == "FEASIBLE"
@@ -280,7 +280,7 @@ ENGINE_ONLY = {"disruption_cost"}
 
 def test_cpsat_defaults_are_the_engine_defaults():
     """The CP-SAT registry is the engine's specs: same names, order and defaults (constraint_info())."""
-    from teacher_scheduling.solver.registry import CONSTRAINT_TYPES, ENGINE_DEFAULTS, default_constraints
+    from school_timetabling_cpsat.model.solver.registry import CONSTRAINT_TYPES, ENGINE_DEFAULTS, default_constraints
 
     rows = [row for row in st.constraint_info() if row.name not in ENGINE_ONLY]
     assert [c.name for c in CONSTRAINT_TYPES] == [row.name for row in rows]
@@ -300,9 +300,9 @@ def test_teacher_gap_made_hard_is_forbidden_on_both_paths():
     """level="hard" on a soft constraint: CP-SAT forbids every violation; the engine scores it on the hard level."""
     from helpers import NO_WEIGHTS, course, make_problem, slot, teacher
 
-    from teacher_scheduling.domain.solution import SolveStatus
-    from teacher_scheduling.solver.registry import TeacherGapCost as CpsatTeacherGapCost
-    from teacher_scheduling.solver.registry import default_constraints, merge
+    from school_timetabling_cpsat.model.domain.solution import SolveStatus
+    from school_timetabling_cpsat.model.solver.registry import TeacherGapCost as CpsatTeacherGapCost
+    from school_timetabling_cpsat.model.solver.registry import default_constraints, merge
 
     config = CpsatConfig(time_limit_seconds=5.0, num_workers=4, random_seed=7, weights=NO_WEIGHTS)
     constraints = merge(default_constraints(NO_WEIGHTS), CpsatTeacherGapCost(level="hard"))
@@ -337,14 +337,14 @@ def test_teacher_gap_made_hard_is_forbidden_on_both_paths():
     assert solve_cpsat(gapped, config, constraints=constraints).status == SolveStatus.INFEASIBLE
 
 
-# ----------------------------------------------------------------------- repeated picks, offset / clip
+# repeated picks, offset / clip
 
 
 def _tiny_problem():
     """1 day x 5 periods, one teacher and class; MATH prefers periods 1-2 and avoids 5."""
     from helpers import course, make_problem, teacher
 
-    from teacher_scheduling.domain.entities import Subject
+    from school_timetabling_cpsat.model.domain.entities import Subject
 
     subjects = [Subject(id="SUB", name="SUB", preferred_periods=frozenset({1, 2}), avoided_periods=frozenset({5}))]
     return make_problem(
@@ -383,7 +383,7 @@ _REPEATS = {
 def _cpsat_picks(entries):
     from helpers import NO_WEIGHTS
 
-    from teacher_scheduling.solver.registry import CONSTRAINT_TYPE_BY_NAME, default_constraints
+    from school_timetabling_cpsat.model.solver.registry import CONSTRAINT_TYPE_BY_NAME, default_constraints
 
     hard = [c for c in default_constraints(NO_WEIGHTS) if c.effective_level == "hard"]
     return [*hard, *(CONSTRAINT_TYPE_BY_NAME[name](**knobs) for name, knobs in entries)]
@@ -395,7 +395,7 @@ def test_repeated_and_shifted_picks_score_like_the_engine(entries):
     engine's soft score of the same timetable under the same picks, and the optimum."""
     from itertools import combinations
 
-    from teacher_scheduling.domain.solution import ScheduledLesson, SolveStatus
+    from school_timetabling_cpsat.model.domain.solution import ScheduledLesson, SolveStatus
 
     problem = _tiny_problem()
     picks = _cpsat_picks(entries)
@@ -442,7 +442,7 @@ def test_each_repeat_keeps_its_own_level_on_cpsat():
     with offsets. CP-SAT's optimum is the engine's best feasible timetable, mirror included."""
     from itertools import combinations
 
-    from teacher_scheduling.domain.solution import ScheduledLesson, SolveStatus
+    from school_timetabling_cpsat.model.domain.solution import ScheduledLesson, SolveStatus
 
     entries = [
         ("avoided_period_cost", {"level": "hard"}),
@@ -480,7 +480,7 @@ def test_each_repeat_keeps_its_own_level_on_cpsat():
 @pytest.mark.parametrize("level", [Level.MEDIUM, "medium"])
 def test_medium_is_refused_by_cpsat(level):
     """No medium level in this use case: the CP-SAT plugins refuse it like the engine, per instance."""
-    from teacher_scheduling.solver.registry import TeacherGapCost as CpsatTeacherGapCost
+    from school_timetabling_cpsat.model.solver.registry import TeacherGapCost as CpsatTeacherGapCost
 
     problem = _tiny_problem()
     config = CpsatConfig(time_limit_seconds=1.0, num_workers=1)
@@ -492,7 +492,12 @@ def test_medium_is_refused_by_cpsat(level):
 def test_an_offset_cpsat_cannot_shape_is_refused():
     from helpers import course, make_problem, teacher
 
-    from teacher_scheduling.solver.registry import ClassConflictCost, TeacherGapCost, default_constraints, merge
+    from school_timetabling_cpsat.model.solver.registry import (
+        ClassConflictCost,
+        TeacherGapCost,
+        default_constraints,
+        merge,
+    )
 
     problem = make_problem([course(periods_per_week=1)], [teacher()], days=1, periods=2)
     config = CpsatConfig(time_limit_seconds=1.0, num_workers=1)
@@ -504,7 +509,7 @@ def test_an_offset_cpsat_cannot_shape_is_refused():
         solve_cpsat(problem, config, constraints=merge(default_constraints(), TeacherGapCost(level="hard", offset=1)))
 
 
-# ------------------------------------------------ clip=False with an offset stays off hard
+# clip=False with an offset stays off hard
 
 HARD_REFUSAL = (
     "constraint {q}: clip=False with a non-zero offset cannot be hard, because hard 0 must mean no "
@@ -525,13 +530,11 @@ HARD_REFUSAL = (
 )
 def test_the_literal_offset_is_refused_on_hard_like_the_engine(name, knobs, offset):
     """The CP-SAT plugins refuse the pick in the engine's words, before their own limits (a
-    hard offset is a model constraint here), as a plugin and through the API DTOs; the
-    engine and the score() mirror say the same about the same pick."""
+    hard offset is a model constraint here); the engine and the score() mirror say the same
+    about the same pick."""
     from helpers import course, make_problem, teacher
-    from pydantic import TypeAdapter
 
-    from teacher_scheduling.api import ConstraintDto, to_constraints
-    from teacher_scheduling.solver.registry import CONSTRAINT_TYPE_BY_NAME, default_constraints, merge
+    from school_timetabling_cpsat.model.solver.registry import CONSTRAINT_TYPE_BY_NAME, default_constraints, merge
 
     message = HARD_REFUSAL.format(q=repr(name))
     pick = CONSTRAINT_TYPE_BY_NAME[name](**knobs, offset=offset, clip=False)
@@ -541,11 +544,6 @@ def test_the_literal_offset_is_refused_on_hard_like_the_engine(name, knobs, offs
         with pytest.raises(ValueError) as refused:
             solve_cpsat(problem, config, constraints=picks)
         assert str(refused.value) == message
-    payload = [{"type": name, **{key: str(value) for key, value in knobs.items()}, "offset": offset, "clip": False}]
-    (dto_pick,) = to_constraints(TypeAdapter(list[ConstraintDto]).validate_python(payload))
-    with pytest.raises(ValueError) as refused:
-        solve_cpsat(problem, config, constraints=[dto_pick])
-    assert str(refused.value) == message
     # The engine and the Python mirror refuse the same pick in the same words.
     converted = st.convert_problem(problem.model_dump(mode="json"))
     with pytest.raises(ValueError) as refused:
@@ -563,7 +561,7 @@ def test_an_offset_that_is_zero_as_a_double_is_no_offset_on_any_path():
 
     from helpers import course, make_problem, teacher
 
-    from teacher_scheduling.solver.registry import CONSTRAINT_TYPE_BY_NAME, default_constraints, merge
+    from school_timetabling_cpsat.model.solver.registry import CONSTRAINT_TYPE_BY_NAME, default_constraints, merge
 
     tiny = Fraction(1, 10**400)
     pick = CONSTRAINT_TYPE_BY_NAME["teacher_conflict_cost"](offset=tiny, clip=False)
@@ -579,7 +577,7 @@ def test_an_offset_that_is_zero_as_a_double_is_no_offset_on_any_path():
 def test_the_same_literal_pick_on_soft_scores_like_the_engine(offset):
     """teacher_gap_cost on its default soft level takes the literal formula: CP-SAT's optimum
     is the engine's soft score of its timetable."""
-    from teacher_scheduling.domain.solution import SolveStatus
+    from school_timetabling_cpsat.model.domain.solution import SolveStatus
 
     problem = _tiny_problem()
     picks = _cpsat_picks([("teacher_gap_cost", {"level": "soft", "weight": 2, "offset": offset, "clip": False})])

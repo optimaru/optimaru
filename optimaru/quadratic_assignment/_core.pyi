@@ -4,10 +4,11 @@ The problem object holds the solution: each facility's `location`, an index into
 unassigned).
 """
 
-from collections.abc import Callable, Iterable, Sequence
-from typing import Any, ClassVar, Literal, NamedTuple
+from collections.abc import Callable, Iterable
+from typing import Any, ClassVar
 
-from optimaru.moves import MoveLibrary
+from .. import _settings
+from .._settings import ConstraintInfo as ConstraintInfo
 
 class Score:
     @property
@@ -124,6 +125,7 @@ class SolverConfig:
     def __init__(
         self,
         *,
+        construction: dict[str, object] | None = None,
         stop: dict[str, object] | None = None,
         custom_moves: dict[str, object] | None = None,
         acceptance: dict[str, object] | None = None,
@@ -134,48 +136,23 @@ class SolverConfig:
         """Every setting by group and name: the shape of a request's ``solver_parameters``."""
         ...
 
-    class Construction:
+    class Construction(_settings.Construction):
         """``config.construction``: The first solution s0."""
-
-        portfolio: str
-        """The construction portfolio: "off" (default), "rotate" (start i of a multi-start run uses construction i
-        mod n) or "best" (every start runs every registered construction and keeps the best). Under a portfolio
-        a construction stops at the time limit, which may leave elements unassigned or hard constraints broken.
-        See docs/build-extensions.md, "Constructions of your own".
-        """
-        portfolio_seconds: float
-        """"best": the wall time all constructions of a start may take together; 0 = a tenth of the time limit.
-        "best" is not reproducible for a seed, "rotate" is (while the construction finishes within the time
-        limit).
-        """
 
     construction: Construction
     """The first solution s0."""
 
-    class Stop:
+    class Stop(_settings.Stop):
         """``config.stop``: When the search stops: the first limit reached."""
 
-        time_limit_seconds: float
-        """Wall-clock budget (30 s). 0 returns the start unchanged."""
-        unimproved_time_limit_seconds: float
-        step_limit: int
-        """0 = no step limit."""
-        unimproved_step_limit: int
         target_score: tuple[int, float]
         """(hard, soft): stop once the best score reaches this. (0, -inf) stops at the first feasible solution."""
 
     stop: Stop
     """When the search stops: the first limit reached."""
 
-    class CustomMoves:
+    class CustomMoves(_settings.CustomMoves):
         """``config.custom_moves``: A step's move: your own moves in C++ (`optimaru.moves`), by their share of all steps."""
-
-        libraries: Sequence[MoveLibrary]
-        """Moves of your own in C++, from `optimaru.moves.build` or `optimaru.moves.load`. None by default. See
-        docs/move-libraries.md.
-        """
-        library_share: float
-        """The part of all steps, 0 to 1, that the libraries' moves take together (0.1)."""
 
     custom_moves: CustomMoves
     """A step's move: your own moves in C++ (`optimaru.moves`), by their share of all steps."""
@@ -216,14 +193,11 @@ class SolverConfig:
     acceptance: Acceptance
     """Whether the candidate becomes the current solution."""
 
-    class Run:
+    class Run(_settings.Run):
         """``config.run``: Seeds, parallel starts and debugging aids."""
 
-        random_seed: int
-        parallel_solver_count: int
-        """Independent starts (seed + i each); the best wins."""
-        full_assert: bool
         on_new_best: Callable[[int, Score], None] | None
+        """Called with (step, score) on every new best solution."""
 
     run: Run
     """Seeds, parallel starts and debugging aids."""
@@ -273,16 +247,6 @@ def explain_placements(problem: QuadraticAssignmentProblem, constraints: Iterabl
     """For each placed one, the score at its best other value ("alternative"), by constraint. For each unplaced
     one, its best place and "blocked_by". Read-only.
     """
-
-class ConstraintInfo(NamedTuple):
-    """One row of the constraint catalog."""
-
-    name: str
-    default_level: Literal["hard", "medium", "soft"]
-    default_weight: float
-    level_flippable: bool
-    reward: bool
-    default_enabled: bool
 
 def constraint_info() -> list[ConstraintInfo]:
     """The constraint catalog, in list_constraints() order. The last row, disruption_cost, is in no default set: it

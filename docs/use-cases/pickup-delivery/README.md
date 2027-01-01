@@ -97,7 +97,7 @@ The default of 20 stops is the JSON model's. A compiled `Vehicle` has no cap.
 | `squared_order_age_cost` | `SquaredOrderAgeCost` | soft | 0 (opt-in) | per vehicle: squared seconds from each request's `order_time` to the end of its dropoff (the pool charges a dropoff as finishing at 3600 s) |
 | `vehicle_fixed_cost` | `VehicleFixedCost` | soft | 1 | per used vehicle: its `fixed_cost` |
 | `pinned_stops_cost` | `PinnedStopsCost` | hard | 1e12 | per vehicle: leading positions that do not hold its `pinned_stops`, in order |
-| `required_vehicle_cost` | `RequiredVehicleCost` | hard | 1000 | per list: bound requests off their `required_vehicle` — 1 when unassigned, 2 on another vehicle |
+| `required_vehicle_cost` | `RequiredVehicleCost` | hard | 1000 | per list: bound requests off their `required_vehicle`: 1 when unassigned, 2 on another vehicle |
 | `profile_forbidden_request_cost` | `ProfileForbiddenRequestCost` | hard | 1000 | per vehicle: stops of requests its travel profile lists in `forbidden_requests` (a whole request counts 2); always scored ([Profile requests](#profile-requests)) |
 | `profile_preferred_request_cost` | `ProfilePreferredRequestCost` | soft | 300 | per vehicle: stops of requests some vehicle's profile lists in `preferred_requests` and its own does not (a whole request counts 2) |
 | `paired_request_cost` | `PairedRequestCost` | hard | 1000 | requests routed only half (one stop in a route, the other not) |

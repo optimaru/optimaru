@@ -6,6 +6,8 @@ import optimaru.food_packaging as fp
 from optimaru.food_packaging.constraints import DisruptionCost, get_constraints
 from optimaru.food_packaging.models import PackagingScheduleModel
 
+from .._settings import step_limited
+
 
 def _problem():
     return PackagingScheduleModel.from_core(fp.generate_demo_data(line_count=2, job_count=8))
@@ -28,7 +30,7 @@ def _moved(plan, earlier):
 
 
 def test_the_report_counts_the_jobs_that_left_their_line():
-    reference = fp.solve(_problem(), time_limit_seconds=0.3, random_seed=1)
+    reference = fp.solve(_problem(), config=step_limited(fp, 10_000), random_seed=1)
     assert fp.disruption(reference, reference) == (0, {}, 0)
     changed = reference.model_copy(deep=True)
     full = next(line for line in changed.lines if len(line.job_ids) >= 2)
@@ -43,7 +45,7 @@ def test_the_report_counts_the_jobs_that_left_their_line():
 
 
 def test_reordering_within_a_line_counts_only_as_reordered():
-    reference = fp.solve(_problem(), time_limit_seconds=0.3, random_seed=1)
+    reference = fp.solve(_problem(), config=step_limited(fp, 10_000), random_seed=1)
     changed = reference.model_copy(deep=True)
     full = next(line for line in changed.lines if len(line.job_ids) >= 2)
     full.job_ids.reverse()
@@ -54,10 +56,10 @@ def test_reordering_within_a_line_counts_only_as_reordered():
 
 @pytest.mark.parametrize("as_dict", [False, True])
 def test_a_heavy_disruption_cost_keeps_the_reference_lines_of_a_grown_problem(as_dict):
-    reference = fp.solve(_problem(), time_limit_seconds=0.3, random_seed=1)
+    reference = fp.solve(_problem(), config=step_limited(fp, 10_000), random_seed=1)
     given = reference.model_dump(mode="json") if as_dict else reference
     # Hard, because a soft weight of 1000 does not outweigh this use case's other costs on a solve from scratch.
     picks = [*get_constraints(), DisruptionCost(reference=given, weight=1000, level="hard")]
-    kept = fp.solve(_grown(), time_limit_seconds=0.3, random_seed=2, constraints=picks)
+    kept = fp.solve(_grown(), config=step_limited(fp, 10_000), random_seed=2, constraints=picks)
     assert _moved(kept, reference) == []
     assert fp.disruption(kept, reference).changed == 0

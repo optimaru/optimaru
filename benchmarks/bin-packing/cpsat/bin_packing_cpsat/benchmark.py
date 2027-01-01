@@ -15,7 +15,6 @@ from cpsat_plugins.benchmark import run_cli
 
 NAME = "bin-packing"
 PACKAGE = "optimaru.bin_packing"
-CPSAT_EXACT = True
 CPSAT_CAVEAT = ""
 
 

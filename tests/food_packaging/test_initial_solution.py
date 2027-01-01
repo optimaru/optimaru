@@ -17,6 +17,8 @@ from optimaru.food_packaging.models import (
     with_initial_solution,
 )
 
+from .._settings import step_limited
+
 FIXTURES = Path(__file__).parent / "fixtures"
 PATHS = [pytest.param(lambda: None, id="default"), pytest.param(get_constraints, id="constraints")]
 START = datetime(2026, 1, 5, 6)
@@ -96,7 +98,7 @@ def test_a_complete_seed_comes_back_unchanged(constraints):
 
 @pytest.mark.parametrize("as_seed", [lambda s: s, lambda s: json.loads(s.model_dump_json())])
 def test_a_solved_result_feeds_back_as_model_and_as_json(as_seed):
-    solved = solve(problem(), seconds=0.1)
+    solved = solve(problem(), config=step_limited(fp, 10_000))
 
     seeded = with_initial_solution(problem(), as_seed(solved))
 
@@ -240,7 +242,7 @@ def test_a_short_search_is_not_worse_than_its_seed(constraints):
     seeded = with_initial_solution(problem(), seed_of(NOT_GREEDY))
     start = solve(seeded, constraints=constraints(), config=no_search())
 
-    improved = solve(seeded, constraints=constraints(), seconds=0.2)
+    improved = solve(seeded, constraints=constraints(), config=step_limited(fp, 10_000))
 
     assert score(improved) >= score(start)
 

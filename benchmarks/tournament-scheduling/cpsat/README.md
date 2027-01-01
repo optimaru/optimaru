@@ -61,9 +61,9 @@ inside int64; where the active count does not divide `scale`, the term is
   `test_each_constraint_matches_brute_force_independently` (each constraint
   alone reaches the brute-force engine optimum) runs on an instance with two
   slots a day, where a team that plays twice on a day plays alone, so it cannot
-  show the multiplicity difference. Summed with other terms on the same level —
-  both imbalance costs demoted or promoted onto one level, an imbalance cost
-  promoted to hard next to `team_conflict_cost`, or under a non-default weight —
+  show the multiplicity difference. Summed with other terms on the same level
+  (both imbalance costs demoted or promoted onto one level, an imbalance cost
+  promoted to hard next to `team_conflict_cost`) or under a non-default weight,
   a sum of squares trades off differently than a sum of square roots, so the
   CP-SAT optimum need not be the engine optimum either.
 - **Confrontation multiplicity.** The CP-SAT confrontation count of a team pair
@@ -93,14 +93,3 @@ The reported score never uses the surrogate: `solve()` rescores the solution
 through the engine's `constraint_costs()` under the same selection, so a CP-SAT
 answer and an engine answer are always compared in the engine's units
 (`test_knobs_score_like_the_engine`, `test_default_score_folds_medium_like_the_engine`).
-
-## Engine comparison
-
-The comparison runner is owned by this use case. It builds deterministic
-instances, gives both backends the same solve budget, and re-scores both answers
-with the engine evaluator.
-
-```sh
-uv run tournament-scheduling-compare --seconds 10
-uv run tournament-scheduling-compare --instance demo --seconds 2 --json
-```

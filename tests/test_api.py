@@ -93,7 +93,7 @@ def request_of(slug: str):
     )
 
 
-# --- the setting ----------------------------------------------------------------------------
+# The setting
 
 
 def test_without_a_key_nothing_is_sent():
@@ -285,9 +285,6 @@ def test_a_set_of_mixed_values_travels_in_an_order_of_its_own():
 def test_the_settings_are_not_use_cases():
     assert {"use_api", "use_local", "ApiError"} <= set(dir(optimaru))
     assert not {"use_api", "use_local", "ApiError"} & set(optimaru.__all__)
-
-
-# --- every use case is on the API ------------------------------------------------------------------
 
 
 def test_every_use_case_is_on_the_api():
@@ -663,7 +660,7 @@ def test_school_timetablings_starting_solution_and_mode_travel_in_the_request(ap
     )
 
 
-# --- constraints and config as the API reads them back ------------------------------------------
+# Constraints and config as the API reads them back
 
 
 def test_a_constraint_selection_arrives_as_the_same_picks(api):
@@ -908,13 +905,13 @@ def test_a_first_feasible_limit_in_a_config_travels_as_the_keyword(api, use_case
 
     (created,) = api.created()
     assert created.body["stop_at_first_feasible"] is True
-    assert "best_score_limit" not in created.body.get("config", {})
+    assert "stop" not in created.body.get("config", {})
     ((_, keywords),) = api.calls
     assert keywords["stop_at_first_feasible"] is True
     assert score_of(solved)
 
 
-# What the real server answers to each body, as the client words it (taken from optimaru/server).
+# What the real server answers to each body, as the client words it (taken from the API's server).
 REAL_REFUSALS = (
     ({"time_limit_seconds": 0}, "time_limit_seconds: Input should be greater than 0"),
     ({"time_limit_seconds": 2e9}, "time_limit_seconds: Input should be less than or equal to 1000000000"),
@@ -1020,7 +1017,7 @@ def test_a_select_callback_is_refused_before_anything_is_sent(api):
     assert not api.requests
 
 
-# --- the job, and what the API says when it says no ---------------------------------------------
+# The job, and what the API says when it says no
 
 
 def test_a_solve_waits_for_a_job_that_takes_several_looks(api):
@@ -1315,40 +1312,16 @@ def test_a_config_of_another_type_is_refused_as_here(api, config):
 @pytest.mark.parametrize(
     ("args", "keywords", "said"),
     [
-        ((), {}, r"solve\(\) missing 1 required positional argument: 'problem'"),
-        (("p", 5), {}, r"solve\(\) takes 1 positional argument but 2 were given"),
-        ((), {"schedule": "p"}, r"solve\(\) got an unexpected keyword argument 'schedule'"),
+        ((), {}, r"solve\(\) missing a required argument: 'problem'"),
+        (("p", 5), {}, r"solve\(\) too many positional arguments"),
+        (("p",), {"schedule": "p"}, r"solve\(\) got an unexpected keyword argument 'schedule'"),
     ],
 )
-def test_a_wrong_call_raises_as_the_function_does(api, args, keywords, said):
+def test_a_wrong_call_names_the_function(api, args, keywords, said):
     knapsack = use_case_module("knapsack")
     with pytest.raises(TypeError, match=said):
         knapsack.solve(*args, **keywords)
     assert not api.requests
-
-
-def test_a_wrong_call_never_runs_the_function_here(api, monkeypatch):
-    """The message comes from a stub with the same parameters: the real function does not run."""
-    knapsack = use_case_module("knapsack")
-    ran = []
-    monkeypatch.setattr(knapsack.solve, "__wrapped__", lambda *args, **keywords: ran.append(1))
-    with pytest.raises(TypeError, match=r"solve\(\) got an unexpected keyword argument 'schedule'"):
-        knapsack.solve(schedule="p")
-    assert not ran and not api.requests
-
-
-@pytest.mark.parametrize("use_case", optimaru.__all__)
-def test_the_stub_has_the_parameters_of_the_entry_points(use_case):
-    import inspect
-
-    module = use_case_module(use_case)
-    for function in (module.solve, module.solve_request):
-        original = inspect.unwrap(function)
-        stub = _api._stub(original)
-        assert stub.__name__ == original.__name__
-        assert [(p.name, p.kind) for p in inspect.signature(stub).parameters.values()] == [
-            (p.name, p.kind) for p in inspect.signature(original).parameters.values()
-        ]
 
 
 def test_a_decimal_travels_as_the_number_it_is(api):

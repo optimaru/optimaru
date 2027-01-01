@@ -17,6 +17,8 @@ from optimaru.pickup_delivery.models import (
     solve_request,
 )
 
+from .._settings import STEP_LIMITED
+
 PLACES = {"v": 0, "w": 0, "ap": 100, "ad": 200, "bp": 300, "bd": 400, "cp": 500, "cd": 600, "ep": 150, "ed": 250}
 # A solve would not find this by itself: both vehicles start at 0, and one would take the line in order.
 REFERENCE = {"v": ["cp", "ap", "cd", "ad"], "w": ["bp", "bd"]}
@@ -30,7 +32,7 @@ def _request(requests: str = "abc", seed: int = 1) -> PdpRequest:
     """Everything is on a line."""
     order = ["v", "w", *(f"{name}{end}" for name in requests for end in "pd")]
     return PdpRequest(
-        time_limit_seconds=0.3,
+        solver_parameters=STEP_LIMITED,
         random_seed=seed,
         model_input=PdpInput(
             depots=[DepotModel(id=name, location=(37.5, 127.0)) for name in "vw"],

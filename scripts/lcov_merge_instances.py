@@ -44,7 +44,7 @@ def _merge_record(lines: list[str], root: Path) -> list[str]:
         tag, _, value = line.partition(":")
         if tag == "FN":
             number, name = value.split(",", 1)
-            # lcov 2 writes FN:<start>,<end>,<name>; gcovr writes FN:<start>,<name>.
+            # gcovr writes FN:<start>,<name>.
             start = int(number)
             start_of[name] = start
             first_name.setdefault(start, name)

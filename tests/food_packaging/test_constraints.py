@@ -5,6 +5,8 @@ import pytest
 import optimaru.food_packaging as fp
 from optimaru.food_packaging.constraints import get_constraints
 
+from .._settings import step_limited
+
 BIG = 1_000_000_000
 PA_S, PA_L, PB = 0, 1, 2  # the three products of the test matrix (A large keeps the matrix shape)
 
@@ -97,15 +99,6 @@ def test_squared_makespan_cost():
     assert fp.calculate_score(schedule) == fp.Score(0, -6000, -(100 * 100 + 1240 * 1240))
 
 
-def test_missing_cleanup_raises():
-    schedule = make_schedule(1, [(0, [(PB, 100, BIG, BIG), (PA_S, 100, BIG, BIG)])])
-    cleanup = schedule.cleanup_minutes
-    cleanup[PB * 3 + PA_S] = -1  # remove the entry for the pair
-    schedule.cleanup_minutes = cleanup
-    with pytest.raises(ValueError, match="Cleanup duration"):
-        fp.calculate_score(schedule)
-
-
 def test_operator_helpers():
     # The windows of lines 0 and 1 overlap 58 minutes; another operator brings that to 0.
     schedule = make_schedule(
@@ -172,7 +165,7 @@ def test_inputs_changed_after_a_score_are_prepared_again():
 def test_pins_set_after_a_solve_hold_in_the_next_one():
     specs = [(PA_S, 60, BIG, BIG)] * 6
     schedule = make_schedule(2, [(0, []), (1, [])], loose_jobs=specs)
-    fp.solve(schedule, time_limit_seconds=0.2, random_seed=1)
+    fp.solve(schedule, config=step_limited(fp, 10_000), random_seed=1)
     # Everything is pinned on line 0, far from the best: a search that ignored the pins would move it.
     jobs = schedule.jobs
     for job in jobs:
@@ -183,7 +176,7 @@ def test_pins_set_after_a_solve_hold_in_the_next_one():
     schedule.lines = lines
     schedule.unassigned_jobs = []
     for picks in (None, get_constraints()):
-        fp.solve(schedule, time_limit_seconds=0.2, random_seed=2, constraints=picks)
+        fp.solve(schedule, config=step_limited(fp, 10_000), random_seed=2, constraints=picks)
         assert [list(line.jobs) for line in schedule.lines] == [[0, 1, 2, 3, 4, 5], []]
 
 

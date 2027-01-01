@@ -53,8 +53,14 @@ def routed(model_input, *routes):
     return plan
 
 
-def solve(model_input, constraints=None, seconds=0.5, **settings):
-    request = RoutePlanRequest(model_input=model_input, time_limit_seconds=seconds, random_seed=1, **settings)
+def solve(model_input, constraints=None, seconds=30, steps=10_000, **settings):
+    request = RoutePlanRequest(
+        model_input=model_input,
+        time_limit_seconds=seconds,
+        random_seed=1,
+        solver_parameters={"stop": {"step_limit": steps}},
+        **settings,
+    )
     return solve_request(request, constraints=constraints)
 
 
@@ -148,7 +154,7 @@ def test_mixed_with_breaks_dimensions_and_two_vehicles_with_full_assert():
         *order("R", "S", 3, demands=[30], time_windows=[(0, 400), (900, 4000)]),
     ]
     model_input = line(vehicles, visits)
-    solution = solve(model_input, seconds=1.0, full_assert=True)
+    solution = solve(model_input, full_assert=True)
     assert solution.feasible and not solution.unassigned
     for stops in solution.routes.values():
         ids = [stop.visit_id for stop in stops]
@@ -213,5 +219,5 @@ def test_orders_beyond_the_summed_capacity_are_all_routed():
         vehicles=[VehicleModel(id=v, capacity=10, start_depot="D", end_depot="D") for v in ("V1", "V2")],
         visits=visits,
     )
-    solution = solve(model_input, seconds=2.0, full_assert=True)
+    solution = solve(model_input, steps=2_000, full_assert=True)
     assert solution.feasible and not solution.unassigned

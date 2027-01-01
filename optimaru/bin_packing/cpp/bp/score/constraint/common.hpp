@@ -12,7 +12,7 @@
 
 namespace bp {
 
-// Bases of the five constraints. A unit is a bin and its members are the items in it. usedBinsCost
+// Bases of the constraints. A unit is a bin and its members are the items in it. usedBinsCost
 // is a global with one total, so that its exponent shapes the number of bins. Every component needs
 // ScoreCalculator::prepare(problem) to have run.
 

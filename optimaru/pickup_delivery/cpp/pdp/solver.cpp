@@ -257,16 +257,6 @@ void checkProfileRequestIndices(const PdpRoutePlan& plan) {
     checkIndices(plan);
     const int entries = static_cast<int>(plan.profileRequests.size());
     const int requests = static_cast<int>(plan.deliveries.size());
-    // The profile request table reads each stop's request by its index.
-    if (!plan.profileRequests.empty()) {
-        for (const Node& node : plan.nodes) {
-            if (node.deliveryIndex < 0 || node.deliveryIndex >= requests) {
-                throw std::invalid_argument("stop " + node.id + ": deliveryIndex " +
-                                            std::to_string(node.deliveryIndex) +
-                                            " is out of range 0.." + std::to_string(requests - 1));
-            }
-        }
-    }
     for (const Vehicle& vehicle : plan.vehicles) {
         if (vehicle.profileRequestsIndex < -1 || vehicle.profileRequestsIndex >= entries) {
             throw std::invalid_argument("vehicle " + vehicle.id + ": profileRequestsIndex " +
@@ -307,12 +297,10 @@ void checkProfileRequestIndices(const PdpRoutePlan& plan) {
 
 void checkProfileRequests(const PdpRoutePlan& plan) {
     checkProfileRequestIndices(plan);
-    const int requests = static_cast<int>(plan.deliveries.size());
     for (std::size_t v = 0; v < plan.vehicles.size(); ++v) {
         for (int node : plan.vehicles[v].pinnedNodeIndices) {
-            if (node < 0 || node >= static_cast<int>(plan.nodes.size())) continue;
             const int request = plan.nodes[static_cast<std::size_t>(node)].deliveryIndex;
-            if (request >= 0 && request < requests && plan.forbids(static_cast<int>(v), request)) {
+            if (plan.forbids(static_cast<int>(v), request)) {
                 throw std::invalid_argument("vehicle " + plan.vehicles[v].id +
                                             " pins a stop of request " +
                                             plan.deliveries[static_cast<std::size_t>(request)].id +
@@ -366,6 +354,21 @@ void checkRequestGroups(const PdpRoutePlan& plan, const RequestGroups& groups) {
                                         std::to_string(vehicle) + ")");
         }
     }
+}
+
+// The driving times of whichever profile is fastest on each leg: with one profile, its own matrix.
+std::shared_ptr<const Matrix> fastestTimes(const PdpRoutePlan& plan) {
+    optimaru::Shared<Matrix> fastest = plan.durationMatrices.front();
+    if (plan.durationMatrices.size() == 1) return fastest.pointer();
+    Matrix& times = fastest.edit();
+    for (std::size_t p = 1; p < plan.durationMatrices.size(); ++p) {
+        const Matrix& other = plan.durationMatrices[p];
+        for (std::size_t i = 0; i < times.size(); ++i) {
+            for (std::size_t j = 0; j < times[i].size(); ++j)
+                times[i][j] = std::min(times[i][j], other[i][j]);
+        }
+    }
+    return fastest.pointer();
 }
 
 // The engine settings of both solve() overloads.
@@ -435,15 +438,7 @@ optimaru::Settings buildEngineConfig(const Solver::Config& config, const PdpRout
         locationOfNode->reserve(plan.nodes.size());
         for (const Node& node : plan.nodes) locationOfNode->push_back(node.locationIndex);
         // With several profiles, the fastest one counts.
-        auto matrix = std::make_shared<Matrix>(plan.durationMatrices.front());
-        for (std::size_t p = 1; p < plan.durationMatrices.size(); ++p) {
-            const Matrix& other = plan.durationMatrices[p];
-            for (std::size_t i = 0; i < matrix->size(); ++i) {
-                for (std::size_t j = 0; j < (*matrix)[i].size(); ++j) {
-                    (*matrix)[i][j] = std::min((*matrix)[i][j], other[i][j]);
-                }
-            }
-        }
+        const std::shared_ptr<const Matrix> matrix = fastestTimes(plan);
         engineConfig.selection.nearby.distance = [locationOfNode, matrix](int a, int b) {
             return static_cast<double>((*matrix)[static_cast<std::size_t>((*locationOfNode)[a])]
                                                 [static_cast<std::size_t>((*locationOfNode)[b])]);
@@ -457,11 +452,14 @@ optimaru::Settings buildEngineConfig(const Solver::Config& config, const PdpRout
     return engineConfig;
 }
 
-// Built once per solve: the checks, the construction and the request operators read the same
-// object.
-std::shared_ptr<const RequestGroups> requestGroupsOf(const PdpRoutePlan& plan) {
+// Checks the plan and returns its request groups, which the construction and the request operators
+// read too.
+std::shared_ptr<const RequestGroups> checkPlan(const PdpRoutePlan& plan) {
+    checkRequiredVehicles(plan);
+    checkProfileRequests(plan);
     auto groups = std::make_shared<RequestGroups>();
     groups->build(plan);
+    checkRequestGroups(plan, *groups);
     return groups;
 }
 
@@ -502,9 +500,7 @@ Score levelScoreOf(const optimaru::DecomposedObjective<PdpRoutePlan>& calculator
 
 void Solver::solve(PdpRoutePlan& plan) {
     // Check before anything in the plan changes.
-    checkRequiredVehicles(plan);
-    checkProfileRequests(plan);
-    checkRequestGroups(plan, *requestGroupsOf(plan));
+    checkPlan(plan);
     optimaru::check_config(config_);
     // Without a route from the caller, the construction is this solver's own, and the construction
     // portfolio (construct/construction_extension.hpp) may replace it.
@@ -525,10 +521,7 @@ void Solver::solve(PdpRoutePlan& plan) {
 }
 
 void Solver::solve(PdpRoutePlan& plan, optimaru::DecomposedObjective<PdpRoutePlan>& calculator) {
-    checkRequiredVehicles(plan);
-    checkProfileRequests(plan);
-    const std::shared_ptr<const RequestGroups> groups = requestGroupsOf(plan);
-    checkRequestGroups(plan, *groups);
+    const std::shared_ptr<const RequestGroups> groups = checkPlan(plan);
     optimaru::check_config(config_);
     if (config_.pair_construction_heuristic && !plan.vehicles.empty())
         constructPairs(plan, config_.first_fit_decreasing, *groups);
@@ -558,9 +551,7 @@ void Solver::solve(PdpRoutePlan& plan, optimaru::DecomposedObjective<PdpRoutePla
 
 void Solver::solve(PdpRoutePlan& plan, const CalculatorFactory& makeCalculator) {
     // Check before a calculator is made or a start runs.
-    checkRequiredVehicles(plan);
-    checkProfileRequests(plan);
-    checkRequestGroups(plan, *requestGroupsOf(plan));
+    checkPlan(plan);
     optimaru::check_config(config_);
     // An empty plan is only scored.
     const bool empty = plan.nodes.empty() || plan.vehicles.empty();

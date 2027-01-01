@@ -308,6 +308,7 @@ void verifyFullAssertSolve() {
 
     Solver::Config config;
     config.time_limit = std::chrono::seconds(2);
+    config.step_limit = 5000;
     config.seed = 3;
     config.score_checks = optimaru::ScoreChecks::Full;
     // Kick early, so that ruin and recreate runs under ScoreChecks::Full too.
@@ -322,9 +323,9 @@ void verifyFullAssertSolve() {
         final = s.score;
     } catch (const optimaru::ScoreMismatchError& e) {
         corrupted = true;
-        std::printf("  ScoreCorruptionError: %s\n", e.what());
+        std::printf("  ScoreMismatchError: %s\n", e.what());
     }
-    check(!corrupted, "2s FULL_ASSERT solve without score corruption");
+    check(!corrupted, "FULL_ASSERT solve without score corruption");
     if (!corrupted) {
         const Score recomputed = ScoreCalculator::score(s);
         check(final == recomputed, "solver-reported score == full recompute");
@@ -364,6 +365,7 @@ void verifyPinnedSolve() {
 
     Solver::Config config;
     config.time_limit = std::chrono::seconds(3);
+    config.step_limit = 20000;
     config.seed = 5;
     Solver solver(config);
     solver.solve(s);
@@ -488,7 +490,7 @@ void verifyMappingAndValidation() {
             packed = packed && engine.hard == score.hard &&
                      engine.soft == static_cast<double>(score.medium * kMediumUnit + score.soft);
         }
-        check(packed, "medium fold = intoSoft(10^10), identical to the int64 packing");
+        check(packed, "medium fold = into_soft(10^10), identical to the int64 packing");
         check(toEngineScore({-1, 0, 0}) < toEngineScore({0, -900000, 0}) &&
                       toEngineScore({0, -1, 0}) < toEngineScore({0, 0, -9999999999LL}),
               "level dominance survives the mapping");
@@ -576,6 +578,7 @@ void verifyMappingAndValidation() {
             addLine(fresh, 0, {{PA_S, 100}, {PB, 100}});  // a fine order to start from
             Solver::Config config;
             config.time_limit = std::chrono::milliseconds(50);
+            config.step_limit = 20000;
             Solver(config).solve(fresh);
         } catch (const std::invalid_argument&) {
             solveThrew = true;

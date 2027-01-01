@@ -2,7 +2,7 @@ from ..._constraint import Constraint
 
 
 class PartitionImbalanceCost(Constraint):
-    """Size difference between the two sides, an opt-in objective. Default: soft, weight 0."""
+    """Size difference between the two sides. Default: soft, weight 0 (off)."""
 
     name = "partition_imbalance_cost"
     label_en = "Partition imbalance"

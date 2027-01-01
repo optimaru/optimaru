@@ -2,12 +2,11 @@
 
 import math
 import random
-from types import SimpleNamespace
 
 import pytest
 
 import optimaru.semiconductor_scheduling as fab
-from optimaru._constraint import instance_keys
+from optimaru._scoring import instance_keys
 from optimaru.semiconductor_scheduling import constraints as specs
 from optimaru.semiconductor_scheduling.constraints import (
     Constraint,
@@ -20,6 +19,8 @@ from optimaru.semiconductor_scheduling.constraints import (
 )
 from optimaru.semiconductor_scheduling.models import SemiconductorScheduleModel
 
+from .._picks import HARD_REFUSAL
+from .._settings import step_limited
 from .fab_random import instance
 
 NAMES = [
@@ -72,14 +73,6 @@ def test_module_level_instances_keep_every_default():
         assert isinstance(spec, Constraint)
         assert spec.name == name
         assert (spec.weight, spec.level, spec.exponent) == (None, None, 1.0)
-
-
-def test_every_spec_has_labels_and_descriptions_in_both_languages():
-    for spec in get_constraints():
-        cls = type(spec)
-        for attr in ("label_en", "label_ko", "description_en", "description_ko"):
-            assert getattr(cls, attr), f"{cls.__name__}.{attr} is empty"
-        assert "Default:" in (cls.__doc__ or "")
 
 
 def test_get_constraints_contract():
@@ -192,10 +185,8 @@ def test_levels_flip_both_ways():
 def test_default_solve_equals_explicit_default_constraints():
     plain = _problem(5)
     explicit = _problem(5)
-    plain = fab.solve(plain, time_limit_seconds=5, random_seed=2, parallel_solver_count=1, config=_steps(300))
-    explicit = fab.solve(
-        explicit, time_limit_seconds=5, random_seed=2, config=_steps(300), constraints=get_constraints()
-    )
+    plain = fab.solve(plain, random_seed=2, parallel_solver_count=1, config=step_limited(fab, 300))
+    explicit = fab.solve(explicit, random_seed=2, config=step_limited(fab, 300), constraints=get_constraints())
     assert plain.assignments == explicit.assignments
     assert (plain.score_hard, plain.score_soft) == (explicit.score_hard, explicit.score_soft)
 
@@ -212,31 +203,13 @@ def test_picks_score_the_result_and_the_totals_stay_complete():
         MaxQueueTimeCost(weight=0),
         specs.MachinePreferenceCost(weight=0),
     ]
-    problem = fab.solve(given, time_limit_seconds=5, random_seed=1, config=_steps(200), constraints=picks)
+    problem = fab.solve(given, random_seed=1, config=step_limited(fab, 200), constraints=picks)
     assert isinstance(problem, SemiconductorScheduleModel) and problem is not given
     assert given.model_dump() == before  # a model is not solved in place
     raw = fab.constraint_costs(problem)
     assert (problem.score_hard, problem.score_soft) == tuple(score(raw, picks))
     assert problem.makespan == raw["makespan_cost"]["costs"][0]
     assert problem.total_cycle_time == raw["cycle_time_cost"]["costs"][0]
-
-
-def _steps(count: int) -> fab.SolverConfig:
-    config = fab.SolverConfig()
-    config.stop.step_limit = count
-    return config
-
-
-HARD_REFUSAL = (
-    "constraint {q}: clip=False with a non-zero offset cannot be hard, because hard 0 must mean no "
-    "violation; use clip=True (a threshold) or another level"
-)
-
-
-def _refusal(call) -> str:
-    with pytest.raises(ValueError) as refused:
-        call()
-    return str(refused.value)
 
 
 # The raw totals of the busy instance that the hand cases below use (checked by a test).
@@ -281,35 +254,6 @@ def test_a_repeated_pick_by_hand():
     assert _engine(problem, REPEAT) == expected
 
 
-def test_identical_picks_count_twice():
-    picks = [specs.CycleTimeCost(), specs.CycleTimeCost()]
-    problem = _busy_problem()
-    assert score(fab.constraint_costs(problem), picks) == (0, -22.0)
-    assert _engine(problem, picks) == (0, -22.0)
-    assert list(fab.constraint_costs(problem, picks)) == ["cycle_time_cost", "cycle_time_cost#2"]
-
-
-def test_the_keys_follow_the_pick_order_of_each_name():
-    picks = [
-        specs.CycleTimeCost(weight=1),
-        specs.MakespanCost(),
-        specs.CycleTimeCost(weight=2),
-        specs.PinnedAssignmentsCost(),
-        specs.CycleTimeCost(weight=3),
-    ]
-    problem = _busy_problem()
-    raw = fab.constraint_costs(problem, picks)
-    assert {key: entry["weight"] for key, entry in raw.items()} == {
-        "pinned_assignments_cost": 1.0,
-        "cycle_time_cost": 1.0,
-        "cycle_time_cost#2": 2.0,
-        "cycle_time_cost#3": 3.0,
-        "makespan_cost": 1.0,
-    }
-    assert score(raw, picks) == (-2, -(11 * 6 + 11))
-    assert _engine(problem, picks) == score(raw, picks)
-
-
 @pytest.mark.parametrize(
     ("pick", "expected"),
     [
@@ -343,22 +287,6 @@ def test_offsets_by_hand_on_both_paths(pick, expected):
     assert "units" not in entry  # every constraint is global, none is scoped
     assert score(raw, [pick]) == expected
     assert _engine(problem, [pick]) == expected
-
-
-def test_offset_zero_is_the_plain_shaping():
-    """With offset 0 both modes give the plain shaping."""
-    plain = [MaxQueueTimeCost(weight=0.5), specs.CycleTimeCost(exponent=2), WeightedTardinessCost(exponent=1.5)]
-    shifted = [
-        MaxQueueTimeCost(weight=0.5, offset=0.0, clip=False),
-        specs.CycleTimeCost(exponent=2, offset=0),
-        WeightedTardinessCost(exponent=1.5, offset=0.0, clip=False),
-    ]
-    problem = _busy_problem()
-    raw = fab.constraint_costs(problem)
-    assert score(raw, shifted) == score(raw, plain)
-    assert _engine(problem, plain) == _engine(problem, shifted) == score(raw, plain)
-    for entry in raw.values():
-        assert (entry["offset"], entry["clip"]) == (0.0, True)
 
 
 def test_score_equals_the_engine_with_repeats_and_offsets():
@@ -444,7 +372,7 @@ def test_score_equals_the_engine_with_repeats_and_offsets():
 )
 def test_full_assert_solves_with_repeats_and_offsets(picks):
     problem = _problem(8)
-    problem = fab.solve(problem, random_seed=3, full_assert=True, config=_steps(300), constraints=picks)
+    problem = fab.solve(problem, random_seed=3, full_assert=True, config=step_limited(fab, 300), constraints=picks)
     raw = fab.constraint_costs(problem, picks)
     assert len(raw) == len(picks)
     python = score(raw, picks)
@@ -505,83 +433,3 @@ def test_medium_is_refused_without_a_medium_level(level):
                 fab.constraint_costs(_problem(), picks)
             with pytest.raises(ValueError, match=message):
                 score(fab.constraint_costs(_problem()), picks)
-
-
-@pytest.mark.parametrize("offset", [3.0, -3.0])
-@pytest.mark.parametrize(
-    "pick",
-    [
-        lambda offset: MachineCapacityCost(offset=offset, clip=False),  # the default level, hard
-        lambda offset: specs.LotRoutePrecedenceCost(level="hard", offset=offset, clip=False),
-        lambda offset: specs.MakespanCost(level=Level.HARD, offset=offset, clip=False),  # an objective moved to hard
-    ],
-    ids=["capacity-default-hard", "precedence-level-hard", "makespan-moved-to-hard"],
-)
-def test_the_literal_offset_is_refused_on_hard_on_every_path(pick, offset):
-    """On hard a positive offset would reward a total without a violation: here MachineCapacityCost(offset=26,
-    clip=False) would score +26 and cancel the 26 of the precedences. A negative one would charge such a total.
-    The engine and the `score()` mirror refuse it with the same message, alone and as a repeat.
-    """
-    spec = pick(offset)
-    message = HARD_REFUSAL.format(q=repr(spec.name))
-    picks = [*get_constraints(), spec]  # a repeat next to the defaults
-    problem = _busy_problem()
-    assert _refusal(lambda: fab.solve(problem.model_copy(deep=True), time_limit_seconds=0, constraints=[spec])) == (
-        message
-    )
-    assert _refusal(lambda: fab.solve(problem.model_copy(deep=True), config=_steps(10), constraints=picks)) == message
-    assert _refusal(lambda: _engine(problem, [spec])) == message
-    assert _refusal(lambda: _engine(problem, picks)) == message
-    assert _refusal(lambda: fab.constraint_costs(problem, [spec])) == message
-    assert _refusal(lambda: score(fab.constraint_costs(problem), [spec])) == message
-    assert _refusal(lambda: score(fab.constraint_costs(problem), picks)) == message
-
-
-@pytest.mark.parametrize("offset", [3.0, -3.0])
-def test_the_same_literal_pick_on_soft_is_accepted(offset):
-    """-(0 - offset) for a capacity total of 0, on soft, next to the hard defaults."""
-    pick = MachineCapacityCost(level="soft", offset=offset, clip=False)
-    expected = (0, offset)
-    problem = _busy_problem()
-    assert score(fab.constraint_costs(problem), [pick]) == expected
-    raw = fab.constraint_costs(problem, [pick])
-    assert (raw["machine_capacity_cost"]["level"], raw["machine_capacity_cost"]["clip"]) == ("soft", False)
-    assert score(raw, [pick]) == expected
-    assert _engine(problem, [pick]) == expected
-    defaults = _engine(problem, get_constraints())
-    picks = [*get_constraints(), pick]
-    engine = _engine(problem, picks)
-    assert engine == score(fab.constraint_costs(problem), picks)
-    assert (engine.hard, engine.soft) == (defaults.hard, pytest.approx(defaults.soft + offset))
-    solved = problem.model_copy(deep=True)
-    solved = fab.solve(solved, random_seed=1, config=_steps(50), constraints=picks)
-    assert tuple(score(fab.constraint_costs(solved), picks)) == pytest.approx((solved.score_hard, solved.score_soft))
-
-
-@pytest.mark.parametrize(
-    ("pick", "expected"),
-    [
-        (MachineCapacityCost(offset=3.0), (0, 0.0)),  # clip=True on hard: a threshold, a raw 0 stays 0
-        (specs.PinnedAssignmentsCost(offset=-3.0), (-5, 0.0)),  # 2 + 3
-        (specs.PinnedAssignmentsCost(clip=False), (-2, 0.0)),  # clip=False with offset 0: the plain shaping
-        (specs.PinnedAssignmentsCost(offset=0.0, clip=False), (-2, 0.0)),
-        (specs.MakespanCost(level="hard", offset=5.0), (-6, 0.0)),  # 11 - 5
-    ],
-)
-def test_the_allowed_combinations_on_hard(pick, expected):
-    problem = _busy_problem()
-    assert score(fab.constraint_costs(problem), [pick]) == expected
-    assert score(fab.constraint_costs(problem, [pick]), [pick]) == expected
-    assert _engine(problem, [pick]) == expected
-
-
-def test_the_refusal_comes_after_every_knob_of_a_duck_typed_pick():
-    """The check runs after all knobs of a pick are read: the level it ends on decides."""
-    name = "machine_capacity_cost"
-    problem = _busy_problem()
-    moved = SimpleNamespace(name=name, weight=None, level="soft", exponent=1.0, offset=3.0, clip=False)
-    assert _engine(problem, [moved]) == score(fab.constraint_costs(problem), [moved]) == (0, 3.0)
-    kept = SimpleNamespace(name=name, weight=None, level=None, exponent=1.0, offset=3.0, clip=False)
-    message = HARD_REFUSAL.format(q=repr(name))
-    assert _refusal(lambda: _engine(problem, [kept])) == message
-    assert _refusal(lambda: score(fab.constraint_costs(problem), [kept])) == message

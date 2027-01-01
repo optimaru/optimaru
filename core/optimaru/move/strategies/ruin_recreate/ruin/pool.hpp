@@ -27,18 +27,18 @@ class RuinPool {
     using Traits = SolutionTraits<Solution>;
 
 public:
-    RuinPool(const RuinRecreateSettings& lns,
+    RuinPool(const RuinRecreateSettings& settings,
              const std::vector<std::unique_ptr<RuinOperator<Solution>>>& custom)
-        : sisr_(lns.sisr_max_string_removals, lns.sisr_max_string_size),
+        : sisr_(settings.sisr_max_string_removals, settings.sisr_max_string_size),
           operators_{&random_, &related_, &worst_} {
         // Sequence shape only: on assignment both fall back to the random ruin, which would triple
         // its selection weight.
         if constexpr (Traits::shape == Shape::Sequence) {
-            if (lns.sisr_ruin) operators_.push_back(&sisr_);
-            if (lns.route_ruin) operators_.push_back(&route_);
+            if (settings.sisr_ruin) operators_.push_back(&sisr_);
+            if (settings.route_ruin) operators_.push_back(&route_);
         }
         for (const auto& op : custom) operators_.push_back(op.get());
-        selector_ = make_operator_selection_scheme(lns, operators_.size());
+        selector_ = make_operator_selection_scheme(settings, operators_.size());
     }
 
     // operators_ points at the members.

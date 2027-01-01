@@ -22,20 +22,11 @@ terms are fixed::
         a day
 """
 
-from collections.abc import Callable, Iterable, Sequence
-from typing import Any, Literal, NamedTuple, Protocol, TypedDict, overload
+from collections.abc import Callable, Iterable
+from typing import Any, Literal, Protocol, TypedDict, overload
 
-from optimaru.moves import MoveLibrary
-
-class ConstraintInfo(NamedTuple):
-    """One row of the constraint catalog."""
-
-    name: str
-    default_level: Literal["hard", "medium", "soft"]
-    default_weight: float
-    level_flippable: bool
-    reward: bool
-    default_enabled: bool
+from .. import _settings
+from .._settings import ConstraintInfo as ConstraintInfo
 
 def constraint_info() -> list[ConstraintInfo]:
     """The constraint catalog of the canonical domain, in list_constraints() order. The last row, disruption_cost,
@@ -126,6 +117,7 @@ class SolverConfig:
     def __init__(
         self,
         *,
+        construction: dict[str, object] | None = None,
         stop: dict[str, object] | None = None,
         perturbation: dict[str, object] | None = None,
         strategies: dict[str, object] | None = None,
@@ -141,35 +133,15 @@ class SolverConfig:
         """Every setting by group and name: the shape of a request's ``solver_parameters``."""
         ...
 
-    class Construction:
+    class Construction(_settings.Construction):
         """``config.construction``: The first solution s0."""
-
-        portfolio: str
-        """The construction portfolio: "off" (default), "rotate" (start i of a multi-start run uses construction i
-        mod n) or "best" (every start runs every registered construction and keeps the best). Under a portfolio
-        a construction stops at the time limit, which may leave elements unassigned or hard constraints broken.
-        See docs/build-extensions.md, "Constructions of your own".
-        """
-        portfolio_seconds: float
-        """"best": the wall time all constructions of a start may take together; 0 = a tenth of the time limit.
-        "best" is not reproducible for a seed, "rotate" is (while the construction finishes within the time
-        limit).
-        """
 
     construction: Construction
     """The first solution s0."""
 
-    class Stop:
+    class Stop(_settings.Stop):
         """``config.stop``: When the search stops: the first limit reached."""
 
-        time_limit_seconds: float
-        """Wall-clock budget (30 s)."""
-        unimproved_time_limit_seconds: float
-        """Stop after this long without a new best; 0 = off."""
-        step_limit: int
-        """Steps of the local search; 0 = no limit."""
-        unimproved_step_limit: int
-        """Stop after this many steps without a new best; 0 = off."""
         target_score: tuple[int, float]
         """Stop once the best score reaches this (hard, soft). (0, -inf) stops at the first feasible solution.
         Default: unreachable.
@@ -178,21 +150,8 @@ class SolverConfig:
     stop: Stop
     """When the search stops: the first limit reached."""
 
-    class Perturbation:
+    class Perturbation(_settings.Perturbation):
         """``config.perturbation``: When a stalled search is kicked, and the kick: a large ruin & recreate taken whatever it scores."""
-
-        enabled: bool
-        """Ruin-and-recreate kicks when the search stalls."""
-        unimproved_steps: int
-        """The least steps without improvement before a kick."""
-        min_ruin_fraction: float
-        """The smallest share of the lessons one kick ruins."""
-        max_ruin_fraction: float
-        """The largest share of the lessons one kick ruins."""
-        max_ruin_count: int
-        """The most lessons one kick ruins."""
-        polish_steps: int
-        """Hill-climbing steps after each kick."""
 
     perturbation: Perturbation
     """When a stalled search is kicked, and the kick: a large ruin & recreate taken whatever it scores."""
@@ -202,8 +161,7 @@ class SolverConfig:
 
         ruin_recreate_weight: float
         """Relative weight of ruin and recreate as an ordinary move, judged by the acceptance. One costs ruin count
-        * slot_room_count evaluations. Negative (default) = 0.2 / slot_room_count when that count is in
-        900..1300, else 0. 0 = off.
+        * slot_room_count evaluations. 0 (default) = off.
         """
         ruin_recreate_max_ruin: int
         """The most lessons one such move ruins (12)."""
@@ -215,15 +173,8 @@ class SolverConfig:
     strategies: Strategies
     """A step's move: built-in strategies, each with its weight as its share of steps."""
 
-    class CustomMoves:
+    class CustomMoves(_settings.CustomMoves):
         """``config.custom_moves``: A step's move: your own moves in C++ (`optimaru.moves`), by their share of all steps."""
-
-        libraries: Sequence[MoveLibrary]
-        """Moves of your own in C++, from `optimaru.moves.build` or `optimaru.moves.load`. None by default. See
-        docs/move-libraries.md.
-        """
-        library_share: float
-        """The part of all steps, 0 to 1, that the libraries' moves take together (0.1)."""
 
     custom_moves: CustomMoves
     """A step's move: your own moves in C++ (`optimaru.moves`), by their share of all steps."""
@@ -259,30 +210,15 @@ class SolverConfig:
     acceptance: Acceptance
     """Whether the candidate becomes the current solution."""
 
-    class RuinRecreate:
+    class RuinRecreate(_settings.RuinRecreate):
         """``config.ruin_recreate``: The ruin operators, their adaptive selection and the repair, shared by the kick and the strategies that ruin."""
-
-        operator_decay: float
-        """How slowly the operator weights adapt; higher is slower."""
-        rewards: list[float]
-        """Rewards for the outcomes NEW_BEST, BETTER, ACCEPTED, REJECTED (exactly 4)."""
 
     ruin_recreate: RuinRecreate
     """The ruin operators, their adaptive selection and the repair, shared by the kick and the strategies that ruin."""
 
-    class Run:
+    class Run(_settings.Run):
         """``config.run``: Seeds, parallel starts and debugging aids."""
 
-        random_seed: int
-        """0 = a random seed. Any other value is reproducible, except with several starts and a target score: which
-        start reaches it first can differ.
-        """
-        parallel_solver_count: int
-        """Independent parallel starts, start i with random_seed + i and the full budget; the best solution wins. A
-        start that reaches `stop.target_score` stops the others. Default 1.
-        """
-        full_assert: bool
-        """Check the incremental score against a full recompute after every move (debugging, very slow)."""
         on_new_best: Callable[[int, Score], None] | None
         """on_new_best(step, score), called on every new best solution. Takes the GIL, so it is safe from the
         threads of a multi-start.
@@ -542,6 +478,7 @@ class canon:
         def __init__(
             self,
             *,
+            construction: dict[str, object] | None = None,
             stop: dict[str, object] | None = None,
             cost: dict[str, object] | None = None,
             perturbation: dict[str, object] | None = None,
@@ -558,14 +495,17 @@ class canon:
             """Every setting by group and name: the shape of a request's ``solver_parameters``."""
             ...
 
-        class Stop:
+        class Construction(_settings.Construction):
+            """``config.construction``: The first solution s0."""
+
+        construction: Construction
+        """The first solution s0."""
+
+        class Stop(_settings.Stop):
             """``config.stop``: When the search stops: the first limit reached."""
 
-            time_limit_seconds: float
-            unimproved_time_limit_seconds: float
-            step_limit: int
-            unimproved_step_limit: int
             target_score: tuple[int, float]
+            """(hard, soft): stop once the best score reaches this. (0, -inf) stops at the first feasible solution."""
 
         stop: Stop
         """When the search stops: the first limit reached."""
@@ -579,15 +519,8 @@ class canon:
         cost: Cost
         """What a solution is scored on, beyond the constraints passed to solve()."""
 
-        class Perturbation:
+        class Perturbation(_settings.Perturbation):
             """``config.perturbation``: When a stalled search is kicked, and the kick: a large ruin & recreate taken whatever it scores."""
-
-            enabled: bool
-            unimproved_steps: int
-            min_ruin_fraction: float
-            max_ruin_fraction: float
-            max_ruin_count: int
-            polish_steps: int
 
         perturbation: Perturbation
         """When a stalled search is kicked, and the kick: a large ruin & recreate taken whatever it scores."""
@@ -604,7 +537,7 @@ class canon:
         strategies: Strategies
         """A step's move: built-in strategies, each with its weight as its share of steps."""
 
-        class CustomMoves:
+        class CustomMoves(_settings.CustomMoves):
             """``config.custom_moves``: A step's move: this use case's own moves, each with an equal part of their share of steps (one part stays with the small moves); and your own in C++ (`libraries`)."""
 
             smart_class_swap: bool
@@ -621,12 +554,6 @@ class canon:
             soft or left out. A tight timetable has few slots without a clash, so it looks at more than the swap
             does.
             """
-            libraries: Sequence[MoveLibrary]
-            """Moves of your own in C++, from `optimaru.moves.build` or `optimaru.moves.load`. None by default. See
-            docs/move-libraries.md.
-            """
-            library_share: float
-            """The part of all steps, 0 to 1, that the libraries' moves take together (0.1)."""
 
         custom_moves: CustomMoves
         """A step's move: this use case's own moves, each with an equal part of their share of steps (one part stays with the small moves); and your own in C++ (`libraries`)."""
@@ -661,22 +588,17 @@ class canon:
         acceptance: Acceptance
         """Whether the candidate becomes the current solution."""
 
-        class RuinRecreate:
+        class RuinRecreate(_settings.RuinRecreate):
             """``config.ruin_recreate``: The ruin operators, their adaptive selection and the repair, shared by the kick and the strategies that ruin."""
-
-            operator_decay: float
-            rewards: list[float]
 
         ruin_recreate: RuinRecreate
         """The ruin operators, their adaptive selection and the repair, shared by the kick and the strategies that ruin."""
 
-        class Run:
+        class Run(_settings.Run):
             """``config.run``: Seeds, parallel starts and debugging aids."""
 
-            random_seed: int
-            parallel_solver_count: int
-            full_assert: bool
             on_new_best: Callable[[int, Score], None] | None
+            """Called with (step, score) on every new best solution."""
 
         run: Run
         """Seeds, parallel starts and debugging aids."""

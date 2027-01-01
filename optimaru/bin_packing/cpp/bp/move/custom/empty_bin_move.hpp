@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <random>
 #include <utility>
 #include <vector>
@@ -23,6 +24,16 @@ namespace bp {
 // moved items) per move.
 class EmptyBinMove final : public optimaru::MoveOperator<BinPackingProblem> {
 public:
+    static constexpr const char* kSetting = "empty_bin";
+    static constexpr bool kDefaultOn = true;
+    static constexpr const char* kDescription =
+            "move every item of one light bin into the other bins in a single step. Checks the "
+            "capacity only.";
+
+    template <typename Config>
+    static std::unique_ptr<EmptyBinMove> from(const Config& config) {
+        return std::make_unique<EmptyBinMove>(config.empty_bin_candidates);
+    }
     explicit EmptyBinMove(int candidates) : candidates_(std::max(1, candidates)) {}
 
     const char* name() const override { return "emptyBin"; }

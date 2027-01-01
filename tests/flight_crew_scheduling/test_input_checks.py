@@ -14,6 +14,8 @@ from optimaru.flight_crew_scheduling.models import (
     FlightModel,
 )
 
+from .._settings import step_limited
+
 DAY0 = datetime(2026, 8, 10)
 
 
@@ -48,7 +50,9 @@ def test_a_seat_without_a_required_skill_costs_nothing_on_every_path():
     assert fc.constraint_costs(core)["required_skill_cost"]["costs"] == [0.0, 0.0]
     # The default solve and the same constraints as picks.
     for constraints in (None, get_constraints()):
-        solved = fc.solve(schedule(), time_limit_seconds=0.2, random_seed=1, full_assert=True, constraints=constraints)
+        solved = fc.solve(
+            schedule(), config=step_limited(fc, 10_000), random_seed=1, full_assert=True, constraints=constraints
+        )
         assert (solved.score_hard, solved.score_soft) == (0, 0.0)
 
 

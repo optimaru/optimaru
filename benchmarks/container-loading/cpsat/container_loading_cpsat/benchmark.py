@@ -22,7 +22,6 @@ from . import model as cpsat
 NAME = "container-loading"
 #: Scored from the positions, for both solvers (see `evaluator`).
 PACKAGE = "container_loading_cpsat.evaluator"
-CPSAT_EXACT = True
 # The model is exact for what it covers; what it does and does not prove is in the README.
 CPSAT_CAVEAT = ""
 

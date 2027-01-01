@@ -21,7 +21,7 @@ namespace optimaru {
 // pool only in its traits lets the search weigh leaving an element out.
 template <typename Solution>
 int construction_pool(const Solution& solution, const ConstructionSettings& config) {
-    const int pool = optimaru::unassigned_list_of<SolutionTraits<Solution>>(solution);
+    const int pool = unassigned_list_of<SolutionTraits<Solution>>(solution);
     if (pool >= 0) return pool;
     return config.solve != nullptr ? config.solve->unassigned_list : -1;
 }
@@ -30,7 +30,6 @@ int construction_pool(const Solution& solution, const ConstructionSettings& conf
 // order, at the (list, position) with the best score at that point. Once config.stop_requested
 // answers true, the rest go without a scan: into the unassigned list when there is one, else to the
 // ends of the lists in turn.
-
 template <typename Solution>
 void cheapest_insertion(Editor<Solution>& editor, const ConstructionSettings& config) {
     using Traits = SolutionTraits<Solution>;
@@ -49,14 +48,14 @@ void cheapest_insertion(Editor<Solution>& editor, const ConstructionSettings& co
     for (int e = 0; e < element_count; ++e) {
         if (!assigned[e]) unassigned.push_back(e);
     }
-    const std::vector<int> order = optimaru::initialization_order(unassigned, config.difficulty);
+    const std::vector<int> order = initialization_order(unassigned, config.difficulty);
     std::size_t next = 0;
     for (; next < order.size(); ++next) {
         if (config.stop_requested && config.stop_requested()) break;
-        optimaru::place_cheapest_insertion_full_scan(editor, order[next]);
+        place_cheapest_insertion_full_scan(editor, order[next]);
     }
     if (next == order.size()) return;  // not told to stop: the default path ends here
-    const int pool = optimaru::construction_pool(solution, config);
+    const int pool = construction_pool(solution, config);
     // A pool out of range is a broken trait: treat it as none. A use case whose elements are linked
     // (pairs, a fixed list) must name its pool in its traits, or a stopped construction may split
     // them.

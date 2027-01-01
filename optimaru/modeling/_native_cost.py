@@ -1,4 +1,6 @@
-"""The functions of a model, and what the engine calls in place of one: a cost function that is not Python."""
+"""The types that describe a model's functions, and `NativeCost`, a compiled function the engine calls instead of
+Python.
+"""
 
 from __future__ import annotations
 
@@ -22,7 +24,7 @@ class Function:
 
 @dataclass(frozen=True)
 class Shape:
-    """What the functions of a model are called with."""
+    """The sizes of a model, which decide what its functions are called with."""
 
     units: int
     """The number of values, or of lists."""
@@ -38,9 +40,8 @@ class Shape:
 class NativeCost:
     """A compiled cost function and the data it reads.
 
-    The addresses are used as they are, without the GIL and from several threads at once.
-    ``keep`` holds what they point into (the loaded library, the arrays), so that it lives as
-    long as this object does.
+    The engine calls the address without the GIL and from several threads at once. ``keep`` holds the objects that the
+    addresses point into (the loaded library, the arrays), so they live as long as this object.
     """
 
     name: str
@@ -54,7 +55,7 @@ class NativeCost:
 
 
 def checked_native(native: Any, name: str) -> NativeCost | str | bool:
-    """What ``native=`` says of the function ``name``: a copy, "auto" or False."""
+    """Check the ``native=`` of the function ``name`` and return it as a `NativeCost`, "auto" or False."""
     if native is False or isinstance(native, str) and native == "auto":
         return native
     if isinstance(native, ctypes._CFuncPtr):

@@ -2,7 +2,7 @@ from ..._constraint import Constraint
 
 
 class RouteDurationCost(Constraint):
-    """Total route time including waits and service. Default: soft, weight 0 (opt-in)."""
+    """Total route time including waits and service. Default: soft, weight 0 (off)."""
 
     name = "route_duration_cost"
     label_en = "Route duration"

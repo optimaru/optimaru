@@ -20,6 +20,7 @@ from .._constraint import ParameterUse, is_set
 from .._models import SolveRequest, StrictModel, entities_by_id, solution_dict, solve_model_request
 from .._solve import DisruptionReport, disruption_report
 from . import _core
+from .constraints import DisruptionCost
 
 __all__ = [
     "GENDERS",
@@ -310,8 +311,6 @@ def disruption(solved, reference) -> DisruptionReport:
     ``changed``: the stays in another bed, or now without one (what `DisruptionCost` counts). ``by_unit``: the
     same by the bed id they left. Stays the reference leaves out, or leaves without a bed, never count.
     """
-    from .constraints import DisruptionCost
-
     plan = with_initial_solution(solved, solved).to_core()
     earlier = with_initial_solution(solved, reference).to_core()
     # The engine's values: the beds, then "no bed" (never in a reference).

@@ -85,9 +85,9 @@ def pdp_li_lim_block(cases: list[dict]) -> str:
     if full:
         lines += [
             "",
-            f"**Engine on {len(full)} whole instances**, beside the best-known solution (which ranks by",
-            "fewest vehicles first, then distance, on unrounded distances — a reference, not this",
-            "harness's objective):",
+            f"**Engine on {len(full)} whole instances**, beside the best-known solution, which ranks by",
+            "fewest vehicles first, then distance, on unrounded distances. It is a reference, not",
+            "this harness's objective.",
             "",
             "| Instance | Requests | Best known | engine | Distance vs best known |",
             "| --- | ---: | --- | --- | ---: |",

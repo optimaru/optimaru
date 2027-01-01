@@ -20,6 +20,7 @@ from .._constraint import ParameterUse
 from .._models import SolveConfigBase, SolveRequest, StrictModel, entities_by_id, solution_dict, solve_model_request
 from .._solve import DisruptionReport, disruption_report
 from . import _core
+from .constraints import DisruptionCost
 
 __all__ = [
     "AirportModel",
@@ -39,19 +40,19 @@ __all__ = [
 ]
 
 _EPOCH_DATE = date(1970, 1, 1)
-_EPOCH_DATETIME = datetime(1970, 1, 1)
+_EPOCH_DATETIME = datetime(1970, 1, 1, tzinfo=timezone.utc)
 
 
 def datetime_to_minutes(value: datetime) -> int:
     """Minutes from the epoch; a naive datetime is UTC."""
-    if value.tzinfo is not None:
-        value = value.astimezone(timezone.utc).replace(tzinfo=None)
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
     return int((value - _EPOCH_DATETIME) // timedelta(minutes=1))
 
 
 def minutes_to_datetime(minutes: int) -> datetime:
     """The naive UTC datetime of `minutes` from the epoch."""
-    return _EPOCH_DATETIME + timedelta(minutes=minutes)
+    return (_EPOCH_DATETIME + timedelta(minutes=minutes)).replace(tzinfo=None)
 
 
 def _date_to_day(value: date) -> int:
@@ -192,8 +193,7 @@ class FlightCrewScheduleModel(StrictModel):
         airports, employees, flights = schedule.airports, schedule.employees, schedule.flights
         return cls(
             airports=[
-                AirportModel(code=a.code, name=a.name, latitude=a.latitude, longitude=a.longitude)
-                for a in schedule.airports
+                AirportModel(code=a.code, name=a.name, latitude=a.latitude, longitude=a.longitude) for a in airports
             ],
             employees=[
                 EmployeeModel(
@@ -203,7 +203,7 @@ class FlightCrewScheduleModel(StrictModel):
                     skills=list(e.skills),
                     unavailable_days=sorted(_day_to_date(d) for d in e.unavailable_days),
                 )
-                for e in schedule.employees
+                for e in employees
             ],
             flights=[
                 FlightModel(
@@ -213,7 +213,7 @@ class FlightCrewScheduleModel(StrictModel):
                     arrival_airport=airports[f.arrival_airport].code,
                     arrival_utc_date_time=minutes_to_datetime(f.arrival_utc),
                 )
-                for f in schedule.flights
+                for f in flights
             ],
             flight_assignments=[
                 FlightAssignmentModel(
@@ -276,8 +276,6 @@ def disruption(solved, reference) -> DisruptionReport:
     counts). ``by_unit``: the same by the employee id they left. Assignments the reference leaves out are new
     and never count.
     """
-    from .constraints import DisruptionCost
-
     solved = solved if isinstance(solved, FlightCrewScheduleModel) else FlightCrewScheduleModel.model_validate(solved)
     plan = disruption_reference(solved, solved)
     units = [employee.id for employee in solved.employees]

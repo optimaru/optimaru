@@ -9,26 +9,18 @@ add_library(vrp_core
 )
 target_include_directories(vrp_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(vrp_core PUBLIC optimaru)
-target_compile_options(vrp_core PRIVATE -Wall -Wextra)
-
-find_package(Threads REQUIRED)
-target_link_libraries(vrp_core PUBLIC Threads::Threads)
 
 add_executable(vrp_demo main.cpp)
 target_link_libraries(vrp_demo PRIVATE vrp_core)
-target_compile_options(vrp_demo PRIVATE -Wall -Wextra)
 
 add_executable(vrp_test ${OPTIMARU_TESTS_DIR}/vehicle_routing/cpp/vrp_test.cpp)
 target_link_libraries(vrp_test PRIVATE vrp_core)
-target_compile_options(vrp_test PRIVATE -Wall -Wextra)
 
 add_executable(vrp_plugin_test ${OPTIMARU_TESTS_DIR}/vehicle_routing/cpp/vrp_plugin_test.cpp)
 target_link_libraries(vrp_plugin_test PRIVATE vrp_core)
-target_compile_options(vrp_plugin_test PRIVATE -Wall -Wextra)
 
 add_executable(vrp_group_moves_test ${OPTIMARU_TESTS_DIR}/vehicle_routing/cpp/vrp_group_moves_test.cpp)
 target_link_libraries(vrp_group_moves_test PRIVATE vrp_core)
-target_compile_options(vrp_group_moves_test PRIVATE -Wall -Wextra)
 
 add_test(NAME vrp_test COMMAND vrp_test)
 add_test(NAME vrp_plugin_test COMMAND vrp_plugin_test)

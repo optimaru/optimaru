@@ -78,7 +78,7 @@ def steps(count, seed=0, **groups):
     return config
 
 
-# -- the models: every kind of constraint on both shapes -------------------------------------
+# The models: every kind of constraint on both shapes
 
 RNG = random.Random(4)
 SIZE = [RNG.randint(1, 9) for _ in range(14)]
@@ -221,7 +221,7 @@ def test_parallel_starts_need_a_native_copy_of_every_constraint():
     om.solve(model, config=steps(10))  # some native, some Python: one start
 
 
-# -- where Python is asked -------------------------------------------------------------------
+# Where Python is asked
 
 
 @pytest.mark.parametrize("starts", [1, 3])
@@ -305,7 +305,7 @@ def test_the_python_answer_is_checked(starts):
     solve(-2)  # a reward
 
 
-# -- the distance ----------------------------------------------------------------------------
+# The distance
 
 
 @BOTH
@@ -342,7 +342,7 @@ def test_equal_distances_and_a_long_nearby_list_keep_their_order():
         assert solved[0] == solved[1]
 
 
-# -- the GIL, on_new_best and Ctrl-C ---------------------------------------------------------
+# The GIL, on_new_best and Ctrl-C
 
 
 @pytest.mark.parametrize("starts", [1, 2])
@@ -423,7 +423,7 @@ def test_ctrl_c_ends_a_native_solve(starts, stage, entities, values):
             child.kill()
 
 
-# -- what a native copy can be ---------------------------------------------------------------
+# What a native copy can be
 
 
 def test_the_data_of_a_native_copy_is_handed_over():

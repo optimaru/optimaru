@@ -1,11 +1,13 @@
-"""A small made-up roster: numbered workers, lettered locations and skills, three eight-hour shift codes. The same
-arguments always give the same request.
+"""Made-up rosters. The same arguments always give the same one.
+
+`generate_demo_data` is a small request: numbered workers, lettered locations and skills, three eight-hour shift
+codes. `make_random_roster` is an engine object with random skills and days.
 """
 
 import random
 from collections import Counter
 
-from ._core import minutes
+from ._core import Employee, EmployeeSchedule, Shift, minutes
 from .constraints import MaxConsecutiveDaysCost, MaxWeeklyMinutesCost, ShiftCoverageCost, UnassignedShiftsCost
 from .models import (
     ScheduleRequest,
@@ -16,7 +18,7 @@ from .models import (
     default_constraints,
 )
 
-__all__ = ["generate_demo_data"]
+__all__ = ["generate_demo_data", "make_random_roster"]
 
 SKILLS = ("Skill A", "Skill B", "Skill C")
 START_HOURS = {"Night": 0, "Morning": 8, "Evening": 16}
@@ -97,3 +99,30 @@ def generate_demo_data(seed: int = 7, workers: int = 12, days: int = 14) -> Sche
             ],
         ),
     )
+
+
+def make_random_roster(days=5, shifts_per_day=4, employees=6, skills=("Skill A", "Skill B", "Skill C"), seed=0):
+    """A random unassigned EmployeeSchedule for demos and tests.
+
+    Each employee has some of the `skills` and a few unavailable and desired days; each shift needs one skill.
+    """
+    rng = random.Random(seed)
+    emps = []
+    for e in range(employees):
+        subset = {s for s in skills if rng.random() < 0.6} or {rng.choice(skills)}
+        emps.append(
+            Employee(
+                name=f"Employee {e}",
+                skills=subset,
+                unavailable_dates={d for d in range(days) if rng.random() < 0.1},
+                desired_dates={d for d in range(days) if rng.random() < 0.15},
+            )
+        )
+    shifts = []
+    sid = 0
+    for d in range(days):
+        for k in range(shifts_per_day):
+            start = minutes(d, 7 if k % 2 == 0 else 15, 0)
+            shifts.append(Shift(f"Shift {sid}", start, start + 8 * 60, "Location A", skills[sid % len(skills)]))
+            sid += 1
+    return EmployeeSchedule(emps, shifts)

@@ -3,25 +3,27 @@
 Add a constraint to bin packing in six steps, from a change in Python to one that every solve uses by default.
 Each step is complete by itself: stop at the first one that does what you need.
 The engine's contracts are in [Extending a use case](../../extending.md);
-the model and its five constraints are in the [guide](README.md).
+the model and its constraints are in the [guide](README.md).
 
 | Step | What you do | What it touches |
 | --- | --- | --- |
 | [1](#1-change-a-constraint-that-exists) | Reweight, drop, re-level or shape a constraint that exists | a Python call |
-| [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header, two lines of C++, one Python class |
-| [3](#3-check-it) | Prove it right | hand cases, the full recompute's raw total, the reference scorer, the lists in the tests |
+| [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header, one Python class |
+| [3](#3-check-it) | Prove it right | one test file, one row in the guide |
 | [4](#4-make-it-cheaper-per-move) | Cut what it costs per move | the header |
-| [5](#5-put-it-on-the-default-path) | Turn it on by default | the weight, the term in the full recompute |
+| [5](#5-put-it-on-the-default-path) | Turn it on by default | the weight, the scores the tests state |
 | [6](#6-measure) | Show what it costs and what it buys | no code |
+
+You write no name into a list. The build makes the lists of constraints and moves from the files (`scripts/catalog.py`), in the order of the file names. The draft pull request [Example of adding a cost](https://github.com/optimaru/optimaru/pull/376) has the files of steps 2 to 4.
 
 The example is `loadBalanceCost`: how far the load of a bin in use is below the even share. The even share is the total weight divided by the fewest bins that could hold it.
 
 ## How a packing is scored
 
 - The score is kept per **unit**: one bin. Its **members** are the items assigned to it.
-- A change moves one item and a swap two, so only the bins they leave and join are scored again. The use case's own moves (`EmptyBinMove`, `RepackMove`, `TradeMove`) change several items at once and take most of a step.
+- A change moves one item and a swap two, so only the bins they leave and join are scored again. The use case's own moves, in `cpp/bp/move/custom/`, change several items at once and take most of a step.
 - Every solve searches on an assembly of the components in `cpp/bp/score/constraint/`: the default one, `defaultConstraints()`, or the ones you pass as `constraints=`.
-- A default solve reports the score of the full recompute, `ScoreCalculator::score()` in [`score_calculator.cpp`](../../../optimaru/bin_packing/cpp/bp/score/calculation/score_calculator.cpp): the four defaults written out by hand. `bp_plugin_test` checks that both give the same score.
+- The full recompute, `ScoreCalculator::score()` in [`score_calculator.cpp`](../../../optimaru/bin_packing/cpp/bp/score/calculation/score_calculator.cpp), scores a finished packing with the same components, built from nothing. The tests compare the incremental score with it.
 
 ## 1. Change a constraint that exists
 
@@ -78,14 +80,9 @@ Its base is one of two in [`score/constraint/common.hpp`](../../../optimaru/bin_
 
 namespace bp {
 
-// Soft, off by default (weight 0): loadBalanceCost — the load a bin in use is
-// short of the even share. The even share is the total item weight divided by
-// the fewest bins that could hold it, ceil(total / binCapacity), rounded
-// down. Raw cost per bin = max(0, share - load) for a bin holding at least one
-// item, so 0 = every bin in use carries its share (an empty bin costs 0).
-//
-// No delta contract: the clamp makes the cost a function of the whole bin,
-// not a sum of per-item terms (see binCapacityCost).
+// Off by default (weight 0). Load below the even share. Per bin in use: max(0, share - load), where
+// the share is the total weight divided by the fewest bins that could hold it, rounded down.
+// Without a delta: the clamp makes an item's share depend on the whole bin.
 struct LoadBalanceCost final : BpUnitConstraint {
     static constexpr double kDefaultWeight = 0.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
@@ -118,22 +115,14 @@ Rules for the component:
 - `kDefaultWeight` and `kDefaultLevel` are declared here and nowhere else. The level is `Hard` or `Soft`; this use case has no medium level.
 - A hard constraint returns whole numbers: count weight, items or bins in `int64`.
 
-**2. The assembly**, `cpp/bp/constraints.hpp`: include the header and add one line to `defaultConstraints()`, before `UsedBinsCost`:
-
-```cpp
-    assembly.emplace<LoadBalanceCost>();
-```
-
-Python sees only constraints listed here. At weight 0 it changes no default score.
-
-**3. The Python spec**, `optimaru/bin_packing/_constraints/load_balance_cost.py`:
+**2. The Python spec**, `optimaru/bin_packing/_constraints/load_balance_cost.py`:
 
 ```python
 from ..._constraint import Constraint
 
 
 class LoadBalanceCost(Constraint):
-    """Load a bin in use is short of the even share, per bin. Opt-in: soft, weight 0."""
+    """Load below the even share, per bin in use. Default: soft, weight 0 (off)."""
 
     name = "load_balance_cost"
     label_en = "Load balance"
@@ -143,12 +132,12 @@ class LoadBalanceCost(Constraint):
         "the fewest bins that could hold it. 0 means every bin in use carries at least its share."
     )
     description_ko = (
-        "사용한 상자마다 담긴 무게가 균등 몫에 못 미치는 양을 더합니다. 균등 몫은 전체 물건 무게를 "
-        "그 무게를 담을 수 있는 최소 상자 수로 나눈 값입니다. 0이면 사용한 상자가 모두 균등 몫 이상을 담고 있습니다."
+        "사용한 상자마다 평균 무게에 모자라는 양을 더합니다. 평균 무게는 전체 물품 무게를 "
+        "그 무게를 담을 수 있는 최소 상자 수로 나눈 값입니다. 0이면 사용한 상자마다 평균 이상을 담고 있습니다."
     )
 ```
 
-**4. Its default instance**, in `optimaru/bin_packing/constraints.py`: the import `from ._constraints.load_balance_cost import LoadBalanceCost`, `load_balance_cost = LoadBalanceCost()` with the other instances, that instance in `_DEFAULTS` before `used_bins_cost` (the catalog lists the global last), and both names in `__all__`.
+The file name is the class name in snake_case, for the header too: `lifo_cost.hpp` holds `LifoCost`. At weight 0 the constraint changes no default score.
 
 Build and use it:
 
@@ -156,6 +145,8 @@ Build and use it:
 export OPTIMARU_USE_CASES=bin_packing
 uv sync                                    # rebuilds optimaru.bin_packing._core
 ```
+
+The build also rewrites `optimaru/bin_packing/_catalog.py`, which imports the class and makes its instance `load_balance_cost`. Commit that file with yours.
 
 ```python
 from optimaru.bin_packing.constraints import LoadBalanceCost
@@ -174,56 +165,65 @@ This prints 4, with loads from 91 to 97. A default solve of the same length leav
 
 ## 3. Check it
 
-**Cases worked out by hand**, in `verifyRawCostsByHand()` of `tests/bin_packing/cpp/bp_plugin_test.cpp`:
+**A test file of its own**, `tests/bin_packing/test_load_balance_cost.py`: cases worked out by hand, one of them free of cost, and a solve that compares every score with a full recompute.
 
-```cpp
-    // loadBalanceCost: 20 of weight on capacity 10 fits 2 bins at best, so the
-    // even share is 10.
-    check(rawCosts(fourItems({0, 0, 1, 1}), "loadBalanceCost") == std::vector<double>{0, 5, 0, 0},
-          "loadBalanceCost: {C3,D2} is 5 short of the share -> [0, 5, 0, 0]");
-    check(rawCosts(fourItems({0, 1, 2, 2}), "loadBalanceCost") == std::vector<double>{2, 3, 5, 0},
-          "loadBalanceCost: {A8} {B7} {C3,D2} -> [2, 3, 5, 0], the empty bin costs 0");
-    check(rawCosts(fourItems({0, 1, 1, 0}), "loadBalanceCost") == std::vector<double>{0, 0, 0, 0},
-          "loadBalanceCost: both bins carry 10 -> [0, 0, 0, 0]");
+```python
+"""load_balance_cost: worked out by hand, and its incremental score against a full recompute."""
+
+import pytest
+
+import optimaru.bin_packing as bp
+from optimaru.bin_packing.constraints import LoadBalanceCost, get_constraints
+
+
+def packed(bins):
+    """Weights 8, 7, 3 and 2 fit 2 bins of 10, so the even share is 10."""
+    items = [bp.Item("A", 8), bp.Item("B", 7), bp.Item("C", 3), bp.Item("D", 2)]
+    problem = bp.BinPackingProblem(10, items)
+    problem.set_assignment(bins)
+    return problem
+
+
+@pytest.mark.parametrize(
+    ("bins", "costs"),
+    [
+        ([0, 0, 1, 1], [0, 5, 0, 0]),  # the second bin carries 5
+        ([0, 1, 2, 2], [2, 3, 5, 0]),  # an empty bin costs nothing
+        ([0, 1, 1, 0], [0, 0, 0, 0]),  # both carry 10
+    ],
+)
+def test_the_cost_by_hand(bins, costs):
+    assert bp.constraint_costs(packed(bins))["load_balance_cost"]["costs"] == costs
+
+
+def test_it_counts_once_it_has_a_weight():
+    others = [spec for spec in get_constraints() if spec.name != "load_balance_cost"]
+    assert bp.calculate_score(packed([0, 0, 1, 1])) == bp.Score(-5, -2)
+    assert bp.calculate_score(packed([0, 0, 1, 1]), [*others, LoadBalanceCost(weight=2)]) == bp.Score(-5, -12)
+
+
+def test_a_solve_keeps_the_score_right():
+    others = [spec for spec in get_constraints() if spec.name != "load_balance_cost"]
+    config = bp.SolverConfig()
+    config.stop.step_limit = 5_000
+    picks = [*others, LoadBalanceCost(weight=1)]
+    solved = bp.solve(packed([-1, -1, -1, -1]), config=config, constraints=picks, full_assert=True)
+    assert solved.score == bp.Score(0, -2)
 ```
-
-Add a case at a weight: the first packing scores -5hard/-2soft by default, and -5hard/-12soft with the constraint at weight 2.
 
 ```sh
+uv run pytest -q tests/bin_packing tests/test_constraints_contract.py
 cmake -B build -DOPTIMARU_USE_CASES=bin_packing && cmake --build build -j
 ctest --test-dir build --output-on-failure        # bp_test and bp_plugin_test
-uv run pytest -q tests/bin_packing tests/test_constraints_contract.py
 ```
 
-**The raw total in the full recompute.** Here the tests compare every raw total with the full recompute, also one that no weight counts yet. In `cpp/bp/score/calculation/`, add a field `loadBalance` to `RawCosts` (`score_calculator.hpp`, and its `operator==`) before `usedBins`, and compute it in `ScoreCalculator::rawCosts()`:
+The other tests find the new constraint by themselves. `bp_plugin_test` walks at random with every constraint at a weight and compares each bin's cost with a fresh calculation, and `test_constraint_specs.py` scores random picks in C++ and in Python.
 
-```cpp
-    // soft 5: loadBalanceCost -- what a bin in use is short of the even share.
-    std::int64_t total = 0;
-    for (const Item& item : problem.items) total += item.weight;
-    const std::int64_t share =
-            total == 0 ? 0 : total / ((total + problem.binCapacity - 1) / problem.binCapacity);
-    std::int64_t belowShare = 0;
-    for (int b = 0; b < n; ++b) {
-        if (count[b] > 0 && load[b] < share) belowShare += share - load[b];
-    }
-```
+**The row in the guide.** Add one to the constraint table of [README.md](README.md), equal to `bp.constraint_info()`, and a line to `CHANGELOG.md`.
 
-Store `belowShare` in `raw.loadBalance`.
+A maintainer adds the constraint to the independent scorer, `tests/bin_packing/reference_bin_packing.py`, after your pull request.
 
-**The lists of constraints.** The tests list every constraint, so they fail until you add the fifth:
-
-| File | What to add |
-| --- | --- |
-| `tests/bin_packing/cpp/bp_fixtures.hpp` | the field in `asList()` and the name in `kConstraintNames`, both before `usedBinsCost` |
-| `tests/bin_packing/cpp/bp_plugin_test.cpp` | the counts of 4 (`constraint_totals()` and `verifyCatalog()`), and the new row `rows[3]`. `rowIs()` expects a constraint that is on by default, so check its fields directly (`!rows[3].default_enabled`) |
-| `tests/bin_packing/test_constraint_specs.py` | `NAMES`, the instance lists, the `constraint_info()` row, the raw costs of `test_the_hand_instance` |
-| `tests/bin_packing/reference_bin_packing.py`, the independent scorer in Python | `REFERENCE_NAMES`, `ENGINE_NAME`, and an entry with weight 0 in `constraint_costs()`, written independently |
-| `tests/bin_packing/test_reference_parity.py` | the spec in `SPEC_OF` |
-| [README.md](README.md) | the row in the constraint table, equal to `bp.constraint_info()` |
-| [external-solver](https://github.com/optimaru/external-solver), `external_solver.bin_packing` | the same constraint for CP-SAT: its parity test compares every name of `list_constraints()` |
-
-**Incremental against full.** Solve with every score checked against a full recompute. A move that leaves the score stale raises `RuntimeError` ("Score corruption: ..."):
+**On a problem of your own**, solve with every score checked the same way. A move that leaves the score stale raises `RuntimeError` ("Score corruption: ..."):
 
 ```python
 bp.solve(problem, time_limit_seconds=1, random_seed=1, constraints=picks, full_assert=True)
@@ -241,14 +241,12 @@ A move costs one call for the bin an item leaves and one for the bin it joins, p
 | a sum of terms per item or per pair of items in one bin | the same, with `supports_delta()` and `delta_cost()` | one pass over the bin's other items, for the moved item only | [`color_conflict_cost.hpp`](../../../optimaru/bin_packing/cpp/bp/score/constraint/color_conflict_cost.hpp), [`item_conflict_cost.hpp`](../../../optimaru/bin_packing/cpp/bp/score/constraint/item_conflict_cost.hpp) |
 | one number across bins | `BpGlobalConstraint` with `supports_member_change()` and `on_member_changed()`: keep your own totals | what your update costs | [`used_bins_cost.hpp`](../../../optimaru/bin_packing/cpp/bp/score/constraint/used_bins_cost.hpp) |
 
-- `delta_cost()` must equal `cost(with the item) - cost(without it)` exactly. The `full_assert` solve of step 3 checks it.
-- The example gains nothing from a delta: what one item adds depends on the whole load.
+- `delta_cost()` is exactly `cost(with the item) - cost(without it)`. The `full_assert` solve of step 3 checks it. The example gains nothing from a delta: what one item adds depends on the whole load.
 - **A constraint at weight 0 costs a move nothing**, if it is a unit constraint.
 - **Do not allocate per call.** `ColorConflictCost` and `ItemConflictCost` size a `mutable` buffer in `on_reset()` and leave it zeroed after every call.
-- **Compute once per solve** what reads only facts. For the example that is the share, in `on_reset()`:
+- **Compute once per solve** what reads only facts. For the example that is the share: `cost()` is then one pass over the bin's items, and the loop of step 2 moves to `evenShare()`.
 
 ```cpp
-    // One number per solve: cost() below is then one pass over the bin's items.
     void on_reset(const BinPackingProblem& problem) override {
         detail::requirePrepared(problem);
         share_ = evenShare(problem);
@@ -261,7 +259,7 @@ A move costs one call for the bin an item leaves and one for the bin it joins, p
         return load < share_ ? static_cast<double>(share_ - load) : 0.0;
     }
 
-    // The loop of step 2, moved here unchanged (0 for a problem without items).
+    // 0 for a problem without items.
     static std::int64_t evenShare(const BinPackingProblem& problem) {
         std::int64_t total = 0;
         for (const Item& item : problem.items) total += item.weight;
@@ -271,32 +269,20 @@ A move costs one call for the bin an item leaves and one for the bin it joins, p
     }
 
 private:
-    std::int64_t share_ = 0;  // the even share of this solve's problem
+    std::int64_t share_ = 0;
 ```
 
-With the constraint at weight 1 and the use case's own moves off, this took the search from 5.80 to 6.40 million steps per second. The full recompute of step 3 can now call `LoadBalanceCost::evenShare(problem)` too.
+With the constraint at weight 1 and the use case's own moves off, this took the search from 5.80 to 6.40 million steps per second. [Adding a cost](../../adding-a-cost.md#2-the-component) says what each function promises.
 
 ## 5. Put it on the default path
 
-Do this when every solve should use the constraint. `bp_plugin_test` fails from the moment the weight is not 0 until the full recompute weighs the constraint too.
+Do this when every solve should use the constraint. Set the weight in the component: `static constexpr double kDefaultWeight = 1.0;`. What states a score at the defaults changes with it:
 
-**1. The weight**, in the component: `static constexpr double kDefaultWeight = 1.0;`. It must be a whole number, because the full recompute adds in `int64`.
-
-**2. The term**, in `cpp/bp/score/calculation/score_calculator.cpp`. The raw total is there since step 3. Read the weight off the component as `kLoadBalanceWeight`, next to the other weights and in their `static_assert`, and weigh the total in `ScoreCalculator::score()`:
-
-```cpp
-    score.soft = static_cast<double>(
-            -(kUsedBinsWeight * raw.usedBins + kLoadBalanceWeight * raw.loadBalance));
-```
-
-**3. The reference scorer**: the default weight becomes 1.
-
-**4. What states a score at the defaults**, and changes with it
-
-- Expected scores in `bp_test.cpp`, `bp_plugin_test.cpp`, `test_bin_packing.py`, `test_constraint_specs.py` and `test_solve.py`, and the two checks of step 3 that say the constraint is off.
+- Expected scores in `bp_test.cpp`, `bp_plugin_test.cpp`, `test_bin_packing.py`, `test_constraint_specs.py` and `test_solve.py`, and the check of step 3 that says the constraint is off.
 - `verifyConstraintsByHand()` of `bp_test.cpp`: a positive and a zero case for the new constraint.
-- The tables, the score formulas and the counts in [README.md](README.md), [python.md](python.md), `_core.pyi`, the C++ comments and the Python docstrings.
-- The published results of [`benchmarks/bin-packing`](../../../benchmarks/bin-packing), the recorded baseline of its `quality_bench.py`, and `CHANGELOG.md`. Until the CP-SAT model has the constraint, the benchmark compares two objectives.
+- The independent scorer, `tests/bin_packing/reference_bin_packing.py`, which the tests compare the default score with.
+- The tables and the score formulas in [README.md](README.md), [python.md](python.md), `_core.pyi`, the C++ comments and the Python docstrings.
+- The published results of [`benchmarks/bin-packing`](../../../benchmarks/bin-packing), the recorded baseline of its `quality_bench.py`, and `CHANGELOG.md`. The CP-SAT model of the benchmark stays as it is, because [external-solver](https://github.com/optimaru/external-solver) is frozen. Say so in the pull request: the benchmark then compares two objectives.
 
 ## 6. Measure
 
@@ -306,11 +292,11 @@ Do this when every solve should use the constraint. `bp_plugin_test` fails from 
 import time
 
 import optimaru.bin_packing as bp
-from bin_packing_cpsat.quality_bench import review_instance  # the generated instances
+from bin_packing_cpsat.quality_bench import coloured_instance  # the generated instances
 from optimaru.bin_packing.constraints import get_constraints
 from optimaru.bin_packing.models import BinPackingProblemModel
 
-data = review_instance(20261031)  # "sq1": 120 items, 4 colours, 10 conflict pairs
+data = coloured_instance(20261031)  # "sq1": 120 items, 4 colours, 10 conflict pairs
 for macro_moves, steps in ((True, 2_000_000), (False, 10_000_000)):
     for label, picked in (("default path", None), ("assembly", get_constraints())):
         problem = BinPackingProblemModel.model_validate(data).to_core()
@@ -356,16 +342,12 @@ The first bench solves on the default path only, so it measures a constraint aft
 
 | File | 2 | 3 | 4 | 5 |
 | --- | --- | --- | --- | --- |
-| `cpp/bp/score/constraint/<subject>_cost.hpp` | new | | `on_reset` | weight |
-| `cpp/bp/constraints.hpp` | include, `emplace` | | | |
-| `_constraints/load_balance_cost.py`, `constraints.py` | spec; import, instance, `_DEFAULTS`, `__all__` | | | counts in the text |
-| `cpp/bp/score/calculation/score_calculator.hpp`, `.cpp` | | `RawCosts`, the raw total | `evenShare()` | the weight |
-| `tests/bin_packing/cpp/bp_plugin_test.cpp` | | cases, counts | | expected scores |
-| `tests/bin_packing/cpp/bp_fixtures.hpp` | | `asList()`, `kConstraintNames` | | |
-| `tests/bin_packing/test_constraint_specs.py` | | lists | | expected scores |
-| `tests/bin_packing/reference_bin_packing.py`, `test_reference_parity.py` | | the constraint, weight 0 | | weight |
-| `docs/use-cases/bin-packing/README.md`, `python.md` | | table row | | defaults |
-| `tests/bin_packing/cpp/bp_test.cpp`, `test_bin_packing.py`, `test_solve.py` | | | | expected scores, cases |
-| external-solver, `benchmarks/bin-packing` | | the same constraint | | results |
+| `cpp/bp/score/constraint/<subject>_cost.hpp` | new | | `on_reset`, `evenShare()` | weight |
+| `_constraints/<subject>_cost.py` | new | | | "off" in the text |
+| `_catalog.py` | rewritten by the build | | | |
+| `tests/bin_packing/test_<subject>_cost.py` | | new | | expected scores |
+| `docs/use-cases/bin-packing/README.md`, `CHANGELOG.md` | | a row, a line | | defaults |
+| the other tests in `tests/bin_packing/`, the reference scorer | | | | expected scores, cases |
+| `benchmarks/bin-packing` | | | | results |
 
 Moves and the construction are a different subject: [Extending](README.md#extending) in the guide.

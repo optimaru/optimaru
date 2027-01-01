@@ -9,15 +9,18 @@ bits, the compiled function returns NaN and the engine asks Python.
 - `tables.py`: what Python can compute beforehand, in tables;
 - `values.py`: what the compiler knows of a value, and `frame.py`: the variables of one run through a function.
 
-A `Translator` writes the rest as C++ on `cpp/modeling/cost_runtime.hpp`. Its class is split into modules, each
-a subclass of the one before; they call each other in both directions:
+A `Translator` writes the rest as C++ on `cpp/modeling/cost_runtime.hpp`. Its class is split into modules. Each
+adds a subclass to the one before, in this order:
 
+- `writer.py`: the lines of the C++ function, and values and their types in them;
 - `arrays.py`, `numpy_calls.py`: numpy's arrays and functions;
 - `containers.py`, `container_methods.py`: lists, tuples, dicts and sets, and their methods;
 - `builtin_calls.py`, `library_calls.py`: Python's builtins and the standard library;
 - `calls.py`: which of these a call is, and the caller's own functions;
-- `writer.py`: the lines of the C++ function, and values and their types in them;
 - `expressions.py`, `translator.py`: Python's expressions, its variables and statements.
+
+Most calls go to the same class or to one before it. The others are the recursion: a list or a call asks
+`expression`, `truth` or `called` for its parts.
 """
 
 from __future__ import annotations
@@ -59,7 +62,9 @@ class Translation:
 
 
 def translate(functions: Sequence[Function], shape: Shape, deadline: float = math.inf) -> Translation:
-    """The functions of a model as one C++ source; `deadline` (time.perf_counter()) is for reading their data."""
+    """Translate the functions of a model to one C++ source. Reading their data stops at `deadline`
+    (time.perf_counter()).
+    """
     data = Data(deadline)
     texts, names, refused = [_HEADER], [], []
     with warnings.catch_warnings():
@@ -117,7 +122,7 @@ def _translated(name: str, function: Function, shape: Shape, data: Data) -> str:
 
 
 def _arguments(function: Function, shape: Shape, data: Data) -> tuple[str, list[str], list[Value]]:
-    """The C++ parameters, the lines that read them, and what they are to the translation."""
+    """Return the C++ parameters, the lines that read them, and the values they are in the translation."""
     scenario: list[Value] = []
     read = []
     if function.scenario:
@@ -167,5 +172,5 @@ def _indented(lines: Sequence[str]) -> list[str]:
 
 
 def where(refused: Refused) -> int | None:
-    """The line of a refusal in its file."""
+    """Return the line of the source file that a refusal is about, when it is known."""
     return getattr(refused.node, "lineno", None) if isinstance(refused.node, ast.AST) else None

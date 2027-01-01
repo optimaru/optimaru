@@ -15,7 +15,6 @@ from cpsat_plugins.benchmark import run_cli, seeded
 
 NAME = "semiconductor-scheduling"
 PACKAGE = "optimaru.semiconductor_scheduling"
-CPSAT_EXACT = True
 CPSAT_CAVEAT = ""
 
 

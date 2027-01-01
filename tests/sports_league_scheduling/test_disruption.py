@@ -6,6 +6,8 @@ import optimaru.sports_league_scheduling as sls
 from optimaru.sports_league_scheduling.constraints import DisruptionCost, get_constraints
 from optimaru.sports_league_scheduling.models import LeagueScheduleModel
 
+from .._settings import step_limited
+
 
 def _problem() -> LeagueScheduleModel:
     return LeagueScheduleModel.from_core(sls.generate_demo_data())
@@ -18,7 +20,7 @@ def _moved(plan, earlier):
 
 @pytest.fixture(scope="module")
 def reference():
-    return sls.solve(_problem(), time_limit_seconds=0.3, random_seed=1)
+    return sls.solve(_problem(), config=step_limited(sls, 10_000), random_seed=1)
 
 
 def test_the_report_counts_the_matches_that_left_their_round(reference):
@@ -45,6 +47,6 @@ def test_a_heavy_disruption_cost_keeps_the_reference_rounds_with_one_match_new(r
         given.matches[0].round = -1
     # Hard, because a soft weight of 1000 does not outweigh this use case's other costs on a solve from scratch.
     picks = [*get_constraints(), DisruptionCost(reference=given, weight=1000, level="hard")]
-    kept = sls.solve(_problem(), time_limit_seconds=0.5, random_seed=2, constraints=picks)
+    kept = sls.solve(_problem(), config=step_limited(sls, 10_000), random_seed=2, constraints=picks)
     assert set(_moved(kept, reference)) <= {new}
     assert sls.disruption(kept, given).changed == 0

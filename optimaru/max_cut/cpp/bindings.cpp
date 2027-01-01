@@ -13,6 +13,7 @@
 #include "mc/model/domain.hpp"
 #include "mc/score/calculation/score_calculator.hpp"
 #include "mc/solver.hpp"
+#include "optimaru/python/config_binding.hpp"
 #include "optimaru/python/constraint_binding.hpp"
 #include "optimaru/python/placement_binding.hpp"
 #include "optimaru/python/score_binding.hpp"
@@ -41,7 +42,7 @@ void requireSides(const MaxCutProblem& problem, const std::vector<int>& sides, c
 }  // namespace
 
 PYBIND11_MODULE(_core, m) {
-    m.doc() = "Max-Cut — optimaru engine-backed C++ wrapper exposed to Python";
+    m.doc() = "Max-Cut: the compiled engine module.";
 
     // module_local: the server loads several use cases whose classes share names (Score, Settings,
     // Solver).
@@ -139,10 +140,10 @@ PYBIND11_MODULE(_core, m) {
     optimaru::python::bind_solver_config(
             py::class_<Solver::Config>(m, "SolverConfig", py::module_local()))
             .def(py::init<>())
-            .def_readwrite("change_move_weight", &Solver::Config::change_weight)
-            .def_readwrite("swap_move_weight", &Solver::Config::swap_weight)
             // Weight of the best-improvement descent. 0 = off.
-            .def_readwrite("descent_weight", &Solver::Config::descent_weight);
+            .def_readwrite("strategies.descent_weight", &Solver::Config::descent_weight)
+            .def_readwrite("moves.change_weight", &Solver::Config::change_weight)
+            .def_readwrite("moves.swap_weight", &Solver::Config::swap_weight);
 
     py::class_<Solver>(m, "Solver", py::module_local())
             .def(py::init<>())
@@ -167,17 +168,10 @@ PYBIND11_MODULE(_core, m) {
     names.element = [](const MaxCutProblem& s, int i) {
         return py::cast(s.vertexIds[static_cast<std::size_t>(i)]);
     };
-    names.value = [](const MaxCutProblem& s, int e, int v) -> py::object {
-        (void)e;
-        return py::cast(v);
-    };
-    opy::bind_placement_analysis<MaxCutProblem, Score>(m, "problem",
-                                                       opy::placement_objective<MaxCutProblem>(
-                                                               [] {
-                                                                   {
-                                                                       return defaultConstraints();
-                                                                   }
-                                                               },
-                                                               &ScoreCalculator::prepare),
-                                                       names);
+    names.value = [](const MaxCutProblem&, int, int v) -> py::object { return py::cast(v); };
+    opy::bind_placement_analysis<MaxCutProblem, Score>(
+            m, "problem",
+            opy::placement_objective<MaxCutProblem>([] { return defaultConstraints(); },
+                                                    &ScoreCalculator::prepare),
+            names);
 }

@@ -64,7 +64,7 @@ of them, and a wide, shallow precedence network (a layer per eight activities).
 | synthetic-120-s3 | 120 | 113 | **317** | 334 |
 | synthetic-120-s4 | 120 | 97 | **307** | 343 |
 
-Measured 2026-12-27 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 0. The engine runs single-threaded; CP-SAT uses 8 workers and its budget starts once its model is built. Single runs — a snapshot, not a statistical study.
+Measured 2026-12-27 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 0. The engine runs single-threaded; CP-SAT uses 8 workers and its budget starts once its model is built. Single runs, so a snapshot and not a statistical study.
 <!-- results:end -->
 
 The comparison exposed and fixed an exact-backend scaling issue: its old time

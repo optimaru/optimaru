@@ -18,7 +18,6 @@ namespace optimaru {
 // First fit (assignment shape): gives every entity without a value, in initialization order, the
 // value with the best score at that point; first fit decreasing with a difficulty hook. Once
 // config.stop_requested answers true, the rest take the first value without a scan.
-
 template <typename Solution>
 void first_fit(Editor<Solution>& editor, const ConstructionSettings& config) {
     using Traits = SolutionTraits<Solution>;
@@ -31,11 +30,11 @@ void first_fit(Editor<Solution>& editor, const ConstructionSettings& config) {
     for (int e = 0; e < entity_count; ++e) {
         if (Traits::value_of(solution, e) < 0) uninitialized.push_back(e);
     }
-    const std::vector<int> order = optimaru::initialization_order(uninitialized, config.difficulty);
+    const std::vector<int> order = initialization_order(uninitialized, config.difficulty);
     std::size_t next = 0;
     for (; next < order.size(); ++next) {
         if (config.stop_requested && config.stop_requested()) break;
-        optimaru::place_best_value(editor, order[next], value_count);
+        place_best_value(editor, order[next], value_count);
     }
     // Value 0 is always in the domain (value_count > 0 above).
     for (std::size_t k = next; k < order.size(); ++k) editor.assign(order[k], 0);

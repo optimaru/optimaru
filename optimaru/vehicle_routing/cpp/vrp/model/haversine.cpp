@@ -47,11 +47,6 @@ Meters HaversineDrivingTimeCalculator::calculateDistance(const Location& from, c
     return calculateDistanceMeters(locationToCartesian(from), locationToCartesian(to));
 }
 
-Seconds HaversineDrivingTimeCalculator::calculateDrivingTime(const Location& from,
-                                                             const Location& to) {
-    return metersToDrivingSeconds(calculateDistance(from, to));
-}
-
 void HaversineDrivingTimeCalculator::fillMissingMatrices(VehicleRoutePlan& plan) {
     const std::size_t profiles =
             std::max<std::size_t>({plan.durationMatrices.size(), plan.distanceMatrices.size(), 1});
@@ -72,8 +67,8 @@ void HaversineDrivingTimeCalculator::fillMissingMatrices(VehicleRoutePlan& plan)
         return meters;
     };
     for (std::size_t p = 0; p < profiles; ++p) {
-        if (plan.distanceMatrices[p].empty()) plan.distanceMatrices[p] = straightLine();
-        if (plan.durationMatrices[p].empty()) {
+        if (plan.distanceMatrices[p].get().empty()) plan.distanceMatrices[p] = straightLine();
+        if (plan.durationMatrices[p].get().empty()) {
             Matrix seconds = straightLine();
             for (auto& row : seconds) {
                 for (auto& value : row) value = metersToDrivingSeconds(value);

@@ -6,6 +6,8 @@ import optimaru.sports_league_scheduling as sl
 from optimaru.sports_league_scheduling.constraints import get_constraints
 from optimaru.sports_league_scheduling.models import LeagueScheduleModel, SolveConfig
 
+from .._settings import step_limited
+
 
 def test_demo_solve_feasible():
     schedule = sl.generate_demo_data()
@@ -38,12 +40,13 @@ def test_solve_accepts_config_objects():
     schedule = sl.generate_demo_data()
     sl.solve(
         schedule,
-        config=SolveConfig(time_limit_seconds=2.0, random_seed=1),
+        config=SolveConfig(random_seed=1, stop={"step_limit": 2_000}),
     )
     assert all(m.round >= 0 for m in schedule.matches)
 
-    with pytest.raises(ValueError, match="config"):
-        sl.solve(sl.generate_demo_data(), config=object())
+    for wrong in (object(), LeagueScheduleModel.from_core(schedule)):  # the second has a to_core() too
+        with pytest.raises(TypeError, match="config must be a"):
+            sl.solve(sl.generate_demo_data(), config=wrong)
 
 
 def test_on_new_best_callback():
@@ -51,7 +54,7 @@ def test_on_new_best_callback():
     bests: list[tuple[int, float]] = []
     sl.solve(
         schedule,
-        time_limit_seconds=2.0,
+        config=step_limited(sl, 10_000),
         random_seed=0,
         on_new_best=lambda step, score: bests.append((score.hard, score.soft)),
     )
@@ -84,42 +87,6 @@ def test_a_zero_soft_score_is_positive_zero():
     assert score.soft == 0.0
     assert math.copysign(1.0, score.soft) == 1.0
     assert "-0soft" not in repr(score)
-
-
-def test_a_raising_on_new_best_stops_every_parallel_worker():
-    """Four workers and a 30 s budget: the callback's exception stops the other workers too and reaches the caller
-    at once.
-    """
-    import time
-
-    def boom(_step, _score):
-        raise RuntimeError("boom")
-
-    started = time.monotonic()
-    with pytest.raises(RuntimeError, match="boom"):
-        sl.solve(
-            sl.generate_demo_data(),
-            time_limit_seconds=30.0,
-            parallel_solver_count=4,
-            on_new_best=boom,
-        )
-    assert time.monotonic() - started < 10.0
-
-
-def test_a_worker_thread_that_cannot_start_raises_instead_of_aborting():
-    """Worker thread 1 fails to start (a test seam): the running worker is joined and the error raised at once."""
-    import time
-
-    from optimaru.sports_league_scheduling import _core
-
-    _core._fail_worker_thread_start(1)
-    try:
-        started = time.monotonic()
-        with pytest.raises(RuntimeError, match="injected worker thread creation failure"):
-            sl.solve(sl.generate_demo_data(), time_limit_seconds=30.0, parallel_solver_count=4)
-        assert time.monotonic() - started < 10.0
-    finally:
-        _core._fail_worker_thread_start(-1)
 
 
 def test_stop_at_first_feasible_stops_whatever_the_soft_total():

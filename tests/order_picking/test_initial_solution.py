@@ -17,6 +17,8 @@ from optimaru.order_picking.models import (
     with_initial_solution,
 )
 
+from .._settings import STEP_LIMITED
+
 PATHS = [pytest.param(lambda: None, id="default"), pytest.param(get_constraints, id="constraints")]
 TASKS = ["first-0", "first-1", "first-2", "second-0", "second-1", "second-2"]
 NOT_GREEDY = {"1": ["second-2", "first-0", "second-1"], "2": ["first-2", "second-0", "first-1"]}
@@ -26,12 +28,13 @@ def spot(column: str, row: int) -> LocationModel:
     return LocationModel(column=column, shelving_row=1, side="LEFT", row=row)
 
 
-def problem(timelimit: float = 0) -> OrderPickingRequest:
+def problem(time_limit_seconds: float = 0) -> OrderPickingRequest:
     """A zero time limit runs construction and no search step."""
     spots = [("B", 2), ("C", 3), ("D", 1), ("D", 2), ("E", 1), ("A", 3)]
     items = [ProductModel(id=f"p{i}", volume=1000, location=spot(*place)) for i, place in enumerate(spots)]
     return OrderPickingRequest(
-        timelimit=timelimit,
+        time_limit_seconds=time_limit_seconds,
+        solver_parameters=STEP_LIMITED,
         trolleys=[
             TrolleyModel(id=name, bucket_count=4, bucket_capacity=48000, location=spot("A", 0)) for name in ("1", "2")
         ],
@@ -73,7 +76,7 @@ def test_a_complete_seed_comes_back_unchanged(constraints):
 
 @pytest.mark.parametrize("as_seed", [lambda s: s, lambda s: json.loads(json.dumps(s.model_dump(mode="json")))])
 def test_a_solved_result_feeds_back_as_model_and_as_json(as_seed):
-    solved = solve_request(problem(timelimit=0.1))
+    solved = solve_request(problem(time_limit_seconds=30))
 
     seeded = with_initial_solution(problem(), as_seed(solved))
 
@@ -135,7 +138,7 @@ def test_a_short_search_is_not_worse_than_its_seed(constraints):
     start = solve_request(with_initial_solution(problem(), solution_of(NOT_GREEDY)), constraints=constraints())
 
     improved = solve_request(
-        with_initial_solution(problem(timelimit=0.2), solution_of(NOT_GREEDY)), constraints=constraints()
+        with_initial_solution(problem(time_limit_seconds=30), solution_of(NOT_GREEDY)), constraints=constraints()
     )
 
     assert score(improved) >= score(start)

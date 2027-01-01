@@ -16,7 +16,6 @@ from cpsat_plugins.benchmark import run_cli, seeded
 
 NAME = "quadratic-assignment"
 PACKAGE = "optimaru.quadratic_assignment"
-CPSAT_EXACT = True
 CPSAT_CAVEAT = ""
 
 # The web demo's plant layout (web/src/lib/demo-data/quadratic-assignment.json).

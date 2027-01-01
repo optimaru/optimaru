@@ -4,7 +4,6 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
-#include <functional>
 #include <memory>
 #include <random>
 #include <stdexcept>
@@ -15,30 +14,16 @@
 #include "mnt/model/domain.hpp"
 #include "mnt/score/calculation/score_calculator.hpp"
 #include "mnt/solver.hpp"
+#include "mnt_fixtures.hpp"
 #include "optimaru/solution/editor.hpp"
-#include "optimaru/testing/check.hpp"
 
 using namespace mnt;
+using namespace mnt_test;
 
 namespace {
 
-using optimaru::testing::check;
-using optimaru::testing::failures;
-
-// 2021-02-01 (a Monday) as an epoch day.
-constexpr std::int64_t DAY_1 = 18659;
-
-void checkScore(const std::string& label, const Score& actual, long long expectedHard,
-                double expectedSoft) {
-    const bool ok = (actual.hard == expectedHard && std::fabs(actual.soft - expectedSoft) < 1e-9);
-    std::printf("  [%s] %-46s got=%s expected=%lldhard/%gsoft\n", ok ? "PASS" : "FAIL",
-                label.c_str(), actual.str().c_str(), expectedHard, expectedSoft);
-    if (!ok) ++failures;
-}
-
-bool sameScore(const Score& a, const Score& b) {
-    return a.hard == b.hard && std::fabs(a.soft - b.soft) < 1e-9;
-}
+using optimaru::testing::sameScore;
+using optimaru::testing::throwsInvalid;
 
 // Two crews over 8 weeks, no jobs.
 MaintenanceSchedule makeBase() {
@@ -63,31 +48,6 @@ int addJob(MaintenanceSchedule& s, int durationInDays, std::vector<std::string> 
     job.tags = std::move(tags);
     s.jobs.push_back(std::move(job));
     return static_cast<int>(s.jobs.size()) - 1;
-}
-
-MaintenanceSchedule buildRandomInstance(int jobCount, std::uint64_t seed) {
-    MaintenanceSchedule s;
-    s.fromDate = DAY_1;
-    s.toDate = DAY_1 + 8 * 7;  // 8 weeks
-    s.crews.push_back({"1", "Alpha crew"});
-    s.crews.push_back({"2", "Beta crew"});
-    s.crews.push_back({"3", "Gamma crew"});
-    const std::vector<std::string> tagPool = {"Downtown", "Uptown", "Park", "Airport", "Subway"};
-    std::mt19937_64 rng(seed);
-    for (int i = 0; i < jobCount; ++i) {
-        Job job;
-        job.id = std::to_string(i);
-        job.name = "Job " + std::to_string(i);
-        job.durationInDays = static_cast<int>(rng() % 11);  // 0..10
-        const std::int64_t anchor = s.fromDate + static_cast<std::int64_t>(rng() % 40);
-        if (rng() % 4 != 0) job.minStartDate = anchor;
-        if (rng() % 4 != 0) job.maxEndDate = anchor + 7 + static_cast<std::int64_t>(rng() % 14);
-        if (rng() % 4 != 0) job.idealEndDate = anchor + 4 + static_cast<std::int64_t>(rng() % 9);
-        const int tagCount = static_cast<int>(rng() % 3);  // 0..2 tags
-        for (int t = 0; t < tagCount; ++t) job.tags.push_back(tagPool[rng() % tagPool.size()]);
-        s.jobs.push_back(std::move(job));
-    }
-    return s;
 }
 
 Score scoreWith(DecomposedCalculator& calculator, MaintenanceSchedule& s) {
@@ -316,6 +276,7 @@ void verifyFullAssertSolve() {
 
     Solver::Config config;
     config.time_limit = std::chrono::seconds(2);
+    config.step_limit = 5000;
     config.seed = 3;
     config.score_checks = optimaru::ScoreChecks::Full;
     config.ruin_recreate_unimproved_step_trigger = 200;
@@ -330,9 +291,9 @@ void verifyFullAssertSolve() {
         solver.solve(s, calculator);
     } catch (const optimaru::ScoreMismatchError& e) {
         corrupted = true;
-        std::printf("  ScoreCorruptionError: %s\n", e.what());
+        std::printf("  ScoreMismatchError: %s\n", e.what());
     }
-    check(!corrupted, "2s FULL_ASSERT plugin solve without score corruption");
+    check(!corrupted, "FULL_ASSERT plugin solve without score corruption");
     if (!corrupted) {
         const Score recomputed = ScoreCalculator::score(s);
         check(sameScore(s.score, recomputed), "plugin-reported score == full recompute");
@@ -540,17 +501,6 @@ void verifyRawCostsByHand() {
     std::printf("\n");
 }
 
-// The catalog of the default assembly holds the components' constants, and its guards on level and
-// weight hold.
-bool throwsInvalid(const std::function<void()>& edit) {
-    try {
-        edit();
-    } catch (const std::invalid_argument&) {
-        return true;
-    }
-    return false;
-}
-
 template <typename Component>
 bool rowIs(const optimaru::ConstraintInfo& row, const char* name, optimaru::Level level,
            double weight, bool is_global) {
@@ -560,6 +510,8 @@ bool rowIs(const optimaru::ConstraintInfo& row, const char* name, optimaru::Leve
            row.is_global == is_global && row.default_enabled;
 }
 
+// The catalog of the default assembly holds the components' constants, and its guards on level and
+// weight hold.
 void verifyCatalog() {
     std::printf("== (i) Catalog and guards ==\n");
     using optimaru::Level;
@@ -870,6 +822,7 @@ void verifyRepeatsAndOffsets() {
         MaintenanceSchedule s = buildRandomInstance(/*jobCount*/ 16, /*seed*/ 11);
         Solver::Config config;
         config.time_limit = std::chrono::seconds(2);
+        config.step_limit = 5000;
         config.seed = 5;
         config.score_checks = optimaru::ScoreChecks::Full;
         config.ruin_recreate_unimproved_step_trigger = 200;
@@ -882,9 +835,9 @@ void verifyRepeatsAndOffsets() {
             solver.solve(s, calculator);
         } catch (const optimaru::ScoreMismatchError& e) {
             corrupted = true;
-            std::printf("  ScoreCorruptionError: %s\n", e.what());
+            std::printf("  ScoreMismatchError: %s\n", e.what());
         }
-        check(!corrupted, "2s FULL_ASSERT solve with repeated, shifted components");
+        check(!corrupted, "FULL_ASSERT solve with repeated, shifted components");
         DecomposedCalculator fresh;
         repeatedAssembly().into(fresh);
         check(!corrupted && optimaru::scores_agree(s.score, scoreWith(fresh, s)),

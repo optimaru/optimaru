@@ -118,7 +118,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.as_json:
         print(json.dumps(results, indent=2))
         return 0
-    print(f"SALBP {args.dataset} — {args.seconds:g}s per solver, seed {args.seed}")
+    print(f"SALBP {args.dataset}: {args.seconds:g}s per solver, seed {args.seed}")
     print(f"{'instance':<28} {'n':>5} {'solver':<9} {'stations':>9} {'BKS':>7} {'gap':>9} {'seconds':>9}")
     for result in results:
         for run in result["runs"]:

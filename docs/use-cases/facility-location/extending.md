@@ -95,10 +95,8 @@ A constraint is a struct in its own header. It returns a **raw cost**: positive 
 
 namespace fl {
 
-// Soft, off by default (weight 0): demandDistanceCost — the meters every
-// assigned consumer stands from its facility, times the demand it draws. Raw
-// cost per facility = sum over its consumers of demand * meters (0 for an
-// unused facility), so 0 = all demand is served on the spot.
+// Off by default (weight 0). Meters from each consumer to its facility, times its demand. Per
+// facility: the sum over its consumers.
 struct DemandDistanceCost final : FlUnitConstraint {
     static constexpr double kDefaultWeight = 0.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
@@ -145,19 +143,19 @@ from ..._constraint import Constraint
 
 
 class DemandDistanceCost(Constraint):
-    """Distance (m) from each assigned consumer to its facility, times its demand. Opt-in: soft, weight 0."""
+    """Meters from each consumer to its facility * its demand. Default: soft, weight 0 (off)."""
 
     name = "demand_distance_cost"
     label_en = "Demand-weighted distance"
     label_ko = "수요 가중 거리"
     description_en = (
         "For each assigned consumer: its demand times the distance in meters to its facility, summed. "
-        "0 means all demand is served on the spot. Opt-in: the default weight is 0."
+        "0 means all demand is served on the spot. Off by default (weight 0)."
     )
     description_ko = (
-        "배정된 고객마다 수요에 담당 시설까지의 거리(미터)를 곱해 모두 더합니다. "
-        "0이면 수요가 있는 모든 고객이 담당 시설과 같은 곳에 있습니다. "
-        "기본 가중치가 0이므로 가중치를 주어야 점수에 반영됩니다."
+        "배정된 고객마다 수요에 담당 시설까지의 거리(m)를 곱해 더합니다. "
+        "0이면 수요가 있는 고객이 모두 담당 시설과 같은 위치에 있습니다. "
+        "기본 가중치가 0이라 가중치를 지정해야 점수에 반영됩니다."
     )
 ```
 
@@ -185,7 +183,7 @@ print(sum(fl.constraint_costs(problem, picks)["demand_distance_cost"]["costs"]))
 
 This prints 10555383. A default solve of the same length leaves 11996129 (0.20.0).
 
-With `cost()` alone the constraint is correct. It costs a pass over the consumers of each facility a move touches, and [step 4](#4-make-it-cheaper-per-move) removes that pass.
+`cost()` alone is correct, but takes a pass over the consumers of each facility a move touches. [Step 4](#4-make-it-cheaper-per-move) removes that pass.
 
 ## 3. Check it
 
@@ -193,8 +191,7 @@ With `cost()` alone the constraint is correct. It costs a pass over the consumer
 
 ```cpp
     {
-        // Demands 3 and 5 at the origin, both served by F1 (0.25 deg away):
-        // (3 + 5) * 27750 m on F1; F0's own consumer stands on it.
+        // Demands 3 and 5 served by F1 from 27750 m. F0's own consumer stands on it.
         FacilityLocationProblem p = twoFacilities();
         addConsumerAt(p, 0.0, 9, 0);
         addConsumerAt(p, 0.0, 3, 1);
@@ -228,7 +225,7 @@ Give the constraint a weight here, as `picks` does. At weight 0 a wrong value sc
 
 ## 4. Make it cheaper per move
 
-Most changes a search tries are rejected. When every constraint can say what a change would cost before it is made (a **preview**), the engine writes only the changes it keeps.
+When every constraint can say what a change would cost before it is made (a **preview**), the engine writes only the changes it keeps.
 
 | The constraint is | Use | A change of one consumer | Example to copy |
 | --- | --- | --- | --- |
@@ -241,7 +238,6 @@ Most changes a search tries are rejected. When every constraint can say what a c
 The example is the first row:
 
 ```cpp
-    // What one consumer adds to its facility: a fact of the problem, whoever else is there.
     bool sums_member_facts() const override { return true; }
     double delta_cost(const FacilityLocationProblem& problem, int unit,
                       const std::vector<int>& /*members*/, int entity) const override {
@@ -250,10 +246,9 @@ The example is the first row:
     }
 ```
 
-- `delta_cost()` must equal `cost(with the consumer) - cost(without it)` exactly. The `full_assert` solve of step 3 checks it, and a seeded solve ends on the same score as before.
-- With `sums_member_facts()` it must read the problem's facts only, not where anybody is now: the engine looks every term up once, when a solve starts.
-- A constraint that needs another table of facts builds it in `on_reset()`.
-- A unit constraint at weight 0 costs a move nothing. A global at weight 0 is still sent every change, unless it declares `idle_at_weight_zero()` ([`global_constraint.hpp`](../../../core/optimaru/score/constraint/global_constraint.hpp)).
+- `delta_cost()` is exactly `cost(with the consumer) - cost(without it)`. The `full_assert` solve of step 3 checks it, and a seeded solve ends on the same score as before.
+- With `sums_member_facts()` it reads the problem's facts only, not where anybody is now: the engine looks every term up once, when a solve starts.
+- [Adding a cost](../../adding-a-cost.md#2-the-component) says what each of these functions promises.
 
 With the constraint at weight 1, in million steps per second (0.20.0):
 
@@ -292,7 +287,7 @@ Add the weight to the `static_assert`, declare `std::int64_t demandDistance = 0;
 - `fl_plugin_test.cpp`: "named edits == the same assembly listed by hand", and the catalog row of step 3.
 - `test_constraint_specs.py`, `test_solve.py` and `test_distance_weights.py`: the default rows, weights and expected scores.
 - The tables, the score formula and the counts in [README.md](README.md), [python.md](python.md), `_core.pyi`, the C++ comments and the Python docstrings.
-- The CP-SAT model, `external_solver.facility_location` in [external-solver](https://github.com/optimaru/external-solver): a plugin class in its `constraints.py` and its entry in `REGISTRY`. Then the published results of [`benchmarks/facility-location`](../../../benchmarks/facility-location) and `CHANGELOG.md`. Until the model has the constraint, the benchmark compares two objectives.
+- The published results of [`benchmarks/facility-location`](../../../benchmarks/facility-location) and `CHANGELOG.md`. The CP-SAT model of the benchmark stays as it is, because [external-solver](https://github.com/optimaru/external-solver) is frozen. Say so in the pull request: the benchmark then compares two objectives.
 
 ## 6. Measure
 
@@ -316,7 +311,7 @@ for label, picked in (("default", None), ("picks", get_constraints())):
     print(f"{label:8s} {steps / seconds / 1e6:5.2f} M steps/s  soft {problem.score.soft}")
 ```
 
-Both lines end on the same soft score. Compare two rates only when that holds: then the solves made the same moves and the difference is the scoring.
+Both lines end on the same soft score. Compare two rates only when that holds: then the solves made the same moves.
 
 Measured on the instance of step 1, 4 million steps (optimaru 0.20.0, one thread of an Apple M4 Max, median of five runs). The first three rows made the same moves, and so did the last three.
 
@@ -331,7 +326,7 @@ Measured on the instance of step 1, 4 million steps (optimaru 0.20.0, one thread
 
 **What it buys**: solve `build_problem()` with the same `time_limit_seconds` over several values of `random_seed`, with and without the constraint in `constraints`, and compare.
 
-Against CP-SAT, after step 5 and with the constraint in the CP-SAT model: `uv run facility-location-compare --seconds 10 --workers 8` in `benchmarks/facility-location/cpsat` ([README](../../../benchmarks/facility-location/README.md)).
+Against CP-SAT, after step 5: `uv run facility-location-compare --seconds 10 --workers 8` in `benchmarks/facility-location/cpsat` ([README](../../../benchmarks/facility-location/README.md)).
 
 ## What each step touched
 
@@ -345,6 +340,6 @@ Against CP-SAT, after step 5 and with the constraint in the CP-SAT model: `uv ru
 | `docs/use-cases/facility-location/README.md`, `python.md`, `_core.pyi` | | table row, lists | | defaults, formula |
 | `cpp/fl/score/calculation/score_calculator.cpp` | | | | the term |
 | `tests/facility_location/cpp/fl_test.cpp`, `test_solve.py`, `test_distance_weights.py` | | | | expected scores |
-| external-solver, `benchmarks/facility-location` | | | | the same constraint, results |
+| `benchmarks/facility-location` | | | | results |
 
 Moves and the construction are a different subject: [Extending](README.md#extending) in the guide.

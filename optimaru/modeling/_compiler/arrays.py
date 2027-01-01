@@ -1,10 +1,10 @@
-"""numpy's arrays: the caller's, and those that are computed from them.
+"""numpy arrays: the caller's, and those computed from them.
 
-An array is evaluated lazily, element by element, so a sum over ``np.maximum(0, load - capacity)`` is one loop.
-One that a variable keeps is put in memory first, unless reading an element is only reading memory
+An array is evaluated lazily, element by element, so a sum over ``np.maximum(0, load - capacity)`` is one loop. An array
+that a variable keeps is computed into memory first, unless reading an element is only a read from memory
 (``demand[members]``).
 
-numpy is never imported here: its functions are known by name, its arrays by type.
+numpy is never imported here: its functions are recognized by name, its arrays by type.
 """
 
 from __future__ import annotations
@@ -13,14 +13,14 @@ import ast
 import dataclasses
 import math
 import re
-import sys
 from collections.abc import Callable, Sequence
 from typing import Any
 
 from .flow import Refused
 from .values import NEVER, Array, Indexed, Items, Maybe, Never, Num, Obj, Stream, Tup, Value, cell_type
+from .writer import Writer
 
-__all__ = ["KINDS", "Arrays", "scalars"]
+__all__ = ["KINDS", "Arrays"]
 
 _ONE = "Int{1}"
 KINDS = ("bool", "int", "float")
@@ -28,14 +28,14 @@ KINDS = ("bool", "int", "float")
 _MOST_NUMBERS = 1 << 18
 
 
-class Arrays:
-    # -- what is an array ----------------------------------------------------------------------------------------------
-
+class Arrays(Writer):
     def is_array(self, value: Value) -> bool:
         return isinstance(value, Array) or isinstance(value, Obj) and self.data.arrays(value.pool) is not None
 
     def _go_by_element(self, a: Value, b: Value) -> bool:
-        """Whether an operator is numpy's: one of the two is an array, and Python cannot be asked for a few answers."""
+        """Whether an operator works element by element: one side is an array, and there is no small set of answers that
+        Python can compute beforehand.
+        """
         if isinstance(a, Array) or isinstance(b, Array):
             return True
         return (self.is_array(a) or self.is_array(b)) and any(
@@ -46,7 +46,9 @@ class Arrays:
         return isinstance(value, (Num, Maybe)) or isinstance(value, Obj) and self.data.number(value) is not None
 
     def few_numbers(self, values: Sequence[Value], most: int) -> int:
-        """How many combinations Python works out at most: each of an array is all its numbers."""
+        """Return how many combinations Python may compute beforehand: `most`, or fewer when each has a whole array of
+        numbers.
+        """
         size = 1
         for value in values:
             table = self.data.arrays(value.pool) if isinstance(value, Obj) else None
@@ -55,7 +57,7 @@ class Arrays:
         return min(most, max(_MOST_NUMBERS // size, 1)) if size > 1 else most
 
     def as_array(self, value: Value, node: ast.AST) -> Array:
-        """What numpy makes of an array, or of a list of numbers or of rows."""
+        """The value as an array, as np.asarray makes it from an array, a list of numbers or a list of rows."""
         if isinstance(value, Array):
             return value
         if isinstance(value, Obj) and self.data.arrays(value.pool) is not None:
@@ -121,10 +123,10 @@ class Arrays:
         self.emit("}")
         return made
 
-    # -- arrays in memory ----------------------------------------------------------------------------------------------
+    # Arrays in memory
 
     def _new(self, kind: str, sizes: Sequence[str], limits: Sequence[int | None] = ()) -> Array:
-        """A new one of zeros."""
+        """Declare a new array of zeros."""
         made = Array(kind, len(sizes))
         name = self.fresh()
         self.emit(f"{cell_type(made)} {name}({', '.join(sizes)});")
@@ -132,7 +134,7 @@ class Arrays:
         return dataclasses.replace(self.read_array(made, name), sizes=tuple(sizes), limits=limits, whose="")
 
     def read_array(self, kind: Array, code: str) -> Array:
-        """The array that a C++ variable has."""
+        """The array that the C++ variable `code` holds."""
         sizes = tuple(f"{code}.sizes[{d}]" for d in range(kind.dims))
         at = lambda *places: Num(kind.kind, numpy=True, code=f"{code}.at({', '.join(places)})")  # noqa: E731
         none = (None,) * kind.dims
@@ -149,7 +151,7 @@ class Arrays:
         return self.convert(number, kind)
 
     def in_memory(self, value: Array) -> Array:
-        """The array with every element computed, in memory of its own."""
+        """Compute every element into a new array."""
         if value.fresh:
             return value
         made = self._new(value.kind, value.sizes, value.limits)
@@ -157,7 +159,7 @@ class Arrays:
         return dataclasses.replace(made, least=value.least, unsure=value.unsure)
 
     def held_array(self, value: Array) -> Array:
-        """The array as it is now, whatever changes after."""
+        """The array with the elements it has now, whatever changes later."""
         if value.light:
             changing = self.reads(value) & self.changing
             if not changing:
@@ -176,7 +178,7 @@ class Arrays:
         for _ in sizes:
             self.emit("}")
 
-    # -- element by element --------------------------------------------------------------------------------------------
+    # Element by element
 
     def _operand(self, value: Value, node: ast.AST) -> Array | Num:
         if self.is_number(value):
@@ -186,7 +188,9 @@ class Arrays:
     def elementwise(
         self, make: Callable[..., Num], values: Sequence[Value], node: ast.AST, *, often: bool = False
     ) -> Value:
-        """An array of what `make` answers for the elements of all; `often`: it uses one more than once."""
+        """An array whose elements are `make` of the elements of `values`. Set `often` when `make` uses one of them more
+        than once.
+        """
         parts = [self._operand(value, node) for value in values]
         arrays = [part for part in parts if isinstance(part, Array)]
         if not arrays:
@@ -229,7 +233,7 @@ class Arrays:
         return self.elementwise(lambda x, y: self._array_arithmetic(op, x, y, node), [a, b], node)
 
     def _array_arithmetic(self, op: ast.operator, a: Num, b: Num, node: ast.AST) -> Num:
-        """As numpy computes it: a division by zero is no exception, and `+` of two bools is `or`."""
+        """Arithmetic with numpy's rules: division by zero raises nothing, and `+` of two bools is `or`."""
         if a.kind == b.kind == "bool":
             sign = {ast.Add: "|", ast.BitOr: "|", ast.Mult: "&", ast.BitAnd: "&", ast.BitXor: "^"}.get(type(op))
             if sign:
@@ -259,10 +263,12 @@ class Arrays:
 
         return self.elementwise(make, [value], node)
 
-    # -- places --------------------------------------------------------------------------------------------------------
+    # Places
 
     def array_item(self, base: Value, parts: Sequence[Any], node: ast.AST) -> Value:
-        """base[parts]. A part is an int, a list or an array of ints or bools, None, `...`, or a slice (a tuple of three)."""
+        """base[parts]. A part is an int, a list or an array of ints or bools, None, `...`, or a slice as a tuple of
+        three.
+        """
         if any(isinstance(part, Never) for part in parts):
             return NEVER
         base = self.as_array(base, node)
@@ -303,7 +309,7 @@ class Arrays:
         return isinstance(part, Obj) and not part.axes and part.pool.items[0] is None
 
     def _slice(self, part: tuple, size: str, limit: int | None, node: ast.AST) -> tuple[str, int, str, int | None]:
-        """Start, step, count, and how many there are at most."""
+        """The start, the step and the number of elements of a slice, and the most there can be."""
         part = [None if self._is_nothing(end) else end for end in part]
         step = 1 if part[2] is None else part[2].pool.items[0] if isinstance(part[2], Obj) and not part[2].axes else 0
         if type(step) is not int or step == 0:
@@ -321,7 +327,7 @@ class Arrays:
         return start, step, self.hold(Num("int", code=f"steps({start}, {ends[1]}, {step})")).code, limit
 
     def _places(self, part: Value, size: str, least: int, node: ast.AST) -> Array:
-        """The places that a list or an array of ints or bools picks, all of them there."""
+        """The places that a list or an array of ints or bools selects. The C++ checks that they exist."""
         index = self.as_array(part, node)
         if index.kind == "float":
             raise Refused("an array of floats as an index", node)
@@ -408,7 +414,7 @@ class Arrays:
             least = tuple(1 if size == _ONE else taken.get(size, 0) for size in sizes)
         return Array(base.kind, len(sizes), tuple(sizes), at, tuple(most), least, light, root=root, whose=whose)
 
-    # -- changes in place ----------------------------------------------------------------------------------------------
+    # Changes in place
 
     def array_set(
         self,
@@ -419,7 +425,9 @@ class Arrays:
         op: ast.operator | None = None,
         again: bool = False,
     ) -> None:
-        """base[parts] = value, or with an operator before the `=`; `again`: a place that is there twice, twice."""
+        """base[parts] = value, or with an operator before the `=`. With `again`, a place listed twice is changed
+        twice.
+        """
         if not isinstance(base, Array) or not base.root:
             raise self.not_its_own(node.value if isinstance(node, ast.Subscript) else node)
         target = self.array_item(base, parts, node)
@@ -464,10 +472,10 @@ class Arrays:
         self.alters(base.root)
         self._changed_inside |= not base.root.isidentifier()  # it is in a list
 
-    # -- sums of arrays ------------------------------------------------------------------------------------------------
+    # Sums of arrays
 
     def _add_array(self, name: str, item: Value, node: ast.AST) -> Array:
-        """One more array for the sum that `name` has; a first one when nothing is there yet."""
+        """Add an array to the sum in the variable `name`. The first array becomes the sum."""
         item = self.as_array(item, node)
         item = self._as_kind(item, "int") if item.kind == "bool" else item
         total = self.read_array(Array(item.kind, item.dims), name)
@@ -487,7 +495,7 @@ class Arrays:
         return dataclasses.replace(total, limits=item.limits, least=item.least)
 
     def _sum_of_arrays(self, name: str, line: Any, found: list[Array], start: Value | None, node: ast.AST) -> Value:
-        """The end of a sum() of arrays, whose declaration goes in `line`."""
+        """Finish a sum() of arrays and return it. The declaration of its variable goes in `line`."""
         first = None if start is None else self.as_array(start, node) if self.is_array(start) else self.number(start)
         kind = found[0] if found else first
         if (
@@ -511,10 +519,10 @@ class Arrays:
         if KINDS.index(kind) > KINDS.index(base.kind):
             raise Refused(f"{'floats' if kind == 'float' else 'ints'} in an array of {base.kind}s", node)
 
-    # -- one number of many --------------------------------------------------------------------------------------------
+    # Reductions
 
     def _np_reduce(self, name: str, values: list[Value], named: dict[str, Value], node: ast.AST) -> Value:
-        """sum, mean, max, any and the like, of all or along an axis."""
+        """sum, mean, max, any and similar functions, over all elements or along an axis."""
         name = {"amax": "max", "amin": "min"}.get(name, name)
         whole, *rest = values
         named = dict(named)
@@ -565,7 +573,7 @@ class Arrays:
         return item
 
     def _flat(self, array: Array) -> Array:
-        """All elements in one row."""
+        """The array as one row of all its elements."""
         if array.dims == 1:
             return array
         held = array if array.code else self.in_memory(array)
@@ -584,7 +592,7 @@ class Arrays:
         plain: bool = False,
         first: Num | None = None,
     ) -> Num:
-        """One number of the `size` numbers; `plain`: numpy adds them up one after the other."""
+        """Reduce `size` numbers to one. With `plain`, they are added in order and not in numpy's pairs."""
         size = self.hold(Num("int", code=size)).code
         if name in ("sum", "mean", "count_nonzero"):
             total = self._total(size, at, plain, name == "count_nonzero")
@@ -671,11 +679,3 @@ class Arrays:
         self.emit(f"return {at(i).code};")
         self.emit(f"}}, 0, {size});")
         return Num("float", numpy=True, code=name)
-
-
-def scalars(items: Sequence[int], numpy: bool) -> Sequence[Any]:
-    """Ints or bools as they are, or as numpy's own, which are no ints of Python's."""
-    if not numpy:
-        return items
-    kind = sys.modules["numpy"].bool_ if isinstance(items[0], bool) else sys.modules["numpy"].int64
-    return [kind(item) for item in items]

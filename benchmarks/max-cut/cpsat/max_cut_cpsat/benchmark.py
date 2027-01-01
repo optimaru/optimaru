@@ -15,7 +15,6 @@ from cpsat_plugins.benchmark import run_cli, seeded
 
 NAME = "max-cut"
 PACKAGE = "optimaru.max_cut"
-CPSAT_EXACT = True
 CPSAT_CAVEAT = ""
 
 

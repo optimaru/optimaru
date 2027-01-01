@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-from ..._constraint import EnterpriseConstraint
+from ..._enterprise_constraint import EnterpriseConstraint
 
 
 @dataclass(frozen=True)
@@ -17,7 +17,7 @@ class TeacherSplitDaysCost(EnterpriseConstraint):
     )
     description_ko = (
         "teachers에 지정한 교사(교사 id, 비우면 모든 교사)마다, 한 주의 첫 출근일과 마지막 출근일 사이에 수업이 없는 "
-        "날을 셉니다. 시간제 교사의 출근일을 붙여 줍니다. 그런 하루가 비용 1이며, 0이면 지정한 교사의 출근일이 모두 "
+        "날의 수입니다. 시간제 교사의 출근일을 붙여 줍니다. 그런 하루가 비용 1이며, 0이면 지정한 교사의 출근일이 모두 "
         "이어져 있습니다."
     )
     kinds = {"teachers": "labels"}

@@ -78,11 +78,9 @@ The exponent, offset and clip of a pick shape each station's cost for the first 
 
 namespace alb {
 
-// Soft, off by default (weight 0): lateWorkCost — the work a line does late.
-// A task on station s costs duration * s (stations count from 0, so work on
-// the first station is free). Raw cost per station = s times the processing
-// time of its tasks; 0 = every task on station 0. Minimizing it moves work
-// towards the first stations, so the idle time ends up at the end of the line.
+// Off by default (weight 0). Work done late on the line. Per station: its index, counted from 0,
+// times the summed duration of its tasks. A weight moves work towards the first stations, so the
+// idle time ends up at the end of the line.
 struct LateWorkCost final : PerTaskConstraint {
     static constexpr double kDefaultWeight = 0.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
@@ -121,7 +119,7 @@ from ..._constraint import Constraint
 
 
 class LateWorkCost(Constraint):
-    """Work placed late on the line: task duration times station index. Default: soft, weight 0 (opt-in)."""
+    """Work done late on the line: task duration * station index. Default: soft, weight 0 (off)."""
 
     name = "late_work_cost"
     label_en = "Late work"
@@ -131,8 +129,8 @@ class LateWorkCost(Constraint):
         "0 means every task is on the first station; a lower value means more of the work is done early on the line."
     )
     description_ko = (
-        "작업마다 작업 시간에 배정된 작업장 번호(0부터 셉니다)를 곱해 더합니다. "
-        "0이면 모든 작업이 첫 작업장에 있으며, 값이 작을수록 더 많은 작업이 라인 앞쪽에서 이루어집니다."
+        "작업마다 작업 시간에 배정된 작업장 번호(0부터 시작)를 곱해 더합니다. "
+        "0이면 모든 작업이 첫 작업장에 있고, 값이 작을수록 라인 앞쪽에서 처리하는 작업이 많습니다."
     )
 ```
 
@@ -250,16 +248,18 @@ For every constraint, a move costs one call for the station a task leaves and on
 
 The example is in the first row and has nothing left to cut.
 
-- **Write the delta.** With `cost()` alone the engine recomputes the whole station on every change. `delta_cost()`, announced by `supports_delta()`, returns what one task adds given the others. It must equal `cost(with the task) - cost(without it)` exactly.
+- **Write the delta.** With `cost()` alone the engine recomputes the whole station on every change. `delta_cost()` returns what one task adds given the others: exactly `cost(with the task) - cost(without it)`.
 - **Check a delta with `exponent=2` too.** An error that is the same on the station left and the station joined cancels in the total, so `full_assert` sees it only with an exponent other than 1.
-- **Weight 0 costs nothing** for a unit constraint. A global at weight 0 is still sent every change, unless it declares that only its own `cost()` reads what it keeps, and that `reset()` rebuilds all of it:
+- **Weight 0 costs nothing** for a unit constraint. A global is still sent every change, unless it declares `idle_at_weight_zero()`:
 
 ```cpp
     bool idle_at_weight_zero() const override { return true; }
 ```
 
-- **Say which stations it can charge.** `scoped_units()` returns them, and the engine skips the others. [`max_stations_cost.hpp`](../../../optimaru/assembly_line_balancing/cpp/alb/score/constraint/max_stations_cost.hpp) builds the list in `on_reset()`, which runs when a solve starts. `clip=False` then charges those stations only, and `constraint_costs()` lists them as `units`.
+- **Say which stations it can charge.** `scoped_units()` returns them, and the engine skips the others. [`max_stations_cost.hpp`](../../../optimaru/assembly_line_balancing/cpp/alb/score/constraint/max_stations_cost.hpp) builds the list in `on_reset()`. `clip=False` then charges those stations only, and `constraint_costs()` lists them as `units`.
 - **Prepare lookups once.** `ScoreCalculator::prepare()` derives what several constraints read (`arcsOut`, `pairsOf`, `forbiddenSorted`, ...) before the search. Search a list of facts there or in `on_reset()`, not per move.
+
+[Adding a cost](../../adding-a-cost.md#2-the-component) says what each of these functions promises.
 
 ## 5. Put it on the default path
 
@@ -275,7 +275,7 @@ Do this when every solve should use the constraint. `alb_plugin_test` fails from
 
 - Expected scores in `alb_test.cpp`, `alb_plugin_test.cpp` (and its catalog row) and the Python tests (`test_assembly_line_balancing.py`, `test_constraint_specs.py`, `test_reference_parity.py`, `test_solve.py`).
 - The score formula and the defaults in [README.md](README.md), [python.md](python.md), the C++ comments and the Python docstrings.
-- The CP-SAT model, `external_solver.assembly_line_balancing` in [external-solver](https://github.com/optimaru/external-solver), and then the published results of [`benchmarks/assembly-line-balancing`](../../../benchmarks/assembly-line-balancing) and `CHANGELOG.md`. Until the model has the constraint, the benchmark compares two objectives. Its own parity test asks for the constraint from step 2 on.
+- The published results of [`benchmarks/assembly-line-balancing`](../../../benchmarks/assembly-line-balancing) and `CHANGELOG.md`. The CP-SAT model of the benchmark stays as it is, because [external-solver](https://github.com/optimaru/external-solver) is frozen. Say so in the pull request: the benchmark then compares two objectives.
 
 At weight 1 a unit of late work counts as much as a station. A default that must never cost a station needs a higher weight on `usedStationsCost`.
 
@@ -301,7 +301,7 @@ for label, picked in (("default path", None), ("assembly", enabled), ("get_const
     print(f"{label:18s} {steps / seconds / 1e6:5.2f} M steps/s  {line.score}")
 ```
 
-All three lines must end on the same score: they make the same moves. If they differ after a change, the default assembly and the picks no longer agree.
+All three lines must end on the same score. If they differ after a change, the default assembly and the picks no longer agree.
 
 Measured on the 100-task line (optimaru 0.20.0, one thread of an Apple M4 Max, 2 million steps, median of five runs). A constraint with a weight changes which moves are taken, so compare those rows loosely.
 
@@ -314,7 +314,7 @@ Measured on the 100-task line (optimaru 0.20.0, one thread of an Apple M4 Max, 2
 | picks, nine and `workload_imbalance_cost` at weight 0.01 | 1.07 |
 | default solve, ten constraints (step 5) | 1.98 |
 
-`workload_imbalance_cost` updates an ordered set on every change. That is what a global with a costly update does to every move.
+`workload_imbalance_cost` updates an ordered set on every change, which about halves the rate.
 
 **What it buys**: compare the results at the same budget over several seeds, before and after.
 
@@ -344,6 +344,6 @@ Both commands use the default constraints, so they measure a constraint after st
 | `cpp/alb/score/constraint/common.hpp`, `_core.pyi` | | counts and lists in the comments | | |
 | `__init__.py`, `_core.pyi`, `cpp/alb/model/domain.hpp` | | | | the score formula |
 | `docs/use-cases/assembly-line-balancing/README.md`, `python.md` | | table row | | defaults |
-| external-solver, `benchmarks/assembly-line-balancing` | | the count in its README | | the same constraint, results |
+| `benchmarks/assembly-line-balancing` | | the count in its README | | results |
 
 Moves and the construction are a different subject: [Extending](README.md#extending) in the guide.

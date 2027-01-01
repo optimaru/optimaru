@@ -5,6 +5,8 @@ import pytest
 import optimaru.facility_location as fl
 from optimaru.facility_location import models
 
+from .._settings import step_limited
+
 
 def sample_problem():
     facilities = [
@@ -68,18 +70,12 @@ def test_a_facility_edited_after_validation_is_refused_by_to_core():
         model.to_core()
 
 
-def _steps(steps):
-    config = fl.SolverConfig()
-    config.stop.step_limit = steps
-    return config
-
-
 def test_solve_takes_the_model_and_returns_a_solved_model():
     model = models.FacilityLocationProblemModel.from_core(sample_problem())
-    solved = fl.solve(model, config=_steps(500), random_seed=3)
+    solved = fl.solve(model, config=step_limited(fl, 500), random_seed=3)
     assert isinstance(solved, models.FacilityLocationProblemModel)
     core = model.to_core()
-    fl.solve(core, config=_steps(500), random_seed=3)
+    fl.solve(core, config=step_limited(fl, 500), random_seed=3)
     assert (solved.score_hard, solved.score_soft) == (core.score.hard, core.score.soft)
 
 

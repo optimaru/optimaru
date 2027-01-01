@@ -18,14 +18,13 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 #: In the engine's catalog order.
-REFERENCE_NAMES = ("bin_capacity", "color_compatibility", "item_conflicts", "load_balance", "minimize_bins")
+REFERENCE_NAMES = ("bin_capacity", "color_compatibility", "item_conflicts", "minimize_bins")
 
 #: Reference name -> engine name.
 ENGINE_NAME = {
     "bin_capacity": "bin_capacity_cost",
     "color_compatibility": "color_conflict_cost",
     "item_conflicts": "item_conflict_cost",
-    "load_balance": "load_balance_cost",
     "minimize_bins": "used_bins_cost",
 }
 
@@ -77,9 +76,6 @@ def constraint_costs(problem: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
             counts = colors_by_bin.setdefault(_bin(item), {})
             counts[item["color"]] = counts.get(item["color"], 0) + 1
 
-    total = sum(item["weight"] for item in items)
-    share = total // -(-total // capacity) if total else 0  # by the fewest bins, rounded up
-
     def weight(field: str) -> float:
         return problem.get(field, 1)  # the reference default
 
@@ -93,11 +89,6 @@ def constraint_costs(problem: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
             "hard": False,
             "weight": weight("used_bin_weight"),
             "costs": [sum(load > 0 for load in loads)],
-        },
-        "load_balance": {  # opt-in: weight 0
-            "hard": False,
-            "weight": problem.get("load_balance_weight", 0),
-            "costs": [max(0, share - load) for load in loads if load > 0],
         },
         "color_compatibility": {
             "hard": True,

@@ -2,7 +2,7 @@ from ..._constraint import Constraint
 
 
 class BoardAreaCost(Constraint):
-    """The board the boxes shipped are made of. Default: soft, weight 0 (off until picked with a weight).
+    """The board the boxes shipped are made of. Default: soft, weight 0 (off).
 
     It shares the soft level with the void volume: the weight is the volume one unit of area is worth.
     """

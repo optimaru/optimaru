@@ -6,6 +6,8 @@ import optimaru.bed_allocation as ba
 from optimaru.bed_allocation.constraints import get_constraints
 from optimaru.bed_allocation.models import BedModel, BedPlanModel, DepartmentModel, RoomModel, StayModel
 
+from .._settings import step_limited
+
 
 def plan(**stay) -> BedPlanModel:
     return BedPlanModel(
@@ -39,7 +41,9 @@ def test_a_stay_without_a_specialty_is_not_charged():
     assert specialty_costs(plan()) == (0.0, 0.0)
     assert ba.calculate_score(plan().to_core()).soft == 0
     for constraints in (None, get_constraints()):  # the incremental paths, each against a full recompute
-        solved = ba.solve(plan(), time_limit_seconds=0.1, random_seed=1, full_assert=True, constraints=constraints)
+        solved = ba.solve(
+            plan(), config=step_limited(ba, 10_000), random_seed=1, full_assert=True, constraints=constraints
+        )
         assert (solved.score_hard, solved.score_soft) == (0, 0)
 
 

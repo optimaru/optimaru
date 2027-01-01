@@ -60,8 +60,8 @@ _DISTANCE = "distance="
 
 
 class NotCompiledWarning(UserWarning):
-    """A cost function runs in Python, which makes a solve many times slower; the warning is at the line that
-    stopped its translation. ``native=False`` on the constraint silences it.
+    """A cost function runs in Python, which makes a solve many times slower. The warning points at the line that could
+    not be translated. ``native=False`` on the constraint silences it.
     """
 
 
@@ -105,7 +105,7 @@ class CompileReport:
 
     @property
     def natives(self) -> dict[str, NativeCost]:
-        """The copies there are, by the name of the function."""
+        """The compiled copies, by the name of the function."""
         return {function.name: function.native for function in self.functions if function.native is not None}
 
     def __str__(self) -> str:
@@ -117,7 +117,7 @@ class CompileReport:
 
 
 class _Library:
-    """The library made from one C++ text, on a thread of its own: a solve waits for it only so long."""
+    """A shared library compiled from C++ text on its own thread, so that a solve can stop waiting for it."""
 
     def __init__(self, text: str) -> None:
         self.path = _cache() / f"costs-{hashlib.sha256(text.encode()).hexdigest()[:20]}.cpp"
@@ -138,13 +138,13 @@ class _Library:
             self.error = error
 
     def wait(self, seconds: float) -> bool:
-        """Whether it is made, or cannot be."""
+        """Wait up to ``seconds`` and return whether the compiler has finished, with a library or with an error."""
         self._thread.join(None if math.isinf(seconds) else max(seconds, 0.0))
         return self.handle is not None or self.error is not None
 
     @property
     def lost(self) -> bool:
-        """In a process forked while it was made: the thread stayed in the other one."""
+        """Whether this process was forked during the compilation: the thread that compiles is only in the parent."""
         return not self._thread.is_alive() and self.handle is None and self.error is None
 
 
@@ -162,7 +162,7 @@ def _library(text: str) -> _Library:
 
 
 def _missing_tools() -> str | None:
-    """Why no C++ can be compiled here, as far as it can be told without asking the compiler."""
+    """Why this machine cannot compile C++, or None. The compiler itself is not run for this."""
     if sys.platform == "win32":
         return "functions are not compiled on Windows yet"
     if not (_INCLUDE / "modeling" / "cost_runtime.hpp").exists():
@@ -178,7 +178,9 @@ def _missing_tools() -> str | None:
 
 
 def _units(model: Any, start: Any, rng: random.Random) -> Iterator[tuple[int, list[int]]]:
-    """Units and members to compare on: those of `start`, then the smallest, then random ones of every size."""
+    """Yield units with members to compare on: those of `start`, then the smallest cases, then random ones of every
+    size.
+    """
     if start is not None:
         yield from ((unit, list(members)) for unit, members in enumerate(_members(model, start)) if members)
     units, items = model.units, model.items
@@ -198,7 +200,7 @@ def _units(model: Any, start: Any, rng: random.Random) -> Iterator[tuple[int, li
 
 
 def _members(model: Any, solution: Any) -> list[list[int]]:
-    """The members of every unit of a solution, as the engine has it."""
+    """Return the members of every unit. ``solution`` has the form the engine uses."""
     if model._shape == "lists":
         return solution[: model.units]
     members: list[list[int]] = [[] for _ in range(model.units)]
@@ -209,7 +211,7 @@ def _members(model: Any, solution: Any) -> list[list[int]]:
 
 
 def _solutions(model: Any, start: Any, rng: random.Random) -> Iterator[Any]:
-    """Whole solutions to compare on, as the engine has them: `start`, then random ones."""
+    """Yield whole solutions to compare on, in the form the engine uses: `start`, then random ones."""
     units, items = model.units, model.items
     complete = start is not None and (model._shape == "lists" or all(value >= 0 for value in start))
     if complete:
@@ -229,7 +231,7 @@ def _solutions(model: Any, start: Any, rng: random.Random) -> Iterator[Any]:
 
 
 def _questions(model: Any, function: Function, start: Any, rng: random.Random) -> Iterator[tuple[tuple, tuple]]:
-    """Arguments to compare on: what the Python function gets, and what its copy gets."""
+    """Yield pairs of arguments to compare on: those for the Python function and the same ones for its compiled copy."""
 
     def ints(values: Sequence[int]) -> ctypes.Array:
         return (ctypes.c_int * max(len(values), 1))(*values)
@@ -260,7 +262,9 @@ def _questions(model: Any, function: Function, start: Any, rng: random.Random) -
 
 
 def _cost(call: Callable[..., Any], arguments: Iterable[Any]) -> float | None:
-    """What Python answers; None where that is no cost (`checked_cost` in cost_function.hpp)."""
+    """Return the cost the Python function gives, or None when it raises or the result is not finite, as `checked_cost`
+    in cost_function.hpp does.
+    """
     fresh = (list(argument) if isinstance(argument, list) else argument for argument in arguments)
     try:
         value = float(call(*fresh))
@@ -282,7 +286,7 @@ class _Comparison:
 def _compare(
     model: Any, function: Function, native: NativeCost, start: Any, seconds: float, least: int = 20
 ) -> _Comparison:
-    """The copy against the Python function, for so long, and on `least` costs at least."""
+    """Compare a compiled copy with its Python function for up to ``seconds``, but on at least ``least`` costs."""
     copy = _SIGNATURES[function.kind](native.address)
     rng = random.Random(0)
     end = time.perf_counter() + seconds
@@ -312,7 +316,9 @@ def _smallest(
     cost: float | None,
     value: float,
 ) -> tuple[tuple, float | None, float]:
-    """The same difference with as few members as it goes."""
+    """Remove members from the arguments of a differing answer for as long as the two still differ, and return what is
+    left.
+    """
     if function.kind != "unit":
         return arguments, cost, value
     unit, members, *scenario = arguments
@@ -334,7 +340,9 @@ def _smallest(
 
 
 def _functions(model: Any) -> list[tuple[str, Function, Any]]:
-    """The functions of a model: name, function, and what its ``native=`` says (None for batch=True)."""
+    """Return the name, the function and the ``native=`` setting of every function of a model. The setting is None for
+    batch=True.
+    """
     found = [
         (c.name, Function(c.fn, c.scope, c.per_scenario), None if c.batch else c.native) for c in model.constraints
     ]
@@ -353,7 +361,9 @@ def _functions(model: Any) -> list[tuple[str, Function, Any]]:
 
 
 def prepare(model: Any, compile: bool | None, config: Any, start: Any) -> CompileReport:
-    """How the functions of a model run in the solve that begins: ``compile`` and ``config`` are its."""
+    """Compile and check the functions of a model for the solve that is about to begin, and report how each one runs.
+    ``compile`` and ``config`` are the arguments of that solve.
+    """
     if compile is not None and not isinstance(compile, bool):
         raise TypeError(f"compile must be True, False or None (where it is worth it), not {compile!r}")
     stop, starts = config.stop, config.run.parallel_solver_count
@@ -384,7 +394,7 @@ def prepare(model: Any, compile: bool | None, config: Any, start: Any) -> Compil
 
 
 def _copies(model: Any) -> dict[str, NativeCost]:
-    """The copies that the caller gave."""
+    """Return the compiled copies that the caller gave with ``native=``."""
     return {
         name: native
         for name, _, native in _functions(model)
@@ -393,16 +403,17 @@ def _copies(model: Any) -> dict[str, NativeCost]:
 
 
 def _left_in_python(model: Any, report: CompileReport) -> list[CompiledFunction]:
-    """The functions without a copy that nobody said should have none."""
+    """Return the functions that have no compiled copy although the caller did not ask for Python."""
     automatic = {name for name, _, native in _functions(model) if native == "auto"}
     return [function for function in report.functions if function.native is None and function.name in automatic]
 
 
 def compile_model(model: Any, *, automatic: bool = True, start: Any = None, seconds: float = math.inf) -> CompileReport:
-    """The copies of a model's functions, the caller's (``native=``) and compiled ones, compared with Python.
+    """Compile the functions of a model and compare every copy, the caller's (``native=``) included, with its Python
+    function.
 
-    ``automatic``: whether to compile. ``start`` is the initial solution as the engine has it. A copy that is
-    not there after ``seconds`` is not used; the Python calls of the comparison are not limited by it.
+    ``automatic`` says whether to compile at all. ``start`` is the initial solution in the form the engine uses. A copy
+    that is not ready after ``seconds`` is not used. The Python calls of the comparison can take longer than that.
     """
     began = time.perf_counter()
     functions, copies = _functions(model), _copies(model)
@@ -444,7 +455,9 @@ def compile_model(model: Any, *, automatic: bool = True, start: Any = None, seco
 def _compiled(
     model: Any, todo: list[tuple[str, Function]], began: float, seconds: float
 ) -> tuple[dict[str, CompiledFunction], Path | None, str]:
-    """The functions translated, compiled and loaded; the C++ file; and what kept all of them in Python."""
+    """Translate, compile and load the functions. Return how each one runs, the path of the C++ file, and the reason
+    when none could be compiled.
+    """
     from ._compiler import translate, where  # when it is needed: `import optimaru.modeling` is short without it
 
     found: dict[str, CompiledFunction] = {}
@@ -490,7 +503,9 @@ def _compiled(
 
 
 def confirm(model: Any, report: CompileReport, solution: Any, seconds: float = 0.2) -> bool:
-    """Whether the copies give the solution the costs that the Python functions do; a warning where one does not."""
+    """Return whether the compiled copies and the Python functions give ``solution`` the same costs, and warn at the
+    first difference.
+    """
     end = time.perf_counter() + seconds
     for name, function, _ in _functions(model):
         native = report[name].native
@@ -521,7 +536,7 @@ _said: set[tuple[str, str, int]] = set()
 
 
 def _say(message: str, category: type[Warning], file: str = "", line: int = 0) -> None:
-    """A warning at a line of the caller's: this one, or where the solve was called."""
+    """Give a warning at a line of the caller's code: the given one, or the line that called the solve."""
     if not file:
         frame = sys._getframe(1)
         while frame.f_back is not None and frame.f_globals.get("__name__", "").partition(".")[0] in (
@@ -536,7 +551,7 @@ def _say(message: str, category: type[Warning], file: str = "", line: int = 0) -
 
 
 def _each_time(message: str, category: type[Warning]) -> bool:
-    """Whether the filters ask for a warning each time, or for an exception, and not for the first one of a line."""
+    """Whether the warning filters show this message every time or raise it, instead of showing it once per line."""
     for action, text, kind, _, _ in warnings.filters:
         if issubclass(category, kind) and (text is None or text.match(message)):
             return action in ("always", "all", "error")
@@ -544,7 +559,7 @@ def _each_time(message: str, category: type[Warning]) -> bool:
 
 
 def _warn(functions: Sequence[CompiledFunction], obstacle: str) -> None:
-    """Says that these stay in Python, at the lines that keep them there."""
+    """Warn about the functions that run in Python, each at the line that could not be translated."""
     if obstacle and sys.platform != "win32":  # where nothing can be done about it
         _say(
             f"the functions of this model run in Python, many times slower than compiled: {obstacle}",

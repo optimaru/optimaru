@@ -4,6 +4,8 @@ import optimaru.project_job_scheduling as pj
 from optimaru.project_job_scheduling.demo import generate_demo_data
 from optimaru.project_job_scheduling.models import ProjectJobScheduleModel
 
+from .._settings import step_limited
+
 
 def _plan(model):
     return {a.id: (a.execution_mode_id, a.delay) for a in model.allocations}
@@ -49,7 +51,7 @@ def test_complete_seed_skips_construction():
 @pytest.mark.parametrize("as_json", [False, True])
 def test_solved_result_feeds_back(as_json):
     problem = generate_demo_data()
-    solved = pj.solve(problem, time_limit_seconds=0.3, random_seed=1)
+    solved = pj.solve(problem, config=step_limited(pj, 10_000), random_seed=1)
     solution = solved.model_dump(mode="json") if as_json else solved
     result = _construct(pj.with_initial_solution(problem, solution))
     assert isinstance(result, ProjectJobScheduleModel)
@@ -181,7 +183,7 @@ def test_pinned_allocation_keeps_its_value_whatever_the_solution_says():
 
     seeded = pj.with_initial_solution(problem, seed)
     assert _plan(seeded)[allocation.id] == pinned
-    assert _plan(pj.solve(seeded, time_limit_seconds=0.2, random_seed=1))[allocation.id] == pinned
+    assert _plan(pj.solve(seeded, config=step_limited(pj, 10_000), random_seed=1))[allocation.id] == pinned
 
     garbage = {"allocations": [{"id": allocation.id, "execution_mode_id": "no-such-mode", "delay": 10**9}]}
     assert _plan(pj.with_initial_solution(problem, garbage))[allocation.id] == pinned
@@ -220,7 +222,7 @@ def test_seeded_solve_is_not_worse_than_the_seed():
     problem = generate_demo_data()
     seeded = pj.with_initial_solution(problem, _non_greedy_seed(problem))
     start = _construct(seeded)
-    assert _score(pj.solve(seeded, time_limit_seconds=0.3, random_seed=1)) >= _score(start)
+    assert _score(pj.solve(seeded, config=step_limited(pj, 10_000), random_seed=1)) >= _score(start)
 
 
 def test_repeated_id_on_the_problem_raises():

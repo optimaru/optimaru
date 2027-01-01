@@ -6,6 +6,8 @@ import optimaru.vehicle_routing as vrp
 from optimaru.vehicle_routing import models
 from optimaru.vehicle_routing.constraints import get_constraints
 
+from .._settings import step_limited
+
 DAY = 24 * 3600
 
 
@@ -20,12 +22,6 @@ def _plan(*, demand=1, service=0, capacity=10, location_index=None, durations=No
     return vrp.VehicleRoutePlan("plan", locations, [vehicle], visits, durations)
 
 
-def _steps(steps=200):
-    config = vrp.SolverConfig()
-    config.stop.step_limit = steps
-    return config
-
-
 def test_a_route_demand_past_32_bits_is_an_overload_on_every_score_path():
     """Three visits of 10^9 on a capacity of 2 * 10^9: 10^9 over."""
     plan = _plan(demand=10**9, capacity=2 * 10**9)
@@ -33,7 +29,7 @@ def test_a_route_demand_past_32_bits_is_an_overload_on_every_score_path():
     assert vrp.constraint_costs(plan)["vehicle_capacity_cost"]["costs"][0] == 10**9
 
     # The incremental score of the search and plan.score agree from this start.
-    config = _steps(1)
+    config = step_limited(vrp, 1)
     bests = []
     config.run.on_new_best = lambda step, score: bests.append(score)
     vrp.Solver(config).solve(plan)
@@ -111,9 +107,9 @@ def test_vehicles_assigned_after_construction_are_checked_at_every_entry(change,
         vrp.constraint_costs,
         vrp.explain_placements,
         lambda plan: vrp.recommend_placements(plan, "v0"),
-        lambda plan: vrp.Solver(_steps()).solve(plan),
-        lambda plan: vrp.Solver(_steps()).solve_with_constraints(plan, get_constraints()),
-        lambda plan: vrp.solve(plan, config=_steps()),
+        lambda plan: vrp.Solver(step_limited(vrp, 200)).solve(plan),
+        lambda plan: vrp.Solver(step_limited(vrp, 200)).solve_with_constraints(plan, get_constraints()),
+        lambda plan: vrp.solve(plan, config=step_limited(vrp, 200)),
     ):
         with pytest.raises(ValueError, match=message):
             entry(_reassigned(change))
@@ -128,13 +124,13 @@ def test_a_pool_index_out_of_range_is_refused():
 
 def test_a_valid_plan_still_solves_after_its_vehicles_are_assigned():
     plan = _reassigned(lambda v: setattr(v, "visit_indices", [2, 1, 0]))
-    vrp.Solver(_steps()).solve(plan)
+    vrp.Solver(step_limited(vrp, 200)).solve(plan)
     assert plan.score.is_feasible()
     assert sorted(plan.routes()["A"] + plan.unassigned_visit_ids()) == ["v0", "v1", "v2"]
 
 
 @pytest.mark.parametrize(
-    "call", [lambda plan: vrp.solve(plan, config=_steps(1)), vrp.calculate_score, vrp.explain_placements]
+    "call", [lambda plan: vrp.solve(plan, config=step_limited(vrp, 1)), vrp.calculate_score, vrp.explain_placements]
 )
 def test_two_vehicles_with_one_id_are_refused(call):
     """`routes()` is keyed by vehicle id."""
@@ -159,14 +155,14 @@ def test_unassigned_reasons_names_the_hard_constraint_in_the_way():
         vrp.Visit("fine", "fine", 3, 1, 0, DAY, 60),
     ]
     plan = vrp.VehicleRoutePlan("plan", locations, [vrp.Vehicle("A", 2, 0, departure_time=12 * 3600)], visits)
-    vrp.solve(plan, config=_steps())
+    vrp.solve(plan, config=step_limited(vrp, 200))
     assert plan.routes() == {"A": ["fine"]}
     assert vrp.unassigned_reasons(plan) == {"heavy": ["vehicle_capacity_cost"], "early": ["max_end_time_cost"]}
 
     # A visit that fits and is not routed yet has no hard reason.
     plan = vrp.VehicleRoutePlan("plan", locations, [vrp.Vehicle("A", 2, 0)], visits[2:])
     assert vrp.unassigned_reasons(plan) == {"fine": []}
-    vrp.solve(plan, config=_steps())
+    vrp.solve(plan, config=step_limited(vrp, 200))
     assert vrp.unassigned_reasons(plan) == {}
 
 
@@ -178,7 +174,7 @@ def test_unassigned_reasons_says_how_to_build_the_plan_when_given_a_model():
         vehicles=[models.VehicleModel(id="V", capacity=1, start_depot="depot")],
         visits=[models.VisitModel(id="heavy", location=(37.5, 127.01), demand=2, max_end_time=DAY)],
     )
-    solution = vrp.solve(problem, config=_steps())
+    solution = vrp.solve(problem, config=step_limited(vrp, 200))
     for model in (problem, solution):
         with pytest.raises(TypeError, match=rf"not a {type(model).__name__}: .*to_plan"):
             vrp.unassigned_reasons(model)

@@ -35,7 +35,7 @@ inline std::string python_name(const std::string& constraint_name) {
 }
 
 // The key of each constraint instance in `constraint_costs()`, from the Python names in objective
-// order: the name itself, and "<name>#<k>" for the k-th instance (k >= 2). _constraint.py
+// order: the name itself, and "<name>#<k>" for the k-th instance (k >= 2). _scoring.py
 // instance_keys and the CP-SAT references derive the same keys. A name holding '#' would be
 // ambiguous and throws std::invalid_argument.
 inline std::vector<std::string> instance_keys(const std::vector<std::string>& python_names) {

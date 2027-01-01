@@ -1,8 +1,8 @@
-"""Python functions as C++: variables and statements (expressions: `expressions.py`).
+"""Python functions as C++: variables and statements. Expressions are in `expressions.py`.
 
-The function is run through with values that stand for everything a value can be (`values.py`). What has
-finitely many values goes into a table (`tables.py`); loops, sums and the variables that change in them become
-C++. The run is repeated until the types of the variables no longer change.
+The function is translated with values that stand for everything a variable can hold (`values.py`). What has finitely
+many values goes into a table (`tables.py`). Loops, sums and the variables that change in them become C++. The
+translation is repeated until the types of the variables no longer change.
 """
 
 from __future__ import annotations
@@ -14,7 +14,6 @@ import re
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
-from .containers import Later
 from .expressions import CHANGEABLE, Expressions, is_changeable
 from .flow import Refused, Variable
 from .frame import Frame
@@ -50,20 +49,15 @@ class Translator(Expressions):
     """Writes one C++ function."""
 
     def __init__(self, data: Data) -> None:
-        self.data = data
-        self.types: dict[Any, Value] = {}  # of the variables, from pass to pass
-        self._times: dict[Any, int] = {}  # how often they became wider
+        super().__init__(data)
         self._numbers: dict[Any, int] = {}  # of the C++ variables
-
-    # -- the whole function --------------------------------------------------------------------------------------------
 
     def function(
         self, node: ast.FunctionDef | ast.Lambda, names: Mapping[str, Any], values: Sequence[Value]
     ) -> list[str]:
-        """The lines of the function's body; `values` are its arguments."""
+        """Translate a function and return the lines of its body. `values` are its arguments."""
         frame = Frame(node, names)
         parameters = [*node.args.posonlyargs, *node.args.args, *node.args.kwonlyargs]
-        self.changing: set[str] = set()  # the C++ variables that change, as far as the passes before have seen
         for _ in range(_PASSES):
             self._start(frame)
             for parameter, value in zip(parameters, values, strict=True):
@@ -81,15 +75,12 @@ class Translator(Expressions):
         raise Refused("the types of its variables do not settle", node)
 
     def _start(self, frame: Frame) -> None:
+        self.clear()
         frame.bound.clear()
         self.frame = self._top = frame
-        self.lines: list[str | Later] = []
         self._declared = frame.declared = {}  # the variables of the C++ function that is written
         self._ends: list[tuple[str, str | None]] = []  # where `break` goes, and `continue` when it is not C++'s
-        self._used_ends: set[str] = set()
-        self._count = self._written = 0
-        self._widened = self._shared_inside = self._changed_inside = False
-        self._altered: list[tuple[str, bool]] = []  # the C++ variables that change, in order; whether by assignment
+        self._shared_inside = self._changed_inside = False
         self._waiting: dict[Any, tuple[int, set[str]]] = {}  # iterators in variables: since when, and what they read
 
     def _finished(self) -> list[str]:
@@ -108,7 +99,7 @@ class Translator(Expressions):
         return lines
 
     def _answer(self, value: Value, node: ast.AST) -> None:
-        """What the compiled function returns: a cost."""
+        """Write the return of the compiled function: its cost."""
         if isinstance(value, Never):
             self.ask()
             return
@@ -120,7 +111,7 @@ class Translator(Expressions):
             raise Refused("what it returns is not a number", node)
         self.emit(f"return {self.convert(number, 'float')};")
 
-    # -- variables -----------------------------------------------------------------------------------------------------
+    # Variables
 
     def _parameter(self, frame: Frame, node: ast.arg, value: Value) -> None:
         variable = frame.flow.variable(node)
@@ -140,7 +131,7 @@ class Translator(Expressions):
         self._store(frame, variable, value, node, parameter=True)
 
     def _bind_variable(self, frame: Frame, variable: Variable, value: Value, node: ast.AST) -> None:
-        """A variable that is this value as long as it is there, and needs no C++ variable."""
+        """Use the value itself for a variable that never changes, without a C++ variable."""
         if isinstance(value, Tup) and any(map(_is_iterator, value.items)):
             raise Refused("an iterator in a tuple", node)
         if _is_iterator(value):
@@ -150,7 +141,7 @@ class Translator(Expressions):
         frame.bound[variable] = value
 
     def store(self, node: ast.AST, value: Value) -> None:
-        """Assigns the variable of a name."""
+        """Assign to the variable of a name."""
         variable = self.frame.flow.variable(node)
         if variable is None:  # nobody reads it
             self.hold(value, node)
@@ -222,7 +213,7 @@ class Translator(Expressions):
         return value
 
     def lookup(self, node: ast.Name, quiet: bool = False) -> Value:
-        """What a name is now; `quiet`: without the check that it was assigned."""
+        """The current value of a name. With `quiet`, there is no check that it was assigned."""
         frame = self.frame
         for scope in reversed(frame.scopes):
             if node.id in scope:
@@ -242,10 +233,10 @@ class Translator(Expressions):
             self.ask()  # a NameError
         return NEVER
 
-    # -- statements ----------------------------------------------------------------------------------------------------
+    # Statements
 
     def block(self, statements: Sequence[ast.stmt]) -> bool:
-        """Whether its end can be reached."""
+        """Write the statements and return whether the end of the block can be reached."""
         return all(self.statement(statement) for statement in statements)
 
     def statement(self, node: ast.stmt) -> bool:
@@ -311,7 +302,7 @@ class Translator(Expressions):
         return True
 
     def _owns(self, targets: Sequence[ast.expr]) -> bool:
-        """Whether a list that is assigned here is changed later, so that it has to be the function's own."""
+        """Whether a list assigned to one of the targets is changed later. Then the function needs its own copy."""
         for target in targets:
             if isinstance(target, ast.Subscript):
                 return True
@@ -337,7 +328,7 @@ class Translator(Expressions):
                 raise Refused("an attribute is assigned", target)
 
     def unpack(self, target: ast.Tuple | ast.List, value: Value, assign: Callable[[ast.expr, Value], None]) -> None:
-        """Gives each part of the target, by `assign`, what it gets of the value."""
+        """Unpack the value and call `assign` for each part of the target."""
         if isinstance(value, Never):
             self.ask()
             return
@@ -364,7 +355,7 @@ class Translator(Expressions):
             assign(part.value if isinstance(part, ast.Starred) else part, item)
 
     def unpacked(self, value: Value, count: int) -> list[Value] | None:
-        """The items of a tuple of so many, as values of their own."""
+        """The `count` items of a tuple as separate values, or None when they must be read at run time."""
         if isinstance(value, Tup):
             if len(value.items) != count:
                 return [NEVER] * count
@@ -419,7 +410,7 @@ class Translator(Expressions):
         self.emit(f"{cell} = {self.pack(self.join(kind, self.type_of(value)), value, node)};")
 
     def _augment_array(self, node: ast.AugAssign, old: Array, more: Value) -> None:
-        """old += more: every element of the same array."""
+        """old += more, which changes every element of the same array."""
         variable = self.frame.flow.variable(node.target)
         if variable is not None and old.code and old.code == self._name(self.frame, variable):
             self.array_set(old, [], more, node.target, node.op)
@@ -472,7 +463,7 @@ class Translator(Expressions):
         return True
 
     def _assigned_in(self, loop: ast.For, name: str) -> bool:
-        """Whether the variable that is looped over becomes another list in the loop."""
+        """Whether the loop assigns a new list to the variable it iterates over."""
         for part in ast.walk(loop):
             if isinstance(part, ast.Name) and isinstance(part.ctx, ast.Store):
                 variable = self.frame.flow.variable(part)

@@ -8,6 +8,7 @@ import optimaru.flight_crew_scheduling as fc
 from optimaru.flight_crew_scheduling.constraints import DisruptionCost, get_constraints
 from optimaru.flight_crew_scheduling.models import FlightAssignmentModel, FlightModel
 
+from .._settings import step_limited
 from .test_solve import DAY0, _mini_problem
 
 
@@ -37,7 +38,7 @@ def _moved(plan, earlier):
 
 
 def test_the_report_counts_the_seats_that_changed_crew():
-    reference = fc.solve(_mini_problem(), time_limit_seconds=0.3, random_seed=1)
+    reference = fc.solve(_mini_problem(), config=step_limited(fc, 10_000), random_seed=1)
     assert fc.disruption(reference, reference) == (0, {}, None)
     changed = reference.model_copy(deep=True)
     first = changed.flight_assignments[0]
@@ -52,9 +53,9 @@ def test_the_report_counts_the_seats_that_changed_crew():
 
 @pytest.mark.parametrize("as_dict", [False, True])
 def test_a_heavy_disruption_cost_keeps_the_reference_crew_of_a_grown_problem(as_dict):
-    reference = fc.solve(_mini_problem(), time_limit_seconds=0.3, random_seed=1)
+    reference = fc.solve(_mini_problem(), config=step_limited(fc, 10_000), random_seed=1)
     given = reference.model_dump(mode="json") if as_dict else reference
     picks = [*get_constraints(), DisruptionCost(reference=given, weight=1000)]
-    kept = fc.solve(_grown(), time_limit_seconds=0.3, random_seed=2, constraints=picks)
+    kept = fc.solve(_grown(), config=step_limited(fc, 10_000), random_seed=2, constraints=picks)
     assert _moved(kept, reference) == []
     assert fc.disruption(kept, reference).changed == 0

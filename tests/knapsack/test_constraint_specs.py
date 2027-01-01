@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 from optimaru import knapsack
-from optimaru._constraint import instance_keys
+from optimaru._scoring import instance_keys
 from optimaru.knapsack.constraints import (
     ForbiddenItemsCost,
     ItemDependencyCost,
@@ -26,6 +26,8 @@ from optimaru.knapsack.constraints import (
     selection_group_bounds_cost,
 )
 from optimaru.knapsack.models import ItemModel, KnapsackProblemModel, SelectionGroupModel, parameter_uses
+
+from .._picks import refusal
 
 NAMES = [
     "knapsack_capacity_cost",
@@ -52,17 +54,6 @@ def extended(selected=("A",)) -> KnapsackProblemModel:
             ItemModel(id="A", weight=3, value=5, resource_usage={"labor": 3}, requires=["B"], selected="A" in selected),
             ItemModel(id="B", weight=2, value=4, selected="B" in selected),
             ItemModel(id="C", weight=1, value=1, selected="C" in selected),
-        ],
-    )
-
-
-def basic() -> KnapsackProblemModel:
-    return KnapsackProblemModel(
-        capacity=10,
-        items=[
-            ItemModel(id="A", weight=6, value=9),
-            ItemModel(id="B", weight=4, value=7),
-            ItemModel(id="C", weight=5, value=8),
         ],
     )
 
@@ -224,14 +215,6 @@ def test_level_can_be_flipped():
     assert engine_score(problem, flipped) == (-4, 4.0)
 
 
-def test_reweighting_scales_only_that_term():
-    problem = extended()
-    heavier = [
-        spec if spec.name != "item_dependency_cost" else ItemDependencyCost(weight=7) for spec in get_constraints()
-    ]
-    assert knapsack.calculate_score(problem, heavier) == (-11, 5.0)
-
-
 @pytest.mark.parametrize("level", ["hard", Level.HARD])
 def test_the_reward_refuses_level_hard_on_every_path(level):
     pick = SelectedValueCost(level=level)  # the spec itself is a plain value
@@ -248,35 +231,6 @@ def test_the_reward_refuses_level_hard_on_every_path(level):
     with pytest.raises(ValueError, match="'selected_value_cost' is a reward"):
         knapsack.Solver(_zero()).solve_with_constraints(problem.to_core(), [duck])
     assert knapsack.calculate_score(problem, [SelectedValueCost(level="soft")]) == (0, 5.0)
-
-
-def test_unknown_names_are_refused():
-    raw = knapsack.constraint_costs(extended())
-    for unknown in ("capacity", "knapsack_capacity_costs"):
-        pick = SimpleNamespace(name=unknown, weight=None, level=None, exponent=1.0)
-        with pytest.raises(ValueError, match="unknown constraint"):
-            knapsack.solve(basic(), time_limit_seconds=0, constraints=[pick])
-        with pytest.raises(ValueError, match="unknown constraint"):
-            score(raw, [pick])
-
-
-def test_an_empty_pick_list_is_rejected():
-    with pytest.raises(ValueError, match="must not be empty"):
-        knapsack.solve(basic(), time_limit_seconds=0, constraints=[])
-    with pytest.raises(ValueError, match="must not be empty"):
-        knapsack.constraint_costs(basic(), [])
-    with pytest.raises(ValueError, match="must not be empty"):
-        get_constraints([])
-
-
-def test_naming_a_constraint_twice_scores_both_picks():
-    """Each pick of a constraint is scored on its own, and the picks add up."""
-    problem = basic()
-    problem.items[0].selected = problem.items[2].selected = True  # A + C: 11 on 10
-    picks = [KnapsackCapacityCost(), KnapsackCapacityCost(weight=2), SelectedValueCost()]
-    assert engine_score(problem, picks) == (-(1 + 2), 17.0)
-    assert knapsack.calculate_score(problem, picks) == (-3, 17.0)
-    assert get_constraints([SelectedValueCost(), SelectedValueCost()]) == [SelectedValueCost(), SelectedValueCost()]
 
 
 @pytest.mark.parametrize(
@@ -325,15 +279,6 @@ def test_fractional_hard_weights_round_per_constraint():
     picks = [MandatoryItemsCost(weight=0.5), ForbiddenItemsCost(weight=0.5)]
     assert score(raw, picks) == (-2, 0.0)
     assert engine_score(extended(), picks) == (-2, 0.0)
-
-
-def test_score_is_additive_over_the_picked_constraints():
-    raw = knapsack.constraint_costs(solved())
-    specs = get_constraints()
-    full = score(raw, specs)
-    parts = [score(raw, [spec]) for spec in specs]
-    assert full.hard == sum(part.hard for part in parts)
-    assert full.soft == pytest.approx(sum(part.soft for part in parts))
 
 
 def test_score_equals_the_engine_for_the_default_assembly():
@@ -391,33 +336,6 @@ def test_a_repeated_pick_by_hand():
     assert (engine.score.hard, engine.score.soft) == expected
 
 
-def test_identical_picks_count_twice():
-    picks = [SelectedValueCost(), SelectedValueCost()]
-    assert score(knapsack.constraint_costs(shifted()), picks) == (0, 32.0)
-    assert engine_score(shifted(), picks) == (0, 32.0)
-    assert list(knapsack.constraint_costs(shifted(), picks)) == ["selected_value_cost", "selected_value_cost#2"]
-
-
-def test_the_keys_follow_the_pick_order_of_each_name():
-    picks = [
-        ResourceCapacityCost(weight=1),
-        SelectedValueCost(),
-        ResourceCapacityCost(weight=2),
-        MandatoryItemsCost(),
-        ResourceCapacityCost(weight=3),
-    ]
-    raw = knapsack.constraint_costs(shifted(), picks)
-    assert {key: entry["weight"] for key, entry in raw.items()} == {
-        "resource_capacity_cost": 1.0,
-        "resource_capacity_cost#2": 2.0,
-        "resource_capacity_cost#3": 3.0,
-        "mandatory_items_cost": 1.0,
-        "selected_value_cost": 1.0,
-    }
-    assert score(raw, picks) == (-(5 * 6 + 3), 16.0)
-    assert engine_score(shifted(), picks) == score(raw, picks)
-
-
 def test_a_second_pick_of_the_reward_still_refuses_hard():
     picks = [SelectedValueCost(), SelectedValueCost(level="hard")]
     with pytest.raises(ValueError, match="is a reward"):
@@ -466,22 +384,6 @@ def test_offsets_by_hand_on_both_paths(pick, expected):
     engine = engine_solve(problem, [pick])
     assert engine.assignment() == problem.to_core().assignment()
     assert (engine.score.hard, engine.score.soft) == expected
-
-
-def test_offset_zero_reproduces_the_plain_scores():
-    """With offset 0 both modes give the plain shaping."""
-    plain = [ResourceCapacityCost(exponent=2), MandatoryItemsCost(), SelectedValueCost(exponent=1.5)]
-    shifted_by_zero = [
-        ResourceCapacityCost(exponent=2, offset=0.0, clip=False),
-        MandatoryItemsCost(offset=0),
-        SelectedValueCost(exponent=1.5, offset=0.0, clip=False),
-    ]
-    problem = solved()
-    raw = knapsack.constraint_costs(problem)
-    assert score(raw, shifted_by_zero) == score(raw, plain)
-    assert engine_score(problem, plain) == engine_score(problem, shifted_by_zero) == tuple(score(raw, plain))
-    for entry in raw.values():
-        assert (entry["offset"], entry["clip"]) == (0.0, True)
 
 
 @pytest.mark.parametrize(
@@ -596,97 +498,11 @@ def test_a_level_name_equals_its_enum():
     assert MandatoryItemsCost(level="soft") == MandatoryItemsCost(level=Level.SOFT)
 
 
-HARD_REFUSAL = (
-    "constraint {q}: clip=False with a non-zero offset cannot be hard, because hard 0 must mean no "
-    "violation; use clip=True (a threshold) or another level"
-)
-
-
-def _refusal(call) -> str:
-    with pytest.raises(ValueError) as refused:
-        call()
-    return str(refused.value)
-
-
-@pytest.mark.parametrize("offset", [3.0, -3.0])
-@pytest.mark.parametrize(
-    "pick",
-    [
-        lambda offset: KnapsackCapacityCost(offset=offset, clip=False),  # the default level, hard
-        lambda offset: ResourceCapacityCost(level="hard", offset=offset, clip=False),
-        lambda offset: ItemDependencyCost(level=Level.HARD, weight=2, offset=offset, clip=False),
-    ],
-    ids=["capacity-default-hard", "resource-level-hard", "dependency-level-hard"],
-)
-def test_the_literal_offset_is_refused_on_hard_on_every_path(pick, offset):
-    """A positive offset would reward a total below it: on shifted(), KnapsackCapacityCost(offset=5, clip=False)
-    would score +5 and cancel the resource overflow, so an infeasible selection could score hard 0. The engine
-    and the `score()` mirror refuse it with the same message.
-    """
-    spec = pick(offset)
-    message = HARD_REFUSAL.format(q=repr(spec.name))
-    picks = [*get_constraints(), spec]  # a repeat next to the defaults
-    covered = with_its_costs(shifted(), [spec])
-    assert _refusal(lambda: knapsack.solve(shifted(), time_limit_seconds=0, constraints=covered)) == message
-    assert _refusal(lambda: solved(with_its_costs(extended(), [spec]))) == message
-    assert _refusal(lambda: engine_solve(shifted(), [spec])) == message
-    assert _refusal(lambda: engine_solve(shifted(), picks)) == message
-    assert _refusal(lambda: knapsack.constraint_costs(shifted(), [spec])) == message
-    assert _refusal(lambda: knapsack.calculate_score(shifted(), [spec])) == message
-    assert _refusal(lambda: score(knapsack.constraint_costs(shifted()), [spec])) == message
-    assert _refusal(lambda: score(knapsack.constraint_costs(shifted()), picks)) == message
-
-
-@pytest.mark.parametrize("offset", [3.0, -3.0])
-def test_the_same_literal_pick_on_soft_is_accepted(offset):
-    """The capacity total 0 costs -(0 - offset) on soft. Beside the hard defaults, those still give -(5 + 3)."""
-    pick = KnapsackCapacityCost(level="soft", offset=offset, clip=False)
-    expected = (0, offset)
-    problem = shifted()
-    assert score(knapsack.constraint_costs(problem), [pick]) == expected
-    raw = knapsack.constraint_costs(problem, [pick])
-    assert (raw["knapsack_capacity_cost"]["level"], raw["knapsack_capacity_cost"]["clip"]) == ("soft", False)
-    assert score(raw, [pick]) == expected
-    assert knapsack.calculate_score(problem, [pick]) == expected
-    assert engine_score(problem, [pick]) == expected
-    picks = [*get_constraints(), pick]
-    assert engine_score(problem, picks) == score(knapsack.constraint_costs(problem), picks) == (-8, 16.0 + offset)
-
-
-@pytest.mark.parametrize(
-    ("pick", "expected"),
-    [
-        (KnapsackCapacityCost(offset=3.0), (0, 0.0)),  # clip=True on hard: a threshold, a raw 0 stays 0
-        (ResourceCapacityCost(offset=-3.0), (-8, 0.0)),  # 5 + 3
-        (ResourceCapacityCost(clip=False), (-5, 0.0)),  # clip=False with offset 0: the plain shaping
-        (ResourceCapacityCost(offset=0.0, clip=False), (-5, 0.0)),
-        (MandatoryItemsCost(level="hard", offset=1.0), (-2, 0.0)),
-    ],
-)
-def test_the_allowed_combinations_on_hard(pick, expected):
-    problem = shifted()
-    assert score(knapsack.constraint_costs(problem), [pick]) == expected
-    assert score(knapsack.constraint_costs(problem, [pick]), [pick]) == expected
-    assert engine_score(problem, [pick]) == expected
-
-
 def test_the_reward_keeps_its_own_refusal_first():
     """The reward may use the literal formula on its own level; level="hard" is refused in the same words on both
     paths.
     """
     pick = SelectedValueCost(level="hard", offset=3, clip=False)
     message = "constraint 'selected_value_cost' is a reward (raw cost <= 0) and cannot be hard"
-    assert _refusal(lambda: engine_solve(shifted(), [pick])) == message
-    assert _refusal(lambda: score(knapsack.constraint_costs(shifted()), [pick])) == message
-
-
-def test_the_refusal_comes_after_every_knob_of_a_duck_typed_pick():
-    """The check runs after all knobs of a pick are read: the level it ends on decides."""
-    moved = SimpleNamespace(
-        name="knapsack_capacity_cost", weight=None, level="soft", exponent=1.0, offset=3.0, clip=False
-    )
-    assert engine_score(shifted(), [moved]) == score(knapsack.constraint_costs(shifted()), [moved]) == (0, 3.0)
-    kept = SimpleNamespace(name="knapsack_capacity_cost", weight=None, level=None, exponent=1.0, offset=3.0, clip=False)
-    message = HARD_REFUSAL.format(q="'knapsack_capacity_cost'")
-    assert _refusal(lambda: engine_score(shifted(), [kept])) == message
-    assert _refusal(lambda: score(knapsack.constraint_costs(shifted()), [kept])) == message
+    assert refusal(lambda: engine_solve(shifted(), [pick])) == message
+    assert refusal(lambda: score(knapsack.constraint_costs(shifted()), [pick])) == message

@@ -55,5 +55,5 @@ Every cell is the score of that solver's final solution under the use case's own
 | lots48 | 48 lots / 6 machines | **0hard/-24691soft** | 0hard/-26622soft |
 | lots48-2 | 48 lots / 6 machines | **0hard/-17980soft** | 0hard/-19769soft |
 
-Measured 2026-12-27 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 1. The engine runs single-threaded; CP-SAT uses 8 workers and its budget starts once its model is built. Single runs — treat small differences as noise. How the runs were made: [benchmarks/README.md](../README.md#publishing-results).
+Measured 2026-12-27 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 1. The engine runs single-threaded; CP-SAT uses 8 workers and its budget starts once its model is built. Single runs: treat small differences as noise. How the runs were made: [benchmarks/README.md](../README.md#publishing-results).
 <!-- results:end -->

@@ -25,22 +25,17 @@ namespace {
 // The engine settings of both solve() overloads: swaps only. The swap weight must stay positive,
 // because the engine falls back to a change when both weights are 0. Every strategy that assigns
 // values one by one is switched off here, whatever the engine's defaults are.
-optimaru::Settings engineConfigOf(const Solver::Config& config,
-                                  const QuadraticAssignmentProblem& problem, int starts,
-                                  bool seeded) {
+optimaru::Settings buildEngineConfig(const Solver::Config& config,
+                                     const QuadraticAssignmentProblem& problem, int starts,
+                                     bool seeded) {
     optimaru::Settings engineConfig = optimaru::settings_from(config);
     engineConfig.run.parallel_starts = starts;
 
-    engineConfig.acceptance.history_length =
-            config.history_length != 0
-                    ? config.history_length
-                    : std::clamp<std::size_t>(8 * problem.facilities.size(), 400, 3200);
-    // A limit that comes before late acceptance has converged ends on a descent
-    // (AcceptanceSettings::closing_descent). Not for a length the caller set: that one may converge
-    // at the limit.
-    if (config.history_length == 0) engineConfig.acceptance.closing_descent = 0.1;
-    // A stalled search restarts with twice the history (AcceptanceSettings::history_growth). Not
-    // for a solve that starts from a given solution.
+    optimaru::set_late_acceptance(
+            engineConfig.acceptance, config.history_length,
+            std::clamp<std::size_t>(8 * problem.facilities.size(), 400, 3200));
+    // A stalled search starts over with twice the history (AcceptanceSettings::history_growth), but
+    // not from a given solution: that would take the place of a kick.
     if (!seeded) engineConfig.acceptance.history_growth = 2.0;
     // The identity is no caller's seed, so the construction portfolio
     // (construct/construction_extension.hpp) may replace it.
@@ -62,7 +57,7 @@ optimaru::Settings engineConfigOf(const Solver::Config& config,
 void requireConfig(const Solver::Config& config) {
     optimaru::check_config(config);
     if (config.parallel_solver_count <= 0)
-        throw std::invalid_argument("parallel_solver_count must be positive");
+        throw std::invalid_argument("run.parallel_solver_count must be positive");
 }
 
 // Checks the problem and builds the start. Returns false when there is nothing to search (n <= 1).
@@ -94,7 +89,7 @@ void Solver::solve(QuadraticAssignmentProblem& problem) {
         // Start i searches with seed + i on its own default assembly.
         const int starts = std::max(1, config_.parallel_solver_count);
         optimaru::Solver<QuadraticAssignmentProblem> engine(
-                engineConfigOf(config_, problem, starts, seeded));
+                buildEngineConfig(config_, problem, starts, seeded));
         engine.solve_multistart(problem, [] {
             auto calculator = std::make_unique<DecomposedCalculator>();
             addDefaultConstraints(*calculator);
@@ -112,7 +107,7 @@ void Solver::solve(QuadraticAssignmentProblem& problem,
     const bool seeded = problem.warmStart;
     if (start(problem)) {
         optimaru::Solver<QuadraticAssignmentProblem> engine(
-                engineConfigOf(config_, problem, 1, seeded));
+                buildEngineConfig(config_, problem, 1, seeded));
         if (config_.stop_flag) engine.share_stop_flag(config_.stop_flag);
         engine.solve(problem, calculator);
     }

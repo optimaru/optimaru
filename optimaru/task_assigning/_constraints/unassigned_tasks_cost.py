@@ -16,6 +16,6 @@ class UnassignedTasksCost(Constraint):
         "above every soft term). One unit of cost is one unassigned task; 0 means every task is assigned."
     )
     description_ko = (
-        "어느 직원의 목록에도 들어가지 않은 작업의 수를 미디엄 수준에서 셉니다(이 수준은 빠진 기술보다 낮고 "
-        "모든 소프트 항목보다 높습니다). 미배정 작업 1개가 비용 1이며, 0이면 모든 작업이 배정된 상태입니다."
+        "어느 직원의 목록에도 들어가지 않은 작업의 수입니다. 미디엄 수준이므로 빠진 기술보다는 덜 중요하고 모든 소프트 "
+        "항목보다는 중요합니다. 미배정 작업 1개가 비용 1이며, 0이면 모든 작업이 배정된 상태입니다."
     )

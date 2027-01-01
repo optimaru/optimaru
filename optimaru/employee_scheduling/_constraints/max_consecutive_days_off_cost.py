@@ -19,7 +19,7 @@ class MaxConsecutiveDaysOffCost(_Scoped):
     )
     description_ko = (
         "두 근무일 사이에 낀 연속 휴무가 value(기본 3)일을 넘는 일수를 더합니다. "
-        "계획 기간 양 끝의 휴무는 세지 않습니다. "
+        "계획 기간 양 끝의 휴무는 제외합니다. "
         "초과한 하루가 비용 1이며, 0이면 근무 사이 휴무가 value일보다 길지 않습니다."
     )
     bounds = {"value": {"ge": 1}}

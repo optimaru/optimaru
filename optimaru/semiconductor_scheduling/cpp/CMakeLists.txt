@@ -1,7 +1,5 @@
 # semiconductor_scheduling: the C++ core, its demo and its tests. Added by the root CMakeLists.txt.
 
-find_package(Threads REQUIRED)
-
 add_library(fab_core
     fab/model/decoder.cpp
     fab/score/calculation/score_calculator.cpp
@@ -9,20 +7,16 @@ add_library(fab_core
     fab/solver.cpp
 )
 target_include_directories(fab_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(fab_core PUBLIC optimaru Threads::Threads)
-target_compile_options(fab_core PRIVATE -Wall -Wextra)
+target_link_libraries(fab_core PUBLIC optimaru)
 
 add_executable(fab_demo main.cpp)
 target_link_libraries(fab_demo PRIVATE fab_core)
-target_compile_options(fab_demo PRIVATE -Wall -Wextra)
 
 add_executable(fab_test ${OPTIMARU_TESTS_DIR}/semiconductor_scheduling/cpp/fab_test.cpp)
 target_link_libraries(fab_test PRIVATE fab_core)
-target_compile_options(fab_test PRIVATE -Wall -Wextra)
 
 add_executable(fab_plugin_test ${OPTIMARU_TESTS_DIR}/semiconductor_scheduling/cpp/fab_plugin_test.cpp)
 target_link_libraries(fab_plugin_test PRIVATE fab_core)
-target_compile_options(fab_plugin_test PRIVATE -Wall -Wextra)
 
 add_test(NAME fab_test COMMAND fab_test)
 add_test(NAME fab_plugin_test COMMAND fab_plugin_test)

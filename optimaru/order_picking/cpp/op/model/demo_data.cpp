@@ -20,13 +20,11 @@ using DemoRandom = optimaru::PortableRandom;
 enum class ProductFamily {
     GENERAL_FOOD,
     FRESH_FOOD,
-    MEET_AND_FISH,
-    FROZEN_PRODUCTS,
+    MEAT_AND_FISH,
     FRUITS_AND_VEGETABLES,
     HOUSE_CLEANING,
     DRINKS,
-    SNACKS,
-    PETS
+    SNACKS
 };
 
 struct CatalogProduct {
@@ -57,11 +55,11 @@ constexpr std::array<CatalogProduct, 37> CATALOG = {{
         {"Kitchen Roll 200 Sheets x 2", 30 * 30 * 15, ProductFamily::HOUSE_CLEANING},
         {"Stainless Steel Cleaner 500Ml", 500, ProductFamily::HOUSE_CLEANING},
         {"Antibacterial Surface Spray", 12 * 4 * 25, ProductFamily::HOUSE_CLEANING},
-        {"Beef Lean Steak Mince 500g", 500, ProductFamily::MEET_AND_FISH},
-        {"Smoked Salmon 120G", 150, ProductFamily::MEET_AND_FISH},
-        {"Steak Burgers 454G", 450, ProductFamily::MEET_AND_FISH},
-        {"Pork Cooked Ham 125G", 125, ProductFamily::MEET_AND_FISH},
-        {"Chicken Breast Fillets 300G", 300, ProductFamily::MEET_AND_FISH},
+        {"Beef Lean Steak Mince 500g", 500, ProductFamily::MEAT_AND_FISH},
+        {"Smoked Salmon 120G", 150, ProductFamily::MEAT_AND_FISH},
+        {"Steak Burgers 454G", 450, ProductFamily::MEAT_AND_FISH},
+        {"Pork Cooked Ham 125G", 125, ProductFamily::MEAT_AND_FISH},
+        {"Chicken Breast Fillets 300G", 300, ProductFamily::MEAT_AND_FISH},
         {"6 Milk Bricks Pack", 22 * 16 * 21, ProductFamily::DRINKS},
         {"Milk Brick", 1232, ProductFamily::DRINKS},
         {"Skimmed Milk 2.5L", 2500, ProductFamily::DRINKS},
@@ -83,23 +81,19 @@ struct Shelf {
 const std::vector<Shelf>& shelvingsFor(ProductFamily family) {
     static const std::vector<Shelf> FRUITS = {{0, 0}, {0, 1}};  // (A,1) (A,2)
     static const std::vector<Shelf> FRESH = {{0, 2}};           // (A,3)
-    static const std::vector<Shelf> MEET = {{1, 1}, {1, 2}};    // (B,2) (B,3)
-    static const std::vector<Shelf> FROZEN = {{1, 1}, {1, 0}};  // (B,2) (B,1)
+    static const std::vector<Shelf> MEAT = {{1, 1}, {1, 2}};    // (B,2) (B,3)
     static const std::vector<Shelf> DRINKS = {{3, 0}};          // (D,1)
     static const std::vector<Shelf> SNACKS = {{3, 1}};          // (D,2)
     static const std::vector<Shelf> GENERAL = {
             {1, 1}, {2, 2}, {3, 1}, {3, 2}};                      // (B,2) (C,3) (D,2) (D,3)
     static const std::vector<Shelf> CLEANING = {{4, 1}, {4, 0}};  // (E,2) (E,1)
-    static const std::vector<Shelf> PETS = {{4, 2}};              // (E,3)
     switch (family) {
         case ProductFamily::FRUITS_AND_VEGETABLES:
             return FRUITS;
         case ProductFamily::FRESH_FOOD:
             return FRESH;
-        case ProductFamily::MEET_AND_FISH:
-            return MEET;
-        case ProductFamily::FROZEN_PRODUCTS:
-            return FROZEN;
+        case ProductFamily::MEAT_AND_FISH:
+            return MEAT;
         case ProductFamily::DRINKS:
             return DRINKS;
         case ProductFamily::SNACKS:
@@ -108,10 +102,8 @@ const std::vector<Shelf>& shelvingsFor(ProductFamily family) {
             return GENERAL;
         case ProductFamily::HOUSE_CLEANING:
             return CLEANING;
-        case ProductFamily::PETS:
-            return PETS;
     }
-    return PETS;  // unreachable
+    return GENERAL;  // unreachable
 }
 
 struct PlacedProduct {
@@ -121,8 +113,8 @@ struct PlacedProduct {
     WarehouseLocation location;
 };
 
-// Puts each product on a random shelving of its family, a random side and a row from 1 to
-// ROWS_SIZE.
+// Puts each product on a random shelving of its family, a random side and a row from 1 to the
+// shelving height.
 std::vector<PlacedProduct> buildProducts(DemoRandom& random) {
     std::vector<PlacedProduct> products;
     products.reserve(CATALOG.size());

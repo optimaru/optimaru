@@ -20,11 +20,8 @@ its budget starts once its model is built, and the time the runner reports
 for it includes building the model.
 
 The engine searches in stages of growing late acceptance history, and which stage a
-30 s solve reaches depends on the clock, so a busier machine can end it earlier. On
-2026-11-24 `teams6` and `teams6-4` gave -45462 and -46846 in the published run and -44693
-and -42239 in two later runs with fewer jobs beside them; the run below gave -44879 and
--42830, as the one before it did. Against that run, 11 rows of this table moved for the
-better, 6 for the worse and 3 repeated ([how far the numbers repeat](../README.md#publishing-results)).
+30 s solve reaches depends on the clock, so a busier machine can end it earlier
+([how far a number repeats](../README.md#publishing-results)).
 
 <!-- results:start -->
 ## Results
@@ -54,5 +51,5 @@ Every cell is the score of that solver's final solution under the use case's own
 | teams18-2 | 18 teams / 42 rounds / 306 matches | **0hard/-228745soft** | -205hard/-313981soft |
 | teams18-3 | 18 teams / 42 rounds / 306 matches | **0hard/-256554soft** | -180hard/-366871soft |
 
-Measured 2026-12-27 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 1. The engine runs single-threaded; CP-SAT uses 8 workers and its budget starts once its model is built. Single runs — treat small differences as noise. How the runs were made: [benchmarks/README.md](../README.md#publishing-results).
+Measured 2026-12-27 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 1. The engine runs single-threaded; CP-SAT uses 8 workers and its budget starts once its model is built. Single runs: treat small differences as noise. How the runs were made: [benchmarks/README.md](../README.md#publishing-results).
 <!-- results:end -->

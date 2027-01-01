@@ -373,7 +373,7 @@ Breakdown ScoreCalculator::breakdownOfPrepared(const ConferenceSchedule& schedul
                 if (mutex > 0) b.talkMutuallyExclusiveTalksTagsCost += mutex * overlap;
                 b.themeTrackConflictCost += themes * overlap;
                 b.sectorConflictCost += sectors * overlap;
-                b.audienceTypeThemeTrackConflictCost += themes * audiences * overlap;
+                b.audienceTypeThemeTrackConflictCost += overlap * themes * audiences;
                 b.contentConflictCost += contents * overlap;
             }
 

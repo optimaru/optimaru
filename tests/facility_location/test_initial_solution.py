@@ -12,6 +12,8 @@ from optimaru.facility_location.models import (
     LocationModel,
 )
 
+from .._settings import step_limited
+
 
 def _problem(facility_count=8, consumer_count=24):
     rng = random.Random(0)
@@ -36,9 +38,9 @@ def _score(model):
     return (model.score_hard, model.score_soft)
 
 
-def _solve(model, seconds):
+def _solve(model, seconds=60):
     core = model.to_core()
-    fl.solve(core, time_limit_seconds=seconds, random_seed=1)
+    fl.solve(core, config=step_limited(fl, 10_000), time_limit_seconds=seconds, random_seed=1)
     return FacilityLocationProblemModel.from_core(core)
 
 
@@ -70,7 +72,7 @@ def test_complete_seed_skips_construction():
 @pytest.mark.parametrize("as_json", [False, True])
 def test_solved_result_feeds_back(as_json):
     problem = _problem()
-    solved = _solve(problem, 0.3)
+    solved = _solve(problem)
     solution = solved.model_dump(mode="json") if as_json else solved
     result = _construct(fl.with_initial_solution(problem, solution))
     assert _facilities(result) == _facilities(solved)
@@ -172,4 +174,4 @@ def test_seeded_solve_is_not_worse_than_the_seed():
     problem = _problem()
     seeded = fl.with_initial_solution(problem, _non_greedy_seed(problem))
     start = _construct(seeded)
-    assert _score(_solve(seeded, 0.3)) >= _score(start)
+    assert _score(_solve(seeded)) >= _score(start)

@@ -39,6 +39,7 @@ namespace {
 
 using optimaru::testing::check;
 using optimaru::testing::failures;
+using optimaru::testing::throwsInvalid;
 
 bool same(const Score& a, const Score& b) {
     return a.hard == b.hard && std::fabs(a.soft - b.soft) < 1e-9;
@@ -134,7 +135,7 @@ struct optimaru::MediumFoldOf<HardFoldRoutes> {
 
 namespace {
 
-// --- components --------------------------------------------------------------
+// Components
 
 // Hard: conflicting task pairs sharing a worker.
 template <typename S>
@@ -273,15 +274,6 @@ bool throwsLogic(optimaru::ConstraintAssembly<S> assembly, S& s) {
     try {
         scoreOf(std::move(assembly), s);
     } catch (const std::logic_error&) {
-        return true;
-    }
-    return false;
-}
-
-bool throwsInvalid(const std::function<void()>& edit) {
-    try {
-        edit();
-    } catch (const std::invalid_argument&) {
         return true;
     }
     return false;
@@ -712,7 +704,7 @@ void testComponentsOutsideAnAssembly() {
     std::printf("\n");
 }
 
-// --- (j) the bindings' level guard -----------------------------------------
+// (j) the bindings' level guard
 
 std::string refusal(const std::function<void()>& edit) {
     try {
@@ -781,7 +773,7 @@ void testBindingLevelGuard() {
     std::printf("\n");
 }
 
-// --- (k) sequence shape with a medium level -------------------------------------
+// (k) sequence shape with a medium level
 
 int manhattan(const std::pair<int, int>& a, const std::pair<int, int>& b) {
     return std::abs(a.first - b.first) + std::abs(a.second - b.second);
@@ -1138,8 +1130,6 @@ void testScoreRange() {
     std::printf("\n");
 }
 
-// --- (m) restate_knobs ------------------------------------------------------
-
 void testRestateKnobs() {
     std::printf("== (m) python::restateKnobs: the knob rule of both binding paths ==\n");
     using optimaru::python::Knobs;
@@ -1224,8 +1214,6 @@ void testRestateKnobs() {
     std::printf("\n");
 }
 
-// --- (n) default weight / level in constraint_costs() --------------------------
-
 void testReportedDefaults() {
     std::printf("== (n) constraintCosts(): default weight / level next to the re-stated ones ==\n");
     SoftFoldTasks s = assignmentA<SoftFoldTasks>();
@@ -1267,7 +1255,7 @@ void testReportedDefaults() {
     std::printf("\n");
 }
 
-// --- (o) offset / clip ----------------------------------------------------
+// (o) offset / clip
 
 // One raw unit per task on workers 0 and 2 only (scoped_units() = {2, 0}).
 template <typename S>
@@ -1470,7 +1458,7 @@ void testOffsetClip() {
     std::printf("\n");
 }
 
-// --- (p) several instances of one name ------------------------------------
+// (p) several instances of one name
 
 template <typename S>
 optimaru::ConstraintAssembly<S> repeated(bool shared = false) {
@@ -1759,7 +1747,7 @@ void testInstances() {
     std::printf("\n");
 }
 
-// --- (q) the literal offset formula stays off the hard score ---------------
+// (q) the literal offset formula stays off the hard score
 
 // The std::logic_error a reset throws (validateLevel), or "" when it scores.
 template <typename S>
@@ -2481,7 +2469,8 @@ void testExactNegativeThreshold() {
     }
     std::printf("\n");
 }
-// --- (s) the sign rule ---------------------------------------------------------
+
+// (s) the sign rule
 
 // A value per task that may be negative: the raw cost sums the values of a worker's tasks (unit
 // constraint) or of every assigned task (global).
@@ -2543,7 +2532,7 @@ std::string signedRefusal(std::unique_ptr<C> component, S s) {
     return "";
 }
 
-// --- (u) repeats share the raw cost ----------------------------------------
+// (u) repeats share the raw cost
 
 // The same random walk on an assembly whose copies are repeats and on one whose copies are
 // independent: the scores and the raw costs must be identical.
@@ -2828,7 +2817,7 @@ void testSignedCostLevel() {
     std::printf("\n");
 }
 
-// --- (t) reported knobs are the ones the score uses ---------------------------
+// (t) reported knobs are the ones the score uses
 
 bool throwsLogicReset(optimaru::DecomposedObjective<Tasks>& calc, Tasks& s) {
     try {
@@ -2890,7 +2879,7 @@ void testReportedKnobsAreSampledAtReset() {
 
 }  // namespace
 
-// --- (y) weight 0 beside repeats, a compiled group, a scope, the hard level --
+// (y) weight 0 beside repeats, a compiled group, a scope, the hard level
 
 // The same random walk on an assembly with picks at weight 0 and on the same one without them: the
 // scores and penalized units must be identical at every step, and at the end every such pick
@@ -3056,7 +3045,7 @@ void testWeightZeroBesideTheOthers() {
     std::printf("\n");
 }
 
-// --- (v) ---------------------------------------------------------------------
+// (v) assignment change previews
 
 // Medium global: tasks held by no worker. Answers change previews when told to.
 template <typename S>
@@ -3117,8 +3106,8 @@ template <typename S>
 class TaskAmounts final : public optimaru::UnitLoads {
 public:
     static constexpr const char* kKey = "test.taskAmounts";
-    void resetOnce(const S& s) {
-        if (!claimReset()) return;
+    void reset_once(const S& s) {
+        if (!claim_reset()) return;
         reset(
                 4, static_cast<int>(s.assignment.size()), [](int task) { return 2 * task - 1; },
                 [&](int task) { return s.assignment[task]; });
@@ -3924,7 +3913,7 @@ void testChangePreviews() {
     std::printf("\n");
 }
 
-// --- (w) a scope that lists a unit twice -----------------------------------
+// (w) a scope that lists a unit twice
 
 // Constraints with a delta, scoped to `scope`, on every level, at weight 0 and shaped, beside two
 // that evaluate every worker. With `facts` they sum one fact per task.

@@ -78,10 +78,8 @@ The example counts pairs inside one team, so it is the first.
 
 namespace ts {
 
-// Soft, off by default (weight 0): consecutiveDaysCost — a team playing on
-// two days in a row. Raw cost per team = the number of pairs of assignments
-// it holds on days whose dateIndex differ by one, so 0 = the team has a day
-// off between any two of its matches.
+// Off by default (weight 0). A team playing on two days in a row. Per team: the pairs of its
+// assignments on days whose dateIndex differs by one.
 struct ConsecutiveDaysCost final : TsUnitConstraint {
     static constexpr double kDefaultWeight = 0.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
@@ -135,7 +133,7 @@ from ..._constraint import Constraint
 
 
 class ConsecutiveDaysCost(Constraint):
-    """Pairs of assignments one team has on two days in a row. Opt-in: soft, weight 0."""
+    """Pairs of assignments one team has on two days in a row. Default: soft, weight 0 (off)."""
 
     name = "consecutive_days_cost"
     label_en = "Team plays on consecutive days"
@@ -145,8 +143,8 @@ class ConsecutiveDaysCost(Constraint):
         "differ by one costs 1; 0 means every team has a day off between any two of its matches."
     )
     description_ko = (
-        "한 팀이 연속된 이틀에 경기하는 경우입니다. 한 팀의 배정 가운데 날짜 인덱스가 1 차이 나는 두 날의 "
-        "배정 쌍마다 비용 1이며, 0이면 모든 팀이 경기와 경기 사이에 하루 이상 쉽니다."
+        "한 팀이 이틀 연속 경기하는 경우입니다. 같은 팀의 배정 두 개가 날짜 인덱스로 1 차이 나면 그 쌍마다 "
+        "비용이 1이며, 0이면 모든 팀이 경기 사이에 하루 이상 쉽니다."
     )
 ```
 
@@ -181,8 +179,7 @@ The engine calls `cost()` again for the team a slot leaves and the team it joins
 **Cases worked out by hand**, in `verifyRawCostsByHand()` of `tests/tournament_scheduling/cpp/ts_plugin_test.cpp`. `makeBase()` gives day `d` the date `d`:
 
 ```cpp
-    {  // consecutiveDaysCost, per team: T0 on D0, D1, D2 -> 2 pairs; T1 on
-        // D3, D4 -> 1.
+    {  // consecutiveDaysCost: T0 on D0, D1, D2 has 2 pairs, T1 on D3, D4 has 1.
         TournamentSchedule positive = makeBase(/*teams*/ 2, /*days*/ 5);
         for (int day : {0, 1, 2}) addAssignment(positive, day, 0);
         for (int day : {3, 4}) addAssignment(positive, day, 1);
@@ -211,7 +208,6 @@ ctest --test-dir build --output-on-failure
 | `tests/tournament_scheduling/test_constraint_specs.py` | the name, the instance, the row `("soft", 0.0, True, False, False)`, the name in `UNIT_CONSTRAINTS`, and `[1, 1, 0, 1, 1]` in `test_weight_none_means_the_component_default` |
 | [README.md](README.md) | the row in the constraint table, equal to `ts.constraint_info()`, and the text that says which are on by default |
 | `constraints.py` | the docstring's "every default is 1" |
-| [external-solver](https://github.com/optimaru/external-solver), `external_solver.tournament_scheduling` | a plugin for it, also while it is off: its test compares its list with `ts.list_constraints()`. Say in [`benchmarks/tournament-scheduling/cpsat`](../../../benchmarks/tournament-scheduling/cpsat) whether its cost is the same as the engine's |
 
 **Incremental against full.** Solve with every score checked against a full recompute. A move that leaves the score stale raises `RuntimeError` ("Score corruption: ..."):
 
@@ -240,17 +236,13 @@ The example is the second row. With `cost()` alone the engine compares every pai
 In the header, after the constructor; `cost()` keeps the loop of step 2 and calls `inARow(members[i], members[j])`:
 
 ```cpp
-    // Once per solve: the date of every assignment, so a pair is one
-    // subtraction.
     void on_reset(const TournamentSchedule& schedule) override {
         dateOf_.clear();
         dateOf_.reserve(schedule.teamAssignments.size());
         for (const TeamAssignment& assignment : schedule.teamAssignments)
             dateOf_.push_back(schedule.days[assignment.day].dateIndex);
     }
-    // A sum over pairs inside one team, so one assignment adds the others
-    // it sits next to in time. The engine then updates the cached cost by
-    // this delta instead of calling cost() again.
+    // One assignment adds a pair for each of the team's others a day before or after it.
     bool supports_delta() const override { return true; }
     double delta_cost(const TournamentSchedule& /*schedule*/, int /*unit*/,
                       const std::vector<int>& members, int entity) const override {
@@ -289,8 +281,7 @@ Do this when every solve should use the constraint. `ts_plugin_test` and `ts_tes
 **2. The neighbours of a day.** The full recompute counts per (team, day), so it needs the days one date away. Add a static function to the component, after `delta_cost()`:
 
 ```cpp
-    // Per day: the days whose dateIndex differs from its own by one. The
-    // full recompute counts the same pairs from it.
+    // Per day: the days whose dateIndex differs from its own by one. For the full recompute.
     static std::vector<std::vector<int>> neighbourDays(const TournamentSchedule& schedule) {
         std::vector<std::vector<int>> neighbours(schedule.days.size());
         for (std::size_t day = 0; day < schedule.days.size(); ++day) {
@@ -306,8 +297,7 @@ Do this when every solve should use the constraint. `ts_plugin_test` and `ts_tes
 **3. The full recompute**, in `ScoreCalculator::score()` after the confrontation unfairness, from the per-(team, day) counts `cellCnt`. Then add the weighted total to the soft penalty:
 
 ```cpp
-    // soft 5: consecutiveDaysCost — per team, the pairs of its assignments on
-    // days whose dateIndex differ by one (each pair of days counted once).
+    // consecutiveDaysCost, each pair of days once.
     std::int64_t consecutivePairs = 0;
     const std::vector<std::vector<int>> neighbours = ConsecutiveDaysCost::neighbourDays(schedule);
     for (int d = 0; d < dayCount; ++d) {
@@ -335,7 +325,7 @@ Do this when every solve should use the constraint. `ts_plugin_test` and `ts_tes
 - Hand-computed scores that put a team on two days in a row, in `ts_test.cpp`, `test_constraints.py`, `verifyMediumLevel()` of `ts_plugin_test.cpp` and `test_the_medium_level_folds_into_soft_at_1e6`.
 - `verifyTeamCountMove()` in `ts_test.cpp` and `ts_plugin_test.cpp`: its best schedule has four teams that play every day, which this constraint charges. A default constraint that pulls against the two imbalance constraints is worth teaching `idealPenaltyFor()` in `move/custom/team_count_targets.hpp`.
 - The tables and the counts ("four", "2 hard + 1 medium + 1 soft") in [README.md](README.md), [python.md](python.md), `constraints.py`, `__init__.py`, `_core.pyi`, `score_calculator.hpp` and `common.hpp`.
-- The published results of [`benchmarks/tournament-scheduling`](../../../benchmarks/tournament-scheduling) and `CHANGELOG.md`.
+- The published results of [`benchmarks/tournament-scheduling`](../../../benchmarks/tournament-scheduling) and `CHANGELOG.md`. The CP-SAT model of the benchmark stays as it is, because [external-solver](https://github.com/optimaru/external-solver) is frozen. Say so in the pull request: the benchmark then compares two objectives.
 
 ## 6. Measure
 
@@ -419,6 +409,6 @@ uv run tournament-scheduling-compare --seconds 10 --workers 8
 | `docs/use-cases/tournament-scheduling/README.md`, `python.md` | | table row | | defaults, counts |
 | `cpp/ts/score/calculation/score_calculator.cpp` | | | | the term |
 | `tests/tournament_scheduling/cpp/ts_test.cpp`, `test_constraints.py` | | | | expected scores, team-count instance |
-| external-solver, `benchmarks/tournament-scheduling` | | the plugin | | results |
+| `benchmarks/tournament-scheduling` | | | | results |
 
 Moves and the construction are a different subject: [Extending](README.md#extending) in the guide.

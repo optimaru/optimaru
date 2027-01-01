@@ -38,12 +38,12 @@ public:
     using Totals = std::array<std::int64_t, kTermCount>;
 
     // Rebuilt once per calculator reset, from the lessons' current places.
-    void resetOnce(const Timetable& table) {
+    void reset_once(const Timetable& table) {
         if (!table.prepared) {
             throw std::logic_error(
                     "LessonPairs: the table is not prepared (ScoreCalculator::prepare)");
         }
-        if (!claimReset()) return;
+        if (!claim_reset()) return;
         table_ = &table;
         slots_ = static_cast<std::size_t>(table.timeslotCount());
         rooms_ = static_cast<std::size_t>(table.roomCount());
@@ -131,7 +131,7 @@ private:
     }
 
     // Adds the cost of `lesson` at `place`, where it is not counted yet; `sign` -1 takes it off.
-    void price(int lesson, int place, int sign, Totals& totals) const {
+    void price(int lesson, int place, std::int64_t sign, Totals& totals) const {
         const Counts at = countsOf(lesson);
         const Place& there = places_[static_cast<std::size_t>(place)];
         totals[kRoomConflict] += sign * placeLessons_[static_cast<std::size_t>(place)];

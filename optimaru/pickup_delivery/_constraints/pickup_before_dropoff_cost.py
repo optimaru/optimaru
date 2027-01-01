@@ -15,6 +15,6 @@ class PickupBeforeDropoffCost(Constraint):
         "reversed request; 0 means every pickup precedes its dropoff."
     )
     description_ko = (
-        "같은 경로에서 하차가 픽업보다 앞에 놓인 요청을 셉니다. 순서가 뒤바뀐 요청 하나가 비용 1이며, "
+        "같은 경로에서 하차가 픽업보다 앞에 놓인 요청의 수입니다. 순서가 뒤바뀐 요청 하나가 비용 1이며, "
         "0이면 모든 픽업이 하차보다 먼저입니다."
     )

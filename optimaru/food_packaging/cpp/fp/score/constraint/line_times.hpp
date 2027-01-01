@@ -75,7 +75,7 @@ struct LineTimes final : optimaru::ResetOnceContext {
 
     void prepare(const PackagingSchedule& schedule) {
         requirePrepared(schedule);
-        if (!claimReset()) return;
+        if (!claim_reset()) return;
         schedule_ = &schedule;
         const int lineCount = schedule.lineCount();
         facts_.clear();

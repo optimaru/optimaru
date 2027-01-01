@@ -131,8 +131,8 @@ public:
         terms_.push_back({&term, &metadata, 0.0});
     }
 
-    void resetOnce(const LeagueSchedule& schedule) {
-        if (!claimReset()) return;
+    void reset_once(const LeagueSchedule& schedule) {
+        if (!claim_reset()) return;
         schedule_ = &schedule;
         indexCount_ = std::max(schedule.maxRoundIndex + 1, 0);
         const auto cells = static_cast<std::size_t>(schedule.teamCount()) * indexCount_;
@@ -246,7 +246,7 @@ struct PerMatchConstraint : SlsUnitConstraint, MatchTerm {
 
     void on_reset(const LeagueSchedule& schedule) override {
         detail::requirePrepared(schedule);
-        buckets_->resetOnce(schedule);
+        buckets_->reset_once(schedule);
     }
     double cost(const LeagueSchedule& schedule, int unit,
                 const std::vector<int>& members) const override {
@@ -293,7 +293,7 @@ struct RoundIndexPairConstraint : optimaru::MemberChangeGlobalConstraint<LeagueS
     void reset(const LeagueSchedule& schedule,
                const std::vector<std::vector<int>>& /*members_per_unit*/) override {
         detail::requirePrepared(schedule);
-        buckets_->resetOnce(schedule);
+        buckets_->reset_once(schedule);
         credit_ = buckets_->tracksMatchCosts() && !is_hard() ? weight : 0.0;
         // Each pair comes up twice, once from each match.
         std::int64_t twice = 0;
@@ -399,7 +399,7 @@ struct TeamSideRunConstraint : optimaru::MemberChangeGlobalConstraint<LeagueSche
             }
         }
         for (int team = 0; team < schedule.teamCount(); ++team)
-            total_ += runs_.rowCost(team, ScoreCalculator::runCost);
+            total_ += runs_.row_cost(team, ScoreCalculator::runCost);
     }
 
     void on_member_changed(const LeagueSchedule& schedule, int unit,

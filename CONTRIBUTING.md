@@ -4,7 +4,8 @@ Most contributions add a **constraint** or a **move** to one of the 24 use cases
 to the engine. The quickest way in is to copy from a complete example:
 [adding a cost](https://github.com/optimaru/optimaru/pull/376) (a constraint is a cost in the code) and
 [adding a move](https://github.com/optimaru/optimaru/pull/377). Both are draft pull requests that stay
-open as examples.
+open as examples. They are for bin packing, where a new file is enough: the build adds it to every list.
+The other use cases still need a few lines more, which the steps below name.
 
 Questions and ideas go to [Discussions](https://github.com/optimaru/optimaru/discussions), bugs to
 [Issues](https://github.com/optimaru/optimaru/issues).
@@ -95,7 +96,7 @@ written that way.
 - Update the docs in the same pull request: the guide, the `_core.pyi` stubs, the notebook, and
   `CHANGELOG.md` for anything a user can see.
 - Leave `version` in `pyproject.toml` alone.
-- New source files start with the SPDX header.
+- New files in `core/` start with the two header lines `scripts/check_license_headers.py` asks for.
 - Format from the repository root (`pre-commit install` does it on every commit):
 
   ```sh

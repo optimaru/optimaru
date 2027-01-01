@@ -20,6 +20,7 @@ from .._constraint import ParameterUse
 from .._models import SolveRequest, StrictModel, entities_by_id, solution_dict, solve_model_request
 from .._solve import DisruptionReport, disruption_report
 from . import _core
+from .constraints import DisruptionCost
 
 __all__ = [
     "BoxModel",
@@ -429,8 +430,6 @@ def disruption(solved, reference) -> DisruptionReport:
     ``changed``: the parcels in another box (what `DisruptionCost` counts: 1 per parcel, whatever its quantity).
     ``by_unit``: the same by the box id they left. Parcels the reference leaves out are new and never count.
     """
-    from .constraints import DisruptionCost
-
     plan = with_initial_solution(solved, solved).to_core()
     earlier = with_initial_solution(solved, reference).to_core()
     units = [box.id for box in solved.boxes]

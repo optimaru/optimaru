@@ -26,6 +26,7 @@ namespace {
 
 using optimaru::testing::check;
 using optimaru::testing::failures;
+using optimaru::testing::throwsInvalid;
 
 bool sameScore(const Score& a, const Score& b) {
     return a.hard == b.hard && a.medium == b.medium && a.soft == b.soft;
@@ -284,6 +285,7 @@ void verifyFullAssertSolve() {
 
     Solver::Config config;
     config.time_limit = std::chrono::seconds(2);
+    config.step_limit = 5000;
     config.seed = 3;
     config.score_checks = optimaru::ScoreChecks::Full;
     config.ruin_recreate_unimproved_step_trigger = 200;
@@ -298,9 +300,9 @@ void verifyFullAssertSolve() {
         solver.solve(s, calculator);
     } catch (const optimaru::ScoreMismatchError& e) {
         corrupted = true;
-        std::printf("  ScoreCorruptionError: %s\n", e.what());
+        std::printf("  ScoreMismatchError: %s\n", e.what());
     }
-    check(!corrupted, "2s FULL_ASSERT plugin solve without score corruption");
+    check(!corrupted, "FULL_ASSERT plugin solve without score corruption");
     if (!corrupted) {
         const Score recomputed = ScoreCalculator::score(s);
         check(sameScore(s.score, recomputed), "plugin-reported score == full recompute");
@@ -457,17 +459,6 @@ void verifyRawCostsByHand() {
     std::printf("\n");
 }
 
-// The catalog of the default assembly holds the components' constants, and its guards on level and
-// weight hold.
-bool throwsInvalid(const std::function<void()>& edit) {
-    try {
-        edit();
-    } catch (const std::invalid_argument&) {
-        return true;
-    }
-    return false;
-}
-
 template <typename Component>
 bool rowIs(const optimaru::ConstraintInfo& row, const char* name, optimaru::Level level,
            double weight, bool is_global) {
@@ -477,6 +468,8 @@ bool rowIs(const optimaru::ConstraintInfo& row, const char* name, optimaru::Leve
            row.is_global == is_global && row.default_enabled;
 }
 
+// The catalog of the default assembly holds the components' constants, and its guards on level and
+// weight hold.
 void verifyCatalog() {
     std::printf("== (g) Catalog and guards ==\n");
     using optimaru::Level;
@@ -594,6 +587,7 @@ void verifyMediumLevel() {
         addJob(one, {PA_S, 100});
         Solver::Config config;
         config.time_limit = std::chrono::milliseconds(300);
+        config.step_limit = 20000;
         config.seed = 1;
         DecomposedCalculator calculator;
         ConstraintAssembly{}
@@ -999,6 +993,7 @@ void verifyRepeatsAndOffsets() {
         PackagingSchedule s = generateDemoData(/*lines*/ 3, /*jobs*/ 12);
         Solver::Config config;
         config.time_limit = std::chrono::seconds(2);
+        config.step_limit = 5000;
         config.seed = 5;
         config.score_checks = optimaru::ScoreChecks::Full;
         config.ruin_recreate_unimproved_step_trigger = 200;
@@ -1011,9 +1006,9 @@ void verifyRepeatsAndOffsets() {
             solver.solve(s, calculator);
         } catch (const optimaru::ScoreMismatchError& e) {
             corrupted = true;
-            std::printf("  ScoreCorruptionError: %s\n", e.what());
+            std::printf("  ScoreMismatchError: %s\n", e.what());
         }
-        check(!corrupted, "2s FULL_ASSERT solve with repeated, shifted components");
+        check(!corrupted, "FULL_ASSERT solve with repeated, shifted components");
         DecomposedCalculator fresh;
         repeatedAssembly().into(fresh);
         check(!corrupted && sameScore(s.score, scoreWith(fresh, s)),

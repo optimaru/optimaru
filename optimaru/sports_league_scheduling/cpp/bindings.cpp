@@ -11,6 +11,7 @@
 #include "sls/model/domain.hpp"
 #include "sls/score/calculation/score_calculator.hpp"
 #include "sls/solver.hpp"
+#include "optimaru/python/config_binding.hpp"
 #include "optimaru/python/constraint_binding.hpp"
 #include "optimaru/python/placement_binding.hpp"
 #include "optimaru/python/score_binding.hpp"
@@ -20,9 +21,7 @@ using namespace sls;
 namespace opy = optimaru::python;
 
 PYBIND11_MODULE(_core, m) {
-    m.doc() =
-            "Sports league scheduling — optimaru engine-backed C++ wrapper "
-            "exposed to Python";
+    m.doc() = "Sports league scheduling: the compiled engine module.";
 
     opy::bind_score<Score>(m);
 
@@ -125,12 +124,13 @@ PYBIND11_MODULE(_core, m) {
     optimaru::python::bind_solver_config(
             py::class_<Solver::Config>(m, "SolverConfig", py::module_local()))
             .def(py::init<>())
-            .def_readwrite("change_move_weight", &Solver::Config::change_weight)
-            .def_readwrite("swap_move_weight", &Solver::Config::swap_weight)
-            .def_readwrite("nearby_size", &Solver::Config::nearby_size)
-            .def_readwrite("nearby_probability", &Solver::Config::nearby_probability)
-            .def_readwrite("costliest_match_sample", &Solver::Config::costliest_match_sample)
-            .def_readwrite("kempe_chain_moves", &Solver::Config::kempe_chain_moves);
+            .def_readwrite("custom_moves.kempe_chain", &Solver::Config::kempe_chain_moves)
+            .def_readwrite("moves.change_weight", &Solver::Config::change_weight)
+            .def_readwrite("moves.swap_weight", &Solver::Config::swap_weight)
+            .def_readwrite("selection.nearby_size", &Solver::Config::nearby_size)
+            .def_readwrite("selection.nearby_probability", &Solver::Config::nearby_probability)
+            .def_readwrite("selection.costliest_match_sample",
+                           &Solver::Config::costliest_match_sample);
 
     py::class_<Solver>(m, "Solver", py::module_local())
             .def(py::init<>())
@@ -155,17 +155,12 @@ PYBIND11_MODULE(_core, m) {
     names.element = [](const LeagueSchedule& s, int i) {
         return py::cast(s.matches[static_cast<std::size_t>(i)].id);
     };
-    names.value = [](const LeagueSchedule& s, int e, int v) -> py::object {
-        (void)e;
+    names.value = [](const LeagueSchedule& s, int, int v) -> py::object {
         return py::cast(s.rounds[static_cast<std::size_t>(v)].index);
     };
-    opy::bind_placement_analysis<LeagueSchedule, Score>(m, "schedule",
-                                                        opy::placement_objective<LeagueSchedule>(
-                                                                [] {
-                                                                    {
-                                                                        return defaultConstraints();
-                                                                    }
-                                                                },
-                                                                &ScoreCalculator::refresh),
-                                                        names);
+    opy::bind_placement_analysis<LeagueSchedule, Score>(
+            m, "schedule",
+            opy::placement_objective<LeagueSchedule>([] { return defaultConstraints(); },
+                                                     &ScoreCalculator::refresh),
+            names);
 }

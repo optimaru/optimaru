@@ -9,7 +9,7 @@
 #include <utility>
 
 #include "pjs/constraints.hpp"
-#include "pjs/move/custom/moves.hpp"
+#include "pjs/move/custom/serial_schedule_move.hpp"
 #include "pjs/score/calculation/score_calculator.hpp"
 #include "optimaru/solver.hpp"
 #include "optimaru/settings.hpp"
@@ -56,15 +56,10 @@ void runEngine(const Solver::Config& config, ProjectJobSchedule& schedule,
         };
     }
     engineConfig.stop.target_score = toEngineScoreLimit(config.target_score);
-    // 0 = automatic. Tuned on the benchmark.
-    engineConfig.acceptance.history_length =
-            config.history_length != 0
-                    ? config.history_length
-                    : std::clamp<std::size_t>(16 * schedule.allocations.size(), 400, 3200);
-    // A limit that comes before late acceptance has converged ends on a descent
-    // (AcceptanceSettings::closing_descent). Not for a length the caller set: that one may converge
-    // at the limit.
-    if (config.history_length == 0) engineConfig.acceptance.closing_descent = 0.1;
+    // Tuned on the benchmark.
+    optimaru::set_late_acceptance(
+            engineConfig.acceptance, config.history_length,
+            std::clamp<std::size_t>(16 * schedule.allocations.size(), 400, 3200));
     engineConfig.moves.change_weight = config.change_weight;
     engineConfig.moves.swap_weight = config.swap_weight;
     engineConfig.custom_moves.share = config.custom_move_probability;
@@ -101,17 +96,22 @@ void runEngine(const Solver::Config& config, ProjectJobSchedule& schedule,
     engine.solve(schedule, calculator);
 }
 
+// SOURCE and SINK are always pinned and may come without a value: (first mode, delay 0). The engine
+// refuses any other pinned allocation without one.
+void assignSourcesAndSinks(ProjectJobSchedule& schedule) {
+    for (Allocation& allocation : schedule.allocations) {
+        if (allocation.modeDelay < 0 &&
+            schedule.jobs[allocation.job].jobType != JobType::STANDARD) {
+            allocation.modeDelay = schedule.valueOf(0, 0);
+        }
+    }
+}
+
 }  // namespace
 
 void Solver::solve(ProjectJobSchedule& schedule) {
     ScoreCalculator::prepare(schedule);  // validate + topological order
-    // The engine refuses an unassigned pinned entity: set it to (first mode, delay 0).
-    using Descriptor = optimaru::SolutionTraits<ProjectJobSchedule>;
-    for (int a = 0; a < schedule.allocationCount(); ++a) {
-        if (schedule.allocations[a].modeDelay < 0 && Descriptor::is_pinned(schedule, a)) {
-            schedule.allocations[a].modeDelay = schedule.valueOf(0, 0);
-        }
-    }
+    assignSourcesAndSinks(schedule);
     if (schedule.allocations.empty()) {
         ScoreCalculator::score(schedule);
         return;
@@ -120,32 +120,21 @@ void Solver::solve(ProjectJobSchedule& schedule) {
 
     // Parallel starts of this solver, not the engine's: the guided moves read the working solution,
     // so every start needs its own copy of the schedule and its own hint.
-    if (config_.parallel_solver_count > 1) {
-        const auto solveOne = [](const Config& config, ProjectJobSchedule& candidate, int) {
-            Solver(config).solve(candidate);
-        };
-        optimaru::solve_parallel_starts(config_, schedule, solveOne);
-        return;
-    }
-
-    DecomposedCalculator calculator;
-    addDefaultConstraints(calculator);
-    // The default weights are whole numbers, so the fold decodes exactly.
-    runEngine(config_, schedule, calculator, fromEngineScore);
-
-    // A full recompute of the best solution, with the derived dates.
-    ScoreCalculator::score(schedule);
+    optimaru::solve_parallel_starts(config_, schedule,
+                                    [](const Config& config, ProjectJobSchedule& candidate, int) {
+                                        DecomposedCalculator calculator;
+                                        addDefaultConstraints(calculator);
+                                        // Whole default weights: the fold decodes exactly.
+                                        runEngine(config, candidate, calculator, fromEngineScore);
+                                        // The final score: a full recompute, with the dates.
+                                        candidate.score = ScoreCalculator::score(candidate);
+                                    });
 }
 
 void Solver::solve(ProjectJobSchedule& schedule,
                    optimaru::DecomposedObjective<ProjectJobSchedule>& calculator) {
     ScoreCalculator::prepare(schedule);  // validate + topological order
-    using Descriptor = optimaru::SolutionTraits<ProjectJobSchedule>;
-    for (int a = 0; a < schedule.allocationCount(); ++a) {
-        if (schedule.allocations[a].modeDelay < 0 && Descriptor::is_pinned(schedule, a)) {
-            schedule.allocations[a].modeDelay = schedule.valueOf(0, 0);
-        }
-    }
+    assignSourcesAndSinks(schedule);
     optimaru::check_config(config_);
     if (!schedule.allocations.empty()) {
         // The engine calls this right after the working solution became the new best, so the

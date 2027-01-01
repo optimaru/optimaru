@@ -28,6 +28,7 @@ from .._models import (
 )
 from .._solve import DisruptionReport, disruption_report
 from . import _core
+from .constraints import DisruptionCost
 
 __all__ = [
     "DayModel",
@@ -225,8 +226,6 @@ def disruption(solved, reference) -> DisruptionReport:
     ``by_unit``: the same by the name of the team that lost the slot. Assignments the reference leaves out are
     new and never count; the teams must be the same.
     """
-    from .constraints import DisruptionCost
-
     plan = with_initial_solution(solved, solved).to_core()
     earlier = with_initial_solution(solved, reference).to_core()
     units = [team.name for team in solved.teams]

@@ -2,7 +2,7 @@ from ..._constraint import Constraint
 
 
 class UsedLengthCost(Constraint):
-    """How far each load reaches from the closed end. Default: soft, weight 0 (off until picked with a weight).
+    """How far each load reaches from the closed end. Default: soft, weight 0 (off).
 
     The loading metres of a cargo space, in the caller's length unit.
     """

@@ -7,7 +7,7 @@ import pytest
 
 import optimaru.school_timetabling as st
 
-from .conftest import solve_dict
+from .conftest import DEMO_STEPS, solve_dict
 
 PATHS = [pytest.param(lambda: None, id="default"), pytest.param(st.get_constraints, id="constraints")]
 MODES = ["canonical", "quickstart"]
@@ -264,7 +264,7 @@ def test_a_short_search_is_not_worse_than_its_seed(problem, solved):
     seed = swap_days(solved, 0, 1)
     start = solve_dict(problem, time_limit_seconds=0, initial_solution=seed)
 
-    improved = solve_dict(problem, time_limit_seconds=0.3, initial_solution=seed)
+    improved = solve_dict(problem, solver_parameters=DEMO_STEPS, initial_solution=seed)
 
     rank = {"FEASIBLE": 1, "INFEASIBLE": 0}
     assert rank[improved["status"]] >= rank[start["status"]]

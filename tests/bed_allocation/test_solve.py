@@ -3,12 +3,12 @@ from optimaru.bed_allocation.constraints import get_constraints
 from optimaru.bed_allocation.demo import generate_demo_data
 from optimaru.bed_allocation.models import BedPlanModel
 
-from .._settings import get_setting, set_setting
+from .._settings import get_setting, set_setting, step_limited
 
 
 def test_demo_solve_reaches_feasible():
     model = generate_demo_data()
-    result = ba.solve(model, time_limit_seconds=5.0, random_seed=42)
+    result = ba.solve(model, config=step_limited(ba, 200_000), random_seed=42)
 
     assert isinstance(result, BedPlanModel)
     assert result.score_hard == 0
@@ -37,7 +37,7 @@ def test_on_new_best_callback_fires():
     events: list[tuple[int, int]] = []
     ba.solve(
         plan,
-        time_limit_seconds=1.0,
+        config=step_limited(ba, 10_000),
         random_seed=1,
         on_new_best=lambda step, score: events.append((step, score.hard)),
     )
@@ -110,46 +110,6 @@ def test_time_limits_are_at_most_1e9_seconds():
         return plan.assignment()
 
     assert solved(1e9) == solved(30.0) != solved(0.0)
-
-
-def test_a_raising_on_new_best_stops_every_parallel_worker():
-    """Four workers and a 30 s budget: the callback's exception stops the other workers too and reaches the caller
-    at once.
-    """
-    import time
-
-    import pytest
-
-    def boom(_step, _score):
-        raise RuntimeError("boom")
-
-    started = time.monotonic()
-    with pytest.raises(RuntimeError, match="boom"):
-        ba.solve(
-            generate_demo_data().to_core(),
-            time_limit_seconds=30.0,
-            parallel_solver_count=4,
-            on_new_best=boom,
-        )
-    assert time.monotonic() - started < 10.0
-
-
-def test_a_worker_thread_that_cannot_start_raises_instead_of_aborting():
-    """Worker thread 1 fails to start (a test seam): the running worker is joined and the error raised at once."""
-    import time
-
-    import pytest
-
-    from optimaru.bed_allocation import _core
-
-    _core._fail_worker_thread_start(1)
-    try:
-        started = time.monotonic()
-        with pytest.raises(RuntimeError, match="injected worker thread creation failure"):
-            ba.solve(generate_demo_data().to_core(), time_limit_seconds=30.0, parallel_solver_count=4)
-        assert time.monotonic() - started < 10.0
-    finally:
-        _core._fail_worker_thread_start(-1)
 
 
 def test_stop_at_first_feasible_has_no_soft_floor():

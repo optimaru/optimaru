@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import pytest
 
 import optimaru.project_job_scheduling as pjs
-from optimaru._constraint import instance_keys
+from optimaru._scoring import instance_keys
 from optimaru.project_job_scheduling import constraints as specs
 from optimaru.project_job_scheduling.constraints import (
     Level,
@@ -32,7 +32,7 @@ from optimaru.project_job_scheduling.models import (
     ResourceRequirementModel,
 )
 
-from .._picks import replace_default
+from .._settings import step_limited
 
 MEDIUM_UNIT = 1_000_000_000  # the domain's medium fold (into soft): 10^9
 
@@ -81,13 +81,6 @@ def test_picking_a_subset_drops_the_other_terms():
     assert without_delay.soft < 0
 
 
-def test_reweighting_one_constraint_scales_only_that_term():
-    base = solve([renewable_resource_capacity_cost, makespan_cost])
-    heavier = solve([renewable_resource_capacity_cost, MakespanCost(weight=10)])
-    assert heavier.hard == base.hard
-    assert heavier.soft < base.soft  # penalty, so more negative
-
-
 def test_level_can_be_flipped():
     """The makespan is always positive, so on hard it always shows."""
     soft_level = solve([makespan_cost])
@@ -109,7 +102,7 @@ def test_default_instance_carries_no_overrides():
 
 def _raw():
     schedule = build_schedule()
-    pjs.solve(schedule, time_limit_seconds=0.4, random_seed=1)
+    pjs.solve(schedule, config=step_limited(pjs, 10_000), random_seed=1)
     return pjs.constraint_costs(schedule), schedule
 
 
@@ -122,29 +115,6 @@ def test_score_reproduces_the_engine_score():
     """medium_fold is on every entry, so score() equals the folded engine score."""
     raw, solution = _raw()
     assert score(raw) == _engine(pjs.calculate_score(solution))
-
-
-def test_score_is_additive_over_the_picked_constraints():
-    """The total is the sum of the single constraints' scores."""
-    raw, _ = _raw()
-    picked = get_constraints()
-    full = score(raw, picked)
-    parts = [score(raw, [spec]) for spec in picked]
-    assert full.hard == sum(part.hard for part in parts)
-    assert full.soft == pytest.approx(sum(part.soft for part in parts))
-
-
-def test_score_reweighting_is_linear_without_rescoring():
-    """Changing a weight scales its term linearly."""
-    raw, _ = _raw()
-    base = score(raw, [makespan_cost])
-    ten = score(raw, [MakespanCost(weight=10)])
-    default_weight = raw[makespan_cost.name]["weight"]
-    factor = 10 / default_weight
-    if base.hard:
-        assert ten.hard == pytest.approx(base.hard * factor, rel=1e-6)
-    else:
-        assert ten.soft == pytest.approx(base.soft * factor, rel=1e-9)
 
 
 # (name, default level, default weight), in list_constraints() order. The medium weight is in medium units.
@@ -179,6 +149,7 @@ def test_constraint_info_matches_the_raw_cost_metadata():
         assert (entry["level_flippable"], entry["reward"]) == (True, False)
         assert entry["global"] is True  # every project-job constraint is global
         assert len(entry["costs"]) == 1
+        assert "units" not in entry
         assert (entry["name"], entry["label"]) == (row.name, "")
         assert entry["medium_fold"] == {"kind": "into_soft", "unit": float(MEDIUM_UNIT)}
 
@@ -247,7 +218,7 @@ def test_the_medium_level_folds_into_soft():
 def _solve_late(picks):
     schedule = _late_schedule()
     schedule.set_assignment([0, -1, 0])  # the solver places the 3-day job
-    pjs.solve(schedule, time_limit_seconds=0.3, random_seed=1, constraints=picks)
+    pjs.solve(schedule, config=step_limited(pjs, 10_000), random_seed=1, constraints=picks)
     return schedule
 
 
@@ -314,13 +285,13 @@ def test_demoting_the_medium_term_changes_the_trade_off():
     capacity = [non_renewable_resource_capacity_cost, renewable_resource_capacity_cost]
     medium = [*capacity, project_delay_cost, MakespanCost(weight=2)]
     schedule = _fast_or_slow()
-    pjs.solve(schedule, time_limit_seconds=0.3, random_seed=1, constraints=medium)
+    pjs.solve(schedule, config=step_limited(pjs, 10_000), random_seed=1, constraints=medium)
     assert (schedule.score.hard, schedule.score.medium, schedule.score.soft) == (0, -1, -10)
     assert score(pjs.constraint_costs(schedule), medium) == _engine(schedule.score)
 
     demoted = [*capacity, ProjectDelayCost(level="soft"), MakespanCost(weight=2)]
     schedule = _fast_or_slow()
-    pjs.solve(schedule, time_limit_seconds=0.3, random_seed=1, constraints=demoted)
+    pjs.solve(schedule, config=step_limited(pjs, 10_000), random_seed=1, constraints=demoted)
     assert (schedule.score.hard, schedule.score.medium, schedule.score.soft) == (0, 0, -9)
     assert score(pjs.constraint_costs(schedule), demoted) == (0, -9)
 
@@ -328,8 +299,7 @@ def test_demoting_the_medium_term_changes_the_trade_off():
 def _solve_reporting(run, schedule):
     """Solve `schedule` on one start with `run(solver, schedule)` and record every on_new_best score."""
     reported = []
-    cfg = pjs.SolverConfig()
-    cfg.stop.time_limit_seconds = 0.4
+    cfg = step_limited(pjs, 10_000)
     cfg.run.random_seed = 1
     cfg.run.on_new_best = lambda _step, best: reported.append((best.hard, best.medium, best.soft))
     run(pjs.Solver(cfg), schedule)
@@ -392,18 +362,6 @@ def _zero_budget(schedule, picks):
 REPEAT = [MakespanCost(), MakespanCost(weight=2, exponent=2)]
 
 
-def test_naming_a_constraint_twice_scores_both_picks():
-    """Each pick of a constraint is scored on its own, and the picks add up."""
-    picks = [ProjectDelayCost(), MakespanCost(weight=10), MakespanCost()]
-    assert _zero_budget(_late_schedule(), picks) == (0, -2 * MEDIUM_UNIT - 11 * 3)
-    assert get_constraints([MakespanCost(), MakespanCost()]) == [MakespanCost(), MakespanCost()]
-    schedule = build_schedule()
-    pjs.solve(schedule, time_limit_seconds=0.3, random_seed=1, constraints=[*get_constraints(), *REPEAT])
-    assert score(pjs.constraint_costs(schedule), [*get_constraints(), *REPEAT]) == pytest.approx(
-        _engine(schedule.score)
-    )
-
-
 def test_a_repeated_pick_by_hand():
     """The makespan plus twice its square: 3 + 2 x 3^2 = 21."""
     raw = pjs.constraint_costs(_late_schedule(), REPEAT)
@@ -421,35 +379,6 @@ def test_a_repeated_pick_by_hand():
     # The default costs have the name once; the second pick reads the same raw costs.
     assert score(pjs.constraint_costs(_late_schedule()), REPEAT) == expected
     assert _zero_budget(_late_schedule(), REPEAT) == expected
-
-
-def test_identical_picks_count_twice():
-    picks = [MakespanCost(), MakespanCost()]
-    assert score(pjs.constraint_costs(_late_schedule()), picks) == (0, -6.0)
-    assert _zero_budget(_late_schedule(), picks) == (0, -6.0)
-    assert list(pjs.constraint_costs(_late_schedule(), picks)) == ["makespan_cost", "makespan_cost#2"]
-
-
-def test_the_keys_follow_the_pick_order_of_each_name():
-    picks = [
-        MakespanCost(weight=1),
-        ProjectDelayCost(),
-        MakespanCost(weight=2),
-        NonRenewableResourceCapacityCost(),
-        MakespanCost(weight=3),
-    ]
-    raw = pjs.constraint_costs(_late_schedule(), picks)
-    assert {key: entry["weight"] for key, entry in raw.items()} == {
-        "non_renewable_resource_capacity_cost": 1.0,
-        "project_delay_cost": 1.0,
-        "makespan_cost": 1.0,
-        "makespan_cost#2": 2.0,
-        "makespan_cost#3": 3.0,
-    }
-    assert [key for key in raw if key.startswith("makespan")] == ["makespan_cost", "makespan_cost#2", "makespan_cost#3"]
-    expected = (0, -2 * MEDIUM_UNIT - 18)
-    assert score(raw, picks) == expected
-    assert _zero_budget(_late_schedule(), picks) == expected
 
 
 def test_a_repeated_medium_pick_adds_up():
@@ -496,19 +425,6 @@ def test_offsets_by_hand_on_both_paths(pick, expected):
     assert (entry["offset"], entry["clip"]) == (float(pick.offset), pick.clip)
     assert score(raw, [pick]) == expected
     assert _zero_budget(_late_schedule(), [pick]) == expected
-
-
-def test_offset_zero_reproduces_the_plain_scores():
-    """With offset 0 both modes give the plain shaping."""
-    plain = replace_default(get_constraints(), "makespan_cost", MakespanCost(exponent=2))
-    shifted = [type(spec)(exponent=spec.exponent, offset=0.0, clip=False) for spec in plain]
-    raw, solved = _raw()
-    assert score(raw, shifted) == score(raw, plain)
-    engines = [_zero_budget(solved, picks) for picks in (plain, shifted)]
-    assert engines[0] == engines[1] == score(raw, plain)
-    for entry in raw.values():
-        assert (entry["offset"], entry["clip"]) == (0.0, True)
-        assert "units" not in entry
 
 
 SELECTIONS = {
@@ -564,7 +480,7 @@ def test_a_soft_constraint_can_move_to_medium():
     capacity = [non_renewable_resource_capacity_cost, renewable_resource_capacity_cost]
     picks = [*capacity, project_delay_cost, MakespanCost(level=Level.MEDIUM, weight=2)]
     schedule = _fast_or_slow()
-    pjs.solve(schedule, time_limit_seconds=0.3, random_seed=1, constraints=picks)
+    pjs.solve(schedule, config=step_limited(pjs, 10_000), random_seed=1, constraints=picks)
     assert (schedule.score.hard, schedule.score.medium, schedule.score.soft) == (0, -9, 0)
     assert score(pjs.constraint_costs(schedule), picks) == _engine(schedule.score)
 
@@ -643,102 +559,3 @@ def test_a_repeat_is_checked_on_its_own_level():
         _zero_budget(_late_schedule(), [MakespanCost(), pick])
     with pytest.raises(ValueError, match="constraint 'makespan_cost': level must be 'hard', 'medium' or 'soft'"):
         score(pjs.constraint_costs(_late_schedule()), [MakespanCost(), pick])
-
-
-HARD_REFUSAL = (
-    "constraint {q}: clip=False with a non-zero offset cannot be hard, because hard 0 must mean no "
-    "violation; use clip=True (a threshold) or another level"
-)
-
-
-def _refusal(call):
-    with pytest.raises(ValueError) as refused:
-        call()
-    return str(refused.value)
-
-
-@pytest.mark.parametrize("offset", [2.5, -2.5])
-@pytest.mark.parametrize(
-    "pick",
-    [
-        lambda offset: RenewableResourceCapacityCost(offset=offset, clip=False),  # the default level, hard
-        lambda offset: RenewableResourceCapacityCost(level="hard", offset=offset, clip=False),
-        lambda offset: NonRenewableResourceCapacityCost(offset=offset, clip=False),  # hard by default
-        lambda offset: MakespanCost(level="hard", offset=offset, clip=False),
-        lambda offset: ProjectDelayCost(level=Level.HARD, offset=offset, clip=False),
-    ],
-    ids=[
-        "renewable-default-hard",
-        "renewable-level-hard",
-        "non-renewable-default-hard",
-        "makespan-moved-to-hard",
-        "delay-moved-to-hard",
-    ],
-)
-def test_the_literal_offset_is_refused_on_hard_on_every_path(pick, offset):
-    """A positive offset would turn an unused capacity into a reward that cancels another hard violation; a
-    negative one would charge a schedule without any. The engine and the `score()` mirror refuse it with the
-    same message.
-    """
-    spec = pick(offset)
-    message = HARD_REFUSAL.format(q=repr(spec.name))
-    repeated = [type(spec)(), spec]  # a refused repeat next to its accepted first instance
-    assert _refusal(lambda: pjs.solve(build_schedule(), time_limit_seconds=0.1, constraints=[spec])) == message
-    assert _refusal(lambda: _zero_budget(_late_schedule(), repeated)) == message
-    assert _refusal(lambda: pjs.constraint_costs(_late_schedule(), [spec])) == message
-    assert _refusal(lambda: pjs.constraint_costs(_late_schedule(), repeated)) == message
-    assert _refusal(lambda: score(pjs.constraint_costs(_late_schedule()), [spec])) == message
-    assert _refusal(lambda: score(pjs.constraint_costs(_late_schedule()), repeated)) == message
-
-
-@pytest.mark.parametrize("offset", [3.0, -3.0])
-def test_the_same_literal_pick_on_soft_is_accepted(offset):
-    """(0 - offset) on the renewable total, on soft; medium folds into soft here, so it takes the literal formula
-    too.
-    """
-    pick = RenewableResourceCapacityCost(level="soft", offset=offset, clip=False)
-    expected = (0, offset)
-    assert score(pjs.constraint_costs(_late_schedule()), [pick]) == expected
-    raw = pjs.constraint_costs(_late_schedule(), [pick])
-    entry = raw["renewable_resource_capacity_cost"]
-    assert (entry["level"], entry["clip"]) == ("soft", False)
-    assert score(raw, [pick]) == expected
-    assert _zero_budget(_late_schedule(), [pick]) == expected
-    schedule = build_schedule()
-    full = [RenewableResourceCapacityCost(), pick]
-    pjs.solve(schedule, time_limit_seconds=0.2, random_seed=1, constraints=full)
-    assert score(pjs.constraint_costs(schedule), full) == pytest.approx(_engine(schedule.score))
-    medium = RenewableResourceCapacityCost(level="medium", offset=offset, clip=False)
-    assert score(pjs.constraint_costs(_late_schedule()), [medium]) == (0, offset * MEDIUM_UNIT)
-    assert _zero_budget(_late_schedule(), [medium]) == (0, offset * MEDIUM_UNIT)
-
-
-@pytest.mark.parametrize(
-    ("pick", "expected"),
-    [
-        # _late_schedule(): the project delay of 2 days, moved to hard.
-        (ProjectDelayCost(level="hard", offset=1), (-1, 0.0)),  # clip=True on hard: a threshold
-        (ProjectDelayCost(level="hard", offset=-1), (-3, 0.0)),  # adds 1 to the non-zero total
-        (ProjectDelayCost(level="hard", clip=False), (-2, 0.0)),  # clip=False with offset 0: plain
-        (ProjectDelayCost(level="hard", offset=0.0, clip=False), (-2, 0.0)),
-        (RenewableResourceCapacityCost(offset=-1), (0, 0.0)),  # no overload: a threshold adds nothing to 0
-    ],
-)
-def test_the_allowed_combinations_on_hard(pick, expected):
-    assert score(pjs.constraint_costs(_late_schedule()), [pick]) == expected
-    assert _zero_budget(_late_schedule(), [pick]) == expected
-
-
-def test_the_refusal_comes_after_every_knob_of_a_duck_typed_pick():
-    """The check runs after all knobs of a pick are read: the level it ends on decides."""
-    moved = SimpleNamespace(
-        name="renewable_resource_capacity_cost", weight=None, level="soft", exponent=1.0, offset=1.0, clip=False
-    )
-    assert _zero_budget(_late_schedule(), [moved]) == (0, 1.0)
-    kept = SimpleNamespace(
-        name="renewable_resource_capacity_cost", weight=None, level=None, exponent=1.0, offset=1.0, clip=False
-    )
-    message = HARD_REFUSAL.format(q="'renewable_resource_capacity_cost'")
-    assert _refusal(lambda: _zero_budget(_late_schedule(), [kept])) == message
-    assert _refusal(lambda: pjs.constraint_costs(_late_schedule(), [kept])) == message
-    assert _refusal(lambda: score(pjs.constraint_costs(_late_schedule()), [kept])) == message

@@ -73,7 +73,7 @@ solution = vrp.solve(problem, time_limit_seconds=2, constraints=[
 print(solution.score)                          # 0hard/0medium/-10298soft
 ```
 
-There are 304 constraints across the 24 use cases, and all take the same settings.
+There are more than 300 constraints across the 24 use cases, and all take the same settings.
 `constraint_info()` lists those of a use case with their defaults, and
 [Constraints](docs/constraints.md) explains the settings.
 

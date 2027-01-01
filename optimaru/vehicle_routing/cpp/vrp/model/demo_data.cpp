@@ -15,7 +15,9 @@ int addLocation(VehicleRoutePlan& plan, double latitude, double longitude) {
     return index;
 }
 
-// A uniform location in the demo's box. Two statements, because the evaluation order of call
+namespace {
+
+// A uniform location in a box around Firenze. Two statements, because the evaluation order of call
 // arguments depends on the compiler.
 int addRandomLocation(VehicleRoutePlan& plan, std::mt19937_64& rng) {
     const double latitude = optimaru::random_real(rng, 43.751466, 43.809291);
@@ -23,21 +25,12 @@ int addRandomLocation(VehicleRoutePlan& plan, std::mt19937_64& rng) {
     return addLocation(plan, latitude, longitude);
 }
 
-VehicleRoutePlan buildFixturePlan() {
-    VehicleRoutePlan plan;
-    plan.name = "fixture";
-    addLocation(plan, 49.288087, 16.562172);                 // LOCATION_1 (depot)
-    addLocation(plan, 49.190922, 16.624466);                 // LOCATION_2
-    addLocation(plan, 49.1767533245638, 16.50422914190477);  // LOCATION_3
-    HaversineDrivingTimeCalculator::fillMissingMatrices(plan);
-    return plan;
-}
+}  // namespace
 
 VehicleRoutePlan buildRandomInstance(int visitCount, int vehicleCount, std::uint64_t seed) {
     VehicleRoutePlan plan;
     plan.name = "random-demo";
     std::mt19937_64 rng(seed);
-    // Bounding box around Firenze.
     const int serviceMinutes[] = {10, 20, 30, 40};
 
     for (int v = 0; v < vehicleCount; ++v) {

@@ -128,9 +128,9 @@ public:
     static constexpr const char* kKey = "ba.nights";
 
     // Built once per calculator reset, from the current beds.
-    void resetOnce(const BedPlan& plan) {
+    void reset_once(const BedPlan& plan) {
         detail::requirePrepared(plan);
-        if (!claimReset()) return;
+        if (!claim_reset()) return;
         plan_ = &plan;
         int minDay = std::numeric_limits<int>::max();
         int maxDay = std::numeric_limits<int>::min();

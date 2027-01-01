@@ -63,7 +63,7 @@ def line_of(function, text: str) -> int:
     return first + next(number for number, line in enumerate(lines) if text in line)
 
 
-# -- models with every kind of function --------------------------------------------------------
+# Models with every kind of function
 
 
 def staffing(seed: int = 0) -> om.AssignmentModel:
@@ -132,9 +132,6 @@ def routing(seed: int = 0) -> om.ListModel:
         return delay * max(len(stops) for stops in routes)
 
     return model
-
-
-# -- a solve with copies is the solve in Python ------------------------------------------------
 
 
 @pytest.mark.parametrize("make", [staffing, routing])
@@ -221,7 +218,7 @@ def test_the_time_limit_begins_when_the_copies_are_there(monkeypatch):
     assert max(reported) > 0  # it searched
 
 
-# -- what is compiled, and when ----------------------------------------------------------------
+# What is compiled, and when
 
 
 def test_the_report_says_how_every_function_runs():
@@ -332,7 +329,7 @@ def test_a_process_finds_what_another_one_compiled(native_cache):
     assert said[0][1] == said[1][1]
 
 
-# -- what is said ------------------------------------------------------------------------------
+# What is said
 
 
 def test_a_function_that_stays_in_python_is_named_with_its_line_once():
@@ -449,7 +446,7 @@ def test_an_installation_without_the_headers_says_so(monkeypatch, tmp_path):
         om.solve(model, config=steps(3000))
 
 
-# -- a copy is compared with its Python function -----------------------------------------------
+# A copy is compared with its Python function
 
 
 def ctypes_copy(cost):

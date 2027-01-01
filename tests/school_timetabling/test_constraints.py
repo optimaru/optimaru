@@ -13,7 +13,7 @@ from optimaru.school_timetabling.constraints import (
 )
 
 from .._picks import replace_default, without
-from .conftest import solve_dict
+from .conftest import DEMO_STEPS, solve_dict
 
 # The default weights of the soft constraints.
 DEFAULT_WEIGHTS = {
@@ -173,8 +173,8 @@ def test_relaxed_unassigned_lessons_return_a_partial_timetable(problem):
         UnassignedLessonsCost(level="soft", weight=UNASSIGNED_LESSONS_SOFT_WEIGHT),
     )
 
-    strict = solve_dict(problem, time_limit_seconds=5.0, random_seed=7)
-    partial = solve_dict(problem, constraints=relaxed, time_limit_seconds=5.0, random_seed=7)
+    strict = solve_dict(problem, solver_parameters=DEMO_STEPS, random_seed=7)
+    partial = solve_dict(problem, constraints=relaxed, solver_parameters=DEMO_STEPS, random_seed=7)
 
     # Hard: the periods that do not fit stay hard violations.
     assert strict["status"] == "INFEASIBLE"
@@ -200,7 +200,7 @@ def test_relaxed_unassigned_lessons_do_not_unassign_what_fits(problem):
         constraints=replace_default(
             st.get_constraints(), "unassigned_lessons_cost", UnassignedLessonsCost(level="soft", weight=10_000)
         ),
-        time_limit_seconds=10.0,
+        solver_parameters=DEMO_STEPS,
         random_seed=7,
     )
     assert result["status"] == "FEASIBLE"
@@ -215,7 +215,7 @@ def test_unassigned_lessons_stay_hard_without_the_override(problem):
     result = solve_dict(
         problem,
         constraints=replace_default(st.get_constraints(), "teacher_gap_cost", TeacherGapCost(weight=40)),
-        time_limit_seconds=5.0,
+        solver_parameters=DEMO_STEPS,
         random_seed=7,
     )
     assert result["status"] == "INFEASIBLE"
@@ -250,7 +250,7 @@ def test_one_hard_instance_keeps_unassigned_lessons_hard(problem):
         UnassignedLessonsCost(level="soft", weight=UNASSIGNED_LESSONS_SOFT_WEIGHT),
         UnassignedLessonsCost(),
     ]
-    result = solve_dict(_over_constrained(problem), constraints=picks, time_limit_seconds=2.0, random_seed=7)
+    result = solve_dict(_over_constrained(problem), constraints=picks, solver_parameters=DEMO_STEPS, random_seed=7)
     assert result["status"] == "INFEASIBLE"
     assert len(result["lessons"]) == 40, "one hard instance: the search gives every lesson a slot"
     assert "unassigned_lessons_cost" not in result["penalties"]
@@ -260,7 +260,9 @@ def test_one_hard_instance_keeps_unassigned_lessons_hard(problem):
         UnassignedLessonsCost(level="soft", weight=UNASSIGNED_LESSONS_SOFT_WEIGHT),
         UnassignedLessonsCost(level="soft", weight=1),
     ]
-    partial = solve_dict(_over_constrained(problem), constraints=soft_twice, time_limit_seconds=5.0, random_seed=7)
+    partial = solve_dict(
+        _over_constrained(problem), constraints=soft_twice, solver_parameters=DEMO_STEPS, random_seed=7
+    )
     assert partial["status"] == "FEASIBLE"
     unassigned = partial["penalties"]["unassigned_lessons_cost"]
     assert unassigned > 0
@@ -294,5 +296,5 @@ def test_structural_constraints_assemble_like_any_other(problem):
         "fixed_slots_cost": 0.0,
         "parallel_groups_cost": 0.0,
     }
-    result = solve_dict(problem, constraints=st.get_constraints(), time_limit_seconds=5.0, random_seed=7)
+    result = solve_dict(problem, constraints=st.get_constraints(), solver_parameters=DEMO_STEPS, random_seed=7)
     assert result["status"] in ("FEASIBLE", "INFEASIBLE")

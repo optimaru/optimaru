@@ -1,28 +1,17 @@
-"""`benchmarks/meeting-scheduling/dump_instances.py` writes what its docstring says.
+"""`meeting_scheduling_cpsat/dump_instances.py` writes what its docstring says.
 
-The C++ reader is checked against the writer by the script's `--check` (CI runs it with the
+The C++ reader is checked against the writer by its `--check` (CI runs it with the
 built bench); here the writer alone, without a binary.
 """
 
-import importlib.util
 import shlex
-from pathlib import Path
 
 from meeting_scheduling_cpsat import benchmark
+from meeting_scheduling_cpsat import dump_instances as dump
 from optimaru.meeting_scheduling.models import MeetingScheduleModel
-
-SCRIPT = Path(__file__).resolve().parents[2] / "dump_instances.py"
-
-
-def _load():
-    spec = importlib.util.spec_from_file_location("dump_instances", SCRIPT)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
 
 
 def test_the_demo_data_is_written_in_the_documented_order():
-    dump = _load()
     problem = benchmark.instances()["demo"]()
     model = MeetingScheduleModel.from_core(problem)
     lines = dump.to_text(model).splitlines()
@@ -43,7 +32,6 @@ def test_the_demo_data_is_written_in_the_documented_order():
 
 
 def test_the_fixed_assignment_scores_the_same_twice_and_leaves_the_problem_alone():
-    dump = _load()
     problem = benchmark.instances()["demo"]()
     before = MeetingScheduleModel.from_core(problem).model_dump()
     score, costs = dump.crosscheck(problem)

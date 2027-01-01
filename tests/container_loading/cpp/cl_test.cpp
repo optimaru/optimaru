@@ -5,7 +5,6 @@
 #include <cstdio>
 #include <functional>
 #include <random>
-#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -31,6 +30,7 @@ namespace {
 
 using optimaru::testing::check;
 using optimaru::testing::failures;
+using optimaru::testing::throwsInvalid;
 
 int addContainer(ContainerLoadingProblem& p, int length, int width, int height) {
     Container container;
@@ -134,15 +134,6 @@ bool validLoading(const ContainerLoadingProblem& p, int container, const Packing
         if (box.z > 0 && supported < p.minSupportRatio * base - 1e-6) return false;
     }
     return true;
-}
-
-bool throwsInvalid(const std::function<void()>& call) {
-    try {
-        call();
-    } catch (const std::invalid_argument&) {
-        return true;
-    }
-    return false;
 }
 
 // `containers` spaces of 12 x 8 x 10 and `items` boxes with sides of 1 to 6, mixed rotations.

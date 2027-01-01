@@ -60,7 +60,7 @@ print(score(raw, picks))                   # the score those picks give this ass
 
 A constraint is a struct in its own header. It returns a **raw cost**: positive for a violation, 0 for none. The engine applies the weight and the level.
 
-Pick its base in [`score/constraint/common.hpp`](../../../optimaru/box_sizing/cpp/bs/score/constraint/common.hpp):
+Pick the base in [`score/constraint/common.hpp`](../../../optimaru/box_sizing/cpp/bs/score/constraint/common.hpp) by what the constraint is:
 
 | The constraint is | Base | You write |
 | --- | --- | --- |
@@ -79,11 +79,8 @@ Pick its base in [`score/constraint/common.hpp`](../../../optimaru/box_sizing/cp
 
 namespace bs {
 
-// Soft, off by default (weight 0): looseFitCost -- the shipments that leave
-// in a box less than half full: the ones that need filler, and that a customer
-// notices. Raw cost per box = over its parcels, the quantity of those whose
-// volume is below half the box's; 0 = every shipment fills at least half of
-// its box.
+// Off by default (weight 0). Shipments in a box less than half full. Per box: the summed quantity
+// of its parcels whose volume is below half the box's.
 struct LooseFitCost final : detail::PerParcelConstraint {
     static constexpr double kDefaultWeight = 0.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
@@ -124,18 +121,18 @@ from ..._constraint import Constraint
 
 
 class LooseFitCost(Constraint):
-    """The shipments that leave in a box less than half full. Opt-in: soft, weight 0."""
+    """Shipments in a box less than half full. Default: soft, weight 0 (off)."""
 
     name = "loose_fit_cost"
     label_en = "Loose fit"
     label_ko = "헐거운 포장"
     description_en = (
         "For each box, over the parcels that ship in it: the quantity of those whose volume is below half "
-        "the box's. 0 means every shipment fills at least half of its box. Opt-in: the default weight is 0."
+        "the box's. 0 means every shipment fills at least half of its box. Off by default (weight 0)."
     )
     description_ko = (
-        "상자마다 그 상자로 나가는 화물 가운데 부피가 상자의 절반에 못 미치는 화물의 수량을 모두 더합니다. "
-        "0이면 모든 출고가 상자의 절반 이상을 채웁니다. 기본 가중치가 0이므로 가중치를 주어야 점수에 반영됩니다."
+        "상자마다 부피가 상자 절반보다 작은 화물의 수량을 더합니다. 0이면 모든 화물이 상자의 절반 이상을 "
+        "채웁니다. 기본 가중치가 0이라 가중치를 지정해야 점수에 반영됩니다."
     )
 ```
 
@@ -173,9 +170,8 @@ The start and the moves do not price the new constraint; they only see the whole
 
 ```cpp
     {
-        // B0 holds 6,000,000 mm3. Four shipments of 1,000,000 fill a sixth of
-        // it: loose. One of 3,000,000 fills half: not loose. In B1 (24,000,000)
-        // seven shipments of 12,000,000 fill half.
+        // B0 holds 6,000,000 mm3: 1,000,000 is loose, 3,000,000 is not. In B1 (24,000,000),
+        // 12,000,000 is not loose either.
         BoxSizingProblem p = twoBoxes();
         addParcel(p, 100, 100, 100, 0, /*quantity*/ 4);
         addParcel(p, 300, 100, 100, 0, /*quantity*/ 1);
@@ -226,7 +222,6 @@ A step costs something, per constraint, for every box that parcels leave or join
 A delta for the example would be:
 
 ```cpp
-    // What one parcel adds to its box, whoever else is there.
     bool supports_delta() const override { return true; }
     double delta_cost(const BoxSizingProblem& problem, int unit,
                       const std::vector<int>& /*members*/, int entity) const override {
@@ -234,13 +229,15 @@ A delta for the example would be:
     }
 ```
 
-`delta_cost()` must equal `cost(with the parcel) - cost(without it)` exactly. The `full_assert` solve of step 3 checks it.
+It is exactly `cost(with the parcel) - cost(without it)`, which the `full_assert` solve of step 3 checks.
 
 **Do not add a delta here.** It made the example 6% slower (119 to 112 thousand steps per second), and the default assembly too (163 to 151, on the checkout that added this use case). Most steps move hundreds of parcels in one batch. `cost()` is asked once per touched box; a delta is asked for every parcel, and again when the move is turned down.
 
 - **Compute once per solve** what reads only facts: build it in `on_reset()`, after `PerParcelConstraint::on_reset(problem);`.
 - **A unit constraint at weight 0 costs a move nothing.** A global still gets every change, unless it declares `idle_at_weight_zero()` as `BoxTypeCount` does.
 - **Keep raw costs whole numbers.** Compute in `int64` and return `static_cast<double>` of the result.
+
+[Adding a cost](../../adding-a-cost.md#2-the-component) says what each of these functions promises.
 
 ## 5. Put it on the default path
 

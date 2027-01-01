@@ -62,7 +62,7 @@ inline Int some(Int a) {
     return a - 1;
 }
 
-// --- Numbers ---
+// Numbers
 
 inline Int add(Int a, Int b) {
     Int out;
@@ -208,7 +208,7 @@ inline double norm(double* values, int count) {
     return (root + (sum - 1.0 + (low + lost)) / (2.0 * root)) / scale;
 }
 
-// --- None or a number ---
+// None or a number
 
 template <typename T>
 struct Maybe {
@@ -221,7 +221,7 @@ struct Maybe {
     }
 };
 
-// --- Tuples ---
+// Tuples
 
 template <typename... Items>
 struct Tuple {};
@@ -253,7 +253,7 @@ bool less(const Tuple<First, Rest...>& a, const Tuple<First, Rest...>& b) {
     return !less(b.first, a.first) && less(a.rest, b.rest);
 }
 
-// --- Lists ---
+// Lists
 
 // The place of index i among n elements: from the end when it is negative.
 inline Int place(Int i, Int n) {
@@ -492,7 +492,7 @@ void sort(List<T>& items) {
     sort<kReverse>(beside, items);
 }
 
-// --- heapq: the same steps, so the same order in the list ---
+// heapq: the same steps, so the same order in the list
 
 template <typename T>
 void sift_down(List<T>& heap, Int start, Int at) {
@@ -542,7 +542,7 @@ T heappushpop(List<T>& heap, T item) {
     return heap.size() != 0 && less(heap[0], item) ? heapreplace(heap, std::move(item)) : item;
 }
 
-// --- Dicts and sets ---
+// Dicts and sets
 
 // What Python's hash() of an int is.
 inline Int hash_of(Int a) {
@@ -773,7 +773,7 @@ private:
     List<Int> hashed_;  // places by hash, -1 = free; empty while the keys are few
 };
 
-// --- statistics: close to Python's, which computes with fractions ---
+// statistics: close to Python's, which computes with fractions
 
 inline double mean(const List<double>& items) {
     double sum = 0.0;
@@ -793,7 +793,7 @@ inline double variance(const List<double>& items, Int taken) {
     return (sum - rest * rest / count) / (count - static_cast<double>(taken));
 }
 
-// --- sum() ---
+// sum()
 
 struct IntSum {
     Int total = 0;
@@ -856,7 +856,7 @@ struct ExactSum {
     }
 };
 
-// --- numpy's arrays ---
+// numpy's arrays
 
 // An array of the function's own, one row after the other.
 template <typename T, int kDims>

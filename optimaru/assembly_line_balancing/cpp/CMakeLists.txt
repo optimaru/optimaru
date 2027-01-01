@@ -7,19 +7,15 @@ add_library(alb_core
 )
 target_include_directories(alb_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(alb_core PUBLIC optimaru)
-target_compile_options(alb_core PRIVATE -Wall -Wextra)
 
 add_executable(alb_demo main.cpp)
 target_link_libraries(alb_demo PRIVATE alb_core)
-target_compile_options(alb_demo PRIVATE -Wall -Wextra)
 
 add_executable(alb_test ${OPTIMARU_TESTS_DIR}/assembly_line_balancing/cpp/alb_test.cpp)
 target_link_libraries(alb_test PRIVATE alb_core)
-target_compile_options(alb_test PRIVATE -Wall -Wextra)
 
 add_executable(alb_plugin_test ${OPTIMARU_TESTS_DIR}/assembly_line_balancing/cpp/alb_plugin_test.cpp)
 target_link_libraries(alb_plugin_test PRIVATE alb_core)
-target_compile_options(alb_plugin_test PRIVATE -Wall -Wextra)
 
 add_test(NAME alb_test COMMAND alb_test)
 add_test(NAME alb_plugin_test COMMAND alb_plugin_test)

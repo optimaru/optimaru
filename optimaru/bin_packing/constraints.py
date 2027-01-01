@@ -11,8 +11,7 @@ list, only the listed constraints are scored::
 
 Every spec takes ``weight``, ``level``, ``exponent``, ``offset`` and ``clip`` (see `optimaru._constraint`);
 `bp.constraint_info()` reports the defaults. The levels are hard and soft (no medium). A unit is a bin, an empty
-one too; UsedBinsCost has one total, the number of bins. LoadBalanceCost has
-the default weight 0: give it a weight to use it.
+one too; UsedBinsCost has one total, the number of bins.
 
 The same constraint may be picked several times, each with its own knobs, and the picks add up. Every bin costs
 1, each one beyond the tenth 100 more::
@@ -23,99 +22,21 @@ The same constraint may be picked several times, each with its own knobs, and th
     ])
 """
 
-from .._constraint import Constraint, Level, Score, adopt_spec_classes, score_costs, select
+from .._constraint import Constraint, Level, adopt_spec_classes, select
 from .._constraint import Disruption as Disruption
-from .._constraint import EnterpriseConstraint as EnterpriseConstraint
-from .._constraint import enterprise_constraints as _enterprise_constraints
+from .._enterprise_constraint import EnterpriseConstraint as EnterpriseConstraint
+from .._enterprise_constraint import enterprise_constraints as _enterprise_constraints
+from .._scoring import Score, score_costs
 
-# In definition order, the order of the reference docs.
-# isort: off
-from ._constraints.bin_capacity_cost import BinCapacityCost
-from ._constraints.color_conflict_cost import ColorConflictCost
-from ._constraints.item_conflict_cost import ItemConflictCost
-from ._constraints.load_balance_cost import LoadBalanceCost
-from ._constraints.used_bins_cost import UsedBinsCost
-from ._constraints.disruption_cost import DisruptionCost
-from ._constraints.bin_load_balance_cost import BinLoadBalanceCost
-from ._constraints.item_group_split_cost import ItemGroupSplitCost
-from ._constraints.max_items_per_bin_cost import MaxItemsPerBinCost
-from ._constraints.bin_extra_capacity_cost import BinExtraCapacityCost
-from ._constraints.max_distinct_classes_per_bin_cost import MaxDistinctClassesPerBinCost
-from ._constraints.ship_alone_cost import ShipAloneCost
-from ._constraints.allowed_bin_cost import AllowedBinCost
-from ._constraints.bin_price_cost import BinPriceCost
-from ._constraints.min_bin_fill_cost import MinBinFillCost
-# isort: on
+# Every spec class and its ready-made instance (``bin_capacity_cost`` is ``BinCapacityCost()``), one per file of
+# _constraints/. scripts/catalog.py writes the list.
+from . import _catalog
+from ._catalog import *  # noqa: F403
 
 adopt_spec_classes(globals())
 
-__all__ = [
-    "AllowedBinCost",
-    "BinCapacityCost",
-    "BinExtraCapacityCost",
-    "BinLoadBalanceCost",
-    "BinPriceCost",
-    "ColorConflictCost",
-    "Constraint",
-    "DisruptionCost",
-    "ItemConflictCost",
-    "ItemGroupSplitCost",
-    "Level",
-    "LoadBalanceCost",
-    "MaxDistinctClassesPerBinCost",
-    "MaxItemsPerBinCost",
-    "MinBinFillCost",
-    "Score",
-    "ShipAloneCost",
-    "UsedBinsCost",
-    "allowed_bin_cost",
-    "bin_capacity_cost",
-    "bin_extra_capacity_cost",
-    "bin_load_balance_cost",
-    "bin_price_cost",
-    "color_conflict_cost",
-    "disruption_cost",
-    "enterprise_constraints",
-    "get_constraints",
-    "item_conflict_cost",
-    "item_group_split_cost",
-    "load_balance_cost",
-    "max_distinct_classes_per_bin_cost",
-    "max_items_per_bin_cost",
-    "min_bin_fill_cost",
-    "score",
-    "ship_alone_cost",
-    "used_bins_cost",
-]
-
-
-#: Ready-made default instances (``bin_capacity_cost`` is ``BinCapacityCost()``).
-bin_capacity_cost = BinCapacityCost()
-color_conflict_cost = ColorConflictCost()
-item_conflict_cost = ItemConflictCost()
-load_balance_cost = LoadBalanceCost()
-used_bins_cost = UsedBinsCost()
-
-#: Not a default: pick it with a reference plan, ``DisruptionCost(reference=...)``.
-disruption_cost = DisruptionCost()
-
-# The default set, in list_constraints() order.
-_DEFAULTS = (bin_capacity_cost, color_conflict_cost, item_conflict_cost, load_balance_cost, used_bins_cost)
-
-
-# The Enterprise edition's constraints, solved on the optimaru API. This engine checks their parameters and
-# raises optimaru.EnterpriseOnlyError when asked to score one.
-
-
-bin_load_balance_cost = BinLoadBalanceCost()
-item_group_split_cost = ItemGroupSplitCost()
-max_items_per_bin_cost = MaxItemsPerBinCost()
-bin_extra_capacity_cost = BinExtraCapacityCost()
-max_distinct_classes_per_bin_cost = MaxDistinctClassesPerBinCost()
-ship_alone_cost = ShipAloneCost()
-allowed_bin_cost = AllowedBinCost()
-bin_price_cost = BinPriceCost()
-min_bin_fill_cost = MinBinFillCost()
+__all__ = ["Constraint", "Level", "Score", "enterprise_constraints", "get_constraints", "score"]
+__all__ += _catalog.__all__
 
 
 def enterprise_constraints() -> list[Constraint]:
@@ -135,7 +56,7 @@ def get_constraints(constraints: list[Constraint] | None = None) -> list[Constra
 
         get_constraints([BinCapacityCost(), ColorConflictCost(), ItemConflictCost(), UsedBinsCost(weight=10)])
     """
-    return select(constraints, _DEFAULTS)
+    return select(constraints, _catalog.DEFAULTS)
 
 
 def score(costs: dict, constraints: list[Constraint] | None = None) -> Score:

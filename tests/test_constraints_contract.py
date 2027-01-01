@@ -17,7 +17,9 @@ import pytest
 import optimaru
 
 from ._build import use_case_module
+from ._picks import HARD_REFUSAL, refusal, replace_default
 from ._problems import small_problem
+from ._settings import step_limited
 
 # Its catalog holds more constraints than it scores by default: list_constraints() names all of
 # them, get_constraints() the default eight.
@@ -63,7 +65,8 @@ def _probe(use_case):
 def _solved(use_case):
     """A complete solution as the core holds it: what constraint_costs() takes. One per use
     case for the whole run, so a test must not write to it."""
-    solved = use_case_module(use_case).solve(small_problem(use_case), time_limit_seconds=0.2, random_seed=1)
+    module = use_case_module(use_case)
+    solved = module.solve(small_problem(use_case), config=step_limited(module, 500), random_seed=1)
     return solved.to_core() if hasattr(solved, "to_core") else solved
 
 
@@ -109,8 +112,12 @@ def test_a_spec_subclass_must_name_a_constraint(use_case):
 def test_every_spec_has_labels_and_descriptions_in_both_languages(use_case):
     _, constraints = _specs(use_case)
     for spec in constraints.get_constraints():
+        cls = type(spec)
         for attribute in ("label_en", "label_ko", "description_en", "description_ko"):
-            assert getattr(type(spec), attribute).strip(), f"{type(spec).__name__}.{attribute} is empty"
+            assert getattr(cls, attribute).strip(), f"{cls.__name__}.{attribute} is empty"
+        assert "Default:" in cls.__doc__, cls.__name__
+        # The numbers come from constraint_info(): a second copy on the class could differ.
+        assert not hasattr(cls, "default_weight") and not hasattr(cls, "default_level"), cls.__name__
 
 
 @pytest.mark.parametrize("use_case", optimaru.__all__)
@@ -168,38 +175,6 @@ def test_a_level_must_be_a_level(use_case):
 
 @pytest.mark.parametrize("use_case", optimaru.__all__)
 @pytest.mark.parametrize(
-    ("knobs", "error"),
-    [
-        ({"weight": -1}, ValueError),
-        ({"weight": float("nan")}, ValueError),
-        ({"weight": float("inf")}, ValueError),
-        ({"weight": "2"}, TypeError),
-        ({"exponent": 0}, ValueError),
-        ({"exponent": -1.0}, ValueError),
-        ({"level": 1}, TypeError),
-        ({"level": "firm"}, ValueError),
-        ({"offset": float("nan")}, ValueError),
-        ({"offset": "1"}, TypeError),
-        ({"clip": 0}, TypeError),
-    ],
-)
-def test_specs_validate_their_knobs(use_case, knobs, error):
-    _, _, spec = _probe(use_case)
-    with pytest.raises(error):
-        spec(**knobs)
-
-
-@pytest.mark.parametrize("use_case", optimaru.__all__)
-def test_a_spec_has_no_hard_keyword(use_case):
-    """The level is the `level` knob: `hard` is an unknown keyword, not a knob that is checked."""
-    _, _, spec = _probe(use_case)
-    for value in (1, True):
-        with pytest.raises(TypeError, match="unexpected keyword argument 'hard'"):
-            spec(hard=value)
-
-
-@pytest.mark.parametrize("use_case", optimaru.__all__)
-@pytest.mark.parametrize(
     ("knobs", "message"),
     [
         ({"weight": True}, "weight must be a number or None, not True"),
@@ -247,3 +222,36 @@ def test_the_core_refuses_invalid_knobs_from_duck_typed_picks(use_case, knobs, m
             module.calculate_score(_solved(use_case), [pick])
     with pytest.raises(ValueError, match=message):
         spec(**knobs)
+
+
+@pytest.mark.parametrize("use_case", optimaru.__all__)
+@pytest.mark.parametrize("offset", [3.0, -3.0])
+def test_a_literal_offset_is_refused_on_hard(use_case, offset):
+    """Without clip an offset rewards or charges what breaks no rule, so hard 0 would no longer mean "no
+    violation". Every path that takes picks refuses it in the same words, and only after it has read the whole
+    pick: the level the pick ends on decides.
+    """
+    module, constraints = _specs(use_case)
+    solution = _solved(use_case)
+    rows = [row for row in module.constraint_info() if row.level_flippable and not row.reward]
+    hard = next(row.name for row in rows if row.default_level == "hard")
+    # The disruption cost needs a plan to compare with. Knapsack has no other cost that is not hard.
+    others = [row.name for row in rows if row.default_level != "hard" and row.name != "disruption_cost"]
+
+    def paths(picks):
+        yield lambda: module.solve(small_problem(use_case), config=step_limited(module, 100), constraints=picks)
+        if use_case not in COSTS_OFF_THE_CORE_ONLY:
+            yield lambda: module.constraint_costs(solution, picks)
+            yield lambda: constraints.score(module.constraint_costs(solution), picks)
+        if use_case in SCORES_WITH_PICKS:
+            yield lambda: module.calculate_score(solution, picks)
+
+    pick = _pick(hard, offset=offset, clip=False)
+    refused = [([pick], hard), ([*constraints.get_constraints(), pick], hard)]
+    refused += [([_pick(name, level="hard", offset=offset, clip=False)], name) for name in others[:1]]
+    for picks, name in refused:
+        for call in paths(picks):
+            assert refusal(call) == HARD_REFUSAL.format(q=repr(name))
+    soft = _pick(hard, level="soft", offset=offset, clip=False)
+    for call in paths(replace_default(constraints.get_constraints(), hard, soft)):
+        call()

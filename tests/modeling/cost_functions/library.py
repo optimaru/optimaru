@@ -33,7 +33,7 @@ def spread(values):
     return total
 
 
-# -- lists ------------------------------------------------------------------------------------------------------------
+# Lists
 
 
 @cases.add
@@ -115,7 +115,7 @@ def slices_backwards(unit, members):
     return spread(row[::-1]) + spread(row[-2::-2]) + spread(row[1:-1])
 
 
-# -- dicts ------------------------------------------------------------------------------------------------------------
+# Dicts
 
 
 @cases.add
@@ -216,7 +216,7 @@ def computed_int_among_data(unit, members):
     return 5 if sum(WEIGHT[i] for i in members) in {3, 9, 27, 30} else len(members)
 
 
-# -- sets -------------------------------------------------------------------------------------------------------------
+# Sets
 
 
 @cases.add
@@ -336,7 +336,7 @@ def sets_of_the_data(unit, members):
     return len(missing) * 10 + len(known ^ {"a", "f"})
 
 
-# -- built-in functions -----------------------------------------------------------------------------------------------
+# Built-in functions
 
 
 @cases.add
@@ -408,7 +408,7 @@ def a_tuple_and_a_frozenset(unit, members):
     return (row == tuple(sorted(row))) + len(frozenset(row))
 
 
-# -- math -------------------------------------------------------------------------------------------------------------
+# math
 
 
 @cases.add
@@ -447,7 +447,7 @@ def log_of_nothing(unit, members):
     return math.log(sum(PRICE[i] for i in members)) + math.log(sum(WEIGHT[i] for i in members), 2)
 
 
-# -- itertools, functools, operator -----------------------------------------------------------------------------------
+# itertools, functools, operator
 
 
 @cases.add
@@ -512,7 +512,7 @@ def reduced_with_an_operator(unit, members):
     return functools.reduce(operator.add, [WEIGHT[i] for i in members])
 
 
-# -- heapq, bisect, statistics ----------------------------------------------------------------------------------------
+# heapq, bisect, statistics
 
 
 @cases.add
@@ -568,7 +568,7 @@ def statistics_of_ints(unit, members):
     return statistics.mean(row) + statistics.stdev(row) + statistics.variance(row)
 
 
-# -- None, a number or an object --------------------------------------------------------------------------------------
+# None, a number or an object
 
 
 @cases.add
@@ -657,7 +657,7 @@ def signs_of_numbers(unit, members):
     return -total + ~total + +total + -(total / 4) + -(total > 9) + ~GROUP[0]
 
 
-# -- what is refused --------------------------------------------------------------------------------------------------
+# What is refused
 
 
 @cases.refused("`~` of a float", at="return")
