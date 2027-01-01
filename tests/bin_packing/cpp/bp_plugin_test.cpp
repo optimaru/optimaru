@@ -458,7 +458,7 @@ void verifyCatalog() {
 
 template <typename Move>
 void walkMacroMove(Move& move, const std::string& label, bool shaped) {
-    BinPackingProblem p = randomInstance(40, 43, 5, 30);
+    BinPackingProblem p = randomInstance(40, 43, 2, 120);
     std::mt19937_64 rng(59);
     randomize(p, rng, 40, 0.0);
     ScoreCalculator::prepare(p);

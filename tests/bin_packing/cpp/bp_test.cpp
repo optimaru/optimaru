@@ -633,12 +633,13 @@ void verifyMacroMovesByHand() {
     }
 }
 
+// Few colours and many conflicts, so that a move that looks for a clash finds one most of the time.
 // Random walk: changes (to reach infeasible and lopsided states) between the custom moves, half of
 // them rolled back. With ScoreChecks::Off a shadow full recompute checks every score, with
 // ScoreChecks::Full the editor does (ScoreMismatchError).
 template <typename Move>
 void walkMacroMove(Move& move, const std::string& label, optimaru::ScoreChecks mode,
-                   bool requireHardNoWorse, int colors = 5, int conflicts = 30) {
+                   bool requireHardNoWorse, int colors = 2, int conflicts = 120) {
     BinPackingProblem p = randomInstance(40, 41, colors, conflicts);
     ScoreCalculator::prepare(p);
     DecomposedCalculator calc;
