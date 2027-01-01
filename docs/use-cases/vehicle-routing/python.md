@@ -92,7 +92,7 @@ The rules are in the guide: [time windows](README.md#time-windows), [driver brea
 
 ## The engine object
 
-A `VehicleRoutePlan` is the compiled problem. `solve` solves it in place and returns it. Get one from `models.to_plan(problem)`, or build it:
+A `VehicleRoutePlan` is the compiled problem. `solve` solves it in place and returns it. Get one from `request.to_core()` or `models.to_plan(problem)`, or build it:
 
 ```python
 locations = [vrp.Location(37.5665, 126.9780),   # index 0: the depot

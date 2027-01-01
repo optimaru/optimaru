@@ -28,7 +28,7 @@ from typing import TypeVar
 
 from .. import _api
 from .._config import grouped as _grouped
-from .._solve import check_parameters, solve_in_place, solver_config
+from .._solve import solve_in_place, solve_model, solver_config
 from ._core import (
     ConstraintInfo,
     Crew,
@@ -48,7 +48,7 @@ from ._core import (
 )
 from .constraints import get_constraints as _get_constraints
 from .models import MaintenanceScheduleModel, disruption, solve_request, with_initial_solution
-from .models import disruption_reference as _disruption_reference
+from .models import disruption_reference as _reference
 from .models import parameter_uses as _parameter_uses
 
 SolverConfig = _grouped(SolverConfig, module=__name__)
@@ -125,14 +125,8 @@ def solve(
         solve_in_place(Solver(cfg), schedule, constraints)
         return schedule
     if isinstance(schedule, MaintenanceScheduleModel):
-        core = schedule.to_core()
-        constraints = check_parameters(
-            _parameter_uses(schedule),
-            constraints,
-            _get_constraints,
-            lambda picks: constraint_costs(core, picks),
-            reference=lambda plan: _disruption_reference(schedule, plan),
+        core = solve_model(
+            Solver(cfg), schedule, constraints, _parameter_uses, _get_constraints, constraint_costs, _reference
         )
-        solve_in_place(Solver(cfg), core, constraints)
         return MaintenanceScheduleModel.from_core(core)
     raise TypeError(f"schedule must be a MaintenanceSchedule or a models.MaintenanceScheduleModel: {type(schedule)!r}")

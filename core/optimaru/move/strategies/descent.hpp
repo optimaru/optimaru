@@ -42,19 +42,19 @@ class Descent final : public MoveOperator<Solution> {
 
 public:
     // `entity_hint` (assignment only, may be empty): where to start, e.g. at a violation, instead
-    // of a uniform draw. `unordered_list` (sequence, -1 = none): a list whose order carries no
-    // score, such as an unassigned pool; moves within it are not scanned.
+    // of a uniform draw. `unassigned_list` (sequence, -1 = none): order in it carries no
+    // score, so moves within it are not scanned.
     Descent(ElementIndex<Solution>& index, const Neighborhoods& nearby, int max_sweeps,
-            const std::function<int(std::mt19937_64&)>& entity_hint, bool advanced_list = false,
-            int list_max_segment = 2, int list_candidate_routes = 4, int unordered_list = -1)
+            const std::function<int(std::mt19937_64&)>& entity_hint, bool granular = false,
+            int list_max_segment = 2, int list_candidate_routes = 4, int unassigned_list = -1)
         : index_(index),
           nearby_(nearby),
           max_sweeps_(max_sweeps),
           entity_hint_(entity_hint),
-          advanced_list_(advanced_list),
+          granular_(granular),
           list_max_segment_(std::max(1, list_max_segment)),
           list_candidate_routes_(std::max(1, list_candidate_routes)),
-          unordered_list_(unordered_list) {}
+          unassigned_list_(unassigned_list) {}
 
     const char* name() const override { return "descent"; }
 
@@ -81,7 +81,7 @@ public:
             // seed.
             int l2 = -1;
             std::vector<int> route_candidates;
-            if (advanced_list_ && nearby_.enabled()) {
+            if (granular_ && nearby_.enabled()) {
                 for (int nb : nearby_.of(seed)) {
                     const int list = index_.list_of(nb);
                     if (list < 0 || list == l1) continue;
@@ -111,8 +111,8 @@ public:
 
             Score current = editor.score();
             for (int sweep = 0; sweep < max_sweeps_ && !throttle_.stopped(); ++sweep) {
-                if (advanced_list_ ? !best_granular_move(editor, current, l1, l2)
-                                   : !best_relocate_between(editor, current, l1, l2))
+                if (granular_ ? !best_granular_move(editor, current, l1, l2)
+                              : !best_relocate_between(editor, current, l1, l2))
                     break;
                 current = editor.score();
             }
@@ -156,7 +156,7 @@ private:
         int previous_value;
     };
 
-    // --- assignment ---
+    // Assignment
 
     // Draws an entity and a nearby partner, then applies the best improving change or swap of the
     // two until none is left or the sweep cap is reached.
@@ -375,7 +375,7 @@ private:
 
         // 2-opt/2-opt inside either route.
         for (int list : {l1, l2}) {
-            if (list == unordered_list_) continue;  // order carries no score
+            if (list == unassigned_list_) continue;  // order carries no score
             const int size = Traits::list_size(solution, list);
             for (int first = 0; first + 1 < size && !throttle_.stopped(); ++first) {
                 for (int last = first + 1; last < size && !throttle_.stopped(); ++last) {
@@ -446,7 +446,7 @@ private:
 
         // Within one route, apart from the cross-route loop because the pairs must avoid p == q.
         for (int list : {l1, l2}) {
-            if (list == unordered_list_) continue;  // order carries no score
+            if (list == unassigned_list_) continue;  // order carries no score
             const int size = Traits::list_size(solution, list);
             for (int p1 = 0; p1 + 1 < size && !throttle_.stopped(); ++p1) {
                 for (int p2 = p1 + 1; p2 < size && !throttle_.stopped(); ++p2) {
@@ -468,10 +468,10 @@ private:
     const Neighborhoods& nearby_;
     int max_sweeps_;
     const std::function<int(std::mt19937_64&)>& entity_hint_;
-    bool advanced_list_;
+    bool granular_;
     int list_max_segment_;
     int list_candidate_routes_;
-    int unordered_list_;
+    int unassigned_list_;
     StopThrottle throttle_;
     std::int64_t evaluations_ = 0;
     std::vector<ListMove> applied_;        // sequence

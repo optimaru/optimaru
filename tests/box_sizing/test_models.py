@@ -8,6 +8,7 @@ from pydantic import ValidationError
 import optimaru.box_sizing as bs
 from optimaru.box_sizing.models import BoxSizingProblemModel, BoxSizingRequest
 
+from .._settings import step_limited
 from .conftest import nested_data
 
 
@@ -73,7 +74,7 @@ def test_the_defaults(nested):
 def test_solve_takes_the_model_and_returns_a_solved_model(nested):
     problem = nested(max_box_types=2)
     before = problem.model_dump()
-    solved = bs.solve(problem, time_limit_seconds=0.2, random_seed=1)
+    solved = bs.solve(problem, config=step_limited(bs, 10_000), random_seed=1)
     assert isinstance(solved, BoxSizingProblemModel) and solved is not problem
     assert problem.model_dump() == before
     # L is needed; M serves the small and the medium parcels: 10 x 7,000 + 5 x 2,000.
@@ -112,7 +113,7 @@ def priced_data(**fields) -> dict:
 
 def test_billed_weight_and_shipping_cost_are_reported_per_box():
     model = BoxSizingProblemModel.model_validate(priced_data(max_box_types=2))
-    solved = bs.solve(model, time_limit_seconds=0.1, random_seed=1)
+    solved = bs.solve(model, config=step_limited(bs, 10_000), random_seed=1)
     assert boxes_of(solved) == {"small": "M", "medium": "M", "large": "L"}
     assert [box.billed_weight for box in solved.boxes] == [0, 10 * 800 + 5 * 900, 3000]
     assert [box.shipping_cost for box in solved.boxes] == [0.0, 10 * 3.0 + 5 * 5.0, 8.0]
@@ -127,7 +128,7 @@ def test_the_shipping_cost_moves_parcels_when_it_is_picked():
 
     model = BoxSizingProblemModel.model_validate(priced_data(max_box_types=3))
     picks = [ShippingCost(weight=10_000) if spec.name == "shipping_cost" else spec for spec in get_constraints()]
-    solved = bs.solve(model, time_limit_seconds=0.1, random_seed=1, constraints=picks)
+    solved = bs.solve(model, config=step_limited(bs, 10_000), random_seed=1, constraints=picks)
     assert boxes_of(solved)["small"] == "S" and solved.shipping_cost == 10 * 2.0 + 5 * 5.0 + 8.0
 
 
@@ -178,7 +179,7 @@ def test_a_billed_weight_above_the_top_break_is_refused_by_the_engine():
 
 
 def test_json_round_trip_preserves_everything(nested):
-    solved = bs.solve(nested(max_box_types=2), time_limit_seconds=0.1)
+    solved = bs.solve(nested(max_box_types=2), config=step_limited(bs, 10_000))
     clone = BoxSizingProblemModel.model_validate_json(solved.model_dump_json())
     assert clone == solved
     assert json.loads(solved.model_dump_json())["parcels"][0]["box"] == "M"

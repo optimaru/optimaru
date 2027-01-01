@@ -6,7 +6,7 @@ import optimaru.school_timetabling as st
 from optimaru.school_timetabling.constraints import DisruptionCost, get_constraints
 from optimaru.school_timetabling.models import TimetableRequest, TimetableResultModel
 
-from .conftest import demo_problem, solve_dict
+from .conftest import DEMO_STEPS, demo_problem, solve_dict
 
 
 def _slots(result: dict, course_id: str) -> list[tuple[int, int]]:
@@ -55,7 +55,9 @@ def test_the_report_counts_the_periods_at_another_time(reference):
 def test_a_heavy_disruption_cost_keeps_the_reference_times_of_a_grown_problem(reference, as_model):
     given = TimetableResultModel.model_validate(reference) if as_model else reference
     picks = [*get_constraints(), DisruptionCost(reference=given, weight=1000)]
-    kept = solve_dict(_grown(), constraints=picks, time_limit_seconds=0.5, random_seed=2, initial_solution=reference)
+    kept = solve_dict(
+        _grown(), constraints=picks, solver_parameters=DEMO_STEPS, random_seed=2, initial_solution=reference
+    )
     assert [x for x in _times(kept) if x[0] != "C1-ENG2"] == _times(reference)
     assert _slots(kept, "C1-ENG2") == [(4, 5)]
     assert st.disruption(TimetableRequest(model_input=_grown()), kept, reference).changed == 0

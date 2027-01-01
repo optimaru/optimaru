@@ -41,21 +41,16 @@ class Elsewhere(NamedTuple):
     path: Path
     #: Its homepage data set, which `ORDER` places among the instance sets.
     dataset: str
-    #: Whether the block opens with the "## Results" heading of `compare_block` (or the file has its own).
-    heading: bool
     #: What follows the block's footer.
     after: str = ""
 
 
 #: Use cases compared by the shared runner as well, but published in a place of their own.
 COMPARED_ELSEWHERE = {
-    "school-timetabling": Elsewhere(
-        BENCHMARKS / "school-timetabling" / "RESULTS.md", "school-timetabling", heading=False
-    ),
+    "school-timetabling": Elsewhere(BENCHMARKS / "school-timetabling" / "README.md", "school-timetabling"),
     "pickup-delivery": Elsewhere(
         BENCHMARKS / "pickup-delivery" / "README.md",
         "pickup-delivery-synthetic",
-        heading=True,
         after="The Li & Lim results are in [`cpsat/PUBLIC_BENCHMARKS.md`](cpsat/PUBLIC_BENCHMARKS.md).",
     ),
 }
@@ -74,7 +69,7 @@ HARD_IS_INCOMPLETE = {"pickup-delivery"}
 
 #: What must be equal in an engine run and a CP-SAT run of one instance. `workers` is CP-SAT's alone. `size`
 #: describes the instance each run built, so a generator has to build the same one every time.
-_SAME_IN_BOTH_RUNS = ("case", "instance", "size", "budget", "seed", "exact", "caveat")
+_SAME_IN_BOTH_RUNS = ("case", "instance", "size", "budget", "seed", "caveat")
 
 
 def join_solver_runs(slug: str, engine: list[dict], cpsat: list[dict]) -> list[dict]:

@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-from ..._constraint import EnterpriseConstraint
+from ..._enterprise_constraint import EnterpriseConstraint
 
 
 @dataclass(frozen=True)
@@ -16,8 +16,8 @@ class ClassTeacherDailyCost(EnterpriseConstraint):
         "every listed class meets its homeroom teacher on each of its days."
     )
     description_ko = (
-        "pairs에 지정한 학급과 교사의 쌍(학급 id, 교사 id)마다, 학급에 수업은 있는데 그 교사와의 수업이 없는 날을 "
-        "셉니다(한 학급에 쌍이 여럿이면 그중 누구와도 없는 날). 그런 하루가 비용 1이며, 0이면 지정한 학급이 수업 "
+        "pairs에 지정한 학급과 교사의 쌍(학급 id, 교사 id)마다, 학급에 수업은 있는데 그 교사와의 수업이 없는 날의 "
+        "수입니다(한 학급에 쌍이 여럿이면 그중 누구와도 없는 날). 그런 하루가 비용 1이며, 0이면 지정한 학급이 수업 "
         "있는 날마다 담임을 만납니다."
     )
     kinds = {"pairs": "label_pairs"}

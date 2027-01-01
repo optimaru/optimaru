@@ -225,7 +225,7 @@ def set_in_the_order_of_its_table(unit, members):
     return total
 
 
-# -- a default is worked out, wanted or not: it raises where it does in Python -------------------
+# A default is worked out, wanted or not: it raises where it does in Python
 
 
 @cases.add

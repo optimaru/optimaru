@@ -38,12 +38,12 @@ public:
     using Totals = std::array<std::int64_t, kTermCount>;
 
     // Rebuilt once per calculator reset, from the lessons' current places.
-    void resetOnce(const Timetable& table) {
+    void reset_once(const Timetable& table) {
         if (!table.prepared) {
             throw std::logic_error(
                     "LessonPairs: the table is not prepared (ScoreCalculator::prepare)");
         }
-        if (!claimReset()) return;
+        if (!claim_reset()) return;
         table_ = &table;
         slots_ = static_cast<std::size_t>(table.timeslotCount());
         rooms_ = static_cast<std::size_t>(table.roomCount());

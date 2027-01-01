@@ -33,7 +33,7 @@ public:
     int positions() const { return positions_; }
     int count(int row, int position) const { return counts_[at(row, position)]; }
 
-    // Adds `delta` to a count without pricing: for filling the rows before rowCost().
+    // Adds `delta` to a count without pricing: for filling the rows before row_cost().
     void add(int row, int position, int delta) {
         int& slot = counts_[at(row, position)];
         slot += delta;
@@ -46,13 +46,13 @@ public:
         using Cost = decltype(cost(0, 1));
         const std::size_t base = at(row, 0);
         int& slot = counts_[base + static_cast<std::size_t>(position)];
-        const bool wasOccupied = slot > 0;
+        const bool was_occupied = slot > 0;
         slot += delta;
         assert(slot >= 0 && "RunRows: more leaves than joins at a position");
-        const bool isOccupied = slot > 0;
-        if (wasOccupied == isOccupied) return Cost{};
+        const bool is_occupied = slot > 0;
+        if (was_occupied == is_occupied) return Cost{};
         const Cost gain = filled(base, position, /*emptied=*/-1, cost);
-        return isOccupied ? gain : -gain;
+        return is_occupied ? gain : -gain;
     }
 
     // What change(row, from, -1) and change(row, to, 1) would return together, with nothing
@@ -73,7 +73,7 @@ public:
 
     // The summed cost of one row's runs, from scratch.
     template <typename RunCost>
-    auto rowCost(int row, const RunCost& cost) const -> decltype(cost(0, 1)) {
+    auto row_cost(int row, const RunCost& cost) const -> decltype(cost(0, 1)) {
         using Cost = decltype(cost(0, 1));
         const std::size_t base = at(row, 0);
         Cost total{};

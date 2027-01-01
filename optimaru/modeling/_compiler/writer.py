@@ -1,4 +1,4 @@
-"""The lines of the C++ function that is written, and values, their types and what changes them there."""
+"""Writes the lines of the C++ function, and keeps track of the values in them, their types and their changes."""
 
 from __future__ import annotations
 
@@ -9,11 +9,8 @@ import re
 from collections.abc import Callable, Iterable, Iterator
 from typing import Any
 
-from .arrays import scalars
-from .calls import Calls
-from .containers import Later
 from .flow import Refused
-from .tables import FEW
+from .tables import FEW, Data
 from .values import (
     CONTAINERS,
     NEVER,
@@ -23,6 +20,7 @@ from .values import (
     Indexed,
     Items,
     Keyed,
+    Later,
     Maybe,
     Method,
     Never,
@@ -33,6 +31,7 @@ from .values import (
     Tup,
     Value,
     cell_type,
+    scalars,
 )
 
 __all__ = ["Writer"]
@@ -44,10 +43,25 @@ _WORDS = re.compile(r"[A-Za-z_]\w*")
 _STEADY = re.compile(r"[NRT]\d+|[ti]\d+|unit_|members_|scenario_|Int\{-?\d+\}|true|false|[\d.]+(e[+-]?\d+)?")
 
 
-class Writer(Calls):
-    """Lines of C++, and Python's values in them."""
+class Writer:
+    """The lines of a C++ function, and how Python's values are stored in them."""
 
-    # -- lines ---------------------------------------------------------------------------------------------------------
+    def __init__(self, data: Data) -> None:
+        self.data = data
+        self.types: dict[Any, Value] = {}  # of the variables, from pass to pass
+        self._times: dict[Any, int] = {}  # how often they became wider
+        self.changing: set[str] = set()  # the C++ variables that change, as far as the passes before have seen
+        self.clear()
+
+    def clear(self) -> None:
+        """Forget what a pass has written. The types of the variables stay."""
+        self.lines: list[str | Later] = []
+        self._count = self._written = 0
+        self._used_ends: set[str] = set()
+        self._altered: list[tuple[str, bool]] = []  # the C++ variables that change, in order; whether by assignment
+        self._widened = False
+
+    # Lines
 
     def emit(self, line: str | Later) -> None:
         self.lines.append(line)
@@ -64,7 +78,7 @@ class Writer(Calls):
 
     @contextlib.contextmanager
     def apart(self) -> Iterator[list[str | Later]]:
-        """Collects what is written in it, for a place that may not be run."""
+        """Collect the lines written in the context instead of adding them, for code that may not run."""
         outer, self.lines = self.lines, []
         inner = self.lines
         try:
@@ -74,7 +88,7 @@ class Writer(Calls):
 
     @contextlib.contextmanager
     def leaving(self) -> Iterator[str]:
-        """What is written in it is left by a `goto` to the end of it."""
+        """Give the lines written in the context a label at their end, which `leave` jumps to."""
         end = self.fresh("end")
         with self.apart() as lines:
             yield end
@@ -86,14 +100,14 @@ class Writer(Calls):
         self._used_ends.add(end)
         self.emit(f"goto {end};")
 
-    # -- what changes while a value is not used yet --------------------------------------------------------------------
+    # What changes while a value is not used yet
 
     def alters(self, code: str, *, assigned: bool = False) -> None:
-        """Notes that the variable `code` begins with is assigned, or that the list or dict in it changes."""
+        """Record that the variable at the start of `code` is assigned, or that the list or dict in it changes."""
         self._altered.append((re.match(r"\w+", code)[0], assigned))
 
     def altered(self, start: int, reads: set[str]) -> dict[str, bool]:
-        """Which of the variables that some code reads have changed since; whether by assignment."""
+        """The variables among `reads` that have changed since `start`, each with whether it was assigned."""
         found: dict[str, bool] = {}
         for name, assigned in self._altered[start:]:
             if name in reads:
@@ -101,7 +115,7 @@ class Writer(Calls):
         return found
 
     def reads(self, value: Value) -> set[str]:
-        """The names in the code of a value."""
+        """The C++ names that the code of a value uses."""
         match value:
             case Num() | Maybe() | Items() | Keyed():
                 return set(_WORDS.findall(value.code))
@@ -121,7 +135,9 @@ class Writer(Calls):
         return set()
 
     def in_order(self, steps: Iterable[Callable[[], Value]]) -> list[Value]:
-        """The values of parts that Python works out one after the other: a later one can change what an earlier read."""
+        """Run the steps in Python's order and return their values. A value is copied when a later step changes what it
+        reads.
+        """
         values: list[Value] = []
         for step in steps:
             start = len(self._altered)
@@ -133,7 +149,7 @@ class Writer(Calls):
         return values
 
     def settled(self, value: Value, start: int) -> Value:
-        """A value from before `start`, kept as it was if its variables have changed since."""
+        """The value as it was at `start`: copied when its variables have changed since."""
         if start == len(self._altered):
             return value
         if isinstance(value, Tup):
@@ -154,10 +170,10 @@ class Writer(Calls):
             raise Refused(f"{self.describe(value)} is changed in the expression that reads it")
         return self.hold(value)
 
-    # -- types ---------------------------------------------------------------------------------------------------------
+    # Types
 
     def widen(self, key: Any, value: Value) -> Value:
-        """The type of what is kept under `key`, which the value has to fit in."""
+        """Extend the type stored under `key` so that the value fits, and return it."""
         known = self.types.get(key, NEVER)
         wider = self.join(known, value)
         if wider != known:
@@ -169,7 +185,7 @@ class Writer(Calls):
         return wider
 
     def _unbounded(self, known: Value, wider: Value) -> Value:
-        """`wider` without the bounds that keep growing, as those of a counter do."""
+        """`wider` without the bounds that changed again, as those of a counter do in every pass."""
         match known, wider:
             case Num(), Num():
                 low = known.low if wider.low == known.low else None
@@ -189,7 +205,7 @@ class Writer(Calls):
         return wider
 
     def join(self, a: Value, b: Value) -> Value:
-        """What is one or the other."""
+        """The type that holds both a and b."""
         if isinstance(a, Never) or a == b:
             return b if isinstance(a, Never) else a
         match a, b:
@@ -259,7 +275,7 @@ class Writer(Calls):
         return Obj(self.data.union(a.pool, whole.pool) if a is other else self.data.union(whole.pool, b.pool))
 
     def type_of(self, value: Value) -> Value:
-        """How a value is kept: without its code, and a list where it is only computed."""
+        """The type under which a value is stored: without its code, and a list for elements that are only computed."""
         match value:
             case Obj():
                 return Obj(value.pool.flat)
@@ -284,10 +300,10 @@ class Writer(Calls):
                 return value.pool.optional is not None or any(item is None for item in value.pool.items)
         return False
 
-    # -- values in C++ -------------------------------------------------------------------------------------------------
+    # Values in C++
 
     def number(self, value: Value) -> Num | None:
-        """The value as a number, if it is one (what is None asks Python)."""
+        """The value as a number, or None when it is not one. Python is asked when it is None at run time."""
         match value:
             case Num():
                 return value
@@ -298,7 +314,7 @@ class Writer(Calls):
         return None
 
     def convert(self, number: Num, kind: str) -> str:
-        """The code of a number as another kind, where Python would have kept its own."""
+        """The C++ of a number as another kind. Python is asked when an int is too large for an exact float."""
         if number.kind == kind:
             return number.code
         if kind == "float":
@@ -308,14 +324,14 @@ class Writer(Calls):
         return f"Int({number.code})"
 
     def real(self, number: Num) -> str:
-        """The code of a number as a float, as Python makes it one next to another float."""
+        """The C++ of a number as a float, as in Python's arithmetic of an int and a float."""
         if number.kind == "float":
             return number.code
         literal = re.fullmatch(r"Int\{(-?\d+)\}", number.code)
         return f"{literal[1]}.0" if literal else f"double({number.code})"
 
     def finite(self, value: Value) -> Obj | None:
-        """The value as one of finitely many Python objects."""
+        """The value as an object of a pool, or None when it has too many possible values."""
         match value:
             case Obj():
                 return value
@@ -345,11 +361,11 @@ class Writer(Calls):
         return None if isinstance(value, Never) else value
 
     def steady(self, code: str) -> bool:
-        """Whether the code is a name (or a literal) whose value stays."""
+        """Whether the code is a literal or a name whose value never changes."""
         return _STEADY.fullmatch(code) is not None
 
     def hold(self, value: Value, node: ast.AST | None = None) -> Value:
-        """The value computed here and once, whatever changes after."""
+        """Compute the value here, once. Later changes do not affect it."""
         match value:
             case Never():
                 self.ask()
@@ -389,7 +405,7 @@ class Writer(Calls):
         return value
 
     def read(self, kind: Value, code: str) -> Value:
-        """The value of a C++ expression that has what `pack` made."""
+        """The value of a C++ expression that has the type `kind`, the reverse of `pack`."""
         match kind:
             case Num():
                 return dataclasses.replace(kind, code=code)
@@ -408,7 +424,7 @@ class Writer(Calls):
         return kind
 
     def pack(self, kind: Value, value: Value, node: ast.AST | None = None) -> str:
-        """The value as C++ that a variable of the type can have."""
+        """The C++ that stores the value in a variable of the type `kind`."""
         if isinstance(value, Never):
             return f"ask<{cell_type(kind)}>()"
         match kind:
@@ -480,7 +496,7 @@ class Writer(Calls):
         return self.data.key(found, pool)
 
     def describe(self, value: Value) -> str:
-        """In the words of a Python user."""
+        """What the value is, in a Python user's words, for the messages."""
         match value:
             case Num():
                 return {"bool": "a bool", "int": "an int", "float": "a float"}[value.kind]

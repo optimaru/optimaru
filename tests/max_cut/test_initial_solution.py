@@ -1,7 +1,10 @@
 import pytest
 
+from optimaru import max_cut
 from optimaru.max_cut import SolverConfig, calculate_score, solve, with_initial_solution
 from optimaru.max_cut.models import EdgeModel, MaxCutProblemModel
+
+from .._settings import step_limited
 
 
 def _problem(**fields) -> MaxCutProblemModel:
@@ -22,14 +25,6 @@ def _no_search() -> SolverConfig:
     return config
 
 
-def _steps(count: int, seed: int, parallel_solver_count: int = 1) -> SolverConfig:
-    config = SolverConfig()
-    config.stop.step_limit = count
-    config.run.random_seed = seed
-    config.run.parallel_solver_count = parallel_solver_count
-    return config
-
-
 def test_complete_seed_comes_back_unchanged_with_zero_budget():
     plain = _problem()
     plain = solve(plain, config=_no_search())
@@ -45,7 +40,7 @@ def test_complete_seed_comes_back_unchanged_with_zero_budget():
 @pytest.mark.parametrize("as_dict", [False, True])
 def test_solved_result_feeds_back(as_dict):
     solved = _problem()
-    solved = solve(solved, time_limit_seconds=0.05, random_seed=3)
+    solved = solve(solved, config=step_limited(max_cut, 500), random_seed=3)
     solution = solved.model_dump(mode="json") if as_dict else solved
     seeded = with_initial_solution(_problem(), solution)
     assert seeded.warm_start is True
@@ -57,7 +52,7 @@ def test_solved_result_feeds_back(as_dict):
 def test_search_from_a_seed_never_scores_below_it():
     seeded = with_initial_solution(_problem(), {"partition": {"A": 0, "B": 0, "C": 0, "D": 0}})
     seed_score = calculate_score(seeded.model_copy(deep=True))
-    seeded = solve(seeded, config=_steps(500, seed=1))
+    seeded = solve(seeded, config=step_limited(max_cut, 500), random_seed=1)
     assert (seeded.score_hard, seeded.score_soft) >= (seed_score.hard, seed_score.soft)
 
 
@@ -87,7 +82,7 @@ def test_wrong_size_complete_seed_keeps_its_size_and_hard_penalty():
     assert seeded.partition == seed
     assert seeded.score_hard == -2
     searched = with_initial_solution(problem, {"partition": seed})
-    searched = solve(searched, config=_steps(200, seed=1))
+    searched = solve(searched, config=step_limited(max_cut, 200), random_seed=1)
     assert sum(searched.partition.values()) == 3
 
 
@@ -98,7 +93,7 @@ def test_right_size_seed_is_kept_and_searched_under_exact_size_bounds():
     seeded = solve(seeded, config=_no_search())
     assert seeded.partition == seed
     searched = with_initial_solution(problem, {"partition": seed})
-    searched = solve(searched, config=_steps(200, seed=1))
+    searched = solve(searched, config=step_limited(max_cut, 200), random_seed=1)
     assert sum(searched.partition.values()) == 2
 
 
@@ -118,11 +113,11 @@ def test_unbalanced_default_start_stays_infeasible_under_exact_size_bounds():
     """
     problem = _problem(fixed_partition={"A": 1}, min_partition_size=2, max_partition_size=2)
     plain = problem.model_copy(deep=True)
-    plain = solve(plain, config=_steps(500, seed=1))
+    plain = solve(plain, config=step_limited(max_cut, 500), random_seed=1)
     assert plain.partition == {"A": 1, "B": 1, "C": 0, "D": 1}
     assert (plain.score_hard, plain.score_soft) == (-2, 7.0)
     seeded = with_initial_solution(problem, {"partition": {"A": 1, "B": 1, "C": 0, "D": 0}})
-    seeded = solve(seeded, config=_steps(500, seed=1))
+    seeded = solve(seeded, config=step_limited(max_cut, 500), random_seed=1)
     assert (seeded.score_hard, seeded.score_soft) == (0, 9.0)  # A, C | B, D cuts all three edges
 
 
@@ -136,7 +131,7 @@ def test_wrong_size_seed_is_allowed_when_the_bounds_are_a_range():
 def test_hard_infeasible_result_feeds_back_unchanged():
     problem = _problem(fixed_partition={"A": 1, "B": 1, "C": 1}, min_partition_size=2, max_partition_size=2)
     solved = problem.model_copy(deep=True)
-    solved = solve(solved, config=_steps(50, seed=1))
+    solved = solve(solved, config=step_limited(max_cut, 50), random_seed=1)
     assert solved.score_hard < 0
     seeded = with_initial_solution(problem, solved.model_dump(mode="json"))
     seeded = solve(seeded, config=_no_search())
@@ -147,8 +142,7 @@ def test_hard_infeasible_result_feeds_back_unchanged():
 def test_plain_solve_never_moves_a_fixed_vertex():
     for random_seed in range(5):
         problem = _problem(fixed_partition={"A": 1, "C": 1}, min_partition_size=2, max_partition_size=2)
-        config = _steps(200, seed=random_seed, parallel_solver_count=3)
-        problem = solve(problem, config=config)
+        problem = solve(problem, config=step_limited(max_cut, 200), random_seed=random_seed, parallel_solver_count=3)
         assert (problem.partition["A"], problem.partition["C"]) == (1, 1)
 
 
@@ -193,8 +187,8 @@ def test_plain_solve_still_ignores_input_partition():
     fresh = _problem()
     preset = _problem(partition={"A": 1, "B": 1, "C": 1, "D": 1})
     assert preset.warm_start is False
-    fresh = solve(fresh, time_limit_seconds=0.05, random_seed=5)
-    preset = solve(preset, time_limit_seconds=0.05, random_seed=5)
+    fresh = solve(fresh, config=step_limited(max_cut, 500), random_seed=5)
+    preset = solve(preset, config=step_limited(max_cut, 500), random_seed=5)
     assert fresh.partition == preset.partition
 
 

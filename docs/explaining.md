@@ -60,7 +60,7 @@ What is placed, and where, in each use case:
 
 - **Groups.** `recommend_placements` refuses a visit or a request that is in a group of several with `ValueError`, since the group moves together. A reload stop is refused too.
 - **Pinned entities** are skipped by `explain_placements`. `recommend_placements` still answers for them: it says what each value would score, not what a solve may do.
-- **What to pass.** A compiled problem works everywhere. Assembly line balancing, knapsack, max-cut, quadratic assignment and semiconductor scheduling also take their pydantic model. Pickup and delivery makes a compiled problem with `models.to_plan()`, order picking with `models.to_solution()`, school timetabling with `convert_problem(...).table`.
+- **What to pass.** A compiled problem works everywhere. Assembly line balancing, knapsack, max-cut, quadratic assignment and semiconductor scheduling also take their pydantic model. Pickup and delivery, order picking and school timetabling make a compiled problem with `request.to_core()`.
 
 Vehicle routing and employee scheduling also answer on a request, in JSON values:
 

@@ -25,13 +25,13 @@ MARKETPLACE = json.loads((ROOT / ".claude-plugin" / "marketplace.json").read_tex
 START = ["uvx", "--from", "optimaru[mcp]", "optimaru-mcp"]
 USE_CASES = len(list((ROOT / "optimaru").glob("*/_core.pyi")))
 PLUGINS = {entry["name"]: entry for entry in MARKETPLACE["plugins"]}
-#: The hosted MCP server of the optimaru API (described in optimaru/server's API_SPEC.md).
+#: The hosted MCP server of the optimaru API.
 HOSTED = "https://app.optimaru.com/api/mcp"
-#: The privacy policy the directory lists for both plugins (optimaru/homepage).
+#: The privacy policy the directory lists for both plugins.
 PRIVACY = "https://optimaru.com/en/privacy/"
-#: The contact page the directory lists as both plugins' support (optimaru/homepage).
+#: The contact page the directory lists as both plugins' support.
 SUPPORT = "https://optimaru.com/en/contact/"
-#: The terms of service the directory lists for both plugins (optimaru/homepage).
+#: The terms of service the directory lists for both plugins.
 TERMS = "https://optimaru.com/en/terms/"
 
 

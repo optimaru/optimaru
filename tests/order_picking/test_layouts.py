@@ -19,6 +19,8 @@ from optimaru.order_picking.models import (
     with_initial_solution,
 )
 
+from .._settings import STEP_LIMITED, step_limited
+
 PATHS = [pytest.param(lambda: None, id="default"), pytest.param(get_constraints, id="constraints")]
 
 # A grid of 30 columns (A..AD) x 2 shelving rows, shelvings 4 m wide and 6 m tall, 2 m apart: 6 m from a
@@ -69,7 +71,8 @@ def test_a_grid_walk_by_hand():
 @pytest.mark.parametrize("constraints", PATHS)
 def test_a_grid_request_solves_and_reports_its_locations(constraints):
     solved = solve_request(
-        grid_request(time_limit_seconds=0.3, random_seed=1, full_assert=True), constraints=constraints()
+        grid_request(solver_parameters=STEP_LIMITED, random_seed=1, full_assert=True),
+        constraints=constraints(),
     )
 
     assert solved.feasible and not solved.unassigned
@@ -165,8 +168,8 @@ def test_a_seeded_demo_solve_is_the_same_with_the_warehouse_given():
     assert explicit.routes() == demo.routes()
     assert str(op.calculate_score(demo)) == str(demo.score)
     # No part of the solve's table stays on the solution.
-    parallel = op.solve(op.generate_demo_data(), time_limit_seconds=0.3, parallel_solver_count=2)
-    picked = op.solve(op.generate_demo_data(), time_limit_seconds=0.3, constraints=get_constraints())
+    parallel = op.solve(op.generate_demo_data(), config=step_limited(op, 10_000), parallel_solver_count=2)
+    picked = op.solve(op.generate_demo_data(), config=step_limited(op, 10_000), constraints=get_constraints())
     for solved in (demo, explicit, parallel, picked):
         places = [task.location for task in solved.pick_tasks] + [trolley.location for trolley in solved.trolleys]
         assert all(place.index == -1 for place in places)
@@ -243,7 +246,7 @@ def test_a_solution_checks_its_locations_against_its_warehouse():
     solution = solution_in(GRID.to_core())
     solution.trolleys = [op.Trolley("1", 1, 10, op.WarehouseLocation(40, 0, op.Side.LEFT, 0))]
     for measure in (
-        lambda: op.solve(solution, time_limit_seconds=0.1),
+        lambda: op.solve(solution, config=step_limited(op, 10_000)),
         lambda: op.calculate_score(solution),
         lambda: op.distance_to_travel(solution, 0),
         lambda: op.constraint_costs(solution),
@@ -315,7 +318,8 @@ def test_a_table_walk_by_hand():
 @pytest.mark.parametrize("constraints", PATHS)
 def test_a_table_request_solves_to_the_shortest_walk(constraints):
     solved = solve_request(
-        table_request(time_limit_seconds=0.3, random_seed=1, full_assert=True), constraints=constraints()
+        table_request(solver_parameters=STEP_LIMITED, random_seed=1, full_assert=True),
+        constraints=constraints(),
     )
 
     assert solved.feasible and not solved.unassigned
@@ -332,7 +336,7 @@ def test_a_one_way_loop_is_walked_forwards(constraints):
     stops = ["pack", *(f"bay-{i}" for i in range(1, 7))]
     one_way = {a: {b: 8 * ((j - i) % 7) for j, b in enumerate(stops) if b != a} for i, a in enumerate(stops)}
     request = OrderPickingRequest(
-        time_limit_seconds=0.5,
+        solver_parameters=STEP_LIMITED,
         random_seed=1,
         full_assert=True,
         locations=stops,
@@ -379,10 +383,11 @@ def test_a_larger_table_request_solves_every_way():
             **settings,
         )
 
+    limited = {"solver_parameters": {"stop": {"step_limit": 3000}}}
     for settings, constraints in (
-        ({"time_limit_seconds": 0.3}, None),
-        ({"time_limit_seconds": 0.3, "parallel_solver_count": 2}, None),
-        ({"time_limit_seconds": 0.3}, get_constraints()),
+        (limited, None),
+        (limited | {"parallel_solver_count": 2}, None),
+        (limited, get_constraints()),
     ):
         solved = solve_request(request(**settings), constraints=constraints)
         assert solved.feasible and not solved.unassigned
@@ -393,7 +398,6 @@ def test_a_larger_table_request_solves_every_way():
         assert solved.total_distance == sum(solved.distance_by_trolley.values())
 
     # Seeded and with a step limit, two solves are the same.
-    limited = {"solver_parameters": {"stop": {"step_limit": 3000}}}
     assert solve_request(request(**limited)) == solve_request(request(**limited))
 
 
@@ -522,7 +526,7 @@ def test_the_compiled_warehouse_of_named_locations_checks_its_table():
         [op.PickTask("p", 0, 1, b), op.PickTask("q", 0, 1, a)],
         warehouse,
     )
-    op.solve(solution, time_limit_seconds=0.1, random_seed=0, full_assert=True)
+    op.solve(solution, config=step_limited(op, 10_000), random_seed=0, full_assert=True)
     assert op.distance_to_travel(solution, 0) == 8
     assert str(solution.score) == "0hard/-1008soft"
 
@@ -550,14 +554,15 @@ def test_a_seed_comes_back_unchanged_on_both_layouts(request_of, route, walked, 
     assert again == start
 
     improved = solve_request(
-        with_initial_solution(request_of(time_limit_seconds=0.2, random_seed=0), start), constraints=constraints()
+        with_initial_solution(request_of(solver_parameters=STEP_LIMITED, random_seed=0), start),
+        constraints=constraints(),
     )
     assert improved.total_distance <= walked
 
 
 @pytest.mark.parametrize("request_of, route, walked", LAYOUTS)
 def test_the_models_round_trip_as_json_on_both_layouts(request_of, route, walked):
-    request = request_of(time_limit_seconds=0.1, random_seed=4)
+    request = request_of(solver_parameters=STEP_LIMITED, random_seed=4)
     as_json = request.model_dump_json()
     clone = OrderPickingRequest.model_validate_json(as_json)
     assert clone == request

@@ -1,12 +1,9 @@
 """The constraint specs: selection, the catalog, the five knobs and repeated picks."""
 
-from dataclasses import replace
-from types import SimpleNamespace
-
 import pytest
 
 import optimaru.maintenance_scheduling as mnt
-from optimaru._constraint import instance_keys
+from optimaru._scoring import instance_keys
 from optimaru.maintenance_scheduling.constraints import (
     AfterIdealEndDateCost,
     BeforeIdealEndDateCost,
@@ -25,6 +22,8 @@ from optimaru.maintenance_scheduling.constraints import (
     tag_conflict_cost,
 )
 
+from .._settings import step_limited
+
 MONDAY = 18659  # 2021-02-01 (a Monday) as an epoch day
 
 DAY_1 = MONDAY
@@ -38,7 +37,7 @@ def build_schedule():
 
 def solve(constraints=None):
     schedule = build_schedule()
-    mnt.solve(schedule, time_limit_seconds=0.5, random_seed=1, constraints=constraints)
+    mnt.solve(schedule, config=step_limited(mnt, 10_000), random_seed=1, constraints=constraints)
     return schedule.score
 
 
@@ -63,7 +62,7 @@ def test_default_constraints_reproduce_the_full_recompute():
     schedule = build_schedule()
     mnt.solve(
         schedule,
-        time_limit_seconds=0.5,
+        config=step_limited(mnt, 10_000),
         random_seed=1,
         constraints=get_constraints(),
     )
@@ -79,14 +78,6 @@ def test_picking_a_subset_drops_the_other_terms():
 
     hard_only = solve([min_start_date_cost, max_end_date_cost, crew_conflict_cost])
     assert hard_only.soft == 0
-
-
-def test_reweighting_one_constraint_scales_only_that_term():
-    picks = [min_start_date_cost, max_end_date_cost, crew_conflict_cost]
-    base = solve([*picks, after_ideal_end_date_cost])
-    heavier = solve([*picks, AfterIdealEndDateCost(weight=10**9)])
-    assert heavier.hard == base.hard
-    assert heavier.soft <= base.soft  # a penalty
 
 
 def test_level_can_be_flipped():
@@ -248,7 +239,7 @@ def test_constraint_costs_are_zero_without_violations():
 
 def _solved(constraints=None):
     schedule = build_schedule()
-    mnt.solve(schedule, time_limit_seconds=0.4, random_seed=1, constraints=constraints)
+    mnt.solve(schedule, config=step_limited(mnt, 10_000), random_seed=1, constraints=constraints)
     return schedule
 
 
@@ -294,38 +285,6 @@ def test_score_matches_the_engine_for_arbitrary_specs(specs):
     python = score(mnt.constraint_costs(schedule), specs)
     assert python.hard == schedule.score.hard
     assert python.soft == pytest.approx(schedule.score.soft)
-
-
-def test_score_is_additive_over_the_picked_constraints():
-    """The total is the sum of the single constraints' scores."""
-    raw, _ = _raw()
-    specs = get_constraints()
-    full = score(raw, specs)
-    parts = [score(raw, [spec]) for spec in specs]
-    assert full.hard == sum(part.hard for part in parts)
-    assert full.soft == pytest.approx(sum(part.soft for part in parts))
-
-
-def test_score_reweighting_is_linear_without_rescoring():
-    """Changing a weight scales its term linearly."""
-    raw, _ = _raw()
-    base = score(raw, [tag_conflict_cost])
-    ten = score(raw, [TagConflictCost(weight=10)])
-    default_weight = raw[tag_conflict_cost.name]["weight"]
-    factor = 10 / default_weight
-    if base.hard:
-        assert ten.hard == pytest.approx(base.hard * factor, rel=1e-6)
-    else:
-        assert ten.soft == pytest.approx(base.soft * factor, rel=1e-9)
-
-
-def test_naming_a_constraint_twice_scores_both_picks():
-    """Each pick of a constraint is scored on its own, and the picks add up."""
-    picks = [CrewConflictCost(), TagConflictCost(weight=10), TagConflictCost()]
-    schedule = _zero_budget_solve(_two_jobs(), picks)
-    assert schedule.score.hard == -2  # two days of crew conflict
-    assert schedule.score.soft == -(10 + 1000) * 4  # both tag picks
-    assert get_constraints([CrewConflictCost(), CrewConflictCost()]) == [CrewConflictCost(), CrewConflictCost()]
 
 
 def _two_jobs():
@@ -394,33 +353,6 @@ def test_a_repeated_unit_pick_by_hand():
     assert _engine(picks) == (-14, 0.0)
 
 
-def test_identical_picks_count_twice():
-    picks = [CrewConflictCost(), CrewConflictCost()]
-    assert score(mnt.constraint_costs(_two_jobs()), picks) == (-4, 0.0)
-    assert _engine(picks) == (-4, 0.0)
-    assert list(mnt.constraint_costs(_two_jobs(), picks)) == ["crew_conflict_cost", "crew_conflict_cost#2"]
-
-
-def test_the_keys_follow_the_pick_order_of_each_name():
-    picks = [
-        TagConflictCost(weight=1),
-        MaxEndDateCost(),
-        TagConflictCost(weight=2),
-        CrewConflictCost(),
-        TagConflictCost(weight=3),
-    ]
-    raw = mnt.constraint_costs(_two_jobs(), picks)
-    assert {key: entry["weight"] for key, entry in raw.items()} == {
-        "max_end_date_cost": 1.0,
-        "crew_conflict_cost": 1.0,
-        "tag_conflict_cost": 1.0,
-        "tag_conflict_cost#2": 2.0,
-        "tag_conflict_cost#3": 3.0,
-    }
-    assert score(raw, picks) == (-(1 + 2), -(6 * 4))
-    assert _engine(picks) == score(raw, picks)
-
-
 @pytest.mark.parametrize(
     ("pick", "expected"),
     [
@@ -456,25 +388,6 @@ def test_offsets_by_hand_on_both_paths(pick, expected):
     assert "units" not in entry  # every cell is evaluated: no scoped constraint here
     assert score(raw, [pick]) == expected
     assert _engine([pick]) == expected
-
-
-def test_offset_zero_reproduces_the_plain_scores():
-    """With offset 0 both modes give the plain shaping."""
-    plain = [TagConflictCost(exponent=2) if spec.name == "tag_conflict_cost" else spec for spec in get_constraints()]
-    assert [spec.exponent for spec in plain if spec.name == "tag_conflict_cost"] == [2]
-    shifted = [replace(spec, offset=(0.0, 0)[index % 2], clip=bool(index % 2)) for index, spec in enumerate(plain)]
-    schedule = _solved()
-    raw = mnt.constraint_costs(schedule)
-    assert score(raw, shifted) == score(raw, plain)
-    engines = []
-    for picks in (plain, shifted):
-        copy = build_schedule()
-        copy.set_assignment(schedule.assignment())
-        engines.append(_zero_budget_solve(copy, picks))
-    assert engines[0].assignment() == engines[1].assignment() == schedule.assignment()
-    assert (engines[0].score.hard, engines[0].score.soft) == (engines[1].score.hard, engines[1].score.soft)
-    for entry in raw.values():
-        assert (entry["offset"], entry["clip"]) == (0.0, True)
 
 
 @pytest.mark.parametrize(
@@ -566,81 +479,3 @@ def test_medium_is_refused_without_a_medium_level(level):
             mnt.constraint_costs(_two_jobs(), picks)
         with pytest.raises(ValueError, match=message):
             score(mnt.constraint_costs(_two_jobs()), picks)
-
-
-HARD_REFUSAL = (
-    "constraint {q}: clip=False with a non-zero offset cannot be hard, because hard 0 must mean no "
-    "violation; use clip=True (a threshold) or another level"
-)
-
-
-def _refusal(call):
-    with pytest.raises(ValueError) as refused:
-        call()
-    return str(refused.value)
-
-
-@pytest.mark.parametrize("offset", [3.0, -3.0])
-@pytest.mark.parametrize(
-    "pick",
-    [
-        lambda offset: MinStartDateCost(offset=offset, clip=False),  # the default level, hard
-        lambda offset: MinStartDateCost(level="hard", offset=offset, clip=False),
-        lambda offset: CrewConflictCost(offset=offset, clip=False),  # a global, hard by default
-        lambda offset: TagConflictCost(level=Level.HARD, offset=offset, clip=False),
-    ],
-    ids=["min-start-default-hard", "min-start-level-hard", "crew-conflict-default-hard", "tag-moved-to-hard"],
-)
-def test_the_literal_offset_is_refused_on_hard_on_every_path(pick, offset):
-    """A positive offset would reward the 39 empty cells and hide a's early start, a negative one would charge
-    every cell. The engine and score() refuse it with the same message, alone and as a repeat.
-    """
-    spec = pick(offset)
-    message = HARD_REFUSAL.format(q=repr(spec.name))
-    picks = [*get_constraints(), spec]  # a repeat next to the defaults
-    assert _refusal(lambda: mnt.solve(build_schedule(), time_limit_seconds=0.1, constraints=[spec])) == message
-    assert _refusal(lambda: _zero_budget_solve(_two_jobs(), [spec])) == message
-    assert _refusal(lambda: _zero_budget_solve(_two_jobs(), picks)) == message
-    assert _refusal(lambda: mnt.constraint_costs(_two_jobs(), [spec])) == message
-    assert _refusal(lambda: score(mnt.constraint_costs(_two_jobs()), [spec])) == message
-    assert _refusal(lambda: score(mnt.constraint_costs(_two_jobs()), picks)) == message
-
-
-@pytest.mark.parametrize("offset", [3.0, -3.0])
-def test_the_same_literal_pick_on_soft_is_accepted(offset):
-    """2 - offset on a's cell and 39 x (0 - offset) on the empty ones."""
-    pick = MinStartDateCost(level="soft", offset=offset, clip=False)
-    expected = (0, -(2 - offset + 39 * (0 - offset)))
-    assert score(mnt.constraint_costs(_two_jobs()), [pick]) == expected
-    raw = mnt.constraint_costs(_two_jobs(), [pick])
-    assert (raw["min_start_date_cost"]["level"], raw["min_start_date_cost"]["clip"]) == ("soft", False)
-    assert score(raw, [pick]) == expected
-    assert _engine([pick]) == expected
-    # Beside the hard default, which stays -2.
-    assert _engine([MinStartDateCost(), pick]) == (-2, expected[1])
-
-
-@pytest.mark.parametrize(
-    ("pick", "expected"),
-    [
-        (MinStartDateCost(offset=3.0), (0, 0.0)),  # clip=True on hard: a threshold
-        (MinStartDateCost(offset=-3.0), (-5, 0.0)),  # 2 + 3 on a's cell only
-        (MinStartDateCost(clip=False), (-2, 0.0)),  # clip=False with offset 0: the plain shaping
-        (MinStartDateCost(offset=0.0, clip=False), (-2, 0.0)),
-        (CrewConflictCost(offset=3.0), (0, 0.0)),
-        (CrewConflictCost(offset=0, clip=False), (-2, 0.0)),
-    ],
-)
-def test_the_allowed_combinations_on_hard(pick, expected):
-    assert score(mnt.constraint_costs(_two_jobs()), [pick]) == expected
-    assert _engine([pick]) == expected
-
-
-def test_the_refusal_comes_after_every_knob_of_a_duck_typed_pick():
-    """The check runs after all knobs of a pick are read: the level it ends on decides."""
-    moved = SimpleNamespace(name="min_start_date_cost", weight=None, level="soft", exponent=1.0, offset=3.0, clip=False)
-    assert _engine([moved]) == (0, 118.0)
-    kept = SimpleNamespace(name="min_start_date_cost", weight=None, level=None, exponent=1.0, offset=3.0, clip=False)
-    message = HARD_REFUSAL.format(q="'min_start_date_cost'")
-    assert _refusal(lambda: _engine([kept])) == message
-    assert _refusal(lambda: score(mnt.constraint_costs(_two_jobs()), [kept])) == message

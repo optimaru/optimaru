@@ -1091,12 +1091,11 @@ private:
         return dispatch_.data() + dispatch_live_end_[unit];
     }
 
-    // --- Repeats share the raw cost ---
-    // A constraint picked several times is several components that differ only in their knobs
-    // (ConstraintMetadata::repeats_first), so their raw costs and deltas are equal. Within one pass
-    // over a unit's entries, the first instance of such a share class asks its component and the
-    // others reuse the answer. Every instance keeps its own cells and shaping, so the score is bit
-    // for bit that of independent components.
+    // Repeats share the raw cost: a constraint picked several times is several components that
+    // differ only in their knobs (ConstraintMetadata::repeats_first), so their raw costs and deltas
+    // are equal. Within one pass over a unit's entries, the first instance of such a share class
+    // asks its component and the others reuse the answer. Every instance keeps its own cells and
+    // shaping, so the score is bit for bit that of independent components.
     //
     // share_stamp_[k] == share_pass_: class k already holds this pass's value in share_value_[k].
     void begin_share_pass() const { ++share_pass_; }

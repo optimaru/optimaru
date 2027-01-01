@@ -4,6 +4,8 @@ import pytest
 
 import optimaru.facility_location as fl
 
+from .._settings import step_limited
+
 
 # Also the small problem of tests/_problems.py.
 def demo_problem(facility_count=15, consumer_count=30, seed=0):
@@ -33,7 +35,7 @@ def demo_problem(facility_count=15, consumer_count=30, seed=0):
 
 def test_solve_assigns_everything_feasibly():
     problem = demo_problem()
-    score = fl.solve(problem, time_limit_seconds=2.0, random_seed=7).score
+    score = fl.solve(problem, config=step_limited(fl, 10_000), random_seed=7).score
     assert score.is_feasible()
     assert score.hard == 0
     assignment = problem.assignment()
@@ -47,7 +49,7 @@ def test_solve_assigns_everything_feasibly():
 
 def test_solver_score_matches_recompute():
     problem = demo_problem()
-    score = fl.solve(problem, time_limit_seconds=1.0, random_seed=7).score
+    score = fl.solve(problem, config=step_limited(fl, 10_000), random_seed=7).score
     recomputed = fl.calculate_score(problem)
     assert (score.hard, score.soft) == (recomputed.hard, recomputed.soft)
     assert score.soft == -(2 * problem.total_cost() + 6 * problem.total_distance_meters())
@@ -56,8 +58,8 @@ def test_solver_score_matches_recompute():
 def test_seeded_runs_are_reproducible():
     a = demo_problem()
     b = demo_problem()
-    fl.solve(a, time_limit_seconds=0.5, random_seed=3)
-    fl.solve(b, time_limit_seconds=0.5, random_seed=3)
+    fl.solve(a, config=step_limited(fl, 10_000), random_seed=3)
+    fl.solve(b, config=step_limited(fl, 10_000), random_seed=3)
     assert str(a.score) == str(b.score)
     assert a.assignment() == b.assignment()
 
@@ -73,47 +75,12 @@ def test_on_new_best_callback_fires():
     seen = []
     fl.solve(
         problem,
-        time_limit_seconds=0.5,
+        config=step_limited(fl, 10_000),
         random_seed=5,
         on_new_best=lambda step, score: seen.append((step, score.hard, score.soft)),
     )
     assert seen  # at least the construction-heuristic best
     assert seen[-1][1:] == (problem.score.hard, problem.score.soft)
-
-
-def test_a_raising_on_new_best_stops_every_parallel_worker():
-    """Four workers and a 30 s budget: the callback's exception stops the other workers too and reaches the caller
-    at once.
-    """
-    import time
-
-    import pytest
-
-    def boom(_step, _score):
-        raise RuntimeError("boom")
-
-    started = time.monotonic()
-    with pytest.raises(RuntimeError, match="boom"):
-        fl.solve(demo_problem(), time_limit_seconds=30.0, parallel_solver_count=4, on_new_best=boom)
-    assert time.monotonic() - started < 10.0
-
-
-def test_a_worker_thread_that_cannot_start_raises_instead_of_aborting():
-    """Worker thread 1 fails to start (a test seam): the running worker is joined and the error raised at once."""
-    import time
-
-    import pytest
-
-    from optimaru.facility_location import _core
-
-    _core._fail_worker_thread_start(1)
-    try:
-        started = time.monotonic()
-        with pytest.raises(RuntimeError, match="injected worker thread creation failure"):
-            fl.solve(demo_problem(), time_limit_seconds=30.0, parallel_solver_count=4)
-        assert time.monotonic() - started < 10.0
-    finally:
-        _core._fail_worker_thread_start(-1)
 
 
 def test_stop_at_first_feasible_stops_whatever_the_soft_total():

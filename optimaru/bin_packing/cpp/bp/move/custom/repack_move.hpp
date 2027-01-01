@@ -28,7 +28,7 @@ namespace bp {
 //
 // It saves a bin when every item found an open one. Otherwise it reshuffles the light bins at the
 // same score, which gives the next move another packing. O(n) plus a scan of the open bins per
-// moved item.
+// moved item. Reads the lookups of ScoreCalculator::prepare().
 class RepackMove final : public optimaru::MoveOperator<BinPackingProblem> {
 public:
     RepackMove(int candidates, int maxPartners)

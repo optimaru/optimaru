@@ -42,6 +42,7 @@ public:
     // run; the solves and score() call it.
     static void prepare(BinPackingProblem& problem);
 
+private:
     // The check of the bins alone.
     static void requireBinsInRange(const BinPackingProblem& problem);
 };

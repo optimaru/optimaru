@@ -1,4 +1,4 @@
-"""Python's builtin functions as C++, each by a method `_<name>` that `calls.py` finds by the function."""
+"""Python's builtin functions as C++. Each has a method `_<name>`, which `calls.py` finds by the function."""
 
 from __future__ import annotations
 
@@ -9,9 +9,8 @@ from collections.abc import Callable
 from typing import Any
 
 from .container_methods import ContainerMethods
-from .containers import Later
 from .flow import Refused
-from .values import NEVER, Array, Closure, Indexed, Items, Keyed, Never, Num, Obj, Stream, Tup, Value, cell_type
+from .values import NEVER, Array, Closure, Indexed, Items, Keyed, Later, Never, Num, Obj, Stream, Tup, Value, cell_type
 
 __all__ = ["BuiltinCalls"]
 
@@ -22,12 +21,12 @@ _INTS_ARE_ADDED_PLAINLY = sys.version_info < (3, 14)
 
 
 class BuiltinCalls(ContainerMethods):
-    """A method for each function; `_HANDLERS` in `calls.py` says which."""
+    """One method per builtin function, listed in `_HANDLERS` in `calls.py`."""
 
-    # -- numbers -------------------------------------------------------------------------------------------------------
+    # Numbers
 
     def _one(self, values: list[Value], node: ast.AST) -> Num:
-        """The only argument, a number."""
+        """The only argument of the call, which must be a number."""
         number = self.number(values[0]) if len(values) == 1 else None
         if number is None:
             raise Refused("a call with something else than one number", node)
@@ -107,7 +106,7 @@ class BuiltinCalls(ContainerMethods):
             raise Refused("len() of an iterator", node)
         return Num("int", 0, source.limit, code=source.size)
 
-    # -- over the elements ---------------------------------------------------------------------------------------------
+    # Over the elements
 
     def _sum(self, node: ast.AST, values: list[Value], named: dict[str, Value]) -> Value:
         start = values[1] if len(values) > 1 else named.get("start")
@@ -261,7 +260,7 @@ class BuiltinCalls(ContainerMethods):
         return self._max(node, values, named, most=False)
 
     def _extreme_of(self, numbers: list[Num], most: bool) -> Num:
-        """max(a, b, ...) and min(a, b, ...) of numbers."""
+        """max(a, b, ...) or min(a, b, ...) of numbers."""
         kind = max((number.kind for number in numbers), key=("bool", "int", "float").index)
         code = self.convert(numbers[0], kind)
         for number in numbers[1:]:
@@ -301,10 +300,10 @@ class BuiltinCalls(ContainerMethods):
         if not isinstance(keys.item, Never):
             self.emit(f"sort<{backwards}>({items.code}, {keys.code});")
 
-    # -- iterators -----------------------------------------------------------------------------------------------------
+    # Iterators
 
     def _source(self, value: Value, node: ast.AST, number: int = 0) -> Indexed:
-        """The elements by their place, which a stream has to be put in a list for."""
+        """The elements of a value by index. A stream is put into a list first."""
         source = self.elements(value, node)
         if isinstance(source, Stream):
             source = self.elements(self.listed(source, node, tag=f"source {number}"), node)
@@ -431,7 +430,7 @@ class BuiltinCalls(ContainerMethods):
         self.emit(f"if (!{has}) ask_python();")
         return self.read(kind, name)
 
-    # -- containers ----------------------------------------------------------------------------------------------------
+    # Containers
 
     def _list(self, node: ast.AST, values: list[Value], named: dict[str, Value]) -> Value:
         if not values:

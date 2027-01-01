@@ -15,6 +15,7 @@
 #include "ks/model/domain.hpp"
 #include "ks/score/calculation/score_calculator.hpp"
 #include "ks/solver.hpp"
+#include "optimaru/python/config_binding.hpp"
 #include "optimaru/python/constraint_binding.hpp"
 #include "optimaru/python/placement_binding.hpp"
 #include "optimaru/python/score_binding.hpp"
@@ -24,7 +25,7 @@ using namespace ks;
 namespace opy = optimaru::python;
 
 PYBIND11_MODULE(_core, m) {
-    m.doc() = "Knapsack — optimaru engine-backed C++ wrapper exposed to Python";
+    m.doc() = "Knapsack: the compiled engine module.";
 
     // module_local: the server loads several use cases whose classes share names (Score, Settings,
     // Solver).
@@ -151,13 +152,13 @@ PYBIND11_MODULE(_core, m) {
     optimaru::python::bind_solver_config(
             py::class_<Solver::Config>(m, "SolverConfig", py::module_local()))
             .def(py::init<>())
-            .def_readwrite("change_move_weight", &Solver::Config::change_weight)
-            .def_readwrite("swap_move_weight", &Solver::Config::swap_weight)
             // Weight of the best-improvement descent. 0 = off.
-            .def_readwrite("descent_weight", &Solver::Config::descent_weight)
-            .def_readwrite("nearby_probability", &Solver::Config::nearby_probability)
-            .def_readwrite("nearby_size", &Solver::Config::nearby_size)
-            .def_readwrite("core_repack_moves", &Solver::Config::core_repack_moves);
+            .def_readwrite("strategies.descent_weight", &Solver::Config::descent_weight)
+            .def_readwrite("custom_moves.core_repack", &Solver::Config::core_repack_moves)
+            .def_readwrite("moves.change_weight", &Solver::Config::change_weight)
+            .def_readwrite("moves.swap_weight", &Solver::Config::swap_weight)
+            .def_readwrite("selection.nearby_size", &Solver::Config::nearby_size)
+            .def_readwrite("selection.nearby_probability", &Solver::Config::nearby_probability);
 
     py::class_<Solver>(m, "Solver", py::module_local())
             .def(py::init<>())
@@ -183,24 +184,14 @@ PYBIND11_MODULE(_core, m) {
     names.element = [](const KnapsackProblem& s, int i) {
         return py::cast(s.items[static_cast<std::size_t>(i)].id);
     };
-    names.value = [](const KnapsackProblem& s, int e, int v) -> py::object {
-        (void)e;
+    names.value = [](const KnapsackProblem&, int, int v) -> py::object {
         return py::bool_(v == 1);
     };
     // An unselected item is listed as unplaced.
-    names.unplaced_value = [](const KnapsackProblem& s, int e, int v) {
-        (void)s;
-        (void)e;
-        return v == 0;
-    };
+    names.unplaced_value = [](const KnapsackProblem&, int, int v) { return v == 0; };
     opy::bind_placement_analysis<KnapsackProblem, Score>(
             m, "problem",
-            opy::placement_objective<KnapsackProblem>(
-                    [] {
-                        {
-                            return defaultConstraints();
-                        }
-                    },
-                    &ScoreCalculator::prepare),
+            opy::placement_objective<KnapsackProblem>([] { return defaultConstraints(); },
+                                                      &ScoreCalculator::prepare),
             names);
 }

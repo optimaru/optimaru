@@ -24,7 +24,7 @@ def assignment_of(solution):
 def zero_step(request):
     """Without a time budget only the construction runs."""
     limited = request.model_copy(deep=True)
-    limited.timelimit = 0
+    limited.time_limit_seconds = 0
     return limited
 
 
@@ -72,7 +72,7 @@ def test_construction_leaves_a_complete_seed_alone(request_, greedy):
 
 
 def test_a_solved_result_restarts_from_where_it_ended(request_):
-    request_.timelimit = 0.3
+    request_.settings.stop.step_limit = 10_000
     first = solve_request(request_)
 
     again = solve_request(zero_step(with_initial_solution(request_, first)))
@@ -193,7 +193,7 @@ def test_a_heavily_pinned_roster_keeps_every_pinned_shift():
     for index, shift in enumerate(request.model_input.shifts):
         shift.worker = seed[shift.id]
         shift.pinned = index % 10 != 0
-    request.timelimit = 0.6
+    request.time_limit_seconds = 0.6
     request.settings = SolverSettings(
         construction={"greedy_repair_budget_fraction": 0.5},
         perturbation={"unimproved_steps": 50},
@@ -215,7 +215,7 @@ def test_parallel_starts_each_start_from_the_given_solution(request_):
     pinned.worker, pinned.pinned = request_.model_input.workers[-1].id, True
     first = solve_request(zero_step(request_))
     seeded = with_initial_solution(zero_step(request_), first)
-    seeded.num_workers = 2
+    seeded.parallel_solver_count = 2
 
     candidates = []
 
@@ -241,7 +241,7 @@ def test_repair_stops_at_the_time_limit_on_a_large_infeasible_roster():
         index = next_on_day.get(day, 0)
         next_on_day[day] = index + 1
         shift.worker = worker_ids[index * 2 + (day >= days // 2)]
-    request.timelimit = 1.0
+    request.time_limit_seconds = 1.0
     request.settings = SolverSettings(
         construction={"greedy_repair_budget_fraction": 0.8},
         stop={"step_limit": 1},
@@ -260,8 +260,7 @@ def test_a_fully_pinned_roster_comes_back_unchanged(request_):
     worker = request_.model_input.workers[0].id
     for shift in request_.model_input.shifts:
         shift.worker, shift.pinned = worker, True
-    request_.timelimit = 0.2
-    request_.settings = SolverSettings(custom_moves={"smart_change": True, "share": 0.9})
+    request_.settings = SolverSettings(stop={"step_limit": 10_000}, custom_moves={"smart_change": True, "share": 0.9})
 
     assert set(assignment_of(solve_request(request_)).values()) == {worker}
 

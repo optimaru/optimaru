@@ -28,14 +28,3 @@ both `clip` modes; a fractional offset is refused (`offset must be an integer fo
 CP-SAT`). `clip=False` with an offset is refused on hard with the engine's message
 (`constraint 'required_skill_cost': clip=False with a non-zero offset cannot be hard,
 ...`).
-
-## Engine comparison
-
-The comparison runner is owned by this use case. It builds deterministic
-instances, gives both backends the same solve budget, and re-scores both answers
-with the engine evaluator.
-
-```sh
-uv run flight-crew-scheduling-compare --seconds 10
-uv run flight-crew-scheduling-compare --instance demo --seconds 2 --json
-```

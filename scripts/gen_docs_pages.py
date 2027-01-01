@@ -5,7 +5,7 @@ Run by mkdocs-gen-files on every `mkdocs build` / `mkdocs serve` (see mkdocs.yml
 - reference/<use case>.md: optimaru.<use case> (the package, `models`, `constraints`, `_core`);
 - reference/modeling.md: the generic modeling layer, `optimaru.modeling`;
 - reference/moves.md: building and loading move libraries, `optimaru.moves`;
-- reference/constraint-base.md: the shared constraint-spec base;
+- reference/constraint-base.md: the shared constraint-spec base, the Enterprise base and scoring in Python;
 - reference/api.md: the setting that moves a solve to the optimaru API;
 - SUMMARY.md: the navigation (read by mkdocs-literate-nav), from `site_pages` in scripts/llms_txt.py;
 - llms.txt and llms-full.txt, from the same list.
@@ -46,7 +46,8 @@ def reference_page(use_case: str) -> str:
     for module in ("models", "constraints"):
         if (package / f"{module}.py").exists():
             lines += [f"::: optimaru.{use_case}.{module}", ""]
-    lines += [f"::: optimaru.{use_case}._core", ""]
+    # The settings every use case has are in optimaru/_settings.pyi, which the stubs extend.
+    lines += [f"::: optimaru.{use_case}._core", "    options:", "      inherited_members: true", ""]
     return "\n".join(lines)
 
 
@@ -67,7 +68,7 @@ with mkdocs_gen_files.open("reference/modeling.md", "w") as out:
     out.write(
         "# `optimaru.modeling`\n\nGenerated from `optimaru/modeling/` and the stubs of its compiled extension. "
         "[Modeling your own problem in Python](../modeling.md) is the guide.\n\n::: optimaru.modeling\n\n"
-        "::: optimaru.modeling._engine\n    options:\n      members:\n        - SolverConfig\n"
+        "::: optimaru.modeling._engine\n    options:\n      inherited_members: true\n      members:\n        - SolverConfig\n"
     )
 mkdocs_gen_files.set_edit_path("reference/modeling.md", "../optimaru/modeling/__init__.py")
 nav["API reference", "optimaru.modeling"] = "reference/modeling.md"
@@ -79,7 +80,10 @@ with mkdocs_gen_files.open("reference/moves.md", "w") as out:
 mkdocs_gen_files.set_edit_path("reference/moves.md", "../optimaru/moves.py")
 nav["API reference", "optimaru.moves"] = "reference/moves.md"
 with mkdocs_gen_files.open("reference/constraint-base.md", "w") as out:
-    out.write("# Constraint-spec base\n\n::: optimaru._constraint\n")
+    out.write(
+        "# Constraint-spec base\n\n::: optimaru._constraint\n\n::: optimaru._enterprise_constraint\n\n"
+        "::: optimaru._scoring\n\n::: optimaru._settings.ConstraintInfo\n"
+    )
 nav["API reference", "optimaru._constraint"] = "reference/constraint-base.md"
 with mkdocs_gen_files.open("reference/api.md", "w") as out:
     # The setting and its error, as optimaru exports them; the decorators are for use cases, not users.

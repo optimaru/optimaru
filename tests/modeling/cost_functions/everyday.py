@@ -81,7 +81,7 @@ CLOSED = {(rng.randrange(MEMBERS), rng.randrange(UNITS)) for _ in range(20)}
 LIMIT = {0: 60, 1: 80, 3: 45}
 
 
-# -- loops, sums and conditions ------------------------------------------------------------------
+# Loops, sums and conditions
 
 
 @cases.add
@@ -262,7 +262,7 @@ def raises(unit, members):
     return len(members)
 
 
-# -- sorting, sets and dicts ---------------------------------------------------------------------
+# Sorting, sets and dicts
 
 
 @cases.add
@@ -362,7 +362,7 @@ def runs(unit, members):
     return max((len(list(run)) for _, run in itertools.groupby(GROUP[i] for i in members)), default=0)
 
 
-# -- the caller's own data -----------------------------------------------------------------------
+# The caller's own data
 
 
 @cases.add(lists=False)
@@ -481,7 +481,7 @@ def tuple_compared_with_a_row(unit, members):
     return 1 if (len(members), 0.5 * sum(members)) >= BEST[unit] else 0
 
 
-# -- helper functions ----------------------------------------------------------------------------
+# Helper functions
 
 
 def leg(a, b, *, factor=1.5):
@@ -611,7 +611,7 @@ cases.add(Tariff(2, [(10, 0.5)]).of)
 cases.add(functools.update_wrapper(functools.partial(lambda rate, unit, members: rate * len(members), 2.5), leg))
 
 
-# -- itertools, heapq, functools -----------------------------------------------------------------
+# itertools, heapq, functools
 
 
 @cases.add
@@ -713,7 +713,7 @@ def fractions(unit, members):
     return float(sum(Fraction(1, WEIGHT[i]) for i in members[:2])) if len(members) == 1 else 0
 
 
-# -- other kinds of functions --------------------------------------------------------------------
+# Other kinds of functions
 
 
 @cases.add(kind="global", lists=False)

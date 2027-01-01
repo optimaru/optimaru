@@ -22,7 +22,7 @@ struct TeamUnavailabilityCost final : TeamDaysConstraint {
         // Per team, the days it is unavailable, one entry per fact (duplicates stay).
         daysByTeam_.assign(schedule.teamCount(), {});
         for (const UnavailabilityPenalty& penalty : schedule.unavailabilityPenalties) {
-            // The same filter as in TeamDays::resetOnce, so that cost and delta count the same
+            // The same filter as in TeamDays::reset_once, so that cost and delta count the same
             // facts.
             if (penalty.team >= 0 && penalty.team < schedule.teamCount() && penalty.day >= 0 &&
                 penalty.day < schedule.dayCount())

@@ -7,6 +7,7 @@ dependencies = ["external-solver", "optimaru", "cpsat-plugins>=0.1.0", "ortools>
 
 [project.scripts]
 conference-scheduling-compare = "conference_scheduling_cpsat.benchmark:main"
+conference-scheduling-dump-instances = "conference_scheduling_cpsat.dump_instances:main"
 
 [dependency-groups]
 dev = ["pytest"]

@@ -17,6 +17,7 @@ from .._constraint import ParameterUse, is_set
 from .._models import SolveRequest, StrictModel, entities_by_id, solution_dict, solve_model_request
 from .._solve import DisruptionReport, disruption_report
 from . import _core
+from .constraints import DisruptionCost
 
 __all__ = [
     "CrewModel",
@@ -211,8 +212,6 @@ def disruption(solved, reference) -> DisruptionReport:
     ``by_unit``: the same by the ``(start_date, crew_id)`` they left. Jobs the reference leaves out are new and
     never count.
     """
-    from .constraints import DisruptionCost
-
     solved = solved if isinstance(solved, MaintenanceScheduleModel) else MaintenanceScheduleModel.model_validate(solved)
     plan = disruption_reference(solved, solved)
     units = [(epoch_to_date(day), crew.id) for day in plan.start_dates() for crew in solved.crews]

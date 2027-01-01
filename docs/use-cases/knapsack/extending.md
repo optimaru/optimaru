@@ -210,7 +210,6 @@ ctest --test-dir build --output-on-failure
 | `tests/knapsack/test_constraint_specs.py` | the name, the instance, the `constraint_info()` row and the raw total by hand; a case that picks it, at a weight and on the hard level |
 | `tests/knapsack/reference_knapsack.py`, the independent scorer in Python | `REFERENCE_NAMES`, `ENGINE_NAME`, `REFERENCE_DEFAULTS`, and the total in `constraint_costs()`, below |
 | [README.md](README.md) | the row in the constraint table, equal to `knapsack.constraint_info()` |
-| [external-solver](https://github.com/optimaru/external-solver), `external_solver.knapsack` | the same constraint for CP-SAT; its parity test fails for a constraint without one |
 
 ```python
         "unused_capacity": [max(0, problem["capacity"] - weight)],
@@ -280,7 +279,7 @@ In `score_calculator.cpp`, include the header, read the weight off the component
 
 - Expected scores in `ks_test`, `verifyPartialAssemblies()` of `ks_plugin_test`, `test_constraint_specs.py` and `test_solve.py`.
 - The constraint table, lists and counts in [README.md](README.md), [python.md](python.md), the C++ comments and the Python docstrings.
-- The CP-SAT model in `external_solver.knapsack`, and then the published results of [`benchmarks/knapsack`](../../../benchmarks/knapsack) and `CHANGELOG.md`. Until the model has the constraint, the benchmark compares two objectives.
+- The published results of [`benchmarks/knapsack`](../../../benchmarks/knapsack) and `CHANGELOG.md`. The CP-SAT model of the benchmark stays as it is, because [external-solver](https://github.com/optimaru/external-solver) is frozen. Say so in the pull request: the benchmark then compares two objectives.
 
 ## 6. Measure
 
@@ -327,7 +326,7 @@ for seed in range(1, 6):
 
 Each line is the value and the unused capacity, first without the constraint, then with it. On n500 the solves without it leave 2 to 5 unused; with it 0 or 1, at 6 to 34 less value (0.4.3).
 
-Against CP-SAT, after step 5 and with the constraint in the CP-SAT model: `uv run knapsack-compare --seconds 10 --workers 8` in `benchmarks/knapsack/cpsat` ([README](../../../benchmarks/knapsack/README.md)).
+Against CP-SAT, after step 5: `uv run knapsack-compare --seconds 10 --workers 8` in `benchmarks/knapsack/cpsat` ([README](../../../benchmarks/knapsack/README.md)).
 
 ## What each step touched
 
@@ -342,6 +341,6 @@ Against CP-SAT, after step 5 and with the constraint in the CP-SAT model: `uv ru
 | `docs/use-cases/knapsack/README.md`, `python.md` | | table row | | defaults |
 | `cpp/ks/score/calculation/score_calculator.hpp`, `.cpp` | | | | `RawCosts` field, the term |
 | `tests/knapsack/cpp/ks_test.cpp` | | | | totals, expected scores |
-| external-solver, `benchmarks/knapsack` | | the same constraint | | results |
+| `benchmarks/knapsack` | | | | results |
 
 Moves and the construction are a different subject: [Extending](README.md#extending) in the guide.

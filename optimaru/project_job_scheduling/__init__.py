@@ -35,7 +35,7 @@ from typing import TypeVar
 
 from .. import _api
 from .._config import grouped as _grouped
-from .._solve import check_parameters, solve_in_place, solver_config
+from .._solve import FIRST_FEASIBLE_LIMIT_WITH_MEDIUM, solve_in_place, solve_model, solver_config
 from ._core import (
     Allocation,
     ConstraintInfo,
@@ -58,7 +58,7 @@ from ._core import (
 )
 from .constraints import get_constraints as _get_constraints
 from .models import ProjectJobScheduleModel, disruption, solve_request, with_initial_solution
-from .models import disruption_reference as _disruption_reference
+from .models import disruption_reference as _reference
 from .models import parameter_uses as _parameter_uses
 
 # The settings by stage of the solve (optimaru._config): config.stop, config.perturbation, ...
@@ -92,8 +92,7 @@ __all__ = [
 
 def _build_config(**settings) -> SolverConfig:
     """`solve()`'s `config` and keyword overrides as the `SolverConfig` of the solve."""
-    # -(2**63) on medium and soft means no floor: the solve stops at hard 0 whatever the other levels are.
-    return solver_config(SolverConfig, first_feasible_limit=(0, -(2**63), -(2**63)), **settings)
+    return solver_config(SolverConfig, first_feasible_limit=FIRST_FEASIBLE_LIMIT_WITH_MEDIUM, **settings)
 
 
 # solve() returns the type it was given: the compiled problem or its pydantic model.
@@ -152,13 +151,7 @@ def solve(
         raise TypeError(
             f"schedule must be a ProjectJobSchedule or a models.ProjectJobScheduleModel: {type(schedule)!r}"
         )
-    core_schedule = schedule.to_core()
-    constraints = check_parameters(
-        _parameter_uses(schedule),
-        constraints,
-        _get_constraints,
-        lambda picks: constraint_costs(core_schedule, picks),
-        reference=lambda plan: _disruption_reference(schedule, plan),
+    core_schedule = solve_model(
+        Solver(cfg), schedule, constraints, _parameter_uses, _get_constraints, constraint_costs, _reference
     )
-    solve_in_place(Solver(cfg), core_schedule, constraints)
     return ProjectJobScheduleModel.from_core(core_schedule)

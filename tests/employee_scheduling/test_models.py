@@ -36,6 +36,8 @@ from optimaru.employee_scheduling.models import (
     to_schedule,
 )
 
+from .._picks import HARD_REFUSAL
+
 
 def _small_input(**kwargs):
     workers = [
@@ -59,9 +61,8 @@ def _plain_input(**kwargs):
 
 def test_solve_request_end_to_end():
     request = ScheduleRequest(
-        timelimit=0.3,
         model_input=_small_input(constraints=default_constraints() + [UnassignedShiftsCost()]),
-        settings=SolverSettings(random_seed=7),
+        settings=SolverSettings(random_seed=7, stop={"step_limit": 10_000}),
     )
     solution = solve_request(request)
     assert solution.feasible
@@ -73,8 +74,8 @@ def test_solve_request_end_to_end():
 
 def test_json_round_trip():
     request = ScheduleRequest(
-        timelimit=0.2,
-        num_workers=3,
+        parallel_solver_count=3,
+        settings=SolverSettings(stop={"step_limit": 10_000}),
         model_input=_small_input(
             constraints=[
                 RequiredSkillCost(weight=2),
@@ -85,7 +86,7 @@ def test_json_round_trip():
         ),
     )
     clone = ScheduleRequest.model_validate_json(request.model_dump_json())
-    assert clone.num_workers == 3
+    assert clone.parallel_solver_count == 3
     assert isinstance(clone.model_input.constraints[1], constraint_model(MaxConsecutiveDaysCost))
     assert clone.model_input.constraints[1].value == 2
     assert clone.model_input.constraints[1].level == "soft"
@@ -98,7 +99,6 @@ def test_json_round_trip():
 
 def test_solver_settings_expose_engine_knobs():
     request = ScheduleRequest(
-        timelimit=0.2,
         model_input=_small_input(constraints=default_constraints() + [UnassignedShiftsCost()]),
         settings=SolverSettings(
             random_seed=9,
@@ -225,7 +225,7 @@ def test_duplicate_ids_rejected():
 
 
 def _multi_start_request(**settings):
-    return ScheduleRequest(timelimit=0.05, model_input=_small_input(), settings=SolverSettings(**settings))
+    return ScheduleRequest(time_limit_seconds=0.05, model_input=_small_input(), settings=SolverSettings(**settings))
 
 
 def _start_count(request):
@@ -241,12 +241,12 @@ def _start_count(request):
 
 
 @pytest.mark.parametrize(
-    ("num_workers", "multi_start", "starts"),
+    ("parallel_solver_count", "multi_start", "starts"),
     [(3, 1, 3), (1, 3, 3), (2, 4, 4), (4, 2, 4)],
 )
-def test_starts_are_the_larger_of_num_workers_and_multi_start(num_workers, multi_start, starts):
+def test_starts_are_the_larger_of_parallel_solver_count_and_multi_start(parallel_solver_count, multi_start, starts):
     request = _multi_start_request(multi_start=multi_start)
-    request.num_workers = num_workers
+    request.parallel_solver_count = parallel_solver_count
     assert _start_count(request) == starts
 
 
@@ -269,7 +269,7 @@ def test_a_single_start_ignores_select():
 def test_a_bad_portfolio_key_fails_before_any_solve(key):
     group, name = key.split(".")
     body = {
-        "timelimit": 30,
+        "time_limit_seconds": 30,
         "model_input": _small_input().model_dump(),
         "settings": {"multi_start": 4, "portfolio": [{"acceptance": {"late_acceptance_size": 50}}, {group: {name: 1}}]},
     }
@@ -394,7 +394,7 @@ def test_selection_leaves_a_hard_coverage_rule_alone(monkeypatch):
 
 def test_selection_finds_the_coverage_rule_by_its_engine_name():
     request = generate_demo_data(seed=3, workers=8, days=7)
-    request.timelimit = 0.05
+    request.time_limit_seconds = 0.05
     totals = solve_request(request).constraint_totals
     coverage = [total for total in totals if total.name == "shift_coverage_cost"]
     assert [total.label for total in coverage] == ["Shift coverage[Skill A 1..inf]"], totals
@@ -431,7 +431,7 @@ def test_spec_instances_and_json_dicts_are_both_rules():
 
 def test_a_rule_may_repeat_with_other_parameters():
     request = ScheduleRequest(
-        timelimit=0.05,
+        time_limit_seconds=0.05,
         model_input=_plain_input(constraints=[DayPatternCost(pattern="WORK,WORK"), DayPatternCost(pattern="OFF,WORK")]),
     )
     solution = solve_request(request)
@@ -521,7 +521,7 @@ def test_assigning_specs_to_rules_is_validated():
         RequiredSkillCost(),
         MaxConsecutiveDaysCost(value=2),
     ]
-    solution = solve_request(ScheduleRequest(timelimit=0.05, model_input=model_input))
+    solution = solve_request(ScheduleRequest(time_limit_seconds=0.05, model_input=model_input))
     assert {total.name for total in solution.constraint_totals} == {"required_skill_cost", "max_consecutive_days_cost"}
     with pytest.raises(ValidationError):
         model_input.constraints = [{"name": "max_consecutive_days_cost", "value": 0}]
@@ -531,7 +531,7 @@ def test_an_unvalidated_spec_in_rules_still_solves():
     """An edit in place bypasses pydantic; the solve still takes the spec."""
     model_input = _small_input()
     model_input.constraints.append(MaxConsecutiveDaysCost(value=2))
-    solution = solve_request(ScheduleRequest(timelimit=0.05, model_input=model_input))
+    solution = solve_request(ScheduleRequest(time_limit_seconds=0.05, model_input=model_input))
     assert "max_consecutive_days_cost" in {total.name for total in solution.constraint_totals}
 
 
@@ -559,7 +559,7 @@ def test_an_empty_rule_list_is_refused():
 def test_a_repeated_rule_is_one_instance_per_entry(constraints):
     model_input = _plain_input(constraints=constraints)
     assert len(model_input.constraints) == 2
-    solution = solve_request(ScheduleRequest(timelimit=0.05, model_input=model_input))
+    solution = solve_request(ScheduleRequest(time_limit_seconds=0.05, model_input=model_input))
     assert [total.name for total in solution.constraint_totals] == [constraints[0].name] * 2
 
 
@@ -571,7 +571,7 @@ def test_each_repeated_rule_keeps_its_own_level():
     ]
     model_input = _plain_input(constraints=constraints)
     assert [constraint.level for constraint in model_input.constraints] == [None, "soft"]
-    solution = solve_request(ScheduleRequest(timelimit=0.05, model_input=model_input))
+    solution = solve_request(ScheduleRequest(time_limit_seconds=0.05, model_input=model_input))
     assert [(total.name, total.level) for total in solution.constraint_totals] == [
         ("max_consecutive_days_cost", "hard"),
         ("max_consecutive_days_cost", "soft"),
@@ -631,12 +631,6 @@ def test_the_json_schema_carries_the_offset_and_clip_knobs():
     assert properties["clip"]["default"] is True and properties["clip"]["type"] == "boolean"
 
 
-HARD_REFUSAL = (
-    "constraint {q}: clip=False with a non-zero offset cannot be hard, because hard 0 must mean no "
-    "violation; use clip=True (a threshold) or another level"
-)
-
-
 def _validation_message(call):
     """The one error of a ValidationError, as the validator raised it."""
     with pytest.raises(ValidationError) as refused:
@@ -671,7 +665,7 @@ def test_a_json_rule_refuses_the_literal_offset_on_hard(constraint, offset):
 @pytest.mark.parametrize("offset", [120, -120])
 def test_solve_request_refuses_a_literal_hard_rule_added_in_place(offset):
     """An edit in place bypasses pydantic, so the engine refuses it."""
-    request = ScheduleRequest(timelimit=0.05, model_input=_small_input(constraints=default_constraints()))
+    request = ScheduleRequest(time_limit_seconds=0.05, model_input=_small_input(constraints=default_constraints()))
     request.model_input.constraints.append(RequiredSkillCost(offset=offset, clip=False))
     with pytest.raises(ValueError) as refused:
         solve_request(request)
@@ -690,7 +684,7 @@ def test_solve_request_refuses_a_literal_hard_rule_added_in_place(offset):
 )
 def test_the_allowed_literal_and_threshold_rules_solve(constraint):
     request = ScheduleRequest(
-        timelimit=0.05,
+        time_limit_seconds=0.05,
         model_input=SchedulingInput.model_validate({**_plain_input().model_dump(), "constraints": [constraint]}),
     )
     solution = solve_request(request)

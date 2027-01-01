@@ -208,7 +208,6 @@ ctest --test-dir build --output-on-failure
 | `tests/tournament_scheduling/test_constraint_specs.py` | the name, the instance, the row `("soft", 0.0, True, False, False)`, the name in `UNIT_CONSTRAINTS`, and `[1, 1, 0, 1, 1]` in `test_weight_none_means_the_component_default` |
 | [README.md](README.md) | the row in the constraint table, equal to `ts.constraint_info()`, and the text that says which are on by default |
 | `constraints.py` | the docstring's "every default is 1" |
-| [external-solver](https://github.com/optimaru/external-solver), `external_solver.tournament_scheduling` | a plugin for it, also while it is off: its test compares its list with `ts.list_constraints()`. Say in [`benchmarks/tournament-scheduling/cpsat`](../../../benchmarks/tournament-scheduling/cpsat) whether its cost is the same as the engine's |
 
 **Incremental against full.** Solve with every score checked against a full recompute. A move that leaves the score stale raises `RuntimeError` ("Score corruption: ..."):
 
@@ -326,7 +325,7 @@ Do this when every solve should use the constraint. `ts_plugin_test` and `ts_tes
 - Hand-computed scores that put a team on two days in a row, in `ts_test.cpp`, `test_constraints.py`, `verifyMediumLevel()` of `ts_plugin_test.cpp` and `test_the_medium_level_folds_into_soft_at_1e6`.
 - `verifyTeamCountMove()` in `ts_test.cpp` and `ts_plugin_test.cpp`: its best schedule has four teams that play every day, which this constraint charges. A default constraint that pulls against the two imbalance constraints is worth teaching `idealPenaltyFor()` in `move/custom/team_count_targets.hpp`.
 - The tables and the counts ("four", "2 hard + 1 medium + 1 soft") in [README.md](README.md), [python.md](python.md), `constraints.py`, `__init__.py`, `_core.pyi`, `score_calculator.hpp` and `common.hpp`.
-- The published results of [`benchmarks/tournament-scheduling`](../../../benchmarks/tournament-scheduling) and `CHANGELOG.md`.
+- The published results of [`benchmarks/tournament-scheduling`](../../../benchmarks/tournament-scheduling) and `CHANGELOG.md`. The CP-SAT model of the benchmark stays as it is, because [external-solver](https://github.com/optimaru/external-solver) is frozen. Say so in the pull request: the benchmark then compares two objectives.
 
 ## 6. Measure
 
@@ -410,6 +409,6 @@ uv run tournament-scheduling-compare --seconds 10 --workers 8
 | `docs/use-cases/tournament-scheduling/README.md`, `python.md` | | table row | | defaults, counts |
 | `cpp/ts/score/calculation/score_calculator.cpp` | | | | the term |
 | `tests/tournament_scheduling/cpp/ts_test.cpp`, `test_constraints.py` | | | | expected scores, team-count instance |
-| external-solver, `benchmarks/tournament-scheduling` | | the plugin | | results |
+| `benchmarks/tournament-scheduling` | | | | results |
 
 Moves and the construction are a different subject: [Extending](README.md#extending) in the guide.

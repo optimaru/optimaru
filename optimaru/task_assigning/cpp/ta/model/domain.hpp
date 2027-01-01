@@ -139,8 +139,8 @@ struct TaskType {
 
 // A task. employee and startTime are derived from the task lists:
 //
-//   startTime  kNullTime when unassigned, minStartTime for the first of a list, then max(previous
-//   endTime, minStartTime)
+//   startTime  kNullTime when unassigned, minStartTime for the first of a list, then
+//              max(previous endTime, minStartTime)
 //   endTime    startTime + baseDuration * affinity multiplier
 struct Task {
     std::string id;

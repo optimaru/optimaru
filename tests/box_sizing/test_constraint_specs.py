@@ -25,6 +25,7 @@ from optimaru.box_sizing.constraints import (
 )
 
 from .._picks import only, replace_default, without
+from .._settings import step_limited
 
 NAMES = [
     "parcel_fit_cost",
@@ -62,7 +63,7 @@ def by_hand():
 
 def solved(constraints=None, **arguments):
     problem = bs.generate_demo_data(parcel_count=40, **arguments).to_core()
-    bs.solve(problem, time_limit_seconds=0.2, random_seed=1, constraints=constraints)
+    bs.solve(problem, config=step_limited(bs, 10_000), random_seed=1, constraints=constraints)
     return problem
 
 

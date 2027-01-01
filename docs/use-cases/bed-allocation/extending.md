@@ -214,7 +214,7 @@ The example is in the first row and has nothing left to cut.
 
 - **Write the delta.** With `cost()` alone the engine recomputes the whole bed on every change. `delta_cost()` returns what one stay adds given the others: exactly `cost(with the stay) - cost(without it)`.
 - **Answer the previews.** One constraint that does not makes the engine write and undo every change of the solve. `supports_change_preview()` covers one stay that moves (a unit constraint answers with `delta_cost()`). `supports_batch_preview()` covers several at once, such as a swap: `batch_delta_cost()` for a unit constraint, `batch_preview_cost()` for a global. `full_assert` checks every delta and preview.
-- **Share counts.** `NightOccupancy` in `common.hpp` counts the stays per night of every bed and, per gender, of every `SAME_GENDER` room. A unit constraint binds it with `shared_context_key()`, `create_shared_context()` and `bind_shared_context()`, and calls `resetOnce(plan)` in its reset, as `bed_conflict_cost.hpp` does.
+- **Share counts.** `NightOccupancy` in `common.hpp` counts the stays per night of every bed and, per gender, of every `SAME_GENDER` room. A unit constraint binds it with `shared_context_key()`, `create_shared_context()` and `bind_shared_context()`, and calls `reset_once(plan)` in its reset, as `bed_conflict_cost.hpp` does.
 - **Say which units it can charge.** `scoped_units()` returns them, and the engine skips the others. `PerStayRoomConstraint` returns the real beds, so "no bed" is never asked.
 - **Keep raw costs whole numbers.** Return `static_cast<double>` of an integer count. A hard term that is not whole stays out of the shared table.
 
@@ -253,7 +253,7 @@ A constraint over pairs adds its sum to the loops over the beds or the rooms in 
 - The catalog checks of step 3: the row's weight, and that it is on by default.
 - Expected scores in `tests/bed_allocation/cpp/ba_test.cpp` and in the Python tests. With the example at weight 2, one case of `ba_test` that expected a soft score of 0 gets -12.
 - The table and counts in [README.md](README.md), the C++ comments and the Python docstrings.
-- The CP-SAT model, `external_solver.bed_allocation` in [external-solver](https://github.com/optimaru/external-solver), and then the published results of [`benchmarks/bed-allocation`](../../../benchmarks/bed-allocation) and `CHANGELOG.md`. Until the model has the constraint, the benchmark compares two objectives.
+- The published results of [`benchmarks/bed-allocation`](../../../benchmarks/bed-allocation) and `CHANGELOG.md`. The CP-SAT model of the benchmark stays as it is, because [external-solver](https://github.com/optimaru/external-solver) is frozen. Say so in the pull request: the benchmark then compares two objectives.
 
 ## 6. Measure
 
@@ -295,8 +295,7 @@ Measured on the demo instance (optimaru 0.20.0, one thread of an Apple M4 Max, 2
 
 ```sh
 cmake --build build --target ba_quality_bench
-uv run --project benchmarks/bed-allocation/cpsat \
-    python benchmarks/bed-allocation/dump_instances.py /tmp/ba        # the comparison instances
+uv run --project benchmarks/bed-allocation/cpsat bed-allocation-dump-instances /tmp/ba   # the comparison instances
 ./build/bed_allocation/ba_quality_bench /tmp/ba/<name>.batxt 10 1    # seconds, seed
 ```
 
@@ -314,6 +313,6 @@ uv run --project benchmarks/bed-allocation/cpsat \
 | `docs/use-cases/bed-allocation/README.md` | | table row | | defaults |
 | `cpp/ba/score/calculation/score_calculator.cpp` | | | | the term |
 | `tests/bed_allocation/cpp/ba_test.cpp` | | | | expected scores |
-| external-solver, `benchmarks/bed-allocation` | | | | the same constraint, results |
+| `benchmarks/bed-allocation` | | | | results |
 
 Moves and the construction are a different subject: [Extending](README.md#extending) in the guide.

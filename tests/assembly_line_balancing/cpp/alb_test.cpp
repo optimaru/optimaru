@@ -361,7 +361,7 @@ bool fullAssertSolve(AssemblyLineBalancingProblem p, const std::string& label) {
         Solver(config).solve(p);
     } catch (const optimaru::ScoreMismatchError& e) {
         corrupted = true;
-        std::printf("  ScoreCorruptionError: %s\n", e.what());
+        std::printf("  ScoreMismatchError: %s\n", e.what());
     }
     check(!corrupted, label + ": FULL_ASSERT solve without score corruption");
     if (corrupted) return false;
@@ -412,6 +412,7 @@ void verifySolves() {
     for (const Task& t : big.tasks) total += t.duration;
     Solver::Config timed;
     timed.time_limit = std::chrono::seconds(2);
+    timed.step_limit = 20000;
     timed.seed = 1;
     Solver(timed).solve(big);
     bool assigned = true;

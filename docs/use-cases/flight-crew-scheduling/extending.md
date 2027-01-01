@@ -290,7 +290,7 @@ An itinerary constraint has its count in `ItineraryStats` already; `score()` add
 - `test_constraint_info_reports_the_cpp_defaults`: the row `("soft", 100.0, True, False, True)`.
 - `fcs_test.cpp`: the case "employeeUnavailabilityCost available (zero)" flies the day after a day off and now gets `0hard/-100soft`. Add a positive and a zero case for the new constraint.
 - The table and counts in [README.md](README.md) and [python.md](python.md), the C++ comments and the Python docstrings.
-- The CP-SAT model, `external_solver.flight_crew_scheduling` in [external-solver](https://github.com/optimaru/external-solver), and then the published results of [`benchmarks/flight-crew-scheduling`](../../../benchmarks/flight-crew-scheduling) and `CHANGELOG.md`. Until the model has the constraint, the benchmark compares two objectives.
+- The published results of [`benchmarks/flight-crew-scheduling`](../../../benchmarks/flight-crew-scheduling) and `CHANGELOG.md`. The CP-SAT model of the benchmark stays as it is, because [external-solver](https://github.com/optimaru/external-solver) is frozen. Say so in the pull request: the benchmark then compares two objectives.
 
 ## 6. Measure
 
@@ -347,6 +347,6 @@ There is no quality bench binary. `./build/flight_crew_scheduling/fcs_demo 10` s
 | `docs/use-cases/flight-crew-scheduling/README.md`, `python.md` | | table row | | defaults |
 | `cpp/fcs/score/calculation/score_calculator.hpp`, `.cpp` | | | | the test, the weight, the term |
 | `tests/flight_crew_scheduling/cpp/fcs_test.cpp` | | | | expected scores |
-| external-solver, `benchmarks/flight-crew-scheduling` | | | | the same constraint, results |
+| `benchmarks/flight-crew-scheduling` | | | | results |
 
 Moves and the construction are a different subject: [Extending](README.md#extending) in the guide.

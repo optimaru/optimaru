@@ -30,8 +30,8 @@ With ``allow_unassigned=True`` an entity or element may be left out.
 Constraints:
 
 - a unit constraint, ``fn(unit, members) -> cost`` (``scope="unit"``, the default): the cost of one value and
-  its entities, or of one list and its elements. Only the units a move touched are asked again.
-- a global constraint, ``fn(solution) -> cost`` (``scope="global"``): asked again after every change. Use it for
+  its entities, or of one list and its elements. Only the units a move touched are computed again.
+- a global constraint, ``fn(solution) -> cost`` (``scope="global"``): computed again after every change. Use it for
   what does not split per unit (a balance between units, a count over all).
 - a scenario constraint: either kind with a ``risk`` measure (`expected`, `quantile`, `cvar`, `worst_case`),
   called once per scenario of the model (``scenarios=``), ``fn(unit, members, scenario)`` or ``fn(solution,
@@ -40,10 +40,10 @@ Constraints:
 A cost is a number: positive is a penalty, negative a reward (soft or medium only), weighted by ``weight`` on
 its ``level`` (hard dominates medium, medium dominates soft).
 
-Where there is a C++ compiler, `solve` translates the functions to C++ and checks each copy against its
-function. What cannot be translated runs in Python, with a warning that names the line. `compile_report` says
-how every function runs, and `build_costs` compiles one that you write in C++ yourself. The guide is
-docs/modeling.md.
+When there is a C++ compiler and the solve is long enough to gain by it, `solve` translates the functions to C++
+and checks each copy against its function. What cannot be translated runs in Python, with a warning at that line.
+`compile_report` says how every function runs, and `build_costs` compiles one that you write in C++ yourself. The
+guide is docs/modeling.md.
 
 `solve`, `calculate_score`, `constraint_costs` and `SolverConfig` work as in every use case. A model solves on
 this machine only: the optimaru API cannot run Python functions.
@@ -122,7 +122,7 @@ class Score(NamedTuple):
 
     @property
     def feasible(self) -> bool:
-        """No hard cost: ``hard == 0``."""
+        """No hard constraint is broken: ``hard >= 0``."""
         return self.hard >= 0
 
     def __str__(self) -> str:
@@ -134,7 +134,7 @@ class Score(NamedTuple):
 
 @dataclass(frozen=True)
 class Risk:
-    """How a scenario constraint's per-scenario totals become one cost: `expected`, `quantile`, `cvar` or
+    """How a scenario constraint turns one total per scenario into one cost: `expected`, `quantile`, `cvar` or
     `worst_case`. Every scenario is equally likely.
     """
 
@@ -149,7 +149,7 @@ class Risk:
                 raise ValueError(f"{self.kind} needs an alpha in [0, 1), not {self.alpha!r}")
 
     def __call__(self, totals: Iterable[float]) -> float:
-        """The measure of ``totals``: `risk_value`."""
+        """Return the measure of ``totals``, as `risk_value` does."""
         return risk_value(self, totals)
 
 
@@ -180,7 +180,7 @@ def worst_case() -> Risk:
 
 
 def risk_value(risk: Risk, totals: Iterable[float]) -> float:
-    """The cost `risk` gives per-scenario ``totals``: the formula the engine applies, in Python."""
+    """Return the cost that `risk` gives to ``totals``, one per scenario. It is the engine's formula in Python."""
     given = [float(t) for t in totals]
     if not given:
         raise ValueError("a scenario constraint needs scenarios")
@@ -215,7 +215,7 @@ class Constraint:
 
     @property
     def per_scenario(self) -> bool:
-        """Evaluated once per scenario (it has a `risk`)."""
+        """Whether the function is called once per scenario, which it is when it has a `risk`."""
         return self.risk is not None
 
 
@@ -238,7 +238,7 @@ def _check_weight(weight: Any, what: str) -> float:
 
 
 class Model:
-    """What `AssignmentModel` and `ListModel` share: the constraints, the scenarios, unassigned items."""
+    """What `AssignmentModel` and `ListModel` share: the constraints, the scenarios and the unassigned items."""
 
     _units_name = "units"
     _items_name = "items"
@@ -306,7 +306,7 @@ class Model:
           const void* data)``, or for a global constraint ``double cost(const int* members, const int* starts,
           int count, int scenario, const void* data)``, with the values of the ``count`` entities (-1 = None;
           ``starts`` is null), or list ``l`` of ``count`` at ``members[starts[l]]`` to ``members[starts[l + 1] -
-          1]``. ``scenario`` is the scenario's number, 0 without a risk. ``fn`` is asked wherever the copy
+          1]``. ``scenario`` is the scenario's number, 0 without a risk. ``fn`` is called wherever the copy
           returns NaN, an infinite cost or a negative one on the hard level. With "auto" (the default) or False
           there is no copy of yours. Not with ``batch=True``.
 
@@ -353,10 +353,8 @@ class Model:
 
     add_constraint = constraint
 
-    # -- what the engine is handed -------------------------------------------------
-
     def _spec(self, copies: Mapping[str, NativeCost] = MappingProxyType({})) -> dict[str, Any]:
-        """The model; ``copies``: what the engine calls in place of the functions of these names."""
+        """The model as the engine takes it. ``copies`` maps a function's name to the compiled copy that replaces it."""
         if any(c.risk is not None for c in self.constraints) and not self.scenarios:
             raise ValueError("the model has a scenario constraint (one with a risk) but no scenarios")
         return {
@@ -466,7 +464,9 @@ def _check_model(model: Any) -> Model:
 
 
 def _assignment_values(model: AssignmentModel, solution: Any, *, complete: bool) -> list[int]:
-    """The engine's values: -1 = not placed, the model's value count = "none"."""
+    """Turn ``solution`` into the engine's values. An entity without a value is -1, or the number of values when the
+    solution is ``complete``.
+    """
     given = solution.values if isinstance(solution, Solution) else solution
     if isinstance(given, Mapping):
         given = [given.get(e) for e in range(model.items)]
@@ -487,7 +487,9 @@ def _assignment_values(model: AssignmentModel, solution: Any, *, complete: bool)
 
 
 def _list_lists(model: ListModel, solution: Any, *, complete: bool) -> list[list[int]]:
-    """The engine's lists: the model's, then the pool when unassigned elements are allowed."""
+    """Turn ``solution`` into the engine's lists: the model's own, then one for unassigned elements when they are
+    allowed.
+    """
     given = solution.lists if isinstance(solution, Solution) else solution
     lists = [list(route) for route in given]
     if len(lists) != model.units:
@@ -561,7 +563,7 @@ def solve(
     Python functions.
     """
     model = _check_model(model)
-    if _api._api_on():
+    if _api.api_is_on():
         raise ValueError(
             "a modeling model's constraints are Python functions, which cannot be sent to the optimaru API: "
             "call optimaru.use_local() to solve it on this machine"

@@ -1,4 +1,4 @@
-"""Python's expressions as C++ (calls: `calls.py`)."""
+"""Python's expressions as C++. Calls are in `calls.py`."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ import re
 from collections.abc import Callable, Mapping
 from typing import Any
 
-from .containers import Later
+from .calls import Calls
 from .effects import effect_of_expression
 from .flow import Refused, free_names
 from .frame import Frame
@@ -25,6 +25,7 @@ from .values import (
     Indexed,
     Items,
     Keyed,
+    Later,
     Maybe,
     Never,
     Num,
@@ -33,7 +34,6 @@ from .values import (
     Value,
     cell_type,
 )
-from .writer import Writer
 
 __all__ = ["CHANGEABLE", "Expressions", "is_changeable"]
 
@@ -70,11 +70,11 @@ _OPERATORS: dict[type, tuple[str, Callable[[Any, Any], Any]]] = {
 }
 
 
-class Expressions(Writer):
-    """The value of an expression, by its syntax."""
+class Expressions(Calls):
+    """One method per kind of expression."""
 
     def expression(self, node: ast.expr, own: bool = False) -> Value:
-        """The value of an expression; `own`: a list that it makes is going to be changed."""
+        """The value of an expression. `own` says that a list it makes is changed later."""
         if isinstance(node, ast.Constant):
             return self.data.constant(node.value, literal=True)
         if isinstance(node, ast.Name):
@@ -104,7 +104,9 @@ class Expressions(Writer):
             raise
 
     def places(self, node: ast.Subscript) -> tuple[Value, list[Any]]:
-        """The base of base[a, b:c, ...], and what is between the brackets: values, slices (tuples of three), `...`."""
+        """The base of base[a, b:c, ...] and the parts between the brackets: values, slices as tuples of three, and
+        `...`.
+        """
         several = isinstance(node.slice, ast.Tuple) and any(map(_is_no_value, node.slice.elts))
         parts = node.slice.elts if several else [node.slice]
         inner: list[ast.expr] = []
@@ -131,14 +133,14 @@ class Expressions(Writer):
         raise Refused(f"`{ast.unparse(node)}`: a slice", node)
 
     def _is_range(self, node: ast.expr) -> bool:
-        """range() is a loop, not a list of ints."""
+        """Whether an expression is a call of range(), which becomes a loop and not a list of ints."""
         if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Name):
             return False
         function = self.lookup(node.func, quiet=True)
         return isinstance(function, Obj) and function.pool.items[0] is range
 
     def _worked_out(self, node: ast.expr, inputs: dict[str, Value], most: int, own: bool) -> Value:
-        """The expression as Python answers it for everything its names can be."""
+        """Let Python compute the expression for all values its names can have, and read the result from a table."""
         if any(isinstance(part, ast.NamedExpr) for part in ast.walk(node)):
             raise Refused("`:=`", node)
         known = self._names()
@@ -237,7 +239,7 @@ class Expressions(Writer):
         return Closure(node, frame, defaults)
 
     def _around(self) -> Frame:
-        """The frame as a function defined here sees it."""
+        """A copy of the frame, as a function defined at this point sees it."""
         frame = Frame(
             self.frame.node, self.frame.names, outer=self.frame.outer, scopes=self.frame.scopes, path=self.frame.path
         )
@@ -248,7 +250,7 @@ class Expressions(Writer):
         self.store(node.target, value)
 
     def operands(self, *nodes: ast.expr, own: bool = False) -> list[Value]:
-        """The values of the parts of an expression."""
+        """The values of the parts of an expression, in the order Python computes them."""
         return self.in_order([lambda node=node: self.expression(node, own) for node in nodes])
 
     def _unary(self, node: ast.UnaryOp) -> Value:
@@ -286,7 +288,7 @@ class Expressions(Writer):
         return Num("int", -high, -low, number.numpy, f"(-{code})")
 
     def truth(self, value: Value, node: ast.AST | None = None) -> bool | str:
-        """Whether a value counts as true: known now, or in C++."""
+        """Whether a value counts as true: a bool when that is known now, otherwise C++."""
         match value:
             case Never():
                 return "ask<bool>()"
@@ -311,7 +313,9 @@ class Expressions(Writer):
         return truth if isinstance(truth, str) else "true" if truth else "false"
 
     def condition(self, node: ast.expr) -> bool | str:
-        """`truth` of an expression whose value nobody wants: a list `and` a comparison is no value of one type."""
+        """`truth` of an expression of which only the truth is used. Its parts need no common type, as in a list `and` a
+        comparison.
+        """
         if isinstance(node, ast.BoolOp):
             written, altered = len(self.lines), len(self._altered)
             try:
@@ -335,7 +339,9 @@ class Expressions(Writer):
         return self.truth(self.expression(node), node)
 
     def _unless(self, truth: str, stops: bool, lines: list[str | Later], other: str) -> str:
-        """`truth`, and when it is not `stops` the other after its lines."""
+        """The C++ of `truth or other` when it `stops` at a true value, otherwise of `truth and other`. `lines` compute
+        `other` and run only when it is needed.
+        """
         if not lines:
             return f"({truth} {'||' if stops else '&&'} {other})"
         name = self.fresh("b")
@@ -347,7 +353,7 @@ class Expressions(Writer):
         return name
 
     def _either(self, node: ast.BoolOp) -> Value:
-        """`and`, `or`: the first operand that decides."""
+        """`and`, `or`: the value of the first operand that decides."""
         stops = isinstance(node.op, ast.Or)  # at a value that is true
         value = self.expression(node.values[0])
         for part in node.values[1:]:
@@ -391,7 +397,7 @@ class Expressions(Writer):
     def _merged(
         self, truth: str, a: Value, first: list[str | Later], b: Value, second: list[str | Later], node: ast.AST
     ) -> Value:
-        """a after its lines when `truth`, else b after its own."""
+        """The C++ of `a if truth else b`. `first` and `second` are the lines that compute a and b."""
         with self.apart() as lines:
             self.lines += first
             a = self.kept(a, node)
@@ -420,7 +426,7 @@ class Expressions(Writer):
         return self.new(self.read(kind, name))
 
     def new(self, value: Value) -> Value:
-        """The value of a temporary variable, which nothing else has."""
+        """Mark the value of a temporary variable as new: nothing else refers to it."""
         if isinstance(value, Array):
             return dataclasses.replace(value, whose="")
         return dataclasses.replace(value, fresh=True) if isinstance(value, CONTAINERS) else value
@@ -439,7 +445,7 @@ class Expressions(Writer):
         return self.data.constant(truth, literal=True) if isinstance(truth, bool) else Num("bool", code=truth)
 
     def _next_to(self, left: Value, node: ast.expr, hold: bool = False) -> tuple[Value, Value]:
-        """A value and the one of the expression that comes after it."""
+        """Compute an expression after `left`, and return both values."""
         start = len(self._altered)
         with self.apart() as lines:
             right = self.expression(node)
@@ -449,7 +455,7 @@ class Expressions(Writer):
         return left, right
 
     def _chained(self, node: ast.Compare, left: Value, i: int) -> bool | str:
-        """Whether a < b < c from the operator `i` on: b is computed once, and c only when a < b."""
+        """The truth of a < b < c from the operator `i` on. b is computed once, and c only when a < b."""
         last = i + 1 == len(node.ops)
         left, right = self._next_to(left, node.comparators[i], hold=not last)
         truth = self.truth(self.compare(node.ops[i], left, right, node))
@@ -547,7 +553,7 @@ class Expressions(Writer):
             return self.data.constant(not truth, literal=True)
         return Num("bool", code=f"(!{truth})")
 
-    # -- arithmetic ----------------------------------------------------------------------------------------------------
+    # Arithmetic
 
     def binary(self, op: ast.operator, a: Value, b: Value, node: ast.AST) -> Value:
         sign, function = _OPERATORS[type(op)]
@@ -624,7 +630,7 @@ _CHECKED = {ast.Add: "add", ast.Sub: "subtract", ast.Mult: "multiply"}
 
 
 def _bounds(op: ast.operator, a: tuple[int, int] | None, b: tuple[int, int] | None) -> tuple[int, int] | None:
-    """What an operation on ints is at least and at most."""
+    """Return the smallest and largest result of an operation on ints."""
     if b is None or a is None and not isinstance(op, ast.Mod):
         return None
     match op:
@@ -651,7 +657,7 @@ def _bounds(op: ast.operator, a: tuple[int, int] | None, b: tuple[int, int] | No
 
 
 def _is_no_value(node: ast.expr) -> bool:
-    """A slice or `...`, between brackets."""
+    """Whether a part between brackets is a slice or `...`."""
     return isinstance(node, ast.Slice) or isinstance(node, ast.Constant) and node.value is ...
 
 
@@ -660,5 +666,5 @@ def is_changeable(item: Any) -> bool:
 
 
 def _in_a_list(answer: Any) -> Any:
-    """An iterator would be used up by the first who reads it."""
+    """Turn an iterator into a list, because the first reader would use it up."""
     return list(answer) if hasattr(type(answer), "__next__") else answer

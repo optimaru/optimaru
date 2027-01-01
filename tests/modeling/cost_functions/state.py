@@ -88,7 +88,7 @@ def reads_the_clock(unit, members):
 
 @cases.refused("`now` answers differently every time", at="return datetime")
 def reads_the_date(unit, members):
-    return datetime.datetime.now().microsecond + len(members)
+    return datetime.datetime.now().microsecond + len(members)  # noqa: DTZ005
 
 
 @cases.refused("an iterator of the caller's is used up", at="return next")
@@ -102,7 +102,7 @@ def changes_its_default(unit, members, acc=[]):  # noqa: B006
     return len(members)
 
 
-# -- what is changed is the function's own -------------------------------------------------------
+# What is changed is the function's own
 
 
 @cases.add
@@ -170,7 +170,7 @@ def function_inside_that_assigns(unit, members):
     return total
 
 
-# -- statements that have no translation ---------------------------------------------------------
+# Statements that have no translation
 
 
 @cases.refused("`try`", at="try:")

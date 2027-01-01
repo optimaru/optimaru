@@ -1,7 +1,6 @@
-"""Use-case-local engine/CP-SAT comparison.
+"""Engine vs CP-SAT comparison for bed allocation.
 
-The formulation, deterministic comparison instances, and CLI entry point live
-together in this use-case package.
+Both solvers get the same instances and the same time.
 """
 
 from __future__ import annotations
@@ -16,7 +15,6 @@ from cpsat_plugins.benchmark import run_cli, seeded
 
 NAME = "bed-allocation"
 PACKAGE = "optimaru.bed_allocation"
-CPSAT_EXACT = True
 CPSAT_CAVEAT = ""
 
 SPECIALTIES = ["Specialty1", "Specialty2", "Specialty3"]
@@ -155,7 +153,7 @@ def solve_engine(problem: Any, seconds: float, seed: int) -> None:
 
 def self_report(problem: Any) -> tuple[float, ...]:
     """Folded to the two levels `optimaru.bed_allocation.constraints.score` reports
-    (medium rides in soft at 1e9 — see the package docstring)."""
+    (medium rides in soft at 1e9, see the package docstring)."""
     score = problem.score
     return (score.hard, score.medium * 10**9 + score.soft)
 

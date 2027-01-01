@@ -10,15 +10,6 @@ the reported score always comes from the engine's own calculator.
 
 ## Engine comparison
 
-The comparison runner is owned by this use case. It builds deterministic
-instances, gives both backends the same solve budget, and re-scores both answers
-with the engine evaluator.
-
-```sh
-uv run employee-scheduling-compare --seconds 10
-uv run employee-scheduling-compare --instance demo --seconds 2 --json
-```
-
 `optimaru.employee_scheduling.constraint_costs(schedule, constraints)` works on an engine
 schedule and a constraint list, while the runner hands over a request, so
 `external_solver.employee_scheduling` provides the `constraint_costs(request)` the

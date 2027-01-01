@@ -40,8 +40,8 @@ class FacilityLoads final : public optimaru::UnitLoads {
 public:
     static constexpr const char* kKey = "fl.loads";
 
-    void resetOnce(const FacilityLocationProblem& problem) {
-        if (!claimReset()) return;
+    void reset_once(const FacilityLocationProblem& problem) {
+        if (!claim_reset()) return;
         detail::requirePrepared(problem);
         reset(
                 problem.facilityCount(), problem.consumerCount(),

@@ -34,7 +34,7 @@ The dates follow: a job starts when its predecessors are done, plus its delay, a
 | job `project_id`, `job_type` ("STANDARD") | `"SOURCE"` and `"SINK"` are the start and the end of a project, each with one mode of duration 0 |
 | job `successor_job_ids` ([]) | the jobs that may start only when this one has ended |
 | job `execution_modes` | at least one, each with an `id`, a `duration` in days and `resource_requirements` (`resource_id`, `requirement`) |
-| allocation `job_id`, `pinned` (false) | exactly one allocation per job. A pinned one keeps its mode and delay. SOURCE and SINK are always pinned |
+| allocation `job_id`, `pinned` (false) | exactly one allocation per job. A pinned one keeps its mode and delay, and needs both. SOURCE and SINK are always pinned |
 | `delay_range_size` (500) | delays run from 0 to this minus 1 |
 
 A solved allocation also has its `start_date` and `end_date`. These raise `ValueError`:
@@ -114,7 +114,7 @@ again = pj.solve(pj.with_initial_solution(schedule, result), time_limit_seconds=
 | `model/domain.hpp` | the problem, its `optimaru::SolutionTraits` (**assignment** shape: one number per allocation for mode and delay) and the score levels |
 | `score/constraint/` | one component per constraint, and in `schedule_dates.hpp` the dates they share; `constraints.hpp` assembles the default set |
 | `score/calculation/score_calculator.cpp` | the full recompute, the reference the components are checked against |
-| `move/custom/moves.hpp` | `SerialScheduleMove`, an example of a move |
+| `move/custom/serial_schedule_move.hpp` | `SerialScheduleMove`, an example of a move |
 | `move/custom/serial_schedule.hpp` | `serialSchedule` and `serialScheduleInOrder`: turn an order of the allocations into a schedule. A move of your own can call them |
 | `solver.cpp` | the engine setup; register a move in `registerMoves()`. `engineConfig.construction.difficulty` orders the allocations for the start |
 

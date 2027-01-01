@@ -1,4 +1,4 @@
-"""Lists, tuples, dicts and sets: the caller's, which are read from tables, and the function's own."""
+"""Lists, tuples, dicts and sets: the caller's, which are read from tables, and those the function makes itself."""
 
 from __future__ import annotations
 
@@ -19,6 +19,7 @@ from .values import (
     Indexed,
     Items,
     Keyed,
+    Later,
     Maybe,
     Method,
     Never,
@@ -31,25 +32,16 @@ from .values import (
     cell_type,
 )
 
-__all__ = ["Containers", "Later"]
+__all__ = ["Containers"]
 
 _LISTS = {"list", "tuple", "range", "ndarray", "array", "str", "deque"}
 
 
-class Later:
-    """A line that is written before all of it is known."""
-
-    text = ""
-
-    def __str__(self) -> str:
-        return self.text
-
-
 class Containers(NumpyCalls):
-    # -- one element after the other -----------------------------------------------------------------------------------
+    # Loops
 
     def elements(self, value: Value, node: ast.AST) -> Indexed | Stream:
-        """What a loop over the value goes through."""
+        """The elements that a loop over the value visits."""
         match value:
             case Indexed() | Stream():
                 return value
@@ -87,7 +79,7 @@ class Containers(NumpyCalls):
         return item
 
     def each(self, value: Value, body: Callable[[Value], None], node: ast.AST) -> None:
-        """Writes the loop over a value, with what `body` writes for an element."""
+        """Write a loop over the value. `body` writes the code for one element."""
         if isinstance(value, Never):
             self.ask()
             return
@@ -113,7 +105,7 @@ class Containers(NumpyCalls):
         line.text = f"for (Int {i} = 0; {i} < {size}; ++{i}) {{"
 
     def _slots(self, value: Keyed, body: Callable[[Value], None], node: ast.AST) -> None:
-        """The loop over a set, in the order that Python has the keys in."""
+        """Write a loop over a set, in the order in which Python visits it."""
         before, line, i, start = Later(), Later(), self.fresh("i"), len(self._altered)
         self.emit(before)
         self.emit(line)
@@ -129,18 +121,18 @@ class Containers(NumpyCalls):
         line.text = f"for (Int {i} = {value.code}.next(-1); {i} >= 0; {i} = {step}) {{"
 
     def goes_through(self, start: int, source: Indexed, node: ast.AST) -> None:
-        """After a loop of another form over the elements: nothing that they are read from has changed in it."""
+        """Refuse a loop that has changed what it iterates over since `start`. For loops that `each` does not write."""
         changed = self.altered(start, self.reads(source))
         if changed:
             raise Refused(f"`{self.python_name(min(changed))}` is changed in a loop over it", node)
 
     @staticmethod
     def python_name(code: str) -> str:
-        """The name of a variable without the number that C++ has it with."""
+        """The Python name of a C++ variable, without the number at its end."""
         return code.rpartition("_")[0] or code
 
     def kept(self, value: Value, node: ast.AST | None = None) -> Value:
-        """The value as something that a variable or a list can have."""
+        """The value in a form that a variable or a list can store."""
         match value:
             case Indexed(once=False):
                 return self.listed(value, node)
@@ -179,10 +171,10 @@ class Containers(NumpyCalls):
         self.emit(f"{cell_type(made)} {name}({value.code});")
         return made
 
-    # -- places --------------------------------------------------------------------------------------------------------
+    # Places
 
     def _place(self, index: Value, source: Indexed, node: ast.AST) -> str:
-        """The place of an index, from the end when it is negative."""
+        """The index as a place in the list, counted from the end when it is negative."""
         number = self.number(index)
         if number is None or number.kind == "float":
             raise Refused(f"{self.describe(index)} as an index", node)
@@ -247,7 +239,7 @@ class Containers(NumpyCalls):
         raise Refused(f"a lookup with {self.describe(index)} that is computed", node)
 
     def _item_by_int(self, base: Obj, number: Num, node: ast.AST) -> Value:
-        """A dict with int keys, by an int that can be anything."""
+        """An item of a dict with int keys, for an int without known bounds."""
         keys = [key for key in base.pool.items[0] if type(key) is int]
         if not keys or max(keys) - min(keys) > FEW:
             raise Refused("a lookup with an int that is computed", node)
@@ -258,7 +250,7 @@ class Containers(NumpyCalls):
         return self.data.apply("item", operator.getitem, base, self.data.variable(span, code))
 
     def sliced(self, base: Value, parts: Sequence[Value], whole: ast.AST) -> Value:
-        """base[lower:upper:step], None where nothing is said."""
+        """base[lower:upper:step]. A part that is not given is None."""
         if any(isinstance(part, Never) for part in (base, *parts)):
             return NEVER
         none = self.data.constant(None, literal=True)
@@ -298,7 +290,7 @@ class Containers(NumpyCalls):
         return Indexed(count, lambda i: source.at(f"({start} {sign} {i}{by})"), source.limit, like=self._like(base))
 
     def _like(self, value: Value) -> type | None:
-        """list or tuple, when the value certainly is one."""
+        """list or tuple when the value certainly is one, otherwise None."""
         match value:
             case Items() | Indexed():
                 return value.like
@@ -310,7 +302,7 @@ class Containers(NumpyCalls):
         return None
 
     def equal_lists(self, a: Value, b: Value, unequal: bool, node: ast.AST) -> Value:
-        """a == b of two lists or two tuples."""
+        """a == b for two lists or two tuples."""
         likes = self._like(a), self._like(b)
         if None in likes:
             raise Refused(f"{self.describe(a)} == {self.describe(b)}", node)
@@ -324,10 +316,12 @@ class Containers(NumpyCalls):
         self.emit("}")
         return Num("bool", code=f"(!{name})" if unequal else name)
 
-    # -- changes in place ----------------------------------------------------------------------------------------------
+    # Changes in place
 
     def cell(self, base: Value, index: Value, node: ast.AST) -> tuple[str, Value, Callable[[Value], None]]:
-        """The place base[index] in C++, what is in it, and whom to tell when something wider goes in."""
+        """Refer to base[index] in C++ for a change in place. Returns the reference, the type stored there, and a
+        function that widens that type.
+        """
         if isinstance(base, Items) and base.grow is not None:
             self.changes(base)
             source = self.elements(base, node)
@@ -361,7 +355,7 @@ class Containers(NumpyCalls):
         return Refused(f"it changes `{ast.unparse(node)}`, which is not its own", node)
 
     def changes(self, base: Items | Keyed) -> None:
-        """Notes that a container is changed in place."""
+        """Record that a container is changed in place."""
         self.alters(base.code)
         self._changed_inside |= not base.code.isidentifier()  # it is in another one
 
@@ -393,10 +387,10 @@ class Containers(NumpyCalls):
             raise self.not_its_own(target.value) if isinstance(base, Obj) else Refused("`del`", target)
         self.changes(base)
 
-    # -- lists ---------------------------------------------------------------------------------------------------------
+    # Lists
 
     def concatenated(self, op: ast.operator, a: Value, b: Value, node: ast.AST) -> Value:
-        """a + b and a * n of lists."""
+        """a + b and a * n for lists."""
         if isinstance(op, ast.Add):
             parts = [self.elements(a, node), self.elements(b, node)]
             limits = [part.limit for part in parts]
@@ -441,7 +435,7 @@ class Containers(NumpyCalls):
         return self.listed(Stream(run, None if None in limits else sum(limits)), node)
 
     def _stream(self, node: ast.ListComp | ast.SetComp | ast.DictComp | ast.GeneratorExp) -> Stream:
-        """The elements of a comprehension; of a dict's, pairs."""
+        """The elements of a comprehension. A dict comprehension gives pairs."""
         frame, scopes = self.frame, list(self.frame.scopes)
         first = self.expression(node.generators[0].iter)
         limit = self.elements(first, node).limit if len(node.generators) == 1 and not isinstance(first, Never) else None
@@ -480,7 +474,7 @@ class Containers(NumpyCalls):
 
     @contextlib.contextmanager
     def within(self, frame: Any, scopes: list[dict[str, Value]]) -> Iterator[None]:
-        """Names mean what they do in `frame`, inside these comprehensions."""
+        """Look names up in `frame`, inside the comprehensions `scopes`, while the context is open."""
         before, before_scopes = self.frame, frame.scopes
         self.frame, frame.scopes = frame, scopes
         try:
@@ -495,10 +489,10 @@ class Containers(NumpyCalls):
         else:
             self.unpack(target, value, lambda part, item: self._bind(part, item, scope))
 
-    # -- dicts and sets ------------------------------------------------------------------------------------------------
+    # Dicts and sets
 
     def as_key(self, value: Value, node: ast.AST | None) -> Value:
-        """How a dict keeps a key: an int as it is, any other object by its number."""
+        """The type under which a dict stores a key: ints as they are, other objects by their number in the pool."""
         if isinstance(value, (Never, Num)):
             if isinstance(value, Num) and value.kind == "float":
                 raise Refused("a float that is computed as a key", node)
@@ -513,7 +507,7 @@ class Containers(NumpyCalls):
         return Obj(found.pool.flat)
 
     def key_code(self, base: Keyed, value: Value, node: ast.AST | None) -> str:
-        """The key as the dict keeps it, or a number that no key has."""
+        """The C++ of a key as the dict stores it, or a number that no key has."""
         if isinstance(value, Never):
             return "ask<Int>()"
         if isinstance(base.key, Never):
@@ -554,7 +548,7 @@ class Containers(NumpyCalls):
         line.text = f"{cell_type(made)} {name};"
         return dataclasses.replace(made, code=name, fresh=True, grow=None)
 
-    # -- sets ----------------------------------------------------------------------------------------------------------
+    # Sets
 
     def set_of(self, value: Value, node: ast.AST | None) -> Keyed:
         """A new set of the elements."""
@@ -573,7 +567,9 @@ class Containers(NumpyCalls):
         return dataclasses.replace(self.types.get(key, Keyed(NEVER, None)), code=name, fresh=True)
 
     def copied_set(self, value: Value, node: ast.AST | None, kind: Keyed | None = None, same: bool = False) -> Keyed:
-        """set(value) of a set; `kind`: with these keys; `same`: the very same set, whose order a copy can change."""
+        """Copy a set. `kind` gives the type of the keys. With `same`, the copy keeps the order of the original, which
+        set(value) can change.
+        """
         name = self.fresh()
         if not isinstance(value, Keyed):
             self.emit(f"Set {name};")
@@ -597,14 +593,14 @@ class Containers(NumpyCalls):
         return made
 
     def entry(self, base: Keyed, value: Value, node: ast.AST | None) -> str:
-        """The key and its hash, as a set wants them."""
+        """The C++ of a key and its hash, the two arguments that the methods of a set take."""
         if isinstance(base.key, Never) or isinstance(value, Never):
             return f"{self.key_code(base, value, node)}, Int{{0}}"
         key = self.hold(Num("int", code=self.key_code(base, value, node))).code
         return f"{key}, {f'hash_of({key})' if isinstance(base.key, Num) else self.data.hash(self.finite(value))}"
 
     def set_update(self, base: Keyed, other: Value, node: ast.AST | None) -> None:
-        """base |= other; the type of `base` has the keys of both."""
+        """base |= other. The type of `base` must already cover the keys of both."""
         if isinstance(other, Keyed) and other.value is None and other.key == base.key:
             self.emit(f"{base.code}.update({other.code});")
             return
@@ -623,7 +619,7 @@ class Containers(NumpyCalls):
         return isinstance(value, Keyed) and value.value is None
 
     def pairs(self, value: Keyed) -> Indexed:
-        """What .items() goes through."""
+        """The pairs that .items() iterates over."""
 
         def at(i: str) -> Value:
             return Tup((self.read(value.key, f"{value.code}.key({i})"), self._value_at(value, i)))
@@ -649,7 +645,7 @@ class Containers(NumpyCalls):
         return self.keyed(items, node) if isinstance(node, ast.Dict) else self.set_of(items, node)
 
     def _default(self, base: Keyed, node: ast.AST) -> Value:
-        """What a key that is not there reads as."""
+        """The value that a defaultdict or a Counter gives for a missing key."""
         make = base.default
         if make in (0, int):
             return Num("int", 0, 0, code="Int{0}")
@@ -696,7 +692,7 @@ class Containers(NumpyCalls):
         there = self._value_at(base, place.code)
         return self._merged(f"({place.code} >= 0)", there, [], default, [], node)
 
-    # -- membership and set operations ---------------------------------------------------------------------------------
+    # Membership and set operations
 
     def contains(self, item: Value, container: Value, node: ast.AST) -> Value:
         """item in container"""
@@ -739,7 +735,7 @@ class Containers(NumpyCalls):
         return Num("bool", code=name)
 
     def _int_among(self, item: Value, container: Obj, node: ast.AST) -> Value:
-        """An int that can be anything, in a set or list of the caller's."""
+        """Whether an int without known bounds is in a set or list of the caller's."""
         number = self.number(item)
         items = container.pool.items[0]
         if number is None or number.kind != "int" or container.axes or not hasattr(items, "__len__"):
@@ -757,7 +753,7 @@ class Containers(NumpyCalls):
         return Num("bool", code=f"({held} >= {first} && {held} - {first} < {size} && {self._code(self.truth(there))})")
 
     def compare_sets(self, op: ast.cmpop, a: Value, b: Value, node: ast.AST) -> Value:
-        """<=, <, >=, >, == and != of sets."""
+        """<=, <, >=, >, == and != for sets."""
         if isinstance(op, (ast.Gt, ast.GtE)):
             return self.compare_sets(ast.Lt() if isinstance(op, ast.Gt) else ast.LtE(), b, a, node)
         self._only_sets(a, b, node)
@@ -783,7 +779,7 @@ class Containers(NumpyCalls):
                 raise Refused(f"{self.describe(value)} where a set is needed", node)
 
     def combined(self, op: ast.operator, a: Value, b: Value, node: ast.AST) -> Value:
-        """|, &, - and ^ of sets, by the steps of setobject.c, which decide the order of the result."""
+        """|, &, - and ^ for sets. The steps are those of setobject.c, because they decide the order of the result."""
         self._only_sets(a, b, node)
         keys = [
             value.key if isinstance(value, Keyed) else self.as_key(self.elements(value, node).at("0"), node)
@@ -828,7 +824,7 @@ class Containers(NumpyCalls):
         return made
 
     def combined_into(self, op: ast.operator, base: Keyed, other: Value, node: ast.AST) -> Keyed:
-        """base |= other and the like: the same set, changed."""
+        """base |= other and the other operators in place, which change the same set."""
         if isinstance(op, ast.BitAnd):
             return self.combined(op, base, other, node)
         self._only_sets(base, other, node)
@@ -852,10 +848,8 @@ class Containers(NumpyCalls):
 
         self.each(other, step, node)
 
-    # -- order ---------------------------------------------------------------------------------------------------------
-
     def order(self, value: Value, node: ast.AST) -> Value:
-        """Numbers that are in the order of the values."""
+        """Numbers that sort in the same order as the values."""
         match value:
             case Never():
                 return value

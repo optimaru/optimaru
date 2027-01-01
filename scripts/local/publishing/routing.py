@@ -153,7 +153,7 @@ def _vrp_footer(what: str, protocols: list[dict], args: argparse.Namespace) -> s
     side = f", {jobs} runs side by side" if jobs > 1 else ""
     return (
         f"Measured {args.date} on {args.machine}, {protocol['seconds']:g} s per run, seed "
-        f"{protocol['seed']}, single-threaded{side}. Single runs — a snapshot, not a statistical study."
+        f"{protocol['seed']}, single-threaded{side}. Single runs, so a snapshot and not a statistical study."
     )
 
 

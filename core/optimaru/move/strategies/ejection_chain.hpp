@@ -24,28 +24,28 @@ namespace optimaru {
 // one move. On a tightly packed instance the only way to make room is a chain of swaps, each of
 // which is worse alone.
 //
-//  1. Seed. Half the time, when the source list (the unassigned pool) is not empty, insert one of
-//     its elements at its best position in another list, even if that breaks a hard constraint.
-//     Otherwise relocate a random element to the nearby position with the best soft score among
-//     those that break one. The repair may not put the element back.
+//  1. Seed. Half the time, when the unassigned list is not empty, insert one of its elements at
+//     its best position in another list, even if that breaks a hard constraint. Otherwise relocate
+//     a random element to the nearby position with the best soft score among those that break one.
+//     The repair may not put the element back.
 //  2. Repair. While the hard score is below where it started, apply the best strictly
 //     hard-improving relocate or swap out of the lists last touched, into the lists of nearby
 //     neighbours.
 //  3. Once the hard score is back, the acceptor judges the result. A chain that stalls, hits its
 //     step cap or uses up its evaluations is undone and counts as not applied.
 //
-// The repair never moves anything into the source list; that would only trade one unassigned
+// The repair never moves anything into the unassigned list; that would only trade one unassigned
 // element for another.
 template <typename Solution>
 class EjectionChain final : public MoveOperator<Solution> {
     using Traits = SolutionTraits<Solution>;
 
 public:
-    EjectionChain(ElementIndex<Solution>& index, const Neighborhoods& nearby, int source_list,
+    EjectionChain(ElementIndex<Solution>& index, const Neighborhoods& nearby, int unassigned_list,
                   int max_steps, int candidate_lists, std::int64_t max_evaluations)
         : index_(index),
           nearby_(nearby),
-          source_list_(source_list),
+          unassigned_list_(unassigned_list),
           max_steps_(std::max(1, max_steps)),
           candidate_lists_(std::max(1, candidate_lists)),
           max_evaluations_(std::max<std::int64_t>(1, max_evaluations)) {}
@@ -69,9 +69,9 @@ public:
             evaluations_ = 0;
             // Not always from the pool: an element that can never be placed would sink every
             // attempt.
-            const bool from_source = has_source(solution) && random_index(rng, 2) == 0;
-            const bool seeded = from_source ? seed_from_source(editor, rng)
-                                            : seed_infeasible_relocate(editor, rng, start);
+            const bool from_unassigned = has_unassigned(solution) && random_index(rng, 2) == 0;
+            const bool seeded = from_unassigned ? seed_from_unassigned(editor, rng)
+                                                : seed_infeasible_relocate(editor, rng, start);
             if (!seeded) return false;
             seed_element_ = applied_.front().element1;
             seed_origin_ = applied_.front().l1;
@@ -119,9 +119,9 @@ private:
     // A chain's operations are ListMoves: a Segment of length 1 (element1 from (l1, p1) to (l2,
     // p2)) or a Swap (element1 at (l1, p1) with element2 at (l2, p2)).
 
-    bool has_source(const Solution& solution) const {
-        return source_list_ >= 0 && source_list_ < Traits::list_count(solution) &&
-               Traits::list_size(solution, source_list_) > 0;
+    bool has_unassigned(const Solution& solution) const {
+        return unassigned_list_ >= 0 && unassigned_list_ < Traits::list_count(solution) &&
+               Traits::list_size(solution, unassigned_list_) > 0;
     }
 
     void undo_all(Editor<Solution>& editor) {
@@ -138,13 +138,13 @@ private:
     }
 
     // Relocation targets for `e`: the slots beside its nearby neighbours in other lists, plus each
-    // such list's end. `from` and the source list are never targets.
+    // such list's end. `from` and the unassigned list are never targets.
     void collect_relocations(const Solution& solution, int e, int from) {
         relocations_.clear();
         lists_.clear();
         for (int nb : nearby_.of(e)) {
             const int list = index_.list_of(nb);
-            if (list < 0 || list == from || list == source_list_) continue;
+            if (list < 0 || list == from || list == unassigned_list_) continue;
             const bool known = std::find(lists_.begin(), lists_.end(), list) != lists_.end();
             if (!known) {
                 if (static_cast<int>(lists_.size()) >= candidate_lists_) continue;
@@ -164,27 +164,29 @@ private:
         relocations_.push_back(slot);
     }
 
-    bool seed_from_source(Editor<Solution>& editor, std::mt19937_64& rng) {
+    bool seed_from_unassigned(Editor<Solution>& editor, std::mt19937_64& rng) {
         const Solution& solution = editor.solution();
-        const int size = Traits::list_size(solution, source_list_);
+        const int size = Traits::list_size(solution, unassigned_list_);
         const int p1 = random_index(rng, size);
-        const int e = Traits::element_at(solution, source_list_, p1);
+        const int e = Traits::element_at(solution, unassigned_list_, p1);
 
         bool found = false;
         ListMove best{};
         Score best_score;
-        // Targets never include the source list, so it does not matter whether `e` has been taken
-        // out yet.
-        collect_relocations(solution, e, source_list_);
+        // Targets never include the unassigned list, so it does not matter whether `e` has been
+        // taken out yet.
+        collect_relocations(solution, e, unassigned_list_);
         // All its neighbours are unassigned: try every list's end.
         if (relocations_.empty()) {
             for (int l = 0; l < Traits::list_count(solution); ++l) {
-                if (l != source_list_) relocations_.push_back({l, Traits::list_size(solution, l)});
+                if (l != unassigned_list_)
+                    relocations_.push_back({l, Traits::list_size(solution, l)});
             }
         }
         for (const Slot& slot : relocations_) {
             if (slot.position > Traits::list_size(solution, slot.list)) continue;
-            const ListMove op = ListMove::segment(source_list_, p1, 1, slot.list, slot.position, e);
+            const ListMove op =
+                    ListMove::segment(unassigned_list_, p1, 1, slot.list, slot.position, e);
             const Score score = evaluate(editor, op);
             ++evaluations_;
             if (!found || score > best_score) {
@@ -209,11 +211,11 @@ private:
         // A few draws to find a routed element, since the pool may be large.
         int e = -1;
         int from = -1;
-        for (int draw = 0; draw < 8 && (from < 0 || from == source_list_); ++draw) {
+        for (int draw = 0; draw < 8 && (from < 0 || from == unassigned_list_); ++draw) {
             e = random_index(rng, element_count);
             from = index_.list_of(e);
         }
-        if (from < 0 || from == source_list_) return false;
+        if (from < 0 || from == unassigned_list_) return false;
         const int p1 = index_.position_of(e);
 
         bool found = false;
@@ -244,15 +246,15 @@ private:
         const ListMove& last = applied_.back();
         active_.clear();
         active_.push_back(last.l2);
-        if (last.l1 != last.l2 && last.l1 != source_list_) active_.push_back(last.l1);
+        if (last.l1 != last.l2 && last.l1 != unassigned_list_) active_.push_back(last.l1);
 
         bool found = false;
         ListMove best{};
         Score best_score = current;
         auto consider = [&](const ListMove& op) {
             if (evaluations_ >= max_evaluations_ || returns_seed(op)) return;
-            // collect_relocations and lists_ skip the source list.
-            assert(op.l2 != source_list_);
+            // collect_relocations and lists_ skip the unassigned list.
+            assert(op.l2 != unassigned_list_);
             ++evaluations_;
             const Score score = evaluate(editor, op);
             if (score.hard > current.hard && (!found || score > best_score)) {
@@ -312,7 +314,7 @@ private:
 
     ElementIndex<Solution>& index_;
     const Neighborhoods& nearby_;
-    int source_list_;
+    int unassigned_list_;
     int max_steps_;
     int candidate_lists_;
     std::int64_t max_evaluations_;

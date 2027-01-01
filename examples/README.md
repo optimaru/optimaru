@@ -10,27 +10,18 @@ are saved with their outputs, so you can read them on GitHub without running any
 ## Run them
 
 ```bash
-pip install "optimaru>=0.13.0" matplotlib jupyter
+pip install -U optimaru matplotlib jupyter
 jupyter lab
 ```
 
 Or open one in Colab from the tables below: its first code cell installs optimaru and matplotlib when
 optimaru is missing, and does nothing where it is installed.
 
-Requires Python 3.11+ and optimaru 0.5.1 or later; the vehicle-routing and pickup-delivery notebooks
-need 0.6.0 or later, which takes depots and travel profiles, the last section of the order-picking
-notebook ("Another warehouse") needs 0.9.0 or later, which takes the layout, and the box-sizing and
-container-loading notebooks need 0.9.0 or later, the first release with `optimaru.box_sizing` and
-`optimaru.container_loading`, and the school-timetabling notebook needs 0.13.0 or later, the
-release whose school-timetabling Python API it uses. Each notebook
-stands alone, so you can download a single file and run it.
+Requires Python 3.11+ and a current optimaru. Each notebook stands alone, so you can download a single
+file and run it.
 
-Most solves stop on a time limit, so your scores and charts can differ a little from the saved outputs,
-depending on your machine. The saved outputs come from optimaru 0.5.1 (the two routing notebooks: 0.6.0;
-the last section of the order-picking notebook, box sizing and container loading: the checkouts that
-added them, before 0.9.0) on macOS (Apple silicon).
-Regenerate them there, so that a re-run changes only what the engine changed. On another platform the
-same seed can take a different path, even in a solve with a step limit.
+The saved outputs come from several versions of optimaru and most solves stop on a time limit, so your scores and
+charts can differ a little from them.
 
 ## Where to start
 
@@ -102,7 +93,6 @@ explained notebook, and the others follow the same outline:
 - [`modeling.ipynb`](modeling.ipynb): a problem none of the use cases covers, written in Python
   with `optimaru.modeling` (a knapsack and a vehicle routing problem rebuilt and checked against
   the use cases, then routing under uncertain travel times scored by the CVaR of its lateness).
-  It needs a release with `optimaru.modeling`; its outputs come from the checkout that added it.
   The guide is [`docs/modeling.md`](../docs/modeling.md).
 - [`moves/knapsack_moves.cpp`](moves/knapsack_moves.cpp) and
   [`moves/vehicle_routing_moves.cpp`](moves/vehicle_routing_moves.cpp), walked through in

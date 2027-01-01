@@ -249,7 +249,7 @@ The level decides the total a term joins: hard `missingSkillTotal`, medium `unas
 - `test_weight_none_means_the_component_default`: its list of default weights.
 - `ta_test.cpp`: add a violating and a clean case. No case there checks `soft2` on a list that mixes customers.
 - The tables and counts in [README.md](README.md) and [python.md](python.md), the C++ comments (`domain.hpp` says what soft[2] holds) and the Python docstrings.
-- The CP-SAT model, [`external_solver.task_assigning.constraints`](https://github.com/optimaru/external-solver/blob/v0.3.1/src/external_solver/task_assigning/constraints.py) in external-solver, and then the published results of [`benchmarks/task-assigning`](../../../benchmarks/task-assigning) and `CHANGELOG.md`. Until the model has the constraint, the benchmark compares two objectives.
+- The published results of [`benchmarks/task-assigning`](../../../benchmarks/task-assigning) and `CHANGELOG.md`. The CP-SAT model of the benchmark stays as it is, because [external-solver](https://github.com/optimaru/external-solver) is frozen. Say so in the pull request: the benchmark then compares two objectives.
 
 ## 6. Measure
 
@@ -312,6 +312,6 @@ There is no C++ quality bench. To compare the default before and after step 5, s
 | `cpp/ta/score/constraint/common.hpp` | | | a term of `TaskChains`, if it joins | |
 | `cpp/ta/score/calculation/score_calculator.cpp` | | | | the term |
 | `tests/task_assigning/cpp/ta_test.cpp` | | | | new cases |
-| external-solver, `benchmarks/task-assigning` | | | | the same constraint, results |
+| `benchmarks/task-assigning` | | | | results |
 
 Moves and the construction are a different subject: [Extending](README.md#extending) in the guide.

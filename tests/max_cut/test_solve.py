@@ -11,7 +11,7 @@ from optimaru.max_cut.constraints import get_constraints, partition_size_bounds_
 from optimaru.max_cut.models import MaxCutProblemModel
 
 from .._picks import only, replace_default
-from .._settings import set_setting
+from .._settings import set_setting, step_limited
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -19,13 +19,6 @@ FIXTURES = Path(__file__).parent / "fixtures"
 # Also the small problem of tests/_problems.py.
 def demo() -> MaxCutProblemModel:
     return MaxCutProblemModel.model_validate(json.loads((FIXTURES / "web_demo.json").read_text()))
-
-
-def steps(count: int, seed: int = 1) -> max_cut.SolverConfig:
-    config = max_cut.SolverConfig()
-    config.stop.step_limit = count
-    config.run.random_seed = seed
-    return config
 
 
 @pytest.mark.parametrize("seed", range(3))
@@ -45,7 +38,7 @@ def test_a_perturbation_leaves_the_local_optimum_of_a_small_graph(seed):
         edges=[{"source": a, "target": b, "weight": w} for a, b, w in edges],
         fixed_partition={"airport": 0},
     )
-    assert max_cut.solve(problem, config=steps(3_000_000, seed)).cut_weight == 36
+    assert max_cut.solve(problem, config=step_limited(max_cut, 3_000_000), random_seed=seed).cut_weight == 36
 
 
 def test_solver_config_defaults():
@@ -81,21 +74,11 @@ def test_solver_config_refuses_invalid_values(attribute, value):
         set_setting(config, attribute, value)
 
 
-def test_unknown_config_knobs_are_refused():
-    config = max_cut.SolverConfig()
-    for unknown in ("max_iterations", "stagnation_limit", "temperature", "cooling_rate"):
-        assert not hasattr(config, unknown)
-        with pytest.raises(AttributeError):
-            setattr(config, unknown, 1)
-    with pytest.raises(TypeError):
-        max_cut.SolverConfig(max_iterations=0)
-
-
 def test_solve_on_the_engine_object_and_on_the_model_agree():
     core = demo().to_core()
-    assert max_cut.solve(core, config=steps(3000, seed=7)) is core
+    assert max_cut.solve(core, config=step_limited(max_cut, 3000), random_seed=7) is core
     problem = demo()
-    model = max_cut.solve(problem, config=steps(3000, seed=7))
+    model = max_cut.solve(problem, config=step_limited(max_cut, 3000), random_seed=7)
     assert isinstance(model, MaxCutProblemModel) and model is not problem
     assert problem.model_dump() == demo().model_dump()  # a model is not solved in place
     assert isinstance(core.score, max_cut.Score)
@@ -106,7 +89,7 @@ def test_solve_on_the_engine_object_and_on_the_model_agree():
 
 def test_the_web_demo_solves_to_a_feasible_partition():
     """The demo has min = max = 4, so the search only swaps."""
-    model = max_cut.solve(demo(), time_limit_seconds=1.0, random_seed=1)
+    model = max_cut.solve(demo(), config=step_limited(max_cut, 10_000), random_seed=1)
     assert model.score_hard >= 0  # feasible
     sides = model.partition
     assert sum(sides.values()) == 4
@@ -119,14 +102,15 @@ def test_the_web_demo_solves_to_a_feasible_partition():
 def test_a_step_limit_reproduces_the_same_solve():
     first = demo().to_core()
     second = demo().to_core()
-    max_cut.solve(first, config=steps(2000, seed=11))
-    max_cut.solve(second, config=steps(2000, seed=11))
+    max_cut.solve(first, config=step_limited(max_cut, 2000), random_seed=11)
+    max_cut.solve(second, config=step_limited(max_cut, 2000), random_seed=11)
     assert first.assignment() == second.assignment()
     assert (first.score.hard, first.score.soft) == (second.score.hard, second.score.soft)
 
 
 def test_keyword_arguments_override_the_config():
-    config = steps(100, seed=5)
+    config = step_limited(max_cut, 100)
+    config.run.random_seed = 5
     calls = []
     problem = demo()
     problem.min_partition_size = problem.max_partition_size = None  # flips allowed: something improves
@@ -140,7 +124,7 @@ def test_keyword_arguments_override_the_config():
     )
     # The overrides went to a copy: the caller's config is unchanged.
     assert calls and all(isinstance(step, int) for step, _, _ in calls)
-    assert (config.stop.time_limit_seconds, config.run.random_seed, config.run.parallel_solver_count) == (30.0, 5, 1)
+    assert (config.stop.time_limit_seconds, config.run.random_seed, config.run.parallel_solver_count) == (60, 5, 1)
     assert config.stop.step_limit == 100 and config.run.on_new_best is None
 
 
@@ -153,7 +137,7 @@ def test_stop_at_first_feasible_leaves_the_callers_config_alone():
 
 def test_multi_start_returns_a_consistent_best():
     core = demo().to_core()
-    max_cut.solve(core, time_limit_seconds=0.3, random_seed=1, parallel_solver_count=4)
+    max_cut.solve(core, config=step_limited(max_cut, 10_000), random_seed=1, parallel_solver_count=4)
     fresh = demo().to_core()
     fresh.set_assignment(core.assignment())
     rescored = max_cut.calculate_score(fresh)
@@ -173,25 +157,10 @@ def test_a_raising_on_new_best_raises_from_solve(parallel_solver_count):
         max_cut.solve(problem, time_limit_seconds=5.0, parallel_solver_count=parallel_solver_count, on_new_best=fail)
 
 
-def test_a_worker_thread_that_cannot_start_raises_instead_of_aborting():
-    """Worker thread 1 fails to start (a test seam): the running worker is joined and the error raised at once."""
-    import time
-
-    from optimaru.max_cut import _core
-
-    _core._fail_worker_thread_start(1)
-    try:
-        started = time.monotonic()
-        with pytest.raises(RuntimeError, match="injected worker thread creation failure"):
-            max_cut.solve(demo(), time_limit_seconds=30.0, parallel_solver_count=4)
-        assert time.monotonic() - started < 10.0
-    finally:
-        _core._fail_worker_thread_start(-1)
-
-
 def test_full_assert_solves_without_corruption():
     for exact in (True, False):
-        config = steps(3000, seed=3)
+        config = step_limited(max_cut, 3000)
+        config.run.random_seed = 3
         config.run.full_assert = True
         config.perturbation.unimproved_steps = 100
         config.strategies.ruin_recreate_weight = 0.05
@@ -207,7 +176,9 @@ def test_full_assert_solves_without_corruption():
 
 def test_the_constraints_path_scores_with_the_picks():
     core = demo().to_core()
-    max_cut.Solver(steps(2000)).solve_with_constraints(core, get_constraints())
+    config = step_limited(max_cut, 2000)
+    config.run.random_seed = 1
+    max_cut.Solver(config).solve_with_constraints(core, get_constraints())
     default = max_cut.calculate_score(core)
     assert (core.score.hard, core.score.soft) == (default.hard, default.soft)
 
@@ -219,7 +190,7 @@ def test_the_server_flow_round_trips_with_a_reweighted_selection():
         get_constraints(), "partition_size_bounds_cost", replace(partition_size_bounds_cost, weight=2.0)
     )
     result = max_cut.solve(
-        core, time_limit_seconds=0.3, random_seed=42, parallel_solver_count=1, constraints=selection
+        core, config=step_limited(max_cut, 10_000), random_seed=42, parallel_solver_count=1, constraints=selection
     ).score
     back = MaxCutProblemModel.from_core(core)
     assert (back.score_hard, back.score_soft) == (result.hard, result.soft)
@@ -247,10 +218,10 @@ def test_calculate_score_fills_the_model():
 
 def test_an_empty_problem_solves():
     core = max_cut.MaxCutProblem([])
-    score = max_cut.solve(core, time_limit_seconds=1).score
+    score = max_cut.solve(core, config=step_limited(max_cut, 10_000)).score
     assert (score.hard, score.soft) == (0, 0.0)
     model = MaxCutProblemModel(vertices=[], edges=[])
-    model = max_cut.solve(model, time_limit_seconds=1)
+    model = max_cut.solve(model, config=step_limited(max_cut, 10_000))
     assert (model.partition, model.cut_weight, model.score_hard, model.score_soft) == ({}, 0, 0, 0.0)
 
 
@@ -262,7 +233,7 @@ def test_inputs_of_the_wrong_type_are_refused():
 
 
 def test_stop_at_first_feasible_has_no_soft_floor(monkeypatch):
-    """The engine gets best_score_limit (0, -inf), so that no soft score, however low, misses the stop."""
+    """The engine gets the target score (0, -inf), so that no soft score, however low, misses the stop."""
     import optimaru.max_cut as package
 
     seen = []

@@ -1,5 +1,5 @@
 // Tests of the employee-scheduling constraint components and of the moves a build can register.
-// test_constraint_costs.py checks the raw cost of every constraint by hand.
+// test_constraints.py checks the raw cost of every constraint by hand.
 #include <algorithm>
 #include <cctype>
 #include <chrono>
@@ -35,6 +35,7 @@ namespace {
 
 using optimaru::testing::check;
 using optimaru::testing::failures;
+using optimaru::testing::throwsInvalid;
 
 bool sameScore(const Score& a, const Score& b) {
     const double tolerance = 1e-6 * std::max(1.0, std::fabs(b.soft));
@@ -42,16 +43,6 @@ bool sameScore(const Score& a, const Score& b) {
 }
 
 std::string str(const Score& s) { return s.str(); }
-
-template <typename F>
-bool throwsInvalid(F&& f) {
-    try {
-        f();
-    } catch (const std::invalid_argument&) {
-        return true;
-    }
-    return false;
-}
 
 Minutes at(int day, int hour) { return static_cast<Minutes>(day) * MINUTES_PER_DAY + hour * 60; }
 
@@ -322,7 +313,7 @@ void verifyPinnedShifts() {
             }
         } catch (const optimaru::ScoreMismatchError& e) {
             corrupted = true;
-            std::printf("  ScoreCorruptionError: %s\n", e.what());
+            std::printf("  ScoreMismatchError: %s\n", e.what());
         }
         EmployeeSchedule copy = s;
         const Score full = ScoreCalculator::score(copy);
@@ -856,6 +847,7 @@ void verifyRepeatsAndOffsets() {
         EmployeeSchedule s = buildRoster(17);
         Solver::Config config;
         config.time_limit = std::chrono::seconds(2);
+        config.step_limit = 5000;
         config.seed = 5;
         config.score_checks = optimaru::ScoreChecks::Full;
         DecomposedCalculator calc;
@@ -866,9 +858,9 @@ void verifyRepeatsAndOffsets() {
             solver.solve(s, calc);
         } catch (const optimaru::ScoreMismatchError& e) {
             corrupted = true;
-            std::printf("  ScoreCorruptionError: %s\n", e.what());
+            std::printf("  ScoreMismatchError: %s\n", e.what());
         }
-        check(!corrupted, "2s FULL_ASSERT solve with repeated, shifted components");
+        check(!corrupted, "FULL_ASSERT solve with repeated, shifted components");
         DecomposedCalculator fresh;
         addRepeatedShifted(fresh);
         check(!corrupted && sameScore(s.score, score(fresh, s)),
@@ -927,7 +919,7 @@ void verifyWindowPartnerOptions() {
                     s = solve(config, plugin);
                 } catch (const optimaru::ScoreMismatchError& e) {
                     corrupted = true;
-                    std::printf("  ScoreCorruptionError: %s\n", e.what());
+                    std::printf("  ScoreMismatchError: %s\n", e.what());
                 }
                 EmployeeSchedule copy = s;
                 check(!corrupted && sameScore(s.score, ScoreCalculator::score(copy)),

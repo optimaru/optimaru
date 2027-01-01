@@ -24,8 +24,8 @@
 //   st_quality_bench crosscheck <crosscheck.sttxt>
 //     Scores the assignment the file carries (gen_quickstart's fixed
 //     instance, which exercises all six constraints) and prints
-//     "CROSSCHECK_SCORE=..." — pairs with school_timetabling_cpsat/evaluate.py,
-//     which re-scores the same instance from its JSON.
+//     "CROSSCHECK_SCORE=...". school_timetabling_cpsat/evaluate.py
+//     re-scores the same instance from its JSON.
 //     The scores must be identical.
 
 #include <algorithm>
@@ -46,12 +46,11 @@ using namespace st;
 
 namespace {
 
-// -------------------------------------------------------------------------
 // Instance file (gen_quickstart.to_text): "ST1", then the timeslots, rooms and
 // lessons sections, each headed by its name and count. A lesson carries its
 // assignment as timeslot and room indices, -1 -1 when unassigned.
-// NOTE: t.teacherUnavailable stays empty — see the file header.
-// -------------------------------------------------------------------------
+// t.teacherUnavailable stays empty (see the file header).
+
 // A whole non-negative number, or an error that names the argument.
 long long parseCount(const char* text, const char* name) {
     char* end = nullptr;
@@ -107,9 +106,7 @@ Timetable loadInstance(const std::string& path) {
     return t;
 }
 
-// -------------------------------------------------------------------------
 // Solution dump (read by evaluate.py).
-// -------------------------------------------------------------------------
 void dumpSolution(const Timetable& t, const std::string& path) {
     std::ofstream out(path);
     out << "{\n  \"solver\": \"cpp\",\n  \"score\": \"" << t.score.str()
@@ -180,7 +177,7 @@ int run(int argc, char** argv) {
         config.history_length = static_cast<std::size_t>(std::atoll(v));
     const auto t0 = std::chrono::steady_clock::now();
     // Sustained move-evaluation speed, estimated from the improvement
-    // trajectory (each engine step evaluates one move) — comparable with the
+    // trajectory (each engine step evaluates one move), comparable with the
     // "move evaluation speed (N/sec)" figure other local-search solvers report.
     long long lastStep = 0;
     long long lastMs = 0;

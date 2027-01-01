@@ -338,7 +338,7 @@ The same code, in fixed places, for a use case `<uc>` with the C++ namespace `<n
 | `ConflictCost`, `LoadBalanceCost` | one file each, `optimaru/<uc>/cpp/<ns>/score/constraint/<subject>_cost.hpp`, on the base in `common.hpp` there |
 | `constraints()` | `defaultConstraints()` in `optimaru/<uc>/cpp/<ns>/constraints.hpp`: what Python can pick from |
 | the knobs of step 1 | a spec class, `optimaru/<uc>/_constraints/<subject>_cost.py`; its import and default instance (`_DEFAULTS`) in `optimaru/<uc>/constraints.py` |
-| `LevelLoadMove`, `add_move_operator` | `optimaru/<uc>/cpp/<ns>/move/custom/`, registered in `solver.cpp`, with a switch in the `custom_moves` group (`optimaru/_config.py`) |
+| `LevelLoadMove`, `add_move_operator` | `optimaru/<uc>/cpp/<ns>/move/custom/`, registered in `solver.cpp`, with a switch in the `custom_moves` group (`bindings.cpp`) |
 | the checks in `main()` | `tests/<uc>/cpp/<ns>_plugin_test.cpp` and `tests/<uc>/test_constraint_specs.py` |
 
 A constraint with a default weight above 0 is on by default. It must then also go into the use case's full recompute,

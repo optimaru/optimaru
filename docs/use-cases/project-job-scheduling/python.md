@@ -56,7 +56,7 @@ config.run.random_seed = 42
 result = pj.solve(problem, config=config)
 ```
 
-The default time limit is 30 seconds. It also ends a solve that has a step limit. A pinned allocation without a mode gets the job's first mode and delay 0.
+The default time limit is 30 seconds. It also ends a solve that has a step limit. A pinned allocation without a mode raises `ValueError`; a SOURCE or SINK without one gets its first mode and delay 0.
 
 ## JSON in, JSON out
 

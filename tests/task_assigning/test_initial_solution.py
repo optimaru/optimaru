@@ -15,6 +15,8 @@ from optimaru.task_assigning.models import (
     with_initial_solution,
 )
 
+from .._settings import step_limited
+
 PATHS = [pytest.param(lambda: None, id="default"), pytest.param(get_constraints, id="constraints")]
 TASKS = ["t1", "t2", "t3", "t4", "t5", "t6"]
 # Every task to the slower employee, in reverse: the construction would never pick this.
@@ -42,7 +44,7 @@ def seed_of(tasks: dict[str, list[str]]) -> TaskAssigningSolutionModel:
 
 def solve(model, constraints=None, seconds: float = 0) -> TaskAssigningSolutionModel:
     """A zero time limit runs the construction and no search step."""
-    return ta.solve(model, time_limit_seconds=seconds, constraints=constraints)
+    return ta.solve(model, config=step_limited(ta, 10_000), time_limit_seconds=seconds, constraints=constraints)
 
 
 def assignment(solution: TaskAssigningSolutionModel) -> dict[str, list[str]]:
@@ -64,7 +66,7 @@ def test_a_complete_seed_comes_back_unchanged(constraints):
 
 @pytest.mark.parametrize("as_seed", [lambda s: s, lambda s: json.loads(json.dumps(s.model_dump(mode="json")))])
 def test_a_solved_result_feeds_back_as_model_and_as_json(as_seed):
-    solved = solve(problem(), seconds=0.1)
+    solved = solve(problem(), seconds=30)
 
     seeded = with_initial_solution(problem(), as_seed(solved))
 
@@ -150,7 +152,7 @@ def test_the_input_is_not_changed():
 def test_a_short_search_is_not_worse_than_its_seed(constraints):
     start = solve(with_initial_solution(problem(), seed_of(NOT_GREEDY)), constraints())
 
-    improved = solve(with_initial_solution(problem(), seed_of(NOT_GREEDY)), constraints(), seconds=0.2)
+    improved = solve(with_initial_solution(problem(), seed_of(NOT_GREEDY)), constraints(), seconds=30)
 
     assert score(improved) >= score(start)
 

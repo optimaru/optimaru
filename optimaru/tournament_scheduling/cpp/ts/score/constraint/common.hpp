@@ -20,7 +20,7 @@ namespace ts {
 // they are globals.
 //
 // The weight of a medium constraint is in medium units: the calculator applies the 1e6 of
-// kMediumFold. Both imbalances use optimaru::unfairnessFromAggregates, so an assembly gives the
+// kMediumFold. Both imbalances use optimaru::unfairness_from_aggregates, so an assembly gives the
 // same double as the full recompute.
 
 using DecomposedCalculator = optimaru::DecomposedObjective<TournamentSchedule>;
@@ -64,8 +64,8 @@ public:
     static constexpr const char* kKey = "ts.team_days";
 
     // Built once per calculator reset, from the current teams.
-    void resetOnce(const TournamentSchedule& schedule) {
-        if (!claimReset()) return;
+    void reset_once(const TournamentSchedule& schedule) {
+        if (!claim_reset()) return;
         schedule_ = &schedule;
         teamCount_ = schedule.teamCount();
         dayCount_ = schedule.dayCount();
@@ -135,7 +135,7 @@ private:
 struct TeamDaysConstraint : TsUnitConstraint {
     using TsUnitConstraint::TsUnitConstraint;
 
-    void on_reset(const TournamentSchedule& schedule) override { days_->resetOnce(schedule); }
+    void on_reset(const TournamentSchedule& schedule) override { days_->reset_once(schedule); }
     const char* shared_context_key() const override { return TeamDays::kKey; }
     std::unique_ptr<optimaru::SharedConstraintContext> create_shared_context() const override {
         return std::make_unique<TeamDays>();

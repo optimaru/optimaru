@@ -15,11 +15,9 @@
 //
 //   - A Lesson is one weekly period of a course; its only variable is the time slot.
 //   - Rooms are no variable: rooms of one type are interchangeable, so roomCapacityCost compares
-//     the
-//     demand with the number of rooms, and the rooms are assigned after the solve.
+//     the demand with the number of rooms, and the rooms are assigned after the solve.
 //   - A parallel group arrives merged: one Lesson per weekly period with the teachers of all
-//     sections,
-//     the sum of their room demands and one preference unit per member course.
+//     sections, the sum of their room demands and one preference unit per member course.
 //   - Fixed slots arrive as pinned lessons.
 //   - Every forbidden (lesson, slot) pair arrives in Lesson::allowedSlot.
 namespace st::canon {

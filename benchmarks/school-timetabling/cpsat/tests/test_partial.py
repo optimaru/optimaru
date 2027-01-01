@@ -2,8 +2,8 @@
 
 from helpers import course, make_problem, teacher
 
-from teacher_scheduling.partial import solve_partial, unassigned_courses
-from teacher_scheduling.solver.config import SolverConfig
+from school_timetabling_cpsat.model.partial import solve_partial, unassigned_courses
+from school_timetabling_cpsat.model.solver.config import SolverConfig
 
 
 def test_partial_solve_leaves_unassigned_instead_of_infeasible():

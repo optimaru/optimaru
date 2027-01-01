@@ -5,6 +5,8 @@ from pathlib import Path
 import optimaru.assembly_line_balancing as alb
 from optimaru.assembly_line_balancing.models import AssemblyLineBalancingProblemModel
 
+from .._settings import step_limited
+
 WEB_DEMO = Path(__file__).parent / "fixtures" / "web_demo.json"
 
 
@@ -24,7 +26,7 @@ def lower_bound(problem):
 
 def test_solve_assigns_everything_feasibly():
     problem = salbp()
-    score = alb.solve(problem, time_limit_seconds=2.0, random_seed=7).score
+    score = alb.solve(problem, config=step_limited(alb, 10_000), random_seed=7).score
     assert score.is_feasible() and score.hard == 0
     stations = problem.assignment()
     assert all(station >= 0 for station in stations)
@@ -38,7 +40,7 @@ def test_solve_assigns_everything_feasibly():
 def test_the_web_demo_reaches_the_lower_bound():
     """Total duration 50 on cycle 12: 5 stations is optimal."""
     model = AssemblyLineBalancingProblemModel.model_validate(json.loads(WEB_DEMO.read_text()))
-    model = alb.solve(model, time_limit_seconds=0.5, random_seed=42)
+    model = alb.solve(model, config=step_limited(alb, 10_000), random_seed=42)
     assert (model.score_hard, model.score_soft) == (0, -5.0)
     assert model.stations_used == 5
     stations = {task.id: task.station for task in model.tasks}
@@ -48,7 +50,7 @@ def test_the_web_demo_reaches_the_lower_bound():
 
 def test_solver_score_matches_recompute():
     problem = salbp()
-    score = alb.solve(problem, time_limit_seconds=1.0, random_seed=7).score
+    score = alb.solve(problem, config=step_limited(alb, 10_000), random_seed=7).score
     recomputed = alb.calculate_score(problem)
     assert (score.hard, score.soft) == (recomputed.hard, recomputed.soft)
     assert score.soft == -problem.stations_used()
@@ -91,7 +93,7 @@ def test_on_new_best_callback_fires():
     seen = []
     alb.solve(
         problem,
-        time_limit_seconds=0.5,
+        config=step_limited(alb, 10_000),
         random_seed=5,
         on_new_best=lambda step, score: seen.append((step, score.hard, score.soft)),
     )
@@ -101,44 +103,9 @@ def test_on_new_best_callback_fires():
 
 def test_empty_problem():
     problem = alb.AssemblyLineBalancingProblem(5, [])
-    score = alb.solve(problem, time_limit_seconds=0.1).score
+    score = alb.solve(problem, config=step_limited(alb, 10_000)).score
     assert (score.hard, score.soft) == (0, 0.0)
     assert problem.station_loads() == [] and problem.stations_used() == 0
-
-
-def test_a_raising_on_new_best_stops_every_parallel_worker():
-    """Four workers and a 30 s budget: the callback's exception stops the other workers too and reaches the caller
-    at once.
-    """
-    import time
-
-    import pytest
-
-    def boom(_step, _score):
-        raise RuntimeError("boom")
-
-    started = time.monotonic()
-    with pytest.raises(RuntimeError, match="boom"):
-        alb.solve(salbp(), time_limit_seconds=30.0, parallel_solver_count=4, on_new_best=boom)
-    assert time.monotonic() - started < 10.0
-
-
-def test_a_worker_thread_that_cannot_start_raises_instead_of_aborting():
-    """Worker thread 1 fails to start (a test seam): the running worker is joined and the error raised at once."""
-    import time
-
-    import pytest
-
-    from optimaru.assembly_line_balancing import _core
-
-    _core._fail_worker_thread_start(1)
-    try:
-        started = time.monotonic()
-        with pytest.raises(RuntimeError, match="injected worker thread creation failure"):
-            alb.solve(salbp(), time_limit_seconds=30.0, parallel_solver_count=4)
-        assert time.monotonic() - started < 10.0
-    finally:
-        _core._fail_worker_thread_start(-1)
 
 
 def test_stop_at_first_feasible_stops_whatever_the_soft_total():

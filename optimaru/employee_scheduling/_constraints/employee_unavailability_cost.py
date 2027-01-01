@@ -15,6 +15,6 @@ class EmployeeUnavailabilityCost(_Scoped):
         "One unit of cost is one minute; 0 means nobody works on a day they are unavailable."
     )
     description_ko = (
-        "직원이 근무할 수 없는 날에 걸친 배정 근무 시간을 분 단위로 더합니다(고정 근무는 세지 않습니다). "
+        "직원이 근무할 수 없는 날에 걸친 배정 근무 시간을 분 단위로 더합니다(고정 근무 제외). "
         "1분이 비용 1이며, 0이면 아무도 근무 불가일에 일하지 않습니다."
     )

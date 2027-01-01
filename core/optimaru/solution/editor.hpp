@@ -65,7 +65,7 @@ public:
         }
     }
 
-    // --- assignment shape ---
+    // Assignment shape
 
     // `value` -1 unassigns.
     void assign(int entity_index, int value) {
@@ -82,7 +82,7 @@ public:
     void begin_rollback() { objective_.begin_rollback(); }
     void end_trial(bool accepted) { objective_.end_trial(accepted); }
 
-    // --- sequence shape ---
+    // Sequence shape
 
     int remove(int list_index, int position) {
         if constexpr (kChecksWrites) check_position(list_index, position, 0);
@@ -140,7 +140,7 @@ public:
     void untrack_touched_lists() { track_touched_ = false; }
     const std::vector<int>& touched_lists() const { return touched_lists_; }
 
-    // --- scoring ---
+    // Scoring
 
     Score score() {
         ++work_;

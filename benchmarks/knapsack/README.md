@@ -2,10 +2,10 @@
 
 The [`knapsack`](../../docs/use-cases/knapsack) use case against **OR-Tools CP-SAT**
 ([`cpsat/`](cpsat), package `knapsack_cpsat`). The CP-SAT model implements the
-same constraints under the same names and units — one external-solver
+same constraints under the same names and units, one external-solver
 `ConstraintPlugin` per constraint ([`external_solver.knapsack.constraints`](https://github.com/optimaru/external-solver/blob/v0.3.1/src/external_solver/knapsack/constraints.py)), each a
 subclass of the domain spec with its defaults read from
-`knapsack.constraint_info()` — so both answers are rescored by the use case's
+`knapsack.constraint_info()`, so both answers are rescored by the use case's
 own evaluator. External-solver's `tests/knapsack/test_constraint_parity.py` pins every selection of
 small instances (and 200 random ones of a 10-item instance) and checks that each
 constraint's CP-SAT term equals the engine's `constraint_costs()` total (0 exactly
@@ -63,5 +63,5 @@ Every cell is the score of that solver's final solution under the use case's own
 | n5000 | 5000 items | **0hard/170341soft** | **0hard/170341soft** |
 | n5000-2 | 5000 items | **0hard/168536soft** | **0hard/168536soft** |
 
-Measured 2026-12-27 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 1. The engine runs single-threaded; CP-SAT uses 8 workers and its budget starts once its model is built. Single runs — treat small differences as noise. How the runs were made: [benchmarks/README.md](../README.md#publishing-results).
+Measured 2026-12-27 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 1. The engine runs single-threaded; CP-SAT uses 8 workers and its budget starts once its model is built. Single runs: treat small differences as noise. How the runs were made: [benchmarks/README.md](../README.md#publishing-results).
 <!-- results:end -->

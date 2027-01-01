@@ -2,9 +2,9 @@
 
 from helpers import NO_WEIGHTS, course, make_problem, quick_solve, slot, teacher
 
-from teacher_scheduling.domain.entities import Subject
-from teacher_scheduling.domain.enums import Weekday
-from teacher_scheduling.validate import compute_penalties, validate_timetable
+from school_timetabling_cpsat.model.domain.entities import Subject
+from school_timetabling_cpsat.model.domain.enums import Weekday
+from school_timetabling_cpsat.model.validate import compute_penalties, validate_timetable
 
 
 def _assert_penalties_match_hand_count(problem, timetable):

@@ -53,7 +53,7 @@ struct RouteWalks final : optimaru::ResetOnceContext {
     };
 
     void prepare(const PdpRoutePlan& plan) {
-        if (!claimReset()) return;
+        if (!claim_reset()) return;
         plan_ = &plan;
         stops_.clear();
         for (const Node& node : plan.nodes) {

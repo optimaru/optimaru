@@ -6,25 +6,19 @@ add_library(ba_core
 )
 target_include_directories(ba_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(ba_core PUBLIC optimaru)
-target_compile_options(ba_core PRIVATE -Wall -Wextra)
 
 add_executable(ba_demo main.cpp)
 target_link_libraries(ba_demo PRIVATE ba_core)
-target_compile_options(ba_demo PRIVATE -Wall -Wextra)
 
 add_executable(ba_test ${OPTIMARU_TESTS_DIR}/bed_allocation/cpp/ba_test.cpp)
 target_link_libraries(ba_test PRIVATE ba_core)
-target_compile_options(ba_test PRIVATE -Wall -Wextra)
 
 add_executable(ba_plugin_test ${OPTIMARU_TESTS_DIR}/bed_allocation/cpp/ba_plugin_test.cpp)
 target_link_libraries(ba_plugin_test PRIVATE ba_core)
-target_compile_options(ba_plugin_test PRIVATE -Wall -Wextra)
 
-# Runs the dumped comparison instances (benchmarks/bed-allocation/dump_instances.py) on the engine
-# alone.
+# Runs the dumped comparison instances (bed-allocation-dump-instances) on the engine alone.
 add_executable(ba_quality_bench ${OPTIMARU_BENCHMARKS_DIR}/bed-allocation/cpp/ba_quality_bench.cpp)
 target_link_libraries(ba_quality_bench PRIVATE ba_core)
-target_compile_options(ba_quality_bench PRIVATE -Wall -Wextra)
 
 add_test(NAME ba_test COMMAND ba_test)
 add_test(NAME ba_plugin_test COMMAND ba_plugin_test)

@@ -13,14 +13,3 @@ from external_solver.facility_location import solve
 
 solution = solve(problem, time_limit_seconds=10, random_seed=0)
 ```
-
-## Engine comparison
-
-The comparison runner is owned by this use case. It builds deterministic
-instances, gives both backends the same solve budget, and re-scores both answers
-with the engine evaluator.
-
-```sh
-uv run facility-location-compare --seconds 10
-uv run facility-location-compare --instance demo --seconds 2 --json
-```

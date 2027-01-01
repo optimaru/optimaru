@@ -1,10 +1,10 @@
-# Vehicle Routing: C++
+# Vehicle routing (C++)
 
 The C++ core of the [vehicle-routing](README.md) use case: the domain model, the scoring and the solve, on the generic engine in [`core/optimaru/`](../../../core/optimaru). It has no REST layer and no user interface.
 
 It lives in [`optimaru/vehicle_routing/cpp/`](../../../optimaru/vehicle_routing/cpp); the paths below are relative to `vrp/` in it. The tests are in [`tests/vehicle_routing/cpp/`](../../../tests/vehicle_routing/cpp). Derived from the Timefold Quickstarts `vehicle-routing` example (Apache-2.0; see the repository [NOTICE](../../../NOTICE)).
 
-## Build & run
+## Build and run
 
 ```sh
 cmake -B build -DOPTIMARU_USE_CASES=vehicle_routing && cmake --build build -j

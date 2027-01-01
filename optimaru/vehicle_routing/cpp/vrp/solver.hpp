@@ -163,12 +163,12 @@ private:
 
 // Checks the groups and orders: no group index below -1, a visit comes after visits of its own
 // group only (each named once, never itself), no cycle, and pickupVisitIndex is -1 or one of the
-// visits it comes after. Throws std::invalid_argument. Every solve and score runs it.
+// visits it comes after. Throws std::invalid_argument.
 void checkVisitGroups(const VehicleRoutePlan& plan);
 
 // Checks the profile visits: every Vehicle::profileVisitsIndex is -1 or an entry of
 // plan.profileVisits, and the entry's two lists hold visit indices in strictly increasing order,
-// none in both. Throws std::invalid_argument. Runs where checkVisitGroups runs.
+// none in both. Throws std::invalid_argument.
 void checkProfileVisits(const VehicleRoutePlan& plan);
 
 // Checks the indices and quantities; checkSchedulesAndLoads runs it first. Throws
@@ -191,9 +191,14 @@ void checkIndicesAndQuantities(const VehicleRoutePlan& plan);
 // - a reload stop has no demand, demands, group, visits it comes after or pickup;
 // - a backhaul is no reload stop, has no pickup and is no other visit's pickup.
 //
-// Sets minStartTime and maxEndTime of a visit with windows to the first start and the last end.
-// Runs where checkVisitGroups runs.
+// Sets oneWindowEach and loadProfiles, and minStartTime and maxEndTime of a visit with windows to
+// the first start and the last end.
 void checkSchedulesAndLoads(VehicleRoutePlan& plan);
+
+// What every solve and score does first: checkVisitGroups, checkProfileVisits and
+// checkSchedulesAndLoads, in this order. So it also sets the derived fields that the last one
+// names.
+void preparePlan(VehicleRoutePlan& plan);
 
 // Scores the plan as it stands on the default constraints: refreshes the derived fields and stores
 // plan.score. Throws std::invalid_argument for what solve() refuses.

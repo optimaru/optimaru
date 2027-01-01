@@ -4,7 +4,14 @@ import pytest
 
 from optimaru.vehicle_routing import disruption
 from optimaru.vehicle_routing.constraints import DisruptionCost, get_constraints
-from optimaru.vehicle_routing.models import RoutePlanRequest, disruption_reference, solve_request
+from optimaru.vehicle_routing.models import (
+    RoutePlanRequest,
+    disruption_reference,
+    explain_request,
+    recommend_request,
+    solve_request,
+    with_initial_solution,
+)
 
 from .test_initial_solution import problem, routes, solution_of
 
@@ -42,7 +49,7 @@ def test_what_the_request_no_longer_has_drops_out_of_the_reference():
 
 @pytest.mark.parametrize("as_dict", [False, True])
 def test_a_heavy_disruption_cost_keeps_the_reference_routes(as_dict):
-    request = problem(timelimit=0.3)
+    request = problem(time_limit_seconds=30)
     reference = solution_of(REFERENCE)
     given = reference.model_dump(mode="json") if as_dict else reference
     picks = [*get_constraints(), DisruptionCost(reference=given, weight=1e6)]
@@ -50,3 +57,11 @@ def test_a_heavy_disruption_cost_keeps_the_reference_routes(as_dict):
     now = routes(kept)
     assert all(set(route) <= set(now[vehicle]) for vehicle, route in REFERENCE.items())  # f is new
     assert disruption(request, kept, reference).changed == 0
+
+
+def test_recommend_and_explain_count_against_a_reference():
+    moved = solution_of({"v": ["a", "c"], "w": ["b", "d", "e"]}, unassigned=["f"])
+    request = with_initial_solution(problem(), moved)
+    picks = [*get_constraints(), DisruptionCost(reference=solution_of(REFERENCE), weight=1e6)]
+    assert recommend_request(request, "b", constraints=picks)[0]["list"] == "v"
+    assert explain_request(request, constraints=picks)["placed"][0]["id"] == "b"  # the one that moved gains most

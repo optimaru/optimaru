@@ -23,7 +23,7 @@ Python: [Modeling your own problem in Python](modeling.md).
 | <a id="adding-a-cost"></a>A constraint, and its rules, base classes and speed-ups | [2. The component](adding-a-cost.md#2-the-component) |
 | A constraint that is on by default | [4. The full recompute](adding-a-cost.md#4-the-full-recompute-on-by-default-costs-only) |
 | <a id="a-builds-own-moves"></a>Additions in a build, with no file of this repository changed | [Moves](build-extensions.md#a-builds-own-moves), [constraints](build-extensions.md#constraints-beyond-the-default-assembly), [settings and hooks](build-extensions.md#a-builds-own-run-settings-and-search-hooks) |
-| <a id="moved-headers"></a>New include paths for code from 0.19.1 or earlier | [Moved headers](moved-headers.md) |
+| <a id="moved-headers"></a>New include paths for code from an earlier version | [Moved headers](moved-headers.md) |
 
 `<uc>` is a use case's package name (`vehicle_routing`), `<ns>` its C++ namespace (`vrp`), `<slug>`
 its folder in the docs (`vehicle-routing`).
@@ -70,7 +70,7 @@ Python then picks it with `solve(problem, constraints=get_constraints([..., MyRu
 | The Python module `optimaru.<uc>._core`, and its stub | `optimaru/<uc>/cpp/bindings.cpp`, `optimaru/<uc>/_core.pyi` |
 | Constraint specs | `optimaru/<uc>/constraints.py`, `optimaru/<uc>/_constraints/` |
 | Python models (`to_core()`, `from_core()`) | `optimaru/<uc>/models.py` |
-| Python shared by the use cases | `optimaru/_constraint.py`, `_solve.py`, `_models.py`, `_config.py`, `_api.py` |
+| Python shared by the use cases | `optimaru/_constraint.py`, `_enterprise_constraint.py`, `_scoring.py`, `_solve.py`, `_models.py`, `_config.py`, `_api.py` |
 | Tests | `tests/<uc>/cpp/<ns>_test.cpp`, `tests/<uc>/cpp/<ns>_plugin_test.cpp`, `tests/<uc>/test_*.py` |
 | Guide | `docs/use-cases/<slug>/README.md`, `python.md` |
 

@@ -95,7 +95,7 @@ written that way.
 - Update the docs in the same pull request: the guide, the `_core.pyi` stubs, the notebook, and
   `CHANGELOG.md` for anything a user can see.
 - Leave `version` in `pyproject.toml` alone.
-- New source files start with the SPDX header.
+- New files in `core/` start with the two header lines `scripts/check_license_headers.py` asks for.
 - Format from the repository root (`pre-commit install` does it on every commit):
 
   ```sh

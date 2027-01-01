@@ -14,6 +14,8 @@ from optimaru.order_picking.models import (
     solve_request,
 )
 
+from .._settings import STEP_LIMITED
+
 
 def _spot(column: str, row: int) -> LocationModel:
     return LocationModel(column=column, shelving_row=1, side="LEFT", row=row)
@@ -23,7 +25,7 @@ def _request(*extra: OrderModel, seed: int = 1) -> OrderPickingRequest:
     spots = [("B", 2), ("C", 3), ("D", 1), ("D", 2), ("E", 1), ("A", 3)]
     items = [ProductModel(id=f"p{i}", volume=1000, location=_spot(*place)) for i, place in enumerate(spots)]
     return OrderPickingRequest(
-        time_limit_seconds=0.2,
+        solver_parameters=STEP_LIMITED,
         random_seed=seed,
         trolleys=[
             TrolleyModel(id=name, bucket_count=4, bucket_capacity=48000, location=_spot("A", 0)) for name in ("1", "2")

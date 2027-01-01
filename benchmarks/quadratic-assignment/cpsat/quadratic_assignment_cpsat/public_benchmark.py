@@ -163,7 +163,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.as_json:
         print(json.dumps(results, indent=2))
         return 0
-    print(f"QAPLIB — {args.seconds:g}s per solver, seed {args.seed}")
+    print(f"QAPLIB: {args.seconds:g}s per solver, seed {args.seed}")
     print(f"{'instance':<12} {'n':>4} {'solver':<9} {'objective':>14} {'QAPLIB BKS':>14} {'gap':>9} {'seconds':>9}")
     for result in results:
         for run in result["runs"]:

@@ -956,7 +956,7 @@ def types_of_an_element(unit, members):
     return sum(isinstance(W[i], np.integer) + 2 * isinstance(W[i], int) + 4 * (SK[unit, i] is True) for i in members)
 
 
-# -- the rest of the library ------------------------------------------------------------------------------------------
+# The rest of the library
 
 
 @cases.add

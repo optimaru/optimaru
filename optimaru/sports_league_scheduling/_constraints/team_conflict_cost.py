@@ -14,6 +14,6 @@ class TeamConflictCost(Constraint):
         "One unit of cost is one such pair; 0 means no team plays twice in a round."
     )
     description_ko = (
-        "같은 라운드에 열리면서 한 팀 이상이 겹치는 경기 쌍의 수이며, 두 팀이 모두 겹치는 쌍도 한 번만 셉니다. "
+        "같은 라운드에 열리면서 한 팀 이상이 겹치는 경기 쌍의 수이며, 두 팀이 모두 겹치는 쌍도 한 번만 계산합니다. "
         "해당 쌍마다 비용 1을 더하며, 0이면 한 라운드에 두 번 경기하는 팀이 없습니다."
     )

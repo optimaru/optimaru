@@ -51,5 +51,5 @@ Every cell is the score of that solver's final solution under the use case's own
 | huge-3 | 8000 parcels / 300 boxes / 12 types | **0hard/-122178402000soft** | **0hard/-122178402000soft** |
 | huge-4 | 8000 parcels / 300 boxes / 12 types | **0hard/-131846595875soft** | 0hard/-151307380875soft |
 
-Measured 2026-12-27 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 1. The engine runs single-threaded; CP-SAT uses 8 workers and its budget starts once its model is built. Single runs — treat small differences as noise. How the runs were made: [benchmarks/README.md](../README.md#publishing-results).
+Measured 2026-12-27 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 1. The engine runs single-threaded; CP-SAT uses 8 workers and its budget starts once its model is built. Single runs: treat small differences as noise. How the runs were made: [benchmarks/README.md](../README.md#publishing-results).
 <!-- results:end -->

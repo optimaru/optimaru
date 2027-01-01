@@ -35,9 +35,9 @@ public:
         // yet.
         bool value_hint = false;
 
-        // TeamCountMove: change the number of loaded teams in one move (see solver.cpp). Spreading
-        // the assignments over another number of teams can be a whole medium level better, and no
-        // change of a single assignment gets there.
+        // TeamCountMove: change the number of loaded teams in one move. Spreading the assignments
+        // over another number of teams can be a whole medium level better, and no change of a
+        // single assignment gets there.
         bool team_count_moves = true;
     };
 

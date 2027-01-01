@@ -11,7 +11,6 @@ from cpsat_plugins import benchmark
 class FakeCase:
     NAME = "fake"
     PACKAGE = "fake_package"
-    CPSAT_EXACT = True
     CPSAT_CAVEAT = ""
 
     @staticmethod

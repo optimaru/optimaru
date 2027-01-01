@@ -15,7 +15,6 @@ from cpsat_plugins.benchmark import run_cli, seeded
 
 NAME = "order-picking"
 PACKAGE = "optimaru.order_picking"
-CPSAT_EXACT = True
 CPSAT_CAVEAT = ""
 
 

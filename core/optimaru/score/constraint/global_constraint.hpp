@@ -4,24 +4,12 @@
 #ifndef OPTIMARU_SCORE_CONSTRAINT_GLOBAL_CONSTRAINT_HPP
 #define OPTIMARU_SCORE_CONSTRAINT_GLOBAL_CONSTRAINT_HPP
 
-#include <algorithm>
-#include <cassert>
-#include <cmath>
 #include <cstdint>
-#include <cstdio>
-#include <limits>
 #include <memory>
-#include <optional>
-#include <stdexcept>
 #include <string>
-#include <typeinfo>
-#include <unordered_map>
 #include <utility>
 #include <vector>
 
-#include "optimaru/solution/solution_traits.hpp"
-#include "optimaru/score/score.hpp"
-#include "optimaru/score/calculation/objective.hpp"
 #include "optimaru/score/levels.hpp"
 #include "optimaru/score/constraint/constraint_metadata.hpp"
 #include "optimaru/score/constraint/preview_pieces.hpp"

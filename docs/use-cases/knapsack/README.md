@@ -89,7 +89,7 @@ again = knapsack.solve(with_initial_solution(problem, solved), time_limit_second
 | `score/constraint/` | one component per constraint; `constraints.hpp` assembles the default set |
 | `score/calculation/score_calculator.cpp` | the full recompute, the reference the components are checked against |
 | `construct/construction.cpp` | the greedy; `tests/knapsack/reference_knapsack.py` holds the same rule, and tests compare them |
-| `move/custom/moves.hpp` | `CoreRepackMove` |
+| `move/custom/core_repack_move.hpp` | `CoreRepackMove` |
 | `solver.cpp` | the engine setup; register a move of your own in `registerMoves`. `custom_moves.share` is 0.001: the moves there cost much more than a flip |
 
 Build and test:

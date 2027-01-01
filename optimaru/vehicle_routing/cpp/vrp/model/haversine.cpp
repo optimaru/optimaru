@@ -47,11 +47,6 @@ Meters HaversineDrivingTimeCalculator::calculateDistance(const Location& from, c
     return calculateDistanceMeters(locationToCartesian(from), locationToCartesian(to));
 }
 
-Seconds HaversineDrivingTimeCalculator::calculateDrivingTime(const Location& from,
-                                                             const Location& to) {
-    return metersToDrivingSeconds(calculateDistance(from, to));
-}
-
 void HaversineDrivingTimeCalculator::fillMissingMatrices(VehicleRoutePlan& plan) {
     const std::size_t profiles =
             std::max<std::size_t>({plan.durationMatrices.size(), plan.distanceMatrices.size(), 1});

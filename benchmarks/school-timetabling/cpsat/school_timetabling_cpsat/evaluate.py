@@ -4,7 +4,7 @@ Rescores the solutions of both solvers (C++ engine / CP-SAT) with the same
 function and compares them with each solver's self-reported score. The rules
 are identical to the C++ ``score_calculator.cpp``:
 
-- hard: room_conflict_cost / teacher_conflict_cost / class_conflict_cost —
+- hard: room_conflict_cost / teacher_conflict_cost / class_conflict_cost:
   -1 times the sum of C(c, 2) over the lessons sharing a cell of that key.
 - soft: teacher_time_efficiency_cost (a reward) - teacher_room_change_cost
   (penalty) - class_subject_repeat_cost (penalty). "Consecutive periods" means

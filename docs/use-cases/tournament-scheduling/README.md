@@ -64,7 +64,7 @@ result = ts.solve(schedule, constraints=[
 
 - **Start**: slots are filled one by one, in list order, each with its best team.
 - **Moves**: change the team of one slot, swap the teams of two, ruin and recreate, and `TeamCountMove`.
-- **`TeamCountMove`** (`custom_moves.team_count`, on by default) empties or refills whole teams in one move. It reaches the fairer number of teams that single changes cannot. It assumes the two imbalance constraints at their default weights: turn it off when your picks leave both out, because it then only costs time.
+- **`TeamCountMove`** (`custom_moves.team_count`, on by default) empties or refills whole teams in one move. It reaches the fairer number of teams that single changes cannot. It assumes the two imbalance constraints at their default weights: turn it off when your picks leave both out, because it then only costs time. Picks without both hard constraints search without it.
 - A solve from nothing runs [late acceptance in stages](../../solving.md#late-acceptance-in-stages).
 
 ## Starting from an existing solution
@@ -92,7 +92,8 @@ print(result.score_hard, result.score_soft)
 | `model/domain.hpp` | the problem and its `optimaru::SolutionTraits` (**assignment** shape: the value is a team), the medium scale |
 | `score/constraint/` | one component per constraint, and the shared `TeamDays` counts in `common.hpp`; `constraints.hpp` assembles the default set |
 | `score/calculation/score_calculator.cpp` | the full recompute, the reference the components are checked against |
-| `solver.cpp` | the engine setup and `TeamCountMove`, the example to copy for a move. Register your own next to it. `construction.difficulty` in the engine settings places the hardest slots first |
+| `solver.cpp` | the engine setup; register a move of your own in `registerMoves`. `construction.difficulty` in the engine settings places the hardest slots first |
+| `move/custom/team_count_move.hpp` | `TeamCountMove`, the example to copy for a move |
 | `move/custom/team_count_targets.hpp` | the numbers of teams `TeamCountMove` aims for; a move of your own can include it |
 
 Build and test:

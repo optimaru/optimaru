@@ -154,7 +154,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.as_json:
         print(json.dumps(results, indent=2))
         return 0
-    print(f"Falkenauer u/t instances (OR-Library) — {args.seconds:g}s per solver, seed {args.seed}")
+    print(f"Falkenauer u/t instances (OR-Library): {args.seconds:g}s per solver, seed {args.seed}")
     print(
         f"{'instance':<12} {'items':>6} {'solver':<9} {'bins':>7} {'weight LB':>10} {'LB gap':>9} {'best':>6} {'BKS gap':>9} {'seconds':>9}"
     )

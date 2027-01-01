@@ -39,7 +39,7 @@ The engine keeps two numbers, and `constraints.score()` returns them:
 
 ```
 hard[0] -> hard, soft[0] -> medium, soft[1] and soft[2] -> soft
-engine.hard = hard  * 10^9 + soft0      # the medium level folds below hard (belowHard(10^9))
+engine.hard = hard  * 10^9 + soft0      # the medium level folds below hard (below_hard(10^9))
 engine.soft = soft1 * 10^7 + soft2      # squared_makespan_cost's default weight is 10^7
 ```
 

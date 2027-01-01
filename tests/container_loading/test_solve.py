@@ -18,6 +18,7 @@ from optimaru.container_loading.constraints import (
 from optimaru.container_loading.models import ContainerLoadingProblemModel
 
 from .._picks import replace_default
+from .._settings import step_limited
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -36,7 +37,7 @@ def cubes(count: int, containers: int, side: int = 5, space: int = 10) -> cl.Con
 
 def test_the_demo_is_feasible_and_every_box_stands_somewhere():
     problem = cl.generate_demo_data()
-    cl.solve(problem, time_limit_seconds=2.0, random_seed=0)
+    cl.solve(problem, config=step_limited(cl, 2_000), random_seed=0)
     assert problem.score.is_feasible()
     assert problem.unplaced_items() == []
     assert problem.containers_used() <= 3
@@ -55,7 +56,7 @@ def test_the_demo_is_feasible_and_every_box_stands_somewhere():
 def test_sixteen_cubes_fill_two_spaces():
     """Eight cubes of 5 fill a space of 10."""
     problem = cubes(16, 4)
-    cl.solve(problem, time_limit_seconds=1.0, random_seed=1)
+    cl.solve(problem, config=step_limited(cl, 2_000), random_seed=1)
     assert (problem.score.hard, problem.score.soft) == (0, -2.0)
     used = [container for container in problem.containers if container.placed_items]
     assert [container.fill_ratio for container in used] == [1.0, 1.0]
@@ -66,7 +67,7 @@ def test_an_item_that_fits_nowhere_is_reported_as_unplaced():
     problem = cl.ContainerLoadingProblem(
         [cl.Container("c0", 10, 10, 10)], [cl.Item("big", 11, 5, 5), cl.Item("ok", 5, 5, 5)]
     )
-    cl.solve(problem, time_limit_seconds=0.2, random_seed=1)
+    cl.solve(problem, config=step_limited(cl, 2_000), random_seed=1)
     assert (problem.score.hard, problem.score.soft) == (-1, -1.0)
     assert problem.unplaced_items() == [0]
     assert not problem.items[0].is_placed() and problem.items[0].container == -1
@@ -75,7 +76,7 @@ def test_an_item_that_fits_nowhere_is_reported_as_unplaced():
 
 def test_the_van_is_loaded_last_stop_first():
     """Three stops in one cargo space. Nothing stands on the glass."""
-    solved = cl.solve(van_route(), time_limit_seconds=2.0, random_seed=0)
+    solved = cl.solve(van_route(), config=step_limited(cl, 2_000), random_seed=0)
     assert (solved.score_hard, solved.score_soft) == (0, -1.0)
     by_id = {item.id: item for item in solved.items}
     assert all(item.container == "van-1" for item in solved.items)
@@ -175,7 +176,7 @@ def test_the_cheapest_cartons_that_hold_an_order_are_chosen():
     ]
     items = [cl.Item(f"box-{i}", 200, 150, 150, weight=500, group="order-1") for i in range(8)]
     problem = cl.ContainerLoadingProblem(containers, items)
-    cl.solve(problem, time_limit_seconds=2.0, random_seed=0)
+    cl.solve(problem, config=step_limited(cl, 2_000), random_seed=0)
     assert (problem.score.hard, problem.score.soft) == (0, -3.0)
     used = [container.id for container in problem.containers if container.placed_items]
     assert len(used) == 1 and used[0].startswith("medium")
@@ -184,7 +185,12 @@ def test_the_cheapest_cartons_that_hold_an_order_are_chosen():
 def test_on_new_best_reports_step_and_score():
     seen = []
     problem = cl.generate_demo_data()
-    cl.solve(problem, time_limit_seconds=1.0, random_seed=3, on_new_best=lambda step, score: seen.append((step, score)))
+    cl.solve(
+        problem,
+        config=step_limited(cl, 2_000),
+        random_seed=3,
+        on_new_best=lambda step, score: seen.append((step, score)),
+    )
     assert seen
     assert all(isinstance(step, int) and isinstance(score, cl.Score) for step, score in seen)
     levels = [(score.hard, score.soft) for _, score in seen]
@@ -228,7 +234,7 @@ def test_the_lists_a_problem_comes_with_are_the_starting_point():
 
 def test_without_first_fit_decreasing_the_engine_inserts():
     problem = cubes(16, 4)
-    config = cl.SolverConfig(construction={"first_fit_decreasing": False}, stop={"time_limit_seconds": 1.0})
+    config = cl.SolverConfig(construction={"first_fit_decreasing": False}, stop={"step_limit": 2_000})
     cl.solve(problem, config=config)
     assert problem.score.hard == 0
     assert sorted(i for order in problem.loading() for i in order) == list(range(16))
@@ -295,7 +301,7 @@ def test_stacking_rules_and_layers_are_met_where_there_is_room():
         for i, kind in enumerate(["food", "food", "chem"] * 4)
     ]
     problem = cl.ContainerLoadingProblem([cl.Container("pallet", 12, 8, 12)], items, stacking_rules=[("chem", "food")])
-    cl.solve(problem, time_limit_seconds=1.0, random_seed=1)
+    cl.solve(problem, config=step_limited(cl, 2_000), random_seed=1)
     assert problem.score.hard == 0 and not problem.unplaced_items()
     assert max(item.z for item in problem.items) == 4
     by_place = {(item.x, item.y, item.z): item for item in problem.items}
@@ -314,7 +320,7 @@ def test_the_highest_priorities_are_loaded_where_room_runs_short():
     """Room for two of three cubes: the one left out is the one of priority 1."""
     items = _cubes(1, priority=10) + _cubes(1, priority=1, group="low") + _cubes(1, priority=10, group="high")
     problem = cl.ContainerLoadingProblem([cl.Container("c", 8, 4, 4)], items)
-    cl.solve(problem, time_limit_seconds=0.5, random_seed=1)
+    cl.solve(problem, config=step_limited(cl, 2_000), random_seed=1)
     assert problem.score.hard == -1
     assert [problem.items[i].id for i in problem.unplaced_items()] == ["low-0"]
 
@@ -324,7 +330,7 @@ def test_optional_items_are_left_out_softly():
     problem = cl.ContainerLoadingProblem(
         [cl.Container("c", 8, 4, 4)], _cubes(2) + _cubes(1, optional=True, group="extra")
     )
-    cl.solve(problem, time_limit_seconds=0.5, random_seed=1)
+    cl.solve(problem, config=step_limited(cl, 2_000), random_seed=1)
     assert (problem.score.hard, problem.score.soft) == (0, -2.0)
     assert [problem.items[i].id for i in problem.unplaced_items()] == ["extra-0"]
 
@@ -337,7 +343,7 @@ def test_an_all_or_none_group_is_left_out_whole_rather_than_split():
     problem = cl.ContainerLoadingProblem(
         [cl.Container("a", 12, 4, 4), cl.Container("b", 12, 4, 4)], items, group_rules=[("g", True, False)]
     )
-    cl.solve(problem, time_limit_seconds=1.0, random_seed=1)
+    cl.solve(problem, config=step_limited(cl, 2_000), random_seed=1)
     assert problem.score.hard == 0
     assert sorted(problem.items[i].id for i in problem.unplaced_items()) == ["g-0", "g-1"]
 
@@ -350,7 +356,7 @@ def test_a_single_container_group_takes_the_dearer_container_that_holds_it():
     def solved(rules):
         containers = [cl.Container("s1", 8, 4, 4), cl.Container("s2", 8, 4, 4), cl.Container("big", 16, 4, 4, cost=5)]
         problem = cl.ContainerLoadingProblem(containers, _cubes(3, group="g"), group_rules=rules)
-        cl.solve(problem, time_limit_seconds=1.0, random_seed=1)
+        cl.solve(problem, config=step_limited(cl, 2_000), random_seed=1)
         return problem
 
     split = solved([])
@@ -371,7 +377,7 @@ def test_segregated_classes_are_kept_apart_and_items_go_where_allowed():
     )
     containers = [cl.Container("van-1", 16, 4, 4), cl.Container("van-2", 16, 4, 4, tags=["reefer"])]
     problem = cl.ContainerLoadingProblem(containers, items, segregation_rules=[("chem", "food", None)])
-    cl.solve(problem, time_limit_seconds=1.0, random_seed=1)
+    cl.solve(problem, config=step_limited(cl, 2_000), random_seed=1)
     assert problem.score.hard == 0
     where = {item.id: item.container for item in problem.items}
     assert where["chilled-0"] == 1
@@ -390,7 +396,7 @@ def test_the_heavy_box_goes_back_when_the_front_axle_is_full():
     problem.set_loading([[0, 1, 2, 3]])
     cl.calculate_score(problem)
     assert problem.score.hard < 0  # 1000 x 14 / 16 = 875 on the front group
-    cl.solve(problem, time_limit_seconds=1.0, random_seed=1)
+    cl.solve(problem, config=step_limited(cl, 2_000), random_seed=1)
     assert problem.score.hard == 0
     assert problem.items[0].x >= 8
     front, rear = problem.containers[0].axle_loads[0][1]
@@ -401,7 +407,7 @@ def test_the_constraints_path_scores_with_the_picks():
     """With used_length_cost weighted, the search packs towards the closed end."""
     picks = replace_default(get_constraints(), "used_length_cost", UsedLengthCost(weight=0.01))
     problem = cubes(4, 1, side=2, space=10)
-    cl.solve(problem, time_limit_seconds=0.5, random_seed=1, constraints=picks)
+    cl.solve(problem, config=step_limited(cl, 2_000), random_seed=1, constraints=picks)
     assert problem.containers[0].used_length == 2  # one wall of four at the closed end
     assert (problem.score.hard, problem.score.soft) == (0, pytest.approx(-(1.0 + 0.02)))
     assert cl.calculate_score(problem).soft == -1.0  # the defaults leave the length out
@@ -414,7 +420,7 @@ def test_solve_refuses_other_types():
 
 def test_an_empty_problem_scores_zero():
     problem = cl.ContainerLoadingProblem([cl.Container("c", 1, 1, 1)], [])
-    cl.solve(problem, time_limit_seconds=0.1)
+    cl.solve(problem, config=step_limited(cl, 2_000))
     assert (problem.score.hard, problem.score.soft) == (0, 0.0)
     assert problem.containers_used() == 0 and problem.unplaced_items() == []
 
@@ -690,7 +696,7 @@ def test_stop_zones_put_each_stop_in_its_band():
     model = van_with_stops(stop_zones=zones)
     seeded = cl.solve(model, **LOAD_ALL)
     assert seeded.score_hard == -(3 + 2)  # three pairs, and stops 1 and 3 outside their zones
-    solved = cl.solve(model, time_limit_seconds=1, random_seed=1)
+    solved = cl.solve(model, config=step_limited(cl, 2_000), random_seed=1)
     assert solved.score_hard == 0
     assert {item.id: item.x for item in solved.items} == {"s1": 8, "s2": 4, "s3": 0}
 

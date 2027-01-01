@@ -9,6 +9,8 @@ from pydantic import ValidationError
 from optimaru import max_cut
 from optimaru.max_cut.models import EdgeModel, MaxCutProblemModel, VertexPairModel
 
+from .._settings import step_limited
+
 FIXTURES = Path(__file__).parent / "fixtures"
 
 
@@ -81,7 +83,7 @@ def test_from_core_leaves_unassigned_vertices_out_of_the_partition():
 
 def test_from_core_of_a_solved_core_fills_the_results():
     core = rich().to_core()
-    max_cut.solve(core, time_limit_seconds=0.2, random_seed=1)
+    max_cut.solve(core, config=step_limited(max_cut, 10_000), random_seed=1)
     back = MaxCutProblemModel.from_core(core)
     assert set(back.partition) == set(back.vertices)
     assert back.cut_weight == core.cut_weight()
@@ -103,7 +105,7 @@ def test_solving_the_model_returns_a_new_solved_model_and_leaves_the_input_alone
     problem = rich()
     problem.warm_start = True
     before = problem.model_dump()
-    model = max_cut.solve(problem, time_limit_seconds=0.2, random_seed=3)
+    model = max_cut.solve(problem, config=step_limited(max_cut, 10_000), random_seed=3)
     assert isinstance(model, MaxCutProblemModel) and model is not problem
     assert problem.model_dump() == before
     result = max_cut.calculate_score(model.model_copy(deep=True))

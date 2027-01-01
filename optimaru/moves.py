@@ -35,7 +35,7 @@ __all__ = [
 
 
 class _Model(NamedTuple):
-    """What the moves of a use case are written for: a solution type and the header that has it."""
+    """A model that moves can be written for: its solution type and the header that declares it."""
 
     header: str
     solution: str
@@ -101,8 +101,9 @@ _loaded: dict[int, "MoveLibrary"] = {}
 
 
 class MoveLibrary:
-    """A loaded move library: what `build` and `load` return and ``config.custom_moves.libraries`` takes. It stays
-    loaded until the process ends, and is one object however often it is loaded or built.
+    """A loaded move library: what `build` and `load` return and ``config.custom_moves.libraries`` takes.
+
+    It stays loaded until the process ends. Loading or building it again returns the same object.
     """
 
     __slots__ = ("_address", "handle", "path", "solution")
@@ -130,17 +131,19 @@ class MoveLibrary:
 
 
 def _restore(path: str) -> MoveLibrary:
-    """The library that this process has from ``path`` (it is a forked one, or this is a copy), or the file there."""
+    """Return the library this process has already loaded from ``path``, or load it. Copying and unpickling a
+    `MoveLibrary` call this.
+    """
     return next((library for library in _loaded.values() if str(library.path) == path), None) or load(path)
 
 
 def load(path: str | Path) -> MoveLibrary:
-    """Load a move library that was built before, by the same version of this package for the same kind of machine;
-    a ``SolverConfig`` refuses any other.
+    """Load a move library that was built before.
 
-    Loading a library runs code in it, so load only files you trust. Raises ValueError when the file is not a
-    move library, OSError when it cannot be loaded, and RuntimeError when this process has loaded another
-    library from there.
+    It must come from the same version of this package and the same kind of machine: a ``SolverConfig`` refuses any
+    other. Loading a library runs code in it, so load only files you trust. Raises ValueError when the file is not a
+    move library, OSError when it cannot be loaded, and RuntimeError when this process has loaded another library from
+    the same path.
     """
     path = Path(path).expanduser()
     if path.suffix.lower() in _SOURCES:
@@ -229,7 +232,7 @@ def compile_flags(use_case: str) -> list[str]:
 
 
 def _include_directories(use_case: str) -> tuple[Path, Path]:
-    """Where the engine's headers are, and the use case's."""
+    """Return the directory of the engine's headers and that of the use case's."""
     package = Path(__file__).resolve().parent
     engine = package / "_include"  # in a wheel; an editable install has the checkout's own
     if not engine.is_dir():
@@ -244,14 +247,14 @@ def _include_directories(use_case: str) -> tuple[Path, Path]:
 
 
 def _config_of(use_case: str) -> type:
-    """The ``SolverConfig`` of a use case."""
+    """Return the ``SolverConfig`` class of a use case."""
     if use_case not in _MODELS:
         raise ValueError(f"no use case {use_case!r}; there are {', '.join(_MODELS)}")
     return importlib.import_module(f".{use_case}", __package__).SolverConfig
 
 
 def _use_case_of(source: Path) -> str:
-    """The use case whose model header ``source`` includes."""
+    """Return the use case whose model header ``source`` includes."""
     text = source.read_text(encoding="utf-8", errors="replace")
     code = re.sub(r"//[^\n]*|/\*.*?\*/", "", text, flags=re.DOTALL)
     included = set(re.findall(r'^\s*#\s*include\s*["<](\w+)/', code, re.MULTILINE))
@@ -267,7 +270,7 @@ def _use_case_of(source: Path) -> str:
 
 
 def _addresses(libraries: Iterable[MoveLibrary]) -> list[int]:
-    """What a compiled ``SolverConfig`` holds of these libraries (optimaru._config)."""
+    """Check the libraries and return their addresses, which a compiled ``SolverConfig`` stores (optimaru._config)."""
     if isinstance(libraries, (str, bytes)) or not isinstance(libraries, Iterable):
         raise TypeError(f"libraries takes a list of move libraries, not {type(libraries).__name__}")
     addresses = []
@@ -284,5 +287,5 @@ def _addresses(libraries: Iterable[MoveLibrary]) -> list[int]:
 
 
 def _libraries(addresses: Iterable[int]) -> tuple[MoveLibrary, ...]:
-    """The libraries of `_addresses`."""
+    """Return the loaded libraries at these addresses, the reverse of `_addresses`."""
     return tuple(_loaded[address] for address in addresses)

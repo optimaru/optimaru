@@ -13,6 +13,8 @@ from optimaru.vehicle_routing.models import (
     solve_request,
 )
 
+from .._settings import STEP_LIMITED
+
 HOUR = 3600
 # 100 s of driving per index step on one line: depot D at 0, visit k at k + 1.
 IDS = ["D", "A", "B", "C", "E"]
@@ -34,8 +36,10 @@ def visit(visit_id, **fields) -> VisitModel:
     return VisitModel(id=visit_id, location=(0.0, 0.001 * IDS.index(visit_id)), service_duration=60, **fields)
 
 
-def solve(model_input, constraints=None, seconds=0.5):
-    request = RoutePlanRequest(model_input=model_input, time_limit_seconds=seconds, random_seed=1)
+def solve(model_input, constraints=None, seconds=30):
+    request = RoutePlanRequest(
+        model_input=model_input, time_limit_seconds=seconds, random_seed=1, solver_parameters=STEP_LIMITED
+    )
     return solve_request(request, constraints=constraints)
 
 
@@ -271,7 +275,7 @@ def test_the_three_together_solve_feasibly_with_full_assert():
             visit("E", demands=[10], time_windows=[(0, 400), (1000, 3000)]),
         ],
     )
-    request = RoutePlanRequest(model_input=model_input, time_limit_seconds=0.5, random_seed=3, full_assert=True)
+    request = RoutePlanRequest(model_input=model_input, solver_parameters=STEP_LIMITED, random_seed=3, full_assert=True)
     solution = solve_request(request)
     assert solution.feasible and not solution.unassigned
     plan = vrp.models.to_plan(model_input)

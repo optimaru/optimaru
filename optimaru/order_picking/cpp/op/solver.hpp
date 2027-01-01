@@ -36,8 +36,8 @@ public:
         double distance_nearby_probability = 0.5;
         int distance_nearby_size = 24;
 
-        // Moves whole orders between trolleys (OrderConsolidateMove in solver.cpp): one pick to
-        // another trolley splits its order, which costs 1000 and is nearly always rejected.
+        // Moves whole orders between trolleys (OrderConsolidateMove): one pick to another trolley
+        // splits its order, which costs 1000 and is nearly always rejected.
         bool order_consolidate_moves = true;
     };
 

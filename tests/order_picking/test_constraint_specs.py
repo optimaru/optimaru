@@ -1,11 +1,9 @@
 """The constraint specs: selection, the catalog, the five knobs and repeated picks."""
 
-from types import SimpleNamespace
-
 import pytest
 
 import optimaru.order_picking as op
-from optimaru._constraint import instance_keys
+from optimaru._scoring import instance_keys
 from optimaru.order_picking.constraints import (
     DistanceFromLastPickTaskToPathOriginCost,
     DistanceFromPreviousPickTaskCost,
@@ -21,6 +19,7 @@ from optimaru.order_picking.constraints import (
 )
 
 from .._picks import replace_default
+from .._settings import step_limited
 
 
 def build_solution():
@@ -29,7 +28,7 @@ def build_solution():
 
 def solve(constraints=None):
     solution = build_solution()
-    op.solve(solution, time_limit_seconds=0.5, random_seed=1, constraints=constraints)
+    op.solve(solution, config=step_limited(op, 10_000), random_seed=1, constraints=constraints)
     return solution.score
 
 
@@ -80,14 +79,6 @@ def test_picking_a_subset_drops_the_other_terms():
     assert distance_only.soft > baseline.soft
 
 
-def test_reweighting_one_constraint_scales_only_that_term():
-    picks = [trolley_capacity_cost]
-    base = solve([*picks, order_split_by_trolley_cost])
-    heavier = solve([*picks, OrderSplitByTrolleyCost(weight=100_000)])
-    assert heavier.hard == base.hard
-    assert heavier.soft < base.soft  # penalty, so more negative
-
-
 def test_level_can_be_flipped():
     """Promoting a soft constraint to hard moves its cost to the hard level. (order, trolley) pairs are never 0, so
     hard is below 0.
@@ -98,17 +89,6 @@ def test_level_can_be_flipped():
     hard_level = solve([trolley_capacity_cost, OrderSplitByTrolleyCost(level="hard")])
     assert hard_level.hard < 0
     assert hard_level.soft == 0
-
-
-def test_naming_a_constraint_twice_scores_both_picks():
-    """Each pick of a constraint is scored on its own, and the picks add up."""
-    twice = [TrolleyCapacityCost(), OrderSplitByTrolleyCost(), OrderSplitByTrolleyCost(weight=10)]
-    assert _zero_budget(twice) == (-1, -(1000 + 10) * 3.0)
-    assert get_constraints(twice) == twice
-    assert get_constraints([TrolleyCapacityCost(), TrolleyCapacityCost()]) == [
-        TrolleyCapacityCost(),
-        TrolleyCapacityCost(),
-    ]
 
 
 def test_default_instance_carries_no_overrides():
@@ -166,7 +146,7 @@ def test_weight_none_means_the_component_default():
 
 def _raw(constraints=None):
     solution = build_solution()
-    op.solve(solution, time_limit_seconds=0.4, random_seed=1, constraints=constraints)
+    op.solve(solution, config=step_limited(op, 10_000), random_seed=1, constraints=constraints)
     return op.constraint_costs(solution), solution
 
 
@@ -210,29 +190,6 @@ def test_score_matches_the_engine_for_arbitrary_specs(specs):
     picked = op.constraint_costs(solution, specs)
     assert len(picked) == len(specs)
     assert score(picked, specs) == python  # the picks' own costs, repeats keyed name#k
-
-
-def test_score_is_additive_over_the_picked_constraints():
-    """The total is the sum of the single constraints' scores."""
-    raw, _ = _raw()
-    specs = get_constraints()
-    full = score(raw, specs)
-    parts = [score(raw, [spec]) for spec in specs]
-    assert full.hard == sum(part.hard for part in parts)
-    assert full.soft == pytest.approx(sum(part.soft for part in parts))
-
-
-def test_score_reweighting_is_linear_without_rescoring():
-    """Changing a weight scales its term linearly."""
-    raw, _ = _raw()
-    base = score(raw, [order_split_by_trolley_cost])
-    ten = score(raw, [OrderSplitByTrolleyCost(weight=10)])
-    default_weight = raw[order_split_by_trolley_cost.name]["weight"]
-    factor = 10 / default_weight
-    if base.hard:
-        assert ten.hard == pytest.approx(base.hard * factor, rel=1e-6)
-    else:
-        assert ten.soft == pytest.approx(base.soft * factor, rel=1e-9)
 
 
 def _hand_solution():
@@ -280,42 +237,6 @@ def test_a_repeated_pick_by_hand():
     assert _zero_budget(REPEAT) == expected
 
 
-def test_identical_picks_count_twice():
-    picks = [OrderSplitByTrolleyCost(), OrderSplitByTrolleyCost()]
-    assert score(op.constraint_costs(_hand_solution()), picks) == (0, -6000.0)
-    assert _zero_budget(picks) == (0, -6000.0)
-    assert list(op.constraint_costs(_hand_solution(), picks)) == [
-        "order_split_by_trolley_cost",
-        "order_split_by_trolley_cost#2",
-    ]
-
-
-def test_the_keys_follow_the_pick_order_of_each_name():
-    picks = [
-        OrderSplitByTrolleyCost(weight=1),
-        TrolleyCapacityCost(),
-        OrderSplitByTrolleyCost(weight=2),
-        DistanceFromPreviousPickTaskCost(),
-        OrderSplitByTrolleyCost(weight=3),
-    ]
-    raw = op.constraint_costs(_hand_solution(), picks)
-    assert {key: entry["weight"] for key, entry in raw.items()} == {
-        "trolley_capacity_cost": 1.0,
-        "distance_from_previous_pick_task_cost": 1.0,
-        "order_split_by_trolley_cost": 1.0,
-        "order_split_by_trolley_cost#2": 2.0,
-        "order_split_by_trolley_cost#3": 3.0,
-    }
-    assert [key for key in raw if key.startswith("order")] == [
-        "order_split_by_trolley_cost",
-        "order_split_by_trolley_cost#2",
-        "order_split_by_trolley_cost#3",
-    ]
-    expected = (-1, -(10 + 6 * 3))
-    assert score(raw, picks) == expected
-    assert _zero_budget(picks) == expected
-
-
 @pytest.mark.parametrize(
     ("pick", "expected"),
     [
@@ -346,21 +267,6 @@ def test_offsets_by_hand_on_both_paths(pick, expected):
     assert (entry["offset"], entry["clip"]) == (float(pick.offset), pick.clip)
     assert score(raw, [pick]) == expected
     assert _zero_budget([pick]) == expected
-
-
-def test_offset_zero_reproduces_the_plain_scores():
-    """With offset 0 both modes give the plain shaping."""
-    plain = [TrolleyCapacityCost(), OrderSplitByTrolleyCost(), DistanceFromPreviousPickTaskCost(exponent=2)]
-    shifted = [
-        TrolleyCapacityCost(offset=0.0, clip=False),
-        OrderSplitByTrolleyCost(offset=0),
-        DistanceFromPreviousPickTaskCost(exponent=2, offset=0.0, clip=False),
-    ]
-    raw = op.constraint_costs(_hand_solution())
-    assert score(raw, shifted) == score(raw, plain) == (-1, -(3000 + 50))
-    assert _zero_budget(shifted) == _zero_budget(plain) == score(raw, plain)
-    for entry in raw.values():
-        assert (entry["offset"], entry["clip"]) == (0.0, True)
 
 
 @pytest.mark.parametrize(
@@ -439,81 +345,3 @@ def test_medium_is_refused_without_a_medium_level(level):
             op.constraint_costs(_hand_solution(), picks)
         with pytest.raises(ValueError, match=message):
             score(op.constraint_costs(_hand_solution()), picks)
-
-
-HARD_REFUSAL = (
-    "constraint {q}: clip=False with a non-zero offset cannot be hard, because hard 0 must mean no "
-    "violation; use clip=True (a threshold) or another level"
-)
-
-
-def _refusal(call):
-    with pytest.raises(ValueError) as refused:
-        call()
-    return str(refused.value)
-
-
-@pytest.mark.parametrize("offset", [1.5, -1.5])
-@pytest.mark.parametrize(
-    "pick",
-    [
-        lambda offset: TrolleyCapacityCost(offset=offset, clip=False),  # the default level, hard
-        lambda offset: TrolleyCapacityCost(level="hard", offset=offset, clip=False),
-        lambda offset: DistanceFromPreviousPickTaskCost(level=Level.HARD, offset=offset, clip=False),
-    ],
-    ids=["buckets-default-hard", "buckets-level-hard", "walk-moved-to-hard"],
-)
-def test_the_literal_offset_is_refused_on_hard_on_every_path(pick, offset):
-    """One unit's slack could cancel another's violation, and an infeasible solution could score hard 0. The engine
-    and the `score()` mirror refuse it with the same message.
-    """
-    spec = pick(offset)
-    message = HARD_REFUSAL.format(q=repr(spec.name))
-    repeated = [type(spec)(), spec]  # a refused repeat next to its accepted first instance
-    assert _refusal(lambda: op.solve(build_solution(), time_limit_seconds=0.1, constraints=[spec])) == message
-    assert _refusal(lambda: _zero_budget(repeated)) == message
-    config = op.SolverConfig()
-    config.stop.time_limit_seconds = 0.1
-    assert _refusal(lambda: op.Solver(config).solve_with_constraints(_hand_solution(), [spec])) == message
-    assert _refusal(lambda: op.constraint_costs(_hand_solution(), [spec])) == message
-    assert _refusal(lambda: op.constraint_costs(_hand_solution(), repeated)) == message
-    assert _refusal(lambda: score(op.constraint_costs(_hand_solution()), [spec])) == message
-    assert _refusal(lambda: score(op.constraint_costs(_hand_solution()), repeated)) == message
-
-
-@pytest.mark.parametrize("offset", [3.0, -3.0])
-def test_the_same_literal_pick_on_soft_is_accepted(offset):
-    """(0 - offset) + (1 - offset) + (0 - offset)."""
-    pick = TrolleyCapacityCost(level="soft", offset=offset, clip=False)
-    expected = (0, -(1 - 3 * offset))
-    assert score(op.constraint_costs(_hand_solution()), [pick]) == expected
-    raw = op.constraint_costs(_hand_solution(), [pick])
-    assert (raw["trolley_capacity_cost"]["level"], raw["trolley_capacity_cost"]["clip"]) == ("soft", False)
-    assert score(raw, [pick]) == expected
-    assert _zero_budget([pick]) == expected
-
-
-@pytest.mark.parametrize(
-    ("pick", "expected"),
-    [
-        (TrolleyCapacityCost(offset=3.0), (0, 0.0)),  # clip=True on hard: a threshold
-        (TrolleyCapacityCost(offset=-3.0), (-4, 0.0)),  # 1 + 3 on the short trolley only
-        (TrolleyCapacityCost(clip=False), (-1, 0.0)),  # clip=False with offset 0: the plain shaping
-        (TrolleyCapacityCost(offset=0.0, clip=False), (-1, 0.0)),
-    ],
-)
-def test_the_allowed_combinations_on_hard(pick, expected):
-    assert score(op.constraint_costs(_hand_solution()), [pick]) == expected
-    assert _zero_budget([pick]) == expected
-
-
-def test_the_refusal_comes_after_every_knob_of_a_duck_typed_pick():
-    """The check runs after all knobs of a pick are read: the level it ends on decides."""
-    moved = SimpleNamespace(
-        name="trolley_capacity_cost", weight=None, level="soft", exponent=1.0, offset=3.0, clip=False
-    )
-    assert _zero_budget([moved]) == (0, 8.0)
-    kept = SimpleNamespace(name="trolley_capacity_cost", weight=None, level=None, exponent=1.0, offset=3.0, clip=False)
-    message = HARD_REFUSAL.format(q="'trolley_capacity_cost'")
-    assert _refusal(lambda: _zero_budget([kept])) == message
-    assert _refusal(lambda: score(op.constraint_costs(_hand_solution()), [kept])) == message

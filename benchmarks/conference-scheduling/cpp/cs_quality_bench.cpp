@@ -1,9 +1,9 @@
 // Quality-benchmark driver for the C++ conference-scheduling solver.
 //
-// Solves a dumped comparison instance (benchmarks/conference-scheduling/dump_instances.py
+// Solves a dumped comparison instance (conference-scheduling-dump-instances
 // writes the instances of the conference-scheduling-compare harness, the demo
-// conference among them, as <name>.cstxt; the format is in that script's
-// docstring) for a fixed wall-clock budget, then prints the best-score
+// conference among them, as <name>.cstxt; the format is in the docstring of its
+// dump_instances.py) for a fixed wall-clock budget, then prints the best-score
 // trajectory, the per-constraint breakdown and an st_quality_bench-style
 // moves/s estimate. The bench has no generator: every instance comes from
 // Python, so a tuning run and the CP-SAT comparison solve the same problems.
@@ -37,10 +37,9 @@ using namespace cs;
 
 namespace {
 
-// ---------------------------------------------------------------------------
 // Instance file (dump_instances.py). Strings are std::quoted; a list is its
 // length and then its items.
-// ---------------------------------------------------------------------------
+
 // A whole non-negative number, or an error that names the argument.
 long long parseCount(const char* text, const char* name) {
     char* end = nullptr;
@@ -329,7 +328,7 @@ int run(int argc, char** argv) {
 
     const auto t0 = std::chrono::steady_clock::now();
     // Sustained move speed, estimated from the improvement trajectory (each
-    // engine step evaluates one move) — the st_quality_bench convention.
+    // engine step evaluates one move), as st_quality_bench does.
     long long lastStep = 0;
     long long lastMs = 0;
     long long feasibleMs = -1;

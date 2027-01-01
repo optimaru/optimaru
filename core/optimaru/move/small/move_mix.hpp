@@ -193,9 +193,9 @@ private:
         const double w_two_opt = size1 < 2 ? 0.0 : weight(2, ms.two_opt_weight);
         const double w_or_opt = element_count < 3 ? 0.0 : weight(3, ms.or_opt_weight);
         const double w_tail_swap = list_count < 2 ? 0.0 : weight(4, ms.tail_swap_weight);
-        const double w_inter_exchange = list_count < 2 ? 0.0 : weight(5, ms.cross_exchange_weight);
+        const double w_cross_exchange = list_count < 2 ? 0.0 : weight(5, ms.cross_exchange_weight);
         const double total =
-                w_relocate + w_swap + w_two_opt + w_or_opt + w_tail_swap + w_inter_exchange;
+                w_relocate + w_swap + w_two_opt + w_or_opt + w_tail_swap + w_cross_exchange;
 
         // A given kind needs no draw: its weight is the only one.
         const double dice = kind < 0 ? random_unit(rng) * total : 0.0;

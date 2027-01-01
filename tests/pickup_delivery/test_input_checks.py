@@ -15,6 +15,8 @@ from optimaru.pickup_delivery.models import (
     to_plan,
 )
 
+from .._settings import step_limited
+
 
 def _deliveries(count=3, service=0):
     return [
@@ -50,12 +52,6 @@ def _levels(score):
     return (score.hard, score.medium, score.soft)
 
 
-def _steps(steps=200):
-    config = pdp.SolverConfig()
-    config.stop.step_limit = steps
-    return config
-
-
 @pytest.mark.parametrize("service, each", [(0, 1), (29, 1), (30, 1), (60, 2), (600, 20)])
 def test_an_unassigned_request_costs_its_service_minutes_and_one_at_least(service, each):
     plan = to_plan(_input(_deliveries(3, service)))
@@ -70,7 +66,7 @@ def test_requests_without_service_time_are_routed_from_a_request_and_from_a_plan
     assert solution.feasible and solution.score.startswith("0hard/0medium/-")
 
     plan = to_plan(_input())
-    pdp.Solver(_steps(3000)).solve(plan)
+    pdp.Solver(step_limited(pdp, 3000)).solve(plan)
     assert plan.unassigned_delivery_ids() == []
     assert plan.score.medium == 0 and plan.score.soft < 0
     assert _levels(plan.score) == _levels(pdp.calculate_score(plan))
@@ -79,7 +75,7 @@ def test_requests_without_service_time_are_routed_from_a_request_and_from_a_plan
 def test_the_incremental_score_agrees_with_the_full_one_at_the_floor():
     """`full_assert` compares every step's incremental score with a full recompute."""
     for constraints in (None, get_constraints()):
-        config = _steps(2000)
+        config = step_limited(pdp, 2000)
         config.run.full_assert = True
         plan = to_plan(_input(_deliveries(6)))
         pdp.solve(plan, config=config, constraints=constraints)
@@ -122,8 +118,8 @@ def test_the_compiled_plan_refuses_it_at_every_solve():
     vehicles = plan.vehicles
     bad = pdp.PdpRoutePlan("bad", plan.locations, vehicles, nodes, deliveries)
     for solve in (
-        lambda p: pdp.Solver(_steps()).solve(p),
-        lambda p: pdp.Solver(_steps()).solve_with_constraints(p, get_constraints()),
+        lambda p: pdp.Solver(step_limited(pdp, 200)).solve(p),
+        lambda p: pdp.Solver(step_limited(pdp, 200)).solve_with_constraints(p, get_constraints()),
     ):
         with pytest.raises(ValueError, match="request r0 must ride vehicle A, but vehicle B pins one of its stops"):
             solve(bad)
@@ -178,9 +174,9 @@ def test_vehicles_assigned_after_construction_are_checked_at_every_entry(change,
         pdp.constraint_costs,
         pdp.explain_placements,
         lambda plan: pdp.recommend_placements(plan, "r0"),
-        lambda plan: pdp.Solver(_steps()).solve(plan),
-        lambda plan: pdp.Solver(_steps()).solve_with_constraints(plan, get_constraints()),
-        lambda plan: pdp.solve(plan, config=_steps()),
+        lambda plan: pdp.Solver(step_limited(pdp, 200)).solve(plan),
+        lambda plan: pdp.Solver(step_limited(pdp, 200)).solve_with_constraints(plan, get_constraints()),
+        lambda plan: pdp.solve(plan, config=step_limited(pdp, 200)),
     ):
         with pytest.raises(ValueError, match=message):
             entry(_reassigned(change))
@@ -217,7 +213,7 @@ def test_two_vehicles_requests_or_stops_with_one_id_are_refused(items, what, sha
         plan.vehicles = changed
     assert [item.id for item in getattr(plan, items)][:2] == [shared, shared]
     for call in (
-        lambda: pdp.solve(plan, time_limit_seconds=0.1),
+        lambda: pdp.solve(plan, config=step_limited(pdp, 10_000)),
         lambda: pdp.calculate_score(plan),
         lambda: pdp.explain_placements(plan),
     ):

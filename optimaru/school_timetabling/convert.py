@@ -18,11 +18,19 @@ that is also a parallel_group name, contradictory fixed times, a parallel group 
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from typing import Any
 
-from .._constraint import EnterpriseConstraint, _check_knobs, refuse_enterprise_picks
+from .._enterprise_constraint import EnterpriseConstraint, refuse_enterprise_picks
 from ._core import canon, constraint_info
-from .constraints import default_weights
+from ._problem import (
+    check_unique_ids,
+    read_periods_per_day,
+    required_room_type,
+    slot_indices,
+    slot_key,
+    slots_by_course,
+    timeslots_of,
+)
+from ._selection import soft_weights
 
 __all__ = [
     "ConvertedProblem",
@@ -33,59 +41,8 @@ __all__ = [
     "selection_weights",
 ]
 
-# Default weight by constraint name, in catalog order: every constraint, then the soft ones.
+# The default weight of every constraint, by name.
 _DEFAULTS = {row.name: row.default_weight for row in constraint_info()}
-_SOFT_DEFAULTS = default_weights()
-# The soft constraints a solve without constraints= can reweight. A new soft component gets its field only when
-# it joins the default set (docs/extending.md, step 5), so there may be fewer fields than soft names. A field
-# the catalog does not know is a misspelt binding.
-_WEIGHT_FIELDS = frozenset(name for name, value in vars(canon.ObjectiveWeights).items() if isinstance(value, property))
-if not _WEIGHT_FIELDS <= _SOFT_DEFAULTS.keys():
-    raise RuntimeError(
-        f"canon.ObjectiveWeights fields {sorted(_WEIGHT_FIELDS - _SOFT_DEFAULTS.keys())} "
-        f"are not soft constraints of the catalog {list(_SOFT_DEFAULTS)}"
-    )
-
-
-def _soft_weights(weights: "canon.ObjectiveWeights | Mapping[str, float] | None" = None) -> dict[str, float]:
-    """The weight of every soft constraint, by name in catalog order.
-
-    From an `ObjectiveWeights` (None = the defaults); a soft constraint without a field there takes its default
-    weight. From a mapping, the weights of a selection: a name left out weighs 0, and one that is not a soft
-    constraint raises ValueError.
-    """
-    if weights is None:
-        weights = canon.ObjectiveWeights()
-    if isinstance(weights, canon.ObjectiveWeights):
-        return {
-            name: getattr(weights, name) if name in _WEIGHT_FIELDS else default
-            for name, default in _SOFT_DEFAULTS.items()
-        }
-    unknown = sorted(set(weights) - _SOFT_DEFAULTS.keys())
-    if unknown:
-        raise ValueError(f"unknown soft weight(s) {unknown}; the weights are keyed by {list(_SOFT_DEFAULTS)}")
-    return {name: float(weights.get(name, 0.0)) for name in _SOFT_DEFAULTS}
-
-
-def _default_solve_weights(weights: Mapping[str, Any]) -> "canon.ObjectiveWeights":
-    """The `ObjectiveWeights` of a solve without constraints= from soft weights by constraint name.
-
-    ValueError for a name that is not a soft constraint, for a weight that is not a finite number >= 0, and for
-    any weight but the default on a soft constraint without a field, because it would be ignored.
-    """
-    unknown = sorted(set(weights) - _SOFT_DEFAULTS.keys())
-    if unknown:
-        raise ValueError(f"unknown soft weight(s) {unknown}; the weights are keyed by {list(_SOFT_DEFAULTS)}")
-    fixed = []
-    for name, value in weights.items():
-        if name in _WEIGHT_FIELDS:
-            continue
-        checked, _, _ = _check_knobs(name, value, None, 1.0)
-        if checked != _SOFT_DEFAULTS[name]:
-            fixed.append(name)
-    if fixed:
-        raise ValueError(f"{fixed} cannot be reweighted here (no ObjectiveWeights field); pick them with constraints=")
-    return canon.ObjectiveWeights(**{name: value for name, value in weights.items() if name in _WEIGHT_FIELDS})
 
 
 @dataclass
@@ -115,22 +72,6 @@ class ConvertedProblem:
     subjects_by_id: dict[str, dict]
     room_ids_by_type: dict[str, list[str]]  # room_type -> canonical room ids
     notes: list[str] = field(default_factory=list)
-
-
-def _slot_key(slot: dict) -> tuple[int, int]:
-    return (int(slot["day"]), int(slot["period"]))
-
-
-def _slot_indices(slots: list[dict], slot_index: dict[tuple[int, int], int]) -> set[int]:
-    """The slot indices of ``slots``; those outside the calendar are ignored."""
-    return {slot_index[key] for slot in slots if (key := _slot_key(slot)) in slot_index}
-
-
-def _required_room_type(course: dict, subjects_by_id: dict[str, dict]) -> str | None:
-    subject = subjects_by_id.get(course["subject_id"])
-    if subject is None:
-        raise ValueError(f"[{course['id']}] unknown subject: {course['subject_id']}")
-    return subject.get("required_room_type")
 
 
 def _period_mask(periods) -> int:
@@ -169,30 +110,6 @@ def _pin_positions(
     return [next(members if slot in in_block else others) for slot in fixed]
 
 
-def _check_unique_ids(problem: dict) -> None:
-    """Refuse repeated ids: the tables are keyed by id, so one entry would replace the other."""
-    for label, items in (
-        ("subject", problem["subjects"]),
-        ("teacher", problem.get("teachers", [])),
-        ("class", problem["class_groups"]),
-        ("room", problem.get("rooms", [])),
-        ("course", problem["courses"]),
-    ):
-        ids = [item["id"] for item in items]
-        duplicates = sorted({i for i in ids if ids.count(i) > 1})
-        if duplicates:
-            raise ValueError(f"duplicate {label} ids: {duplicates}")
-
-
-def _periods_per_day(problem: dict) -> dict[int, int]:
-    return {int(day): int(count) for day, count in problem["calendar"]["periods_per_day"].items()}
-
-
-def _timeslots(periods_per_day: dict[int, int]) -> list[tuple[int, int]]:
-    """The calendar's (day, period) grid, in order."""
-    return [(day, period) for day in sorted(periods_per_day) for period in range(1, periods_per_day[day] + 1)]
-
-
 def _teacher_limits(teachers: list[dict], slot_index: dict[tuple[int, int], int]) -> tuple[list[set[int]], dict]:
     """Per teacher, the slots it is unavailable at, and the `Timetable` attributes that hold the teacher limits."""
     blocked: list[set[int]] = []
@@ -201,7 +118,7 @@ def _teacher_limits(teachers: list[dict], slot_index: dict[tuple[int, int], int]
     max_consecutive: list[int] = []
     free_day_mask: list[int] = []
     for teacher in teachers:
-        blocked.append(_slot_indices(teacher.get("unavailable", []), slot_index))
+        blocked.append(slot_indices(teacher.get("unavailable", []), slot_index))
         max_per_day.append(int(teacher.get("max_periods_per_day") or 6))
         weekly = teacher.get("max_periods_per_week")
         max_per_week.append(-1 if weekly is None else int(weekly))
@@ -249,7 +166,7 @@ def _fixed_slots(
     group_key: str, members: list[dict], slot_index: dict[tuple[int, int], int], allowed: list[bool]
 ) -> list[tuple[int, int]]:
     """The fixed (day, period)s of all members, sorted."""
-    fixed = sorted({_slot_key(s) for c in members for s in c.get("fixed_slots", [])})
+    fixed = sorted({slot_key(s) for c in members for s in c.get("fixed_slots", [])})
     for slot in fixed:
         if slot not in slot_index:
             raise ValueError(f"[{group_key}] fixed_slot not in the calendar: {slot}")
@@ -266,14 +183,14 @@ def convert_problem(problem) -> ConvertedProblem:
     """
     if hasattr(problem, "model_dump"):
         problem = problem.model_dump(mode="json", exclude_none=True)
-    periods_per_day = _periods_per_day(problem)
+    periods_per_day = read_periods_per_day(problem)
     if max(periods_per_day.values()) > 16 or max(periods_per_day) > 7:
         # Periods and weekdays are bits of a mask in the engine.
         raise ValueError("the calendar exceeds the engine limits (periods <= 16, weekday index < 8)")
-    timeslots = _timeslots(periods_per_day)
+    timeslots = timeslots_of(periods_per_day)
     slot_index = {slot: i for i, slot in enumerate(timeslots)}
 
-    _check_unique_ids(problem)
+    check_unique_ids(problem)
 
     subjects_by_id = {s["id"]: s for s in problem["subjects"]}
     class_groups = list(problem["class_groups"])
@@ -284,7 +201,7 @@ def convert_problem(problem) -> ConvertedProblem:
     courses_by_id = {c["id"]: c for c in courses}
 
     # Special-room type -> dense index.
-    needed_types = sorted({rt for c in courses if (rt := _required_room_type(c, subjects_by_id)) is not None})
+    needed_types = sorted({rt for c in courses if (rt := required_room_type(c, subjects_by_id)) is not None})
     room_ids_by_type: dict[str, list[str]] = {}
     for room in problem.get("rooms", []):
         room_ids_by_type.setdefault(room["room_type"], []).append(room["id"])
@@ -293,7 +210,7 @@ def convert_problem(problem) -> ConvertedProblem:
             raise ValueError(f"no room of the required type: {room_type}")
 
     teacher_blocked, teacher_limits = _teacher_limits(teachers, slot_index)
-    class_blocked = [_slot_indices(cg.get("unavailable", []), slot_index) for cg in class_groups]
+    class_blocked = [slot_indices(cg.get("unavailable", []), slot_index) for cg in class_groups]
 
     lessons: list[canon.Lesson] = []
     groups: list[OccupancyGroup] = []
@@ -308,13 +225,13 @@ def convert_problem(problem) -> ConvertedProblem:
         # Duplicates stay (see the module docstring).
         group_teachers = [teacher_index[t] for c in members for t in c["teacher_ids"]]
 
-        room_types = [_required_room_type(course, subjects_by_id) for course in members]
+        room_types = [required_room_type(course, subjects_by_id) for course in members]
         demand = [room_types.count(room_type) for room_type in needed_types]
 
         # Allowed: no class or teacher is unavailable and no member forbids it.
         blocked: set[int] = set(class_blocked[class_index[class_id]])
         for course in members:
-            blocked |= _slot_indices(course.get("forbidden_slots", []), slot_index)
+            blocked |= slot_indices(course.get("forbidden_slots", []), slot_index)
             for teacher_id in course["teacher_ids"]:
                 blocked |= teacher_blocked[teacher_index[teacher_id]]
         allowed = [i not in blocked for i in range(len(timeslots))]
@@ -393,31 +310,6 @@ def convert_problem(problem) -> ConvertedProblem:
         subjects_by_id=subjects_by_id,
         room_ids_by_type=room_ids_by_type,
     )
-
-
-def slots_by_course(
-    lessons: list[dict], slot_index: dict[tuple[int, int], int], courses_by_id: dict[str, dict]
-) -> dict[str, list[int]]:
-    """Course id -> sorted slot indices, from a list shaped like ``Timetable.lessons``.
-
-    Raises ValueError for a malformed entry, an unknown course, a slot outside the calendar, or a course given
-    twice at the same time.
-    """
-    by_course: dict[str, list[int]] = {}
-    for lesson in lessons:
-        try:
-            course_id, key = lesson["course_id"], _slot_key(lesson["slot"])
-        except (KeyError, TypeError, ValueError) as exc:
-            raise ValueError(f"malformed lesson: {lesson!r}") from exc
-        if course_id not in courses_by_id:
-            raise ValueError(f"unknown course: {course_id}")
-        if key not in slot_index:
-            raise ValueError(f"[{course_id}] slot not in the calendar: {key}")
-        slots = by_course.setdefault(course_id, [])
-        if slot_index[key] in slots:
-            raise ValueError(f"[{course_id}] appears twice at {key}")
-        slots.append(slot_index[key])
-    return {course_id: sorted(slots) for course_id, slots in by_course.items()}
 
 
 def _group_pool(group: OccupancyGroup, by_course: dict[str, list[int]]) -> list[int]:
@@ -516,7 +408,7 @@ def selection_weights(constraints) -> tuple[dict[str, float], float | None]:
     The second value is None while any pick of `unassigned_lessons_cost` is hard. Otherwise unassigned lessons
     may remain in the result, and it is the price of one (0.0 when the constraint is left out).
     """
-    report = dict.fromkeys(_SOFT_DEFAULTS, 0.0)  # soft terms missing from the selection are 0
+    report = soft_weights({})  # soft terms missing from the selection are 0
     unassigned_weight: float | None = 0.0  # without the constraint, unassigned lessons are free
     # An Enterprise pick this build cannot score is refused, as in a solve.
     constraints = list(constraints)  # read twice below; a generator would be used up
@@ -594,8 +486,8 @@ def _assign_rooms(
             else:
                 day, period = converted.timeslots[slot]
                 notes.append(
-                    f"{lessons_out[index]['course_id']}: no special room ({room_type}) "
-                    f"(day {day} period {period}) — the solution still has hard violations"
+                    f"{lessons_out[index]['course_id']}: no free {room_type} room on day {day}, period {period}, "
+                    "because hard violations are left"
                 )
 
 
@@ -657,10 +549,10 @@ def convert_solution(
             if not group.block_fits
         ]
         notes.append(f"hard violations left: {hard_total}")
-    soft_weights = _soft_weights(weights)
+    weight_of = soft_weights(weights)
     soft_names = [name for name, entry in costs.items() if entry["level"] == "soft"]
     penalties = {name: int(raw[name]) for name in soft_names}
-    objective = float(sum(soft_weights[name] * penalties[name] for name in soft_names))
+    objective = float(sum(weight_of[name] * penalties[name] for name in soft_names))
     for key, entry in extra.items():
         if entry["level"] == "soft":
             value = sum(entry["costs"])
@@ -671,7 +563,8 @@ def convert_solution(
         objective += unassigned_weight * unassigned
         if unassigned:
             notes.append(
-                f"{unassigned} periods unassigned (unassigned_lessons_cost relaxed — the rest is a partial solution)"
+                f"{unassigned} periods unassigned: unassigned_lessons_cost is soft or left out, "
+                "so this is a partial timetable"
             )
     return {
         "status": "FEASIBLE" if feasible else "INFEASIBLE",

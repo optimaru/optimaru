@@ -6,6 +6,7 @@ import optimaru.school_timetabling as st
 from optimaru.school_timetabling import quickstart
 from optimaru.school_timetabling.constraints import get_constraints
 
+from .._settings import step_limited
 from .conftest import demo_problem
 
 
@@ -63,7 +64,7 @@ def test_a_teacher_listed_twice_clashes_alike_on_every_path():
     twice = [st.TeacherConflictCost(), st.TeacherConflictCost(), st.UnassignedLessonsCost()]
     for constraints, hard in ((None, -1), (get_constraints(), -1), (twice, -2)):
         solved = repeated_teacher_table()
-        st.solve(solved, time_limit_seconds=0.3, random_seed=1, full_assert=True, constraints=constraints)
+        st.solve(solved, config=step_limited(st, 3_000), random_seed=1, full_assert=True, constraints=constraints)
         assert solved.score.hard == hard
 
 

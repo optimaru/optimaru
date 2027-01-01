@@ -275,7 +275,7 @@ Do this when every solve should use the constraint. `alb_plugin_test` fails from
 
 - Expected scores in `alb_test.cpp`, `alb_plugin_test.cpp` (and its catalog row) and the Python tests (`test_assembly_line_balancing.py`, `test_constraint_specs.py`, `test_reference_parity.py`, `test_solve.py`).
 - The score formula and the defaults in [README.md](README.md), [python.md](python.md), the C++ comments and the Python docstrings.
-- The CP-SAT model, `external_solver.assembly_line_balancing` in [external-solver](https://github.com/optimaru/external-solver), and then the published results of [`benchmarks/assembly-line-balancing`](../../../benchmarks/assembly-line-balancing) and `CHANGELOG.md`. Until the model has the constraint, the benchmark compares two objectives. Its own parity test asks for the constraint from step 2 on.
+- The published results of [`benchmarks/assembly-line-balancing`](../../../benchmarks/assembly-line-balancing) and `CHANGELOG.md`. The CP-SAT model of the benchmark stays as it is, because [external-solver](https://github.com/optimaru/external-solver) is frozen. Say so in the pull request: the benchmark then compares two objectives.
 
 At weight 1 a unit of late work counts as much as a station. A default that must never cost a station needs a higher weight on `usedStationsCost`.
 
@@ -344,6 +344,6 @@ Both commands use the default constraints, so they measure a constraint after st
 | `cpp/alb/score/constraint/common.hpp`, `_core.pyi` | | counts and lists in the comments | | |
 | `__init__.py`, `_core.pyi`, `cpp/alb/model/domain.hpp` | | | | the score formula |
 | `docs/use-cases/assembly-line-balancing/README.md`, `python.md` | | table row | | defaults |
-| external-solver, `benchmarks/assembly-line-balancing` | | the count in its README | | the same constraint, results |
+| `benchmarks/assembly-line-balancing` | | the count in its README | | results |
 
 Moves and the construction are a different subject: [Extending](README.md#extending) in the guide.

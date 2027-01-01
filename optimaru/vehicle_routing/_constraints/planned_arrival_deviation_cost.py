@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-from ..._constraint import EnterpriseConstraint
+from ..._enterprise_constraint import EnterpriseConstraint
 
 
 @dataclass(frozen=True)
@@ -19,7 +19,7 @@ class PlannedArrivalDeviationCost(EnterpriseConstraint):
     description_ko = (
         "방문의 서비스 시작이 이미 약속한 시각(planned: 방문, 계획과 같은 기준의 초)에서 tolerance_seconds를 넘겨 "
         "앞뒤로 벗어난 시간(초)입니다. 계획을 다시 세워도 고객에게 알린 시각을 지키게 합니다. 배정되지 않은 방문은 "
-        "세지 않습니다. 벗어난 1초가 비용 1이며, 0이면 지정한 방문이 모두 약속한 시각에 시작합니다."
+        "제외합니다. 벗어난 1초가 비용 1이며, 0이면 지정한 방문이 모두 약속한 시각에 시작합니다."
     )
     kinds = {"planned": "index_numbers", "tolerance_seconds": "amount"}
     planned: tuple[tuple[int, float], ...] = ()

@@ -50,8 +50,6 @@ public:
         w = decay_ * w + (1.0 - decay_) * reward;
     }
 
-    void reset() override { weights_.assign(weights_.size(), 1.0); }
-
 protected:
     std::vector<double> weights_;
     std::vector<double> rewards_;

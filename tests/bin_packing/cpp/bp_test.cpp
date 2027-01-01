@@ -16,7 +16,9 @@
 #include "bp/model/domain.hpp"
 #include "bp/accept/fill_late_acceptance.hpp"
 #include "bp/constraints.hpp"
-#include "bp/move/custom/moves.hpp"
+#include "bp/move/custom/empty_bin_move.hpp"
+#include "bp/move/custom/repack_move.hpp"
+#include "bp/move/custom/trade_move.hpp"
 #include "bp/score/calculation/score_calculator.hpp"
 #include "bp/solver.hpp"
 #include "optimaru/solution/editor.hpp"
@@ -31,10 +33,7 @@ namespace {
 
 using optimaru::testing::check;
 using optimaru::testing::failures;
-
-bool sameScore(const Score& a, const Score& b) {
-    return a.hard == b.hard && std::fabs(a.soft - b.soft) < 1e-9;
-}
+using optimaru::testing::sameScore;
 
 // The full recompute and the default assembly must both give the hand calculation.
 void checkScore(const std::string& label, BinPackingProblem problem, long expectedHard,
@@ -50,16 +49,6 @@ void checkScore(const std::string& label, BinPackingProblem problem, long expect
                 label.c_str(), full.str().c_str(), assembly.str().c_str(), expectedHard,
                 expectedSoft);
     if (!ok) ++failures;
-}
-
-Item makeItem(const std::string& id, std::int64_t weight, int bin = -1,
-              const char* color = nullptr) {
-    Item item;
-    item.id = id;
-    item.weight = weight;
-    item.bin = bin;
-    if (color != nullptr) item.color = std::string(color);
-    return item;
 }
 
 // C = 10, A8 B7 C3 D2.
@@ -345,6 +334,7 @@ void verifyFullAssertSolve() {
     for (Item& item : p.items) item.bin = -1;
     Solver::Config config;
     config.time_limit = std::chrono::seconds(2);
+    config.step_limit = 5000;
     config.seed = 3;
     config.score_checks = optimaru::ScoreChecks::Full;
     // Kick early, so that ScoreChecks::Full covers ruin and recreate too.
@@ -356,9 +346,9 @@ void verifyFullAssertSolve() {
         Solver(config).solve(p);
     } catch (const optimaru::ScoreMismatchError& e) {
         corrupted = true;
-        std::printf("  ScoreCorruptionError: %s\n", e.what());
+        std::printf("  ScoreMismatchError: %s\n", e.what());
     }
-    check(!corrupted, "2s FULL_ASSERT solve without score corruption");
+    check(!corrupted, "FULL_ASSERT solve without score corruption");
     if (!corrupted) {
         const Score reported = p.score;
         check(sameScore(reported, ScoreCalculator::score(p)),
@@ -414,6 +404,7 @@ void verifyParallel() {
     BinPackingProblem p = twentyItems(true);
     Solver::Config config;
     config.time_limit = std::chrono::milliseconds(500);
+    config.step_limit = 20000;
     config.parallel_solver_count = 3;
     config.seed = 11;
     Solver(config).solve(p);
@@ -800,7 +791,7 @@ void walkMacroMove(Move& move, const std::string& label, optimaru::ScoreChecks m
         }
     } catch (const optimaru::ScoreMismatchError& e) {
         corrupted = true;
-        std::printf("  ScoreCorruptionError: %s\n", e.what());
+        std::printf("  ScoreMismatchError: %s\n", e.what());
     }
     check(!corrupted && mismatches == 0,
           label + ": " + std::to_string(applied) + " applied (" + std::to_string(kept) + " kept, " +

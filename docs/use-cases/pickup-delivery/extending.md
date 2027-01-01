@@ -299,7 +299,7 @@ Do this when every solve should use the constraint. The search follows the weigh
 **3. What states a default score**, and changes with it
 
 - The row in `verifyCatalog()`, and `EXPECTED_INFO`.
-- Checks that expect driving to be the whole soft score, in `pdp_test`, `pdp_plugin_test` and `tests/pickup_delivery/test_pdp.py`.
+- Checks that expect driving to be the whole soft score, in `pdp_test`, `pdp_plugin_test` and `tests/pickup_delivery/test_solve.py`.
 - `pdp_request_moves_test`: with ride time priced, the check that the request moves reach better plans in the same number of steps does not hold on its five seeds.
 - The constraint table and the score text in [README.md](README.md), [python.md](python.md), the C++ comments and the Python docstrings, and `CHANGELOG.md`.
 - The CP-SAT model of the benchmark ([`constraints.py`](../../../benchmarks/pickup-delivery/cpsat/pickup_delivery_cpsat/model/constraints.py)): add a plugin that subclasses the spec to `REGISTRY`, or the name to `ENGINE_ONLY` in `cpsat/tests/test_solve.py` and `test_model.py`.
@@ -366,7 +366,7 @@ For a constraint that is on by default, `./build/pickup_delivery/pdp_demo 60 6 1
 | `tests/pickup_delivery/test_constraint_specs.py` | | lists | | `EXPECTED_INFO` |
 | `docs/use-cases/pickup-delivery/README.md`, `python.md`, `_core.pyi`, the notebook | | table row, counts | | defaults, score text |
 | `cpp/pdp/score/calculation/score_calculator.cpp` | | | | the term |
-| `tests/pickup_delivery/cpp/pdp_test.cpp`, `pdp_request_moves_test.cpp`, `test_pdp.py` | | | | expected scores |
+| `tests/pickup_delivery/cpp/pdp_test.cpp`, `pdp_request_moves_test.cpp`, `test_solve.py` | | | | expected scores |
 | `benchmarks/pickup-delivery/cpsat` (the model, its tests, the lists) | | | | the same constraint, the lists |
 
 Moves and the construction heuristic are a different subject: see

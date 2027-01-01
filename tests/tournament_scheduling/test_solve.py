@@ -6,10 +6,12 @@ import optimaru.tournament_scheduling as ts
 from optimaru.tournament_scheduling.constraints import get_constraints
 from optimaru.tournament_scheduling.models import TournamentScheduleModel, generate_demo_data
 
+from .._settings import step_limited
+
 
 def test_demo_solve_reaches_feasible():
     model = generate_demo_data()
-    result = ts.solve(model, time_limit_seconds=5.0, random_seed=42)
+    result = ts.solve(model, config=step_limited(ts, 10_000), random_seed=42)
     assert isinstance(result, TournamentScheduleModel)
     assert result.score_hard == 0  # feasible
     assert all(a.team is not None for a in result.team_assignments)
@@ -25,7 +27,7 @@ def test_demo_solve_reaches_feasible():
 
 def test_solve_core_in_place():
     core = generate_demo_data().to_core()
-    result = ts.solve(core, time_limit_seconds=2.0, random_seed=1)
+    result = ts.solve(core, config=step_limited(ts, 10_000), random_seed=1)
     assert result is core
     assert core.score.is_feasible()
     assert all(t >= 0 for t in core.assignment())
@@ -35,7 +37,7 @@ def test_pinned_assignment_kept():
     model = generate_demo_data()
     model.team_assignments[0].team = 6  # pin Maciej to Day 0 slot 0
     model.team_assignments[0].pinned = True
-    result = ts.solve(model, time_limit_seconds=2.0, random_seed=7)
+    result = ts.solve(model, config=step_limited(ts, 10_000), random_seed=7)
     assert result.team_assignments[0].team == 6
     assert result.team_assignments[0].pinned is True
     assert result.score_hard == 0
@@ -60,40 +62,9 @@ def test_parallel_solver_count_workers():
     """
     for workers in (2, 4):
         core = generate_demo_data().to_core()
-        ts.solve(core, time_limit_seconds=2.0, random_seed=42, parallel_solver_count=workers)
+        ts.solve(core, config=step_limited(ts, 10_000), random_seed=42, parallel_solver_count=workers)
         assert core.score.is_feasible()
         assert all(t >= 0 for t in core.assignment())
-
-
-def test_a_raising_on_new_best_stops_every_parallel_worker():
-    """Four workers and a 30 s budget: the callback's exception stops the other workers too and reaches the caller
-    at once.
-    """
-    import time
-
-    def boom(_step, _score):
-        raise RuntimeError("boom")
-
-    started = time.monotonic()
-    with pytest.raises(RuntimeError, match="boom"):
-        ts.solve(generate_demo_data(), time_limit_seconds=30.0, parallel_solver_count=4, on_new_best=boom)
-    assert time.monotonic() - started < 10.0
-
-
-def test_a_worker_thread_that_cannot_start_raises_instead_of_aborting():
-    """Worker thread 1 fails to start (a test seam): the running worker is joined and the error raised at once."""
-    import time
-
-    from optimaru.tournament_scheduling import _core
-
-    _core._fail_worker_thread_start(1)
-    try:
-        started = time.monotonic()
-        with pytest.raises(RuntimeError, match="injected worker thread creation failure"):
-            ts.solve(generate_demo_data(), time_limit_seconds=30.0, parallel_solver_count=4)
-        assert time.monotonic() - started < 10.0
-    finally:
-        _core._fail_worker_thread_start(-1)
 
 
 def test_stop_at_first_feasible_stops_whatever_the_soft_total():

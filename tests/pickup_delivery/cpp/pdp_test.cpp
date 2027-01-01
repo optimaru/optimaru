@@ -384,6 +384,7 @@ void testSolveIntegrity() {
 
     Solver::Config config;
     config.time_limit = std::chrono::seconds(5);
+    config.step_limit = 20000;
     config.seed = 5;
     Solver(config).solve(plan);
 
@@ -407,7 +408,7 @@ void testSolveIntegrity() {
         if (plan.nodes[static_cast<std::size_t>(delivery.pickupNodeIndex)].vehicleIndex >= 0)
             ++routed;
     }
-    std::printf("    40 requests / 5 vehicles in 5s: %s (%d/%d routed)\n", plan.score.str().c_str(),
+    std::printf("    40 requests / 5 vehicles: %s (%d/%d routed)\n", plan.score.str().c_str(),
                 routed, static_cast<int>(plan.deliveries.size()));
     std::printf("\n");
 }
@@ -418,6 +419,7 @@ void testFullAssert() {
 
     Solver::Config config;
     config.time_limit = std::chrono::seconds(3);
+    config.step_limit = 1000;
     config.seed = 9;
     config.score_checks = optimaru::ScoreChecks::Full;
     config.ruin_recreate_unimproved_step_trigger = 50;

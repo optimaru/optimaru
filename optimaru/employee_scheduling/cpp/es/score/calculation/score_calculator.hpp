@@ -9,7 +9,8 @@
 namespace es {
 
 // The full recompute at the default constraints: the reference for the default assembly and the
-// final score of Solver::solve(schedule). The components use the same static helpers.
+// final score of Solver::solve(schedule). The components share overlapWithDates and
+// MIN_REST_MINUTES.
 class ScoreCalculator {
 public:
     static constexpr Minutes MIN_REST_MINUTES = 10 * 60;  // "at least 10 hours"
@@ -23,12 +24,13 @@ public:
     // employee name, and more than 64 distinct required skills.
     static void prepare(EmployeeSchedule& schedule);
 
+    // The minutes of a shift that fall on `dates`; only its start day and end day are looked at.
+    static Minutes overlapWithDates(const Shift& shift, const std::set<DayIndex>& dates);
+
+private:
     // Minutes of a shift on a day. The day ends one minute before midnight, so a shift that reaches
     // midnight loses its last minute there.
     static Minutes minutesOnDay(const Shift& shift, DayIndex day);
-
-    // The minutes of a shift that fall on `dates`; only its start day and end day are looked at.
-    static Minutes overlapWithDates(const Shift& shift, const std::set<DayIndex>& dates);
 
     // 1 for a missing skill plus the minutes on unavailable days. 0 for a pinned shift.
     static std::int64_t shiftHardPenalty(const Employee& emp, const Shift& shift);
@@ -39,12 +41,6 @@ public:
     // For two shifts of one employee: overlap minutes, 1 for the same start day, and the minutes
     // missing to 10 hours of rest. Pinned shifts count.
     static std::int64_t pairHardPenalty(const Shift& a, const Shift& b);
-
-    // optimaru::unfairness, rounded to six significant figures, half to even.
-    static double unfairness(const std::vector<long>& loads);
-    // The same from the sum of the loads and the sum of their squares.
-    static double unfairnessFromAggregates(std::int64_t sumOfLoads, std::int64_t sumOfSquares,
-                                           int itemCount);
 };
 
 }  // namespace es

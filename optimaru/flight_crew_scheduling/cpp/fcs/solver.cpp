@@ -24,14 +24,9 @@ optimaru::Settings buildEngineConfig(const Solver::Config& config,
     engineConfig.run.parallel_starts = parallel_starts;
     // 4 per seat, tuned on the benchmark at 10 s: with a longer history the search accepts soft
     // losses it cannot win back.
-    engineConfig.acceptance.history_length =
-            config.history_length != 0
-                    ? config.history_length
-                    : std::clamp<std::size_t>(4 * schedule.flightAssignments.size(), 400, 3200);
-    // A limit that comes before late acceptance has converged ends on a descent
-    // (AcceptanceSettings::closing_descent). Not for a length the caller set: that one may converge
-    // at the limit.
-    if (config.history_length == 0) engineConfig.acceptance.closing_descent = 0.1;
+    optimaru::set_late_acceptance(
+            engineConfig.acceptance, config.history_length,
+            std::clamp<std::size_t>(4 * schedule.flightAssignments.size(), 400, 3200));
     engineConfig.moves.change_weight = config.change_weight;
     engineConfig.moves.swap_weight = config.swap_weight;
 

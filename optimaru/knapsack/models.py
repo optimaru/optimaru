@@ -12,12 +12,13 @@ and results::
 
 from __future__ import annotations
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import Field, model_validator
 
 from .._constraint import ParameterUse, is_set
-from .._models import SolveRequest, StrictModel, solve_model_request
+from .._models import SolveRequest, StrictModel, entities_by_id, solution_dict, solve_model_request
 from .._solve import DisruptionReport, disruption_report
 from . import _core
+from .constraints import DisruptionCost
 
 __all__ = [
     "ItemModel",
@@ -188,6 +189,16 @@ class KnapsackProblemModel(StrictModel):
         self.warm_start = problem.warm_start
 
 
+def _decided(problem: KnapsackProblemModel, solution) -> dict[str, bool]:
+    """Whether `solution` selects each item it decides, by id. An item without ``selected`` counts as left out."""
+    items = entities_by_id(solution_dict(solution), "items", [item.id for item in problem.items])
+    decided = {item_id: item["selected"] for item_id, item in items.items() if "selected" in item}
+    for item_id, selected in decided.items():
+        if not isinstance(selected, bool):
+            raise ValueError(f"item {item_id!r} has invalid selected value {selected!r}")
+    return decided
+
+
 def with_initial_solution(problem, solution):
     """A copy of `problem` whose search starts from `solution`: a solved model, or a dict of that shape.
 
@@ -195,25 +206,7 @@ def with_initial_solution(problem, solution):
     construction (`_core.greedy_selection`), around the given selection, because `selected` cannot say
     "undecided".
     """
-    if isinstance(solution, BaseModel):
-        solution = solution.model_dump(mode="json")
-    if not isinstance(solution, dict) or not isinstance(solution.get("items"), list):
-        raise ValueError("solution must be a problem model or a dict with an 'items' list")
-    known = {item.id for item in problem.items}
-    decided: dict[str, bool] = {}
-    seen: set[str] = set()
-    for entry in solution["items"]:
-        if not isinstance(entry, dict) or not isinstance(entry.get("id"), str) or entry["id"] not in known:
-            raise ValueError(f"solution references unknown item: {entry!r}")
-        item_id = entry["id"]
-        if item_id in seen:
-            raise ValueError(f"solution lists item {item_id!r} more than once")
-        seen.add(item_id)
-        if "selected" not in entry:
-            continue
-        if not isinstance(entry["selected"], bool):
-            raise ValueError(f"item {item_id!r} has invalid selected value {entry['selected']!r}")
-        decided[item_id] = entry["selected"]
+    decided = _decided(problem, solution)
     seeded = problem.model_copy(deep=True)
     fixed = [int(decided[item.id]) if item.id in decided else -1 for item in seeded.items]
     for item, selected in zip(seeded.items, _core.greedy_selection(seeded.to_core(), fixed), strict=True):
@@ -229,10 +222,7 @@ def disruption_reference(problem: KnapsackProblemModel, plan) -> list[int]:
 
     ``with_initial_solution`` would not do here: it decides the items `plan` leaves out, and they would count.
     """
-    with_initial_solution(problem, plan)  # its checks: an unknown or repeated item, a selected that is no bool
-    if isinstance(plan, BaseModel):
-        plan = plan.model_dump(mode="json")
-    decided = {entry["id"]: entry["selected"] for entry in plan["items"] if "selected" in entry}
+    decided = _decided(problem, plan)
     return [int(decided[item.id]) if item.id in decided else -1 for item in problem.items]
 
 
@@ -243,8 +233,6 @@ def disruption(solved, reference) -> DisruptionReport:
     their selection in `reference` (``True``: now left out, ``False``: now selected). Items the reference leaves
     out are new and never count.
     """
-    from .constraints import DisruptionCost
-
     solved = solved if isinstance(solved, KnapsackProblemModel) else KnapsackProblemModel.model_validate(solved)
     earlier = disruption_reference(solved, reference)
     return disruption_report(_core.constraint_costs, DisruptionCost, solved.to_core(), earlier, [False, True])

@@ -7,6 +7,8 @@ import pytest
 import optimaru.maintenance_scheduling as mnt
 from optimaru.maintenance_scheduling.models import MaintenanceScheduleModel, epoch_to_date
 
+from .._settings import step_limited
+
 
 def _problem():
     return MaintenanceScheduleModel.from_core(mnt.generate_demo_data("SMALL"))
@@ -20,9 +22,9 @@ def _score(model):
     return (model.score_hard, model.score_soft)
 
 
-def _solve(model, seconds):
+def _solve(model, seconds=60):
     core = model.to_core()
-    mnt.solve(core, time_limit_seconds=seconds, random_seed=1)
+    mnt.solve(core, config=step_limited(mnt, 10_000), time_limit_seconds=seconds, random_seed=1)
     return MaintenanceScheduleModel.from_core(core)
 
 
@@ -64,7 +66,7 @@ def test_complete_seed_skips_construction():
 @pytest.mark.parametrize("as_json", [False, True])
 def test_solved_result_feeds_back(as_json):
     problem = _problem()
-    solved = _solve(problem, 0.3)
+    solved = _solve(problem)
     solution = solved.model_dump(mode="json") if as_json else solved
     result = _construct(mnt.with_initial_solution(problem, solution))
     assert _plan(result) == _plan(solved)
@@ -189,7 +191,7 @@ def test_pinned_job_keeps_its_value_whatever_the_solution_says():
     seeded = mnt.with_initial_solution(problem, seed)
     assert (seeded.jobs[0].crew_id, seeded.jobs[0].start_date) == pinned
     assert seeded.jobs[0].pinned is True
-    result = _solve(seeded, 0.2)
+    result = _solve(seeded)
     assert (result.jobs[0].crew_id, result.jobs[0].start_date) == pinned
 
     garbage = {"jobs": [{"id": problem.jobs[0].id, "crew_id": "no-such-crew", "start_date": date(1900, 1, 1)}]}
@@ -217,4 +219,4 @@ def test_seeded_solve_is_not_worse_than_the_seed():
     problem = _problem()
     seeded = mnt.with_initial_solution(problem, _non_greedy_seed(problem))
     start = _construct(seeded)
-    assert _score(_solve(seeded, 0.3)) >= _score(start)
+    assert _score(_solve(seeded)) >= _score(start)

@@ -18,6 +18,7 @@ from .._constraint import ParameterUse, is_set
 from .._models import SolveRequest, StrictModel, solve_model_request
 from .._solve import DisruptionReport, disruption_report
 from . import _core
+from .constraints import DisruptionCost
 
 __all__ = [
     "EdgeModel",
@@ -217,8 +218,6 @@ def disruption(solved, reference) -> DisruptionReport:
     side they left. The same cut with its sides swapped moves every vertex. Vertices the reference leaves out
     are new and never count.
     """
-    from .constraints import DisruptionCost
-
     solved = solved if isinstance(solved, MaxCutProblemModel) else MaxCutProblemModel.model_validate(solved)
     earlier = disruption_reference(solved, reference)
     return disruption_report(_core.constraint_costs, DisruptionCost, solved.to_core(), earlier)

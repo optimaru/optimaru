@@ -32,9 +32,8 @@ Steps 1 to 4 add a constraint to the catalog. Step 5 adds it to the defaults and
 import optimaru.employee_scheduling as es
 from optimaru.employee_scheduling.constraints import MaxConsecutiveDaysCost, MinRestCost, UndesiredDayCost, get_constraints
 from optimaru.employee_scheduling.demo import generate_demo_data
-from optimaru.employee_scheduling.models import to_schedule
 
-schedule = to_schedule(generate_demo_data().model_input)
+schedule = generate_demo_data().to_core()
 changed = {"undesired_day_cost", "min_rest_cost", "max_one_shift_per_day_cost"}
 picks = [
     *[spec for spec in get_constraints() if spec.name not in changed],  # the others as they are
@@ -179,7 +178,7 @@ for picked in (None, picks):
     config = es.SolverConfig()
     config.stop.step_limit = 2_000_000
     config.run.random_seed = 1
-    schedule = to_schedule(generate_demo_data().model_input)
+    schedule = generate_demo_data().to_core()
     es.solve(schedule, config=config, constraints=picked)
     print(sum(es.constraint_costs(schedule, picks)["unused_skill_cost"]["costs"]))
 ```
@@ -188,7 +187,7 @@ On the demo (84 shifts, 12 workers) a default solve leaves that sum at 119; the 
 
 ## 3. Check it
 
-**A case worked out by hand**, one positive and one zero, in `tests/employee_scheduling/test_constraint_costs.py`:
+**A case worked out by hand**, one positive and one zero, in `tests/employee_scheduling/test_constraints.py`:
 
 ```python
 def test_unused_skill_cost():
@@ -209,7 +208,7 @@ def test_unused_skill_cost():
 From Python, solve with every score checked. A move that leaves the score stale raises `RuntimeError` ("Score corruption: ..."):
 
 ```python
-es.solve(to_schedule(generate_demo_data().model_input), time_limit_seconds=1, random_seed=1,
+es.solve(generate_demo_data().to_core(), time_limit_seconds=1, random_seed=1,
          constraints=picks, full_assert=True)
 ```
 
@@ -220,14 +219,14 @@ es.solve(to_schedule(generate_demo_data().model_input), time_limit_seconds=1, ra
 | `es_plugin_test.cpp`, `verifyCatalog()` | 31 in both `rows.size() == 30`; `rowIs<UnusedSkillCost>(rows[24], "unusedSkillCost", Level::Soft, false, false)` after `workerDayCountInRangeCost`. The six global constraints after it move to `rows[25]`..`rows[30]` |
 | `tests/employee_scheduling/test_constraint_specs.py` | the name in `NAMES` |
 | [README.md](README.md) | the row in the opt-in table, equal to `es.constraint_info()` |
-| `constraints.py`, `__init__.py`, `helpers.py`, `_core.pyi`, `cpp/es/score/constraint/common.hpp`, `cpp/es/constraints.hpp` | the counts of 30 and 22 in the text |
+| `constraints.py`, `__init__.py`, `_core.pyi`, `cpp/es/score/constraint/common.hpp`, `cpp/es/constraints.hpp` | the counts of 30 and 22 in the text |
 
 Then the whole suite:
 
 ```sh
 cmake -B build -DOPTIMARU_USE_CASES=employee_scheduling -DOPTIMARU_ENGINE_TESTS=OFF
 cmake --build build -j
-ctest --test-dir build --output-on-failure           # es_demo, es_plugin_test
+ctest --test-dir build --output-on-failure           # es_plugin_test
 uv run pytest -q tests/employee_scheduling tests/test_constraints_contract.py
 ```
 
@@ -327,11 +326,10 @@ Other kinds of constraints have other places: a hard one per shift, `shiftHardPe
 **3. What states the defaults**, and changes with them:
 
 - `verifyCatalog()` in `es_plugin_test.cpp`: `defaults.size() == 9`, the new row at `defaults[7]` and `shiftCountImbalanceCost` at `defaults[8]`. The opt-in rows start at `rows[9]`, without the new constraint.
-- The tests that count or list the eight defaults, in `test_constraint_specs.py` and `test_scheduling.py`.
+- The tests that count or list the eight defaults, in `test_constraint_specs.py` and `test_solve.py`.
 - `REFERENCE_SCORE` in `tests/employee_scheduling/_reference.py`: with the example it goes from `-602hard/357.34169soft` to `-602hard/351.34169soft`.
-- The tables and the word "eight" in [README.md](README.md), [python.md](python.md), `constraints.py`, `__init__.py`, `helpers.py`, `_core.pyi`, `bindings.cpp`, `constraints.hpp`, `common.hpp` and `score_calculator.cpp`.
-- The CP-SAT model of the benchmark, `external_solver.employee_scheduling` in [external-solver](https://github.com/optimaru/external-solver): one plugin per constraint, which subclasses the spec of step 2 and adds `build()`. An opt-in constraint needs one too, for requests that pick it.
-- The published results of [`benchmarks/employee-scheduling`](../../../benchmarks/employee-scheduling) and `CHANGELOG.md`.
+- The tables and the word "eight" in [README.md](README.md), [python.md](python.md), `constraints.py`, `__init__.py`, `_core.pyi`, `bindings.cpp`, `constraints.hpp`, `common.hpp` and `score_calculator.cpp`.
+- The published results of [`benchmarks/employee-scheduling`](../../../benchmarks/employee-scheduling) and `CHANGELOG.md`. The CP-SAT model of the benchmark stays as it is, because [external-solver](https://github.com/optimaru/external-solver) is frozen. Say so in the pull request: the benchmark then compares two objectives.
 
 ## 6. Measure
 
@@ -345,7 +343,7 @@ from optimaru.employee_scheduling.constraints import get_constraints
 request = generate_demo_data(workers=24, days=28)
 steps = 2_000_000
 for label, picked in (("default path", None), ("assembly", get_constraints())):
-    schedule = to_schedule(request.model_input)
+    schedule = request.to_core()
     config = es.SolverConfig()
     config.stop.step_limit = steps
     config.stop.time_limit_seconds = 600
@@ -375,7 +373,7 @@ Measured at the benchmark's medium size (336 shifts, 24 workers), 2 million step
 
 ```python
 for seed in range(1, 6):
-    schedule = to_schedule(generate_demo_data(workers=48, days=28).model_input)
+    schedule = generate_demo_data(workers=48, days=28).to_core()
     es.solve(schedule, time_limit_seconds=5, random_seed=seed, constraints=picks)
     print(seed, schedule.score)
 ```
@@ -391,12 +389,12 @@ Against CP-SAT: `uv run employee-scheduling-compare --seconds 10 --workers 8` in
 | `cpp/bindings.cpp` | factory entry | | | counts in the text |
 | `_constraints/unused_skill_cost.py`, `constraints.py` | spec (new file); import, instance, `SPEC_CLASSES`, `__all__` | | | `_DEFAULTS` |
 | `cpp/es/score/constraint/assignment_delta_group.hpp` | | | the new member | |
-| `tests/employee_scheduling/test_constraint_costs.py` | | case | | |
+| `tests/employee_scheduling/test_constraints.py` | | case | | |
 | `tests/employee_scheduling/cpp/es_plugin_test.cpp` | | `addEveryComponent()`, catalog | | catalog |
 | `tests/employee_scheduling/test_constraint_specs.py` | | `NAMES` | | default lists |
 | `docs/use-cases/employee-scheduling/README.md` | | table row | | defaults |
 | `cpp/es/score/calculation/score_calculator.cpp` | | | | the term, `static_assert`s |
-| `tests/employee_scheduling/_reference.py`, `test_scheduling.py` | | | | expected scores |
-| external-solver, `benchmarks/employee-scheduling` | | | | the same constraint, results |
+| `tests/employee_scheduling/_reference.py`, `test_solve.py` | | | | expected scores |
+| `benchmarks/employee-scheduling` | | | | results |
 
 Moves and the construction are a different subject: [Extending](README.md#extending) in the guide.

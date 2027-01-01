@@ -20,7 +20,7 @@ using namespace fabtest;
 
 namespace {
 
-// _fab_problem of tests/semiconductor_scheduling/test_semiconductor_scheduling.py
+// _fab_problem of tests/semiconductor_scheduling/test_solve.py
 Builder fabProblem(bool withAssignments) {
     Builder b;
     b.machine("M1", "PHOTO", 1, 1, {{3, 5}}).machine("M2", "PHOTO").machine("F1", "DIFF", 2, 2);

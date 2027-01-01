@@ -35,9 +35,6 @@ def use_checkout_engine(subpackage: str, repo_root: Path = REPO_ROOT) -> ModuleT
     """
     os.environ.pop("OPTIMARU_API_KEY", None)
     module = importlib.import_module(f"optimaru.{subpackage}")
-    use_local = getattr(sys.modules["optimaru"], "use_local", None)
-    if use_local is not None:  # and a key given in code: an engine before the setting has neither
-        use_local()
     location = Path(module.__file__).resolve()
     if repo_root.resolve() not in location.parents:
         raise RuntimeError(
@@ -45,4 +42,5 @@ def use_checkout_engine(subpackage: str, repo_root: Path = REPO_ROOT) -> ModuleT
             f"{repo_root}; install the benchmark project with `uv sync` so that optimaru "
             "comes from this repository"
         )
+    sys.modules["optimaru"].use_local()
     return module

@@ -138,7 +138,7 @@ class LoadBalanceCost(Constraint):
         "the fewest bins that could hold it. 0 means every bin in use carries at least its share."
     )
     description_ko = (
-        "사용한 상자마다 평균 무게에 모자라는 양을 더합니다. 평균 무게는 전체 물건 무게를 "
+        "사용한 상자마다 평균 무게에 모자라는 양을 더합니다. 평균 무게는 전체 물품 무게를 "
         "그 무게를 담을 수 있는 최소 상자 수로 나눈 값입니다. 0이면 사용한 상자마다 평균 이상을 담고 있습니다."
     )
 ```
@@ -215,7 +215,6 @@ Store `belowShare` in `raw.loadBalance`.
 | `tests/bin_packing/reference_bin_packing.py`, the independent scorer in Python | `REFERENCE_NAMES`, `ENGINE_NAME`, and an entry with weight 0 in `constraint_costs()`, written independently |
 | `tests/bin_packing/test_reference_parity.py` | the spec in `SPEC_OF` |
 | [README.md](README.md) | the row in the constraint table, equal to `bp.constraint_info()` |
-| [external-solver](https://github.com/optimaru/external-solver), `external_solver.bin_packing` | the same constraint for CP-SAT: its parity test compares every name of `list_constraints()` |
 
 **Incremental against full.** Solve with every score checked against a full recompute. A move that leaves the score stale raises `RuntimeError` ("Score corruption: ..."):
 
@@ -288,7 +287,7 @@ Do this when every solve should use the constraint. `bp_plugin_test` fails from 
 - Expected scores in `bp_test.cpp`, `bp_plugin_test.cpp`, `test_bin_packing.py`, `test_constraint_specs.py` and `test_solve.py`, and the two checks of step 3 that say the constraint is off.
 - `verifyConstraintsByHand()` of `bp_test.cpp`: a positive and a zero case for the new constraint.
 - The tables, the score formulas and the counts in [README.md](README.md), [python.md](python.md), `_core.pyi`, the C++ comments and the Python docstrings.
-- The published results of [`benchmarks/bin-packing`](../../../benchmarks/bin-packing), the recorded baseline of its `quality_bench.py`, and `CHANGELOG.md`. Until the CP-SAT model has the constraint, the benchmark compares two objectives.
+- The published results of [`benchmarks/bin-packing`](../../../benchmarks/bin-packing), the recorded baseline of its `quality_bench.py`, and `CHANGELOG.md`. The CP-SAT model of the benchmark stays as it is, because [external-solver](https://github.com/optimaru/external-solver) is frozen. Say so in the pull request: the benchmark then compares two objectives.
 
 ## 6. Measure
 
@@ -298,11 +297,11 @@ Do this when every solve should use the constraint. `bp_plugin_test` fails from 
 import time
 
 import optimaru.bin_packing as bp
-from bin_packing_cpsat.quality_bench import review_instance  # the generated instances
+from bin_packing_cpsat.quality_bench import coloured_instance  # the generated instances
 from optimaru.bin_packing.constraints import get_constraints
 from optimaru.bin_packing.models import BinPackingProblemModel
 
-data = review_instance(20261031)  # "sq1": 120 items, 4 colours, 10 conflict pairs
+data = coloured_instance(20261031)  # "sq1": 120 items, 4 colours, 10 conflict pairs
 for macro_moves, steps in ((True, 2_000_000), (False, 10_000_000)):
     for label, picked in (("default path", None), ("assembly", get_constraints())):
         problem = BinPackingProblemModel.model_validate(data).to_core()
@@ -358,6 +357,6 @@ The first bench solves on the default path only, so it measures a constraint aft
 | `tests/bin_packing/reference_bin_packing.py`, `test_reference_parity.py` | | the constraint, weight 0 | | weight |
 | `docs/use-cases/bin-packing/README.md`, `python.md` | | table row | | defaults |
 | `tests/bin_packing/cpp/bp_test.cpp`, `test_bin_packing.py`, `test_solve.py` | | | | expected scores, cases |
-| external-solver, `benchmarks/bin-packing` | | the same constraint | | results |
+| `benchmarks/bin-packing` | | | | results |
 
 Moves and the construction are a different subject: [Extending](README.md#extending) in the guide.

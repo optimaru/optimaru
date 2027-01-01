@@ -28,7 +28,7 @@ print(solution.score, solution.total_distance)
 print({trolley: [stop.pick_task_id for stop in stops] for trolley, stops in solution.routes.items()})
 ```
 
-`op.generate_demo_data()` builds a demo warehouse to try. The keywords of `solve` are the same in every use case: [One way to solve](../../solving.md). [python.md](python.md) has the rest of the Python API, [cpp.md](cpp.md) the C++ side.
+`op.generate_demo_data()` builds a demo warehouse to try. The keywords of `solve` are the same in every use case: [One way to solve](../../solving.md). [python.md](python.md) has the rest of the Python API.
 
 ## Model
 
@@ -162,14 +162,24 @@ better = solve_request(with_initial_solution(request, solution))
 
 To replan with few changes, pick `DisruptionCost(reference=solution)` next to the other constraints. `disruption(request, new_solution, solution)` counts the items that left their trolley: [Replanning](../../solving.md#replanning-with-minimal-disruption).
 
-`recommend_placements` and `explain_placements` say where an item would fit best and what each one costs. They take the compiled problem, `models.to_solution(request)`: [Recommend and explain placements](../../explaining.md).
+`recommend_placements` and `explain_placements` say where an item would fit best and what each one costs. They take the compiled problem, `request.to_core()`: [Recommend and explain placements](../../explaining.md).
 
 ## Extending
 
-[Adding a constraint, step by step](extending.md) takes one new constraint through this use case's files. [Extending a use case](../../extending.md) has the contracts for moves, ruins and construction. The C++ files are listed in [cpp.md](cpp.md).
+[Adding a constraint, step by step](extending.md) takes one new constraint through this use case's files. [Extending a use case](../../extending.md) has the contracts for moves, ruins and construction. The files are under `optimaru/order_picking/cpp/op/`:
 
-- **A move**: use `OrderConsolidateMove` in `cpp/op/solver.cpp` as the template, and register yours in `registerMoves` there.
-- **The construction**: set `engineConfig.construction.difficulty` in `buildEngineConfig` to place items in another order than their index.
+| File | What it holds |
+|---|---|
+| `model/domain.hpp` | the problem, `Warehouse`, `calculateDistance(warehouse, start, end)` and the `optimaru::SolutionTraits` (**sequence** shape: a trolley's `pickTaskIndices` is the decision) |
+| `model/layout.hpp` | `makeGridWarehouse` and `makeNamedWarehouse`, which check their numbers; `checkLayout`; `ActiveDistances`, the distance table a solve reads (on a grid up to 2,048 distinct locations; beyond that distances are computed) |
+| `model/demo_data.cpp` | the demo warehouse (seed 37: 37 products, 8 orders, 5 trolleys of 4 buckets of 48,000 cm3) |
+| `score/constraint/` | one component per constraint. `trolley_loads.hpp` holds `TrolleyLoads`, the walk and the orders of every trolley, which the four read together |
+| `constraints.hpp` | `defaultConstraints()`: the default set, which is also the `constraint_info()` catalog |
+| `score/calculation/score_calculator.cpp` | the full recompute, the reference the components are checked against; the derived fields of a pick task |
+| `move/custom/order_consolidate_move.hpp` | `OrderConsolidateMove`, the template for a move of your own |
+| `solver.cpp` | the engine setup; register your move in `registerMoves`. To place items in another order than their index, set `engineConfig.construction.difficulty` in `buildEngineConfig` |
+
+`Solver::solve(solution, calculator)` solves with an assembly of your own. It runs one start: `parallel_solver_count` does not apply.
 
 Build and test:
 

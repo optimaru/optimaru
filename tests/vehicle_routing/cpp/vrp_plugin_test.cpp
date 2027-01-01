@@ -226,6 +226,7 @@ void verifyFullAssertSolve() {
 
     Solver::Config config;
     config.time_limit = std::chrono::seconds(2);
+    config.step_limit = 1000;
     config.seed = 3;
     config.score_checks = optimaru::ScoreChecks::Full;
     config.ruin_recreate_unimproved_step_trigger = 200;
@@ -240,9 +241,9 @@ void verifyFullAssertSolve() {
         solver.solve(plan, calculator);
     } catch (const optimaru::ScoreMismatchError& e) {
         corrupted = true;
-        std::printf("  ScoreCorruptionError: %s\n", e.what());
+        std::printf("  ScoreMismatchError: %s\n", e.what());
     }
-    check(!corrupted, "2s FULL_ASSERT plugin solve without score corruption");
+    check(!corrupted, "FULL_ASSERT plugin solve without score corruption");
     if (!corrupted) {
         const Score recomputed = ScoreCalculator::score(plan);
         check(plan.score == recomputed, "plugin-reported score == monolithic full recompute");
@@ -1554,6 +1555,7 @@ void verifyRepeatsAndOffsets() {
         plan.rebuildUnassignedPool();
         Solver::Config config;
         config.time_limit = std::chrono::seconds(2);
+        config.step_limit = 1000;
         config.seed = 3;
         config.score_checks = optimaru::ScoreChecks::Full;
         config.ruin_recreate_unimproved_step_trigger = 200;
@@ -1566,9 +1568,9 @@ void verifyRepeatsAndOffsets() {
             solver.solve(plan, calculator);
         } catch (const optimaru::ScoreMismatchError& e) {
             corrupted = true;
-            std::printf("  ScoreCorruptionError: %s\n", e.what());
+            std::printf("  ScoreMismatchError: %s\n", e.what());
         }
-        check(!corrupted, "2s FULL_ASSERT solve with repeated, shifted components");
+        check(!corrupted, "FULL_ASSERT solve with repeated, shifted components");
         // plan.score rounds each level on its own.
         const auto levels = levelsWith(repeatedAssembly(), plan);
         check(!corrupted && plan.score.hard == levels.hard &&
@@ -1626,6 +1628,7 @@ void verifyNegativeThresholds() {
         plan.rebuildUnassignedPool();
         Solver::Config config;
         config.time_limit = std::chrono::seconds(2);
+        config.step_limit = 1000;
         config.seed = 11;
         config.score_checks = optimaru::ScoreChecks::Full;
         config.ruin_recreate_unimproved_step_trigger = 200;
@@ -1637,9 +1640,9 @@ void verifyNegativeThresholds() {
             Solver(config).solve(plan, calculator);
         } catch (const optimaru::ScoreMismatchError& e) {
             corrupted = true;
-            std::printf("  ScoreCorruptionError: %s\n", e.what());
+            std::printf("  ScoreMismatchError: %s\n", e.what());
         }
-        check(!corrupted, "2s FULL_ASSERT solve with negative thresholds");
+        check(!corrupted, "FULL_ASSERT solve with negative thresholds");
     }
     {
         VehicleRoutePlan plan = buildRandomInstance(30, 5, /*seed=*/23);
@@ -1789,6 +1792,7 @@ void verifySchedulesAndLoads() {
         }
         Solver::Config config;
         config.time_limit = std::chrono::seconds(2);
+        config.step_limit = 1000;
         config.seed = 5;
         config.score_checks = optimaru::ScoreChecks::Full;
         bool corrupted = false;
@@ -1798,7 +1802,7 @@ void verifySchedulesAndLoads() {
             corrupted = true;
             std::printf("  ScoreMismatchError: %s\n", e.what());
         }
-        check(!corrupted, "2s FULL_ASSERT solve with windows, breaks and dimensions");
+        check(!corrupted, "FULL_ASSERT solve with windows, breaks and dimensions");
         VehicleRoutePlan again = plan;
         check(calculateScore(again) == plan.score, "plan.score == calculateScore");
     }
@@ -1868,6 +1872,7 @@ void verifyPickups() {
             plan.visits[i].demands = {static_cast<int>(i % 6)};
         Solver::Config config;
         config.time_limit = std::chrono::seconds(2);
+        config.step_limit = 1000;
         config.seed = 7;
         config.score_checks = optimaru::ScoreChecks::Full;
         bool corrupted = false;
@@ -1877,7 +1882,7 @@ void verifyPickups() {
             corrupted = true;
             std::printf("  ScoreMismatchError: %s\n", e.what());
         }
-        check(!corrupted, "2s FULL_ASSERT solve with pickups");
+        check(!corrupted, "FULL_ASSERT solve with pickups");
         VehicleRoutePlan again = plan;
         check(calculateScore(again) == plan.score, "plan.score == calculateScore with pickups");
     }
@@ -1967,6 +1972,7 @@ void verifyReloads() {
         }
         Solver::Config config;
         config.time_limit = std::chrono::seconds(2);
+        config.step_limit = 1000;
         config.seed = 7;
         config.score_checks = optimaru::ScoreChecks::Full;
         bool corrupted = false;
@@ -1976,7 +1982,7 @@ void verifyReloads() {
             corrupted = true;
             std::printf("  ScoreMismatchError: %s\n", e.what());
         }
-        check(!corrupted, "2s FULL_ASSERT solve with reload stops");
+        check(!corrupted, "FULL_ASSERT solve with reload stops");
         VehicleRoutePlan again = plan;
         check(calculateScore(again) == plan.score,
               "plan.score == calculateScore with reload stops");
@@ -2063,6 +2069,7 @@ void verifyBackhauls() {
         for (Vehicle& vehicle : plan.vehicles) vehicle.backhaulsLast = true;
         Solver::Config config;
         config.time_limit = std::chrono::seconds(2);
+        config.step_limit = 1000;
         config.seed = 7;
         config.score_checks = optimaru::ScoreChecks::Full;
         bool corrupted = false;
@@ -2072,7 +2079,7 @@ void verifyBackhauls() {
             corrupted = true;
             std::printf("  ScoreMismatchError: %s\n", e.what());
         }
-        check(!corrupted, "2s FULL_ASSERT solve with backhauls");
+        check(!corrupted, "FULL_ASSERT solve with backhauls");
         VehicleRoutePlan again = plan;
         check(calculateScore(again) == plan.score, "plan.score == calculateScore with backhauls");
         check(plan.score.hard == 0, "every rear-loaded route serves its backhauls last");
@@ -2188,6 +2195,7 @@ void verifyVehicleDeadlineOnCorePath() {
         for (Vehicle& vehicle : plan.vehicles) vehicle.visitIndices.clear();
         Solver::Config config;
         config.time_limit = std::chrono::milliseconds(1500);
+        config.step_limit = 1000;
         config.seed = 5;
         config.score_checks = optimaru::ScoreChecks::Full;
         bool corrupted = false;
@@ -2195,7 +2203,7 @@ void verifyVehicleDeadlineOnCorePath() {
             Solver(config).solve(plan);
         } catch (const optimaru::ScoreMismatchError& e) {
             corrupted = true;
-            std::printf("  ScoreCorruptionError: %s\n", e.what());
+            std::printf("  ScoreMismatchError: %s\n", e.what());
         }
         DecomposedCalculator assembly;
         addDefaultConstraints(assembly);

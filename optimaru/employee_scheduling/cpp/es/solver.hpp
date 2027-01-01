@@ -20,8 +20,8 @@ public:
         Config() { history_length = 400; }
 
         // The share of the time budget, in [0, 0.9), kept for a greedy repair of hard violations
-        // after the local search. The total stays within time_limit. Off by default, because the
-        // search already returns its best solution; useful when it ends a few points short of
+        // after the local search. The total stays within time_limit. At 0 the repair runs only when
+        // the search stops before the time limit. Useful when the search ends a few points short of
         // feasible.
         double greedy_repair_budget_fraction = 0.0;
 

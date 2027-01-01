@@ -14,6 +14,7 @@
 #include "ba/model/domain.hpp"
 #include "ba/score/calculation/score_calculator.hpp"
 #include "ba/solver.hpp"
+#include "optimaru/python/config_binding.hpp"
 #include "optimaru/python/constraint_binding.hpp"
 #include "optimaru/python/placement_binding.hpp"
 #include "optimaru/python/score_binding.hpp"
@@ -34,9 +35,7 @@ void fresh(BedPlan& plan) {
 }  // namespace
 
 PYBIND11_MODULE(_core, m) {
-    m.doc() =
-            "Bed allocation (hospital bed scheduling) — optimaru "
-            "engine-backed C++ wrapper exposed to Python";
+    m.doc() = "Bed allocation: the compiled engine module.";
 
     opy::bind_score<Score>(m);
 
@@ -201,15 +200,10 @@ PYBIND11_MODULE(_core, m) {
     optimaru::python::bind_solver_config(
             py::class_<Solver::Config>(m, "SolverConfig", py::module_local()))
             .def(py::init<>())
-            .def_readwrite("change_move_weight", &Solver::Config::change_weight)
-            .def_readwrite("swap_move_weight", &Solver::Config::swap_weight)
-            .def_readwrite("nearby_probability", &Solver::Config::nearby_probability)
-            .def_readwrite("kempe_chain_moves", &Solver::Config::kempe_chain_moves)
-            .def_readwrite("nearby_size", &Solver::Config::nearby_size)
             // (hard, medium, soft); INT64_MIN on medium or soft = no floor there
             // (toEngineScoreLimit).
             .def_property(
-                    "best_score_limit",
+                    "stop.target_score",
                     [](const Solver::Config& c) {
                         return py::make_tuple(c.target_score.hard, c.target_score.medium,
                                               c.target_score.soft);
@@ -218,7 +212,12 @@ PYBIND11_MODULE(_core, m) {
                        std::tuple<std::int64_t, std::int64_t, std::int64_t> hms) {
                         c.target_score =
                                 Score{std::get<0>(hms), std::get<1>(hms), std::get<2>(hms)};
-                    });
+                    })
+            .def_readwrite("custom_moves.kempe_chain", &Solver::Config::kempe_chain_moves)
+            .def_readwrite("moves.change_weight", &Solver::Config::change_weight)
+            .def_readwrite("moves.swap_weight", &Solver::Config::swap_weight)
+            .def_readwrite("selection.nearby_size", &Solver::Config::nearby_size)
+            .def_readwrite("selection.nearby_probability", &Solver::Config::nearby_probability);
 
     py::class_<Solver>(m, "Solver", py::module_local())
             .def(py::init<>())
@@ -249,22 +248,12 @@ PYBIND11_MODULE(_core, m) {
     names.element = [](const BedPlan& s, int i) {
         return py::cast(s.stays[static_cast<std::size_t>(i)].id);
     };
-    names.value = [](const BedPlan& s, int e, int v) -> py::object {
-        (void)e;
+    names.value = [](const BedPlan& s, int, int v) -> py::object {
         return v == s.noBedValue() ? py::none() : py::cast(s.beds[static_cast<std::size_t>(v)].id);
     };
     // A stay on "no bed" is listed as unplaced.
-    names.unplaced_value = [](const BedPlan& s, int e, int v) {
-        (void)e;
-        return v == s.noBedValue();
-    };
-    opy::bind_placement_analysis<BedPlan, Score>(m, "plan",
-                                                 opy::placement_objective<BedPlan>(
-                                                         [] {
-                                                             {
-                                                                 return defaultConstraints();
-                                                             }
-                                                         },
-                                                         &fresh),
-                                                 names);
+    names.unplaced_value = [](const BedPlan& s, int, int v) { return v == s.noBedValue(); };
+    opy::bind_placement_analysis<BedPlan, Score>(
+            m, "plan",
+            opy::placement_objective<BedPlan>([] { return defaultConstraints(); }, &fresh), names);
 }

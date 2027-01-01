@@ -3,9 +3,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
-#include <functional>
 #include <random>
-#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -25,6 +23,8 @@ namespace {
 
 using optimaru::testing::check;
 using optimaru::testing::failures;
+using optimaru::testing::sameScore;
+using optimaru::testing::throwsInvalid;
 
 Score scoreWith(DecomposedCalculator& calculator, BoxSizingProblem& problem) {
     ScoreCalculator::prepare(problem);
@@ -219,15 +219,6 @@ void verifyRawCostsByHand() {
               "boxTypeLimitCost: no limit, no cost");
     }
     std::printf("\n");
-}
-
-bool throwsInvalid(const std::function<void()>& edit) {
-    try {
-        edit();
-    } catch (const std::invalid_argument&) {
-        return true;
-    }
-    return false;
 }
 
 template <typename Component>

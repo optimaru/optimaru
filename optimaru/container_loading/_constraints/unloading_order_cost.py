@@ -22,9 +22,8 @@ class UnloadingOrderCost(Constraint):
         "not count. Items without unload_order are ignored."
     )
     description_ko = (
-        "한 컨테이너 안에서 나중에 내릴 물품이 먼저 내릴 물품을 막고 있는 쌍을 셉니다. 그 물품과 "
-        "문 사이에 있거나 그 위에 놓인 경우입니다. 한 쌍이 비용 1이며, 0이면 모든 물품을 자기 "
-        "하차 순서에 문 쪽으로 꺼낼 수 있습니다. reach 정책에서는 상대 물품의 문 쪽 면에서 "
-        "reach_length 안에 들어온 물품을 세지 않고, manual_unload 물품이 위에 놓인 경우도 세지 "
-        "않습니다. unload_order가 없는 물품은 세지 않습니다."
+        "한 컨테이너 안에서 나중에 내릴 물품이 먼저 내릴 물품을 막고 있는 쌍의 수입니다. 먼저 내릴 물품과 문 사이에 "
+        "있거나 그 위에 놓인 경우입니다. 한 쌍이 비용 1이며, 0이면 모든 물품을 자기 하차 순서에 문 쪽으로 꺼낼 수 "
+        "있습니다. reach 정책에서는 상대 물품의 문 쪽 면에서 reach_length 안에 들어온 물품을 제외하고, manual_unload "
+        "물품이 위에 놓인 경우도 제외합니다. unload_order가 없는 물품은 계산하지 않습니다."
     )

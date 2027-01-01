@@ -20,5 +20,5 @@ class DepartmentSpecialtyPriorityCost(Constraint):
         "입원 환자가 자신에게 필요한 전문 분야를 우선순위 p > 1로 다루는 진료과에 있으면, "
         "(p - 1)에 재원 밤 수를 곱해 더합니다. "
         "0이면 모든 입원 환자가 자신에게 필요한 전문 분야를 1순위로 다루는 진료과에 있습니다. "
-        "그 전문 분야를 아예 다루지 않는 진료과는 여기서 세지 않고 department_specialty_cost가 셉니다."
+        "그 전문 분야를 아예 다루지 않는 진료과의 비용은 department_specialty_cost에서 계산합니다."
     )

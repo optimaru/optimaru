@@ -13,6 +13,8 @@ from optimaru.flight_crew_scheduling.models import (
     FlightModel,
 )
 
+from .._settings import step_limited
+
 DAY0 = datetime(2026, 8, 10)
 
 
@@ -86,7 +88,7 @@ def test_complete_seed_skips_construction():
 @pytest.mark.parametrize("as_json", [False, True])
 def test_solved_result_feeds_back(as_json):
     problem = _problem()
-    solved = fc.solve(problem, time_limit_seconds=0.3, random_seed=1)
+    solved = fc.solve(problem, config=step_limited(fc, 10_000), random_seed=1)
     solution = solved.model_dump(mode="json") if as_json else solved
     result = _construct(fc.with_initial_solution(problem, solution))
     assert _crew(result) == _crew(solved)
@@ -173,7 +175,7 @@ def test_pinned_assignment_keeps_its_employee_whatever_the_solution_says():
     seeded = fc.with_initial_solution(problem, seed)
     assert seeded.flight_assignments[0].employee == other
     assert seeded.flight_assignments[0].pinned is True
-    assert fc.solve(seeded, time_limit_seconds=0.2, random_seed=1).flight_assignments[0].employee == other
+    assert fc.solve(seeded, config=step_limited(fc, 10_000), random_seed=1).flight_assignments[0].employee == other
 
     garbage = {"flight_assignments": [{"id": problem.flight_assignments[0].id, "employee": "no-such-employee"}]}
     assert fc.with_initial_solution(problem, garbage).flight_assignments[0].employee == other
@@ -198,7 +200,7 @@ def test_seeded_solve_is_not_worse_than_the_seed():
     problem = _problem()
     seeded = fc.with_initial_solution(problem, _non_greedy_seed(problem))
     start = _construct(seeded)
-    assert _score(fc.solve(seeded, time_limit_seconds=0.3, random_seed=1)) >= _score(start)
+    assert _score(fc.solve(seeded, config=step_limited(fc, 10_000), random_seed=1)) >= _score(start)
 
 
 def test_repeated_id_on_the_problem_raises():

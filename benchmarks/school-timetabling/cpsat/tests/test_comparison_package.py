@@ -13,15 +13,7 @@ from pathlib import Path
 import pytest
 
 import school_timetabling_cpsat
-from school_timetabling_cpsat import (
-    benchmark,
-    cpsat_quickstart,
-    evaluate,
-    gen_canonical,
-    gen_quickstart,
-    partial_compare,
-    quickstart_compare,
-)
+from school_timetabling_cpsat import evaluate, gen_canonical, gen_quickstart
 
 PACKAGE_DIR = Path(school_timetabling_cpsat.__file__).parent
 MODULES = sorted(path.stem for path in PACKAGE_DIR.glob("*.py") if path.stem != "__init__")
@@ -37,8 +29,8 @@ def test_the_modules_import():
         "partial_compare",
         "quickstart_compare",
     ]
-    assert callable(benchmark.main) and callable(quickstart_compare.main) and callable(partial_compare.main)
-    assert callable(cpsat_quickstart.solve_instance)
+    for module in MODULES:
+        importlib.import_module(f"{school_timetabling_cpsat.__name__}.{module}")
 
 
 @pytest.mark.parametrize("module", MODULES)

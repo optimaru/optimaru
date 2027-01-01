@@ -194,14 +194,8 @@ void runEngine(const Solver::Config& config, AssemblyLineBalancingProblem& probl
     // Built by the domain construction, not given by the caller, so the construction portfolio
     // (construct/construction_extension.hpp) may replace it.
     engineConfig.construction.prebuilt = built;
-    engineConfig.acceptance.history_length =
-            config.history_length != 0
-                    ? config.history_length
-                    : std::clamp<std::size_t>(8 * problem.tasks.size(), 400, 3200);
-    // A limit that comes before late acceptance has converged ends on a descent
-    // (AcceptanceSettings::closing_descent). Not for a length the caller set: that one may converge
-    // at the limit.
-    if (config.history_length == 0) engineConfig.acceptance.closing_descent = 0.1;
+    optimaru::set_late_acceptance(engineConfig.acceptance, config.history_length,
+                                  std::clamp<std::size_t>(8 * problem.tasks.size(), 400, 3200));
     engineConfig.moves.change_weight = config.change_weight;
     engineConfig.moves.swap_weight = config.swap_weight;
     engineConfig.custom_moves.share = config.custom_move_probability;

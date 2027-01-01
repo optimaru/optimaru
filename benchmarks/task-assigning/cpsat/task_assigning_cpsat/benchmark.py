@@ -15,7 +15,6 @@ from cpsat_plugins.benchmark import run_cli, seeded
 
 NAME = "task-assigning"
 PACKAGE = "optimaru.task_assigning"
-CPSAT_EXACT = True
 CPSAT_CAVEAT = ""
 
 

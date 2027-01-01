@@ -11,6 +11,8 @@ from optimaru.facility_location.constraints import (
 )
 from optimaru.facility_location.models import FacilityLocationProblemModel
 
+from .._settings import step_limited
+
 # Two facilities 1 degree apart, a small consumer next to F0 and a big one next to F1. The setup costs leave
 # room for one facility; the heavier consumer decides which.
 _FACILITIES = [
@@ -43,7 +45,7 @@ def _model(small_weight=1.0, big_weight=1.0, **extra):
 
 
 def _open(model):
-    solved = fl.solve(model, time_limit_seconds=1.0, random_seed=1)
+    solved = fl.solve(model, config=step_limited(fl, 10_000), random_seed=1)
     return {solved.facilities[c.facility].id for c in solved.consumers}
 
 
@@ -123,7 +125,7 @@ def test_models_round_trip_and_seed_keeps_the_fields():
     assert again.consumers[0].distance_weight == 2.5
     assert again.distances == [[10, 20], [30, 40]]
     assert FacilityLocationProblemModel.model_validate_json(again.model_dump_json()) == again
-    solved = fl.solve(model, time_limit_seconds=0.2, random_seed=3)
+    solved = fl.solve(model, config=step_limited(fl, 10_000), random_seed=3)
     seeded = fl.with_initial_solution(model, solved)
     assert seeded.consumers[0].distance_weight == 2.5
     assert seeded.distances == model.distances

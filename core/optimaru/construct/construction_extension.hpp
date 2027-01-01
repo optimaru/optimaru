@@ -33,11 +33,12 @@ namespace optimaru {
 // Constructions of your own (docs/build-extensions.md, "Constructions of your own"). A use case or
 // a plugin implements ConstructionExtension for the solution type and registers it with
 // register_construction_extension. With ConstructionSettings::portfolio on, a solve collects the
-// use case's own construction (entry 0) and the registered ones in a ConstructionPortfolio, and
-// then
-//   Rotate: start i of a multi-start run uses entry i mod n;
-//   Best:   every start runs every entry within the budget (portfolio_seconds) and keeps the best
-//           (the earlier entry on ties).
+// use case's own construction (entry 0) and the registered ones in a ConstructionPortfolio:
+//
+//   Rotate  start i of a multi-start run uses entry i mod n
+//   Best    every start runs every entry within the budget (portfolio_seconds) and keeps the best
+//           (the earlier entry on ties)
+//
 // With the portfolio Off, the default, nothing here runs.
 
 // What an extension fills: named constructions, in the order added.
@@ -94,7 +95,7 @@ public:
         int pool = -1;
         if constexpr (Traits::shape == Shape::Sequence) {
             index.build(solution);
-            pool = optimaru::construction_pool(solution, settings);
+            pool = construction_pool(solution, settings);
             // An element in the unassigned list counts as placed: only a caller's warm start has
             // one there.
             const int n = Traits::element_count(solution);
@@ -112,9 +113,9 @@ public:
         static const Neighborhoods kNoNeighbours;
         static const RuinRecreateSettings kDefaultRepair;
         const Neighborhoods& nearby = settings.nearby ? *settings.nearby : kNoNeighbours;
-        const RuinRecreateSettings& lns =
+        const RuinRecreateSettings& repair_settings =
                 settings.solve ? settings.solve->ruin_recreate : kDefaultRepair;
-        GreedyRepair<Solution> greedy(index, nearby, lns, pool);
+        GreedyRepair<Solution> greedy(index, nearby, repair_settings, pool);
         RepairContext<Solution> ctx{editor, index, nearby, greedy,
                                     settings.stop_requested ? &settings.stop_requested : nullptr};
         std::mt19937_64 rng(seed);

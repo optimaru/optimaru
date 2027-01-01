@@ -1,10 +1,10 @@
-"""A C++ source file of the caller's, compiled to a shared library and loaded into this process.
+"""Compiles a C++ source file of the caller to a shared library and loads it into this process.
 
-`compile_library` runs this machine's C++ compiler and caches the result, `open_library` loads it.
-`optimaru.moves` builds move libraries on them.
+`compile_library` runs this machine's C++ compiler and caches the result, `open_library` loads it. `optimaru.moves` and
+`optimaru.modeling` build on them.
 
-A library stays loaded until the process ends, since the objects it made run its code. So a cached library is
-never written over: its file is named by the hash of all that went into it.
+A library stays loaded until the process ends, because the objects it made run its code. A cached library is therefore
+never overwritten: its file name is a hash of everything it was compiled from.
 """
 
 import ctypes
@@ -58,11 +58,11 @@ _LOADER_HINTS = (
 
 
 class CompilerNotFoundError(RuntimeError):
-    """There is no C++ compiler under the name that was asked for."""
+    """There is no C++ compiler with the given name on this machine."""
 
 
 class CompileError(RuntimeError):
-    """The C++ compiler refused the source: ``command`` is what was run and ``output`` what it said."""
+    """The C++ compiler refused the source. ``command`` is the command that was run and ``output`` its messages."""
 
     def __init__(self, source: Path, command: Sequence[str], output: str) -> None:
         super().__init__(f"{source} does not compile:\n{output.strip()}\n\nThe command was: {shlex.join(command)}")
@@ -71,7 +71,9 @@ class CompileError(RuntimeError):
 
 
 def refuse_windows() -> None:
-    """Every way in calls this: nothing here has been made to work there yet."""
+    """Raise NotImplementedError on Windows, where compiling is not supported yet. Every public function calls this
+    first.
+    """
     if sys.platform == "win32":
         raise NotImplementedError("C++ of your own is not supported on Windows yet")
 
@@ -86,14 +88,14 @@ def compile_library(
 ) -> Path:
     """Compile one C++ source file to a shared library and return the library's path in the cache.
 
-    ``flags`` follow the source on the command line, so they can name what it is linked with. ``headers`` are
-    include directories in ``flags`` whose headers must come from there: another copy found first is a
-    ValueError. ``compiler`` is a command (``"g++-14"``, ``"ccache clang++"``), by default ``$CXX`` or ``c++``.
-    ``output`` is a file to copy the library to.
+    ``flags`` follow the source on the command line, so they can name libraries to link with. ``headers`` are include
+    directories from ``flags`` whose headers must be used: ValueError when the compiler finds another copy first.
+    ``compiler`` is a command (``"g++-14"``, ``"ccache clang++"``), by default ``$CXX`` or ``c++``. ``output`` is a file
+    to copy the library to.
 
-    It is compiled only when the cache has none for the hash of the preprocessed source, the command, the files
-    among the flags, the compiler and the target machine. A library named as ``-lm`` is not part of the hash:
-    name one that changes by its path.
+    The compiler runs only when the cache has no library for the hash of the preprocessed source, the command, the files
+    named in the flags, the compiler and the target machine. A library given as ``-lm`` is not part of the hash, so name
+    one that changes by its path.
     """
     refuse_windows()
     driver = shlex.split(compiler or os.environ.get("CXX") or "c++")
@@ -135,22 +137,22 @@ def compile_library(
 
 
 def _copy(library: Path, output: Path) -> None:
-    """Write ``output`` whole and in a new file: a process that has loaded the one there keeps that one."""
+    """Replace ``output`` with a new file. A process that has loaded the old one keeps it."""
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=output.parent, prefix=f".{output.stem}-") as scratch:
         os.replace(shutil.copyfile(library, Path(scratch, output.name)), output)
 
 
 def _files_in(preprocessed: str) -> set[str]:
-    """The files whose text is in ``preprocessed``. Their names are C strings there: a quote is escaped, and clang
-    writes a non-ASCII byte as a backslash and three octal digits.
+    """Return the files whose text is in ``preprocessed``. Their names are C strings there: a quote is escaped, and
+    clang writes a non-ASCII byte as a backslash and three octal digits.
     """
     names = set(_MARKER.findall(preprocessed))
     return {os.fsdecode(name.encode().decode("unicode_escape").encode("latin-1")) for name in names}
 
 
 def _refuse_other_copies(files: Iterable[str], headers: Sequence[Path]) -> None:
-    """Refuse the headers that ``files`` has from somewhere else than the directories ``headers``, which have them too."""
+    """Raise ValueError when one of ``files`` is another copy of a header that the directories ``headers`` have."""
     homes = {inside.name: directory for directory in headers for inside in directory.iterdir() if inside.is_dir()}
     for file in map(Path, sorted(files)):
         for start, part in enumerate(file.parts):
@@ -165,8 +167,8 @@ def _refuse_other_copies(files: Iterable[str], headers: Sequence[Path]) -> None:
 
 
 def _version(driver: list[str]) -> str:
-    """What the compiler says it is; `CompilerNotFoundError` when there is none (macOS has a ``c++`` that only asks
-    for the developer tools).
+    """Return what the compiler prints for --version. Raises `CompilerNotFoundError` when it does not run: the ``c++``
+    of macOS exists without the developer tools too, and then only asks for them.
     """
     said = ""
     if driver and shutil.which(driver[0]):
@@ -181,7 +183,7 @@ def _version(driver: list[str]) -> str:
 
 
 def _run(source: Path, command: list[str]) -> str:
-    """Run a compiler command and return what it printed; `CompileError` when it fails."""
+    """Run a compiler command and return its output. Raises `CompileError` when it fails."""
     done = _capture(command)
     if done.returncode != 0:
         raise CompileError(source, command, done.stderr or done.stdout or f"exit status {done.returncode}")
@@ -189,8 +191,8 @@ def _run(source: Path, command: list[str]) -> str:
 
 
 def _capture(command: list[str]) -> subprocess.CompletedProcess[str]:
-    """Run ``command``. A byte of its output that is not UTF-8 is kept as an escape, so two different sources stay
-    different.
+    """Run ``command`` and capture its output. A byte that is not UTF-8 is kept as an escape, so two different sources
+    stay different.
     """
     return subprocess.run(
         command, stdin=subprocess.DEVNULL, capture_output=True, encoding="utf-8", errors="backslashreplace"
@@ -198,7 +200,9 @@ def _capture(command: list[str]) -> subprocess.CompletedProcess[str]:
 
 
 def _cache() -> Path:
-    """The cache directory, made for this user alone: what is in it is run."""
+    """Return the cache directory and create it when needed. Only this user may write to it, because the libraries in it
+    are run.
+    """
     if named := os.environ.get(CACHE_VARIABLE):
         directory = Path(named).expanduser().absolute()
     elif sys.platform == "darwin":
@@ -230,11 +234,11 @@ _entries: set[Path] = set()
 
 
 def open_library(path: Path) -> ctypes.CDLL:
-    """Load the shared library at ``path``, or return it when this process has it already, from there or from a
-    copy.
+    """Load the shared library at ``path``. A library this process has already loaded, from there or from a copy, is
+    returned as it is.
 
-    Raises OSError when it does not load, and RuntimeError when this process has loaded another library from
-    ``path``, which the loader would return instead.
+    Raises OSError when it does not load, and RuntimeError when this process has loaded another library from ``path``,
+    because the loader would return that one.
     """
     refuse_windows()
     path = path.resolve(strict=True)

@@ -4,6 +4,7 @@ from optimaru import max_cut
 from optimaru.max_cut.constraints import DisruptionCost, get_constraints
 from optimaru.max_cut.models import EdgeModel
 
+from .._settings import step_limited
 from .test_solve import demo
 
 
@@ -21,7 +22,7 @@ def _moved(plan, earlier):
 
 
 def test_the_report_counts_the_vertices_that_changed_side():
-    reference = max_cut.solve(demo(), time_limit_seconds=0.2, random_seed=1)
+    reference = max_cut.solve(demo(), config=step_limited(max_cut, 10_000), random_seed=1)
     assert max_cut.disruption(reference, reference) == (0, {}, None)
     changed = reference.model_copy(deep=True)
     zero = next(vertex for vertex, side in changed.partition.items() if side == 0 and vertex != "A")
@@ -34,9 +35,9 @@ def test_the_report_counts_the_vertices_that_changed_side():
 
 @pytest.mark.parametrize("as_dict", [False, True])
 def test_a_heavy_disruption_cost_keeps_the_reference_sides_of_a_grown_problem(as_dict):
-    reference = max_cut.solve(demo(), time_limit_seconds=0.2, random_seed=1)
+    reference = max_cut.solve(demo(), config=step_limited(max_cut, 10_000), random_seed=1)
     given = reference.model_dump(mode="json") if as_dict else reference
     picks = [*get_constraints(), DisruptionCost(reference=given, weight=1000)]
-    kept = max_cut.solve(_grown(), time_limit_seconds=0.2, random_seed=2, constraints=picks)
+    kept = max_cut.solve(_grown(), config=step_limited(max_cut, 10_000), random_seed=2, constraints=picks)
     assert _moved(kept, reference) == []
     assert max_cut.disruption(kept, reference).changed == 0

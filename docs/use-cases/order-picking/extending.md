@@ -3,7 +3,7 @@
 Add a constraint to order picking in six steps, from a change in Python to one that every solve uses by default.
 Each step is complete by itself: stop at the first one that does what you need.
 The engine's contracts are in [Extending a use case](../../extending.md);
-the model and its four constraints are in the [guide](README.md), the C++ files in [cpp.md](cpp.md).
+the model and its four constraints are in the [guide](README.md), with [its C++ files](README.md#extending).
 
 | Step | What you do | What it touches |
 | --- | --- | --- |
@@ -199,8 +199,8 @@ uv run pytest -q tests/order_picking tests/test_constraints_contract.py
 | --- | --- |
 | `tests/order_picking/cpp/op_plugin_test.cpp` | the count in `verifyConstraintTotals()`; the count and the row in `verifyCatalog()`. `rowIs()` expects a constraint that is on by default, so check the new row's fields directly (`rows[4].name == "orderRevisitCost"`, `!rows[4].default_enabled`, ...) |
 | `tests/order_picking/test_constraint_specs.py` | the lists in `test_list_constraints_matches_the_spec_names`, `test_default_instance_carries_no_overrides` and `test_constraint_info_reports_the_cpp_defaults` |
-| [README.md](README.md) | the row in the constraint table, equal to `op.constraint_info()` |
-| [cpp.md](cpp.md), `constraints.py`, `_core.pyi`, `common.hpp`, `constraints.hpp`, `examples/order-picking.ipynb` | the counts and lists in the text |
+| [README.md](README.md) | the row in the constraint table, equal to `op.constraint_info()`, and the counts in the text |
+| `constraints.py`, `_core.pyi`, `common.hpp`, `constraints.hpp`, `examples/order-picking.ipynb` | the counts and lists in the text |
 
 **Incremental against full.** Solve with every score checked against a full recompute, and every preview against the score after the move. A difference raises `RuntimeError` ("Score corruption: ..."):
 
@@ -325,7 +325,7 @@ It counts the returns as they are defined, not as runs minus orders, so the test
 - The row in `verifyCatalog()` and in `test_constraint_info_reports_the_cpp_defaults`, and the weights in `test_weight_none_means_the_component_default`.
 - `op_test`: the exact scores on the one-way loop of named locations.
 - The constraint table and the score text in [README.md](README.md), [python.md](python.md), the C++ comments and the Python docstrings, and `CHANGELOG.md`.
-- The CP-SAT model, `external_solver.order_picking` in [external-solver](https://github.com/optimaru/external-solver), and then the published results of [`benchmarks/order-picking`](../../../benchmarks/order-picking). Until the model has the constraint, the benchmark compares two objectives.
+- The published results of [`benchmarks/order-picking`](../../../benchmarks/order-picking). The CP-SAT model of the benchmark stays as it is, because [external-solver](https://github.com/optimaru/external-solver) is frozen. Say so in the pull request: the benchmark then compares two objectives.
 
 ## 6. Measure
 
@@ -386,9 +386,9 @@ For a constraint that is on by default, `./build/order_picking/op_demo` solves t
 | `_constraints/order_revisit_cost.py`, `constraints.py` | spec (new file); import, instance, `_DEFAULTS`, `__all__` | | | the default in the text |
 | `tests/order_picking/cpp/op_plugin_test.cpp` | | case, catalog row, count | | catalog row |
 | `tests/order_picking/test_constraint_specs.py` | | lists | | catalog list, default weights |
-| `docs/use-cases/order-picking/README.md`, `python.md`, `cpp.md`, `_core.pyi`, the notebook | | table row, counts | | defaults, score text |
+| `docs/use-cases/order-picking/README.md`, `python.md`, `_core.pyi`, the notebook | | table row, counts | | defaults, score text |
 | `cpp/op/score/calculation/score_calculator.hpp`, `cpp/op/score/calculation/score_calculator.cpp` | | | | `ConstraintTotals` member, the term |
-| external-solver, `benchmarks/order-picking` | | | | the same constraint, results |
+| `benchmarks/order-picking` | | | | results |
 
 Moves and the construction heuristic are a different subject: see
 [Extending](README.md#extending) in the guide.

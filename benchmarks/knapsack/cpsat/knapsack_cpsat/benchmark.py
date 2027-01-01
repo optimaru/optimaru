@@ -15,7 +15,6 @@ from cpsat_plugins.benchmark import run_cli, seeded
 
 NAME = "knapsack"
 PACKAGE = "optimaru.knapsack"
-CPSAT_EXACT = True
 CPSAT_CAVEAT = ""
 
 

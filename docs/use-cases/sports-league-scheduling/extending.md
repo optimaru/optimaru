@@ -260,7 +260,7 @@ Do this when every solve should use the constraint. `sls_plugin_test` fails from
 - `sls_plugin_test`: the case that lists the default assembly by hand, and the catalog row of step 3.
 - `test_constraint_specs.py`: `CATALOG` and `test_the_hand_instance`; `test_constraints.py`: `test_hops`.
 - The table, the score formula and the "ten" in [README.md](README.md), [python.md](python.md), `constraints.py`, `__init__.py`, `_core.pyi`, `score_calculator.hpp` and `common.hpp`.
-- The CP-SAT model in [external-solver](https://github.com/optimaru/external-solver), `external_solver.sports_league_scheduling`: a plugin class in its `constraints.py` that subclasses the spec, and its entry in `REGISTRY`. Then the published results of [`benchmarks/sports-league-scheduling`](../../../benchmarks/sports-league-scheduling) and `CHANGELOG.md`. Until the model has the constraint, the benchmark compares two objectives.
+- The published results of [`benchmarks/sports-league-scheduling`](../../../benchmarks/sports-league-scheduling) and `CHANGELOG.md`. The CP-SAT model of the benchmark stays as it is, because [external-solver](https://github.com/optimaru/external-solver) is frozen. Say so in the pull request: the benchmark then compares two objectives.
 
 ## 6. Measure
 
@@ -319,6 +319,6 @@ After step 5, `./build/sports_league_scheduling/sls_demo 10` prints every new be
 | `docs/use-cases/sports-league-scheduling/README.md`, `python.md`, `_core.pyi` | | table row, lists | | defaults, formula |
 | `cpp/sls/score/calculation/score_calculator.hpp`, `cpp/sls/score/calculation/score_calculator.cpp` | | | | `Breakdown` member, the term |
 | `tests/sports_league_scheduling/cpp/sls_test.cpp` | | | | expected scores |
-| external-solver, `benchmarks/sports-league-scheduling` | | | | the same constraint, results |
+| `benchmarks/sports-league-scheduling` | | | | results |
 
 Moves and the construction are a different subject: [Extending](README.md#extending) in the guide.

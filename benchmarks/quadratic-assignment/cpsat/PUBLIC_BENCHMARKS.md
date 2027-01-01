@@ -54,7 +54,7 @@ The archive has no solution file for esc32a, esc32b, esc32c, esc32d, esc32h, so 
 | tho40 | 40 | 240,516 | 240,542 | 0.01% |
 | wil50 | 50 | 48,816 | 48,846 | 0.06% |
 
-Mean gap 0.17%, median 0.00%, worst 1.33%. Measured 2026-12-27 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 1. Single runs — a snapshot, not a statistical study.
+Mean gap 0.17%, median 0.00%, worst 1.33%. Measured 2026-12-27 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 1. Single runs, so a snapshot and not a statistical study.
 <!-- results:end -->
 
 The table is the benchmark's whole QAPLIB selection (every instance with 30 to
@@ -94,5 +94,5 @@ done
 
 Between budgets, same seed: from 10 s to 60 s 5 instances ended better and 0 worse.
 
-Measured 2026-12-27 on one Apple M4 Max Mac (16 cores) with optimaru 0.22.0: the engine alone, single-threaded, one run per instance and budget (seed 1), at most 8 runs side by side. 5 more instances of the run have no reference solution and no gap, so they are left out. One seed per row — a snapshot, not a statistical study.
+Measured 2026-12-27 on one Apple M4 Max Mac (16 cores) with optimaru 0.22.0: the engine alone, single-threaded, one run per instance and budget (seed 1), at most 8 runs side by side. 5 more instances of the run have no reference solution and no gap, so they are left out. One seed per row, so a snapshot and not a statistical study.
 <!-- budgets:end -->

@@ -40,8 +40,8 @@ public:
 
     // Once per calculator reset, whichever component comes first. Every allocation starts
     // unassigned at day 0 and pending.
-    void resetOnce(const ProjectJobSchedule& schedule) {
-        if (!claimReset()) return;
+    void reset_once(const ProjectJobSchedule& schedule) {
+        if (!claim_reset()) return;
         detail::requirePrepared(schedule);
         schedule_ = &schedule;
         readFacts();

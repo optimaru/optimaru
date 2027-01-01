@@ -231,26 +231,3 @@ def constraint_items(problem) -> dict[str, list[int]]:
     """
     core, _model = _core_of(problem)
     return _core.constraint_items(core)
-
-
-# The decoder, for the tests.
-
-
-def _operation_rows(problem):
-    """The operation rows: (lot, route position, operation), lot order then route order."""
-    return [(lot, index, operation) for lot in problem.lots for index, operation in enumerate(lot.operations)]
-
-
-def _construct(problem, choices: list[int], ranks: list[int]):
-    """Decode (choices, ranks) into a list of `models.AssignmentModel`."""
-    core, _model = _core_of(problem)
-    return _assignment_models(core, _core.decode(core, list(choices), list(ranks)))
-
-
-def _seed_state(problem, rows, choices: list[int]) -> tuple[list[int], list[int]]:
-    """``problem.assignments`` as a (choices, ranks) search state. Of ``rows`` only the length is checked."""
-    core, _model = _core_of(problem)
-    if len(rows) != core.row_count():
-        raise ValueError("rows must be the problem's operation rows")
-    selected, ranks = _core.seed_state(core, list(choices))
-    return list(selected), list(ranks)

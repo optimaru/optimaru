@@ -28,8 +28,9 @@ The same constraint may be picked several times, each with its own knobs, and th
     ])
 """
 
-from .._constraint import Constraint, Level, Score, adopt_spec_classes, score_costs, select
+from .._constraint import Constraint, Level, adopt_spec_classes, select
 from .._constraint import Disruption as Disruption
+from .._scoring import Score, score_costs
 
 # In definition order, the order of the reference docs.
 # isort: off

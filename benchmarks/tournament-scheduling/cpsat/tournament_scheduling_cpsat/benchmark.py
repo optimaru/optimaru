@@ -1,7 +1,6 @@
-"""Use-case-local engine/CP-SAT comparison.
+"""Engine vs CP-SAT comparison for tournament scheduling.
 
-The formulation, deterministic comparison instances, and CLI entry point live
-together in this use-case package.
+Both solvers get the same instances and the same time.
 """
 
 from __future__ import annotations
@@ -15,7 +14,6 @@ from cpsat_plugins.benchmark import run_cli, seeded
 
 NAME = "tournament-scheduling"
 PACKAGE = "optimaru.tournament_scheduling"
-CPSAT_EXACT = False
 CPSAT_CAVEAT = (
     "the two imbalance costs are sqrt(ssd) rounded to 6 significant figures; CP-SAT "
     "minimises the integral surrogate scale * ssd instead (not raw-identical), so both "
@@ -86,7 +84,7 @@ def instances() -> dict[str, Callable[[], Any]]:
             # About xlarge, against demo and large above: those two saturate (the engine
             # reaches their provable optima, demo -1.54919 and large 0.0, on every seed well
             # inside a 10s budget), so they cannot rank solver changes. xlarge (800 slots /
-            # 20 teams / 100 days) still has headroom at 10s and separates seeds — it is the
+            # 20 teams / 100 days) still has headroom at 10s and separates seeds: it is the
             # instance quality tuning is measured on.
             "xlarge": (lambda seed: _build(100, 8, 200, XLARGE_TEAM_NAMES, seed), (0, 14)),
         }

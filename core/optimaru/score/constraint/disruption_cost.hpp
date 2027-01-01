@@ -136,7 +136,7 @@ struct DisruptionReference {
         }
         if constexpr (Traits::shape == Shape::Assignment) {
             const int n = Traits::entity_count(solution);
-            const int unassigned = optimaru::unassigned_value_of<Traits>(solution);
+            const int unassigned = unassigned_value_of<Traits>(solution);
             std::vector<int> values(static_cast<std::size_t>(n), -1);
             for (int e = 0; e < n; ++e) {
                 const int value = Traits::value_of(solution, e);
@@ -147,7 +147,7 @@ struct DisruptionReference {
             return reference;
         } else {
             const int lists = Traits::list_count(solution);
-            const int pool = optimaru::unassigned_list_of<Traits>(solution);
+            const int pool = unassigned_list_of<Traits>(solution);
             std::vector<std::vector<int>> content(static_cast<std::size_t>(lists));
             for (int l = 0; l < lists; ++l) {
                 if (l == pool) continue;  // the unassigned pool: nothing to keep
@@ -313,7 +313,7 @@ struct DisruptionCost final : UnitConstraint<Solution> {
                                         std::to_string(items) + "; read it off the same problem");
         }
         int unassigned = -1;
-        if constexpr (!kSequence) unassigned = optimaru::unassigned_value_of<Traits>(solution);
+        if constexpr (!kSequence) unassigned = unassigned_value_of<Traits>(solution);
         if (unassigned >= 0 && reference_.plain_values) {
             std::replace(reference_.unit_of.begin(), reference_.unit_of.end(), unassigned, -1);
         }

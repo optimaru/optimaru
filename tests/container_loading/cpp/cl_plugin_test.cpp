@@ -3,9 +3,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
-#include <functional>
 #include <random>
-#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -25,10 +23,8 @@ namespace {
 
 using optimaru::testing::check;
 using optimaru::testing::failures;
-
-bool sameScore(const Score& a, const Score& b) {
-    return a.hard == b.hard && std::fabs(a.soft - b.soft) < 1e-9;
-}
+using optimaru::testing::sameScore;
+using optimaru::testing::throwsInvalid;
 
 void checkScore(const std::string& label, const Score& actual, long long expectedHard,
                 double expectedSoft) {
@@ -562,15 +558,6 @@ void verifyRawCostsByHand() {
               "groupSplitCost: 0 with the group together");
     }
     std::printf("\n");
-}
-
-bool throwsInvalid(const std::function<void()>& call) {
-    try {
-        call();
-    } catch (const std::invalid_argument&) {
-        return true;
-    }
-    return false;
 }
 
 template <typename Component>

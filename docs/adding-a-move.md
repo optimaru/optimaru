@@ -102,6 +102,10 @@ private:
 }  // namespace <ns>
 ```
 
+Examples: [`order_consolidate_move.hpp`](../optimaru/order_picking/cpp/op/move/custom/order_consolidate_move.hpp)
+(lists), [`team_count_move.hpp`](../optimaru/tournament_scheduling/cpp/ts/move/custom/team_count_move.hpp)
+(assignment).
+
 The contract. The first three rules hold for all three base classes, the rest for `MoveOperator`:
 
 - **Use only `rng`**, through the helpers of `optimaru/utils/random.hpp`. The standard library's
@@ -150,8 +154,8 @@ Shares stay fixed unless the use case sets `move_selection.adaptation`
 does not pass it on to its starts. Use `optimaru::solve_parallel_starts`
 ([`solver_config.hpp`](../core/optimaru/solver_config.hpp)) instead: each start builds its own solver
 and registers its own operators, as in
-[`alb/solver.cpp`](../optimaru/assembly_line_balancing/cpp/alb/solver.cpp). Task assigning still calls
-`solve_multistart`, so switch it before you add a move there.
+[`alb/solver.cpp`](../optimaru/assembly_line_balancing/cpp/alb/solver.cpp). If the `solver.cpp` you are
+in calls `engine.solve_multistart(...)`, switch it before you add a move.
 
 With `solve_parallel_starts`:
 
@@ -162,10 +166,9 @@ With `solve_parallel_starts`:
 ## 3. Expose a switch (recommended)
 
 1. A field in the use case's `Solver::Config`: `bool my_moves = true;`.
-2. Its binding in `bindings.cpp`: `.def_readwrite("my_moves", &Solver::Config::my_moves)`.
-3. Its row in `FIELDS` of `optimaru/_config.py`: `"my_moves": ("custom_moves", "my")`. The package does
-   not import while a bound field has no row.
-4. Its line in `optimaru/<uc>/_core.pyi`, under `class CustomMoves`.
+2. Its binding in `bindings.cpp`, under its group and name in Python:
+   `.def_readwrite("custom_moves.my", &Solver::Config::my_moves)`.
+3. Its line in `optimaru/<uc>/_core.pyi`, under `class CustomMoves`.
 
 Python then has `config.custom_moves.my`. Limits, seed, parallel starts, ruin and recreate, and
 acceptance come from the shared bases in `solver_config.hpp`, so do not add them. Bin packing's
@@ -242,8 +245,8 @@ the ruin is drawn. Implement `optimaru::RuinOperator<Solution>`:
 - `select_ruin_set(ctx, ruin_count, rng)` returns up to `ruin_count` distinct ids that are assigned
   now, and does not change the solution.
 
-Register it with `engine.add_ruin_operator(...)`, and put its switch in the `ruin_recreate` group of
-`FIELDS`. Example: employee scheduling's
+Register it with `engine.add_ruin_operator(...)`, and bind its switch in the `ruin_recreate` group.
+Example: employee scheduling's
 [`EmployeeHotRuinOperator`](../optimaru/employee_scheduling/cpp/es/move/strategies/ruin_recreate/ruin/employee_hot_ruin_operator.hpp)
 (`ruin_recreate.employee_ruin`). Like a move, it belongs to one solver
 ([Multi-start](#2-register-it)).

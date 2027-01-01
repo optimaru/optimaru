@@ -38,7 +38,7 @@ from school_timetabling_cpsat.gen_canonical import generate
 import optimaru.school_timetabling as st
 from optimaru.school_timetabling.constraints import ClassGapCost, TeacherMaxPeriodsCost, get_constraints
 
-problem = generate("S")  # a TimetableProblem dict (API_SPEC.md): 6 classes, 204 lessons
+problem = generate("S")  # a TimetableProblem dict (json.md): 6 classes, 204 lessons
 changed = {"class_gap_cost", "teacher_max_periods_cost", "teacher_workday_cost"}
 picks = [
     *[spec for spec in get_constraints() if spec.name not in changed],  # the others as they are
@@ -241,7 +241,7 @@ Pick the constraint at a weight above 0, as here. The checks of `st_canonical_pl
 | `test_constraints.py` | the name at 0 in `DEFAULT_WEIGHTS`, the counts in `test_list_constraints_matches_core_registry` and `test_drop_component` |
 | `test_solve.py`, `test_convert.py` | the soft names and the dicts of weights |
 | [README.md](README.md#constraints) | the row in the constraint table, equal to `st.constraint_info()` |
-| `benchmarks/school-timetabling/cpsat/teacher_scheduling` | the plugin in `solver/registry.py` and the count in `validate.py` |
+| `benchmarks/school-timetabling/cpsat/school_timetabling_cpsat/model` | the plugin in `solver/registry.py` and the count in `validate.py` |
 
 The Python tests are in `tests/school_timetabling/`. The last row is the CP-SAT model that the benchmark compares with. `tests/test_engine_parity.py` next to it checks that both sides report the same penalties.
 
@@ -313,9 +313,9 @@ Keep the terms in the order of the catalog, because the test compares bit for bi
 
 - The row in `verifyCatalog()` and in `test_constraint_info_reports_the_cpp_defaults`.
 - The dicts of default weights in `test_constraints.py` and `test_solve.py`. About ten tests fail while they still hold 0 for the constraint.
-- "Six soft" and "20/3/30/10/5/1" in `constraints.py`, `__init__.py`, `_core.pyi`, `objective_weights.hpp` and `canonical_constraints.hpp`, and the defaults in [README.md](README.md) and [API_SPEC.md](API_SPEC.md).
+- "Six soft" and "20/3/30/10/5/1" in `constraints.py`, `__init__.py`, `_core.pyi`, `objective_weights.hpp` and `canonical_constraints.hpp`, and the defaults in [README.md](README.md) and [json.md](json.md).
 - The CP-SAT plugin and `validate.py` of step 3. Without them the benchmark no longer compares one objective.
-- The published results in `benchmarks/school-timetabling/RESULTS.md`, and `CHANGELOG.md`.
+- The published results in `benchmarks/school-timetabling/README.md`, and `CHANGELOG.md`.
 
 ## 6. Measure
 

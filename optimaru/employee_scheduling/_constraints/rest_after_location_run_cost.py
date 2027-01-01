@@ -19,7 +19,7 @@ class RestAfterLocationRunCost(_Scoped):
     )
     description_ko = (
         "location(비우면 모든 근무)에서 연속으로 일한 뒤 이어지는 rest_days(기본 1)일은 완전히 쉬어야 하며, "
-        "그 기간에 일한 날을 비용으로 셉니다. "
+        "그 기간에 일한 날의 수를 더합니다. "
         "쉬어야 할 날에 일한 하루가 비용 1이며, 0이면 모든 근무 묶음 뒤에 휴식이 지켜집니다."
     )
     bounds = {"rest_days": {"ge": 1}}

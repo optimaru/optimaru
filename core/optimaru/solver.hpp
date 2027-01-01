@@ -84,7 +84,7 @@ public:
     Solver() = default;
     explicit Solver(Settings config) : config_(std::move(config)) {}
 
-    // --- extension points for operator registration ---
+    // Extension points for operator registration
 
     // Registers a custom move as an entry of the step's move table. `weight` is its part of
     // CustomMoveSettings::share, against a part of 1 for the small moves together. MoveOperator

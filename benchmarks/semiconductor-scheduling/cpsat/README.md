@@ -4,7 +4,7 @@ OR-Tools CP-SAT reference for the canonical `optimaru.semiconductor_scheduling.m
 external-solver's `external_solver.semiconductor_scheduling`. This package holds the engine
 vs CP-SAT comparison; importing it points external-solver at the engine in this checkout.
 An interval model: per operation a start and an end, and per eligible machine an optional
-interval of that option's duration (for a machine listed twice, the LAST option — the one
+interval of that option's duration (for a machine listed twice, the LAST option, the one
 the engine scores); exactly one option is chosen. The returned schedule (batch ids per
 machine, family and start) is re-scored by the C++ engine with the same selection.
 
@@ -61,7 +61,7 @@ external-solver, `tests/semiconductor_scheduling/test_parity.py`: on fixtures wi
 operation fixed (`_fixed_assignments`) and one constraint selected, a penalized plugin's
 objective term (`_proxy_score`) equals the
 engine's raw cost and a structural plugin accepts the schedule exactly when the engine's
-raw cost is 0 — a positive and a zero fixture per constraint (cycle time and makespan are
+raw cost is 0, with a positive and a zero fixture per constraint (cycle time and makespan are
 positive whenever every operation is assigned). Plus the catalog parity, a demotion scored
 like the engine, the structural refusals and a C++-rescored optimum with hard 0; and
 selections with repeated and shifted picks, each on its own level, scored exactly like the

@@ -3,6 +3,8 @@ import pytest
 import optimaru.box_sizing as bs
 from optimaru.box_sizing.models import BoxSizingProblemModel, with_initial_solution
 
+from .._settings import step_limited
+
 
 def boxes_of(model) -> dict:
     return {parcel.id: parcel.box for parcel in model.parcels}
@@ -33,7 +35,7 @@ def test_a_plain_solve_ignores_the_boxes_on_the_parcels(nested):
 @pytest.mark.parametrize("as_json", [False, True])
 def test_a_solved_result_feeds_back(nested, as_json):
     problem = bs.generate_demo_data()
-    solved = bs.solve(problem, time_limit_seconds=0.2, random_seed=1)
+    solved = bs.solve(problem, config=step_limited(bs, 10_000), random_seed=1)
     solution = solved.model_dump(mode="json") if as_json else solved
     resumed = bs.solve(with_initial_solution(problem, solution), time_limit_seconds=0)
     assert boxes_of(resumed) == boxes_of(solved)
