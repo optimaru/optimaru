@@ -160,7 +160,7 @@ void testLargeDemandsAndPlanChecks() {
     plan.unassignedVisitIndices = {-1};
     check(refuses(plan), "a pool with a visit index out of range is refused");
     plan = good;
-    plan.durationMatrices.front().pop_back();
+    plan.durationMatrices.front().edit().pop_back();
     check(refuses(plan), "a matrix that is not square over the locations is refused");
     plan = good;
     plan.visits[1].serviceDuration = -60;
@@ -592,7 +592,7 @@ void testPreviewsMatchAppliedScore(bool nonMetric, bool waiting = false, bool st
     }
     if (waiting) plan.visits.front().minStartTime = 3600;  // opens after the 0s departure
     if (nonMetric) {
-        for (auto& row : plan.durationMatrices.front())
+        for (auto& row : plan.durationMatrices.front().edit())
             for (Seconds& cell : row) cell = static_cast<Seconds>(matrixRng() % 3600);
     }
     for (std::size_t v = 0; v < plan.vehicles.size(); ++v) {
@@ -771,9 +771,21 @@ static_assert(optimaru::has_unassigned_list_v<optimaru::SolutionTraits<vrp::Vehi
                                               vrp::VehicleRoutePlan>,
               "the traits name the unassigned pool");
 
+// Copies of a plan share its matrices until one is edited.
+void testCopiesShareTheMatrices() {
+    const VehicleRoutePlan plan = buildFixturePlan();
+    VehicleRoutePlan copy = plan;
+    check(&copy.durationMatrices.front().get() == &plan.durationMatrices.front().get(),
+          "a copy shares the matrices of its plan");
+    copy.durationMatrices.front().edit()[0][1] += 1;
+    check(copy.durationMatrices.front()[0][1] == plan.durationMatrices.front()[0][1] + 1,
+          "an edit changes one plan only");
+}
+
 int main() {
     verifyStopAtFirstFeasibleLimit();
     testFixtures();
+    testCopiesShareTheMatrices();
     testLargeDemandsAndPlanChecks();
     testScorePacking();
     testIncrementalMatchesFullRecompute();

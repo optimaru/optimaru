@@ -368,6 +368,21 @@ void checkRequestGroups(const PdpRoutePlan& plan, const RequestGroups& groups) {
     }
 }
 
+// The driving times of whichever profile is fastest on each leg: with one profile, its own matrix.
+std::shared_ptr<const Matrix> fastestTimes(const PdpRoutePlan& plan) {
+    optimaru::Shared<Matrix> fastest = plan.durationMatrices.front();
+    if (plan.durationMatrices.size() == 1) return fastest.pointer();
+    Matrix& times = fastest.edit();
+    for (std::size_t p = 1; p < plan.durationMatrices.size(); ++p) {
+        const Matrix& other = plan.durationMatrices[p];
+        for (std::size_t i = 0; i < times.size(); ++i) {
+            for (std::size_t j = 0; j < times[i].size(); ++j)
+                times[i][j] = std::min(times[i][j], other[i][j]);
+        }
+    }
+    return fastest.pointer();
+}
+
 // The engine settings of both solve() overloads.
 optimaru::Settings buildEngineConfig(const Solver::Config& config, const PdpRoutePlan& plan) {
     optimaru::Settings engineConfig = optimaru::settings_from(config);
@@ -435,15 +450,7 @@ optimaru::Settings buildEngineConfig(const Solver::Config& config, const PdpRout
         locationOfNode->reserve(plan.nodes.size());
         for (const Node& node : plan.nodes) locationOfNode->push_back(node.locationIndex);
         // With several profiles, the fastest one counts.
-        auto matrix = std::make_shared<Matrix>(plan.durationMatrices.front());
-        for (std::size_t p = 1; p < plan.durationMatrices.size(); ++p) {
-            const Matrix& other = plan.durationMatrices[p];
-            for (std::size_t i = 0; i < matrix->size(); ++i) {
-                for (std::size_t j = 0; j < (*matrix)[i].size(); ++j) {
-                    (*matrix)[i][j] = std::min((*matrix)[i][j], other[i][j]);
-                }
-            }
-        }
+        const std::shared_ptr<const Matrix> matrix = fastestTimes(plan);
         engineConfig.selection.nearby.distance = [locationOfNode, matrix](int a, int b) {
             return static_cast<double>((*matrix)[static_cast<std::size_t>((*locationOfNode)[a])]
                                                 [static_cast<std::size_t>((*locationOfNode)[b])]);

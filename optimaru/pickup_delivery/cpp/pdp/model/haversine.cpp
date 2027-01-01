@@ -72,8 +72,8 @@ void HaversineDrivingTimeCalculator::fillMissingMatrices(PdpRoutePlan& plan) {
         return meters;
     };
     for (std::size_t p = 0; p < profiles; ++p) {
-        if (plan.distanceMatrices[p].empty()) plan.distanceMatrices[p] = straightLine();
-        if (plan.durationMatrices[p].empty()) {
+        if (plan.distanceMatrices[p].get().empty()) plan.distanceMatrices[p] = straightLine();
+        if (plan.durationMatrices[p].get().empty()) {
             Matrix seconds = straightLine();
             for (auto& row : seconds) {
                 for (auto& value : row) value = metersToDrivingSeconds(value);

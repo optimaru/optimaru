@@ -213,7 +213,7 @@ void testUnassignedFloorAndPlanChecks() {
     plan.deliveries[0].dropoffNodeIndex = 4;
     check(refuses(plan), "a request with a stop index out of range is refused");
     plan = good;
-    plan.durationMatrices.front().pop_back();
+    plan.durationMatrices.front().edit().pop_back();
     check(refuses(plan), "a matrix that is not square over the locations is refused");
 
     // Required on vehicle 0, pinned on vehicle 1: refused by a solve.
