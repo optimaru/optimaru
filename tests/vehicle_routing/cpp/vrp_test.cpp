@@ -66,7 +66,7 @@ void testFixtures() {
     checkEqual("one profile", static_cast<long long>(plan.distanceMatrices.size()), 1);
     checkEqual("drivingTime = meters at 50 km/h", seconds[home][loc2],
                HaversineDrivingTimeCalculator::metersToDrivingSeconds(
-                       plan.distanceMatrices.front().get()[home][loc2]));
+                       plan.distanceMatrices.front()[home][loc2]));
 
     // vehicleCapacityCost: capacity 100, demands 80 + 40 -> 20 over.
     plan.vehicles = {vehicleAt("1", 100, home, hourMinute(7, 0))};
@@ -778,8 +778,7 @@ void testCopiesShareTheMatrices() {
     check(&copy.durationMatrices.front().get() == &plan.durationMatrices.front().get(),
           "a copy shares the matrices of its plan");
     copy.durationMatrices.front().edit()[0][1] += 1;
-    check(copy.durationMatrices.front().get()[0][1] ==
-                  plan.durationMatrices.front().get()[0][1] + 1,
+    check(copy.durationMatrices.front()[0][1] == plan.durationMatrices.front()[0][1] + 1,
           "an edit changes one plan only");
 }
 

@@ -22,6 +22,10 @@ public:
     const T& get() const { return *value_; }
     operator const T&() const& { return *value_; }
     operator const T&() const&& = delete;  // it would outlive this
+    template <typename Key>
+    decltype(auto) operator[](const Key& key) const {
+        return get()[key];
+    }
     // The shared object itself, for what outlives the solution.
     std::shared_ptr<const T> pointer() const { return value_; }
 

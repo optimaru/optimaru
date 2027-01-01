@@ -23,7 +23,7 @@ int main() {
         Shared<std::vector<int>> second = first;
         check(&second.get() == &first.get(), "a copy shares the object");
         second.edit()[0] = 5;
-        check(first.get()[0] == 4 && second.get()[0] == 5, "an edit changes one holder only");
+        check(first[0] == 4 && second[0] == 5, "an edit changes one holder only");
         kept = second.pointer();
     }
     check((*kept)[0] == 5, "a pointer keeps the object alive");
