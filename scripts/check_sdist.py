@@ -18,7 +18,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 NEEDED = re.compile(
-    r"^(setup\.py|pyproject\.toml|LICENSE|NOTICE|THIRD-PARTY-LICENSES|docs/pypi\.md"
+    r"^(setup\.py|pyproject\.toml|LICENSE|NOTICE|THIRD-PARTY-LICENSES|docs/pypi\.md|scripts/catalog\.py"
     r"|optimaru/.*\.pyi?|optimaru/(.*/)?py\.typed"
     r"|core/.+"
     r"|optimaru/[^/]+/cpp/.+\.[ch]pp)$"

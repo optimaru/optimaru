@@ -97,6 +97,23 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
         string(REGEX REPLACE "[ ,;]+" ";" selected "${OPTIMARU_USE_CASES}")
         string(REGEX REPLACE "^;|;$" "" selected "${selected}")
     endif()
+    # Writes the lists of constraints and moves of a use case (scripts/catalog.py) and puts them on
+    # the include path of `target`. Adding or removing a file configures again.
+    function(optimaru_catalog target namespace)
+        find_package(Python3 COMPONENTS Interpreter REQUIRED)
+        set(cpp ${CMAKE_CURRENT_SOURCE_DIR})
+        file(GLOB files CONFIGURE_DEPENDS
+            ${cpp}/${namespace}/score/constraint/*.hpp ${cpp}/${namespace}/move/custom/*.hpp)
+        execute_process(
+            COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/catalog.py
+                --headers ${cpp} ${CMAKE_CURRENT_BINARY_DIR}/catalog
+            RESULT_VARIABLE failed)
+        if(failed)
+            message(FATAL_ERROR "scripts/catalog.py failed for ${cpp}")
+        endif()
+        target_include_directories(${target} PUBLIC ${CMAKE_CURRENT_BINARY_DIR}/catalog)
+    endfunction()
+
     foreach(use_case IN LISTS selected)
         if(NOT use_case IN_LIST use_cases)
             message(FATAL_ERROR "OPTIMARU_USE_CASES: unknown use case '${use_case}'")

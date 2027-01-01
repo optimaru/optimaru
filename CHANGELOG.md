@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Bin packing: a new constraint or move is a new file.** The build lists what is in `score/constraint/`, `move/custom/`
+  and `_constraints/` (`scripts/catalog.py`), so the include lists, the instances in `constraints.py`, the bindings of the
+  switches and the lists in the tests are gone. Solves, settings and the Python names are the same.
+  `enterprise_constraints()` lists in alphabetical order. In C++, `Solver::Config` has `own_moves.on<TradeMove>()` for
+  `trade_moves`, `empty_bin_moves` and `repack_moves`, and `RawCosts` and `ScoreCalculator::rawCosts()` are gone:
+  `constraint_costs()` of a calculator gives the raw costs.
 - **Vehicle routing: `acceptance.adaptive_penalty`**, off by default, lets the search pass through plans that break a hard
   constraint, at a price that keeps about half of the candidates feasible. With a longer iterated local search it took
   the mean gap from 6.85% to 3.39% on 12 Gehring & Homberger instances and from 2.45% to 1.54% on 10 X instances

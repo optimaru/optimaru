@@ -13,9 +13,6 @@
 #include "bp/constraints.hpp"
 #include "bp/construct/construction.hpp"
 #include "bp/accept/fill_late_acceptance.hpp"
-#include "bp/move/custom/empty_bin_move.hpp"
-#include "bp/move/custom/repack_move.hpp"
-#include "bp/move/custom/trade_move.hpp"
 #include "bp/score/calculation/score_calculator.hpp"
 #include "optimaru/solver.hpp"
 #include "optimaru/settings.hpp"
@@ -49,21 +46,6 @@ void prepareSolve(BinPackingProblem& problem) {
         for (Item& item : problem.items) item.bin = -1;  // a plain solve ignores the input bins
     }
     ScoreCalculator::prepare(problem);
-}
-
-// The use case's own moves (in Python: config.custom_moves), entries of the step's move table
-// (core/optimaru/move/move_table.hpp). To add one: write it in move/custom/ and register it here,
-// behind a switch of the Config.
-void registerMoves(optimaru::Solver<BinPackingProblem>& engine, const Solver::Config& config,
-                   const BinPackingProblem& problem) {
-    if (config.empty_bin_moves && problem.itemCount() >= 2)
-        engine.add_move_operator(std::make_unique<EmptyBinMove>(config.empty_bin_candidates));
-    if (config.repack_moves && problem.itemCount() >= 2) {
-        engine.add_move_operator(std::make_unique<RepackMove>(config.empty_bin_candidates,
-                                                              config.repack_partner_bins));
-    }
-    if (config.trade_moves && problem.itemCount() >= 2)
-        engine.add_move_operator(std::make_unique<TradeMove>(config.empty_bin_candidates));
 }
 
 // The search of both solve() overloads, on the default assembly or the caller's. The construction
@@ -110,7 +92,7 @@ void runEngine(const Solver::Config& config, BinPackingProblem& problem,
             return std::make_unique<FillLateAcceptance>(historyLength, initial, live);
         });
     }
-    registerMoves(engine, config, problem);
+    if (problem.itemCount() >= 2) optimaru::add_own_moves(engine, config);
     engine.solve(problem, calculator);
 }
 

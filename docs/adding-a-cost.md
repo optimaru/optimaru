@@ -8,6 +8,9 @@ none. A reward returns `0` or less. The engine applies the level, the weight and
 The steps follow a vehicle routing cost,
 [`latency_cost.hpp`](../optimaru/vehicle_routing/cpp/vrp/score/constraint/latency_cost.hpp).
 
+In **bin packing** the build lists the constraints for you: write the component and the Python spec, and
+skip step 3, step 4 and the list in step 5 ([its guide](use-cases/bin-packing/extending.md)).
+
 ## 1. Facts (only if the cost needs new input)
 
 Add the field to `domain.hpp`, read it in `bindings.cpp`, and carry it through `to_core()` and
@@ -191,7 +194,7 @@ class MyRuleCost(Constraint):
     description_ko = "..."
 ```
 
-In `optimaru/<uc>/constraints.py`:
+In `optimaru/<uc>/constraints.py` (bin packing: nothing, the build writes `_catalog.py`, which you commit):
 
 1. import the class;
 2. add an instance, `my_rule_cost = MyRuleCost()`;
@@ -209,7 +212,7 @@ The spec holds no level or weight: they come from `constraint_info()`.
   `constraints.score(constraint_costs(...), picks)` equals the solver's score.
   `tests/test_constraints_contract.py` already checks what all use cases share.
 - **Reference scorer**: seven use cases have an independent one in Python,
-  `tests/<uc>/reference_<uc>.py`. Add the cost there too.
+  `tests/<uc>/reference_<uc>.py`. A maintainer adds the cost there after your pull request.
 
 ## 7. Docs and the CP-SAT comparison
 

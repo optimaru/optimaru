@@ -135,13 +135,12 @@ PYBIND11_MODULE(_core, m) {
             py::arg("problem"), py::arg("constraints") = py::none(),
             "Full recompute of the score (also stores problem.score).");
 
-    optimaru::python::bind_solver_config(
-            py::class_<Solver::Config>(m, "SolverConfig", py::module_local()))
+    opy::bind_own_moves(opy::bind_solver_config(
+                                py::class_<Solver::Config>(m, "SolverConfig", py::module_local())))
             .def(py::init<>())
             // Weight of the best-improvement descent. 0 = off.
             .def_readwrite("strategies.descent_weight", &Solver::Config::descent_weight)
             .def_readwrite("custom_moves.share", &Solver::Config::custom_move_probability)
-            .def_readwrite("custom_moves.empty_bin", &Solver::Config::empty_bin_moves)
             .def_property(
                     "custom_moves.empty_bin_candidates",
                     [](const Solver::Config& c) { return c.empty_bin_candidates; },
@@ -151,7 +150,6 @@ PYBIND11_MODULE(_core, m) {
                                     "custom_moves.empty_bin_candidates must be positive");
                         c.empty_bin_candidates = count;
                     })
-            .def_readwrite("custom_moves.repack", &Solver::Config::repack_moves)
             .def_property(
                     "custom_moves.repack_partner_bins",
                     [](const Solver::Config& c) { return c.repack_partner_bins; },
@@ -160,7 +158,6 @@ PYBIND11_MODULE(_core, m) {
                             throw py::value_error("custom_moves.repack_partner_bins must be >= 0");
                         c.repack_partner_bins = count;
                     })
-            .def_readwrite("custom_moves.trade", &Solver::Config::trade_moves)
             .def_readwrite("moves.change_weight", &Solver::Config::change_weight)
             .def_readwrite("moves.swap_weight", &Solver::Config::swap_weight)
             .def_readwrite("selection.value_recommender_probability",

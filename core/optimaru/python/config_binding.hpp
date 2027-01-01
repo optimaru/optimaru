@@ -27,6 +27,7 @@
 #include <vector>
 
 #include "optimaru/move/custom/move_library.hpp"
+#include "optimaru/move/custom/own_moves.hpp"
 #include "optimaru/score/score.hpp"
 #include "optimaru/solver_config.hpp"
 
@@ -358,6 +359,21 @@ Class& bind_solver_config(Class& cls, bool late_acceptance_auto = true) {
 template <typename Class>
 Class bind_solver_config(Class&& cls, bool late_acceptance_auto = true) {
     bind_solver_config(cls, late_acceptance_auto);
+    return std::move(cls);
+}
+
+// Binds the switch of each move in Config::own_moves (move/custom/own_moves.hpp) as
+// "custom_moves.<kSetting>".
+template <typename Class>
+Class bind_own_moves(Class&& cls) {
+    using Config = typename std::decay_t<Class>::type;
+    using Moves = typename decltype(Config::own_moves)::List;
+    Moves::for_each([&](auto tag) {
+        using Move = typename decltype(tag)::type;
+        cls.def_property((std::string("custom_moves.") + Move::kSetting).c_str(),
+                         [](const Config& c) { return c.own_moves.template on<Move>(); },
+                         [](Config& c, bool on) { c.own_moves.template on<Move>() = on; });
+    });
     return std::move(cls);
 }
 

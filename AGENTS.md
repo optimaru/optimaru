@@ -47,6 +47,7 @@
   - `construct/` and `accept/` where it has its own
 - One class per file for constraints and moves:
   - Python: each spec class is a module of `_constraints/` named in snake_case, helpers in `_constraints/_common.py`. `constraints.py` stays the public module: it imports the classes, holds the instances, `_DEFAULTS`, `__all__`, `get_constraints()` and `score()`, and calls `adopt_spec_classes(globals())`.
+  - A use case with a `_catalog.py` (bin packing) keeps no list by hand. `scripts/catalog.py` writes `_catalog.py` and the moves of `_core.pyi`, which are committed, and the C++ lists `<ns>/catalog/*.hpp`, which every build writes. Files are named after their class, and the order is that of the file names. Do not add a list of constraints or moves to its code, tests or docs, apart from the tables of its guide.
   - C++: one component, move or ruin per header; constraint bases in `score/constraint/common.hpp`. Exceptions: `pdp/move/custom/request_moves.cpp` keeps its three moves (they share a workspace on the hottest path), and a use case's only move may stay in `solver.cpp` while it shares helpers with it (alb).
 - A header that moves leaves no forwarding header. The same PR updates every include and lists old → new in `CHANGELOG.md` and `docs/moved-headers.md`.
 - `setup.py` builds every subpackage with a `_core.pyi` from `cpp/bindings.cpp` and every `.cpp` under `cpp/<ns>/`. A new source file needs only a line in the use case's `CMakeLists.txt`.
@@ -127,7 +128,7 @@
   - A new page under `docs/` needs a line in `site_pages` or `CLOSING_PAGES` of `scripts/llms_txt.py`, which the navigation and `llms.txt` are both made from (`tests/scripts/test_llms_txt.py`).
   - Docstrings and `_core.pyi` render as Markdown: put bracketed index expressions in backticks.
   - `scripts/build_versioned_docs.py` builds `main` and the newest tag of every minor since 0.4, so `docs/requirements.txt` has to stay able to build the old ones. Old tags are built as they are, except for links that name the tag and the banner (`overrides/main.html`, `overrides/partials/javascripts/outdated.html`). The homepage's workflows run it: do not move it.
-- `scripts/` holds only what CI or the docs build runs, `scripts/local/` what a person runs. `scripts/README.md` has a heading for each.
+- `scripts/` holds only what a build, CI or the docs build runs, `scripts/local/` what a person runs. `scripts/README.md` has a heading for each.
 
 ## Benchmarks
 

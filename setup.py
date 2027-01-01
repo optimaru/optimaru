@@ -29,6 +29,8 @@ ENGINE_INCLUDE = "core"
 
 # optimaru/_headers.py, by its path: there is no package to import it from yet.
 HEADERS = runpy.run_path(str(Path(HERE, "optimaru", "_headers.py")))
+# scripts/catalog.py: the lists of constraints and moves, written from their files.
+CATALOG = runpy.run_path(str(Path(HERE, "scripts", "catalog.py")))
 # Whether the wheel carries the headers a move library is compiled against (optimaru/moves.py). Not where none
 # can be loaded: on Windows, and in the prebuilt musl Linux wheels (cibuildwheel sets the variable), which bring
 # a C++ runtime of their own.
@@ -57,6 +59,11 @@ def selected_use_cases():
     return [name for name in USE_CASES if not wanted or name in wanted]
 
 
+def catalog_headers(name):
+    """Where the build writes the lists of constraints and moves of a use case that has a _catalog.py."""
+    return f"build/catalog/{name}"
+
+
 def pybind11_extension(name, module, sources, tree, model):
     """`optimaru.<name>.<module>`, from `sources` and the headers in `tree`. The id of the engine's headers and
     those in `model` is compiled in; a move library must have the same one (optimaru/moves.py).
@@ -67,7 +74,7 @@ def pybind11_extension(name, module, sources, tree, model):
         sources=sources,
         # A changed header rebuilds the extension in a kept build directory, as a changed source does.
         depends=[str(header.relative_to(HERE)) for root in (engine, tree) for header in sorted(root.rglob("*.hpp"))],
-        include_dirs=[f"optimaru/{name}/cpp", ENGINE_INCLUDE],
+        include_dirs=[f"optimaru/{name}/cpp", ENGINE_INCLUDE, catalog_headers(name)],
         define_macros=[("OPTIMARU_HEADERS_ID", HEADERS["headers_id"](name, [engine, model]))],
         cxx_std=17,
     )
@@ -102,7 +109,16 @@ class build_ext_for_these_headers(build_ext):
     one.
     """
 
+    def run(self):
+        if self.inplace or self.editable_mode:
+            CATALOG["update_python"](Path(HERE, "optimaru"))
+        super().run()
+
     def build_extension(self, ext):
+        name = ext.name.split(".")[-2]
+        if Path(HERE, "optimaru", name, "_catalog.py").is_file():
+            written = CATALOG["write_headers"](Path(HERE, f"optimaru/{name}/cpp"), Path(HERE, catalog_headers(name)))
+            ext.depends = [*ext.depends, *map(str, written)]
         built = Path(self.get_ext_fullpath(ext.name))
         headers_id = dict(ext.define_macros)["OPTIMARU_HEADERS_ID"]
         if built.is_file() and headers_id.encode() not in built.read_bytes():

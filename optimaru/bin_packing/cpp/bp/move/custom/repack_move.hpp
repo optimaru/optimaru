@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <random>
 #include <utility>
 #include <vector>
@@ -31,6 +32,20 @@ namespace bp {
 // moved item. Reads the lookups of ScoreCalculator::prepare().
 class RepackMove final : public optimaru::MoveOperator<BinPackingProblem> {
 public:
+    static constexpr const char* kSetting = "repack";
+    static constexpr bool kDefaultOn = true;
+    static constexpr const char* kDescription =
+            "empty a light bin together with 1 to repack_partner_bins other light bins and put "
+            "their "
+            "items back best fit decreasing, without a new capacity, colour or conflict violation. "
+            "It "
+            "closes bins on instances with colours or conflicts.";
+
+    template <typename Config>
+    static std::unique_ptr<RepackMove> from(const Config& config) {
+        return std::make_unique<RepackMove>(config.empty_bin_candidates,
+                                            config.repack_partner_bins);
+    }
     RepackMove(int candidates, int maxPartners)
         : candidates_(std::max(1, candidates)), maxPartners_(std::max(0, maxPartners)) {}
 

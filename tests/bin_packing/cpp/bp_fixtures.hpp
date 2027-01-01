@@ -2,9 +2,7 @@
 #ifndef BP_TEST_FIXTURES_HPP
 #define BP_TEST_FIXTURES_HPP
 
-#include <cstddef>
 #include <cstdint>
-#include <iterator>
 #include <string>
 #include <vector>
 
@@ -14,9 +12,11 @@
 namespace bp_fixtures {
 
 // The constraint names, in catalog order.
-inline const char* const kConstraintNames[] = {"binCapacityCost", "colorConflictCost",
-                                               "itemConflictCost", "usedBinsCost"};
-inline constexpr std::size_t kConstraintCount = std::size(kConstraintNames);
+inline std::vector<std::string> constraintNames() {
+    std::vector<std::string> names;
+    for (const auto& row : bp::defaultConstraints().info()) names.push_back(row.name);
+    return names;
+}
 
 inline bp::Item makeItem(const std::string& id, std::int64_t weight, int bin = -1,
                          const char* color = nullptr) {
@@ -39,10 +39,14 @@ inline std::vector<double> rawTotals(const bp::DecomposedCalculator& calculator)
     return totals;
 }
 
-// The raw totals of the full recompute, in catalog order.
-inline std::vector<double> asList(const bp::RawCosts& raw) {
-    return {static_cast<double>(raw.binCapacity), static_cast<double>(raw.colorConflict),
-            static_cast<double>(raw.itemConflict), static_cast<double>(raw.usedBins)};
+// The raw totals of a default assembly built from nothing, in catalog order.
+inline std::vector<double> freshTotals(bp::BinPackingProblem problem) {
+    bp::ScoreCalculator::prepare(problem);
+    bp::DecomposedCalculator calculator;
+    bp::addDefaultConstraints(calculator);
+    calculator.rebuild(problem);
+    calculator.score();
+    return rawTotals(calculator);
 }
 
 }  // namespace bp_fixtures

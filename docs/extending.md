@@ -34,6 +34,10 @@ A cost and a move are independent of each other, and neither changes the engine 
 pull requests show all the files of one each: [Example of adding a cost](https://github.com/optimaru/optimaru/pull/376) and
 [Example of adding a move](https://github.com/optimaru/optimaru/pull/377).
 
+**Bin packing needs less.** Its build makes the lists of constraints and moves from the files, so a cost is
+step 1, the Python file of step 3 and step 4, and a move is steps 1 and 4. The two pull requests are
+written that way.
+
 **A cost** that callers opt in to:
 
 1. Write the component in `optimaru/<uc>/cpp/<ns>/score/constraint/<subject>_cost.hpp`
@@ -86,6 +90,8 @@ Exceptions:
   subfolders of `st/score/constraint/`, and its plugin tests in `st_canonical_plugin_test.cpp`.
 - **Employee scheduling** has only `es_plugin_test.cpp`, and a second set of opt-in constraints with
   parameters, `catalogConstraints()`, built by the factory in its `bindings.cpp`.
+- **Bin packing** has its lists written by `scripts/catalog.py`: `optimaru/bin_packing/_catalog.py` for
+  Python, and `bp/catalog/constraints.hpp` and `bp/catalog/moves.hpp` in the build folder for C++.
 - **Assembly-line balancing** lists its default set in `forEachDefaultConstraint()` of
   `alb/constraints.hpp`.
 

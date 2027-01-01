@@ -7,28 +7,9 @@
 #include <unordered_map>
 #include <vector>
 
-#include "bp/score/constraint/bin_capacity_cost.hpp"
-#include "bp/score/constraint/color_conflict_cost.hpp"
-#include "bp/score/constraint/item_conflict_cost.hpp"
-#include "bp/score/constraint/used_bins_cost.hpp"
+#include "bp/constraints.hpp"
 
 namespace bp {
-
-namespace {
-
-// The components' own default weights. They are integral, so the score is computed exactly, in
-// int64.
-constexpr auto kBinCapacityWeight = static_cast<std::int64_t>(BinCapacityCost::kDefaultWeight);
-constexpr auto kColorConflictWeight = static_cast<std::int64_t>(ColorConflictCost::kDefaultWeight);
-constexpr auto kItemConflictWeight = static_cast<std::int64_t>(ItemConflictCost::kDefaultWeight);
-constexpr auto kUsedBinsWeight = static_cast<std::int64_t>(UsedBinsCost::kDefaultWeight);
-static_assert(kBinCapacityWeight == BinCapacityCost::kDefaultWeight &&
-                      kColorConflictWeight == ColorConflictCost::kDefaultWeight &&
-                      kItemConflictWeight == ItemConflictCost::kDefaultWeight &&
-                      kUsedBinsWeight == UsedBinsCost::kDefaultWeight,
-              "the full recompute assumes integral default weights");
-
-}  // namespace
 
 void ScoreCalculator::requireBinsInRange(const BinPackingProblem& problem) {
     const int binCount = problem.binCount();
@@ -98,61 +79,13 @@ void ScoreCalculator::prepare(BinPackingProblem& problem) {
     problem.prepared = true;
 }
 
-RawCosts ScoreCalculator::rawCosts(BinPackingProblem& problem) {
-    prepare(problem);
-
-    const int n = problem.itemCount();
-    std::vector<std::int64_t> load(static_cast<std::size_t>(n), 0);
-    std::vector<int> count(static_cast<std::size_t>(n), 0);
-    for (const Item& item : problem.items) {
-        if (!item.isAssigned()) continue;  // unassigned: contributes nothing
-        load[item.bin] += item.weight;
-        ++count[item.bin];
-    }
-
-    std::int64_t overCapacity = 0;
-    std::int64_t usedBins = 0;
-    for (int b = 0; b < n; ++b) {
-        if (count[b] == 0) continue;
-        ++usedBins;
-        if (load[b] > problem.binCapacity) overCapacity += load[b] - problem.binCapacity;
-    }
-
-    // Every item beyond the first of its colour in a bin.
-    std::int64_t colorExcess = 0;
-    std::unordered_map<std::int64_t, int> seen;
-    for (int i = 0; i < n; ++i) {
-        const Item& item = problem.items[i];
-        const int cls = problem.colorClass[i];
-        if (!item.isAssigned() || cls < 0) continue;
-        const std::int64_t key =
-                static_cast<std::int64_t>(item.bin) * problem.colorClassCount + cls;
-        if (seen[key]++ > 0) ++colorExcess;
-    }
-
-    std::int64_t conflicts = 0;
-    for (const auto& [a, b] : problem.conflictPairs) {
-        const int binA = problem.items[a].bin;
-        if (binA >= 0 && binA == problem.items[b].bin) ++conflicts;
-    }
-
-    RawCosts raw;
-    raw.binCapacity = overCapacity;
-    raw.colorConflict = colorExcess;
-    raw.itemConflict = conflicts;
-    raw.usedBins = usedBins;
-    return raw;
-}
-
 Score ScoreCalculator::score(BinPackingProblem& problem) {
-    const RawCosts raw = rawCosts(problem);
-    Score score;
-    score.hard = -(kBinCapacityWeight * raw.binCapacity + kColorConflictWeight * raw.colorConflict +
-                   kItemConflictWeight * raw.itemConflict);
-    // Negated as an integer, so that zero prints as 0 and not -0.
-    score.soft = static_cast<double>(-(kUsedBinsWeight * raw.usedBins));
-    problem.score = score;
-    return score;
+    prepare(problem);
+    DecomposedCalculator calculator;
+    addDefaultConstraints(calculator);
+    calculator.rebuild(problem);
+    problem.score = calculator.score();
+    return problem.score;
 }
 
 }  // namespace bp

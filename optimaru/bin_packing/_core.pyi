@@ -133,29 +133,31 @@ class SolverConfig:
         """``config.custom_moves``: A step's move: this use case's own moves, each with an equal part of their share of steps (one part stays with the small moves); and your own in C++ (`libraries`)."""
 
         share: float
-        """The share of the steps left by the built-in strategies that EmptyBinMove, RepackMove, TradeMove and the
-        small moves divide equally (1 = all of them).
+        """The share of the steps left by the built-in strategies that the use case's own moves that are on and
+        the small moves divide equally (1 = all of them).
         """
+        # Written by scripts/catalog.py from cpp/*/move/custom/:
         empty_bin: bool
         """EmptyBinMove: move every item of one light bin into the other bins in a single step. Checks the capacity
         only.
         """
+        repack: bool
+        """RepackMove: empty a light bin together with 1 to repack_partner_bins other light bins and put their items
+        back best fit decreasing, without a new capacity, colour or conflict violation. It closes bins on instances
+        with colours or conflicts.
+        """
+        trade: bool
+        """TradeMove: trade up to two items of one bin for up to two of another so that the fuller bin gets fuller, or,
+        when no trade does that, so that both keep their loads with other items. It works towards closing a bin while
+        the number of bins stands still.
+        """
+        # End of scripts/catalog.py
         empty_bin_candidates: int
         """EmptyBinMove and RepackMove empty one of this many lightest bins (1 = always the lightest); TradeMove
         takes its first bin from them every second time.
         """
-        repack: bool
-        """RepackMove: empty a light bin together with 1 to repack_partner_bins other light bins and put their
-        items back best fit decreasing, without a new capacity, colour or conflict violation. It closes bins on
-        instances with colours or conflicts.
-        """
         repack_partner_bins: int
         """Most partner bins RepackMove empties with its source (2; 0 = the source alone). ValueError below 0."""
-        trade: bool
-        """TradeMove: trade up to two items of one bin for up to two of another so that the fuller bin gets fuller,
-        or, when no trade does that, so that both keep their loads with other items. It works towards closing a
-        bin while the number of bins stands still.
-        """
 
     custom_moves: CustomMoves
     """A step's move: this use case's own moves, each with an equal part of their share of steps (one part stays with the small moves); and your own in C++ (`libraries`)."""
