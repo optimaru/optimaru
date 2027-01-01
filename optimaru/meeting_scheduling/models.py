@@ -24,6 +24,7 @@ from .._models import (
 )
 from .._solve import DisruptionReport, disruption_report
 from . import _core
+from .constraints import DisruptionCost
 
 __all__ = [
     "MeetingAssignmentModel",
@@ -269,8 +270,6 @@ def disruption(solved, reference) -> DisruptionReport:
     ``by_unit``: the same by the ``(time_grain_id, room_id)`` they left. Assignments the reference leaves out
     are new and never count.
     """
-    from .constraints import DisruptionCost
-
     solved = solved if isinstance(solved, MeetingScheduleModel) else MeetingScheduleModel.model_validate(solved)
     plan = disruption_reference(solved, solved)
     units = [(grain.id, room.id) for grain in solved.time_grains for room in solved.rooms]

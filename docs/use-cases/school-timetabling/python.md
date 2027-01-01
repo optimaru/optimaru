@@ -51,6 +51,7 @@ for lesson in result["lessons"]:
 | Function | What it does |
 |---|---|
 | `convert_problem(problem)` | problem to `ConvertedProblem`; its `table` is the `Timetable` to solve |
+| `request.to_core()` | the `Timetable` of a `TimetableRequest` in canonical mode, with its `initial_solution` on it |
 | `solve(table, ...)` | solves in place and returns the table |
 | `convert_solution(converted, constraints=None, weights=None)` | the result as a dict. Pass the `constraints=` or the weights you solved with |
 | `inject_solution(converted, lessons)` | writes an earlier result onto the table, so that `solve` starts from it |

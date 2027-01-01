@@ -287,7 +287,7 @@ class Solver:
     def __init__(self, config: SolverConfig = ...) -> None: ...
     def solve(self, schedule: ProjectJobSchedule) -> None:
         """Solves in place: fills mode_delay, the derived dates and schedule.score. Pinned allocations keep their
-        value; one that is unassigned is first set to (first mode, delay 0).
+        value and need one (ValueError); an unassigned SOURCE or SINK is first set to (first mode, delay 0).
         """
 
     def solve_with_constraints(self, schedule: ProjectJobSchedule, constraints: Iterable[Any] | None = ...) -> None:

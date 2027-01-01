@@ -27,6 +27,7 @@ from .._constraint import ParameterUse
 from .._models import SolveRequest, StrictModel, solve_model_request
 from .._solve import DisruptionReport, disruption_report
 from . import _core
+from .constraints import DisruptionCost
 
 __all__ = [
     "AxleGroupModel",
@@ -1066,8 +1067,6 @@ def disruption(solved, reference) -> DisruptionReport:
     items whose predecessor in their loading order changed. Only placed items are read. Items the reference does
     not load never count.
     """
-    from .constraints import DisruptionCost
-
     seeded = with_initial_solution(solved, solved)
     plan = seeded.to_core()
     earlier = with_initial_solution(solved, reference).to_core()

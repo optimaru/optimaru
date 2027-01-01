@@ -40,6 +40,7 @@ from .._enterprise_constraint import enterprise_constraints as _enterprise_const
 from .._scoring import Score, instance_keys, score_costs
 from ._constraints._common import _EsConstraint as _EsConstraint
 from ._constraints._common import _Scoped as _Scoped
+from ._core import CONSTRAINT_NAMES
 from ._core import MAX_DAY as MAX_DAY
 
 # In definition order, the order of the reference docs.
@@ -165,6 +166,7 @@ __all__ = [
     "get_constraints",
     "identical_weekend_shift_cost",
     "instance_keys",
+    "list_constraints",
     "location_imbalance_cost",
     "location_run_gap_cost",
     "location_run_length_cost",
@@ -348,6 +350,13 @@ def enterprise_constraints() -> list[Constraint]:
     them.
     """
     return _enterprise_constraints(globals())
+
+
+def list_constraints() -> list[str]:
+    """Every constraint name `DecomposedCalculator.add` accepts. `constraint_info()` has their defaults, and one
+    more row for ``disruption_cost``, which needs a reference plan.
+    """
+    return list(CONSTRAINT_NAMES)
 
 
 def get_constraints(constraints: list[Constraint] | None = None) -> list[Constraint]:

@@ -68,11 +68,9 @@ def test_every_pin_holds_with_one_free_entity(use_case, entities, value, free):
 @every_use_case
 @pytest.mark.parametrize("starts", [1, 2])
 def test_a_pinned_entity_without_a_value_is_refused(use_case, entities, value, free, starts):
-    if use_case == "project_job_scheduling":
-        pytest.skip("its solver starts such an allocation in the first mode without delay")
     module = use_case_module(use_case)
     problem = _problem(use_case)
-    entity = getattr(problem, entities)[0]
+    entity = getattr(problem, entities)[free]
     entity.pinned = True
     setattr(entity, value, -1)
     with pytest.raises(ValueError, match="is pinned but has no value"):

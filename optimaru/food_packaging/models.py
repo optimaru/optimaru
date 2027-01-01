@@ -21,6 +21,7 @@ from .._constraint import ParameterUse
 from .._models import SolveRequest, StrictModel, solve_model_request
 from .._solve import DisruptionReport, disruption_report
 from . import _core
+from .constraints import DisruptionCost
 
 __all__ = [
     "JobModel",
@@ -324,8 +325,6 @@ def disruption(solved, reference) -> DisruptionReport:
     same by the line id they left. ``reordered``: the jobs whose predecessor on their line changed. Pinned jobs
     never count. Jobs the reference leaves out are new and never count.
     """
-    from .constraints import DisruptionCost
-
     solved = solved if isinstance(solved, PackagingScheduleModel) else PackagingScheduleModel.model_validate(solved)
     plan = disruption_reference(solved, solved)
     units = [line.id for line in solved.lines] + ["(unassigned)"]
@@ -357,5 +356,4 @@ def parameter_uses(schedule: PackagingScheduleModel) -> list[ParameterUse]:
     None in this use case: the time window and ideal end of a job are required fields and the operator is a
     decision. The table of all use cases is in docs/input-fields.md.
     """
-    del schedule
     return []

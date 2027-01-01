@@ -179,12 +179,12 @@ def test_core_objective_weights_refuse_bools_and_non_numbers(bad):
 
 def test_a_term_without_a_weight_field_is_left_out_of_to_core(monkeypatch):
     """At its default a term without a field is dropped; another value raises (test_weight_fields.py)."""
-    from optimaru.school_timetabling import convert
+    from optimaru.school_timetabling import _selection
     from optimaru.school_timetabling.models import ObjectiveWeightsModel
 
-    monkeypatch.setattr(convert, "_WEIGHT_FIELDS", convert._WEIGHT_FIELDS - {"non_preferred_period_cost"})
+    monkeypatch.setattr(_selection, "_WEIGHT_FIELDS", _selection._WEIGHT_FIELDS - {"non_preferred_period_cost"})
     assert ObjectiveWeightsModel().model_dump()["non_preferred_period_cost"] == 1.0
-    monkeypatch.setattr(convert.canon, "ObjectiveWeights", lambda **kwargs: kwargs)  # what to_core passes on
+    monkeypatch.setattr(_selection.canon, "ObjectiveWeights", lambda **kwargs: kwargs)  # what to_core passes on
     passed = ObjectiveWeightsModel().to_core()
     assert "non_preferred_period_cost" not in passed
     assert passed["teacher_gap_cost"] == 20.0

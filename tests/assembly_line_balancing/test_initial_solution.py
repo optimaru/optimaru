@@ -126,9 +126,9 @@ def test_station_above_the_task_count_is_accepted_without_max_stations():
 @pytest.mark.parametrize(
     "entry, message",
     [
-        ({"id": "Z", "station": 0}, "unknown task"),
-        ({"station": 0}, "unknown task"),
-        ("A", "unknown task"),
+        ({"id": "Z", "station": 0}, "unknown id in 'tasks'"),
+        ({"station": 0}, "unknown id in 'tasks'"),
+        ("A", "unknown id in 'tasks'"),
         ({"id": "A", "station": -2}, "'A'"),
         ({"id": "A", "station": "0"}, "'A'"),
         ({"id": "A", "station": True}, "'A'"),
@@ -160,13 +160,13 @@ def test_hard_infeasible_result_feeds_back_unchanged():
 
 
 def test_duplicate_task_raises():
-    with pytest.raises(ValueError, match="'A' more than once"):
+    with pytest.raises(ValueError, match="repeats an id in 'tasks': 'A'"):
         with_initial_solution(_problem(), {"tasks": [{"id": "A", "station": 0}, {"id": "A", "station": 1}]})
 
 
 @pytest.mark.parametrize("solution", [{}, [], None, {"tasks": {}}])
 def test_malformed_solution_raises(solution):
-    with pytest.raises(ValueError, match="'tasks' list"):
+    with pytest.raises(ValueError, match="'tasks' list|solved model or a dict"):
         with_initial_solution(_problem(), solution)
 
 

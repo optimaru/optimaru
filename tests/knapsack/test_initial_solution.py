@@ -114,9 +114,9 @@ def test_prior_selection_is_replaced():
 @pytest.mark.parametrize(
     "entry, message",
     [
-        ({"id": "Z", "selected": True}, "unknown item"),
-        ({"selected": True}, "unknown item"),
-        ("A", "unknown item"),
+        ({"id": "Z", "selected": True}, "unknown id in 'items'"),
+        ({"selected": True}, "unknown id in 'items'"),
+        ("A", "unknown id in 'items'"),
         ({"id": "A", "selected": 1}, "'A'"),
         ({"id": "A", "selected": 2}, "'A'"),
         ({"id": "A", "selected": "yes"}, "'A'"),
@@ -129,13 +129,13 @@ def test_invalid_entries_raise(entry, message):
 
 
 def test_duplicate_item_raises():
-    with pytest.raises(ValueError, match="'A' more than once"):
+    with pytest.raises(ValueError, match="repeats an id in 'items': 'A'"):
         with_initial_solution(_problem(), {"items": [{"id": "A", "selected": True}, {"id": "A", "selected": False}]})
 
 
 @pytest.mark.parametrize("solution", [{}, [], None, {"items": {}}])
 def test_malformed_solution_raises(solution):
-    with pytest.raises(ValueError, match="'items' list"):
+    with pytest.raises(ValueError, match="'items' list|solved model or a dict"):
         with_initial_solution(_problem(), solution)
 
 
@@ -182,5 +182,5 @@ def test_a_seed_is_used_once():
 
 
 def test_a_repeated_item_without_a_decision_is_rejected():
-    with pytest.raises(ValueError, match="more than once"):
+    with pytest.raises(ValueError, match="repeats an id in 'items'"):
         with_initial_solution(_problem(), {"items": [{"id": "A"}, {"id": "A", "selected": True}]})

@@ -3,7 +3,7 @@
 ``optimaru.<use case>.models`` is the pydantic side of a use case: the JSON shape of its problem or request and
 the conversion to and from the compiled classes. Here are the base models (`StrictModel`, `SolveConfigBase`,
 `SolveRequest`), the checks ``with_initial_solution`` makes, and the steps from a request to a solve
-(`apply_solver_parameters`, `solve_model_request`, `solve_as_request`).
+(`request_config`, `solve_model_request`, `solve_as_request`).
 """
 
 import math
@@ -26,6 +26,7 @@ __all__ = [
     "apply_solver_parameters",
     "entities_by_id",
     "move_libraries_of",
+    "request_config",
     "require_same_order",
     "solution_dict",
     "solve_model_request",
@@ -240,6 +241,20 @@ class SolveRequest(StrictModel):
     # of this process, so they are in no JSON and no schema.
     _move_libraries: dict[str, Any] = PrivateAttr(default_factory=dict)
 
+    def to_core(self) -> Any:
+        """The compiled problem of this request, with the solution it starts from on it."""
+        return self.model_input.to_core()
+
+    def own_constraints(self) -> list | None:
+        """The constraints the request itself carries, None where it carries none."""
+        return None
+
+    def checked_constraints(self, core: Any, constraints: Any) -> Any:
+        """``constraints``, a selection to recommend and explain placements with on ``core``, which `to_core` made.
+        Vehicle routing refuses one that leaves out a limit the request sets.
+        """
+        return constraints
+
     def model_copy(self, *, update=None, deep: bool = False):
         """`BaseModel.model_copy`, with the earlier field names in ``update`` read as the new ones: pydantic would
         store them beside the fields and change nothing. A name given with its earlier name is refused.
@@ -277,6 +292,20 @@ def move_libraries_of(request) -> dict[str, Any]:
     """
     # A request pickled by a version that had no such attribute comes back without private attributes.
     return (getattr(request, "__pydantic_private__", None) or {}).get("_move_libraries", {})
+
+
+def request_config(config_type, request: SolveRequest, first_feasible_limit=FIRST_FEASIBLE_LIMIT):
+    """The ``config_type()`` of a request: its own fields, ``solver_parameters`` and move libraries."""
+    config = config_type()
+    config.stop.time_limit_seconds = request.time_limit_seconds
+    config.run.random_seed = request.random_seed
+    config.run.parallel_solver_count = request.parallel_solver_count
+    config.run.full_assert = request.full_assert
+    apply_solver_parameters(config, request.solver_parameters)
+    config.custom_moves = move_libraries_of(request)
+    if request.stop_at_first_feasible:
+        config.stop.target_score = first_feasible_limit
+    return config
 
 
 def request_settings(

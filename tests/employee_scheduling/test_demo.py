@@ -2,7 +2,7 @@
 
 import pytest
 
-from optimaru.employee_scheduling.demo import generate_demo_data
+from optimaru.employee_scheduling.demo import generate_demo_data, make_random_roster
 from optimaru.employee_scheduling.models import ScheduleRequest, solve_request
 
 
@@ -50,3 +50,11 @@ def test_it_solves_to_hard_zero(seed):
 def test_an_empty_roster_is_refused(workers, days):
     with pytest.raises(ValueError, match="must be positive"):
         generate_demo_data(workers=workers, days=days)
+
+
+def test_a_random_roster_follows_its_seed():
+    def shape(roster):
+        return [(e.name, sorted(e.skills)) for e in roster.employees], [s.required_skill for s in roster.shifts]
+
+    assert shape(make_random_roster(seed=3)) == shape(make_random_roster(seed=3))
+    assert len(make_random_roster(days=2, shifts_per_day=4).shifts) == 8

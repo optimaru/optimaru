@@ -1,6 +1,7 @@
-"""The random roster and its text summary."""
+"""The text summary of a roster."""
 
-from optimaru.employee_scheduling.helpers import make_random_roster, summary
+from optimaru.employee_scheduling.demo import make_random_roster
+from optimaru.employee_scheduling.report import summary
 
 
 def test_the_summary_counts_the_shifts_of_each_employee():
@@ -11,11 +12,3 @@ def test_the_summary_counts_the_shifts_of_each_employee():
     lines = summary(roster).splitlines()
     assert lines[0].startswith(f"score: {roster.score}  feasible: ")
     assert lines[1:] == ["  Employee 0: 0 shifts", "  Employee 1: 2 shifts"]
-
-
-def test_a_random_roster_follows_its_seed():
-    def shape(roster):
-        return [(e.name, sorted(e.skills)) for e in roster.employees], [s.required_skill for s in roster.shifts]
-
-    assert shape(make_random_roster(seed=3)) == shape(make_random_roster(seed=3))
-    assert len(make_random_roster(days=2, shifts_per_day=4).shifts) == 8

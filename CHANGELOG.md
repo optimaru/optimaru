@@ -55,6 +55,23 @@
 - **A repair offered as a construction (`portfolio.add_repair`) keeps out of the unassigned pool** that a use case names
   only in its traits, as pickup and delivery does. The engine's insertion could leave elements in it.
 - **`construction.portfolio` with a time limit of 0 runs the construction**, as without a portfolio. It placed nothing.
+- **A `config` of another type raises `TypeError` in every use case** and names the class it should be. Conference, flight
+  crew and sports league scheduling raised `ValueError`.
+- **Requests have `to_core()`**, the compiled problem to solve or score, as the problem models have. In school timetabling
+  it holds the request's `initial_solution`.
+- **`recommend_request` and `explain_request` take a `DisruptionCost` with a solution as its reference**, in vehicle routing
+  and employee scheduling, as `solve_request` does. They raised a `TypeError`.
+- **`with_initial_solution` of bin packing, knapsack and assembly line balancing** refuses an unknown or repeated id in the
+  words the other use cases use: `solution has an unknown id in 'items': 'Z'`. It is a `ValueError` as before.
+- **`optimaru.employee_scheduling.helpers` is gone.** `make_random_roster` is in `demo`, `list_constraints` in `constraints`,
+  `summary` and `to_dataframe` in `report`. `optimaru.employee_scheduling` offers all four as before.
+- **The notes of a timetable are plain sentences**, such as `block_periods is not supported and was ignored: C1-KOR`. In
+  quickstart mode they now also name the teachers whose `max_periods_per_day` or `max_consecutive_periods` is ignored;
+  only `max_periods_per_week` was named.
+- **Project job scheduling refuses a pinned allocation without a mode** with a `ValueError`, as the other use cases refuse
+  a pin without a value. It was put in the first mode without delay. SOURCE and SINK still need no mode.
+- **The description of `ShiftModel.pinned`** (employee scheduling) is worded in plain sentences. It is in the JSON schema of
+  a request; the field works as before.
 - **C++: a header per move.** `bp/move/custom/moves.hpp`, `ks/move/custom/moves.hpp` and `pjs/move/custom/moves.hpp` are
   gone, and code that includes one takes the new path from `docs/moved-headers.md`. `OrderConsolidateMove` and
   `TeamCountMove` moved from their `solver.cpp` to `op/move/custom/order_consolidate_move.hpp` and

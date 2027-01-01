@@ -11,6 +11,7 @@ import optimaru.semiconductor_scheduling as fab
 from optimaru.semiconductor_scheduling.models import SemiconductorScheduleModel
 
 from . import reference_semiconductor_scheduling as ref
+from ._decoder import construct, operation_rows, seed_state
 from .fab_random import instance, search_state
 
 # A copy of the web demo sample.
@@ -77,7 +78,7 @@ def test_raw_costs_items_and_score_match_the_oracle(name, data):
 def test_decoder_matches_the_oracle(name, data):
     """Random states decode to the same schedule with the same costs."""
     model = _model(data)
-    rows = fab._operation_rows(model)
+    rows = operation_rows(model)
     counts = [len(operation.eligible_machines) for _lot, _index, operation in rows]
     seed = sum(map(ord, name))
     for k in range(3):
@@ -86,9 +87,9 @@ def test_decoder_matches_the_oracle(name, data):
             expected = _rows(ref.construct(model, choices, ranks))
         except RuntimeError:
             with pytest.raises(RuntimeError):
-                fab._construct(model, choices, ranks)
+                construct(model, choices, ranks)
             continue
-        decoded = fab._construct(model, choices, ranks)
+        decoded = construct(model, choices, ranks)
         assert _rows(decoded) == expected
         _assert_costs_match(model.model_copy(update={"assignments": decoded}))
 
@@ -96,19 +97,19 @@ def test_decoder_matches_the_oracle(name, data):
 @pytest.mark.parametrize(("name", "data"), CASES, ids=[name for name, _ in CASES])
 def test_seed_state_and_default_choices_match_the_oracle(name, data):
     model = _model(data)
-    rows = fab._operation_rows(model)
+    rows = operation_rows(model)
     core = model.to_core()
     assert fab._core.default_choices(core) == ref.default_choices(model)
     choices, _ranks = search_state(len(name), len(rows), [len(op.eligible_machines) for _l, _i, op in rows])
     choices = [choice % len(op.eligible_machines) for choice, (_l, _i, op) in zip(choices, rows, strict=True)]
-    assert fab._seed_state(model, rows, choices) == ref.seed_state(model, choices)
+    assert seed_state(model, choices) == ref.seed_state(model, choices)
 
 
 @pytest.mark.parametrize(("name", "data"), SAMPLES, ids=[name for name, _ in SAMPLES])
 def test_a_zero_budget_solve_is_the_oracle_start(name, data):
     """The start: the default choices with the rows ranked in order (or the seed), decoded."""
     model = _model(data)
-    rows = fab._operation_rows(model)
+    rows = operation_rows(model)
     expected = _rows(ref.construct(model, ref.default_choices(model), list(range(len(rows)))))
     config = fab.SolverConfig()
     config.stop.time_limit_seconds = 0

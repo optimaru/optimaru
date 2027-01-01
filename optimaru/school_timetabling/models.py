@@ -12,6 +12,7 @@ turns it into a `TimetableResultModel`::
 `SolveConfig` is `SolverConfig` as JSON. The model of a quickstart `Timetable` is `quickstart.TimetableModel`.
 """
 
+import time
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, create_model
@@ -20,7 +21,8 @@ from .. import _api
 from .._constraint import ParameterUse, is_set
 from .._models import SolveConfigBase, SolveRequest, StrictModel, apply_solver_parameters, move_libraries_of
 from .._solve import DisruptionReport, check_parameters, disruption_report
-from . import _core, convert
+from . import _core, convert, quickstart
+from ._selection import check_selection_weights, default_solve_weights, picks_only
 from .constraints import DisruptionCost, default_weights, get_constraints, soft_specs
 
 __all__ = [
@@ -51,7 +53,7 @@ class _ObjectiveWeightsBase(StrictModel):
     def to_core(self) -> "_core.canon.ObjectiveWeights":
         # A soft constraint in the catalog without a field in ObjectiveWeights is dropped at its default weight
         # and refused at any other, as in a request's ``weights``.
-        return convert._default_solve_weights(self.model_dump())
+        return default_solve_weights(self.model_dump())
 
 
 #: The fields of `ObjectiveWeightsModel`: names and defaults from the soft rows of `constraint_info()`,
@@ -349,6 +351,17 @@ class TimetableRequest(SolveRequest):
         ),
     )
 
+    def to_core(self) -> "_core.canon.Timetable":
+        """The table of `convert_problem`, with ``initial_solution`` on it. Canonical mode only."""
+        if self.mode != "canonical":
+            raise ValueError(f"only the canonical school timetabling model is scored, not mode={self.mode!r}")
+        return _converted(self).table
+
+    def own_constraints(self) -> None:
+        """None, or ValueError with ``weights``: only `solve_request` can apply those."""
+        if self.weights is not None:
+            raise ValueError("this request sets weights: pass the same costs as constraints")
+
 
 def with_initial_solution(
     problem: TimetableRequest, solution: "TimetableResultModel | StartingSolutionModel | dict[str, Any]"
@@ -372,18 +385,6 @@ def with_initial_solution(
     return TimetableRequest.model_validate(data)
 
 
-def _picks_only(constraints) -> list:
-    """The selection as a list; a constraint given by name is refused."""
-    picks = list(constraints)
-    for pick in picks:
-        if isinstance(pick, str):
-            raise TypeError(
-                f"constraints takes Constraint specs, not names: {pick!r}; build one with "
-                "constraints.spec_named(name) or a spec class such as constraints.TeacherGapCost()"
-            )
-    return picks
-
-
 @_api.request_solve("school-timetabling", "TimetableResultModel")
 def solve_request(request: TimetableRequest, *, constraints=None) -> TimetableResultModel:
     """Solve a pydantic request and return the timetable. The request is not changed.
@@ -395,13 +396,6 @@ def solve_request(request: TimetableRequest, *, constraints=None) -> TimetableRe
     In the result, ``penalties`` are the raw soft costs by constraint name, ``objective_value`` is their
     weighted sum, and ``status`` is FEASIBLE when hard is 0, else INFEASIBLE (not proven).
     """
-    import time
-
-    from . import quickstart
-
-    problem = request.model_input.model_dump(mode="json", exclude_none=True)
-    initial = request.initial_solution
-    lessons = None if initial is None else initial.model_dump(mode="json")["lessons"]
     settings = {
         "time_limit_seconds": request.time_limit_seconds,
         "random_seed": request.random_seed,
@@ -417,26 +411,28 @@ def solve_request(request: TimetableRequest, *, constraints=None) -> TimetableRe
         config = quickstart.SolverConfig()
         apply_solver_parameters(config, request.solver_parameters)
         config.custom_moves = move_libraries_of(request)
+        initial = request.initial_solution
+        lessons = None if initial is None else initial.model_dump(mode="json")["lessons"]
         return TimetableResultModel.model_validate(
-            quickstart._solve_converted(quickstart.convert_problem(problem), lessons, config=config, **settings)
+            quickstart.solve_converted(
+                quickstart.convert_problem(request.model_input), lessons, config=config, **settings
+            )
         )
 
-    from . import SolverConfig, _check_selection_weights, constraint_costs, solve
+    from . import SolverConfig, constraint_costs, solve
 
     config = SolverConfig()
     apply_solver_parameters(config, request.solver_parameters)
     config.custom_moves = move_libraries_of(request)
     if request.weights is not None:
-        config.cost.weights = convert._default_solve_weights(request.weights)
-    converted = convert.convert_problem(problem)
-    if lessons is not None:  # a bad starting timetable is reported first
-        convert.inject_solution(converted, lessons)
+        config.cost.weights = default_solve_weights(request.weights)
+    converted = _converted(request)  # a bad starting timetable is reported first
     if constraints is not None:
-        constraints = _picks_only(constraints)
+        constraints = picks_only(constraints)
         # Refused before the parameter check, because a selection has its own weights.
-        _check_selection_weights(constraints, config.cost.weights)
+        check_selection_weights(constraints, config.cost.weights)
     constraints = check_parameters(
-        parameter_uses(problem),
+        parameter_uses(request.model_input),
         constraints,
         get_constraints,
         lambda picks: constraint_costs(converted.table, picks),
@@ -455,13 +451,13 @@ def solve_request(request: TimetableRequest, *, constraints=None) -> TimetableRe
     return TimetableResultModel.model_validate(result)
 
 
-def _converted(request: TimetableRequest, solution: Any) -> convert.ConvertedProblem:
-    """The compiled problem of `request` holding `solution` (as `with_initial_solution` takes it). Periods the
-    solution leaves out stay unassigned.
+def _converted(request: TimetableRequest) -> convert.ConvertedProblem:
+    """The compiled problem of `request` with its ``initial_solution`` on it. Periods that leaves out stay
+    unassigned.
     """
-    starting = with_initial_solution(request, solution).initial_solution
-    converted = convert.convert_problem(request.model_input.model_dump(mode="json", exclude_none=True))
-    convert.inject_solution(converted, starting.model_dump(mode="json")["lessons"])
+    converted = convert.convert_problem(request.model_input)
+    if request.initial_solution is not None:
+        convert.inject_solution(converted, request.initial_solution.model_dump(mode="json")["lessons"])
     return converted
 
 
@@ -473,7 +469,7 @@ def disruption_reference(request: TimetableRequest, reference: Any) -> "_core.ca
     the reference too (`with_initial_solution`), so that the lessons line up and periods that stay put cost
     nothing. `disruption()` compares course by course.
     """
-    return _converted(request, reference).table
+    return _converted(with_initial_solution(request, reference)).table
 
 
 def _keep_reference_lessons(plan: convert.ConvertedProblem, reference: convert.ConvertedProblem) -> None:
@@ -509,8 +505,8 @@ def disruption(
     the same by the ``(day, period)`` they left. The periods of a course are interchangeable: one moved from
     Monday 1 to Friday 3 counts 1. Courses and periods the reference leaves out are new and never count.
     """
-    earlier = _converted(request, reference)
-    plan = _converted(request, solution)
+    earlier = _converted(with_initial_solution(request, reference))
+    plan = _converted(with_initial_solution(request, solution))
     _keep_reference_lessons(plan, earlier)
     return disruption_report(
         _core.canon.constraint_costs, DisruptionCost, plan.table, earlier.table, list(earlier.timeslots)

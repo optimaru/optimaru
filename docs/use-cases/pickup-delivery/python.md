@@ -42,7 +42,7 @@ solution = solve_request(request)                             # the same: the pr
 
 ## The engine object
 
-A `PdpRoutePlan` is the compiled problem. `solve` solves it in place and returns it. Get one from `models.to_plan(problem)`, or build it:
+A `PdpRoutePlan` is the compiled problem. `solve` solves it in place and returns it. Get one from `request.to_core()` or `models.to_plan(problem)`, or build it:
 
 ```python
 from optimaru import pickup_delivery as pdp

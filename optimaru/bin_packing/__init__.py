@@ -27,7 +27,7 @@ from typing import TypeVar
 
 from .. import _api
 from .._config import grouped as _grouped
-from .._solve import check_parameters, solve_in_place, solver_config
+from .._solve import solve_in_place, solve_model, solver_config
 from ._core import (
     BinPackingProblem,
     ConstraintInfo,
@@ -44,7 +44,7 @@ from ._core import (
 )
 from .constraints import get_constraints as _get_constraints
 from .models import BinPackingProblemModel, disruption, solve_request, with_initial_solution
-from .models import disruption_reference as _disruption_reference
+from .models import disruption_reference as _reference
 from .models import parameter_uses as _parameter_uses
 
 # The settings by stage of the solve (optimaru._config): config.stop, config.perturbation, ...
@@ -119,14 +119,8 @@ def solve(
         solve_in_place(Solver(cfg), problem, constraints)
         return problem
     if isinstance(problem, BinPackingProblemModel):
-        core = problem.to_core()
-        constraints = check_parameters(
-            _parameter_uses(problem),
-            constraints,
-            _get_constraints,
-            lambda picks: constraint_costs(core, picks),
-            reference=lambda plan: _disruption_reference(problem, plan),
+        core = solve_model(
+            Solver(cfg), problem, constraints, _parameter_uses, _get_constraints, constraint_costs, _reference
         )
-        solve_in_place(Solver(cfg), core, constraints)
         return BinPackingProblemModel.from_core(core)
     raise TypeError(f"problem must be a BinPackingProblem or a models.BinPackingProblemModel: {type(problem)!r}")

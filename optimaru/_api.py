@@ -17,16 +17,26 @@ A use case decorates its entry points::
 `compiled_solve` is for a ``solve()`` that takes a compiled problem and passes the request's problem model on to
 ``solve_request()``. ``__wrapped__`` of a decorated function always solves here.
 
-Only the standard library and pydantic are used, imported when a solve is sent, to keep ``import optimaru``
-light.
+Only the standard library and pydantic are used. What only a solve on the API needs and is slow to import
+(``urllib``, ``json``, pydantic, ...) is imported inside the functions, to keep ``import optimaru`` light.
 """
 
+import copy
+import dataclasses
+import enum
 import functools
+import inspect
+import math
+import numbers
 import os
+import re
+import sys
+import time
 from collections.abc import Callable
+from importlib.metadata import PackageNotFoundError, version
 from typing import Any, ParamSpec, TypeVar
 
-from ._solve import solve_clock
+from ._solve import solve_clock, solver_config
 
 __all__ = [
     "API_KEY_VARIABLE",
@@ -156,8 +166,6 @@ def _checked_key(key: str, where: str) -> str:
     """`key` without surrounding blanks. Refuses an empty key and one with a blank or a non-ASCII character, which
     no HTTP header can carry; the error does not show the key.
     """
-    import re
-
     key = key.strip()
     if not key:
         raise ValueError(f"{where} must not be empty")
@@ -203,7 +211,7 @@ def _settings() -> tuple[str, str] | None:
     return key, url or _checked_url(_environment(API_URL_VARIABLE) or DEFAULT_API_URL)
 
 
-def _api_on() -> bool:
+def api_is_on() -> bool:
     """Whether solves go to the API, without checking the key or the URL."""
     chosen = _state[0]
     if chosen is not None:
@@ -219,9 +227,6 @@ def _plain(value: Any, where: str) -> Any:
     tuple a list.
     """
     import decimal
-    import enum
-    import math
-    import numbers
 
     if type(value).__module__ == "numpy" and callable(getattr(value, "tolist", None)):
         value = value.tolist()  # a numpy scalar or array, without importing numpy
@@ -288,8 +293,6 @@ def _constraints_json(constraints: Any) -> list[dict[str, Any]]:
 
     A None knob or parameter is left out, so a spec field that may be None must also default to None.
     """
-    import dataclasses
-
     picks = list(constraints)
     if not picks:
         raise ValueError("constraints must not be empty (pass None for the defaults)")
@@ -362,8 +365,6 @@ def _solve_body(keywords: dict[str, Any]) -> dict[str, Any]:
     ):
         # stop_at_first_feasible sets hard 0 with a floor of -inf on a float-scored use case, which JSON cannot
         # carry: send the keyword instead. (The floor of the integer-scored ones is -(2**63), which is finite.)
-        import copy
-
         config = copy.copy(config)
         config.stop.target_score = type(config)().stop.target_score
         keywords["stop_at_first_feasible"] = True
@@ -413,7 +414,6 @@ _ERROR_HINTS: dict[Any, str] = {
 def _seconds_until(retry_after: str) -> float | None:
     """A ``Retry-After`` as seconds from now: a number of seconds, or an HTTP date. None when it is neither."""
     import email.utils
-    import time
 
     try:
         return max(0.0, float(retry_after))
@@ -428,8 +428,6 @@ def _seconds_until(retry_after: str) -> float | None:
 
 @functools.cache
 def _version() -> str:
-    from importlib.metadata import PackageNotFoundError, version
-
     try:
         return version("optimaru")
     except PackageNotFoundError:  # running from a source tree
@@ -613,8 +611,6 @@ def _wait_limit(body: dict[str, Any]) -> float:
 
 def _solve_job(settings: tuple[str, str], slug: str, body: dict[str, Any]) -> Any:
     """Create the solve job of `body`, wait for it and return its result: the solved model's JSON."""
-    import time
-
     key, base = settings
     _say_once(base)
     try:
@@ -698,19 +694,9 @@ def _check_settings(package: str, keywords: dict[str, Any]) -> None:
     """Refuse here what the use case's ``SolverConfig`` refuses, such as a seed out of range: the API would accept
     the job and fail it without naming the setting.
     """
-    import sys
-
-    from ._solve import solver_config
-
-    config_type = sys.modules[package].SolverConfig
-    config = keywords.get("config")
-    if callable(getattr(config, "to_core", None)):
-        config = config.to_core()
-    if config is not None and not isinstance(config, config_type):
-        raise TypeError(f"config must be a {package}.SolverConfig, not a {type(config).__name__}")
     solver_config(
-        config_type,
-        config,
+        sys.modules[package].SolverConfig,
+        keywords.get("config"),
         time_limit_seconds=keywords.get("time_limit_seconds"),
         random_seed=keywords.get("random_seed"),
         parallel_solver_count=keywords.get("parallel_solver_count"),
@@ -723,8 +709,6 @@ def _stub(function: Any) -> Any:
 
     Called with wrong arguments, it raises Python's own TypeError without running the real function.
     """
-    import inspect
-
     parts: list[str] = []
     for parameter in inspect.signature(function).parameters.values():
         kind = parameter.kind
@@ -765,8 +749,6 @@ def model_solve(slug: str, model: type, *, dicts: bool = False) -> Callable[[Cal
     """
 
     def decorate(solve: Callable[_P, _R]) -> Callable[_P, _R]:
-        import inspect
-
         signature = inspect.signature(solve)
 
         @functools.wraps(solve)
@@ -813,9 +795,6 @@ def request_solve(
     """
 
     def decorate(solve_request: Callable[_P, _R]) -> Callable[_P, _R]:
-        import inspect
-        import sys
-
         signature = inspect.signature(solve_request)
         # solve_request is defined in <this package>.<use case>.models, whose package holds the SolverConfig.
         # The name is read, not written out, so a copy of the package under another name works too.
@@ -870,8 +849,6 @@ def compiled_solve(model: type, through: Callable[..., Any]) -> Callable[[Callab
     """
 
     def decorate(solve: Callable[_P, _R]) -> Callable[_P, _R]:
-        import inspect
-
         signature = inspect.signature(solve)
         problem_name = next(iter(signature.parameters))  # the problem may be passed by its name
 
@@ -881,7 +858,7 @@ def compiled_solve(model: type, through: Callable[..., Any]) -> Callable[[Callab
             if isinstance(first, model):
                 problem, rest = _bound(solve, signature, args, keywords)
                 return through(problem, **rest)
-            if _api_on():
+            if api_is_on():
                 raise TypeError(
                     f"with the optimaru API on, {solve.__module__}.solve() cannot solve a compiled problem: "
                     f"it is solved in place, which the API cannot do. Pass a {model.__name__} to solve(), "

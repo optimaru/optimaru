@@ -16,6 +16,7 @@ from .._constraint import ParameterUse, is_set
 from .._models import SolveRequest, StrictModel, solve_model_request
 from .._solve import DisruptionReport, disruption_report
 from . import _core
+from .constraints import DisruptionCost
 
 __all__ = [
     "ForbiddenAssignmentModel",
@@ -253,8 +254,6 @@ def disruption(solved: QuadraticAssignmentProblemModel, reference) -> Disruption
     ``changed``: the facilities at another location (what `DisruptionCost` counts). ``by_unit``: the same by the
     location they left. Facilities the reference leaves out are new and never count.
     """
-    from .constraints import DisruptionCost
-
     plan = disruption_reference(solved, solved)
     earlier = disruption_reference(solved, reference)
     return disruption_report(_core.constraint_costs, DisruptionCost, plan, earlier, list(solved.locations))

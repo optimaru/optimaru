@@ -96,12 +96,13 @@ void runEngine(const Solver::Config& config, ProjectJobSchedule& schedule,
     engine.solve(schedule, calculator);
 }
 
-// The engine refuses an unassigned pinned entity: set it to (first mode, delay 0).
-void assignPinned(ProjectJobSchedule& schedule) {
-    using Descriptor = optimaru::SolutionTraits<ProjectJobSchedule>;
-    for (int a = 0; a < schedule.allocationCount(); ++a) {
-        if (schedule.allocations[a].modeDelay < 0 && Descriptor::is_pinned(schedule, a)) {
-            schedule.allocations[a].modeDelay = schedule.valueOf(0, 0);
+// SOURCE and SINK are always pinned and may come without a value: (first mode, delay 0). The engine
+// refuses any other pinned allocation without one.
+void assignSourcesAndSinks(ProjectJobSchedule& schedule) {
+    for (Allocation& allocation : schedule.allocations) {
+        if (allocation.modeDelay < 0 &&
+            schedule.jobs[allocation.job].jobType != JobType::STANDARD) {
+            allocation.modeDelay = schedule.valueOf(0, 0);
         }
     }
 }
@@ -110,7 +111,7 @@ void assignPinned(ProjectJobSchedule& schedule) {
 
 void Solver::solve(ProjectJobSchedule& schedule) {
     ScoreCalculator::prepare(schedule);  // validate + topological order
-    assignPinned(schedule);
+    assignSourcesAndSinks(schedule);
     if (schedule.allocations.empty()) {
         ScoreCalculator::score(schedule);
         return;
@@ -139,7 +140,7 @@ void Solver::solve(ProjectJobSchedule& schedule) {
 void Solver::solve(ProjectJobSchedule& schedule,
                    optimaru::DecomposedObjective<ProjectJobSchedule>& calculator) {
     ScoreCalculator::prepare(schedule);  // validate + topological order
-    assignPinned(schedule);
+    assignSourcesAndSinks(schedule);
     optimaru::check_config(config_);
     if (!schedule.allocations.empty()) {
         // The engine calls this right after the working solution became the new best, so the

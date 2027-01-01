@@ -44,8 +44,9 @@ def test_solve_accepts_config_objects():
     )
     assert all(m.round >= 0 for m in schedule.matches)
 
-    with pytest.raises(ValueError, match="config"):
-        sl.solve(sl.generate_demo_data(), config=object())
+    for wrong in (object(), LeagueScheduleModel.from_core(schedule)):  # the second has a to_core() too
+        with pytest.raises(TypeError, match="config must be a"):
+            sl.solve(sl.generate_demo_data(), config=wrong)
 
 
 def test_on_new_best_callback():

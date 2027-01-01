@@ -220,7 +220,7 @@ es.solve(to_schedule(generate_demo_data().model_input), time_limit_seconds=1, ra
 | `es_plugin_test.cpp`, `verifyCatalog()` | 31 in both `rows.size() == 30`; `rowIs<UnusedSkillCost>(rows[24], "unusedSkillCost", Level::Soft, false, false)` after `workerDayCountInRangeCost`. The six global constraints after it move to `rows[25]`..`rows[30]` |
 | `tests/employee_scheduling/test_constraint_specs.py` | the name in `NAMES` |
 | [README.md](README.md) | the row in the opt-in table, equal to `es.constraint_info()` |
-| `constraints.py`, `__init__.py`, `helpers.py`, `_core.pyi`, `cpp/es/score/constraint/common.hpp`, `cpp/es/constraints.hpp` | the counts of 30 and 22 in the text |
+| `constraints.py`, `__init__.py`, `_core.pyi`, `cpp/es/score/constraint/common.hpp`, `cpp/es/constraints.hpp` | the counts of 30 and 22 in the text |
 
 Then the whole suite:
 
@@ -329,7 +329,7 @@ Other kinds of constraints have other places: a hard one per shift, `shiftHardPe
 - `verifyCatalog()` in `es_plugin_test.cpp`: `defaults.size() == 9`, the new row at `defaults[7]` and `shiftCountImbalanceCost` at `defaults[8]`. The opt-in rows start at `rows[9]`, without the new constraint.
 - The tests that count or list the eight defaults, in `test_constraint_specs.py` and `test_solve.py`.
 - `REFERENCE_SCORE` in `tests/employee_scheduling/_reference.py`: with the example it goes from `-602hard/357.34169soft` to `-602hard/351.34169soft`.
-- The tables and the word "eight" in [README.md](README.md), [python.md](python.md), `constraints.py`, `__init__.py`, `helpers.py`, `_core.pyi`, `bindings.cpp`, `constraints.hpp`, `common.hpp` and `score_calculator.cpp`.
+- The tables and the word "eight" in [README.md](README.md), [python.md](python.md), `constraints.py`, `__init__.py`, `_core.pyi`, `bindings.cpp`, `constraints.hpp`, `common.hpp` and `score_calculator.cpp`.
 - The published results of [`benchmarks/employee-scheduling`](../../../benchmarks/employee-scheduling) and `CHANGELOG.md`. The CP-SAT model of the benchmark stays as it is, because [external-solver](https://github.com/optimaru/external-solver) is frozen. Say so in the pull request: the benchmark then compares two objectives.
 
 ## 6. Measure

@@ -136,9 +136,9 @@ def test_item_at_minus_one_counts_as_left_out_and_prior_bins_are_replaced():
 @pytest.mark.parametrize(
     "entry, message",
     [
-        ({"id": "Z", "bin": 0}, "unknown item"),
-        ({"bin": 0}, "unknown item"),
-        ("A", "unknown item"),
+        ({"id": "Z", "bin": 0}, "unknown id in 'items'"),
+        ({"bin": 0}, "unknown id in 'items'"),
+        ("A", "unknown id in 'items'"),
         ({"id": "A", "bin": -2}, "'A'"),
         ({"id": "A", "bin": 4}, "'A'"),
         ({"id": "A", "bin": "0"}, "'A'"),
@@ -151,13 +151,13 @@ def test_invalid_entries_raise(entry, message):
 
 
 def test_duplicate_item_raises():
-    with pytest.raises(ValueError, match="'A' more than once"):
+    with pytest.raises(ValueError, match="repeats an id in 'items': 'A'"):
         with_initial_solution(_problem(), {"items": [{"id": "A", "bin": 0}, {"id": "A", "bin": 1}]})
 
 
 @pytest.mark.parametrize("solution", [{}, [], None, {"items": {}}])
 def test_malformed_solution_raises(solution):
-    with pytest.raises(ValueError, match="'items' list"):
+    with pytest.raises(ValueError, match="'items' list|solved model or a dict"):
         with_initial_solution(_problem(), solution)
 
 

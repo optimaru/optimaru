@@ -38,6 +38,20 @@ def test_room_mapping(problem):
     assert conv.table.teacher_unavailable["T_KOR"] == {0}
 
 
+def test_the_notes_name_what_the_model_leaves_out(problem):
+    problem["courses"][0]["block_periods"] = 2
+    problem["class_groups"][0]["unavailable"] = [{"day": 0, "period": 1}]
+    for teacher, cap in zip(
+        problem["teachers"], ({"max_periods_per_week": 10}, {"max_periods_per_day": 5}, {"max_consecutive_periods": 3})
+    ):
+        teacher.update(cap)
+    capped = ", ".join(teacher["id"] for teacher in problem["teachers"][:3])
+    notes = quickstart.convert_problem(problem).notes
+    assert f"block_periods is not supported and was ignored: {problem['courses'][0]['id']}" in notes
+    assert "the unavailable slots of a class group are not supported and were ignored: C1" in notes
+    assert any("period caps" in note and note.endswith(f"ignored: {capped}") for note in notes)
+
+
 def test_missing_special_room_raises(problem):
     problem["rooms"] = [r for r in problem["rooms"] if r["room_type"] != "science lab"]
     with pytest.raises(ValueError, match="science lab"):
@@ -128,4 +142,4 @@ def test_round_trip_with_room_repair(problem):
     c2_rooms = sorted((l["room_id"] is None, l["room_id"] or "") for l in per_course["C2-SCI"])
     # #2 and #3 get the free lab, #1 finds it taken.
     assert c2_rooms == [(False, "R_SCI"), (False, "R_SCI"), (True, "")]
-    assert any("C2-SCI" in note and "no special room" in note for note in result["notes"])
+    assert any("C2-SCI" in note and "no free science lab room" in note for note in result["notes"])

@@ -37,6 +37,7 @@ from .._models import solve_as_request as _solve_as_request
 from .._solve import solver_config
 from . import quickstart
 from ._core import ConstraintInfo, Score, canon, constraint_info
+from ._selection import check_selection_weights, picks_only, soft_weights
 from .constraints import (
     UNASSIGNED_LESSONS_SOFT_WEIGHT,
     AvoidedPeriodCost,
@@ -64,7 +65,6 @@ from .constraints import (
 from .convert import (
     ConvertedProblem,
     OccupancyGroup,
-    _soft_weights,
     convert_problem,
     convert_solution,
     inject_solution,
@@ -74,7 +74,6 @@ from .models import (
     TimetableProblemModel,
     TimetableRequest,
     TimetableResultModel,
-    _picks_only,
     disruption,
     parameter_uses,
     solve_request,
@@ -154,18 +153,6 @@ __all__ = [
 ]
 
 
-def _check_selection_weights(constraints, weights) -> None:
-    """Refuse changed `config.cost.weights` (an `ObjectiveWeights` or None) next to a selection, which has its own
-    weights.
-    """
-    if constraints is None or weights is None:
-        return
-    if _soft_weights(weights) != _soft_weights():
-        raise ValueError(
-            "weights / config.cost.weights apply to a solve without constraints= only; with it, give each pick its weight"
-        )
-
-
 def _request_of(model, fields) -> TimetableRequest:
     """The request for `model` with the settings of a ``solve`` call (`optimaru._models.request_settings`).
 
@@ -175,8 +162,8 @@ def _request_of(model, fields) -> TimetableRequest:
     parameters = fields.pop("solver_parameters", {})
     weights = parameters.get("cost", {}).pop("weights", None)
     if weights is not None:
-        defaults = _soft_weights()
-        fields["weights"] = {name: value for name, value in _soft_weights(weights).items() if value != defaults[name]}
+        defaults = soft_weights()
+        fields["weights"] = {name: value for name, value in soft_weights(weights).items() if value != defaults[name]}
     parameters = {group: settings for group, settings in parameters.items() if settings}
     if parameters:
         fields["solver_parameters"] = parameters
@@ -245,9 +232,9 @@ def solve(
     if constraints is None:
         Solver(cfg).solve(table)
     else:
-        constraints = _picks_only(constraints)
+        constraints = picks_only(constraints)
         picks = get_constraints(constraints)
         DecomposedCalculator(picks)  # built for its checks alone: they come before the next line's
-        _check_selection_weights(constraints, cfg.cost.weights)
+        check_selection_weights(constraints, cfg.cost.weights)
         Solver(cfg).solve_with_constraints(table, picks)
     return table

@@ -32,7 +32,7 @@ from typing import TypeVar
 
 from .. import _api
 from .._config import grouped as _grouped
-from .._solve import check_parameters, solve_in_place, solver_config
+from .._solve import solve_in_place, solve_model, solver_config
 from ._core import (
     Affinity,
     ConstraintInfo,
@@ -54,7 +54,7 @@ from ._core import (
 )
 from .constraints import get_constraints as _get_constraints
 from .models import TaskAssigningSolutionModel, disruption, solve_request, with_initial_solution
-from .models import disruption_reference as _disruption_reference
+from .models import disruption_reference as _reference
 from .models import parameter_uses as _parameter_uses
 
 # The settings by stage of the solve (optimaru._config): config.stop, config.perturbation, ...
@@ -143,13 +143,7 @@ def solve(
         raise TypeError(
             f"solution must be a TaskAssigningSolution or a models.TaskAssigningSolutionModel: {type(solution)!r}"
         )
-    core_solution = solution.to_core()
-    constraints = check_parameters(
-        _parameter_uses(solution),
-        constraints,
-        _get_constraints,
-        lambda picks: constraint_costs(core_solution, picks),
-        reference=lambda plan: _disruption_reference(solution, plan),
+    core_solution = solve_model(
+        Solver(cfg), solution, constraints, _parameter_uses, _get_constraints, constraint_costs, _reference
     )
-    solve_in_place(Solver(cfg), core_solution, constraints)
     return TaskAssigningSolutionModel.from_core(core_solution)

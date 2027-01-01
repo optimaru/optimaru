@@ -31,12 +31,10 @@ print(solution.score, solution.feasible, solution.distance_by_trolley)
 
 ## The engine object
 
-`to_solution(request)` gives the compiled problem, which `solve` solves in place:
+`request.to_core()` gives the compiled problem, which `solve` solves in place:
 
 ```python
-from optimaru.order_picking.models import to_solution
-
-plan = to_solution(request)                 # or op.generate_demo_data(trolleys_count=5, orders_count=8)
+plan = request.to_core()                    # or op.generate_demo_data(trolleys_count=5, orders_count=8)
 op.solve(plan, time_limit_seconds=2, random_seed=0)
 print(plan.score, plan.routes())            # {trolley id: [pick task id, ...]}
 ```

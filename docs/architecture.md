@@ -75,7 +75,7 @@ The Python they share:
 | [`optimaru/_enterprise_constraint.py`](../optimaru/_enterprise_constraint.py) | the base class of the Enterprise constraints, and the error a local solve raises for one |
 | [`optimaru/_scoring.py`](../optimaru/_scoring.py) | a score in plain Python, from raw costs |
 | [`optimaru/_models.py`](../optimaru/_models.py) | the model base, the request fields, the checks of `with_initial_solution` |
-| [`optimaru/_solve.py`](../optimaru/_solve.py) | the keyword overrides on a copy of the config, and the solver call |
+| [`optimaru/_solve.py`](../optimaru/_solve.py) | the keyword overrides on a copy of the config, the solve of a problem model, and the solver call |
 | [`optimaru/_config.py`](../optimaru/_config.py) | the solver settings in groups |
 | [`optimaru/_placements.py`](../optimaru/_placements.py) | `recommend_placements` and `explain_placements` |
 | [`optimaru/_routing.py`](../optimaru/_routing.py) | depots and travel profiles, for vehicle routing and pickup-delivery |

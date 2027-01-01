@@ -64,7 +64,7 @@
 4. `#include` of `<ns>/ext/moves.hpp` behind `__has_include` in its solver file (moves a build adds, below).
 5. Its solution type and model header in `_MODELS` of `optimaru/moves.py` and in the tables of `docs/move-libraries.md`.
 6. A decorator of `optimaru/_api.py` on `solve` and `solve_request` (`model_solve`, or `request_solve` with `compiled_solve`), and its row in the matching table of `tests/_api_server.py`.
-7. A family in `_FAMILIES` of `optimaru/mcp/__init__.py`; a request use case also needs its branch in `_compiled` there.
+7. A family in `_FAMILIES` of `optimaru/mcp/__init__.py`. A request whose `model_input` has no `to_core()` defines its own.
 
 ## Rules in the code
 

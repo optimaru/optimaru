@@ -75,8 +75,9 @@ from .constraints import (
     WorkerDayCountInRangeCost,
     WorkerLocationCountCost,
     WorkerPairingCost,
+    list_constraints,
 )
-from .helpers import list_constraints, make_random_roster, summary, to_dataframe
+from .demo import make_random_roster
 from .models import (
     ScheduleRequest,
     ScheduleSolution,
@@ -87,6 +88,7 @@ from .models import (
     solve_request,
     with_initial_solution,
 )
+from .report import summary, to_dataframe
 
 # The settings by stage of the solve (optimaru._config): config.stop, config.perturbation, ...
 SolverConfig = _grouped(SolverConfig, module=__name__)

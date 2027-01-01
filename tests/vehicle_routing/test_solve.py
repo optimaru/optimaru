@@ -5,6 +5,7 @@ import random
 import pytest
 
 import optimaru.vehicle_routing as vrp
+from optimaru._models import apply_solver_parameters
 from optimaru.vehicle_routing import models
 from optimaru.vehicle_routing.constraints import TravelDistanceCost, UnassignedVisitsCost, get_constraints
 
@@ -14,13 +15,11 @@ from .test_constraint_specs import _random_plan
 
 def test_request_solver_parameters_are_applied():
     config = vrp.SolverConfig()
-    models.apply_solver_parameters(
-        config, {"perturbation": {"enabled": False}, "acceptance": {"late_acceptance_size": 7}}
-    )
+    apply_solver_parameters(config, {"perturbation": {"enabled": False}, "acceptance": {"late_acceptance_size": 7}})
     assert config.acceptance.late_acceptance_size == 7
     assert config.perturbation.enabled is False
     with pytest.raises(ValueError, match="unknown solver parameter"):
-        models.apply_solver_parameters(config, {"not_a_parameter": 1})
+        apply_solver_parameters(config, {"not_a_parameter": 1})
 
 
 def test_granular_descent_parameters_are_public():
@@ -94,14 +93,14 @@ def test_time_windows_in_the_nearby_lists_are_public_settings():
     assert config.selection.driving_time_nearby_wait_weight == 0.0
     assert config.selection.driving_time_nearby_late_weight == 0.0
     weights = {"driving_time_nearby_wait_weight": 0.02, "driving_time_nearby_late_weight": 1.0}
-    models.apply_solver_parameters(config, {"selection": weights})
+    apply_solver_parameters(config, {"selection": weights})
     assert config.selection.driving_time_nearby_wait_weight == 0.02
     assert config.selection.driving_time_nearby_late_weight == 1.0
 
     def solve(selection: dict[str, float]) -> list[list[int]]:
         plan = _spread_windows_plan(60, 4, seed=3)
         solver = vrp.SolverConfig()
-        models.apply_solver_parameters(solver, {"selection": selection, "stop": {"step_limit": 1000}})
+        apply_solver_parameters(solver, {"selection": selection, "stop": {"step_limit": 1000}})
         solver.run.random_seed = 7
         solver.stop.time_limit_seconds = 60.0  # the step limit ends the solve
         vrp.solve(plan, config=solver)
@@ -117,13 +116,13 @@ def test_iterated_local_search_near_is_a_public_setting(near):
     # On by default. Either way a seeded step-limited solve is feasible and repeats itself.
     config = vrp.SolverConfig()
     assert config.strategies.iterated_local_search_near is True
-    models.apply_solver_parameters(config, {"strategies": {"iterated_local_search_near": False}})
+    apply_solver_parameters(config, {"strategies": {"iterated_local_search_near": False}})
     assert config.strategies.iterated_local_search_near is False
 
     def solve() -> str:
         plan = _random_plan(40, 4, seed=3)
         solver = vrp.SolverConfig()
-        models.apply_solver_parameters(
+        apply_solver_parameters(
             solver,
             {
                 "strategies": {"iterated_local_search_near": near, "iterated_local_search_weight": 0.5},

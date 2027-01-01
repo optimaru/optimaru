@@ -2,9 +2,6 @@ import pytest
 
 from optimaru.semiconductor_scheduling import (
     SolverConfig,
-    _construct,
-    _operation_rows,
-    _seed_state,
     calculate_score,
     constraint_costs,
     solve,
@@ -18,6 +15,8 @@ from optimaru.semiconductor_scheduling.models import (
     OperationModel,
     SemiconductorScheduleModel,
 )
+
+from ._decoder import construct, operation_rows, seed_state
 
 
 def _config(**groups) -> SolverConfig:
@@ -108,8 +107,7 @@ def _batch_problem() -> SemiconductorScheduleModel:
 
 
 def _decoded(seeded: SemiconductorScheduleModel) -> list[AssignmentModel]:
-    rows = _operation_rows(seeded)
-    return _construct(seeded, *_seed_state(seeded, rows, [0] * len(rows)))
+    return construct(seeded, *seed_state(seeded, [0] * len(operation_rows(seeded))))
 
 
 def test_complete_seed_comes_back_unchanged_with_zero_budget():
@@ -285,7 +283,7 @@ def test_result_on_a_repeated_machine_option_feeds_back_with_its_own_choice():
     assert solved.score_hard == 0
     assert (solved.assignments[0].start, solved.assignments[0].end) == (0, 5)
     seeded = with_initial_solution(problem, solved)
-    assert _seed_state(seeded, _operation_rows(seeded), [0])[0] == [1]
+    assert seed_state(seeded, [0])[0] == [1]
     seeded = solve(seeded, config=_no_search())
     assert seeded.assignments == solved.assignments
 

@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 
 import optimaru.pickup_delivery as pdp
+from optimaru._models import apply_solver_parameters
 from optimaru.pickup_delivery import models
 from optimaru.pickup_delivery.constraints import TravelDistanceCost, get_constraints
 
@@ -13,7 +14,7 @@ from .._settings import STEP_LIMITED, set_setting, step_limited
 
 def test_request_solver_parameters_are_applied():
     config = pdp.SolverConfig()
-    models.apply_solver_parameters(
+    apply_solver_parameters(
         config,
         {
             "stop": {"target_score": None},
@@ -25,7 +26,7 @@ def test_request_solver_parameters_are_applied():
     assert config.perturbation.enabled is False
     assert config.acceptance.rule == pdp.AcceptorType.HILL_CLIMBING
     with pytest.raises(ValueError, match="controlled by the solve request"):
-        models.apply_solver_parameters(config, {"run": {"random_seed": 3}})
+        apply_solver_parameters(config, {"run": {"random_seed": 3}})
 
 
 def hour_minute(hour: int, minute: int) -> int:

@@ -34,7 +34,7 @@ The dates follow: a job starts when its predecessors are done, plus its delay, a
 | job `project_id`, `job_type` ("STANDARD") | `"SOURCE"` and `"SINK"` are the start and the end of a project, each with one mode of duration 0 |
 | job `successor_job_ids` ([]) | the jobs that may start only when this one has ended |
 | job `execution_modes` | at least one, each with an `id`, a `duration` in days and `resource_requirements` (`resource_id`, `requirement`) |
-| allocation `job_id`, `pinned` (false) | exactly one allocation per job. A pinned one keeps its mode and delay. SOURCE and SINK are always pinned |
+| allocation `job_id`, `pinned` (false) | exactly one allocation per job. A pinned one keeps its mode and delay, and needs both. SOURCE and SINK are always pinned |
 | `delay_range_size` (500) | delays run from 0 to this minus 1 |
 
 A solved allocation also has its `start_date` and `end_date`. These raise `ValueError`:

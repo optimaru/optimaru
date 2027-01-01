@@ -1,11 +1,14 @@
 """The steps the use cases' ``solve()`` functions share (docs/solving.md)::
 
-    from .._solve import solve_in_place, solver_config
+    from .._solve import solve_in_place, solve_model, solver_config
 
     def solve(problem, *, time_limit_seconds=None, ..., config=None, constraints=None):
         cfg = solver_config(SolverConfig, config, time_limit_seconds=time_limit_seconds, ...)
-        solve_in_place(Solver(cfg), problem, constraints)
-        return problem
+        if isinstance(problem, KnapsackProblem):  # compiled
+            solve_in_place(Solver(cfg), problem, constraints)
+            return problem
+        core = solve_model(Solver(cfg), problem, constraints, _parameter_uses, ...)
+        return KnapsackProblemModel.from_core(core)
 
 The time limit counts from the call: `solve_clock` marks when a ``solve()`` or ``solve_request()`` began (the
 decorators of `optimaru._api` open it), and `stamp_start` puts that on every ``SolverConfig`` made for the call,
@@ -22,14 +25,18 @@ from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextvars import ContextVar
 from typing import Any, NamedTuple, TypeVar
 
+from ._constraint import require_costs
+
 __all__ = [
     "FIRST_FEASIBLE_LIMIT",
+    "FIRST_FEASIBLE_LIMIT_WITH_MEDIUM",
     "DisruptionReport",
     "check_parameters",
     "compile_references",
     "disruption_report",
     "solve_clock",
     "solve_in_place",
+    "solve_model",
     "solver_config",
     "stamp_start",
 ]
@@ -76,11 +83,13 @@ _Config = TypeVar("_Config")
 #: ``stop.target_score`` for "stop at the first feasible solution" on a (hard, soft) score: hard 0, and no floor
 #: on soft.
 FIRST_FEASIBLE_LIMIT: tuple[float, ...] = (0, float("-inf"))
+#: The same on a (hard, medium, soft) score of integers: -(2**63) is no floor on medium and soft.
+FIRST_FEASIBLE_LIMIT_WITH_MEDIUM: tuple[int, ...] = (0, -(2**63), -(2**63))
 
 
 def solver_config(
-    config_type: Callable[[], _Config],
-    config: _Config | None = None,
+    config_type: type[_Config],
+    config: Any = None,
     *,
     time_limit_seconds: float | None = None,
     random_seed: int | None = None,
@@ -91,12 +100,16 @@ def solver_config(
     first_feasible_limit: tuple[float, ...] = FIRST_FEASIBLE_LIMIT,
 ) -> _Config:
     """The ``SolverConfig`` of one ``solve()`` call: a copy of ``config`` (or the defaults of ``config_type()``)
-    with the keyword arguments applied.
+    with the keyword arguments applied. ``config`` may be a ``models.SolveConfig`` too, which has ``to_core()``.
 
     A keyword left at its default keeps the base setting. ``stop_at_first_feasible`` sets ``stop.target_score``
     to ``first_feasible_limit``, which a use case with more score levels passes itself. ``full_assert`` only
     turns the check on, never off.
     """
+    if hasattr(config, "to_core"):
+        config = config.to_core()
+    if config is not None and not isinstance(config, config_type):
+        raise TypeError(f"config must be a {config_type.__module__}.SolverConfig, not a {type(config).__name__}")
     cfg = config_type() if config is None else stamp_start(copy.copy(config))
     if time_limit_seconds is not None:
         cfg.stop.time_limit_seconds = time_limit_seconds
@@ -139,8 +152,6 @@ def check_parameters(
     in its place. ``reference(plan)`` compiles the reference plan of a ``DisruptionCost`` pick
     (`compile_references`).
     """
-    from ._constraint import require_costs
-
     constraints = None if constraints is None else list(constraints)
     if reference is not None:
         constraints = compile_references(constraints, reference)
@@ -150,6 +161,31 @@ def check_parameters(
         check_picks=None if check_picks is None else (lambda: check_picks(constraints)),
     )
     return constraints
+
+
+def solve_model(
+    solver: Any,
+    model: Any,
+    constraints: Any,
+    parameter_uses: Callable[[Any], Any],
+    get_constraints: Callable[[Any], Any],
+    constraint_costs: Callable[[Any, Any], Any],
+    disruption_reference: Callable[[Any, Any], Any],
+) -> Any:
+    """Compile ``model``, solve that with ``solver`` and return it: the caller reads the solution from it. ``model``
+    is not changed. The functions are the use case's own of those names; its constraints are checked first
+    (`check_parameters`).
+    """
+    core = model.to_core()
+    constraints = check_parameters(
+        parameter_uses(model),
+        constraints,
+        get_constraints,
+        lambda picks: constraint_costs(core, picks),
+        reference=lambda plan: disruption_reference(model, plan),
+    )
+    solve_in_place(solver, core, constraints)
+    return core
 
 
 # Minimal-disruption replanning: the reference plan of a DisruptionCost pick

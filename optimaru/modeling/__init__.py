@@ -563,7 +563,7 @@ def solve(
     Python functions.
     """
     model = _check_model(model)
-    if _api._api_on():
+    if _api.api_is_on():
         raise ValueError(
             "a modeling model's constraints are Python functions, which cannot be sent to the optimaru API: "
             "call optimaru.use_local() to solve it on this machine"

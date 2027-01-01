@@ -39,8 +39,8 @@ public:
     explicit Solver(Config config) : config_(std::move(config)) {}
 
     // Solves in place: writes the modeDelay values, the derived dates and schedule.score. Pinned
-    // allocations keep their value; one that is unassigned is first set to (first execution mode,
-    // delay 0).
+    // allocations keep their value and need one (std::invalid_argument); an unassigned SOURCE or
+    // SINK is first set to (first execution mode, delay 0).
     void solve(ProjectJobSchedule& schedule);
 
     // The same solve, scored by the caller's assembly (pjs/constraints.hpp). The calculator stays

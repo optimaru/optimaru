@@ -74,6 +74,7 @@ def test_describe_solve_and_score_every_use_case(slug):
         return
     explained = mcp.explain(slug, answer["solution"], request=request, top=3)
     json.dumps(explained)
+    assert explained["score"] == answer["solution"].get("score", explained["score"])
     rows = explained["placed"] + explained["unplaced"]
     assert rows and all(len(explained[key]) <= 3 for key in ("placed", "unplaced", "skipped"))
     assert explained["counts"]["placed"] >= len(explained["placed"])

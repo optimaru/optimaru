@@ -32,6 +32,8 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from ._solve import stamp_start
+
 __all__ = ["FIELDS", "GROUPS", "LOCAL_SETTINGS", "config_fields", "group_of", "grouped", "set_nested"]
 
 #: The groups, in the order a solve meets them (also the order of `repr` and `to_dict`).
@@ -360,10 +362,7 @@ def grouped(compiled: type, *, module: str | None = None) -> type:
 
     def __init__(self, **values: Any) -> None:
         compiled_init(self)
-        # Made during a solve() / solve_request() call: its time limit counts from the call.
-        from ._solve import stamp_start
-
-        stamp_start(self)
+        stamp_start(self)  # made during a solve() / solve_request() call, its time limit counts from the call
         for group, settings in values.items():
             if group not in layout:
                 raise TypeError(_unknown(group))

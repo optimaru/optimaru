@@ -3,18 +3,17 @@
 import pytest
 
 import optimaru.order_picking as op
+from optimaru._models import apply_solver_parameters
 from optimaru.order_picking import models
 
 
 def test_request_solver_parameters_are_applied():
     config = op.SolverConfig()
-    models.apply_solver_parameters(
-        config, {"perturbation": {"enabled": False}, "acceptance": {"late_acceptance_size": 7}}
-    )
+    apply_solver_parameters(config, {"perturbation": {"enabled": False}, "acceptance": {"late_acceptance_size": 7}})
     assert config.acceptance.late_acceptance_size == 7
     assert config.perturbation.enabled is False
     with pytest.raises(ValueError, match="unknown solver parameter"):
-        models.apply_solver_parameters(config, {"not_a_parameter": 1})
+        apply_solver_parameters(config, {"not_a_parameter": 1})
 
 
 def location(column, shelving_row, side, row):
@@ -194,8 +193,6 @@ def test_seeded_runs_are_reproducible():
 
 
 def test_pydantic_models_round_trip():
-    from optimaru.order_picking import models
-
     request = models.OrderPickingRequest(
         time_limit_seconds=1.0,
         random_seed=1,
@@ -250,8 +247,6 @@ def test_pydantic_models_round_trip():
 
 
 def test_duplicate_ids_rejected():
-    from optimaru.order_picking import models
-
     loc = models.LocationModel(column="A", shelving_row=1, side="LEFT", row=0)
     with pytest.raises(ValueError, match="duplicate"):
         models.OrderPickingRequest(

@@ -35,14 +35,14 @@ from .._models import StrictModel
 from .._solve import solve_clock, solver_config
 from . import _core
 from ._core import Lesson, Room, Score, Solver, Timeslot, Timetable, calculate_score
-from .convert import (
-    _check_unique_ids,
-    _periods_per_day,
-    _required_room_type,
-    _slot_indices,
-    _slot_key,
-    _timeslots,
+from ._problem import (
+    check_unique_ids,
+    read_periods_per_day,
+    required_room_type,
+    slot_indices,
+    slot_key,
     slots_by_course,
+    timeslots_of,
 )
 
 __all__ = [
@@ -110,7 +110,7 @@ def solve(
     return table
 
 
-def _solve_converted(converted: "ConvertedProblem", lessons: list[dict] | None, **keywords) -> dict:
+def solve_converted(converted: "ConvertedProblem", lessons: list[dict] | None, **keywords) -> dict:
     """The quickstart path of `models.solve_request`: start from `lessons` (or nothing), solve, convert back."""
     if lessons is not None:
         inject_solution(converted, lessons)
@@ -230,6 +230,15 @@ class ConvertedProblem:
     notes: list[str] = field(default_factory=list)
 
 
+def _has_a_cap(teacher: dict) -> bool:
+    """Whether a cap differs from its default, read as the canonical model reads it."""
+    return (
+        teacher.get("max_periods_per_week") is not None
+        or (teacher.get("max_periods_per_day") or 6) != 6
+        or (teacher.get("max_consecutive_periods") or 4) != 4
+    )
+
+
 def _unsupported_notes(problem: dict) -> list[str]:
     """What the problem asks for and the quickstart model does not support."""
     courses, teachers = problem["courses"], problem.get("teachers", [])
@@ -243,24 +252,26 @@ def _unsupported_notes(problem: dict) -> list[str]:
             f"team-taught courses use only teacher_ids[0] as the teacher (co-teacher clashes not checked): {team_teaching}"
         )
     if blocked := ids(courses, lambda c: c.get("block_periods", 0) >= 2):
-        notes.append(f"block_periods (consecutive blocks) not supported — ignored: {blocked}")
+        notes.append(f"block_periods is not supported and was ignored: {blocked}")
     parallel = {c["parallel_group"] for c in courses if c.get("parallel_group") is not None}
     if parallel:
         notes.append(
-            f"parallel_group (parallel sections) not supported — courses are placed independently and each takes the class's cell: {', '.join(sorted(parallel))}"
+            "parallel_group is not supported, so its courses are placed independently and each takes a slot of the class: "
+            + ", ".join(sorted(parallel))
         )
     if forbidden := ids(courses, lambda c: c.get("forbidden_slots")):
-        notes.append(f"forbidden_slots not supported — ignored: {forbidden}")
+        notes.append(f"forbidden_slots is not supported and was ignored: {forbidden}")
     if unavailable := ids(problem["class_groups"], lambda cg: cg.get("unavailable")):
-        notes.append(f"class unavailability not supported — ignored: {unavailable}")
-    if capped := ids(teachers, lambda t: t.get("max_periods_per_week") is not None):
+        notes.append(f"the unavailable slots of a class group are not supported and were ignored: {unavailable}")
+    if capped := ids(teachers, _has_a_cap):
         notes.append(
-            f"per-teacher period caps (max_periods_per_week/day, max_consecutive_periods) not supported — ignored: {capped}"
+            "the period caps of a teacher (max_periods_per_week, max_periods_per_day, max_consecutive_periods) "
+            f"are not supported and were ignored: {capped}"
         )
     if free_days := ids(teachers, lambda t: t.get("preferred_free_days")):
-        notes.append(f"preferred_free_days not supported — ignored: {free_days}")
+        notes.append(f"preferred_free_days is not supported and was ignored: {free_days}")
     if any(s.get("preferred_periods") or s.get("avoided_periods") for s in problem["subjects"]):
-        notes.append("preferred/avoided periods per subject not supported — ignored")
+        notes.append("preferred_periods and avoided_periods of a subject are not supported and were ignored")
     return notes
 
 
@@ -270,10 +281,10 @@ def convert_problem(problem) -> ConvertedProblem:
     """
     if hasattr(problem, "model_dump"):
         problem = problem.model_dump(mode="json", exclude_none=True)
-    _check_unique_ids(problem)
+    check_unique_ids(problem)
     notes: list[str] = []
 
-    timeslots = _timeslots(_periods_per_day(problem))
+    timeslots = timeslots_of(read_periods_per_day(problem))
     slot_index = {slot: i for i, slot in enumerate(timeslots)}
 
     subjects_by_id = {s["id"]: s for s in problem["subjects"]}
@@ -292,7 +303,7 @@ def convert_problem(problem) -> ConvertedProblem:
         room_ids.append(None)
         room_types.append(CLASS_ROOM_TYPE)
 
-    needed_types = {rt for c in courses if (rt := _required_room_type(c, subjects_by_id)) is not None}
+    needed_types = {rt for c in courses if (rt := required_room_type(c, subjects_by_id)) is not None}
     rooms_of_type: dict[str, list[int]] = {rt: [] for rt in needed_types}
     dropped: list[str] = []
     for room in problem.get("rooms", []):
@@ -323,11 +334,11 @@ def convert_problem(problem) -> ConvertedProblem:
         group_id = course["class_group_id"]
         if group_id not in class_ids:
             raise ValueError(f"[{course_id}] unknown class: {group_id}")
-        room_type = _required_room_type(course, subjects_by_id)
+        room_type = required_room_type(course, subjects_by_id)
         candidates = [homeroom_index[group_id]] if room_type is None else rooms_of_type[room_type]
 
         # fixed_slots pin the first lessons, in (day, period) order.
-        fixed = sorted(_slot_key(s) for s in course.get("fixed_slots", []))
+        fixed = sorted(slot_key(s) for s in course.get("fixed_slots", []))
         for k in range(1, int(course["periods_per_week"]) + 1):
             lesson = _core.Lesson(f"{course_id}#{k}", course["subject_id"], course["teacher_ids"][0], group_id)
             if k <= len(fixed):
@@ -349,14 +360,14 @@ def convert_problem(problem) -> ConvertedProblem:
 
     teacher_unavailable: dict[str, set[int]] = {}
     for teacher in problem.get("teachers", []):
-        slots = _slot_indices(teacher.get("unavailable", []), slot_index)
+        slots = slot_indices(teacher.get("unavailable", []), slot_index)
         if slots:
             teacher_unavailable[teacher["id"]] = slots
 
     notes += _unsupported_notes(problem)
     notes.append(
-        "the engine backend's soft objective uses built-in constraints instead of the canonical weights "
-        "(minimise teacher room changes · favour consecutive teacher lessons · spread a class's subjects)"
+        "the soft objective is this model's own, not the canonical weights: few room changes for teachers, "
+        "consecutive lessons for teachers, a class's subjects spread out"
     )
 
     table = _core.Timetable(
@@ -500,10 +511,7 @@ def convert_solution(converted: ConvertedProblem, *, wall_time_seconds: float = 
             if room_index is not None:
                 room_id = converted.room_ids[room_index]
             else:
-                notes.append(
-                    f"{course['id']}: no special room ({required}) "
-                    f"(day {day} period {period}) — no free {required} at that time"
-                )
+                notes.append(f"{course['id']}: no free {required} room on day {day}, period {period}")
         lessons_out.append(
             {
                 "course_id": course["id"],

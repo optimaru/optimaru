@@ -133,9 +133,9 @@ class ShiftModel(StrictModel):
     pinned: bool = Field(
         default=False,
         description=(
-            "Fix the assignment to `worker` (never moved; the per-shift constraints skip it, the "
-            "constraints between shifts count it) — for history carried in from the previous "
-            "planning period and for settled assignments; requires `worker`"
+            "Fix the assignment to `worker`: it is never moved. The per-shift constraints skip it, the "
+            "constraints between shifts count it. For history carried in from the previous planning period "
+            "and for settled assignments. Requires `worker`."
         ),
     )
 
@@ -502,6 +502,15 @@ class ScheduleRequest(SolveRequest):
     model_input: SchedulingInput = Field(description="The problem to solve.")
     settings: SolverSettings = Field(default_factory=SolverSettings)
 
+    def to_core(self) -> "_core.EmployeeSchedule":
+        return to_schedule(self.model_input)
+
+    def own_constraints(self) -> list[_specs.Constraint]:
+        """``model_input.constraints`` as specs, the reference of a ``DisruptionCost`` compiled."""
+        return compile_references(
+            _constraint_specs(self.model_input.constraints), lambda plan: disruption_reference(self, plan)
+        )
+
     @model_validator(mode="after")
     def _one_seed_and_target(self):
         given = self.model_fields_set
@@ -681,7 +690,7 @@ def disruption(
     ``by_unit``: the same by the worker id who had them. The reference may come from an earlier request (see
     `disruption_reference`).
     """
-    plan = to_schedule(with_initial_solution(request, solution).model_input)
+    plan = with_initial_solution(request, solution).to_core()
     earlier = disruption_reference(request, reference)
     units = [worker.id for worker in request.model_input.workers]
     return disruption_report(_core.constraint_costs, _specs.DisruptionCost, plan, earlier, units)
@@ -710,7 +719,7 @@ def disruption_reference(
         if worker in workers
     }
     data["unassigned"] = [shift_id for shift_id in data.get("unassigned", []) if kept(shift_id, None)]
-    return to_schedule(with_initial_solution(request, data).model_input)
+    return with_initial_solution(request, data).to_core()
 
 
 def _constraint_specs(constraints: list) -> list[_specs.Constraint]:
@@ -733,12 +742,8 @@ def _constraint_specs(constraints: list) -> list[_specs.Constraint]:
 def _build_and_solve(request: ScheduleRequest, seed: int, overrides: dict | None = None) -> ScheduleSolution:
     """One solve with one seed. ``overrides`` are the portfolio settings of this start; they are applied last."""
     model_input = request.model_input
-    schedule = to_schedule(model_input)
-    specs = compile_references(
-        _constraint_specs(model_input.constraints),
-        lambda plan: disruption_reference(request, plan),
-    )
-    calc = _core.DecomposedCalculator(specs)
+    schedule = request.to_core()
+    calc = _core.DecomposedCalculator(request.own_constraints())
 
     cfg = _core.SolverConfig()
     cfg.stop.time_limit_seconds = request.time_limit_seconds
@@ -944,9 +949,9 @@ def recommend_request(
     """
     if constraints is not None:
         request = _with_constraints(request, constraints)
-    schedule = to_schedule(request.model_input)
-    specs = _constraint_specs(request.model_input.constraints)
-    return _placements.as_json(_core.recommend_placements(schedule, shift_id, top=top, constraints=specs))
+    return _placements.as_json(
+        _core.recommend_placements(request.to_core(), shift_id, top=top, constraints=request.own_constraints())
+    )
 
 
 def explain_request(request: ScheduleRequest, *, constraints=None) -> dict[str, Any]:
@@ -958,6 +963,4 @@ def explain_request(request: ScheduleRequest, *, constraints=None) -> dict[str, 
     """
     if constraints is not None:
         request = _with_constraints(request, constraints)
-    schedule = to_schedule(request.model_input)
-    specs = _constraint_specs(request.model_input.constraints)
-    return _placements.as_json(_core.explain_placements(schedule, constraints=specs))
+    return _placements.as_json(_core.explain_placements(request.to_core(), constraints=request.own_constraints()))

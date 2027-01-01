@@ -162,7 +162,7 @@ better = solve_request(with_initial_solution(request, solution))
 
 To replan with few changes, pick `DisruptionCost(reference=solution)` next to the other constraints. `disruption(request, new_solution, solution)` counts the items that left their trolley: [Replanning](../../solving.md#replanning-with-minimal-disruption).
 
-`recommend_placements` and `explain_placements` say where an item would fit best and what each one costs. They take the compiled problem, `models.to_solution(request)`: [Recommend and explain placements](../../explaining.md).
+`recommend_placements` and `explain_placements` say where an item would fit best and what each one costs. They take the compiled problem, `request.to_core()`: [Recommend and explain placements](../../explaining.md).
 
 ## Extending
 
