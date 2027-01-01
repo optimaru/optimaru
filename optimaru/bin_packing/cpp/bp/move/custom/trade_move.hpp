@@ -36,10 +36,9 @@ public:
     static constexpr const char* kSetting = "trade";
     static constexpr bool kDefaultOn = true;
     static constexpr const char* kDescription =
-            "trade up to two items of one bin for up to two of another so that the fuller bin gets "
-            "fuller, or, when no trade does that, so that both keep their loads with other items. "
-            "It "
-            "works towards closing a bin while the number of bins stands still.";
+            "trade up to two items of one bin for up to two of another so that the fuller bin "
+            "gets fuller, or, when no trade does that, so that both keep their loads with other "
+            "items. It works towards closing a bin while the number of bins stands still.";
 
     template <typename Config>
     static std::unique_ptr<TradeMove> from(const Config& config) {

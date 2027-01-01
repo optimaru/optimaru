@@ -36,10 +36,8 @@ public:
     static constexpr bool kDefaultOn = true;
     static constexpr const char* kDescription =
             "empty a light bin together with 1 to repack_partner_bins other light bins and put "
-            "their "
-            "items back best fit decreasing, without a new capacity, colour or conflict violation. "
-            "It "
-            "closes bins on instances with colours or conflicts.";
+            "their items back best fit decreasing, without a new capacity, colour or conflict "
+            "violation. It closes bins on instances with colours or conflicts.";
 
     template <typename Config>
     static std::unique_ptr<RepackMove> from(const Config& config) {
