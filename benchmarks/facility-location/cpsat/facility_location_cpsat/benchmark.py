@@ -1,7 +1,6 @@
-"""Use-case-local engine/CP-SAT comparison.
+"""Engine vs CP-SAT comparison for facility location.
 
-The formulation, deterministic comparison instances, and CLI entry point live
-together in this use-case package.
+Both solvers get the same instances and the same time.
 """
 
 from __future__ import annotations

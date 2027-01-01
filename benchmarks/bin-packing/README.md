@@ -118,17 +118,12 @@ Measured 2026-12-27 on one Apple M4 Max Mac (16 cores) with optimaru 0.22.0: the
 
 ## Search quality against a recorded baseline
 
-A search review found the C++ search 1-2 bins behind a pure-Python simulated-annealing
-baseline on instances with colours and conflicts: its only bin-emptying move, `EmptyBinMove`,
-checks the capacity only, so emptying a bin broke a colour or a conflict and late acceptance
-turned the move down. `RepackMove` closed that gap; `TradeMove` and the fill tie-break, which
-came later, closed the one left on the plain instances (see the use case's
-[Search](../../docs/use-cases/bin-packing/README.md#search)).
-`bin-packing-quality-bench` ([`quality_bench.py`](cpsat/bin_packing_cpsat/quality_bench.py)) generates every instance below
-(`--extra` for those after the first four pairs); `--check` fails when a run on the
-review's four coloured instances uses more bins than the recorded baseline (the most bins
-the annealing used over seeds 1-3: sq1 44, g11 43, g22 45, g33 43), or any run ends
-infeasible.
+`bin-packing-quality-bench` ([`quality_bench.py`](cpsat/bin_packing_cpsat/quality_bench.py)) solves generated
+instances with and without colours and conflicts. `--check` compares the four coloured ones with the
+most bins a pure-Python simulated annealing used on them over seeds 1-3 (sq1 44, g11 43, g22 45,
+g33 43): it fails when a run uses more, or when any run ends infeasible. `--extra` adds the other
+instances of the table. The moves switched off in the columns are described under
+[Search](../../docs/use-cases/bin-packing/README.md#search).
 
 Bins used, seeds 1, 2, 3, one thread, measured 2026-11-12; no run ended infeasible. "LB" is
 the weight lower bound, ceil(total weight / capacity). The columns are the engine with parts
@@ -144,7 +139,7 @@ same number in every cell.
 | g22 (120, 44) | 45, 45, 46 | 45, 45, 46 | 44, 44, 44 | 44, 44, 44 | 44, 44, 44 |
 | g33 (120, 42) | 44, 44, 43 | 44, 44, 43 | 42, 42, 42 | 42, 42, 42 | 42, 42, 42 |
 | colours-only-sq1 (120, 43) | 45, 45, 45 | 45, 45, 45 | 43, 43, 43 | 43, 43, 43 | 43, 43, 43 |
-| review-250 (250, 86) | 88, 89, 89 | 88, 89, 89 | 86, 86, 86 | 86, 86, 86 | 86, 86, 86 |
+| coloured-250 (250, 86) | 88, 89, 89 | 88, 89, 89 | 86, 86, 86 | 86, 86, 86 | 86, 86, 86 |
 | plain-sq1 (120, 43) | 44, 44, 44 | 44, 44, 44 | 43, 43, 43 | 43, 43, 43 | 43, 43, 43 |
 | plain-g11 (120, 42) | 43, 43, 43 | 43, 43, 43 | 42, 42, 42 | 42, 42, 42 | 42, 42, 42 |
 | plain-g22 (120, 44) | 44, 44, 44 | 44, 44, 44 | 44, 44, 44 | 44, 44, 44 | 44, 44, 44 |
@@ -160,10 +155,10 @@ same number in every cell.
 | u1000 (1000, 399) | 403, 403, 403 | 403, 403, 403 | 399, 399, 399 | 401, 402, 401 | 399, 399, 399 |
 | t120 (120, 40) | 43, 43, 43 | 42, 42, 43 | 41, 41, 41 | 41, 41, 41 | 40, 40, 40 |
 
-- sq1, g11, g22, g33: the review's recipe (120 items, weights 10..60, capacity 100,
+- sq1, g11, g22, g33: one recipe (120 items, weights 10..60, capacity 100,
   about 40% of the items in one of 4 colours, 10 conflict pairs; generator seeds
   20261031, 11, 22, 33). `plain-*`: the same weights without colours or conflicts.
-  `colours-only-sq1`: sq1 without its conflicts. `review-250`: the same recipe with
+  `colours-only-sq1`: sq1 without its conflicts. `coloured-250`: the same recipe with
   250 items and 25 conflicts.
 - web-demo: the web sample (20 items, colours, 3 conflicts); web-demo-x6: six copies of
   it (120 items, 18 conflicts).

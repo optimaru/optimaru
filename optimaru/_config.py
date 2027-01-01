@@ -1,4 +1,3 @@
-# SPDX-License-Identifier: Apache-2.0
 """How a `SolverConfig` is laid out: its settings in groups, one per stage of a solve::
 
     construction   the first solution

@@ -6,8 +6,7 @@ The guides are written to be browsed on GitHub, so two kinds of relative link ar
 - links to a directory under docs/ (``knapsack``) point at its README.md.
 
 It also gives every page its own <title> (its heading, since the navigation names many pages alike) and meta
-description (its first paragraph of prose). A page that sets ``title`` or ``description`` in front matter keeps
-its own.
+description (its first paragraph of prose).
 """
 
 from __future__ import annotations
@@ -24,10 +23,8 @@ GITHUB = "https://github.com/optimaru/optimaru"
 ROOT = Path(__file__).resolve().parent.parent
 LINK = re.compile(r"(\]\()([^)\s]+)(\))")
 HEADING = re.compile(r"^# (.+)$", re.M)  # searched outside code blocks: the first is the page heading
-#: A fenced code block: ``` or ~~~ (three or more), closed by a fence at least as long.
-CODE_BLOCK = re.compile(
-    r"^[ \t]*(?P<fence>(?P<mark>[`~])(?P=mark){2,})[^`\n]*$.*?^[ \t]*(?P=fence)(?P=mark)*[ \t]*$", re.M | re.S
-)
+#: A fenced code block, closed by a fence at least as long.
+CODE_BLOCK = re.compile(r"^[ \t]*(?P<fence>`{3,})[^`\n]*$.*?^[ \t]*(?P=fence)`*[ \t]*$", re.M | re.S)
 #: The opening of a paragraph that is not prose: a heading, HTML, an image, a table, a quote, a list item, an
 #: attribute list, a directive, an admonition or a snippet include.
 NOT_PROSE = re.compile(r"^(#|<|!\[|\[!\[|\||>|[-*+] |\d+[.)] |\{|:::|!!!|\?\?\?|-+8<-+)")
@@ -35,10 +32,6 @@ NOT_PROSE = re.compile(r"^(#|<|!\[|\[!\[|\||>|[-*+] |\d+[.)] |\{|:::|!!!|\?\?\?|
 HOME_TITLE = "Metaheuristic optimization engine for Python"
 #: Search engines show about this many characters of a description.
 DESCRIPTION_LENGTH = 160
-#: A setext heading: a line underlined with = or -.
-SETEXT = re.compile(r"\n[ \t]*(=+|-+)[ \t]*$")
-#: A paragraph that opens a guide but does not describe it: the pointer to its Python and C++ pages.
-NOT_A_DESCRIPTION = re.compile(r"^Domain model, constraints and API details")
 #: The attribution sentence of a derived use case's guide; the rest of its paragraph, if any, is the
 #: description.
 ATTRIBUTION_SENTENCE = re.compile(
@@ -99,7 +92,7 @@ def first_paragraph(markdown: str) -> str:
         block = raw.strip()
         if not block or raw.startswith(("    ", "\t")):  # an indented code block
             continue
-        if NOT_PROSE.match(block) or NOT_A_DESCRIPTION.match(block) or SETEXT.search(block):
+        if NOT_PROSE.match(block):
             continue
         text = ATTRIBUTION.sub("", ATTRIBUTION_SENTENCE.sub("", plain(block)))
         if text:
@@ -116,36 +109,29 @@ def set_search_meta(markdown: str, page, config) -> None:
     if page.file.src_uri == NAV_FILE:
         page.meta.setdefault("search", {"exclude": True})
         return
-    for key in ("title", "description"):
-        if page.meta.get(key):
-            page.meta[key] = html.escape(html.unescape(str(page.meta[key])))
-        else:
-            page.meta.pop(key, None)  # an empty value: the computed one applies
     heading = HEADING.search(CODE_BLOCK.sub("", markdown))
-    if "title" not in page.meta:
-        if page.is_homepage:
-            page.meta["title"] = html.escape(HOME_TITLE)
-        elif heading and plain(heading.group(1)) != page.title:
-            page.meta["title"] = html.escape(plain(heading.group(1)))
-    if "description" not in page.meta:
-        if page.file.generated_by:  # an API reference page: ::: optimaru.<module>
-            module = re.search(r"^::: ([\w.]+)", markdown, re.M)
-            if module:
-                summary = module_summary(module.group(1)) or config.site_description
-                page.meta["description"] = html.escape(shorten(f"API reference: {summary}"))
-            set_preview_meta(page)
-            return
-        text = first_paragraph(markdown)
-        name = plain(heading.group(1)) if heading else page.title
-        use_case = re.fullmatch(r"use-cases/[^/]+/(README|extending)\.md", page.file.src_uri)
-        if use_case and use_case.group(1) == "extending":
-            # The step-by-step pages open alike; the heading names the use case first.
-            use_case_name = name.split(":")[0]
-            text = f"{use_case_name}: {text}" if text else f"{name}."
-        elif use_case and not text:
-            text = f"{name} with optimaru, a metaheuristic optimization engine for Python: the model, its constraints and how to solve it."
-        if text:
-            page.meta["description"] = html.escape(shorten(text))
+    if page.is_homepage:
+        page.meta["title"] = html.escape(HOME_TITLE)
+    elif heading and plain(heading.group(1)) != page.title:
+        page.meta["title"] = html.escape(plain(heading.group(1)))
+    if page.file.generated_by:  # an API reference page: ::: optimaru.<module>
+        module = re.search(r"^::: ([\w.]+)", markdown, re.M)
+        if module:
+            summary = module_summary(module.group(1)) or config.site_description
+            page.meta["description"] = html.escape(shorten(f"API reference: {summary}"))
+        set_preview_meta(page)
+        return
+    text = first_paragraph(markdown)
+    name = plain(heading.group(1)) if heading else page.title
+    use_case = re.fullmatch(r"use-cases/[^/]+/(README|extending)\.md", page.file.src_uri)
+    if use_case and use_case.group(1) == "extending":
+        # The step-by-step pages open alike; the heading names the use case first.
+        use_case_name = name.split(":")[0]
+        text = f"{use_case_name}: {text}" if text else f"{name}."
+    elif use_case and not text:
+        text = f"{name} with optimaru, a metaheuristic optimization engine for Python: the model, its constraints and how to solve it."
+    if text:
+        page.meta["description"] = html.escape(shorten(text))
     set_preview_meta(page)
 
 

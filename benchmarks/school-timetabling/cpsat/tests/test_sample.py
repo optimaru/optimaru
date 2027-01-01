@@ -20,7 +20,9 @@ def test_sample_hours_fill_calendar():
     problem = build_sample_problem()
     total_slots = len(problem.calendar.slots)
     for class_group in problem.class_groups:
-        by_occupancy = {c.occupancy_key: c.periods_per_week for c in problem.courses_by_class_group[class_group.id]}
+        by_occupancy = {
+            c.occupancy_key: c.periods_per_week for c in problem.courses if c.class_group_id == class_group.id
+        }
         assert sum(by_occupancy.values()) == total_slots, class_group.id
 
 

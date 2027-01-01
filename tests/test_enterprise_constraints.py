@@ -263,7 +263,7 @@ def test_score_refuses_an_enterprise_pick_even_when_the_costs_hold_its_name():
         score(raw, [*get_constraints(), emission_cost])
 
 
-def test_review_edges_of_the_parameter_checks():
+def test_numpy_flags_and_ratio_limits_are_checked():
     import numpy as np
 
     vrp = _constraints("vehicle_routing")

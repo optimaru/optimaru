@@ -44,7 +44,3 @@ class Timetable(BaseModel):
     notes: list[str] = Field(
         default_factory=list, description="Notes left by the backend (e.g. constraints dropped in a conversion)"
     )
-
-    @property
-    def is_solved(self) -> bool:
-        return self.status.has_solution

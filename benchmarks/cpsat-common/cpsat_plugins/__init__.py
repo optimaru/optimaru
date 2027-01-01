@@ -1,6 +1,6 @@
 """Shared pieces of the engine vs CP-SAT benchmarks.
 
-The CP-SAT models and their constraint-plugin contract live in external-solver
+Most CP-SAT models and the constraint-plugin contract live in external-solver
 (github.com/optimaru/external-solver). This package holds the comparison runner
 (``benchmark.run_cli``), ``checkout.use_checkout_engine``, which points those
 models at the engine in this checkout, and ``results.write_results``, the results

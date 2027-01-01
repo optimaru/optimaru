@@ -1,7 +1,6 @@
-"""Use-case-local engine/CP-SAT comparison.
+"""Engine vs CP-SAT comparison for box sizing.
 
-The deterministic comparison instances and the CLI entry point live in this use-case
-package; the CP-SAT formulation is `box_sizing_cpsat.model`.
+Both solvers get the same instances and the same time. The CP-SAT model is `box_sizing_cpsat.model`.
 """
 
 from __future__ import annotations

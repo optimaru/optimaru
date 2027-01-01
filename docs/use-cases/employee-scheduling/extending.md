@@ -32,9 +32,8 @@ Steps 1 to 4 add a constraint to the catalog. Step 5 adds it to the defaults and
 import optimaru.employee_scheduling as es
 from optimaru.employee_scheduling.constraints import MaxConsecutiveDaysCost, MinRestCost, UndesiredDayCost, get_constraints
 from optimaru.employee_scheduling.demo import generate_demo_data
-from optimaru.employee_scheduling.models import to_schedule
 
-schedule = to_schedule(generate_demo_data().model_input)
+schedule = generate_demo_data().to_core()
 changed = {"undesired_day_cost", "min_rest_cost", "max_one_shift_per_day_cost"}
 picks = [
     *[spec for spec in get_constraints() if spec.name not in changed],  # the others as they are
@@ -179,7 +178,7 @@ for picked in (None, picks):
     config = es.SolverConfig()
     config.stop.step_limit = 2_000_000
     config.run.random_seed = 1
-    schedule = to_schedule(generate_demo_data().model_input)
+    schedule = generate_demo_data().to_core()
     es.solve(schedule, config=config, constraints=picked)
     print(sum(es.constraint_costs(schedule, picks)["unused_skill_cost"]["costs"]))
 ```
@@ -209,7 +208,7 @@ def test_unused_skill_cost():
 From Python, solve with every score checked. A move that leaves the score stale raises `RuntimeError` ("Score corruption: ..."):
 
 ```python
-es.solve(to_schedule(generate_demo_data().model_input), time_limit_seconds=1, random_seed=1,
+es.solve(generate_demo_data().to_core(), time_limit_seconds=1, random_seed=1,
          constraints=picks, full_assert=True)
 ```
 
@@ -344,7 +343,7 @@ from optimaru.employee_scheduling.constraints import get_constraints
 request = generate_demo_data(workers=24, days=28)
 steps = 2_000_000
 for label, picked in (("default path", None), ("assembly", get_constraints())):
-    schedule = to_schedule(request.model_input)
+    schedule = request.to_core()
     config = es.SolverConfig()
     config.stop.step_limit = steps
     config.stop.time_limit_seconds = 600
@@ -374,7 +373,7 @@ Measured at the benchmark's medium size (336 shifts, 24 workers), 2 million step
 
 ```python
 for seed in range(1, 6):
-    schedule = to_schedule(generate_demo_data(workers=48, days=28).model_input)
+    schedule = generate_demo_data(workers=48, days=28).to_core()
     es.solve(schedule, time_limit_seconds=5, random_seed=seed, constraints=picks)
     print(seed, schedule.score)
 ```

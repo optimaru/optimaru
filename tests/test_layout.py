@@ -305,16 +305,15 @@ def test_a_demo_instance_is_offered_as_generate_demo_data():
 
 def test_cpp_draws_are_portable():
     """A seeded solve gives the same result on Linux (libstdc++) and macOS (libc++). The std::
-    distributions and std::shuffle are implementation-defined, so the engine and the use cases
-    draw through optimaru/utils/random.hpp (random_index, random_int, random_unit, random_real,
-    random_bool, random_normal, random_shuffle) instead. The C++ tests may draw their own
-    random cases however they like: they check properties, not seeded results."""
+    distributions, std::shuffle and std::sample are implementation-defined, so the engine and
+    the use cases do without them; optimaru/utils/random.hpp has the helpers to use instead.
+    Two draws in one call's arguments come in the compiler's order. The C++ tests may draw their
+    own random cases however they like: they check properties, not seeded results."""
     tracked = subprocess.run(["git", "ls-files", "core", "optimaru"], cwd=ROOT, capture_output=True, text=True)
     if tracked.returncode != 0:
         pytest.skip("not a git checkout")
     banned = re.compile(r"std::(\w+_distribution|shuffle|sample|generate_canonical)\b")
-    # Two draws in one call's arguments come in the compiler's order. A rough check, line by
-    # line: two draws on one line of code, which is how such a call usually looks.
+    # A rough check for two draws in one call: two on one line of code, which is how it usually looks.
     draw = re.compile(r"\brandom_\w+\(|\.next_\w+\(|\brng\(\)")
     hits, doubled = [], []
     for path in tracked.stdout.splitlines():
@@ -326,7 +325,7 @@ def test_cpp_draws_are_portable():
                 hits.append(f"{path}:{number}")
             if len(draw.findall(code)) >= 2:
                 doubled.append(f"{path}:{number}")
-    assert not hits, f"draw through optimaru/utils/random.hpp instead: {hits}"
+    assert not hits, f"use the helpers of optimaru/utils/random.hpp instead: {hits}"
     assert not doubled, f"two draws on one line: draw them in two statements: {doubled}"
 
 

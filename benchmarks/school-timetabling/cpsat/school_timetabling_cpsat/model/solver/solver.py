@@ -8,14 +8,7 @@ from ..domain.problem import TimetableProblem
 from ..domain.solution import ScheduledLesson, SolveStatus, Timetable
 from .config import SolverConfig
 from .objective import PenaltyTerms
-from .registry import (
-    Constraint,
-    build_all,
-    default_constraints,
-    instance_keys,
-    objective_term,
-    weight_of,
-)
+from .registry import _EnginePlugin, build_all, default_constraints, instance_keys
 from .rooms import assign_rooms
 from .variables import TimetableVariables
 
@@ -32,20 +25,18 @@ def solve(
     problem: TimetableProblem,
     config: SolverConfig | None = None,
     *,
-    constraints: Sequence[Constraint] | None = None,
+    constraints: Sequence[_EnginePlugin] | None = None,
 ) -> Timetable:
     """Builds the model (variables -> constraints), solves it with CP-SAT and converts the result to a Timetable.
 
     With constraints None, assembles the default configuration (every engine
     constraint at its default level) with the `config.weights` soft weights. A
     given constraint list is the whole list; to keep the defaults use
-    `registry.merge(default_constraints(), ...)`; a built-in constraint's
+    `registry.merge(default_constraints(), ...)`; a constraint's
     ``weight=None`` is the engine default, not `config.weights`. A constraint
     listed several times adds one objective term per entry, each with its own
     knobs (an offset shaped as the engine shapes it); `Timetable.penalties`
     reports each name's raw count once.
-    Solutions obtained with relaxed or injected custom constraints are outside the
-    scope of `validate.validate_timetable` (see the `school_timetabling_cpsat.model.solver.registry` docstring).
     """
     config = config or SolverConfig()
 
@@ -55,7 +46,7 @@ def solve(
         constraints = default_constraints(config.weights)
     constraints = list(constraints)
     penalties = build_all(model, variables, constraints)
-    _minimize(model, variables, penalties, constraints, config)
+    _minimize(model, variables, penalties, constraints)
 
     solver = _make_solver(config)
     status = _STATUS_BY_CPSAT.get(solver.solve(model), SolveStatus.UNKNOWN)
@@ -77,8 +68,7 @@ def _minimize(
     model: cp_model.CpModel,
     variables: TimetableVariables,
     penalties: PenaltyTerms,
-    constraints: Sequence[Constraint],
-    config: SolverConfig,
+    constraints: Sequence[_EnginePlugin],
 ) -> None:
     """Minimises the weighted sum of the (offset-shaped) penalty terms, one per entry. Terms with
     weight 0 leave the objective.
@@ -89,11 +79,10 @@ def _minimize(
     objective = []
     for key, constraint in zip(instance_keys(constraints), constraints, strict=True):
         expr = penalties.get(key)
-        weight = weight_of(constraint, config.weights)
+        weight = constraint.effective_weight
         if expr is None or not weight:
             continue
-        term = objective_term(constraint, model, variables, expr)
-        objective.append(weight * term)
+        objective.append(weight * constraint.objective_term(model, variables, expr))
     if objective:
         model.minimize(sum(objective))
 
@@ -104,8 +93,6 @@ def _make_solver(config: SolverConfig) -> cp_model.CpSolver:
     solver.parameters.num_workers = config.num_workers
     solver.parameters.random_seed = config.random_seed
     solver.parameters.log_search_progress = config.log_search_progress
-    if config.relative_gap_limit is not None:
-        solver.parameters.relative_gap_limit = config.relative_gap_limit
     return solver
 
 

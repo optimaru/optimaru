@@ -103,4 +103,4 @@ uv run pytest -q tests/<use case>
 
 - `uv sync` installs the package in editable mode and builds the extensions in place.
 - `OPTIMARU_USE_CASES` (comma-separated, `modeling` included) limits the build.
-- uv rebuilds when a `.cpp` or `.hpp` under `optimaru/`, `setup.py`, `pyproject.toml` or `OPTIMARU_USE_CASES` changes. `uv sync --reinstall-package optimaru` forces it.
+- uv rebuilds when a `.cpp` or `.hpp` under `optimaru/`, a header under `core/`, `optimaru/_headers.py`, `setup.py`, `pyproject.toml` or `OPTIMARU_USE_CASES` changes. `uv sync --reinstall-package optimaru` forces it.

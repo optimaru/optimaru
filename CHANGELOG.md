@@ -43,7 +43,7 @@
   the 0 was ignored.
 - **The Claude Code plugin runs optimaru 0.22.0** (plugin version 1.1.10). Nothing changes in the package.
 - **Clearer Korean constraint texts.** The Korean descriptions (`description_ko`) of the constraint specs are reworded, and
-  16 Korean labels (`label_ko`) change. Names, parameters, defaults and the English texts are the same.
+  20 Korean labels (`label_ko`) change. Names, parameters, defaults and the English texts are the same.
 - **A value out of range on an engine object raises `ValueError`.** Bed allocation, flight crew, maintenance, meeting and
   project job scheduling and the quickstart model of school timetabling read past their tables on a value that
   `set_assignment` or a constructor had accepted, and the process could crash. Values below -1 are refused too; they
@@ -88,10 +88,11 @@
   is refused with the Python path (`acceptance.entity_tabu_size must be >= 0`), and a group's settings are printed
   and listed by `to_dict()` in the order they are bound. A build binds its own settings the same way; `_optimaru_fields`
   is gone.
-- **The stubs and the reference pages list every setting.** Those that all use cases have are declared once, in
-  `optimaru/_settings.pyi`, each with a text; `perturbation`, `run.random_seed` and others had none and were missing
-  from the pages. The stubs of `optimaru.modeling` and `school_timetabling._core.canon` lacked the `construction` group,
-  and the quickstart's said that `run.random_seed = 0` is a random seed: it is a seed like any other.
+- **The stubs list every setting**, and the reference pages show every setting that all use cases share. Those are
+  declared once, in `optimaru/_settings.pyi`, each with a text; `perturbation`, `run.random_seed` and others had none
+  and were missing from the pages. The stubs of `optimaru.modeling` and `school_timetabling._core.canon` lacked the
+  `construction` group, and the quickstart's said that `run.random_seed = 0` is a random seed: it is a seed like any
+  other.
 - **C++: `optimaru::SharedConfig`** holds the settings that every `Solver::Config` has whatever its score type, food
   packaging's included, which repeated them. `SolverConfigBase<Score>` adds the target score and the callback.
 - **C++: helpers that only a `ScoreCalculator` calls are private**, in bed allocation, employee, sports league and

@@ -50,13 +50,11 @@ def solve_partial(problem: TimetableProblem, config: SolverConfig | None = None)
     """Solves allowing unassigned lessons. Returns a partial solution with every fillable period filled.
 
     Unassigned periods are reported as `Timetable.penalties["unassigned_lessons_cost"]`.
-    The penalty size can be set in `config.weights` under the same name (an extra field).
     """
     from .solver.solver import solve
 
     config = config or SolverConfig()
-    weight = config.weights.model_dump().get(UnassignedLessonsCost.name, UNASSIGNED_WEIGHT)
-    relaxed = UnassignedLessonsCost(level="soft", weight=weight)
+    relaxed = UnassignedLessonsCost(level="soft", weight=UNASSIGNED_WEIGHT)
     return solve(problem, config, constraints=merge(default_constraints(config.weights), relaxed))
 
 

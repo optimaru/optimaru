@@ -12,17 +12,9 @@ hooks = load_script("mkdocs_hooks")
 CONFIG = SimpleNamespace(site_description="The site.", site_url="https://example.org/docs/")
 
 
-def _page(src: str, nav_title: str, meta: dict | None = None, homepage: bool = False):
-    return SimpleNamespace(
-        file=SimpleNamespace(src_uri=src, generated_by=None),
-        title=nav_title,
-        meta=meta or {},
-        is_homepage=homepage,
-    )
-
-
-def _meta(src: str, nav_title: str = "Guide", meta: dict | None = None):
-    page = _page(src, nav_title, meta)
+def _meta(src: str):
+    file = SimpleNamespace(src_uri=src, generated_by=None)
+    page = SimpleNamespace(file=file, title="Guide", meta={}, is_homepage=False)
     hooks.set_search_meta((ROOT / "docs" / src).read_text(), page, CONFIG)
     return page.meta
 
@@ -43,7 +35,7 @@ def test_shorten_keeps_whole_sentences():
 
 
 def test_a_fence_comment_is_not_the_heading():
-    text = "Intro text.\n\n~~~bash\n# not a heading\n~~~~\n\n# Real heading\n\nFirst words here.\n\n```\nx\n```\n"
+    text = "Intro text.\n\n```bash\n# not a heading\n````\n\n# Real heading\n\nFirst words here.\n\n```\nx\n```\n"
     assert hooks.HEADING.search(hooks.CODE_BLOCK.sub("", text)).group(1) == "Real heading"
     assert hooks.first_paragraph(text) == "First words here."
     inline = "```python``` opens a fence.\n\n# Real\n\nIntro words.\n\n```\ncode\n```\n"
@@ -55,7 +47,6 @@ def test_prose_may_open_with_bold_a_link_or_a_number():
         assert hooks.first_paragraph(f"# T\n\n- a list\n\n{opening}\n") == hooks.plain(opening)
     assert hooks.first_paragraph('--8<-- "CHANGELOG.md"\n') == ""
     assert hooks.first_paragraph("# T\n\n    indented code\n    more\n\nReal intro.\n") == "Real intro."
-    assert hooks.first_paragraph("Title\n=====\n\nIntro text.\n") == "Intro text."
     assert hooks.first_paragraph("# T\n\n!!! note\n    Careful.\n\nReal text.\n") == "Real text."
     assert hooks.plain("A <br> tag and [ref][r] link") == "A tag and ref link"
     assert hooks.plain("if a<b and c>d then") == "if a<b and c>d then"
@@ -95,17 +86,6 @@ def test_api_reference_pages_take_the_module_docstring():
     assert hooks.module_summary("optimaru._api").startswith("Solving on the optimaru API")
     assert hooks.module_summary("optimaru.knapsack").startswith("Knapsack")
     assert hooks.module_summary("optimaru.no_such_module") == ""
-
-
-def test_empty_front_matter_is_ignored():
-    meta = _meta("how-it-solves.md", meta={"title": None, "description": ""})
-    assert meta["title"] == "How a solve runs, in the code" and meta["description"]
-
-
-def test_front_matter_wins_and_is_escaped_once():
-    meta = _meta("how-it-solves.md", meta={"title": 'A "quoted" title', "description": "R&amp;D"})
-    assert meta["title"] == meta["og_title"] == "A &quot;quoted&quot; title"
-    assert meta["description"] == meta["og_description"] == "R&amp;D"
 
 
 def test_the_navigation_page_leaves_the_site_and_its_sitemap(tmp_path):

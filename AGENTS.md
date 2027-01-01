@@ -17,12 +17,12 @@
 - Say in the PR when others have to follow:
   - optimaru.com: public API, defaults, constraint names, counts, install commands or benchmark results changed (its `check:docs` compares its data with the installed `optimaru`).
   - the Enterprise edition: a header moved, or an Enterprise constraint changed.
-  - optimaru/server: what the package sends to the API changed (see "The optimaru API").
-  - every repository of ours that pins `optimaru`: a name moved out of `_constraint.py`, `_enterprise_constraint.py`, `_scoring.py`, `_solve.py`, `_models.py` or `_api.py`. These modules are private, but our own repositories import from them (optimaru/server `require_costs` and `apply_solver_parameters`) and change the import when they raise the pin.
+  - the API's server: what the package sends to the API changed (see "The optimaru API").
+  - every repository of ours that pins `optimaru`: a name moved out of `_constraint.py`, `_enterprise_constraint.py`, `_scoring.py`, `_solve.py`, `_models.py` or `_api.py`. These modules are private, but our own repositories import from them (the API's server: `require_costs` and `apply_solver_parameters`) and change the import when they raise the pin.
 
 ## Build, test, format
 
-1. Python, from the root: `uv sync && uv run pytest -q`. For one use case, `export OPTIMARU_USE_CASES=<use case>` first and keep it exported; the contract tests then skip the others. uv rebuilds when C++ under `optimaru/` changes; `uv sync --reinstall-package optimaru` forces it.
+1. Python, from the root: `uv sync && uv run pytest -q`. For one use case, `export OPTIMARU_USE_CASES=<use case>` first and keep it exported; the contract tests then skip the others. uv rebuilds when C++ under `optimaru/` or a header under `core/` changes; `uv sync --reinstall-package optimaru` forces it.
 2. C++: `cmake -B build && cmake --build build -j && ctest --test-dir build`. `-DOPTIMARU_USE_CASES=<use case>` (or `none`) narrows it.
 3. After a change to threads, ownership or index arithmetic in `core/`, run the C++ tests with `-DOPTIMARU_SANITIZE=address,undefined` and with `=thread` ([Sanitizers](docs/testing.md#sanitizers)).
 4. Format: `uv run ruff check --fix . && uv run ruff format .` and `git ls-files -z '*.cpp' '*.hpp' | xargs -0 uv run clang-format -i`. Guides and notebooks keep their hand layout.
@@ -59,7 +59,7 @@
 `tests/test_layout.py`, `tests/test_api.py`, `tests/test_moves.py`, `tests/test_mcp.py` and `tests/test_placements_contract.py` fail until all of this is there:
 
 1. `optimaru/<use case>/` with `_core.pyi` and `cpp/`, `tests/<use case>/`, `docs/use-cases/<slug>/`, `benchmarks/<slug>/`.
-2. Its name in `__all__` of `optimaru/__init__.py` and in `tests/_problems.py`. CI and the root `CMakeLists.txt` find it by its `_core.pyi`.
+2. Its name in `__all__` of `optimaru/__init__.py`, in `tests/_problems.py` and in the use-case dropdown of `.github/ISSUE_TEMPLATE/move-or-constraint.yml`. CI and the root `CMakeLists.txt` find it by its `_core.pyi`.
 3. `recommend_placements` and `explain_placements` (`core/optimaru/python/placement_binding.hpp`, keyed by its ids).
 4. `#include` of `<ns>/ext/moves.hpp` behind `__has_include` in its solver file (moves a build adds, below).
 5. Its solution type and model header in `_MODELS` of `optimaru/moves.py` and in the tables of `docs/move-libraries.md`.
@@ -68,9 +68,9 @@
 
 ## Rules in the code
 
-- **Random draws** in `core/` and in a use case's C++ go through `core/optimaru/utils/random.hpp`, never a `std::` distribution or `std::shuffle`: their numbers differ between standard libraries. Never put two draws in the arguments of one call. C++ tests may draw as they like.
+- **Random draws** in `core/` and in a use case's C++ use no `std::` distribution, `std::shuffle` or `std::sample`: their numbers differ between standard libraries. `core/optimaru/utils/random.hpp` has the helpers to use instead. Never put two draws in the arguments of one call: compilers evaluate them in different orders. C++ tests may draw as they like.
 - **Solver settings** live in groups (`optimaru/_config.py`). A setting is bound under its public path, `.def_readwrite("perturbation.min_ruin_fraction", ...)`, in the use case's `bindings.cpp`, or in `core/optimaru/python/config_binding.hpp` when every use case has it. Error texts, docs and tests use the same path. Its line goes in the `_core.pyi`, or in `optimaru/_settings.pyi`, which every stub extends, when every use case has it. The C++ `Solver::Config` has flat names of its own.
-- **Moves a build adds**: every use case's solver file includes `<ns>/ext/moves.hpp` behind `__has_include` (`tests/test_layout.py`). A build implements `optimaru::MoveExtension<Solution>` in that header ([docs/extending.md](docs/extending.md), "A build's own moves"). This repository has no such header.
+- **Moves a build adds**: every use case's solver file includes `<ns>/ext/moves.hpp` behind `__has_include` (`tests/test_layout.py`). A build implements `optimaru::MoveExtension<Solution>` in that header ([docs/build-extensions.md](docs/build-extensions.md#a-builds-own-moves)). This repository has no such header.
 - **Move libraries** (`optimaru/moves.py`, `core/optimaru/move/custom/move_library.hpp`, [guide](docs/move-libraries.md)):
   - A library and an extension share objects by layout, so both carry the id of the headers they were compiled against. `optimaru/_headers.py` lists them (the engine's but for `python/`, `testing/` and `ext/`, and the use case's `model/` or all of `modeling/`), and `setup.py` puts the same ones into the wheel: keep the two equal. After a change to one of those headers, rebuild the extension before `moves.build` works. A model header includes no other header.
   - A library is compiled with `OPTIMARU_CHECK_WRITES` and the extensions are not. Per-step checks on a caller's move stand behind `kChecksWrites` or `ScoreChecks::Full`, so the engine's own moves pay nothing.
@@ -100,7 +100,7 @@
   4. Raise the plugin's `version`.
 - The plugin runs `server.py` with `uv run --frozen`. The directory's review wants no package launcher, no `[build-system]` or `[tool]` table, and a `README.md` of at least 40 words in each plugin folder saying what it runs, sends and fetches.
 - Users get a change to a `plugin.json` only when its `version` goes up: raise it with every change there, the use-case count in its description included. It is not the package's version.
-- `plugins/optimaru-cloud/` points at the hosted MCP server (optimaru/server's `API_SPEC.md`). When its address or credential header changes, change `plugin.json`, its `README.md`, `HOSTED` in the test and `docs/ai-assistants.md` together.
+- `plugins/optimaru-cloud/` points at the hosted MCP server. When its address or credential header changes, change `plugin.json`, its `README.md`, `HOSTED` in the test and `docs/ai-assistants.md` together.
 - `server.json` (MCP Registry) is published by `wheels.yml`, which writes the version in: a release does not edit it. The registry needs the `mcp-name:` line in `docs/pypi.md`. A new environment variable of the server goes into `server.json`; renaming the script or the `mcp` extra changes both files.
 
 ## Docs

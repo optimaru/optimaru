@@ -37,16 +37,13 @@ The knobs in CP-SAT:
 The same constraint may be listed several times in `solve(constraints=...)`: each entry adds its own objective
 term (``Timetable.penalties`` reports each name's raw count once). `merge` replaces by name.
 
-A custom constraint without `weight` takes `ObjectiveWeights.weight_for(name)`, or 1 if that has none.
-
 `CONSTRAINT_TYPES` lists the constraints; read it instead of copying the names.
 
-`validate.validate_timetable` and `compute_penalties` check the default configuration only. With relaxed or
-custom constraints, the caller has to check those.
+`validate.validate_timetable` checks the default configuration: a timetable with unassigned lessons fails it.
 """
 
 from collections.abc import Iterable, Sequence
-from typing import Any, ClassVar, Protocol, runtime_checkable
+from typing import Any, ClassVar
 
 from ortools.sat.python import cp_model
 
@@ -81,21 +78,6 @@ def _check_literal_offset(name: str, level: str, offset: float, clip: bool) -> N
             f"constraint {name!r}: clip=False with a non-zero offset cannot be hard, because hard 0 "
             "must mean no violation; use clip=True (a threshold) or another level"
         )
-
-
-@runtime_checkable
-class Constraint(Protocol):
-    """A constraint plugin.
-
-    `build()` adds hard constraints to the model and, if there is something to
-    count as a penalty, returns that linear expression. The returned expression
-    is reported as `Timetable.penalties[name]` and added to the objective with
-    weight `weight`.
-    """
-
-    name: str
-
-    def build(self, model: cp_model.CpModel, variables: TimetableVariables) -> cp_model.LinearExpr | None: ...
 
 
 class _EnginePlugin:
@@ -370,7 +352,7 @@ class NonPreferredPeriodCost(domain.NonPreferredPeriodCost, _Penalty):
 
 
 #: Every registered constraint, in the engine's list_constraints() order (the default assembly order).
-CONSTRAINT_TYPES: tuple[type[Constraint], ...] = (
+CONSTRAINT_TYPES: tuple[type[_EnginePlugin], ...] = (
     UnassignedLessonsCost,
     ClassConflictCost,
     TeacherConflictCost,
@@ -390,30 +372,16 @@ CONSTRAINT_TYPES: tuple[type[Constraint], ...] = (
     ParallelGroupsCost,
 )
 
-CONSTRAINT_TYPE_BY_NAME: dict[str, type[Constraint]] = {c.name: c for c in CONSTRAINT_TYPES}
+CONSTRAINT_TYPE_BY_NAME: dict[str, type[_EnginePlugin]] = {c.name: c for c in CONSTRAINT_TYPES}
 
 
-def default_constraints(weights: ObjectiveWeights | None = None) -> tuple[Constraint, ...]:
-    """Assembles the default configuration with default parameters.
-
-    Given `weights`, sets `weight` of the soft constraints whose names are
-    **actually present there**, so that calls passing weights via
-    `ObjectiveWeights` keep working (its extra fields name custom terms, and a
-    hard constraint never takes its weight from there). `weight_for`'s default
-    of 1 must not leak in for unknown names, hence the presence check.
-    """
+def default_constraints(weights: ObjectiveWeights | None = None) -> tuple[_EnginePlugin, ...]:
+    """The default configuration, its soft constraints at `weights` when given."""
     given = weights.model_dump() if weights is not None else {}
-    built = []
-    for constraint_type in CONSTRAINT_TYPES:
-        name = constraint_type.name
-        if name in given and ENGINE_DEFAULTS[name].default_level == "soft":
-            built.append(constraint_type(weight=given[name]))
-        else:
-            built.append(constraint_type())
-    return tuple(built)
+    return tuple(constraint_type(weight=given.get(constraint_type.name)) for constraint_type in CONSTRAINT_TYPES)
 
 
-def merge(base: Sequence[Constraint], *overrides: Constraint) -> tuple[Constraint, ...]:
+def merge(base: Sequence[_EnginePlugin], *overrides: _EnginePlugin) -> tuple[_EnginePlugin, ...]:
     """Replaces same-named entries of `base` with `overrides` and appends new names.
 
     Keeps positions so the assembly order (= variable creation order) does not change.
@@ -424,16 +392,7 @@ def merge(base: Sequence[Constraint], *overrides: Constraint) -> tuple[Constrain
     return tuple(merged)
 
 
-def weight_of(constraint: Constraint, weights: ObjectiveWeights) -> int:
-    """A constraint's weight. A built-in constraint's knob (None = the engine default) is the
-    source; a custom one's own `weight`, otherwise looked up in `weights`."""
-    if isinstance(constraint, _EnginePlugin):
-        return constraint.effective_weight
-    own = getattr(constraint, "weight", None)
-    return weights.weight_for(constraint.name) if own is None else own
-
-
-def instance_keys(constraints: Iterable[Constraint]) -> list[str]:
+def instance_keys(constraints: Iterable[_EnginePlugin]) -> list[str]:
     """Each entry's key: its name, ``"<name>#<k>"`` for the k-th entry of a name (the engine's
     constraint_costs() key rule)."""
     seen: dict[str, int] = {}
@@ -444,20 +403,10 @@ def instance_keys(constraints: Iterable[Constraint]) -> list[str]:
     return keys
 
 
-def objective_term(
-    constraint: Constraint, model: cp_model.CpModel, variables: TimetableVariables, penalty: cp_model.LinearExpr
-) -> cp_model.LinearExpr | int:
-    """The term the objective weighs for one entry: a built-in constraint's offset-shaped penalty,
-    a custom one's penalty as it is."""
-    if isinstance(constraint, _EnginePlugin):
-        return constraint.objective_term(model, variables, penalty)
-    return penalty
-
-
 def build_all(
     model: cp_model.CpModel,
     variables: TimetableVariables,
-    constraints: Iterable[Constraint],
+    constraints: Iterable[_EnginePlugin],
 ) -> objective.PenaltyTerms:
     """Assembles the constraints in order and collects the ones that returned a penalty expression,
     keyed like `instance_keys` (a constraint listed twice adds two entries)."""
@@ -479,7 +428,6 @@ __all__ = [
     "BlockAdjacencyCost",
     "ClassConflictCost",
     "ClassGapCost",
-    "Constraint",
     "CourseMaxPeriodsPerDayCost",
     "DisallowedSlotCost",
     "FixedSlotsCost",
@@ -497,6 +445,4 @@ __all__ = [
     "default_constraints",
     "instance_keys",
     "merge",
-    "objective_term",
-    "weight_of",
 ]

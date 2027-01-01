@@ -911,7 +911,7 @@ def test_a_first_feasible_limit_in_a_config_travels_as_the_keyword(api, use_case
     assert score_of(solved)
 
 
-# What the real server answers to each body, as the client words it (taken from optimaru/server).
+# What the real server answers to each body, as the client words it (taken from the API's server).
 REAL_REFUSALS = (
     ({"time_limit_seconds": 0}, "time_limit_seconds: Input should be greater than 0"),
     ({"time_limit_seconds": 2e9}, "time_limit_seconds: Input should be less than or equal to 1000000000"),

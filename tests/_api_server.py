@@ -321,7 +321,7 @@ def _number(value: Any) -> bool:
 def _refused(body: dict[str, Any]) -> tuple[list[Any], str] | None:
     """What the API's request model refuses before a job exists, as (where, why); None when it takes the body.
 
-    Worded and placed as the API reports it (checked against optimaru/server): a field's own
+    Worded and placed as the API reports it (checked against the API's server): a field's own
     rule under the field, a rule over several fields under ``body`` as a "Value error". Its
     rules beside the problem: a time limit above 0 and at most 1e9 s
     (``config.stop.time_limit_seconds`` from 0), 1 to 16 parallel starts (in ``config`` too),

@@ -42,14 +42,3 @@ price must be a multiple of 0.001 too.
 `tests/test_model.py` checks the model's objective against the engine's soft score of the
 same assignment, and both solvers against an enumeration of every set of sizes on instances
 small enough to enumerate, with and without the board area and the shipping cost.
-
-## Engine comparison
-
-The comparison runner is owned by this use case. It builds deterministic
-instances, gives both backends the same solve budget, and re-scores both answers
-with the engine evaluator.
-
-```sh
-uv run box-sizing-compare --seconds 10
-uv run box-sizing-compare --instance demo --seconds 2 --json
-```

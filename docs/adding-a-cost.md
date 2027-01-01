@@ -33,7 +33,7 @@ namespace vrp {
 
 // What it measures. Per route: how the raw cost is computed.
 struct MyRuleCost final : detail::PerVehicleConstraint {
-    static constexpr double kDefaultWeight = 1.0;
+    static constexpr double kDefaultWeight = 0.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
 
     explicit MyRuleCost(double weight = kDefaultWeight)
@@ -182,7 +182,7 @@ from ..._constraint import Constraint
 
 
 class MyRuleCost(Constraint):
-    """What it measures. Default: soft, weight 1."""
+    """What it measures. Default: soft, weight 0 (off)."""
 
     name = "my_rule_cost"
     label_en = "My constraint"

@@ -6,7 +6,7 @@
 #
 # Tracks (tracks 2 and 3 are re-scored by the CP-SAT package's validate.py):
 #   1. school-timetabling-quickstart-compare: the quickstart model's six constraints.
-#   2. school-timetabling-compare: the canonical full-constraint model (H1~H10 + S1~S6).
+#   2. school-timetabling-compare: the canonical model with every constraint.
 #   3. school-timetabling-partial-compare: the same with a day removed, so that both solvers
 #      must leave lessons unassigned (unassigned_lessons_cost relaxed).
 name: school-timetabling-bench
@@ -84,7 +84,7 @@ jobs:
             --cpp-bin "$GITHUB_WORKSPACE/build/st/school_timetabling/st_quality_bench" \
             --out-dir "$QBENCH_DIR"
 
-      - name: "Track 2: canonical full-parity model (C++ canonical vs CP-SAT)"
+      - name: "Track 2: canonical model with every constraint (C++ vs CP-SAT)"
         working-directory: benchmarks/school-timetabling/cpsat
         run: |
           # The S, M and L schools are the ladder's 6-, 12- and 24-class rungs.

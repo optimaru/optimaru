@@ -93,14 +93,3 @@ The reported score never uses the surrogate: `solve()` rescores the solution
 through the engine's `constraint_costs()` under the same selection, so a CP-SAT
 answer and an engine answer are always compared in the engine's units
 (`test_knobs_score_like_the_engine`, `test_default_score_folds_medium_like_the_engine`).
-
-## Engine comparison
-
-The comparison runner is owned by this use case. It builds deterministic
-instances, gives both backends the same solve budget, and re-scores both answers
-with the engine evaluator.
-
-```sh
-uv run tournament-scheduling-compare --seconds 10
-uv run tournament-scheduling-compare --instance demo --seconds 2 --json
-```

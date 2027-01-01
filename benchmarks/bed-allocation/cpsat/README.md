@@ -29,14 +29,3 @@ literal formula. External-solver's `tests/bed_allocation/test_solve.py` pins all
 assignments of a tiny instance and checks that the CP-SAT objective, the engine's own score
 and `optimaru.bed_allocation.constraints.score()` agree per level under repeated, shifted and
 re-levelled picks.
-
-## Engine comparison
-
-The comparison runner is owned by this use case. It builds deterministic
-instances, gives both backends the same solve budget, and re-scores both answers
-with the engine evaluator.
-
-```sh
-uv run bed-allocation-compare --seconds 10
-uv run bed-allocation-compare --instance demo --seconds 2 --json
-```

@@ -1,7 +1,7 @@
-"""Use-case-local engine/CP-SAT comparison.
+"""Engine vs CP-SAT comparison for employee scheduling.
 
-Deterministic comparison instances and the CLI entry point; the CP-SAT
-formulation is `external_solver.employee_scheduling`.
+Both solvers get the same instances and the same time. The CP-SAT model is
+`external_solver.employee_scheduling`.
 
 `optimaru.employee_scheduling.constraint_costs` takes an engine schedule and the constraint list,
 while the runner hands over a request, so `PACKAGE` names

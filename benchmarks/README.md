@@ -34,24 +34,29 @@ taken as the result.
 | [task-assigning](task-assigning) | OR-Tools CP-SAT | the demo instance + generated, 4 sizes (20) |
 | [tournament-scheduling](tournament-scheduling) | OR-Tools CP-SAT | generated, 6 sizes (20) |
 
-The CP-SAT models come from
+Most CP-SAT models come from
 [external-solver](https://github.com/optimaru/external-solver), installed from
 its GitHub release tag (`external_solver.<subpackage>`); the models and their
-own tests live there. Four benchmarks are set up differently: school-timetabling
-keeps its CP-SAT model (`school_timetabling_cpsat.model`) and its parity test in
-[`school-timetabling/cpsat`](school-timetabling/cpsat), beside its comparison
-(`school-timetabling-compare`, rescored by the model's own `validate.py` through
-`school_timetabling_cpsat.validator`, and two more tracks of its own:
-`school-timetabling-quickstart-compare` and `school-timetabling-partial-compare`), box-sizing keeps its
-model (`box_sizing_cpsat.model`) and the model's tests in [`box-sizing/cpsat`](box-sizing/cpsat)
-and does not install external-solver; container-loading keeps its CP-SAT model in
-[`container-loading/cpsat`](container-loading/cpsat) (`container_loading_cpsat.model`) and does
-not install it either: that model places items freely where the engine decodes loading
-orders, so the comparison scores both answers from where the items stand
-(`container_loading_cpsat.evaluator`); and vehicle-routing is
-the single `uv` project [`vehicle-routing`](vehicle-routing), which runs the
-OR-Tools Routing solver. Every other comparison is a `uv` project in
-`benchmarks/<slug>/cpsat` that installs `optimaru` from this checkout (an
+own tests live there. Five benchmarks are set up differently:
+
+- [`school-timetabling/cpsat`](school-timetabling/cpsat) has its own model
+  (`school_timetabling_cpsat.model`) and its parity test. `school-timetabling-compare` rescores
+  with the model's `validate.py` through `school_timetabling_cpsat.validator`, and there are two
+  more tracks: `school-timetabling-quickstart-compare` and `school-timetabling-partial-compare`.
+- [`box-sizing/cpsat`](box-sizing/cpsat) has its own model (`box_sizing_cpsat.model`) and the
+  model's tests, and does not install external-solver.
+- [`container-loading/cpsat`](container-loading/cpsat) has its own model
+  (`container_loading_cpsat.model`) and does not install external-solver either. The model places
+  items freely where the engine decodes loading orders, so the comparison scores both answers from
+  where the items stand (`container_loading_cpsat.evaluator`).
+- [`pickup-delivery/cpsat`](pickup-delivery/cpsat) has its own model
+  (`pickup_delivery_cpsat.model`) and its parity tests, because external-solver is frozen at the
+  0.5 routing input.
+- [`vehicle-routing`](vehicle-routing) is a single `uv` project that runs the OR-Tools Routing
+  solver.
+
+Every comparison is a `uv` project (`benchmarks/<slug>/cpsat`, for vehicle routing
+`benchmarks/vehicle-routing`) that installs `optimaru` from this checkout (an
 editable path dependency, `optimaru = { path = "../../.." }`), so a run always
 measures the engine in this checkout. external-solver's pin on the published
 release is overridden (`override-dependencies`), so external-solver builds and
@@ -108,7 +113,8 @@ limits, including the plugins that refuse an offset.
 
 ## Instances of the generated comparisons
 
-Every comparison runs a ladder of 20 instances of growing size. The smallest
+A comparison runs a ladder of 20 instances of growing size. Bin packing and assembly-line
+balancing have a ladder of three, because their published results use public instances. The smallest
 are ones both solvers finish; on the largest the exact model often returns
 nothing within the budget, which the results show as "no solution in time".
 Where a use case ships a demo instance it is one rung, and the others come

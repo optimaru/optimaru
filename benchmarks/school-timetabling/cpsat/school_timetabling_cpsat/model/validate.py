@@ -5,9 +5,8 @@ constraints and recomputes the soft penalties by hand, keyed by the soft
 constraint names (the engine's `Timetable.penalties` keys). Used by the tests
 and the comparisons.
 
-Validation against the default registry. Custom hard_constraints / soft_terms
-injected into `solve()` are not checked here; validating custom constraints
-is up to the caller.
+It checks the default configuration: a timetable with unassigned lessons fails
+the weekly-count check.
 """
 
 from collections import Counter, defaultdict

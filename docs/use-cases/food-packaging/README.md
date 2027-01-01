@@ -92,7 +92,20 @@ again = fp.solve(fp.with_initial_solution(problem, solved), time_limit_seconds=2
 
 ## Extending
 
-[Adding a constraint, step by step](extending.md) takes one new constraint through this use case's files. [Extending a use case](../../extending.md) has the contracts for moves, ruins and construction. [cpp.md](cpp.md) lists the C++ files; register a move or a ruin of your own on the engine in `cpp/fp/solver.cpp`, where `engineConfig.construction.difficulty` orders the jobs for the start. The solution has the **sequence** shape.
+[Adding a constraint, step by step](extending.md) takes one new constraint through this use case's files. [Extending a use case](../../extending.md) has the contracts for moves, ruins and construction. The files are under `optimaru/food_packaging/cpp/fp/`:
+
+| File | What it holds |
+|---|---|
+| `model/domain.hpp` | the problem, its `optimaru::SolutionTraits` (**sequence** shape; the pinned jobs at the head of a line are hidden from the engine) and the medium level (`kMediumFold`) |
+| `model/demo_data.cpp` | the demo plant, drawn with seed 37; Monday 00:00 is minute 0 |
+| `score/constraint/` | one component per constraint; `constraints.hpp` assembles the default set |
+| `score/constraint/line_times.hpp` | `detail::LineTimes`, the walk of a line that the five constraints share |
+| `score/calculation/score_calculator.cpp` | the full recompute, the reference the components are checked against; also `prepare`, the derived job times and `analyze` |
+| `solver.cpp` | the engine setup, where you register a move or a ruin of your own (`engineConfig.construction.difficulty` orders the jobs for the start), and the operators: `assignMissingOperators` before the search, `improveOperatorAssignment` after it |
+
+- `operatorCleaningConflictCost` counts pairs on different lines only: the cleaning windows of one line never overlap.
+- A score treats lines without an operator (`operator_index == -1`) as if they shared one. A solve gives every line an operator first.
+- `prepare` checks that the pinned jobs of a line are its first ones. Pinning the jobs that have already started always fits.
 
 Build and test:
 

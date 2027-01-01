@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field
 
 from optimaru.school_timetabling import constraint_info
 
@@ -32,13 +32,10 @@ def _weight_field(name: str, description: str):
 class ObjectiveWeights(BaseModel):
     """Soft-constraint weights, keyed by the soft constraint names. 0 removes the term from the objective.
 
-    The defaults are the engine's (`optimaru.school_timetabling.constraint_info()`). Weights
-    of custom SoftTerms beyond the six declared ones are passed as extra fields
-    named after the term, e.g. `ObjectiveWeights(first_period_load=2)`. A custom
-    term without a weight counts as 1 (see `weight_for`).
+    The defaults are the engine's (`optimaru.school_timetabling.constraint_info()`).
     """
 
-    model_config = ConfigDict(extra="allow")
+    model_config = ConfigDict(extra="forbid")
 
     teacher_gap_cost: int = _weight_field(
         "teacher_gap_cost", "Penalty per idle period in the middle of a teacher's day"
@@ -57,18 +54,6 @@ class ObjectiveWeights(BaseModel):
         "non_preferred_period_cost", "Penalty for a lesson outside its subject's preferred periods"
     )
 
-    @model_validator(mode="after")
-    def _check_extra_weights(self) -> ObjectiveWeights:
-        """Custom weights passed as extras follow the same rule as the declared fields (non-negative integers)."""
-        for name, value in (self.model_extra or {}).items():
-            if not isinstance(value, int) or isinstance(value, bool) or value < 0:
-                raise ValueError(f"custom weight {name} must be a non-negative integer: {value!r}")
-        return self
-
-    def weight_for(self, name: str) -> int:
-        """The weight for SoftTerm.name. A name neither declared nor in extras counts as 1."""
-        return self.model_dump().get(name, 1)
-
 
 class SolverConfig(BaseModel):
     """CP-SAT run parameters."""
@@ -77,7 +62,4 @@ class SolverConfig(BaseModel):
     num_workers: int = Field(default=8, ge=1, description="Number of parallel search workers")
     log_search_progress: bool = Field(default=False, description="Whether to print the CP-SAT search log")
     random_seed: int = 0
-    relative_gap_limit: float | None = Field(
-        default=None, ge=0, description="Stop early once this relative gap is reached"
-    )
     weights: ObjectiveWeights = Field(default_factory=ObjectiveWeights)

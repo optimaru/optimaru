@@ -138,7 +138,7 @@ class LoadBalanceCost(Constraint):
         "the fewest bins that could hold it. 0 means every bin in use carries at least its share."
     )
     description_ko = (
-        "사용한 상자마다 평균 무게에 모자라는 양을 더합니다. 평균 무게는 전체 물건 무게를 "
+        "사용한 상자마다 평균 무게에 모자라는 양을 더합니다. 평균 무게는 전체 물품 무게를 "
         "그 무게를 담을 수 있는 최소 상자 수로 나눈 값입니다. 0이면 사용한 상자마다 평균 이상을 담고 있습니다."
     )
 ```
@@ -297,11 +297,11 @@ Do this when every solve should use the constraint. `bp_plugin_test` fails from 
 import time
 
 import optimaru.bin_packing as bp
-from bin_packing_cpsat.quality_bench import review_instance  # the generated instances
+from bin_packing_cpsat.quality_bench import coloured_instance  # the generated instances
 from optimaru.bin_packing.constraints import get_constraints
 from optimaru.bin_packing.models import BinPackingProblemModel
 
-data = review_instance(20261031)  # "sq1": 120 items, 4 colours, 10 conflict pairs
+data = coloured_instance(20261031)  # "sq1": 120 items, 4 colours, 10 conflict pairs
 for macro_moves, steps in ((True, 2_000_000), (False, 10_000_000)):
     for label, picked in (("default path", None), ("assembly", get_constraints())):
         problem = BinPackingProblemModel.model_validate(data).to_core()

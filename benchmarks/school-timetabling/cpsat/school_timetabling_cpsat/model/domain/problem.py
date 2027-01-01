@@ -71,13 +71,6 @@ class TimetableProblem(BaseModel):
         return {room_type: tuple(rooms) for room_type, rooms in grouped.items()}
 
     @cached_property
-    def courses_by_class_group(self) -> dict[str, tuple[Course, ...]]:
-        grouped: dict[str, list[Course]] = defaultdict(list)
-        for course in self.courses:
-            grouped[course.class_group_id].append(course)
-        return {class_id: tuple(courses) for class_id, courses in grouped.items()}
-
-    @cached_property
     def courses_by_parallel_group(self) -> dict[str, tuple[Course, ...]]:
         grouped: dict[str, list[Course]] = defaultdict(list)
         for course in self.courses:

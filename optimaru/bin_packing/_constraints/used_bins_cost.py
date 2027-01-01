@@ -11,4 +11,4 @@ class UsedBinsCost(Constraint):
     label_en = "Bins used"
     label_ko = "사용한 상자 수"
     description_en = "The number of bins holding at least one item. 0 means no item is packed."
-    description_ko = "물건이 하나라도 담긴 상자의 수입니다. 0이면 담긴 물건이 없습니다."
+    description_ko = "물품이 하나라도 담긴 상자의 수입니다. 0이면 담긴 물품이 없습니다."
