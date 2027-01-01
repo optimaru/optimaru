@@ -104,14 +104,14 @@
 - **Solving on the API: two small corrections.** A `Retry-After` date without a zone is read as UTC, not in the machine's
   time zone. A call with wrong arguments still raises `TypeError` before anything is sent, in Python's shorter words.
 - **Maintenance scheduling: `generate_demo_data()` starts on a fixed day**, Monday 2026-01-05, and gives the same dates in
-  every week. It started on the next Monday after today.
+  every week. It started on the next Monday after today. In C++ `mnt::nextMonday` and `mnt::todayEpochDay` are gone.
 - **Tournament scheduling: picks without both hard constraints search without `custom_moves.team_count` and
   `selection.value_recommender`.** Both read counts that only the hard constraints keep; for such picks the solver kept
   a second set of counts. Every other solve is the same.
 - **School timetabling: the quickstart model no longer turns on ruin and recreate as a move by itself.**
   `strategies.ruin_recreate_weight` is 0 (off) by default, as in the main model; it was `0.2 / cells` for 900 to 1300
   cells (timeslots times rooms) and 0 elsewhere. Solves of that size change; set the weight to `0.2 / cells` to get the
-  old ones back.
+  old ones back. A negative weight, which meant automatic, raises `ValueError`.
 - **The MCP tools `recommend` and `explain` refuse constraints that leave out the cost of a limit** of a pickup and
   delivery request, such as `max_stops`, as `solve` does and as they do for vehicle routing.
 - **Types: `solve` has one result per kind of problem** in the five use cases that solve a request. A model gives the

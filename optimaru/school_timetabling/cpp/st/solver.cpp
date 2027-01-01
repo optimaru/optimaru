@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <memory>
+#include <stdexcept>
 #include <utility>
 #include <vector>
 
@@ -19,6 +20,10 @@ void Solver::solve(Timetable& table) {
         return;
     }
     optimaru::check_config(config_);
+    // Negative was "automatic" up to 0.22; as a plain weight it would silently mean off.
+    if (!(config_.ruin_recreate_as_move_weight >= 0.0)) {
+        throw std::invalid_argument("strategies.ruin_recreate_weight must be >= 0");
+    }
 
     optimaru::Settings engineConfig = optimaru::settings_from(config_);
     engineConfig.run.parallel_starts = std::max(1, config_.parallel_solver_count);

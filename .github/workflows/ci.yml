@@ -366,12 +366,12 @@ jobs:
         run: cmake --build build -j4
       - name: Test
         run: ctest --test-dir build --output-on-failure --no-tests=error -j2
-      # A template counts once per place in the source, not once per instance
-      # (scripts/lcov_merge_instances.py).
+      # Without the demo programs (main.cpp), which no test starts. A template counts once per place
+      # in the source, not once per instance (scripts/lcov_merge_instances.py).
       - name: LCOV
         run: |
           mkdir -p coverage
-          uvx --python 3.14 gcovr --root . --filter 'core/' --filter 'optimaru/' -j4 \
+          uvx --python 3.14 gcovr --root . --filter 'core/' --filter 'optimaru/' --exclude '.*/main\.cpp' -j4 \
             --gcov-ignore-parse-errors=negative_hits.warn_once_per_file --lcov coverage/cpp.info build
           python3 scripts/lcov_merge_instances.py coverage/cpp.info
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

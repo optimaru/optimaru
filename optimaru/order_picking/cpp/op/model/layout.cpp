@@ -62,8 +62,7 @@ void checkLocation(const Warehouse& warehouse, const WarehouseLocation& location
         }
         return;
     }
-    // During a solve a grid location has its node set (ActiveDistances), and the parallel starts
-    // check such copies.
+    // During a solve a grid location has its node set (ActiveDistances).
     if (location.node >= 0 && warehouse.active == nullptr) {
         throw std::invalid_argument(owner +
                                     ": a named location in a grid warehouse (one solution uses "

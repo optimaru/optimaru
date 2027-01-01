@@ -143,3 +143,10 @@ def test_round_trip_with_room_repair(problem):
     # #2 and #3 get the free lab, #1 finds it taken.
     assert c2_rooms == [(False, "R_SCI"), (False, "R_SCI"), (True, "")]
     assert any("C2-SCI" in note and "no free science lab room" in note for note in result["notes"])
+
+
+def test_a_negative_ruin_recreate_weight_is_refused(problem):
+    cfg = quickstart.SolverConfig()
+    cfg.strategies.ruin_recreate_weight = -1
+    with pytest.raises(ValueError, match="strategies.ruin_recreate_weight must be >= 0"):
+        quickstart.Solver(cfg).solve(quickstart.convert_problem(problem).table)
