@@ -321,7 +321,7 @@ void verifyPinnedAndBoundUnderPressure() {
         // Vehicle 1 cannot reach the request in time, and vehicle 0 may not take it.
         PdpRoutePlan bound = buildRandomInstance(1, 2, /*seed=*/23);
         bound.deliveries[0].requiredVehicleIndex = 1;
-        for (Seconds& seconds : bound.durationMatrices.front()[1]) seconds = 10000000;
+        for (Seconds& seconds : bound.durationMatrices.front().edit()[1]) seconds = 10000000;
         DecomposedCalculator boundCalculator;
         addDefaultConstraints(boundCalculator);
         Solver(stepLimited(seed)).solve(bound, boundCalculator);

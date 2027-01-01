@@ -322,6 +322,20 @@ void registerMoves(optimaru::Solver<VehicleRoutePlan>& engine, const Solver::Con
     for (auto& move : makeGroupMoves(moves, groups)) engine.add_move_operator(std::move(move));
 }
 
+// The driving times of whichever profile is fastest on each leg: with one profile, its own matrix.
+std::shared_ptr<const Matrix> fastestTimes(const VehicleRoutePlan& plan) {
+    optimaru::Shared<Matrix> fastest = plan.durationMatrices.front();
+    for (std::size_t p = 1; p < plan.durationMatrices.size(); ++p) {
+        const Matrix& other = plan.durationMatrices[p];
+        Matrix& times = fastest.edit();
+        for (std::size_t i = 0; i < times.size(); ++i) {
+            for (std::size_t j = 0; j < times[i].size(); ++j)
+                times[i][j] = std::min(times[i][j], other[i][j]);
+        }
+    }
+    return fastest.pointer();
+}
+
 // The engine settings of both solve() overloads.
 optimaru::Settings buildEngineConfig(const Solver::Config& config, const VehicleRoutePlan& plan) {
     optimaru::Settings engineConfig = optimaru::settings_from(config);
@@ -409,21 +423,13 @@ optimaru::Settings buildEngineConfig(const Solver::Config& config, const Vehicle
     lns.regret_k = config.regret_k;
     lns.blink_rate = config.blink_rate;
 
-    // Nearby visits by driving time. The distance function owns copies of the locations and the
-    // matrix, because it outlives this call. With several profiles, the fastest one counts.
+    // Nearby visits by driving time. The distance function owns the locations and the matrix,
+    // because it outlives this call. With several profiles, the fastest one counts.
     if (config.driving_time_nearby && plan.visits.size() > 1) {
         auto locationOfVisit = std::make_shared<std::vector<int>>();
         locationOfVisit->reserve(plan.visits.size());
         for (const Visit& visit : plan.visits) locationOfVisit->push_back(visit.locationIndex);
-        auto matrix = std::make_shared<Matrix>(plan.durationMatrices.front());
-        for (std::size_t p = 1; p < plan.durationMatrices.size(); ++p) {
-            const Matrix& other = plan.durationMatrices[p];
-            for (std::size_t i = 0; i < matrix->size(); ++i) {
-                for (std::size_t j = 0; j < (*matrix)[i].size(); ++j) {
-                    (*matrix)[i][j] = std::min((*matrix)[i][j], other[i][j]);
-                }
-            }
-        }
+        const std::shared_ptr<const Matrix> matrix = fastestTimes(plan);
         // Negative or NaN weights count as 0 (std::max keeps its first argument against NaN).
         const double waitWeight = std::max(0.0, config.driving_time_nearby_wait_weight);
         const double lateWeight = std::max(0.0, config.driving_time_nearby_late_weight);

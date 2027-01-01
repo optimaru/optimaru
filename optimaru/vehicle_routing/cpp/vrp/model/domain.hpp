@@ -12,6 +12,7 @@
 #include "optimaru/score/score.hpp"
 #include "optimaru/score/hard_medium_soft_score.hpp"
 #include "optimaru/score/levels.hpp"
+#include "optimaru/utils/shared.hpp"
 
 namespace vrp {
 
@@ -247,9 +248,9 @@ struct VehicleRoutePlan {
     std::vector<int> unassignedVisitIndices;
 
     // One matrix per profile (Vehicle::profileIndex), square over the locations: given, or filled
-    // from the coordinates by HaversineDrivingTimeCalculator.
-    std::vector<Matrix> durationMatrices;
-    std::vector<Matrix> distanceMatrices;
+    // from the coordinates by HaversineDrivingTimeCalculator. Copies of the plan share them.
+    std::vector<optimaru::Shared<Matrix>> durationMatrices;
+    std::vector<optimaru::Shared<Matrix>> distanceMatrices;
 
     // See ProfileVisits; empty when no vehicle needs one.
     std::vector<ProfileVisits> profileVisits;

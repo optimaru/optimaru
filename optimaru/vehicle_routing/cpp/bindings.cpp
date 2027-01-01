@@ -255,7 +255,8 @@ PYBIND11_MODULE(_core, m) {
                      // One matrix per profile; one left out or None is filled from the coordinates
                      // (haversine).
                      const std::size_t n = plan.locations.size();
-                     auto take = [n](OptionalMatrices& given, std::vector<Matrix>& into,
+                     auto take = [n](OptionalMatrices& given,
+                                     std::vector<optimaru::Shared<Matrix>>& into,
                                      const char* what) {
                          if (!given) return;
                          for (std::optional<Matrix>& matrix : *given) {
@@ -276,7 +277,7 @@ PYBIND11_MODULE(_core, m) {
                                                      " values must be non-negative");
                                      }
                                  }
-                                 into.push_back(std::move(*matrix));
+                                 into.emplace_back(std::move(*matrix));
                              } else {
                                  into.emplace_back();
                              }
@@ -328,6 +329,7 @@ PYBIND11_MODULE(_core, m) {
                     "driving_time",
                     [](const VehicleRoutePlan& plan, int from, int to, int profile) {
                         return plan.durationMatrices.at(static_cast<std::size_t>(profile))
+                                .get()
                                 .at(static_cast<std::size_t>(from))
                                 .at(static_cast<std::size_t>(to));
                     },
@@ -337,6 +339,7 @@ PYBIND11_MODULE(_core, m) {
                     "driving_distance",
                     [](const VehicleRoutePlan& plan, int from, int to, int profile) {
                         return plan.distanceMatrices.at(static_cast<std::size_t>(profile))
+                                .get()
                                 .at(static_cast<std::size_t>(from))
                                 .at(static_cast<std::size_t>(to));
                     },
