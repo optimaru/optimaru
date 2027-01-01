@@ -56,7 +56,7 @@ optimaru::Settings buildEngineConfig(const Solver::Config& config,
 void requireConfig(const Solver::Config& config) {
     optimaru::check_config(config);
     if (config.parallel_solver_count <= 0)
-        throw std::invalid_argument("parallel_solver_count must be positive");
+        throw std::invalid_argument("run.parallel_solver_count must be positive");
 }
 
 // Checks the problem and builds the start. Returns false when there is nothing to search (n <= 1).

@@ -77,6 +77,7 @@ The Python they share:
 | [`optimaru/_models.py`](../optimaru/_models.py) | the model base, the request fields, the checks of `with_initial_solution` |
 | [`optimaru/_solve.py`](../optimaru/_solve.py) | the keyword overrides on a copy of the config, the solve of a problem model, and the solver call |
 | [`optimaru/_config.py`](../optimaru/_config.py) | the solver settings in groups |
+| [`optimaru/_settings.pyi`](../optimaru/_settings.pyi) | what every `_core.pyi` declares alike: the settings all use cases have, and `ConstraintInfo` |
 | [`optimaru/_placements.py`](../optimaru/_placements.py) | `recommend_placements` and `explain_placements` |
 | [`optimaru/_routing.py`](../optimaru/_routing.py) | depots and travel profiles, for vehicle routing and pickup-delivery |
 | [`optimaru/moves.py`](../optimaru/moves.py) | move libraries: your own C++ moves for an installed optimaru |

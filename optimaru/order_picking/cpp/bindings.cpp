@@ -13,6 +13,7 @@
 #include "op/model/layout.hpp"
 #include "op/score/calculation/score_calculator.hpp"
 #include "op/solver.hpp"
+#include "optimaru/python/config_binding.hpp"
 #include "optimaru/python/constraint_binding.hpp"
 #include "optimaru/python/placement_binding.hpp"
 #include "optimaru/python/score_binding.hpp"
@@ -266,16 +267,17 @@ PYBIND11_MODULE(_core, m) {
     optimaru::python::bind_solver_config(
             py::class_<Solver::Config>(m, "SolverConfig", py::module_local()))
             .def(py::init<>())
-            .def_readwrite("relocate_move_weight", &Solver::Config::relocate_weight)
-            .def_readwrite("list_swap_move_weight", &Solver::Config::list_swap_weight)
-            .def_readwrite("two_opt_move_weight", &Solver::Config::two_opt_weight)
-            .def_readwrite("or_opt_move_weight", &Solver::Config::or_opt_weight)
-            .def_readwrite("tail_swap_move_weight", &Solver::Config::tail_swap_weight)
-            .def_readwrite("distance_nearby", &Solver::Config::distance_nearby)
-            .def_readwrite("distance_nearby_probability",
-                           &Solver::Config::distance_nearby_probability)
-            .def_readwrite("distance_nearby_size", &Solver::Config::distance_nearby_size)
-            .def_readwrite("order_consolidate_moves", &Solver::Config::order_consolidate_moves);
+            .def_readwrite("custom_moves.order_consolidate",
+                           &Solver::Config::order_consolidate_moves)
+            .def_readwrite("moves.relocate_weight", &Solver::Config::relocate_weight)
+            .def_readwrite("moves.list_swap_weight", &Solver::Config::list_swap_weight)
+            .def_readwrite("moves.two_opt_weight", &Solver::Config::two_opt_weight)
+            .def_readwrite("moves.or_opt_weight", &Solver::Config::or_opt_weight)
+            .def_readwrite("moves.tail_swap_weight", &Solver::Config::tail_swap_weight)
+            .def_readwrite("selection.distance_nearby", &Solver::Config::distance_nearby)
+            .def_readwrite("selection.distance_nearby_size", &Solver::Config::distance_nearby_size)
+            .def_readwrite("selection.distance_nearby_probability",
+                           &Solver::Config::distance_nearby_probability);
 
     py::class_<Solver>(m, "Solver", py::module_local())
             .def(py::init<>())

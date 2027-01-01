@@ -68,7 +68,7 @@ def stamp_start(cfg: Any) -> Any:
     The start is given on the engine's clock: its now, less the time the call has taken so far.
     """
     started = _call_started.get()
-    if started is None or not hasattr(cfg, "_set_started_at_ns"):
+    if started is None:
         return cfg
     elapsed_ns = int((time.monotonic() - started) * 1e9)
     cfg._set_started_at_ns(type(cfg)._clock_ns() - elapsed_ns)

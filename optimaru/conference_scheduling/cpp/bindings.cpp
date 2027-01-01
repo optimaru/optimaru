@@ -12,6 +12,7 @@
 #include "cs/model/domain.hpp"
 #include "cs/score/calculation/score_calculator.hpp"
 #include "cs/solver.hpp"
+#include "optimaru/python/config_binding.hpp"
 #include "optimaru/python/constraint_binding.hpp"
 #include "optimaru/python/placement_binding.hpp"
 #include "optimaru/python/score_binding.hpp"
@@ -291,19 +292,20 @@ PYBIND11_MODULE(_core, m) {
 
     optimaru::python::bind_solver_config(config);
     config.def(py::init<>())
+            .def_readwrite("strategies.descent_weight", &Solver::Config::descent_weight)
+            .def_readwrite("moves.change_weight", &Solver::Config::change_weight)
+            .def_readwrite("moves.swap_weight", &Solver::Config::swap_weight)
+            .def_readwrite("selection.compatible_value_probability",
+                           &Solver::Config::compatible_value_probability)
+            .def_readwrite("selection.hot_talk_probability", &Solver::Config::hot_talk_probability)
             .def_property(
-                    "restart_segments", [](const Solver::Config& c) { return c.restart_segments; },
+                    "acceptance.restart_segments",
+                    [](const Solver::Config& c) { return c.restart_segments; },
                     [](Solver::Config& c, int segments) {
                         if (segments <= 0)
-                            throw py::value_error("restart_segments must be positive");
+                            throw py::value_error("acceptance.restart_segments must be positive");
                         c.restart_segments = segments;
-                    })
-            .def_readwrite("descent_weight", &Solver::Config::descent_weight)
-            .def_readwrite("hot_talk_probability", &Solver::Config::hot_talk_probability)
-            .def_readwrite("change_move_weight", &Solver::Config::change_weight)
-            .def_readwrite("swap_move_weight", &Solver::Config::swap_weight)
-            .def_readwrite("compatible_value_probability",
-                           &Solver::Config::compatible_value_probability);
+                    });
 
     py::class_<Solver>(m, "Solver", py::module_local())
             .def(py::init<>())

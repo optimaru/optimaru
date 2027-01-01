@@ -487,7 +487,7 @@ void runEngine(const Solver::Config& config, EmployeeSchedule& schedule, Calcula
     optimaru::Settings engineConfig = optimaru::settings_from(config);
     engineConfig.stop.time_limit = localSearchLimit;
     if (config.history_length == 0) {
-        throw std::invalid_argument("lateAcceptanceSize must be positive");
+        throw std::invalid_argument("acceptance.late_acceptance_size must be positive");
     }
     optimaru::check_config(config);
     engineConfig.acceptance.history_length = config.history_length;

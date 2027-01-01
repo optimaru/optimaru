@@ -905,7 +905,7 @@ def test_a_first_feasible_limit_in_a_config_travels_as_the_keyword(api, use_case
 
     (created,) = api.created()
     assert created.body["stop_at_first_feasible"] is True
-    assert "best_score_limit" not in created.body.get("config", {})
+    assert "stop" not in created.body.get("config", {})
     ((_, keywords),) = api.calls
     assert keywords["stop_at_first_feasible"] is True
     assert score_of(solved)

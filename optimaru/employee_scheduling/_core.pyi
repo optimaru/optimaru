@@ -9,10 +9,10 @@ holds the solution: each shift's `employee_index`, -1 = unassigned. `hard` count
 constraint's defaults.
 """
 
-from collections.abc import Sequence
-from typing import Any, Callable, Iterable, Literal, NamedTuple, Protocol, TypedDict, overload
+from typing import Any, Callable, Iterable, Literal, Protocol, TypedDict, overload
 
-from optimaru.moves import MoveLibrary
+from .. import _settings
+from .._settings import ConstraintInfo as ConstraintInfo
 
 class ConstraintSpec(Protocol):
     """Anything with these attributes: the specs of optimaru.employee_scheduling.constraints and the JSON
@@ -259,16 +259,6 @@ def explain_placements(schedule: EmployeeSchedule, constraints: Iterable[Any] | 
     one, its best place and "blocked_by". Read-only.
     """
 
-class ConstraintInfo(NamedTuple):
-    """One row of the constraint catalog."""
-
-    name: str
-    default_level: Literal["hard", "medium", "soft"]
-    default_weight: float
-    level_flippable: bool
-    reward: bool
-    default_enabled: bool
-
 def constraint_info() -> list[ConstraintInfo]:
     """The constraint catalog: the eight defaults (``default_enabled=True``, in ``get_constraints()`` order), then
     the others, unit constraints before global ones. The last row, disruption_cost, needs a reference plan and
@@ -299,7 +289,7 @@ class SolverConfig:
         """Every setting by group and name: the shape of a request's ``solver_parameters``."""
         ...
 
-    class Construction:
+    class Construction(_settings.Construction):
         """``config.construction``: The first solution s0."""
 
         employee_greedy: bool
@@ -310,32 +300,13 @@ class SolverConfig:
         """The share of the time budget kept for a greedy repair of hard violations after the search, in [0, 0.9).
         Default 0.0 (off).
         """
-        portfolio: str
-        """The construction portfolio: "off" (default), "rotate" (start i of a multi-start run uses construction i
-        mod n) or "best" (every start runs every registered construction and keeps the best). Under a portfolio
-        a construction stops at the time limit, which may leave elements unassigned or hard constraints broken.
-        See docs/build-extensions.md, "Constructions of your own".
-        """
-        portfolio_seconds: float
-        """"best": the wall time all constructions of a start may take together; 0 = a tenth of the time limit.
-        "best" is not reproducible for a seed, "rotate" is (while the construction finishes within the time
-        limit).
-        """
 
     construction: Construction
     """The first solution s0."""
 
-    class Stop:
+    class Stop(_settings.Stop):
         """``config.stop``: When the search stops: the first limit reached."""
 
-        time_limit_seconds: float
-        """Wall-clock budget (30 s)."""
-        unimproved_time_limit_seconds: float
-        """Stop after this many seconds without a new best score; 0 = off."""
-        step_limit: int
-        """Maximum number of search steps; 0 = no limit."""
-        unimproved_step_limit: int
-        """Stop after this many steps without a new best score; 0 = off."""
         target_score: tuple[int, float]
         """Stop as soon as the best score reaches this (hard, soft). (0, -inf) = the first feasible solution.
         Default: never reached.
@@ -344,21 +315,8 @@ class SolverConfig:
     stop: Stop
     """When the search stops: the first limit reached."""
 
-    class Perturbation:
+    class Perturbation(_settings.Perturbation):
         """``config.perturbation``: When a stalled search is kicked, and the kick: a large ruin & recreate taken whatever it scores."""
-
-        enabled: bool
-        """Kick a stalled search with ruin and recreate."""
-        unimproved_steps: int
-        """Steps without a new best score before a kick, at least."""
-        min_ruin_fraction: float
-        """The smallest share of the shifts a kick ruins."""
-        max_ruin_fraction: float
-        """The largest share of the shifts a kick ruins."""
-        max_ruin_count: int
-        """The most shifts a kick ruins."""
-        polish_steps: int
-        """Steps of hill climbing with small moves after a kick."""
 
     perturbation: Perturbation
     """When a stalled search is kicked, and the kick: a large ruin & recreate taken whatever it scores."""
@@ -383,7 +341,7 @@ class SolverConfig:
     strategies: Strategies
     """A step's move: built-in strategies, each with its weight as its share of steps."""
 
-    class CustomMoves:
+    class CustomMoves(_settings.CustomMoves):
         """``config.custom_moves``: A step's move: this use case's own moves, each with an equal part of their share of steps (one part stays with the small moves); and your own in C++ (`libraries`)."""
 
         guided: bool
@@ -421,12 +379,6 @@ class SolverConfig:
         employee with a hard violation. Useful only when an open shift costs less than a filled one, so put
         ``unassigned_shifts_cost`` on soft.
         """
-        libraries: Sequence[MoveLibrary]
-        """Moves of your own in C++, from `optimaru.moves.build` or `optimaru.moves.load`. None by default. See
-        docs/move-libraries.md.
-        """
-        library_share: float
-        """The part of all steps, 0 to 1, that the libraries' moves take together (0.1)."""
 
     custom_moves: CustomMoves
     """A step's move: this use case's own moves, each with an equal part of their share of steps (one part stays
@@ -479,32 +431,22 @@ class SolverConfig:
     acceptance: Acceptance
     """Whether the candidate becomes the current solution."""
 
-    class RuinRecreate:
+    class RuinRecreate(_settings.RuinRecreate):
         """``config.ruin_recreate``: The ruin operators, their adaptive selection and the repair, shared by the kick and the strategies that ruin."""
 
-        operator_decay: float
-        """How slowly the operator weights adapt; higher = slower."""
-        rewards: list[float]
-        """Rewards for the outcomes new best, better, accepted and rejected."""
         employee_ruin: bool
         """Ruin the shifts of employees with violations. Needs custom_moves.guided and perturbation.enabled."""
 
     ruin_recreate: RuinRecreate
     """The ruin operators, their adaptive selection and the repair, shared by the kick and the strategies that ruin."""
 
-    class Run:
+    class Run(_settings.Run):
         """``config.run``: Seeds, parallel starts and debugging aids."""
 
-        random_seed: int
-        """The same seed gives the same search. With several starts and a target, the start that reaches it first
-        can differ between runs.
-        """
         parallel_solver_count: int
         """Independent parallel starts (seed + i each); the best final score wins. A start that reaches
         `stop.target_score` stops the others. Ignored when `Solver.solve` gets a calculator.
         """
-        full_assert: bool
-        """Check every incremental score against a full recompute (debugging, much slower)."""
         on_new_best: Callable[[int, Score], None] | None
         """Called with (step, score) on every new best solution, on the solving thread. It takes the GIL, which
         solve() releases.

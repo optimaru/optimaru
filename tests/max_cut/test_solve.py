@@ -236,7 +236,7 @@ def test_inputs_of_the_wrong_type_are_refused():
 
 
 def test_stop_at_first_feasible_has_no_soft_floor(monkeypatch):
-    """The engine gets best_score_limit (0, -inf), so that no soft score, however low, misses the stop."""
+    """The engine gets the target score (0, -inf), so that no soft score, however low, misses the stop."""
     import optimaru.max_cut as package
 
     seen = []

@@ -16,6 +16,7 @@
 #include "pdp/model/haversine.hpp"
 #include "pdp/score/calculation/score_calculator.hpp"
 #include "pdp/solver.hpp"
+#include "optimaru/python/config_binding.hpp"
 #include "optimaru/python/constraint_binding.hpp"
 #include "optimaru/python/placement_binding.hpp"
 #include "optimaru/python/score_binding.hpp"
@@ -300,8 +301,12 @@ PYBIND11_MODULE(_core, m) {
     optimaru::python::bind_solver_config(
             py::class_<Solver::Config>(m, "SolverConfig", py::module_local()))
             .def(py::init<>())
+            .def_readwrite("construction.first_fit_decreasing",
+                           &Solver::Config::first_fit_decreasing)
+            .def_readwrite("construction.pair_heuristic",
+                           &Solver::Config::pair_construction_heuristic)
             .def_property(
-                    "best_score_limit",
+                    "stop.target_score",
                     [](const Solver::Config& c) {
                         return py::make_tuple(c.target_score.hard, c.target_score.medium,
                                               c.target_score.soft);
@@ -311,64 +316,70 @@ PYBIND11_MODULE(_core, m) {
                         c.target_score =
                                 Score{std::get<0>(hms), std::get<1>(hms), std::get<2>(hms)};
                     })
-            .def_readwrite("first_fit_decreasing", &Solver::Config::first_fit_decreasing)
-            .def_readwrite("pair_construction_heuristic",
-                           &Solver::Config::pair_construction_heuristic)
-            .def_readwrite("relocate_move_weight", &Solver::Config::relocate_weight)
-            .def_readwrite("list_swap_move_weight", &Solver::Config::list_swap_weight)
-            .def_readwrite("two_opt_move_weight", &Solver::Config::two_opt_weight)
-            .def_readwrite("or_opt_move_weight", &Solver::Config::or_opt_weight)
-            .def_readwrite("tail_swap_move_weight", &Solver::Config::tail_swap_weight)
-            .def_readwrite("inter_exchange_move_weight", &Solver::Config::cross_exchange_weight)
-            .def_readwrite("inter_exchange_max_segment", &Solver::Config::cross_exchange_max_run)
-            .def_readwrite("pair_moves", &Solver::Config::pair_moves)
-            .def_readwrite("pair_exchange_moves", &Solver::Config::pair_exchange_moves)
-            .def_readwrite("pair_exchange_min_nodes", &Solver::Config::pair_exchange_min_nodes)
-            .def_readwrite("pair_repair_probability", &Solver::Config::pair_repair_probability)
-            .def_readwrite("pair_assignment_probability",
-                           &Solver::Config::pair_assignment_probability)
-            .def_readwrite("request_ruin_recreate", &Solver::Config::request_ruin_recreate)
+            .def_readwrite("strategies.route_elimination_weight",
+                           &Solver::Config::route_elimination_weight)
+            .def_readwrite("strategies.route_elimination_max_size",
+                           &Solver::Config::route_elimination_max_size)
+            .def_readwrite("strategies.descent_weight", &Solver::Config::descent_weight)
+            .def_readwrite("strategies.descent_max_sweeps", &Solver::Config::descent_max_sweeps)
+            .def_readwrite("custom_moves.bundle", &Solver::Config::bundle_moves)
             .def_property(
-                    "request_ruin_max_requests",
-                    [](const Solver::Config& c) { return c.request_ruin_max_requests; },
-                    [](Solver::Config& c, int count) {
-                        if (count <= 0) {
-                            throw py::value_error("request_ruin_max_requests must be positive");
-                        }
-                        c.request_ruin_max_requests = count;
-                    })
-            .def_readwrite("bundle_moves", &Solver::Config::bundle_moves)
-            .def_property(
-                    "bundle_max_requests",
+                    "custom_moves.bundle_max_requests",
                     [](const Solver::Config& c) { return c.bundle_max_requests; },
                     [](Solver::Config& c, int count) {
                         if (count <= 0) {
-                            throw py::value_error("bundle_max_requests must be positive");
+                            throw py::value_error(
+                                    "custom_moves.bundle_max_requests must be positive");
                         }
                         c.bundle_max_requests = count;
                     })
-            .def_readwrite("pair_ruin", &Solver::Config::pair_ruin)
-            .def_readwrite("descent_weight", &Solver::Config::descent_weight)
-            .def_readwrite("descent_max_sweeps", &Solver::Config::descent_max_sweeps)
-            .def_readwrite("route_elimination_weight", &Solver::Config::route_elimination_weight)
-            .def_readwrite("route_elimination_max_size",
-                           &Solver::Config::route_elimination_max_size)
-            .def_readwrite("ruin_recreate_selection_type",
+            .def_readwrite("custom_moves.pair", &Solver::Config::pair_moves)
+            .def_readwrite("custom_moves.pair_assignment_probability",
+                           &Solver::Config::pair_assignment_probability)
+            .def_readwrite("custom_moves.pair_repair_probability",
+                           &Solver::Config::pair_repair_probability)
+            .def_readwrite("custom_moves.pair_exchange", &Solver::Config::pair_exchange_moves)
+            .def_readwrite("custom_moves.pair_exchange_min_nodes",
+                           &Solver::Config::pair_exchange_min_nodes)
+            .def_readwrite("moves.relocate_weight", &Solver::Config::relocate_weight)
+            .def_readwrite("moves.list_swap_weight", &Solver::Config::list_swap_weight)
+            .def_readwrite("moves.two_opt_weight", &Solver::Config::two_opt_weight)
+            .def_readwrite("moves.or_opt_weight", &Solver::Config::or_opt_weight)
+            .def_readwrite("moves.tail_swap_weight", &Solver::Config::tail_swap_weight)
+            .def_readwrite("moves.inter_exchange_weight", &Solver::Config::cross_exchange_weight)
+            .def_readwrite("moves.inter_exchange_max_segment",
+                           &Solver::Config::cross_exchange_max_run)
+            .def_readwrite("selection.driving_time_nearby", &Solver::Config::driving_time_nearby)
+            .def_readwrite("selection.driving_time_nearby_size",
+                           &Solver::Config::driving_time_nearby_size)
+            .def_readwrite("selection.driving_time_nearby_probability",
+                           &Solver::Config::driving_time_nearby_probability)
+            .def_readwrite("ruin_recreate.selection_type",
                            &Solver::Config::ruin_recreate_selection_type)
-            .def_readwrite("ruin_recreate_selection_segment_length",
+            .def_readwrite("ruin_recreate.selection_segment_length",
                            &Solver::Config::ruin_recreate_selection_segment_length)
-            .def_readwrite("ruin_recreate_selection_alpha",
+            .def_readwrite("ruin_recreate.selection_alpha",
                            &Solver::Config::ruin_recreate_selection_alpha)
-            .def_readwrite("sisr_ruin", &Solver::Config::sisr_ruin)
-            .def_readwrite("route_ruin", &Solver::Config::route_ruin)
-            .def_readwrite("sisr_max_string_removals", &Solver::Config::sisr_max_string_removals)
-            .def_readwrite("sisr_max_string_size", &Solver::Config::sisr_max_string_size)
-            .def_readwrite("regret_k", &Solver::Config::regret_k)
-            .def_readwrite("blink_rate", &Solver::Config::blink_rate)
-            .def_readwrite("driving_time_nearby", &Solver::Config::driving_time_nearby)
-            .def_readwrite("driving_time_nearby_size", &Solver::Config::driving_time_nearby_size)
-            .def_readwrite("driving_time_nearby_probability",
-                           &Solver::Config::driving_time_nearby_probability);
+            .def_readwrite("ruin_recreate.sisr_ruin", &Solver::Config::sisr_ruin)
+            .def_readwrite("ruin_recreate.sisr_max_string_removals",
+                           &Solver::Config::sisr_max_string_removals)
+            .def_readwrite("ruin_recreate.sisr_max_string_size",
+                           &Solver::Config::sisr_max_string_size)
+            .def_readwrite("ruin_recreate.route_ruin", &Solver::Config::route_ruin)
+            .def_readwrite("ruin_recreate.request_ruin", &Solver::Config::request_ruin_recreate)
+            .def_property(
+                    "ruin_recreate.request_ruin_max_requests",
+                    [](const Solver::Config& c) { return c.request_ruin_max_requests; },
+                    [](Solver::Config& c, int count) {
+                        if (count <= 0) {
+                            throw py::value_error(
+                                    "ruin_recreate.request_ruin_max_requests must be positive");
+                        }
+                        c.request_ruin_max_requests = count;
+                    })
+            .def_readwrite("ruin_recreate.pair_ruin", &Solver::Config::pair_ruin)
+            .def_readwrite("ruin_recreate.regret_k", &Solver::Config::regret_k)
+            .def_readwrite("ruin_recreate.blink_rate", &Solver::Config::blink_rate);
 
     py::class_<Solver>(m, "Solver", py::module_local())
             .def(py::init<>())

@@ -17,6 +17,7 @@
 #include "es/model/domain.hpp"
 #include "es/score/calculation/score_calculator.hpp"
 #include "es/solver.hpp"
+#include "optimaru/python/config_binding.hpp"
 #include "optimaru/python/constraint_binding.hpp"
 #include "optimaru/python/placement_binding.hpp"
 #include "optimaru/python/score_binding.hpp"
@@ -549,86 +550,93 @@ PYBIND11_MODULE(_core, m) {
             py::class_<Solver::Config>(m, "SolverConfig", py::module_local()),
             /*late_acceptance_auto=*/false)
             .def(py::init<>())
-            .def_readwrite("guided_moves", &Solver::Config::guided_moves)
-            .def_readwrite("employee_greedy_construction",
+            .def_readwrite("construction.employee_greedy",
                            &Solver::Config::employee_greedy_construction)
             .def_property(
-                    "greedy_repair_budget_fraction",
+                    "construction.greedy_repair_budget_fraction",
                     [](const Solver::Config& c) { return c.greedy_repair_budget_fraction; },
                     [](Solver::Config& c, double fraction) {
                         if (fraction < 0.0 || fraction >= 0.9)
                             throw py::value_error(
-                                    "greedy_repair_budget_fraction must be in [0, 0.9)");
+                                    "construction.greedy_repair_budget_fraction must be in [0, "
+                                    "0.9)");
                         c.greedy_repair_budget_fraction = fraction;
                     })
-            .def_readwrite("descent_weight", &Solver::Config::descent_weight)
-            .def_readwrite("descent_max_sweeps", &Solver::Config::descent_max_sweeps)
-            .def_readwrite("change_move_weight", &Solver::Config::change_weight)
-            .def_readwrite("swap_move_weight", &Solver::Config::swap_weight)
-            .def_readwrite("nearby_shifts", &Solver::Config::nearby_shifts)
+            .def_readwrite("strategies.descent_weight", &Solver::Config::descent_weight)
+            .def_readwrite("strategies.descent_max_sweeps", &Solver::Config::descent_max_sweeps)
             .def_property(
-                    "nearby_shifts_probability",
+                    "custom_moves.share",
+                    [](const Solver::Config& c) { return c.custom_move_probability; },
+                    [](Solver::Config& c, double probability) {
+                        if (probability < 0.0 || probability > 1.0)
+                            throw py::value_error("custom_moves.share must be between 0 and 1");
+                        c.custom_move_probability = probability;
+                    })
+            .def_readwrite("custom_moves.employee_day_repair",
+                           &Solver::Config::employee_day_repair_moves)
+            .def_readwrite("custom_moves.employee_run_repair",
+                           &Solver::Config::employee_run_repair_moves)
+            .def_property(
+                    "custom_moves.employee_run_repair_max_days",
+                    [](const Solver::Config& c) { return c.employee_run_repair_max_days; },
+                    [](Solver::Config& c, int days) {
+                        if (days <= 0)
+                            throw py::value_error(
+                                    "custom_moves.employee_run_repair_max_days must be positive");
+                        c.employee_run_repair_max_days = days;
+                    })
+            .def_readwrite("custom_moves.employee_unassign",
+                           &Solver::Config::employee_unassign_moves)
+            .def_readwrite("custom_moves.employee_window", &Solver::Config::employee_window_moves)
+            .def_property(
+                    "custom_moves.employee_window_max_days",
+                    [](const Solver::Config& c) { return c.employee_window_max_days; },
+                    [](Solver::Config& c, int days) {
+                        if (days <= 0)
+                            throw py::value_error(
+                                    "custom_moves.employee_window_max_days must be positive");
+                        c.employee_window_max_days = days;
+                    })
+            .def_property(
+                    "custom_moves.employee_window_partners",
+                    [](const Solver::Config& c) { return c.employee_window_partners; },
+                    [](Solver::Config& c, int partners) {
+                        if (partners <= 0)
+                            throw py::value_error(
+                                    "custom_moves.employee_window_partners must be positive");
+                        c.employee_window_partners = partners;
+                    })
+            .def_readwrite("custom_moves.employee_window_eligible_partners",
+                           &Solver::Config::employee_window_eligible_partners)
+            .def_readwrite("custom_moves.guided", &Solver::Config::guided_moves)
+            .def_readwrite("custom_moves.smart_change", &Solver::Config::smart_change_moves)
+            .def_property(
+                    "custom_moves.smart_change_candidate_count",
+                    [](const Solver::Config& c) { return c.smart_change_candidate_count; },
+                    [](Solver::Config& c, int count) {
+                        if (count <= 0)
+                            throw py::value_error(
+                                    "custom_moves.smart_change_candidate_count must be positive");
+                        c.smart_change_candidate_count = count;
+                    })
+            .def_readwrite("moves.change_weight", &Solver::Config::change_weight)
+            .def_readwrite("moves.swap_weight", &Solver::Config::swap_weight)
+            .def_readwrite("moves.relocate_weight", &Solver::Config::relocate_weight)
+            .def_readwrite("moves.list_swap_weight", &Solver::Config::list_swap_weight)
+            .def_readwrite("moves.two_opt_weight", &Solver::Config::two_opt_weight)
+            .def_readwrite("moves.or_opt_weight", &Solver::Config::or_opt_weight)
+            .def_readwrite("moves.tail_swap_weight", &Solver::Config::tail_swap_weight)
+            .def_readwrite("selection.nearby_shifts", &Solver::Config::nearby_shifts)
+            .def_property(
+                    "selection.nearby_shifts_probability",
                     [](const Solver::Config& c) { return c.nearby_shifts_probability; },
                     [](Solver::Config& c, double probability) {
                         if (probability < 0.0 || probability > 1.0)
                             throw py::value_error(
-                                    "nearby_shifts_probability must be between 0 and 1");
+                                    "selection.nearby_shifts_probability must be between 0 and 1");
                         c.nearby_shifts_probability = probability;
                     })
-            .def_readwrite("smart_change_moves", &Solver::Config::smart_change_moves)
-            .def_property(
-                    "smart_change_candidate_count",
-                    [](const Solver::Config& c) { return c.smart_change_candidate_count; },
-                    [](Solver::Config& c, int count) {
-                        if (count <= 0)
-                            throw py::value_error("smart_change_candidate_count must be positive");
-                        c.smart_change_candidate_count = count;
-                    })
-            .def_readwrite("employee_day_repair_moves", &Solver::Config::employee_day_repair_moves)
-            .def_readwrite("employee_run_repair_moves", &Solver::Config::employee_run_repair_moves)
-            .def_property(
-                    "employee_run_repair_max_days",
-                    [](const Solver::Config& c) { return c.employee_run_repair_max_days; },
-                    [](Solver::Config& c, int days) {
-                        if (days <= 0)
-                            throw py::value_error("employee_run_repair_max_days must be positive");
-                        c.employee_run_repair_max_days = days;
-                    })
-            .def_readwrite("employee_window_moves", &Solver::Config::employee_window_moves)
-            .def_property(
-                    "employee_window_max_days",
-                    [](const Solver::Config& c) { return c.employee_window_max_days; },
-                    [](Solver::Config& c, int days) {
-                        if (days <= 0)
-                            throw py::value_error("employee_window_max_days must be positive");
-                        c.employee_window_max_days = days;
-                    })
-            .def_property(
-                    "employee_window_partners",
-                    [](const Solver::Config& c) { return c.employee_window_partners; },
-                    [](Solver::Config& c, int partners) {
-                        if (partners <= 0)
-                            throw py::value_error("employee_window_partners must be positive");
-                        c.employee_window_partners = partners;
-                    })
-            .def_readwrite("employee_window_eligible_partners",
-                           &Solver::Config::employee_window_eligible_partners)
-            .def_property(
-                    "custom_move_probability",
-                    [](const Solver::Config& c) { return c.custom_move_probability; },
-                    [](Solver::Config& c, double probability) {
-                        if (probability < 0.0 || probability > 1.0)
-                            throw py::value_error(
-                                    "custom_move_probability must be between 0 and 1");
-                        c.custom_move_probability = probability;
-                    })
-            .def_readwrite("employee_ruin_moves", &Solver::Config::employee_ruin_moves)
-            .def_readwrite("employee_unassign_moves", &Solver::Config::employee_unassign_moves)
-            .def_readwrite("relocate_move_weight", &Solver::Config::relocate_weight)
-            .def_readwrite("list_swap_move_weight", &Solver::Config::list_swap_weight)
-            .def_readwrite("two_opt_move_weight", &Solver::Config::two_opt_weight)
-            .def_readwrite("or_opt_move_weight", &Solver::Config::or_opt_weight)
-            .def_readwrite("tail_swap_move_weight", &Solver::Config::tail_swap_weight);
+            .def_readwrite("ruin_recreate.employee_ruin", &Solver::Config::employee_ruin_moves);
 
     py::class_<Solver>(m, "Solver", py::module_local())
             .def(py::init<>())

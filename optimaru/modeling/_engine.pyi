@@ -3,11 +3,11 @@
 Not for direct use: `optimaru.modeling` checks a model and calls these with its description (a dict).
 """
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable
 from enum import Enum
 from typing import Any
 
-from optimaru.moves import MoveLibrary
+from .. import _settings
 
 MEDIUM_UNIT: float
 
@@ -29,6 +29,7 @@ class SolverConfig:
     def __init__(
         self,
         *,
+        construction: dict[str, object] | None = None,
         stop: dict[str, object] | None = None,
         perturbation: dict[str, object] | None = None,
         strategies: dict[str, object] | None = None,
@@ -44,15 +45,15 @@ class SolverConfig:
         """Every setting by group and name."""
         ...
 
-    class Stop:
+    class Construction(_settings.Construction):
+        """``config.construction``: The first solution s0."""
+
+    construction: Construction
+    """The first solution s0."""
+
+    class Stop(_settings.Stop):
         """``config.stop``: When the search stops: the first limit reached."""
 
-        time_limit_seconds: float
-        """Wall-clock budget (30 s by default). 0 returns the construction (or the warm start) unchanged."""
-        unimproved_time_limit_seconds: float
-        step_limit: int
-        """0 = no step limit."""
-        unimproved_step_limit: int
         target_score: tuple[int, float]
         """(hard, soft), with medium folded into soft as medium * 1e9 + soft: stop once the best score reaches
         this. (0, -inf) stops at the first feasible solution.
@@ -61,16 +62,8 @@ class SolverConfig:
     stop: Stop
     """When the search stops: the first limit reached."""
 
-    class Perturbation:
+    class Perturbation(_settings.Perturbation):
         """``config.perturbation``: When a stalled search is kicked, and the kick: a large ruin & recreate taken whatever it scores."""
-
-        enabled: bool
-        """On by default."""
-        unimproved_steps: int
-        min_ruin_fraction: float
-        max_ruin_fraction: float
-        max_ruin_count: int
-        polish_steps: int
 
     perturbation: Perturbation
     """When a stalled search is kicked, and the kick: a large ruin & recreate taken whatever it scores."""
@@ -93,15 +86,8 @@ class SolverConfig:
     strategies: Strategies
     """A step's move: built-in strategies, each with its weight as its share of steps."""
 
-    class CustomMoves:
+    class CustomMoves(_settings.CustomMoves):
         """``config.custom_moves``: A step's move: your own moves in C++ (`optimaru.moves`), by their share of all steps."""
-
-        libraries: Sequence[MoveLibrary]
-        """Moves of your own in C++, from `optimaru.moves.build` or `optimaru.moves.load`. None by default. See
-        docs/move-libraries.md.
-        """
-        library_share: float
-        """The part of all steps, 0 to 1, that the libraries' moves take together (0.1)."""
 
     custom_moves: CustomMoves
     """A step's move: your own moves in C++ (`optimaru.moves`), by their share of all steps."""
@@ -156,24 +142,19 @@ class SolverConfig:
     acceptance: Acceptance
     """Whether the candidate becomes the current solution."""
 
-    class RuinRecreate:
+    class RuinRecreate(_settings.RuinRecreate):
         """``config.ruin_recreate``: The ruin operators' adaptive selection, shared by the kick and the strategies that ruin."""
-
-        operator_decay: float
-        rewards: list[float]
 
     ruin_recreate: RuinRecreate
     """The ruin operators' adaptive selection, shared by the kick and the strategies that ruin."""
 
-    class Run:
+    class Run(_settings.Run):
         """``config.run``: Seeds and debugging aids."""
 
-        random_seed: int
         parallel_solver_count: int
         """Independent starts, each on its own thread; the best one wins. More than 1 needs a native copy of every
         constraint (`optimaru.modeling.Model.constraint`).
         """
-        full_assert: bool
         on_new_best: Callable[[int, Any], None] | None
         """Called as on_new_best(step, score); `optimaru.modeling.solve` hands it a `optimaru.modeling.Score`."""
 

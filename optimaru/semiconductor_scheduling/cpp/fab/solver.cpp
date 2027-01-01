@@ -82,9 +82,9 @@ void abandonSearch(SemiconductorSchedule& schedule) {
 void validate(const Solver::Config& config) {
     optimaru::check_config(config);
     if (config.parallel_solver_count < 1)
-        throw std::invalid_argument("parallel_solver_count must be positive");
+        throw std::invalid_argument("run.parallel_solver_count must be positive");
     if (config.machine_move_probability < 0.0 || config.machine_move_probability > 1.0)
-        throw std::invalid_argument("machine_move_probability must be in [0, 1]");
+        throw std::invalid_argument("selection.machine_move_probability must be in [0, 1]");
 }
 
 // The value of a change move: another machine at the same rank, or the same machine with a small

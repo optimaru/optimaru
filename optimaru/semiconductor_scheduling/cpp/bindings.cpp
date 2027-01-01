@@ -14,6 +14,7 @@
 #include "fab/model/domain.hpp"
 #include "fab/score/calculation/score_calculator.hpp"
 #include "fab/solver.hpp"
+#include "optimaru/python/config_binding.hpp"
 #include "optimaru/python/constraint_binding.hpp"
 #include "optimaru/python/placement_binding.hpp"
 
@@ -335,18 +336,19 @@ PYBIND11_MODULE(_core, m) {
     optimaru::python::bind_solver_config(
             py::class_<Solver::Config>(m, "SolverConfig", py::module_local()))
             .def(py::init<>())
-            .def_readwrite("change_move_weight", &Solver::Config::change_weight)
-            .def_readwrite("swap_move_weight", &Solver::Config::swap_weight)
+            .def_readwrite("custom_moves.share", &Solver::Config::custom_move_probability)
+            .def_readwrite("custom_moves.priority_swap", &Solver::Config::priority_swap_moves)
+            .def_readwrite("moves.change_weight", &Solver::Config::change_weight)
+            .def_readwrite("moves.swap_weight", &Solver::Config::swap_weight)
             .def_property(
-                    "machine_move_probability",
+                    "selection.machine_move_probability",
                     [](const Solver::Config& c) { return c.machine_move_probability; },
                     [](Solver::Config& c, double p) {
                         if (!(p >= 0.0 && p <= 1.0))
-                            throw py::value_error("machine_move_probability must be in [0, 1]");
+                            throw py::value_error(
+                                    "selection.machine_move_probability must be in [0, 1]");
                         c.machine_move_probability = p;
-                    })
-            .def_readwrite("priority_swap_moves", &Solver::Config::priority_swap_moves)
-            .def_readwrite("custom_move_probability", &Solver::Config::custom_move_probability);
+                    });
 
     py::class_<Solver>(m, "Solver", py::module_local())
             .def(py::init<>())

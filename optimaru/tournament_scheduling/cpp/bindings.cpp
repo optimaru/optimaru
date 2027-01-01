@@ -8,6 +8,7 @@
 #include <utility>
 #include <vector>
 
+#include "optimaru/python/config_binding.hpp"
 #include "optimaru/python/constraint_binding.hpp"
 #include "optimaru/python/placement_binding.hpp"
 #include "optimaru/python/score_binding.hpp"
@@ -139,12 +140,12 @@ PYBIND11_MODULE(_core, m) {
     optimaru::python::bind_solver_config(
             py::class_<Solver::Config>(m, "SolverConfig", py::module_local()))
             .def(py::init<>())
-            .def_readwrite("change_move_weight", &Solver::Config::change_weight)
-            .def_readwrite("swap_move_weight", &Solver::Config::swap_weight)
-            .def_readwrite("descent_weight", &Solver::Config::descent_weight)
-            .def_readwrite("custom_move_probability", &Solver::Config::custom_move_probability)
-            .def_readwrite("value_recommender", &Solver::Config::value_hint)
-            .def_readwrite("team_count_moves", &Solver::Config::team_count_moves);
+            .def_readwrite("strategies.descent_weight", &Solver::Config::descent_weight)
+            .def_readwrite("custom_moves.share", &Solver::Config::custom_move_probability)
+            .def_readwrite("custom_moves.team_count", &Solver::Config::team_count_moves)
+            .def_readwrite("moves.change_weight", &Solver::Config::change_weight)
+            .def_readwrite("moves.swap_weight", &Solver::Config::swap_weight)
+            .def_readwrite("selection.value_recommender", &Solver::Config::value_hint);
 
     py::class_<Solver>(m, "Solver", py::module_local())
             .def(py::init<>())

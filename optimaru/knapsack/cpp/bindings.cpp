@@ -15,6 +15,7 @@
 #include "ks/model/domain.hpp"
 #include "ks/score/calculation/score_calculator.hpp"
 #include "ks/solver.hpp"
+#include "optimaru/python/config_binding.hpp"
 #include "optimaru/python/constraint_binding.hpp"
 #include "optimaru/python/placement_binding.hpp"
 #include "optimaru/python/score_binding.hpp"
@@ -151,13 +152,13 @@ PYBIND11_MODULE(_core, m) {
     optimaru::python::bind_solver_config(
             py::class_<Solver::Config>(m, "SolverConfig", py::module_local()))
             .def(py::init<>())
-            .def_readwrite("change_move_weight", &Solver::Config::change_weight)
-            .def_readwrite("swap_move_weight", &Solver::Config::swap_weight)
             // Weight of the best-improvement descent. 0 = off.
-            .def_readwrite("descent_weight", &Solver::Config::descent_weight)
-            .def_readwrite("nearby_probability", &Solver::Config::nearby_probability)
-            .def_readwrite("nearby_size", &Solver::Config::nearby_size)
-            .def_readwrite("core_repack_moves", &Solver::Config::core_repack_moves);
+            .def_readwrite("strategies.descent_weight", &Solver::Config::descent_weight)
+            .def_readwrite("custom_moves.core_repack", &Solver::Config::core_repack_moves)
+            .def_readwrite("moves.change_weight", &Solver::Config::change_weight)
+            .def_readwrite("moves.swap_weight", &Solver::Config::swap_weight)
+            .def_readwrite("selection.nearby_size", &Solver::Config::nearby_size)
+            .def_readwrite("selection.nearby_probability", &Solver::Config::nearby_probability);
 
     py::class_<Solver>(m, "Solver", py::module_local())
             .def(py::init<>())

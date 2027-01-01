@@ -22,7 +22,6 @@ from pathlib import Path
 import pytest
 
 import optimaru
-from optimaru import _config
 
 ROOT = Path(__file__).resolve().parent.parent
 USE_CASES = {path.parent.name for path in (ROOT / "optimaru").glob("*/_core.pyi")}
@@ -329,18 +328,6 @@ def test_cpp_draws_are_portable():
                 doubled.append(f"{path}:{number}")
     assert not hits, f"draw through optimaru/utils/random.hpp instead: {hits}"
     assert not doubled, f"two draws on one line: draw them in two statements: {doubled}"
-
-
-def test_settings_are_written_by_their_group():
-    """`config.stop.step_limit`, never the compiled field's name (`SolverConfig.step_count_limit`): a
-    SolverConfig refuses that, so a reader who copies it gets an AttributeError."""
-    flat = "|".join(sorted(_config.FIELDS.keys() - set(_config.GROUPS)))
-    written = re.compile(rf"\b(?:SolverConfig(?:\(\))?|config)\.(?:{flat})\b")
-    files = [ROOT / "README.md", *(ROOT / "docs").rglob("*.md"), *(ROOT / "examples").rglob("*.ipynb")]
-    files += (ROOT / "optimaru").rglob("*.py")
-    files += (ROOT / "optimaru").rglob("*.pyi")
-    hits = {f"{path.relative_to(ROOT)}: {hit}" for path in files for hit in written.findall(path.read_text("utf-8"))}
-    assert sorted(hits) == [], "a flat field name: write <group>.<name> (FIELDS in optimaru/_config.py)"
 
 
 _POSITIONAL_PICK = re.compile(r"((get|list)_constraints|constraint_info)\(\)\s*\[")

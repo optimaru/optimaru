@@ -24,6 +24,7 @@
 // mirror.
 
 #include <pybind11/pybind11.h>
+#include <pybind11/stl.h>
 
 #include <algorithm>
 #include <cmath>
@@ -45,7 +46,6 @@
 #include "optimaru/utils/worker_threads.hpp"
 #include "optimaru/python/level_guard.hpp"
 #include "optimaru/python/names.hpp"
-#include "optimaru/python/solver_config.hpp"  // seconds_to_millis, bind_config_copy
 
 namespace optimaru {
 namespace python {

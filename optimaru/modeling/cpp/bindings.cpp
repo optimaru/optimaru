@@ -16,7 +16,7 @@
 #include "modeling/model.hpp"
 #include "modeling/risk.hpp"
 #include "modeling/solver.hpp"
-#include "optimaru/python/solver_config.hpp"
+#include "optimaru/python/config_binding.hpp"
 
 namespace py = pybind11;
 using namespace modeling;
@@ -125,19 +125,20 @@ PYBIND11_MODULE(_engine, m) {
     optimaru::python::bind_acceptor_type(m);
     optimaru::python::bind_solver_config(py::class_<Config>(m, "SolverConfig", py::module_local()))
             .def(py::init<>())
-            .def_readwrite("change_move_weight", &Config::change_weight)
-            .def_readwrite("swap_move_weight", &Config::swap_weight)
-            .def_readwrite("relocate_move_weight", &Config::relocate_weight)
-            .def_readwrite("list_swap_move_weight", &Config::list_swap_weight)
-            .def_readwrite("two_opt_move_weight", &Config::two_opt_weight)
-            .def_readwrite("or_opt_move_weight", &Config::or_opt_weight)
-            .def_readwrite("tail_swap_move_weight", &Config::tail_swap_weight)
-            .def_readwrite("descent_weight", &Config::descent_weight)
-            .def_readwrite("iterated_local_search_weight", &Config::iterated_local_search_weight)
-            .def_readwrite("iterated_local_search_max_evaluations",
+            .def_readwrite("strategies.iterated_local_search_weight",
+                           &Config::iterated_local_search_weight)
+            .def_readwrite("strategies.iterated_local_search_max_evaluations",
                            &Config::iterated_local_search_max_evaluations)
-            .def_readwrite("nearby_size", &Config::nearby_size)
-            .def_readwrite("nearby_probability", &Config::nearby_probability);
+            .def_readwrite("strategies.descent_weight", &Config::descent_weight)
+            .def_readwrite("moves.change_weight", &Config::change_weight)
+            .def_readwrite("moves.swap_weight", &Config::swap_weight)
+            .def_readwrite("moves.relocate_weight", &Config::relocate_weight)
+            .def_readwrite("moves.list_swap_weight", &Config::list_swap_weight)
+            .def_readwrite("moves.two_opt_weight", &Config::two_opt_weight)
+            .def_readwrite("moves.or_opt_weight", &Config::or_opt_weight)
+            .def_readwrite("moves.tail_swap_weight", &Config::tail_swap_weight)
+            .def_readwrite("selection.nearby_size", &Config::nearby_size)
+            .def_readwrite("selection.nearby_probability", &Config::nearby_probability);
 
     m.def(
             "solve_assignment",

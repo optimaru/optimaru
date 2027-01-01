@@ -79,6 +79,21 @@
 - **C++: distances on the globe are in the engine.** `optimaru::haversine_meters` and
   `optimaru::smallest_enclosing_radius` (`optimaru/score/constraint/geo.hpp`) replace `detail::haversineMeters` and
   `detail::smallestEnclosingRadius` of vehicle routing and of pickup and delivery, with the same results.
+- **C++: the binding of the solver settings is `optimaru/python/config_binding.hpp`.** It had the name of
+  `optimaru/solver_config.hpp`. A `bindings.cpp` that calls `bind_solver_config` includes it itself;
+  `constraint_binding.hpp` no longer does.
+- **A solver setting has one name in Python and in the binding.** `bindings.cpp` binds it under its path,
+  `"stop.time_limit_seconds"`, and the table that translated the names is gone. A flat name from before 0.8.0
+  (`spent_limit_seconds`) gets the message of any unknown name instead of its new place, a wrong value in a C++ `Config`
+  is refused with the Python path (`acceptance.entity_tabu_size must be >= 0`), and a group's settings are printed
+  and listed by `to_dict()` in the order they are bound. A build binds its own settings the same way; `_optimaru_fields`
+  is gone.
+- **The stubs and the reference pages list every setting.** Those that all use cases have are declared once, in
+  `optimaru/_settings.pyi`, each with a text; `perturbation`, `run.random_seed` and others had none and were missing
+  from the pages. The stubs of `optimaru.modeling` and `school_timetabling._core.canon` lacked the `construction` group,
+  and the quickstart's said that `run.random_seed = 0` is a random seed: it is a seed like any other.
+- **C++: `optimaru::SharedConfig`** holds the settings that every `Solver::Config` has whatever its score type, food
+  packaging's included, which repeated them. `SolverConfigBase<Score>` adds the target score and the callback.
 - **C++: helpers that only a `ScoreCalculator` calls are private**, in bed allocation, employee, sports league and
   tournament scheduling and the quickstart model of school timetabling.
 

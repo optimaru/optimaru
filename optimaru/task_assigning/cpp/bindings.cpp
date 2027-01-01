@@ -13,6 +13,7 @@
 #include "ta/model/domain.hpp"
 #include "ta/score/calculation/score_calculator.hpp"
 #include "ta/solver.hpp"
+#include "optimaru/python/config_binding.hpp"
 #include "optimaru/python/constraint_binding.hpp"
 #include "optimaru/python/placement_binding.hpp"
 #include "optimaru/utils/unique_ids.hpp"
@@ -237,15 +238,10 @@ PYBIND11_MODULE(_core, m) {
     optimaru::python::bind_solver_config(
             py::class_<Solver::Config>(m, "SolverConfig", py::module_local()))
             .def(py::init<>())
-            .def_readwrite("relocate_move_weight", &Solver::Config::relocate_weight)
-            .def_readwrite("list_swap_move_weight", &Solver::Config::list_swap_weight)
-            .def_readwrite("two_opt_move_weight", &Solver::Config::two_opt_weight)
-            .def_readwrite("or_opt_move_weight", &Solver::Config::or_opt_weight)
-            .def_readwrite("tail_swap_move_weight", &Solver::Config::tail_swap_weight)
             // (hard, soft0, soft1, soft2); INT64_MIN on soft1 or soft2 = no floor there
             // (toEngineScoreLimit).
             .def_property(
-                    "best_score_limit",
+                    "stop.target_score",
                     [](const Solver::Config& c) {
                         return py::make_tuple(c.target_score.hard, c.target_score.soft0,
                                               c.target_score.soft1, c.target_score.soft2);
@@ -254,7 +250,12 @@ PYBIND11_MODULE(_core, m) {
                        std::tuple<std::int64_t, std::int64_t, std::int64_t, std::int64_t> levels) {
                         c.target_score = Score{std::get<0>(levels), std::get<1>(levels),
                                                std::get<2>(levels), std::get<3>(levels)};
-                    });
+                    })
+            .def_readwrite("moves.relocate_weight", &Solver::Config::relocate_weight)
+            .def_readwrite("moves.list_swap_weight", &Solver::Config::list_swap_weight)
+            .def_readwrite("moves.two_opt_weight", &Solver::Config::two_opt_weight)
+            .def_readwrite("moves.or_opt_weight", &Solver::Config::or_opt_weight)
+            .def_readwrite("moves.tail_swap_weight", &Solver::Config::tail_swap_weight);
 
     py::class_<Solver>(m, "Solver", py::module_local())
             .def(py::init<>())

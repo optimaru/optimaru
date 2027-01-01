@@ -15,6 +15,7 @@
 #include "bp/model/domain.hpp"
 #include "bp/score/calculation/score_calculator.hpp"
 #include "bp/solver.hpp"
+#include "optimaru/python/config_binding.hpp"
 #include "optimaru/python/constraint_binding.hpp"
 #include "optimaru/python/placement_binding.hpp"
 #include "optimaru/python/score_binding.hpp"
@@ -137,32 +138,34 @@ PYBIND11_MODULE(_core, m) {
     optimaru::python::bind_solver_config(
             py::class_<Solver::Config>(m, "SolverConfig", py::module_local()))
             .def(py::init<>())
-            .def_readwrite("change_move_weight", &Solver::Config::change_weight)
-            .def_readwrite("swap_move_weight", &Solver::Config::swap_weight)
-            .def_readwrite("value_recommender_probability",
-                           &Solver::Config::value_recommender_probability)
             // Weight of the best-improvement descent. 0 = off.
-            .def_readwrite("descent_weight", &Solver::Config::descent_weight)
-            .def_readwrite("custom_move_probability", &Solver::Config::custom_move_probability)
-            .def_readwrite("empty_bin_moves", &Solver::Config::empty_bin_moves)
+            .def_readwrite("strategies.descent_weight", &Solver::Config::descent_weight)
+            .def_readwrite("custom_moves.share", &Solver::Config::custom_move_probability)
+            .def_readwrite("custom_moves.empty_bin", &Solver::Config::empty_bin_moves)
             .def_property(
-                    "empty_bin_candidates",
+                    "custom_moves.empty_bin_candidates",
                     [](const Solver::Config& c) { return c.empty_bin_candidates; },
                     [](Solver::Config& c, int count) {
                         if (count <= 0)
-                            throw py::value_error("empty_bin_candidates must be positive");
+                            throw py::value_error(
+                                    "custom_moves.empty_bin_candidates must be positive");
                         c.empty_bin_candidates = count;
                     })
-            .def_readwrite("repack_moves", &Solver::Config::repack_moves)
-            .def_readwrite("trade_moves", &Solver::Config::trade_moves)
-            .def_readwrite("fill_tie_break", &Solver::Config::fill_tie_break)
+            .def_readwrite("custom_moves.repack", &Solver::Config::repack_moves)
             .def_property(
-                    "repack_partner_bins",
+                    "custom_moves.repack_partner_bins",
                     [](const Solver::Config& c) { return c.repack_partner_bins; },
                     [](Solver::Config& c, int count) {
-                        if (count < 0) throw py::value_error("repack_partner_bins must be >= 0");
+                        if (count < 0)
+                            throw py::value_error("custom_moves.repack_partner_bins must be >= 0");
                         c.repack_partner_bins = count;
-                    });
+                    })
+            .def_readwrite("custom_moves.trade", &Solver::Config::trade_moves)
+            .def_readwrite("moves.change_weight", &Solver::Config::change_weight)
+            .def_readwrite("moves.swap_weight", &Solver::Config::swap_weight)
+            .def_readwrite("selection.value_recommender_probability",
+                           &Solver::Config::value_recommender_probability)
+            .def_readwrite("acceptance.fill_tie_break", &Solver::Config::fill_tie_break);
 
     py::class_<Solver>(m, "Solver", py::module_local())
             .def(py::init<>())

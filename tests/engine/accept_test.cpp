@@ -535,18 +535,21 @@ void testAcceptanceConfig() {
         start.record_to_record_start_gap = std::numeric_limits<double>::infinity();
         end.record_to_record_end_gap = -0.1;
         const std::string fractionWords =
-                "simulated_annealing_temperature_fraction must be finite and > 0";
+                "acceptance.simulated_annealing_temperature_fraction must be finite and > 0";
         check(refusal(AcceptingConfig{}).empty(), "check_config accepts the defaults");
-        check(refusal(tabu) == "entity_tabu_size must be >= 0" &&
-                      refusal(interval) == "step_counting_hill_climbing_size must be positive",
+        check(refusal(tabu) == "acceptance.entity_tabu_size must be >= 0" &&
+                      refusal(interval) ==
+                              "acceptance.step_counting_hill_climbing_size must be positive",
               "check_config: a negative tabu tenure, a zero recount interval");
         check(refusal(zero) == fractionWords && refusal(fraction) == fractionWords &&
                       refusal(temperature) ==
-                              "simulated_annealing_starting_temperature must be finite and >= 0" &&
-                      refusal(step) == "great_deluge_water_level_step must be finite and >= 0",
+                              "acceptance.simulated_annealing_starting_temperature must be finite "
+                              "and >= 0" &&
+                      refusal(step) ==
+                              "acceptance.great_deluge_water_level_step must be finite and >= 0",
               "check_config: a fraction, a temperature or a step that is not finite or too low");
-        check(refusal(start) == "record_to_record_start_gap must be finite and >= 0" &&
-                      refusal(end) == "record_to_record_end_gap must be finite and >= 0",
+        check(refusal(start) == "acceptance.record_to_record_start_gap must be finite and >= 0" &&
+                      refusal(end) == "acceptance.record_to_record_end_gap must be finite and >= 0",
               "check_config: each record-to-record gap, by its name");
     }
     // The automatic starting temperature: hard 0, a fraction of the start's soft magnitude, at

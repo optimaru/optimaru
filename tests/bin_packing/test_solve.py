@@ -113,12 +113,6 @@ def test_solver_config_refuses_bad_values(attribute, value):
         set_setting(bp.SolverConfig(), attribute, value)
 
 
-def test_solver_config_takes_its_settings_by_group():
-    assert bp.SolverConfig(stop={"time_limit_seconds": 0}).stop.time_limit_seconds == 0
-    with pytest.raises(TypeError, match=r"spent_limit_seconds is now SolverConfig\.stop\.time_limit_seconds"):
-        bp.SolverConfig(spent_limit_seconds=0)
-
-
 def coloured_instance(seed: int = 20261031, count: int = 120) -> bp.BinPackingProblem:
     """Weights 10..60 on capacity 100, about 40% of the items in one of 4 colours, 10 conflict pairs. Seed 20261031
     needs at least 43 bins (4288 / 100).

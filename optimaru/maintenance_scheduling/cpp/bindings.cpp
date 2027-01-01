@@ -14,6 +14,7 @@
 #include "mnt/model/domain.hpp"
 #include "mnt/score/calculation/score_calculator.hpp"
 #include "mnt/solver.hpp"
+#include "optimaru/python/config_binding.hpp"
 #include "optimaru/python/constraint_binding.hpp"
 #include "optimaru/python/placement_binding.hpp"
 #include "optimaru/python/score_binding.hpp"
@@ -237,12 +238,13 @@ PYBIND11_MODULE(_core, m) {
 
     optimaru::python::bind_solver_config(config);
     config.def(py::init<>())
-            .def_readwrite("change_move_weight", &Solver::Config::change_weight)
-            .def_readwrite("swap_move_weight", &Solver::Config::swap_weight)
-            .def_readwrite("window_value_probability", &Solver::Config::window_value_probability)
-            .def_readwrite("hot_job_probability", &Solver::Config::hot_job_probability)
-            .def_readwrite("free_crew_candidates", &Solver::Config::free_crew_candidates)
-            .def_readwrite("insert_job_moves", &Solver::Config::insert_job_moves);
+            .def_readwrite("custom_moves.insert_job", &Solver::Config::insert_job_moves)
+            .def_readwrite("moves.change_weight", &Solver::Config::change_weight)
+            .def_readwrite("moves.swap_weight", &Solver::Config::swap_weight)
+            .def_readwrite("selection.window_value_probability",
+                           &Solver::Config::window_value_probability)
+            .def_readwrite("selection.hot_job_probability", &Solver::Config::hot_job_probability)
+            .def_readwrite("selection.free_crew_candidates", &Solver::Config::free_crew_candidates);
 
     py::class_<Solver>(m, "Solver", py::module_local())
             .def(py::init<>())

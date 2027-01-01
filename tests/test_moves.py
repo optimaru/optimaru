@@ -273,24 +273,10 @@ def test_a_config_shows_its_libraries_and_no_data_has_them():
     assert config == copy.copy(config)
     config.custom_moves.library_share = 0.3
     assert config.to_dict() == knapsack.SolverConfig().to_dict()
-    for name in ("libraries", "library_share", "move_libraries"):
+    for name in ("libraries", "library_share"):
         assert name not in config.custom_moves.to_dict()
         with pytest.raises(ValueError, match=f"unknown solver parameter: custom_moves.{name}"):
             _config.set_nested(config, {"custom_moves": {name: 0}})
-
-
-def test_a_message_keeps_a_path_that_holds_a_setting_s_name(tmp_path):
-    """The compiled field is called move_libraries, and so may a folder be."""
-    knapsack = use_case_module("knapsack")
-    source = tmp_path / "move_libraries" / "wrong.cpp"
-    source.parent.mkdir()
-    source.write_text(ANY_SOLUTION.read_text())
-    model = moves._MODELS["knapsack"][0]
-    flags = [*moves.compile_flags("knapsack")[:2], "-DOPTIMARU_HEADERS_ID=knapsack_0123456789abcdef", "-O0"]
-    flags += [f'-DMODEL_HEADER="{model.header}"', f"-DMODEL_SOLUTION={model.solution}"]
-    library = moves.load(_native.compile_library(source, flags))
-    with pytest.raises(ValueError, match=re.escape(str(source))):
-        knapsack.SolverConfig().custom_moves.libraries = [library]
 
 
 def test_a_group_of_another_config_leaves_its_callback_there():

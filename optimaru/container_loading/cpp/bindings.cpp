@@ -14,6 +14,7 @@
 #include "cl/model/domain.hpp"
 #include "cl/score/calculation/score_calculator.hpp"
 #include "cl/solver.hpp"
+#include "optimaru/python/config_binding.hpp"
 #include "optimaru/python/constraint_binding.hpp"
 #include "optimaru/python/placement_binding.hpp"
 #include "optimaru/python/score_binding.hpp"
@@ -432,25 +433,27 @@ PYBIND11_MODULE(_core, m) {
     optimaru::python::bind_solver_config(
             py::class_<Solver::Config>(m, "SolverConfig", py::module_local()))
             .def(py::init<>())
-            .def_readwrite("first_fit_decreasing", &Solver::Config::first_fit_decreasing)
-            .def_readwrite("relocate_move_weight", &Solver::Config::relocate_weight)
-            .def_readwrite("list_swap_move_weight", &Solver::Config::list_swap_weight)
-            .def_readwrite("two_opt_move_weight", &Solver::Config::two_opt_weight)
-            .def_readwrite("or_opt_move_weight", &Solver::Config::or_opt_weight)
-            .def_readwrite("empty_container_moves", &Solver::Config::empty_container_moves)
+            .def_readwrite("construction.first_fit_decreasing",
+                           &Solver::Config::first_fit_decreasing)
+            .def_readwrite("custom_moves.empty_container", &Solver::Config::empty_container_moves)
             .def_property(
-                    "empty_container_candidates",
+                    "custom_moves.empty_container_candidates",
                     [](const Solver::Config& c) { return c.empty_container_candidates; },
                     [](Solver::Config& c, int count) {
                         if (count <= 0)
-                            throw py::value_error("empty_container_candidates must be positive");
+                            throw py::value_error(
+                                    "custom_moves.empty_container_candidates must be positive");
                         c.empty_container_candidates = count;
                     })
-            .def_readwrite("repack_moves", &Solver::Config::repack_moves)
-            .def_readwrite("switch_container_moves", &Solver::Config::switch_container_moves)
-            .def_readwrite("stop_order_moves", &Solver::Config::stop_order_moves)
-            .def_readwrite("nearby_probability", &Solver::Config::nearby_probability)
-            .def_readwrite("nearby_size", &Solver::Config::nearby_size);
+            .def_readwrite("custom_moves.repack", &Solver::Config::repack_moves)
+            .def_readwrite("custom_moves.stop_order", &Solver::Config::stop_order_moves)
+            .def_readwrite("custom_moves.switch_container", &Solver::Config::switch_container_moves)
+            .def_readwrite("moves.relocate_weight", &Solver::Config::relocate_weight)
+            .def_readwrite("moves.list_swap_weight", &Solver::Config::list_swap_weight)
+            .def_readwrite("moves.two_opt_weight", &Solver::Config::two_opt_weight)
+            .def_readwrite("moves.or_opt_weight", &Solver::Config::or_opt_weight)
+            .def_readwrite("selection.nearby_size", &Solver::Config::nearby_size)
+            .def_readwrite("selection.nearby_probability", &Solver::Config::nearby_probability);
 
     py::class_<Solver>(m, "Solver", py::module_local())
             .def(py::init<>())

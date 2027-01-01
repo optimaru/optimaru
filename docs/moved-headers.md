@@ -10,6 +10,7 @@ The old paths have no forwarding headers: an extension written for an earlier ve
 | `ks/move/custom/moves.hpp` | `ks/move/custom/core_repack_move.hpp` |
 | `pjs/move/custom/moves.hpp` | `pjs/move/custom/serial_schedule_move.hpp` |
 | `vrp/score/constraint/route_geometry.hpp`, `pdp/score/constraint/route_geometry.hpp` | `optimaru/score/constraint/geo.hpp` |
+| `optimaru/python/solver_config.hpp` | `optimaru/python/config_binding.hpp` |
 
 ## 0.20.0
 

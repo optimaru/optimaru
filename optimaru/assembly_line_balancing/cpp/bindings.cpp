@@ -14,6 +14,7 @@
 #include "alb/model/domain.hpp"
 #include "alb/score/calculation/score_calculator.hpp"
 #include "alb/solver.hpp"
+#include "optimaru/python/config_binding.hpp"
 #include "optimaru/python/constraint_binding.hpp"
 #include "optimaru/python/placement_binding.hpp"
 #include "optimaru/python/score_binding.hpp"
@@ -148,14 +149,14 @@ PYBIND11_MODULE(_core, m) {
     optimaru::python::bind_solver_config(
             py::class_<Solver::Config>(m, "SolverConfig", py::module_local()))
             .def(py::init<>())
-            .def_readwrite("change_move_weight", &Solver::Config::change_weight)
-            .def_readwrite("swap_move_weight", &Solver::Config::swap_weight)
-            .def_readwrite("value_recommender_probability",
-                           &Solver::Config::value_recommender_probability)
             // Weight of the best-improvement descent. 0 = off.
-            .def_readwrite("descent_weight", &Solver::Config::descent_weight)
-            .def_readwrite("custom_move_probability", &Solver::Config::custom_move_probability)
-            .def_readwrite("close_station_moves", &Solver::Config::close_station_moves);
+            .def_readwrite("strategies.descent_weight", &Solver::Config::descent_weight)
+            .def_readwrite("custom_moves.share", &Solver::Config::custom_move_probability)
+            .def_readwrite("custom_moves.close_station", &Solver::Config::close_station_moves)
+            .def_readwrite("moves.change_weight", &Solver::Config::change_weight)
+            .def_readwrite("moves.swap_weight", &Solver::Config::swap_weight)
+            .def_readwrite("selection.value_recommender_probability",
+                           &Solver::Config::value_recommender_probability);
 
     py::class_<Solver>(m, "Solver", py::module_local())
             .def(py::init<>())

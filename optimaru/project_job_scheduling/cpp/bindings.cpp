@@ -13,6 +13,7 @@
 #include "pjs/model/domain.hpp"
 #include "pjs/score/calculation/score_calculator.hpp"
 #include "pjs/solver.hpp"
+#include "optimaru/python/config_binding.hpp"
 #include "optimaru/python/constraint_binding.hpp"
 #include "optimaru/python/placement_binding.hpp"
 #include "optimaru/python/score_binding.hpp"
@@ -207,13 +208,9 @@ PYBIND11_MODULE(_core, m) {
     optimaru::python::bind_solver_config(
             py::class_<Solver::Config>(m, "SolverConfig", py::module_local()))
             .def(py::init<>())
-            .def_readwrite("change_move_weight", &Solver::Config::change_weight)
-            .def_readwrite("swap_move_weight", &Solver::Config::swap_weight)
-            .def_readwrite("serial_schedule_moves", &Solver::Config::serial_schedule_moves)
-            .def_readwrite("custom_move_probability", &Solver::Config::custom_move_probability)
             // INT64_MIN on medium or soft means no floor (toEngineScoreLimit).
             .def_property(
-                    "best_score_limit",
+                    "stop.target_score",
                     [](const Solver::Config& c) {
                         return py::make_tuple(c.target_score.hard, c.target_score.medium,
                                               c.target_score.soft);
@@ -222,7 +219,11 @@ PYBIND11_MODULE(_core, m) {
                        std::tuple<std::int64_t, std::int64_t, std::int64_t> hms) {
                         c.target_score =
                                 Score{std::get<0>(hms), std::get<1>(hms), std::get<2>(hms)};
-                    });
+                    })
+            .def_readwrite("custom_moves.share", &Solver::Config::custom_move_probability)
+            .def_readwrite("custom_moves.serial_schedule", &Solver::Config::serial_schedule_moves)
+            .def_readwrite("moves.change_weight", &Solver::Config::change_weight)
+            .def_readwrite("moves.swap_weight", &Solver::Config::swap_weight);
 
     py::class_<Solver>(m, "Solver", py::module_local())
             .def(py::init<>())

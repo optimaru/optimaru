@@ -12,6 +12,7 @@
 #include "fl/model/domain.hpp"
 #include "fl/score/calculation/score_calculator.hpp"
 #include "fl/solver.hpp"
+#include "optimaru/python/config_binding.hpp"
 #include "optimaru/python/constraint_binding.hpp"
 #include "optimaru/python/placement_binding.hpp"
 #include "optimaru/python/score_binding.hpp"
@@ -157,23 +158,24 @@ PYBIND11_MODULE(_core, m) {
     optimaru::python::bind_solver_config(
             py::class_<Solver::Config>(m, "SolverConfig", py::module_local()))
             .def(py::init<>())
-            .def_readwrite("change_move_weight", &Solver::Config::change_weight)
-            .def_readwrite("swap_move_weight", &Solver::Config::swap_weight)
-            .def_readwrite("nearby_probability", &Solver::Config::nearby_probability)
-            .def_readwrite("nearby_size", &Solver::Config::nearby_size)
-            .def_readwrite("value_recommender_probability",
-                           &Solver::Config::value_recommender_probability)
-            .def_readwrite("value_recommender_keep", &Solver::Config::value_recommender_keep)
             // Weight of the best-improvement descent. 0 = off.
-            .def_readwrite("descent_weight", &Solver::Config::descent_weight)
-            .def_readwrite("custom_move_probability", &Solver::Config::custom_move_probability)
-            .def_readwrite("close_facility_moves", &Solver::Config::close_facility_moves)
-            .def_readwrite("close_facility_keep", &Solver::Config::close_facility_keep)
-            .def_readwrite("close_facility_migrate_probability",
+            .def_readwrite("strategies.descent_weight", &Solver::Config::descent_weight)
+            .def_readwrite("custom_moves.share", &Solver::Config::custom_move_probability)
+            .def_readwrite("custom_moves.close_facility", &Solver::Config::close_facility_moves)
+            .def_readwrite("custom_moves.close_facility_keep", &Solver::Config::close_facility_keep)
+            .def_readwrite("custom_moves.close_facility_migrate_probability",
                            &Solver::Config::close_facility_migrate_probability)
-            .def_readwrite("swap_facility_moves", &Solver::Config::swap_facility_moves)
-            .def_readwrite("resite_facility_moves", &Solver::Config::resite_facility_moves)
-            .def_readwrite("open_facility_moves", &Solver::Config::open_facility_moves);
+            .def_readwrite("custom_moves.open_facility", &Solver::Config::open_facility_moves)
+            .def_readwrite("custom_moves.resite_facility", &Solver::Config::resite_facility_moves)
+            .def_readwrite("custom_moves.swap_facility", &Solver::Config::swap_facility_moves)
+            .def_readwrite("moves.change_weight", &Solver::Config::change_weight)
+            .def_readwrite("moves.swap_weight", &Solver::Config::swap_weight)
+            .def_readwrite("selection.nearby_size", &Solver::Config::nearby_size)
+            .def_readwrite("selection.nearby_probability", &Solver::Config::nearby_probability)
+            .def_readwrite("selection.value_recommender_keep",
+                           &Solver::Config::value_recommender_keep)
+            .def_readwrite("selection.value_recommender_probability",
+                           &Solver::Config::value_recommender_probability);
 
     py::class_<Solver>(m, "Solver", py::module_local())
             .def(py::init<>())
