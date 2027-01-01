@@ -80,13 +80,6 @@ def test_picking_a_subset_drops_the_other_terms():
     assert hard_only == bp.Score(0, 0.0)
 
 
-def test_reweighting_one_constraint_scales_only_that_term():
-    base = solve()
-    heavier = solve([bin_capacity_cost, color_conflict_cost, item_conflict_cost, UsedBinsCost(weight=10)])
-    assert heavier.hard == base.hard
-    assert heavier.soft == 10 * base.soft
-
-
 def test_level_can_be_flipped():
     problem = build_problem()
     problem.set_assignment([0, 0, 0, 0, 0])  # 20 into a capacity-10 bin, two reds, C-D together
@@ -253,24 +246,6 @@ def test_exponent_shapes_per_bin_and_the_bin_count():
     assert bp.calculate_score(problem, [UsedBinsCost(exponent=2.0)]) == bp.Score(0, -25.0)
 
 
-def test_score_is_additive_over_the_picked_constraints():
-    problem = _solved()
-    raw = bp.constraint_costs(problem)
-    specs = get_constraints()
-    full = score(raw, specs)
-    parts = [score(raw, [spec]) for spec in specs]
-    assert full.hard == sum(part.hard for part in parts)
-    assert full.soft == pytest.approx(sum(part.soft for part in parts))
-
-
-def test_naming_a_constraint_twice_scores_both_picks():
-    """Each pick of a constraint is scored on its own, and the picks add up."""
-    picks = [UsedBinsCost(), UsedBinsCost(weight=10)]
-    problem = _zero_budget_solve(_hand(), picks)
-    assert problem.score == bp.Score(0, -(1 + 10) * 2)
-    assert get_constraints([UsedBinsCost(), UsedBinsCost()]) == [UsedBinsCost(), UsedBinsCost()]
-
-
 def _hand() -> bp.BinPackingProblem:
     """n = 5: bin 0 = A5 B5 E3 (13 on 10, two reds), bin 1 = C4 D3 (the conflict pair). Raw: capacity [3, 0, 0, 0,
     0], colour [1, 0, 0, 0, 0], conflicts [0, 1, 0, 0, 0], 2 bins.
@@ -340,33 +315,6 @@ def test_a_repeated_unit_pick_by_hand():
     assert _engine(picks) == (-21, 0.0)
 
 
-def test_identical_picks_count_twice():
-    picks = [ItemConflictCost(), ItemConflictCost()]
-    assert score(bp.constraint_costs(_hand()), picks) == (-2, 0.0)
-    assert _engine(picks) == (-2, 0.0)
-    assert list(bp.constraint_costs(_hand(), picks)) == ["item_conflict_cost", "item_conflict_cost#2"]
-
-
-def test_the_keys_follow_the_pick_order_of_each_name():
-    picks = [
-        UsedBinsCost(weight=1),
-        BinCapacityCost(),
-        UsedBinsCost(weight=2),
-        ColorConflictCost(),
-        UsedBinsCost(weight=3),
-    ]
-    raw = bp.constraint_costs(_hand(), picks)
-    assert {key: entry["weight"] for key, entry in raw.items()} == {
-        "bin_capacity_cost": 1.0,
-        "color_conflict_cost": 1.0,
-        "used_bins_cost": 1.0,
-        "used_bins_cost#2": 2.0,
-        "used_bins_cost#3": 3.0,
-    }
-    assert score(raw, picks) == (-(3 + 1), -(6 * 2))
-    assert _engine(picks) == score(raw, picks)
-
-
 @pytest.mark.parametrize(
     ("pick", "expected"),
     [
@@ -403,23 +351,6 @@ def test_offsets_by_hand_on_both_paths(pick, expected):
     assert "units" not in entry  # every bin is evaluated: no scoped constraint here
     assert score(raw, [pick]) == expected
     assert _engine([pick]) == expected
-
-
-def test_offset_zero_reproduces_the_plain_scores():
-    """With offset 0 both modes give the plain shaping."""
-    plain = [BinCapacityCost(exponent=2), ColorConflictCost(), ItemConflictCost(), UsedBinsCost(exponent=2)]
-    shifted = [
-        BinCapacityCost(exponent=2, offset=0.0, clip=False),
-        ColorConflictCost(offset=0),
-        ItemConflictCost(clip=False),
-        UsedBinsCost(exponent=2, offset=0.0, clip=False),
-    ]
-    problem = _solved()
-    raw = bp.constraint_costs(problem)
-    assert score(raw, shifted) == score(raw, plain)
-    assert bp.calculate_score(problem, shifted) == bp.calculate_score(problem, plain)
-    for entry in raw.values():
-        assert (entry["offset"], entry["clip"]) == (0.0, True)
 
 
 def test_python_score_equals_cpp_calculate_score_for_random_repeats_and_offsets():
@@ -571,32 +502,3 @@ def test_medium_is_refused_without_a_medium_level(level):
             bp.constraint_costs(_hand(), picks)
         with pytest.raises(ValueError, match=message):
             score(bp.constraint_costs(_hand()), picks)
-
-
-@pytest.mark.parametrize("offset", [3.0, -3.0])
-def test_the_same_literal_pick_on_soft_is_accepted(offset):
-    """Capacity [3, 0, 0, 0, 0] minus the offset on each of the five bins."""
-    pick = BinCapacityCost(level="soft", offset=offset, clip=False)
-    expected = (0, -(3 - 5 * offset))
-    assert score(bp.constraint_costs(_hand()), [pick]) == expected
-    raw = bp.constraint_costs(_hand(), [pick])
-    assert (raw["bin_capacity_cost"]["level"], raw["bin_capacity_cost"]["clip"]) == ("soft", False)
-    assert score(raw, [pick]) == expected
-    assert _engine([pick]) == expected
-    # Beside the hard default: still -3 hard.
-    assert _engine([BinCapacityCost(), pick]) == (-3, expected[1])
-
-
-@pytest.mark.parametrize(
-    ("pick", "expected"),
-    [
-        (BinCapacityCost(offset=3.0), (0, 0.0)),  # clip=True on hard: a threshold
-        (BinCapacityCost(offset=-3.0), (-6, 0.0)),  # 3 + 3 on bin 0 only
-        (BinCapacityCost(clip=False), (-3, 0.0)),  # clip=False with offset 0: the plain shaping
-        (BinCapacityCost(offset=0.0, clip=False), (-3, 0.0)),
-        (UsedBinsCost(level="hard", offset=-3.0), (-5, 0.0)),
-    ],
-)
-def test_the_allowed_combinations_on_hard(pick, expected):
-    assert score(bp.constraint_costs(_hand()), [pick]) == expected
-    assert _engine([pick]) == expected

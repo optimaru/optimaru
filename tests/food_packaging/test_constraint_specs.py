@@ -23,7 +23,6 @@ from optimaru.food_packaging.constraints import (
     unassigned_jobs_cost,
 )
 
-from .._picks import replace_default
 from .._settings import step_limited
 
 MEDIUM_UNIT = 10_000_000_000  # the domain's medium fold (into soft): 10^10, never 10^9
@@ -75,14 +74,6 @@ def test_picking_a_subset_drops_the_other_terms():
     assert without_makespan.soft == 0
 
 
-def test_reweighting_one_constraint_scales_only_that_term():
-    picks = [max_end_time_cost, unassigned_jobs_cost]
-    base = solve([*picks, squared_makespan_cost])
-    heavier = solve([*picks, SquaredMakespanCost(weight=1000)])
-    assert heavier.hard == base.hard
-    assert heavier.soft < base.soft  # penalty, so more negative
-
-
 def test_level_can_be_flipped():
     """On soft the jobs go onto lines and pay the makespan. On hard, running a line costs more than any medium
     unassigned minute, so the lines stay empty.
@@ -116,29 +107,6 @@ def _raw():
 def test_score_reproduces_the_engine_hard_level():
     raw, solution = _raw()
     assert score(raw).hard == fp.calculate_score(solution).hard
-
-
-def test_score_is_additive_over_the_picked_constraints():
-    """The total is the sum of the single constraints' scores."""
-    raw, _ = _raw()
-    specs = get_constraints()
-    full = score(raw, specs)
-    parts = [score(raw, [spec]) for spec in specs]
-    assert full.hard == sum(part.hard for part in parts)
-    assert full.soft == pytest.approx(sum(part.soft for part in parts))
-
-
-def test_score_reweighting_is_linear_without_rescoring():
-    """Changing a weight scales its term linearly."""
-    raw, _ = _raw()
-    base = score(raw, [squared_makespan_cost])
-    ten = score(raw, [SquaredMakespanCost(weight=10)])
-    default_weight = raw[squared_makespan_cost.name]["weight"]
-    factor = 10 / default_weight
-    if base.hard:
-        assert ten.hard == pytest.approx(base.hard * factor, rel=1e-6)
-    else:
-        assert ten.soft == pytest.approx(base.soft * factor, rel=1e-9)
 
 
 # (name, default level, default weight), in list_constraints() order. Medium weights are in medium units.
@@ -330,16 +298,6 @@ def _zero_budget(schedule, picks):
 REPEAT = [SquaredMakespanCost(), SquaredMakespanCost(weight=0.5, exponent=0.5)]
 
 
-def test_naming_a_constraint_twice_scores_both_picks():
-    """Each pick of a constraint is scored on its own, and the picks add up."""
-    picks = [UnassignedJobsCost(), SquaredMakespanCost(weight=10), SquaredMakespanCost()]
-    assert _zero_budget(_hand_schedule(), picks) == (0, -50 * MEDIUM_UNIT - 11 * 350**2)
-    assert get_constraints([MaxEndTimeCost(), MaxEndTimeCost()]) == [MaxEndTimeCost(), MaxEndTimeCost()]
-    schedule = build_schedule()
-    fp.solve(schedule, config=step_limited(fp, 10_000), random_seed=1, constraints=[*get_constraints(), *REPEAT])
-    assert score(fp.constraint_costs(schedule), [*get_constraints(), *REPEAT]) == pytest.approx(_engine(schedule.score))
-
-
 def test_a_repeated_pick_by_hand():
     """The squared makespan plus half its square root per line: 350^2 + 0.5 x 350 = 122675."""
     raw = fp.constraint_costs(_hand_schedule(), REPEAT)
@@ -357,42 +315,6 @@ def test_a_repeated_pick_by_hand():
     # The default costs have the name once; the second pick reads the same raw costs.
     assert score(fp.constraint_costs(_hand_schedule()), REPEAT) == expected
     assert _zero_budget(_hand_schedule(), REPEAT) == expected
-
-
-def test_identical_picks_count_twice():
-    picks = [AfterIdealEndTimeCost(), AfterIdealEndTimeCost()]
-    assert score(fp.constraint_costs(_hand_schedule()), picks) == (0, -200 * MEDIUM_UNIT)
-    assert _zero_budget(_hand_schedule(), picks) == (0, -200 * MEDIUM_UNIT)
-    assert list(fp.constraint_costs(_hand_schedule(), picks)) == [
-        "after_ideal_end_time_cost",
-        "after_ideal_end_time_cost#2",
-    ]
-
-
-def test_the_keys_follow_the_pick_order_of_each_name():
-    picks = [
-        SquaredMakespanCost(weight=1),
-        UnassignedJobsCost(),
-        SquaredMakespanCost(weight=2),
-        MaxEndTimeCost(),
-        SquaredMakespanCost(weight=3),
-    ]
-    raw = fp.constraint_costs(_hand_schedule(), picks)
-    assert {key: entry["weight"] for key, entry in raw.items()} == {
-        "max_end_time_cost": 1.0,
-        "squared_makespan_cost": 1.0,
-        "squared_makespan_cost#2": 2.0,
-        "squared_makespan_cost#3": 3.0,
-        "unassigned_jobs_cost": 1.0,
-    }
-    assert [key for key in raw if key.startswith("squared")] == [
-        "squared_makespan_cost",
-        "squared_makespan_cost#2",
-        "squared_makespan_cost#3",
-    ]
-    expected = (0, -50 * MEDIUM_UNIT - 6 * 350**2)
-    assert score(raw, picks) == expected
-    assert _zero_budget(_hand_schedule(), picks) == expected
 
 
 def test_a_repeated_medium_pick_adds_up():
@@ -462,18 +384,6 @@ def test_the_per_line_constraints_evaluate_the_lines_and_not_the_pool():
     assert raw["max_end_time_cost"]["costs"] == [0.0, 0.0, 0.0]
     assert score(raw, [pick]) == (0, 4.0)
     assert _zero_budget(_hand_schedule(), [pick]) == (0, 4.0)
-
-
-def test_offset_zero_reproduces_the_plain_scores():
-    """With offset 0 both modes give the plain shaping."""
-    plain = replace_default(get_constraints(), "unassigned_jobs_cost", UnassignedJobsCost(exponent=2))
-    shifted = [type(spec)(exponent=spec.exponent, offset=0.0, clip=False) for spec in plain]
-    raw, solved = _raw()
-    assert score(raw, shifted) == score(raw, plain)
-    engines = [_zero_budget(solved, picks) for picks in (plain, shifted)]
-    assert engines[0] == engines[1] == pytest.approx(score(raw, plain))
-    for entry in raw.values():
-        assert (entry["offset"], entry["clip"]) == (0.0, True)
 
 
 SELECTIONS = {
@@ -611,39 +521,3 @@ def test_a_repeat_is_checked_on_its_own_level():
         _zero_budget(_hand_schedule(), [MaxEndTimeCost(), pick])
     with pytest.raises(ValueError, match="constraint 'max_end_time_cost': level must be 'hard', 'medium' or 'soft'"):
         score(fp.constraint_costs(_hand_schedule()), [MaxEndTimeCost(), pick])
-
-
-@pytest.mark.parametrize("offset", [3.0, -3.0])
-def test_the_same_literal_pick_on_soft_is_accepted(offset):
-    """(0 - offset) on each of the two lines, on soft; medium folds into soft here, so it takes the literal formula
-    too.
-    """
-    pick = MaxEndTimeCost(level="soft", offset=offset, clip=False)
-    expected = (0, 2 * offset)
-    assert score(fp.constraint_costs(_hand_schedule()), [pick]) == expected
-    raw = fp.constraint_costs(_hand_schedule(), [pick])
-    assert (raw["max_end_time_cost"]["level"], raw["max_end_time_cost"]["clip"]) == ("soft", False)
-    assert score(raw, [pick]) == expected
-    assert _zero_budget(_hand_schedule(), [pick]) == expected
-    schedule = build_schedule()
-    fp.solve(schedule, config=step_limited(fp, 10_000), random_seed=1, constraints=[MaxEndTimeCost(), pick])
-    assert score(fp.constraint_costs(schedule), [MaxEndTimeCost(), pick]) == pytest.approx(_engine(schedule.score))
-    medium = MaxEndTimeCost(level="medium", offset=offset, clip=False)
-    assert score(fp.constraint_costs(_hand_schedule()), [medium]) == (0, expected[1] * MEDIUM_UNIT)
-    assert _zero_budget(_hand_schedule(), [medium]) == (0, expected[1] * MEDIUM_UNIT)
-
-
-@pytest.mark.parametrize(
-    ("pick", "expected"),
-    [
-        # _hand_schedule(): after_ideal [100, 0] on the two lines, moved to hard.
-        (AfterIdealEndTimeCost(level="hard", offset=40), (-60, 0.0)),  # clip=True on hard: a threshold
-        (AfterIdealEndTimeCost(level="hard", offset=-10), (-110, 0.0)),  # adds 10 to the non-zero line only
-        (AfterIdealEndTimeCost(level="hard", clip=False), (-100, 0.0)),  # clip=False with offset 0: plain
-        (AfterIdealEndTimeCost(level="hard", offset=0.0, clip=False), (-100, 0.0)),
-        (MaxEndTimeCost(offset=-1), (0, 0.0)),  # no overrun: a threshold adds nothing to a raw 0
-    ],
-)
-def test_the_allowed_combinations_on_hard(pick, expected):
-    assert score(fp.constraint_costs(_hand_schedule()), [pick]) == expected
-    assert _zero_budget(_hand_schedule(), [pick]) == expected

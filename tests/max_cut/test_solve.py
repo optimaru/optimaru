@@ -21,13 +21,6 @@ def demo() -> MaxCutProblemModel:
     return MaxCutProblemModel.model_validate(json.loads((FIXTURES / "web_demo.json").read_text()))
 
 
-def steps(count: int, seed: int = 1) -> max_cut.SolverConfig:
-    config = max_cut.SolverConfig()
-    config.stop.step_limit = count
-    config.run.random_seed = seed
-    return config
-
-
 @pytest.mark.parametrize("seed", range(3))
 def test_a_perturbation_leaves_the_local_optimum_of_a_small_graph(seed):
     # No move of one or two vertices improves the cut of 30, and 30 % of 6 vertices is one.
@@ -45,7 +38,7 @@ def test_a_perturbation_leaves_the_local_optimum_of_a_small_graph(seed):
         edges=[{"source": a, "target": b, "weight": w} for a, b, w in edges],
         fixed_partition={"airport": 0},
     )
-    assert max_cut.solve(problem, config=steps(3_000_000, seed)).cut_weight == 36
+    assert max_cut.solve(problem, config=step_limited(max_cut, 3_000_000), random_seed=seed).cut_weight == 36
 
 
 def test_solver_config_defaults():
@@ -83,9 +76,9 @@ def test_solver_config_refuses_invalid_values(attribute, value):
 
 def test_solve_on_the_engine_object_and_on_the_model_agree():
     core = demo().to_core()
-    assert max_cut.solve(core, config=steps(3000, seed=7)) is core
+    assert max_cut.solve(core, config=step_limited(max_cut, 3000), random_seed=7) is core
     problem = demo()
-    model = max_cut.solve(problem, config=steps(3000, seed=7))
+    model = max_cut.solve(problem, config=step_limited(max_cut, 3000), random_seed=7)
     assert isinstance(model, MaxCutProblemModel) and model is not problem
     assert problem.model_dump() == demo().model_dump()  # a model is not solved in place
     assert isinstance(core.score, max_cut.Score)
@@ -109,14 +102,15 @@ def test_the_web_demo_solves_to_a_feasible_partition():
 def test_a_step_limit_reproduces_the_same_solve():
     first = demo().to_core()
     second = demo().to_core()
-    max_cut.solve(first, config=steps(2000, seed=11))
-    max_cut.solve(second, config=steps(2000, seed=11))
+    max_cut.solve(first, config=step_limited(max_cut, 2000), random_seed=11)
+    max_cut.solve(second, config=step_limited(max_cut, 2000), random_seed=11)
     assert first.assignment() == second.assignment()
     assert (first.score.hard, first.score.soft) == (second.score.hard, second.score.soft)
 
 
 def test_keyword_arguments_override_the_config():
-    config = steps(100, seed=5)
+    config = step_limited(max_cut, 100)
+    config.run.random_seed = 5
     calls = []
     problem = demo()
     problem.min_partition_size = problem.max_partition_size = None  # flips allowed: something improves
@@ -130,7 +124,7 @@ def test_keyword_arguments_override_the_config():
     )
     # The overrides went to a copy: the caller's config is unchanged.
     assert calls and all(isinstance(step, int) for step, _, _ in calls)
-    assert (config.stop.time_limit_seconds, config.run.random_seed, config.run.parallel_solver_count) == (30.0, 5, 1)
+    assert (config.stop.time_limit_seconds, config.run.random_seed, config.run.parallel_solver_count) == (60, 5, 1)
     assert config.stop.step_limit == 100 and config.run.on_new_best is None
 
 
@@ -165,7 +159,8 @@ def test_a_raising_on_new_best_raises_from_solve(parallel_solver_count):
 
 def test_full_assert_solves_without_corruption():
     for exact in (True, False):
-        config = steps(3000, seed=3)
+        config = step_limited(max_cut, 3000)
+        config.run.random_seed = 3
         config.run.full_assert = True
         config.perturbation.unimproved_steps = 100
         config.strategies.ruin_recreate_weight = 0.05
@@ -181,7 +176,9 @@ def test_full_assert_solves_without_corruption():
 
 def test_the_constraints_path_scores_with_the_picks():
     core = demo().to_core()
-    max_cut.Solver(steps(2000)).solve_with_constraints(core, get_constraints())
+    config = step_limited(max_cut, 2000)
+    config.run.random_seed = 1
+    max_cut.Solver(config).solve_with_constraints(core, get_constraints())
     default = max_cut.calculate_score(core)
     assert (core.score.hard, core.score.soft) == (default.hard, default.soft)
 

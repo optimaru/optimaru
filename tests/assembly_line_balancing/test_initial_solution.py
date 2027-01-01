@@ -1,7 +1,10 @@
 import pytest
 
+from optimaru import assembly_line_balancing
 from optimaru.assembly_line_balancing import SolverConfig, calculate_score, solve, with_initial_solution
 from optimaru.assembly_line_balancing.models import AssemblyLineBalancingProblemModel, PrecedenceModel, TaskModel
+
+from .._settings import step_limited
 
 
 def _problem(**fields) -> AssemblyLineBalancingProblemModel:
@@ -21,15 +24,6 @@ def _no_search() -> SolverConfig:
     """Construction only: a zero time budget stops before the first step (a step limit of 0 means none)."""
     config = SolverConfig()
     config.stop.time_limit_seconds = 0
-    return config
-
-
-def _steps(count: int, seed: int) -> SolverConfig:
-    """A fixed number of steps; the time limit is never reached."""
-    config = SolverConfig()
-    config.stop.time_limit_seconds = 600
-    config.stop.step_limit = count
-    config.run.random_seed = seed
     return config
 
 
@@ -68,7 +62,7 @@ def test_complete_seed_keeps_a_broken_fixed_station_as_a_hard_penalty():
 @pytest.mark.parametrize("as_dict", [False, True])
 def test_solved_result_feeds_back(as_dict):
     solved = _problem()
-    solved = solve(solved, time_limit_seconds=0.05, random_seed=3)
+    solved = solve(solved, config=step_limited(assembly_line_balancing, 500), random_seed=3)
     solution = solved.model_dump(mode="json") if as_dict else solved
     seeded = with_initial_solution(_problem(), solution)
     assert seeded.warm_start is True
@@ -82,7 +76,7 @@ def test_search_from_a_seed_never_scores_below_it():
         _problem(), {"tasks": [{"id": "A", "station": 0}, {"id": "B", "station": 1}, {"id": "C", "station": 2}]}
     )
     seed_score = calculate_score(seeded.model_copy(deep=True))
-    result = solve(seeded, config=_steps(500, seed=1))
+    result = solve(seeded, config=step_limited(assembly_line_balancing, 500), random_seed=1)
     assert (result.score_hard, result.score_soft) >= (seed_score.hard, seed_score.soft)
 
 
@@ -151,7 +145,7 @@ def test_hard_infeasible_result_feeds_back_unchanged():
         cycle_time=5, max_stations=1, tasks=[TaskModel(id="A", duration=3), TaskModel(id="B", duration=3)]
     )
     solved = problem.model_copy(deep=True)
-    solved = solve(solved, config=_steps(50, seed=1))
+    solved = solve(solved, config=step_limited(assembly_line_balancing, 50), random_seed=1)
     assert solved.score_hard < 0
     seeded = with_initial_solution(problem, solved.model_dump(mode="json"))
     seeded = solve(seeded, config=_no_search())
@@ -186,8 +180,8 @@ def test_plain_solve_still_ignores_input_stations():
     for task in preset.tasks:
         task.station = 2
     assert preset.warm_start is False
-    fresh = solve(fresh, config=_steps(200, seed=5))
-    preset = solve(preset, config=_steps(200, seed=5))
+    fresh = solve(fresh, config=step_limited(assembly_line_balancing, 200), random_seed=5)
+    preset = solve(preset, config=step_limited(assembly_line_balancing, 200), random_seed=5)
     assert _stations(fresh) == _stations(preset)
 
 

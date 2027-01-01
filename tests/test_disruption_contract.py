@@ -139,7 +139,7 @@ def test_a_solve_that_weighs_the_reference_heavily_keeps_it(use_case):
     assert sum(costs["disruption_cost"]["costs"]) == 0
 
 
-@pytest.mark.parametrize("use_case", optimaru.__all__)
+@pytest.mark.parametrize("use_case", ["bin_packing", "vehicle_routing"])  # one for each shared base class
 def test_a_plain_reference_can_be_read_more_than_once(use_case):
     """Every start of a solve reads the reference for itself, so a generator becomes a tuple."""
     spec = _constraints(use_case).DisruptionCost

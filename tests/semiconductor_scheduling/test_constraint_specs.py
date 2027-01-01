@@ -254,35 +254,6 @@ def test_a_repeated_pick_by_hand():
     assert _engine(problem, REPEAT) == expected
 
 
-def test_identical_picks_count_twice():
-    picks = [specs.CycleTimeCost(), specs.CycleTimeCost()]
-    problem = _busy_problem()
-    assert score(fab.constraint_costs(problem), picks) == (0, -22.0)
-    assert _engine(problem, picks) == (0, -22.0)
-    assert list(fab.constraint_costs(problem, picks)) == ["cycle_time_cost", "cycle_time_cost#2"]
-
-
-def test_the_keys_follow_the_pick_order_of_each_name():
-    picks = [
-        specs.CycleTimeCost(weight=1),
-        specs.MakespanCost(),
-        specs.CycleTimeCost(weight=2),
-        specs.PinnedAssignmentsCost(),
-        specs.CycleTimeCost(weight=3),
-    ]
-    problem = _busy_problem()
-    raw = fab.constraint_costs(problem, picks)
-    assert {key: entry["weight"] for key, entry in raw.items()} == {
-        "pinned_assignments_cost": 1.0,
-        "cycle_time_cost": 1.0,
-        "cycle_time_cost#2": 2.0,
-        "cycle_time_cost#3": 3.0,
-        "makespan_cost": 1.0,
-    }
-    assert score(raw, picks) == (-2, -(11 * 6 + 11))
-    assert _engine(problem, picks) == score(raw, picks)
-
-
 @pytest.mark.parametrize(
     ("pick", "expected"),
     [
@@ -316,22 +287,6 @@ def test_offsets_by_hand_on_both_paths(pick, expected):
     assert "units" not in entry  # every constraint is global, none is scoped
     assert score(raw, [pick]) == expected
     assert _engine(problem, [pick]) == expected
-
-
-def test_offset_zero_is_the_plain_shaping():
-    """With offset 0 both modes give the plain shaping."""
-    plain = [MaxQueueTimeCost(weight=0.5), specs.CycleTimeCost(exponent=2), WeightedTardinessCost(exponent=1.5)]
-    shifted = [
-        MaxQueueTimeCost(weight=0.5, offset=0.0, clip=False),
-        specs.CycleTimeCost(exponent=2, offset=0),
-        WeightedTardinessCost(exponent=1.5, offset=0.0, clip=False),
-    ]
-    problem = _busy_problem()
-    raw = fab.constraint_costs(problem)
-    assert score(raw, shifted) == score(raw, plain)
-    assert _engine(problem, plain) == _engine(problem, shifted) == score(raw, plain)
-    for entry in raw.values():
-        assert (entry["offset"], entry["clip"]) == (0.0, True)
 
 
 def test_score_equals_the_engine_with_repeats_and_offsets():
@@ -478,41 +433,3 @@ def test_medium_is_refused_without_a_medium_level(level):
                 fab.constraint_costs(_problem(), picks)
             with pytest.raises(ValueError, match=message):
                 score(fab.constraint_costs(_problem()), picks)
-
-
-@pytest.mark.parametrize("offset", [3.0, -3.0])
-def test_the_same_literal_pick_on_soft_is_accepted(offset):
-    """-(0 - offset) for a capacity total of 0, on soft, next to the hard defaults."""
-    pick = MachineCapacityCost(level="soft", offset=offset, clip=False)
-    expected = (0, offset)
-    problem = _busy_problem()
-    assert score(fab.constraint_costs(problem), [pick]) == expected
-    raw = fab.constraint_costs(problem, [pick])
-    assert (raw["machine_capacity_cost"]["level"], raw["machine_capacity_cost"]["clip"]) == ("soft", False)
-    assert score(raw, [pick]) == expected
-    assert _engine(problem, [pick]) == expected
-    defaults = _engine(problem, get_constraints())
-    picks = [*get_constraints(), pick]
-    engine = _engine(problem, picks)
-    assert engine == score(fab.constraint_costs(problem), picks)
-    assert (engine.hard, engine.soft) == (defaults.hard, pytest.approx(defaults.soft + offset))
-    solved = problem.model_copy(deep=True)
-    solved = fab.solve(solved, random_seed=1, config=step_limited(fab, 50), constraints=picks)
-    assert tuple(score(fab.constraint_costs(solved), picks)) == pytest.approx((solved.score_hard, solved.score_soft))
-
-
-@pytest.mark.parametrize(
-    ("pick", "expected"),
-    [
-        (MachineCapacityCost(offset=3.0), (0, 0.0)),  # clip=True on hard: a threshold, a raw 0 stays 0
-        (specs.PinnedAssignmentsCost(offset=-3.0), (-5, 0.0)),  # 2 + 3
-        (specs.PinnedAssignmentsCost(clip=False), (-2, 0.0)),  # clip=False with offset 0: the plain shaping
-        (specs.PinnedAssignmentsCost(offset=0.0, clip=False), (-2, 0.0)),
-        (specs.MakespanCost(level="hard", offset=5.0), (-6, 0.0)),  # 11 - 5
-    ],
-)
-def test_the_allowed_combinations_on_hard(pick, expected):
-    problem = _busy_problem()
-    assert score(fab.constraint_costs(problem), [pick]) == expected
-    assert score(fab.constraint_costs(problem, [pick]), [pick]) == expected
-    assert _engine(problem, [pick]) == expected

@@ -96,6 +96,8 @@
   packaging's included, which repeated them. `SolverConfigBase<Score>` adds the target score and the callback.
 - **C++: helpers that only a `ScoreCalculator` calls are private**, in bed allocation, employee, sports league and
   tournament scheduling and the quickstart model of school timetabling.
+- **Solving on the API: two small corrections.** A `Retry-After` date without a zone is read as UTC, not in the machine's
+  time zone. A call with wrong arguments still raises `TypeError` before anything is sent, in Python's shorter words.
 
 ## 0.22.0
 

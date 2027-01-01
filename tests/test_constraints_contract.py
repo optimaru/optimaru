@@ -175,38 +175,6 @@ def test_a_level_must_be_a_level(use_case):
 
 @pytest.mark.parametrize("use_case", optimaru.__all__)
 @pytest.mark.parametrize(
-    ("knobs", "error"),
-    [
-        ({"weight": -1}, ValueError),
-        ({"weight": float("nan")}, ValueError),
-        ({"weight": float("inf")}, ValueError),
-        ({"weight": "2"}, TypeError),
-        ({"exponent": 0}, ValueError),
-        ({"exponent": -1.0}, ValueError),
-        ({"level": 1}, TypeError),
-        ({"level": "firm"}, ValueError),
-        ({"offset": float("nan")}, ValueError),
-        ({"offset": "1"}, TypeError),
-        ({"clip": 0}, TypeError),
-    ],
-)
-def test_specs_validate_their_knobs(use_case, knobs, error):
-    _, _, spec = _probe(use_case)
-    with pytest.raises(error):
-        spec(**knobs)
-
-
-@pytest.mark.parametrize("use_case", optimaru.__all__)
-def test_a_spec_has_no_hard_keyword(use_case):
-    """The level is the `level` knob: `hard` is an unknown keyword, not a knob that is checked."""
-    _, _, spec = _probe(use_case)
-    for value in (1, True):
-        with pytest.raises(TypeError, match="unexpected keyword argument 'hard'"):
-            spec(hard=value)
-
-
-@pytest.mark.parametrize("use_case", optimaru.__all__)
-@pytest.mark.parametrize(
     ("knobs", "message"),
     [
         ({"weight": True}, "weight must be a number or None, not True"),

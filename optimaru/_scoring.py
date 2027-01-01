@@ -77,9 +77,9 @@ def _round_half_away(value: float) -> int:
     return whole + (1 if fraction >= 0.5 else -1 if fraction <= -0.5 else 0)
 
 
-# The range of a score, as in levels.hpp: a contribution must be finite, and one that counts
-# toward hard below 2**62 in magnitude, or scoring raises OverflowError; the hard total saturates at +-(2**63 -
-# 1). The messages are word for word the engine's (ContributionOverflowError).
+# The range of a score, as in levels.hpp: a contribution must be finite, and one that counts toward hard below
+# 2**62 in magnitude, or scoring raises OverflowError; the hard total saturates at +-(2**63 - 1). The messages are
+# word for word the engine's (ContributionOverflowError).
 _MAX_HARD_CONTRIBUTION = 2.0**62
 _HARD_SCORE_LIMIT = 2**63 - 1
 
@@ -247,8 +247,8 @@ def score_costs(costs: Mapping[str, Mapping[str, Any]], constraints: Iterable[An
 
     ``costs`` is what ``<package>.constraint_costs(solution)`` returns: per constraint the raw cost of each unit
     (before weight, exponent and level), its ``default_weight`` and ``default_level``, the ``units`` a scoped
-    constraint evaluates, and the domain's medium fold. One scoring pass so answers every "what would this cost
-    at weight 10 / as a soft term / squared beyond 10" question.
+    constraint evaluates, and the domain's medium fold. One scoring pass is enough to answer every "what would
+    this cost at weight 10 / as a soft term / squared beyond 10" question.
 
     The arithmetic is the engine's:
 
@@ -276,11 +276,10 @@ def score_costs(costs: Mapping[str, Mapping[str, Any]], constraints: Iterable[An
     soft = 0.0
     medium = 0.0
     fold = _domain_fold(costs)
-    picked = list(constraints)
     # The engine's order of checks: every pick's knobs, level and literal offset in pick order, then the sign
     # rule in _engine_order, then the scoring.
     read = []
-    for spec, key in zip(picked, instance_keys(picked)):
+    for spec, key in zip(constraints, instance_keys(constraints)):
         entry = costs.get(key)
         if entry is None and key != spec.name and spec.name in costs and not _params_of(spec):
             # A repeat of a parameterless constraint has the first instance's raw costs.

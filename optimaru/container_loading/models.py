@@ -875,6 +875,24 @@ class ContainerLoadingProblemModel(StrictModel):
         )
 
 
+# The fields a solve fills in.
+_PROBLEM_OUTPUTS = ("score_hard", "score_soft", "containers_used", "unplaced_items", "shipping_cost")
+_CONTAINER_OUTPUTS = (
+    "items",
+    "unplaced_items",
+    "loaded_weight",
+    "loaded_volume",
+    "fill_ratio",
+    "used_length",
+    "axle_loads",
+    "unloading_violations",
+    "billed_weight",
+    "shipping_cost",
+    "instances",
+)
+_ITEM_OUTPUTS = ("container", "sequence", "x", "y", "z", "placed_length", "placed_width", "placed_height")
+
+
 def solved_model(
     problem: ContainerLoadingProblemModel, core: _core.ContainerLoadingProblem
 ) -> ContainerLoadingProblemModel:
@@ -917,19 +935,7 @@ def solved_model(
             k += 1
         containers.append(
             container.model_copy(
-                update={
-                    "instances": instances,
-                    "items": None,
-                    "unplaced_items": None,
-                    "loaded_weight": None,
-                    "loaded_volume": None,
-                    "fill_ratio": None,
-                    "used_length": None,
-                    "axle_loads": None,
-                    "unloading_violations": None,
-                    "billed_weight": None,
-                    "shipping_cost": None,
-                },
+                update={**dict.fromkeys(_CONTAINER_OUTPUTS), "instances": instances},
                 deep=True,
             )
         )
@@ -1074,67 +1080,25 @@ def disruption(solved, reference) -> DisruptionReport:
     return disruption_report(_core.constraint_costs, DisruptionCost, plan, earlier, units)
 
 
-def _without_outputs(problem: ContainerLoadingProblemModel, orders: dict[str, list[str]], instance_orders=None):
+def _without_outputs(
+    problem: ContainerLoadingProblemModel, orders: dict[str, list[str]], instance_orders: dict[str, list[list[str]]]
+) -> ContainerLoadingProblemModel:
     """`problem` without outputs and with `orders` (and `instance_orders`, for types with a quantity other than 1)
     as its initial loading orders, by container id.
     """
-    instance_orders = instance_orders or {}
-    return ContainerLoadingProblemModel(
-        containers=[
-            ContainerModel(
-                id=container.id,
-                length=container.length,
-                width=container.width,
-                height=container.height,
-                max_weight=container.max_weight,
-                cost=container.cost,
-                max_stack_height=container.max_stack_height,
-                max_offset_length=container.max_offset_length,
-                max_offset_width=container.max_offset_width,
-                tags=list(container.tags),
-                tare_weight=container.tare_weight,
-                axle_groups=[axle.model_copy() for axle in container.axle_groups],
-                dim_divisor=container.dim_divisor,
-                zone=container.zone,
-                quantity=container.quantity,
-                initial_items=orders.get(container.id, []) if container.single else [],
-                initial_instances=[]
-                if container.single
-                else instance_orders.get(container.id, [])[: container.quantity],
-            )
-            for container in problem.containers
-        ],
-        items=[
-            ItemModel(
-                id=item.id,
-                length=item.length,
-                width=item.width,
-                height=item.height,
-                weight=item.weight,
-                rotations=item.rotations,
-                max_load_on_top=item.max_load_on_top,
-                unload_order=item.unload_order,
-                group=item.group,
-                bottom_only=item.bottom_only,
-                max_stack_layers=item.max_stack_layers,
-                stack_group=item.stack_group,
-                priority=item.priority,
-                optional=item.optional,
-                allowed_containers=list(item.allowed_containers),
-                segregation_class=item.segregation_class,
-                manual_unload=item.manual_unload,
-            )
-            for item in problem.items
-        ],
-        min_support_ratio=problem.min_support_ratio,
-        stacking_rules=[rule.model_copy() for rule in problem.stacking_rules],
-        group_rules=[rule.model_copy() for rule in problem.group_rules],
-        segregation_rules=[rule.model_copy() for rule in problem.segregation_rules],
-        unloading_policy=problem.unloading_policy,
-        reach_length=problem.reach_length,
-        stop_zones=[zone.model_copy() for zone in problem.stop_zones],
-        rate_tables=[table.model_copy(deep=True) for table in problem.rate_tables],
-    )
+    seeded = problem.model_copy(deep=True, update=dict.fromkeys(_PROBLEM_OUTPUTS))
+    seeded.items = [item.model_copy(update=dict.fromkeys(_ITEM_OUTPUTS)) for item in seeded.items]
+    seeded.containers = [
+        container.model_copy(
+            update={
+                **dict.fromkeys(_CONTAINER_OUTPUTS),
+                "initial_items": orders.get(container.id, []),
+                "initial_instances": instance_orders.get(container.id, [])[: container.quantity],
+            }
+        )
+        for container in seeded.containers
+    ]
+    return seeded
 
 
 class ContainerLoadingRequest(SolveRequest):

@@ -6,7 +6,8 @@ import optimaru.quadratic_assignment as qap
 from optimaru.quadratic_assignment.constraints import AssignmentCost, FlowDistanceCost, get_constraints
 from optimaru.quadratic_assignment.models import parameter_uses
 
-from .test_solve import demo, steps
+from .._settings import step_limited
+from .test_solve import demo
 
 
 def without(name):
@@ -28,7 +29,7 @@ def test_the_default_selection_takes_every_parameter():
         "facility_demands",
         "location_capacities",
     }
-    qap.solve(problem, config=steps(50))
+    qap.solve(problem, config=step_limited(qap, 50), random_seed=1)
 
 
 @pytest.mark.parametrize(
@@ -42,20 +43,20 @@ def test_the_default_selection_takes_every_parameter():
 )
 def test_a_selection_without_the_cost_is_refused(field, cost):
     with pytest.raises(ValueError, match=f"sets {field}, but the constraints leave out {cost}"):
-        qap.solve(full_problem(), config=steps(50), constraints=without(cost))
+        qap.solve(full_problem(), config=step_limited(qap, 50), random_seed=1, constraints=without(cost))
 
 
 def test_a_weight_zero_pick_counts():
     picks = [*without("assignment_cost"), AssignmentCost(weight=0)]
-    qap.solve(full_problem(), config=steps(50), constraints=picks)
+    qap.solve(full_problem(), config=step_limited(qap, 50), random_seed=1, constraints=picks)
 
 
 def test_a_missing_cost_is_fine_when_its_parameter_is_unset():
     problem = demo().model_copy(update={"fixed_assignments": {}, "forbidden_assignments": []})
     problem = problem.model_copy(update={"facility_demands": {}, "location_capacities": {}})
     assert parameter_uses(problem) == []
-    qap.solve(problem, config=steps(50), constraints=[FlowDistanceCost()])
+    qap.solve(problem, config=step_limited(qap, 50), random_seed=1, constraints=[FlowDistanceCost()])
 
 
 def test_an_engine_object_is_not_checked():
-    qap.solve(full_problem().to_core(), config=steps(50), constraints=[FlowDistanceCost()])
+    qap.solve(full_problem().to_core(), config=step_limited(qap, 50), random_seed=1, constraints=[FlowDistanceCost()])

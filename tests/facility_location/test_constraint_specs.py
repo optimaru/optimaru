@@ -71,13 +71,6 @@ def test_picking_a_subset_drops_the_other_terms():
     assert hard_only.soft == 0.0
 
 
-def test_reweighting_one_constraint_scales_only_that_term():
-    base = solve([capacity, distance])
-    heavier = solve([capacity, DistanceFromFacilityCost(weight=60)])
-    assert heavier.hard == base.hard
-    assert heavier.soft < base.soft  # penalty, so more negative
-
-
 def test_level_can_be_flipped():
     problem = build_problem()
     # Demand 12 on a facility of capacity 5.
@@ -126,6 +119,7 @@ def test_constraint_info_matches_the_raw_cost_metadata():
         assert (entry["level_flippable"], entry["reward"], entry["global"]) == (True, False, False)
         assert (entry["name"], entry["label"]) == (row.name, "")  # one instance per name, no label
         assert "medium_fold" not in entry  # no medium level in this domain
+        assert "units" not in entry  # no scoped constraint
 
 
 def test_weight_none_means_the_component_default():
@@ -216,28 +210,6 @@ def test_score_matches_the_engine_for_arbitrary_specs(specs):
     python = score(fl.constraint_costs(problem), specs)
     assert python.hard == problem.score.hard
     assert python.soft == pytest.approx(problem.score.soft)
-
-
-def test_score_is_additive_over_the_picked_constraints():
-    problem = _solved()
-    raw = fl.constraint_costs(problem)
-    specs = get_constraints()
-    full = score(raw, specs)
-    parts = [score(raw, [spec]) for spec in specs]
-    assert full.hard == sum(part.hard for part in parts)
-    assert full.soft == pytest.approx(sum(part.soft for part in parts))
-
-
-def test_naming_a_constraint_twice_scores_both_picks():
-    """Each pick of a constraint is scored on its own, and the picks add up."""
-    picks = [FacilityCapacityCost(), DistanceFromFacilityCost(weight=10), DistanceFromFacilityCost()]
-    problem = _zero_budget_solve(_two_assigned(), picks)
-    assert problem.score.hard == -2  # demand 7 on capacity 5
-    assert problem.score.soft == -(10 + 6) * 777  # both distance picks
-    assert get_constraints([FacilityCapacityCost(), FacilityCapacityCost()]) == [
-        FacilityCapacityCost(),
-        FacilityCapacityCost(),
-    ]
 
 
 def _three_overloaded():
@@ -343,34 +315,6 @@ def test_a_repeated_pick_by_hand():
     assert (engine.score.hard, engine.score.soft) == expected
 
 
-def test_identical_picks_count_twice():
-    picks = [FacilitySetupCost(), FacilitySetupCost()]
-    assert score(fl.constraint_costs(_two_assigned()), picks) == (0, -400.0)
-    assert _zero_budget_solve(_two_assigned(), picks).score.soft == -400.0
-    assert list(fl.constraint_costs(_two_assigned(), picks)) == ["facility_setup_cost", "facility_setup_cost#2"]
-
-
-def test_the_keys_follow_the_pick_order_of_each_name():
-    picks = [
-        FacilitySetupCost(weight=1),
-        DistanceFromFacilityCost(),
-        FacilitySetupCost(weight=2),
-        FacilityCapacityCost(),
-        FacilitySetupCost(weight=3),
-    ]
-    raw = fl.constraint_costs(_two_assigned(), picks)
-    assert {key: entry["weight"] for key, entry in raw.items()} == {
-        "facility_capacity_cost": 1.0,
-        "facility_setup_cost": 1.0,
-        "facility_setup_cost#2": 2.0,
-        "facility_setup_cost#3": 3.0,
-        "distance_from_facility_cost": 6.0,
-    }
-    assert score(raw, picks) == (-2, -(600 + 6 * 777))
-    engine = _zero_budget_solve(_two_assigned(), picks)
-    assert (engine.score.hard, engine.score.soft) == score(raw, picks)
-
-
 @pytest.mark.parametrize(
     ("pick", "expected"),
     [
@@ -403,29 +347,6 @@ def test_offsets_by_hand_on_both_paths(pick, expected):
     engine = _zero_budget_solve(_two_assigned(), [pick])
     assert engine.assignment() == [0, 0]
     assert (engine.score.hard, engine.score.soft) == expected
-
-
-def test_offset_zero_reproduces_the_plain_scores():
-    """With offset 0 both modes give the plain shaping."""
-    plain = [FacilityCapacityCost(), FacilitySetupCost(), DistanceFromFacilityCost(exponent=2)]
-    shifted = [
-        FacilityCapacityCost(offset=0.0, clip=False),
-        FacilitySetupCost(offset=0),
-        DistanceFromFacilityCost(exponent=2, offset=0.0, clip=False),
-    ]
-    problem = _solved()
-    raw = fl.constraint_costs(problem)
-    assert score(raw, shifted) == score(raw, plain)
-    engines = []
-    for picks in (plain, shifted):
-        copy = build_problem()
-        copy.set_assignment(problem.assignment())
-        engines.append(_zero_budget_solve(copy, picks))
-    assert engines[0].assignment() == engines[1].assignment() == problem.assignment()
-    assert (engines[0].score.hard, engines[0].score.soft) == (engines[1].score.hard, engines[1].score.soft)
-    for entry in raw.values():
-        assert (entry["offset"], entry["clip"]) == (0.0, True)
-        assert "units" not in entry  # facility location has no scoped constraint
 
 
 def _random_instance(seed, facilities=6, consumers=24):
@@ -478,34 +399,6 @@ def test_full_assert_solves_with_repeats_and_offsets(picks):
     assert python.hard == problem.score.hard
     assert python.soft == pytest.approx(problem.score.soft)
     assert score(fl.constraint_costs(problem), picks) == python  # the default costs score the repeats too
-
-
-@pytest.mark.parametrize("offset", [3.0, -3.0])
-def test_the_same_literal_pick_on_soft_is_accepted(offset):
-    """(2 - offset) + (0 - offset) over the two facilities."""
-    pick = FacilityCapacityCost(level="soft", offset=offset, clip=False)
-    expected = (0, -(2 - offset + 0 - offset))
-    assert score(fl.constraint_costs(_two_assigned()), [pick]) == expected
-    raw = fl.constraint_costs(_two_assigned(), [pick])
-    assert (raw["facility_capacity_cost"]["level"], raw["facility_capacity_cost"]["clip"]) == ("soft", False)
-    assert score(raw, [pick]) == expected
-    engine = _zero_budget_solve(_two_assigned(), [pick])
-    assert (engine.score.hard, engine.score.soft) == expected
-
-
-@pytest.mark.parametrize(
-    ("pick", "expected"),
-    [
-        (FacilityCapacityCost(offset=3.0), (0, 0.0)),  # clip=True on hard: a threshold
-        (FacilityCapacityCost(offset=-3.0), (-5, 0.0)),  # 2 + 3 on the overloaded facility only
-        (FacilityCapacityCost(clip=False), (-2, 0.0)),  # clip=False with offset 0: the plain shaping
-        (FacilityCapacityCost(offset=0.0, clip=False), (-2, 0.0)),
-    ],
-)
-def test_the_allowed_combinations_on_hard(pick, expected):
-    assert score(fl.constraint_costs(_two_assigned()), [pick]) == expected
-    engine = _zero_budget_solve(_two_assigned(), [pick])
-    assert (engine.score.hard, engine.score.soft) == expected
 
 
 @pytest.mark.parametrize(

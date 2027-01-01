@@ -412,35 +412,6 @@ def _week_roster():
     return es.EmployeeSchedule(employees, shifts)
 
 
-def test_max_consecutive_days_counts_run_excess():
-    schedule = _week_roster()
-    calc = es.DecomposedCalculator([es.MaxConsecutiveDaysCost(value=6)])
-    score = calc.score(schedule)
-    assert score.hard == -(14 - 6)  # one 14-day run, 8 days over the cap
-
-
-def test_min_consecutive_days_counts_run_shortfall():
-    schedule = _week_roster()
-    schedule.shifts[3].employee_index = 1  # B: a single worked day (shortfall 2)
-    schedule.shifts[4].employee_index = -1  # split A's run: 3 + 9 days
-    calc = es.DecomposedCalculator([es.MinConsecutiveDaysCost(value=3)])
-    score = calc.score(schedule)
-    assert score.soft == -2  # only B's 1-day run is below 3
-
-
-def test_weekly_minutes_bounds():
-    schedule = _week_roster()  # A: 7 shifts x 480min per week = 3360/week
-    calc = es.DecomposedCalculator(
-        [
-            es.MaxWeeklyMinutesCost(minutes=3000),  # A: 360 excess x 2 weeks
-            es.MinWeeklyMinutesCost(minutes=1000),  # B: 1000 shortfall x 2 weeks
-        ]
-    )
-    score = calc.score(schedule)
-    assert score.hard == -(360 * 2)
-    assert score.soft == -(1000 * 2)
-
-
 def _presence_roster(pattern):
     """Employee A with a shift on each 'W' day of `pattern` (index = day)."""
     shifts = []
@@ -467,13 +438,6 @@ def test_rest_after_consecutive_work(pattern, expected):
     schedule = _presence_roster(pattern)
     calc = es.DecomposedCalculator([es.RestAfterConsecutiveWorkCost(work_days=6, rest_days=3)])
     assert calc.score(schedule).hard == expected
-
-
-def test_min_weekly_rest_days_counts_worked_day_excess():
-    schedule = _week_roster()  # A works all 14 days: 7 worked days per 7-day week
-    calc = es.DecomposedCalculator([es.MinWeeklyRestDaysCost(value=1)])  # cap 6/week
-    score = calc.score(schedule)
-    assert score.hard == -(1 + 1)  # each week is 1 worked day over the cap
 
 
 def test_min_weekly_rest_days_counts_a_day_once():
@@ -727,62 +691,6 @@ def test_min_weekly_rest_days_treats_a_fully_pinned_week_as_history(pinned_days,
         shifts.append(s)
     schedule = es.EmployeeSchedule([es.Employee("A")], shifts)
     assert es.DecomposedCalculator([es.MinWeeklyRestDaysCost(value=1)]).score(schedule).hard == expected
-
-
-def test_assignment_cost_matrix_and_defaults():
-    schedule = _week_roster()
-    calc = es.DecomposedCalculator(
-        [
-            es.AssignmentCost(
-                cost_per_hour=10.0,  # 8h shift = 80
-                shift_costs={"A": {"Shift 0": 999.0}},  # override one cell
-            )
-        ]
-    )
-    score = calc.score(schedule)
-    assert score.soft == -(999.0 + 13 * 80.0)
-
-
-def test_unassigned_shifts_cost_and_shift_count_gap_cost():
-    schedule = _week_roster()
-    schedule.shifts[0].employee_index = -1
-    calc = es.DecomposedCalculator(
-        [
-            es.UnassignedShiftsCost(),
-            es.ShiftCountGapCost(tolerance=3),  # A=13, B=0 -> gap 13, excess 10
-        ]
-    )
-    score = calc.score(schedule)
-    assert score.hard == -1
-    assert score.soft == -10
-
-
-def test_weekly_minutes_gap_cost_in_hours():
-    # A works 7 x 480 = 3360 minutes a week, B nothing: (3360 - 120) / 60 = 54 hours, over two weeks.
-    schedule = _week_roster()
-    calc = es.DecomposedCalculator([es.WeeklyMinutesGapCost(tolerance_minutes=120)])
-    assert calc.score(schedule).soft == pytest.approx(-((3360 - 120) / 60 * 2))
-
-
-def test_weekly_minutes_gap_cost_within_tolerance():
-    # A and B work the same hours, so the gap is 0.
-    shifts = []
-    for day in range(14):
-        for emp in (0, 1):
-            s = es.Shift(f"Shift {day} {emp}", es.minutes(day, 9), es.minutes(day, 17))
-            s.employee_index = emp
-            shifts.append(s)
-    schedule = es.EmployeeSchedule([es.Employee("A"), es.Employee("B")], shifts)
-    calc = es.DecomposedCalculator([es.WeeklyMinutesGapCost(tolerance_minutes=120)])
-    assert calc.score(schedule).soft == 0
-
-
-def test_min_rest_gap_is_parameterizable():
-    schedule = _week_roster()  # 16h gaps between consecutive shifts
-    strict = es.DecomposedCalculator([es.MinRestCost(min_gap_minutes=18 * 60)])
-    assert strict.score(schedule).hard == -(2 * 60) * 13  # 120min short x 13 gaps
-    default = es.DecomposedCalculator([es.MinRestCost()])
-    assert default.score(schedule).hard == 0
 
 
 def test_extended_assembly_solves_and_matches_recompute():

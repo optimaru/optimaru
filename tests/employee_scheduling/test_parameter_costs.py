@@ -21,6 +21,8 @@ from optimaru.employee_scheduling.models import (
     solve_request,
 )
 
+from .._settings import STEP_LIMITED
+
 
 def scheduling(skill: str = "", constraints=None, **worker) -> SchedulingInput:
     workers = [WorkerModel(id="W1", skills=["A"], **worker), WorkerModel(id="W2", skills=["A"])]
@@ -33,7 +35,7 @@ def scheduling(skill: str = "", constraints=None, **worker) -> SchedulingInput:
 
 
 def request(model_input) -> ScheduleRequest:
-    return ScheduleRequest(model_input=model_input, time_limit_seconds=0.05)
+    return ScheduleRequest(model_input=model_input, solver_parameters=STEP_LIMITED)
 
 
 DEFAULT_ONES = {

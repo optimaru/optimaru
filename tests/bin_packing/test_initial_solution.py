@@ -1,7 +1,10 @@
 import pytest
 
+from optimaru import bin_packing
 from optimaru.bin_packing import BinPackingProblem, Item, SolverConfig, _core, solve, with_initial_solution
 from optimaru.bin_packing.models import BinPackingProblemModel
+
+from .._settings import step_limited
 
 
 def _problem() -> BinPackingProblemModel:
@@ -19,13 +22,6 @@ def _problem() -> BinPackingProblemModel:
 def _no_search() -> SolverConfig:
     config = SolverConfig()
     config.stop.time_limit_seconds = 0
-    return config
-
-
-def _steps(count: int, seed: int) -> SolverConfig:
-    config = SolverConfig()
-    config.stop.step_limit = count
-    config.run.random_seed = seed
     return config
 
 
@@ -65,7 +61,7 @@ def test_complete_seed_keeps_an_overloaded_bin_with_zero_budget():
 @pytest.mark.parametrize("as_dict", [False, True])
 def test_solved_result_feeds_back(as_dict):
     core = _problem().to_core()
-    solve(core, time_limit_seconds=0.05, random_seed=3)
+    solve(core, config=step_limited(bin_packing, 500), random_seed=3)
     solved = BinPackingProblemModel.from_core(core)
     solution = solved.model_dump(mode="json") if as_dict else solved
     seeded = with_initial_solution(_problem(), solution).to_core()
@@ -77,7 +73,7 @@ def test_search_from_a_seed_never_scores_below_it():
     solution = {"items": [{"id": item_id, "bin": index} for index, item_id in enumerate("ABCD")]}
     seeded = with_initial_solution(_problem(), solution).to_core()
     seed_score = _core.calculate_score(seeded)
-    assert solve(seeded, config=_steps(500, 1)).score >= seed_score
+    assert solve(seeded, config=step_limited(bin_packing, 500), random_seed=1).score >= seed_score
 
 
 def test_partial_seed_is_completed_by_best_fit_before_the_search():
@@ -92,7 +88,7 @@ def test_partial_seed_never_reaches_the_search_with_minus_one():
     solve(seeded, config=_no_search())
     assert all(item.bin >= 0 for item in seeded.items)
     searched = with_initial_solution(_problem(), {"items": [{"id": "A", "bin": 0}]}).to_core()
-    solve(searched, config=_steps(300, 2))
+    solve(searched, config=step_limited(bin_packing, 300), random_seed=2)
     assert all(item.bin >= 0 for item in searched.items)
 
 
@@ -122,7 +118,7 @@ def test_gapped_seed_bins_are_kept_and_searched():
     solve(seeded, config=_no_search())
     assert _bins(seeded) == {"A": 3, "B": 1, "C": 1, "D": 3}
     searched = with_initial_solution(_problem(), solution).to_core()
-    assert solve(searched, config=_steps(300, 1)).score.hard == 0
+    assert solve(searched, config=step_limited(bin_packing, 300), random_seed=1).score.hard == 0
 
 
 def test_item_at_minus_one_counts_as_left_out_and_prior_bins_are_replaced():
@@ -164,7 +160,7 @@ def test_malformed_solution_raises(solution):
 def test_hard_infeasible_result_feeds_back_unchanged():
     problem = BinPackingProblemModel(bin_capacity=5, items=[{"id": "A", "weight": 9}, {"id": "B", "weight": 2}])
     core = problem.to_core()
-    score = solve(core, config=_steps(50, 1)).score
+    score = solve(core, config=step_limited(bin_packing, 50), random_seed=1).score
     assert score.hard < 0
     seeded = with_initial_solution(problem, BinPackingProblemModel.from_core(core).model_dump(mode="json")).to_core()
     assert solve(seeded, config=_no_search()).score == score
@@ -188,7 +184,9 @@ def test_plain_solve_still_ignores_input_bins():
     preset = BinPackingProblem(10, [Item("A", 8, 0), Item("B", 7, 0), Item("C", 3, 0), Item("D", 2, 0)])
     assert preset.warm_start is False
     # A step limit, so that the two searches are identical.
-    assert solve(fresh, config=_steps(2000, 5)).score == solve(preset, config=_steps(2000, 5)).score
+    solve(fresh, config=step_limited(bin_packing, 2000), random_seed=5)
+    solve(preset, config=step_limited(bin_packing, 2000), random_seed=5)
+    assert fresh.score == preset.score
     assert _bins(fresh) == _bins(preset)
 
 

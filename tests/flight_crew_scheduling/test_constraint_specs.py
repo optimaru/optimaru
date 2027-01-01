@@ -91,13 +91,6 @@ def test_picking_a_subset_drops_the_other_terms():
     assert hard_only.soft == 0
 
 
-def test_reweighting_one_constraint_scales_only_that_term():
-    picks = [first_assignment_not_departing_from_home_cost]
-    base = solve([*picks, required_skill_cost])
-    heavier = solve([*picks, RequiredSkillCost(weight=10_000)])
-    assert heavier.hard <= base.hard  # penalty, so equal or more negative
-
-
 def test_level_can_be_flipped():
     hard_level = solve([flight_conflict_cost, last_assignment_not_arriving_at_home_cost])
     soft_level = solve([FlightConflictCost(level="soft"), last_assignment_not_arriving_at_home_cost])
@@ -133,29 +126,6 @@ def test_score_reproduces_the_engine_score_exactly():
     python = score(raw)
     assert python.hard == engine.hard
     assert python.soft == pytest.approx(engine.soft)
-
-
-def test_score_is_additive_over_the_picked_constraints():
-    """The total is the sum of the single constraints' scores."""
-    raw, _ = _raw()
-    specs = get_constraints()
-    full = score(raw, specs)
-    parts = [score(raw, [spec]) for spec in specs]
-    assert full.hard == sum(part.hard for part in parts)
-    assert full.soft == pytest.approx(sum(part.soft for part in parts))
-
-
-def test_score_reweighting_is_linear_without_rescoring():
-    """Changing a weight scales its term linearly."""
-    raw, _ = _raw()
-    base = score(raw, [required_skill_cost])
-    ten = score(raw, [RequiredSkillCost(weight=10)])
-    default_weight = raw[required_skill_cost.name]["weight"]
-    factor = 10 / default_weight
-    if base.hard:
-        assert ten.hard == pytest.approx(base.hard * factor, rel=1e-6)
-    else:
-        assert ten.soft == pytest.approx(base.soft * factor, rel=1e-9)
 
 
 @pytest.mark.parametrize(
@@ -196,16 +166,6 @@ def test_score_matches_the_engine_for_arbitrary_specs(specs):
         picked = fc.constraint_costs(schedule, specs)
         assert len(picked) == len(specs)
         assert score(picked, specs) == python  # the picks' own costs, repeats keyed name#k
-
-
-def test_naming_a_constraint_twice_scores_both_picks():
-    """Each pick of a constraint is scored on its own, and the picks add up."""
-    picks = [RequiredSkillCost(), RequiredSkillCost(weight=10)]
-    assert _zero_budget(picks) == (-(100 + 10), 0.0)  # X1's one unqualified seat, twice
-    assert get_constraints([FlightConflictCost(), FlightConflictCost()]) == [
-        FlightConflictCost(),
-        FlightConflictCost(),
-    ]
 
 
 def test_constraint_info_reports_the_cpp_defaults():
@@ -352,42 +312,6 @@ def test_a_repeated_pick_by_hand():
     assert _zero_budget(REPEAT) == expected
 
 
-def test_identical_picks_count_twice():
-    picks = [LastAssignmentNotArrivingAtHomeCost(), LastAssignmentNotArrivingAtHomeCost()]
-    assert score(fc.constraint_costs(_hand_schedule()), picks) == (0, -4000.0)
-    assert _zero_budget(picks) == (0, -4000.0)
-    assert list(fc.constraint_costs(_hand_schedule(), picks)) == [
-        "last_assignment_not_arriving_at_home_cost",
-        "last_assignment_not_arriving_at_home_cost#2",
-    ]
-
-
-def test_the_keys_follow_the_pick_order_of_each_name():
-    picks = [
-        RequiredSkillCost(weight=1),
-        FlightConflictCost(),
-        RequiredSkillCost(weight=2),
-        LastAssignmentNotArrivingAtHomeCost(),
-        RequiredSkillCost(weight=3),
-    ]
-    raw = fc.constraint_costs(_hand_schedule(), picks)
-    assert {key: entry["weight"] for key, entry in raw.items()} == {
-        "required_skill_cost": 1.0,
-        "required_skill_cost#2": 2.0,
-        "required_skill_cost#3": 3.0,
-        "flight_conflict_cost": 10.0,
-        "last_assignment_not_arriving_at_home_cost": 1000.0,
-    }
-    assert [key for key in raw if key.startswith("required")] == [
-        "required_skill_cost",
-        "required_skill_cost#2",
-        "required_skill_cost#3",
-    ]
-    expected = (-(6 + 10), -2000.0)
-    assert score(raw, picks) == expected
-    assert _zero_budget(picks) == expected
-
-
 @pytest.mark.parametrize(
     ("pick", "expected"),
     [
@@ -422,21 +346,6 @@ def test_offsets_by_hand_on_both_paths(pick, expected):
     assert (entry["offset"], entry["clip"]) == (float(pick.offset), pick.clip)
     assert score(raw, [pick]) == expected
     assert _zero_budget([pick]) == expected
-
-
-def test_offset_zero_reproduces_the_plain_scores():
-    """With offset 0 both modes give the plain shaping."""
-    plain = [RequiredSkillCost(), EmployeeUnavailabilityCost(exponent=2), LastAssignmentNotArrivingAtHomeCost()]
-    shifted = [
-        RequiredSkillCost(offset=0.0, clip=False),
-        EmployeeUnavailabilityCost(exponent=2, offset=0),
-        LastAssignmentNotArrivingAtHomeCost(offset=0.0, clip=False),
-    ]
-    raw = fc.constraint_costs(_hand_schedule())
-    assert score(raw, shifted) == score(raw, plain) == (-(100 + 40), -2000.0)
-    assert _zero_budget(shifted) == _zero_budget(plain) == score(raw, plain)
-    for entry in raw.values():
-        assert (entry["offset"], entry["clip"]) == (0.0, True)
 
 
 @pytest.mark.parametrize(
@@ -515,29 +424,3 @@ def test_medium_is_refused_without_a_medium_level(level):
             fc.constraint_costs(_hand_schedule(), picks)
         with pytest.raises(ValueError, match=message):
             score(fc.constraint_costs(_hand_schedule()), picks)
-
-
-@pytest.mark.parametrize("offset", [3.0, -3.0])
-def test_the_same_literal_pick_on_soft_is_accepted(offset):
-    """100 x ((0 - offset) + (0 - offset) + (1 - offset))."""
-    pick = RequiredSkillCost(level="soft", offset=offset, clip=False)
-    expected = (0, -100 * (1 - 3 * offset))
-    assert score(fc.constraint_costs(_hand_schedule()), [pick]) == expected
-    raw = fc.constraint_costs(_hand_schedule(), [pick])
-    assert (raw["required_skill_cost"]["level"], raw["required_skill_cost"]["clip"]) == ("soft", False)
-    assert score(raw, [pick]) == expected
-    assert _zero_budget([pick]) == expected
-
-
-@pytest.mark.parametrize(
-    ("pick", "expected"),
-    [
-        (RequiredSkillCost(offset=3.0), (0, 0.0)),  # clip=True on hard: a threshold
-        (RequiredSkillCost(offset=-3.0), (-400, 0.0)),  # 100 x (1 + 3) on X1 only
-        (RequiredSkillCost(clip=False), (-100, 0.0)),  # clip=False with offset 0: the plain shaping
-        (RequiredSkillCost(offset=0.0, clip=False), (-100, 0.0)),
-    ],
-)
-def test_the_allowed_combinations_on_hard(pick, expected):
-    assert score(fc.constraint_costs(_hand_schedule()), [pick]) == expected
-    assert _zero_budget([pick]) == expected

@@ -9,8 +9,6 @@ from typing import Any
 
 from .. import _settings
 
-MEDIUM_UNIT: float
-
 class AcceptorType(Enum):
     HILL_CLIMBING = ...
     LATE_ACCEPTANCE = ...

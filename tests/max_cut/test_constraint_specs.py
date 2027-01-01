@@ -61,13 +61,6 @@ def fixture_h(partition=(0, 1, 1, 1)) -> MaxCutProblemModel:
     )
 
 
-def plain() -> MaxCutProblemModel:
-    return MaxCutProblemModel(
-        vertices=["A", "B", "C"],
-        edges=[EdgeModel(source="A", target="B", weight=2), EdgeModel(source="B", target="C", weight=3)],
-    )
-
-
 # The costs that the parameters of fixture_h() need, so that a solve refuses the pick under test and not a
 # missing cost.
 COSTED = [SamePartitionPairsCost(), DifferentPartitionPairsCost(), PartitionSizeBoundsCost()]
@@ -222,17 +215,6 @@ def test_level_can_be_flipped():
     assert engine_score(problem, promoted) == (-7, 2.0)
 
 
-def test_reweighting_scales_only_that_term():
-    problem = fixture_h()
-    heavier = [
-        spec if spec.name != "same_partition_pairs_cost" else SamePartitionPairsCost(weight=7)
-        for spec in get_constraints()
-    ]
-    assert max_cut.calculate_score(problem, heavier) == (-11, 2.0)
-    balanced = replace_default(get_constraints(), "partition_imbalance_cost", PartitionImbalanceCost(weight=1))
-    assert max_cut.calculate_score(problem, balanced) == (-5, 0.0)
-
-
 @pytest.mark.parametrize("level", ["hard", Level.HARD])
 def test_the_reward_refuses_level_hard_on_every_path(level):
     pick = CutWeightCost(level=level)  # the spec itself is a plain value
@@ -250,33 +232,6 @@ def test_the_reward_refuses_level_hard_on_every_path(level):
         max_cut.Solver(_zero()).solve_with_constraints(problem.to_core(), [duck])
     assert max_cut.calculate_score(problem, [CutWeightCost(level="soft")]) == (0, 2.0)
     assert engine_score(problem, [CutWeightCost(level="soft")]) == (0, 2.0)
-
-
-def test_unknown_names_are_refused():
-    raw = max_cut.constraint_costs(fixture_h())
-    for unknown in ("fixed_partition", "cut_weight_costs"):
-        pick = SimpleNamespace(name=unknown, weight=None, level=None, exponent=1.0)
-        with pytest.raises(ValueError, match="unknown constraint"):
-            max_cut.solve(plain(), time_limit_seconds=0, constraints=[pick])
-        with pytest.raises(ValueError, match="unknown constraint"):
-            score(raw, [pick])
-
-
-def test_an_empty_pick_list_is_rejected():
-    with pytest.raises(ValueError, match="must not be empty"):
-        max_cut.solve(plain(), time_limit_seconds=0, constraints=[])
-    with pytest.raises(ValueError, match="must not be empty"):
-        max_cut.constraint_costs(fixture_h(), [])
-    with pytest.raises(ValueError, match="must not be empty"):
-        get_constraints([])
-
-
-def test_naming_a_constraint_twice_scores_both_picks():
-    """Each pick of a constraint is scored on its own, and the picks add up."""
-    picks = [CutWeightCost(), CutWeightCost(weight=2), PartitionSizeBoundsCost()]
-    assert engine_score(fixture_h(), picks) == (-2, 2.0 + 2 * 2.0)
-    assert max_cut.calculate_score(fixture_h(), picks) == (-2, 6.0)
-    assert get_constraints([FixedPartitionCost(), FixedPartitionCost()]) == [FixedPartitionCost(), FixedPartitionCost()]
 
 
 @pytest.mark.parametrize(
@@ -331,15 +286,6 @@ def test_fractional_hard_weights_round_per_side():
     assert score(raw, [PartitionSizeBoundsCost(weight=0.4)]) == (0, 0.0)  # rounded per side, not round(0.8) = -1
 
 
-def test_score_is_additive_over_the_picked_constraints():
-    raw = max_cut.constraint_costs(solved())
-    specs = get_constraints()
-    full = score(raw, specs)
-    parts = [score(raw, [spec]) for spec in specs]
-    assert full.hard == sum(part.hard for part in parts)
-    assert full.soft == pytest.approx(sum(part.soft for part in parts))
-
-
 def test_score_equals_the_engine_for_the_default_assembly():
     problem = solved()
     engine = max_cut.calculate_score(problem.to_core())
@@ -376,33 +322,6 @@ def test_a_repeated_pick_by_hand():
     engine = engine_solve(problem, REPEAT)
     assert engine.assignment() == problem.to_core().assignment()
     assert (engine.score.hard, engine.score.soft) == expected
-
-
-def test_identical_picks_count_twice():
-    picks = [CutWeightCost(), CutWeightCost()]
-    assert score(max_cut.constraint_costs(fixture_h()), picks) == (0, 4.0)
-    assert engine_score(fixture_h(), picks) == (0, 4.0)
-    assert list(max_cut.constraint_costs(fixture_h(), picks)) == ["cut_weight_cost", "cut_weight_cost#2"]
-
-
-def test_the_keys_follow_the_pick_order_of_each_name():
-    picks = [
-        DifferentPartitionPairsCost(weight=1),
-        CutWeightCost(),
-        DifferentPartitionPairsCost(weight=2),
-        FixedPartitionCost(),
-        DifferentPartitionPairsCost(weight=3),
-    ]
-    raw = max_cut.constraint_costs(fixture_h(), picks)
-    assert {key: entry["weight"] for key, entry in raw.items()} == {
-        "fixed_partition_cost": 1.0,
-        "different_partition_pairs_cost": 1.0,
-        "different_partition_pairs_cost#2": 2.0,
-        "different_partition_pairs_cost#3": 3.0,
-        "cut_weight_cost": 1.0,
-    }
-    assert score(raw, picks) == (-(6 + 1), 2.0)
-    assert engine_score(fixture_h(), picks) == score(raw, picks)
 
 
 def test_a_second_pick_of_the_reward_still_refuses_hard():
@@ -453,24 +372,6 @@ def test_offsets_by_hand_on_both_paths(pick, expected):
     engine = engine_solve(problem, [pick])
     assert engine.assignment() == problem.to_core().assignment()
     assert (engine.score.hard, engine.score.soft) == expected
-
-
-def test_offset_zero_reproduces_the_plain_scores():
-    """With offset 0 both modes give the plain shaping."""
-    plain_picks = [PartitionSizeBoundsCost(exponent=2), SamePartitionPairsCost(), CutWeightCost(exponent=1.5)]
-    shifted_by_zero = [
-        PartitionSizeBoundsCost(exponent=2, offset=0.0, clip=False),
-        SamePartitionPairsCost(offset=0),
-        CutWeightCost(exponent=1.5, offset=0.0, clip=False),
-    ]
-    problem = solved()
-    raw = max_cut.constraint_costs(problem)
-    assert score(raw, shifted_by_zero) == score(raw, plain_picks)
-    assert (
-        engine_score(problem, plain_picks) == engine_score(problem, shifted_by_zero) == tuple(score(raw, plain_picks))
-    )
-    for entry in raw.values():
-        assert (entry["offset"], entry["clip"]) == (0.0, True)
 
 
 @pytest.mark.parametrize(
@@ -578,40 +479,6 @@ def test_medium_is_refused_without_a_medium_level(level):
 
 def test_a_level_name_equals_its_enum():
     assert PartitionImbalanceCost(level="hard") == PartitionImbalanceCost(level=Level.HARD)
-
-
-@pytest.mark.parametrize("offset", [3.0, -3.0])
-def test_the_same_literal_pick_on_soft_is_accepted(offset):
-    """Different [0, 1]: -((0 - offset) + (1 - offset)) on soft. Beside the hard defaults, those still give -5."""
-    pick = DifferentPartitionPairsCost(level="soft", offset=offset, clip=False)
-    expected = (0, 2 * offset - 1)
-    problem = fixture_h()
-    assert score(max_cut.constraint_costs(problem), [pick]) == expected
-    raw = max_cut.constraint_costs(problem, [pick])
-    entry = raw["different_partition_pairs_cost"]
-    assert (entry["level"], entry["clip"], entry["costs"]) == ("soft", False, [0.0, 1.0])
-    assert score(raw, [pick]) == expected
-    assert max_cut.calculate_score(problem, [pick]) == expected
-    assert engine_score(problem, [pick]) == expected
-    picks = [*get_constraints(), pick]
-    assert engine_score(problem, picks) == score(max_cut.constraint_costs(problem), picks) == (-5, 2 + expected[1])
-
-
-@pytest.mark.parametrize(
-    ("pick", "expected"),
-    [
-        (FixedPartitionCost(offset=3.0), (0, 0.0)),  # clip=True on hard: a threshold, a raw 0 stays 0
-        (FixedPartitionCost(offset=-3.0), (-4, 0.0)),  # 1 + 3 on the violated side only
-        (SamePartitionPairsCost(clip=False), (-1, 0.0)),  # clip=False with offset 0: the plain shaping
-        (SamePartitionPairsCost(offset=0.0, clip=False), (-1, 0.0)),
-        (PartitionImbalanceCost(level="hard", weight=1, offset=1.0), (-1, 0.0)),  # 2 - 1
-    ],
-)
-def test_the_allowed_combinations_on_hard(pick, expected):
-    problem = fixture_h()
-    assert score(max_cut.constraint_costs(problem), [pick]) == expected
-    assert score(max_cut.constraint_costs(problem, [pick]), [pick]) == expected
-    assert engine_score(problem, [pick]) == expected
 
 
 def test_the_reward_keeps_its_own_refusal_first():

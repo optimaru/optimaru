@@ -23,13 +23,6 @@ def demo() -> QuadraticAssignmentProblemModel:
     return QuadraticAssignmentProblemModel.model_validate(json.loads((FIXTURES / "web_demo.json").read_text()))
 
 
-def steps(count: int, seed: int = 1) -> qap.SolverConfig:
-    config = qap.SolverConfig()
-    config.stop.step_limit = count
-    config.run.random_seed = seed
-    return config
-
-
 def test_solver_config_defaults():
     config = qap.SolverConfig()
     assert config.stop.time_limit_seconds == 30.0
@@ -81,9 +74,9 @@ def test_no_permutation_breaking_knob_is_exposed():
 
 def test_solve_on_the_engine_object_and_on_the_model_agree():
     core = demo().to_core()
-    assert qap.solve(core, config=steps(3000, seed=7)) is core
+    assert qap.solve(core, config=step_limited(qap, 3000), random_seed=7) is core
     problem = demo()
-    model = qap.solve(problem, config=steps(3000, seed=7))
+    model = qap.solve(problem, config=step_limited(qap, 3000), random_seed=7)
     assert isinstance(model, QuadraticAssignmentProblemModel) and model is not problem
     assert problem.model_dump() == demo().model_dump()  # a model is not solved in place
     assert isinstance(core.score, qap.Score)
@@ -112,15 +105,15 @@ def test_the_web_demo_reaches_its_brute_force_optimum():
         result = qap.calculate_score(candidate)
         key = (result.hard, result.soft)
         best = key if best is None or key > best else best
-    model = qap.solve(model, config=steps(20000, seed=3))
+    model = qap.solve(model, config=step_limited(qap, 20000), random_seed=3)
     assert (model.score_hard, model.score_soft) == best
 
 
 def test_a_step_limit_reproduces_the_same_solve():
     first = demo().to_core()
     second = demo().to_core()
-    qap.solve(first, config=steps(2000, seed=11))
-    qap.solve(second, config=steps(2000, seed=11))
+    qap.solve(first, config=step_limited(qap, 2000), random_seed=11)
+    qap.solve(second, config=step_limited(qap, 2000), random_seed=11)
     assert first.assignment() == second.assignment()
     assert (first.score.hard, first.score.soft) == (second.score.hard, second.score.soft)
 
@@ -147,7 +140,8 @@ def test_late_acceptance_goes_on_in_stages_after_it_converges():
     last_new_best = []
     for seed in range(1, 6):
         best_steps = []
-        config = steps(2_000_000, seed)
+        config = step_limited(qap, 2_000_000)
+        config.run.random_seed = seed
         config.stop.time_limit_seconds = 600.0  # the step limit binds
         qap.solve(problem, config=config, on_new_best=lambda step, score, seen=best_steps: seen.append(step))
         last_new_best.append(best_steps[-1])
@@ -155,7 +149,8 @@ def test_late_acceptance_goes_on_in_stages_after_it_converges():
 
 
 def test_keyword_arguments_override_the_config():
-    config = steps(100, seed=5)
+    config = step_limited(qap, 100)
+    config.run.random_seed = 5
     calls = []
     qap.solve(
         demo(),
@@ -167,7 +162,7 @@ def test_keyword_arguments_override_the_config():
     )
     # The overrides went to a copy: the caller's config is unchanged.
     assert calls and all(isinstance(step, int) for step, _, _ in calls)
-    assert (config.stop.time_limit_seconds, config.run.random_seed, config.run.parallel_solver_count) == (30.0, 5, 1)
+    assert (config.stop.time_limit_seconds, config.run.random_seed, config.run.parallel_solver_count) == (60, 5, 1)
     assert config.stop.step_limit == 100 and config.run.on_new_best is None
 
 
@@ -190,7 +185,8 @@ def test_multi_start_returns_a_consistent_best():
 
 @pytest.mark.parametrize("acceptor", ["LATE_ACCEPTANCE", "ENTITY_TABU", "HILL_CLIMBING"])
 def test_full_assert_solves_without_corruption(acceptor):
-    config = steps(1500, seed=3)
+    config = step_limited(qap, 1500)
+    config.run.random_seed = 3
     config.run.full_assert = True
     config.acceptance.rule = getattr(qap.AcceptorType, acceptor)
     core = demo().to_core()
@@ -203,7 +199,9 @@ def test_full_assert_solves_without_corruption(acceptor):
 
 def test_the_constraints_path_scores_with_the_picks():
     core = demo().to_core()
-    qap.Solver(steps(2000)).solve_with_constraints(core, get_constraints())
+    config = step_limited(qap, 2000)
+    config.run.random_seed = 1
+    qap.Solver(config).solve_with_constraints(core, get_constraints())
     default = qap.calculate_score(core)
     assert (core.score.hard, core.score.soft) == (default.hard, default.soft)
 
@@ -266,7 +264,8 @@ def _random_instance(n: int, seed: int) -> QuadraticAssignmentProblemModel:
 
 
 def _new_bests(acceptor, **knobs) -> list:
-    config = steps(3000, seed=7)
+    config = step_limited(qap, 3000)
+    config.run.random_seed = 7
     config.acceptance.rule = acceptor
     for name, value in knobs.items():
         setattr(config.acceptance, name, value)

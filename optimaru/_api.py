@@ -33,7 +33,6 @@ import re
 import sys
 import time
 from collections.abc import Callable
-from importlib.metadata import PackageNotFoundError, version
 from typing import Any, ParamSpec, TypeVar
 
 from ._solve import solve_clock, solver_config
@@ -413,6 +412,7 @@ _ERROR_HINTS: dict[Any, str] = {
 
 def _seconds_until(retry_after: str) -> float | None:
     """A ``Retry-After`` as seconds from now: a number of seconds, or an HTTP date. None when it is neither."""
+    import datetime
     import email.utils
 
     try:
@@ -423,15 +423,9 @@ def _seconds_until(retry_after: str) -> float | None:
         when = email.utils.parsedate_to_datetime(retry_after)
     except (TypeError, ValueError):
         return None
+    if when.tzinfo is None:  # a date without a zone, or with -0000
+        when = when.replace(tzinfo=datetime.timezone.utc)
     return max(0.0, when.timestamp() - time.time())
-
-
-@functools.cache
-def _version() -> str:
-    try:
-        return version("optimaru")
-    except PackageNotFoundError:  # running from a source tree
-        return "0.0.0"
 
 
 def _error_of(status: int, text: str, headers: Any) -> ApiError:
@@ -502,7 +496,9 @@ def _send(
     import urllib.error
     import urllib.request
 
-    headers = {"X-API-Key": key, "Accept": "application/json", "User-Agent": f"optimaru-python/{_version()}"}
+    from . import __version__
+
+    headers = {"X-API-Key": key, "Accept": "application/json", "User-Agent": f"optimaru-python/{__version__}"}
     data = None
     if body is not None:
         try:
@@ -550,8 +546,6 @@ def _patiently(method: str, url: str, key: str, patience: float = _POLL_PATIENCE
     """`_send` for a job that exists: a network failure, 5xx, 408 or 429 is tried again for `patience` seconds,
     since the job runs on. Any other error is raised at once.
     """
-    import time
-
     started = time.monotonic()
     wait = _POLL_FIRST
     while True:
@@ -673,6 +667,8 @@ def _read(model: Any, result: Any, slug: str, base: Any = None) -> Any:
     """The API's result as `model`, the class the local call returns. `base` is the use case's own model class."""
     from pydantic import ValidationError
 
+    from . import __version__
+
     try:
         return model.model_validate(result)
     except ValidationError as error:
@@ -682,7 +678,7 @@ def _read(model: Any, result: Any, slug: str, base: Any = None) -> Any:
                 f"{base.__name__}, and a field {model.__name__} adds to it is not in the result"
             ) from error
         raise ApiError(
-            f"the optimaru API returned a {slug} result that optimaru {_version()} cannot read; "
+            f"the optimaru API returned a {slug} result that optimaru {__version__} cannot read; "
             "the API may run another version of the engine"
         ) from error
 
@@ -703,37 +699,12 @@ def _check_settings(package: str, keywords: dict[str, Any]) -> None:
     )
 
 
-@functools.cache
-def _stub(function: Any) -> Any:
-    """A function with `function`'s name and parameters and an empty body.
-
-    Called with wrong arguments, it raises Python's own TypeError without running the real function.
-    """
-    parts: list[str] = []
-    for parameter in inspect.signature(function).parameters.values():
-        kind = parameter.kind
-        if kind is parameter.VAR_POSITIONAL:
-            parts.append(f"*{parameter.name}")
-        elif kind is parameter.VAR_KEYWORD:
-            parts.append(f"**{parameter.name}")
-        else:
-            if kind is parameter.KEYWORD_ONLY and not any(part.startswith("*") for part in parts):
-                parts.append("*")
-            parts.append(parameter.name if parameter.default is parameter.empty else f"{parameter.name}=None")
-            if kind is parameter.POSITIONAL_ONLY:
-                parts = [part for part in parts if part != "/"] + ["/"]
-    namespace: dict[str, Any] = {}
-    exec(f"def {function.__name__}({', '.join(parts)}):\n    pass", namespace)  # names from a signature only
-    return namespace[function.__name__]
-
-
 def _bound(function: Any, signature: Any, args: tuple, keywords: dict) -> tuple[Any, dict[str, Any]]:
-    """The first argument and the keywords of a call, defaults filled in. A wrong call raises as the function would."""
+    """The first argument and the keywords of a call, defaults filled in. A wrong call raises TypeError."""
     try:
         call = signature.bind(*args, **keywords)
-    except TypeError:
-        _stub(function)(*args, **keywords)  # the interpreter's message for the same call
-        raise
+    except TypeError as error:
+        raise TypeError(f"{function.__name__}() {error}") from None
     call.apply_defaults()
     first, *rest = call.arguments.items()
     return first[1], dict(rest)

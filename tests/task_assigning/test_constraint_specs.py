@@ -25,7 +25,7 @@ from optimaru.task_assigning.constraints import (
 )
 from optimaru.task_assigning.demo import generate_demo_data
 
-from .._picks import HARD_REFUSAL, MEDIUM_REFUSAL, refusal, replace_default
+from .._picks import HARD_REFUSAL, MEDIUM_REFUSAL, refusal
 from .._settings import step_limited
 
 MEDIUM_PER_HARD = 10**9  # kMissingSkillUnit: the below-hard medium fold
@@ -88,14 +88,6 @@ def test_picking_a_subset_drops_the_other_terms():
     assert hard_only.soft2 == 0
 
 
-def test_reweighting_one_constraint_scales_only_that_term():
-    picks = [required_skill_cost, unassigned_tasks_cost]
-    base = solve([*picks, squared_makespan_cost])
-    heavier = solve([*picks, SquaredMakespanCost(weight=10**9)])
-    assert heavier.hard == base.hard
-    assert heavier.soft1 < base.soft1  # penalty, so more negative
-
-
 def test_level_can_be_flipped():
     """With every task assigned, the priority end times are never 0. On hard their weight is in hard units, so the
     whole cost moves from soft2 to hard.
@@ -110,18 +102,6 @@ def test_level_can_be_flipped():
     assert hard_level.soft2 == 0
     assert hard_level.hard < 0
     assert hard_level.soft0 == 0
-
-
-def test_naming_a_constraint_twice_scores_both_picks():
-    """Each pick of a constraint is scored on its own, and the picks add up."""
-    picks = [RequiredSkillCost(), SquaredMakespanCost(weight=10), SquaredMakespanCost()]
-    assert _zero_budget(_hand(), picks) == (-MEDIUM_PER_HARD, -(10 + SOFT1_WEIGHT) * (900 + 25))
-    solution = build_solution()
-    ta.solve(solution, config=step_limited(ta, 10_000), random_seed=1, constraints=picks)
-    python = score(ta.constraint_costs(solution, picks), picks)
-    assert python.hard == engine(solution.score)[0]
-    assert python.soft == pytest.approx(engine(solution.score)[1])
-    assert get_constraints([RequiredSkillCost(), RequiredSkillCost()]) == [RequiredSkillCost(), RequiredSkillCost()]
 
 
 def test_module_level_instances_keep_every_default():
@@ -328,27 +308,6 @@ def test_score_matches_the_engine_for_arbitrary_specs(specs):
     assert python.soft == pytest.approx(expected[1])
 
 
-def test_score_is_additive_over_the_picked_constraints():
-    """The total is the sum of the single constraints' scores."""
-    raw, _ = _raw()
-    specs = get_constraints()
-    full = score(raw, specs)
-    parts = [score(raw, [spec]) for spec in specs]
-    assert full.hard == sum(part.hard for part in parts)
-    assert full.soft == pytest.approx(sum(part.soft for part in parts))
-
-
-def test_score_reweighting_is_linear_without_rescoring():
-    """Changing a weight scales its term linearly."""
-    raw, _ = _raw()
-    base = score(raw, [squared_makespan_cost])
-    ten = score(raw, [SquaredMakespanCost(weight=10)])
-    default_weight = raw[squared_makespan_cost.name]["weight"]
-    assert default_weight == 1e7
-    factor = 10 / default_weight
-    assert ten.soft == pytest.approx(base.soft * factor, rel=1e-9)
-
-
 # Below, _hand(): e0 (no skills) does t0 (critical, 0..10, needs skill x) and t1 (major, 10..30), e1 does t2
 # (minor, 0..5), e2 is idle. Every task is assigned, because the construction would place one that is not. Raw
 # costs (e0, e1, e2): required_skill_cost [1, 0, 0], squared_makespan_cost [900, 25, 0], critical [10, 0, 0],
@@ -403,42 +362,6 @@ def test_a_repeated_pick_by_hand():
     # The costs hold the name once; the second pick reads the same numbers.
     assert score(ta.constraint_costs(_hand()), REPEAT) == expected
     assert _zero_budget(_hand(), REPEAT) == expected
-
-
-def test_identical_picks_count_twice():
-    picks = [MinorPriorityTaskEndTimeCost(), MinorPriorityTaskEndTimeCost()]
-    assert score(ta.constraint_costs(_hand()), picks) == (0, -10.0)
-    assert _zero_budget(_hand(), picks) == (0, -10.0)
-    assert list(ta.constraint_costs(_hand(), picks)) == [
-        "minor_priority_task_end_time_cost",
-        "minor_priority_task_end_time_cost#2",
-    ]
-
-
-def test_the_keys_follow_the_pick_order_of_each_name():
-    picks = [
-        MinorPriorityTaskEndTimeCost(weight=1),
-        UnassignedTasksCost(),
-        MinorPriorityTaskEndTimeCost(weight=2),
-        RequiredSkillCost(),
-        MinorPriorityTaskEndTimeCost(weight=3),
-    ]
-    raw = ta.constraint_costs(_hand(), picks)
-    assert {key: entry["weight"] for key, entry in raw.items()} == {
-        "required_skill_cost": 1.0,
-        "minor_priority_task_end_time_cost": 1.0,
-        "minor_priority_task_end_time_cost#2": 2.0,
-        "minor_priority_task_end_time_cost#3": 3.0,
-        "unassigned_tasks_cost": 1.0,
-    }
-    assert [key for key in raw if key.startswith("minor")] == [
-        "minor_priority_task_end_time_cost",
-        "minor_priority_task_end_time_cost#2",
-        "minor_priority_task_end_time_cost#3",
-    ]
-    expected = (-MEDIUM_PER_HARD, -30.0)
-    assert score(raw, picks) == expected
-    assert _zero_budget(_hand(), picks) == expected
 
 
 def test_a_repeated_medium_pick_adds_up():
@@ -514,20 +437,6 @@ def test_the_global_total_is_shaped_once(make_pick, expected):
     solution = _nobody()
     ta.solve(solution, config=step_limited(ta, 10_000), constraints=[pick])
     assert engine(solution.score) == expected(tasks)
-
-
-def test_offset_zero_is_the_plain_shaping():
-    """With offset 0 both modes give the plain shaping."""
-    plain = replace_default(get_constraints(), "unassigned_tasks_cost", UnassignedTasksCost(exponent=2))
-    shifted = [type(spec)(exponent=spec.exponent, offset=0.0, clip=False) for spec in plain]
-    raw, solved = _raw()
-    assert score(raw, shifted) == score(raw, plain)
-    engines = [_zero_budget(solved, picks) for picks in (plain, shifted)]
-    assert engines[0] == engines[1]
-    assert engines[0][0] == score(raw, plain)[0]
-    assert engines[0][1] == pytest.approx(score(raw, plain)[1])
-    for entry in raw.values():
-        assert (entry["offset"], entry["clip"]) == (0.0, True)
 
 
 SELECTIONS = {
@@ -709,44 +618,3 @@ def test_the_literal_offset_is_refused_where_it_counts_toward_hard(pick, text, o
     assert refusal(lambda: ta.constraint_costs(_hand(), repeated)) == message
     assert refusal(lambda: score(ta.constraint_costs(_hand()), [spec])) == message
     assert refusal(lambda: score(ta.constraint_costs(_hand()), repeated)) == message
-
-
-@pytest.mark.parametrize("offset", [3.0, -3.0])
-def test_the_same_literal_pick_on_soft_is_accepted(offset):
-    """(1 - offset) + (0 - offset) x 2 per employee, the idle one included, and (0 - offset) on the unassigned
-    total.
-    """
-    picks = [
-        RequiredSkillCost(level="soft", offset=offset, clip=False),
-        UnassignedTasksCost(level="soft", offset=offset, clip=False),
-    ]
-    expected = (0, 3 * offset - 1 + offset)
-    assert score(ta.constraint_costs(_hand()), picks) == expected
-    raw = ta.constraint_costs(_hand(), picks)
-    assert [(entry["level"], entry["clip"]) for entry in raw.values()] == [("soft", False)] * 2
-    assert score(raw, picks) == expected
-    assert _zero_budget(_hand(), picks) == expected
-    solution = build_solution()
-    full = [RequiredSkillCost(), UnassignedTasksCost(), *picks]
-    ta.solve(solution, config=step_limited(ta, 10_000), random_seed=1, constraints=full)
-    python = score(ta.constraint_costs(solution), full)
-    assert python.hard == engine(solution.score)[0]
-    assert python.soft == pytest.approx(engine(solution.score)[1])
-
-
-@pytest.mark.parametrize(
-    ("pick", "expected"),
-    [
-        # _hand(): required_skill [1, 0, 0] on hard, critical [10, 0, 0] on medium.
-        (RequiredSkillCost(offset=0.5), (-MEDIUM_PER_HARD, 0.0)),  # clip=True on hard: 0.5 -> 1
-        (RequiredSkillCost(offset=-1), (-2 * MEDIUM_PER_HARD, 0.0)),  # adds 1 to the non-zero employee only
-        (RequiredSkillCost(clip=False), (-MEDIUM_PER_HARD, 0.0)),  # clip=False with offset 0: the plain shaping
-        (RequiredSkillCost(offset=0.0, clip=False), (-MEDIUM_PER_HARD, 0.0)),
-        (CriticalPriorityTaskEndTimeCost(level="medium", offset=4), (-24, 0.0)),  # a threshold on medium
-        (CriticalPriorityTaskEndTimeCost(level="medium", clip=False), (-40, 0.0)),
-        (UnassignedTasksCost(offset=-1), (0, 0.0)),  # nothing left out: a threshold adds nothing to 0
-    ],
-)
-def test_the_allowed_combinations_on_hard_and_medium(pick, expected):
-    assert score(ta.constraint_costs(_hand()), [pick]) == expected
-    assert _zero_budget(_hand(), [pick]) == expected

@@ -1,3 +1,4 @@
+from optimaru import semiconductor_scheduling
 from optimaru.semiconductor_scheduling import constraint_costs as fab_costs
 from optimaru.semiconductor_scheduling import constraint_items as fab_items
 from optimaru.semiconductor_scheduling import solve as solve_fab
@@ -13,6 +14,8 @@ from optimaru.semiconductor_scheduling.models import (
     TimeWindowModel,
     TransportTimeModel,
 )
+
+from .._settings import step_limited
 
 
 # Also used by tests/_problems.py.
@@ -125,7 +128,7 @@ def test_semiconductor_missing_transport_time_matches_manual_shortfall():
 
 def test_semiconductor_meta_builds_a_feasible_reentrant_schedule():
     problem = _fab_problem(with_assignments=False)
-    problem = solve_fab(problem, time_limit_seconds=0.05, random_seed=3)
+    problem = solve_fab(problem, config=step_limited(semiconductor_scheduling, 10_000), random_seed=3)
     costs = fab_costs(problem)
     for name in (
         "machine_eligibility_cost",
@@ -268,6 +271,6 @@ def test_a_machine_listed_twice_is_decoded_with_the_option_the_scorer_reads():
             for i in range(3)
         ],
     )
-    solved = solve_fab(problem, time_limit_seconds=0.05, random_seed=3)
+    solved = solve_fab(problem, config=step_limited(semiconductor_scheduling, 10_000), random_seed=3)
     assert sorted(a.end - a.start for a in solved.assignments) == [6, 6, 6]
     assert _raw(fab_costs(solved), "machine_eligibility_cost") == 0

@@ -20,13 +20,6 @@ def demo() -> KnapsackProblemModel:
     return KnapsackProblemModel.model_validate(json.loads((FIXTURES / "web_demo.json").read_text()))
 
 
-def steps(count: int, seed: int = 1) -> knapsack.SolverConfig:
-    config = knapsack.SolverConfig()
-    config.stop.step_limit = count
-    config.run.random_seed = seed
-    return config
-
-
 def test_solver_config_defaults():
     config = knapsack.SolverConfig()
     assert config.stop.time_limit_seconds == 30.0
@@ -65,8 +58,9 @@ def test_solve_on_the_engine_object_and_on_the_model_agree():
     core = demo().to_core()
     problem = demo()
     before = problem.model_dump()
-    assert knapsack.solve(core, config=steps(3000, seed=7)) is core  # the engine object is solved in place
-    model = knapsack.solve(problem, config=steps(3000, seed=7))
+    # The engine object is solved in place.
+    assert knapsack.solve(core, config=step_limited(knapsack, 3000), random_seed=7) is core
+    model = knapsack.solve(problem, config=step_limited(knapsack, 3000), random_seed=7)
     assert isinstance(model, KnapsackProblemModel) and model is not problem
     assert problem.model_dump() == before  # the model passed in stays the problem it was
     assert isinstance(core.score, knapsack.Score)
@@ -90,14 +84,15 @@ def test_the_web_demo_solves_to_a_feasible_selection():
 def test_a_step_limit_reproduces_the_same_solve():
     first = demo().to_core()
     second = demo().to_core()
-    knapsack.solve(first, config=steps(2000, seed=11))
-    knapsack.solve(second, config=steps(2000, seed=11))
+    knapsack.solve(first, config=step_limited(knapsack, 2000), random_seed=11)
+    knapsack.solve(second, config=step_limited(knapsack, 2000), random_seed=11)
     assert first.assignment() == second.assignment()
     assert (first.score.hard, first.score.soft) == (second.score.hard, second.score.soft)
 
 
 def test_keyword_arguments_override_the_config():
-    config = steps(100, seed=5)
+    config = step_limited(knapsack, 100)
+    config.run.random_seed = 5
     calls = []
     knapsack.solve(
         demo(),
@@ -109,7 +104,7 @@ def test_keyword_arguments_override_the_config():
     )
     # The overrides went to a copy: the caller's config is unchanged.
     assert calls and all(isinstance(step, int) for step, _, _ in calls)
-    assert (config.stop.time_limit_seconds, config.run.random_seed, config.run.parallel_solver_count) == (30.0, 5, 1)
+    assert (config.stop.time_limit_seconds, config.run.random_seed, config.run.parallel_solver_count) == (60, 5, 1)
     assert config.stop.step_limit == 100 and config.run.on_new_best is None
 
 
@@ -121,14 +116,15 @@ def test_stop_at_first_feasible_leaves_the_callers_config_alone():
 
 
 def test_core_repack_moves_round_trips_and_solves():
-    config = steps(20_000)
+    config = step_limited(knapsack, 20_000)
+    config.run.random_seed = 1
     config.custom_moves.core_repack = False
     assert config.custom_moves.core_repack is False
     core = demo().to_core()
     knapsack.solve(core, config=config)
     without = (core.score.hard, core.score.soft)
     core = demo().to_core()
-    knapsack.solve(core, config=steps(20_000))
+    knapsack.solve(core, config=step_limited(knapsack, 20_000), random_seed=1)
     # The demo is small enough for the built-in moves too.
     assert without == (core.score.hard, core.score.soft) and core.score.hard == 0
 
@@ -143,7 +139,8 @@ def test_multi_start_returns_a_consistent_best():
 
 
 def test_full_assert_solves_without_corruption():
-    config = steps(3000, seed=3)
+    config = step_limited(knapsack, 3000)
+    config.run.random_seed = 3
     config.run.full_assert = True
     config.perturbation.unimproved_steps = 100
     core = demo().to_core()
@@ -155,7 +152,9 @@ def test_full_assert_solves_without_corruption():
 
 def test_the_constraints_path_scores_with_the_picks():
     core = demo().to_core()
-    knapsack.Solver(steps(2000)).solve_with_constraints(core, get_constraints())
+    config = step_limited(knapsack, 2000)
+    config.run.random_seed = 1
+    knapsack.Solver(config).solve_with_constraints(core, get_constraints())
     default = knapsack.calculate_score(core)
     assert (core.score.hard, core.score.soft) == (default.hard, default.soft)
 

@@ -166,6 +166,7 @@ def test_rest_after_consecutive_work_cost():
 def test_max_weekly_minutes_cost():
     # 2 x 480 minutes against 600: 360 over; below the default 2400.
     assert raw(roster(workers(1), days(0, [0, 1])), MaxWeeklyMinutesCost(minutes=600)) == [360.0]
+    assert raw(roster(workers(1), days(0, [0, 1, 7, 8])), MaxWeeklyMinutesCost(minutes=600)) == [720.0]  # two weeks
     assert raw(roster(workers(1), days(0, [0, 1])), MaxWeeklyMinutesCost()) == [0.0]
 
 
@@ -173,6 +174,7 @@ def test_min_weekly_minutes_cost():
     # One week: E0 works 480 of 1000 (520 short), E1 nothing.
     shifts = days(0, [0])
     assert raw(roster(workers(2), shifts), MinWeeklyMinutesCost(minutes=1000)) == [520.0, 1000.0]
+    assert raw(roster(workers(2), days(0, [0, 7])), MinWeeklyMinutesCost(minutes=1000)) == [1040.0, 2000.0]  # two weeks
     assert raw(roster(workers(1), shifts), MinWeeklyMinutesCost(minutes=480)) == [0.0]
 
 
@@ -206,6 +208,7 @@ def test_weekly_minutes_gap_cost():
     # 480 against 0 minutes, 120 tolerated: (480 - 120) / 60 = 6 hours.
     shifts = days(0, [0])
     assert raw(roster(workers(2), shifts), WeeklyMinutesGapCost()) == [6.0]
+    assert raw(roster(workers(2), days(0, [0, 7])), WeeklyMinutesGapCost()) == [12.0]  # two weeks
     assert raw(roster(workers(2), shifts), WeeklyMinutesGapCost(tolerance_minutes=480)) == [0.0]
 
 

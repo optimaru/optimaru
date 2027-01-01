@@ -200,5 +200,4 @@ PYBIND11_MODULE(_engine, m) {
             },
             py::arg("kind"), py::arg("alpha"), py::arg("totals"),
             "The risk measure the engine applies to a scenario constraint's totals.");
-    m.attr("MEDIUM_UNIT") = kMediumUnit;
 }

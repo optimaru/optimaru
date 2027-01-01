@@ -5,7 +5,7 @@ import pytest
 import optimaru.school_timetabling as st
 from optimaru.school_timetabling import convert_problem
 
-from .._settings import step_limited
+from .._settings import STEP_LIMITED, step_limited
 from .conftest import solve_dict, solve_table
 
 
@@ -149,7 +149,7 @@ def test_three_fixed_periods_in_a_row_hold_a_block_of_two():
     fixed = [(0, 1), (0, 2), (0, 3)]
     problem = one_course(fixed, 3, 2, max_periods_per_day=3)
     assert pins(convert_problem(problem)) == ([(0, 2), (0, 3)], [(0, 1)])
-    assert solve_dict(problem, time_limit_seconds=0.1)["status"] == "FEASIBLE"
+    assert solve_dict(problem, solver_parameters=STEP_LIMITED)["status"] == "FEASIBLE"
 
 
 @pytest.mark.parametrize(("fixed", "periods_per_week"), [([(2, 3)], 3), ([(0, 1), (2, 3)], 4)])
@@ -185,7 +185,7 @@ def test_a_fixed_slot_joins_the_block_when_there_is_no_other_place():
     ids=["two days", "a gap", "over the end of a day", "a triple block"],
 )
 def test_fixed_slots_that_leave_no_block_are_reported(fixed, periods_per_week, block):
-    result = solve_dict(one_course(fixed, periods_per_week, block), time_limit_seconds=0.1)
+    result = solve_dict(one_course(fixed, periods_per_week, block), solver_parameters=STEP_LIMITED)
     assert result["status"] == "INFEASIBLE"
     assert f"C1-ART: its fixed_slots leave no {block} consecutive periods for its block" in result["notes"]
     assert set(fixed) <= set(times(result["lessons"]))
@@ -211,5 +211,5 @@ def test_fixing_every_period_of_a_solved_timetable_keeps_it(problem):
         placed.setdefault(lesson["course_id"], []).append(lesson["slot"])
     for course in problem["courses"]:
         course["fixed_slots"] = placed[course["id"]]
-    _, again = solve_table(problem, time_limit_seconds=0.1)
+    _, again = solve_table(problem, config=step_limited(st, 500))
     assert (again["status"], again["objective_value"]) == ("FEASIBLE", solved["objective_value"])

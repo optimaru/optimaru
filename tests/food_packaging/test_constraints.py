@@ -99,15 +99,6 @@ def test_squared_makespan_cost():
     assert fp.calculate_score(schedule) == fp.Score(0, -6000, -(100 * 100 + 1240 * 1240))
 
 
-def test_missing_cleanup_raises():
-    schedule = make_schedule(1, [(0, [(PB, 100, BIG, BIG), (PA_S, 100, BIG, BIG)])])
-    cleanup = schedule.cleanup_minutes
-    cleanup[PB * 3 + PA_S] = -1  # remove the entry for the pair
-    schedule.cleanup_minutes = cleanup
-    with pytest.raises(ValueError, match="Cleanup duration"):
-        fp.calculate_score(schedule)
-
-
 def test_operator_helpers():
     # The windows of lines 0 and 1 overlap 58 minutes; another operator brings that to 0.
     schedule = make_schedule(

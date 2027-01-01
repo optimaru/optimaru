@@ -481,19 +481,6 @@ def test_a_repeated_pick_by_hand():
         score(es.constraint_costs(reference_schedule()), REPEAT)
 
 
-def test_identical_picks_count_twice():
-    picks = [UndesiredDayCost(), UndesiredDayCost()]
-    raw = es.constraint_costs(reference_schedule(), picks)
-    assert list(raw) == ["undesired_day_cost", "undesired_day_cost#2"]
-    assert score(raw, picks) == _engine(picks) == (0, -960.0)
-    totals = es.DecomposedCalculator(picks)
-    totals.score(reference_schedule())
-    assert [(t["name"], t["cost"]) for t in totals.constraint_totals()] == [
-        ("undesired_day_cost", 480.0),
-        ("undesired_day_cost", 480.0),
-    ]
-
-
 def test_the_keys_follow_the_pick_order_of_each_name():
     picks = [
         UndesiredDayCost(weight=1),
@@ -773,23 +760,6 @@ def test_add_takes_the_offset_and_clip_knobs():
         es.DecomposedCalculator().add("undesired_day_cost", 1.0, None, 1.0, 100.0)  # keyword-only
 
 
-def test_offset_zero_reproduces_the_plain_scores():
-    """With offset 0 both modes give the plain shaping."""
-    plain = [*get_constraints(), UndesiredDayCost(exponent=2), DayPatternCost(pattern="WORK,WORK")]
-    defaults = [type(spec)(offset=0.0, clip=False) for spec in get_constraints()]  # every default, offset 0
-    shifted = [
-        *defaults,
-        UndesiredDayCost(exponent=2, offset=0),
-        DayPatternCost(pattern="WORK,WORK", offset=0.0, clip=False),
-    ]
-    schedule = _assigned_roster()
-    assert score(es.constraint_costs(schedule, shifted), shifted) == score(es.constraint_costs(schedule, plain), plain)
-    assert _engine(plain, schedule) == _engine(shifted, schedule)
-    assert str(es.DecomposedCalculator(defaults).score(reference_schedule())) == REFERENCE_SCORE
-    for entry in es.constraint_costs(schedule).values():
-        assert (entry["offset"], entry["clip"]) == (0.0, True)
-
-
 PICKS = {
     "repeat": [*get_constraints(), *REPEAT, DayPatternCost(pattern="WORK,WORK"), DayPatternCost(pattern="WORK,WORK")],
     "repeat-and-offsets": [
@@ -848,38 +818,3 @@ def test_the_calculator_refuses_a_literal_offset_on_hard():
     by_name = es.DecomposedCalculator()
     assert refusal(lambda: es.DecomposedCalculator([spec])) == message
     assert refusal(lambda: by_name.add(spec.name, **_knobs(spec), **spec.params())) == message
-
-
-@pytest.mark.parametrize("offset", [0.5, -0.5])
-def test_the_same_literal_pick_on_soft_is_accepted(offset):
-    """3 x (480 - offset) + 3 x 3 x (0 - offset): everyone is charged."""
-    pick = EmployeeUnavailabilityCost(level="soft", weight=3, offset=offset, clip=False)
-    expected = (0, -3 * ((480 - offset) + 3 * (0 - offset)))
-    raw = es.constraint_costs(reference_schedule(), [pick])
-    entry = raw["employee_unavailability_cost"]
-    assert (entry["level"], entry["clip"]) == ("soft", False)
-    assert score(raw, [pick]) == expected
-    assert score(es.constraint_costs(reference_schedule()), [pick]) == expected
-    assert _engine([pick]) == expected
-    by_name = es.DecomposedCalculator()
-    by_name.add(pick.name, **_knobs(pick))
-    result = by_name.score(reference_schedule())
-    assert (result.hard, result.soft) == expected
-    # Fine next to the hard default as well.
-    both = [EmployeeUnavailabilityCost(), pick]
-    assert _engine(both) == (-480, expected[1])
-
-
-@pytest.mark.parametrize(
-    ("pick", "expected"),
-    [
-        (EmployeeUnavailabilityCost(offset=0.5), (-480, 0.0)),  # clip=True on hard: a threshold, 479.5 -> 480
-        (EmployeeUnavailabilityCost(offset=-0.5), (-481, 0.0)),  # adds 0.5 to the non-zero employee only
-        (EmployeeUnavailabilityCost(clip=False), (-480, 0.0)),  # clip=False with offset 0: the plain shaping
-        (MinRestCost(offset=0.0, clip=False), (0, 0.0)),
-        (MinRestCost(offset=-5), (0, 0.0)),  # a threshold keeps a 0 at 0
-    ],
-)
-def test_the_allowed_combinations_on_hard(pick, expected):
-    assert score(es.constraint_costs(reference_schedule(), [pick]), [pick]) == expected
-    assert _engine([pick]) == expected

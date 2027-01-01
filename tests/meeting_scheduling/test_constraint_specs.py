@@ -90,13 +90,6 @@ def test_picking_a_subset_drops_the_other_terms():
     assert hard_only.soft == 0
 
 
-def test_reweighting_one_constraint_scales_only_that_term():
-    base = solve([*HARD_PICKS, meeting_overlap_cost])
-    heavier = solve([*HARD_PICKS, MeetingOverlapCost(weight=10_000)])
-    assert heavier.hard == base.hard
-    assert heavier.soft < base.soft  # penalty, so more negative
-
-
 def test_level_can_be_flipped():
     """Last grain indices never add up to 0, so the cost always reaches the hard level."""
     soft_level = solve([*HARD_PICKS, meeting_end_time_cost])
@@ -299,36 +292,6 @@ def test_score_matches_the_engine_for_arbitrary_specs(specs):
     assert python.soft == pytest.approx(schedule.score.soft)
 
 
-def test_score_is_additive_over_the_picked_constraints():
-    """The total is the sum of the single constraints' scores."""
-    raw, _ = _raw()
-    specs = get_constraints()
-    full = score(raw, specs)
-    parts = [score(raw, [spec]) for spec in specs]
-    assert full.hard == sum(part.hard for part in parts)
-    assert full.soft == pytest.approx(sum(part.soft for part in parts))
-
-
-def test_score_reweighting_is_linear_without_rescoring():
-    """Changing a weight scales its term linearly."""
-    raw, _ = _raw()
-    base = score(raw, [meeting_overlap_cost])
-    ten = score(raw, [MeetingOverlapCost(weight=10)])
-    default_weight = raw[meeting_overlap_cost.name]["weight"]
-    factor = 10 / default_weight
-    if base.hard:
-        assert ten.hard == pytest.approx(base.hard * factor, rel=1e-6)
-    else:
-        assert ten.soft == pytest.approx(base.soft * factor, rel=1e-9)
-
-
-def test_naming_a_constraint_twice_scores_both_picks():
-    """Each pick of a constraint is scored on its own, and the picks add up."""
-    picks = [RoomConflictCost(), MeetingOverlapCost(weight=10), MeetingOverlapCost()]
-    assert _engine_score(picks) == (0, -(10 + 10) * 2)  # overlap 2, default weight 10 twice
-    assert get_constraints([RoomConflictCost(), RoomConflictCost()]) == [RoomConflictCost(), RoomConflictCost()]
-
-
 # The attendance clash has 24 cells (12 grains x 2 rooms). Raw: meeting_end_time_cost 3 in cell 0 and 5 in cell
 # 5, meeting_overlap_cost 2, room_change_cost 2, both mediums 2, every hard cost 0.
 
@@ -364,33 +327,6 @@ def test_a_repeated_pick_by_hand():
     # The second pick reads the same raw costs.
     assert score(ms.constraint_costs(_attendance_clash()), REPEAT) == expected
     assert _engine_score(REPEAT) == expected
-
-
-def test_identical_picks_count_twice():
-    picks = [MeetingOverlapCost(), MeetingOverlapCost()]
-    assert score(ms.constraint_costs(_attendance_clash()), picks) == (0, -40.0)
-    assert _engine_score(picks) == (0, -40.0)
-    assert list(ms.constraint_costs(_attendance_clash(), picks)) == ["meeting_overlap_cost", "meeting_overlap_cost#2"]
-
-
-def test_the_keys_follow_the_pick_order_of_each_name():
-    picks = [
-        MeetingOverlapCost(weight=1),
-        RoomConflictCost(),
-        MeetingOverlapCost(weight=2),
-        MeetingEndTimeCost(),
-        MeetingOverlapCost(weight=3),
-    ]
-    raw = ms.constraint_costs(_attendance_clash(), picks)
-    assert {key: entry["weight"] for key, entry in raw.items()} == {
-        "meeting_end_time_cost": 1.0,
-        "room_conflict_cost": 1.0,
-        "meeting_overlap_cost": 1.0,
-        "meeting_overlap_cost#2": 2.0,
-        "meeting_overlap_cost#3": 3.0,
-    }
-    assert score(raw, picks) == (0, -(6 * 2 + 8))
-    assert _engine_score(picks) == score(raw, picks)
 
 
 @pytest.mark.parametrize(
@@ -497,21 +433,6 @@ def test_any_flippable_constraint_may_move_onto_medium(spec, level, expected):
     assert _engine_score([pick]) == expected
 
 
-def test_offset_zero_reproduces_the_plain_scores():
-    """With offset 0 both modes give the plain shaping."""
-    plain = [*HARD_PICKS, MeetingEndTimeCost(exponent=2), meeting_overlap_cost, preferred_attendance_conflict_cost]
-    shifted = [
-        *HARD_PICKS,
-        MeetingEndTimeCost(exponent=2, offset=0.0, clip=False),
-        MeetingOverlapCost(offset=0),
-        PreferredAttendanceConflictCost(offset=0.0, clip=False),
-    ]
-    raw = ms.constraint_costs(_attendance_clash())
-    assert score(raw, shifted) == score(raw, plain) == _engine_score(plain) == _engine_score(shifted)
-    for entry in raw.values():
-        assert (entry["offset"], entry["clip"]) == (0.0, True)
-
-
 @pytest.mark.parametrize(
     "picks",
     [
@@ -546,47 +467,3 @@ def test_full_assert_solves_with_repeats_and_offsets(picks):
     assert python.hard == schedule.score.hard
     assert python.soft == pytest.approx(schedule.score.soft)
     assert score(ms.constraint_costs(schedule), picks) == python  # the default costs score the repeats too
-
-
-def _pinned_solve(picks):
-    """Time limit 0 on the pinned attendance clash: the engine's score."""
-    schedule = _attendance_clash()
-    config = ms.SolverConfig()
-    config.stop.time_limit_seconds = 0
-    ms.Solver(config).solve_with_constraints(schedule, picks)
-    return schedule.score.hard, schedule.score.soft
-
-
-@pytest.mark.parametrize("offset", [0.5, -0.5])
-@pytest.mark.parametrize(
-    ("level", "unit"),
-    [("soft", 1.0), (Level.MEDIUM, 1e6)],  # medium folds into soft here, so it is allowed too
-)
-def test_the_same_literal_pick_on_soft_or_medium_is_accepted(offset, level, unit):
-    """3 x (0 - offset) on each of the 24 cells."""
-    pick = OvertimeCost(level=level, weight=3, offset=offset, clip=False)
-    expected = (0, -3 * (0 - offset) * 24 * unit)
-    assert score(ms.constraint_costs(_attendance_clash()), [pick]) == expected
-    raw = ms.constraint_costs(_attendance_clash(), [pick])
-    assert (raw["overtime_cost"]["level"], raw["overtime_cost"]["clip"]) == (str(level), False)
-    assert score(raw, [pick]) == expected
-    assert _pinned_solve([pick]) == expected
-    assert _engine_score([pick]) == expected
-    # Next to the default on hard.
-    both = [OvertimeCost(), pick]
-    assert score(ms.constraint_costs(_attendance_clash(), both), both) == expected
-
-
-@pytest.mark.parametrize(
-    ("pick", "expected"),
-    [
-        (OvertimeCost(offset=0.5), (0, 0.0)),  # clip=True on hard: a threshold keeps a 0 at 0
-        (OvertimeCost(offset=-0.5), (0, 0.0)),
-        (MeetingEndTimeCost(level="hard", offset=-1), (-(4 + 6), 0.0)),  # adds 1 to the non-zero cells only
-        (OvertimeCost(clip=False), (0, 0.0)),  # clip=False with offset 0: the plain shaping
-        (MeetingEndTimeCost(level="hard", offset=0.0, clip=False), (-8, 0.0)),
-    ],
-)
-def test_the_allowed_combinations_on_hard(pick, expected):
-    assert score(ms.constraint_costs(_attendance_clash()), [pick]) == expected
-    assert _pinned_solve([pick]) == expected

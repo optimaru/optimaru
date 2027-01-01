@@ -1,5 +1,6 @@
 import pytest
 
+from optimaru import semiconductor_scheduling
 from optimaru.semiconductor_scheduling import (
     SolverConfig,
     calculate_score,
@@ -16,6 +17,7 @@ from optimaru.semiconductor_scheduling.models import (
     SemiconductorScheduleModel,
 )
 
+from .._settings import step_limited
 from ._decoder import construct, operation_rows, seed_state
 
 
@@ -162,7 +164,7 @@ def test_seed_with_idle_time_stays_as_given_until_the_search_runs():
 @pytest.mark.parametrize("as_dict", [False, True])
 def test_solved_result_feeds_back(as_dict):
     solved = _queue_problem()
-    solved = solve(solved, time_limit_seconds=0.05, random_seed=3)
+    solved = solve(solved, config=step_limited(semiconductor_scheduling, 500), random_seed=3)
     solution = solved.model_dump(mode="json") if as_dict else solved
     seeded = with_initial_solution(_queue_problem(), solution)
     assert seeded.warm_start is True

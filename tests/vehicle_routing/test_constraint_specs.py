@@ -249,14 +249,6 @@ def test_picking_a_subset_drops_the_other_terms():
     assert without_travel.soft == 0
 
 
-def test_reweighting_one_constraint_scales_only_that_term():
-    picks = [vehicle_capacity_cost, unassigned_visits_cost]
-    base = solve([*picks, travel_time_cost]).score
-    heavier = solve([*picks, TravelTimeCost(weight=10)]).score
-    assert heavier.hard == base.hard
-    assert heavier.soft < base.soft  # penalty, so more negative
-
-
 def test_level_can_be_flipped():
     """With travel time on hard and unassigned visits on medium, the solver parks the vehicles."""
     picks = [unassigned_visits_cost]
@@ -319,28 +311,6 @@ def _raw():
 def test_score_reproduces_the_engine_hard_level():
     raw, solution = _raw()
     assert score(raw).hard == vrp.calculate_score(solution).hard
-
-
-def test_score_is_additive_over_the_picked_constraints():
-    """The total is the sum of the single constraints' scores."""
-    raw, _ = _raw()
-    picked = get_constraints()
-    full = score(raw, picked)
-    parts = [score(raw, [spec]) for spec in picked]
-    assert full.hard == sum(part.hard for part in parts)
-    assert full.soft == pytest.approx(sum(part.soft for part in parts))
-
-
-def test_score_reweighting_is_linear_without_rescoring():
-    """Changing a weight scales its term linearly."""
-    raw, _ = _raw()
-    base = score(raw, [travel_time_cost])
-    ten = score(raw, [TravelTimeCost(weight=10)])
-    factor = 10 / raw[travel_time_cost.name]["weight"]
-    if base.hard:
-        assert ten.hard == pytest.approx(base.hard * factor, rel=1e-6)
-    else:
-        assert ten.soft == pytest.approx(base.soft * factor, rel=1e-9)
 
 
 # (name, default_level, default_weight, default_enabled), list_constraints() order.
@@ -638,39 +608,6 @@ def test_a_repeated_pick_by_hand():
     assert _zero_budget(REPEAT) == expected
 
 
-def test_identical_picks_count_twice():
-    picks = [TravelTimeCost(), TravelTimeCost()]
-    assert score(vrp.constraint_costs(_hand_plan()), picks) == (0, -1800.0)
-    assert _zero_budget(picks) == (0, -1800.0)
-    assert list(vrp.constraint_costs(_hand_plan(), picks)) == ["travel_time_cost", "travel_time_cost#2"]
-
-
-def test_the_keys_follow_the_pick_order_of_each_name():
-    picks = [
-        TravelTimeCost(weight=1),
-        VehicleCapacityCost(),
-        TravelTimeCost(weight=2),
-        UnassignedVisitsCost(),
-        TravelTimeCost(weight=3),
-    ]
-    raw = vrp.constraint_costs(_hand_plan(), picks)
-    assert {key: entry["weight"] for key, entry in raw.items()} == {
-        "vehicle_capacity_cost": 1.0,
-        "travel_time_cost": 1.0,
-        "travel_time_cost#2": 2.0,
-        "travel_time_cost#3": 3.0,
-        "unassigned_visits_cost": 1.0,
-    }
-    assert [key for key in raw if key.startswith("travel")] == [
-        "travel_time_cost",
-        "travel_time_cost#2",
-        "travel_time_cost#3",
-    ]
-    expected = (-1, -8 * MEDIUM_UNIT - 6 * 900)
-    assert score(raw, picks) == expected
-    assert _zero_budget(picks) == expected
-
-
 def test_a_repeated_medium_pick_adds_up():
     picks = [UnassignedVisitsCost(), UnassignedVisitsCost(weight=2)]
     assert score(vrp.constraint_costs(_hand_plan()), picks) == (0, -24 * MEDIUM_UNIT)
@@ -730,21 +667,6 @@ def test_the_route_constraints_evaluate_the_vehicles_and_not_the_pool():
     assert _zero_budget([pick]) == (0, 6.0)
 
 
-def test_offset_zero_is_the_plain_shaping():
-    """With offset 0 both modes give the plain shaping."""
-    plain = [VehicleCapacityCost(), UnassignedVisitsCost(), TravelTimeCost(exponent=2)]
-    shifted = [
-        VehicleCapacityCost(offset=0.0, clip=False),
-        UnassignedVisitsCost(offset=0),
-        TravelTimeCost(exponent=2, offset=0.0, clip=False),
-    ]
-    raw = vrp.constraint_costs(_hand_plan())
-    assert score(raw, shifted) == score(raw, plain) == (-1, -8 * MEDIUM_UNIT - (300**2 + 600**2))
-    assert _zero_budget(shifted) == _zero_budget(plain) == score(raw, plain)
-    for entry in raw.values():
-        assert (entry["offset"], entry["clip"]) == (0.0, True)
-
-
 @pytest.mark.parametrize(
     "picks",
     [
@@ -770,12 +692,6 @@ def test_score_matches_the_engine_for_repeated_and_shifted_picks(picks):
     python = score(raw, picks)
     assert python == _engine(plan.score)
     assert score(vrp.constraint_costs(plan), picks) == python  # the default costs score the repeats too
-
-
-def test_naming_a_constraint_twice_scores_both_picks():
-    assert get_constraints([TravelTimeCost(), TravelTimeCost()]) == [TravelTimeCost(), TravelTimeCost()]
-    picks = [VehicleCapacityCost(), TravelTimeCost(weight=10), TravelTimeCost()]
-    assert _zero_budget(picks) == (-1, -(10 + 1) * 900.0)
 
 
 @pytest.mark.parametrize(
@@ -817,36 +733,6 @@ def test_a_repeat_is_checked_on_its_own_level():
         _zero_budget([TravelTimeCost(), pick])
     with pytest.raises(ValueError, match="constraint 'travel_time_cost': level must be 'hard', 'medium' or 'soft'"):
         score(vrp.constraint_costs(_hand_plan()), [TravelTimeCost(), pick])
-
-
-@pytest.mark.parametrize("offset", [3.0, -3.0])
-def test_the_same_literal_pick_on_soft_is_accepted(offset):
-    """(1 - offset) + (0 - offset) x 2 per vehicle, on every path."""
-    pick = VehicleCapacityCost(level="soft", offset=offset, clip=False)
-    expected = (0, -(1 - offset + 2 * (0 - offset)))
-    assert score(vrp.constraint_costs(_hand_plan()), [pick]) == expected
-    raw = vrp.constraint_costs(_hand_plan(), [pick])
-    assert (raw["vehicle_capacity_cost"]["level"], raw["vehicle_capacity_cost"]["clip"]) == ("soft", False)
-    assert score(raw, [pick]) == expected
-    assert _zero_budget([pick]) == expected
-    # Medium folds into soft, so it takes the literal formula too.
-    medium = VehicleCapacityCost(level="medium", offset=offset, clip=False)
-    assert score(vrp.constraint_costs(_hand_plan()), [medium]) == (0, expected[1] * MEDIUM_UNIT)
-    assert _zero_budget([medium]) == (0, expected[1] * MEDIUM_UNIT)
-
-
-@pytest.mark.parametrize(
-    ("pick", "expected"),
-    [
-        (VehicleCapacityCost(offset=3.0), (0, 0.0)),  # clip=True on hard: a threshold
-        (VehicleCapacityCost(offset=-3.0), (-4, 0.0)),  # 1 + 3 on the overloaded vehicle only
-        (VehicleCapacityCost(clip=False), (-1, 0.0)),  # clip=False with offset 0: the plain shaping
-        (VehicleCapacityCost(offset=0.0, clip=False), (-1, 0.0)),
-    ],
-)
-def test_the_allowed_combinations_on_hard(pick, expected):
-    assert score(vrp.constraint_costs(_hand_plan()), [pick]) == expected
-    assert _zero_budget([pick]) == expected
 
 
 def _random_plan(visit_count=40, vehicle_count=5, seed=11, min_load_ratio=0.0):

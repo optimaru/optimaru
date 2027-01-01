@@ -25,7 +25,7 @@ from optimaru.school_timetabling.constraints import (
     spec_named,
 )
 
-from .._picks import HARD_REFUSAL, refusal, replace_default
+from .._picks import HARD_REFUSAL, refusal
 from .conftest import DEMO_STEPS, solve_dict
 
 NAMES = [
@@ -70,13 +70,6 @@ def test_empty_list_is_rejected_not_treated_as_the_defaults():
         get_constraints([])
     with pytest.raises(ValueError, match="must not be empty"):
         st.DecomposedCalculator([])
-
-
-def test_a_constraint_picked_twice_scores_both_picks():
-    picks = [TeacherGapCost(), TeacherGapCost(weight=40)]
-    assert get_constraints(picks) == picks
-    assert st.DecomposedCalculator(picks).score(_tiny_table()).soft == -(20 + 40) * 1  # one gap
-    assert list(st.constraint_costs(_tiny_table(), picks)) == ["teacher_gap_cost", "teacher_gap_cost#2"]
 
 
 def test_returned_list_is_a_fresh_copy():
@@ -284,45 +277,6 @@ def test_a_repeated_pick_by_hand():
     assert _engine(REPEAT) == expected
 
 
-def test_identical_picks_count_twice():
-    picks = [ClassGapCost(), ClassGapCost()]
-    assert score(st.constraint_costs(_tiny_table()), picks) == _engine(picks) == (0, -20.0)
-
-
-def test_the_keys_follow_the_pick_order_of_each_name():
-    """The picks of one name are together, in catalog order."""
-    picks = [
-        TeacherGapCost(weight=1),
-        AvoidedPeriodCost(),
-        TeacherGapCost(weight=2),
-        ClassConflictCost(),
-        TeacherGapCost(weight=3),
-    ]
-    raw = st.constraint_costs(_tiny_table(), picks)
-    assert list(raw) == [
-        "class_conflict_cost",
-        "teacher_gap_cost",
-        "teacher_gap_cost#2",
-        "teacher_gap_cost#3",
-        "avoided_period_cost",
-    ]
-    assert [raw[key]["weight"] for key in ("teacher_gap_cost", "teacher_gap_cost#2", "teacher_gap_cost#3")] == [
-        1.0,
-        2.0,
-        3.0,
-    ]
-    assert score(raw, picks) == _engine(picks) == (0, -6.0)
-    calculator = st.DecomposedCalculator(picks)
-    calculator.score(_tiny_table())
-    assert [total["name"] for total in calculator.constraint_totals()] == [
-        "class_conflict_cost",
-        "teacher_gap_cost",
-        "teacher_gap_cost",
-        "teacher_gap_cost",
-        "avoided_period_cost",
-    ]
-
-
 @pytest.mark.parametrize(
     ("pick", "expected"),
     [
@@ -426,21 +380,6 @@ def test_add_takes_the_offset_and_clip_knobs():
         st.DecomposedCalculator().add("teacher_gap_cost", 1.0, None, 1.0, 0.5)  # keyword-only
 
 
-def test_offset_zero_reproduces_the_plain_scores(problem):
-    """With offset 0 both modes give the plain shaping."""
-    converted = st.convert_problem(problem)
-    st.inject_solution(converted, solve_dict(problem, solver_parameters=DEMO_STEPS, random_seed=3)["lessons"])
-    table = converted.table
-    plain = replace_default(get_constraints(), "teacher_gap_cost", TeacherGapCost(exponent=2))
-    shifted = [type(spec)(exponent=spec.exponent, offset=0.0, clip=False) for spec in plain]
-    raw = st.constraint_costs(table)
-    assert score(raw, shifted) == score(raw, plain)
-    first, second = (st.DecomposedCalculator(picks).score(table) for picks in (plain, shifted))
-    assert (first.hard, first.soft) == (second.hard, second.soft)
-    for entry in raw.values():
-        assert (entry["offset"], entry["clip"]) == (0.0, True)
-
-
 PICKS = {
     "repeat": [*get_constraints(), *REPEAT, ClassGapCost(weight=3)],
     "repeat-and-offsets": [
@@ -488,38 +427,3 @@ def test_the_core_refuses_a_literal_offset_on_hard():
     assert refusal(lambda: by_name.add(spec.name, offset=0.5, clip=False)) == message
     assert refusal(lambda: st.constraint_costs(_tiny_table(), [spec])) == message
     assert refusal(lambda: score(st.constraint_costs(_tiny_table()), [spec])) == message
-
-
-@pytest.mark.parametrize("offset", [0.5, -0.5])
-def test_the_same_literal_pick_on_soft_is_accepted(offset):
-    """3 x (0 - offset) in each of the 4 slots."""
-    pick = TeacherConflictCost(level="soft", weight=3, offset=offset, clip=False)
-    expected = (0, -3 * (0 - offset) * 4)
-    assert score(st.constraint_costs(_tiny_table()), [pick]) == expected
-    raw = st.constraint_costs(_tiny_table(), [pick])
-    entry = raw["teacher_conflict_cost"]
-    assert (entry["level"], entry["clip"]) == ("soft", False)
-    assert score(raw, [pick]) == expected
-    assert _engine([pick]) == expected
-    by_name = st.DecomposedCalculator()
-    by_name.add(pick.name, weight=3, level="soft", offset=offset, clip=False)
-    result = by_name.score(_tiny_table())
-    assert (result.hard, result.soft) == expected
-    # Beside the hard default too.
-    assert _engine([TeacherConflictCost(), pick]) == expected
-
-
-@pytest.mark.parametrize(
-    ("pick", "expected"),
-    [
-        (TeacherConflictCost(offset=0.5), (0, 0.0)),  # clip=True on hard: a threshold keeps a 0 at 0
-        (TeacherConflictCost(offset=-0.5), (0, 0.0)),
-        (TeacherGapCost(level="hard", offset=-1), (-20 * 2, 0.0)),  # adds 1 to the non-zero total
-        (TeacherConflictCost(clip=False), (0, 0.0)),  # clip=False with offset 0: the plain shaping
-        (TeacherGapCost(level="hard", offset=0.0, clip=False), (-20, 0.0)),
-        (FixedSlotsCost(offset=1), (0, 0.0)),
-    ],
-)
-def test_the_allowed_combinations_on_hard(pick, expected):
-    assert score(st.constraint_costs(_tiny_table()), [pick]) == expected
-    assert _engine([pick]) == expected

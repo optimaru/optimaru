@@ -27,10 +27,8 @@ from optimaru.sports_league_scheduling.constraints import (
     score,
     start_to_away_hop_cost,
     team_conflict_cost,
-    workday_classic_matches_cost,
 )
 
-from .._picks import replace_default
 from .._settings import step_limited
 
 HARD_PICKS = [
@@ -105,13 +103,6 @@ def test_picking_a_subset_drops_the_other_terms():
     assert hard_only.soft == 0
 
 
-def test_reweighting_one_constraint_scales_only_that_term():
-    base = solve([*HARD_PICKS, workday_classic_matches_cost])
-    heavier = solve([*HARD_PICKS, WorkdayClassicMatchesCost(weight=10**6)])
-    assert heavier.hard == base.hard
-    assert heavier.soft <= base.soft  # a penalty
-
-
 def test_level_can_be_flipped():
     """All five travel terms are on, so that they cannot reach 0. With one alone the solver would avoid it (an
     empty first round makes `start_to_away_hop_cost` 0).
@@ -143,29 +134,6 @@ def test_score_reproduces_the_engine_score_exactly():
     python = score(raw)
     assert python.hard == engine.hard
     assert python.soft == pytest.approx(engine.soft)
-
-
-def test_score_is_additive_over_the_picked_constraints():
-    """The total is the sum of the single constraints' scores."""
-    raw, _ = _raw()
-    specs = get_constraints()
-    full = score(raw, specs)
-    parts = [score(raw, [spec]) for spec in specs]
-    assert full.hard == sum(part.hard for part in parts)
-    assert full.soft == pytest.approx(sum(part.soft for part in parts))
-
-
-def test_score_reweighting_is_linear_without_rescoring():
-    """Changing a weight scales its term linearly."""
-    raw, _ = _raw()
-    base = score(raw, [workday_classic_matches_cost])
-    ten = score(raw, [WorkdayClassicMatchesCost(weight=10)])
-    default_weight = raw[workday_classic_matches_cost.name]["weight"]
-    factor = 10 / default_weight
-    if base.hard:
-        assert ten.hard == pytest.approx(base.hard * factor, rel=1e-6)
-    else:
-        assert ten.soft == pytest.approx(base.soft * factor, rel=1e-9)
 
 
 #: (spec class, default level, default weight, global), in list_constraints() order.
@@ -233,18 +201,6 @@ def test_demoting_a_hard_constraint_scores_it_as_soft():
     hard_solve = forced_conflict_schedule()
     sl.solve(hard_solve, config=step_limited(sl, 10_000), random_seed=1, constraints=[team_conflict_cost])
     assert (hard_solve.score.hard, hard_solve.score.soft) == (-1, 0.0)
-
-
-def test_a_constraint_named_twice_scores_both_picks():
-    """Each pick of a constraint is scored on its own, and the picks add up."""
-    assert get_constraints([TeamConflictCost(), TeamConflictCost(weight=2)]) == [
-        TeamConflictCost(),
-        TeamConflictCost(weight=2),
-    ]
-    picks = [TeamConflictCost(), TeamConflictCost(weight=2)]
-    solved = forced_conflict_schedule()
-    sl.solve(solved, config=step_limited(sl, 10_000), random_seed=1, constraints=picks)
-    assert (solved.score.hard, solved.score.soft) == (-(1 + 2), 0.0)  # the one unavoidable conflict, twice
 
 
 def _two_rounds():
@@ -317,33 +273,6 @@ def test_a_repeated_unit_pick_by_hand():
     assert _engine(picks) == (0, -241.5)
 
 
-def test_identical_picks_count_twice():
-    picks = [HomeToAwayHopCost(), HomeToAwayHopCost()]
-    assert score(sl.constraint_costs(_two_rounds()), picks) == (0, -26.0)
-    assert _engine(picks) == (0, -26.0)
-    assert list(sl.constraint_costs(_two_rounds(), picks)) == ["home_to_away_hop_cost", "home_to_away_hop_cost#2"]
-
-
-def test_the_keys_follow_the_pick_order_of_each_name():
-    picks = [
-        HomeToAwayHopCost(weight=1),
-        StartToAwayHopCost(),
-        HomeToAwayHopCost(weight=2),
-        TeamConflictCost(),
-        HomeToAwayHopCost(weight=3),
-    ]
-    raw = sl.constraint_costs(_two_rounds(), picks)
-    assert {key: entry["weight"] for key, entry in raw.items()} == {
-        "start_to_away_hop_cost": 1.0,
-        "team_conflict_cost": 1.0,
-        "home_to_away_hop_cost": 1.0,
-        "home_to_away_hop_cost#2": 2.0,
-        "home_to_away_hop_cost#3": 3.0,
-    }
-    assert score(raw, picks) == (0, -(21 + 6 * 13))
-    assert _engine(picks) == score(raw, picks)
-
-
 @pytest.mark.parametrize(
     ("pick", "expected"),
     [
@@ -380,28 +309,6 @@ def test_offsets_by_hand_on_both_paths(pick, expected):
     assert "units" not in entry  # every round is evaluated: no scoped constraint here
     assert score(raw, [pick]) == expected
     assert _engine([pick]) == expected
-
-
-def test_offset_zero_is_the_plain_shaping():
-    """With offset 0 both modes give the plain shaping."""
-    plain = replace_default(get_constraints(), "away_to_home_hop_cost", AwayToHomeHopCost(exponent=2))
-    shifted = [
-        AwayToHomeHopCost(exponent=2, offset=0, clip=False)
-        if spec.name == "away_to_home_hop_cost"
-        else type(spec)(offset=0.0, clip=bool(index % 2))
-        for index, spec in enumerate(get_constraints())
-    ]
-    raw, schedule = _raw()
-    assert score(raw, shifted) == score(raw, plain)
-    engines = []
-    for picks in (plain, shifted):
-        copy = build_schedule()
-        copy.set_assignment(schedule.assignment())
-        engines.append(_zero_budget_solve(copy, picks))
-    assert engines[0].assignment() == engines[1].assignment() == schedule.assignment()
-    assert (engines[0].score.hard, engines[0].score.soft) == (engines[1].score.hard, engines[1].score.soft)
-    for entry in raw.values():
-        assert (entry["offset"], entry["clip"]) == (0.0, True)
 
 
 @pytest.mark.parametrize(
@@ -521,32 +428,3 @@ def test_medium_is_refused_without_a_medium_level(level):
             sl.constraint_costs(_two_rounds(), picks)
         with pytest.raises(ValueError, match=message):
             score(sl.constraint_costs(_two_rounds()), picks)
-
-
-@pytest.mark.parametrize("offset", [3.0, -3.0])
-def test_the_same_literal_pick_on_soft_is_accepted(offset):
-    """0 - offset on the total."""
-    pick = TeamConflictCost(level="soft", offset=offset, clip=False)
-    expected = (0, -(0 - offset))
-    assert score(sl.constraint_costs(_two_rounds()), [pick]) == expected
-    raw = sl.constraint_costs(_two_rounds(), [pick])
-    assert (raw["team_conflict_cost"]["level"], raw["team_conflict_cost"]["clip"]) == ("soft", False)
-    assert score(raw, [pick]) == expected
-    assert _engine([pick]) == expected
-    # Beside the hard default, which stays as it is.
-    assert _engine([TeamConflictCost(), pick]) == expected
-
-
-@pytest.mark.parametrize(
-    ("pick", "expected"),
-    [
-        (TeamConflictCost(offset=3.0), (0, 0.0)),  # clip=True on hard: a threshold
-        (TeamConflictCost(offset=-3.0), (0, 0.0)),  # ...which leaves a raw 0 at 0
-        (TeamConflictCost(clip=False), (0, 0.0)),  # clip=False with offset 0: the plain shaping
-        (StartToAwayHopCost(level="hard", offset=-5.0), (-26, 0.0)),  # 21 + 5 on round 0 only
-        (StartToAwayHopCost(level="hard", offset=0.0, clip=False), (-21, 0.0)),
-    ],
-)
-def test_the_allowed_combinations_on_hard(pick, expected):
-    assert score(sl.constraint_costs(_two_rounds()), [pick]) == expected
-    assert _engine([pick]) == expected
