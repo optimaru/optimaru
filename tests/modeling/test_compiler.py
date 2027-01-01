@@ -8,6 +8,7 @@ one, with all of them, and random ones. Where Python raises, the copy has to hav
 import ctypes
 import importlib
 import inspect
+import marshal
 import math
 import random
 import re
@@ -170,6 +171,20 @@ def test_the_text_depends_on_code_and_types_only():
     one, other = made([1] * MEMBERS), made(list(range(MEMBERS)))
     assert one.text == other.text and one.names == ["cost_0"]
     assert made([0.5] * MEMBERS).text != one.text
+
+
+def test_a_set_that_a_pyc_gives_in_another_order():
+    """The function is compiled where that changes nothing, and stays in Python where it loops over the set."""
+
+    def looked_in(unit, members):
+        return len(members) in {8, 0}
+
+    def looped_over(unit, members):
+        return [x for x in {8, 0}][0]
+
+    for function, name in (looked_in, "cost_0"), (looped_over, None):
+        function.__code__ = marshal.loads(marshal.dumps(function.__code__))
+        assert translate([Function(function)], Shape(UNITS, MEMBERS, True)).names == [name]
 
 
 def test_every_function_of_these_modules_is_a_case():

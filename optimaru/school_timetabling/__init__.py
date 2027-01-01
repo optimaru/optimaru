@@ -31,10 +31,12 @@ benchmarks/school-timetabling/cpsat. `optimaru.school_timetabling.quickstart` is
 with its own classes and `solve`; a request reaches it with ``mode="quickstart"``.
 """
 
+from typing import Unpack, overload
+
 from .. import _api
 from .._config import grouped as _grouped
 from .._models import solve_as_request as _solve_as_request
-from .._solve import solver_config
+from .._solve import SolveKeywords, solver_config
 from . import quickstart
 from ._core import ConstraintInfo, Score, canon, constraint_info
 from ._selection import check_selection_weights, picks_only, soft_weights
@@ -175,6 +177,10 @@ def _solve_model(problem, **keywords):
     return _solve_as_request(solve_request, _request_of, problem, **keywords)
 
 
+@overload
+def solve(table: Timetable, **keywords: Unpack[SolveKeywords[SolverConfig]]) -> Timetable: ...
+@overload
+def solve(table: TimetableProblemModel, **keywords: Unpack[SolveKeywords[SolverConfig]]) -> TimetableResultModel: ...
 @_api.compiled_solve(TimetableProblemModel, _solve_model)
 def solve(
     table: "Timetable | TimetableProblemModel",

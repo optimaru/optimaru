@@ -18,10 +18,12 @@ holds the JSON request and solution models, `optimaru.employee_scheduling.demo.g
 sample request, and `with_initial_solution` starts a solve from an earlier result.
 """
 
+from typing import Unpack, overload
+
 from .. import _api
 from .._config import grouped as _grouped
 from .._models import solve_as_request as _solve_as_request
-from .._solve import solver_config
+from .._solve import SolveKeywords, solver_config
 from ._core import (
     CONSTRAINT_NAMES,
     MAX_DAY,
@@ -164,6 +166,10 @@ def _solve_model(problem, **keywords):
     )
 
 
+@overload
+def solve(schedule: EmployeeSchedule, **keywords: Unpack[SolveKeywords[SolverConfig]]) -> EmployeeSchedule: ...
+@overload
+def solve(schedule: SchedulingInput, **keywords: Unpack[SolveKeywords[SolverConfig]]) -> ScheduleSolution: ...
 @_api.compiled_solve(SchedulingInput, _solve_model)
 def solve(
     schedule: "EmployeeSchedule | SchedulingInput",

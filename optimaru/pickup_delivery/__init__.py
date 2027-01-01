@@ -37,11 +37,13 @@ stay unassigned (`request_group_cost`). A vehicle's profile (`TravelProfile`) ma
 (`profile_preferred_request_cost`).
 """
 
+from typing import Unpack, overload
+
 from .. import _api
 from .._config import grouped as _grouped
 from .._models import solve_as_request as _solve_as_request
 from .._placements import unplaced_reasons as _unplaced_reasons
-from .._solve import FIRST_FEASIBLE_LIMIT_WITH_MEDIUM, solve_in_place, solver_config
+from .._solve import FIRST_FEASIBLE_LIMIT_WITH_MEDIUM, SolveKeywords, solve_in_place, solver_config
 from ._core import (
     AcceptorType,
     ConstraintInfo,
@@ -111,6 +113,10 @@ def _solve_model(problem, **keywords):
     )
 
 
+@overload
+def solve(plan: PdpRoutePlan, **keywords: Unpack[SolveKeywords[SolverConfig]]) -> PdpRoutePlan: ...
+@overload
+def solve(plan: PdpInput, **keywords: Unpack[SolveKeywords[SolverConfig]]) -> PdpSolution: ...
 @_api.compiled_solve(PdpInput, _solve_model)
 def solve(
     plan: "PdpRoutePlan | PdpInput",

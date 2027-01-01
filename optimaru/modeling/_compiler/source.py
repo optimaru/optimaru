@@ -59,7 +59,9 @@ def source_of(function: FunctionType) -> Source:
         raise NoSource("its source is not in a file (it was typed at a prompt, or made by exec)")
     functions, compiled = _module("".join(lines), code.co_filename)
     node = _node(functions.get((code.co_name, code.co_firstlineno), ()), code)
-    if node is None or not any(_same(other, code) for other in compiled if other.co_name == code.co_name):
+    if node is None or not any(
+        _same(other, code, _order_counts(node)) for other in compiled if other.co_name == code.co_name
+    ):
         raise NoSource(f"{code.co_filename} is not what it was when the function was defined")
     return Source(node, _names(function), lines)
 
@@ -103,7 +105,23 @@ def _node(nodes: Iterable[ast.FunctionDef | ast.Lambda], code: CodeType) -> ast.
     return found
 
 
-def _same(a: CodeType, b: CodeType) -> bool:
+def _order_counts(node: ast.AST) -> bool:
+    """Whether the function does more with a set display than look something up in it (`x in {1, 2}`)."""
+    parts = list(ast.walk(node))
+    looked_in = [
+        right
+        for part in parts
+        if isinstance(part, ast.Compare)
+        for operator, right in zip(part.ops, part.comparators)
+        if isinstance(operator, (ast.In, ast.NotIn))
+    ]
+    return any(isinstance(part, ast.Set) and part not in looked_in for part in parts)
+
+
+def _same(a: CodeType, b: CodeType, ordered: bool) -> bool:
+    """`ordered`: a set constant in another order is another one. Loaded from a .pyc it can have another order than
+    the source gives it.
+    """
     if (a.co_code, a.co_names, a.co_varnames, a.co_freevars, a.co_firstlineno, len(a.co_consts)) != (
         b.co_code,
         b.co_names,
@@ -114,9 +132,18 @@ def _same(a: CodeType, b: CodeType) -> bool:
     ):
         return False
     return all(
-        _same(x, y) if isinstance(x, CodeType) and isinstance(y, CodeType) else (type(x), repr(x)) == (type(y), repr(y))
+        _same(x, y, ordered)
+        if isinstance(x, CodeType) and isinstance(y, CodeType)
+        else _constant(x, ordered) == _constant(y, ordered)
         for x, y in zip(a.co_consts, b.co_consts)
     )
+
+
+def _constant(value: Any, ordered: bool) -> Any:
+    """What to compare a constant by: 1, 1.0 and True are not the same."""
+    if isinstance(value, frozenset) and not ordered:
+        return {(type(item), repr(item)) for item in value}
+    return type(value), repr(value)
 
 
 def _names(function: FunctionType) -> dict[str, Any]:

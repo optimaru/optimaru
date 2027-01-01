@@ -112,6 +112,12 @@
   `strategies.ruin_recreate_weight` is 0 (off) by default, as in the main model; it was `0.2 / cells` for 900 to 1300
   cells (timeslots times rooms) and 0 elsewhere. Solves of that size change; set the weight to `0.2 / cells` to get the
   old ones back.
+- **The MCP tools `recommend` and `explain` refuse constraints that leave out the cost of a limit** of a pickup and
+  delivery request, such as `max_stops`, as `solve` does and as they do for vehicle routing.
+- **Types: `solve` has one result per kind of problem** in the five use cases that solve a request. A model gives the
+  solution model and a compiled plan gives that plan, where a type checker saw either of the two.
+- **`optimaru.modeling` compiles more functions that look something up in a written-out set** (`x in {8, 0}`). One loaded
+  from a `.pyc` file could count as changed since the import, and ran in Python.
 
 ## 0.22.0
 

@@ -23,7 +23,7 @@ import dataclasses
 import time
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextvars import ContextVar
-from typing import Any, NamedTuple, TypeVar
+from typing import Any, Generic, NamedTuple, TypedDict, TypeVar
 
 from ._constraint import require_costs
 
@@ -31,6 +31,7 @@ __all__ = [
     "FIRST_FEASIBLE_LIMIT",
     "FIRST_FEASIBLE_LIMIT_WITH_MEDIUM",
     "DisruptionReport",
+    "SolveKeywords",
     "check_parameters",
     "compile_references",
     "disruption_report",
@@ -85,6 +86,19 @@ _Config = TypeVar("_Config")
 FIRST_FEASIBLE_LIMIT: tuple[float, ...] = (0, float("-inf"))
 #: The same on a (hard, medium, soft) score of integers: -(2**63) is no floor on medium and soft.
 FIRST_FEASIBLE_LIMIT_WITH_MEDIUM: tuple[int, ...] = (0, -(2**63), -(2**63))
+
+
+class SolveKeywords(TypedDict, Generic[_Config], total=False):
+    """The keywords of every ``solve()``, for the overloads of one that takes a compiled problem or a model."""
+
+    time_limit_seconds: float | None
+    random_seed: int | None
+    parallel_solver_count: int | None
+    stop_at_first_feasible: bool
+    full_assert: bool
+    on_new_best: Any
+    config: _Config | None
+    constraints: Any
 
 
 def solver_config(

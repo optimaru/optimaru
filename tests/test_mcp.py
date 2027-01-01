@@ -128,16 +128,15 @@ def test_recommend_and_explain_are_bounded():
     assert explained["change"] == "reassign"
 
 
-def test_recommend_runs_the_request_parameter_check():
-    use_case_module("vehicle_routing")
-    request = _input_of("vehicle-routing")
-    answer = mcp.solve("vehicle-routing", request, time_limit_seconds=0.05)
+@pytest.mark.parametrize("slug, elements", [("vehicle-routing", "visits"), ("pickup-delivery", "deliveries")])
+def test_recommend_runs_the_request_parameter_check(slug, elements):
+    use_case_module(slug.replace("-", "_"))
+    request = _input_of(slug)
+    answer = mcp.solve(slug, request, time_limit_seconds=0.05)
     request["model_input"]["vehicles"][0]["max_stops"] = 1
-    visit = request["model_input"]["visits"][0]["id"]
-    with pytest.raises(ValueError, match="max_stops"):
-        mcp.recommend(
-            "vehicle-routing", answer["solution"], visit, request=request, constraints=[{"name": "travel_time_cost"}]
-        )
+    target = request["model_input"][elements][0]["id"]
+    with pytest.raises(ValueError, match="sets max_stops, but the constraints leave out max_stops_cost"):
+        mcp.recommend(slug, answer["solution"], target, request=request, constraints=[{"name": "travel_time_cost"}])
 
 
 def test_the_time_limit_is_capped(monkeypatch):
@@ -222,6 +221,8 @@ def test_the_server_over_an_in_process_client():
 
 
 def test_describe_lists_the_enterprise_constraints_and_a_local_solve_refuses_them():
+    use_case_module("vehicle_routing")
+    use_case_module("knapsack")
     described = mcp.describe_use_case("vehicle-routing")
     names = [row["name"] for row in described["enterprise_constraints"]]
     assert "emission_cost" in names and len(names) == 31

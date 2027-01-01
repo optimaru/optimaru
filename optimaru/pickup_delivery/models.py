@@ -292,6 +292,15 @@ class PdpRequest(SolveRequest):
     def to_core(self) -> _core.PdpRoutePlan:
         return to_plan(self.model_input, name=self.name or "plan")
 
+    def checked_constraints(self, core: _core.PdpRoutePlan, constraints):
+        return check_parameters(
+            parameter_uses(self.model_input),
+            constraints,
+            get_constraints,
+            lambda picks: _core.constraint_costs(core, picks),
+            reference=lambda solution: disruption_reference(self, solution),
+        )
+
 
 class PdpStop(StrictModel):
     stop_id: str
@@ -538,13 +547,7 @@ def solve_request(request: PdpRequest, *, constraints=None) -> PdpSolution:
     (`parameter_uses`).
     """
     plan = request.to_core()
-    constraints = check_parameters(
-        parameter_uses(request.model_input),
-        constraints,
-        get_constraints,
-        lambda picks: _core.constraint_costs(plan, picks),
-        reference=lambda solution: disruption_reference(request, solution),
-    )
+    constraints = request.checked_constraints(plan, constraints)
     config = request_config(_core.SolverConfig, request, FIRST_FEASIBLE_LIMIT_WITH_MEDIUM)
     solve_in_place(_core.Solver(config), plan, constraints)
 

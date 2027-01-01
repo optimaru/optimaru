@@ -251,7 +251,7 @@ class SolveRequest(StrictModel):
 
     def checked_constraints(self, core: Any, constraints: Any) -> Any:
         """``constraints``, a selection to recommend and explain placements with on ``core``, which `to_core` made.
-        Vehicle routing refuses one that leaves out a limit the request sets.
+        Vehicle routing and pickup and delivery refuse one that leaves out the cost of a limit the request sets.
         """
         return constraints
 

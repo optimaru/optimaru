@@ -400,7 +400,7 @@ void verifyRelaxedUnassigned() {
             "choice ==\n");
 
     Solver::Config config;
-    config.time_limit = std::chrono::seconds(3);
+    config.time_limit = std::chrono::seconds(60);  // the step limit ends it
     config.step_limit = 20000;
     config.seed = 1;
     config.weights = kZeroWeights;

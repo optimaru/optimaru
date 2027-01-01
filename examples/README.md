@@ -20,7 +20,8 @@ optimaru is missing, and does nothing where it is installed.
 Requires Python 3.11+ and a current optimaru. Each notebook stands alone, so you can download a single
 file and run it.
 
-Most solves stop on a time limit, so your scores and charts can differ a little from the saved outputs.
+The saved outputs come from several versions of optimaru and most solves stop on a time limit, so your scores and
+charts can differ a little from them.
 
 ## Where to start
 

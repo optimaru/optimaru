@@ -24,11 +24,13 @@ Usage::
 The pydantic request and response models (JSON in and out) are in `optimaru.order_picking.models`.
 """
 
+from typing import Unpack, overload
+
 from .. import _api
 from .._config import grouped as _grouped
 from .._models import SolveRequest as _SolveRequest
 from .._models import solve_as_request as _solve_as_request
-from .._solve import solve_in_place, solver_config
+from .._solve import SolveKeywords, solve_in_place, solver_config
 from ._core import (
     ConstraintInfo,
     Order,
@@ -103,6 +105,10 @@ def _solve_model(problem, **keywords):
     return _solve_as_request(solve_request, with_settings, problem, **keywords)
 
 
+@overload
+def solve(solution: OrderPickingSolution, **keywords: Unpack[SolveKeywords[SolverConfig]]) -> OrderPickingSolution: ...
+@overload
+def solve(solution: OrderPickingRequest, **keywords: Unpack[SolveKeywords[SolverConfig]]) -> OrderPickingResponse: ...
 @_api.compiled_solve(OrderPickingRequest, _solve_model)
 def solve(
     solution: "OrderPickingSolution | OrderPickingRequest",

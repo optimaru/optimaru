@@ -354,7 +354,10 @@ class TimetableRequest(SolveRequest):
     def to_core(self) -> "_core.canon.Timetable":
         """The table of `convert_problem`, with ``initial_solution`` on it. Canonical mode only."""
         if self.mode != "canonical":
-            raise ValueError(f"only the canonical school timetabling model is scored, not mode={self.mode!r}")
+            raise ValueError(
+                f"this request has mode={self.mode!r}, and to_core() makes the canonical timetable only: "
+                "quickstart.convert_problem(request.model_input) makes the other"
+            )
         return _converted(self).table
 
     def own_constraints(self) -> None:

@@ -42,11 +42,13 @@ the name differs):
   preferred for.
 """
 
+from typing import Unpack, overload
+
 from .. import _api
 from .._config import grouped as _grouped
 from .._models import solve_as_request as _solve_as_request
 from .._placements import unplaced_reasons as _unplaced_reasons
-from .._solve import FIRST_FEASIBLE_LIMIT_WITH_MEDIUM, solve_in_place, solver_config
+from .._solve import FIRST_FEASIBLE_LIMIT_WITH_MEDIUM, SolveKeywords, solve_in_place, solver_config
 from ._core import (
     AcceptorType,
     Break,
@@ -125,6 +127,10 @@ def _solve_model(problem, **keywords):
     )
 
 
+@overload
+def solve(plan: VehicleRoutePlan, **keywords: Unpack[SolveKeywords[SolverConfig]]) -> VehicleRoutePlan: ...
+@overload
+def solve(plan: RoutingInput, **keywords: Unpack[SolveKeywords[SolverConfig]]) -> RouteSolution: ...
 @_api.compiled_solve(RoutingInput, _solve_model)
 def solve(
     plan: "VehicleRoutePlan | RoutingInput",
