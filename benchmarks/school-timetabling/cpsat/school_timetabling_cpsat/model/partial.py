@@ -2,10 +2,10 @@
 
 A timetabler usually wants unfillable periods left in an unassigned list with
 the rest placed. In the default configuration unassigned_lessons_cost (weekly periods met) is hard, so a
-single cell that does not fit makes the whole problem INFEASIBLE — and the user
+single cell that does not fit makes the whole problem INFEASIBLE, and the user
 cannot see why.
 
-All this does is swap the unassigned-lessons constraint for its relaxed mode —
+All this does is swap the unassigned-lessons constraint for its relaxed mode:
 `UnassignedLessonsCost(level="soft")` turns "exactly" into "at most" and the
 unfilled periods into a penalty. Its weight (`UNASSIGNED_WEIGHT`, the engine's
 documented soft weight) is far above the sum of the other soft terms, so every
@@ -17,10 +17,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from teacher_scheduling.domain.problem import TimetableProblem
-from teacher_scheduling.domain.solution import Timetable
-from teacher_scheduling.solver.config import SolverConfig
-from teacher_scheduling.solver.registry import (
+from .domain.problem import TimetableProblem
+from .domain.solution import Timetable
+from .solver.config import SolverConfig
+from .solver.registry import (
     UNASSIGNED_WEIGHT,
     UnassignedLessonsCost,
     default_constraints,
@@ -52,7 +52,7 @@ def solve_partial(problem: TimetableProblem, config: SolverConfig | None = None)
     Unassigned periods are reported as `Timetable.penalties["unassigned_lessons_cost"]`.
     The penalty size can be set in `config.weights` under the same name (an extra field).
     """
-    from teacher_scheduling.solver.solver import solve
+    from .solver.solver import solve
 
     config = config or SolverConfig()
     weight = config.weights.model_dump().get(UnassignedLessonsCost.name, UNASSIGNED_WEIGHT)

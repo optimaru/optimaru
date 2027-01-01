@@ -4,7 +4,7 @@ The default CP-SAT model guarantees "demand <= rooms per (special-room type,
 time)" through room_capacity_cost, and which lesson uses which room is decided here after
 solving. Rooms of one type are interchangeable, so a per-time greedy pass
 always succeeds. When a plugin assembly drops room_capacity_cost, rooms are reused so even a
-violating solution can be serialized — otherwise switching a constraint off
+violating solution can be serialized. Otherwise switching a constraint off
 would make the post-processing fail, and the optional-constraint API would not
 really work.
 
@@ -14,9 +14,9 @@ used are tried first (a soft preference only, never a failure condition).
 
 from collections import defaultdict
 
-from teacher_scheduling.domain.entities import TimeSlot
-from teacher_scheduling.domain.problem import TimetableProblem
-from teacher_scheduling.domain.solution import ScheduledLesson
+from ..domain.entities import TimeSlot
+from ..domain.problem import TimetableProblem
+from ..domain.solution import ScheduledLesson
 
 
 def assign_rooms(problem: TimetableProblem, lessons: list[ScheduledLesson]) -> list[ScheduledLesson]:

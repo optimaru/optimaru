@@ -8,7 +8,7 @@ from optimaru.school_timetabling import constraint_info
 
 
 def _default_weights() -> dict[str, int]:
-    """The engine's default weight of each soft constraint (C++ kDefaultWeight) — the one source.
+    """The engine's default weight of each soft constraint (C++ kDefaultWeight), the one source.
 
     CP-SAT objectives are integral, so a non-integral engine default fails loudly here
     instead of being truncated."""

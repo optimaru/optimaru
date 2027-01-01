@@ -3,19 +3,19 @@
 Independently of the solver, checks again that a timetable respects the hard
 constraints and recomputes the soft penalties by hand, keyed by the soft
 constraint names (the engine's `Timetable.penalties` keys). Used by the tests
-and the CLI.
+and the comparisons.
 
 Validation against the default registry. Custom hard_constraints / soft_terms
-injected into `solve()` are not checked here — validating custom constraints
+injected into `solve()` are not checked here; validating custom constraints
 is up to the caller.
 """
 
 from collections import Counter, defaultdict
 
-from teacher_scheduling.domain.entities import TimeSlot
-from teacher_scheduling.domain.enums import Weekday
-from teacher_scheduling.domain.problem import TimetableProblem
-from teacher_scheduling.domain.solution import ScheduledLesson, Timetable
+from .domain.entities import TimeSlot
+from .domain.enums import Weekday
+from .domain.problem import TimetableProblem
+from .domain.solution import ScheduledLesson, Timetable
 
 
 def validate_timetable(problem: TimetableProblem, timetable: Timetable) -> list[str]:
@@ -66,7 +66,7 @@ def compute_penalties(problem: TimetableProblem, timetable: Timetable) -> dict[s
     }
 
 
-# ---------------------------------------------------------------- shared aggregation
+# shared aggregation
 
 
 def _busy_periods(timetable: Timetable, *, by_teacher: bool) -> dict[tuple[str, Weekday], set[int]]:
@@ -97,7 +97,7 @@ def _lessons_of_course(timetable: Timetable, course_id: str) -> list[ScheduledLe
     return [lesson for lesson in timetable.lessons if lesson.course_id == course_id]
 
 
-# ---------------------------------------------------------------- individual checks
+# individual checks
 
 
 def _check_slot_validity(problem: TimetableProblem, timetable: Timetable) -> list[str]:

@@ -123,7 +123,7 @@
 - `README.md` is for someone who sees optimaru for the first time: what it is, a first solve, links. Keep it under 160 lines; details go to a page in `docs/`, and nothing about building wheels or releasing goes in.
 - The demo and the notebook of every use case are linked from the table in `docs/use-cases/README.md` (`https://app.optimaru.com/demos/<slug>/`).
 - Site: `uv run --no-project --with-requirements docs/requirements.txt mkdocs build --strict`.
-  - A new page under `docs/` needs a line in `site_pages` of `scripts/llms_txt.py`, which the navigation and `llms.txt` are both made from (`tests/test_llms_txt.py`).
+  - A new page under `docs/` needs a line in `site_pages` or `CLOSING_PAGES` of `scripts/llms_txt.py`, which the navigation and `llms.txt` are both made from (`tests/test_llms_txt.py`).
   - Docstrings and `_core.pyi` render as Markdown: put bracketed index expressions in backticks.
   - `scripts/build_versioned_docs.py` builds `main` and the newest tag of every minor since 0.4, so `docs/requirements.txt` has to stay able to build the old ones. Old tags are built as they are, except for links that name the tag and the banner (`overrides/main.html`, `overrides/partials/javascripts/outdated.html`). The homepage's workflows run it: do not move it.
 - `scripts/` holds only what CI or the docs build runs, `scripts/local/` what a person runs. `scripts/README.md` has a heading for each.
@@ -132,9 +132,9 @@
 
 - Each comparison is a `uv` project (`benchmarks/<slug>/cpsat`, `benchmarks/vehicle-routing`) that installs `optimaru` from this checkout. Run its smoke tests there with `uv run pytest -q`. Keep pytest in the `dev` dependency group.
 - Do not commit downloaded instances (they go to the package's ignored `.cache/`) or raw results.
-- Names: package `<use case>_cpsat`, command `<slug>-compare`. A runner on a public archive is `<use case>_cpsat/public_benchmark.py`, command `<slug>-public-bench`, with its protocol and results in `cpsat/PUBLIC_BENCHMARKS.md` (bin packing: the benchmark README). School timetabling also has `school-timetabling-quickstart-compare` and `school-timetabling-partial-compare`. There is no loose `bench/` package.
+- Names: package `<use case>_cpsat`, command `<slug>-compare`. A runner on a public archive is `<use case>_cpsat/public_benchmark.py`, command `<slug>-public-bench`, with its protocol and results in `cpsat/PUBLIC_BENCHMARKS.md` (bin packing: the benchmark README). The writer of a C++ bench's instances is `<use case>_cpsat/dump_instances.py`, command `<slug>-dump-instances`. School timetabling also has `school-timetabling-quickstart-compare` and `school-timetabling-partial-compare`. There is no loose `bench/` package.
 - Most CP-SAT models and their parity tests live in [external-solver](https://github.com/optimaru/external-solver). Links to its files use the tag the projects pin (`tag` in `[tool.uv.sources]`): bump them together. These keep a model of their own here, and the projects of box sizing and container loading do not install external-solver:
-  - school timetabling: `teacher_scheduling`
+  - school timetabling: `school_timetabling_cpsat/model`
   - box sizing: `box_sizing_cpsat/model.py`
   - pickup and delivery: `pickup_delivery_cpsat/model`, because external-solver is frozen at the 0.5 routing input
   - container loading: `container_loading_cpsat/model.py`. It places items freely where the engine decodes loading orders, so `container_loading_cpsat/evaluator` scores both from their positions.

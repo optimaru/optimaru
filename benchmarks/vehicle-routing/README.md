@@ -27,8 +27,8 @@ OR-Tools lives here only; it is not part of the use case.
   that can carry the demand, and the best-known solutions of 22 of the 100
   instances use more routes than that (the mirror's solution files on
   2026-11-10). On Set X every backend therefore gets
-  a fleet that cannot bind — 30% above the capacity lower bound
-  (total demand / capacity), plus three (`instance.free_fleet`) — and may leave
+  a fleet that cannot bind, 30% above the capacity lower bound
+  (total demand / capacity) plus three (`instance.free_fleet`), and may leave
   vehicles unused. With the fleet held at `-kN` the BKS of those 22 instances
   is out of reach for any solver.
 - **Same budget**: wall-clock seconds per run (`--seconds`), same seed,
@@ -156,8 +156,8 @@ The [`vrp-public-bench`](../../.github/workflows/vrp-public-bench.yml)
 workflow, run by hand (Actions > vrp-public-bench > Run workflow, 15 to 20
 minutes), runs the one-per-bucket sample at 60 s by default. It
 posts the Markdown table as the job summary and keeps the JSON as an
-artifact. It is a report, not a quality gate — gaps move with the runner —
-except that an incomplete engine plan fails the job (`--fail-on-incomplete`).
+artifact. It is a report, not a quality gate, because gaps move with the runner.
+Only an incomplete engine plan fails the job (`--fail-on-incomplete`).
 
 ## Layout
 
@@ -326,18 +326,12 @@ Mean gap over the 27 instances: engine 0.19% (27/27), ortools 0.49% (27/27).
 | A-n69-k9 | 68 | 1,159 | **0.43%** | 0.95% |
 | A-n80-k10 | 79 | 1,763 | **0.85%** | 1.59% |
 
-Measured 2026-12-27 on one Apple M4 Max Mac (16 cores), 30 s per run, seed 0, single-threaded. Single runs — a snapshot, not a statistical study.
+Measured 2026-12-27 on one Apple M4 Max Mac (16 cores), 30 s per run, seed 0, single-threaded. Single runs, so a snapshot and not a statistical study.
 <!-- results:end -->
 
-The VRPTW tables below were measured four runs side by side; four runs of another edition of the
-engine shared the machine with the Gehring & Homberger runs (the session is described in
-[benchmarks/README.md](../README.md#publishing-results)), so a rerun on an idle machine at
-`--jobs 4` can differ. Up to 0.19.1 a plan with a vehicle's `max_end_time` (every VRPTW
-instance's depot closing time) was solved on a slower path; since 0.20.0 the engine takes 4.6 to
-7.9 times the steps per second of 0.19.1 on four of these instances (R101, C101, R1_10_1,
-RC2_10_1). On Gehring & Homberger the mean gap went from 5.74% (0.19.1, 2026-12-17) to the 4.66%
-of the table; on Solomon's 100 customers it did not improve (0.63% then, 0.70% now). OR-Tools, the
-same version, went from 13.11% to 13.41% and from 1.78% to 1.80%: the machine was busier this time.
+The VRPTW tables below were measured four runs side by side, and the Gehring & Homberger runs
+shared the machine with four other solver runs, so a rerun on an idle machine at `--jobs 4` can
+differ ([how the runs were made](../README.md#publishing-results)).
 
 <!-- vrptw:start -->
 ## Results: VRPTW
@@ -729,7 +723,7 @@ Gap to the CVRPLIB best-known solution under the DIMACS convention (distance alo
 | RC2_10_9 | 1000 | 22,731.6 | **11.61%** | 15.73% |
 | RC2_10_10 | 1000 | 21,731.2 | **11.52%** | 18.60% |
 
-Measured 2026-12-27 on one Apple M4 Max Mac (16 cores), 30 s per run, seed 0, single-threaded, 4 runs side by side. Single runs — a snapshot, not a statistical study.
+Measured 2026-12-27 on one Apple M4 Max Mac (16 cores), 30 s per run, seed 0, single-threaded, 4 runs side by side. Single runs, so a snapshot and not a statistical study.
 <!-- vrptw:end -->
 
 <!-- budgets:start -->
@@ -772,7 +766,7 @@ Between budgets, same seed: from 10 s to 60 s 88 instances ended better and 0 wo
 
 The gap of the worst seed exceeds that of the best by 0.47 points at 10 s, 0.44 points at 60 s and 0.39 points at 300 s on average.
 
-Measured 2026-12-27 on one Apple M4 Max Mac (16 cores) with optimaru 0.22.0: the engine alone, single-threaded, one run per instance and budget (seed 0), at most 8 runs side by side. One seed per row — a snapshot, not a statistical study.
+Measured 2026-12-27 on one Apple M4 Max Mac (16 cores) with optimaru 0.22.0: the engine alone, single-threaded, one run per instance and budget (seed 0), at most 8 runs side by side. One seed per row, so a snapshot and not a statistical study.
 
 ### Solomon VRPTW (100 customers): gap to the best known by time budget
 
@@ -794,7 +788,7 @@ Measured 2026-12-27 on one Apple M4 Max Mac (16 cores) with optimaru 0.22.0: the
 
 Between budgets, same seed: from 10 s to 60 s 15 instances ended better and 0 worse.
 
-Measured 2026-12-27 on one Apple M4 Max Mac (16 cores) with optimaru 0.22.0: the engine alone, single-threaded, one run per instance and budget (seed 0), at most 8 runs side by side. One seed per row — a snapshot, not a statistical study.
+Measured 2026-12-27 on one Apple M4 Max Mac (16 cores) with optimaru 0.22.0: the engine alone, single-threaded, one run per instance and budget (seed 0), at most 8 runs side by side. One seed per row, so a snapshot and not a statistical study.
 
 ### Gehring & Homberger VRPTW (200 to 1000 customers): gap to the best known by time budget
 
@@ -815,5 +809,5 @@ Measured 2026-12-27 on one Apple M4 Max Mac (16 cores) with optimaru 0.22.0: the
 
 Between budgets, same seed: from 10 s to 60 s 252 instances ended better and 0 worse.
 
-Measured 2026-12-27 on one Apple M4 Max Mac (16 cores) with optimaru 0.22.0: the engine alone, single-threaded, one run per instance and budget (seed 0), at most 8 runs side by side. One seed per row — a snapshot, not a statistical study.
+Measured 2026-12-27 on one Apple M4 Max Mac (16 cores) with optimaru 0.22.0: the engine alone, single-threaded, one run per instance and budget (seed 0), at most 8 runs side by side. One seed per row, so a snapshot and not a statistical study.
 <!-- budgets:end -->

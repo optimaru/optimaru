@@ -701,7 +701,7 @@ void verifyTeamTeachingScenario() {
     std::printf("\n");
 }
 
-// The CP-SAT reference's sample school (teacher_scheduling/sample.py): 34 slots (days of 7, 7, 7, 7
+// The CP-SAT reference's sample school (its model/sample.py): 34 slots (days of 7, 7, 7, 7
 // and 6 periods), 6 classes x 34 weekly periods, 15 teachers, special rooms (2 science labs, a
 // music room, an art room, a gym), an art double period per class, a merged group of C11, a
 // team-taught English hour and a homeroom hour pinned to Monday period 1.

@@ -1,11 +1,10 @@
 """Definition of the timetabling result."""
 
-from collections import defaultdict
 from enum import StrEnum
 
 from pydantic import BaseModel, Field
 
-from teacher_scheduling.domain.entities import TimeSlot
+from .entities import TimeSlot
 
 
 class SolveStatus(StrEnum):
@@ -49,16 +48,3 @@ class Timetable(BaseModel):
     @property
     def is_solved(self) -> bool:
         return self.status.has_solution
-
-    def by_class_group(self) -> dict[str, dict[TimeSlot, list[ScheduledLesson]]]:
-        result: dict[str, dict[TimeSlot, list[ScheduledLesson]]] = defaultdict(lambda: defaultdict(list))
-        for lesson in self.lessons:
-            result[lesson.class_group_id][lesson.slot].append(lesson)
-        return result
-
-    def by_teacher(self) -> dict[str, dict[TimeSlot, list[ScheduledLesson]]]:
-        result: dict[str, dict[TimeSlot, list[ScheduledLesson]]] = defaultdict(lambda: defaultdict(list))
-        for lesson in self.lessons:
-            for teacher_id in lesson.teacher_ids:
-                result[teacher_id][lesson.slot].append(lesson)
-        return result

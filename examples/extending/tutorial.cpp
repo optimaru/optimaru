@@ -31,9 +31,7 @@
 #include "optimaru/solver.hpp"
 #include "optimaru/utils/random.hpp"
 
-// ---------------------------------------------------------------------------
 // The problem: every job goes on one machine.
-// ---------------------------------------------------------------------------
 
 // [tutorial:problem]
 struct Shop {
@@ -84,9 +82,7 @@ bool inConflict(const Shop& s, int a, int b) {
     return false;
 }
 
-// ---------------------------------------------------------------------------
 // Constraint 1, a unit constraint: two conflicting jobs on one machine.
-// ---------------------------------------------------------------------------
 
 // Step 2: one function. The engine calls cost() for the machines a move
 // touched and keeps every other machine's cost from before, so this is all a
@@ -139,9 +135,7 @@ struct FastConflictCost final : optimaru::UnitConstraint<Shop> {
 };
 // [/tutorial:conflict-v2]
 
-// ---------------------------------------------------------------------------
 // Constraint 2, a global constraint: uneven machine loads.
-// ---------------------------------------------------------------------------
 //
 // The cost is the sum over machines of (load - mean load)^2, written
 // sum(load^2) - total^2 / machines. It belongs to no single machine, so it is
@@ -215,9 +209,7 @@ private:
 };
 // [/tutorial:balance-v2]
 
-// ---------------------------------------------------------------------------
 // A move of the problem's own: level the loads.
-// ---------------------------------------------------------------------------
 
 // Step 8. The built-in change and swap moves pick jobs and machines at
 // random; this one takes a job off the most loaded machine and puts it on the
@@ -268,9 +260,7 @@ private:
 };
 // [/tutorial:move]
 
-// ---------------------------------------------------------------------------
 // Assembling, solving, checking
-// ---------------------------------------------------------------------------
 
 enum class Variant { Easy, FastConflict, AllFast };
 

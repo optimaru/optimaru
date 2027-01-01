@@ -14,7 +14,6 @@ from cpsat_plugins.benchmark import run_cli
 
 NAME = "food-packaging"
 PACKAGE = "optimaru.food_packaging"
-CPSAT_EXACT = True
 CPSAT_CAVEAT = ""
 
 

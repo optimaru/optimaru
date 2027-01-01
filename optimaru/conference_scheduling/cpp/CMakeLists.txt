@@ -17,7 +17,8 @@ add_executable(cs_test ${OPTIMARU_TESTS_DIR}/conference_scheduling/cpp/cs_test.c
 target_link_libraries(cs_test PRIVATE cs_core)
 target_compile_options(cs_test PRIVATE -Wall -Wextra)
 
-# Best score over time, cost per constraint and moves/s on the instances of dump_instances.py.
+# Best score over time, cost per constraint and moves/s on the instances of
+# conference-scheduling-dump-instances.
 add_executable(cs_quality_bench ${OPTIMARU_BENCHMARKS_DIR}/conference-scheduling/cpp/cs_quality_bench.cpp)
 target_link_libraries(cs_quality_bench PRIVATE cs_core)
 target_compile_options(cs_quality_bench PRIVATE -Wall -Wextra)

@@ -7,8 +7,8 @@ from functools import cached_property
 
 from pydantic import BaseModel, Field, model_validator
 
-from teacher_scheduling.domain.entities import ClassGroup, Course, Room, Subject, Teacher, TimeSlot
-from teacher_scheduling.domain.enums import Weekday
+from .entities import ClassGroup, Course, Room, Subject, Teacher, TimeSlot
+from .enums import Weekday
 
 
 class SchoolCalendar(BaseModel):
@@ -23,10 +23,6 @@ class SchoolCalendar(BaseModel):
     @property
     def days(self) -> list[Weekday]:
         return sorted(self.periods_per_day)
-
-    @property
-    def max_periods(self) -> int:
-        return max(self.periods_per_day.values())
 
     @cached_property
     def slots(self) -> tuple[TimeSlot, ...]:

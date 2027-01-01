@@ -295,8 +295,7 @@ Measured on the demo instance (optimaru 0.20.0, one thread of an Apple M4 Max, 2
 
 ```sh
 cmake --build build --target ba_quality_bench
-uv run --project benchmarks/bed-allocation/cpsat \
-    python benchmarks/bed-allocation/dump_instances.py /tmp/ba        # the comparison instances
+uv run --project benchmarks/bed-allocation/cpsat bed-allocation-dump-instances /tmp/ba   # the comparison instances
 ./build/bed_allocation/ba_quality_bench /tmp/ba/<name>.batxt 10 1    # seconds, seed
 ```
 

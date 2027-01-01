@@ -15,7 +15,6 @@ from cpsat_plugins.benchmark import run_cli, seeded
 
 NAME = "box-sizing"
 PACKAGE = "optimaru.box_sizing"
-CPSAT_EXACT = True
 CPSAT_CAVEAT = ""
 
 # The largest candidate: it takes every parcel, so every instance is feasible.

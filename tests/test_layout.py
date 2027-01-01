@@ -267,8 +267,8 @@ def test_a_comparison_runner_is_named_after_its_use_case():
 
 def test_a_cpp_bench_generates_no_data():
     """Benchmark instances are built in Python (the comparison's `benchmark.py`, school
-    timetabling's `gen_quickstart.py`) and written to a token file the C++ bench reads: by
-    `benchmarks/<slug>/dump_instances.py`, or by the generator itself. A bench that drew or
+    timetabling's `gen_quickstart.py`) and written to a token file the C++ bench reads: by the
+    comparison's `dump_instances.py`, or by the generator itself. A bench that drew or
     assembled its own instances would solve other problems than the comparison does, and
     `std::shuffle` and the `std::` distributions give another instance per standard library."""
     benches = sorted((ROOT / "benchmarks").glob("*/cpp/*_quality_bench.cpp"))
@@ -280,7 +280,7 @@ def test_a_cpp_bench_generates_no_data():
         assert "std::ifstream" in text, bench
         slug = bench.parents[1].name
         package = ROOT / "benchmarks" / slug / "cpsat" / f"{slug.replace('-', '_')}_cpsat"
-        writers = [ROOT / "benchmarks" / slug / "dump_instances.py", package / "gen_quickstart.py"]
+        writers = [package / "dump_instances.py", package / "gen_quickstart.py"]
         naming = [path for path in writers if path.is_file() and bench.name in path.read_text()]
         assert naming, f"no Python writer names {bench.name}"
 
@@ -289,8 +289,7 @@ def test_a_public_benchmark_runner_is_a_module_of_its_comparison_package():
     """A runner on a public instance archive is `<use case>_cpsat/public_benchmark.py`, run as
     `uv run <slug>-public-bench` from `benchmarks/<slug>/cpsat`; no loose `bench/` package
     beside the project (vehicle-routing's `bench/` is its ignored output directory)."""
-    # Tracked files only: a checkout that ran the old runners still has an ignored
-    # `benchmarks/<slug>/bench/.cache/`, and vehicle-routing's `bench/` is ignored output.
+    # Tracked files only: vehicle-routing's `bench/` is ignored output.
     tracked = subprocess.run(["git", "ls-files", "benchmarks"], cwd=ROOT, capture_output=True, text=True)
     parts = [path.split("/") for path in tracked.stdout.splitlines()]
     loose = sorted({"/".join(path[:3]) for path in parts if len(path) > 3 and path[2] == "bench"})

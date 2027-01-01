@@ -8,7 +8,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "optimaru"
 version = "0.22.0"
-description = "Metaheuristic optimization engine for routing, scheduling, timetabling and allocation — 24 ready-to-use models."
+description = "Metaheuristic optimization engine for routing, scheduling, timetabling and allocation, with 24 ready-to-use models."
 readme = "docs/pypi.md"
 requires-python = ">=3.11"
 license = "Apache-2.0"
@@ -116,10 +116,7 @@ ignore = ["E731", "E741"]
 [tool.ruff.lint.isort]
 # This file configures ruff for the whole repository, benchmark projects included. Naming
 # their packages here sorts an import the same way from any directory and any environment.
-known-first-party = [
-  "optimaru", "cpsat_plugins", "*_cpsat", "teacher_scheduling", "vrp_benchmark",
-  "dump_instances",
-]
+known-first-party = ["optimaru", "cpsat_plugins", "*_cpsat", "vrp_benchmark"]
 
 [tool.cibuildwheel]
 build = "cp311-* cp312-* cp313-* cp314-*"

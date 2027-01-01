@@ -61,9 +61,9 @@ inside int64; where the active count does not divide `scale`, the term is
   `test_each_constraint_matches_brute_force_independently` (each constraint
   alone reaches the brute-force engine optimum) runs on an instance with two
   slots a day, where a team that plays twice on a day plays alone, so it cannot
-  show the multiplicity difference. Summed with other terms on the same level —
-  both imbalance costs demoted or promoted onto one level, an imbalance cost
-  promoted to hard next to `team_conflict_cost`, or under a non-default weight —
+  show the multiplicity difference. Summed with other terms on the same level
+  (both imbalance costs demoted or promoted onto one level, an imbalance cost
+  promoted to hard next to `team_conflict_cost`) or under a non-default weight,
   a sum of squares trades off differently than a sum of square roots, so the
   CP-SAT optimum need not be the engine optimum either.
 - **Confrontation multiplicity.** The CP-SAT confrontation count of a team pair

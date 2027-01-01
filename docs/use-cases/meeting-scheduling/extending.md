@@ -361,13 +361,13 @@ Measured on the demo (24 meetings, 480 cells), 5 million steps, one thread of an
 
 ```sh
 uv run --project benchmarks/meeting-scheduling/cpsat \
-    python benchmarks/meeting-scheduling/dump_instances.py /tmp/ms    # the comparison instances
+    meeting-scheduling-dump-instances /tmp/ms   # the comparison instances
 cmake --build build --target ms_quality_bench
 ./build/meeting_scheduling/ms_quality_bench /tmp/ms/large.mstxt 1 10     # instance, seed, seconds
 ```
 
 - It prints the hard, medium and soft totals, every non-zero `Breakdown` member and an estimate of the moves per second.
-- `dump_instances.py` writes the instances of the CP-SAT comparison (`small`, `medium`, `demo`, `large`, `xlarge`).
+- `meeting-scheduling-dump-instances` writes the instances of the CP-SAT comparison (`small`, `medium`, `demo`, `large`, `xlarge`).
 - Build the tree before and after the change into two build directories, and run the two binaries in turn on the same instances and seeds.
 
 Against CP-SAT: `uv run meeting-scheduling-compare --seconds 10 --workers 8` in `benchmarks/meeting-scheduling/cpsat` ([README](../../../benchmarks/meeting-scheduling/README.md)).

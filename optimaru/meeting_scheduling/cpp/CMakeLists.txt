@@ -16,8 +16,7 @@ add_executable(ms_test ${OPTIMARU_TESTS_DIR}/meeting_scheduling/cpp/ms_test.cpp)
 target_link_libraries(ms_test PRIVATE ms_core)
 target_compile_options(ms_test PRIVATE -Wall -Wextra)
 
-# Benchmark on the instances of benchmarks/meeting-scheduling/dump_instances.py, with knob
-# overrides.
+# Benchmark on the instances of meeting-scheduling-dump-instances, with knob overrides.
 add_executable(ms_quality_bench ${OPTIMARU_BENCHMARKS_DIR}/meeting-scheduling/cpp/ms_quality_bench.cpp)
 target_link_libraries(ms_quality_bench PRIVATE ms_core)
 target_compile_options(ms_quality_bench PRIVATE -Wall -Wextra)

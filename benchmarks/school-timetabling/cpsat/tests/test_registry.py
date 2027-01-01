@@ -10,22 +10,25 @@ import pytest
 from helpers import NO_WEIGHTS, course, make_problem, slot, teacher
 from ortools.sat.python import cp_model
 
-from teacher_scheduling.domain.entities import ClassGroup
-from teacher_scheduling.domain.enums import Weekday
-from teacher_scheduling.domain.solution import SolveStatus
-from teacher_scheduling.solver.config import ObjectiveWeights, SolverConfig
-from teacher_scheduling.solver.registry import (
+from school_timetabling_cpsat.model.domain.entities import ClassGroup
+from school_timetabling_cpsat.model.domain.enums import Weekday
+from school_timetabling_cpsat.model.domain.solution import SolveStatus
+from school_timetabling_cpsat.model.solver.config import ObjectiveWeights, SolverConfig
+from school_timetabling_cpsat.model.solver.registry import (
+    CONSTRAINT_TYPE_BY_NAME,
+    ENGINE_DEFAULTS,
     UNASSIGNED_WEIGHT,
     Constraint,
+    TeacherGapCost,
     UnassignedLessonsCost,
     default_constraints,
     merge,
 )
-from teacher_scheduling.solver.solver import solve
-from teacher_scheduling.solver.variables import TimetableVariables
-from teacher_scheduling.validate import validate_timetable
+from school_timetabling_cpsat.model.solver.solver import solve
+from school_timetabling_cpsat.model.solver.variables import TimetableVariables
+from school_timetabling_cpsat.model.validate import validate_timetable
 
-# ---------------------------------------------------------------- custom plugin examples
+# custom plugin examples
 
 
 @dataclass(frozen=True)
@@ -85,7 +88,7 @@ def _friday_only_problem(periods_per_week: int):
     )
 
 
-# ---------------------------------------------------------------- default registry equivalence
+# default registry equivalence
 
 
 def test_explicit_default_constraints_match_default_solve():
@@ -114,7 +117,7 @@ def test_examples_satisfy_the_protocol():
     assert all(isinstance(constraint, Constraint) for constraint in default_constraints())
 
 
-# ---------------------------------------------------------------- custom hard injection
+# custom hard injection
 
 
 def test_custom_hard_blocks_late_friday_slots():
@@ -140,7 +143,7 @@ def test_custom_hard_makes_overfull_friday_infeasible():
     assert infeasible.lessons == ()
 
 
-# ---------------------------------------------------------------- custom soft injection
+# custom soft injection
 
 
 def test_custom_soft_steers_away_from_first_period():
@@ -182,7 +185,7 @@ def test_unspecified_custom_weight_defaults_to_one():
     assert timetable.penalties["first_period_load"] == 0
 
 
-# ---------------------------------------------------------------- weight mapping
+# weight mapping
 
 
 def test_weight_for_declared_extra_and_unknown_names():
@@ -212,7 +215,7 @@ def test_instance_weight_wins_over_objective_weights():
     assert timetable.objective_value == 5
 
 
-# ---------------------------------------------------------------- relaxing unassigned_lessons_cost (hard <-> soft)
+# relaxing unassigned_lessons_cost (hard <-> soft)
 
 
 def test_unassigned_lessons_cost_can_be_relaxed_into_a_penalty():
@@ -231,7 +234,7 @@ def test_unassigned_lessons_cost_can_be_relaxed_into_a_penalty():
 
 
 def test_relaxed_unassigned_lessons_default_to_weight_one():
-    """weight=None is the engine default, 1, on either level — not the partial-timetabling weight.
+    """weight=None is the engine default, 1, on either level, not the partial-timetabling weight.
 
     Pass weight=UNASSIGNED_WEIGHT (10000) for partial timetabling: at 1 a lesson is dropped to
     save a single teacher gap (20)."""
@@ -246,3 +249,48 @@ def test_merge_replaces_in_place_and_appends_new_names():
 
     assert [c.name for c in merged] == [*[c.name for c in base], "no_late_friday"]
     assert merged[0] == UnassignedLessonsCost(level="soft")
+
+
+#: Hard constraints this CP-SAT model states as model constraints, without a penalty form. The
+#: engine can demote them (level_flippable), this path refuses level="soft".
+_STRUCTURAL_ON_CPSAT = (
+    "class_conflict_cost",
+    "teacher_conflict_cost",
+    "disallowed_slot_cost",
+    "room_capacity_cost",
+    "course_max_periods_per_day_cost",
+    "block_adjacency_cost",
+    "teacher_max_periods_cost",
+    "teacher_max_consecutive_periods_cost",
+)
+
+
+def _solve_with(override):
+    problem = make_problem([course(periods_per_week=1)], [teacher()], days=1, periods=2)
+    return _solve(problem, constraints=merge(default_constraints(NO_WEIGHTS), override))
+
+
+@pytest.mark.parametrize("name", _STRUCTURAL_ON_CPSAT)
+def test_structural_hard_constraints_refuse_soft_on_cpsat(name):
+    assert ENGINE_DEFAULTS[name].level_flippable, "the engine demotes it; only CP-SAT refuses"
+    with pytest.raises(ValueError, match="enforces it structurally, so level='soft' is not supported"):
+        _solve_with(CONSTRAINT_TYPE_BY_NAME[name](level="soft"))
+
+
+def test_a_constraint_that_is_never_flippable_refuses_soft():
+    """parallel_groups_cost refuses level="soft" in the engine too."""
+    with pytest.raises(ValueError, match="is always hard"):
+        _solve_with(CONSTRAINT_TYPE_BY_NAME["parallel_groups_cost"](level="soft"))
+
+
+@pytest.mark.parametrize(
+    ("constraint", "message"),
+    [
+        (TeacherGapCost(exponent=2.0), "exponent 2.0 is not supported by CP-SAT"),
+        (TeacherGapCost(weight=2.5), "CP-SAT needs an integer weight"),
+    ],
+    ids=["exponent", "non-integer-weight"],
+)
+def test_knobs_a_linear_integer_objective_cannot_honour_raise(constraint, message):
+    with pytest.raises(ValueError, match=message):
+        _solve_with(constraint)

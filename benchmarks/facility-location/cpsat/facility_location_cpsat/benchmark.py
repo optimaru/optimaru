@@ -15,7 +15,6 @@ from cpsat_plugins.benchmark import run_cli, seeded
 
 NAME = "facility-location"
 PACKAGE = "optimaru.facility_location"
-CPSAT_EXACT = True
 CPSAT_CAVEAT = ""
 
 # The demo's London bounding box.

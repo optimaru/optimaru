@@ -49,8 +49,7 @@ class Page:
     @property
     def title(self) -> str:
         """Its title in llms.txt: the navigation labels below the top section."""
-        labels = self.nav[1:] if len(self.nav) > 1 and self.nav[0] == "Use cases" else self.nav
-        return ": ".join(labels)
+        return ": ".join(self.nav[1:] or self.nav)
 
 
 def page_url(site_url: str, path: str) -> str:
@@ -151,7 +150,7 @@ def llms_full_txt(pages: list[Page], site_url: str, root: Path) -> str:
 
 def site_pages(root: Path, use_cases: list[str]) -> list[Page]:
     """The hand-written pages of the site in navigation order, for the navigation and llms.txt. A new page under
-    docs/ needs a line here.
+    docs/ needs a line here or in `CLOSING_PAGES`.
     """
     pages = [
         Page(("Home",), "index.md", "Docs"),
@@ -160,20 +159,12 @@ def site_pages(root: Path, use_cases: list[str]) -> list[Page]:
         Page(("Constraints",), "constraints.md", "Docs"),
         Page(("Parameters and their costs",), "input-fields.md", "Docs"),
         Page(("Recommend and explain placements",), "explaining.md", "Docs"),
-        Page(("Solving on the optimaru API",), "api.md", "Docs"),
-        Page(("How a solve runs, in the code",), "how-it-solves.md", "Docs"),
-        Page(("Using optimaru from an AI assistant",), "ai-assistants.md", "Docs"),
-        Page(("Moves of your own in C++",), "move-libraries.md", "Docs"),
-        Page(("Extending a use case",), "extending.md", "Contributing"),
-        Page(("Adding a cost",), "adding-a-cost.md", "Contributing"),
-        Page(("Adding a move",), "adding-a-move.md", "Contributing"),
-        Page(("Extending a build",), "build-extensions.md", "Contributing"),
-        Page(("Moved headers",), "moved-headers.md", "Contributing"),
-        Page(("Extending, step by step",), "extending-step-by-step.md", "Contributing"),
-        Page(("Where things are",), "architecture.md", "Contributing"),
-        Page(("Testing",), "testing.md", "Contributing"),
         Page(("Modeling your own problem in Python",), "modeling.md", "Docs"),
         Page(("Coming from another solver",), "coming-from-another-solver.md", "Docs"),
+        Page(("Using optimaru from an AI assistant",), "ai-assistants.md", "Docs"),
+        Page(("Solving on the optimaru API",), "api.md", "Docs"),
+        Page(("How a solve runs, in the code",), "how-it-solves.md", "Docs"),
+        Page(("Moves of your own in C++",), "move-libraries.md", "Docs"),
         Page(("Use cases", "Overview"), "use-cases/README.md", "Docs"),
     ]
     for use_case in use_cases:
@@ -183,7 +174,7 @@ def site_pages(root: Path, use_cases: list[str]) -> list[Page]:
             ("README.md", "Guide", False),
             ("python.md", "Python", False),
             ("cpp.md", "C++", False),
-            ("API_SPEC.md", "API spec", False),
+            ("json.md", "JSON", False),
             ("extending.md", "Adding a constraint", True),
         ):
             if (root / "docs" / "use-cases" / slug / file).is_file():
@@ -192,4 +183,14 @@ def site_pages(root: Path, use_cases: list[str]) -> list[Page]:
 
 
 #: Pages the navigation shows after the API reference.
-CLOSING_PAGES = [Page(("Changelog",), "changelog.md", "Docs", optional=True)]
+CLOSING_PAGES = [
+    Page(("Contributing", "Extending, step by step"), "extending-step-by-step.md", "Contributing"),
+    Page(("Contributing", "Extending a use case"), "extending.md", "Contributing"),
+    Page(("Contributing", "Adding a cost"), "adding-a-cost.md", "Contributing"),
+    Page(("Contributing", "Adding a move"), "adding-a-move.md", "Contributing"),
+    Page(("Contributing", "Where things are"), "architecture.md", "Contributing"),
+    Page(("Contributing", "Testing"), "testing.md", "Contributing"),
+    Page(("Contributing", "Extending a build"), "build-extensions.md", "Contributing"),
+    Page(("Contributing", "Moved headers"), "moved-headers.md", "Contributing"),
+    Page(("Changelog",), "changelog.md", "Docs", optional=True),
+]

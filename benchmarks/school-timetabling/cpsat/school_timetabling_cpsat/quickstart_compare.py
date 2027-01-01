@@ -66,9 +66,6 @@ def ensure_cpp_bin(explicit: str | None) -> Path:
     return binary
 
 
-# ---------------------------------------------------------------- cross-check
-
-
 def crosscheck_gate(cpp_bin: Path, out_dir: Path) -> None:
     """Parity gate between the C++ score calculator and evaluate.py: both score the fixed
     assignment of gen_quickstart's cross-check instance. The two scores go to
@@ -87,9 +84,6 @@ def crosscheck_gate(cpp_bin: Path, out_dir: Path) -> None:
     if cpp_score != f"CROSSCHECK_SCORE={eval_score}":
         raise SystemExit(f"evaluate.py disagrees: {eval_score}")
     print("cross-check gate: OK")
-
-
-# ---------------------------------------------------------------- track-1 runners
 
 
 def run_cpp(cpp_bin: Path, size: str, seed: int, seconds: int, out_dir: Path) -> dict:
@@ -173,7 +167,7 @@ def run(args) -> None:
         rows[size, "cpsat"] = run_cpsat(size, args.seed, args.seconds, out_dir, args.workers)
 
     lines = [
-        f"## Track 1: quickstart six constraints ({args.seconds}s, seed {args.seed}, single seed — indicative only)",
+        f"## Track 1: quickstart six constraints ({args.seconds}s, seed {args.seed}, single seed, indicative only)",
         "",
         "| instance | solver | final (self-report) | final (rescored) | first feasible | moves/s |",
         "| --- | --- | --- | --- | --- | --- |",

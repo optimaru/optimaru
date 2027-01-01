@@ -42,7 +42,7 @@ homepage repository. The package ``publishing/`` beside this script has the tabl
 import argparse
 from pathlib import Path
 
-from publishing.budgets import BUDGET_SETS, budgets_block, budgets_dataset, budgets_summary_block, load_budgets
+from publishing.budgets import BUDGET_SETS, budgets_block, budgets_summary_block, load_budgets
 from publishing.comparisons import (
     COMPARED,
     COMPARED_ELSEWHERE,
@@ -53,7 +53,7 @@ from publishing.comparisons import (
     readme_of,
 )
 from publishing.harness_results import check_protocol, common_seed, load_results
-from publishing.homepage_files import ORDER, current_datasets, write_homepage, write_homepage_budgets
+from publishing.homepage_files import ORDER, current_datasets, write_homepage
 from publishing.li_lim import pdp_li_lim_block, pdp_li_lim_dataset
 from publishing.public_sets import (
     SALBP_SETS,
@@ -135,7 +135,7 @@ def _publish_compared(args: argparse.Namespace) -> dict[str, dict]:
         footer = (
             f"Measured {args.date} on {args.machine}, {args.seconds:g} s per solver and instance, "
             f"seed {common_seed(measured, 1)}. The engine runs single-threaded; CP-SAT uses {args.workers} workers "
-            "and its budget starts once its model is built. Single runs — treat small differences as noise. "
+            "and its budget starts once its model is built. Single runs: treat small differences as noise. "
             "How the runs were made: [benchmarks/README.md](../README.md#publishing-results)."
         )
         block = compare_block(compare[slug], footer, hard_is_incomplete=slug in HARD_IS_INCOMPLETE)
@@ -145,8 +145,6 @@ def _publish_compared(args: argparse.Namespace) -> dict[str, dict]:
             replace_block(readme_of(slug), block)
             continue
         datasets[place.dataset] = compare_dataset(slug, compare[slug], args.seconds, place.dataset)
-        if not place.heading:
-            block = block.removeprefix("## Results\n\n")
         replace_block(place.path, block + (f"\n\n{place.after}" if place.after else ""))
     return datasets
 
@@ -184,10 +182,6 @@ def _publish_vrptw(args: argparse.Namespace) -> dict[str, dict]:
 
 
 def _publish_li_lim(args: argparse.Namespace) -> dict[str, dict]:
-    if (args.results / "pdp-synthetic.json").exists():
-        raise SystemExit(
-            "pdp-synthetic.json is replaced by compare/pickup-delivery.json (pickup-delivery-compare --json)"
-        )
     li_lim = load_results(args.results, "pdp-li-lim.json")
     if not li_lim:
         return {}
@@ -269,7 +263,7 @@ def _publish_budgets(timed: dict[str, dict], args: argparse.Namespace) -> None:
     replace_block(BENCHMARKS / "README.md", budgets_summary_block(timed, args), "budgets")
 
 
-def _publish_homepage(datasets: dict[str, dict], timed: dict[str, dict], args: argparse.Namespace) -> None:
+def _publish_homepage(datasets: dict[str, dict], args: argparse.Namespace) -> None:
     for dataset in datasets.values():
         dataset.setdefault("date", args.date)
         dataset.setdefault("seconds", int(args.seconds) if float(args.seconds).is_integer() else args.seconds)
@@ -282,12 +276,6 @@ def _publish_homepage(datasets: dict[str, dict], timed: dict[str, dict], args: a
     ordered += [entry for slug, entry in merged.items() if slug not in ORDER]
     write_homepage(target, {"ortools": args.ortools, "workers": args.workers}, ordered)
     print(f"homepage: {len(ordered)} data sets ({len(datasets)} from this run)")
-    if timed:
-        write_homepage_budgets(
-            args.homepage / "src" / "data" / "benchmarkBudgets.ts",
-            [budgets_dataset(name, entry, args) for name, entry in timed.items()],
-        )
-        print(f"homepage: {len(timed)} sets run at several budgets")
 
 
 def main() -> None:
@@ -306,15 +294,10 @@ def main() -> None:
         _publish_salbp,
     ):
         datasets |= publish(args)
-    for stale in ("extra.json", "timetabling.json"):
-        if (args.results / stale).exists():
-            raise SystemExit(
-                f"{stale} is replaced by compare/school-timetabling.json (school-timetabling-compare --json)"
-            )
     if timed:
         _publish_budgets(timed, args)
     if args.homepage is not None:
-        _publish_homepage(datasets, timed, args)
+        _publish_homepage(datasets, args)
 
 
 if __name__ == "__main__":

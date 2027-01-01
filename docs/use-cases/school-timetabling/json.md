@@ -1,6 +1,6 @@
 # School timetabling: the JSON of the problem and the result
 
-These are the JSON shapes that `convert_problem`, `solve_request` and the CP-SAT benchmark model read and write. The pydantic models are `TimetableProblemModel` and `TimetableResultModel` in `optimaru.school_timetabling.models`, and `TimetableProblem` and `Timetable` in `benchmarks/school-timetabling/cpsat/teacher_scheduling/domain/`.
+These are the JSON shapes that `convert_problem`, `solve_request` and the CP-SAT benchmark model read and write. The pydantic models are `TimetableProblemModel` and `TimetableResultModel` in `optimaru.school_timetabling.models`, and `TimetableProblem` and `Timetable` in `benchmarks/school-timetabling/cpsat/school_timetabling_cpsat/model/domain/`.
 
 The HTTP API (endpoints, request envelopes) is not described here.
 

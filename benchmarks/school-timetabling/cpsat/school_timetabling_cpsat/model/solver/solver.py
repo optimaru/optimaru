@@ -4,11 +4,11 @@ from collections.abc import Sequence
 
 from ortools.sat.python import cp_model
 
-from teacher_scheduling.domain.problem import TimetableProblem
-from teacher_scheduling.domain.solution import ScheduledLesson, SolveStatus, Timetable
-from teacher_scheduling.solver.config import SolverConfig
-from teacher_scheduling.solver.objective import PenaltyTerms
-from teacher_scheduling.solver.registry import (
+from ..domain.problem import TimetableProblem
+from ..domain.solution import ScheduledLesson, SolveStatus, Timetable
+from .config import SolverConfig
+from .objective import PenaltyTerms
+from .registry import (
     Constraint,
     build_all,
     default_constraints,
@@ -16,8 +16,8 @@ from teacher_scheduling.solver.registry import (
     objective_term,
     weight_of,
 )
-from teacher_scheduling.solver.rooms import assign_rooms
-from teacher_scheduling.solver.variables import TimetableVariables
+from .rooms import assign_rooms
+from .variables import TimetableVariables
 
 _STATUS_BY_CPSAT: dict[int, SolveStatus] = {
     cp_model.OPTIMAL: SolveStatus.OPTIMAL,
@@ -38,14 +38,14 @@ def solve(
 
     With constraints None, assembles the default configuration (every engine
     constraint at its default level) with the `config.weights` soft weights. A
-    given constraint list is the whole list — to keep the defaults use
+    given constraint list is the whole list; to keep the defaults use
     `registry.merge(default_constraints(), ...)`; a built-in constraint's
     ``weight=None`` is the engine default, not `config.weights`. A constraint
     listed several times adds one objective term per entry, each with its own
     knobs (an offset shaped as the engine shapes it); `Timetable.penalties`
     reports each name's raw count once.
     Solutions obtained with relaxed or injected custom constraints are outside the
-    scope of `validate.validate_timetable` (see the `teacher_scheduling.solver.registry` docstring).
+    scope of `validate.validate_timetable` (see the `school_timetabling_cpsat.model.solver.registry` docstring).
     """
     config = config or SolverConfig()
 
@@ -83,7 +83,7 @@ def _minimize(
     """Minimises the weighted sum of the (offset-shaped) penalty terms, one per entry. Terms with
     weight 0 leave the objective.
 
-    A penalty expression stays in `penalties` even with weight 0 — removing it
+    A penalty expression stays in `penalties` even with weight 0: removing it
     from the objective is not the same as hiding it from the result.
     """
     objective = []

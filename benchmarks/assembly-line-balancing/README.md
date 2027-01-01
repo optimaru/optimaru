@@ -66,7 +66,7 @@ it, otherwise the best its authors' solver found in 100 s.
 | very-large | instance_n=1000_375 | 1000 | 229 | 230 | not run (size cap) |
 | very-large | instance_n=1000_500 | 1000 | 591 | 551 | not run (size cap) |
 
-CP-SAT runs only up to the exact-model size cap (`--exact-max-size`, 100 tasks). Measured 2026-12-27 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 1. The engine runs single-threaded; CP-SAT uses 8 workers and its budget starts once its model is built. Single runs — a snapshot, not a statistical study.
+CP-SAT runs only up to the exact-model size cap (`--exact-max-size`, 100 tasks). Measured 2026-12-27 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 1. The engine runs single-threaded; CP-SAT uses 8 workers and its budget starts once its model is built. Single runs, so a snapshot and not a statistical study.
 <!-- results:end -->
 
 ## Time budgets
@@ -104,5 +104,5 @@ uv run assembly-line-balancing-public-bench --dataset large --instance instance_
 
 Between budgets, same seed: from 10 s to 60 s 2 instances ended better and 1 worse.
 
-Measured 2026-12-27 on one Apple M4 Max Mac (16 cores) with optimaru 0.22.0: the engine alone, single-threaded, one run per instance and budget (seed 1), at most 8 runs side by side. One seed per row — a snapshot, not a statistical study.
+Measured 2026-12-27 on one Apple M4 Max Mac (16 cores) with optimaru 0.22.0: the engine alone, single-threaded, one run per instance and budget (seed 1), at most 8 runs side by side. One seed per row, so a snapshot and not a statistical study.
 <!-- budgets:end -->

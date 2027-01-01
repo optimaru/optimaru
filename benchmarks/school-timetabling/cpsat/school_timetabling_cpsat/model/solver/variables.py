@@ -12,12 +12,12 @@ from typing import TYPE_CHECKING
 
 from ortools.sat.python import cp_model
 
-from teacher_scheduling.domain.entities import Course, TimeSlot
-from teacher_scheduling.domain.enums import Weekday
-from teacher_scheduling.domain.problem import TimetableProblem
+from ..domain.entities import Course, TimeSlot
+from ..domain.enums import Weekday
+from ..domain.problem import TimetableProblem
 
 if TYPE_CHECKING:
-    from teacher_scheduling.solver.objective import DaySpan
+    from .objective import DaySpan
 
 DaySpans = dict[tuple[str, int], "DaySpan"]
 
@@ -39,7 +39,7 @@ class TimetableVariables:
         self._teacher_spans: DaySpans | None = None
         self._class_spans: DaySpans | None = None
 
-    # ------------------------------------------------------------------ slot candidates
+    # slot candidates
 
     def _course_allowed_slots(self, course: Course) -> set[TimeSlot]:
         """Removes hard-impossible times up front. Not creating the variables at all keeps the model light."""
@@ -62,7 +62,7 @@ class TimetableVariables:
             course_id: tuple(sorted(slots, key=lambda s: (s.day, s.period))) for course_id, slots in allowed.items()
         }
 
-    # ------------------------------------------------------------------ variables
+    # variables
 
     def _build_assignment_vars(self) -> dict[tuple[str, TimeSlot], cp_model.IntVar]:
         variables = {}
@@ -92,7 +92,7 @@ class TimetableVariables:
     ) -> dict[tuple[str, TimeSlot], cp_model.IntVar]:
         return {key: self.model.new_bool_var(f"{prefix}[{key[0]},{key[1]}]") for key in lessons}
 
-    # ------------------------------------------------------------------ per-day shape (created lazily)
+    # per-day shape (created lazily)
 
     def teacher_day_spans(self) -> DaySpans:
         """(teacher, weekday) -> DaySpan. The first constraint asking creates it; the rest share it."""
@@ -109,11 +109,11 @@ class TimetableVariables:
     @staticmethod
     def _objective():
         """Imported lazily because objective imports this module (reverse dependency)."""
-        from teacher_scheduling.solver import objective
+        from . import objective
 
         return objective
 
-    # ------------------------------------------------------------------ lookup helpers
+    # lookup helpers
 
     def occupancy_representatives(self) -> tuple[Course, ...]:
         """Representative courses for class occupancy. A parallel group counts once."""

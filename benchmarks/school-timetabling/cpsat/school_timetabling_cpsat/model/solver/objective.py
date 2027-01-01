@@ -17,7 +17,7 @@ from dataclasses import dataclass
 
 from ortools.sat.python import cp_model
 
-from teacher_scheduling.solver.variables import TimetableVariables
+from .variables import TimetableVariables
 
 PenaltyTerms = dict[str, cp_model.LinearExpr]
 
@@ -65,7 +65,7 @@ def shaped(model: cp_model.CpModel, value, offset: int, clip: bool):
     return value + (-offset) * positive
 
 
-# ---------------------------------------------------------------- per-day shape
+# per-day shape
 
 
 def _build_teacher_day_spans(model: cp_model.CpModel, variables: TimetableVariables) -> dict[tuple[str, int], DaySpan]:
@@ -94,7 +94,7 @@ def _day_span(model: cp_model.CpModel, busy_by_period: dict[int, cp_model.IntVar
     """gaps = (last period - first period + 1) - actual lessons.
 
     A period excluded from the candidates (personal reasons, say) that falls
-    between the first and last lesson is counted as a gap too — it is an empty
+    between the first and last lesson is counted as a gap too: it is an empty
     cell in the real timetable as well.
     """
     periods = sorted(busy_by_period)
@@ -124,7 +124,7 @@ def _day_span(model: cp_model.CpModel, busy_by_period: dict[int, cp_model.IntVar
     return DaySpan(working=working, gap=gap)
 
 
-# ---------------------------------------------------------------- individual penalty terms
+# individual penalty terms
 
 
 def _free_day_violations(variables: TimetableVariables, spans: dict[tuple[str, int], DaySpan]) -> list[cp_model.IntVar]:

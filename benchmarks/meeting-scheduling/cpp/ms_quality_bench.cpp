@@ -1,9 +1,9 @@
 // Quality-benchmark driver for the C++ meeting-scheduling use case.
 //
-// Solves a dumped comparison instance (benchmarks/meeting-scheduling/dump_instances.py
+// Solves a dumped comparison instance (meeting-scheduling-dump-instances
 // writes the instances of the meeting-scheduling-compare harness, the demo
-// data among them, as <name>.mstxt; the format is in that script's docstring)
-// for a fixed wall-clock budget, then prints the per-constraint breakdown and
+// data among them, as <name>.mstxt; the format is in the docstring of its
+// dump_instances.py) for a fixed wall-clock budget, then prints the per-constraint breakdown and
 // a trajectory-based moves/s estimate (the st_quality_bench convention). The
 // bench has no generator: every instance comes from Python, so a tuning run
 // and the CP-SAT comparison solve the same problems.
@@ -37,10 +37,9 @@ using namespace ms;
 
 namespace {
 
-// ---------------------------------------------------------------------------
 // Instance file (dump_instances.py). Strings are std::quoted; a list of ints
 // is its length and then its items.
-// ---------------------------------------------------------------------------
+
 // A whole non-negative number, or an error that names the argument.
 long long parseCount(const char* text, const char* name) {
     char* end = nullptr;

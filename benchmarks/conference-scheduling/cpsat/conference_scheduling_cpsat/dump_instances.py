@@ -6,7 +6,7 @@ The instances of ``conference_scheduling_cpsat.benchmark.instances`` go to ``<ou
 Run from the repo root:
 
     uv run --project benchmarks/conference-scheduling/cpsat \
-        python benchmarks/conference-scheduling/dump_instances.py <outdir> [--check <cs_quality_bench>]
+        conference-scheduling-dump-instances <outdir> [--check <cs_quality_bench>]
 
 Each line it prints ends with the Python score of the fixed assignment ``talk i -> slotRoom (7 * i) %
 slotRoomCount``. ``cs_quality_bench crosscheck <file>`` prints the C++ score of the same assignment. ``--check``
@@ -42,12 +42,12 @@ from __future__ import annotations
 import argparse
 import re
 import subprocess
-import sys
 from pathlib import Path
 
-from conference_scheduling_cpsat import benchmark
 from optimaru import conference_scheduling
 from optimaru.conference_scheduling.models import ConferenceScheduleModel
+
+from . import benchmark
 
 SECTIONS = ("timeslots", "rooms", "speakers", "talks")
 # The list-valued fields of a talk, each written as its length and then its items.
@@ -151,11 +151,11 @@ def bench_crosscheck(bench: str, path: Path) -> tuple[str, dict[str, float]]:
     return found.group(1).strip(), {name: abs(float(value)) for name, value in units}
 
 
-def main(argv: list[str]) -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Dump the comparison instances for the C++ bench.")
     parser.add_argument("outdir", nargs="?", default="out")
     parser.add_argument("--check", metavar="BENCH", help="the built C++ bench: its score of each file must match")
-    args = parser.parse_args(argv[1:])
+    args = parser.parse_args(argv)
     outdir = Path(args.outdir)
     outdir.mkdir(parents=True, exist_ok=True)
     differing = []
@@ -183,4 +183,4 @@ def main(argv: list[str]) -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main(sys.argv))
+    raise SystemExit(main())

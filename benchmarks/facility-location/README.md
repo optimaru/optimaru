@@ -50,5 +50,5 @@ Every cell is the score of that solver's final solution under the use case's own
 | xlarge-2 | 1200 cons / 120 fac | 0hard/-10318634soft | **0hard/-10266268soft** |
 | xlarge-3 | 1200 cons / 120 fac | 0hard/-10157194soft | **0hard/-10092708soft** |
 
-Measured 2026-12-27 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 1. The engine runs single-threaded; CP-SAT uses 8 workers and its budget starts once its model is built. Single runs — treat small differences as noise. How the runs were made: [benchmarks/README.md](../README.md#publishing-results).
+Measured 2026-12-27 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 1. The engine runs single-threaded; CP-SAT uses 8 workers and its budget starts once its model is built. Single runs: treat small differences as noise. How the runs were made: [benchmarks/README.md](../README.md#publishing-results).
 <!-- results:end -->

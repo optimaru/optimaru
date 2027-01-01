@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from teacher_scheduling.domain.enums import Weekday
+from .enums import Weekday
 
 
 class TimeSlot(BaseModel):

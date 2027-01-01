@@ -15,14 +15,14 @@ uv run conference-scheduling-compare --seconds 10 --workers 8   # engine vs CP-S
 
 CP-SAT formulation notes: [`cpsat/README.md`](cpsat/README.md).
 
-`dump_instances.py` writes the comparison instances for the engine-only
+`conference-scheduling-dump-instances` writes the comparison instances for the engine-only
 C++ bench ([`cpp/cs_quality_bench.cpp`](cpp/cs_quality_bench.cpp)), which has no
 generator of its own:
 
 ```sh
 # from the repository root
 uv run --project benchmarks/conference-scheduling/cpsat \
-    python benchmarks/conference-scheduling/dump_instances.py /tmp/cs     # <name>.cstxt, one per instance
+    conference-scheduling-dump-instances /tmp/cs   # <name>.cstxt, one per instance
 cmake --build build --target cs_quality_bench
 ./build/conference_scheduling/cs_quality_bench crosscheck /tmp/cs/<name>.cstxt   # the score the dump printed
 ./build/conference_scheduling/cs_quality_bench /tmp/cs/<name>.cstxt 1 10    # seed, seconds
@@ -60,5 +60,5 @@ Every cell is the score of that solver's final solution under the use case's own
 | days5-2 | 190 talks / 13 halls / 30 timeslots / 152 speakers | **0hard/-14719560soft** | — (no solution in time) |
 | days5-3 | 190 talks / 13 halls / 30 timeslots / 152 speakers | **0hard/-14369280soft** | — (no solution in time) |
 
-Measured 2026-12-27 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 1. The engine runs single-threaded; CP-SAT uses 8 workers and its budget starts once its model is built. Single runs — treat small differences as noise. How the runs were made: [benchmarks/README.md](../README.md#publishing-results).
+Measured 2026-12-27 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 1. The engine runs single-threaded; CP-SAT uses 8 workers and its budget starts once its model is built. Single runs: treat small differences as noise. How the runs were made: [benchmarks/README.md](../README.md#publishing-results).
 <!-- results:end -->

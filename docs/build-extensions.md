@@ -45,9 +45,6 @@ Headers of the use cases' own moves that a build can reuse:
 | `es/move/custom/eligible_employees.hpp`, `window_swap.hpp` | eligible employees per shift, the window swap. Pass `noPenalizedEmployees()` and `noShiftsOf()`; a getter of your own returns a reference to a list that outlives the call |
 | `pjs/move/custom/serial_schedule.hpp` | the schedule decoder. `serialScheduleInOrder` checks its list only in debug builds, so validate outside input |
 
-Builds for 0.18.1 and earlier defined `<ns>::ext::register_moves(...)`. It still compiles, but nothing
-calls it: move its body into `add_moves`.
-
 ## Constructions of your own
 
 A build or a use case can register several constructions, and let a solve try them across its starts.

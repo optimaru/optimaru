@@ -8,7 +8,7 @@ Each built-in constraint is a subclass of the engine's spec of the same name
 `solve()` takes one list of these objects. `build()` either blocks with `model.add()` (hard) and returns None,
 or returns a penalty expression (soft), which becomes the penalty term named `name`.
 
-    from teacher_scheduling.solver.registry import UnassignedLessonsCost, default_constraints, merge
+    from school_timetabling_cpsat.model.solver.registry import UnassignedLessonsCost, default_constraints, merge
 
     # Turn unfillable periods into a very expensive penalty instead of INFEASIBLE (= solve_partial)
     timetable = solve(
@@ -39,25 +39,24 @@ term (``Timetable.penalties`` reports each name's raw count once). `merge` repla
 
 A custom constraint without `weight` takes `ObjectiveWeights.weight_for(name)`, or 1 if that has none.
 
-`CONSTRAINT_TYPES` / `constraint_specs()` list the constraints and their parameters; read them instead of
-copying the names.
+`CONSTRAINT_TYPES` lists the constraints; read it instead of copying the names.
 
 `validate.validate_timetable` and `compute_penalties` check the default configuration only. With relaxed or
 custom constraints, the caller has to check those.
 """
 
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass, fields
 from typing import Any, ClassVar, Protocol, runtime_checkable
 
 from ortools.sat.python import cp_model
 
 from optimaru.school_timetabling import constraint_info as _engine_constraint_info
 from optimaru.school_timetabling import constraints as domain
-from teacher_scheduling.solver import constraints as hard_impl
-from teacher_scheduling.solver import objective
-from teacher_scheduling.solver.config import ObjectiveWeights
-from teacher_scheduling.solver.variables import TimetableVariables
+
+from . import constraints as hard_impl
+from . import objective
+from .config import ObjectiveWeights
+from .variables import TimetableVariables
 
 #: Penalty per unassigned period in partial timetabling: the engine's documented soft weight of
 #: unassigned_lessons_cost (C++ UnassignedLessonsCost::kSoftWeight). Clearly larger than the sum
@@ -225,7 +224,7 @@ class _Penalty(_EnginePlugin):
         raise NotImplementedError
 
 
-# ---------------------------------------------------------------- hard constraints
+# hard constraints
 
 
 class UnassignedLessonsCost(domain.UnassignedLessonsCost, _EnginePlugin):
@@ -280,7 +279,7 @@ class TeacherConflictCost(domain.TeacherConflictCost, _Structural):
 
 
 class DisallowedSlotCost(domain.DisallowedSlotCost, _Structural):
-    """Lessons only on allowed times: structural here — CP-SAT never creates a variable for a forbidden
+    """Lessons only on allowed times: structural here. CP-SAT never creates a variable for a forbidden
     time or an unavailable teacher/class (variables.py), so there is nothing to add."""
 
     @staticmethod
@@ -318,7 +317,7 @@ class TeacherMaxConsecutivePeriodsCost(domain.TeacherMaxConsecutivePeriodsCost, 
     _impl = staticmethod(hard_impl._add_teacher_max_consecutive_periods_cost)
 
 
-# ---------------------------------------------------------------- soft constraints
+# soft constraints
 
 
 class TeacherGapCost(domain.TeacherGapCost, _Penalty):
@@ -370,11 +369,7 @@ class NonPreferredPeriodCost(domain.NonPreferredPeriodCost, _Penalty):
         return objective._period_preference_units(variables, avoided=False)
 
 
-# ---------------------------------------------------------------- catalog
-
-#: Every registered constraint, in the engine's list_constraints() order (the default assembly
-#: order). A class added here appears automatically in the DTOs (`teacher_scheduling.api`) and in
-#: the catalog.
+#: Every registered constraint, in the engine's list_constraints() order (the default assembly order).
 CONSTRAINT_TYPES: tuple[type[Constraint], ...] = (
     UnassignedLessonsCost,
     ClassConflictCost,
@@ -398,68 +393,11 @@ CONSTRAINT_TYPES: tuple[type[Constraint], ...] = (
 CONSTRAINT_TYPE_BY_NAME: dict[str, type[Constraint]] = {c.name: c for c in CONSTRAINT_TYPES}
 
 
-@dataclass(frozen=True)
-class ConstraintParam:
-    """One parameter a constraint takes (= one dataclass field)."""
-
-    name: str
-    type_name: str
-    default: Any
-
-
-@dataclass(frozen=True)
-class ConstraintSpec:
-    """One catalog row: what can be switched on, and how — with the engine's defaults."""
-
-    name: str
-    label: str
-    #: `"either"` when a selection may move the constraint, else its fixed level (the
-    #: engine's `level_flippable`).
-    kind: str
-    params: tuple[ConstraintParam, ...]
-    default_level: str = "hard"
-    default_weight: int | float = 1
-    level_flippable: bool = True
-    reward: bool = False
-    default_enabled: bool = True
-
-
-def _params_of(constraint_type: type[Constraint]) -> tuple[ConstraintParam, ...]:
-    return tuple(
-        ConstraintParam(name=f.name, type_name=getattr(f.type, "__name__", str(f.type)), default=f.default)
-        for f in fields(constraint_type)
-    )
-
-
-def constraint_specs() -> tuple[ConstraintSpec, ...]:
-    """Names/labels/parameters/defaults of the registered constraints, from the engine's catalog.
-
-    Read this instead of a hand-copied list."""
-    specs = []
-    for constraint_type in CONSTRAINT_TYPES:
-        row = ENGINE_DEFAULTS[constraint_type.name]
-        weight = row.default_weight
-        specs.append(
-            ConstraintSpec(
-                name=constraint_type.name,
-                label=constraint_type.label_en,
-                kind="either" if row.level_flippable else row.default_level,
-                params=_params_of(constraint_type),
-                default_level=row.default_level,
-                default_weight=int(weight) if float(weight).is_integer() else weight,
-                level_flippable=row.level_flippable,
-                reward=row.reward,
-                default_enabled=row.default_enabled,
-            )
-        )
-    return tuple(specs)
-
-
 def default_constraints(weights: ObjectiveWeights | None = None) -> tuple[Constraint, ...]:
     """Assembles the default configuration with default parameters.
 
     Given `weights`, sets `weight` of the soft constraints whose names are
-    **actually present there** — so that calls passing weights via
+    **actually present there**, so that calls passing weights via
     `ObjectiveWeights` keep working (its extra fields name custom terms, and a
     hard constraint never takes its weight from there). `weight_for`'s default
     of 1 must not leak in for unknown names, hence the presence check.
@@ -542,8 +480,6 @@ __all__ = [
     "ClassConflictCost",
     "ClassGapCost",
     "Constraint",
-    "ConstraintParam",
-    "ConstraintSpec",
     "CourseMaxPeriodsPerDayCost",
     "DisallowedSlotCost",
     "FixedSlotsCost",
@@ -558,7 +494,6 @@ __all__ = [
     "TeacherWorkdayCost",
     "UnassignedLessonsCost",
     "build_all",
-    "constraint_specs",
     "default_constraints",
     "instance_keys",
     "merge",

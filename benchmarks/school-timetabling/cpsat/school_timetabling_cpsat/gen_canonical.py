@@ -1,8 +1,7 @@
 """Track-2 canonical instance generator (S/M/L, or any class count that is a multiple of 3).
 
-Builds canonical `TimetableProblem` JSON (API_SPEC.md's serialized shape) by
-scaling up the `teacher_scheduling.sample` demo school of
-benchmarks/school-timetabling/cpsat.
+Builds canonical `TimetableProblem` JSON (docs/use-cases/school-timetabling/json.md) by scaling up
+the demo school of `model/sample.py`.
 
 - 5-day week: Mon–Thu 7 periods, Fri 6 periods → 34 cells per class
 - Classes: S=6 (3 grades × 2) / M=12 (3 grades × 4) / L=24 (3 grades × 8), or a class count given
@@ -17,7 +16,7 @@ benchmarks/school-timetabling/cpsat.
 
 Load check: each class's weekly periods == available slots, each teacher's
 weekly load ≤ min(30, max_periods_per_week); where possible the result is also
-validated with teacher_scheduling's pydantic models.
+validated with the CP-SAT model's pydantic classes.
 
 Usage:
     uv run python -m school_timetabling_cpsat.gen_canonical --sizes S,M,L --out-dir out
@@ -303,12 +302,12 @@ def _verify(problem: dict, size: str) -> None:
 
     # Where possible, validate with the canonical pydantic models too (referential integrity, parallel-group consistency, ...).
     try:
-        from teacher_scheduling import TimetableProblem
+        from school_timetabling_cpsat.model import TimetableProblem
     except ImportError:
         # Still a case: the generator imported outside this project, as the guide's snippet does
-        # from the root environment, which lacks teacher_scheduling's dependencies (OR-Tools);
-        # there it skips the check instead of failing.
-        print(f"[{size}] teacher_scheduling not installed — skipping the pydantic validation", file=sys.stderr)
+        # from the root environment, which has neither this package nor OR-Tools; there it skips the
+        # check instead of failing.
+        print(f"[{size}] the CP-SAT model is not installed, skipping the pydantic validation", file=sys.stderr)
         return
     TimetableProblem.model_validate(problem)
 

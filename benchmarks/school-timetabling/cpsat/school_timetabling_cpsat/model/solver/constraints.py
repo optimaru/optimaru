@@ -19,8 +19,8 @@ disallowed_slot_cost                  (no call: a forbidden time never gets a va
 
 from ortools.sat.python import cp_model
 
-from teacher_scheduling.domain.entities import Course
-from teacher_scheduling.solver.variables import TimetableVariables
+from ..domain.entities import Course
+from .variables import TimetableVariables
 
 
 def _add_unassigned_lessons_cost(model: cp_model.CpModel, variables: TimetableVariables) -> None:

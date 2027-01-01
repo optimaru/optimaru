@@ -570,18 +570,17 @@ def test_school_timetabling_is_published_from_the_shared_runners_results(tmp_pat
     ]
     (tmp_path / "compare").mkdir()
     (tmp_path / "compare" / "school-timetabling.json").write_text(json.dumps(results))
-    target = tmp_path / "RESULTS.md"
-    target.write_text("## The ladder\n\n<!-- results:start -->\nstale table\n<!-- results:end -->\n")
-    place = comparisons.Elsewhere(target, "school-timetabling", heading=False)
+    target = tmp_path / "README.md"
+    target.write_text("intro\n<!-- results:start -->\nstale table\n<!-- results:end -->\n")
+    place = comparisons.Elsewhere(target, "school-timetabling")
     monkeypatch.setitem(comparisons.COMPARED_ELSEWHERE, "school-timetabling", place)
     argv = ["publish", str(tmp_path), "--date", "2026-01-02", "--machine", "m", "--machine-ko", "m"]
     monkeypatch.setattr("sys.argv", argv)
     publish_benchmarks.main()
 
     text = target.read_text()
-    # The block keeps the file's own heading and has none of its own.
-    assert text.startswith("## The ladder\n\n<!-- results:start -->\nEvery cell is the score")
-    assert "## Results" not in text and "stale table" not in text
+    assert text.startswith("intro\n<!-- results:start -->\n## Results\n\nEvery cell is the score")
+    assert "stale table" not in text
     assert "| canonical_3 | 3 classes / 12 teachers / 33 courses | 0hard/-120soft | **0hard/-118soft** |" in text
     assert (
         "| canonical_9 | 9 classes / 36 teachers / 99 courses | **0hard/-500soft** | — (no solution in time) |" in text
@@ -631,15 +630,14 @@ def test_generated_pickup_delivery_is_published_from_the_shared_runners_results(
     target = tmp_path / "README.md"
     target.write_text("intro\n<!-- results:start -->\nstale table\n<!-- results:end -->\n")
     place = comparisons.COMPARED_ELSEWHERE["pickup-delivery"]
-    assert (place.path, place.dataset, place.heading) == (
+    assert (place.path, place.dataset) == (
         tables.BENCHMARKS / "pickup-delivery" / "README.md",
         "pickup-delivery-synthetic",
-        True,
     )
     monkeypatch.setitem(
         comparisons.COMPARED_ELSEWHERE,
         "pickup-delivery",
-        comparisons.Elsewhere(target, place.dataset, True, place.after),
+        comparisons.Elsewhere(target, place.dataset, place.after),
     )
     argv = [
         "publish",
@@ -747,18 +745,12 @@ def test_the_vrptw_series_are_published_together(tmp_path, monkeypatch) -> None:
         publish_benchmarks.main()
 
 
-def test_the_generated_rcpsp_results_need_the_rg30_ones_and_stale_files_are_refused(tmp_path, monkeypatch) -> None:
+def test_the_generated_rcpsp_results_need_the_rg30_ones(tmp_path, monkeypatch) -> None:
     argv = ["publish", str(tmp_path), "--date", "2026-01-02", "--machine", "m", "--machine-ko", "m"]
     monkeypatch.setattr("sys.argv", argv)
     (tmp_path / "rcpsp-synthetic.json").write_text(json.dumps([{"instance": "synthetic-30-s0", "runs": []}]))
     with pytest.raises(SystemExit, match="published together with rcpsp.json"):
         publish_benchmarks.main()
-    (tmp_path / "rcpsp-synthetic.json").unlink()
-    for stale in ("extra.json", "timetabling.json", "pdp-synthetic.json"):
-        (tmp_path / stale).write_text("{}")
-        with pytest.raises(SystemExit, match=f"{stale} is replaced by compare/"):
-            publish_benchmarks.main()
-        (tmp_path / stale).unlink()
 
 
 def _budget_x(seconds, seed, gaps, **protocol):
@@ -772,9 +764,7 @@ def _budget_x(seconds, seed, gaps, **protocol):
     }
 
 
-BUDGET_ARGS = argparse.Namespace(
-    **vars(ARGS), machine_ko="m", engine="optimaru 0.0.0 (main at abc1234)", side_by_side=4
-)
+BUDGET_ARGS = argparse.Namespace(**vars(ARGS), engine="optimaru 0.0.0 (main at abc1234)", side_by_side=4)
 
 
 def test_budget_stats_count_every_run_and_average_the_complete_ones() -> None:
@@ -891,13 +881,6 @@ def test_budgets_block_has_a_row_per_budget_a_group_table_and_the_spread(tmp_pat
     summary = budgets.budgets_summary_block(loaded, BUDGET_ARGS)
     assert "| [CVRPLIB Set X](vehicle-routing/README.md) | 2 | 3.00% · 0% | 1.50% · 50% |" in summary
 
-    homepage = budgets.budgets_dataset("vrp-x", loaded["vrp-x"], BUDGET_ARGS)
-    assert homepage["seconds"] == [10, 60] and homepage["stats"][1]["within1"] == 1
-    assert homepage["groups"][0] == {"label": "100-200", "instances": 1, "meanGaps": [2.0, 1.0]}
-    path = tmp_path / "benchmarkBudgets.ts"
-    homepage_files.write_homepage_budgets(path, [homepage])
-    assert "export const budgetSets: BudgetSet[] = [" in path.read_text()
-
 
 @pytest.mark.parametrize(
     ("files", "message"),
@@ -974,7 +957,6 @@ def test_at_best_known_means_at_or_below_it_and_unreferenced_instances_are_named
     )
     summary = budgets.budgets_summary_block({"qaplib": entry}, BUDGET_ARGS)
     assert "left out (1 of QAPLIB (30 to 50 facilities))" in summary
-    assert budgets.budgets_dataset("qaplib", entry, BUDGET_ARGS)["leftOut"] == 1
 
 
 def test_the_budget_tables_need_the_runs_side_by_side_and_refuse_more_than_it_says(tmp_path, monkeypatch) -> None:

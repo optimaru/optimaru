@@ -21,8 +21,6 @@ class BudgetSet(NamedTuple):
 
     #: Its title in the tables.
     title: str
-    #: Use-case slug, as in the docs and the homepage.
-    use_case: str
     #: The file of its `budgets` block.
     readme: Path
     #: The head of its group column ("" when it has no group table).
@@ -42,7 +40,6 @@ SALBP_SIZES = {tasks: name for name, tasks in SALBP_SETS}
 BUDGET_SETS = {
     "vrp-x": BudgetSet(
         "CVRPLIB Set X",
-        "vehicle-routing",
         BENCHMARKS / "vehicle-routing" / "README.md",
         "Customers",
         tuple(label for label, _, _ in VRP_BUCKETS),
@@ -50,7 +47,6 @@ BUDGET_SETS = {
     ),
     "vrptw-solomon": BudgetSet(
         "Solomon VRPTW (100 customers)",
-        "vehicle-routing",
         BENCHMARKS / "vehicle-routing" / "README.md",
         "Class",
         VRPTW_CLASSES,
@@ -58,7 +54,6 @@ BUDGET_SETS = {
     ),
     "vrptw-homberger": BudgetSet(
         "Gehring & Homberger VRPTW (200 to 1000 customers)",
-        "vehicle-routing",
         BENCHMARKS / "vehicle-routing" / "README.md",
         "Customers",
         VRPTW_SIZES,
@@ -66,7 +61,6 @@ BUDGET_SETS = {
     ),
     "pdp-li-lim": BudgetSet(
         "Li & Lim PDPTW (100 customers)",
-        "pickup-delivery",
         BENCHMARKS / "pickup-delivery" / "cpsat" / "PUBLIC_BENCHMARKS.md",
         "Class",
         LI_LIM_CLASSES,
@@ -74,7 +68,6 @@ BUDGET_SETS = {
     ),
     "bpp": BudgetSet(
         "Falkenauer bin packing",
-        "bin-packing",
         BENCHMARKS / "bin-packing" / "README.md",
         "Class",
         FALKENAUER_CLASSES,
@@ -82,7 +75,6 @@ BUDGET_SETS = {
     ),
     "qaplib": BudgetSet(
         "QAPLIB (30 to 50 facilities)",
-        "quadratic-assignment",
         BENCHMARKS / "quadratic-assignment" / "cpsat" / "PUBLIC_BENCHMARKS.md",
         "",
         (),
@@ -90,7 +82,6 @@ BUDGET_SETS = {
     ),
     "salbp": BudgetSet(
         "SALBP-1",
-        "assembly-line-balancing",
         BENCHMARKS / "assembly-line-balancing" / "README.md",
         "Data set",
         tuple(name for name, _ in SALBP_SETS),
@@ -280,7 +271,7 @@ def _budgets_footer(entry: dict, args: argparse.Namespace) -> str:
     return (
         f"Measured {args.date} on {args.machine} with {args.engine}: the engine alone, single-threaded, "
         f"one run per instance and budget (seed {seed}), at most {side} runs side by side.{left_out} "
-        "One seed per row — a snapshot, not a statistical study."
+        "One seed per row, so a snapshot and not a statistical study."
     )
 
 
@@ -425,36 +416,3 @@ def budgets_summary_block(timed: dict[str, dict], args: argparse.Namespace) -> s
         "where the set has them, and the median, the runs at the best known and within 2%." + left_out,
     ]
     return "\n".join(lines)
-
-
-def budgets_dataset(name: str, entry: dict, args: argparse.Namespace) -> dict:
-    """The homepage entry of a set run at several budgets (`src/data/benchmarkBudgets.ts`)."""
-    spec = BUDGET_SETS[name]
-    budgets = entry["budgets"]
-    groups = []
-    for label in spec.groups:
-        per_budget = [[run for run in budget["runs"] if run.group == label] for budget in budgets.values()]
-        if per_budget[0]:
-            groups.append(
-                {
-                    "label": label,
-                    "instances": len(per_budget[0]),
-                    "meanGaps": [budget_stats(runs)["meanGap"] for runs in per_budget],
-                }
-            )
-    first = next(iter(budgets.values()))
-    return {
-        "slug": name,
-        "useCase": spec.use_case,
-        "title": spec.title,
-        "seconds": [int(s) if float(s).is_integer() else s for s in budgets],
-        "seed": first["seed"],
-        "stats": [budget_stats(budget["runs"]) for budget in budgets.values()],
-        "groupTitle": spec.group_title,
-        "groups": groups,
-        # Instances of the run without a reference solution, left out of `stats`.
-        "leftOut": first["unreferenced"],
-        "date": args.date,
-        "machine": {"en": args.machine, "ko": args.machine_ko},
-        "engine": args.engine,
-    }

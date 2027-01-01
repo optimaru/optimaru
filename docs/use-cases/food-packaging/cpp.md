@@ -1,4 +1,4 @@
-# Food packaging: the C++ side
+# Food packaging (C++)
 
 The C++ lives in [`optimaru/food_packaging/cpp/`](../../../optimaru/food_packaging/cpp), its tests in [`tests/food_packaging/cpp/`](../../../tests/food_packaging/cpp). How to use it is in the [guide](README.md), how to add a constraint in [extending.md](extending.md).
 
@@ -12,7 +12,7 @@ The C++ lives in [`optimaru/food_packaging/cpp/`](../../../optimaru/food_packagi
 | `fp/model/demo_data.cpp` | the demo plant, drawn with seed 37; Monday 00:00 is minute 0 |
 | `main.cpp` | the demo; exits non-zero when hard 0 is not reached |
 
-## Build
+## Build and run
 
 ```sh
 cmake -B build -DCMAKE_BUILD_TYPE=Release -DOPTIMARU_USE_CASES=food_packaging

@@ -52,6 +52,6 @@ Every cell is the score of that solver's final solution under the use case's own
 | xlarge-2 | 1120 shifts / 80 workers / 28 days | **0hard/76800soft** | -40419hard/67143.7183soft |
 | xlarge-3 | 1120 shifts / 80 workers / 28 days | **0hard/76800soft** | -47182hard/69051.5236soft |
 
-Measured 2026-12-27 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 1. The engine runs single-threaded; CP-SAT uses 8 workers and its budget starts once its model is built. Single runs — treat small differences as noise. How the runs were made: [benchmarks/README.md](../README.md#publishing-results).
+Measured 2026-12-27 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 1. The engine runs single-threaded; CP-SAT uses 8 workers and its budget starts once its model is built. Single runs: treat small differences as noise. How the runs were made: [benchmarks/README.md](../README.md#publishing-results).
 Note: unfairness is sqrt(ssd) rounded to 6 significant figures; the CP-SAT objective holds half the squared loads instead, so it can weigh balance against the other soft constraints differently from the engine, whose calculator scores both answers.
 <!-- results:end -->

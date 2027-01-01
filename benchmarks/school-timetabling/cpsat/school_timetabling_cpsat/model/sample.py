@@ -14,9 +14,9 @@ Each class's weekly periods (33 + homeroom 1 = 34) equal the available slots
 exactly, so the timetable fills up with no empty cell.
 """
 
-from teacher_scheduling.domain.entities import ClassGroup, Course, Room, Subject, Teacher, TimeSlot
-from teacher_scheduling.domain.enums import RoomType, Weekday
-from teacher_scheduling.domain.problem import SchoolCalendar, TimetableProblem
+from .domain.entities import ClassGroup, Course, Room, Subject, Teacher, TimeSlot
+from .domain.enums import RoomType, Weekday
+from .domain.problem import SchoolCalendar, TimetableProblem
 
 # Weekly periods per class. Total 33 (plus the separate homeroom hour) = 34 - 1.
 _CURRICULUM: dict[str, int] = {

@@ -15,7 +15,6 @@ from cpsat_plugins.benchmark import run_cli, seeded
 
 NAME = "flight-crew-scheduling"
 PACKAGE = "optimaru.flight_crew_scheduling"
-CPSAT_EXACT = True
 CPSAT_CAVEAT = ""
 
 PILOT = "Pilot"

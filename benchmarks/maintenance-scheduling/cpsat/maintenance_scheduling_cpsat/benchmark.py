@@ -16,7 +16,6 @@ from cpsat_plugins.benchmark import run_cli, seeded
 
 NAME = "maintenance-scheduling"
 PACKAGE = "optimaru.maintenance_scheduling"
-CPSAT_EXACT = True
 CPSAT_CAVEAT = ""
 
 #: A fixed Monday (epoch day) so instances are reproducible; the demo

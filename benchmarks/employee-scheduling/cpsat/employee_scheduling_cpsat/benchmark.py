@@ -20,7 +20,6 @@ from optimaru.employee_scheduling.models import ScheduleRequest
 
 NAME = "employee-scheduling"
 PACKAGE = "external_solver.employee_scheduling"
-CPSAT_EXACT = False
 CPSAT_CAVEAT = (
     "unfairness is sqrt(ssd) rounded to 6 significant figures; the CP-SAT objective "
     "holds half the squared loads instead, so it can weigh balance against the other "

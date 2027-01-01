@@ -38,7 +38,7 @@ def test_llms_txt_follows_the_format():
     assert lines[0] == "# optimaru"
     assert lines[2].startswith("> ") and "24" in lines[2]
     sections = [line[3:] for line in lines if line.startswith("## ")]
-    assert sections == ["Docs", "Contributing", "Use cases", "Optional"]
+    assert sections == ["Docs", "Use cases", "Contributing", "Optional"]
     links = re.findall(r"^- \[([^\]]+)\]\(([^)]+)\)(?:: (.+))?$", text, re.M)
     assert len(links) == len(_pages()) + 1  # and the repository
     assert ("Home", SITE, links[0][2]) == links[0] and links[0][2]

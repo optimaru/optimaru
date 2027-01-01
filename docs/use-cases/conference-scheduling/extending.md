@@ -372,13 +372,13 @@ Another objective visits other schedules, and some cost more per step than other
 
 ```sh
 uv run --project benchmarks/conference-scheduling/cpsat \
-    python benchmarks/conference-scheduling/dump_instances.py /tmp/cs    # the comparison instances
+    conference-scheduling-dump-instances /tmp/cs   # the comparison instances
 cmake --build build --target cs_quality_bench
 ./build/conference_scheduling/cs_quality_bench /tmp/cs/days3.cstxt 1 10     # instance, seed, seconds
 ```
 
 - It prints the final hard and soft score, every non-zero `Breakdown` member and an estimate of the moves per second.
-- `dump_instances.py` writes the instances of the CP-SAT comparison: the demo and `days2` to `days5`.
+- `conference-scheduling-dump-instances` writes the instances of the CP-SAT comparison: the demo and `days2` to `days5`.
 - Build the tree before and after the change into two build directories, and run the two binaries in turn on the same instances and seeds.
 
 Against CP-SAT: `uv run conference-scheduling-compare --seconds 10 --workers 8` in `benchmarks/conference-scheduling/cpsat` ([README](../../../benchmarks/conference-scheduling/README.md)).

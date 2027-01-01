@@ -17,8 +17,6 @@ def test_comparison_runner_owns_its_instances() -> None:
         "random25",
     ]
     assert names[:5] == ["plant6", "random8", "random8-2", "random8-3", "random10"]
-    assert callable(benchmark.solve_engine)
-    assert callable(benchmark.solve_cpsat)
 
 
 def test_the_engine_reports_its_own_score() -> None:

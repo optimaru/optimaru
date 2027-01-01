@@ -59,7 +59,7 @@ def measured_footer(args: argparse.Namespace, seed: int, *, workers: bool = True
             f"The engine runs single-threaded; CP-SAT uses {args.workers} workers and its budget starts once "
             "its model is built. "
         )
-    return text + "Single runs — a snapshot, not a statistical study."
+    return text + "Single runs, so a snapshot and not a statistical study."
 
 
 def replace_block(path: Path, body: str, tag: str = "results") -> None:

@@ -41,9 +41,9 @@ engine's default in medium units.
 **Repeats, `offset` and `clip`.** A constraint may be picked several times (as
 specs or as `{"name", "weight", "level", "offset", "clip"}` mappings): each pick builds its
 own terms with its own knobs, keyed `name`, `name#2`, … like the engine's
-`constraint_costs()`. Every plugin adds one term per engine unit — per vehicle, idle ones
-included (a constant 0 where the vehicle's limit is unset), never the unassigned pool,
-which the engine's route constraints do not evaluate — and the globals one term with
+`constraint_costs()`. Every plugin adds one term per engine unit: per vehicle, idle ones
+included (a constant 0 where the vehicle's limit is unset), but not the unassigned pool,
+which the engine's route constraints do not evaluate. The globals add one term with
 their total (a constant 0 for the three structural constraints), so an integral `offset` shapes
 each unit exactly as the engine does, in both `clip` modes; a fractional offset is refused
 (`offset must be an integer for CP-SAT`). `max_route_radius_cost`, `vehicle_fixed_cost`

@@ -5,10 +5,9 @@ The three instances of ``bed_allocation_cpsat.benchmark.instances`` go to ``<out
 
 Run from the repo root:
 
-    uv run --project benchmarks/bed-allocation/cpsat \
-        python benchmarks/bed-allocation/dump_instances.py <outdir>
+    uv run --project benchmarks/bed-allocation/cpsat bed-allocation-dump-instances <outdir>
 
-Format (tokens separated by whitespace; every name must be a single token, which this script asserts):
+Format (tokens separated by whitespace; every name must be a single token, which this module asserts):
 
     BA1
     departments <n>
@@ -24,10 +23,10 @@ Format (tokens separated by whitespace; every name must be a single token, which
 
 from __future__ import annotations
 
-import sys
+import argparse
 from pathlib import Path
 
-from bed_allocation_cpsat import benchmark
+from . import benchmark
 
 
 def _token(text: str) -> str:
@@ -90,8 +89,10 @@ def dump(plan, path: Path) -> None:
     path.write_text("\n".join(lines) + "\n")
 
 
-def main(argv: list[str]) -> int:
-    outdir = Path(argv[1]) if len(argv) > 1 else Path("out")
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Dump the comparison instances for the C++ bench.")
+    parser.add_argument("outdir", nargs="?", default="out")
+    outdir = Path(parser.parse_args(argv).outdir)
     outdir.mkdir(parents=True, exist_ok=True)
     for name, factory in benchmark.instances().items():
         plan = factory()
@@ -102,4 +103,4 @@ def main(argv: list[str]) -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main(sys.argv))
+    raise SystemExit(main())

@@ -208,7 +208,7 @@ jobs:
           VERSION: ${{ needs.version.outputs.version }}
         run: |
           {
-            echo "pip install optimaru==${VERSION} — https://pypi.org/project/optimaru/${VERSION}/"
+            echo "pip install optimaru==${VERSION} (https://pypi.org/project/optimaru/${VERSION}/)"
             echo
             awk -v heading="## ${VERSION}" '$0 == heading {found = 1; next} /^## / {found = 0} found' src/CHANGELOG.md
           } > release-notes.md
