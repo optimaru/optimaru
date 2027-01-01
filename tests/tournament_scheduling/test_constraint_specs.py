@@ -22,6 +22,7 @@ from optimaru.tournament_scheduling.constraints import (
 from optimaru.tournament_scheduling.models import generate_demo_data
 
 from .._picks import replace_default
+from .._settings import step_limited
 
 MEDIUM = "assignment_count_imbalance_cost"
 
@@ -32,7 +33,7 @@ def build_schedule():
 
 def solve(constraints=None):
     schedule = build_schedule()
-    ts.solve(schedule, time_limit_seconds=0.6, random_seed=1, constraints=constraints)
+    ts.solve(schedule, config=step_limited(ts, 10_000), random_seed=1, constraints=constraints)
     return schedule.score
 
 
@@ -55,7 +56,7 @@ def test_default_constraints_reproduce_the_full_recompute():
     schedule = build_schedule()
     ts.solve(
         schedule,
-        time_limit_seconds=0.6,
+        config=step_limited(ts, 10_000),
         random_seed=1,
         constraints=get_constraints(),
     )
@@ -196,7 +197,7 @@ def _uneven_loads():
 def _engine_score(constraints):
     """The engine's score of the uneven schedule under `constraints`."""
     schedule = _uneven_loads()
-    ts.solve(schedule, time_limit_seconds=0.1, random_seed=1, constraints=constraints)
+    ts.solve(schedule, config=step_limited(ts, 10_000), random_seed=1, constraints=constraints)
     return schedule.score.hard, schedule.score.soft
 
 
@@ -241,7 +242,7 @@ def test_demoting_the_medium_scores_like_the_engine_on_a_solve():
 
 def _solved(constraints=None):
     schedule = build_schedule()
-    ts.solve(schedule, time_limit_seconds=0.4, random_seed=1, constraints=constraints)
+    ts.solve(schedule, config=step_limited(ts, 10_000), random_seed=1, constraints=constraints)
     return schedule
 
 
@@ -642,7 +643,7 @@ def test_the_same_literal_pick_on_soft_is_accepted(offset):
     assert _agrees(_zero_budget(_hand(), [pick]), expected)
     schedule = build_schedule()
     full = [TeamConflictCost(), pick]
-    ts.solve(schedule, time_limit_seconds=0.2, random_seed=1, constraints=full)
+    ts.solve(schedule, config=step_limited(ts, 10_000), random_seed=1, constraints=full)
     python = score(ts.constraint_costs(schedule), full)
     assert python.hard == schedule.score.hard
     assert python.soft == pytest.approx(schedule.score.soft)

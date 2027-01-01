@@ -8,7 +8,7 @@ import optimaru.vehicle_routing as vrp
 from optimaru.vehicle_routing import models
 from optimaru.vehicle_routing.constraints import TravelDistanceCost, UnassignedVisitsCost, get_constraints
 
-from .._settings import set_setting
+from .._settings import STEP_LIMITED, set_setting, step_limited
 from .test_constraint_specs import _random_plan
 
 
@@ -165,9 +165,8 @@ def small_plan():
     return vrp.VehicleRoutePlan("test", locations, vehicles, visits)
 
 
-def solve(plan, seconds=0.3, seed=7):
-    cfg = vrp.SolverConfig()
-    cfg.stop.time_limit_seconds = seconds
+def solve(plan, seed=7):
+    cfg = step_limited(vrp, 10_000)
     cfg.run.random_seed = seed
     vrp.Solver(cfg).solve(plan)
     return plan
@@ -206,7 +205,7 @@ def test_pydantic_models_round_trip():
     from optimaru.vehicle_routing import models
 
     request = models.RoutePlanRequest(
-        time_limit_seconds=0.3,
+        solver_parameters=STEP_LIMITED,
         parallel_solver_count=2,
         model_input=models.RoutingInput(
             depots=[
@@ -346,7 +345,7 @@ def test_without_profiles_every_vehicle_drives_straight_lines():
 def _line(vehicle_fields, durations, *, constraints=None, depots=("S", "E")):
     """One vehicle and two visits, A and B; `durations` keyed by place id."""
     request = models.RoutePlanRequest(
-        time_limit_seconds=0.2,
+        solver_parameters=STEP_LIMITED,
         model_input=models.RoutingInput(
             depots=[models.DepotModel(id=name, location=(0, 0)) for name in depots],
             vehicles=[models.VehicleModel(id="V", capacity=5, start_depot="S", **vehicle_fields)],
@@ -412,7 +411,7 @@ def test_a_route_may_end_at_another_depot():
 
 def test_an_idle_vehicle_drives_nothing_even_between_two_depots():
     request = models.RoutePlanRequest(
-        time_limit_seconds=0.1,
+        solver_parameters=STEP_LIMITED,
         model_input=models.RoutingInput(
             depots=[models.DepotModel(id="S", location=(0, 0)), models.DepotModel(id="E", location=(0, 1))],
             vehicles=[models.VehicleModel(id="V", capacity=5, start_depot="S", end_depot="E")],
@@ -437,7 +436,7 @@ def test_each_vehicle_drives_on_its_profile():
     """The bike is slow, so the car takes both visits."""
     places = ["D", "A", "B"]
     request = models.RoutePlanRequest(
-        time_limit_seconds=0.2,
+        solver_parameters=STEP_LIMITED,
         model_input=models.RoutingInput(
             depots=[models.DepotModel(id="D", location=(0, 0))],
             vehicles=[
@@ -463,7 +462,7 @@ def test_travel_distance_cost_prices_the_distance_matrix():
     meters = {"S": {"A": 100, "B": 2}, "A": {"B": 2}, "B": {"A": 2}}
     picks = [UnassignedVisitsCost(), TravelDistanceCost(weight=1)]
     request = models.RoutePlanRequest(
-        time_limit_seconds=0.2,
+        solver_parameters=STEP_LIMITED,
         model_input=models.RoutingInput(
             depots=[models.DepotModel(id="S", location=(0, 0))],
             vehicles=[models.VehicleModel(id="V", capacity=5, start_depot="S")],
@@ -484,7 +483,7 @@ def _far_visit_request(hired_cost: float, own_cost: float) -> models.RoutePlanRe
     """Two vehicles from one depot, one visit 100 m away; only the price per meter differs."""
     places = ["S", "F"]
     return models.RoutePlanRequest(
-        time_limit_seconds=0.2,
+        solver_parameters=STEP_LIMITED,
         model_input=models.RoutingInput(
             depots=[models.DepotModel(id="S", location=(0, 0))],
             vehicles=[
@@ -537,15 +536,9 @@ def test_unit_distance_cost_is_a_finite_non_negative_number(value):
         models.VehicleModel(id="V", capacity=1, start_depot="S", unit_distance_cost=value)
 
 
-def _steps(steps):
-    config = vrp.SolverConfig()
-    config.stop.step_limit = steps
-    return config
-
-
 def test_package_solve_solves_in_place_and_returns_the_plan():
     plan = small_plan()
-    config = _steps(2000)
+    config = step_limited(vrp, 2000)
     assert vrp.solve(plan, config=config, random_seed=7, full_assert=True) is plan
     assert plan.score.hard == 0
     # The keywords go to a copy of the caller's config.
@@ -556,8 +549,8 @@ def test_package_solve_with_constraints_equals_solve_with_constraints():
     from optimaru.vehicle_routing.constraints import get_constraints
 
     by_package, by_solver = small_plan(), small_plan()
-    vrp.solve(by_package, config=_steps(2000), random_seed=7, constraints=get_constraints())
-    config = _steps(2000)
+    vrp.solve(by_package, config=step_limited(vrp, 2000), random_seed=7, constraints=get_constraints())
+    config = step_limited(vrp, 2000)
     config.run.random_seed = 7
     vrp.Solver(config).solve_with_constraints(by_solver, get_constraints())
     assert str(by_package.score) == str(by_solver.score)
@@ -597,7 +590,7 @@ def test_package_solve_forwards_the_stop_and_the_callback(monkeypatch):
 
 def test_package_solve_reports_new_bests():
     calls = []
-    vrp.solve(small_plan(), config=_steps(300), on_new_best=lambda step, score: calls.append(step))
+    vrp.solve(small_plan(), config=step_limited(vrp, 300), on_new_best=lambda step, score: calls.append(step))
     assert calls
 
 

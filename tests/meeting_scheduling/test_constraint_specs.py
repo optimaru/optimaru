@@ -28,6 +28,8 @@ from optimaru.meeting_scheduling.constraints import (
     score,
 )
 
+from .._settings import step_limited
+
 HARD_PICKS = [
     overtime_cost,
     room_capacity_cost,
@@ -45,7 +47,7 @@ def build_schedule():
 
 def solve(constraints=None):
     schedule = build_schedule()
-    ms.solve(schedule, time_limit_seconds=0.6, random_seed=1, constraints=constraints)
+    ms.solve(schedule, config=step_limited(ms, 10_000), random_seed=1, constraints=constraints)
     return schedule.score
 
 
@@ -73,7 +75,7 @@ def test_list_constraints_matches_the_spec_names():
 
 def test_default_constraints_reproduce_the_full_recompute():
     schedule = build_schedule()
-    ms.solve(schedule, time_limit_seconds=0.6, random_seed=1, constraints=get_constraints())
+    ms.solve(schedule, config=step_limited(ms, 10_000), random_seed=1, constraints=get_constraints())
     recomputed = ms.calculate_score(schedule)
     assert schedule.score.hard == recomputed.hard
     assert schedule.score.soft == pytest.approx(recomputed.soft)
@@ -206,7 +208,7 @@ def _attendance_clash():
 def _engine_score(constraints):
     """The engine's score of the pinned attendance clash."""
     schedule = _attendance_clash()
-    ms.solve(schedule, time_limit_seconds=0.1, random_seed=1, constraints=constraints)
+    ms.solve(schedule, config=step_limited(ms, 10_000), random_seed=1, constraints=constraints)
     return schedule.score.hard, schedule.score.soft
 
 
@@ -250,7 +252,7 @@ def test_demoting_both_mediums_scores_like_the_engine_on_a_solve():
 
 def _solved(constraints=None):
     schedule = build_schedule()
-    ms.solve(schedule, time_limit_seconds=0.4, random_seed=1, constraints=constraints)
+    ms.solve(schedule, config=step_limited(ms, 10_000), random_seed=1, constraints=constraints)
     return schedule
 
 

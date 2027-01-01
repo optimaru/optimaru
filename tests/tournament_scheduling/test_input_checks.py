@@ -6,6 +6,8 @@ import optimaru.tournament_scheduling as ts
 from optimaru.tournament_scheduling import Day, Team, TeamAssignment, TournamentSchedule, UnavailabilityPenalty
 from optimaru.tournament_scheduling.constraints import get_constraints
 
+from .._settings import step_limited
+
 
 def schedule(assignments, penalties=(), teams=3, days=3):
     return TournamentSchedule(
@@ -39,8 +41,8 @@ def test_an_index_out_of_range_is_refused_by_every_entry_point(bad, message):
     calls = [
         ts.calculate_score,
         ts.constraint_costs,
-        lambda s: ts.solve(s, time_limit_seconds=0.1),
-        lambda s: ts.solve(s, time_limit_seconds=0.1, constraints=get_constraints()),
+        lambda s: ts.solve(s, config=step_limited(ts, 10_000)),
+        lambda s: ts.solve(s, config=step_limited(ts, 10_000), constraints=get_constraints()),
         lambda s: ts.recommend_placements(s, 0),
     ]
     for call in calls:

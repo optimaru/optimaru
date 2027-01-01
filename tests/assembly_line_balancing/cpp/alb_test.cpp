@@ -412,6 +412,7 @@ void verifySolves() {
     for (const Task& t : big.tasks) total += t.duration;
     Solver::Config timed;
     timed.time_limit = std::chrono::seconds(2);
+    timed.step_limit = 20000;
     timed.seed = 1;
     Solver(timed).solve(big);
     bool assigned = true;

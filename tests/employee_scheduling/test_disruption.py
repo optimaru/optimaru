@@ -7,11 +7,13 @@ import pytest
 from optimaru.employee_scheduling import disruption, solve_request
 from optimaru.employee_scheduling.constraints import DisruptionCost, get_constraints
 from optimaru.employee_scheduling.demo import generate_demo_data
-from optimaru.employee_scheduling.models import disruption_reference
+from optimaru.employee_scheduling.models import SolverSettings, disruption_reference
 
 
 def _request():
-    return generate_demo_data(workers=6, days=4).model_copy(update={"time_limit_seconds": 0.3})
+    return generate_demo_data(workers=6, days=4).model_copy(
+        update={"settings": SolverSettings(stop={"step_limit": 10_000})}
+    )
 
 
 @functools.cache

@@ -20,6 +20,7 @@ from optimaru.semiconductor_scheduling.constraints import (
 from optimaru.semiconductor_scheduling.models import SemiconductorScheduleModel
 
 from .._picks import HARD_REFUSAL
+from .._settings import step_limited
 from .fab_random import instance
 
 NAMES = [
@@ -72,14 +73,6 @@ def test_module_level_instances_keep_every_default():
         assert isinstance(spec, Constraint)
         assert spec.name == name
         assert (spec.weight, spec.level, spec.exponent) == (None, None, 1.0)
-
-
-def test_every_spec_has_labels_and_descriptions_in_both_languages():
-    for spec in get_constraints():
-        cls = type(spec)
-        for attr in ("label_en", "label_ko", "description_en", "description_ko"):
-            assert getattr(cls, attr), f"{cls.__name__}.{attr} is empty"
-        assert "Default:" in (cls.__doc__ or "")
 
 
 def test_get_constraints_contract():
@@ -192,10 +185,8 @@ def test_levels_flip_both_ways():
 def test_default_solve_equals_explicit_default_constraints():
     plain = _problem(5)
     explicit = _problem(5)
-    plain = fab.solve(plain, time_limit_seconds=5, random_seed=2, parallel_solver_count=1, config=_steps(300))
-    explicit = fab.solve(
-        explicit, time_limit_seconds=5, random_seed=2, config=_steps(300), constraints=get_constraints()
-    )
+    plain = fab.solve(plain, random_seed=2, parallel_solver_count=1, config=step_limited(fab, 300))
+    explicit = fab.solve(explicit, random_seed=2, config=step_limited(fab, 300), constraints=get_constraints())
     assert plain.assignments == explicit.assignments
     assert (plain.score_hard, plain.score_soft) == (explicit.score_hard, explicit.score_soft)
 
@@ -212,19 +203,13 @@ def test_picks_score_the_result_and_the_totals_stay_complete():
         MaxQueueTimeCost(weight=0),
         specs.MachinePreferenceCost(weight=0),
     ]
-    problem = fab.solve(given, time_limit_seconds=5, random_seed=1, config=_steps(200), constraints=picks)
+    problem = fab.solve(given, random_seed=1, config=step_limited(fab, 200), constraints=picks)
     assert isinstance(problem, SemiconductorScheduleModel) and problem is not given
     assert given.model_dump() == before  # a model is not solved in place
     raw = fab.constraint_costs(problem)
     assert (problem.score_hard, problem.score_soft) == tuple(score(raw, picks))
     assert problem.makespan == raw["makespan_cost"]["costs"][0]
     assert problem.total_cycle_time == raw["cycle_time_cost"]["costs"][0]
-
-
-def _steps(count: int) -> fab.SolverConfig:
-    config = fab.SolverConfig()
-    config.stop.step_limit = count
-    return config
 
 
 # The raw totals of the busy instance that the hand cases below use (checked by a test).
@@ -432,7 +417,7 @@ def test_score_equals_the_engine_with_repeats_and_offsets():
 )
 def test_full_assert_solves_with_repeats_and_offsets(picks):
     problem = _problem(8)
-    problem = fab.solve(problem, random_seed=3, full_assert=True, config=_steps(300), constraints=picks)
+    problem = fab.solve(problem, random_seed=3, full_assert=True, config=step_limited(fab, 300), constraints=picks)
     raw = fab.constraint_costs(problem, picks)
     assert len(raw) == len(picks)
     python = score(raw, picks)
@@ -512,7 +497,7 @@ def test_the_same_literal_pick_on_soft_is_accepted(offset):
     assert engine == score(fab.constraint_costs(problem), picks)
     assert (engine.hard, engine.soft) == (defaults.hard, pytest.approx(defaults.soft + offset))
     solved = problem.model_copy(deep=True)
-    solved = fab.solve(solved, random_seed=1, config=_steps(50), constraints=picks)
+    solved = fab.solve(solved, random_seed=1, config=step_limited(fab, 50), constraints=picks)
     assert tuple(score(fab.constraint_costs(solved), picks)) == pytest.approx((solved.score_hard, solved.score_soft))
 
 

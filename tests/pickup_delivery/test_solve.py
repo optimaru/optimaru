@@ -8,7 +8,7 @@ import optimaru.pickup_delivery as pdp
 from optimaru.pickup_delivery import models
 from optimaru.pickup_delivery.constraints import TravelDistanceCost, get_constraints
 
-from .._settings import set_setting
+from .._settings import STEP_LIMITED, set_setting, step_limited
 
 
 def test_request_solver_parameters_are_applied():
@@ -106,8 +106,7 @@ def test_capacity_is_a_running_peak_not_a_route_total():
 def test_solve_produces_a_feasible_coherent_plan():
     plan = pdp.build_random_instance(request_count=20, vehicle_count=3, seed=7)
 
-    config = pdp.SolverConfig()
-    config.stop.time_limit_seconds = 3.0
+    config = step_limited(pdp, 5_000)
     config.run.random_seed = 7
     pdp.Solver(config).solve(plan)
 
@@ -284,7 +283,7 @@ def test_json_vehicles_default_to_twenty_stops_and_open_routes():
 
 def _solve(vehicle_fields, durations, *, depots=("H",), distances=None, constraints=None):
     request = models.PdpRequest(
-        time_limit_seconds=0.2,
+        solver_parameters=STEP_LIMITED,
         model_input=models.PdpInput(
             depots=[models.DepotModel(id=name, location=(0, 0)) for name in depots],
             vehicles=[models.VehicleModel(id="V", capacity=1, start_depot="H", **vehicle_fields)],
@@ -359,7 +358,7 @@ def test_travel_distance_cost_reads_the_distance_matrix():
 def test_each_vehicle_drives_on_its_profile():
     places = ["H", "P", "D", "Q", "E"]
     request = models.PdpRequest(
-        time_limit_seconds=0.2,
+        solver_parameters=STEP_LIMITED,
         model_input=models.PdpInput(
             depots=[models.DepotModel(id="H", location=(0, 0))],
             vehicles=[
@@ -380,15 +379,9 @@ def test_each_vehicle_drives_on_its_profile():
         assert solution.total_driving_seconds == 40
 
 
-def _steps(steps):
-    config = pdp.SolverConfig()
-    config.stop.step_limit = steps
-    return config
-
-
 def test_package_solve_solves_in_place_and_returns_the_plan():
     plan = pdp.build_random_instance(request_count=8, vehicle_count=3, seed=7)
-    config = _steps(1500)
+    config = step_limited(pdp, 1500)
     assert pdp.solve(plan, config=config, random_seed=7, full_assert=True) is plan
     assert any(vehicle.node_indices for vehicle in plan.vehicles)
     assert str(plan.score) == str(pdp.calculate_score(plan))
@@ -400,8 +393,8 @@ def test_package_solve_with_constraints_equals_solve_with_constraints():
 
     by_package = pdp.build_random_instance(request_count=8, vehicle_count=3, seed=7)
     by_solver = pdp.build_random_instance(request_count=8, vehicle_count=3, seed=7)
-    pdp.solve(by_package, config=_steps(1500), random_seed=7, constraints=get_constraints())
-    config = _steps(1500)
+    pdp.solve(by_package, config=step_limited(pdp, 1500), random_seed=7, constraints=get_constraints())
+    config = step_limited(pdp, 1500)
     config.run.random_seed = 7
     pdp.Solver(config).solve_with_constraints(by_solver, get_constraints())
     assert str(by_package.score) == str(by_solver.score)
@@ -445,7 +438,7 @@ def test_package_solve_reports_new_bests():
     calls = []
     pdp.solve(
         pdp.build_random_instance(request_count=8, vehicle_count=3, seed=7),
-        config=_steps(300),
+        config=step_limited(pdp, 300),
         on_new_best=lambda step, score: calls.append(step),
     )
     assert calls

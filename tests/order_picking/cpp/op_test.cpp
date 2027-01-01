@@ -378,12 +378,12 @@ void verifyDemoData() {
 void verifySolve() {
     std::printf("== (f) Solve: FULL_ASSERT + feasibility ==\n");
 
-    // ScoreChecks::Full on a small instance, with early kicks so that ruin and recreate is covered
-    // within 2 s.
+    // ScoreChecks::Full on a small instance, with early kicks so that ruin and recreate is covered.
     {
         OrderPickingSolution s = buildDemoData(3, 4, 60 * 40 * 20, 3, 37);
         Solver::Config config;
         config.time_limit = std::chrono::seconds(2);
+        config.step_limit = 5000;
         config.score_checks = optimaru::ScoreChecks::Full;
         config.ruin_recreate_unimproved_step_trigger = 100;
         config.ruin_recreate_polish_steps = 50;
@@ -394,7 +394,7 @@ void verifySolve() {
         } catch (const optimaru::ScoreMismatchError&) {
             threw = true;
         }
-        check(!threw, "2s solve under FULL_ASSERT (incremental never drifts)");
+        check(!threw, "solve under FULL_ASSERT (incremental never drifts)");
     }
 
     // The full demo instance: every pick assigned once, hard 0.
@@ -597,6 +597,7 @@ void verifyLayouts() {
         // A search from it finds a 20 m walk.
         Solver::Config config;
         config.time_limit = std::chrono::milliseconds(300);
+        config.step_limit = 5000;
         config.score_checks = optimaru::ScoreChecks::Full;
         config.seed = 1;
         bool threw = false;
@@ -656,6 +657,7 @@ void verifyLayouts() {
             addPick(loop, p % 4, 500, WarehouseLocation::named(1 + (p * 5) % 6));
         Solver::Config loopConfig;
         loopConfig.time_limit = std::chrono::seconds(1);
+        loopConfig.step_limit = 5000;
         loopConfig.score_checks = optimaru::ScoreChecks::Full;
         loopConfig.seed = 3;
         Solver(loopConfig).solve(loop);
@@ -702,6 +704,7 @@ void verifyLayouts() {
         }
         Solver::Config config;
         config.time_limit = std::chrono::seconds(1);
+        config.step_limit = 5000;
         config.score_checks = optimaru::ScoreChecks::Full;
         config.ruin_recreate_unimproved_step_trigger = 100;
         config.ruin_recreate_polish_steps = 50;
@@ -715,7 +718,7 @@ void verifyLayouts() {
         OrderPickingSolution copy = wide;
         check(!threw && wide.score.feasible() && tableGone(wide) &&
                       ScoreCalculator::score(copy) == wide.score,
-              "custom grid: 1s FULL_ASSERT solve, score == a recompute, " + wide.score.str());
+              "custom grid: FULL_ASSERT solve, score == a recompute, " + wide.score.str());
     }
 
     // The solve's distance table equals the grid arithmetic. A grid with more distinct locations

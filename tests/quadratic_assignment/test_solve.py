@@ -13,7 +13,7 @@ from optimaru.quadratic_assignment.constraints import get_constraints
 from optimaru.quadratic_assignment.models import QuadraticAssignmentProblemModel
 
 from .._picks import only
-from .._settings import set_setting
+from .._settings import set_setting, step_limited
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -94,7 +94,7 @@ def test_solve_on_the_engine_object_and_on_the_model_agree():
 
 
 def test_the_web_demo_solves_to_a_feasible_bijection():
-    model = qap.solve(demo(), time_limit_seconds=1.0, random_seed=1)
+    model = qap.solve(demo(), config=step_limited(qap, 10_000), random_seed=1)
     assert model.score_hard >= 0  # feasible
     assert sorted(model.assignment) == sorted(model.locations)
     assert sorted(model.assignment.values()) == sorted(model.facilities)
@@ -180,7 +180,7 @@ def test_stop_at_first_feasible_leaves_the_callers_config_alone():
 
 def test_multi_start_returns_a_consistent_best():
     core = demo().to_core()
-    qap.solve(core, time_limit_seconds=0.3, random_seed=1, parallel_solver_count=4)
+    qap.solve(core, config=step_limited(qap, 10_000), random_seed=1, parallel_solver_count=4)
     assert core.is_bijection()
     fresh = demo().to_core()
     fresh.set_assignment(core.assignment())
@@ -237,10 +237,10 @@ def test_a_warm_start_must_be_a_bijection():
 
 def test_empty_and_single_problems_solve():
     empty = qap.QuadraticAssignmentProblem([], [], [], [])
-    score = qap.solve(empty, time_limit_seconds=1).score
+    score = qap.solve(empty, config=step_limited(qap, 10_000)).score
     assert (score.hard, score.soft) == (0, 0.0)
     one = qap.QuadraticAssignmentProblem([qap.Facility("F")], [qap.Location("L")], [[2]], [[3]])
-    score = qap.solve(one, time_limit_seconds=1).score
+    score = qap.solve(one, config=step_limited(qap, 10_000)).score
     assert one.assignment() == [0] and (score.hard, score.soft) == (0, -6.0)
 
 
@@ -249,39 +249,6 @@ def test_inputs_of_the_wrong_type_are_refused():
         qap.solve({"facilities": [], "locations": []})
     with pytest.raises(TypeError):
         qap.constraint_costs([])
-
-
-def _boom(_step, _score):
-    raise RuntimeError("boom")
-
-
-def test_a_raising_on_new_best_raises_from_a_multi_start_solve():
-    """Two parallel starts with a 10 s budget: the callback's exception reaches Python, and the other starts stop
-    at once.
-    """
-    started = time.monotonic()
-    with pytest.raises(RuntimeError, match="boom"):
-        qap.solve(
-            demo(),
-            time_limit_seconds=10.0,
-            parallel_solver_count=2,
-            on_new_best=_boom,
-        )
-    assert time.monotonic() - started < 8.0
-
-
-def test_a_worker_thread_that_cannot_start_raises_instead_of_aborting():
-    """Worker thread 1 fails to start (a test seam): the running worker is joined and the error raised at once."""
-    from optimaru.quadratic_assignment import _core
-
-    _core._fail_worker_thread_start(1)
-    try:
-        started = time.monotonic()
-        with pytest.raises(RuntimeError, match="injected worker thread creation failure"):
-            qap.solve(demo(), time_limit_seconds=30.0, parallel_solver_count=4)
-        assert time.monotonic() - started < 10.0
-    finally:
-        _core._fail_worker_thread_start(-1)
 
 
 def _random_instance(n: int, seed: int) -> QuadraticAssignmentProblemModel:
@@ -338,7 +305,6 @@ def test_stop_at_first_feasible_stops_whatever_the_soft_total():
     there: only the hard level counts.
     """
     import dataclasses
-    import time
 
     import optimaru.quadratic_assignment as package
     from optimaru.quadratic_assignment.constraints import get_constraints

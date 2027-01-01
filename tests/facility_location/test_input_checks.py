@@ -7,6 +7,8 @@ import pytest
 import optimaru.facility_location as fl
 from optimaru.facility_location.constraints import get_constraints
 
+from .._settings import step_limited
+
 
 def problem(consumer_location=(51.5, -0.1)):
     facilities = [
@@ -37,8 +39,8 @@ def test_a_facility_out_of_range_is_refused_wherever_it_is_read():
         lambda: fl.calculate_score(p),
         lambda: fl.constraint_costs(p),
         lambda: fl.recommend_placements(p, "c1"),
-        lambda: fl.solve(p, time_limit_seconds=0.1),
-        lambda: fl.solve(p, time_limit_seconds=0.1, constraints=get_constraints()),
+        lambda: fl.solve(p, config=step_limited(fl, 10_000)),
+        lambda: fl.solve(p, config=step_limited(fl, 10_000), constraints=get_constraints()),
     ]
     for call in calls:
         with pytest.raises(ValueError, match="consumer c0: facility 5 is out of range -1..1"):

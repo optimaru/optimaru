@@ -22,6 +22,8 @@ from optimaru.flight_crew_scheduling.constraints import (
     transfer_between_two_flights_cost,
 )
 
+from .._settings import step_limited
+
 HOUR = 60  # in minutes
 
 
@@ -120,7 +122,7 @@ def test_module_level_instances_keep_every_default():
 
 def _raw():
     schedule = build_schedule()
-    fc.solve(schedule, time_limit_seconds=0.3, random_seed=1)
+    fc.solve(schedule, config=step_limited(fc, 10_000), random_seed=1)
     return fc.constraint_costs(schedule), schedule
 
 
@@ -186,7 +188,7 @@ def test_score_reweighting_is_linear_without_rescoring():
 def test_score_matches_the_engine_for_arbitrary_specs(specs):
     """Rescoring a solve with the specs it was made with gives the engine's score."""
     schedule = build_schedule()
-    fc.solve(schedule, time_limit_seconds=0.3, random_seed=1, constraints=specs)
+    fc.solve(schedule, config=step_limited(fc, 10_000), random_seed=1, constraints=specs)
     python = score(fc.constraint_costs(schedule), specs)
     assert python.hard == schedule.score.hard
     assert python.soft == pytest.approx(schedule.score.soft)

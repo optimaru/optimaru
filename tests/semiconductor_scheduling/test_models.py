@@ -11,6 +11,7 @@ from optimaru.semiconductor_scheduling import _core
 from optimaru.semiconductor_scheduling.constraints import get_constraints
 from optimaru.semiconductor_scheduling.models import AssignmentModel, SemiconductorScheduleModel
 
+from .._settings import step_limited
 from .fab_random import instance
 
 # A copy of the web demo sample.
@@ -55,7 +56,7 @@ def test_solving_a_core_schedule_writes_it_back_through_from_core():
     """The server's path: to_core(), solve(core), from_core(core)."""
     model = SemiconductorScheduleModel.model_validate(instance(11))
     core = model.to_core()
-    assert fab.solve(core, time_limit_seconds=5, random_seed=1, config=_steps(100)) is core
+    assert fab.solve(core, random_seed=1, config=step_limited(fab, 100)) is core
     result = core.score
     solved = SemiconductorScheduleModel.from_core(core)
     assert (solved.score_hard, solved.score_soft) == tuple(result)
@@ -188,9 +189,3 @@ def test_score_is_a_comparable_pair():
     assert high[0] == 0 and high[-1] == -5.0 and len(high) == 2
     hard, soft = high
     assert (hard, soft) == (0, -5.0)
-
-
-def _steps(count: int) -> fab.SolverConfig:
-    config = fab.SolverConfig()
-    config.stop.step_limit = count
-    return config

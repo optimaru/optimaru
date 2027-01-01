@@ -21,6 +21,8 @@ from optimaru.vehicle_routing.models import (
     solve_request,
 )
 
+from .._settings import STEP_LIMITED
+
 # Places on one line, 100 s of driving per step: the depot D (and its reload stop) at 0.
 POSITION = {"D": 0, "R1": 0, "A": 1, "B": 2, "C": 3, "E": 4, "P": 1, "Q": 3}
 
@@ -122,7 +124,7 @@ def test_the_solver_puts_the_backhauls_last_on_a_rear_loaded_fleet():
         VehicleModel(id=f"v{k}", capacity=25, start_depot="D", end_depot="D", backhauls_last=True) for k in range(4)
     ]
     model_input = RoutingInput(depots=[DepotModel(id="D", location=(37.5, 127.0))], vehicles=vehicles, visits=visits)
-    solution = solve_request(RoutePlanRequest(model_input=model_input, time_limit_seconds=1, random_seed=3))
+    solution = solve_request(RoutePlanRequest(model_input=model_input, solver_parameters=STEP_LIMITED, random_seed=3))
     assert solution.feasible and not solution.unassigned
     backhaul = {v.id: v.backhaul for v in visits}
     for stops in solution.routes.values():
@@ -156,7 +158,7 @@ def test_backhauls_last_asks_for_its_cost():
         [VehicleModel(id="V", capacity=10, start_depot="D", backhauls_last=True)],
         [visit("A"), visit("B", backhaul=True)],
     )
-    request = RoutePlanRequest(model_input=model_input, time_limit_seconds=0.2, random_seed=1)
+    request = RoutePlanRequest(model_input=model_input, solver_parameters=STEP_LIMITED, random_seed=1)
     with pytest.raises(ValueError, match="backhaul_order_cost"):
         solve_request(request, constraints=[VehicleCapacityCost(), UnassignedVisitsCost(), TravelTimeCost()])
     solution = solve_request(
@@ -167,6 +169,6 @@ def test_backhauls_last_asks_for_its_cost():
 
 def test_a_backhaul_asks_for_a_capacity_cost():
     model_input = line([VehicleModel(id="V", capacity=10, start_depot="D")], [visit("A"), visit("B", backhaul=True)])
-    request = RoutePlanRequest(model_input=model_input, time_limit_seconds=0.2, random_seed=1)
+    request = RoutePlanRequest(model_input=model_input, solver_parameters=STEP_LIMITED, random_seed=1)
     with pytest.raises(ValueError, match="backhaul"):
         solve_request(request, constraints=[UnassignedVisitsCost(), TravelTimeCost()])

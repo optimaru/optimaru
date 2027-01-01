@@ -8,6 +8,7 @@ import pytest
 
 from ._build import use_case_module
 from ._problems import small_problem
+from ._settings import step_limited
 
 PINNED = [
     ("conference_scheduling", "talks", "slot_room", 0),
@@ -34,7 +35,7 @@ def _problem(use_case):
 def _reversed_plan(module, use_case, entities, value):
     """A solved problem with its values in reverse order: a plan that a solve would change."""
     problem = _problem(use_case)
-    module.solve(problem, time_limit_seconds=0.1, random_seed=1)
+    module.solve(problem, config=step_limited(module, 500), random_seed=1)
     for entity, old in zip(getattr(problem, entities), _values(problem, entities, value)[::-1], strict=True):
         setattr(entity, value, old)
     return problem
@@ -47,7 +48,7 @@ def test_a_fully_pinned_plan_is_not_moved(use_case, entities, value, free):
     for entity in getattr(problem, entities):
         entity.pinned = True
     before = _values(problem, entities, value)
-    module.solve(problem, time_limit_seconds=0.2, random_seed=2)
+    module.solve(problem, config=step_limited(module, 2_000), random_seed=2)
     assert _values(problem, entities, value) == before
 
 
@@ -58,7 +59,7 @@ def test_every_pin_holds_with_one_free_entity(use_case, entities, value, free):
     for index, entity in enumerate(getattr(problem, entities)):
         entity.pinned = index != free
     before = _values(problem, entities, value)
-    module.solve(problem, time_limit_seconds=0.2, random_seed=2)
+    module.solve(problem, config=step_limited(module, 2_000), random_seed=2)
     after = _values(problem, entities, value)
     del before[free], after[free]
     assert after == before

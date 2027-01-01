@@ -61,9 +61,8 @@ def _plain_input(**kwargs):
 
 def test_solve_request_end_to_end():
     request = ScheduleRequest(
-        time_limit_seconds=0.3,
         model_input=_small_input(constraints=default_constraints() + [UnassignedShiftsCost()]),
-        settings=SolverSettings(random_seed=7),
+        settings=SolverSettings(random_seed=7, stop={"step_limit": 10_000}),
     )
     solution = solve_request(request)
     assert solution.feasible
@@ -75,8 +74,8 @@ def test_solve_request_end_to_end():
 
 def test_json_round_trip():
     request = ScheduleRequest(
-        time_limit_seconds=0.2,
         parallel_solver_count=3,
+        settings=SolverSettings(stop={"step_limit": 10_000}),
         model_input=_small_input(
             constraints=[
                 RequiredSkillCost(weight=2),
@@ -100,7 +99,6 @@ def test_json_round_trip():
 
 def test_solver_settings_expose_engine_knobs():
     request = ScheduleRequest(
-        time_limit_seconds=0.2,
         model_input=_small_input(constraints=default_constraints() + [UnassignedShiftsCost()]),
         settings=SolverSettings(
             random_seed=9,

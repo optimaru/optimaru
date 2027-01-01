@@ -334,6 +334,7 @@ void verifyFullAssertSolve() {
     for (Item& item : p.items) item.bin = -1;
     Solver::Config config;
     config.time_limit = std::chrono::seconds(2);
+    config.step_limit = 5000;
     config.seed = 3;
     config.score_checks = optimaru::ScoreChecks::Full;
     // Kick early, so that ScoreChecks::Full covers ruin and recreate too.
@@ -347,7 +348,7 @@ void verifyFullAssertSolve() {
         corrupted = true;
         std::printf("  ScoreMismatchError: %s\n", e.what());
     }
-    check(!corrupted, "2s FULL_ASSERT solve without score corruption");
+    check(!corrupted, "FULL_ASSERT solve without score corruption");
     if (!corrupted) {
         const Score reported = p.score;
         check(sameScore(reported, ScoreCalculator::score(p)),
@@ -403,6 +404,7 @@ void verifyParallel() {
     BinPackingProblem p = twentyItems(true);
     Solver::Config config;
     config.time_limit = std::chrono::milliseconds(500);
+    config.step_limit = 20000;
     config.parallel_solver_count = 3;
     config.seed = 11;
     Solver(config).solve(p);

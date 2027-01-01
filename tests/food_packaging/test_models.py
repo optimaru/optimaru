@@ -7,6 +7,8 @@ import pytest
 import optimaru.food_packaging as fp
 from optimaru.food_packaging.models import PackagingScheduleModel, datetime_to_minute, minute_to_datetime
 
+from .._settings import step_limited
+
 MONDAY = datetime(2021, 2, 1)  # reproducible reference time
 
 
@@ -123,18 +125,12 @@ def test_from_core_on_demo():
     assert (model.to_date - model.from_date).days == 14
 
 
-def _steps(steps):
-    config = fp.SolverConfig()
-    config.stop.step_limit = steps
-    return config
-
-
 def test_solve_takes_the_model_and_returns_a_solved_model():
     model = sample_model()
-    solved = fp.solve(model, config=_steps(500), random_seed=3)
+    solved = fp.solve(model, config=step_limited(fp, 500), random_seed=3)
     assert isinstance(solved, PackagingScheduleModel)
     core = model.to_core()
-    fp.solve(core, config=_steps(500), random_seed=3)
+    fp.solve(core, config=step_limited(fp, 500), random_seed=3)
     assert (solved.score_hard, solved.score_soft) == (core.score.hard, core.score.soft)
 
 

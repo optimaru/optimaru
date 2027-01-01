@@ -4,6 +4,8 @@ import optimaru.quadratic_assignment as qap
 from optimaru.quadratic_assignment.constraints import DisruptionCost, get_constraints
 from optimaru.quadratic_assignment.models import QuadraticAssignmentProblemModel
 
+from .._settings import step_limited
+
 
 def _problem(size: int) -> QuadraticAssignmentProblemModel:
     return QuadraticAssignmentProblemModel(
@@ -22,7 +24,7 @@ def _moved(plan, earlier):
 
 @pytest.fixture(scope="module")
 def reference():
-    return qap.solve(_problem(6), time_limit_seconds=0.2, random_seed=1)
+    return qap.solve(_problem(6), config=step_limited(qap, 10_000), random_seed=1)
 
 
 def test_the_report_counts_the_facilities_that_left_their_location(reference):
@@ -40,6 +42,6 @@ def test_a_heavy_disruption_cost_keeps_the_reference_locations_of_a_grown_proble
     grown = _problem(7)
     given = reference.model_dump(mode="json") if as_dict else reference
     picks = [*get_constraints(), DisruptionCost(reference=given, weight=1000)]
-    kept = qap.solve(grown, time_limit_seconds=0.3, random_seed=2, constraints=picks)
+    kept = qap.solve(grown, config=step_limited(qap, 10_000), random_seed=2, constraints=picks)
     assert _moved(kept, reference) == []
     assert qap.disruption(kept, reference).changed == 0

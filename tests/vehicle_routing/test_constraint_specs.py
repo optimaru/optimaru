@@ -27,6 +27,8 @@ from optimaru.vehicle_routing.constraints import (
 )
 from optimaru.vehicle_routing.models import DepotModel, RoutingInput, TravelProfile, VehicleModel, VisitModel, to_plan
 
+from .._settings import STEP_LIMITED, step_limited
+
 MEDIUM_UNIT = 1_000_000_000  # the domain's medium fold (into soft)
 
 
@@ -55,10 +57,9 @@ def small_plan():
     return vrp.VehicleRoutePlan("test", locations, vehicles, visits)
 
 
-def solve(constraints=None, seconds=0.4, seed=7):
+def solve(constraints=None, seed=7):
     plan = small_plan()
-    cfg = vrp.SolverConfig()
-    cfg.stop.time_limit_seconds = seconds
+    cfg = step_limited(vrp, 10_000)
     cfg.run.random_seed = seed
     vrp.Solver(cfg).solve_with_constraints(plan, constraints)
     return plan
@@ -215,7 +216,7 @@ def test_solve_request_without_constraints_scores_every_vehicle_limit(monkeypatc
                     for i in range(6)
                 ],
             ),
-            time_limit_seconds=0.2,
+            solver_parameters=STEP_LIMITED,
             random_seed=1,
         )
 
@@ -494,8 +495,7 @@ def test_on_new_best_reports_the_levels_of_the_final_score():
     ]
     reports = []
     plan = small_plan()
-    cfg = vrp.SolverConfig()
-    cfg.stop.time_limit_seconds = 0.4
+    cfg = step_limited(vrp, 10_000)
     cfg.run.random_seed = 7
     cfg.run.on_new_best = lambda _step, best: reports.append((best.hard, best.medium, best.soft))
     vrp.Solver(cfg).solve_with_constraints(plan, picks)
@@ -520,8 +520,7 @@ def test_the_weight_zero_objectives_are_opt_in(spec_class):
 
 def test_on_new_best_with_two_workers_neither_hangs_nor_aborts():
     """Solver.solve releases the GIL, so two workers can call back (and raise) into Python."""
-    cfg = vrp.SolverConfig()
-    cfg.stop.time_limit_seconds = 0.3
+    cfg = step_limited(vrp, 10_000)
     cfg.run.parallel_solver_count = 2
     calls = []
     cfg.run.on_new_best = lambda _step, best: calls.append(best)

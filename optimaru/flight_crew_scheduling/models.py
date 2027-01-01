@@ -39,19 +39,19 @@ __all__ = [
 ]
 
 _EPOCH_DATE = date(1970, 1, 1)
-_EPOCH_DATETIME = datetime(1970, 1, 1)
+_EPOCH_DATETIME = datetime(1970, 1, 1, tzinfo=timezone.utc)
 
 
 def datetime_to_minutes(value: datetime) -> int:
     """Minutes from the epoch; a naive datetime is UTC."""
-    if value.tzinfo is not None:
-        value = value.astimezone(timezone.utc).replace(tzinfo=None)
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
     return int((value - _EPOCH_DATETIME) // timedelta(minutes=1))
 
 
 def minutes_to_datetime(minutes: int) -> datetime:
     """The naive UTC datetime of `minutes` from the epoch."""
-    return _EPOCH_DATETIME + timedelta(minutes=minutes)
+    return (_EPOCH_DATETIME + timedelta(minutes=minutes)).replace(tzinfo=None)
 
 
 def _date_to_day(value: date) -> int:

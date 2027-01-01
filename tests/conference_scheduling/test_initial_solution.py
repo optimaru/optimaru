@@ -5,6 +5,8 @@ import pytest
 import optimaru.conference_scheduling as cs
 from optimaru.conference_scheduling.models import ConferenceScheduleModel
 
+from .._settings import step_limited
+
 
 def _problem():
     return ConferenceScheduleModel.from_core(cs.generate_demo_data())
@@ -22,9 +24,9 @@ def _value_count(model):
     return len(model.timeslots) * len(model.rooms)
 
 
-def _solve(model, seconds):
+def _solve(model, seconds=60):
     core = model.to_core()
-    cs.solve(core, time_limit_seconds=seconds, random_seed=1)
+    cs.solve(core, config=step_limited(cs, 10_000), time_limit_seconds=seconds, random_seed=1)
     return ConferenceScheduleModel.from_core(core)
 
 
@@ -56,7 +58,7 @@ def test_complete_seed_skips_construction():
 @pytest.mark.parametrize("as_json", [False, True])
 def test_solved_result_feeds_back(as_json):
     problem = _problem()
-    solved = _solve(problem, 0.3)
+    solved = _solve(problem)
     solution = solved.model_dump(mode="json") if as_json else solved
     result = _construct(cs.with_initial_solution(problem, solution))
     assert _slots(result) == _slots(solved)
@@ -171,7 +173,7 @@ def test_pinned_talk_keeps_its_value_whatever_the_solution_says():
     seeded = cs.with_initial_solution(problem, seed)
     assert seeded.talks[0].slot_room == pinned_value
     assert seeded.talks[0].pinned is True
-    assert _solve(seeded, 0.2).talks[0].slot_room == pinned_value
+    assert _solve(seeded).talks[0].slot_room == pinned_value
 
     garbage = {"talks": [{"code": problem.talks[0].code, "slot_room": 10**9, "pinned": False}]}
     assert cs.with_initial_solution(problem, garbage).talks[0].slot_room == pinned_value
@@ -196,4 +198,4 @@ def test_seeded_solve_is_not_worse_than_the_seed():
     problem = _problem()
     seeded = cs.with_initial_solution(problem, _non_greedy_seed(problem))
     start = _construct(seeded)
-    assert _score(_solve(seeded, 0.3)) >= _score(start)
+    assert _score(_solve(seeded)) >= _score(start)

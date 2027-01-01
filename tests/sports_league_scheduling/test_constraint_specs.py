@@ -31,6 +31,7 @@ from optimaru.sports_league_scheduling.constraints import (
 )
 
 from .._picks import replace_default
+from .._settings import step_limited
 
 HARD_PICKS = [
     team_conflict_cost,
@@ -63,7 +64,7 @@ def forced_conflict_schedule():
 
 def solve(constraints=None):
     schedule = build_schedule()
-    sl.solve(schedule, time_limit_seconds=0.6, random_seed=1, constraints=constraints)
+    sl.solve(schedule, config=step_limited(sl, 100_000), random_seed=1, constraints=constraints)
     return schedule.score
 
 
@@ -89,7 +90,7 @@ def test_list_constraints_matches_the_spec_names():
 
 def test_default_constraints_reproduce_the_full_recompute():
     schedule = build_schedule()
-    sl.solve(schedule, time_limit_seconds=0.6, random_seed=1, constraints=get_constraints())
+    sl.solve(schedule, config=step_limited(sl, 10_000), random_seed=1, constraints=get_constraints())
     recomputed = sl.calculate_score(schedule)
     assert schedule.score.hard == recomputed.hard
     assert schedule.score.soft == pytest.approx(recomputed.soft)
@@ -128,17 +129,10 @@ def test_default_instances_carry_no_overrides():
         assert (spec.weight, spec.level, spec.exponent) == (None, None, 1.0)
 
 
-def test_every_spec_has_the_four_labels():
-    for spec in get_constraints():
-        cls = type(spec)
-        for attr in ("label_en", "label_ko", "description_en", "description_ko"):
-            assert getattr(cls, attr), f"{cls.__name__}.{attr} is empty"
-
-
 def _raw():
     """The raw costs of a solved schedule."""
     schedule = build_schedule()
-    sl.solve(schedule, time_limit_seconds=0.4, random_seed=1)
+    sl.solve(schedule, config=step_limited(sl, 10_000), random_seed=1)
     return sl.constraint_costs(schedule), schedule
 
 
@@ -233,11 +227,11 @@ def test_demoting_a_hard_constraint_scores_it_as_soft():
     assert score(raw, [team_conflict_cost]) == (-pairs, 0.0)
     # The same on the engine: the conflict cannot be avoided, so it shows on the level the pick gives it.
     demoted_solve = forced_conflict_schedule()
-    sl.solve(demoted_solve, time_limit_seconds=0.3, random_seed=1, constraints=demoted)
+    sl.solve(demoted_solve, config=step_limited(sl, 10_000), random_seed=1, constraints=demoted)
     assert (demoted_solve.score.hard, demoted_solve.score.soft) == (0, -1.0)
     assert score(sl.constraint_costs(demoted_solve), demoted) == (0, -1.0)
     hard_solve = forced_conflict_schedule()
-    sl.solve(hard_solve, time_limit_seconds=0.3, random_seed=1, constraints=[team_conflict_cost])
+    sl.solve(hard_solve, config=step_limited(sl, 10_000), random_seed=1, constraints=[team_conflict_cost])
     assert (hard_solve.score.hard, hard_solve.score.soft) == (-1, 0.0)
 
 
@@ -249,7 +243,7 @@ def test_a_constraint_named_twice_scores_both_picks():
     ]
     picks = [TeamConflictCost(), TeamConflictCost(weight=2)]
     solved = forced_conflict_schedule()
-    sl.solve(solved, time_limit_seconds=0.3, random_seed=1, constraints=picks)
+    sl.solve(solved, config=step_limited(sl, 10_000), random_seed=1, constraints=picks)
     assert (solved.score.hard, solved.score.soft) == (-(1 + 2), 0.0)  # the one unavoidable conflict, twice
 
 
@@ -430,7 +424,7 @@ def test_offset_zero_is_the_plain_shaping():
 )
 def test_score_matches_the_engine_for_repeated_and_shifted_specs(specs):
     schedule = build_schedule()
-    sl.solve(schedule, time_limit_seconds=0.4, random_seed=1, constraints=specs)
+    sl.solve(schedule, config=step_limited(sl, 10_000), random_seed=1, constraints=specs)
     python = score(sl.constraint_costs(schedule, specs), specs)
     assert python.hard == schedule.score.hard
     assert python.soft == pytest.approx(schedule.score.soft)

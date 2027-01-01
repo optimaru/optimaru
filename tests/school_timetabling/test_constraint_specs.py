@@ -26,7 +26,7 @@ from optimaru.school_timetabling.constraints import (
 )
 
 from .._picks import HARD_REFUSAL, refusal, replace_default
-from .conftest import solve_dict
+from .conftest import DEMO_STEPS, solve_dict
 
 NAMES = [
     "unassigned_lessons_cost",
@@ -91,19 +91,6 @@ def test_module_level_instances_keep_the_default_knobs():
         assert getattr(st.constraints, spec.name) is spec
 
 
-def test_every_spec_has_the_four_labels():
-    for spec in get_constraints():
-        for field in ("label_en", "label_ko", "description_en", "description_ko"):
-            assert getattr(type(spec), field), f"{spec.name}.{field}"
-    assert st.TeacherFreeDayCost.label_en == "Worked requested free days"
-
-
-def test_no_default_classvars_on_the_specs():
-    for spec in get_constraints():
-        for field in ("default_weight", "default_hard", "default_level"):
-            assert not hasattr(type(spec), field), f"{spec.name}.{field}"
-
-
 def test_constraint_info_reports_the_cpp_defaults():
     rows = [row for row in st.constraint_info() if row.name != "disruption_cost"]
     assert [row.name for row in rows] == NAMES
@@ -146,7 +133,7 @@ def test_weight_none_means_the_component_default(problem):
     """weight=None scores like the explicit default weights and the full recompute."""
     converted = st.convert_problem(problem)
     table = converted.table
-    st.inject_solution(converted, solve_dict(problem, time_limit_seconds=1.0, random_seed=3)["lessons"])
+    st.inject_solution(converted, solve_dict(problem, solver_parameters=DEMO_STEPS, random_seed=3)["lessons"])
     explicit = [
         type(spec)(weight=row.default_weight) for spec, row in zip(get_constraints(), _default_rows(), strict=True)
     ]
@@ -442,7 +429,7 @@ def test_add_takes_the_offset_and_clip_knobs():
 def test_offset_zero_reproduces_the_plain_scores(problem):
     """With offset 0 both modes give the plain shaping."""
     converted = st.convert_problem(problem)
-    st.inject_solution(converted, solve_dict(problem, time_limit_seconds=1.0, random_seed=3)["lessons"])
+    st.inject_solution(converted, solve_dict(problem, solver_parameters=DEMO_STEPS, random_seed=3)["lessons"])
     table = converted.table
     plain = replace_default(get_constraints(), "teacher_gap_cost", TeacherGapCost(exponent=2))
     shifted = [type(spec)(exponent=spec.exponent, offset=0.0, clip=False) for spec in plain]

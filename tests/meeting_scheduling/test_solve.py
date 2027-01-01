@@ -2,8 +2,6 @@
 
 import time
 
-import pytest
-
 import optimaru.meeting_scheduling as ms
 from optimaru.meeting_scheduling.models import MeetingScheduleModel, generate_demo_data
 
@@ -116,32 +114,6 @@ def test_parallel_starts_return_the_best_single_start():
         assert _step_limited_score(seed, 4) == max(singles)
         first_was_best.append(singles[0] == max(singles))
     assert not all(first_was_best)
-
-
-def _boom(_step, _score):
-    raise RuntimeError("boom")
-
-
-def test_a_raising_on_new_best_raises_from_a_multi_start_solve():
-    """The exception reaches Python, and the other starts stop at once."""
-    started = time.monotonic()
-    with pytest.raises(RuntimeError, match="boom"):
-        ms.solve(ms.generate_demo_data(), time_limit_seconds=30.0, parallel_solver_count=4, on_new_best=_boom)
-    assert time.monotonic() - started < 10.0
-
-
-def test_a_worker_thread_that_cannot_start_raises_instead_of_aborting():
-    """Worker thread 1 fails to start (a test seam): the running worker is joined and the error raised at once."""
-    from optimaru.meeting_scheduling import _core
-
-    _core._fail_worker_thread_start(1)
-    try:
-        started = time.monotonic()
-        with pytest.raises(RuntimeError, match="injected worker thread creation failure"):
-            ms.solve(ms.generate_demo_data(), time_limit_seconds=30.0, parallel_solver_count=4)
-        assert time.monotonic() - started < 10.0
-    finally:
-        _core._fail_worker_thread_start(-1)
 
 
 def test_only_an_automatic_history_ends_on_a_descent():

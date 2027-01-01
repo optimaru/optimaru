@@ -73,6 +73,11 @@ def demo_problem() -> dict:
     }
 
 
+# The `solver_parameters` that solve the demo problem on any machine: a third of the steps is enough for each of ten
+# seeds, with unassigned lessons hard or soft.
+DEMO_STEPS = {"stop": {"step_limit": 30_000}}
+
+
 def solve_dict(problem: dict, *, constraints=None, **fields) -> dict:
     """`problem` (a dict) through `solve_request`, the result as its JSON dict. ``fields`` are the
     `models.TimetableRequest` fields beside the problem.

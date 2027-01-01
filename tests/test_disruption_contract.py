@@ -18,9 +18,18 @@ import optimaru
 
 from ._build import use_case_module
 from ._problems import small_problem
+from ._settings import step_limited
 
 # Its solve() takes the canonical table; constraint_costs() is its compiled canon module's.
 CANON = {"school_timetabling"}
+
+# Where a small problem has many equal plans, the way back to the reference takes more steps than elsewhere.
+STEPS_BACK_TO_THE_REFERENCE = {
+    "assembly_line_balancing": 200_000,
+    "bed_allocation": 200_000,
+    "bin_packing": 200_000,
+    "employee_scheduling": 200_000,
+}
 
 
 def _constraints(use_case):
@@ -45,7 +54,8 @@ def _core(use_case):
 def _reference(use_case):
     """A solved compiled problem: the reference plan. Shared by the run, so never written to."""
     core = _core(use_case)
-    use_case_module(use_case).solve(core, time_limit_seconds=0.3, random_seed=1)
+    module = use_case_module(use_case)
+    module.solve(core, config=step_limited(module, 500), random_seed=1)
     return core
 
 
@@ -123,7 +133,8 @@ def test_a_solve_that_weighs_the_reference_heavily_keeps_it(use_case):
         *constraints.get_constraints(),
         constraints.DisruptionCost(reference=reference, weight=1000, level="hard"),
     ]
-    module.solve(core, time_limit_seconds=2.0, random_seed=2, constraints=picks)
+    config = step_limited(module, STEPS_BACK_TO_THE_REFERENCE.get(use_case, 2_000))
+    module.solve(core, config=config, random_seed=2, constraints=picks)
     costs = _costs(use_case, core, [constraints.DisruptionCost(reference=reference)])
     assert sum(costs["disruption_cost"]["costs"]) == 0
 
@@ -153,10 +164,11 @@ def test_every_start_scores_a_reference_given_as_a_generator(use_case, values, s
     constraints = _constraints(use_case)
     plan = values(_reference(use_case))
     core = _core(use_case)
-    config = module.SolverConfig()
-    config.stop.time_limit_seconds = 60  # the step limit ends it
-    config.stop.step_limit = 1_500
-    config.run.parallel_solver_count = starts
     pick = constraints.DisruptionCost(reference=(value for value in plan), weight=1000, level="hard")
-    module.solve(core, config=config, constraints=[*constraints.get_constraints(), pick])
+    module.solve(
+        core,
+        config=step_limited(module, 1_500),
+        parallel_solver_count=starts,
+        constraints=[*constraints.get_constraints(), pick],
+    )
     assert values(core) == plan

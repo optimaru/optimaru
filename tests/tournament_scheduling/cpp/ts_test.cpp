@@ -198,6 +198,7 @@ void verifyFullAssertSolve() {
 
     Solver::Config config;
     config.time_limit = std::chrono::seconds(2);
+    config.step_limit = 5000;
     config.seed = 3;
     config.score_checks = optimaru::ScoreChecks::Full;
     // Kick early, so that ScoreChecks::Full covers ruin and recreate too.
@@ -214,7 +215,7 @@ void verifyFullAssertSolve() {
         corrupted = true;
         std::printf("  ScoreMismatchError: %s\n", e.what());
     }
-    check(!corrupted, "2s FULL_ASSERT solve without score corruption");
+    check(!corrupted, "FULL_ASSERT solve without score corruption");
     if (!corrupted) {
         const Score recomputed = ScoreCalculator::score(s);
         check(final.hard == recomputed.hard && std::fabs(final.soft - recomputed.soft) < 1e-9,
@@ -235,6 +236,7 @@ void verifyPinnedSolve() {
 
     Solver::Config config;
     config.time_limit = std::chrono::seconds(1);
+    config.step_limit = 20000;
     config.seed = 5;
     Solver solver(config);
     solver.solve(s);
@@ -262,6 +264,7 @@ void verifyTeamCountMove() {
 
     Solver::Config config;
     config.time_limit = std::chrono::seconds(2);
+    config.step_limit = 20000;
     config.seed = 42;
     Solver solver(config);
     solver.solve(s);

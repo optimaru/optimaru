@@ -11,6 +11,8 @@ from optimaru.facility_location.models import (
     LocationModel,
 )
 
+from .._settings import step_limited
+
 
 def _problem(facility_count=6, consumer_count=16):
     rng = random.Random(0)
@@ -33,7 +35,7 @@ def _moved(plan, earlier):
 
 
 def test_the_report_counts_the_consumers_that_left_their_facility():
-    reference = fl.solve(_problem(), time_limit_seconds=0.2, random_seed=1)
+    reference = fl.solve(_problem(), config=step_limited(fl, 10_000), random_seed=1)
     assert fl.disruption(reference, reference) == (0, {}, None)
     changed = reference.model_copy(deep=True)
     first = changed.consumers[0]
@@ -52,12 +54,12 @@ def test_the_report_counts_the_consumers_that_left_their_facility():
 
 @pytest.mark.parametrize("as_dict", [False, True])
 def test_a_heavy_disruption_cost_keeps_the_reference_facilities_of_a_grown_problem(as_dict):
-    reference = fl.solve(_problem(consumer_count=15), time_limit_seconds=0.2, random_seed=1)
+    reference = fl.solve(_problem(consumer_count=15), config=step_limited(fl, 10_000), random_seed=1)
     grown = _problem()  # the same facilities and consumers, and one consumer more
     assert [c.id for c in grown.consumers[:15]] == [c.id for c in reference.consumers]
     given = reference.model_dump(mode="json") if as_dict else reference
     # A weight in meters, like the other soft costs.
     picks = [*get_constraints(), DisruptionCost(reference=given, weight=10**7)]
-    kept = fl.solve(grown, time_limit_seconds=0.3, random_seed=2, constraints=picks)
+    kept = fl.solve(grown, config=step_limited(fl, 10_000), random_seed=2, constraints=picks)
     assert _moved(kept, reference) == []
     assert fl.disruption(kept, reference).changed == 0

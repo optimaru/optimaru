@@ -5,7 +5,8 @@ import pytest
 import optimaru.school_timetabling as st
 from optimaru.school_timetabling.models import SolveConfig, TimetableProblemModel
 
-from .conftest import solve_dict
+from .._settings import step_limited
+from .conftest import DEMO_STEPS, solve_dict
 
 
 def test_demo_problem_solves_feasible(problem):
@@ -114,13 +115,13 @@ def test_solve_accepts_config_objects(problem):
     )
     assert len(st.convert_solution(converted)["lessons"]) == 40
     quick = st.quickstart.convert_problem(problem)
-    st.quickstart.solve(quick.table, time_limit_seconds=5.0, random_seed=1, config=model_cfg.to_quickstart())
+    st.quickstart.solve(quick.table, random_seed=1, stop_at_first_feasible=True, config=model_cfg.to_quickstart())
     assert len(st.quickstart.convert_solution(quick)["lessons"]) == 40
 
     # The config is copied: the keywords do not change it.
-    cfg = st.SolverConfig()
+    cfg = step_limited(st, 1_000)
     cfg.acceptance.late_acceptance_size = 100
-    st.solve(st.convert_problem(problem).table, time_limit_seconds=0.2, random_seed=5, config=cfg)
+    st.solve(st.convert_problem(problem).table, random_seed=5, config=cfg)
     assert (cfg.acceptance.late_acceptance_size, cfg.run.random_seed) == (100, 0)
 
     # A config of the other domain is refused.
@@ -220,7 +221,7 @@ def test_default_weights_go_with_constraints(problem):
     defaults = st.constraints.default_weights()  # the six soft names, as the server sends them
     for weights in (defaults, {"teacher_gap_cost": defaults["teacher_gap_cost"]}):
         result = solve_dict(
-            problem, time_limit_seconds=0.5, random_seed=3, weights=weights, constraints=st.get_constraints()
+            problem, solver_parameters=DEMO_STEPS, random_seed=3, weights=weights, constraints=st.get_constraints()
         )
         assert result["lessons"]
 

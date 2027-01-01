@@ -302,6 +302,7 @@ void verifyFullAssertSolve() {
 
     Solver::Config config;
     config.time_limit = std::chrono::seconds(2);
+    config.step_limit = 5000;
     config.seed = 3;
     config.score_checks = optimaru::ScoreChecks::Full;
     config.ruin_recreate_unimproved_step_trigger = 200;
@@ -318,7 +319,7 @@ void verifyFullAssertSolve() {
         corrupted = true;
         std::printf("  ScoreMismatchError: %s\n", e.what());
     }
-    check(!corrupted, "2s FULL_ASSERT plugin solve without score corruption");
+    check(!corrupted, "FULL_ASSERT plugin solve without score corruption");
     if (!corrupted) {
         const Score recomputed = ScoreCalculator::score(s);
         check(s.score == recomputed, "plugin-reported score == full recompute");
@@ -522,6 +523,7 @@ void verifyMediumLevel() {
         addJob(one, JobType::SINK, 0, 0, {1}, 0);
         Solver::Config config;
         config.time_limit = std::chrono::milliseconds(300);
+        config.step_limit = 20000;
         config.seed = 1;
         DecomposedCalculator calculator;
         defaultConstraints().soft("projectDelayCost").into(calculator);
@@ -539,6 +541,7 @@ void verifyMediumLevel() {
         std::vector<Score> reported;
         Solver::Config config;
         config.time_limit = std::chrono::milliseconds(300);
+        config.step_limit = 20000;
         config.seed = 1;
         config.on_new_best = [&reported](std::int64_t, const Score& best) {
             reported.push_back(best);
@@ -844,6 +847,7 @@ void verifyRepeatsAndOffsets() {
                                                    /*delayRangeSize*/ 10);
         Solver::Config config;
         config.time_limit = std::chrono::seconds(2);
+        config.step_limit = 5000;
         config.seed = 5;
         config.score_checks = optimaru::ScoreChecks::Full;
         DecomposedCalculator calculator;
@@ -856,7 +860,7 @@ void verifyRepeatsAndOffsets() {
             corrupted = true;
             std::printf("  ScoreMismatchError: %s\n", e.what());
         }
-        check(!corrupted, "2s FULL_ASSERT solve with repeated, shifted components");
+        check(!corrupted, "FULL_ASSERT solve with repeated, shifted components");
         DecomposedCalculator fresh;
         repeatedAssembly().into(fresh);
         check(!corrupted && s.score == scoreWith(fresh, s),

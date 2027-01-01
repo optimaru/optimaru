@@ -5,6 +5,8 @@ import pytest
 import optimaru.tournament_scheduling as ts
 from optimaru.tournament_scheduling.models import TournamentScheduleModel, generate_demo_data
 
+from .._settings import step_limited
+
 
 def _teams(model):
     return {assignment.id: assignment.team for assignment in model.team_assignments}
@@ -42,7 +44,7 @@ def test_complete_seed_skips_construction():
 @pytest.mark.parametrize("as_json", [False, True])
 def test_solved_result_feeds_back(as_json):
     problem = generate_demo_data()
-    solved = ts.solve(problem, time_limit_seconds=0.3, random_seed=1)
+    solved = ts.solve(problem, config=step_limited(ts, 10_000), random_seed=1)
     solution = solved.model_dump(mode="json") if as_json else solved
     result = _construct(ts.with_initial_solution(problem, solution))
     assert isinstance(result, TournamentScheduleModel)
@@ -155,7 +157,7 @@ def test_pinned_assignment_keeps_its_team_whatever_the_solution_says():
     seeded = ts.with_initial_solution(problem, seed)
     assert seeded.team_assignments[0].team == pinned_team
     assert seeded.team_assignments[0].pinned is True
-    assert ts.solve(seeded, time_limit_seconds=0.2, random_seed=1).team_assignments[0].team == pinned_team
+    assert ts.solve(seeded, config=step_limited(ts, 10_000), random_seed=1).team_assignments[0].team == pinned_team
 
     garbage = {"team_assignments": [{"id": problem.team_assignments[0].id, "team": 10**9}]}
     assert ts.with_initial_solution(problem, garbage).team_assignments[0].team == pinned_team
@@ -180,4 +182,4 @@ def test_seeded_solve_is_not_worse_than_the_seed():
     problem = generate_demo_data()
     seeded = ts.with_initial_solution(problem, _non_greedy_seed(problem))
     start = _construct(seeded)
-    assert _score(ts.solve(seeded, time_limit_seconds=0.3, random_seed=1)) >= _score(start)
+    assert _score(ts.solve(seeded, config=step_limited(ts, 10_000), random_seed=1)) >= _score(start)

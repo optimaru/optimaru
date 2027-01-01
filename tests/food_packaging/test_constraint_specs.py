@@ -24,6 +24,7 @@ from optimaru.food_packaging.constraints import (
 )
 
 from .._picks import replace_default
+from .._settings import step_limited
 
 MEDIUM_UNIT = 10_000_000_000  # the domain's medium fold (into soft): 10^10, never 10^9
 BIG = 1_000_000_000
@@ -108,7 +109,7 @@ def test_default_instance_carries_no_overrides():
 
 def _raw():
     schedule = build_schedule()
-    fp.solve(schedule, time_limit_seconds=0.4, random_seed=1)
+    fp.solve(schedule, config=step_limited(fp, 10_000), random_seed=1)
     return fp.constraint_costs(schedule), schedule
 
 
@@ -252,7 +253,7 @@ def test_a_demoted_medium_constraint_is_soft_in_the_engine_too():
     """
     picks = [UnassignedJobsCost(level="soft"), squared_makespan_cost]
     schedule = _one_job_one_line()
-    fp.solve(schedule, time_limit_seconds=0.3, random_seed=1, constraints=picks)
+    fp.solve(schedule, config=step_limited(fp, 10_000), random_seed=1, constraints=picks)
     assert (schedule.score.hard, schedule.score.medium, schedule.score.soft) == (0, 0, -100)
     assert score(fp.constraint_costs(schedule), picks) == (schedule.score.hard, schedule.score.soft)
 
@@ -260,7 +261,7 @@ def test_a_demoted_medium_constraint_is_soft_in_the_engine_too():
 def test_the_default_medium_level_keeps_the_job():
     picks = [unassigned_jobs_cost, squared_makespan_cost]
     schedule = _one_job_one_line()
-    fp.solve(schedule, time_limit_seconds=0.3, random_seed=1, constraints=picks)
+    fp.solve(schedule, config=step_limited(fp, 10_000), random_seed=1, constraints=picks)
     assert (schedule.score.hard, schedule.score.medium, schedule.score.soft) == (0, 0, -10000)
     assert score(fp.constraint_costs(schedule), picks) == _engine(schedule.score)
 
@@ -271,7 +272,7 @@ def test_a_promoted_medium_constraint_is_one_hard_unit_per_minute():
     """
     picks = [UnassignedJobsCost(level="hard"), SquaredMakespanCost(level="hard")]
     schedule = _one_job_one_line()
-    fp.solve(schedule, time_limit_seconds=0.3, random_seed=1, constraints=picks)
+    fp.solve(schedule, config=step_limited(fp, 10_000), random_seed=1, constraints=picks)
     assert (schedule.score.hard, schedule.score.medium, schedule.score.soft) == (-100, 0, 0)
     assert score(fp.constraint_costs(schedule), picks) == (schedule.score.hard, schedule.score.soft)
 
@@ -335,7 +336,7 @@ def test_naming_a_constraint_twice_scores_both_picks():
     assert _zero_budget(_hand_schedule(), picks) == (0, -50 * MEDIUM_UNIT - 11 * 350**2)
     assert get_constraints([MaxEndTimeCost(), MaxEndTimeCost()]) == [MaxEndTimeCost(), MaxEndTimeCost()]
     schedule = build_schedule()
-    fp.solve(schedule, time_limit_seconds=0.3, random_seed=1, constraints=[*get_constraints(), *REPEAT])
+    fp.solve(schedule, config=step_limited(fp, 10_000), random_seed=1, constraints=[*get_constraints(), *REPEAT])
     assert score(fp.constraint_costs(schedule), [*get_constraints(), *REPEAT]) == pytest.approx(_engine(schedule.score))
 
 
@@ -528,7 +529,7 @@ def test_a_soft_constraint_can_move_to_medium():
     """On medium the squared makespan of 100^2 outranks the 100 unassigned minutes, so the job stays in the pool."""
     picks = [unassigned_jobs_cost, SquaredMakespanCost(level=Level.MEDIUM)]
     schedule = _one_job_one_line()
-    fp.solve(schedule, time_limit_seconds=0.3, random_seed=1, constraints=picks)
+    fp.solve(schedule, config=step_limited(fp, 10_000), random_seed=1, constraints=picks)
     assert (schedule.score.hard, schedule.score.medium, schedule.score.soft) == (0, -100, 0)
     assert score(fp.constraint_costs(schedule), picks) == _engine(schedule.score)
 
@@ -625,7 +626,7 @@ def test_the_same_literal_pick_on_soft_is_accepted(offset):
     assert score(raw, [pick]) == expected
     assert _zero_budget(_hand_schedule(), [pick]) == expected
     schedule = build_schedule()
-    fp.solve(schedule, time_limit_seconds=0.2, random_seed=1, constraints=[MaxEndTimeCost(), pick])
+    fp.solve(schedule, config=step_limited(fp, 10_000), random_seed=1, constraints=[MaxEndTimeCost(), pick])
     assert score(fp.constraint_costs(schedule), [MaxEndTimeCost(), pick]) == pytest.approx(_engine(schedule.score))
     medium = MaxEndTimeCost(level="medium", offset=offset, clip=False)
     assert score(fp.constraint_costs(_hand_schedule()), [medium]) == (0, expected[1] * MEDIUM_UNIT)

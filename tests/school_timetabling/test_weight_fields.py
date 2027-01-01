@@ -12,7 +12,7 @@ from optimaru.school_timetabling import convert
 from optimaru.school_timetabling.constraints import NonPreferredPeriodCost, default_weights, get_constraints
 from optimaru.school_timetabling.models import ObjectiveWeightsModel, SolveConfig
 
-from .conftest import solve_dict
+from .conftest import DEMO_STEPS, solve_dict
 
 HIDDEN = "non_preferred_period_cost"
 
@@ -53,18 +53,18 @@ def test_a_selection_maps_names_and_refuses_unknown_ones():
 def test_a_solve_with_and_without_constraints_goes_without_the_field(problem, without_field):
     # With constraints=, the pick's weight counts.
     picks = [*[spec for spec in get_constraints() if spec.name != HIDDEN], NonPreferredPeriodCost(weight=4)]
-    result = solve_dict(problem, time_limit_seconds=1.0, random_seed=3, constraints=picks)
+    result = solve_dict(problem, solver_parameters=DEMO_STEPS, random_seed=3, constraints=picks)
     assert result["status"] == "FEASIBLE"
     assert result["objective_value"] == _weighted(result, dict(default_weights(), **{HIDDEN: 4}))
     # Without them, the default weight.
-    result = solve_dict(problem, time_limit_seconds=1.0, random_seed=3)
+    result = solve_dict(problem, solver_parameters=DEMO_STEPS, random_seed=3)
     assert result["status"] == "FEASIBLE"
     assert result["objective_value"] == _weighted(result, default_weights())
 
 
 def test_a_weight_that_cannot_be_applied_raises(problem, without_field):
     # A full default dict is accepted.
-    result = solve_dict(problem, time_limit_seconds=0.5, random_seed=3, weights=default_weights())
+    result = solve_dict(problem, solver_parameters=DEMO_STEPS, random_seed=3, weights=default_weights())
     assert result["lessons"]
     with pytest.raises(ValueError, match="cannot be reweighted here"):
         solve_dict(problem, time_limit_seconds=0.1, weights={HIDDEN: 3})

@@ -14,6 +14,7 @@ import optimaru.container_loading as cl
 from optimaru.container_loading.constraints import score
 from optimaru.container_loading.models import ContainerLoadingProblemModel as Model
 
+from .._settings import step_limited
 from . import reference_container_loading as ref
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -146,12 +147,12 @@ def test_solved_problems_are_valid_and_cost_what_the_reference_says(seed):
 
 def test_the_demo_and_the_fixture_are_valid_loadings():
     demo = cl.generate_demo_data()
-    cl.solve(demo, time_limit_seconds=1.0, random_seed=0)
+    cl.solve(demo, config=step_limited(cl, 2_000), random_seed=0)
     assert demo.score.hard == 0
     assert_parity(demo)
 
     van = Model.model_validate(json.loads((FIXTURES / "van_route.json").read_text())).to_core()
-    cl.solve(van, time_limit_seconds=1.0, random_seed=0)
+    cl.solve(van, config=step_limited(cl, 2_000), random_seed=0)
     assert van.score.hard == 0
     assert_parity(van)
 

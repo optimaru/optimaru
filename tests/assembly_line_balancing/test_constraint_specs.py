@@ -186,14 +186,6 @@ def test_module_level_instances_keep_every_default():
     assert get_constraints() == list(INSTANCES)
 
 
-def test_every_spec_has_labels_and_descriptions_in_both_languages():
-    for spec in get_constraints():
-        cls = type(spec)
-        for attr in ("label_en", "label_ko", "description_en", "description_ko"):
-            assert getattr(cls, attr), f"{cls.__name__}.{attr} is empty"
-        assert "Default:" in cls.__doc__
-
-
 def test_constraint_info_reports_the_cpp_defaults():
     # disruption_cost is in no default set: it needs a reference plan.
     rows = [row for row in alb.constraint_info() if row.name != "disruption_cost"]

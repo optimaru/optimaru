@@ -19,6 +19,7 @@ from optimaru.order_picking.constraints import (
 )
 
 from .._picks import replace_default
+from .._settings import step_limited
 
 
 def build_solution():
@@ -27,7 +28,7 @@ def build_solution():
 
 def solve(constraints=None):
     solution = build_solution()
-    op.solve(solution, time_limit_seconds=0.5, random_seed=1, constraints=constraints)
+    op.solve(solution, config=step_limited(op, 10_000), random_seed=1, constraints=constraints)
     return solution.score
 
 
@@ -164,7 +165,7 @@ def test_weight_none_means_the_component_default():
 
 def _raw(constraints=None):
     solution = build_solution()
-    op.solve(solution, time_limit_seconds=0.4, random_seed=1, constraints=constraints)
+    op.solve(solution, config=step_limited(op, 10_000), random_seed=1, constraints=constraints)
     return op.constraint_costs(solution), solution
 
 

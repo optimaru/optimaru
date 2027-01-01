@@ -318,6 +318,7 @@ void verifyFullAssertSolve() {
 
     Solver::Config config;
     config.time_limit = std::chrono::seconds(2);
+    config.step_limit = 5000;
     config.seed = 3;
     config.score_checks = optimaru::ScoreChecks::Full;
     config.ruin_recreate_unimproved_step_trigger = 200;
@@ -334,7 +335,7 @@ void verifyFullAssertSolve() {
         corrupted = true;
         std::printf("  ScoreMismatchError: %s\n", e.what());
     }
-    check(!corrupted, "2s FULL_ASSERT plugin solve without score corruption");
+    check(!corrupted, "FULL_ASSERT plugin solve without score corruption");
     if (!corrupted) {
         const Score recomputed = ScoreCalculator::score(solution);
         check(solution.score == recomputed, "plugin-reported score == the full recompute");
@@ -874,6 +875,7 @@ void verifyRepeatsAndOffsets() {
                 buildRandomInstance(/*taskCount*/ 20, /*employeeCount*/ 5, 11);
         Solver::Config config;
         config.time_limit = std::chrono::seconds(2);
+        config.step_limit = 5000;
         config.seed = 5;
         config.score_checks = optimaru::ScoreChecks::Full;
         config.ruin_recreate_unimproved_step_trigger = 200;
@@ -888,7 +890,7 @@ void verifyRepeatsAndOffsets() {
             corrupted = true;
             std::printf("  ScoreMismatchError: %s\n", e.what());
         }
-        check(!corrupted, "2s FULL_ASSERT solve with repeated, shifted components");
+        check(!corrupted, "FULL_ASSERT solve with repeated, shifted components");
         DecomposedCalculator fresh;
         repeatedAssembly().into(fresh);
         check(!corrupted && solution.score == scoreWith(fresh, solution),

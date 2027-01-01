@@ -5,6 +5,8 @@ import pytest
 import optimaru.sports_league_scheduling as sl
 from optimaru.sports_league_scheduling.constraints import get_constraints
 
+from .._settings import step_limited
+
 
 def league(round_indices, matches=None):
     teams = [sl.Team(str(t)) for t in range(4)]
@@ -31,8 +33,8 @@ def test_a_round_out_of_range_is_refused_by_every_entry_point():
     calls = [
         sl.calculate_score,
         sl.constraint_costs,
-        lambda s: sl.solve(s, time_limit_seconds=0.1),
-        lambda s: sl.solve(s, time_limit_seconds=0.1, constraints=get_constraints()),
+        lambda s: sl.solve(s, config=step_limited(sl, 10_000)),
+        lambda s: sl.solve(s, config=step_limited(sl, 10_000), constraints=get_constraints()),
         lambda s: sl.recommend_placements(s, "m0"),
     ]
     for call in calls:
@@ -63,6 +65,6 @@ def test_round_indices_far_apart_score_like_their_dense_layout():
     assert {k: v["costs"] for k, v in sl.constraint_costs(dates).items()} == {
         k: v["costs"] for k, v in sl.constraint_costs(small).items()
     }
-    solved = sl.solve(dates, time_limit_seconds=0.2, random_seed=1, full_assert=True)
+    solved = sl.solve(dates, config=step_limited(sl, 10_000), random_seed=1, full_assert=True)
     assert solved.score.hard == 0
     assert [r.index for r in dates.rounds] == [20261201, 20261202, 20261204, 2_000_000_000]

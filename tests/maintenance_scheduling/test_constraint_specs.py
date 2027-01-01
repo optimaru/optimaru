@@ -24,6 +24,8 @@ from optimaru.maintenance_scheduling.constraints import (
     tag_conflict_cost,
 )
 
+from .._settings import step_limited
+
 MONDAY = 18659  # 2021-02-01 (a Monday) as an epoch day
 
 DAY_1 = MONDAY
@@ -37,7 +39,7 @@ def build_schedule():
 
 def solve(constraints=None):
     schedule = build_schedule()
-    mnt.solve(schedule, time_limit_seconds=0.5, random_seed=1, constraints=constraints)
+    mnt.solve(schedule, config=step_limited(mnt, 10_000), random_seed=1, constraints=constraints)
     return schedule.score
 
 
@@ -62,7 +64,7 @@ def test_default_constraints_reproduce_the_full_recompute():
     schedule = build_schedule()
     mnt.solve(
         schedule,
-        time_limit_seconds=0.5,
+        config=step_limited(mnt, 10_000),
         random_seed=1,
         constraints=get_constraints(),
     )
@@ -247,7 +249,7 @@ def test_constraint_costs_are_zero_without_violations():
 
 def _solved(constraints=None):
     schedule = build_schedule()
-    mnt.solve(schedule, time_limit_seconds=0.4, random_seed=1, constraints=constraints)
+    mnt.solve(schedule, config=step_limited(mnt, 10_000), random_seed=1, constraints=constraints)
     return schedule
 
 

@@ -8,6 +8,7 @@ import optimaru
 
 from ._build import use_case_module
 from ._problems import levels_of, small_problem
+from ._settings import step_limited
 
 # The packages whose functions also take their pydantic model (optimaru._placements.wrap).
 TAKES_THE_MODEL = {
@@ -33,7 +34,7 @@ UNSUPPORTED = {"semiconductor_scheduling"}
 def _solved(use_case):
     """The small problem solved briefly, as the object the package's functions take."""
     module = use_case_module(use_case)
-    solved = module.solve(small_problem(use_case), time_limit_seconds=0.3, random_seed=7)
+    solved = module.solve(small_problem(use_case), config=step_limited(module, 500), random_seed=7)
     if use_case not in TAKES_THE_MODEL and hasattr(solved, "to_core"):
         solved = solved.to_core()
     return module, solved
@@ -136,7 +137,7 @@ def test_the_picks_are_scored(use_case, name):
 def test_vehicle_routing_parity_with_calculate_score():
     vrp = use_case_module("vehicle_routing")
     plan = small_problem("vehicle_routing")
-    vrp.solve(plan, time_limit_seconds=0.3, random_seed=7)
+    vrp.solve(plan, config=step_limited(vrp, 500), random_seed=7)
     vehicle_index = {vehicle.id: i for i, vehicle in enumerate(plan.vehicles)}
     for visit_index, visit in enumerate(plan.visits):
         for row in vrp.recommend_placements(plan, visit.id, top=4):
@@ -152,7 +153,7 @@ def test_vehicle_routing_parity_with_calculate_score():
 
 def test_knapsack_parity_with_calculate_score():
     knapsack = use_case_module("knapsack")
-    model = knapsack.solve(small_problem("knapsack"), time_limit_seconds=0.3, random_seed=7)
+    model = knapsack.solve(small_problem("knapsack"), config=step_limited(knapsack, 500), random_seed=7)
     for item in model.items:
         for row in knapsack.recommend_placements(model, item.id, top=2):
             flipped = model.model_copy(deep=True)
@@ -163,7 +164,7 @@ def test_knapsack_parity_with_calculate_score():
 def test_employee_scheduling_parity_with_calculate_score():
     es = use_case_module("employee_scheduling")
     schedule = small_problem("employee_scheduling")
-    es.solve(schedule, time_limit_seconds=0.3, random_seed=7)
+    es.solve(schedule, config=step_limited(es, 500), random_seed=7)
     employee = {e.name: i for i, e in enumerate(schedule.employees)}
     for index, shift in enumerate(schedule.shifts[:12]):
         for row in es.recommend_placements(schedule, shift.id, top=3):
@@ -175,7 +176,7 @@ def test_employee_scheduling_parity_with_calculate_score():
 
 def test_an_unselected_item_is_unplaced():
     knapsack = use_case_module("knapsack")
-    model = knapsack.solve(small_problem("knapsack"), time_limit_seconds=0.3, random_seed=7)
+    model = knapsack.solve(small_problem("knapsack"), config=step_limited(knapsack, 500), random_seed=7)
     explained = knapsack.explain_placements(model)
     selected = {item.id for item in model.items if item.selected}
     assert {row["id"] for row in explained["placed"]} == selected
@@ -223,7 +224,7 @@ def test_a_reload_stop_is_skipped_and_refused():
 def test_pickup_delivery_places_a_request_as_a_pair():
     pdp = use_case_module("pickup_delivery")
     plan = small_problem("pickup_delivery")
-    pdp.solve(plan, time_limit_seconds=0.3, random_seed=7)
+    pdp.solve(plan, config=step_limited(pdp, 500), random_seed=7)
     explained = pdp.explain_placements(plan)
     request = plan.deliveries[0].id
     rows = pdp.recommend_placements(plan, request, top=50)
@@ -238,7 +239,7 @@ def test_vehicle_routing_request_helpers_answer_in_json():
     vrp = use_case_module("vehicle_routing")
     from .vehicle_routing.test_initial_solution import problem
 
-    request = problem(time_limit_seconds=0.3)
+    request = problem(time_limit_seconds=30)
     solution = vrp.solve_request(request)
     seeded = vrp.models.with_initial_solution(request, solution)
     rows = vrp.recommend_request(seeded, "a", top=3)
@@ -267,7 +268,9 @@ def test_employee_scheduling_request_helpers_answer_in_json():
     from .employee_scheduling.test_models import _small_input
 
     request = es.models.ScheduleRequest(
-        time_limit_seconds=0.3, model_input=_small_input(), settings=es.models.SolverSettings(random_seed=7)
+        model_input=_small_input(),
+        settings=es.models.SolverSettings(random_seed=7),
+        solver_parameters={"stop": {"step_limit": 500}},
     )
     solution = es.solve_request(request)
     seeded = es.models.with_initial_solution(request, solution)

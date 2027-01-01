@@ -11,6 +11,7 @@ import optimaru.employee_scheduling as es
 from optimaru.employee_scheduling.constraints import get_constraints
 from optimaru.employee_scheduling.models import ScheduleRequest, solve_request
 
+from .._settings import step_limited
 from ._reference import REFERENCE_SCORE, reference_schedule
 
 
@@ -281,8 +282,7 @@ def test_assembly_solve_matches_fresh_recompute(spec):
         return calc
 
     schedule = es.make_random_roster(days=6, shifts_per_day=5, employees=8, seed=11)
-    cfg = es.SolverConfig()
-    cfg.stop.time_limit_seconds = 0.3
+    cfg = step_limited(es, 10_000)
     cfg.run.random_seed = 11
     es.Solver(cfg).solve(schedule, build())
     assert str(schedule.score) == str(build().score(schedule))
@@ -296,8 +296,7 @@ def test_shaped_assembly_solves_on_the_incremental_path():
     calc.add("shift_count_imbalance_cost", exponent=3.0)
 
     schedule = es.make_random_roster(days=6, shifts_per_day=5, employees=8, seed=7)
-    cfg = es.SolverConfig()
-    cfg.stop.time_limit_seconds = 0.3
+    cfg = step_limited(es, 10_000)
     cfg.run.random_seed = 7
     es.Solver(cfg).solve(schedule, calc)
 
@@ -311,10 +310,8 @@ def test_shaped_assembly_solves_on_the_incremental_path():
 
 def test_employee_specific_moves_keep_incremental_score_exact():
     schedule = es.make_random_roster(days=10, shifts_per_day=5, employees=9, seed=17)
-    cfg = es.SolverConfig()
+    cfg = step_limited(es, 1_500)
     cfg.run.random_seed = 17
-    cfg.stop.step_limit = 1500
-    cfg.stop.time_limit_seconds = 5.0
     cfg.custom_moves.smart_change = True
     cfg.custom_moves.smart_change_candidate_count = 4
     cfg.custom_moves.employee_day_repair = True
@@ -339,9 +336,8 @@ def test_search_strategies_keep_incremental_score_exact(descent, as_move):
     """
 
     schedule = es.make_random_roster(days=10, shifts_per_day=5, employees=9, seed=23)
-    cfg = es.SolverConfig()
+    cfg = step_limited(es, 10_000)
     cfg.run.random_seed = 23
-    cfg.stop.time_limit_seconds = 2.0
     cfg.strategies.descent_weight = descent
     cfg.strategies.ruin_recreate_weight = as_move
     cfg.perturbation.unimproved_steps = 200
@@ -501,8 +497,7 @@ def test_a_fully_pinned_schedule_is_scored_but_not_searched(use_calculator):
     for shift in schedule.shifts:
         shift.pinned = True
     expected = es.calculate_score(schedule)
-    cfg = es.SolverConfig()
-    cfg.stop.time_limit_seconds = 0.1
+    cfg = step_limited(es, 10_000)
     if use_calculator:
         es.Solver(cfg).solve(schedule, es.default_calculator())
     else:
@@ -611,8 +606,7 @@ def test_a_solve_sees_a_time_changed_after_the_first_score(use_calculator):
     schedule = _two_shifts()
     es.calculate_score(schedule)
     schedule.shifts[1].start, schedule.shifts[1].end = es.minutes(0, 19), es.minutes(0, 22)
-    cfg = es.SolverConfig()
-    cfg.stop.time_limit_seconds = 0.1
+    cfg = step_limited(es, 10_000)
     if use_calculator:
         es.Solver(cfg).solve(schedule, es.DecomposedCalculator([es.MaxOneShiftPerDayCost()]))
     else:
@@ -816,8 +810,7 @@ def test_extended_assembly_solves_and_matches_recompute():
         )
 
     schedule = es.make_random_roster(days=10, shifts_per_day=5, employees=8, seed=13)
-    cfg = es.SolverConfig()
-    cfg.stop.time_limit_seconds = 0.5
+    cfg = step_limited(es, 10_000)
     cfg.run.random_seed = 13
     es.Solver(cfg).solve(schedule, build())
     assert str(schedule.score) == str(build().score(schedule))
@@ -965,15 +958,9 @@ def test_add_refuses_a_hard_keyword():
         es.constraints.RequiredSkillCost(hard=True)
 
 
-def _steps(steps):
-    config = es.SolverConfig()
-    config.stop.step_limit = steps
-    return config
-
-
 def test_package_solve_solves_in_place_and_returns_the_schedule():
     schedule = es.make_random_roster(days=6, shifts_per_day=5, employees=8, seed=3)
-    config = _steps(2000)
+    config = step_limited(es, 2000)
     assert es.solve(schedule, config=config, random_seed=5, full_assert=True) is schedule
     assert schedule.score is not None
     assert config.run.full_assert is False  # the keyword overrides go to a copy
@@ -984,8 +971,8 @@ def test_package_solve_with_constraints_equals_a_calculator_solve():
 
     by_package = es.make_random_roster(days=6, shifts_per_day=5, employees=8, seed=3)
     by_solver = es.make_random_roster(days=6, shifts_per_day=5, employees=8, seed=3)
-    es.solve(by_package, config=_steps(2000), random_seed=5, constraints=get_constraints())
-    config = _steps(2000)
+    es.solve(by_package, config=step_limited(es, 2000), random_seed=5, constraints=get_constraints())
+    config = step_limited(es, 2000)
     config.run.random_seed = 5
     es.Solver(config).solve(by_solver, es.DecomposedCalculator(get_constraints()))
     assert str(by_package.score) == str(by_solver.score)
@@ -998,7 +985,7 @@ def test_solver_solve_with_constraints_takes_no_list_and_any_iterable(starts):
 
     def solve(*constraints):
         schedule = es.make_random_roster(days=6, shifts_per_day=5, employees=8, seed=3)
-        config = _steps(500)
+        config = step_limited(es, 500)
         config.run.random_seed = 5
         config.run.parallel_solver_count = starts
         es.Solver(config).solve_with_constraints(schedule, *constraints)
@@ -1019,7 +1006,7 @@ def test_every_start_reads_a_scope_given_as_a_generator():
 
     def solve(scope):
         schedule = es.make_random_roster(days=8, shifts_per_day=6, employees=9, seed=23)
-        config = _steps(3000)
+        config = step_limited(es, 3000)
         config.run.random_seed = 4
         config.run.parallel_solver_count = 3
         # Nobody works two days in a row: this cannot hold, so every start must pay for it.
@@ -1061,7 +1048,7 @@ def test_package_solve_reports_new_bests():
     calls = []
     es.solve(
         es.make_random_roster(days=6, shifts_per_day=5, employees=8, seed=3),
-        config=_steps(300),
+        config=step_limited(es, 300),
         on_new_best=lambda step, score: calls.append(step),
     )
     assert calls

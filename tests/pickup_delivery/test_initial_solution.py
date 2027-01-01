@@ -21,6 +21,8 @@ from optimaru.pickup_delivery.models import (
     with_initial_solution,
 )
 
+from .._settings import STEP_LIMITED
+
 PLACES = {"v": 0, "w": 0, "ap": 100, "ad": 200, "bp": 300, "bd": 400, "cp": 500, "cd": 600}
 STOPS = sorted(PLACES.keys() - {"v", "w"})
 NOT_GREEDY = {"v": ["cp", "ap", "cd", "ad"], "w": ["bp", "bd"]}
@@ -51,6 +53,7 @@ def problem(time_limit_seconds: float = 0, *, routes=None, pinned: int = 0) -> P
     order = ["v", "w", "ap", "ad", "bp", "bd", "cp", "cd"]
     return PdpRequest(
         time_limit_seconds=time_limit_seconds,
+        solver_parameters=STEP_LIMITED,
         model_input=PdpInput(
             depots=[DepotModel(id=name, location=(37.5, 127.0)) for name in "vw"],
             vehicles=vehicles,
@@ -95,7 +98,7 @@ def test_a_complete_seed_comes_back_unchanged(constraints):
 
 @pytest.mark.parametrize("as_seed", [lambda s: s, lambda s: json.loads(json.dumps(s.model_dump(mode="json")))])
 def test_a_solved_result_feeds_back_as_model_and_as_json(as_seed):
-    solved = solve_request(problem(time_limit_seconds=0.1))
+    solved = solve_request(problem(time_limit_seconds=30))
 
     seeded = with_initial_solution(problem(), as_seed(solved))
 
@@ -181,7 +184,7 @@ def test_a_short_search_is_not_worse_than_its_seed(constraints):
     start = solve_request(with_initial_solution(problem(), solution_of(NOT_GREEDY)), constraints=constraints())
 
     improved = solve_request(
-        with_initial_solution(problem(time_limit_seconds=0.2), solution_of(NOT_GREEDY)), constraints=constraints()
+        with_initial_solution(problem(time_limit_seconds=30), solution_of(NOT_GREEDY)), constraints=constraints()
     )
 
     assert score(improved) >= score(start)

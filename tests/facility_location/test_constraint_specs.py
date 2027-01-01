@@ -19,6 +19,8 @@ from optimaru.facility_location.constraints import (
     score,
 )
 
+from .._settings import step_limited
+
 capacity = facility_capacity_cost
 setup_cost = facility_setup_cost
 distance = distance_from_facility_cost
@@ -83,7 +85,7 @@ def test_level_can_be_flipped():
         consumer.facility = 0
     soft_capacity = FacilityCapacityCost(level="soft")
     assert fl.calculate_score(problem).hard < 0
-    fl.solve(problem, time_limit_seconds=0.2, random_seed=1, constraints=[soft_capacity])
+    fl.solve(problem, config=step_limited(fl, 10_000), random_seed=1, constraints=[soft_capacity])
     assert problem.score.hard == 0
 
 
@@ -176,7 +178,7 @@ def test_constraint_costs_match_capacity_setup_and_distance_by_hand():
 
 def _solved(constraints=None):
     problem = build_problem()
-    fl.solve(problem, time_limit_seconds=0.4, random_seed=1, constraints=constraints)
+    fl.solve(problem, config=step_limited(fl, 10_000), random_seed=1, constraints=constraints)
     return problem
 
 
@@ -529,7 +531,7 @@ def test_an_offset_that_is_zero_as_a_double_is_no_offset_on_every_path(offset):
     assert score(fl.constraint_costs(_two_assigned(), [pick]), [pick]) == expected
     engine = _zero_budget_solve(_two_assigned(), [pick])
     assert (engine.score.hard, engine.score.soft) == expected
-    fl.solve(build_problem(), time_limit_seconds=0.1, constraints=[pick])
+    fl.solve(build_problem(), config=step_limited(fl, 10_000), constraints=[pick])
 
 
 def test_numeric_knobs_are_scored_as_doubles():

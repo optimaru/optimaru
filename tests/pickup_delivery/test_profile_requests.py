@@ -27,6 +27,8 @@ from optimaru.pickup_delivery.models import (
     to_plan,
 )
 
+from .._settings import STEP_LIMITED
+
 
 def stop(name: str) -> StopModel:
     return StopModel(id=name, location=(37.5, 127.0), max_end_time=10**7, service_duration=60)
@@ -78,10 +80,9 @@ def line_input(lists: dict[str, dict], deliveries=None, vehicles=None, places=PL
     )
 
 
-def solve(model_input: PdpInput, time_limit_seconds: float = 0.3, constraints=None):
-    return solve_request(
-        PdpRequest(model_input=model_input, time_limit_seconds=time_limit_seconds), constraints=constraints
-    )
+def solve(model_input: PdpInput, time_limit_seconds: float = 30, constraints=None):
+    request = PdpRequest(model_input=model_input, time_limit_seconds=time_limit_seconds, solver_parameters=STEP_LIMITED)
+    return solve_request(request, constraints=constraints)
 
 
 def vehicle_of(solution) -> dict[str, str]:
@@ -156,7 +157,7 @@ def test_the_preferred_cost_counts_each_stop_off_its_preferring_profile():
     assert costs(model_input, name, {"w": ["ap", "ad"], "v": ["bp", "bd"]}) == [0, 0, 0]
 
 
-@pytest.mark.parametrize("time_limit_seconds", [0, 0.3])
+@pytest.mark.parametrize("time_limit_seconds", [0, 30])
 def test_a_forbidden_request_goes_to_a_vehicle_that_may_carry_it(time_limit_seconds):
     solution = solve(line_input({"basic": {"forbidden_requests": ["a"]}}), time_limit_seconds)
 
@@ -164,7 +165,7 @@ def test_a_forbidden_request_goes_to_a_vehicle_that_may_carry_it(time_limit_seco
     assert vehicle_of(solution)["a"] == "w"
 
 
-@pytest.mark.parametrize("time_limit_seconds", [0, 0.3])
+@pytest.mark.parametrize("time_limit_seconds", [0, 30])
 def test_a_request_no_vehicle_may_carry_stays_unassigned(time_limit_seconds):
     model_input = line_input({"basic": {"forbidden_requests": ["a"]}, "skilled": {"forbidden_requests": ["a"]}})
 
@@ -177,7 +178,7 @@ def test_a_group_goes_to_a_vehicle_that_may_carry_all_of_it():
     model_input = line_input(
         {"basic": {"forbidden_requests": ["b"]}}, deliveries=[request("a", "g"), request("b", "g"), request("c")]
     )
-    for time_limit_seconds in (0, 0.3):
+    for time_limit_seconds in (0, 30):
         solution = solve(model_input, time_limit_seconds)
         assert solution.feasible and not solution.unassigned
         assert vehicle_of(solution)["a"] == vehicle_of(solution)["b"] == "w"
@@ -260,7 +261,7 @@ def test_same_travel_as_shares_the_matrix_of_the_named_profile():
     assert plan.driving_time(0, 2, 0) == PLACES["ap"]  # the road profile's seconds, depot v to ap
 
 
-@pytest.mark.parametrize("time_limit_seconds", [0, 0.3])
+@pytest.mark.parametrize("time_limit_seconds", [0, 30])
 def test_a_group_with_a_request_no_vehicle_may_carry_waits_whole(time_limit_seconds):
     # b may ride neither vehicle, so its group with a stays unassigned; c is free.
     model_input = line_input(

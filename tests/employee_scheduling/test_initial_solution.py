@@ -72,7 +72,7 @@ def test_construction_leaves_a_complete_seed_alone(request_, greedy):
 
 
 def test_a_solved_result_restarts_from_where_it_ended(request_):
-    request_.time_limit_seconds = 0.3
+    request_.settings.stop.step_limit = 10_000
     first = solve_request(request_)
 
     again = solve_request(zero_step(with_initial_solution(request_, first)))
@@ -260,8 +260,7 @@ def test_a_fully_pinned_roster_comes_back_unchanged(request_):
     worker = request_.model_input.workers[0].id
     for shift in request_.model_input.shifts:
         shift.worker, shift.pinned = worker, True
-    request_.time_limit_seconds = 0.2
-    request_.settings = SolverSettings(custom_moves={"smart_change": True, "share": 0.9})
+    request_.settings = SolverSettings(stop={"step_limit": 10_000}, custom_moves={"smart_change": True, "share": 0.9})
 
     assert set(assignment_of(solve_request(request_)).values()) == {worker}
 

@@ -33,6 +33,7 @@ from optimaru.project_job_scheduling.models import (
 )
 
 from .._picks import replace_default
+from .._settings import step_limited
 
 MEDIUM_UNIT = 1_000_000_000  # the domain's medium fold (into soft): 10^9
 
@@ -109,7 +110,7 @@ def test_default_instance_carries_no_overrides():
 
 def _raw():
     schedule = build_schedule()
-    pjs.solve(schedule, time_limit_seconds=0.4, random_seed=1)
+    pjs.solve(schedule, config=step_limited(pjs, 10_000), random_seed=1)
     return pjs.constraint_costs(schedule), schedule
 
 
@@ -247,7 +248,7 @@ def test_the_medium_level_folds_into_soft():
 def _solve_late(picks):
     schedule = _late_schedule()
     schedule.set_assignment([0, -1, 0])  # the solver places the 3-day job
-    pjs.solve(schedule, time_limit_seconds=0.3, random_seed=1, constraints=picks)
+    pjs.solve(schedule, config=step_limited(pjs, 10_000), random_seed=1, constraints=picks)
     return schedule
 
 
@@ -314,13 +315,13 @@ def test_demoting_the_medium_term_changes_the_trade_off():
     capacity = [non_renewable_resource_capacity_cost, renewable_resource_capacity_cost]
     medium = [*capacity, project_delay_cost, MakespanCost(weight=2)]
     schedule = _fast_or_slow()
-    pjs.solve(schedule, time_limit_seconds=0.3, random_seed=1, constraints=medium)
+    pjs.solve(schedule, config=step_limited(pjs, 10_000), random_seed=1, constraints=medium)
     assert (schedule.score.hard, schedule.score.medium, schedule.score.soft) == (0, -1, -10)
     assert score(pjs.constraint_costs(schedule), medium) == _engine(schedule.score)
 
     demoted = [*capacity, ProjectDelayCost(level="soft"), MakespanCost(weight=2)]
     schedule = _fast_or_slow()
-    pjs.solve(schedule, time_limit_seconds=0.3, random_seed=1, constraints=demoted)
+    pjs.solve(schedule, config=step_limited(pjs, 10_000), random_seed=1, constraints=demoted)
     assert (schedule.score.hard, schedule.score.medium, schedule.score.soft) == (0, 0, -9)
     assert score(pjs.constraint_costs(schedule), demoted) == (0, -9)
 
@@ -328,8 +329,7 @@ def test_demoting_the_medium_term_changes_the_trade_off():
 def _solve_reporting(run, schedule):
     """Solve `schedule` on one start with `run(solver, schedule)` and record every on_new_best score."""
     reported = []
-    cfg = pjs.SolverConfig()
-    cfg.stop.time_limit_seconds = 0.4
+    cfg = step_limited(pjs, 10_000)
     cfg.run.random_seed = 1
     cfg.run.on_new_best = lambda _step, best: reported.append((best.hard, best.medium, best.soft))
     run(pjs.Solver(cfg), schedule)
@@ -398,7 +398,7 @@ def test_naming_a_constraint_twice_scores_both_picks():
     assert _zero_budget(_late_schedule(), picks) == (0, -2 * MEDIUM_UNIT - 11 * 3)
     assert get_constraints([MakespanCost(), MakespanCost()]) == [MakespanCost(), MakespanCost()]
     schedule = build_schedule()
-    pjs.solve(schedule, time_limit_seconds=0.3, random_seed=1, constraints=[*get_constraints(), *REPEAT])
+    pjs.solve(schedule, config=step_limited(pjs, 10_000), random_seed=1, constraints=[*get_constraints(), *REPEAT])
     assert score(pjs.constraint_costs(schedule), [*get_constraints(), *REPEAT]) == pytest.approx(
         _engine(schedule.score)
     )
@@ -564,7 +564,7 @@ def test_a_soft_constraint_can_move_to_medium():
     capacity = [non_renewable_resource_capacity_cost, renewable_resource_capacity_cost]
     picks = [*capacity, project_delay_cost, MakespanCost(level=Level.MEDIUM, weight=2)]
     schedule = _fast_or_slow()
-    pjs.solve(schedule, time_limit_seconds=0.3, random_seed=1, constraints=picks)
+    pjs.solve(schedule, config=step_limited(pjs, 10_000), random_seed=1, constraints=picks)
     assert (schedule.score.hard, schedule.score.medium, schedule.score.soft) == (0, -9, 0)
     assert score(pjs.constraint_costs(schedule), picks) == _engine(schedule.score)
 
@@ -660,7 +660,7 @@ def test_the_same_literal_pick_on_soft_is_accepted(offset):
     assert _zero_budget(_late_schedule(), [pick]) == expected
     schedule = build_schedule()
     full = [RenewableResourceCapacityCost(), pick]
-    pjs.solve(schedule, time_limit_seconds=0.2, random_seed=1, constraints=full)
+    pjs.solve(schedule, config=step_limited(pjs, 10_000), random_seed=1, constraints=full)
     assert score(pjs.constraint_costs(schedule), full) == pytest.approx(_engine(schedule.score))
     medium = RenewableResourceCapacityCost(level="medium", offset=offset, clip=False)
     assert score(pjs.constraint_costs(_late_schedule()), [medium]) == (0, offset * MEDIUM_UNIT)

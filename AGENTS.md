@@ -31,6 +31,7 @@
 - The only ruff configuration is the root `pyproject.toml`. A new benchmark package whose name does not end in `_cpsat` goes into its `known-first-party` list.
 - Coverage: CI fails below the `min-lines` / `min-functions` floors in `ci.yml`. Raise them when coverage goes up, never lower them to pass ([Coverage](docs/testing.md#coverage)).
 - The tests never solve on the optimaru API: `tests/conftest.py` sets a key aside, and `tests/test_api.py` uses a local stand-in.
+- A test's solve ends by steps: `step_limited(<package>, steps)` of `tests/_settings.py`, `config.step_limit` in C++. It ends by time only where the test is about time.
 - macOS: if a native build fails to link with the default SDK, point `SDKROOT` at an older one (`ls /Library/Developer/CommandLineTools/SDKs/`), for both the cmake and the `uv sync` builds.
 
 ## Layout

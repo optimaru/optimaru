@@ -32,6 +32,8 @@ from optimaru.pickup_delivery.constraints import (
     vehicle_capacity_cost,
 )
 
+from .._settings import STEP_LIMITED, step_limited
+
 MEDIUM_UNIT = 1_000_000_000  # the domain's medium fold (into soft)
 
 
@@ -63,10 +65,9 @@ def build_plan(demand: int = 4, capacity: int = 10) -> pdp.PdpRoutePlan:
     return pdp.PdpRoutePlan("tiny", locations, vehicles, nodes, deliveries)
 
 
-def solve(constraints=None, seconds=0.4, seed=1):
+def solve(constraints=None, seed=1):
     plan = build_plan()
-    cfg = pdp.SolverConfig()
-    cfg.stop.time_limit_seconds = seconds
+    cfg = step_limited(pdp, 10_000)
     cfg.run.random_seed = seed
     pdp.Solver(cfg).solve_with_constraints(plan, constraints)
     return plan
@@ -291,7 +292,7 @@ def test_solving_for_order_age_serves_the_oldest_order_first():
     replaced = {"travel_time_cost", "squared_order_age_cost"}
     constraints = [c for c in pdp.constraints.get_constraints() if c.name not in replaced]
     constraints.append(pdp.constraints.SquaredOrderAgeCost(weight=1))
-    request = pdp.models.PdpRequest(model_input=model_input, time_limit_seconds=0.3)
+    request = pdp.models.PdpRequest(model_input=model_input, solver_parameters=STEP_LIMITED)
 
     solution = pdp.models.solve_request(request, constraints=constraints)
 
@@ -430,8 +431,7 @@ def _solve_reporting(run):
     """Solve the tiny plan with `run(solver, plan)`, recording every on_new_best score."""
     reported = []
     plan = build_plan()
-    cfg = pdp.SolverConfig()
-    cfg.stop.time_limit_seconds = 0.4
+    cfg = step_limited(pdp, 10_000)
     cfg.run.random_seed = 1
     cfg.run.on_new_best = lambda _step, best: reported.append((best.hard, best.medium, best.soft))
     run(pdp.Solver(cfg), plan)
@@ -492,8 +492,7 @@ def test_squared_order_age_is_opt_in():
 
 def test_on_new_best_with_two_workers_neither_hangs_nor_aborts():
     """Solver.solve releases the GIL, so two workers can call back (and raise) into Python."""
-    cfg = pdp.SolverConfig()
-    cfg.stop.time_limit_seconds = 0.3
+    cfg = step_limited(pdp, 10_000)
     cfg.run.parallel_solver_count = 2
     calls = []
     cfg.run.on_new_best = lambda _step, best: calls.append(best)

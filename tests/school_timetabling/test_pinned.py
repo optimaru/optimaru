@@ -5,6 +5,7 @@ import pytest
 import optimaru.school_timetabling as st
 from optimaru.school_timetabling import convert_problem
 
+from .._settings import step_limited
 from .conftest import solve_dict, solve_table
 
 
@@ -43,15 +44,13 @@ def test_pinned_lesson_survives_solve(problem):
 def _solved_table(problem, pin):
     """The lessons in reversed slots, so moving a pin would improve the score."""
     conv = convert_problem(problem)
-    cfg = st.SolverConfig()
-    cfg.stop.time_limit_seconds = 0.1
+    cfg = step_limited(st, 1_000)
     cfg.run.random_seed = 1
     st.Solver(cfg).solve(conv.table)
     values = conv.table.assignment()[::-1]
     for index, lesson in enumerate(conv.table.lessons):
         lesson.slot = values[index]
         lesson.pinned = pin(index)
-    cfg.stop.time_limit_seconds = 0.2
     cfg.run.random_seed = 2
     st.Solver(cfg).solve(conv.table)
     return values, conv.table.assignment()

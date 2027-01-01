@@ -23,6 +23,7 @@ from optimaru.bed_allocation.constraints import (
 )
 
 from .._picks import replace_default
+from .._settings import step_limited
 
 MEDIUM_UNIT = 1_000_000_000  # the domain's medium fold (into soft)
 
@@ -75,7 +76,7 @@ def solve(constraints=None):
 
 def solve_crowded(constraints=None):
     plan = build_crowded_plan()
-    ba.solve(plan, time_limit_seconds=0.4, random_seed=1, constraints=constraints)
+    ba.solve(plan, config=step_limited(ba, 10_000), random_seed=1, constraints=constraints)
     return plan.score
 
 
@@ -152,7 +153,7 @@ def test_default_instance_carries_no_overrides():
 def _raw():
     """The raw costs of one solved plan."""
     plan = build_plan()
-    ba.solve(plan, time_limit_seconds=0.3, random_seed=1)
+    ba.solve(plan, config=step_limited(ba, 10_000), random_seed=1)
     return ba.constraint_costs(plan), plan
 
 
@@ -269,7 +270,7 @@ def test_a_demoted_medium_constraint_is_soft_in_the_engine_too():
     """
     picks = [bed_conflict_cost, UnassignedStaysCost(level="soft")]
     plan = build_crowded_plan()
-    ba.solve(plan, time_limit_seconds=0.4, random_seed=1, constraints=picks)
+    ba.solve(plan, config=step_limited(ba, 10_000), random_seed=1, constraints=picks)
     assert (plan.score.hard, plan.score.medium, plan.score.soft) == (0, 0, -6)
     assert score(ba.constraint_costs(plan), picks) == (plan.score.hard, plan.score.soft)
 
@@ -278,7 +279,7 @@ def test_a_promoted_medium_constraint_is_one_hard_unit_per_night():
     """1 hard per night without a bed, still cheaper than sharing."""
     picks = [bed_conflict_cost, UnassignedStaysCost(level="hard")]
     plan = build_crowded_plan()
-    ba.solve(plan, time_limit_seconds=0.4, random_seed=1, constraints=picks)
+    ba.solve(plan, config=step_limited(ba, 10_000), random_seed=1, constraints=picks)
     assert (plan.score.hard, plan.score.medium, plan.score.soft) == (-6, 0, 0)
     assert score(ba.constraint_costs(plan), picks) == (plan.score.hard, plan.score.soft)
 
@@ -296,7 +297,7 @@ def test_on_new_best_reports_the_levels_of_the_final_score(constraints):
     plan = build_plan()
     ba.solve(
         plan,
-        time_limit_seconds=0.4,
+        config=step_limited(ba, 10_000),
         random_seed=1,
         constraints=constraints,
         on_new_best=lambda step, s: events.append((s.hard, s.medium, s.soft)),
@@ -340,7 +341,7 @@ def test_naming_a_constraint_twice_scores_both_picks():
     assert _zero_budget(_hand_plan(), picks) == (0, -12 * MEDIUM_UNIT - (10 + 8) * 12)
     assert get_constraints([BedConflictCost(), BedConflictCost()]) == [BedConflictCost(), BedConflictCost()]
     plan = build_plan()
-    ba.solve(plan, time_limit_seconds=0.2, random_seed=1, constraints=[*picks, BedConflictCost(weight=1)])
+    ba.solve(plan, config=step_limited(ba, 10_000), random_seed=1, constraints=[*picks, BedConflictCost(weight=1)])
     assert score(ba.constraint_costs(plan), [*picks, BedConflictCost(weight=1)]) == _engine(plan.score)
 
 
@@ -686,7 +687,7 @@ def test_the_same_literal_pick_on_soft_is_accepted(offset):
     assert score(raw, [pick]) == expected
     assert _zero_budget(_hand_plan(), [pick]) == expected
     plan = build_plan()
-    ba.solve(plan, time_limit_seconds=0.2, random_seed=1, constraints=[BedConflictCost(), pick])
+    ba.solve(plan, config=step_limited(ba, 10_000), random_seed=1, constraints=[BedConflictCost(), pick])
     assert score(ba.constraint_costs(plan), [BedConflictCost(), pick]) == _engine(plan.score)
     medium = BedConflictCost(level="medium", offset=offset, clip=False)
     assert score(ba.constraint_costs(_hand_plan()), [medium]) == (0, expected[1] * MEDIUM_UNIT)

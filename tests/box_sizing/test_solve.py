@@ -5,6 +5,8 @@ import pytest
 import optimaru.box_sizing as bs
 from optimaru.box_sizing.models import BoxSizingProblemModel
 
+from .._settings import step_limited
+
 
 def demo(**arguments) -> BoxSizingProblemModel:
     return bs.generate_demo_data(**arguments)
@@ -57,7 +59,7 @@ def small(seed: int, limit: int, cost: float = 0.0) -> BoxSizingProblemModel:
 
 
 def test_solve_assigns_every_parcel_feasibly():
-    solved = bs.solve(demo(), time_limit_seconds=0.5, random_seed=1)
+    solved = bs.solve(demo(), config=step_limited(bs, 10_000), random_seed=1)
     assert solved.score_hard == 0
     assert all(parcel.box is not None for parcel in solved.parcels)
     assert solved.box_types_used <= 6
@@ -67,7 +69,7 @@ def test_solve_assigns_every_parcel_feasibly():
 
 def test_the_score_on_the_result_is_a_full_recompute():
     core = demo().to_core()
-    bs.solve(core, time_limit_seconds=0.3, random_seed=2)
+    bs.solve(core, config=step_limited(bs, 10_000), random_seed=2)
     reported = (core.score.hard, core.score.soft)
     fresh = bs.calculate_score(core)
     assert (fresh.hard, fresh.soft) == reported
@@ -145,7 +147,7 @@ def test_no_limit_puts_every_parcel_in_its_tightest_box():
 def test_a_required_box_counts_and_stays():
     data = demo(max_box_types=3).model_dump()
     data["boxes"][7]["required"] = True  # BOX-08
-    solved = bs.solve(BoxSizingProblemModel.model_validate(data), time_limit_seconds=0.3, random_seed=1)
+    solved = bs.solve(BoxSizingProblemModel.model_validate(data), config=step_limited(bs, 10_000), random_seed=1)
     assert solved.score_hard == 0 and solved.box_types_used <= 3
     in_use = {parcel.box for parcel in solved.parcels}
     assert len(in_use | {"BOX-08"}) == solved.box_types_used
@@ -156,14 +158,14 @@ def test_a_weight_limit_keeps_heavy_parcels_out_of_a_box(nested):
     data = problem.model_dump()
     data["boxes"][0]["max_weight"] = 100  # S carries 100
     data["parcels"][0]["weight"] = 150  # the small parcel is too heavy for S
-    solved = bs.solve(BoxSizingProblemModel.model_validate(data), time_limit_seconds=0.1)
+    solved = bs.solve(BoxSizingProblemModel.model_validate(data), config=step_limited(bs, 10_000))
     assert solved.parcels[0].box == "M" and solved.score_hard == 0
 
 
 def test_a_box_cost_moves_parcels_to_the_cheaper_box(nested):
     data = nested().model_dump()
     data["boxes"][1]["cost"] = 30000.0  # M: 8,000 of volume + 30,000 is dearer than L's 27,000
-    solved = bs.solve(BoxSizingProblemModel.model_validate(data), time_limit_seconds=0.1)
+    solved = bs.solve(BoxSizingProblemModel.model_validate(data), config=step_limited(bs, 10_000))
     assert [parcel.box for parcel in solved.parcels] == ["S", "L", "L"]
     assert solved.score_soft == -(5 * (27000 - 6000))
 
@@ -181,7 +183,7 @@ def test_stop_at_first_feasible_and_on_new_best():
 
 
 def test_parallel_starts_return_a_scored_solution():
-    solved = bs.solve(demo(), time_limit_seconds=0.3, random_seed=3, parallel_solver_count=3)
+    solved = bs.solve(demo(), config=step_limited(bs, 10_000), random_seed=3, parallel_solver_count=3)
     core = solved.to_core()
     assert bs.calculate_score(core).soft == solved.score_soft and solved.score_hard == 0
 

@@ -220,6 +220,7 @@ void verifyFullAssertSolve() {
 
     Solver::Config config;
     config.time_limit = std::chrono::seconds(2);
+    config.step_limit = 1000;
     config.seed = 3;
     config.score_checks = optimaru::ScoreChecks::Full;
     config.ruin_recreate_unimproved_step_trigger = 200;
@@ -236,7 +237,7 @@ void verifyFullAssertSolve() {
         corrupted = true;
         std::printf("  ScoreMismatchError: %s\n", e.what());
     }
-    check(!corrupted, "2s FULL_ASSERT solve without score corruption");
+    check(!corrupted, "FULL_ASSERT solve without score corruption");
     if (!corrupted) {
         // ScoreCalculator::score() overwrites plan.score, so keep the solve's score.
         const Score reported = plan.score;
@@ -1084,6 +1085,7 @@ void verifyRepeatsAndOffsets() {
         plan.rebuildUnassignedPool();
         Solver::Config config;
         config.time_limit = std::chrono::seconds(2);
+        config.step_limit = 1000;
         config.seed = 3;
         config.score_checks = optimaru::ScoreChecks::Full;
         config.ruin_recreate_unimproved_step_trigger = 200;
@@ -1098,7 +1100,7 @@ void verifyRepeatsAndOffsets() {
             corrupted = true;
             std::printf("  ScoreMismatchError: %s\n", e.what());
         }
-        check(!corrupted, "2s FULL_ASSERT solve with repeated, shifted components");
+        check(!corrupted, "FULL_ASSERT solve with repeated, shifted components");
         // plan.score rounds each level on its own, as the solver's levelScore does.
         const auto levels = levelsWith(repeatedAssembly(), plan);
         check(!corrupted && plan.score.hard == levels.hard &&
@@ -1160,6 +1162,7 @@ void verifyNegativeThresholds() {
         plan.rebuildUnassignedPool();
         Solver::Config config;
         config.time_limit = std::chrono::seconds(2);
+        config.step_limit = 1000;
         config.seed = 11;
         config.score_checks = optimaru::ScoreChecks::Full;
         config.ruin_recreate_unimproved_step_trigger = 200;
@@ -1173,7 +1176,7 @@ void verifyNegativeThresholds() {
             corrupted = true;
             std::printf("  ScoreMismatchError: %s\n", e.what());
         }
-        check(!corrupted, "2s FULL_ASSERT solve with negative thresholds");
+        check(!corrupted, "FULL_ASSERT solve with negative thresholds");
     }
     {
         PdpRoutePlan plan = buildRandomInstance(14, 3, /*seed=*/23);

@@ -413,6 +413,7 @@ void verifySolver() {
         KnapsackProblem p = randomInstance(80, 6);
         Solver::Config config;
         config.time_limit = std::chrono::milliseconds(300);
+        config.step_limit = 20000;
         config.parallel_solver_count = 4;
         config.seed = 1;
         std::int64_t calls = 0;

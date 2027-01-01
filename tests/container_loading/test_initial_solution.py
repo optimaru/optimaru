@@ -4,6 +4,8 @@ import optimaru.container_loading as cl
 from optimaru.container_loading import with_initial_solution
 from optimaru.container_loading.models import ContainerLoadingProblemModel
 
+from .._settings import step_limited
+
 
 def _problem() -> ContainerLoadingProblemModel:
     return ContainerLoadingProblemModel(
@@ -41,7 +43,7 @@ def test_items_the_solution_leaves_out_are_constructed_around_it():
 def test_a_solved_model_is_a_solution_and_replaces_earlier_initial_items():
     problem = _problem()
     problem.containers[0].initial_items = ["i5"]
-    solved = cl.solve(_problem(), time_limit_seconds=0.2, random_seed=1)
+    solved = cl.solve(_problem(), config=step_limited(cl, 2_000), random_seed=1)
     seeded = with_initial_solution(problem, solved)
     assert [container.initial_items for container in seeded.containers] == [c.items for c in solved.containers]
     assert all(container.items is None and container.loaded_volume is None for container in seeded.containers)

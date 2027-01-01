@@ -19,6 +19,7 @@ import optimaru
 from ._build import use_case_module
 from ._picks import HARD_REFUSAL, refusal, replace_default
 from ._problems import small_problem
+from ._settings import step_limited
 
 # Its catalog holds more constraints than it scores by default: list_constraints() names all of
 # them, get_constraints() the default eight.
@@ -64,7 +65,8 @@ def _probe(use_case):
 def _solved(use_case):
     """A complete solution as the core holds it: what constraint_costs() takes. One per use
     case for the whole run, so a test must not write to it."""
-    solved = use_case_module(use_case).solve(small_problem(use_case), time_limit_seconds=0.2, random_seed=1)
+    module = use_case_module(use_case)
+    solved = module.solve(small_problem(use_case), config=step_limited(module, 500), random_seed=1)
     return solved.to_core() if hasattr(solved, "to_core") else solved
 
 
@@ -110,8 +112,12 @@ def test_a_spec_subclass_must_name_a_constraint(use_case):
 def test_every_spec_has_labels_and_descriptions_in_both_languages(use_case):
     _, constraints = _specs(use_case)
     for spec in constraints.get_constraints():
+        cls = type(spec)
         for attribute in ("label_en", "label_ko", "description_en", "description_ko"):
-            assert getattr(type(spec), attribute).strip(), f"{type(spec).__name__}.{attribute} is empty"
+            assert getattr(cls, attribute).strip(), f"{cls.__name__}.{attribute} is empty"
+        assert "Default:" in cls.__doc__, cls.__name__
+        # The numbers come from constraint_info(): a second copy on the class could differ.
+        assert not hasattr(cls, "default_weight") and not hasattr(cls, "default_level"), cls.__name__
 
 
 @pytest.mark.parametrize("use_case", optimaru.__all__)
@@ -265,7 +271,7 @@ def test_a_literal_offset_is_refused_on_hard(use_case, offset):
     others = [row.name for row in rows if row.default_level != "hard" and row.name != "disruption_cost"]
 
     def paths(picks):
-        yield lambda: module.solve(small_problem(use_case), time_limit_seconds=0.1, constraints=picks)
+        yield lambda: module.solve(small_problem(use_case), config=step_limited(module, 100), constraints=picks)
         if use_case not in COSTS_OFF_THE_CORE_ONLY:
             yield lambda: module.constraint_costs(solution, picks)
             yield lambda: constraints.score(module.constraint_costs(solution), picks)

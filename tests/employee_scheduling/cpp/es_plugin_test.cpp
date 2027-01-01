@@ -847,6 +847,7 @@ void verifyRepeatsAndOffsets() {
         EmployeeSchedule s = buildRoster(17);
         Solver::Config config;
         config.time_limit = std::chrono::seconds(2);
+        config.step_limit = 5000;
         config.seed = 5;
         config.score_checks = optimaru::ScoreChecks::Full;
         DecomposedCalculator calc;
@@ -859,7 +860,7 @@ void verifyRepeatsAndOffsets() {
             corrupted = true;
             std::printf("  ScoreMismatchError: %s\n", e.what());
         }
-        check(!corrupted, "2s FULL_ASSERT solve with repeated, shifted components");
+        check(!corrupted, "FULL_ASSERT solve with repeated, shifted components");
         DecomposedCalculator fresh;
         addRepeatedShifted(fresh);
         check(!corrupted && sameScore(s.score, score(fresh, s)),

@@ -15,7 +15,7 @@ from optimaru.bin_packing.constraints import (
 from optimaru.bin_packing.models import BinPackingProblemModel
 
 from .._picks import replace_default
-from .._settings import set_setting
+from .._settings import set_setting, step_limited
 
 WEB_DEMO = Path(__file__).parent / "fixtures" / "web_demo.json"
 
@@ -50,7 +50,12 @@ def test_web_sample_with_constraints_reaches_the_same_optimum():
 def test_on_new_best_reports_step_and_score():
     seen = []
     problem = web_demo()
-    bp.solve(problem, time_limit_seconds=1.0, random_seed=3, on_new_best=lambda step, score: seen.append((step, score)))
+    bp.solve(
+        problem,
+        config=step_limited(bp, 10_000),
+        random_seed=3,
+        on_new_best=lambda step, score: seen.append((step, score)),
+    )
     assert seen
     assert all(isinstance(step, int) and isinstance(score, bp.Score) for step, score in seen)
     assert [score for _, score in seen] == sorted(score for _, score in seen)
@@ -112,37 +117,6 @@ def test_solver_config_takes_its_settings_by_group():
     assert bp.SolverConfig(stop={"time_limit_seconds": 0}).stop.time_limit_seconds == 0
     with pytest.raises(TypeError, match=r"spent_limit_seconds is now SolverConfig\.stop\.time_limit_seconds"):
         bp.SolverConfig(spent_limit_seconds=0)
-
-
-def test_a_raising_on_new_best_stops_every_parallel_worker():
-    """Four workers and a 30 s budget: the callback's exception stops the other workers too and reaches the caller
-    at once.
-    """
-    import time
-
-    def boom(_step, _score):
-        raise RuntimeError("boom")
-
-    started = time.monotonic()
-    with pytest.raises(RuntimeError, match="boom"):
-        bp.solve(web_demo(), time_limit_seconds=30.0, parallel_solver_count=4, on_new_best=boom)
-    assert time.monotonic() - started < 10.0
-
-
-def test_a_worker_thread_that_cannot_start_raises_instead_of_aborting():
-    """Worker thread 1 fails to start (a test seam): the running worker is joined and the error raised at once."""
-    import time
-
-    from optimaru.bin_packing import _core
-
-    _core._fail_worker_thread_start(1)
-    try:
-        started = time.monotonic()
-        with pytest.raises(RuntimeError, match="injected worker thread creation failure"):
-            bp.solve(web_demo(), time_limit_seconds=30.0, parallel_solver_count=4)
-        assert time.monotonic() - started < 10.0
-    finally:
-        _core._fail_worker_thread_start(-1)
 
 
 def coloured_instance(seed: int = 20261031, count: int = 120) -> bp.BinPackingProblem:

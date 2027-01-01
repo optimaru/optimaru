@@ -21,6 +21,7 @@ from optimaru.bin_packing.constraints import (
 )
 
 from .._picks import HARD_REFUSAL
+from .._settings import step_limited
 
 NAMES = ["bin_capacity_cost", "color_conflict_cost", "item_conflict_cost", "used_bins_cost"]
 PER_BIN = {"bin_capacity_cost", "color_conflict_cost", "item_conflict_cost"}  # one raw cost per bin
@@ -41,22 +42,15 @@ def build_problem() -> bp.BinPackingProblem:
     )
 
 
-def _config(seconds: float = 0.3) -> bp.SolverConfig:
-    config = bp.SolverConfig()
-    config.stop.time_limit_seconds = seconds
-    config.run.random_seed = 1
-    return config
-
-
 def solve(constraints=None) -> bp.Score:
     problem = build_problem()
-    bp.solve(problem, config=_config(), constraints=constraints)
+    bp.solve(problem, config=step_limited(bp, 5_000), random_seed=1, constraints=constraints)
     return problem.score
 
 
 def _solved(constraints=None) -> bp.BinPackingProblem:
     problem = build_problem()
-    bp.solve(problem, config=_config(), constraints=constraints)
+    bp.solve(problem, config=step_limited(bp, 5_000), random_seed=1, constraints=constraints)
     return problem
 
 
@@ -572,7 +566,7 @@ def test_medium_is_refused_without_a_medium_level(level):
         with pytest.raises(ValueError, match=message):
             bp.calculate_score(_hand(), picks)
         with pytest.raises(ValueError, match=message):
-            bp.solve(build_problem(), config=_config(0.1), constraints=picks)
+            bp.solve(build_problem(), time_limit_seconds=0.1, constraints=picks)
         with pytest.raises(ValueError, match=message):
             bp.constraint_costs(_hand(), picks)
         with pytest.raises(ValueError, match=message):

@@ -12,7 +12,7 @@ by `to_core`::
     schedule2 = clone.to_core()                         # pydantic -> engine
 """
 
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from itertools import pairwise
 
 from pydantic import Field
@@ -38,19 +38,19 @@ __all__ = [
     "with_initial_solution",
 ]
 
-_EPOCH = datetime(1970, 1, 1)
+_EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
 
 
 def datetime_to_minute(value: datetime) -> int:
     """Epoch minutes of a datetime (naive = UTC)."""
-    if value.tzinfo is not None:
-        value = value.astimezone(timezone.utc).replace(tzinfo=None)
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
     return int((value - _EPOCH).total_seconds()) // 60
 
 
 def minute_to_datetime(minute: int) -> datetime:
     """The naive UTC datetime of an epoch minute."""
-    return _EPOCH + timedelta(minutes=minute)
+    return (_EPOCH + timedelta(minutes=minute)).replace(tzinfo=None)
 
 
 def _opt_to_datetime(minute: int | None) -> datetime | None:
@@ -177,8 +177,8 @@ class PackagingScheduleModel(StrictModel):
             )
 
         return _core.PackagingSchedule(
-            datetime_to_minute(datetime(self.from_date.year, self.from_date.month, self.from_date.day)),
-            datetime_to_minute(datetime(self.to_date.year, self.to_date.month, self.to_date.day)),
+            datetime_to_minute(datetime.combine(self.from_date, time(), timezone.utc)),
+            datetime_to_minute(datetime.combine(self.to_date, time(), timezone.utc)),
             [_core.Product(p.id, p.name) for p in self.products],
             cleanup,
             [_core.Operator(o.id) for o in self.operators],

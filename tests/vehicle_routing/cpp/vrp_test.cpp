@@ -271,6 +271,7 @@ void testSolveIntegrity() {
 
     Solver::Config config;
     config.time_limit = std::chrono::seconds(3);
+    config.step_limit = 20000;
     config.seed = 5;
     Solver(config).solve(plan);
 
@@ -292,13 +293,14 @@ void testSolveIntegrity() {
     const Score reported = plan.score;
     const Score recomputed = ScoreCalculator::score(plan);
     check(reported == recomputed, "reported score matches a full recompute");
-    std::printf("    solved 60 visits / 6 vehicles in 3s: %s\n", plan.score.str().c_str());
+    std::printf("    solved 60 visits / 6 vehicles: %s\n", plan.score.str().c_str());
 
     // One vehicle: route elimination must decline, and the repair must not drop a visit when the
     // unassigned list is the only one left.
     VehicleRoutePlan single = buildRandomInstance(8, 1, /*seed=*/3);
     Solver::Config singleConfig;
     singleConfig.time_limit = std::chrono::seconds(1);
+    singleConfig.step_limit = 1000;
     singleConfig.seed = 3;
     singleConfig.score_checks = optimaru::ScoreChecks::Full;
     Solver(singleConfig).solve(single);
@@ -320,6 +322,7 @@ void testFullAssert() {
 
     Solver::Config config;
     config.time_limit = std::chrono::seconds(2);
+    config.step_limit = 1000;
     config.seed = 9;
     config.score_checks = optimaru::ScoreChecks::Full;
     // Kick often, so that ruin and recreate runs within the budget.
@@ -339,6 +342,7 @@ void testFullAssert() {
     VehicleRoutePlan ilsPlan = buildRandomInstance(40, 5, /*seed=*/11);
     Solver::Config ilsConfig;
     ilsConfig.time_limit = std::chrono::seconds(2);
+    ilsConfig.step_limit = 200;
     ilsConfig.seed = 11;
     ilsConfig.score_checks = optimaru::ScoreChecks::Full;
     ilsConfig.iterated_local_search_weight = 1.0;
@@ -374,6 +378,7 @@ void testAlnsBeatsPlainLocalSearch() {
 
         Solver::Config base;
         base.time_limit = std::chrono::seconds(3);
+        base.step_limit = 20000;
         base.seed = static_cast<std::uint64_t>(seed);
 
         Solver::Config plainConfig = base;
@@ -419,6 +424,7 @@ void testSearchStrategiesAreConsistent() {
         VehicleRoutePlan plan = buildRandomInstance(40, 5, /*seed=*/3);
         Solver::Config config;
         config.time_limit = std::chrono::seconds(2);
+        config.step_limit = 500;
         config.seed = 3;
         config.score_checks = optimaru::ScoreChecks::Full;
         config.descent_weight = testCase.descent;

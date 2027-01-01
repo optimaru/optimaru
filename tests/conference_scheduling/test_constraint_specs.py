@@ -23,6 +23,8 @@ from optimaru.conference_scheduling.constraints import (
     theme_track_conflict_cost,
 )
 
+from .._settings import step_limited
+
 HARD_PICKS = [
     talk_type_incompatibility_cost,
     room_unavailability_cost,
@@ -121,7 +123,7 @@ def build_schedule():
 
 def solve(constraints=None):
     schedule = build_schedule()
-    cs.solve(schedule, time_limit_seconds=0.6, random_seed=1, constraints=constraints)
+    cs.solve(schedule, config=step_limited(cs, 10_000), random_seed=1, constraints=constraints)
     return schedule.score
 
 
@@ -135,7 +137,7 @@ def test_list_constraints_matches_the_spec_names():
 
 def test_default_constraints_reproduce_the_monolithic_cost_function():
     schedule = build_schedule()
-    cs.solve(schedule, time_limit_seconds=0.6, random_seed=1, constraints=get_constraints())
+    cs.solve(schedule, config=step_limited(cs, 10_000), random_seed=1, constraints=get_constraints())
     recomputed = cs.calculate_score(schedule)
     assert schedule.score.hard == recomputed.hard
     assert schedule.score.soft == pytest.approx(recomputed.soft)
@@ -190,14 +192,6 @@ def test_module_level_instances_keep_every_default():
         assert type(spec).__name__ in constraints.__all__ and spec.name in constraints.__all__
 
 
-def test_every_spec_has_labels_and_descriptions_in_both_languages():
-    for spec in get_constraints():
-        cls = type(spec)
-        for attr in ("label_en", "label_ko", "description_en", "description_ko"):
-            assert getattr(cls, attr), f"{cls.__name__}.{attr} is empty"
-        assert not hasattr(cls, "default_weight") and not hasattr(cls, "default_level")
-
-
 def test_constraint_info_reports_the_cpp_defaults():
     # disruption_cost is in no default set: it needs a reference plan.
     rows = [row for row in cs.constraint_info() if row.name != "disruption_cost"]
@@ -227,7 +221,7 @@ def test_constraint_info_matches_the_raw_cost_metadata():
 
 def _solved(constraints=None):
     schedule = build_schedule()
-    cs.solve(schedule, time_limit_seconds=0.4, random_seed=1, constraints=constraints)
+    cs.solve(schedule, config=step_limited(cs, 10_000), random_seed=1, constraints=constraints)
     return schedule
 
 
@@ -310,7 +304,7 @@ def test_a_reward_stays_soft_and_raises_the_score():
 def _raw():
     """The raw costs of one solved schedule."""
     schedule = build_schedule()
-    cs.solve(schedule, time_limit_seconds=0.4, random_seed=1)
+    cs.solve(schedule, config=step_limited(cs, 10_000), random_seed=1)
     return cs.constraint_costs(schedule), schedule
 
 

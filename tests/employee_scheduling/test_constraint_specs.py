@@ -33,6 +33,7 @@ from optimaru.employee_scheduling.constraints import (
 )
 
 from .._picks import HARD_REFUSAL, refusal
+from .._settings import step_limited
 from ._reference import REFERENCE_SCORE, reference_schedule
 
 #: Every name the factory accepts, in factory order.
@@ -578,7 +579,7 @@ def test_a_scoped_rule_reports_and_charges_exactly_its_units():
     assert "units" not in shift_scoped["min_rest_cost"]  # a shift scope evaluates every employee
     # full_assert checks that a search counts each of them once too.
     schedule = reference_schedule()
-    es.solve(schedule, config=_step_limited(300), constraints=[pick], full_assert=True)
+    es.solve(schedule, config=step_limited(es, 300), random_seed=3, constraints=[pick], full_assert=True)
     assert (schedule.score.hard, schedule.score.soft) == _engine([pick], schedule) == (0, 2 * 5.0)
 
 
@@ -602,14 +603,6 @@ WITH_A_DELTA = {
     "assignment_cost, shaped": lambda **scope: AssignmentCost(cost_per_shift=3.0, exponent=2.0, **scope),
 }
 SCOPES = {"workers": False, "workers and shifts": True}
-
-
-def _step_limited(steps):
-    config = es.SolverConfig()
-    config.run.random_seed = 3
-    config.stop.step_limit = steps
-    config.stop.time_limit_seconds = 600  # never the limit that ends the solve
-    return config
 
 
 def _crowded_roster():
@@ -660,7 +653,7 @@ def test_a_solve_counts_a_worker_named_twice_once(make, with_shifts):
         schedule = _crowded_roster()
         (start,) = es.constraint_costs(schedule, picks[:1]).values()
         assert start["costs"][2] != 0  # something to price on the employee named twice
-        es.solve(schedule, config=_step_limited(400), constraints=picks, full_assert=True)
+        es.solve(schedule, config=step_limited(es, 400), random_seed=3, constraints=picks, full_assert=True)
         hard, soft = _engine(picks, schedule)
         assert (schedule.score.hard, schedule.score.soft) == (hard, pytest.approx(soft))
         ended.append((schedule.assignment(), schedule.score.hard, schedule.score.soft))

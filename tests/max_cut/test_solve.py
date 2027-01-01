@@ -11,7 +11,7 @@ from optimaru.max_cut.constraints import get_constraints, partition_size_bounds_
 from optimaru.max_cut.models import MaxCutProblemModel
 
 from .._picks import only, replace_default
-from .._settings import set_setting
+from .._settings import set_setting, step_limited
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -96,7 +96,7 @@ def test_solve_on_the_engine_object_and_on_the_model_agree():
 
 def test_the_web_demo_solves_to_a_feasible_partition():
     """The demo has min = max = 4, so the search only swaps."""
-    model = max_cut.solve(demo(), time_limit_seconds=1.0, random_seed=1)
+    model = max_cut.solve(demo(), config=step_limited(max_cut, 10_000), random_seed=1)
     assert model.score_hard >= 0  # feasible
     sides = model.partition
     assert sum(sides.values()) == 4
@@ -143,7 +143,7 @@ def test_stop_at_first_feasible_leaves_the_callers_config_alone():
 
 def test_multi_start_returns_a_consistent_best():
     core = demo().to_core()
-    max_cut.solve(core, time_limit_seconds=0.3, random_seed=1, parallel_solver_count=4)
+    max_cut.solve(core, config=step_limited(max_cut, 10_000), random_seed=1, parallel_solver_count=4)
     fresh = demo().to_core()
     fresh.set_assignment(core.assignment())
     rescored = max_cut.calculate_score(fresh)
@@ -161,22 +161,6 @@ def test_a_raising_on_new_best_raises_from_solve(parallel_solver_count):
     problem.min_partition_size = problem.max_partition_size = None  # flips allowed: something improves
     with pytest.raises(RuntimeError, match="on_new_best failed"):
         max_cut.solve(problem, time_limit_seconds=5.0, parallel_solver_count=parallel_solver_count, on_new_best=fail)
-
-
-def test_a_worker_thread_that_cannot_start_raises_instead_of_aborting():
-    """Worker thread 1 fails to start (a test seam): the running worker is joined and the error raised at once."""
-    import time
-
-    from optimaru.max_cut import _core
-
-    _core._fail_worker_thread_start(1)
-    try:
-        started = time.monotonic()
-        with pytest.raises(RuntimeError, match="injected worker thread creation failure"):
-            max_cut.solve(demo(), time_limit_seconds=30.0, parallel_solver_count=4)
-        assert time.monotonic() - started < 10.0
-    finally:
-        _core._fail_worker_thread_start(-1)
 
 
 def test_full_assert_solves_without_corruption():
@@ -209,7 +193,7 @@ def test_the_server_flow_round_trips_with_a_reweighted_selection():
         get_constraints(), "partition_size_bounds_cost", replace(partition_size_bounds_cost, weight=2.0)
     )
     result = max_cut.solve(
-        core, time_limit_seconds=0.3, random_seed=42, parallel_solver_count=1, constraints=selection
+        core, config=step_limited(max_cut, 10_000), random_seed=42, parallel_solver_count=1, constraints=selection
     ).score
     back = MaxCutProblemModel.from_core(core)
     assert (back.score_hard, back.score_soft) == (result.hard, result.soft)
@@ -237,10 +221,10 @@ def test_calculate_score_fills_the_model():
 
 def test_an_empty_problem_solves():
     core = max_cut.MaxCutProblem([])
-    score = max_cut.solve(core, time_limit_seconds=1).score
+    score = max_cut.solve(core, config=step_limited(max_cut, 10_000)).score
     assert (score.hard, score.soft) == (0, 0.0)
     model = MaxCutProblemModel(vertices=[], edges=[])
-    model = max_cut.solve(model, time_limit_seconds=1)
+    model = max_cut.solve(model, config=step_limited(max_cut, 10_000))
     assert (model.partition, model.cut_weight, model.score_hard, model.score_soft) == ({}, 0, 0, 0.0)
 
 

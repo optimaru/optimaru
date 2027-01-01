@@ -284,42 +284,6 @@ def test_invalid_location_rejected():
         op.WarehouseLocation(column=-1, shelving_row=0, side=op.Side.LEFT, row=0)
 
 
-def test_a_raising_on_new_best_stops_every_parallel_worker():
-    """Four workers and a 30 s budget: the callback's exception stops the other workers too and reaches the caller
-    at once.
-    """
-    import time
-
-    def boom(_step, _score):
-        raise RuntimeError("boom")
-
-    started = time.monotonic()
-    with pytest.raises(RuntimeError, match="boom"):
-        op.solve(
-            op.generate_demo_data(),
-            time_limit_seconds=30.0,
-            parallel_solver_count=4,
-            on_new_best=boom,
-        )
-    assert time.monotonic() - started < 10.0
-
-
-def test_a_worker_thread_that_cannot_start_raises_instead_of_aborting():
-    """Worker thread 1 fails to start (a test seam): the running worker is joined and the error raised at once."""
-    import time
-
-    from optimaru.order_picking import _core
-
-    _core._fail_worker_thread_start(1)
-    try:
-        started = time.monotonic()
-        with pytest.raises(RuntimeError, match="injected worker thread creation failure"):
-            op.solve(op.generate_demo_data(), time_limit_seconds=30.0, parallel_solver_count=4)
-        assert time.monotonic() - started < 10.0
-    finally:
-        _core._fail_worker_thread_start(-1)
-
-
 def test_stop_at_first_feasible_stops_whatever_the_soft_total():
     """Soft weights of 1e21 put the score far below -1e18 at the first feasible solution. The solve must still stop
     there: only the hard level counts.

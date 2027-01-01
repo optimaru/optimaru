@@ -88,7 +88,7 @@ def reads_the_clock(unit, members):
 
 @cases.refused("`now` answers differently every time", at="return datetime")
 def reads_the_date(unit, members):
-    return datetime.datetime.now().microsecond + len(members)
+    return datetime.datetime.now().microsecond + len(members)  # noqa: DTZ005
 
 
 @cases.refused("an iterator of the caller's is used up", at="return next")

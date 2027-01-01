@@ -11,6 +11,7 @@ from optimaru.semiconductor_scheduling.models import (
     search_values,
 )
 
+from .._settings import step_limited
 from .test_solve import _fab_problem
 
 
@@ -39,8 +40,8 @@ def test_the_report_counts_the_operations_whose_priority_changed():
 
 @pytest.mark.parametrize("as_dict", [False, True])
 def test_a_heavy_disruption_cost_keeps_the_reference_order_of_a_grown_problem(as_dict):
-    reference = fab.solve(_fab_problem(with_assignments=False), time_limit_seconds=0.1, random_seed=1)
+    reference = fab.solve(_fab_problem(with_assignments=False), config=step_limited(fab, 10_000), random_seed=1)
     given = reference.model_dump(mode="json") if as_dict else reference
     picks = [*get_constraints(), DisruptionCost(reference=given, weight=1000)]
-    kept = fab.solve(_grown(), time_limit_seconds=0.3, random_seed=2, constraints=picks)
+    kept = fab.solve(_grown(), config=step_limited(fab, 10_000), random_seed=2, constraints=picks)
     assert fab.disruption(kept, reference).changed == 0

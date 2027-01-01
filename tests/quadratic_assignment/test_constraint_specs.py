@@ -26,6 +26,7 @@ from optimaru.quadratic_assignment.constraints import (
 from optimaru.quadratic_assignment.models import ForbiddenAssignmentModel, QuadraticAssignmentProblemModel
 
 from .._picks import HARD_REFUSAL, refusal
+from .._settings import step_limited
 
 NAMES = [
     "pinned_assignments_cost",
@@ -225,16 +226,16 @@ def test_weights_steer_the_solve():
     problem.facility_demands = {}
     problem.assignment_costs = None
     # A selection without assignment_cost is refused while assignment_costs is set.
-    problem = qap.solve(problem, time_limit_seconds=0.2, random_seed=1, constraints=[flow_distance_cost])
+    problem = qap.solve(problem, config=step_limited(qap, 10_000), random_seed=1, constraints=[flow_distance_cost])
     assert problem.assignment == {"L1": "F1", "L2": "F2"}  # flow alone prefers 22 over 23
     problem.flows = [[0, 2], [3, 0]]  # now the identity costs 23 in flow, the swap 22
-    problem = qap.solve(problem, time_limit_seconds=0.2, random_seed=1, constraints=[flow_distance_cost])
+    problem = qap.solve(problem, config=step_limited(qap, 10_000), random_seed=1, constraints=[flow_distance_cost])
     assert problem.assignment == {"L1": "F2", "L2": "F1"}
     problem.assignment_costs = [[0, 100], [100, 0]]  # identity is direct-cheap (0 vs 200)
     with pytest.raises(ValueError, match="sets assignment_costs, but the constraints leave out assignment_cost"):
         qap.solve(problem, time_limit_seconds=0.2, random_seed=1, constraints=[flow_distance_cost])
     problem = qap.solve(
-        problem, time_limit_seconds=0.2, random_seed=1, constraints=[flow_distance_cost, assignment_cost]
+        problem, config=step_limited(qap, 10_000), random_seed=1, constraints=[flow_distance_cost, assignment_cost]
     )
     assert problem.assignment == {"L1": "F1", "L2": "F2"}  # the direct cost outweighs one unit of flow
 

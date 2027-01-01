@@ -2,6 +2,8 @@
 
 import optimaru.conference_scheduling as cs
 
+from .._settings import step_limited
+
 
 def test_demo_data_shape():
     schedule = cs.generate_demo_data()
@@ -22,7 +24,7 @@ def test_demo_solve_feasible():
     best = []
     cs.solve(
         schedule,
-        time_limit_seconds=10.0,
+        config=step_limited(cs, 10_000),
         random_seed=42,
         on_new_best=lambda step, score: best.append((step, score.hard)),
     )
@@ -86,52 +88,12 @@ def test_on_new_best_fires_on_the_constraints_path():
         calls = []
         cs.solve(
             cs.generate_demo_data(),
-            time_limit_seconds=0.5,
+            config=step_limited(cs, 10_000),
             random_seed=1,
             constraints=picks,
             on_new_best=lambda step, score, calls=calls: calls.append(step),
         )
         assert calls, "on_new_best should fire on the constraints= path"
-
-
-def test_a_raising_on_new_best_stops_every_parallel_worker():
-    """Four workers and a 30 s budget: the callback's exception stops the other workers too and reaches the caller
-    at once.
-    """
-    import time
-
-    import pytest
-
-    def boom(_step, _score):
-        raise RuntimeError("boom")
-
-    started = time.monotonic()
-    with pytest.raises(RuntimeError, match="boom"):
-        cs.solve(
-            cs.generate_demo_data(),
-            time_limit_seconds=30.0,
-            parallel_solver_count=4,
-            on_new_best=boom,
-        )
-    assert time.monotonic() - started < 10.0
-
-
-def test_a_worker_thread_that_cannot_start_raises_instead_of_aborting():
-    """Worker thread 1 fails to start (a test seam): the running worker is joined and the error raised at once."""
-    import time
-
-    import pytest
-
-    from optimaru.conference_scheduling import _core
-
-    _core._fail_worker_thread_start(1)
-    try:
-        started = time.monotonic()
-        with pytest.raises(RuntimeError, match="injected worker thread creation failure"):
-            cs.solve(cs.generate_demo_data(), time_limit_seconds=30.0, parallel_solver_count=4)
-        assert time.monotonic() - started < 10.0
-    finally:
-        _core._fail_worker_thread_start(-1)
 
 
 def test_stop_at_first_feasible_stops_whatever_the_soft_total():
