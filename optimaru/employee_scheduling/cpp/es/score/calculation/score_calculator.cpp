@@ -144,7 +144,7 @@ std::int64_t ScoreCalculator::pairHardPenalty(const Shift& a, const Shift& b) {
 
 double ScoreCalculator::unfairnessFromAggregates(std::int64_t sumOfLoads, std::int64_t sumOfSquares,
                                                  int itemCount) {
-    return optimaru::unfairnessFromAggregates(sumOfLoads, sumOfSquares, itemCount);
+    return optimaru::unfairness_from_aggregates(sumOfLoads, sumOfSquares, itemCount);
 }
 
 double ScoreCalculator::unfairness(const std::vector<long>& loads) {

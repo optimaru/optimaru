@@ -897,7 +897,7 @@ void verifyGrainOccupancyOrder() {
         assignment.grainRoom = static_cast<int>(rng() % cellCount);
 
     GrainOccupancy heard;
-    heard.resetOnce(s);
+    heard.reset_once(s);
     int mismatches = 0;
     bool sawPairs = false;
     for (int step = 0; step < 300; ++step) {
@@ -910,7 +910,7 @@ void verifyGrainOccupancyOrder() {
         s.meetingAssignments[index].grainRoom = to;
 
         GrainOccupancy rebuilt;
-        rebuilt.resetOnce(s);
+        rebuilt.reset_once(s);
         if (heard.roomPairs() != rebuilt.roomPairs() ||
             heard.calendarPairs() != rebuilt.calendarPairs() ||
             heard.backToBack() != rebuilt.backToBack())
@@ -932,7 +932,7 @@ void verifyAttendanceArcsOrder() {
         assignment.grainRoom = static_cast<int>(rng() % cellCount);
 
     AttendanceArcs heard;
-    heard.resetOnce(s);
+    heard.reset_once(s);
     int mismatches = 0;
     int breakdownMismatches = 0;
     std::array<bool, AttendanceArcs::kTermCount> sawTerm{};
@@ -949,7 +949,7 @@ void verifyAttendanceArcsOrder() {
         s.meetingAssignments[index].grainRoom = to;
 
         AttendanceArcs rebuilt;
-        rebuilt.resetOnce(s);
+        rebuilt.reset_once(s);
         const Breakdown breakdown = ScoreCalculator::computeBreakdown(s);
         const std::array<std::int64_t, AttendanceArcs::kTermCount> expected = {
                 breakdown.requiredAttendanceConflictCost, breakdown.preferredAttendanceConflictCost,

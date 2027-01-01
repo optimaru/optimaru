@@ -84,7 +84,7 @@ struct TaskChains final : optimaru::ResetOnceContext {
     const TaskAssigningSolution* boundSolution() const { return solution_; }
 
     void prepare(const TaskAssigningSolution& solution) {
-        if (!claimReset()) return;
+        if (!claim_reset()) return;
         solution_ = &solution;
         typeCount_ = static_cast<int>(solution.taskTypes.size());
         const int employeeCount = static_cast<int>(solution.employees.size());

@@ -219,7 +219,7 @@ Give the constraint a weight here. At weight 0 a wrong score shows in no test, a
 | a total that follows the dates (a resource profile, a project end) | a total kept in `ScheduleDates`, and `ScheduleDatesConstraint` with `cost()` reading it | one update for each job the move shifts | [`renewable_resource_capacity_cost.hpp`](../../../optimaru/project_job_scheduling/cpp/pjs/score/constraint/renewable_resource_capacity_cost.hpp), kept by `use()` in the context |
 | a sum of one term per allocation, each from its own mode and delay | `optimaru::MemberChangeGlobalConstraint`: keep the total in `on_member_changed()` | two updates | below |
 
-For the second row, add the total to `ScheduleDates::recompute()`, the one place where an allocation gets new dates, and start it over in `resetOnce()`.
+For the second row, add the total to `ScheduleDates::recompute()`, the one place where an allocation gets new dates, and start it over in `reset_once()`.
 
 The example reads no date, so it is in the third row. The engine tells a member-change global which allocation left which value and which it joined. Change the base, in the struct and in the constructor, to `optimaru::MemberChangeGlobalConstraint<ProjectJobSchedule>`, and replace `evaluate()` with:
 

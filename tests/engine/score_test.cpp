@@ -502,8 +502,8 @@ struct TaResetOnceLoads final : optimaru::ResetOnceContext {
     long squares = 0;
     int builds = 0;
     std::vector<std::vector<int>> receivedMembers;
-    void resetOnce(const TaskAssignment&, const std::vector<std::vector<int>>& members_per_unit) {
-        if (!claimReset()) return;
+    void reset_once(const TaskAssignment&, const std::vector<std::vector<int>>& members_per_unit) {
+        if (!claim_reset()) return;
         ++builds;
         receivedMembers = members_per_unit;
         counts.clear();
@@ -549,8 +549,8 @@ struct TaLoadsReader final : optimaru::UnitConstraint<TaskAssignment> {
 struct TaSolutionOnly final : optimaru::ResetOnceContext {
     static constexpr const char* kKey = "ta.reset-once";
     int builds = 0;
-    void resetOnce(const TaskAssignment&) {
-        if (claimReset()) ++builds;
+    void reset_once(const TaskAssignment&) {
+        if (claim_reset()) ++builds;
     }
     bool hears_member_changes() const override { return true; }
 };
@@ -581,7 +581,7 @@ void testContextGlobalConstraint() {
         const auto& members = a.loads().receivedMembers[s.assignment[t]];
         sameMembers = std::find(members.begin(), members.end(), t) != members.end();
     }
-    check(sameMembers, "resetOnce(solution, members) receives the objective's members");
+    check(sameMembers, "reset_once(solution, members) receives the objective's members");
     calc.rebuild(s);
     check(a.loads().builds == 2, "... and once again on the next calculator reset");
 
@@ -1818,13 +1818,13 @@ void testGeo() {
 void testFairness() {
     std::printf("== unfairness ==\n");
     using optimaru::unfairness;
-    using optimaru::unfairnessFromAggregates;
-    check(unfairnessFromAggregates(0, 0, 0) == 0.0, "no items is perfectly fair");
+    using optimaru::unfairness_from_aggregates;
+    check(unfairness_from_aggregates(0, 0, 0) == 0.0, "no items is perfectly fair");
     check(unfairness(std::vector<int>{5}) == 0.0, "one item is perfectly fair");
     check(unfairness(std::vector<int>{4, 4, 4}) == 0.0, "an even load is perfectly fair");
     // sqrt(1 + 4 + 9 - 36 / 3) = sqrt(2), rounded to 6 significant figures.
     check(unfairness(std::vector<int>{1, 2, 3}) == 1.41421, "{1,2,3} gives 1.41421");
-    check(unfairnessFromAggregates(6, 14, 3) == 1.41421, "the sums give what the list gives");
+    check(unfairness_from_aggregates(6, 14, 3) == 1.41421, "the sums give what the list gives");
     check(unfairness(std::vector<long>{11, 11, 10, 10, 10, 10, 10}) == 1.19523,
           "{11,11,10,10,10,10,10} gives sqrt(10/7) = 1.19523");
     // Six significant figures above the point too: sqrt(500000^2 / 2) = 353553.39.
@@ -1845,7 +1845,7 @@ void testFairness() {
         sumOfSquares += 2 * static_cast<std::int64_t>(loads[item]) * change + 1;
         loads[item] += change;
         same = same &&
-               unfairnessFromAggregates(sum, sumOfSquares, static_cast<int>(loads.size())) ==
+               unfairness_from_aggregates(sum, sumOfSquares, static_cast<int>(loads.size())) ==
                        unfairness(loads);
     }
     check(same, "500 running updates match a recompute");
@@ -1892,7 +1892,7 @@ void testRunRows() {
         flips += flips_now ? 1 : 0;
         total += runs.change(row, position, delta, cost);
         std::int64_t fresh = 0;
-        for (int r = 0; r < 4; ++r) fresh += runs.rowCost(r, cost);
+        for (int r = 0; r < 4; ++r) fresh += runs.row_cost(r, cost);
         if (fresh != total) ++mismatches;
     }
     // Each member holds one position of its row or none, and moves between them.
@@ -1927,7 +1927,7 @@ void testRunRows() {
         for (int position = 0; position < 12; ++position)
             filled.add(r, position, runs.count(r, position));
     std::int64_t refilled = 0;
-    for (int r = 0; r < 4; ++r) refilled += filled.rowCost(r, cost);
+    for (int r = 0; r < 4; ++r) refilled += filled.row_cost(r, cost);
     check(refilled == total, "rows filled with add() price like the walk's total");
     std::printf("\n");
 }

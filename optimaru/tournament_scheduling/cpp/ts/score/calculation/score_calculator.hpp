@@ -33,7 +33,7 @@ public:
 
     static std::int64_t pairs(std::int64_t n) { return n * (n - 1) / 2; }
 
-    // See optimaru::unfairnessFromAggregates (score/constraint/fairness.hpp).
+    // See optimaru::unfairness_from_aggregates (score/constraint/fairness.hpp).
     static double unfairnessFromAggregates(std::int64_t sumOfLoads, std::int64_t sumOfSquares,
                                            int itemCount);
 

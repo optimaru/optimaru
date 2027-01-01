@@ -94,7 +94,7 @@ public:
         int pool = -1;
         if constexpr (Traits::shape == Shape::Sequence) {
             index.build(solution);
-            pool = optimaru::construction_pool(solution, settings);
+            pool = construction_pool(solution, settings);
             // An element in the unassigned list counts as placed: only a caller's warm start has
             // one there.
             const int n = Traits::element_count(solution);
@@ -112,9 +112,9 @@ public:
         static const Neighborhoods kNoNeighbours;
         static const RuinRecreateSettings kDefaultRepair;
         const Neighborhoods& nearby = settings.nearby ? *settings.nearby : kNoNeighbours;
-        const RuinRecreateSettings& lns =
+        const RuinRecreateSettings& repair_settings =
                 settings.solve ? settings.solve->ruin_recreate : kDefaultRepair;
-        GreedyRepair<Solution> greedy(index, nearby, lns, pool);
+        GreedyRepair<Solution> greedy(index, nearby, repair_settings, pool);
         RepairContext<Solution> ctx{editor, index, nearby, greedy,
                                     settings.stop_requested ? &settings.stop_requested : nullptr};
         std::mt19937_64 rng(seed);

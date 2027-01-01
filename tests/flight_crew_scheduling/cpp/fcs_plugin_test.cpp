@@ -754,7 +754,7 @@ void verifyItineraries() {
     FlightCrewSchedule s = buildRandomInstance(/*flights*/ 14, /*employees*/ 3, /*seed*/ 23);
     ScoreCalculator::prepare(s);
     Itineraries kept;
-    kept.resetOnce(s);
+    kept.reset_once(s);
 
     const int count = static_cast<int>(s.flightAssignments.size());
     const auto statsOf = [&](int unit, int extra, int without) {
@@ -797,7 +797,7 @@ void verifyItineraries() {
         if (rng() % 2 == 0) move(entity, from);  // a rejected move
         if (round % 500 == 499) {                // and a reset in the middle
             ++kept.generation;
-            kept.resetOnce(s);
+            kept.reset_once(s);
         }
     }
     check(wrong == 0, "every marginal over 2000 moves, half of them undone");

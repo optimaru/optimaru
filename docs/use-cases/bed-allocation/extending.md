@@ -214,7 +214,7 @@ The example is in the first row and has nothing left to cut.
 
 - **Write the delta.** With `cost()` alone the engine recomputes the whole bed on every change. `delta_cost()` returns what one stay adds given the others: exactly `cost(with the stay) - cost(without it)`.
 - **Answer the previews.** One constraint that does not makes the engine write and undo every change of the solve. `supports_change_preview()` covers one stay that moves (a unit constraint answers with `delta_cost()`). `supports_batch_preview()` covers several at once, such as a swap: `batch_delta_cost()` for a unit constraint, `batch_preview_cost()` for a global. `full_assert` checks every delta and preview.
-- **Share counts.** `NightOccupancy` in `common.hpp` counts the stays per night of every bed and, per gender, of every `SAME_GENDER` room. A unit constraint binds it with `shared_context_key()`, `create_shared_context()` and `bind_shared_context()`, and calls `resetOnce(plan)` in its reset, as `bed_conflict_cost.hpp` does.
+- **Share counts.** `NightOccupancy` in `common.hpp` counts the stays per night of every bed and, per gender, of every `SAME_GENDER` room. A unit constraint binds it with `shared_context_key()`, `create_shared_context()` and `bind_shared_context()`, and calls `reset_once(plan)` in its reset, as `bed_conflict_cost.hpp` does.
 - **Say which units it can charge.** `scoped_units()` returns them, and the engine skips the others. `PerStayRoomConstraint` returns the real beds, so "no bed" is never asked.
 - **Keep raw costs whole numbers.** Return `static_cast<double>` of an integer count. A hard term that is not whole stays out of the shared table.
 

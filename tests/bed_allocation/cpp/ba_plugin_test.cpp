@@ -1035,14 +1035,14 @@ void verifyNightOccupancyOrder() {
     ScoreCalculator::prepare(plan);
 
     NightOccupancy heard;
-    heard.resetOnce(plan);
+    heard.reset_once(plan);
     check(heard.mixedPairs() == 3, "three mixed nights before the move");
     heard.on_member_changed(b2, moving, /*joined*/ true);
     heard.on_member_changed(b1, moving, /*joined*/ false);
     plan.stays[moving].bed = b2;
 
     NightOccupancy rebuilt;
-    rebuilt.resetOnce(plan);
+    rebuilt.reset_once(plan);
     check(heard.mixedPairs() == rebuilt.mixedPairs() && heard.mixedPairs() == 0,
           "mixed pairs after a join heard before its leave");
     check(heard.othersInBed(b2, moving) == rebuilt.othersInBed(b2, moving) &&

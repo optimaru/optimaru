@@ -79,14 +79,14 @@ engine's bases and helpers are in [`score/constraint/`](../core/optimaru/score/c
 | the same, kept from joins and leaves (assignment) | `MemberChangeGlobalConstraint`: write `on_member_changed()`, exactly reversible | [`cut_weight_cost.hpp`](../optimaru/max_cut/cpp/mc/score/constraint/cut_weight_cost.hpp) |
 | shares its totals with other constraints | `ContextGlobalConstraint` with a `ResetOnceContext` (`context_global.hpp`) | [`occupancy.hpp`](../optimaru/school_timetabling/cpp/st/score/constraint/occupancy.hpp) |
 | counts members that overlap on a resource over time | `OccupancyGrid` (`occupancy_grid.hpp`): `join()` and `leave()` return the pairs made or broken | bed allocation's `NightOccupancy` |
-| charges an uneven spread | `unfairnessFromAggregates` (`fairness.hpp`), on the sum and the sum of squares; six significant figures | [`shift_count_imbalance_cost.hpp`](../optimaru/employee_scheduling/cpp/es/score/constraint/shift_count_imbalance_cost.hpp) |
+| charges an uneven spread | `unfairness_from_aggregates` (`fairness.hpp`), on the sum and the sum of squares; six significant figures | [`shift_count_imbalance_cost.hpp`](../optimaru/employee_scheduling/cpp/es/score/constraint/shift_count_imbalance_cost.hpp) |
 | charges runs of consecutive positions | `RunRows` (`run_rows.hpp`): `change()`, `preview_move()` | `TeamSideRunConstraint` in [`sls/.../common.hpp`](../optimaru/sports_league_scheduling/cpp/sls/score/constraint/common.hpp) |
 | measures distances on the globe | `haversine_meters()`, `smallest_enclosing_radius()` (`geo.hpp`) | [`max_route_radius_cost.hpp`](../optimaru/vehicle_routing/cpp/vrp/score/constraint/max_route_radius_cost.hpp) |
 | keeps a group in one list (sequence) | `GroupPlacement` (`group_placement.hpp`) | [`visit_group_cost.hpp`](../optimaru/vehicle_routing/cpp/vrp/score/constraint/visit_group_cost.hpp) |
 
 **A shared context.** The context derives from `optimaru::ResetOnceContext`, names its key in `kKey`,
-and rebuilds in `resetOnce(solution)` or `resetOnce(solution, members_per_unit)` behind
-`claimReset()`. A `ContextGlobalConstraint<Solution, Context>` only writes `cost()` from `context()`. A
+and rebuilds in `reset_once(solution)` or `reset_once(solution, members_per_unit)` behind
+`claim_reset()`. A `ContextGlobalConstraint<Solution, Context>` only writes `cost()` from `context()`. A
 unit constraint binds the context with `optimaru::shared_context_as<Context>()`. The solver reaches it
 with `DecomposedObjective::shared_context<Context>()`, which returns `nullptr` when no global uses it.
 

@@ -141,8 +141,8 @@ class CrewDays final : public optimaru::ResetOnceContext {
 public:
     static constexpr const char* kKey = "mnt.crew_days";
 
-    void resetOnce(const MaintenanceSchedule& schedule) {
-        if (!claimReset()) return;
+    void reset_once(const MaintenanceSchedule& schedule) {
+        if (!claim_reset()) return;
         detail::requirePrepared(schedule);
         schedule_ = &schedule;
         jobs_.reset(schedule.crewCount(), schedule.dayCount);
@@ -200,8 +200,8 @@ class TagDays final : public optimaru::ResetOnceContext {
 public:
     static constexpr const char* kKey = "mnt.tag_days";
 
-    void resetOnce(const MaintenanceSchedule& schedule) {
-        if (!claimReset()) return;
+    void reset_once(const MaintenanceSchedule& schedule) {
+        if (!claim_reset()) return;
         detail::requirePrepared(schedule);
         schedule_ = &schedule;
         const std::size_t cells = static_cast<std::size_t>(schedule.tagCount) * schedule.dayCount;

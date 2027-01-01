@@ -14,7 +14,7 @@ namespace ts {
 
 double ScoreCalculator::unfairnessFromAggregates(std::int64_t sumOfLoads, std::int64_t sumOfSquares,
                                                  int itemCount) {
-    return optimaru::unfairnessFromAggregates(sumOfLoads, sumOfSquares, itemCount);
+    return optimaru::unfairness_from_aggregates(sumOfLoads, sumOfSquares, itemCount);
 }
 
 double ScoreCalculator::unfairness(const std::vector<std::int64_t>& loads) {

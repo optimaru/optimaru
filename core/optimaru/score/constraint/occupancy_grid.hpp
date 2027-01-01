@@ -29,12 +29,12 @@ public:
     int cells() const { return cells_; }
 
     // The members counted in (row, cell).
-    int count(int row, int cell) const { return rowAt(row)[cell]; }
+    int count(int row, int cell) const { return row_at(row)[cell]; }
 
     // The pairs that a member with this run would form with those counted in `row`.
     std::int64_t sum(int row, int first, int end) const {
         clip(first, end);
-        const int* cells = rowAt(row);
+        const int* cells = row_at(row);
         std::int64_t total = 0;
         for (int cell = first; cell < end; ++cell) total += cells[cell];
         return total;
@@ -44,7 +44,7 @@ public:
     // there.
     std::int64_t join(int row, int first, int end) {
         clip(first, end);
-        int* cells = rowAt(row);
+        int* cells = row_at(row);
         std::int64_t total = 0;
         for (int cell = first; cell < end; ++cell) total += cells[cell];
         for (int cell = first; cell < end; ++cell) ++cells[cell];
@@ -54,7 +54,7 @@ public:
     // Takes a member out of [first, end) of `row`; returns the pairs it formed with those left.
     std::int64_t leave(int row, int first, int end) {
         clip(first, end);
-        int* cells = rowAt(row);
+        int* cells = row_at(row);
         std::int64_t total = 0;
         for (int cell = first; cell < end; ++cell) total += cells[cell];
         for (int cell = first; cell < end; ++cell) --cells[cell];
@@ -67,10 +67,10 @@ private:
         if (end > cells_) end = cells_;
         if (end < first) end = first;
     }
-    int* rowAt(int row) {
+    int* row_at(int row) {
         return counts_.data() + static_cast<std::size_t>(row) * static_cast<std::size_t>(cells_);
     }
-    const int* rowAt(int row) const {
+    const int* row_at(int row) const {
         return counts_.data() + static_cast<std::size_t>(row) * static_cast<std::size_t>(cells_);
     }
 

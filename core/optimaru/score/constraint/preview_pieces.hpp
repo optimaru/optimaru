@@ -4,25 +4,7 @@
 #ifndef OPTIMARU_SCORE_CONSTRAINT_PREVIEW_PIECES_HPP
 #define OPTIMARU_SCORE_CONSTRAINT_PREVIEW_PIECES_HPP
 
-#include <algorithm>
-#include <cassert>
-#include <cmath>
-#include <cstdint>
-#include <cstdio>
-#include <limits>
-#include <memory>
-#include <optional>
-#include <stdexcept>
-#include <string>
-#include <typeinfo>
-#include <unordered_map>
-#include <utility>
 #include <vector>
-
-#include "optimaru/solution/solution_traits.hpp"
-#include "optimaru/score/score.hpp"
-#include "optimaru/score/calculation/objective.hpp"
-#include "optimaru/score/levels.hpp"
 
 namespace optimaru {
 

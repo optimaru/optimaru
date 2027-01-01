@@ -490,7 +490,7 @@ void verifyMappingAndValidation() {
             packed = packed && engine.hard == score.hard &&
                      engine.soft == static_cast<double>(score.medium * kMediumUnit + score.soft);
         }
-        check(packed, "medium fold = intoSoft(10^10), identical to the int64 packing");
+        check(packed, "medium fold = into_soft(10^10), identical to the int64 packing");
         check(toEngineScore({-1, 0, 0}) < toEngineScore({0, -900000, 0}) &&
                       toEngineScore({0, -1, 0}) < toEngineScore({0, 0, -9999999999LL}),
               "level dominance survives the mapping");

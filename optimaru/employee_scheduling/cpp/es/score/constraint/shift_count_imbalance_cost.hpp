@@ -42,7 +42,7 @@ struct ShiftCountImbalanceCost final : EsGlobalConstraint {
                            int, bool) override {
         on_unit_changed(s, unit, members);
     }
-    double cost() const override { return optimaru::unfairnessFromAggregates(sum_, sumSq_, n_); }
+    double cost() const override { return optimaru::unfairness_from_aggregates(sum_, sumSq_, n_); }
 
 private:
     std::vector<long> counts_;

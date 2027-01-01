@@ -15,7 +15,6 @@
 #include "optimaru/move/custom/operators.hpp"
 #include "optimaru/move/strategies/ruin_recreate/recreate/repair.hpp"
 #include "optimaru/move/strategies/ruin_recreate/recreate/repair_pool.hpp"
-#include "optimaru/move/strategies/ruin_recreate/ruin/removal_gain.hpp"
 #include "optimaru/move/strategies/ruin_recreate/ruin/count.hpp"
 #include "optimaru/move/strategies/ruin_recreate/ruin/pool.hpp"
 #include "optimaru/select/scheme.hpp"
@@ -31,9 +30,13 @@ namespace optimaru {
 template <typename Solution>
 class StagnationKick {
 public:
-    StagnationKick(const PerturbationSettings& lns, RepairPool<Solution>& repairs,
+    StagnationKick(const PerturbationSettings& settings, RepairPool<Solution>& repairs,
                    RuinPool<Solution>& ruins, MoveMixSampler<Solution>& moves)
-        : lns_(lns), repairs_(repairs), repair_(repairs.greedy()), ruins_(ruins), moves_(moves) {}
+        : settings_(settings),
+          repairs_(repairs),
+          repair_(repairs.greedy()),
+          ruins_(ruins),
+          moves_(moves) {}
 
     // Share of the kicks that start from the best solution instead of the current one.
     static constexpr double kFromBest = 0.5;
@@ -47,11 +50,11 @@ public:
                 std::mt19937_64& rng) {
         Editor<Solution>& editor = ctx.editor;
         const int n = ruin_candidate_count(ctx);
-        const double largest = std::max(lns_.max_ruin_fraction,
+        const double largest = std::max(settings_.max_ruin_fraction,
                                         static_cast<double>(kFewEntities) / std::max(n, 1));
         const int ruin_count = kick_ruin_count(
-                static_cast<int>(random_real(rng, lns_.min_ruin_fraction, largest) * n), n,
-                lns_.max_ruin_count);
+                static_cast<int>(random_real(rng, settings_.min_ruin_fraction, largest) * n), n,
+                settings_.max_ruin_count);
 
         int op = ruins_.selector().select(rng);
         std::vector<int> ruined = ruins_.operators()[op]->select_ruin_set(ctx, ruin_count, rng);
@@ -63,7 +66,7 @@ public:
 
         // Polish first, so that the outcome below reflects the kick's real potential.
         Score candidate = editor.score();
-        for (std::int64_t i = 0; i < lns_.polish_steps; ++i) {
+        for (std::int64_t i = 0; i < settings_.polish_steps; ++i) {
             SampledMove move;
             Score polished;
             const bool previewed = moves_.sample(editor, rng, move, polished);
@@ -83,7 +86,7 @@ public:
     }
 
 private:
-    const PerturbationSettings& lns_;
+    const PerturbationSettings& settings_;
     RepairPool<Solution>& repairs_;
     GreedyRepair<Solution>& repair_;
     RuinPool<Solution>& ruins_;

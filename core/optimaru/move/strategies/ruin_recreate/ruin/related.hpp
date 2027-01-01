@@ -9,7 +9,6 @@
 #include <vector>
 
 #include "optimaru/move/strategies/ruin_recreate/ruin/random.hpp"
-#include "optimaru/move/strategies/ruin_recreate/ruin/removal_gain.hpp"
 #include "optimaru/move/custom/operators.hpp"
 #include "optimaru/utils/random.hpp"
 

@@ -3106,8 +3106,8 @@ template <typename S>
 class TaskAmounts final : public optimaru::UnitLoads {
 public:
     static constexpr const char* kKey = "test.taskAmounts";
-    void resetOnce(const S& s) {
-        if (!claimReset()) return;
+    void reset_once(const S& s) {
+        if (!claim_reset()) return;
         reset(
                 4, static_cast<int>(s.assignment.size()), [](int task) { return 2 * task - 1; },
                 [&](int task) { return s.assignment[task]; });

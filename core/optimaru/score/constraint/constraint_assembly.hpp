@@ -53,7 +53,6 @@ struct ConstraintInfo {
 //
 // The Python constraint_costs() keys follow that order: instance 0 is "<name>", instance 1 is
 // "<name>#2". So a name must not contain '#' (std::invalid_argument).
-
 template <typename Solution>
 class ConstraintAssembly {
 public:

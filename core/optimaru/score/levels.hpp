@@ -250,12 +250,13 @@ struct MediumFold {
     static constexpr MediumFold into_soft(double soft_per_medium) {
         return soft_per_medium > 0.0
                        ? MediumFold{Kind::IntoSoft, soft_per_medium}
-                       : throw std::invalid_argument("MediumFold::intoSoft needs a positive unit");
+                       : throw std::invalid_argument("MediumFold::into_soft needs a positive unit");
     }
     static constexpr MediumFold below_hard(std::int64_t medium_per_hard) {
         return medium_per_hard > 0
                        ? MediumFold{Kind::BelowHard, static_cast<double>(medium_per_hard)}
-                       : throw std::invalid_argument("MediumFold::belowHard needs a positive unit");
+                       : throw std::invalid_argument(
+                                 "MediumFold::below_hard needs a positive unit");
     }
 
     constexpr bool has_medium() const { return kind != Kind::None; }

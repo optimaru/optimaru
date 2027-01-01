@@ -600,7 +600,7 @@ void verifyTalliesPerTerm() {
     // A leave counts only while the talk still holds that value, so a join heard first gives the
     // same result.
     BreakdownProjection projection;
-    projection.resetOnce(c);
+    projection.reset_once(c);
     int talk = 0;
     while (talk < talkCount && c.talks[talk].slotRoom < 0) ++talk;
     check(talk < talkCount, "the walk leaves a talk assigned");

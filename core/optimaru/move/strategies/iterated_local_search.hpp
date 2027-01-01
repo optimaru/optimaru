@@ -17,7 +17,6 @@
 #include "optimaru/solution/element_index.hpp"
 #include "optimaru/move/strategies/ruin_recreate/recreate/repair.hpp"
 #include "optimaru/move/strategies/ruin_recreate/recreate/repair_pool.hpp"
-#include "optimaru/move/strategies/ruin_recreate/ruin/removal_gain.hpp"
 #include "optimaru/move/strategies/ruin_recreate/ruin/count.hpp"
 #include "optimaru/move/strategies/granular_local_search.hpp"
 #include "optimaru/move/small/list_move.hpp"
@@ -47,7 +46,7 @@ public:
                             GranularLocalSearch<Solution>& local_search,
                             const std::vector<RuinOperator<Solution>*>& ruins,
                             OperatorSelectionScheme& ruin_selector, int min_ruin, int max_ruin,
-                            int exclude_list, std::int64_t max_evaluations)
+                            int unassigned_list, std::int64_t max_evaluations)
         : index_(index),
           repairs_(repairs),
           repair_(repairs.greedy()),
@@ -57,7 +56,7 @@ public:
           ruin_selector_(ruin_selector),
           min_ruin_(std::max(1, min_ruin)),
           max_ruin_(std::max(min_ruin_, max_ruin)),
-          exclude_list_(exclude_list),
+          unassigned_list_(unassigned_list),
           max_evaluations_(max_evaluations) {}
 
     const char* name() const override { return "iteratedLocalSearch"; }
@@ -96,7 +95,7 @@ public:
                 // mark_near only the elements with new neighbours.
                 const bool near = local_search_.mark_near();
                 Snapshot::for_each_changed_list(solution, after_, [&](int l) {
-                    if (near && l == exclude_list_) return;  // the pool is not examined
+                    if (near && l == unassigned_list_) return;  // the pool is not examined
                     if (near)
                         local_search_.mark_changed(solution, recorded(after_, l), l);
                     else
@@ -121,14 +120,14 @@ public:
                 repairs_.recreate(drawn_repair_, editor, ruined, rng, ctx.stop_requested);
                 if (near) {
                     Snapshot::for_each_changed_list(solution, before_, [&](int l) {
-                        if (l == exclude_list_) return;  // the pool is not examined
+                        if (l == unassigned_list_) return;  // the pool is not examined
                         local_search_.mark_changed(solution, recorded(before_, l), l);
                     });
                 } else {
                     for (int e : ruined) local_search_.mark_list(solution, index_.list_of(e));
                 }
             }
-            local_search_.run(editor, rng, exclude_list_, max_evaluations_, ctx.stop_requested);
+            local_search_.run(editor, rng, unassigned_list_, max_evaluations_, ctx.stop_requested);
             if (local_search_.declined() >= GranularLocalSearch<Solution>::kMaxDeclined) {
                 if (++slow_descents_ >= kMaxSlowDescents) {
                     slow_descents_ = 0;
@@ -166,7 +165,7 @@ public:
                 // Back in a state the descent never examined: mark it again.
                 if (!near)
                     local_search_.mark_list(solution, l);
-                else if (l != exclude_list_)  // the pool is not examined
+                else if (l != unassigned_list_)  // the pool is not examined
                     local_search_.mark_changed(solution, rejected_, l);
             });
         } else {
@@ -198,7 +197,7 @@ private:
     OperatorSelectionScheme& ruin_selector_;
     int min_ruin_;
     int max_ruin_;
-    int exclude_list_;
+    int unassigned_list_;
     std::int64_t max_evaluations_;
     // Descents in a row cut short by kMaxDeclined, the draws left to sit out, and the length of the
     // next sit-out: it doubles from 64 up to kMaxBackoffDraws (about a second of ordinary moves)

@@ -182,18 +182,6 @@ py::dict constraint_costs(DecomposedObjective<Solution>& objective, Solution& so
     return out;
 }
 
-// The five knobs of one pick. Picks are duck-typed, so the types are checked here, with the rules
-// and texts of `_constraint.py` (check_knobs) and `_scoring.py` (_level):
-//   name, weight, level and exponent are required (AttributeError otherwise), offset and clip
-//   optional.
-//   weight    None, or a real number (not bool), finite and >= 0
-//   level     None, or "hard", "medium" or "soft" (a Python Level is a str)
-//   exponent  None (= 1.0), or a real number (not bool), finite and > 0
-//   offset    absent or None (= 0.0), or a real number (not bool), finite, any sign
-//   clip      absent or None (= True), or True / False
-// A wrong type is a TypeError, a wrong value a ValueError. A number counts as the double float()
-// makes of it (an offset of Fraction(1, 10**400) is 0.0). The result is a Knobs (level_guard.hpp).
-
 namespace detail {
 
 inline std::string quoted(const std::string& shown) {
@@ -225,7 +213,18 @@ inline bool is_bool(const py::handle& value) {
 
 }  // namespace detail
 
-// Reads and checks one pick's knobs; `shown` is the Python name for the messages.
+// Reads and checks the five knobs of one pick; `shown` is the Python name for the messages. Picks
+// are duck-typed, so the types are checked here, with the rules and texts of `_constraint.py`
+// (check_knobs) and `_scoring.py` (_level):
+//   name, weight, level and exponent are required (AttributeError otherwise), offset and clip
+//   optional.
+//   weight    None, or a real number (not bool), finite and >= 0
+//   level     None, or "hard", "medium" or "soft" (a Python Level is a str)
+//   exponent  None (= 1.0), or a real number (not bool), finite and > 0
+//   offset    absent or None (= 0.0), or a real number (not bool), finite, any sign
+//   clip      absent or None (= True), or True / False
+// A wrong type is a TypeError, a wrong value a ValueError. A number counts as the double float()
+// makes of it (an offset of Fraction(1, 10**400) is 0.0). The result is a Knobs (level_guard.hpp).
 inline Knobs read_knobs(const py::handle& item, const std::string& shown) {
     Knobs knobs;
     const std::string label = "constraint " + detail::quoted(shown);
@@ -573,19 +572,6 @@ inline void register_contribution_overflow_translator() {
     });
 }
 
-// Binds `<pkg>._core.constraint_info()` and its row type, a collections.namedtuple:
-//
-//   ConstraintInfo(name='facility_capacity_cost', default_level='hard',
-//                  default_weight=1.0, level_flippable=True, reward=False,
-//                  default_enabled=True)
-//
-//   bind_constraint_info(m, default_assembly)
-//       one row per constraint of the default assembly; default_enabled = default_weight > 0.
-//   bind_constraint_info(m, default_assembly, catalog_assembly)
-//       for a domain that builds more constraints than it scores by default: catalog_info(). Every
-//       name the domain's factory accepts must be in one of the two assemblies.
-//
-// Each argument is a callable that returns a ConstraintAssembly.
 namespace detail {
 
 // The worker the test seam fails, -1 = none (module-local, like the hook).
@@ -660,6 +646,19 @@ void bind_info_rows(py::module_& m, Rows rows_of) {
 
 }  // namespace detail
 
+// Binds `<pkg>._core.constraint_info()` and its row type, a collections.namedtuple:
+//
+//   ConstraintInfo(name='facility_capacity_cost', default_level='hard',
+//                  default_weight=1.0, level_flippable=True, reward=False,
+//                  default_enabled=True)
+//
+//   bind_constraint_info(m, default_assembly)
+//       one row per constraint of the default assembly; default_enabled = default_weight > 0.
+//   bind_constraint_info(m, default_assembly, catalog_assembly)
+//       for a domain that builds more constraints than it scores by default: catalog_info(). Every
+//       name the domain's factory accepts must be in one of the two assemblies.
+//
+// Each argument is a callable that returns a ConstraintAssembly.
 template <typename Factory>
 void bind_constraint_info(py::module_& m, Factory default_assembly) {
     detail::bind_info_rows(m, [default_assembly]() { return default_assembly().info(); });

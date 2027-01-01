@@ -36,7 +36,7 @@ struct TrolleyLoads final : optimaru::ResetOnceContext {
     };
 
     void prepare(const OrderPickingSolution& solution) {
-        if (!claimReset()) return;
+        if (!claim_reset()) return;
         solution_ = &solution;
         const std::size_t trolleyCount = solution.trolleys.size();
         const std::size_t orderCount = solution.orders.size();

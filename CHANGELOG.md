@@ -96,6 +96,10 @@
   packaging's included, which repeated them. `SolverConfigBase<Score>` adds the target score and the callback.
 - **C++: helpers that only a `ScoreCalculator` calls are private**, in bed allocation, employee, sports league and
   tournament scheduling and the quickstart model of school timetabling.
+- **C++: the last camelCase names of the engine are snake_case.** `unfairnessFromAggregates` is
+  `unfairness_from_aggregates`, `RunRows::rowCost` is `row_cost`, and a shared context has `reset_once` and `claim_reset`
+  where it had `resetOnce` and `claimReset`. Code that uses one takes the new name. The operator selectors' `reset()`,
+  which nothing called, is gone.
 - **Solving on the API: two small corrections.** A `Retry-After` date without a zone is read as UTC, not in the machine's
   time zone. A call with wrong arguments still raises `TypeError` before anything is sent, in Python's shorter words.
 

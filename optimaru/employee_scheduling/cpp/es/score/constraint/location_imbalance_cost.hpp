@@ -86,7 +86,7 @@ struct LocationImbalanceCost final : EsGlobalConstraint {
             const long gap = maxCount_ - minCount_ - tolerance_;
             return gap > 0 ? static_cast<double>(gap) : 0.0;
         }
-        return optimaru::unfairnessFromAggregates(sum_, sumSq_, applicableCount_);
+        return optimaru::unfairness_from_aggregates(sum_, sumSq_, applicableCount_);
     }
 
 private:
