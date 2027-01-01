@@ -371,9 +371,10 @@ void checkRequestGroups(const PdpRoutePlan& plan, const RequestGroups& groups) {
 // The driving times of whichever profile is fastest on each leg: with one profile, its own matrix.
 std::shared_ptr<const Matrix> fastestTimes(const PdpRoutePlan& plan) {
     optimaru::Shared<Matrix> fastest = plan.durationMatrices.front();
+    if (plan.durationMatrices.size() == 1) return fastest.pointer();
+    Matrix& times = fastest.edit();
     for (std::size_t p = 1; p < plan.durationMatrices.size(); ++p) {
         const Matrix& other = plan.durationMatrices[p];
-        Matrix& times = fastest.edit();
         for (std::size_t i = 0; i < times.size(); ++i) {
             for (std::size_t j = 0; j < times[i].size(); ++j)
                 times[i][j] = std::min(times[i][j], other[i][j]);

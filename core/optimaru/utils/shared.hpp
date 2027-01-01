@@ -11,7 +11,8 @@ namespace optimaru {
 
 // A large fact of a solution, such as a distance matrix, which copies of the solution share. Every
 // parallel start solves a copy, and none of them changes the facts. It reads like a T. edit() gives
-// this one a T of its own first when others hold it too.
+// this one a T of its own first when others hold it too. It is for setting a solution up, not while
+// copies of it are being solved.
 template <typename T>
 class Shared {
 public:
@@ -19,7 +20,8 @@ public:
     Shared(T value) : value_(std::make_shared<T>(std::move(value))) {}
 
     const T& get() const { return *value_; }
-    operator const T&() const { return *value_; }
+    operator const T&() const& { return *value_; }
+    operator const T&() const&& = delete;  // it would outlive this
     // The shared object itself, for what outlives the solution.
     std::shared_ptr<const T> pointer() const { return value_; }
 
