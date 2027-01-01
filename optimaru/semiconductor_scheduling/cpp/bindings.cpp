@@ -66,7 +66,7 @@ void storeScore(SemiconductorSchedule& schedule, const Score& score) {
 }  // namespace
 
 PYBIND11_MODULE(_core, m) {
-    m.doc() = "Semiconductor fab scheduling — optimaru engine-backed C++ wrapper exposed to Python";
+    m.doc() = "Semiconductor fab scheduling: the compiled engine module.";
 
     // Behaves like a NamedTuple: iterable, indexable and comparable with (hard, soft) pairs.
     py::class_<Score>(m, "Score", py::module_local())
@@ -375,13 +375,8 @@ PYBIND11_MODULE(_core, m) {
     names.value = [](const SemiconductorSchedule&, int, int v) { return py::cast(v); };
     opy::bind_placement_analysis<SemiconductorSchedule, Score>(
             m, "schedule",
-            opy::placement_objective<SemiconductorSchedule>(
-                    [] {
-                        {
-                            return defaultConstraints();
-                        }
-                    },
-                    &ScoreCalculator::prepare),
+            opy::placement_objective<SemiconductorSchedule>([] { return defaultConstraints(); },
+                                                            &ScoreCalculator::prepare),
             names);
 
     m.def(

@@ -1,8 +1,8 @@
 #ifndef VRP_SCORE_CONSTRAINT_MAX_ROUTE_RADIUS_COST_HPP
 #define VRP_SCORE_CONSTRAINT_MAX_ROUTE_RADIUS_COST_HPP
 
+#include "optimaru/score/constraint/geo.hpp"
 #include "vrp/score/constraint/common.hpp"
-#include "vrp/score/constraint/route_geometry.hpp"
 
 namespace vrp {
 
@@ -37,7 +37,7 @@ public:
         const Location& home = p.locations[p.vehicles[u].startLocationIndex];
         double furthest = 0;
         for (int i : m)
-            furthest = std::max(furthest, detail::haversineMeters(
+            furthest = std::max(furthest, optimaru::haversine_meters(
                                                   home, p.locations[p.visits[i].locationIndex]));
         return std::max(0.0, furthest - p.vehicles[u].maxRouteRadiusMeters);
     }

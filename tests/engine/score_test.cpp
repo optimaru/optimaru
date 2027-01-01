@@ -19,6 +19,7 @@
 #include "optimaru/score/constraint/context_global.hpp"
 #include "optimaru/score/calculation/decomposed_objective.hpp"
 #include "optimaru/score/constraint/fairness.hpp"
+#include "optimaru/score/constraint/geo.hpp"
 #include "optimaru/score/hard_medium_soft_score.hpp"
 #include "optimaru/score/levels.hpp"
 #include "optimaru/score/calculation/objective.hpp"
@@ -1785,6 +1786,34 @@ void testRawSource() {
     std::printf("\n");
 }
 
+void testGeo() {
+    std::printf("== haversine_meters, smallest_enclosing_radius ==\n");
+    struct Place {
+        double latitude;
+        double longitude;
+    };
+    const auto radius = [](const std::vector<Place>& places) {
+        return optimaru::smallest_enclosing_radius(places);
+    };
+    const auto near = [](double a, double b) { return std::abs(a - b) < 1e-6; };
+    constexpr double kEarthRadius = 6371000.0;
+    const double pi = std::acos(-1.0);
+    check(near(optimaru::haversine_meters(Place{0, 0}, Place{90, 0}), kEarthRadius * pi / 2) &&
+                  near(optimaru::haversine_meters(Place{0, 0}, Place{0, 180}), kEarthRadius * pi),
+          "from the equator to the pole and to the other side of the earth");
+    check(radius({}) == 0.0 && radius({{1, 1}}) == 0.0 && radius({{1, 1}, {1, 1}}) == 0.0,
+          "no places, one place and the same place twice have radius 0");
+    const double hundredth = kEarthRadius * pi / 180 / 100;  // 0.01 degrees on the equator
+    check(near(radius({{0, 0}, {0, 0.02}}), hundredth) &&
+                  near(radius({{0, 0}, {0, 0.01}, {0, 0.02}}), hundredth),
+          "half the distance of two places, also with a third between them");
+    // The right angle is at (0, 0), so the longest side is the diameter.
+    const double shrink = std::cos(0.02 / 3 * pi / 180);
+    check(near(radius({{0, 0}, {0, 0.02}, {0.02, 0}}), std::hypot(hundredth * shrink, hundredth)),
+          "half the longest side of a right triangle");
+    std::printf("\n");
+}
+
 // unfairness: the rounding to six significant figures and running sums against a recompute.
 void testFairness() {
     std::printf("== unfairness ==\n");
@@ -1972,6 +2001,7 @@ int main() {
     testOccupancyGrid();
     testRunRows();
     testFairness();
+    testGeo();
     testWeightZeroIsLeftOutOfTheMoves();
     testDecomposedListPreviews();
     testDecomposedPiecewisePreviews();

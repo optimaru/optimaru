@@ -32,9 +32,7 @@ void fresh(MeetingSchedule& schedule) {
 }  // namespace
 
 PYBIND11_MODULE(_core, m) {
-    m.doc() =
-            "Meeting scheduling — optimaru engine-backed C++ wrapper "
-            "exposed to Python";
+    m.doc() = "Meeting scheduling: the compiled engine module.";
 
     m.attr("MEDIUM_SCALE") = kMediumScale;
     m.attr("GRAIN_LENGTH_IN_MINUTES") = kGrainLengthInMinutes;
@@ -226,19 +224,12 @@ PYBIND11_MODULE(_core, m) {
     names.element = [](const MeetingSchedule& s, int i) {
         return py::cast(s.meetingAssignments[static_cast<std::size_t>(i)].id);
     };
-    names.value = [](const MeetingSchedule& s, int e, int v) -> py::object {
-        (void)e;
+    names.value = [](const MeetingSchedule& s, int, int v) -> py::object {
         return py::make_tuple(s.timeGrains[static_cast<std::size_t>(s.timeGrainPosOf(v))].id,
                               s.rooms[static_cast<std::size_t>(s.roomIndexOf(v))].id);
     };
     opy::bind_placement_analysis<MeetingSchedule, Score>(
             m, "schedule",
-            opy::placement_objective<MeetingSchedule>(
-                    [] {
-                        {
-                            return defaultConstraints();
-                        }
-                    },
-                    &fresh),
+            opy::placement_objective<MeetingSchedule>([] { return defaultConstraints(); }, &fresh),
             names);
 }

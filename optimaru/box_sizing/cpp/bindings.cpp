@@ -68,7 +68,7 @@ std::string rateTableRepr(const RateTable& table) {
 }  // namespace
 
 PYBIND11_MODULE(_core, m) {
-    m.doc() = "Box sizing — optimaru engine-backed C++ wrapper exposed to Python";
+    m.doc() = "Box sizing: the compiled engine module.";
 
     opy::bind_score<Score>(m);
 
@@ -257,18 +257,12 @@ PYBIND11_MODULE(_core, m) {
     names.element = [](const BoxSizingProblem& s, int i) {
         return py::cast(s.parcels[static_cast<std::size_t>(i)].id);
     };
-    names.value = [](const BoxSizingProblem& s, int e, int v) -> py::object {
-        (void)e;
+    names.value = [](const BoxSizingProblem& s, int, int v) -> py::object {
         return py::cast(s.boxes[static_cast<std::size_t>(v)].id);
     };
     opy::bind_placement_analysis<BoxSizingProblem, Score>(
             m, "problem",
-            opy::placement_objective<BoxSizingProblem>(
-                    [] {
-                        {
-                            return defaultConstraints();
-                        }
-                    },
-                    &ScoreCalculator::prepare),
+            opy::placement_objective<BoxSizingProblem>([] { return defaultConstraints(); },
+                                                       &ScoreCalculator::prepare),
             names);
 }

@@ -9,7 +9,7 @@
 #include <utility>
 
 #include "pjs/constraints.hpp"
-#include "pjs/move/custom/moves.hpp"
+#include "pjs/move/custom/serial_schedule_move.hpp"
 #include "pjs/score/calculation/score_calculator.hpp"
 #include "optimaru/solver.hpp"
 #include "optimaru/settings.hpp"
@@ -56,15 +56,10 @@ void runEngine(const Solver::Config& config, ProjectJobSchedule& schedule,
         };
     }
     engineConfig.stop.target_score = toEngineScoreLimit(config.target_score);
-    // 0 = automatic. Tuned on the benchmark.
-    engineConfig.acceptance.history_length =
-            config.history_length != 0
-                    ? config.history_length
-                    : std::clamp<std::size_t>(16 * schedule.allocations.size(), 400, 3200);
-    // A limit that comes before late acceptance has converged ends on a descent
-    // (AcceptanceSettings::closing_descent). Not for a length the caller set: that one may converge
-    // at the limit.
-    if (config.history_length == 0) engineConfig.acceptance.closing_descent = 0.1;
+    // Tuned on the benchmark.
+    optimaru::set_late_acceptance(
+            engineConfig.acceptance, config.history_length,
+            std::clamp<std::size_t>(16 * schedule.allocations.size(), 400, 3200));
     engineConfig.moves.change_weight = config.change_weight;
     engineConfig.moves.swap_weight = config.swap_weight;
     engineConfig.custom_moves.share = config.custom_move_probability;

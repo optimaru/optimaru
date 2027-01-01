@@ -26,22 +26,14 @@ namespace {
 // Against 1 for the small moves together. Tuned on the benchmark.
 constexpr double kKempeChainWeight = 0.1;
 
-// Fills the engine settings. The nearby distance keeps a pointer to `schedule`, so they are good
-// for one single-start solve of that schedule only.
-void configureEngine(const Solver::Config& config, LeagueSchedule& schedule,
-                     optimaru::Settings& engineConfig) {
-    engineConfig = optimaru::settings_from(config);
+// The engine settings. The nearby distance keeps a pointer to `schedule`, so they are good for one
+// single-start solve of that schedule only.
+optimaru::Settings buildEngineConfig(const Solver::Config& config, LeagueSchedule& schedule) {
+    optimaru::Settings engineConfig = optimaru::settings_from(config);
     engineConfig.run.parallel_starts = 1;
-    engineConfig.acceptance.history_length =
-            config.history_length != 0
-                    ? config.history_length
-                    : std::clamp<std::size_t>(32 * schedule.matches.size(), 400, 3200);
-    // A limit that comes before late acceptance has converged ends on a descent
-    // (AcceptanceSettings::closing_descent). Not for a length the caller set: that one may converge
-    // at the limit.
-    if (config.history_length == 0) engineConfig.acceptance.closing_descent = 0.1;
-    // A stalled search restarts with twice the history (AcceptanceSettings::history_growth). Not
-    // for a solve that starts from a given solution: a stage would take the place of the kicks.
+    optimaru::set_late_acceptance(engineConfig.acceptance, config.history_length,
+                                  std::clamp<std::size_t>(32 * schedule.matches.size(), 400, 3200));
+    // Not for a solve that starts from a given solution: a stage would take the place of the kicks.
     if (optimaru::nothing_placed(schedule)) engineConfig.acceptance.history_growth = 2.0;
     engineConfig.moves.change_weight = config.change_weight;
     engineConfig.moves.swap_weight = config.swap_weight;
@@ -65,6 +57,7 @@ void configureEngine(const Solver::Config& config, LeagueSchedule& schedule,
                 config.nearby_size > 0 ? config.nearby_size : 4 * schedule.teamCount();
         engineConfig.selection.nearby.probability = config.nearby_probability;
     }
+    return engineConfig;
 }
 
 // Moves the costliest of `sample` random matches, by the guidance cost of RoundBuckets. While a
@@ -116,8 +109,7 @@ private:
 // One start on `calculator`; the caller scores the result.
 void search(const Solver::Config& config, LeagueSchedule& schedule,
             DecomposedCalculator& calculator) {
-    optimaru::Settings engineConfig;
-    configureEngine(config, schedule, engineConfig);
+    optimaru::Settings engineConfig = buildEngineConfig(config, schedule);
 
     // The guidance reads the match costs of RoundBuckets. An assembly without a per-match or pair
     // constraint has no such context, and no guidance.

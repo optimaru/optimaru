@@ -22,8 +22,8 @@ namespace detail {
 //     the buckets a trolley needs and its distinct orders.
 // A changed list is marked (on_list_changed) and taken up when it is next read. A move preview
 // joins the runs of the candidate list with one distance each and looks only at the orders of the
-// picks that leave or join the trolley. The order-consolidation move (solver.cpp) reads the tables
-// too, after settle().
+// picks that leave or join the trolley. OrderConsolidateMove reads the tables too, after
+// settle().
 struct TrolleyLoads final : optimaru::ResetOnceContext {
     static constexpr const char* kKey = "op.trolley-loads.v1";
 

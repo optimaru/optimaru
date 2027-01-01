@@ -1,5 +1,5 @@
-#ifndef PJS_MOVE_CUSTOM_MOVES_HPP
-#define PJS_MOVE_CUSTOM_MOVES_HPP
+#ifndef PJS_MOVE_CUSTOM_SERIAL_SCHEDULE_MOVE_HPP
+#define PJS_MOVE_CUSTOM_SERIAL_SCHEDULE_MOVE_HPP
 
 #include <algorithm>
 #include <cstdint>
@@ -249,4 +249,4 @@ private:
 
 }  // namespace pjs
 
-#endif  // PJS_MOVE_CUSTOM_MOVES_HPP
+#endif  // PJS_MOVE_CUSTOM_SERIAL_SCHEDULE_MOVE_HPP

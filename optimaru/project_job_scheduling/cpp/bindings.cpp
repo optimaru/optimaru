@@ -28,9 +28,7 @@ using namespace pjs;
 namespace opy = optimaru::python;
 
 PYBIND11_MODULE(_core, m) {
-    m.doc() =
-            "Project job scheduling (multi-project RCPSP with execution "
-            "modes) — optimaru engine-backed C++ wrapper exposed to Python";
+    m.doc() = "Project job scheduling: the compiled engine module.";
 
     opy::bind_score<Score>(m);
 
@@ -251,7 +249,6 @@ PYBIND11_MODULE(_core, m) {
         return py::cast(s.allocations[static_cast<std::size_t>(i)].id);
     };
     names.value = [](const ProjectJobSchedule& s, int e, int v) -> py::object {
-        (void)e;
         return py::make_tuple(s.executionModeOf(e, v).id, s.delayOfValue(v));
     };
     // Mode slots past a job's own modes decode to one of them: rank each (mode, delay) once.
@@ -260,12 +257,7 @@ PYBIND11_MODULE(_core, m) {
     };
     opy::bind_placement_analysis<ProjectJobSchedule, Score>(
             m, "schedule",
-            opy::placement_objective<ProjectJobSchedule>(
-                    [] {
-                        {
-                            return defaultConstraints();
-                        }
-                    },
-                    &ScoreCalculator::prepare),
+            opy::placement_objective<ProjectJobSchedule>([] { return defaultConstraints(); },
+                                                         &ScoreCalculator::prepare),
             names);
 }

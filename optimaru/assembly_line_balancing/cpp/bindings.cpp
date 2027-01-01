@@ -24,9 +24,7 @@ using namespace alb;
 namespace opy = optimaru::python;
 
 PYBIND11_MODULE(_core, m) {
-    m.doc() =
-            "Assembly-line balancing — optimaru engine-backed C++ wrapper "
-            "exposed to Python";
+    m.doc() = "Assembly-line balancing: the compiled engine module.";
 
     opy::bind_score<Score>(m);
 

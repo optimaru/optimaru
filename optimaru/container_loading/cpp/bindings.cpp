@@ -96,7 +96,7 @@ std::vector<StopZone> toZones(const std::vector<std::pair<int, int>>& zones) {
 }  // namespace
 
 PYBIND11_MODULE(_core, m) {
-    m.doc() = "Container loading — C++ core exposed to Python";
+    m.doc() = "Container loading: the compiled engine module.";
 
     opy::bind_score<Score>(m);
 
@@ -483,12 +483,7 @@ PYBIND11_MODULE(_core, m) {
     };
     opy::bind_placement_analysis<ContainerLoadingProblem, Score>(
             m, "problem",
-            opy::placement_objective<ContainerLoadingProblem>(
-                    [] {
-                        {
-                            return defaultConstraints();
-                        }
-                    },
-                    &ScoreCalculator::prepare),
+            opy::placement_objective<ContainerLoadingProblem>([] { return defaultConstraints(); },
+                                                              &ScoreCalculator::prepare),
             names);
 }

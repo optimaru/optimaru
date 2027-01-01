@@ -330,9 +330,7 @@ std::unique_ptr<DecomposedCalculator> calculatorFor(const py::object& constraint
 }  // namespace
 
 PYBIND11_MODULE(_core, m) {
-    m.doc() =
-            "Employee shift scheduling — optimaru engine-backed C++ wrapper "
-            "exposed to Python";
+    m.doc() = "Employee shift scheduling: the compiled engine module.";
 
     m.def(
             "minutes",
@@ -411,9 +409,9 @@ PYBIND11_MODULE(_core, m) {
 
     py::class_<DecomposedCalculator>(
             m, "DecomposedCalculator", py::module_local(),
-            "Pluggable score calculator: assemble constraints — either from a "
+            "Pluggable score calculator. Assemble constraints from a "
             "list of constraint specs (see optimaru.employee_scheduling.constraints) or "
-            "incrementally via add(name, ...) — then pass to "
+            "one by one via add(name, ...), then pass it to "
             "Solver.solve(schedule, calc). The eight defaults at their default "
             "weights reproduce calculate_score exactly. A constraint may be "
             "added several times (with other parameters, scope or knobs, or the "

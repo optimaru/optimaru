@@ -46,8 +46,7 @@
   - `construct/` and `accept/` where it has its own
 - One class per file for constraints and moves:
   - Python: each spec class is a module of `_constraints/` named in snake_case, helpers in `_constraints/_common.py`. `constraints.py` stays the public module: it imports the classes, holds the instances, `_DEFAULTS`, `__all__`, `get_constraints()` and `score()`, and calls `adopt_spec_classes(globals())`.
-  - C++: one component, move or ruin per header; constraint bases in `score/constraint/common.hpp`. Exceptions: `pdp/move/custom/request_moves.cpp` keeps its three moves (they share a workspace on the hottest path), and a use case's only move may stay in `solver.cpp` while it shares helpers with it (alb, op, ts).
-  - A header that held several classes (`bp/move/custom/moves.hpp`) stays as one that includes them.
+  - C++: one component, move or ruin per header; constraint bases in `score/constraint/common.hpp`. Exceptions: `pdp/move/custom/request_moves.cpp` keeps its three moves (they share a workspace on the hottest path), and a use case's only move may stay in `solver.cpp` while it shares helpers with it (alb).
 - A header that moves leaves no forwarding header. The same PR updates every include and lists old → new in `CHANGELOG.md` and `docs/moved-headers.md`.
 - `setup.py` builds every subpackage with a `_core.pyi` from `cpp/bindings.cpp` and every `.cpp` under `cpp/<ns>/`. A new source file needs only a line in the use case's `CMakeLists.txt`.
 - A C++ bench is `benchmarks/<slug>/cpp/<ns>_quality_bench.cpp`, built through `OPTIMARU_BENCHMARKS_DIR`. It generates no data: Python writes the token file it reads. JSON samples for tests go in `tests/<use case>/fixtures/`.

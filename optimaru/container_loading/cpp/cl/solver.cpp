@@ -103,14 +103,8 @@ void runEngine(const Solver::Config& config, ContainerLoadingProblem& problem,
     // it.
     engineConfig.construction.prebuilt = built;
     engineConfig.run.parallel_starts = 1;
-    engineConfig.acceptance.history_length =
-            config.history_length != 0
-                    ? config.history_length
-                    : std::clamp<std::size_t>(4 * problem.items.size(), 200, 1600);
-    // A limit that comes before late acceptance has converged ends on a descent
-    // (AcceptanceSettings::closing_descent). Not for a length the caller set: that one may converge
-    // at the limit.
-    if (config.history_length == 0) engineConfig.acceptance.closing_descent = 0.1;
+    optimaru::set_late_acceptance(engineConfig.acceptance, config.history_length,
+                                  std::clamp<std::size_t>(4 * problem.items.size(), 200, 1600));
     engineConfig.moves.relocate_weight = config.relocate_weight;
     engineConfig.moves.list_swap_weight = config.list_swap_weight;
     engineConfig.moves.two_opt_weight = config.two_opt_weight;

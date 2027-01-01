@@ -31,9 +31,7 @@ void fresh(FlightCrewSchedule& schedule) {
 }  // namespace
 
 PYBIND11_MODULE(_core, m) {
-    m.doc() =
-            "Flight crew scheduling — optimaru engine-backed C++ wrapper "
-            "exposed to Python";
+    m.doc() = "Flight crew scheduling: the compiled engine module.";
 
     opy::bind_score<Score>(m);
 
@@ -199,18 +197,12 @@ PYBIND11_MODULE(_core, m) {
     names.element = [](const FlightCrewSchedule& s, int i) {
         return py::cast(s.flightAssignments[static_cast<std::size_t>(i)].id);
     };
-    names.value = [](const FlightCrewSchedule& s, int e, int v) -> py::object {
-        (void)e;
+    names.value = [](const FlightCrewSchedule& s, int, int v) -> py::object {
         return py::cast(s.employees[static_cast<std::size_t>(v)].id);
     };
     opy::bind_placement_analysis<FlightCrewSchedule, Score>(
             m, "schedule",
-            opy::placement_objective<FlightCrewSchedule>(
-                    [] {
-                        {
-                            return defaultConstraints();
-                        }
-                    },
-                    &fresh),
+            opy::placement_objective<FlightCrewSchedule>([] { return defaultConstraints(); },
+                                                         &fresh),
             names);
 }

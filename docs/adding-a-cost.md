@@ -81,6 +81,7 @@ engine's bases and helpers are in [`score/constraint/`](../core/optimaru/score/c
 | counts members that overlap on a resource over time | `OccupancyGrid` (`occupancy_grid.hpp`): `join()` and `leave()` return the pairs made or broken | bed allocation's `NightOccupancy` |
 | charges an uneven spread | `unfairnessFromAggregates` (`fairness.hpp`), on the sum and the sum of squares; six significant figures | [`shift_count_imbalance_cost.hpp`](../optimaru/employee_scheduling/cpp/es/score/constraint/shift_count_imbalance_cost.hpp) |
 | charges runs of consecutive positions | `RunRows` (`run_rows.hpp`): `change()`, `preview_move()` | `TeamSideRunConstraint` in [`sls/.../common.hpp`](../optimaru/sports_league_scheduling/cpp/sls/score/constraint/common.hpp) |
+| measures distances on the globe | `haversine_meters()`, `smallest_enclosing_radius()` (`geo.hpp`) | [`max_route_radius_cost.hpp`](../optimaru/vehicle_routing/cpp/vrp/score/constraint/max_route_radius_cost.hpp) |
 | keeps a group in one list (sequence) | `GroupPlacement` (`group_placement.hpp`) | [`visit_group_cost.hpp`](../optimaru/vehicle_routing/cpp/vrp/score/constraint/visit_group_cost.hpp) |
 
 **A shared context.** The context derives from `optimaru::ResetOnceContext`, names its key in `kKey`,

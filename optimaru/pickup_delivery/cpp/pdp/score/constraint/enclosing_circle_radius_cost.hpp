@@ -4,8 +4,8 @@
 #include <algorithm>
 #include <vector>
 
+#include "optimaru/score/constraint/geo.hpp"
 #include "pdp/score/constraint/common.hpp"
-#include "pdp/score/constraint/route_geometry.hpp"
 
 namespace pdp {
 
@@ -28,7 +28,7 @@ struct EnclosingCircleRadiusCost final : detail::PerVehicleConstraint {
         std::vector<Location> locations;
         locations.reserve(rows.size());
         for (int row : rows) locations.push_back(p.locations[row]);
-        return detail::smallestEnclosingRadius(locations);
+        return optimaru::smallest_enclosing_radius(locations);
     }
 };
 

@@ -92,9 +92,7 @@ void validateTaskLists(const TaskAssigningSolution& solution) {
 }  // namespace
 
 PYBIND11_MODULE(_core, m) {
-    m.doc() =
-            "Task assigning (skill-based task queues per employee) — "
-            "optimaru engine-backed C++ wrapper exposed to Python";
+    m.doc() = "Task assigning: the compiled engine module.";
 
     py::class_<Score>(m, "Score", py::module_local())
             .def_readonly("hard", &Score::hard)

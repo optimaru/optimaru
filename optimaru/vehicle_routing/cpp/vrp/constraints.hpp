@@ -22,7 +22,6 @@
 #include "vrp/score/constraint/profile_preferred_visit_cost.hpp"
 #include "vrp/score/constraint/profile_visit_table.hpp"
 #include "vrp/score/constraint/route_duration_cost.hpp"
-#include "vrp/score/constraint/route_geometry.hpp"
 #include "vrp/score/constraint/route_sums.hpp"
 #include "vrp/score/constraint/travel_distance_cost.hpp"
 #include "vrp/score/constraint/travel_time_cost.hpp"

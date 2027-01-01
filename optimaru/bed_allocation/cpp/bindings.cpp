@@ -34,9 +34,7 @@ void fresh(BedPlan& plan) {
 }  // namespace
 
 PYBIND11_MODULE(_core, m) {
-    m.doc() =
-            "Bed allocation (hospital bed scheduling) — optimaru "
-            "engine-backed C++ wrapper exposed to Python";
+    m.doc() = "Bed allocation: the compiled engine module.";
 
     opy::bind_score<Score>(m);
 
@@ -249,22 +247,12 @@ PYBIND11_MODULE(_core, m) {
     names.element = [](const BedPlan& s, int i) {
         return py::cast(s.stays[static_cast<std::size_t>(i)].id);
     };
-    names.value = [](const BedPlan& s, int e, int v) -> py::object {
-        (void)e;
+    names.value = [](const BedPlan& s, int, int v) -> py::object {
         return v == s.noBedValue() ? py::none() : py::cast(s.beds[static_cast<std::size_t>(v)].id);
     };
     // A stay on "no bed" is listed as unplaced.
-    names.unplaced_value = [](const BedPlan& s, int e, int v) {
-        (void)e;
-        return v == s.noBedValue();
-    };
-    opy::bind_placement_analysis<BedPlan, Score>(m, "plan",
-                                                 opy::placement_objective<BedPlan>(
-                                                         [] {
-                                                             {
-                                                                 return defaultConstraints();
-                                                             }
-                                                         },
-                                                         &fresh),
-                                                 names);
+    names.unplaced_value = [](const BedPlan& s, int, int v) { return v == s.noBedValue(); };
+    opy::bind_placement_analysis<BedPlan, Score>(
+            m, "plan",
+            opy::placement_objective<BedPlan>([] { return defaultConstraints(); }, &fresh), names);
 }

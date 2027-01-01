@@ -45,7 +45,7 @@ std::vector<TimeWindow> toWindows(const WindowList& windows) {
 }  // namespace
 
 PYBIND11_MODULE(_core, m) {
-    m.doc() = "Vehicle routing — C++ core exposed to Python";
+    m.doc() = "Vehicle routing: the compiled engine module.";
 
     opy::bind_score<Score>(m);
 

@@ -27,8 +27,7 @@ public:
         // so most uniform draws are wasted. 0 = off.
         double near_current_delay_probability = 0.85;
 
-        // SerialScheduleMove (pjs/move/custom/moves.hpp): change the order and place every
-        // allocation again in it.
+        // SerialScheduleMove: change the order and place every allocation again in it.
         bool serial_schedule_moves = true;
         // The share of the steps left by the built-in strategies that the serial schedule move and
         // the small moves divide equally (0.2: the move has a tenth of them). The move costs a few

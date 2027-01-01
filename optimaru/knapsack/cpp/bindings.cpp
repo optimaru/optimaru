@@ -24,7 +24,7 @@ using namespace ks;
 namespace opy = optimaru::python;
 
 PYBIND11_MODULE(_core, m) {
-    m.doc() = "Knapsack — optimaru engine-backed C++ wrapper exposed to Python";
+    m.doc() = "Knapsack: the compiled engine module.";
 
     // module_local: the server loads several use cases whose classes share names (Score, Settings,
     // Solver).
@@ -183,24 +183,14 @@ PYBIND11_MODULE(_core, m) {
     names.element = [](const KnapsackProblem& s, int i) {
         return py::cast(s.items[static_cast<std::size_t>(i)].id);
     };
-    names.value = [](const KnapsackProblem& s, int e, int v) -> py::object {
-        (void)e;
+    names.value = [](const KnapsackProblem&, int, int v) -> py::object {
         return py::bool_(v == 1);
     };
     // An unselected item is listed as unplaced.
-    names.unplaced_value = [](const KnapsackProblem& s, int e, int v) {
-        (void)s;
-        (void)e;
-        return v == 0;
-    };
+    names.unplaced_value = [](const KnapsackProblem&, int, int v) { return v == 0; };
     opy::bind_placement_analysis<KnapsackProblem, Score>(
             m, "problem",
-            opy::placement_objective<KnapsackProblem>(
-                    [] {
-                        {
-                            return defaultConstraints();
-                        }
-                    },
-                    &ScoreCalculator::prepare),
+            opy::placement_objective<KnapsackProblem>([] { return defaultConstraints(); },
+                                                      &ScoreCalculator::prepare),
             names);
 }

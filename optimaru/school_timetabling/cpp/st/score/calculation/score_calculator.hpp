@@ -30,6 +30,7 @@ public:
     // C(n, 2).
     static std::int64_t pairs(std::int64_t n) { return n * (n - 1) / 2; }
 
+private:
     static bool teacherUnavailableAt(const Timetable& table, int teacherId, int timeslotIndex) {
         return table.teacherUnavailableFlat[static_cast<std::size_t>(teacherId) *
                                                     table.timeslotCount() +

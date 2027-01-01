@@ -1,5 +1,5 @@
-#ifndef KS_MOVE_CUSTOM_MOVES_HPP
-#define KS_MOVE_CUSTOM_MOVES_HPP
+#ifndef KS_MOVE_CUSTOM_CORE_REPACK_MOVE_HPP
+#define KS_MOVE_CUSTOM_CORE_REPACK_MOVE_HPP
 
 #include <algorithm>
 #include <cstddef>
@@ -13,8 +13,6 @@
 #include "optimaru/move/custom/operators.hpp"
 
 namespace ks {
-
-// The move the Solver registers with the engine.
 
 // Decides a window of items around the break item anew. In value / weight order a good selection
 // takes the items above some break point and leaves those below, so what is left to decide is in a
@@ -152,4 +150,4 @@ private:
 
 }  // namespace ks
 
-#endif  // KS_MOVE_CUSTOM_MOVES_HPP
+#endif  // KS_MOVE_CUSTOM_CORE_REPACK_MOVE_HPP

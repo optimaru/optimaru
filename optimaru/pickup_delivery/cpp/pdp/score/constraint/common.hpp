@@ -185,18 +185,6 @@ inline RouteMetrics routeMetrics(const PdpRoutePlan& plan, int vehicleIndex,
     return metrics;
 }
 
-inline double haversineMeters(const Location& a, const Location& b) {
-    constexpr double earthRadius = 6371000.0;
-    constexpr double pi = 3.14159265358979323846;
-    const double lat1 = a.latitude * pi / 180.0;
-    const double lat2 = b.latitude * pi / 180.0;
-    const double dlat = lat2 - lat1;
-    const double dlon = (b.longitude - a.longitude) * pi / 180.0;
-    const double h = std::sin(dlat / 2.0) * std::sin(dlat / 2.0) +
-                     std::cos(lat1) * std::cos(lat2) * std::sin(dlon / 2.0) * std::sin(dlon / 2.0);
-    return 2.0 * earthRadius * std::asin(std::sqrt(std::min(1.0, h)));
-}
-
 }  // namespace detail
 
 // Base of the constraints on the two stops of a request: the sum of requestCost() over the

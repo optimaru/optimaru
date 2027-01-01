@@ -64,7 +64,7 @@ void setAssignment(QuadraticAssignmentProblem& problem, const std::vector<int>& 
 }  // namespace
 
 PYBIND11_MODULE(_core, m) {
-    m.doc() = "Quadratic assignment — optimaru engine-backed C++ wrapper exposed to Python";
+    m.doc() = "Quadratic assignment: the compiled engine module.";
 
     // module_local: the server loads several use cases whose classes share names (Score, Settings,
     // Solver).
@@ -206,18 +206,12 @@ PYBIND11_MODULE(_core, m) {
     names.element = [](const QuadraticAssignmentProblem& s, int i) {
         return py::cast(s.facilities[static_cast<std::size_t>(i)].id);
     };
-    names.value = [](const QuadraticAssignmentProblem& s, int e, int v) -> py::object {
-        (void)e;
+    names.value = [](const QuadraticAssignmentProblem& s, int, int v) -> py::object {
         return py::cast(s.locations[static_cast<std::size_t>(v)].id);
     };
     opy::bind_placement_analysis<QuadraticAssignmentProblem, Score>(
             m, "problem",
             opy::placement_objective<QuadraticAssignmentProblem>(
-                    [] {
-                        {
-                            return defaultConstraints();
-                        }
-                    },
-                    &ScoreCalculator::prepare),
+                    [] { return defaultConstraints(); }, &ScoreCalculator::prepare),
             names);
 }

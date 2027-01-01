@@ -20,9 +20,7 @@ using namespace sls;
 namespace opy = optimaru::python;
 
 PYBIND11_MODULE(_core, m) {
-    m.doc() =
-            "Sports league scheduling — optimaru engine-backed C++ wrapper "
-            "exposed to Python";
+    m.doc() = "Sports league scheduling: the compiled engine module.";
 
     opy::bind_score<Score>(m);
 
@@ -155,17 +153,12 @@ PYBIND11_MODULE(_core, m) {
     names.element = [](const LeagueSchedule& s, int i) {
         return py::cast(s.matches[static_cast<std::size_t>(i)].id);
     };
-    names.value = [](const LeagueSchedule& s, int e, int v) -> py::object {
-        (void)e;
+    names.value = [](const LeagueSchedule& s, int, int v) -> py::object {
         return py::cast(s.rounds[static_cast<std::size_t>(v)].index);
     };
-    opy::bind_placement_analysis<LeagueSchedule, Score>(m, "schedule",
-                                                        opy::placement_objective<LeagueSchedule>(
-                                                                [] {
-                                                                    {
-                                                                        return defaultConstraints();
-                                                                    }
-                                                                },
-                                                                &ScoreCalculator::refresh),
-                                                        names);
+    opy::bind_placement_analysis<LeagueSchedule, Score>(
+            m, "schedule",
+            opy::placement_objective<LeagueSchedule>([] { return defaultConstraints(); },
+                                                     &ScoreCalculator::refresh),
+            names);
 }

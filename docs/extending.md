@@ -23,7 +23,7 @@ Python: [Modeling your own problem in Python](modeling.md).
 | <a id="adding-a-cost"></a>A constraint, and its rules, base classes and speed-ups | [2. The component](adding-a-cost.md#2-the-component) |
 | A constraint that is on by default | [4. The full recompute](adding-a-cost.md#4-the-full-recompute-on-by-default-costs-only) |
 | <a id="a-builds-own-moves"></a>Additions in a build, with no file of this repository changed | [Moves](build-extensions.md#a-builds-own-moves), [constraints](build-extensions.md#constraints-beyond-the-default-assembly), [settings and hooks](build-extensions.md#a-builds-own-run-settings-and-search-hooks) |
-| <a id="moved-headers"></a>New include paths for code from 0.19.1 or earlier | [Moved headers](moved-headers.md) |
+| <a id="moved-headers"></a>New include paths for code from an earlier version | [Moved headers](moved-headers.md) |
 
 `<uc>` is a use case's package name (`vehicle_routing`), `<ns>` its C++ namespace (`vrp`), `<slug>`
 its folder in the docs (`vehicle-routing`).

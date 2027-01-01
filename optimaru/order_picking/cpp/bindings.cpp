@@ -27,7 +27,7 @@ using namespace op;
 namespace opy = optimaru::python;
 
 PYBIND11_MODULE(_core, m) {
-    m.doc() = "Order picking — C++ core exposed to Python";
+    m.doc() = "Order picking: the compiled engine module.";
 
     opy::bind_score<Score>(m);
 

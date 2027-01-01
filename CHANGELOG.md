@@ -55,6 +55,15 @@
 - **A repair offered as a construction (`portfolio.add_repair`) keeps out of the unassigned pool** that a use case names
   only in its traits, as pickup and delivery does. The engine's insertion could leave elements in it.
 - **`construction.portfolio` with a time limit of 0 runs the construction**, as without a portfolio. It placed nothing.
+- **C++: a header per move.** `bp/move/custom/moves.hpp`, `ks/move/custom/moves.hpp` and `pjs/move/custom/moves.hpp` are
+  gone, and code that includes one takes the new path from `docs/moved-headers.md`. `OrderConsolidateMove` and
+  `TeamCountMove` moved from their `solver.cpp` to `op/move/custom/order_consolidate_move.hpp` and
+  `ts/move/custom/team_count_move.hpp`. Solves do not change.
+- **C++: distances on the globe are in the engine.** `optimaru::haversine_meters` and
+  `optimaru::smallest_enclosing_radius` (`optimaru/score/constraint/geo.hpp`) replace `detail::haversineMeters` and
+  `detail::smallestEnclosingRadius` of vehicle routing and of pickup and delivery, with the same results.
+- **C++: helpers that only a `ScoreCalculator` calls are private**, in bed allocation, employee, sports league and
+  tournament scheduling and the quickstart model of school timetabling.
 
 ## 0.22.0
 

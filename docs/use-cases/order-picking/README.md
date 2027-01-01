@@ -168,7 +168,7 @@ To replan with few changes, pick `DisruptionCost(reference=solution)` next to th
 
 [Adding a constraint, step by step](extending.md) takes one new constraint through this use case's files. [Extending a use case](../../extending.md) has the contracts for moves, ruins and construction. The C++ files are listed in [cpp.md](cpp.md).
 
-- **A move**: use `OrderConsolidateMove` in `cpp/op/solver.cpp` as the template, and register yours in `registerMoves` there.
+- **A move**: use `OrderConsolidateMove` in `cpp/op/move/custom/order_consolidate_move.hpp` as the template, and register yours in `registerMoves` in `solver.cpp`.
 - **The construction**: set `engineConfig.construction.difficulty` in `buildEngineConfig` to place items in another order than their index.
 
 Build and test:

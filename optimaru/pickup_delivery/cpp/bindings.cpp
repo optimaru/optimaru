@@ -30,7 +30,7 @@ using namespace pdp;
 namespace opy = optimaru::python;
 
 PYBIND11_MODULE(_core, m) {
-    m.doc() = "Pickup and delivery (PDPTW) — C++ core exposed to Python";
+    m.doc() = "Pickup and delivery: the compiled engine module.";
 
     opy::bind_score<Score>(m);
 

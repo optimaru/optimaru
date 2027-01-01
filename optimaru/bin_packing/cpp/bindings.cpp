@@ -40,7 +40,7 @@ std::string itemRepr(const Item& item) {
 }  // namespace
 
 PYBIND11_MODULE(_core, m) {
-    m.doc() = "Bin packing — optimaru engine-backed C++ wrapper exposed to Python";
+    m.doc() = "Bin packing: the compiled engine module.";
 
     opy::bind_score<Score>(m)
             .def(py::init([](std::int64_t hard, double soft) { return Score{hard, soft}; }),
@@ -188,18 +188,10 @@ PYBIND11_MODULE(_core, m) {
     names.element = [](const BinPackingProblem& s, int i) {
         return py::cast(s.items[static_cast<std::size_t>(i)].id);
     };
-    names.value = [](const BinPackingProblem& s, int e, int v) -> py::object {
-        (void)e;
-        return py::cast(v);
-    };
+    names.value = [](const BinPackingProblem&, int, int v) -> py::object { return py::cast(v); };
     opy::bind_placement_analysis<BinPackingProblem, Score>(
             m, "problem",
-            opy::placement_objective<BinPackingProblem>(
-                    [] {
-                        {
-                            return defaultConstraints();
-                        }
-                    },
-                    &ScoreCalculator::prepare),
+            opy::placement_objective<BinPackingProblem>([] { return defaultConstraints(); },
+                                                        &ScoreCalculator::prepare),
             names);
 }

@@ -39,6 +39,7 @@ public:
 
     static double unfairness(const std::vector<std::int64_t>& loads);
 
+private:
     // -(soft + medium * 1e6), with positive penalties. The same arithmetic as in the decomposed
     // calculator, so that ScoreChecks::Full compares equal doubles.
     static double combinedSoft(double mediumPenalty, double softPenalty) {

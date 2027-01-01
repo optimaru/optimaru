@@ -41,7 +41,7 @@ void requireSides(const MaxCutProblem& problem, const std::vector<int>& sides, c
 }  // namespace
 
 PYBIND11_MODULE(_core, m) {
-    m.doc() = "Max-Cut — optimaru engine-backed C++ wrapper exposed to Python";
+    m.doc() = "Max-Cut: the compiled engine module.";
 
     // module_local: the server loads several use cases whose classes share names (Score, Settings,
     // Solver).
@@ -167,17 +167,10 @@ PYBIND11_MODULE(_core, m) {
     names.element = [](const MaxCutProblem& s, int i) {
         return py::cast(s.vertexIds[static_cast<std::size_t>(i)]);
     };
-    names.value = [](const MaxCutProblem& s, int e, int v) -> py::object {
-        (void)e;
-        return py::cast(v);
-    };
-    opy::bind_placement_analysis<MaxCutProblem, Score>(m, "problem",
-                                                       opy::placement_objective<MaxCutProblem>(
-                                                               [] {
-                                                                   {
-                                                                       return defaultConstraints();
-                                                                   }
-                                                               },
-                                                               &ScoreCalculator::prepare),
-                                                       names);
+    names.value = [](const MaxCutProblem&, int, int v) -> py::object { return py::cast(v); };
+    opy::bind_placement_analysis<MaxCutProblem, Score>(
+            m, "problem",
+            opy::placement_objective<MaxCutProblem>([] { return defaultConstraints(); },
+                                                    &ScoreCalculator::prepare),
+            names);
 }

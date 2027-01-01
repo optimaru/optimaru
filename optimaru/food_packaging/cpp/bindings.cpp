@@ -34,9 +34,7 @@ std::optional<std::int64_t> timeToPy(Minutes minute) {
 }  // namespace
 
 PYBIND11_MODULE(_core, m) {
-    m.doc() =
-            "Food packaging — optimaru engine-backed C++ wrapper exposed "
-            "to Python";
+    m.doc() = "Food packaging: the compiled engine module.";
 
     opy::bind_score<Score>(m)
             .def(py::init([](std::int64_t hard, std::int64_t medium, std::int64_t soft) {
@@ -256,12 +254,7 @@ PYBIND11_MODULE(_core, m) {
     names.pool = [](const PackagingSchedule& s) { return s.lineCount(); };
     opy::bind_placement_analysis<PackagingSchedule, Score>(
             m, "schedule",
-            opy::placement_objective<PackagingSchedule>(
-                    [] {
-                        {
-                            return defaultConstraints();
-                        }
-                    },
-                    &ScoreCalculator::refresh),
+            opy::placement_objective<PackagingSchedule>([] { return defaultConstraints(); },
+                                                        &ScoreCalculator::refresh),
             names);
 }

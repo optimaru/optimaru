@@ -60,9 +60,7 @@ void defOptionalDate(py::class_<Class>& cls, const char* name, std::int64_t Clas
 }  // namespace
 
 PYBIND11_MODULE(_core, m) {
-    m.doc() =
-            "Maintenance scheduling — optimaru engine-backed C++ wrapper "
-            "exposed to Python";
+    m.doc() = "Maintenance scheduling: the compiled engine module.";
 
     opy::bind_score<Score>(m);
 
@@ -276,19 +274,13 @@ PYBIND11_MODULE(_core, m) {
     names.element = [](const MaintenanceSchedule& s, int i) {
         return py::cast(s.jobs[static_cast<std::size_t>(i)].id);
     };
-    names.value = [](const MaintenanceSchedule& s, int e, int v) -> py::object {
-        (void)e;
+    names.value = [](const MaintenanceSchedule& s, int, int v) -> py::object {
         return py::make_tuple(s.crews[static_cast<std::size_t>(s.crewIndexOf(v))].id,
                               s.startDates[static_cast<std::size_t>(s.dateIndexOf(v))]);
     };
     opy::bind_placement_analysis<MaintenanceSchedule, Score>(
             m, "schedule",
-            opy::placement_objective<MaintenanceSchedule>(
-                    [] {
-                        {
-                            return defaultConstraints();
-                        }
-                    },
-                    &fresh),
+            opy::placement_objective<MaintenanceSchedule>([] { return defaultConstraints(); },
+                                                          &fresh),
             names);
 }

@@ -28,9 +28,7 @@ void validateSchedule(TournamentSchedule& schedule) { ScoreCalculator::validate(
 }  // namespace
 
 PYBIND11_MODULE(_core, m) {
-    m.doc() =
-            "Tournament scheduling — optimaru engine-backed C++ wrapper "
-            "exposed to Python";
+    m.doc() = "Tournament scheduling: the compiled engine module.";
 
     m.attr("MEDIUM_SCALE") = kMediumScale;
 
@@ -174,8 +172,7 @@ PYBIND11_MODULE(_core, m) {
     names.element = [](const TournamentSchedule& s, int i) {
         return py::cast(s.teamAssignments[static_cast<std::size_t>(i)].id);
     };
-    names.value = [](const TournamentSchedule& s, int e, int v) -> py::object {
-        (void)e;
+    names.value = [](const TournamentSchedule& s, int, int v) -> py::object {
         return py::cast(s.teams[static_cast<std::size_t>(v)].name);
     };
     opy::bind_placement_analysis<TournamentSchedule, Score>(

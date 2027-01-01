@@ -63,16 +63,9 @@ DateWindows buildDateWindows(const MaintenanceSchedule& schedule) {
 optimaru::Settings buildEngineConfig(const Solver::Config& config,
                                      const MaintenanceSchedule& schedule) {
     optimaru::Settings engineConfig = optimaru::settings_from(config);
-    engineConfig.acceptance.history_length =
-            config.history_length != 0
-                    ? config.history_length
-                    : std::clamp<std::size_t>(8 * schedule.jobs.size(), 400, 3200);
-    // A limit that comes before late acceptance has converged ends on a descent
-    // (AcceptanceSettings::closing_descent). Not for a length the caller set: that one may converge
-    // at the limit.
-    if (config.history_length == 0) engineConfig.acceptance.closing_descent = 0.1;
-    // A stalled search restarts with twice the history (AcceptanceSettings::history_growth). Not
-    // for a solve that starts from a given solution: a stage would take the place of the kicks.
+    optimaru::set_late_acceptance(engineConfig.acceptance, config.history_length,
+                                  std::clamp<std::size_t>(8 * schedule.jobs.size(), 400, 3200));
+    // Not for a solve that starts from a given solution: a stage would take the place of the kicks.
     if (optimaru::nothing_placed(schedule)) engineConfig.acceptance.history_growth = 2.0;
     engineConfig.moves.change_weight = config.change_weight;
     engineConfig.moves.swap_weight = config.swap_weight;

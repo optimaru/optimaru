@@ -14,7 +14,7 @@
 #include "ks/constraints.hpp"
 #include "ks/construct/construction.hpp"
 #include "ks/model/domain.hpp"
-#include "ks/move/custom/moves.hpp"
+#include "ks/move/custom/core_repack_move.hpp"
 #include "ks/score/calculation/score_calculator.hpp"
 #include "ks/solver.hpp"
 #include "ks_fixtures.hpp"

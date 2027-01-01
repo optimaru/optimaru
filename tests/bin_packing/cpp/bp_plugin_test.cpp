@@ -13,7 +13,9 @@
 
 #include "bp/constraints.hpp"
 #include "bp/model/domain.hpp"
-#include "bp/move/custom/moves.hpp"
+#include "bp/move/custom/empty_bin_move.hpp"
+#include "bp/move/custom/repack_move.hpp"
+#include "bp/move/custom/trade_move.hpp"
 #include "bp/score/calculation/score_calculator.hpp"
 #include "bp/solver.hpp"
 #include "optimaru/solution/editor.hpp"

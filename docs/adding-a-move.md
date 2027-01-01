@@ -102,6 +102,10 @@ private:
 }  // namespace <ns>
 ```
 
+Examples: [`order_consolidate_move.hpp`](../optimaru/order_picking/cpp/op/move/custom/order_consolidate_move.hpp)
+(lists), [`team_count_move.hpp`](../optimaru/tournament_scheduling/cpp/ts/move/custom/team_count_move.hpp)
+(assignment).
+
 The contract. The first three rules hold for all three base classes, the rest for `MoveOperator`:
 
 - **Use only `rng`**, through the helpers of `optimaru/utils/random.hpp`. The standard library's
@@ -150,8 +154,8 @@ Shares stay fixed unless the use case sets `move_selection.adaptation`
 does not pass it on to its starts. Use `optimaru::solve_parallel_starts`
 ([`solver_config.hpp`](../core/optimaru/solver_config.hpp)) instead: each start builds its own solver
 and registers its own operators, as in
-[`alb/solver.cpp`](../optimaru/assembly_line_balancing/cpp/alb/solver.cpp). Task assigning still calls
-`solve_multistart`, so switch it before you add a move there.
+[`alb/solver.cpp`](../optimaru/assembly_line_balancing/cpp/alb/solver.cpp). If the `solver.cpp` you are
+in calls `engine.solve_multistart(...)`, switch it before you add a move.
 
 With `solve_parallel_starts`:
 

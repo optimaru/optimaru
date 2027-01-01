@@ -114,7 +114,7 @@ again = pj.solve(pj.with_initial_solution(schedule, result), time_limit_seconds=
 | `model/domain.hpp` | the problem, its `optimaru::SolutionTraits` (**assignment** shape: one number per allocation for mode and delay) and the score levels |
 | `score/constraint/` | one component per constraint, and in `schedule_dates.hpp` the dates they share; `constraints.hpp` assembles the default set |
 | `score/calculation/score_calculator.cpp` | the full recompute, the reference the components are checked against |
-| `move/custom/moves.hpp` | `SerialScheduleMove`, an example of a move |
+| `move/custom/serial_schedule_move.hpp` | `SerialScheduleMove`, an example of a move |
 | `move/custom/serial_schedule.hpp` | `serialSchedule` and `serialScheduleInOrder`: turn an order of the allocations into a schedule. A move of your own can call them |
 | `solver.cpp` | the engine setup; register a move in `registerMoves()`. `engineConfig.construction.difficulty` orders the allocations for the start |
 

@@ -40,6 +40,7 @@ public:
     // call it.
     static void prepare(BedPlan& plan);
 
+private:
     // Penalties, as positive numbers, of stay `stayIndex` on `value` (a bed or "no bed"; -1 costs
     // nothing).
     struct SingleImpact {

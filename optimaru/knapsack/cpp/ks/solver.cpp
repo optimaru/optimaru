@@ -10,7 +10,7 @@
 
 #include "ks/construct/construction.hpp"
 #include "ks/constraints.hpp"
-#include "ks/move/custom/moves.hpp"
+#include "ks/move/custom/core_repack_move.hpp"
 #include "ks/score/calculation/score_calculator.hpp"
 #include "optimaru/solver.hpp"
 #include "optimaru/settings.hpp"
@@ -26,19 +26,12 @@ namespace ks {
 namespace {
 
 // The engine settings of both solve() overloads. The construction has already decided every item.
-optimaru::Settings engineConfigOf(const Solver::Config& config, const KnapsackProblem& problem,
-                                  bool seeded) {
+optimaru::Settings buildEngineConfig(const Solver::Config& config, const KnapsackProblem& problem,
+                                     bool seeded) {
     optimaru::Settings engineConfig = optimaru::settings_from(config);
-    engineConfig.acceptance.history_length =
-            config.history_length != 0
-                    ? config.history_length
-                    : std::clamp<std::size_t>(8 * problem.items.size(), 400, 3200);
-    // A limit that comes before late acceptance has converged ends on a descent
-    // (AcceptanceSettings::closing_descent). Not for a length the caller set: that one may converge
-    // at the limit.
-    if (config.history_length == 0) engineConfig.acceptance.closing_descent = 0.1;
-    // A stalled search restarts with twice the history (AcceptanceSettings::history_growth). Not
-    // for a solve that starts from a given solution: a stage would take the place of the kicks.
+    optimaru::set_late_acceptance(engineConfig.acceptance, config.history_length,
+                                  std::clamp<std::size_t>(8 * problem.items.size(), 400, 3200));
+    // Not for a solve that starts from a given solution: a stage would take the place of the kicks.
     if (!seeded) engineConfig.acceptance.history_growth = 2.0;
     // Built by constructSelection, so the construction portfolio
     // (construct/construction_extension.hpp) may replace it.
@@ -87,7 +80,7 @@ void registerMoves(optimaru::Solver<KnapsackProblem>& engine, const Solver::Conf
 // best score.
 Score runEngine(const Solver::Config& config, KnapsackProblem& problem,
                 optimaru::Objective<KnapsackProblem>& calculator, bool seeded) {
-    optimaru::Solver<KnapsackProblem> engine(engineConfigOf(config, problem, seeded));
+    optimaru::Solver<KnapsackProblem> engine(buildEngineConfig(config, problem, seeded));
     if (config.stop_flag) engine.share_stop_flag(config.stop_flag);
     registerMoves(engine, config, problem);
     return engine.solve(problem, calculator);

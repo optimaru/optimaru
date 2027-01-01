@@ -6,7 +6,7 @@
 namespace pdp {
 
 // Straight-line driving meters and seconds (at a fixed average speed), for a plan that gives only
-// coordinates. A copy of vehicle routing's, so that the use cases build independently.
+// coordinates. Vehicle routing has the same class for its own plan.
 class HaversineDrivingTimeCalculator {
 public:
     static constexpr int AVERAGE_SPEED_KMPH = 50;

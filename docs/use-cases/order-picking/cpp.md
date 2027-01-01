@@ -12,7 +12,8 @@ Derived from the Timefold Quickstarts `order-picking` example (Apache-2.0; see t
 | `op/score/constraint/` | one component per constraint. `trolley_loads.hpp` holds `TrolleyLoads`, the walk and the orders of every trolley, which the four read together |
 | `op/constraints.hpp` | `defaultConstraints()`: the default set, which is also the `constraint_info()` catalog |
 | `op/score/calculation/score_calculator.hpp` | the full recompute, the reference the components are checked against; the derived fields of a pick task |
-| `op/solver.hpp`, `op/solver.cpp` | the engine setup, its settings (`Solver::Config`), `OrderConsolidateMove` |
+| `op/move/custom/order_consolidate_move.hpp` | `OrderConsolidateMove` |
+| `op/solver.hpp`, `op/solver.cpp` | the engine setup and its settings (`Solver::Config`) |
 | `main.cpp` | the demo |
 
 `Solver::solve(solution, calculator)` solves with an assembly of your own. It runs one start: `parallel_solver_count` does not apply.

@@ -302,9 +302,9 @@ void bindCanon(py::module_& canon) {
 
     py::class_<cn::DecomposedCalculator>(
             canon, "DecomposedCalculator", py::module_local(),
-            "Pluggable score calculator: assemble canonical constraints — either "
+            "Pluggable score calculator. Assemble canonical constraints "
             "from constraint picks (see optimaru.school_timetabling.constraints) or one by one "
-            "via add(name, ...) — then pass to Solver.solve(table, calc). The "
+            "via add(name, ...), then pass it to Solver.solve(table, calc). The "
             "default set (default_calculator) reproduces canon.calculate_score "
             "exactly.")
             .def(py::init<>())
@@ -512,9 +512,7 @@ void bindCanon(py::module_& canon) {
 }  // namespace
 
 PYBIND11_MODULE(_core, m) {
-    m.doc() =
-            "School timetabling — optimaru engine-backed C++ wrapper "
-            "exposed to Python";
+    m.doc() = "School timetabling: the compiled engine module.";
 
     opy::bind_score<Score>(m);
 

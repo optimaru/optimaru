@@ -333,6 +333,15 @@ Settings settings_from(const Config& config) {
     return settings;
 }
 
+// Late acceptance's history length: the caller's (`given`), or `automatic` when that is 0. The
+// automatic one may be too long to converge before the limit, so the solve ends on a descent
+// (AcceptanceSettings::closing_descent). The caller's may converge at the limit, so it gets none.
+inline void set_late_acceptance(AcceptanceSettings& acceptance, std::size_t given,
+                                std::size_t automatic) {
+    acceptance.history_length = given != 0 ? given : automatic;
+    if (given == 0) acceptance.closing_descent = 0.1;
+}
+
 // Independent parallel starts of a use case's own single-start solve, for solvers that
 // Solver::solve_multistart cannot serve: those that register custom operators, or whose Settings
 // capture the problem.

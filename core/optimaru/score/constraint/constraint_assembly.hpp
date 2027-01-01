@@ -329,8 +329,6 @@ public:
         return std::move(*this);
     }
 
-    // --- inspecting -------------------------------------------------------
-
     bool contains(const std::string& name) const { return instance_count(name) > 0; }
     // How many instances of a name the assembly holds (0 = none).
     std::size_t instance_count(const std::string& name) const {
@@ -372,8 +370,6 @@ public:
         }
         return rows;
     }
-
-    // --- spending ---------------------------------------------------------
 
     // Moves the components into `objective` and leaves this assembly empty.
     void into(DecomposedObjective<Solution>& objective) {

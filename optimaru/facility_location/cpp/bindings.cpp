@@ -38,9 +38,7 @@ void fresh(FacilityLocationProblem& problem) {
 }  // namespace
 
 PYBIND11_MODULE(_core, m) {
-    m.doc() =
-            "Facility location — optimaru engine-backed C++ wrapper "
-            "exposed to Python";
+    m.doc() = "Facility location: the compiled engine module.";
 
     opy::bind_score<Score>(m);
 
@@ -207,8 +205,7 @@ PYBIND11_MODULE(_core, m) {
     names.element = [](const FacilityLocationProblem& s, int i) {
         return py::cast(s.consumers[static_cast<std::size_t>(i)].id);
     };
-    names.value = [](const FacilityLocationProblem& s, int e, int v) -> py::object {
-        (void)e;
+    names.value = [](const FacilityLocationProblem& s, int, int v) -> py::object {
         return py::cast(s.facilities[static_cast<std::size_t>(v)].id);
     };
     opy::bind_placement_analysis<FacilityLocationProblem, Score>(

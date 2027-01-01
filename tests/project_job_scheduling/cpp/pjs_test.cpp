@@ -11,7 +11,7 @@
 
 #include "pjs/model/domain.hpp"
 #include "pjs/constraints.hpp"
-#include "pjs/move/custom/moves.hpp"
+#include "pjs/move/custom/serial_schedule_move.hpp"
 #include "pjs/move/custom/serial_schedule.hpp"
 #include "pjs/score/calculation/score_calculator.hpp"
 #include "pjs/solver.hpp"
