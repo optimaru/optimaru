@@ -92,6 +92,7 @@ void runEngine(const Solver::Config& config, BinPackingProblem& problem,
             return std::make_unique<FillLateAcceptance>(historyLength, initial, live);
         });
     }
+    // One item has nothing to trade places with.
     if (problem.itemCount() >= 2) optimaru::add_own_moves(engine, config);
     engine.solve(problem, calculator);
 }

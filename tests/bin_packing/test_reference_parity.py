@@ -91,11 +91,13 @@ def _with_bins(problem: dict, bins: list[int]) -> dict:
 REFERENCED = [spec() for spec in SPEC_OF.values()]
 
 
-@pytest.mark.parametrize("name", bp.list_constraints())
-def test_a_constraint_has_a_reference(name):
-    """Skipped, not failed: a maintainer writes the reference of a contributed constraint."""
-    if name not in ref.ENGINE_NAME.values():
-        pytest.skip(f"{name} has no independent reference in reference_bin_packing.py yet")
+@pytest.mark.parametrize("row", bp.constraint_info(), ids=lambda row: row.name)
+def test_a_constraint_has_a_reference(row):
+    """A maintainer writes the reference of a contributed constraint, at the latest before it is on by default."""
+    if row.name == "disruption_cost" or row.name in ref.ENGINE_NAME.values():
+        return
+    assert row.default_weight == 0, f"{row.name} is on by default and has no reference in reference_bin_packing.py"
+    pytest.skip(f"{row.name} has no reference in reference_bin_packing.py yet")
 
 
 def _cpp_totals(data: dict) -> dict[str, float]:
@@ -159,7 +161,9 @@ def test_the_score_at_the_default_weights_on_solved_states():
         config.stop.step_limit = 1000
         config.run.random_seed = 42
         bp.solve(core, config=config)
-        _assert_parity(Model.from_core(core).model_dump())
+        dump = Model.from_core(core).model_dump()
+        assert (core.score.hard, core.score.soft) == ref.default_score(dump)
+        _assert_parity(dump)
 
 
 def test_exponent_one_scores_equal_for_any_selection():

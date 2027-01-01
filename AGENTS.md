@@ -118,7 +118,7 @@
 - Before finishing, grep the docs for every name you touched and check each hit against the code. Run the README examples your change affects.
 - Constraint tables (Python name, C++ component, default level and weight, flippability, rewards) must equal `<package>.constraint_info()`.
 - Enterprise tables in the guides and the list in `docs/constraints.md` must equal `enterprise_constraints()`, and so must the counts in `docs/pypi.md` and `CHANGELOG.md` (`tests/test_enterprise_constraints.py`).
-- Counts, CLI flags and defaults in docs must equal the code. Update this file too when a change makes it wrong.
+- Counts, CLI flags and defaults in docs must equal the code. The one rounded count is that of all constraints ("more than 300"), so that a new constraint leaves `README.md` and `docs/pypi.md` alone. Update this file too when a change makes it wrong.
 - `extending.md` of a use case names the version its snippets were compiled and its figures measured on. A solver change does not oblige you to measure again, but a figure you change is measured, and the version moves with it. `tests/test_layout.py` checks the count in its first paragraph and the tests it names; the rest is yours to read. It says constraint, never rule.
 - `docs/extending-step-by-step.md` copies code from `examples/extending/tutorial.cpp` and `docs/move-libraries.md` from `examples/moves/` (`tests/test_tutorial.py` checks). The step-by-step guide's figures are its program's `--measure` output on the version it names.
 - `docs/assets/how-it-solves-light.png` and `-dark.png` are captures of the optimaru.com flowchart: capture them again when its steps change.

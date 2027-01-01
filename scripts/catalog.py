@@ -36,6 +36,11 @@ def class_name(path: Path) -> str:
     return "".join(word.capitalize() for word in path.stem.split("_"))
 
 
+def _require_class(path: Path, text: str) -> None:
+    if not re.search(rf"^class {class_name(path)}\b", text, re.MULTILINE):
+        raise SystemExit(f"{path}: expected `class {class_name(path)}`, named after the file")
+
+
 def _sources(folder: Path, suffix: str) -> list[Path]:
     """The files that hold one class each: not the shared ``common``, nor an editor's hidden ones."""
     return sorted(p for p in folder.glob(f"[a-z]*{suffix}") if p.stem != "common")
@@ -79,7 +84,10 @@ def write_headers(cpp: Path, out: Path) -> list[Path]:
 
 def python_catalog(package: Path) -> str:
     """The text of ``_catalog.py``."""
-    names = [(p.stem, class_name(p)) for p in _sources(package / "_constraints", ".py")]
+    names = []
+    for path in _sources(package / "_constraints", ".py"):
+        _require_class(path, path.read_text(encoding="utf-8"))
+        names.append((path.stem, class_name(path)))
     exported = sorted([cls for _, cls in names]) + sorted(name for name, _ in names)
     return "\n".join(
         [
@@ -117,6 +125,7 @@ def _stub_lines(package: Path) -> str:
     lines = []
     for path in _sources(namespace_of(package / "cpp") / "move" / "custom", ".hpp"):
         text = path.read_text(encoding="utf-8")
+        _require_class(path, text)
         off = "" if _constant(text, "kDefaultOn", path) == "true" else " Off by default."
         doc = f'"""{class_name(path)}: {_constant(text, "kDescription", path)}{off}"""'
         lines.append(f"{_constant(text, 'kSetting', path)}: bool")
