@@ -33,7 +33,8 @@ optimaru::Settings buildEngineConfig(const Solver::Config& config, LeagueSchedul
     engineConfig.run.parallel_starts = 1;
     optimaru::set_late_acceptance(engineConfig.acceptance, config.history_length,
                                   std::clamp<std::size_t>(32 * schedule.matches.size(), 400, 3200));
-    // Not for a solve that starts from a given solution: a stage would take the place of the kicks.
+    // A stalled search starts over with twice the history (AcceptanceSettings::history_growth), but
+    // not from a given solution: that would take the place of a kick.
     if (optimaru::nothing_placed(schedule)) engineConfig.acceptance.history_growth = 2.0;
     engineConfig.moves.change_weight = config.change_weight;
     engineConfig.moves.swap_weight = config.swap_weight;
@@ -146,23 +147,16 @@ void Solver::solve(LeagueSchedule& schedule) {
     }
     optimaru::check_config(config_);
 
-    // Each start is a Solver of its own with its own calculator: the hooks below read the live
-    // calculator, which the engine's own multi-start would share between threads.
-    if (config_.parallel_solver_count > 1) {
-        optimaru::solve_parallel_starts(config_, schedule,
-                                        [](const Config& config, LeagueSchedule& candidate, int) {
-                                            Solver worker(config);
-                                            worker.solve(candidate);
-                                        });
-        return;
-    }
-
-    DecomposedCalculator calculator;
-    addDefaultConstraints(calculator);
-    search(config_, schedule, calculator);
-
-    // The final score: a full recompute on the best solution.
-    schedule.score = ScoreCalculator::score(schedule);
+    // Parallel starts of this solver, not the engine's: the hooks of search() read the live
+    // calculator, and the engine's starts would share them between threads.
+    optimaru::solve_parallel_starts(config_, schedule,
+                                    [](const Config& config, LeagueSchedule& candidate, int) {
+                                        DecomposedCalculator calculator;
+                                        addDefaultConstraints(calculator);
+                                        search(config, candidate, calculator);
+                                        // The final score: a full recompute on the best solution.
+                                        candidate.score = ScoreCalculator::score(candidate);
+                                    });
 }
 
 void Solver::solve(LeagueSchedule& schedule,

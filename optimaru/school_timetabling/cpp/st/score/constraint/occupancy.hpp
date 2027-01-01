@@ -170,16 +170,13 @@ private:
     const optimaru::ViolationSource& b_;
 };
 
-// Who is busy when: the shared context of the constraints about classes, teachers and rooms. It
-// keeps
+// Who is busy when: the shared context of the class, teacher and room constraints. It keeps
 //
 //   - what each slot takes of every class, teacher and room type, from which the conflict and
-//     capacity
-//     constraints price a change without a walk over the slot;
+//     capacity constraints price a change without a walk over the slot;
 //   - the busy periods of each class and teacher, one bit mask per day, and the totals over them
 //     (Metric). A bit flips with the first lesson in and the last one out, so team teaching and
-//     merged
-//     lessons count a period once;
+//     merged lessons count a period once;
 //   - the violated places, for the guided moves.
 //
 // A preview (preview_pass) computes all totals once, for every constraint that asks.

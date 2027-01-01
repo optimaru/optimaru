@@ -226,7 +226,7 @@ Then the whole suite:
 ```sh
 cmake -B build -DOPTIMARU_USE_CASES=employee_scheduling -DOPTIMARU_ENGINE_TESTS=OFF
 cmake --build build -j
-ctest --test-dir build --output-on-failure           # es_demo, es_plugin_test
+ctest --test-dir build --output-on-failure           # es_plugin_test
 uv run pytest -q tests/employee_scheduling tests/test_constraints_contract.py
 ```
 

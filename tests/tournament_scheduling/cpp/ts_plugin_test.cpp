@@ -12,6 +12,7 @@
 #include <utility>
 #include <vector>
 
+#include "optimaru/score/constraint/fairness.hpp"
 #include "optimaru/solution/editor.hpp"
 #include "ts/constraints.hpp"
 #include "ts/model/domain.hpp"
@@ -166,7 +167,7 @@ void verifyPartialAssemblies() {
         addAssignment(s, 2, 1);
         DecomposedCalculator calculator;
         calculator.emplace<AssignmentCountImbalanceCost>();
-        const double expected = -ScoreCalculator::unfairnessFromAggregates(3, 5, 2) * kMediumScale;
+        const double expected = -optimaru::unfairness_from_aggregates(3, 5, 2) * kMediumScale;
         checkScore("assignmentCountImbalanceCost, loads 2 and 1", scoreWith(calculator, s), 0,
                    expected);
     }
@@ -809,26 +810,8 @@ struct TeamCountRun {
     std::vector<int> teams;  // per slot
 };
 
-// The two hard constraints dropped, or kept at weight 0. The score is the same, but only the second
-// has TeamDays; in the first the guided moves keep their own counts (OwnedCounts).
-void assembleWithoutHard(DecomposedCalculator& calculator, bool keepAtZero) {
-    if (keepAtZero) {
-        defaultConstraints()
-                .weight("teamConflictCost", 0)
-                .weight("teamUnavailabilityCost", 0)
-                .into(calculator);
-    } else {
-        defaultConstraints()
-                .drop("teamConflictCost")
-                .drop("teamUnavailabilityCost")
-                .into(calculator);
-    }
-}
-
-enum class Scoring { Defaults, PickedDefaults, HardDropped, HardAtZero };
-
 TeamCountRun solveTeamCountInstance(bool teamCountMoves, optimaru::ScoreChecks checks,
-                                    Scoring scoring = Scoring::Defaults) {
+                                    bool picked = false) {
     TournamentSchedule s = makeBase(7, 18);
     for (int d = 0; d < 18; ++d) {
         for (int i = 0; i < 4; ++i) addAssignment(s, d);
@@ -841,18 +824,14 @@ TeamCountRun solveTeamCountInstance(bool teamCountMoves, optimaru::ScoreChecks c
     config.team_count_moves = teamCountMoves;
 
     DecomposedCalculator calculator;
-    if (scoring == Scoring::PickedDefaults) {
-        addDefaultConstraints(calculator);
-    } else if (scoring != Scoring::Defaults) {
-        assembleWithoutHard(calculator, scoring == Scoring::HardAtZero);
-    }
+    if (picked) addDefaultConstraints(calculator);
     TeamCountRun run;
     try {
         Solver solver(config);
-        if (scoring == Scoring::Defaults) {
-            solver.solve(s);
-        } else {
+        if (picked) {
             solver.solve(s, calculator);
+        } else {
+            solver.solve(s);
         }
     } catch (const optimaru::ScoreMismatchError& e) {
         run.corrupted = true;
@@ -880,57 +859,11 @@ void verifyTeamCountMove() {
 
     // solve(schedule) and the default constraints as picks end on the same schedule from the same
     // seed and steps.
-    const TeamCountRun defaults =
-            solveTeamCountInstance(true, optimaru::ScoreChecks::Off, Scoring::Defaults);
+    const TeamCountRun defaults = solveTeamCountInstance(true, optimaru::ScoreChecks::Off);
     const TeamCountRun picked =
-            solveTeamCountInstance(true, optimaru::ScoreChecks::Off, Scoring::PickedDefaults);
+            solveTeamCountInstance(true, optimaru::ScoreChecks::Off, /*picked=*/true);
     check(defaults.teams == picked.teams,
           "solve(schedule) and the default constraints as picks end on the same schedule");
-
-    // Kept at weight 0, the hard constraints have TeamDays; dropped, they do not.
-    {
-        DecomposedCalculator dropped;
-        assembleWithoutHard(dropped, false);
-        DecomposedCalculator atZero;
-        assembleWithoutHard(atZero, true);
-        check(dropped.shared_context<TeamDays>() == nullptr,
-              "the hard constraints dropped: no TeamDays (the move keeps its own counts)");
-        check(atZero.shared_context<TeamDays>() != nullptr,
-              "the hard constraints at weight 0: TeamDays is bound (the move reads it)");
-    }
-
-    // Both kinds of counts give the same answers, so the same seed ends on the same schedule.
-    const TeamCountRun owned =
-            solveTeamCountInstance(true, optimaru::ScoreChecks::Off, Scoring::HardDropped);
-    const TeamCountRun read =
-            solveTeamCountInstance(true, optimaru::ScoreChecks::Off, Scoring::HardAtZero);
-    check(owned.teams == read.teams,
-          "the move's own counts and TeamDays: the seeded solve ends on the same schedule");
-
-    // The same with unavailable days, where the move also falls back to unavailable replacements
-    // and the run ends short of an optimum, with and without the value hint.
-    for (bool valueHint : {false, true}) {
-        std::vector<std::vector<int>> ends;
-        for (bool keepAtZero : {false, true}) {
-            TournamentSchedule s = buildRandomInstance(/*teams*/ 12, /*days*/ 10, /*perDay*/ 4,
-                                                       /*seed*/ 5);
-            Solver::Config config;
-            config.time_limit = std::chrono::seconds(60);
-            config.step_limit = 20000;
-            config.seed = 7;
-            config.value_hint = valueHint;
-            DecomposedCalculator calculator;
-            assembleWithoutHard(calculator, keepAtZero);
-            Solver solver(config);
-            solver.solve(s, calculator);
-            ends.emplace_back();
-            for (const TeamAssignment& assignment : s.teamAssignments)
-                ends.back().push_back(assignment.team);
-        }
-        check(ends[0] == ends[1],
-              std::string("instance with unavailable days") + (valueHint ? ", value_hint on" : "") +
-                      ": TeamDays and the moves' own counts end on the same schedule");
-    }
 
     const TeamCountRun without = solveTeamCountInstance(false, optimaru::ScoreChecks::Off);
     check(without.loadedTeams > 4 && without.score.soft < -1e6,

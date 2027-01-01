@@ -14,7 +14,6 @@ public:
     static constexpr long TWICE_EARTH_RADIUS_IN_M = 2 * EARTH_RADIUS_IN_M;
 
     static Meters calculateDistance(const Location& from, const Location& to);
-    static Seconds calculateDrivingTime(const Location& from, const Location& to);
 
     // Gives the plan as many profiles as its longer matrix list holds (at least one) and fills
     // every empty matrix from the coordinates.

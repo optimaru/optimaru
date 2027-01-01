@@ -33,11 +33,12 @@ namespace optimaru {
 // Constructions of your own (docs/build-extensions.md, "Constructions of your own"). A use case or
 // a plugin implements ConstructionExtension for the solution type and registers it with
 // register_construction_extension. With ConstructionSettings::portfolio on, a solve collects the
-// use case's own construction (entry 0) and the registered ones in a ConstructionPortfolio, and
-// then
-//   Rotate: start i of a multi-start run uses entry i mod n;
-//   Best:   every start runs every entry within the budget (portfolio_seconds) and keeps the best
-//           (the earlier entry on ties).
+// use case's own construction (entry 0) and the registered ones in a ConstructionPortfolio:
+//
+//   Rotate  start i of a multi-start run uses entry i mod n
+//   Best    every start runs every entry within the budget (portfolio_seconds) and keeps the best
+//           (the earlier entry on ties)
+//
 // With the portfolio Off, the default, nothing here runs.
 
 // What an extension fills: named constructions, in the order added.

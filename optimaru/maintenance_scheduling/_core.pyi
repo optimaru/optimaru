@@ -102,9 +102,9 @@ def calculate_score(schedule: MaintenanceSchedule) -> Score:
 def plus_business_days(start_date: int, business_days: int) -> int:
     """The exclusive end epoch day after business_days working days from start_date, weekends skipped."""
 
-def generate_demo_data(size: str = "SMALL", from_date: int | None = None) -> MaintenanceSchedule:
+def generate_demo_data(size: str = "SMALL", from_date: int = 20458) -> MaintenanceSchedule:
     """A demo instance (always the same). SMALL: 3 crews, 8 weeks, 14 jobs; LARGE: 5 crews, 16 weeks, 48 jobs.
-    from_date defaults to next Monday; pass a fixed Monday (epoch day) for reproducible tests.
+    from_date is the first day, a Monday as an epoch day; the default is 2026-01-05.
     """
 
 class SolverConfig:

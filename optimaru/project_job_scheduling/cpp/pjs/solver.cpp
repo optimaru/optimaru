@@ -120,21 +120,15 @@ void Solver::solve(ProjectJobSchedule& schedule) {
 
     // Parallel starts of this solver, not the engine's: the guided moves read the working solution,
     // so every start needs its own copy of the schedule and its own hint.
-    if (config_.parallel_solver_count > 1) {
-        const auto solveOne = [](const Config& config, ProjectJobSchedule& candidate, int) {
-            Solver(config).solve(candidate);
-        };
-        optimaru::solve_parallel_starts(config_, schedule, solveOne);
-        return;
-    }
-
-    DecomposedCalculator calculator;
-    addDefaultConstraints(calculator);
-    // The default weights are whole numbers, so the fold decodes exactly.
-    runEngine(config_, schedule, calculator, fromEngineScore);
-
-    // A full recompute of the best solution, with the derived dates.
-    ScoreCalculator::score(schedule);
+    optimaru::solve_parallel_starts(config_, schedule,
+                                    [](const Config& config, ProjectJobSchedule& candidate, int) {
+                                        DecomposedCalculator calculator;
+                                        addDefaultConstraints(calculator);
+                                        // Whole default weights: the fold decodes exactly.
+                                        runEngine(config, candidate, calculator, fromEngineScore);
+                                        // The final score: a full recompute, with the dates.
+                                        candidate.score = ScoreCalculator::score(candidate);
+                                    });
 }
 
 void Solver::solve(ProjectJobSchedule& schedule,

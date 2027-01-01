@@ -298,13 +298,17 @@ void checkSchedulesAndLoads(VehicleRoutePlan& plan) {
     }
 }
 
+void preparePlan(VehicleRoutePlan& plan) {
+    checkVisitGroups(plan);
+    checkProfileVisits(plan);
+    checkSchedulesAndLoads(plan);
+}
+
 namespace {
 
 // Built once per solve: the construction and the group operators read the same object.
 std::shared_ptr<const VisitGroups> visitGroupsOf(VehicleRoutePlan& plan) {
-    checkVisitGroups(plan);
-    checkProfileVisits(plan);
-    checkSchedulesAndLoads(plan);
+    preparePlan(plan);
     auto groups = std::make_shared<VisitGroups>();
     groups->build(plan);
     return groups;
@@ -477,9 +481,7 @@ Score levelScore(const optimaru::DecomposedObjective<VehicleRoutePlan>& calculat
 
 void Solver::solve(VehicleRoutePlan& plan) {
     // Check before anything in the plan changes.
-    checkVisitGroups(plan);
-    checkProfileVisits(plan);
-    checkSchedulesAndLoads(plan);
+    preparePlan(plan);
     optimaru::check_config(config_);
     // With an empty unassigned list the construction places every visit that is in no route. It
     // leaves one unassigned when every place would cost hard.
@@ -523,9 +525,7 @@ void Solver::solve(VehicleRoutePlan& plan,
 
 void Solver::solve(VehicleRoutePlan& plan, const CalculatorFactory& makeCalculator) {
     // Check before a calculator is made or a start runs.
-    checkVisitGroups(plan);
-    checkProfileVisits(plan);
-    checkSchedulesAndLoads(plan);
+    preparePlan(plan);
     optimaru::check_config(config_);
     // An empty plan is only scored.
     const bool empty = plan.visits.empty() || plan.vehicles.empty();
@@ -551,9 +551,7 @@ void Solver::solve(VehicleRoutePlan& plan, const CalculatorFactory& makeCalculat
 }
 
 Score calculateScore(VehicleRoutePlan& plan) {
-    checkVisitGroups(plan);
-    checkProfileVisits(plan);
-    checkSchedulesAndLoads(plan);
+    preparePlan(plan);
     ScoreCalculator::updateShadowVariables(plan);
     DecomposedCalculator calculator;
     addDefaultConstraints(calculator);

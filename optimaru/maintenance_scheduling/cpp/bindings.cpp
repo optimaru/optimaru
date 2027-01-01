@@ -218,7 +218,7 @@ PYBIND11_MODULE(_core, m) {
 
     m.def(
             "generate_demo_data",
-            [](const std::string& size, std::optional<std::int64_t> fromDate) {
+            [](const std::string& size, std::int64_t fromDate) {
                 DemoData demoData;
                 if (size == "SMALL")
                     demoData = DemoData::SMALL;
@@ -226,13 +226,11 @@ PYBIND11_MODULE(_core, m) {
                     demoData = DemoData::LARGE;
                 else
                     throw py::value_error("size must be 'SMALL' or 'LARGE'");
-                const std::int64_t from =
-                        fromDate.has_value() ? *fromDate : nextMonday(todayEpochDay());
-                return generateDemoData(demoData, from);
+                return generateDemoData(demoData, fromDate);
             },
-            py::arg("size") = "SMALL", py::arg("from_date") = py::none(),
-            "A demo instance (deterministic, seed 17). from_date defaults to "
-            "the next Monday; pass a fixed Monday epoch day for reproducibility.");
+            py::arg("size") = "SMALL", py::arg("from_date") = 20458,
+            "A demo instance (deterministic, seed 17). from_date is the first day, a Monday as an "
+            "epoch day; the default is 2026-01-05.");
 
     py::class_<Solver::Config> config(m, "SolverConfig", py::module_local());
 

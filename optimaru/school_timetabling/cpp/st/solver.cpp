@@ -28,13 +28,6 @@ void Solver::solve(Timetable& table) {
                     : std::clamp<std::size_t>(8 * table.lessons.size(), 400, 3200);
     engineConfig.moves.change_weight = config_.change_weight;
     engineConfig.moves.swap_weight = config_.swap_weight;
-    // Automatic: a budget share of 0.2 where it pays (see Config), else off. settings_from() has
-    // copied a weight >= 0.
-    if (config_.ruin_recreate_as_move_weight < 0.0) {
-        const int cells = table.slotRoomCount();
-        engineConfig.strategies.ruin_recreate_weight =
-                (cells >= 900 && cells <= 1300) ? 0.2 / cells : 0.0;
-    }
     engineConfig.strategies.descent_weight = config_.descent_weight;
     engineConfig.strategies.descent_max_sweeps = config_.descent_max_sweeps;
 

@@ -17,7 +17,7 @@ int addLocation(VehicleRoutePlan& plan, double latitude, double longitude) {
 
 namespace {
 
-// A uniform location in the demo's box. Two statements, because the evaluation order of call
+// A uniform location in a box around Firenze. Two statements, because the evaluation order of call
 // arguments depends on the compiler.
 int addRandomLocation(VehicleRoutePlan& plan, std::mt19937_64& rng) {
     const double latitude = optimaru::random_real(rng, 43.751466, 43.809291);
@@ -31,7 +31,6 @@ VehicleRoutePlan buildRandomInstance(int visitCount, int vehicleCount, std::uint
     VehicleRoutePlan plan;
     plan.name = "random-demo";
     std::mt19937_64 rng(seed);
-    // Bounding box around Firenze.
     const int serviceMinutes[] = {10, 20, 30, 40};
 
     for (int v = 0; v < vehicleCount; ++v) {

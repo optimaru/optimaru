@@ -142,15 +142,6 @@ std::int64_t ScoreCalculator::pairHardPenalty(const Shift& a, const Shift& b) {
     return p;
 }
 
-double ScoreCalculator::unfairnessFromAggregates(std::int64_t sumOfLoads, std::int64_t sumOfSquares,
-                                                 int itemCount) {
-    return optimaru::unfairness_from_aggregates(sumOfLoads, sumOfSquares, itemCount);
-}
-
-double ScoreCalculator::unfairness(const std::vector<long>& loads) {
-    return optimaru::unfairness(loads);
-}
-
 Score ScoreCalculator::score(EmployeeSchedule& schedule) {
     prepare(schedule);
     Score score;
@@ -188,7 +179,8 @@ Score ScoreCalculator::score(EmployeeSchedule& schedule) {
             sum += c;
             sumSq += c * c;
         }
-        score.soft -= unfairnessFromAggregates(sum, sumSq, static_cast<int>(employees.size()));
+        score.soft -= optimaru::unfairness_from_aggregates(sum, sumSq,
+                                                           static_cast<int>(employees.size()));
     }
 
     schedule.score = score;

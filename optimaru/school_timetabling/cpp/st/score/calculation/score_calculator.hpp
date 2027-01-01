@@ -17,8 +17,8 @@ namespace st {
 //   soft  teacherRoomChangeCost       pairs of a teacher's lessons in different rooms
 //         teacherTimeEfficiencyCost   pairs of a teacher's lessons in consecutive periods of a day,
 //                                     counted negative (a reward)
-//         classSubjectRepeatCost      pairs of a group's lessons of one subject in consecutive
-//         periods
+//         classSubjectRepeatCost      pairs of a group's lessons of one subject in
+//                                     consecutive periods
 class ScoreCalculator {
 public:
     static Score score(Timetable& table);

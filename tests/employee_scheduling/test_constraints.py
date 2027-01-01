@@ -100,6 +100,8 @@ def test_min_rest_cost():
     # 22:00 to 03:00 is 300 minutes of rest: 600 - 300.
     short_rest = [(0, 20, 2, "L", "", 0), (1, 3, 2, "L", "", 0)]
     assert raw(roster(workers(1), short_rest), MinRestCost()) == [300.0]
+    # A shift that starts at midnight, when the other ends: no rest at all.
+    assert raw(roster(workers(1), [(0, 16, 8, "L", "", 0), (1, 0, 8, "L", "", 0)]), MinRestCost()) == [600.0]
     # 09-17 on two days in a row leaves 960 minutes: enough for 600, 40 short of 1000.
     assert raw(roster(workers(1), days(0, [0, 1])), MinRestCost()) == [0.0]
     assert raw(roster(workers(1), days(0, [0, 1])), MinRestCost(min_gap_minutes=1000)) == [40.0]
@@ -132,6 +134,8 @@ def test_shift_count_imbalance_cost():
     # Counts [2, 1, 1]: sqrt(6 - 16/3) = 0.816497.
     uneven = days(0, [0, 3]) + days(1, [6]) + days(2, [9])
     assert raw(roster(workers(3), uneven), ShiftCountImbalanceCost()) == [pytest.approx(0.816497, abs=1e-12)]
+    # Workers without a shift count: [2, 0, 0] is sqrt(4 - 4/3) = 1.63299.
+    assert raw(roster(workers(3), days(0, [0, 3])), ShiftCountImbalanceCost()) == [pytest.approx(1.63299, abs=1e-12)]
     even = days(0, [0]) + days(1, [3]) + days(2, [6])
     assert raw(roster(workers(3), even), ShiftCountImbalanceCost()) == [0.0]
 

@@ -70,7 +70,8 @@ void runEngine(const Solver::Config& config, FacilityLocationProblem& problem,
     engineConfig.moves.swap_weight = config.swap_weight;
     engineConfig.strategies.descent_weight = config.descent_weight;
     engineConfig.custom_moves.share = config.custom_move_probability;
-    // Not for a solve that starts from a given solution: it has no worse score to start over from.
+    // A stalled search starts over with twice the history (AcceptanceSettings::history_growth), but
+    // not from a given solution: that would take the place of a kick.
     if (optimaru::nothing_placed(problem)) engineConfig.acceptance.history_growth = 2.0;
 
     // Squared distance in degrees between consumers: only the order matters. `problem` outlives the
@@ -132,22 +133,14 @@ void Solver::solve(FacilityLocationProblem& problem) {
 
     // Parallel starts of this solver, not the engine's: the custom moves have state and are
     // registered per engine, so the engine's worker threads would not have them.
-    if (config_.parallel_solver_count > 1) {
-        optimaru::solve_parallel_starts(
-                config_, problem,
-                [](const Config& config, FacilityLocationProblem& candidate, int) {
-                    Solver worker(config);
-                    worker.solve(candidate);
-                });
-        return;
-    }
-
-    DecomposedCalculator calculator;
-    addDefaultConstraints(calculator);
-    runEngine(config_, problem, calculator);
-
-    // The final score: a full recompute on the best solution.
-    problem.score = ScoreCalculator::score(problem);
+    optimaru::solve_parallel_starts(
+            config_, problem, [](const Config& config, FacilityLocationProblem& candidate, int) {
+                DecomposedCalculator calculator;
+                addDefaultConstraints(calculator);
+                runEngine(config, candidate, calculator);
+                // The final score: a full recompute on the best solution.
+                candidate.score = ScoreCalculator::score(candidate);
+            });
 }
 
 void Solver::solve(FacilityLocationProblem& problem,

@@ -6,7 +6,6 @@
 #include <memory>
 #include <random>
 #include <utility>
-#include <vector>
 
 #include "optimaru/solver.hpp"
 #include "optimaru/settings.hpp"
@@ -45,68 +44,21 @@ optimaru::Settings buildEngineConfig(const Solver::Config& config,
     return engineConfig;
 }
 
-// Change values for an assembly without TeamDays: the same draws as contextValueHint() below, with
-// the day's teams counted from the working solution, which the engine edits in place. O(slots of
-// the day + teams) per call. It has a scratch vector, so one hint serves one search thread.
-std::function<int(std::mt19937_64&, int)> solutionValueHint(const TournamentSchedule& schedule) {
-    struct State {
-        const TournamentSchedule* solution;
-        int teamCount;
-        std::vector<std::vector<int>> assignmentsOfDay;
-        std::vector<char> unavailable;  // (day, team) -> any UnavailabilityPenalty fact
-        std::vector<char> playing;      // team -> holds a slot on the day asked about
-    };
-    auto state = std::make_shared<State>();
-    state->solution = &schedule;
-    state->teamCount = schedule.teamCount();
-    state->assignmentsOfDay.resize(static_cast<std::size_t>(schedule.dayCount()));
-    for (int i = 0; i < static_cast<int>(schedule.teamAssignments.size()); ++i)
-        state->assignmentsOfDay[schedule.teamAssignments[i].day].push_back(i);
-    state->unavailable.assign(static_cast<std::size_t>(schedule.dayCount()) * state->teamCount, 0);
-    for (const UnavailabilityPenalty& penalty : schedule.unavailabilityPenalties)
-        state->unavailable[static_cast<std::size_t>(penalty.day) * state->teamCount +
-                           penalty.team] = 1;
-    state->playing.assign(static_cast<std::size_t>(state->teamCount), 0);
-
-    return [state](std::mt19937_64& rng, int entityIndex) -> int {
-        State& st = *state;
-        const std::vector<TeamAssignment>& slots = st.solution->teamAssignments;
-        const int day = slots[entityIndex].day;
-        const std::vector<int>& ofDay = st.assignmentsOfDay[day];
-        for (int a : ofDay) {
-            if (slots[a].team >= 0) st.playing[slots[a].team] = 1;
-        }
-        const char* unavailable = &st.unavailable[static_cast<std::size_t>(day) * st.teamCount];
-        int picked = -1;
-        std::uint32_t seen = 0;
-        for (int u = 0; u < st.teamCount; ++u) {
-            if (st.playing[u] != 0 || unavailable[u] != 0) continue;
-            if (rng() % ++seen == 0) picked = u;
-        }
-        for (int a : ofDay) {
-            if (slots[a].team >= 0) st.playing[slots[a].team] = 0;
-        }
-        return picked;
-    };
-}
-
 // Registers the use case's own moves (config.custom_moves in Python). To add one: write it in
-// move/custom/ and register it here, behind a switch of the Config. `counts` are what the team
-// count move reads.
-template <typename Counts>
+// move/custom/ and register it here, behind a switch of the Config.
 void registerMoves(optimaru::Solver<TournamentSchedule>& engine, const Solver::Config& config,
-                   const TournamentSchedule& schedule, Counts counts) {
-    if (config.team_count_moves) {
-        auto teamCount = makeTeamCountMove(schedule, std::move(counts));
+                   const TournamentSchedule& schedule, const TeamDays* days) {
+    if (config.team_count_moves && days != nullptr) {
+        auto teamCount = makeTeamCountMove(schedule, days);
         if (teamCount) engine.add_move_operator(std::move(teamCount), kTeamCountWeight);
     }
 }
 
 // Change values from TeamDays: uniform among the teams that are available on the assignment's day
 // and do not play it (so never the current team). -1 leaves the draw to the engine when there is
-// none. Draws exactly as solutionValueHint() above, which ts_plugin_test checks: change both.
-std::function<int(std::mt19937_64&, int)> contextValueHint(const TournamentSchedule& schedule,
-                                                           const TeamDays* days) {
+// none.
+std::function<int(std::mt19937_64&, int)> availableTeamHint(const TournamentSchedule& schedule,
+                                                            const TeamDays* days) {
     const TournamentSchedule* solution = &schedule;
     const int teamCount = schedule.teamCount();
     return [solution, days, teamCount](std::mt19937_64& rng, int entityIndex) -> int {
@@ -121,23 +73,20 @@ std::function<int(std::mt19937_64&, int)> contextValueHint(const TournamentSched
     };
 }
 
-// The search of both solve() overloads. The guided moves read the assembly's TeamDays; without it
-// (picks without the two hard constraints) they keep the same counts themselves.
+// The search of both solve() overloads.
 void search(const Solver::Config& config, TournamentSchedule& schedule,
             optimaru::DecomposedObjective<TournamentSchedule>& calculator) {
-    const TeamDays* days = calculator.shared_context<TeamDays>();
     optimaru::Settings engineConfig = buildEngineConfig(config, schedule);
-    if (config.value_hint) {
-        engineConfig.selection.value_hint =
-                days != nullptr ? contextValueHint(schedule, days) : solutionValueHint(schedule);
-    }
+
+    // The value hint and TeamCountMove read the counts of TeamDays. An assembly without both hard
+    // constraints has no such context, and is searched without them.
+    const TeamDays* days = calculator.shared_context<TeamDays>();
+    if (config.value_hint && days != nullptr)
+        engineConfig.selection.value_hint = availableTeamHint(schedule, days);
+
     optimaru::Solver<TournamentSchedule> engine(std::move(engineConfig));
     if (config.stop_flag) engine.share_stop_flag(config.stop_flag);
-    if (days != nullptr) {
-        registerMoves(engine, config, schedule, ContextCounts(days));
-    } else {
-        registerMoves(engine, config, schedule, OwnedCounts(schedule));
-    }
+    registerMoves(engine, config, schedule, days);
     engine.solve(schedule, calculator);
 }
 
@@ -151,24 +100,16 @@ void Solver::solve(TournamentSchedule& schedule) {
     }
     optimaru::check_config(config_);
 
-    // Each start is a Solver of its own, with its own calculator: the move and the value hint read
-    // their start's solution, so the engine's multi-start, which shares one config, does not work
-    // here.
-    if (config_.parallel_solver_count > 1) {
-        optimaru::solve_parallel_starts(
-                config_, schedule, [](const Config& config, TournamentSchedule& candidate, int) {
-                    Solver worker(config);
-                    worker.solve(candidate);
-                });
-        return;
-    }
-
-    DecomposedCalculator calculator;
-    addDefaultConstraints(calculator);
-    search(config_, schedule, calculator);
-
-    // The final score: a full recompute on the best solution.
-    schedule.score = ScoreCalculator::score(schedule);
+    // Parallel starts of this solver, not the engine's: the move and the value hint read their
+    // start's solution and calculator, and the engine's starts share one config.
+    optimaru::solve_parallel_starts(config_, schedule,
+                                    [](const Config& config, TournamentSchedule& candidate, int) {
+                                        DecomposedCalculator calculator;
+                                        addDefaultConstraints(calculator);
+                                        search(config, candidate, calculator);
+                                        // The final score: a full recompute on the best solution.
+                                        candidate.score = ScoreCalculator::score(candidate);
+                                    });
 }
 
 void Solver::solve(TournamentSchedule& schedule,

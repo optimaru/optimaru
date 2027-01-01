@@ -298,7 +298,7 @@ class SolverConfig:
         """
         greedy_repair_budget_fraction: float
         """The share of the time budget kept for a greedy repair of hard violations after the search, in [0, 0.9).
-        Default 0.0 (off).
+        At 0.0, the default, the repair runs only when the search stops before the time limit.
         """
 
     construction: Construction

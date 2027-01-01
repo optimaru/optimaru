@@ -59,17 +59,18 @@ public:
     // Runs prepare() first.
     static Breakdown computeBreakdown(MeetingSchedule& schedule);
 
+    // Checks the schedule and fills the derived tables of MeetingSchedule. Runs once per schedule
+    // and must run before scoring. Throws std::invalid_argument for a bad index, a duration below 1
+    // or two assignments of one meeting.
+    static void prepare(MeetingSchedule& schedule);
+
+private:
     // Folds medium into soft with kMediumFold.
     static Score toScore(const Breakdown& breakdown) {
         return kMediumFold.to_engine(-breakdown.hardTotal(),
                                      -static_cast<double>(breakdown.mediumTotal()),
                                      -static_cast<double>(breakdown.softTotal()));
     }
-
-    // Checks the schedule and fills the derived tables of MeetingSchedule. Runs once per schedule
-    // and must run before scoring. Throws std::invalid_argument for a bad index, a duration below 1
-    // or two assignments of one meeting.
-    static void prepare(MeetingSchedule& schedule);
 };
 
 }  // namespace ms

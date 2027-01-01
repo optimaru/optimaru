@@ -31,7 +31,8 @@ optimaru::Settings buildEngineConfig(const Solver::Config& config, const Knapsac
     optimaru::Settings engineConfig = optimaru::settings_from(config);
     optimaru::set_late_acceptance(engineConfig.acceptance, config.history_length,
                                   std::clamp<std::size_t>(8 * problem.items.size(), 400, 3200));
-    // Not for a solve that starts from a given solution: a stage would take the place of the kicks.
+    // A stalled search starts over with twice the history (AcceptanceSettings::history_growth), but
+    // not from a given solution: that would take the place of a kick.
     if (!seeded) engineConfig.acceptance.history_growth = 2.0;
     // Built by constructSelection, so the construction portfolio
     // (construct/construction_extension.hpp) may replace it.

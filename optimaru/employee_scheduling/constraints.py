@@ -38,8 +38,6 @@ from .._constraint import Disruption as Disruption
 from .._enterprise_constraint import EnterpriseConstraint
 from .._enterprise_constraint import enterprise_constraints as _enterprise_constraints
 from .._scoring import Score, instance_keys, score_costs
-from ._constraints._common import _EsConstraint as _EsConstraint
-from ._constraints._common import _Scoped as _Scoped
 from ._core import CONSTRAINT_NAMES
 from ._core import MAX_DAY as MAX_DAY
 

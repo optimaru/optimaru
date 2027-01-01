@@ -17,8 +17,7 @@ NAME = "maintenance-scheduling"
 PACKAGE = "optimaru.maintenance_scheduling"
 CPSAT_CAVEAT = ""
 
-#: A fixed Monday (epoch day) so instances are reproducible; the demo
-#: generator otherwise starts from "next Monday".
+#: The first day of the instances as an epoch day: 2026-01-01, a Thursday.
 FROM_DATE = 20_454
 
 

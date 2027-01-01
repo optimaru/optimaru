@@ -30,7 +30,7 @@ The example is `weekendSpanCost`: the Saturdays and Sundays between the first an
 import optimaru.maintenance_scheduling as mnt
 from optimaru.maintenance_scheduling.constraints import AfterIdealEndDateCost, TagConflictCost, get_constraints
 
-schedule = mnt.generate_demo_data("LARGE", 20_454)  # a fixed Monday; the default is next Monday
+schedule = mnt.generate_demo_data("LARGE")
 changed = {"after_ideal_end_date_cost", "tag_conflict_cost", "before_ideal_end_date_cost"}
 picks = [
     *[spec for spec in get_constraints() if spec.name not in changed],  # the others as they are

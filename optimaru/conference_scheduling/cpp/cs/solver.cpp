@@ -151,21 +151,14 @@ void Solver::solve(ConferenceSchedule& schedule) {
 
     // The parallel starts run here, because the engine's own multi-start would give each one
     // unsegmented run.
-    if (config_.parallel_solver_count > 1) {
-        optimaru::solve_parallel_starts(
-                config_, schedule, [](const Config& config, ConferenceSchedule& candidate, int) {
-                    Solver worker(config);
-                    worker.solve(candidate);
-                });
-        return;
-    }
-
-    DecomposedCalculator calculator;
-    addDefaultConstraints(calculator);
-    searchSegments(config_, schedule, calculator);
-
-    // The final score: a full recompute on the best solution.
-    schedule.score = ScoreCalculator::score(schedule);
+    optimaru::solve_parallel_starts(config_, schedule,
+                                    [](const Config& config, ConferenceSchedule& candidate, int) {
+                                        DecomposedCalculator calculator;
+                                        addDefaultConstraints(calculator);
+                                        searchSegments(config, candidate, calculator);
+                                        // The final score: a full recompute on the best solution.
+                                        candidate.score = ScoreCalculator::score(candidate);
+                                    });
 }
 
 void Solver::solve(ConferenceSchedule& schedule,

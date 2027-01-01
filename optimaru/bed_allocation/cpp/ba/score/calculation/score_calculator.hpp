@@ -18,8 +18,8 @@ namespace ba {
 //   hard    mixedGenderRoomCost              -1000 * shared, per mixed pair in one SAME_GENDER room
 //   hard    departmentMinAgeCost             -100 * n, younger than minimumAge
 //   hard    departmentMaxAgeCost             -100 * n, older than maximumAge
-//   hard    requiredPatientEquipmentCost     -50 * n * (required items the room has), when it lacks
-//   one
+//   hard    requiredPatientEquipmentCost     -50 * n * (required items the room has), when it
+//                                            lacks one
 //   medium  unassignedStaysCost              -1 * n, on "no bed"
 //   soft    preferredMaxRoomCapacityCost     -8 * n, room larger than preferred
 //   soft    departmentSpecialtyCost          -10 * n, specialty not offered

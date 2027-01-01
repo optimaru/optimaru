@@ -63,7 +63,6 @@ from ._core import (
     list_constraints,
     recommend_placements,
 )
-from .constraints import get_constraints
 from .models import PdpInput, PdpRequest, PdpSolution, disruption, solve_request, with_initial_solution
 
 # The settings by stage of the solve (optimaru._config): config.stop, config.perturbation, ...

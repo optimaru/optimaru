@@ -313,7 +313,7 @@ def default_constraints() -> list[ConstraintModelBase]:
 class _Construction(StrictModel):
     employee_greedy: bool = True
     # The share of the time budget kept for a greedy repair of hard violations after the search; the total time
-    # stays within the limit. 0 = off.
+    # stays within the limit. At 0 the repair runs only when the search stops before the time limit.
     greedy_repair_budget_fraction: float = Field(default=0.0, ge=0.0, lt=0.9)
 
 

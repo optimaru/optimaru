@@ -516,9 +516,7 @@ PYBIND11_MODULE(_core, m) {
     m.def(
             "constraint_costs",
             [](VehicleRoutePlan& plan, const py::object& constraints) {
-                checkVisitGroups(plan);
-                checkProfileVisits(plan);
-                checkSchedulesAndLoads(plan);
+                preparePlan(plan);
                 DecomposedCalculator objective;
                 ConstraintAssembly picks =
                         opy::apply_constraints([] { return defaultConstraints(); }, constraints);
@@ -565,9 +563,7 @@ PYBIND11_MODULE(_core, m) {
     opy::bind_placement_analysis<VehicleRoutePlan, Score>(
             m, "plan",
             [](VehicleRoutePlan& plan, const py::object& constraints) {
-                checkVisitGroups(plan);
-                checkProfileVisits(plan);
-                checkSchedulesAndLoads(plan);
+                preparePlan(plan);
                 auto objective = std::make_unique<DecomposedCalculator>();
                 ConstraintAssembly picks =
                         opy::apply_constraints([] { return defaultConstraints(); }, constraints);

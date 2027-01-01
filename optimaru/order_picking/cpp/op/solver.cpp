@@ -57,19 +57,28 @@ optimaru::Settings buildEngineConfig(const Solver::Config& config,
     return engineConfig;
 }
 
-}  // namespace
-
 // The use case's own moves (in Python: config.custom_moves), entries of the step's move table
 // (core/optimaru/move/move_table.hpp). To add one: write it in move/custom/ and register it here,
 // behind a switch of the Config.
-static void registerMoves(optimaru::Solver<OrderPickingSolution>& engine,
-                          const Solver::Config& config, const DecomposedCalculator& calculator) {
+void registerMoves(optimaru::Solver<OrderPickingSolution>& engine, const Solver::Config& config,
+                   const DecomposedCalculator& calculator) {
     // Null when the caller's assembly has none of the four components that keep the tables.
     const auto* loads = calculator.shared_context<detail::TrolleyLoads>();
     if (config.order_consolidate_moves && loads != nullptr) {
         engine.add_move_operator(std::make_unique<OrderConsolidateMove>(loads));
     }
 }
+
+// The search of both solve() overloads, on the default assembly or the caller's.
+void runEngine(const Solver::Config& config, OrderPickingSolution& solution,
+               DecomposedCalculator& calculator) {
+    optimaru::Solver<OrderPickingSolution> engine(buildEngineConfig(config, solution));
+    if (config.stop_flag) engine.share_stop_flag(config.stop_flag);
+    registerMoves(engine, config, calculator);
+    engine.solve(solution, calculator);
+}
+
+}  // namespace
 
 void Solver::solve(OrderPickingSolution& solution) {
     checkLayout(solution);
@@ -81,32 +90,16 @@ void Solver::solve(OrderPickingSolution& solution) {
 
     // Parallel starts of this solver, not the engine's: the order-consolidation move reads its own
     // start's calculator.
-    if (config_.parallel_solver_count > 1) {
-        {
-            // One distance table for every start; the candidates are copies that share it.
-            const ActiveDistances distances(solution);
-            optimaru::solve_parallel_starts(
-                    config_, solution,
-                    [](const Config& config, OrderPickingSolution& candidate, int) {
-                        Solver worker(config);
-                        worker.solve(candidate);
-                    });
-        }
-        // As below: a full recompute off the layout.
-        solution.score = ScoreCalculator::score(solution);
-        return;
-    }
-
     {
-        // Every distance of the search is a lookup in the solve's table.
+        // Every distance of the search is a lookup in one table, which the starts share.
         const ActiveDistances distances(solution);
-        optimaru::Settings engineConfig = buildEngineConfig(config_, solution);
-        DecomposedCalculator calculator;
-        addDefaultConstraints(calculator);
-        optimaru::Solver<OrderPickingSolution> engine(std::move(engineConfig));
-        if (config_.stop_flag) engine.share_stop_flag(config_.stop_flag);
-        registerMoves(engine, config_, calculator);
-        engine.solve(solution, calculator);
+        optimaru::solve_parallel_starts(
+                config_, solution, [](const Config& config, OrderPickingSolution& candidate, int) {
+                    DecomposedCalculator calculator;
+                    addDefaultConstraints(calculator);
+                    runEngine(config, candidate, calculator);
+                    candidate.score = ScoreCalculator::score(candidate);
+                });
     }
 
     // The final score: a full recompute on the best solution, off the layout and not the solve's
@@ -120,10 +113,7 @@ void Solver::solve(OrderPickingSolution& solution,
     checkLayout(solution);
     if (!solution.pickTasks.empty() && !solution.trolleys.empty()) {
         const ActiveDistances distances(solution);
-        optimaru::Solver<OrderPickingSolution> engine(buildEngineConfig(config_, solution));
-        if (config_.stop_flag) engine.share_stop_flag(config_.stop_flag);
-        registerMoves(engine, config_, calculator);
-        engine.solve(solution, calculator);
+        runEngine(config_, solution, calculator);
     }
 
     // Score the best solution with the caller's assembly. The calculator stays on it, so

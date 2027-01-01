@@ -10,13 +10,6 @@
 
 namespace ts {
 
-// The components' default weights, checked to be integral and on the level they are summed into.
-
-double ScoreCalculator::unfairnessFromAggregates(std::int64_t sumOfLoads, std::int64_t sumOfSquares,
-                                                 int itemCount) {
-    return optimaru::unfairness_from_aggregates(sumOfLoads, sumOfSquares, itemCount);
-}
-
 double ScoreCalculator::unfairness(const std::vector<std::int64_t>& loads) {
     return optimaru::unfairness(loads);
 }
@@ -85,7 +78,7 @@ Score ScoreCalculator::score(TournamentSchedule& schedule) {
         balSumSq += teamLoad[t] * teamLoad[t];
         ++balN;
     }
-    const double medium = unfairnessFromAggregates(balSum, balSumSq, balN);
+    const double medium = optimaru::unfairness_from_aggregates(balSum, balSumSq, balN);
 
     // confrontationCountImbalanceCost: every pair of assignments of two different teams on a day is
     // one confrontation; pairs without any are left out.
@@ -105,7 +98,7 @@ Score ScoreCalculator::score(TournamentSchedule& schedule) {
             ++confN;
         }
     }
-    const double soft = unfairnessFromAggregates(confSum, confSumSq, confN);
+    const double soft = optimaru::unfairness_from_aggregates(confSum, confSumSq, confN);
 
     score.hard = -(kHardWeight<TeamConflictCost> * teamConflicts +
                    kHardWeight<TeamUnavailabilityCost> * unavailableHits);

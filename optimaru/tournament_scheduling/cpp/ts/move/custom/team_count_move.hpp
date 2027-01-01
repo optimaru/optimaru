@@ -18,79 +18,6 @@
 
 namespace ts {
 
-// The counts TeamCountMove reads, from the assembly's TeamDays. Always current, also inside a
-// batch: the context hears every assignment.
-class ContextCounts {
-public:
-    static constexpr bool kOwned = false;
-
-    explicit ContextCounts(const TeamDays* days) : days_(days) {}
-
-    void sync(const TournamentSchedule& /*solution*/) {}
-    const std::vector<std::int64_t>& teamLoads() const { return days_->teamLoads(); }
-    int loadedTeamCount() const { return days_->loadedTeamCount(); }
-    int cellCount(int team, int day) const { return days_->cellCount(team, day); }
-    int penaltyCount(int team, int day) const { return days_->penaltyCount(team, day); }
-
-private:
-    const TeamDays* days_;
-};
-
-// The same counts kept by the move itself, for an assembly without TeamDays (picks without the two
-// hard constraints). sync() counts them from a solution, moved() follows the move's own
-// assignments. Defined as in TeamDays.
-class OwnedCounts {
-public:
-    static constexpr bool kOwned = true;
-
-    explicit OwnedCounts(const TournamentSchedule& schedule)
-        : dayCount_(schedule.dayCount()),
-          teamLoad_(static_cast<std::size_t>(schedule.teamCount()), 0),
-          cellCnt_(static_cast<std::size_t>(schedule.teamCount()) * dayCount_, 0),
-          penaltyCnt_(cellCnt_.size(), 0) {
-        for (const UnavailabilityPenalty& penalty : schedule.unavailabilityPenalties) {
-            ++penaltyCnt_[cellOffset(penalty.team, penalty.day)];
-        }
-    }
-
-    void sync(const TournamentSchedule& solution) {
-        std::fill(teamLoad_.begin(), teamLoad_.end(), 0);
-        std::fill(cellCnt_.begin(), cellCnt_.end(), 0);
-        loaded_ = 0;
-        for (const TeamAssignment& assignment : solution.teamAssignments) {
-            moved(-1, assignment.team, assignment.day);
-        }
-    }
-
-    // A slot on `day` went from team `from` to team `to` (either may be -1).
-    void moved(int from, int to, int day) {
-        if (from >= 0) {
-            --cellCnt_[cellOffset(from, day)];
-            if (--teamLoad_[from] == 0) --loaded_;
-        }
-        if (to >= 0) {
-            ++cellCnt_[cellOffset(to, day)];
-            if (teamLoad_[to]++ == 0) ++loaded_;
-        }
-    }
-
-    const std::vector<std::int64_t>& teamLoads() const { return teamLoad_; }
-    int loadedTeamCount() const { return loaded_; }
-    int cellCount(int team, int day) const { return cellCnt_[cellOffset(team, day)]; }
-    int penaltyCount(int team, int day) const { return penaltyCnt_[cellOffset(team, day)]; }
-
-private:
-    std::size_t cellOffset(int team, int day) const {
-        return static_cast<std::size_t>(team) * dayCount_ + day;
-    }
-
-    int dayCount_;
-    std::vector<std::int64_t> teamLoad_;
-    std::vector<int> cellCnt_;
-    std::vector<int> penaltyCnt_;
-    int loaded_ = 0;
-};
-
 // Changes the number of loaded teams in one move. Teams without an assignment are left out of
 // assignmentCountImbalanceCost, so its best value depends on the number n of loaded teams: with A
 // assignments it is 0 when n divides A. The demo (72 assignments, 7 teams) reaches 1.19523 medium
@@ -104,16 +31,14 @@ private:
 // result is accepted or undone like any move. When no target is better than the current count, or
 // the reshape is not possible, it makes a random change move.
 //
-// `Counts` supplies loads, loaded teams, assignments and facts per (team, day): ContextCounts from
-// TeamDays, or OwnedCounts, counted at the start of every apply(). Both give the same answers, so
-// both propose the same reshapes.
-template <typename Counts>
+// The loads and the assignments and facts per (team, day) come from the assembly's TeamDays, which
+// follows every assignment, also within a batch.
 class TeamCountMove final : public optimaru::MoveOperator<TournamentSchedule> {
 public:
-    TeamCountMove(Counts counts, std::vector<double> idealPenalty, std::vector<int> targetOrder,
-                  std::vector<char> drainable, std::vector<int> penaltyDays,
-                  std::vector<std::vector<int>> assignmentsOfDay)
-        : counts_(std::move(counts)),
+    TeamCountMove(const TeamDays* days, std::vector<double> idealPenalty,
+                  std::vector<int> targetOrder, std::vector<char> drainable,
+                  std::vector<int> penaltyDays, std::vector<std::vector<int>> assignmentsOfDay)
+        : days_(days),
           idealPenalty_(std::move(idealPenalty)),
           targetOrder_(std::move(targetOrder)),
           drainable_(std::move(drainable)),
@@ -129,8 +54,7 @@ public:
     bool apply(optimaru::OperatorContext<TournamentSchedule>& ctx, std::mt19937_64& rng,
                std::vector<int>& entities) override {
         touched_.clear();
-        counts_.sync(ctx.editor.solution());
-        const int loaded = counts_.loadedTeamCount();
+        const int loaded = days_->loadedTeamCount();
 
         const int target =
                 drawTeamCountTarget(targetOrder_, idealPenalty_, loaded, rng, candidates_);
@@ -152,7 +76,7 @@ public:
             if (replacement < 0) continue;
             touched_.emplace_back(i, assignment.team);
             entities.push_back(i);
-            assign(ctx, i, replacement);
+            ctx.editor.assign(i, replacement);
         }
         ctx.editor.end_batch();
         clearDrainSet();
@@ -175,7 +99,7 @@ private:
     // forever.
     bool selectDrainSet(int count, std::mt19937_64& rng) {
         if (count <= 0) return false;
-        const std::vector<std::int64_t>& loads = counts_.teamLoads();
+        const std::vector<std::int64_t>& loads = days_->teamLoads();
         pool_.clear();
         for (std::size_t t = 0; t < loads.size(); ++t) {
             if (loads[t] > 0 && drainable_[t]) pool_.push_back(static_cast<int>(t));
@@ -192,7 +116,7 @@ private:
             int available = 0;
             for (std::size_t t = 0; t < loads.size(); ++t) {
                 if (loads[t] > 0 &&
-                    counts_.penaltyCount(static_cast<int>(t), static_cast<int>(d)) == 0)
+                    days_->penaltyCount(static_cast<int>(t), static_cast<int>(d)) == 0)
                     ++available;
             }
             slack_[d] = available - static_cast<int>(assignmentsOfDay_[d].size());
@@ -204,7 +128,7 @@ private:
                 const int team = pool_[i];
                 int cost = 0;
                 for (std::size_t d = 0; d < assignmentsOfDay_.size(); ++d) {
-                    if (counts_.penaltyCount(team, static_cast<int>(d)) == 0)
+                    if (days_->penaltyCount(team, static_cast<int>(d)) == 0)
                         cost += slack_[d] <= 0 ? 1000 : 1;
                 }
                 if (best < 0 || cost < bestCost ||
@@ -217,7 +141,7 @@ private:
                       pool_[static_cast<std::size_t>(best)]);
             const int drained = pool_[static_cast<std::size_t>(picked)];
             for (std::size_t d = 0; d < assignmentsOfDay_.size(); ++d) {
-                if (counts_.penaltyCount(drained, static_cast<int>(d)) == 0) --slack_[d];
+                if (days_->penaltyCount(drained, static_cast<int>(d)) == 0) --slack_[d];
             }
         }
         return markDrainSet(count);
@@ -240,12 +164,12 @@ private:
     bool applyGrow(optimaru::OperatorContext<TournamentSchedule>& ctx, std::mt19937_64& rng,
                    std::vector<int>& entities, int target) {
         TournamentSchedule& schedule = ctx.editor.solution();
-        const std::vector<std::int64_t>& loads = counts_.teamLoads();
+        const std::vector<std::int64_t>& loads = days_->teamLoads();
         pool_.clear();
         for (std::size_t t = 0; t < loads.size(); ++t) {
             if (loads[t] == 0) pool_.push_back(static_cast<int>(t));
         }
-        const int need = target - counts_.loadedTeamCount();
+        const int need = target - days_->loadedTeamCount();
         if (need <= 0 || static_cast<int>(pool_.size()) < need) return false;
         optimaru::random_shuffle(pool_.begin(), pool_.end(), rng);
         if ((rng() & 1U) == 0U) {
@@ -262,7 +186,7 @@ private:
             std::int64_t taken = 0;
             for (int day : dayOrder_) {
                 if (taken >= fairShare) break;
-                if (counts_.cellCount(team, day) != 0 || counts_.penaltyCount(team, day) != 0)
+                if (days_->cellCount(team, day) != 0 || days_->penaltyCount(team, day) != 0)
                     continue;
                 int donor = -1;
                 std::int64_t donorLoad = fairShare;
@@ -277,7 +201,7 @@ private:
                 if (donor < 0) continue;
                 touched_.emplace_back(donor, schedule.teamAssignments[donor].team);
                 entities.push_back(donor);
-                assign(ctx, donor, team);
+                ctx.editor.assign(donor, team);
                 ++taken;
             }
         }
@@ -288,7 +212,7 @@ private:
     // The least loaded remaining team that does not play that day and is available. Without one, an
     // unavailable team, so that the drain is complete and the acceptance rule judges it.
     int bestReplacement(int team, int day, std::mt19937_64& rng) const {
-        const std::vector<std::int64_t>& loads = counts_.teamLoads();
+        const std::vector<std::int64_t>& loads = days_->teamLoads();
         const int teamCount = static_cast<int>(loads.size());
         int best = -1;
         int relaxed = -1;
@@ -298,8 +222,8 @@ private:
         std::uint64_t relaxedTies = 0;
         for (int u = 0; u < teamCount; ++u) {
             if (u == team || inDrainSet_[u] || loads[u] == 0) continue;
-            if (counts_.cellCount(u, day) != 0) continue;
-            if (counts_.penaltyCount(u, day) == 0) {
+            if (days_->cellCount(u, day) != 0) continue;
+            if (days_->penaltyCount(u, day) == 0) {
                 if (best < 0 || loads[u] < bestLoad) {
                     best = u;
                     bestLoad = loads[u];
@@ -342,26 +266,11 @@ private:
         if (oldTeam >= 0 && v >= oldTeam) ++v;
         touched_.emplace_back(e, oldTeam);
         entities.push_back(e);
-        assign(ctx, e, v);
+        ctx.editor.assign(e, v);
         return true;
     }
 
-    // All assignments of the move go through here, so that OwnedCounts follows them within the
-    // batch. undo_last() does not: the next apply() counts again.
-    void assign(optimaru::OperatorContext<TournamentSchedule>& ctx, int assignmentIndex, int team) {
-        if constexpr (Counts::kOwned) {
-            const TeamAssignment& assignment =
-                    ctx.editor.solution().teamAssignments[assignmentIndex];
-            const int previous = assignment.team;
-            const int day = assignment.day;
-            ctx.editor.assign(assignmentIndex, team);
-            counts_.moved(previous, team, day);
-        } else {
-            ctx.editor.assign(assignmentIndex, team);
-        }
-    }
-
-    Counts counts_;
+    const TeamDays* days_;
     std::vector<double> idealPenalty_;  // loaded-team count -> best possible
     std::vector<int> targetOrder_;      // counts, best ideal first
     std::vector<char> drainable_;       // team holds no pinned assignment
@@ -377,9 +286,8 @@ private:
 };
 
 // nullptr when no reshape can help: every team is needed, or every team has a pinned assignment.
-template <typename Counts>
-std::unique_ptr<TeamCountMove<Counts>> makeTeamCountMove(const TournamentSchedule& schedule,
-                                                         Counts counts) {
+inline std::unique_ptr<TeamCountMove> makeTeamCountMove(const TournamentSchedule& schedule,
+                                                        const TeamDays* days) {
     const int teamCount = schedule.teamCount();
     const int dayCount = schedule.dayCount();
     const std::int64_t assignmentCount = static_cast<std::int64_t>(schedule.teamAssignments.size());
@@ -417,9 +325,9 @@ std::unique_ptr<TeamCountMove<Counts>> makeTeamCountMove(const TournamentSchedul
         ++penaltyDays[penalty.team];
     }
 
-    return std::make_unique<TeamCountMove<Counts>>(
-            std::move(counts), std::move(targets.idealPenalty), std::move(targets.order),
-            std::move(drainable), std::move(penaltyDays), std::move(assignmentsOfDay));
+    return std::make_unique<TeamCountMove>(days, std::move(targets.idealPenalty),
+                                           std::move(targets.order), std::move(drainable),
+                                           std::move(penaltyDays), std::move(assignmentsOfDay));
 }
 
 }  // namespace ts

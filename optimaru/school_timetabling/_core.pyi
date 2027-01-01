@@ -161,8 +161,7 @@ class SolverConfig:
 
         ruin_recreate_weight: float
         """Relative weight of ruin and recreate as an ordinary move, judged by the acceptance. One costs ruin count
-        * slot_room_count evaluations. Negative (default) = 0.2 / slot_room_count when that count is in
-        900..1300, else 0. 0 = off.
+        * slot_room_count evaluations. 0 (default) = off.
         """
         ruin_recreate_max_ruin: int
         """The most lessons one such move ruins (12)."""
