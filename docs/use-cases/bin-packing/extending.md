@@ -215,7 +215,6 @@ Store `belowShare` in `raw.loadBalance`.
 | `tests/bin_packing/reference_bin_packing.py`, the independent scorer in Python | `REFERENCE_NAMES`, `ENGINE_NAME`, and an entry with weight 0 in `constraint_costs()`, written independently |
 | `tests/bin_packing/test_reference_parity.py` | the spec in `SPEC_OF` |
 | [README.md](README.md) | the row in the constraint table, equal to `bp.constraint_info()` |
-| [external-solver](https://github.com/optimaru/external-solver), `external_solver.bin_packing` | the same constraint for CP-SAT: its parity test compares every name of `list_constraints()` |
 
 **Incremental against full.** Solve with every score checked against a full recompute. A move that leaves the score stale raises `RuntimeError` ("Score corruption: ..."):
 
@@ -288,7 +287,7 @@ Do this when every solve should use the constraint. `bp_plugin_test` fails from 
 - Expected scores in `bp_test.cpp`, `bp_plugin_test.cpp`, `test_bin_packing.py`, `test_constraint_specs.py` and `test_solve.py`, and the two checks of step 3 that say the constraint is off.
 - `verifyConstraintsByHand()` of `bp_test.cpp`: a positive and a zero case for the new constraint.
 - The tables, the score formulas and the counts in [README.md](README.md), [python.md](python.md), `_core.pyi`, the C++ comments and the Python docstrings.
-- The published results of [`benchmarks/bin-packing`](../../../benchmarks/bin-packing), the recorded baseline of its `quality_bench.py`, and `CHANGELOG.md`. Until the CP-SAT model has the constraint, the benchmark compares two objectives.
+- The published results of [`benchmarks/bin-packing`](../../../benchmarks/bin-packing), the recorded baseline of its `quality_bench.py`, and `CHANGELOG.md`. The CP-SAT model of the benchmark stays as it is, because [external-solver](https://github.com/optimaru/external-solver) is frozen. Say so in the pull request: the benchmark then compares two objectives.
 
 ## 6. Measure
 
@@ -358,6 +357,6 @@ The first bench solves on the default path only, so it measures a constraint aft
 | `tests/bin_packing/reference_bin_packing.py`, `test_reference_parity.py` | | the constraint, weight 0 | | weight |
 | `docs/use-cases/bin-packing/README.md`, `python.md` | | table row | | defaults |
 | `tests/bin_packing/cpp/bp_test.cpp`, `test_bin_packing.py`, `test_solve.py` | | | | expected scores, cases |
-| external-solver, `benchmarks/bin-packing` | | the same constraint | | results |
+| `benchmarks/bin-packing` | | | | results |
 
 Moves and the construction are a different subject: [Extending](README.md#extending) in the guide.

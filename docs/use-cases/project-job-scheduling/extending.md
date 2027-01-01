@@ -294,7 +294,7 @@ constexpr auto kNonRenewableUsageWeight =
 - The catalog checks of step 3: the row becomes `rowIs<NonRenewableResourceUsageCost>(rows[4], "nonRenewableResourceUsageCost", Level::Soft, 1.0)`, and the weight in `EXPECTED_INFO`.
 - Expected scores of every schedule that takes from a stock: in `pjs_plugin_test.cpp`, `tests/project_job_scheduling/cpp/pjs_test.cpp` and `test_constraints.py`. `pjs_test` checks every constraint by hand on the full recompute, so give the new one a positive and a zero case there.
 - The table and counts in [README.md](README.md), the C++ comments and the Python docstrings.
-- The CP-SAT model, `external_solver.project_job_scheduling` in [external-solver](https://github.com/optimaru/external-solver), and then the published results of [`benchmarks/project-job-scheduling`](../../../benchmarks/project-job-scheduling) and `CHANGELOG.md`. Until the model has the constraint, the benchmark compares two objectives.
+- The published results of [`benchmarks/project-job-scheduling`](../../../benchmarks/project-job-scheduling) and `CHANGELOG.md`. The CP-SAT model of the benchmark stays as it is, because [external-solver](https://github.com/optimaru/external-solver) is frozen. Say so in the pull request: the benchmark then compares two objectives.
 
 ## 6. Measure
 
@@ -356,6 +356,6 @@ Against CP-SAT: `uv run project-job-scheduling-compare --seconds 10 --workers 8`
 | `docs/use-cases/project-job-scheduling/README.md` | | table row | | defaults |
 | `cpp/pjs/score/calculation/score_calculator.cpp`, `cpp/pjs/score/calculation/score_calculator.hpp` | | | | the term, the list in the comment |
 | `tests/project_job_scheduling/cpp/pjs_test.cpp` | | | | expected scores |
-| external-solver, `benchmarks/project-job-scheduling` | | | | the same constraint, results |
+| `benchmarks/project-job-scheduling` | | | | results |
 
 Moves and the construction are a different subject: [Extending](README.md#extending) in the guide.

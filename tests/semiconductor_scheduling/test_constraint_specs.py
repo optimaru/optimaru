@@ -6,7 +6,7 @@ import random
 import pytest
 
 import optimaru.semiconductor_scheduling as fab
-from optimaru._constraint import instance_keys
+from optimaru._scoring import instance_keys
 from optimaru.semiconductor_scheduling import constraints as specs
 from optimaru.semiconductor_scheduling.constraints import (
     Constraint,

@@ -31,7 +31,7 @@ namespace optimaru {
 // (raw_cost_can_be_negative) on a level that counts toward the hard score: a negative hard
 // contribution could cancel a violation and make an infeasible solution look feasible. constraint()
 // is the registry name. The Python bindings raise ValueError with message(...), which must stay
-// word for word the text of _constraint.py _check_signed.
+// word for word the text of _scoring.py _check_signed.
 class SignedCostLevelError : public std::invalid_argument {
 public:
     SignedCostLevelError(std::string constraint, Level level)

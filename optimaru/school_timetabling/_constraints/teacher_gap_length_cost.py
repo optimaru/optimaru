@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-from ..._constraint import EnterpriseConstraint
+from ..._enterprise_constraint import EnterpriseConstraint
 
 
 @dataclass(frozen=True)
@@ -17,7 +17,7 @@ class TeacherGapLengthCost(EnterpriseConstraint):
     )
     description_ko = (
         "teachers에 지정한 교사(교사 id, 비우면 모든 교사)마다, 하루의 두 수업 사이에 이어진 공강이 max_length를 "
-        "넘는 만큼을 셉니다. 한 교시가 비용 1이며, 0이면 지정한 교사가 수업 사이에 max_length 교시 넘게 연달아 "
+        "넘는 교시 수를 더합니다. 한 교시가 비용 1이며, 0이면 지정한 교사가 수업 사이에 max_length 교시 넘게 연달아 "
         "기다리지 않습니다."
     )
     kinds = {"teachers": "labels", "max_length": "whole"}

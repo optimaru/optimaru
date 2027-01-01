@@ -3,7 +3,7 @@
 import pytest
 
 import optimaru.assembly_line_balancing as alb
-from optimaru._constraint import instance_keys
+from optimaru._scoring import instance_keys
 from optimaru.assembly_line_balancing.constraints import (
     DifferentStationPairsCost,
     FixedTaskStationsCost,

@@ -5,7 +5,7 @@ from dataclasses import replace
 import pytest
 
 import optimaru.maintenance_scheduling as mnt
-from optimaru._constraint import instance_keys
+from optimaru._scoring import instance_keys
 from optimaru.maintenance_scheduling.constraints import (
     AfterIdealEndDateCost,
     BeforeIdealEndDateCost,

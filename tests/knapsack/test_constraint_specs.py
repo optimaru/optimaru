@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 from optimaru import knapsack
-from optimaru._constraint import instance_keys
+from optimaru._scoring import instance_keys
 from optimaru.knapsack.constraints import (
     ForbiddenItemsCost,
     ItemDependencyCost,

@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import pytest
 
 import optimaru.quadratic_assignment as qap
-from optimaru._constraint import instance_keys
+from optimaru._scoring import instance_keys
 from optimaru.quadratic_assignment.constraints import (
     AssignmentCost,
     FlowDistanceCost,

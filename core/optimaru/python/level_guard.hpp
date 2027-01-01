@@ -39,7 +39,7 @@ inline std::optional<Level> level_named(std::string_view name) {
 }
 
 // Checks a pick's level against the component's reward / level_flippable flags and the domain's
-// medium fold. Throws std::invalid_argument with the texts of _constraint.py _level:
+// medium fold. Throws std::invalid_argument with the texts of _scoring.py _level:
 //   constraint 'x': this use case has no medium level
 //   constraint 'x' is a reward (raw cost <= 0) and cannot be hard
 //   constraint 'x' is a reward (raw cost <= 0) and cannot be medium here, ...
@@ -75,7 +75,7 @@ inline Level checked_level(const ConstraintMetadata& constraint, Level wanted, M
 // below the offset, which could cancel another unit's violation.
 //
 // Call it once all of a pick's knobs are applied. Throws std::invalid_argument with the texts of
-// _constraint.py _check_literal_offset:
+// _scoring.py check_literal_offset:
 //   constraint 'x': clip=False with a non-zero offset cannot be hard, because
 //       hard 0 must mean no violation; use clip=True (a threshold) or another
 //       level

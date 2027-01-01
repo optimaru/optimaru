@@ -1,4 +1,4 @@
-"""numpy's functions, its ufuncs' methods, and the methods and attributes of an array (`arrays.py`)."""
+"""numpy's functions, the methods of its ufuncs, and the methods and attributes of an array."""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ __all__ = ["NumpyCalls", "numpy_name"]
 
 
 class NumpyCalls(Arrays):
-    """`numpy_call` finds the method of a function: `_np_<name>`."""
+    """One method `_np_<name>` per function. `numpy_call` finds it."""
 
     def numpy_call(self, name: str, values: list[Value], named: dict[str, Value], node: ast.AST) -> Value:
         """np.name(*values, **named), or a method of the array `values[0]`."""
@@ -42,7 +42,7 @@ class NumpyCalls(Arrays):
         return method(values, named, node)
 
     def _kind_of(self, value: Value | None, node: ast.AST) -> str | None:
-        """What dtype= says."""
+        """The kind of number that `dtype=` asks for."""
         if value is None:
             return None
         item = value.pool.items[0] if isinstance(value, Obj) and not value.axes else NEVER
@@ -234,7 +234,7 @@ class NumpyCalls(Arrays):
         self.emit(f"sort<false>({array.code}.items);")
 
     def _np_argsort(self, values: list[Value], named: dict[str, Value], node: ast.AST) -> Value:
-        """Numbers that are equal are in no order that can be told, except for kind="stable"."""
+        """Python is asked when two numbers are equal, because numpy promises their order only for kind="stable"."""
         stable = named.get("kind")
         stable = isinstance(stable, Obj) and stable.pool.items[0] in ("stable", "mergesort")
         source = self._row(values[0], node, "argsort")
@@ -426,7 +426,7 @@ class NumpyCalls(Arrays):
     _np_stack = _np_vstack
 
     def in_a_row(self, values: Sequence[Value], node: ast.AST) -> Value:
-        """What np.r_[...] makes of numbers and arrays."""
+        """np.r_[...] of numbers and arrays."""
         parts = [Tup((value,)) if self.is_number(value) else value for value in values]
         return self._joined([self._row(part, node, "append") for part in parts], node)
 
@@ -446,7 +446,7 @@ class NumpyCalls(Arrays):
         return made
 
     def _np_ix_(self, values: list[Value], named: dict[str, Value], node: ast.AST) -> Value:
-        """Of a table's rows and columns: one next to the other."""
+        """np.ix_(rows, columns): the two as a column and a row that broadcast to a table."""
         a, b = (self._row(value, node, "ix_") for value in values)
         new = self.data.constant(None, literal=True)
         return Tup((self.array_item(a, [(None, None, None), new], node), self.array_item(b, [new], node)))
@@ -528,7 +528,7 @@ class NumpyCalls(Arrays):
     def ufunc_method(
         self, function: Obj, method: str, values: list[Value], named: dict[str, Value], node: ast.Call
     ) -> Value:
-        """np.add.at(...), np.maximum.accumulate(...) and the like."""
+        """np.add.at(...), np.maximum.accumulate(...) and similar calls."""
         name = numpy_name(function.pool.items[0])
         if method == "at" and name in _BINARY and len(values) == 3:
             self.array_set(values[0], [values[1]], values[2], node.args[0], _BINARY[name](), again=True)
@@ -591,11 +591,11 @@ class NumpyCalls(Arrays):
         return self.numpy_call(name, [base, *values], named, node)
 
 
-# -- functions of one element ------------------------------------------------------------------------------------------
+# Functions of one element
 
 
 def _library(name: str) -> Callable[[Arrays, Sequence[Num], ast.AST], Num]:
-    """A function of the C library. What it cannot answer is NaN in numpy, and no exception."""
+    """A function of the C library. Outside its domain numpy gives NaN and raises nothing, as C does."""
 
     def make(self: Arrays, numbers: Sequence[Num], node: ast.AST) -> Num:
         return Num("float", code=f"std::{name}({', '.join(self.real(number) for number in numbers)})")
@@ -703,7 +703,7 @@ _BINARY: dict[str, type] = {
 
 
 def numpy_name(function: Any) -> str | None:
-    """The name that numpy has a function or a type of its own under; None for anything else."""
+    """Return the name of a function or type of numpy, or None for anything else."""
     numpy, name = sys.modules.get("numpy"), getattr(function, "__name__", None)
     if numpy is None or not isinstance(name, str):
         return None

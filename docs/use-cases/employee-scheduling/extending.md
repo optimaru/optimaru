@@ -330,8 +330,7 @@ Other kinds of constraints have other places: a hard one per shift, `shiftHardPe
 - The tests that count or list the eight defaults, in `test_constraint_specs.py` and `test_solve.py`.
 - `REFERENCE_SCORE` in `tests/employee_scheduling/_reference.py`: with the example it goes from `-602hard/357.34169soft` to `-602hard/351.34169soft`.
 - The tables and the word "eight" in [README.md](README.md), [python.md](python.md), `constraints.py`, `__init__.py`, `helpers.py`, `_core.pyi`, `bindings.cpp`, `constraints.hpp`, `common.hpp` and `score_calculator.cpp`.
-- The CP-SAT model of the benchmark, `external_solver.employee_scheduling` in [external-solver](https://github.com/optimaru/external-solver): one plugin per constraint, which subclasses the spec of step 2 and adds `build()`. An opt-in constraint needs one too, for requests that pick it.
-- The published results of [`benchmarks/employee-scheduling`](../../../benchmarks/employee-scheduling) and `CHANGELOG.md`.
+- The published results of [`benchmarks/employee-scheduling`](../../../benchmarks/employee-scheduling) and `CHANGELOG.md`. The CP-SAT model of the benchmark stays as it is, because [external-solver](https://github.com/optimaru/external-solver) is frozen. Say so in the pull request: the benchmark then compares two objectives.
 
 ## 6. Measure
 
@@ -397,6 +396,6 @@ Against CP-SAT: `uv run employee-scheduling-compare --seconds 10 --workers 8` in
 | `docs/use-cases/employee-scheduling/README.md` | | table row | | defaults |
 | `cpp/es/score/calculation/score_calculator.cpp` | | | | the term, `static_assert`s |
 | `tests/employee_scheduling/_reference.py`, `test_solve.py` | | | | expected scores |
-| external-solver, `benchmarks/employee-scheduling` | | | | the same constraint, results |
+| `benchmarks/employee-scheduling` | | | | results |
 
 Moves and the construction are a different subject: [Extending](README.md#extending) in the guide.

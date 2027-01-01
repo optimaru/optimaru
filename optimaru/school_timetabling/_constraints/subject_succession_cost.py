@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-from ..._constraint import EnterpriseConstraint
+from ..._enterprise_constraint import EnterpriseConstraint
 
 
 @dataclass(frozen=True)
@@ -17,8 +17,8 @@ class SubjectSuccessionCost(EnterpriseConstraint):
         "the other that closely. With either list empty the cost is 0."
     )
     description_ko = (
-        "학급과 날짜마다, first_subjects의 수업 뒤에 then_subjects의 수업(과목 id)이 min_gap 교시 안에 오는 쌍을 "
-        "셉니다(1이면 바로 다음 교시 금지). 체육 바로 뒤의 수학 같은 경우입니다. 그런 쌍 하나가 비용 1이며, 0이면 "
+        "학급과 날짜마다, first_subjects의 수업 뒤에 then_subjects의 수업(과목 id)이 min_gap 교시 안에 오는 쌍의 "
+        "수입니다(1이면 바로 다음 교시 금지). 체육 바로 뒤의 수학 같은 경우입니다. 그런 쌍 하나가 비용 1이며, 0이면 "
         "지정한 과목이 min_gap 교시 안에 이어지지 않습니다. 두 목록 중 하나가 비면 비용은 0입니다."
     )
     kinds = {"first_subjects": "labels", "then_subjects": "labels", "min_gap": "count"}

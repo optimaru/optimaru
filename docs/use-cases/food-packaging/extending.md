@@ -285,7 +285,7 @@ Add the new member's check to `verifyConstraintTotals()` of `fp_plugin_test`.
 - The catalog row of step 3 and `test_constraint_info_reports_the_cpp_defaults`.
 - Expected scores in `tests/food_packaging/cpp/fp_test.cpp`, `test_constraints.py`, `test_models.py` and `test_initial_solution.py`: their jobs end before their ideal end times.
 - The table and counts in [README.md](README.md), [python.md](python.md) and [cpp.md](cpp.md), the C++ comments and the Python docstrings.
-- The CP-SAT model, `external_solver.food_packaging` in [external-solver](https://github.com/optimaru/external-solver), and then the published results of [`benchmarks/food-packaging`](../../../benchmarks/food-packaging) and `CHANGELOG.md`. Until the model has the constraint, the benchmark compares two objectives.
+- The published results of [`benchmarks/food-packaging`](../../../benchmarks/food-packaging) and `CHANGELOG.md`. The CP-SAT model of the benchmark stays as it is, because [external-solver](https://github.com/optimaru/external-solver) is frozen. Say so in the pull request: the benchmark then compares two objectives.
 
 ## 6. Measure
 
@@ -347,6 +347,6 @@ There is no C++ quality bench. To compare the default before and after step 5, s
 | `docs/use-cases/food-packaging/README.md`, `python.md`, `cpp.md` | | table row | | defaults |
 | `cpp/fp/score/calculation/score_calculator.hpp`, `.cpp` | | | | the term |
 | `tests/food_packaging/cpp/fp_test.cpp`, `test_constraints.py`, `test_models.py`, `test_initial_solution.py` | | | | expected scores |
-| external-solver, `benchmarks/food-packaging` | | | | the same constraint, results |
+| `benchmarks/food-packaging` | | | | results |
 
 Moves and the construction are a different subject: [Extending](README.md#extending) in the guide.

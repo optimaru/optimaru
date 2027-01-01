@@ -325,7 +325,7 @@ It counts the returns as they are defined, not as runs minus orders, so the test
 - The row in `verifyCatalog()` and in `test_constraint_info_reports_the_cpp_defaults`, and the weights in `test_weight_none_means_the_component_default`.
 - `op_test`: the exact scores on the one-way loop of named locations.
 - The constraint table and the score text in [README.md](README.md), [python.md](python.md), the C++ comments and the Python docstrings, and `CHANGELOG.md`.
-- The CP-SAT model, `external_solver.order_picking` in [external-solver](https://github.com/optimaru/external-solver), and then the published results of [`benchmarks/order-picking`](../../../benchmarks/order-picking). Until the model has the constraint, the benchmark compares two objectives.
+- The published results of [`benchmarks/order-picking`](../../../benchmarks/order-picking). The CP-SAT model of the benchmark stays as it is, because [external-solver](https://github.com/optimaru/external-solver) is frozen. Say so in the pull request: the benchmark then compares two objectives.
 
 ## 6. Measure
 
@@ -388,7 +388,7 @@ For a constraint that is on by default, `./build/order_picking/op_demo` solves t
 | `tests/order_picking/test_constraint_specs.py` | | lists | | catalog list, default weights |
 | `docs/use-cases/order-picking/README.md`, `python.md`, `cpp.md`, `_core.pyi`, the notebook | | table row, counts | | defaults, score text |
 | `cpp/op/score/calculation/score_calculator.hpp`, `cpp/op/score/calculation/score_calculator.cpp` | | | | `ConstraintTotals` member, the term |
-| external-solver, `benchmarks/order-picking` | | | | the same constraint, results |
+| `benchmarks/order-picking` | | | | results |
 
 Moves and the construction heuristic are a different subject: see
 [Extending](README.md#extending) in the guide.

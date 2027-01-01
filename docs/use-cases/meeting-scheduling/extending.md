@@ -196,7 +196,6 @@ ctest --test-dir build --output-on-failure
 | `ms_plugin_test.cpp` | the two counts of 12 (`constraint_totals().size()`, and `rows.size()` in `verifyCatalog()`); the row is `rows[5]`, with the global ones one down. `rowIs()` expects a constraint that is on by default, so check the fields of the new row directly (`!rows[5].default_enabled`) |
 | `tests/meeting_scheduling/test_constraint_specs.py` | the name, the instance, the row `("soft", 0.0, True, False, False)`, the name in `UNIT_CONSTRAINTS`, the weight in `test_weight_none_means_the_component_default`; in `test_the_attendance_clash_raw_costs` the raw cost, 2 in cell 5 |
 | [README.md](README.md) | the row in the constraint table, equal to `ms.constraint_info()` |
-| [external-solver](https://github.com/optimaru/external-solver), `external_solver.meeting_scheduling` | a plugin for it, also while it is off: its test compares its list with `ms.list_constraints()` |
 
 **Incremental against full.** Solve with every score checked against a full recompute. A move that leaves the score stale raises `RuntimeError` ("Score corruption: ..."):
 
@@ -319,7 +318,7 @@ The table at the start of `computeBreakdown()`, and the term in its first loop, 
 - `ms_test.cpp`: add the constraint's own case, as `Breakdown` members are worked out by hand there.
 - The tables and the counts ("twelve", "5 hard + 2 medium + 5 soft") in [README.md](README.md), [python.md](python.md), `constraints.py`, `__init__.py`, `_core.pyi`, `score_calculator.hpp`, `constraints.hpp` and `common.hpp`.
 - `printBreakdown()` in `benchmarks/meeting-scheduling/cpp/ms_quality_bench.cpp`: add the row, or step 6 does not show the constraint.
-- The published results of [`benchmarks/meeting-scheduling`](../../../benchmarks/meeting-scheduling) and `CHANGELOG.md`.
+- The published results of [`benchmarks/meeting-scheduling`](../../../benchmarks/meeting-scheduling) and `CHANGELOG.md`. The CP-SAT model of the benchmark stays as it is, because [external-solver](https://github.com/optimaru/external-solver) is frozen. Say so in the pull request: the benchmark then compares two objectives.
 
 ## 6. Measure
 
@@ -385,6 +384,6 @@ Against CP-SAT: `uv run meeting-scheduling-compare --seconds 10 --workers 8` in 
 | `cpp/ms/score/calculation/score_calculator.hpp`, `cpp/ms/score/calculation/score_calculator.cpp` | | | | member, weight, term |
 | `tests/meeting_scheduling/cpp/ms_test.cpp` | | | | a case by hand |
 | `benchmarks/meeting-scheduling/cpp/ms_quality_bench.cpp` | | | | breakdown row |
-| external-solver, `benchmarks/meeting-scheduling` | | the plugin | | results |
+| `benchmarks/meeting-scheduling` | | | | results |
 
 Moves and the construction are a different subject: [Extending](README.md#extending) in the guide.

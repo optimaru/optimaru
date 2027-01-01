@@ -1,6 +1,6 @@
 """The Enterprise constraints: declared here, checked here, sent to the API, never scored here.
 
-`EnterpriseConstraint` (optimaru/_constraint.py) is the spec of a constraint that only the
+`EnterpriseConstraint` (optimaru/_enterprise_constraint.py) is the spec of a constraint that only the
 optimaru Enterprise edition scores. A use case's `constraints` module lists its ready-made
 instances in `enterprise_constraints()`. Every local path that scores a pick (a solve,
 `constraint_costs()`, `score()`) raises `optimaru.EnterpriseOnlyError` for one, and the API
@@ -15,7 +15,12 @@ import pytest
 
 import optimaru
 from optimaru import _api
-from optimaru._constraint import EnterpriseConstraint, EnterpriseOnlyError
+from optimaru._enterprise_constraint import (
+    EnterpriseConstraint,
+    EnterpriseOnlyError,
+    _parameter,
+    refuse_enterprise_picks,
+)
 
 from ._api_server import ApiStandIn
 from ._build import use_case_module
@@ -293,8 +298,6 @@ def test_an_employee_scheduling_enterprise_model_keeps_the_literal_offset_rule()
 
 def test_a_build_that_scores_an_enterprise_constraint_is_not_refused_in_python(monkeypatch):
     """`scored_here` is the switch a build that scores the constraint sets on its class."""
-    from optimaru._constraint import refuse_enterprise_picks
-
     vrp = _constraints("vehicle_routing")
     with pytest.raises(EnterpriseOnlyError):
         refuse_enterprise_picks([vrp.emission_cost])
@@ -306,8 +309,6 @@ def test_a_build_that_scores_an_enterprise_constraint_is_not_refused_in_python(m
 
 
 def test_the_row_kinds_check_every_entry_and_normalize():
-    from optimaru._constraint import _parameter
-
     assert _parameter("c", "p", "label_pairs", [["a", "b"], ("c", "d")]) == (("a", "b"), ("c", "d"))
     assert _parameter("c", "p", "label_numbers", [["a", 2], ("b", 0.5)]) == (("a", 2), ("b", 0.5))
     assert _parameter("c", "p", "index_pair_numbers", [[0, 3, 2.5]]) == ((0, 3, 2.5),)

@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-from ..._constraint import EnterpriseConstraint
+from ..._enterprise_constraint import EnterpriseConstraint
 from ._common import _Scoped
 
 
@@ -18,8 +18,8 @@ class MaxWorkingWeekendsCost(_Scoped, EnterpriseConstraint):
     )
     description_ko = (
         "직원이 일정 전체에서 value(기본 2)를 넘겨 일한 주말의 수입니다. 토요일이나 일요일에 시작하는 근무가 하나라도 "
-        "있으면 그 주말을 일한 것으로 셉니다(first_weekday는 0일째의 요일, 0 = 월요일). 초과한 주말 하나가 비용 1이며, "
-        "0이면 아무도 value번보다 많은 주말을 일하지 않습니다."
+        "있으면 그 주말은 일한 주말로 계산합니다(first_weekday는 0일째의 요일, 0 = 월요일). 초과한 주말 하나가 비용 "
+        "1이며, 0이면 아무도 value번보다 많은 주말을 일하지 않습니다."
     )
     default_level = "hard"
     bounds = {"value": {"ge": 0}, "first_weekday": {"ge": 0, "le": 6}}

@@ -215,6 +215,8 @@ The spec holds no level or weight: they come from `constraint_info()`.
 - Add the constraint to the table in `docs/use-cases/<slug>/README.md`. It must equal
   `constraint_info()`.
 - Update `_core.pyi` and the use case's notebook in `examples/` if they list constraints.
-- A cost that is on by default also needs its CP-SAT counterpart in
-  [external-solver](https://github.com/optimaru/external-solver). Without it, `benchmarks/<slug>/`
-  compares two different objectives.
+- Most CP-SAT models are in [external-solver](https://github.com/optimaru/external-solver), which is
+  frozen, so a new cost has no CP-SAT side there. If the cost is on by default, say so in the pull
+  request: `benchmarks/<slug>/` then compares two different objectives. The models of box sizing,
+  container loading, pickup and delivery, and school timetabling are in this repository, in
+  `benchmarks/<slug>/cpsat`: add the cost there.

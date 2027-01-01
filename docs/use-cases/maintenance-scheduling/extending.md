@@ -236,7 +236,7 @@ Do this when every solve should use the constraint. `mnt_plugin_test` fails from
 - `mnt_test.cpp`: two hand-computed scores, "crewConflictCost overlap counts weekend days" and "endDate skips weekend (after)".
 - `test_constraint_specs.py`: the `constraint_info()` row, and the weights in `test_weight_none_means_the_component_default`.
 - The tables, the score formula and the counts in [README.md](README.md), [python.md](python.md), the C++ comments and the Python docstrings.
-- The CP-SAT model in [external-solver](https://github.com/optimaru/external-solver), `external_solver.maintenance_scheduling`, where the four date constraints share `_DateBoundaryPlugin` and the example is one more. Then the published results of [`benchmarks/maintenance-scheduling`](../../../benchmarks/maintenance-scheduling) and `CHANGELOG.md`. Until the model has the constraint, the benchmark compares two objectives.
+- The published results of [`benchmarks/maintenance-scheduling`](../../../benchmarks/maintenance-scheduling) and `CHANGELOG.md`. The CP-SAT model of the benchmark stays as it is, because [external-solver](https://github.com/optimaru/external-solver) is frozen. Say so in the pull request: the benchmark then compares two objectives.
 
 ## 6. Measure
 
@@ -291,7 +291,7 @@ for seed in range(1, 6):
 
 Before step 5, pass your picks as `constraints=`; after it, compare two checkouts, each with its own build.
 
-Against CP-SAT, after step 5 and with the constraint in the CP-SAT model: `uv run maintenance-scheduling-compare --seconds 10 --workers 8` in `benchmarks/maintenance-scheduling/cpsat` ([README](../../../benchmarks/maintenance-scheduling/README.md)).
+Against CP-SAT, after step 5: `uv run maintenance-scheduling-compare --seconds 10 --workers 8` in `benchmarks/maintenance-scheduling/cpsat` ([README](../../../benchmarks/maintenance-scheduling/README.md)).
 
 ## What each step touched
 
@@ -305,6 +305,6 @@ Against CP-SAT, after step 5 and with the constraint in the CP-SAT model: `uv ru
 | `docs/use-cases/maintenance-scheduling/README.md`, `python.md` | | table row | | defaults, score |
 | `cpp/mnt/score/calculation/score_calculator.cpp` | | | | the term |
 | `tests/maintenance_scheduling/cpp/mnt_test.cpp` | | | | expected scores |
-| external-solver, `benchmarks/maintenance-scheduling` | | | | the same constraint, results |
+| `benchmarks/maintenance-scheduling` | | | | results |
 
 Moves and the construction are a different subject: [Extending](README.md#extending) in the guide.

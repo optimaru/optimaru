@@ -27,6 +27,10 @@
 - **Semiconductor scheduling searches 1.2 to 2 times as many steps per second**, the more the larger the schedule, with
   the same steps and the same score. A decode stops where it meets the schedule before the move and copies the rest,
   and a rejected move is taken back without a decode.
+- **The private module `optimaru._constraint` is three modules.** `EnterpriseConstraint`, `EnterpriseOnlyError`,
+  `enterprise_constraints`, `enterprise_message` and `refuse_enterprise_picks` are in `optimaru._enterprise_constraint`;
+  `Score`, `score_costs`, `shape` and `instance_keys` in `optimaru._scoring`. The public names (`optimaru.EnterpriseOnlyError`
+  and what each `constraints` module offers) do not change.
 - **Engine: `AcceptanceSettings::later_stage_custom_move_share` is removed.** No use case set it any more: the use case's
   moves keep one share for the whole solve. `MoveTable::Entry::share` is one number and `draw(rng)` takes no stage.
 - **Engine: `DecomposedObjective::members_of(unit)`** gives a move the entities on a value or the elements of a list.

@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-from ..._constraint import EnterpriseConstraint
+from ..._enterprise_constraint import EnterpriseConstraint
 
 
 @dataclass(frozen=True)
@@ -20,8 +20,8 @@ class OrderCompletionTimeCost(EnterpriseConstraint):
     description_ko = (
         "주문이 끝나기까지 걸린 시간(초)을 주문마다 더합니다(orders에 지정한 주문, 비워 두면 모든 주문). 주문은 그 "
         "주문을 피킹한 트롤리 가운데 마지막 것이 주차 위치로 돌아왔을 때 끝나며, 순회 시간은 경로 길이를 speed(초당 "
-        "거리)로 나눈 값에 피킹 작업마다 handling_seconds를 더한 것입니다. 어느 트롤리도 피킹하지 않은 주문은 세지 "
-        "않습니다. 주문 하나의 1초가 비용 1이며, 낮을수록 주문이 일찍 준비됩니다."
+        "거리)로 나눈 값에 피킹 작업마다 handling_seconds를 더한 것입니다. 어느 트롤리도 피킹하지 않은 주문은 "
+        "제외합니다. 주문 하나의 1초가 비용 1이며, 낮을수록 주문이 일찍 준비됩니다."
     )
     kinds = {"orders": "indices", "speed": "positive", "handling_seconds": "amount"}
     orders: tuple[int, ...] | None = None  # positions in the orders; None = every order

@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import pytest
 
 from optimaru import max_cut
-from optimaru._constraint import instance_keys
+from optimaru._scoring import instance_keys
 from optimaru.max_cut.constraints import (
     CutWeightCost,
     DifferentPartitionPairsCost,

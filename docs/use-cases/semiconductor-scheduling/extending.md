@@ -241,8 +241,6 @@ with `late_lots = []` before the loop and `"late_lots": late_lots` in the dict i
 fab.solve(problem, time_limit_seconds=1, random_seed=1, constraints=picks, full_assert=True)
 ```
 
-**The CP-SAT model.** `external_solver.semiconductor_scheduling` in [external-solver](https://github.com/optimaru/external-solver) has one plugin per constraint, and its catalog equals `constraint_info()`. Add the plugin there, with a positive and a zero case in its parity test.
-
 ## 4. Make it cheaper per move
 
 The example has nothing left to cut: its formula is one comparison, run only for the lots a move touched. Most of a step is the decode, which all constraints share. This use case differs from most others:
@@ -291,7 +289,7 @@ A constraint that is hard by default needs more: its `Term` goes into the hard b
 
 - Expected scores in `fab_test.cpp` and in `verifyOverrides()` of `fab_plugin_test.cpp`; the row in `verifyCatalog()` and in `test_constraint_info_reports_the_cpp_defaults`.
 - The table and counts in [README.md](README.md), the C++ comments and the Python docstrings.
-- The weight in the CP-SAT model, and then the published results of [`benchmarks/semiconductor-scheduling`](../../../benchmarks/semiconductor-scheduling) and `CHANGELOG.md`. Until the model has the same weight, the benchmark compares two objectives.
+- The published results of [`benchmarks/semiconductor-scheduling`](../../../benchmarks/semiconductor-scheduling) and `CHANGELOG.md`. The CP-SAT model of the benchmark stays as it is, because [external-solver](https://github.com/optimaru/external-solver) is frozen. Say so in the pull request: the benchmark then compares two objectives.
 
 ## 6. Measure
 
@@ -395,6 +393,6 @@ Against CP-SAT: `uv run semiconductor-scheduling-compare --seconds 10 --workers 
 | `tests/semiconductor_scheduling/test_constraint_specs.py` | | lists | | row |
 | `tests/semiconductor_scheduling/reference_semiconductor_scheduling.py` | | the constraint | | weight |
 | `docs/use-cases/semiconductor-scheduling/README.md` | | table row | | defaults |
-| external-solver, `benchmarks/semiconductor-scheduling` | | the same constraint | | results |
+| `benchmarks/semiconductor-scheduling` | | | | results |
 
 Moves and the construction are a different subject: [Extending](README.md#extending) in the guide.

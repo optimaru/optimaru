@@ -1,9 +1,11 @@
-"""What the compiler knows of a value: what it can be, and the C++ that has it. A type is a value whose code is
-ignored: two values are equal when their types are.
+"""What the compiler knows of a value: what it can be, and the C++ that computes it.
+
+A value also serves as its type. Its code does not count in a comparison, so two values are equal when their types are.
 """
 
 from __future__ import annotations
 
+import sys
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Any
@@ -18,6 +20,7 @@ __all__ = [
     "Indexed",
     "Items",
     "Keyed",
+    "Later",
     "Maybe",
     "Method",
     "Never",
@@ -28,6 +31,7 @@ __all__ = [
     "Tup",
     "Value",
     "cell_type",
+    "scalars",
 ]
 
 
@@ -41,7 +45,7 @@ RAISED = _Raised()
 
 
 class Pool:
-    """The Python objects a value can be: one for every combination of what it is computed from, in row-major order."""
+    """The Python objects a value can be, one for every combination of the numbers it depends on, in row-major order."""
 
     def __init__(
         self, items: Sequence[Any], shape: tuple[int, ...] | None = None, *, literal: bool = False, raises: bool = False
@@ -56,7 +60,7 @@ class Pool:
 
     @property
     def flat(self) -> Pool:
-        """The same objects by one number, as a variable has it."""
+        """The same objects under a single number, as a variable stores them."""
         if len(self.shape) == 1:
             return self
         if self._flat is None:
@@ -66,7 +70,7 @@ class Pool:
 
 @dataclass(frozen=True)
 class Axis:
-    """One of the numbers that choose an object of a pool."""
+    """One of the numbers that select an object of a pool."""
 
     code: str
     size: int
@@ -75,7 +79,7 @@ class Axis:
 
 @dataclass(frozen=True)
 class Never:
-    """No value: computing it raises, or (as the element of a list) nothing was put in."""
+    """No value: computing it raises, or it is the element of a list that is still empty."""
 
 
 NEVER = Never()
@@ -98,7 +102,7 @@ class Num:
 
 @dataclass(frozen=True)
 class Obj:
-    """One of the objects of a pool; a constant is the only one of its pool."""
+    """One object of a pool. A constant has a pool of one."""
 
     pool: Pool
     axes: tuple[Axis, ...] = field(default=(), compare=False)
@@ -119,7 +123,7 @@ class Tup:
 
 @dataclass(frozen=True)
 class Items:
-    """A list, or a tuple, in memory."""
+    """A list or a tuple in memory."""
 
     item: Value
     limit: int | None = None  # how many there are at most
@@ -133,7 +137,7 @@ class Items:
 
 @dataclass(frozen=True)
 class Keyed:
-    """A dict, or a set, whose value is None."""
+    """A dict, or a set when `value` is None."""
 
     key: Value
     value: Value | None
@@ -149,7 +153,7 @@ CONTAINERS = (Items, Keyed)
 
 @dataclass(frozen=True)
 class Array:
-    """An array of numpy's: its elements are in memory, or computed where they are used."""
+    """A numpy array. Its elements are in memory, or computed where they are used."""
 
     kind: str  # "bool", "int" or "float"
     dims: int
@@ -170,7 +174,7 @@ class Array:
 
 @dataclass(frozen=True, eq=False)
 class Indexed:
-    """Elements that are computed from their place: a range, a slice, zip, a row of the caller's data."""
+    """Elements computed from their index: a range, a slice, zip, a row of the caller's data."""
 
     size: str
     at: Callable[[str], Value]  # the element at a place that is there
@@ -201,7 +205,7 @@ class Closure:
 
 @dataclass(frozen=True, eq=False)
 class Method:
-    """A method that is not called yet, of a list or a dict of the function's own."""
+    """A method of one of the function's own lists or dicts that is not called yet."""
 
     base: Items | Keyed
     name: str
@@ -211,7 +215,7 @@ Value = Never | Num | Obj | Maybe | Tup | Items | Keyed | Array | Indexed | Stre
 
 
 def cell_type(value: Value) -> str:
-    """The C++ type that keeps a value."""
+    """The C++ type that stores a value."""
     match value:
         case Num(kind="bool"):
             return "bool"
@@ -230,3 +234,20 @@ def cell_type(value: Value) -> str:
         case Array():
             return f"Array<{cell_type(Num(value.kind))}, {value.dims}>"
     raise TypeError(f"no C++ type for {type(value).__name__}")
+
+
+def scalars(items: Sequence[int], numpy: bool) -> Sequence[Any]:
+    """Return ints or bools as they are, or as numpy's own types."""
+    if not numpy:
+        return items
+    kind = sys.modules["numpy"].bool_ if isinstance(items[0], bool) else sys.modules["numpy"].int64
+    return [kind(item) for item in items]
+
+
+class Later:
+    """A line that is placed now and filled in later."""
+
+    text = ""
+
+    def __str__(self) -> str:
+        return self.text

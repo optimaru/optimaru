@@ -14,6 +14,6 @@ class ConsecutiveMeetingsCost(Constraint):
         "rooms and attendees. One unit of cost is one such pair; 0 means every meeting is followed by a break."
     )
     description_ko = (
-        "회의실이나 참석자와 관계없이, 한 회의가 끝나는 그레인에 다른 회의가 바로 시작하는 회의 쌍을 셉니다. "
+        "회의실이나 참석자와 관계없이, 한 회의가 끝나는 그레인에 다른 회의가 바로 시작하는 회의 쌍의 수입니다. "
         "해당 쌍마다 비용 1을 더하며, 0이면 모든 회의 사이에 쉬는 시간이 있습니다."
     )

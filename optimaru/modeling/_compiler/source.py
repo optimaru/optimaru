@@ -1,4 +1,4 @@
-"""What a Python function is made of: its syntax tree, and the values of the names it reads."""
+"""The source of a Python function: its syntax tree, and the values of the names it reads."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ __all__ = ["NoSource", "Source", "source_of", "unwrapped"]
 
 
 class NoSource(Exception):
-    """There is no text that a function was certainly made from."""
+    """The source of a function cannot be found, or may not be what the function was made from."""
 
 
 class Source(NamedTuple):
@@ -25,7 +25,9 @@ class Source(NamedTuple):
 
 
 def unwrapped(function: Callable[..., Any]) -> tuple[Callable[..., Any], tuple, dict[str, Any]]:
-    """The plain function behind a method, a `functools.partial` or a cache, and the arguments it already has."""
+    """Return the plain function behind a method, a `functools.partial` or a cache, and the arguments already bound to
+    it.
+    """
     before: tuple = ()
     named: dict[str, Any] = {}
     while True:
@@ -48,7 +50,9 @@ def unwrapped(function: Callable[..., Any]) -> tuple[Callable[..., Any], tuple, 
 
 
 def source_of(function: FunctionType) -> Source:
-    """The source of a function, checked against its bytecode: a file that was edited after the import is refused."""
+    """Return the source of a function. It is compiled again and compared, so a file that was edited after the import is
+    refused.
+    """
     code = function.__code__
     lines = linecache.getlines(code.co_filename, function.__globals__)
     if not lines:
@@ -62,7 +66,7 @@ def source_of(function: FunctionType) -> Source:
 
 @functools.lru_cache(maxsize=32)
 def _module(text: str, filename: str) -> tuple[dict[tuple[str, int], list], list[CodeType]]:
-    """The functions of a module by name and first line, from the outside in, and what they compile to."""
+    """Return the functions of a module by name and first line, outer ones first, and all its code objects."""
     try:
         tree = ast.parse(text, filename)
         # A notebook's cell can `await` outside of a function.
@@ -85,7 +89,7 @@ def _codes(code: CodeType) -> Iterator[CodeType]:
 
 
 def _node(nodes: Iterable[ast.FunctionDef | ast.Lambda], code: CodeType) -> ast.FunctionDef | ast.Lambda | None:
-    """The innermost of the functions that has every position of the bytecode in it."""
+    """Return the innermost of the functions that contains every position of the bytecode."""
     places = [
         ((line, column), (end, last))
         for line, end, column, last in code.co_positions()

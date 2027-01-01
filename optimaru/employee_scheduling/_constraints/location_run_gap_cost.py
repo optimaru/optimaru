@@ -17,7 +17,7 @@ class LocationRunGapCost(_Scoped):
     )
     description_ko = (
         "location(비우면 모든 근무)에서 연속으로 일한 묶음 둘 사이는 min_gap일 이상 떨어져야 하며, 묶음 쌍마다 "
-        "모자란 일수를 비용으로 셉니다. "
+        "모자란 일수를 더합니다. "
         "모자란 하루가 비용 1이며, 0이면 근무 묶음 사이 간격이 충분합니다."
     )
     bounds = {"min_gap": {"ge": 0}}

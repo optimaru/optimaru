@@ -12,6 +12,6 @@ class PinnedAssignmentsCost(Constraint):
         "One unit is one moved pin; 0 means every pin is kept."
     )
     description_ko = (
-        "공정이 배정되지 않았거나 설비, 시작 시각, 종료 시각 중 하나라도 달라진 고정 배정을 셉니다. "
+        "공정이 배정되지 않았거나 설비, 시작 시각, 종료 시각 중 하나라도 달라진 고정 배정의 수입니다. "
         "어긋난 고정 배정 하나가 비용 1이며, 0이면 모든 고정 배정이 지켜집니다."
     )

@@ -15,6 +15,6 @@ class RepeatMatchOnNextDayCost(Constraint):
         "0 means no return fixture follows immediately."
     )
     description_ko = (
-        "홈과 원정을 바꾼 리턴 매치가 바로 다음 라운드에 열리는 경기의 수이며, 경기마다 한 번만 셉니다. "
+        "홈과 원정을 바꾼 리턴 매치가 바로 다음 라운드에 열리는 경기의 수이며, 경기마다 한 번만 계산합니다. "
         "해당 경기마다 비용 1을 더하며, 0이면 리턴 매치가 곧바로 이어지는 경우가 없습니다."
     )

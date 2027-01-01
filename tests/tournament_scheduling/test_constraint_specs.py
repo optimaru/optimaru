@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 import optimaru.tournament_scheduling as ts
-from optimaru._constraint import instance_keys
+from optimaru._scoring import instance_keys
 from optimaru.tournament_scheduling.constraints import (
     AssignmentCountImbalanceCost,
     ConfrontationCountImbalanceCost,

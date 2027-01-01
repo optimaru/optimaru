@@ -1,7 +1,7 @@
-"""The variables of a function: which assignments of a name a read of it can see.
+"""The variables of a function: which assignments a read of a name can see.
 
-One name can stand for several things in turn (``i`` in two loops, ``route`` before and after a depot is added),
-each with its own type. So a `Variable` here is a set of assignments that some read cannot tell apart.
+One name can stand for several things in turn (``i`` in two loops, ``route`` before and after a depot is added), each
+with its own type. So a `Variable` is a set of assignments that some read cannot tell apart.
 """
 
 from __future__ import annotations
@@ -26,7 +26,7 @@ _FUNCTIONS = (ast.FunctionDef, ast.Lambda)
 
 
 class Refused(Exception):
-    """A part of a function that has no translation."""
+    """A part of a function that cannot be translated."""
 
     def __init__(self, message: str, node: ast.AST | None = None) -> None:
         super().__init__(message)
@@ -34,11 +34,11 @@ class Refused(Exception):
 
 
 class DoesMore(Refused):
-    """A call that Python cannot be asked about beforehand: it does more than answer, or never answers the same."""
+    """A call that Python cannot compute beforehand, because of a side effect or a result that changes."""
 
 
 class Variable:
-    """Assignments of one name that share a variable of the compiled function."""
+    """The assignments of one name that share a variable of the compiled function."""
 
     def __init__(self, name: str) -> None:
         self.name = name
@@ -60,7 +60,7 @@ class Variable:
 
     @property
     def constant(self) -> bool:
-        """It is one value from its assignment to the end of that block."""
+        """Whether it keeps one value from its assignment to the end of the block."""
         return self.assigned == 1 and not (self.unset or self.changed or self.wide)
 
 
@@ -77,7 +77,7 @@ def flow_of(node: ast.FunctionDef | ast.Lambda) -> Flow:
 
 
 class Flow:
-    """The variables of one function; `variable` has the one of each name in it."""
+    """The variables of one function. `variable` finds the one that a node reads or assigns."""
 
     def __init__(self, node: ast.FunctionDef | ast.Lambda) -> None:
         self.names = set(_assigned(node))
@@ -99,11 +99,13 @@ class Flow:
             self.returns = self._block(node.body, state) is not None
 
     def variable(self, node: ast.AST) -> Variable | None:
-        """Of a name that is read or assigned, a parameter, an import or a nested function; of +=, what it reads."""
+        """The variable of a node: a name, a parameter, an import or a nested function. For `+=` it is the one that is
+        read.
+        """
         found = self._variables.get(node)
         return found and found.root()
 
-    # -- statements: the state after them, None when nothing gets there ----------------------------------------------
+    # Statements: the state after them, None when nothing gets there
 
     def _block(self, statements: list[ast.stmt], state: _State | None) -> _State | None:
         around, self._block_of = self._block_of, (*self._block_of, id(statements))
@@ -217,10 +219,10 @@ class Flow:
             self._join(self.captured[name], self._variables[node])
         return {**state, name: frozenset([self._variables[node]])}
 
-    # -- expressions ---------------------------------------------------------------------------------------------------
+    # Expressions
 
     def _read(self, node: ast.AST, state: _State) -> _State:
-        """`state` after the expression, which only ``:=`` changes."""
+        """Return the state after an expression, which only ``:=`` changes."""
         for part in _outside(node):
             match part:
                 case ast.Name(ctx=ast.Load()) if part.id in self.names:
@@ -283,7 +285,7 @@ class Flow:
             a.reads += b.reads
 
     def _capture(self, node: ast.FunctionDef | ast.Lambda, state: _State) -> _State:
-        """A function inside sees what a name has when it is called, whichever assignment that is from."""
+        """Record the names a nested function uses. It sees the values at the time of the call, from any assignment."""
         inner = flow_of(node)
         for name in inner.changes:
             if name in self.names:
@@ -294,7 +296,7 @@ class Flow:
         return state
 
     def _keep(self, name: str, state: _State) -> None:
-        """Something reads the name later, so it is one variable."""
+        """Join all assignments of the name into one variable, because it is read at an unknown later time."""
         if name not in self.names:
             self.free.add(name)
             return
@@ -307,7 +309,7 @@ class Flow:
             shared.root().unset = True
 
     def _later(self, node: ast.expr, state: _State) -> _State:
-        """The names in a generator expression that nobody has gone through yet are read when somebody does."""
+        """Record the names of generator expressions that are not consumed at once: they are read later."""
         waiting: list[tuple[ast.AST, bool]] = [(node, False)]
         while waiting:
             part, consumed = waiting.pop()
@@ -321,7 +323,7 @@ class Flow:
         return state
 
     def _change(self, node: ast.expr, state: _State) -> _State:
-        """The container `node` is changed in place."""
+        """Record that the container `node` is changed in place."""
         while not isinstance(node, ast.Name):
             match node:
                 case ast.Subscript() | ast.Attribute():
@@ -358,7 +360,7 @@ _KEYWORDS = {
 
 
 def _held(node: ast.expr) -> Iterator[ast.Name]:
-    """The names whose object an expression can answer."""
+    """Yield the names whose object can be the result of the expression."""
     match node:
         case ast.Name(ctx=ast.Load()):
             yield node
@@ -390,7 +392,7 @@ def _arguments(node: ast.FunctionDef | ast.Lambda) -> Iterable[ast.arg]:
 
 
 def _assigned(node: ast.FunctionDef | ast.Lambda) -> Iterator[str]:
-    """The names a function assigns, which makes them its own."""
+    """Return the names that a function assigns, which makes them local."""
     for argument in _arguments(node):
         yield argument.arg
     waiting: list[ast.AST] = [node.body] if isinstance(node, ast.Lambda) else list(node.body)
@@ -416,7 +418,7 @@ def _assigned(node: ast.FunctionDef | ast.Lambda) -> Iterator[str]:
 
 
 def _outside(node: ast.AST, hidden: frozenset[str] = frozenset()) -> Iterator[ast.AST]:
-    """The nodes of an expression, without the names its comprehensions assign and without the inside of a lambda."""
+    """Yield the nodes of an expression, without the variables of its comprehensions and the inside of a lambda."""
     if isinstance(node, _COMPREHENSIONS):
         for generator in node.generators:
             yield from _outside(generator.iter, hidden)
@@ -442,7 +444,7 @@ def _outside(node: ast.AST, hidden: frozenset[str] = frozenset()) -> Iterator[as
 
 @functools.lru_cache(maxsize=4096)
 def free_names(node: ast.expr) -> tuple[ast.Name, ...]:
-    """The first read of every name an expression reads and does not assign itself."""
+    """Return the names an expression reads and does not assign itself, each at its first read."""
     found: dict[str, ast.Name] = {}
     for part in _outside(node):
         if isinstance(part, ast.Name) and isinstance(part.ctx, ast.Load):

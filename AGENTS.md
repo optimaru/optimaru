@@ -18,6 +18,7 @@
   - optimaru.com: public API, defaults, constraint names, counts, install commands or benchmark results changed (its `check:docs` compares its data with the installed `optimaru`).
   - the Enterprise edition: a header moved, or an Enterprise constraint changed.
   - optimaru/server: what the package sends to the API changed (see "The optimaru API").
+  - every repository of ours that pins `optimaru`: a name moved out of `_constraint.py`, `_enterprise_constraint.py`, `_scoring.py`, `_solve.py`, `_models.py` or `_api.py`. These modules are private, but our own repositories import from them (optimaru/server `require_costs` and `apply_solver_parameters`) and change the import when they raise the pin.
 
 ## Build, test, format
 
@@ -50,7 +51,7 @@
 - A header that moves leaves no forwarding header. The same PR updates every include and lists old → new in `CHANGELOG.md` and `docs/moved-headers.md`.
 - `setup.py` builds every subpackage with a `_core.pyi` from `cpp/bindings.cpp` and every `.cpp` under `cpp/<ns>/`. A new source file needs only a line in the use case's `CMakeLists.txt`.
 - A C++ bench is `benchmarks/<slug>/cpp/<ns>_quality_bench.cpp`, built through `OPTIMARU_BENCHMARKS_DIR`. It generates no data: Python writes the token file it reads. JSON samples for tests go in `tests/<use case>/fixtures/`.
-- Python that several use cases need is written once, next to the subpackages: `_constraint.py`, `_solve.py`, `_models.py`, `_config.py`, `_api.py`, and `mcp/`, whose tools read the use cases only through their public functions. Use them instead of copying.
+- Python that several use cases need is written once, next to the subpackages: `_constraint.py`, `_enterprise_constraint.py`, `_scoring.py`, `_solve.py`, `_models.py`, `_config.py`, `_api.py`, and `mcp/`, whose tools read the use cases only through their public functions. Use them instead of copying.
 - `optimaru/modeling/` is not a use case (`_engine.pyi`, not `_core.pyi`), so the use-case lists leave it out. `OPTIMARU_USE_CASES=modeling` builds it alone.
 
 ## A new use case
@@ -80,7 +81,7 @@
   - Before the solve, call nothing in Python that does more than answer (`effects.py`).
   - A change comes with a function in `tests/modeling/cost_functions/`, which `test_compiler.py` compiles and compares. CI's lowest and highest Python both count, because `sum` and the order of sets differ. The package does not import numpy.
   - Costs in C++ (`_cost_library.py`, `cost_library.hpp`) and the C signatures in `cost_function.hpp` are an interface: libraries built earlier are loaded with them.
-- **Enterprise constraints** (`EnterpriseConstraint` in `optimaru/_constraint.py`) are declared like a use case's own specs (a class per file in `_constraints/`, a ready-made instance in `constraints.py` after the use case's own) and listed by `enterprise_constraints()`, but this engine never scores them: no C++ component, not in `get_constraints()` or `constraint_info()`, and a local pick raises `EnterpriseOnlyError`. Their name, parameters, level and descriptions are an interface the Enterprise edition solves.
+- **Enterprise constraints** (`EnterpriseConstraint` in `optimaru/_enterprise_constraint.py`) are declared like a use case's own specs (a class per file in `_constraints/`, a ready-made instance in `constraints.py` after the use case's own) and listed by `enterprise_constraints()`, but this engine never scores them: no C++ component, not in `get_constraints()` or `constraint_info()`, and a local pick raises `EnterpriseOnlyError`. Their name, parameters, level and descriptions are an interface the Enterprise edition solves.
 
 ## The optimaru API
 
@@ -133,7 +134,7 @@
 - Each comparison is a `uv` project (`benchmarks/<slug>/cpsat`, `benchmarks/vehicle-routing`) that installs `optimaru` from this checkout. Run its smoke tests there with `uv run pytest -q`. Keep pytest in the `dev` dependency group.
 - Do not commit downloaded instances (they go to the package's ignored `.cache/`) or raw results.
 - Names: package `<use case>_cpsat`, command `<slug>-compare`. A runner on a public archive is `<use case>_cpsat/public_benchmark.py`, command `<slug>-public-bench`, with its protocol and results in `cpsat/PUBLIC_BENCHMARKS.md` (bin packing: the benchmark README). The writer of a C++ bench's instances is `<use case>_cpsat/dump_instances.py`, command `<slug>-dump-instances`. School timetabling also has `school-timetabling-quickstart-compare` and `school-timetabling-partial-compare`. There is no loose `bench/` package.
-- Most CP-SAT models and their parity tests live in [external-solver](https://github.com/optimaru/external-solver). Links to its files use the tag the projects pin (`tag` in `[tool.uv.sources]`): bump them together. These keep a model of their own here, and the projects of box sizing and container loading do not install external-solver:
+- Most CP-SAT models and their parity tests live in [external-solver](https://github.com/optimaru/external-solver), which is frozen: a new default constraint gets no CP-SAT side there, and its PR says that the benchmark compares two objectives. Links to its files use the tag the projects pin (`tag` in `[tool.uv.sources]`): bump them together. These keep a model of their own here, and the projects of box sizing and container loading do not install external-solver:
   - school timetabling: `school_timetabling_cpsat/model`
   - box sizing: `box_sizing_cpsat/model.py`
   - pickup and delivery: `pickup_delivery_cpsat/model`, because external-solver is frozen at the 0.5 routing input

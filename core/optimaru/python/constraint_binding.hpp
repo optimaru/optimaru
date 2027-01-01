@@ -84,8 +84,8 @@ std::string resolve_name(const ConstraintAssembly<Solution>& assembly, const std
 }
 
 // Lets a pick this build does not score raise its own error: a spec with a `refuse_unscored()`
-// method (optimaru/_constraint.py, EnterpriseConstraint) replaces the "unknown constraint" text.
-// Call it before looking the name up.
+// method (EnterpriseConstraint in optimaru/_enterprise_constraint.py) replaces the "unknown
+// constraint" text. Call it before looking the name up.
 inline void refuse_unscored(const py::handle& pick, bool scored) {
     if (scored || !py::hasattr(pick, "refuse_unscored")) return;
     pick.attr("refuse_unscored")();
@@ -183,7 +183,7 @@ py::dict constraint_costs(DecomposedObjective<Solution>& objective, Solution& so
 }
 
 // The five knobs of one pick. Picks are duck-typed, so the types are checked here, with the rules
-// and texts of `_constraint.py` (_check_knobs / _level):
+// and texts of `_constraint.py` (check_knobs) and `_scoring.py` (_level):
 //   name, weight, level and exponent are required (AttributeError otherwise), offset and clip
 //   optional.
 //   weight    None, or a real number (not bool), finite and >= 0

@@ -251,8 +251,6 @@ max_cut.solve(problem, time_limit_seconds=1, random_seed=1, constraints=picks, f
 
 Give the constraint a weight here. At weight 0 a wrong score would not show.
 
-**The CP-SAT model.** `external_solver.max_cut` in [external-solver](https://github.com/optimaru/external-solver) has one plugin per constraint, and its parity test fails for a constraint without one, on or off by default. Add the constraint there with an exact encoding.
-
 ## 4. Make it cheaper per move
 
 For every constraint, a move costs one call for the side a vertex leaves and one for the side it joins. What that call costs depends on the constraint:
@@ -309,7 +307,7 @@ Do this when every solve should use the constraint. `mc_plugin_test` fails from 
 
 - Expected scores in `mc_test.cpp`, in `mc_plugin_test.cpp` (`verifyPartialAssemblies()`, `verifyOverrides()`, `verifyAssemblyBuilder()`) and in the Python tests.
 - The table and counts in [README.md](README.md) and [python.md](python.md), the C++ comments and the Python docstrings.
-- The weight in the CP-SAT model, and then the published results of [`benchmarks/max-cut`](../../../benchmarks/max-cut) and `CHANGELOG.md`. Until the model has the same weight, the benchmark compares two objectives.
+- The published results of [`benchmarks/max-cut`](../../../benchmarks/max-cut) and `CHANGELOG.md`. The CP-SAT model of the benchmark stays as it is, because [external-solver](https://github.com/optimaru/external-solver) is frozen. Say so in the pull request: the benchmark then compares two objectives.
 
 ## 6. Measure
 
@@ -375,6 +373,6 @@ Against CP-SAT: `uv run max-cut-compare --seconds 10 --workers 8` in `benchmarks
 | `tests/max_cut/test_constraint_specs.py` | | lists, cases | | row, expected scores |
 | `tests/max_cut/reference_max_cut.py` | | the constraint, weight 0 | | weight |
 | `docs/use-cases/max-cut/README.md`, `python.md` | | table row | | defaults |
-| external-solver, `benchmarks/max-cut` | | the same constraint | | results |
+| `benchmarks/max-cut` | | | | results |
 
 Moves and the construction are a different subject: [Extending](README.md#extending) in the guide.

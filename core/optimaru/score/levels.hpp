@@ -38,7 +38,7 @@ inline const char* level_name(Level level) {
 }
 
 // The range of a score. The hard level is an int64 and the soft level a double. Two rules, which
-// the Python mirror in _constraint.py applies too:
+// the Python mirror in _scoring.py applies too:
 //
 //   1. One contribution (one unit of one constraint, or a global's total, after weight and
 //      exponent) must be finite, and below kMaxHardContribution = 2^62 (about 4.6e18) where it
@@ -85,7 +85,7 @@ inline std::int64_t clamp_to_limit(std::int64_t value) {
 // Rule 1's exception. constraint() is the registry name, value() the contribution;
 // beyond_hard_limit() is true for a finite one of 2^62 or more, false for a non-finite one. The
 // Python bindings raise OverflowError with message(...), which must stay word for word the text of
-// _constraint.py _contribution / _round_hard.
+// _scoring.py _contribution / _round_hard.
 class ContributionOverflowError : public std::overflow_error {
 public:
     ContributionOverflowError(std::string constraint, double value, bool beyond_hard_limit)

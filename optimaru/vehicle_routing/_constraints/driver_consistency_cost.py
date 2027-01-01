@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-from ..._constraint import EnterpriseConstraint
+from ..._enterprise_constraint import EnterpriseConstraint
 
 
 @dataclass(frozen=True)
@@ -16,7 +16,7 @@ class DriverConsistencyCost(EnterpriseConstraint):
         "vehicle."
     )
     description_ko = (
-        "previous_vehicle에 지정된 차량이 아닌 다른 차량이 맡은 방문을 셉니다. 고객을 늘 같은 기사가 담당하게 "
+        "previous_vehicle에 지정된 차량이 아닌 다른 차량이 맡은 방문의 수입니다. 고객을 늘 같은 기사가 담당하게 "
         "합니다. 그런 방문 하나가 비용 1이며, 0이면 지정된 방문을 모두 이전과 같은 차량이 맡습니다."
     )
     kinds = {"previous_vehicle": "index_pairs"}

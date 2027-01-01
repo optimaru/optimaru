@@ -20,7 +20,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
-from .._constraint import EnterpriseConstraint, _check_knobs, refuse_enterprise_picks
+from .._constraint import check_knobs
+from .._enterprise_constraint import EnterpriseConstraint, refuse_enterprise_picks
 from ._core import canon, constraint_info
 from .constraints import default_weights
 
@@ -80,7 +81,7 @@ def _default_solve_weights(weights: Mapping[str, Any]) -> "canon.ObjectiveWeight
     for name, value in weights.items():
         if name in _WEIGHT_FIELDS:
             continue
-        checked, _, _ = _check_knobs(name, value, None, 1.0)
+        checked, _, _ = check_knobs(name, value, None, 1.0)
         if checked != _SOFT_DEFAULTS[name]:
             fixed.append(name)
     if fixed:

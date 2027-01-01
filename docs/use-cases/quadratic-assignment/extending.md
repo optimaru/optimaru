@@ -250,7 +250,6 @@ ctest --test-dir build --output-on-failure
 | `tests/quadratic_assignment/test_reference_parity.py` | the spec class in `SPECS`. No test fails without it, but the constraint is then not compared at other exponents |
 | [README.md](README.md) | the row in the constraint table, equal to `qap.constraint_info()` |
 | `python.md`, `__init__.py`, `_core.pyi`, `examples/quadratic-assignment.ipynb` | the score in words, the printed list |
-| [external-solver](https://github.com/optimaru/external-solver), `external_solver.quadratic_assignment` | the same constraint for CP-SAT; its parity test fails for a constraint without one |
 
 ```python
         "unused_location_capacities": [
@@ -325,7 +324,7 @@ Do this when every solve should use the constraint. `qap_plugin_test` fails from
 
 - Expected scores in `qap_test`, `qap_plugin_test`, `test_constraint_specs.py` and `test_solve.py`. One of them is `score_soft == -total_cost`: `total_cost` stays the flow cost plus the direct cost.
 - The constraint table, lists and counts in [README.md](README.md), [python.md](python.md), the C++ comments and the Python docstrings.
-- The CP-SAT model in `external_solver.quadratic_assignment`, and then the published results of [`benchmarks/quadratic-assignment`](../../../benchmarks/quadratic-assignment) and `CHANGELOG.md`. Until the model has the constraint, the benchmark compares two objectives.
+- The published results of [`benchmarks/quadratic-assignment`](../../../benchmarks/quadratic-assignment) and `CHANGELOG.md`. The CP-SAT model of the benchmark stays as it is, because [external-solver](https://github.com/optimaru/external-solver) is frozen. Say so in the pull request: the benchmark then compares two objectives.
 
 ## 6. Measure
 
@@ -374,7 +373,7 @@ for seed in range(1, 6):
 
 Each line is the unused capacity and the flow cost, first without the constraint, then with it. Without it the five solves leave 55 to 76 unused; with it 37 to 41, at a flow cost from 22 lower to 544 higher (0.20.0).
 
-Against CP-SAT, after step 5 and with the constraint in the CP-SAT model: `uv run quadratic-assignment-compare --seconds 10 --workers 8` in `benchmarks/quadratic-assignment/cpsat` ([README](../../../benchmarks/quadratic-assignment/README.md)). The QAPLIB instances have no capacities, so this constraint is 0 on them.
+Against CP-SAT, after step 5: `uv run quadratic-assignment-compare --seconds 10 --workers 8` in `benchmarks/quadratic-assignment/cpsat` ([README](../../../benchmarks/quadratic-assignment/README.md)). The QAPLIB instances have no capacities, so this constraint is 0 on them.
 
 ## What each step touched
 
@@ -392,7 +391,7 @@ Against CP-SAT, after step 5 and with the constraint in the CP-SAT model: `uv ru
 | `tests/quadratic_assignment/reference_quadratic_assignment.py` | | the constraint, weight 0 | | weight |
 | `tests/quadratic_assignment/test_reference_parity.py` | | `SPECS` | | |
 | `docs/use-cases/quadratic-assignment/README.md`, `python.md` | | table row | | defaults |
-| external-solver, `benchmarks/quadratic-assignment` | | the same constraint | | results |
+| `benchmarks/quadratic-assignment` | | | | results |
 
 Moves and the construction heuristic are a different subject: see
 [Extending](README.md#extending) in the guide.

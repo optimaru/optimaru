@@ -3,7 +3,7 @@
 import pytest
 
 import optimaru.flight_crew_scheduling as fc
-from optimaru._constraint import instance_keys
+from optimaru._scoring import instance_keys
 from optimaru.flight_crew_scheduling.constraints import (
     EmployeeUnavailabilityCost,
     FirstAssignmentNotDepartingFromHomeCost,

@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-from ..._constraint import EnterpriseConstraint
+from ..._enterprise_constraint import EnterpriseConstraint
 
 
 @dataclass(frozen=True)
@@ -15,6 +15,6 @@ class UnintendedDoubleCost(EnterpriseConstraint):
         "unit of cost is one such pair; 0 means a course meets twice in a row only where a block asks for it."
     )
     description_ko = (
-        "수업마다, 블록이 아닌데 하루의 연달은 두 교시에 놓인 수업 쌍을 셉니다. 그런 쌍 하나가 비용 1이며, 0이면 "
+        "수업마다, 블록이 아닌데 하루의 연달은 두 교시에 놓인 수업 쌍의 수입니다. 그런 쌍 하나가 비용 1이며, 0이면 "
         "블록으로 정한 경우에만 같은 수업이 연달아 옵니다."
     )

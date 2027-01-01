@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import pytest
 
 import optimaru.project_job_scheduling as pjs
-from optimaru._constraint import instance_keys
+from optimaru._scoring import instance_keys
 from optimaru.project_job_scheduling import constraints as specs
 from optimaru.project_job_scheduling.constraints import (
     Level,

@@ -287,7 +287,7 @@ Add the weight to the `static_assert`, declare `std::int64_t demandDistance = 0;
 - `fl_plugin_test.cpp`: "named edits == the same assembly listed by hand", and the catalog row of step 3.
 - `test_constraint_specs.py`, `test_solve.py` and `test_distance_weights.py`: the default rows, weights and expected scores.
 - The tables, the score formula and the counts in [README.md](README.md), [python.md](python.md), `_core.pyi`, the C++ comments and the Python docstrings.
-- The CP-SAT model, `external_solver.facility_location` in [external-solver](https://github.com/optimaru/external-solver): a plugin class in its `constraints.py` and its entry in `REGISTRY`. Then the published results of [`benchmarks/facility-location`](../../../benchmarks/facility-location) and `CHANGELOG.md`. Until the model has the constraint, the benchmark compares two objectives.
+- The published results of [`benchmarks/facility-location`](../../../benchmarks/facility-location) and `CHANGELOG.md`. The CP-SAT model of the benchmark stays as it is, because [external-solver](https://github.com/optimaru/external-solver) is frozen. Say so in the pull request: the benchmark then compares two objectives.
 
 ## 6. Measure
 
@@ -326,7 +326,7 @@ Measured on the instance of step 1, 4 million steps (optimaru 0.20.0, one thread
 
 **What it buys**: solve `build_problem()` with the same `time_limit_seconds` over several values of `random_seed`, with and without the constraint in `constraints`, and compare.
 
-Against CP-SAT, after step 5 and with the constraint in the CP-SAT model: `uv run facility-location-compare --seconds 10 --workers 8` in `benchmarks/facility-location/cpsat` ([README](../../../benchmarks/facility-location/README.md)).
+Against CP-SAT, after step 5: `uv run facility-location-compare --seconds 10 --workers 8` in `benchmarks/facility-location/cpsat` ([README](../../../benchmarks/facility-location/README.md)).
 
 ## What each step touched
 
@@ -340,6 +340,6 @@ Against CP-SAT, after step 5 and with the constraint in the CP-SAT model: `uv ru
 | `docs/use-cases/facility-location/README.md`, `python.md`, `_core.pyi` | | table row, lists | | defaults, formula |
 | `cpp/fl/score/calculation/score_calculator.cpp` | | | | the term |
 | `tests/facility_location/cpp/fl_test.cpp`, `test_solve.py`, `test_distance_weights.py` | | | | expected scores |
-| external-solver, `benchmarks/facility-location` | | | | the same constraint, results |
+| `benchmarks/facility-location` | | | | results |
 
 Moves and the construction are a different subject: [Extending](README.md#extending) in the guide.

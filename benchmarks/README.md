@@ -62,8 +62,7 @@ environment (with a key the engine would solve on the optimaru API; a benchmark 
 this machine, and the vehicle routing harness does the same). `OPTIMARU_USE_CASES=<subpackage>`
 before `uv sync` builds only that extension. [`cpsat-common`](cpsat-common) holds
 that check, the comparison runner (`run_cli`) and the results file of the
-public-instance runners (`write_results`). To pick up a new external-solver release,
-bump the `tag` in each project's `[tool.uv.sources]` and run `uv lock`.
+public-instance runners (`write_results`).
 
 The five use cases that also run on public instance sets (pickup & delivery,
 project-job scheduling, bin packing, quadratic assignment, assembly-line

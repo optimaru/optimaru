@@ -45,7 +45,7 @@ inline double shape_cost(double cost, double exponent) {
 //       Every evaluated unit counts, a raw 0 included: below the offset the value is a reward.
 //
 // offset = 0 is shape_cost(x, exponent) in both modes, bit for bit. The Python mirror
-// (_constraint.py shape) follows it step for step, so that both give the same double.
+// (_scoring.py shape) follows it step for step, so that both give the same double.
 inline double shape_cost(double cost, double exponent, double offset, bool clip) {
     if (offset == 0.0) return shape_cost(cost, exponent);
     if (!clip) return shape_cost(cost - offset, exponent);
@@ -62,7 +62,7 @@ inline double shape_cost(double cost, double exponent, double offset, bool clip)
 inline bool shaping_jumps_at_zero(double offset, bool clip) { return clip && offset < 0.0; }
 
 // One contribution: weight * shape_cost(...), and exactly 0 at weight 0, where shaping first could
-// give 0 * inf = NaN. Every contribution goes through here; the Python mirror (_constraint.py
+// give 0 * inf = NaN. Every contribution goes through here; the Python mirror (_scoring.py
 // _contribution) follows the same rule.
 inline double weighted_cost(double weight, double cost, double exponent) {
     if (weight == 0.0) return 0.0;

@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 import optimaru.task_assigning as ta
-from optimaru._constraint import instance_keys
+from optimaru._scoring import instance_keys
 from optimaru.task_assigning.constraints import (
     CriticalPriorityTaskEndTimeCost,
     Level,

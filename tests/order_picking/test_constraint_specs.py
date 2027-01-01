@@ -3,7 +3,7 @@
 import pytest
 
 import optimaru.order_picking as op
-from optimaru._constraint import instance_keys
+from optimaru._scoring import instance_keys
 from optimaru.order_picking.constraints import (
     DistanceFromLastPickTaskToPathOriginCost,
     DistanceFromPreviousPickTaskCost,

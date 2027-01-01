@@ -8,9 +8,8 @@ import math
 from collections.abc import Callable
 
 from .builtin_calls import BuiltinCalls
-from .containers import Later
 from .flow import Refused
-from .values import NEVER, Array, Indexed, Items, Keyed, Never, Num, Obj, Stream, Tup, Value, cell_type
+from .values import NEVER, Array, Indexed, Items, Keyed, Later, Never, Num, Obj, Stream, Tup, Value, cell_type
 
 __all__ = ["OPERATIONS", "LibraryCalls"]
 
@@ -21,12 +20,12 @@ OPERATIONS: dict[str, type] = {
 
 
 class LibraryCalls(BuiltinCalls):
-    """A method for each function; `_HANDLERS` in `calls.py` says which."""
+    """One method per function, listed in `_HANDLERS` in `calls.py`."""
 
-    # -- heaps and sorted lists ----------------------------------------------------------------------------------------
+    # Heaps and sorted lists
 
     def _heap(self, node: ast.AST, values: list[Value], named: dict[str, Value]) -> Value:
-        """A function of heapq, on a list of numbers or of tuples of them."""
+        """A function of heapq, on a list of numbers or of tuples of numbers."""
         name = self._target
         base, *items = values
         if not isinstance(base, Items) or base.grow is None or len(items) != (name not in ("heapify", "heappop")):
@@ -46,7 +45,7 @@ class LibraryCalls(BuiltinCalls):
         return NEVER if isinstance(kind, Never) else self._taken(kind, code)
 
     def _in_numbers(self, value: Value, node: ast.AST) -> Value:
-        """A number, or a tuple of them, as something that C++ can order."""
+        """A number, or a tuple of numbers, in a form that C++ can order."""
         if isinstance(value, Never):
             return value
         if isinstance(value, Tup):
@@ -94,7 +93,7 @@ class LibraryCalls(BuiltinCalls):
     def _nlargest(self, node: ast.AST, values: list[Value], named: dict[str, Value]) -> Value:
         return self._nsmallest(node, values, named, most=True)
 
-    # -- math ----------------------------------------------------------------------------------------------------------
+    # math
 
     def _library(self, node: ast.AST, values: list[Value], named: dict[str, Value]) -> Value:
         """A function of the C library, which Python's math calls too."""
@@ -184,7 +183,7 @@ class LibraryCalls(BuiltinCalls):
             raise Refused("math.dist of something else than two points", node)
         return self._norm([f"{self.real(a)} - {self.real(b)}" for a, b in zip(*points)])
 
-    # -- itertools -----------------------------------------------------------------------------------------------------
+    # itertools
 
     def _pairwise(self, node: ast.AST, values: list[Value], named: dict[str, Value]) -> Value:
         source = self._source(values[0], node)
@@ -325,21 +324,21 @@ class LibraryCalls(BuiltinCalls):
 
         return Stream(run, self.elements(rows, node).limit)
 
-    # -- statistics ----------------------------------------------------------------------------------------------------
+    # statistics
 
     def _mean(self, node: ast.AST, values: list[Value], named: dict[str, Value]) -> Value:
         items = self._numbers_of(values, node)
         return self.hold(Num("float", code=f"mean({items.code})"))
 
     def _spread(self, node: ast.AST, values: list[Value], named: dict[str, Value]) -> Value:
-        """variance, stdev and those of a whole population."""
+        """variance, stdev, pvariance and pstdev."""
         name = self._target
         items = self._numbers_of(values, node)
         code = f"variance({items.code}, {0 if name.startswith('p') else 1})"
         return self.hold(Num("float", code=f"std::sqrt({code})" if name.endswith("stdev") else code))
 
     def _numbers_of(self, values: list[Value], node: ast.AST) -> Items:
-        """A list of floats."""
+        """The only argument as a list of floats."""
         source = self.elements(values[0], node)
 
         def run(body: Callable[[Value], None]) -> None:
@@ -386,7 +385,7 @@ class LibraryCalls(BuiltinCalls):
         return self.read(kind, name)
 
     def _operator(self, node: ast.AST, values: list[Value], named: dict[str, Value]) -> Value:
-        """operator.add(a, b) and the like."""
+        """operator.add(a, b) and the other operators as functions."""
         a, b = values
         op = OPERATIONS[self._target]()
         return self.compare(op, a, b, node) if isinstance(op, ast.cmpop) else self.binary(op, a, b, node)

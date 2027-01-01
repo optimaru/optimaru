@@ -1,4 +1,4 @@
-"""Unit tests for the shared constraint-spec base, ``optimaru/_constraint.py``.
+"""Unit tests for the constraint-spec base (``optimaru/_constraint.py``) and scoring in Python (``_scoring.py``).
 
 The raw costs below are those of the engine's own level test
 (``tests/engine/constraint_level_test.cpp``, assignment A on the four-worker toy
@@ -20,17 +20,10 @@ from typing import Any
 import numpy as np
 import pytest
 
-from optimaru import _constraint as base
+from optimaru._constraint import Constraint, Level, check_knobs, select
+from optimaru._scoring import Score, _round_half_away, check_literal_offset, instance_keys, score_costs, shape
 
 from ._picks import HARD_REFUSAL, MEDIUM_REFUSAL
-
-Constraint = base.Constraint
-Level = base.Level
-Score = base.Score
-score_costs = base.score_costs
-select = base.select
-instance_keys = base.instance_keys
-shape = base.shape
 
 
 class ConflictCost(Constraint):
@@ -218,12 +211,11 @@ def test_hard_rounds_per_unit_half_away_from_zero():
 
 def test_rounding_matches_llround_at_the_double_edges():
     """value + 0.5 rounds in floating point; the exact formula does not."""
-    round_half_away = base._round_half_away
-    assert round_half_away(0.49999999999999994) == 0
-    assert round_half_away(-0.49999999999999994) == 0
-    assert round_half_away(4503599627370497.0) == 4503599627370497
-    assert round_half_away(-4503599627370497.0) == -4503599627370497
-    assert [round_half_away(v) for v in (0.5, -0.5, 1.5, -2.5, 2.4999)] == [1, -1, 2, -3, 2]
+    assert _round_half_away(0.49999999999999994) == 0
+    assert _round_half_away(-0.49999999999999994) == 0
+    assert _round_half_away(4503599627370497.0) == 4503599627370497
+    assert _round_half_away(-4503599627370497.0) == -4503599627370497
+    assert [_round_half_away(v) for v in (0.5, -0.5, 1.5, -2.5, 2.4999)] == [1, -1, 2, -3, 2]
     # Through score_costs: weight 1/98 on a raw 49 is 0.49999999999999994 -> 0 (the engine's 0).
     costs = {"conflict_cost": _entry([49.0], level="hard", name="conflict_cost")}
     assert score_costs(costs, [ConflictCost(weight=1 / 98)]).hard == 0
@@ -755,8 +747,8 @@ def test_an_offset_that_is_zero_as_a_double_is_no_offset(offset):
     pick = ConflictCost(offset=offset, clip=False)  # default-level hard
     assert score_costs(costs_a(), [pick]) == score_costs(costs_a(), [ConflictCost()]) == (-3, 0.0)
     # The literal-offset rule on its own sees the same double.
-    base._check_literal_offset("conflict_cost", "hard", offset, False, None)
-    assert base._check_knobs("conflict_cost", None, None, 1.0, offset, False) == (None, 1.0, 0.0)
+    check_literal_offset("conflict_cost", "hard", offset, False, None)
+    assert check_knobs("conflict_cost", None, None, 1.0, offset, False) == (None, 1.0, 0.0)
 
 
 def test_numeric_knobs_are_shaped_as_doubles():

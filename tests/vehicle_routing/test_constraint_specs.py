@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import pytest
 
 import optimaru.vehicle_routing as vrp
-from optimaru._constraint import instance_keys
+from optimaru._scoring import instance_keys
 from optimaru.vehicle_routing import constraints as specs
 from optimaru.vehicle_routing.constraints import (
     EnclosingCircleRadiusCost,

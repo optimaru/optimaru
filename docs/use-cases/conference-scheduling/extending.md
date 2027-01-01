@@ -209,7 +209,6 @@ ctest --test-dir build --output-on-failure
 | `tests/conference_scheduling/test_constraint_specs.py` | `EXPECTED_NAMES`; `EXPECTED_INFO`, the row `("room_overflow_cost", "soft", 0.0, True, False, False)`; the count of 37 |
 | [README.md](README.md) | the row in the constraint table, equal to `cs.constraint_info()` |
 | `_core.pyi` | the counts in the docstrings of `list_constraints()` and `constraint_info()` |
-| [external-solver](https://github.com/optimaru/external-solver), `external_solver.conference_scheduling` | a plugin for it, also while it is off: its test compares its list with `cs.list_constraints()` |
 
 ```cpp
             {"RoomOverflowCost", b.roomOverflowCost, 0.0, false, false,
@@ -289,7 +288,7 @@ Do this when every solve should use the constraint. `cs_plugin_test` and `cs_tes
 - `verifyConstraints()` in `tests/conference_scheduling/cpp/cs_test.cpp`: add the constraint's own case.
 - The tables and the counts ("37", "17 hard + 20 soft") in [README.md](README.md), `constraints.py`, `__init__.py`, `_core.pyi`, `score_calculator.hpp`, `constraints.hpp` and `common.hpp`.
 - `printBreakdown()` in `benchmarks/conference-scheduling/cpp/cs_quality_bench.cpp`: add the row, or step 6 does not show the constraint.
-- The published results of [`benchmarks/conference-scheduling`](../../../benchmarks/conference-scheduling) and `CHANGELOG.md`.
+- The published results of [`benchmarks/conference-scheduling`](../../../benchmarks/conference-scheduling) and `CHANGELOG.md`. The CP-SAT model of the benchmark stays as it is, because [external-solver](https://github.com/optimaru/external-solver) is frozen. Say so in the pull request: the benchmark then compares two objectives.
 
 ## 6. Measure
 
@@ -397,6 +396,6 @@ Against CP-SAT: `uv run conference-scheduling-compare --seconds 10 --workers 8` 
 | `docs/use-cases/conference-scheduling/README.md` | | table row | | defaults, counts |
 | `tests/conference_scheduling/cpp/cs_test.cpp` | | | | a case by hand |
 | `benchmarks/conference-scheduling/cpp/cs_quality_bench.cpp` | | | | breakdown row |
-| external-solver, `benchmarks/conference-scheduling` | | the plugin | | results |
+| `benchmarks/conference-scheduling` | | | | results |
 
 Moves and the construction are a different subject: [Extending](README.md#extending) in the guide.

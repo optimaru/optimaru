@@ -70,7 +70,7 @@ Python then picks it with `solve(problem, constraints=get_constraints([..., MyRu
 | The Python module `optimaru.<uc>._core`, and its stub | `optimaru/<uc>/cpp/bindings.cpp`, `optimaru/<uc>/_core.pyi` |
 | Constraint specs | `optimaru/<uc>/constraints.py`, `optimaru/<uc>/_constraints/` |
 | Python models (`to_core()`, `from_core()`) | `optimaru/<uc>/models.py` |
-| Python shared by the use cases | `optimaru/_constraint.py`, `_solve.py`, `_models.py`, `_config.py`, `_api.py` |
+| Python shared by the use cases | `optimaru/_constraint.py`, `_enterprise_constraint.py`, `_scoring.py`, `_solve.py`, `_models.py`, `_config.py`, `_api.py` |
 | Tests | `tests/<uc>/cpp/<ns>_test.cpp`, `tests/<uc>/cpp/<ns>_plugin_test.cpp`, `tests/<uc>/test_*.py` |
 | Guide | `docs/use-cases/<slug>/README.md`, `python.md` |
 

@@ -19,7 +19,7 @@ class ProfileForbiddenVisitCost(Constraint):
         "every vehicle serves only visits it may. Always scored, even when a constraint list leaves it out."
     )
     description_ko = (
-        "이동 프로필의 `forbidden_visits`에 들어 있는 방문지를 그 프로필의 차량이 맡은 경우를 셉니다. "
+        "이동 프로필의 `forbidden_visits`에 들어 있는 방문지를 그 프로필의 차량이 맡은 경우의 수입니다. "
         "기사에게 없는 기술이 필요한 작업 같은 경우입니다. 위반한 방문지마다 비용 1을 더하며, 0이면 모든 "
         "차량이 맡을 수 있는 방문지만 맡습니다. 제약 조건 목록에서 생략해도 항상 적용됩니다."
     )

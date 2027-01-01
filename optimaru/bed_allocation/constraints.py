@@ -28,8 +28,9 @@ nights, plus the square of those beyond 10::
     ])
 """
 
-from .._constraint import Constraint, Level, Score, adopt_spec_classes, score_costs, select
+from .._constraint import Constraint, Level, adopt_spec_classes, select
 from .._constraint import Disruption as Disruption
+from .._scoring import Score, score_costs
 
 # In definition order, the order of the reference docs.
 # isort: off

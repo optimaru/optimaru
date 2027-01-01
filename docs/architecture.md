@@ -67,13 +67,21 @@ tests/<use case>/                    test_*.py, and cpp/ with the C++ tests
 docs/use-cases/<slug>/               its guide
 ```
 
-Shared by all of them:
+The Python they share:
 
 | File | What it holds |
 | --- | --- |
-| [`optimaru/_constraint.py`](../optimaru/_constraint.py) | the base class of the constraint specs |
+| [`optimaru/_constraint.py`](../optimaru/_constraint.py) | the base class of the constraint specs, and what `constraints=` accepts |
+| [`optimaru/_enterprise_constraint.py`](../optimaru/_enterprise_constraint.py) | the base class of the Enterprise constraints, and the error a local solve raises for one |
+| [`optimaru/_scoring.py`](../optimaru/_scoring.py) | a score in plain Python, from raw costs |
 | [`optimaru/_models.py`](../optimaru/_models.py) | the model base, the request fields, the checks of `with_initial_solution` |
 | [`optimaru/_solve.py`](../optimaru/_solve.py) | the keyword overrides on a copy of the config, and the solver call |
+| [`optimaru/_config.py`](../optimaru/_config.py) | the solver settings in groups |
+| [`optimaru/_placements.py`](../optimaru/_placements.py) | `recommend_placements` and `explain_placements` |
+| [`optimaru/_routing.py`](../optimaru/_routing.py) | depots and travel profiles, for vehicle routing and pickup-delivery |
+| [`optimaru/moves.py`](../optimaru/moves.py) | move libraries: your own C++ moves for an installed optimaru |
+| [`optimaru/_native.py`](../optimaru/_native.py) | compiles a C++ source file and loads it, for `moves.py` and `modeling` |
+| [`optimaru/_headers.py`](../optimaru/_headers.py) | the headers a move library is compiled against, and their id |
 | [`optimaru/_api.py`](../optimaru/_api.py) | where a solve runs: a decorator per case (`model_solve`, `request_solve`, `compiled_solve`). `tests/test_api.py` fails until a new use case has its own |
 
 Seven use cases also have a reference scorer in plain Python, `tests/<use case>/reference_<use case>.py`, that the C++ costs are tested against: assembly line balancing, bin packing, container loading, knapsack, max-cut, quadratic assignment and semiconductor scheduling. Comparisons with other solvers are in [`benchmarks/`](../benchmarks), never in the package.

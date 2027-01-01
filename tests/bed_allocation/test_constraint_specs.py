@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 import optimaru.bed_allocation as ba
-from optimaru._constraint import instance_keys
+from optimaru._scoring import instance_keys
 from optimaru.bed_allocation import constraints as specs
 from optimaru.bed_allocation.constraints import (
     BedConflictCost,

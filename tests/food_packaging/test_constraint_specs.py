@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 import optimaru.food_packaging as fp
-from optimaru._constraint import instance_keys
+from optimaru._scoring import instance_keys
 from optimaru.food_packaging import constraints as specs
 from optimaru.food_packaging.constraints import (
     AfterIdealEndTimeCost,

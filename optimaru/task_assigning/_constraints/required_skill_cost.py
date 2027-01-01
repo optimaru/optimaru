@@ -16,7 +16,7 @@ class RequiredSkillCost(Constraint):
         "0 means every assigned task is done by a fully skilled employee."
     )
     description_ko = (
-        "배정된 작업마다 작업 유형이 요구하는 기술 가운데 담당 직원에게 없는 기술을 모두 셉니다(작업 하나에서 "
+        "배정된 작업마다 작업 유형이 요구하는 기술 가운데 담당 직원에게 없는 기술의 수를 더합니다(작업 하나에서 "
         "여러 개가 빠질 수 있습니다). 빠진 기술 1개가 비용 1이며, 0이면 모든 작업을 필요한 기술을 다 갖춘 "
         "직원이 맡습니다."
     )

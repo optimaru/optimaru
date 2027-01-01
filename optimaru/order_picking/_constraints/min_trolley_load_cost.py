@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-from ..._constraint import EnterpriseConstraint
+from ..._enterprise_constraint import EnterpriseConstraint
 
 
 @dataclass(frozen=True)
@@ -17,7 +17,7 @@ class MinTrolleyLoadCost(EnterpriseConstraint):
     )
     description_ko = (
         "피킹을 맡은 트롤리의 피킹 작업 수가 min_picks에 모자란 만큼입니다. 몇 라인 때문에 순회를 시작하지 "
-        "않게 합니다. 피킹이 없는 트롤리는 세지 않습니다. 모자란 피킹 작업 하나가 비용 1이며, 0이면 사용한 "
+        "않게 합니다. 피킹이 없는 트롤리는 제외합니다. 모자란 피킹 작업 하나가 비용 1이며, 0이면 사용한 "
         "트롤리가 모두 min_picks개 이상 맡습니다."
     )
     kinds = {"min_picks": "count"}

@@ -19,7 +19,7 @@ class LocationRunLengthCost(_Scoped):
     )
     description_ko = (
         "직원이 location(비우면 모든 근무)에서 연속으로 일한 묶음은 min_run일에서 max_run일(-1이면 상한 없음) "
-        "사이여야 하며, 묶음마다 모자라거나 넘는 일수를 비용으로 셉니다. "
+        "사이여야 하며, 묶음마다 모자라거나 넘는 일수를 더합니다. "
         "하루가 비용 1이며, 0이면 모든 묶음이 범위 안에 있습니다."
     )
     bounds = {"min_run": {"ge": 0}, "max_run": {"ge": -1}}

@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 import optimaru.pickup_delivery as pdp
-from optimaru._constraint import instance_keys
+from optimaru._scoring import instance_keys
 from optimaru.pickup_delivery import constraints as specs
 from optimaru.pickup_delivery.constraints import (
     EnclosingCircleRadiusCost,

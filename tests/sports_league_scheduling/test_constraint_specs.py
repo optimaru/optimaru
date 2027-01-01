@@ -3,7 +3,7 @@
 import pytest
 
 import optimaru.sports_league_scheduling as sl
-from optimaru._constraint import instance_keys
+from optimaru._scoring import instance_keys
 from optimaru.sports_league_scheduling.constraints import (
     AwayToAwayHopCost,
     AwayToEndHopCost,

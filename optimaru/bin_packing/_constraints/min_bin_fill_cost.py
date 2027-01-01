@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-from ..._constraint import EnterpriseConstraint
+from ..._enterprise_constraint import EnterpriseConstraint
 
 
 @dataclass(frozen=True)
@@ -17,7 +17,7 @@ class MinBinFillCost(EnterpriseConstraint):
     )
     description_ko = (
         "물품이 담긴 상자마다 적재량이 min_ratio × 상자 용량에 모자란 무게입니다. 거의 빈 상자를 내보내지 "
-        "않게 합니다. 빈 상자는 세지 않습니다. 모자란 무게 1이 비용 1이며, 0이면 사용한 상자가 모두 min_ratio "
+        "않게 합니다. 빈 상자는 제외합니다. 모자란 무게 1이 비용 1이며, 0이면 사용한 상자가 모두 min_ratio "
         "이상 찹니다."
     )
     kinds = {"min_ratio": "ratio"}

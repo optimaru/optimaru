@@ -5,7 +5,7 @@ import random
 import pytest
 
 import optimaru.bin_packing as bp
-from optimaru._constraint import instance_keys
+from optimaru._scoring import instance_keys
 from optimaru.bin_packing.constraints import (
     BinCapacityCost,
     ColorConflictCost,

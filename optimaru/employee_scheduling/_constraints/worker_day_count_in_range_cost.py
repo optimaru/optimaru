@@ -21,7 +21,7 @@ class WorkerDayCountInRangeCost(_Scoped):
     )
     description_ko = (
         "직원마다 lo일부터 hi일까지 location(비우면 모든 장소)에서 일한 날 수가 min_count에서 "
-        "max_count(-1이면 상한 없음) 사이여야 하며, 하루에 근무가 여럿이어도 하루로 셉니다. "
+        "max_count(-1이면 상한 없음) 사이여야 하며, 하루에 근무가 여럿이어도 하루로 계산합니다. "
         "보통 직원 한 명과 기간 하나로 범위를 정해 씁니다. "
         "모자라거나 넘는 하루가 비용 1이며, 0이면 범위 안에 있습니다."
     )

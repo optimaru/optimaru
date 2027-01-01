@@ -253,7 +253,7 @@ A constraint over pairs adds its sum to the loops over the beds or the rooms in 
 - The catalog checks of step 3: the row's weight, and that it is on by default.
 - Expected scores in `tests/bed_allocation/cpp/ba_test.cpp` and in the Python tests. With the example at weight 2, one case of `ba_test` that expected a soft score of 0 gets -12.
 - The table and counts in [README.md](README.md), the C++ comments and the Python docstrings.
-- The CP-SAT model, `external_solver.bed_allocation` in [external-solver](https://github.com/optimaru/external-solver), and then the published results of [`benchmarks/bed-allocation`](../../../benchmarks/bed-allocation) and `CHANGELOG.md`. Until the model has the constraint, the benchmark compares two objectives.
+- The published results of [`benchmarks/bed-allocation`](../../../benchmarks/bed-allocation) and `CHANGELOG.md`. The CP-SAT model of the benchmark stays as it is, because [external-solver](https://github.com/optimaru/external-solver) is frozen. Say so in the pull request: the benchmark then compares two objectives.
 
 ## 6. Measure
 
@@ -313,6 +313,6 @@ uv run --project benchmarks/bed-allocation/cpsat bed-allocation-dump-instances /
 | `docs/use-cases/bed-allocation/README.md` | | table row | | defaults |
 | `cpp/ba/score/calculation/score_calculator.cpp` | | | | the term |
 | `tests/bed_allocation/cpp/ba_test.cpp` | | | | expected scores |
-| external-solver, `benchmarks/bed-allocation` | | | | the same constraint, results |
+| `benchmarks/bed-allocation` | | | | results |
 
 Moves and the construction are a different subject: [Extending](README.md#extending) in the guide.
