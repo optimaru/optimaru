@@ -23,6 +23,8 @@ function(optimaru_catalog target namespace)
     set(cpp ${CMAKE_CURRENT_SOURCE_DIR})
     file(GLOB files CONFIGURE_DEPENDS
         ${cpp}/${namespace}/score/constraint/*.hpp ${cpp}/${namespace}/move/custom/*.hpp)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+        ${optimaru_SOURCE_DIR}/scripts/catalog.py)
     execute_process(
         COMMAND ${Python3_EXECUTABLE} ${optimaru_SOURCE_DIR}/scripts/catalog.py
             --headers ${cpp} ${CMAKE_CURRENT_BINARY_DIR}/catalog

@@ -37,7 +37,7 @@ def class_name(path: Path) -> str:
 
 
 def _require_class(path: Path, text: str) -> None:
-    if not re.search(rf"^class {class_name(path)}\b", text, re.MULTILINE):
+    if not re.search(rf"^(class|struct) {class_name(path)}\b", text, re.MULTILINE):
         raise SystemExit(f"{path}: expected `class {class_name(path)}`, named after the file")
 
 
@@ -54,6 +54,8 @@ def namespace_of(cpp: Path) -> Path:
 
 def _header(tree: Path, folder: str, alias: str) -> str:
     files = _sources(tree / folder, ".hpp")
+    for path in files:
+        _require_class(path, path.read_text(encoding="utf-8"))
     guard = f"{tree.name}_CATALOG_{alias}_HPP".upper()
     includes = "".join(f'#include "{tree.name}/{folder}/{p.name}"\n' for p in files)
     return (
@@ -88,6 +90,9 @@ def python_catalog(package: Path) -> str:
     for path in _sources(package / "_constraints", ".py"):
         _require_class(path, path.read_text(encoding="utf-8"))
         names.append((path.stem, class_name(path)))
+    for path in _sources(namespace_of(package / "cpp") / "score" / "constraint", ".hpp"):
+        if path.stem not in dict(names):
+            raise SystemExit(f"{path}: no class for it in {package / '_constraints' / path.stem}.py")
     exported = sorted([cls for _, cls in names]) + sorted(name for name, _ in names)
     return "\n".join(
         [
@@ -125,7 +130,6 @@ def _stub_lines(package: Path) -> str:
     lines = []
     for path in _sources(namespace_of(package / "cpp") / "move" / "custom", ".hpp"):
         text = path.read_text(encoding="utf-8")
-        _require_class(path, text)
         off = "" if _constant(text, "kDefaultOn", path) == "true" else " Off by default."
         doc = f'"""{class_name(path)}: {_constant(text, "kDescription", path)}{off}"""'
         lines.append(f"{_constant(text, 'kSetting', path)}: bool")

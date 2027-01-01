@@ -137,7 +137,7 @@ class LoadBalanceCost(Constraint):
     )
 ```
 
-The file name is the class name in snake_case, and the header's the same. At weight 0 the constraint changes no default score.
+The file name is the class name in snake_case, for the header too: `lifo_cost.hpp` holds `LifoCost`. At weight 0 the constraint changes no default score.
 
 Build and use it:
 
