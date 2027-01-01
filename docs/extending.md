@@ -3,6 +3,9 @@
 This is the reference for adding a move, a cost, a ruin, a repair or a construction in C++ to one of
 the 24 use cases under `optimaru/`. You need it when you change the source of optimaru and build it.
 
+[A notebook](../examples/custom-contribution.ipynb) does it from start to finish in bin packing: a cost and a move, the
+build, and what they bring.
+
 New to this? Start with the tutorial, [Extending, step by step](extending-step-by-step.md), or follow
 one constraint into one use case in `use-cases/<slug>/extending.md`, such as
 [bed allocation's](use-cases/bed-allocation/extending.md). A move for an installed optimaru needs no
