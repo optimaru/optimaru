@@ -132,6 +132,20 @@ For the sequence shape, `ctx.element_list[e]` and `ctx.element_position[e]` say 
 
 ## 2. Register it
 
+In **bin packing** the build registers every move in `move/custom/` and gives it a switch, so there is no
+line to add in steps 2 and 3. The header names the move after its file (`my_move.hpp` holds `MyMove`) and
+says what the switch is:
+
+```cpp
+static constexpr const char* kSetting = "my";        // config.custom_moves.my
+static constexpr bool kDefaultOn = false;
+static constexpr const char* kDescription = "...";   // the text in _core.pyi
+```
+
+A move that reads other settings has a static `from(config)` that makes it, as
+[`trade_move.hpp`](../optimaru/bin_packing/cpp/bp/move/custom/trade_move.hpp). `uv sync` also writes the
+switch into `_core.pyi`: commit that file with yours. In the other use cases, do the following.
+
 Add it to `registerMoves()` in `optimaru/<uc>/cpp/<ns>/solver.cpp`. A use case without that function
 gets one, called right after it builds its `optimaru::Solver`:
 
@@ -171,8 +185,8 @@ With `solve_parallel_starts`:
 3. Its line in `optimaru/<uc>/_core.pyi`, under `class CustomMoves`.
 
 Python then has `config.custom_moves.my`. Limits, seed, parallel starts, ruin and recreate, and
-acceptance come from the shared bases in `solver_config.hpp`, so do not add them. Bin packing's
-`custom_moves.empty_bin` and `custom_moves.empty_bin_candidates` are a full example with value checks.
+acceptance come from the shared bases in `solver_config.hpp`, so do not add them. A number a move reads
+is a field of its own, as bin packing's `custom_moves.empty_bin_candidates`.
 
 ## 4. Test it
 

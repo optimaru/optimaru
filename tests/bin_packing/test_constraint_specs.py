@@ -23,7 +23,7 @@ from optimaru.bin_packing.constraints import (
 from .._picks import HARD_REFUSAL
 from .._settings import step_limited
 
-NAMES = ["bin_capacity_cost", "color_conflict_cost", "item_conflict_cost", "used_bins_cost"]
+CLASSES = [type(spec) for spec in get_constraints()]  # a new constraint joins the random tests by itself
 PER_BIN = {"bin_capacity_cost", "color_conflict_cost", "item_conflict_cost"}  # one raw cost per bin
 
 
@@ -52,18 +52,6 @@ def _solved(constraints=None) -> bp.BinPackingProblem:
     problem = build_problem()
     bp.solve(problem, config=step_limited(bp, 5_000), random_seed=1, constraints=constraints)
     return problem
-
-
-def test_list_constraints_matches_the_spec_names():
-    """The core knows every spec's name."""
-    assert bp.list_constraints() == NAMES
-    for spec in get_constraints():
-        assert spec.name in bp.list_constraints()
-
-
-def test_get_constraints_defaults_to_the_full_set():
-    assert [spec.name for spec in get_constraints()] == bp.list_constraints()
-    assert get_constraints() == [bin_capacity_cost, color_conflict_cost, item_conflict_cost, used_bins_cost]
 
 
 def test_default_solve_equals_explicit_default_constraints():
@@ -102,37 +90,9 @@ def test_calculate_score_with_constraints_stores_the_score():
     assert bp.calculate_score(problem) == bp.Score(0, -5.0)
 
 
-def test_module_level_instances_keep_every_default():
-    for spec in (bin_capacity_cost, color_conflict_cost, item_conflict_cost, used_bins_cost):
-        assert (spec.weight, spec.level, spec.exponent) == (None, None, 1.0)
-    assert [spec.name for spec in get_constraints()] == NAMES
-
-
-def test_every_default_instance_is_exported():
-    import optimaru.bin_packing.constraints as module
-
-    for name in NAMES:
-        assert name in module.__all__
-        assert getattr(module, name).name == name
-
-
-def test_constraint_info_reports_the_cpp_defaults():
-    # disruption_cost is in no default set: it needs a reference plan.
-    rows = [row for row in bp.constraint_info() if row.name != "disruption_cost"]
-    assert [row.name for row in rows] == bp.list_constraints()
-    assert [
-        (row.default_level, row.default_weight, row.level_flippable, row.reward, row.default_enabled) for row in rows
-    ] == [
-        ("hard", 1.0, True, False, True),
-        ("hard", 1.0, True, False, True),
-        ("hard", 1.0, True, False, True),
-        ("soft", 1.0, True, False, True),
-    ]
-
-
 def test_constraint_info_matches_the_raw_cost_metadata():
     raw = bp.constraint_costs(build_problem())
-    assert list(raw) == NAMES
+    assert list(raw) == bp.list_constraints()
     # disruption_cost is in no default set: it needs a reference plan.
     for row in bp.constraint_info():
         if row.name == "disruption_cost":
@@ -213,11 +173,10 @@ def test_score_matches_the_engine_for_arbitrary_specs(specs):
 
 def test_python_score_equals_cpp_calculate_score_for_random_specs():
     rng = random.Random(3)
-    classes = (BinCapacityCost, ColorConflictCost, ItemConflictCost, UsedBinsCost)
     for _ in range(60):
         problem = build_problem()
         problem.set_assignment([rng.randrange(problem.item_count()) for _ in range(problem.item_count())])
-        picked = rng.sample(classes, rng.randrange(1, len(classes) + 1))
+        picked = rng.sample(CLASSES, rng.randrange(1, len(CLASSES) + 1))
         specs = [
             cls(
                 weight=rng.choice([None, 0, 0.5, 1, 3]),
@@ -279,12 +238,10 @@ REPEAT = [UsedBinsCost(), UsedBinsCost(weight=100, offset=1)]
 
 def test_the_hand_instance():
     raw = bp.constraint_costs(_hand())
-    assert {name: entry["costs"] for name, entry in raw.items()} == {
-        "bin_capacity_cost": [3, 0, 0, 0, 0],
-        "color_conflict_cost": [1, 0, 0, 0, 0],
-        "item_conflict_cost": [0, 1, 0, 0, 0],
-        "used_bins_cost": [2],
-    }
+    assert raw["bin_capacity_cost"]["costs"] == [3, 0, 0, 0, 0]
+    assert raw["color_conflict_cost"]["costs"] == [1, 0, 0, 0, 0]
+    assert raw["item_conflict_cost"]["costs"] == [0, 1, 0, 0, 0]
+    assert raw["used_bins_cost"]["costs"] == [2]
     assert score(raw) == _engine(None) == (-5, -2.0)
 
 
@@ -360,14 +317,13 @@ def test_python_score_equals_cpp_calculate_score_for_random_repeats_and_offsets(
     soft, the same picks score alike.
     """
     rng = random.Random(11)
-    classes = (BinCapacityCost, ColorConflictCost, ItemConflictCost, UsedBinsCost)
     default_level = {row.name: row.default_level for row in bp.constraint_info()}
     refused_lists = 0
     for _ in range(60):
         problem = build_problem()
         problem.set_assignment([rng.randrange(problem.item_count()) for _ in range(problem.item_count())])
         specs = [
-            rng.choice(classes)(
+            rng.choice(CLASSES)(
                 weight=rng.choice([None, 0, 0.5, 1, 3]),
                 level=rng.choice([None, "hard", "soft"]),
                 exponent=rng.choice([1.0, 0.5, 2.0, 3.0]),

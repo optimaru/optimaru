@@ -16,6 +16,25 @@ target_include_directories(optimaru INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/core)
 target_compile_features(optimaru INTERFACE cxx_std_17)
 target_link_libraries(optimaru INTERFACE Threads::Threads)
 
+# Writes the lists of constraints and moves of a use case (scripts/catalog.py) and puts them on
+# the include path of `target`. Adding or removing a file configures again.
+function(optimaru_catalog target namespace)
+    find_package(Python3 COMPONENTS Interpreter REQUIRED)
+    set(cpp ${CMAKE_CURRENT_SOURCE_DIR})
+    file(GLOB files CONFIGURE_DEPENDS
+        ${cpp}/${namespace}/score/constraint/*.hpp ${cpp}/${namespace}/move/custom/*.hpp)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+        ${optimaru_SOURCE_DIR}/scripts/catalog.py)
+    execute_process(
+        COMMAND ${Python3_EXECUTABLE} ${optimaru_SOURCE_DIR}/scripts/catalog.py
+            --headers ${cpp} ${CMAKE_CURRENT_BINARY_DIR}/catalog
+        RESULT_VARIABLE failed)
+    if(failed)
+        message(FATAL_ERROR "scripts/catalog.py failed for ${cpp}")
+    endif()
+    target_include_directories(${target} PUBLIC ${CMAKE_CURRENT_BINARY_DIR}/catalog)
+endfunction()
+
 # Tests, demos and benches only when built standalone.
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     enable_testing()

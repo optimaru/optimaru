@@ -4,7 +4,7 @@ Where the repository's scripts are and how to run them. They are placed by use:
 
 | Place | What |
 | --- | --- |
-| `scripts/` | what CI or the docs build runs (here and in the homepage repository) |
+| `scripts/` | what a build, CI or the docs build runs (here and in the homepage repository) |
 | `scripts/local/` | tools a person runs on a dev machine (CI does not call them) |
 
 Benchmark runners are not here: each comparison is a `uv` project under `benchmarks/<slug>/`
@@ -13,6 +13,18 @@ checks that every script under `scripts/` has a heading here, in the section of 
 every heading names a script that exists.
 
 ## CI and the docs build (`scripts/`)
+
+### `catalog.py`: the lists of constraints and moves
+
+Writes the lists of a use case that has a `_catalog.py` from its files: `_catalog.py` itself (imports, default
+instances, `__all__`), the moves' switches in `_core.pyi`, and the C++ headers `<ns>/catalog/constraints.hpp`
+and `moves.hpp`. `uv sync`, a wheel build and CMake run it, so you rarely have to. `--check` writes nothing and
+exits 1 when a committed file is out of date; `tests/test_layout.py` runs it.
+
+```bash
+python3 scripts/catalog.py
+python3 scripts/catalog.py --check
+```
 
 ### `check_license_headers.py`: the license header of every engine header
 

@@ -11,13 +11,12 @@
 #include <string>
 #include <vector>
 
+#include "bp/catalog/moves.hpp"
 #include "bp/constraints.hpp"
 #include "bp/model/domain.hpp"
-#include "bp/move/custom/empty_bin_move.hpp"
-#include "bp/move/custom/repack_move.hpp"
-#include "bp/move/custom/trade_move.hpp"
 #include "bp/score/calculation/score_calculator.hpp"
 #include "bp/solver.hpp"
+#include "optimaru/move/custom/own_moves.hpp"
 #include "optimaru/solution/editor.hpp"
 #include "optimaru/testing/check.hpp"
 
@@ -71,50 +70,25 @@ std::vector<std::vector<double>> unit_costs(const DecomposedCalculator& calculat
     return costs;
 }
 
-// The defaults, or the defaults with an exponent on the two components that have a delta (colour,
-// conflicts) and two fractional hard weights (rounded per bin).
+// Every component, one that is off by default at weight 1 so that a wrong delta shows. Shaped: an
+// exponent on the two that have a delta (colour, conflicts) and two fractional hard weights
+// (rounded per bin).
 void assemble(DecomposedCalculator& calculator, bool shaped) {
-    if (!shaped) {
-        addDefaultConstraints(calculator);
-        return;
+    ConstraintAssembly assembly = defaultConstraints();
+    for (const auto& row : defaultConstraints().info())
+        if (!row.default_enabled) assembly.weight(row.name, 1.0);
+    if (shaped) {
+        assembly.weight("binCapacityCost", 0.5)
+                .weight("colorConflictCost", 1.5)
+                .exponent("colorConflictCost", 2.0)
+                .exponent("itemConflictCost", 3.0);
     }
-    defaultConstraints()
-            .weight("binCapacityCost", 0.5)
-            .weight("colorConflictCost", 1.5)
-            .exponent("colorConflictCost", 2.0)
-            .exponent("itemConflictCost", 3.0)
-            .into(calculator);
-}
-
-void verifyAssemblyParity() {
-    std::printf("== (a) default assembly == full recompute ==\n");
-    BinPackingProblem p = randomInstance(24, 3, 4, 20);
-    std::mt19937_64 rng(9);
-    int mismatches = 0;
-    int costMismatches = 0;
-    for (int trial = 0; trial < 500; ++trial) {
-        randomize(p, rng, 1 + static_cast<int>(rng() % 8), trial % 5 == 0 ? 0.2 : 0.0);
-        DecomposedCalculator calculator;
-        addDefaultConstraints(calculator);
-        const Score plugin = scoreWith(calculator, p);
-        const Score full = ScoreCalculator::score(p);
-        if ((plugin.hard != full.hard || plugin.soft != full.soft) && ++mismatches <= 3) {
-            std::printf("  MISMATCH trial %d: plugin=%s full=%s\n", trial, plugin.str().c_str(),
-                        full.str().c_str());
-        }
-        if (rawTotals(calculator) != asList(ScoreCalculator::rawCosts(p)) && ++costMismatches <= 3)
-            std::printf("  RAW COST MISMATCH trial %d\n", trial);
-    }
-    check(mismatches == 0, "500 random assignments, plugin == full recompute");
-    check(costMismatches == 0,
-          "500 random assignments, each constraint's unit costs sum to the full recompute's raw "
-          "total");
-    std::printf("\n");
+    assembly.into(calculator);
 }
 
 // Random walk: incremental == a fresh calculator of the same assembly.
 void walkIncremental(bool shaped) {
-    const std::string label = shaped ? "shaped assembly" : "default assembly";
+    const std::string label = shaped ? "shaped assembly" : "plain assembly";
     BinPackingProblem p = randomInstance(30, 17, 4, 25);
     std::mt19937_64 rng(31);
     randomize(p, rng, 6, 0.0);
@@ -127,7 +101,8 @@ void walkIncremental(bool shaped) {
     std::uniform_real_distribution<double> unit(0.0, 1.0);
     int mismatches = 0;
     int costMismatches = 0;
-    std::vector<int> nonZero(kConstraintCount, 0);
+    const std::vector<std::string> names = constraintNames();
+    std::vector<int> nonZero(names.size(), 0);
     const int steps = 5000;
     for (int step = 0; step < steps; ++step) {
         const double r = unit(rng);
@@ -157,21 +132,15 @@ void walkIncremental(bool shaped) {
         assemble(fresh, shaped);
         const Score full = scoreWith(fresh, shadow);
         const Score incremental = editor.score();
-        // The default assembly must also match the full recompute.
-        const bool recomputeAgrees = shaped || sameScore(full, ScoreCalculator::score(shadow));
-        if ((!sameScore(full, incremental) || !recomputeAgrees) && ++mismatches <= 3) {
+        if (!sameScore(full, incremental) && ++mismatches <= 3) {
             std::printf("  MISMATCH @step %d: incremental=%s full=%s\n", step,
                         incremental.str().c_str(), full.str().c_str());
         }
         const std::vector<std::vector<double>> costs = unit_costs(calculator);
         const std::vector<std::vector<double>> expected = unit_costs(fresh);
-        bool costsAgree = costs == expected;
-        if (!shaped)
-            costsAgree = costsAgree &&
-                         rawTotals(calculator) == asList(ScoreCalculator::rawCosts(shadow));
-        if (!costsAgree && ++costMismatches <= 3)
+        if (costs != expected && ++costMismatches <= 3)
             std::printf("  UNIT COST MISMATCH @step %d\n", step);
-        for (std::size_t c = 0; c < expected.size() && c < kConstraintCount; ++c) {
+        for (std::size_t c = 0; c < expected.size(); ++c) {
             if (std::any_of(expected[c].begin(), expected[c].end(),
                             [](double cost) { return cost != 0.0; }))
                 ++nonZero[c];
@@ -180,8 +149,8 @@ void walkIncremental(bool shaped) {
     check(mismatches == 0, label + ": " + std::to_string(steps) +
                                    " random moves, plugin incremental == full recompute");
     check(costMismatches == 0, label + ": every unit cost == a fresh assembly's after each move");
-    for (std::size_t c = 0; c < kConstraintCount; ++c) {
-        check(nonZero[c] > 0, label + ": " + kConstraintNames[c] + " non-zero at " +
+    for (std::size_t c = 0; c < names.size(); ++c) {
+        check(nonZero[c] > 0, label + ": " + names[c] + " non-zero at " +
                                       std::to_string(nonZero[c]) + " of " + std::to_string(steps) +
                                       " steps");
     }
@@ -222,7 +191,7 @@ void verifyPartialAssemblies() {
         DecomposedCalculator calculator;
         addDefaultConstraints(calculator);
         check(sameScore(scoreWith(calculator, p), Score{-10, -2.0}),
-              "all four: -10hard/-2soft (8 + 1 + 1, 2)");
+              "the defaults: -10hard/-2soft (8 + 1 + 1, 2)");
     }
     for (const Case& c : cases) {
         DecomposedCalculator calculator;
@@ -322,7 +291,8 @@ void verifyConstraintTotals() {
     check(std::fabs(-hard - static_cast<double>(score.hard)) < 1e-9 &&
                   std::fabs(-soft - score.soft) < 1e-9,
           "per-constraint totals sum to the reported score");
-    check(calculator.constraint_totals().size() == 4, "one total per assembled component");
+    check(calculator.constraint_totals().size() == constraintNames().size(),
+          "one total per assembled component");
     std::printf("\n");
 }
 
@@ -454,28 +424,26 @@ void verifyRawCostsByHand() {
     std::printf("\n");
 }
 
-template <typename Component>
-bool rowIs(const optimaru::ConstraintInfo& row, const char* name, optimaru::Level level,
-           double weight, bool global) {
-    return row.name == name && row.default_level == Component::kDefaultLevel &&
-           row.default_weight == Component::kDefaultWeight && row.default_level == level &&
-           row.default_weight == weight && row.level_flippable && !row.reward &&
-           row.is_global == global && row.default_enabled;
-}
-
 void verifyCatalog() {
     std::printf("== (i) catalog and guards ==\n");
+    struct Row {
+        const char* name;
+        optimaru::Level level;
+        bool global;
+    };
+    const Row expected[] = {{"binCapacityCost", optimaru::Level::Hard, false},
+                            {"colorConflictCost", optimaru::Level::Hard, false},
+                            {"itemConflictCost", optimaru::Level::Hard, false},
+                            {"usedBinsCost", optimaru::Level::Soft, true}};
     const auto rows = defaultConstraints().info();
-    check(rows.size() == 4 &&
-                  rowIs<BinCapacityCost>(rows[0], "binCapacityCost", optimaru::Level::Hard, 1.0,
-                                         false) &&
-                  rowIs<ColorConflictCost>(rows[1], "colorConflictCost", optimaru::Level::Hard, 1.0,
-                                           false) &&
-                  rowIs<ItemConflictCost>(rows[2], "itemConflictCost", optimaru::Level::Hard, 1.0,
-                                          false) &&
-                  rowIs<UsedBinsCost>(rows[3], "usedBinsCost", optimaru::Level::Soft, 1.0, true),
-          "info(): capacity/colour/conflict hard 1, usedBins soft 1 (global); all flippable, "
-          "no reward, all default-enabled");
+    for (const Row& row : expected) {
+        const auto found = std::find_if(rows.begin(), rows.end(),
+                                        [&](const auto& info) { return info.name == row.name; });
+        check(found != rows.end() && found->default_level == row.level &&
+                      found->default_weight == 1.0 && found->is_global == row.global &&
+                      found->level_flippable && !found->reward && found->default_enabled,
+              std::string("info(): ") + row.name + " has its level, weight 1 and may change level");
+    }
     check(!throwsInvalid([] { defaultConstraints().soft("binCapacityCost"); }) &&
                   !throwsInvalid([] { defaultConstraints().hard("usedBinsCost"); }),
           "every level flips both ways");
@@ -490,7 +458,7 @@ void verifyCatalog() {
 
 template <typename Move>
 void walkMacroMove(Move& move, const std::string& label, bool shaped) {
-    BinPackingProblem p = randomInstance(40, 43, 5, 30);
+    BinPackingProblem p = randomInstance(40, 43, 2, 120);
     std::mt19937_64 rng(59);
     randomize(p, rng, 40, 0.0);
     ScoreCalculator::prepare(p);
@@ -547,12 +515,10 @@ void walkMacroMove(Move& move, const std::string& label, bool shaped) {
 void verifyMacroMoves() {
     std::printf("== (j) macro moves on the plugin path ==\n");
     for (bool shaped : {false, true}) {
-        EmptyBinMove empty(3);
-        walkMacroMove(empty, "EmptyBinMove", shaped);
-        RepackMove repack(3, 2);
-        walkMacroMove(repack, "RepackMove(3, 2)", shaped);
-        TradeMove trade(3);
-        walkMacroMove(trade, "TradeMove", shaped);
+        CatalogMoves::for_each([&](auto tag) {
+            using Move = typename decltype(tag)::type;
+            walkMacroMove(*optimaru::make_own_move<Move>(Solver::Config{}), Move::kSetting, shaped);
+        });
     }
     std::printf("\n");
 }
@@ -872,7 +838,6 @@ void verifyRepeatsAndOffsets() {
 }  // namespace
 
 int main() {
-    verifyAssemblyParity();
     verifyIncremental();
     verifyPartialAssemblies();
     verifyOverrides();

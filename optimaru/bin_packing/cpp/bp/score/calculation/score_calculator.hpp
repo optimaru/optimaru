@@ -1,39 +1,16 @@
 #ifndef BP_SCORE_CALCULATION_SCORE_CALCULATOR_HPP
 #define BP_SCORE_CALCULATION_SCORE_CALCULATOR_HPP
 
-#include <cstdint>
-
 #include "bp/model/domain.hpp"
 
 namespace bp {
 
-// The raw total of every default constraint, before the weights. 0 = no violation.
-struct RawCosts {
-    std::int64_t binCapacity = 0;    // binCapacityCost
-    std::int64_t colorConflict = 0;  // colorConflictCost
-    std::int64_t itemConflict = 0;   // itemConflictCost
-    std::int64_t usedBins = 0;       // usedBinsCost
-
-    bool operator==(const RawCosts& other) const {
-        return binCapacity == other.binCapacity && colorConflict == other.colorConflict &&
-               itemConflict == other.itemConflict && usedBins == other.usedBins;
-    }
-    bool operator!=(const RawCosts& other) const { return !(*this == other); }
-};
-
-// The full recompute: the final score of a default solve, and what the tests check the default
-// assembly against. Unassigned items (bin == -1) contribute nothing.
-//
-//   binCapacityCost    per bin, max(0, load - capacity)
-//   colorConflictCost  per bin, coloured items - distinct colours
-//   itemConflictCost   listed conflict pairs with both items in one bin
-//   usedBinsCost       bins with at least one item
+// What the constraints need: the checks and the lookups. And the default score.
 class ScoreCalculator {
 public:
+    // The score of the default constraints, from nothing. Stored in problem.score too. Unassigned
+    // items (bin == -1) contribute nothing.
     static Score score(BinPackingProblem& problem);
-
-    // The raw totals. Prepares the problem first.
-    static RawCosts rawCosts(BinPackingProblem& problem);
 
     // Checks the problem and rebuilds the derived lookups (only while BinPackingProblem::prepared
     // is false; the capacity and the bins are checked on every call). Throws std::invalid_argument
