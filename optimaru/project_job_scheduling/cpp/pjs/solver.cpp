@@ -3,13 +3,10 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
-#include <functional>
-#include <memory>
 #include <random>
 #include <utility>
 
 #include "pjs/constraints.hpp"
-#include "pjs/move/custom/serial_schedule_move.hpp"
 #include "pjs/score/calculation/score_calculator.hpp"
 #include "optimaru/solver.hpp"
 #include "optimaru/settings.hpp"
@@ -24,35 +21,17 @@ namespace pjs {
 
 namespace {
 
-// The calculator's three levels before the medium fold. Decoding the folded soft level would put a
-// soft total of 10^9 or more under medium.
-Score levelScoreOf(const optimaru::DecomposedObjective<ProjectJobSchedule>& calculator) {
-    const auto levels = calculator.level_scores();
-    return {static_cast<std::int64_t>(levels.hard),
-            optimaru::round_score_level(levels.medium, "medium"),
-            optimaru::round_score_level(levels.soft, "soft")};
-}
-
-// The use case's own moves (in Python: config.custom_moves), entries of the step's move table
-// (core/optimaru/move/move_table.hpp). To add one: write it in move/custom/ and register it here,
-// behind a switch of the Config.
-void registerMoves(optimaru::Solver<ProjectJobSchedule>& engine, const Solver::Config& config) {
-    if (config.serial_schedule_moves) {
-        engine.add_move_operator(std::make_unique<SerialScheduleMove>());
-    }
-}
-
-// The search of both solve() overloads, on the calculator of the caller. `reportedScore` turns the
-// engine's new best score into the one for config.on_new_best.
+// The search of both solve() overloads, on the calculator of the caller.
 void runEngine(const Solver::Config& config, ProjectJobSchedule& schedule,
-               optimaru::Objective<ProjectJobSchedule>& calculator,
-               std::function<Score(const optimaru::Score&)> reportedScore) {
+               optimaru::DecomposedObjective<ProjectJobSchedule>& calculator) {
     optimaru::Settings engineConfig = optimaru::settings_from(config);
     if (config.on_new_best) {
+        // The engine calls this right after the working solution became the new best, so the
+        // calculator holds that solution: read its levels, not the folded score.
         auto on_new_best = config.on_new_best;
-        engineConfig.run.on_new_best = [on_new_best, reportedScore = std::move(reportedScore)](
-                                               std::int64_t step, const optimaru::Score& score) {
-            on_new_best(step, reportedScore(score));
+        engineConfig.run.on_new_best = [on_new_best, &calculator](std::int64_t step,
+                                                                  const optimaru::Score&) {
+            on_new_best(step, ScoreCalculator::levelsOf(calculator));
         };
     }
     engineConfig.stop.target_score = toEngineScoreLimit(config.target_score);
@@ -92,7 +71,7 @@ void runEngine(const Solver::Config& config, ProjectJobSchedule& schedule,
 
     auto engine = optimaru::Solver<ProjectJobSchedule>(std::move(engineConfig));
     if (config.stop_flag) engine.share_stop_flag(config.stop_flag);
-    registerMoves(engine, config);
+    optimaru::add_own_moves(engine, config, config);
     engine.solve(schedule, calculator);
 }
 
@@ -124,10 +103,8 @@ void Solver::solve(ProjectJobSchedule& schedule) {
                                     [](const Config& config, ProjectJobSchedule& candidate, int) {
                                         DecomposedCalculator calculator;
                                         addDefaultConstraints(calculator);
-                                        // Whole default weights: the fold decodes exactly.
-                                        runEngine(config, candidate, calculator, fromEngineScore);
-                                        // The final score: a full recompute, with the dates.
-                                        candidate.score = ScoreCalculator::score(candidate);
+                                        runEngine(config, candidate, calculator);
+                                        ScoreCalculator::score(candidate);  // and the dates
                                     });
 }
 
@@ -136,18 +113,13 @@ void Solver::solve(ProjectJobSchedule& schedule,
     ScoreCalculator::prepare(schedule);  // validate + topological order
     assignSourcesAndSinks(schedule);
     optimaru::check_config(config_);
-    if (!schedule.allocations.empty()) {
-        // The engine calls this right after the working solution became the new best, so the
-        // calculator holds that solution: read its levels, not the folded score.
-        runEngine(config_, schedule, calculator,
-                  [&calculator](const optimaru::Score&) { return levelScoreOf(calculator); });
-    }
+    if (!schedule.allocations.empty()) runEngine(config_, schedule, calculator);
 
     // The components never write the derived dates. The score comes from the caller's assembly, and
     // the calculator stays on the result, so constraint_totals() explains it.
     ScoreCalculator::updateDates(schedule);
     calculator.rebuild(schedule);
-    schedule.score = levelScoreOf(calculator);
+    schedule.score = ScoreCalculator::levelsOf(calculator);
 }
 
 }  // namespace pjs

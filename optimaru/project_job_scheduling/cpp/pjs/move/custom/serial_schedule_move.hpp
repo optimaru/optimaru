@@ -43,6 +43,14 @@ namespace pjs {
 // Solver::Config::custom_move_probability limits how often it is drawn.
 class SerialScheduleMove final : public optimaru::MoveOperator<ProjectJobSchedule> {
 public:
+    static constexpr const char* kSetting = "serial_schedule";
+    static constexpr bool kDefaultOn = true;
+    static constexpr const char* kDescription =
+            "change the order of the schedule (the place of one allocation or a group, or an "
+            "execution mode) and place every allocation again in that order, as early as its "
+            "predecessors and the renewable resources allow. Without it the search changes one "
+            "delay or mode at a time and stalls early.";
+
     // How far apart in the order the two allocations mostly are.
     static constexpr int kReach = 8;
     // One move in this many changes nothing but the order: that of justifyRight.

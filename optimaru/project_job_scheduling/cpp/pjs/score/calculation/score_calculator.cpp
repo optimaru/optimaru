@@ -7,37 +7,11 @@
 #include <string>
 #include <vector>
 
-#include "pjs/score/constraint/makespan_cost.hpp"
-#include "pjs/score/constraint/non_renewable_resource_capacity_cost.hpp"
-#include "pjs/score/constraint/project_delay_cost.hpp"
-#include "pjs/score/constraint/renewable_resource_capacity_cost.hpp"
+#include "pjs/constraints.hpp"
 #include "optimaru/utils/unique_ids.hpp"
 #include "optimaru/utils/value_range.hpp"
 
 namespace pjs {
-
-namespace {
-
-// The components' default weights. They are integral, so the score is exact in int64.
-constexpr auto kNonRenewableWeight =
-        static_cast<std::int64_t>(NonRenewableResourceCapacityCost::kDefaultWeight);
-constexpr auto kRenewableWeight =
-        static_cast<std::int64_t>(RenewableResourceCapacityCost::kDefaultWeight);
-constexpr auto kProjectDelayWeight = static_cast<std::int64_t>(ProjectDelayCost::kDefaultWeight);
-constexpr auto kMakespanWeight = static_cast<std::int64_t>(MakespanCost::kDefaultWeight);
-static_assert(kNonRenewableWeight == NonRenewableResourceCapacityCost::kDefaultWeight &&
-                      kRenewableWeight == RenewableResourceCapacityCost::kDefaultWeight &&
-                      kProjectDelayWeight == ProjectDelayCost::kDefaultWeight &&
-                      kMakespanWeight == MakespanCost::kDefaultWeight,
-              "the full recompute assumes integral default weights");
-static_assert(NonRenewableResourceCapacityCost::kDefaultLevel == optimaru::Level::Hard &&
-                      RenewableResourceCapacityCost::kDefaultLevel == optimaru::Level::Hard &&
-                      ProjectDelayCost::kDefaultLevel == optimaru::Level::Medium &&
-                      MakespanCost::kDefaultLevel == optimaru::Level::Soft,
-              "the full recompute scores each term on its default "
-              "level");
-
-}  // namespace
 
 void ScoreCalculator::prepare(ProjectJobSchedule& schedule) {
     if (schedule.prepared) return;
@@ -164,62 +138,22 @@ void ScoreCalculator::updateDates(ProjectJobSchedule& schedule) {
     }
 }
 
+Score ScoreCalculator::levelsOf(
+        const optimaru::DecomposedObjective<ProjectJobSchedule>& calculator) {
+    const auto levels = calculator.level_scores();
+    return {static_cast<std::int64_t>(levels.hard),
+            optimaru::round_score_level(levels.medium, "medium"),
+            optimaru::round_score_level(levels.soft, "soft")};
+}
+
 Score ScoreCalculator::score(ProjectJobSchedule& schedule) {
     prepare(schedule);
     updateDates(schedule);
-
-    const int resourceCount = static_cast<int>(schedule.resources.size());
-
-    std::vector<std::int64_t> nonRenewableUsage(resourceCount, 0);
-    std::vector<std::vector<int>> renewableUsage(resourceCount);
-
-    for (int a = 0; a < schedule.allocationCount(); ++a) {
-        const Allocation& allocation = schedule.allocations[a];
-        if (allocation.modeDelay < 0) continue;  // unassigned: no resource usage
-        const ExecutionMode& mode = schedule.executionModeOf(a, allocation.modeDelay);
-        for (const ResourceRequirement& req : mode.resourceRequirements) {
-            const Resource& resource = schedule.resources[req.resource];
-            if (!resource.renewable) {
-                nonRenewableUsage[req.resource] += req.requirement;
-            } else if (allocation.endDate > allocation.startDate) {
-                std::vector<int>& usage = renewableUsage[req.resource];
-                if (static_cast<int>(usage.size()) < allocation.endDate)
-                    usage.resize(allocation.endDate, 0);
-                for (int d = allocation.startDate; d < allocation.endDate; ++d)
-                    usage[d] += req.requirement;
-            }
-        }
-    }
-
-    std::int64_t nonRenewableExcess = 0;
-    std::int64_t renewableExcess = 0;
-    for (int r = 0; r < resourceCount; ++r) {
-        const Resource& resource = schedule.resources[r];
-        if (!resource.renewable) {
-            if (nonRenewableUsage[r] > resource.capacity)
-                nonRenewableExcess += nonRenewableUsage[r] - resource.capacity;
-        } else {
-            for (int used : renewableUsage[r]) {
-                if (used > resource.capacity) renewableExcess += used - resource.capacity;
-            }
-        }
-    }
-
-    std::int64_t medium = 0;
-    std::int64_t makespan = 0;
-    bool hasSink = false;
-    for (int a = 0; a < schedule.allocationCount(); ++a) {
-        if (schedule.jobTypeOf(a) != JobType::SINK) continue;
-        const int endDate = schedule.allocations[a].endDate;
-        const int projectDelay = endDate - schedule.projectCriticalPathEndDateOf(a);
-        if (projectDelay > 0) medium += projectDelay;
-        makespan = hasSink ? std::max<std::int64_t>(makespan, endDate) : endDate;
-        hasSink = true;
-    }
-
-    schedule.score =
-            Score{-(kNonRenewableWeight * nonRenewableExcess + kRenewableWeight * renewableExcess),
-                  -(kProjectDelayWeight * medium), -(kMakespanWeight * makespan)};
+    DecomposedCalculator calculator;
+    addDefaultConstraints(calculator);
+    calculator.rebuild(schedule);
+    calculator.score();
+    schedule.score = levelsOf(calculator);
     return schedule.score;
 }
 

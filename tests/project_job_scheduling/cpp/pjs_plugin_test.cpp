@@ -32,87 +32,73 @@ Score scoreWith(DecomposedCalculator& calculator, ProjectJobSchedule& s) {
     return fromEngineScore(calculator.score());
 }
 
-void verifyAssemblyParity() {
-    std::printf("== (a) Default assembly == full recompute ==\n");
-    ProjectJobSchedule s = buildRandomInstance(/*projects*/ 2,
-                                               /*standardPerProject*/ 6,
-                                               /*seed*/ 7,
-                                               /*delayRangeSize*/ 12);
-    ScoreCalculator::prepare(s);
-
-    DecomposedCalculator calculator;
-    addDefaultConstraints(calculator);
-
-    std::mt19937_64 rng(99);
-    std::uniform_real_distribution<double> unit(0.0, 1.0);
-    int mismatches = 0;
-    const int rounds = 300;
-    for (int round = 0; round < rounds; ++round) {
-        for (int a = 0; a < s.allocationCount(); ++a) {
-            if (s.jobTypeOf(a) != JobType::STANDARD) continue;  // sources/sinks stay preassigned
-            s.allocations[a].modeDelay =
-                    unit(rng) < 0.10 ? -1 : static_cast<int>(rng() % s.value_count());
-        }
-        const Score plugin = scoreWith(calculator, s);
-        const Score recomputed = ScoreCalculator::score(s);
-        if (!(plugin == recomputed)) {
-            if (++mismatches <= 3) {
-                std::printf("  MISMATCH @round %d: plugin=%s recomputed=%s\n", round,
-                            plugin.str().c_str(), recomputed.str().c_str());
-            }
-        }
-    }
-    check(mismatches == 0, std::to_string(rounds) + " random assignments score identically");
-    std::printf("\n");
+// The defaults, one that is off by default at weight 1 so that a wrong cost shows.
+void assemble(DecomposedCalculator& calculator) {
+    ConstraintAssembly assembly = defaultConstraints();
+    for (const auto& row : defaultConstraints().info())
+        if (!row.default_enabled) assembly.weight(row.name, 1.0);
+    assembly.into(calculator);
 }
 
+std::vector<std::vector<double>> unitCosts(const DecomposedCalculator& calculator) {
+    std::vector<std::vector<double>> costs;
+    for (const auto& entry : calculator.constraint_costs()) costs.push_back(entry.unit_costs);
+    return costs;
+}
+
+// A random walk of changes, swaps and unassignments through the Editor: the score and every raw
+// cost equal those of an assembly built from nothing.
 void verifyIncremental() {
-    std::printf("== (b) Plugin incremental == full recompute ==\n");
+    std::printf("== (a) Incremental == full recompute ==\n");
     ProjectJobSchedule s = buildRandomInstance(/*projects*/ 2,
                                                /*standardPerProject*/ 6,
                                                /*seed*/ 7,
-                                               /*delayRangeSize*/ 12);
+                                               /*delayRangeSize*/ 40);
     ScoreCalculator::prepare(s);
 
     DecomposedCalculator calculator;
-    addDefaultConstraints(calculator);
+    assemble(calculator);
     optimaru::Editor<ProjectJobSchedule> editor(s, calculator);
     ProjectJobSchedule shadow = s;
 
     std::mt19937_64 rng(123);
-    std::vector<int> movable;
-    for (int a = 0; a < s.allocationCount(); ++a) {
-        if (s.jobTypeOf(a) == JobType::STANDARD) movable.push_back(a);
-    }
+    const int allocationCount = s.allocationCount();
+    const int value_count = s.value_count();
     std::uniform_real_distribution<double> unit(0.0, 1.0);
 
     int mismatches = 0;
-    const int steps = 1500;
+    int costMismatches = 0;
+    const int steps = 3000;
     for (int step = 0; step < steps; ++step) {
         if (unit(rng) < 0.75) {
-            const int a = movable[rng() % movable.size()];
-            const int value = (unit(rng) < 0.10) ? -1 : static_cast<int>(rng() % s.value_count());
-            editor.assign(a, value);
+            // A change; one in ten unassigns, like a ruin.
+            const int allocation = static_cast<int>(rng() % allocationCount);
+            const int value = (unit(rng) < 0.10) ? -1 : static_cast<int>(rng() % value_count);
+            editor.assign(allocation, value);
         } else {
-            const int a = movable[rng() % movable.size()];
-            const int b = movable[rng() % movable.size()];
+            // A swap, also between jobs with different mode counts.
+            const int a = static_cast<int>(rng() % allocationCount);
+            const int b = static_cast<int>(rng() % allocationCount);
             const int va = s.allocations[a].modeDelay;
             const int vb = s.allocations[b].modeDelay;
             editor.assign(a, vb);
             editor.assign(b, va);
         }
-        for (int i = 0; i < s.allocationCount(); ++i)
+        for (int i = 0; i < allocationCount; ++i)
             shadow.allocations[i].modeDelay = s.allocations[i].modeDelay;
-        const Score full = ScoreCalculator::score(shadow);
-        const Score incremental = fromEngineScore(editor.score());
-        if (!(full == incremental)) {
-            if (++mismatches <= 3) {
-                std::printf("  MISMATCH @step %d: incremental=%s full=%s\n", step,
-                            incremental.str().c_str(), full.str().c_str());
-            }
+        DecomposedCalculator fresh;
+        assemble(fresh);
+        fresh.rebuild(shadow);
+        const optimaru::Score full = fresh.score();
+        const optimaru::Score incremental = editor.score();
+        if (!(full == incremental) && ++mismatches <= 3) {
+            std::printf("  MISMATCH @step %d: incremental=%s full=%s\n", step,
+                        incremental.str().c_str(), full.str().c_str());
         }
+        if (unitCosts(calculator) != unitCosts(fresh)) ++costMismatches;
     }
     check(mismatches == 0, std::to_string(steps) + " random moves, incremental == full recompute");
+    check(costMismatches == 0, "and so is every raw cost");
     std::printf("\n");
 }
 
@@ -160,7 +146,7 @@ void verifySharedDates() {
 
 // Single-component assemblies.
 void verifyPartialAssemblies() {
-    std::printf("== (c) Single-component assemblies ==\n");
+    std::printf("== (b) Single-component assemblies ==\n");
 
     {  // nonRenewableResourceCapacityCost alone: 7 + 6 against a capacity of
        // 10.
@@ -225,7 +211,7 @@ void verifyPartialAssemblies() {
 }
 
 void verifyOverrides() {
-    std::printf("== (d) Weight / level overrides ==\n");
+    std::printf("== (c) Weight / level overrides ==\n");
     ProjectJobSchedule s = makeBase(10, /*renewable*/ false, 0);
     addJob(s, JobType::SOURCE, 0, 0, {}, 0);
     addJob(s, JobType::STANDARD, 1, 7, {0}, 0);
@@ -258,7 +244,7 @@ void verifyOverrides() {
 }
 
 void verifyConstraintTotals() {
-    std::printf("== (e) constraintTotals() explains the score ==\n");
+    std::printf("== (d) constraintTotals() explains the score ==\n");
     ProjectJobSchedule s = buildRandomInstance(/*projects*/ 2,
                                                /*standardPerProject*/ 5,
                                                /*seed*/ 13,
@@ -289,12 +275,14 @@ void verifyConstraintTotals() {
     check(std::fabs(-hard - static_cast<double>(score.hard)) < 1e-9 &&
                   std::fabs(-soft - score.soft) < 1e-3,
           "per-constraint totals sum to the reported score");
-    check(calculator.constraint_totals().size() == 4, "one total per assembled component");
+    check(calculator.constraint_totals().size() == defaultConstraints().names().size(),
+          "one total per assembled component");
     std::printf("\n");
 }
 
+// Every constraint and every move of the use case. pjs_test does the same at the defaults.
 void verifyFullAssertSolve() {
-    std::printf("== (f) FULL_ASSERT plugin solve ==\n");
+    std::printf("== (e) FULL_ASSERT plugin solve ==\n");
     ProjectJobSchedule s = buildRandomInstance(/*projects*/ 2,
                                                /*standardPerProject*/ 4,
                                                /*seed*/ 11,
@@ -307,9 +295,11 @@ void verifyFullAssertSolve() {
     config.score_checks = optimaru::ScoreChecks::Full;
     config.ruin_recreate_unimproved_step_trigger = 200;
     config.ruin_recreate_polish_steps = 100;
+    CatalogMoves::for_each(
+            [&](auto tag) { config.own_moves.on<typename decltype(tag)::type>() = true; });
 
     DecomposedCalculator calculator;
-    addDefaultConstraints(calculator);
+    assemble(calculator);
 
     bool corrupted = false;
     try {
@@ -321,8 +311,9 @@ void verifyFullAssertSolve() {
     }
     check(!corrupted, "FULL_ASSERT plugin solve without score corruption");
     if (!corrupted) {
-        const Score recomputed = ScoreCalculator::score(s);
-        check(s.score == recomputed, "plugin-reported score == full recompute");
+        DecomposedCalculator fresh;
+        assemble(fresh);
+        check(s.score == scoreWith(fresh, s), "plugin-reported score == full recompute");
     }
     std::printf("\n");
 }
@@ -373,7 +364,7 @@ std::vector<double> rawCosts(ProjectJobSchedule& schedule, const std::string& na
 }
 
 void verifyRawCostsByHand() {
-    std::printf("== (g) Raw costs by hand (constraintCosts) ==\n");
+    std::printf("== (f) Raw costs by hand (constraintCosts) ==\n");
     using V = std::vector<double>;
     {
         // ren (10 per day): day 0 has 7 + 6 = 13, 3 over. non (10 in all): 8 + 6 = 14, 4 over. The
@@ -410,35 +401,28 @@ void verifyRawCostsByHand() {
     std::printf("\n");
 }
 
-template <typename Component>
-bool rowIs(const optimaru::ConstraintInfo& row, const char* name, optimaru::Level level,
-           double weight) {
-    return row.name == name && row.default_level == Component::kDefaultLevel &&
-           row.default_weight == Component::kDefaultWeight && row.default_level == level &&
-           row.default_weight == weight && row.level_flippable && !row.reward && row.is_global &&
-           row.default_enabled;
-}
-
-// The catalog of the default assembly holds the components' constants, and its guards on level and
-// weight hold.
+// The level and weight of every component, and the guards on both.
 void verifyCatalog() {
-    std::printf("== (h) Catalog and guards ==\n");
+    std::printf("== (g) Catalog and guards ==\n");
     using optimaru::Level;
+    struct Row {
+        const char* name;
+        Level level;
+        double weight;
+    };
+    const Row expected[] = {{"nonRenewableResourceCapacityCost", Level::Hard, 1.0},
+                            {"renewableResourceCapacityCost", Level::Hard, 1.0},
+                            {"projectDelayCost", Level::Medium, 1.0},
+                            {"makespanCost", Level::Soft, 1.0}};
     const auto rows = defaultConstraints().info();
-    check(rows.size() == 4, "4 catalog rows");
-    if (rows.size() != 4) return;
-    check(rowIs<NonRenewableResourceCapacityCost>(rows[0], "nonRenewableResourceCapacityCost",
-                                                  Level::Hard, 1.0) &&
-                  rowIs<RenewableResourceCapacityCost>(rows[1], "renewableResourceCapacityCost",
-                                                       Level::Hard, 1.0) &&
-                  rowIs<ProjectDelayCost>(rows[2], "projectDelayCost", Level::Medium, 1.0) &&
-                  rowIs<MakespanCost>(rows[3], "makespanCost", Level::Soft, 1.0),
-          "info(): nonRenewableResourceCapacityCost hard 1, "
-          "renewableResourceCapacityCost hard 1, projectDelayCost medium 1, "
-          "makespanCost soft 1; all global, flippable, no reward, enabled");
-    std::vector<std::string> infoNames;
-    for (const auto& row : rows) infoNames.push_back(row.name);
-    check(infoNames == defaultConstraints().names(), "info() rows in names() order");
+    for (const Row& row : expected) {
+        const auto found = std::find_if(rows.begin(), rows.end(),
+                                        [&](const auto& info) { return info.name == row.name; });
+        check(found != rows.end() && found->default_level == row.level &&
+                      found->default_weight == row.weight && found->level_flippable &&
+                      !found->reward && found->is_global && found->default_enabled,
+              std::string("info(): ") + row.name + " has its level and weight");
+    }
     check(!throwsInvalid([] { defaultConstraints().soft("nonRenewableResourceCapacityCost"); }) &&
                   !throwsInvalid([] { defaultConstraints().hard("makespanCost"); }) &&
                   !throwsInvalid([] { defaultConstraints().hard("projectDelayCost"); }) &&
@@ -471,7 +455,7 @@ bool levelsAre(const LevelScores& levels, std::int64_t hard, double medium, doub
 }
 
 void verifyMediumLevel() {
-    std::printf("== (i) Medium level ==\n");
+    std::printf("== (h) Medium level ==\n");
     // The hand schedule: 4 + 3 hard, 1 day of project delay, makespan 2.
     ProjectJobSchedule s = handSchedule(10, 10, 1);
     const Score recomputed = ScoreCalculator::score(s);
@@ -566,7 +550,7 @@ void verifyMediumLevel() {
 // Incremental == full recompute with the medium term overridden, over changes, swaps and
 // unassignments.
 void verifyMediumIncremental() {
-    std::printf("== (j) Medium overrides: incremental == full ==\n");
+    std::printf("== (i) Medium overrides: incremental == full ==\n");
     const std::vector<std::pair<std::string, std::function<ConstraintAssembly()>>> variants{
             {"projectDelayCost hard", [] { return defaultConstraints().hard("projectDelayCost"); }},
             {"projectDelayCost soft", [] { return defaultConstraints().soft("projectDelayCost"); }},
@@ -630,7 +614,7 @@ void verifyMediumIncremental() {
 }
 
 // A fresh copy of one default component, to append with add_instances(), as the Python bindings do
-// for a pick list. All four are globals: exponent, offset and clip shape each copy's one total.
+// for a pick list. All are globals: exponent, offset and clip shape each copy's one total.
 ConstraintAssembly copyOf(const std::string& name) {
     ConstraintAssembly copy = defaultConstraints();
     copy.only({name});
@@ -667,7 +651,7 @@ ConstraintAssembly repeatedAssembly() {
 }
 
 void verifyRepeatsAndOffsets() {
-    std::printf("== (k) Repeated components, offset / clip ==\n");
+    std::printf("== (j) Repeated components, offset / clip ==\n");
     // The hand schedule: non-renewable 4, renewable 3 (hard), project delay 1 (medium), makespan 2
     // (soft).
     {
@@ -872,7 +856,6 @@ void verifyRepeatsAndOffsets() {
 }  // namespace
 
 int main() {
-    verifyAssemblyParity();
     verifyIncremental();
     verifySharedDates();
     verifyPartialAssemblies();
