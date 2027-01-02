@@ -24,6 +24,7 @@ The example is `lateStartCost`: for every meeting, the time grains between the f
 - Some constraints judge a meeting by its own cell and keep one cost per cell. The others compare meetings in different cells, so they are **global**: one total each.
 - Every solve searches on an **assembly**: one component per constraint (`cpp/ms/score/constraint/`), kept current move by move. It is the default one, or the ones you pass as `constraints=`. The search is the same for both.
 - The full recompute, `ScoreCalculator::score()` in `cpp/ms/score/calculation/score_calculator.cpp`, scores a finished schedule with the same components, built from nothing. It gives `calculate_score` and the final score of a default solve. The tests compare the incremental score with a fresh one.
+- `tests/meeting_scheduling/cpp/ms_reference.hpp` counts the default score a second way, without the components. `ms_plugin_test` compares the default assembly with it on random plans.
 
 ## 1. Change a constraint that exists
 
@@ -313,6 +314,7 @@ At weight 5 this takes a solve from 1.63 to 2.95 million steps per second, with 
 
 Do this when every solve should use the constraint. Set the weight in the component: `static constexpr double kDefaultWeight = 1.0;`. What states a score at the defaults changes with it:
 
+- `score()` in `tests/meeting_scheduling/cpp/ms_reference.hpp`. Add the cost there, without calling the component. `ms_plugin_test` fails until both agree.
 - `ms_plugin_test.cpp`: the soft score 30 of the hand instance in `verifyMediumLevel()`, and a line for the new constraint in `verifyCatalog()`. Add a positive and a zero case to `verifyRawCostsByHand()`.
 - `test_constraint_specs.py`: the raw costs of `test_the_attendance_clash_raw_costs` (2 in cell 5).
 - The tables in [README.md](README.md), [python.md](python.md) and `_core.pyi`.
@@ -379,6 +381,7 @@ Against CP-SAT: `uv run meeting-scheduling-compare --seconds 10 --workers 8` in 
 | `tests/meeting_scheduling/test_<subject>_cost.py` | | new | | |
 | `docs/use-cases/meeting-scheduling/README.md`, `CHANGELOG.md` | | a row, a line | | defaults |
 | `tests/meeting_scheduling/cpp/ms_plugin_test.cpp`, `test_constraint_specs.py` | | | | expected scores, cases |
+| `tests/meeting_scheduling/cpp/ms_reference.hpp` | | | | the same cost |
 | `benchmarks/meeting-scheduling` | | | | results |
 
 Moves and the construction are a different subject: [Extending](README.md#extending) in the guide.

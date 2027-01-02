@@ -18,6 +18,7 @@
 #include "ms/score/calculation/score_calculator.hpp"
 #include "ms/solver.hpp"
 #include "ms_fixtures.hpp"
+#include "ms_reference.hpp"
 #include "optimaru/solution/editor.hpp"
 
 using namespace ms;
@@ -43,8 +44,38 @@ Score scoreWith(DecomposedCalculator& calculator, MeetingSchedule& s) {
     return calculator.score();
 }
 
+void verifyAssemblyParity() {
+    std::printf("== (a) Default assembly == the reference, which uses no component ==\n");
+    MeetingSchedule s = buildRandomInstance(/*meetings*/ 14, /*seed*/ 7);
+    ScoreCalculator::prepare(s);
+
+    DecomposedCalculator calculator;
+    addDefaultConstraints(calculator);
+
+    std::mt19937_64 rng(99);
+    std::uniform_real_distribution<double> unit(0.0, 1.0);
+    int mismatches = 0;
+    const int rounds = 400;
+    for (int round = 0; round < rounds; ++round) {
+        for (MeetingAssignment& assignment : s.meetingAssignments) {
+            assignment.grainRoom =
+                    unit(rng) < 0.10 ? -1 : static_cast<int>(rng() % s.grainRoomCount());
+        }
+        const Score plugin = scoreWith(calculator, s);
+        const Score recompute = reference::score(s);
+        if (!sameScore(plugin, recompute)) {
+            if (++mismatches <= 3) {
+                std::printf("  MISMATCH @round %d: plugin=%s reference=%s\n", round,
+                            plugin.str().c_str(), recompute.str().c_str());
+            }
+        }
+    }
+    check(mismatches == 0, std::to_string(rounds) + " random assignments score identically");
+    std::printf("\n");
+}
+
 void verifyIncremental() {
-    std::printf("== (a) Every constraint, incremental == a fresh assembly ==\n");
+    std::printf("== (b) Every constraint, incremental == a fresh assembly ==\n");
     MeetingSchedule s = buildRandomInstance(/*meetings*/ 14, /*seed*/ 7);
     ScoreCalculator::prepare(s);
 
@@ -108,7 +139,7 @@ void verifyIncremental() {
 }
 
 void verifyPartialAssemblies() {
-    std::printf("== (b) Single-component assemblies ==\n");
+    std::printf("== (c) Single-component assemblies ==\n");
 
     {  // Same room, 2 grains of overlap.
         MeetingSchedule s = makeBase(1, 12, {5, 5});
@@ -202,7 +233,7 @@ void verifyPartialAssemblies() {
 }
 
 void verifyOverrides() {
-    std::printf("== (c) Weight / level overrides ==\n");
+    std::printf("== (d) Weight / level overrides ==\n");
     MeetingSchedule s = makeBase(1, 12, {5, 5});
     addMeeting(s, 4, {}, {}, 0, 0);
     addMeeting(s, 4, {}, {}, 2, 0);
@@ -231,7 +262,7 @@ void verifyOverrides() {
 }
 
 void verifyConstraintTotals() {
-    std::printf("== (d) constraintTotals() explains the score ==\n");
+    std::printf("== (e) constraintTotals() explains the score ==\n");
     MeetingSchedule s = buildRandomInstance(/*meetings*/ 10, /*seed*/ 13);
     ScoreCalculator::prepare(s);
     std::mt19937_64 rng(5);
@@ -262,7 +293,7 @@ void verifyConstraintTotals() {
 }
 
 void verifyFullAssertSolve() {
-    std::printf("== (e) FULL_ASSERT solve, every constraint and every move ==\n");
+    std::printf("== (f) FULL_ASSERT solve, every constraint and every move ==\n");
     MeetingSchedule s = buildRandomInstance(/*meetings*/ 8, /*seed*/ 11);
 
     Solver::Config config;
@@ -320,7 +351,7 @@ void checkRaw(const std::string& label, MeetingSchedule s, const std::string& na
 }
 
 void verifyRawCostsByHand() {
-    std::printf("== (f) Raw costs by hand (positive / zero) ==\n");
+    std::printf("== (g) Raw costs by hand (positive / zero) ==\n");
     {  // Same room, [0,4) and [2,6): 2 shared grains; back to back: 0.
         MeetingSchedule positive = makeBase(1, 12, {5, 5});
         addMeeting(positive, 4, {}, {}, 0, 0);
@@ -466,7 +497,7 @@ void verifyRawCostsByHand() {
 }
 
 void verifyCatalog() {
-    std::printf("== (g) Catalog ==\n");
+    std::printf("== (h) Catalog ==\n");
     using optimaru::Level;
     const auto rows = defaultConstraints().info();
     const auto rowIs = [&](const char* name, Level level, double weight, bool is_global) {
@@ -506,7 +537,7 @@ DecomposedCalculator::LevelScores levelsWith(ConstraintAssembly assembly, Meetin
 }
 
 void verifyMediumLevel() {
-    std::printf("== (h) Medium level ==\n");
+    std::printf("== (i) Medium level ==\n");
     // Person 0 required at [0,4) in room 0 and preferred at [2,6) in room 1: 2
     // required-and-preferred person-grains. Person 1 preferred at both: 2 preferred person-grains.
     // Soft: last indices 3 + 5, overlap 2 x 10, and two room changes (the second meeting starts
@@ -545,7 +576,7 @@ void verifyMediumLevel() {
 
 // Random walk with changed medium terms: incremental == full recompute.
 void verifyMediumIncremental() {
-    std::printf("== (i) Medium overrides: incremental == full ==\n");
+    std::printf("== (j) Medium overrides: incremental == full ==\n");
     const char* mixed = "requiredAndPreferredAttendanceConflictCost";
     const char* preferred = "preferredAttendanceConflictCost";
     const std::vector<std::pair<std::string, std::function<ConstraintAssembly()>>> variants{
@@ -655,7 +686,7 @@ ConstraintAssembly repeatedAssembly() {
 }
 
 void verifyRepeatsAndOffsets() {
-    std::printf("== (j) Repeated components, offset / clip ==\n");
+    std::printf("== (k) Repeated components, offset / clip ==\n");
     {
         MeetingSchedule s = repeatInstance();
         ConstraintAssembly assembly = copyOf("meetingEndTimeCost");
@@ -900,7 +931,7 @@ void verifyGrainOccupancyOrder() {
 }
 
 void verifyAttendanceArcsOrder() {
-    std::printf("== AttendanceArcs: join before leave, and after ==\n");
+    std::printf("== AttendanceArcs: either order, against the reference ==\n");
     MeetingSchedule s = buildRandomInstance(/*meetings*/ 14, /*seed*/ 5);
     ScoreCalculator::prepare(s);
     const int cellCount = static_cast<int>(s.timeGrains.size()) * s.roomCount();
@@ -911,6 +942,7 @@ void verifyAttendanceArcsOrder() {
     AttendanceArcs heard;
     heard.reset_once(s);
     int mismatches = 0;
+    int referenceMismatches = 0;
     std::array<bool, AttendanceArcs::kTermCount> sawTerm{};
     for (int step = 0; step < 400; ++step) {
         const int index = static_cast<int>(rng() % s.meetingAssignments.size());
@@ -926,9 +958,14 @@ void verifyAttendanceArcsOrder() {
 
         AttendanceArcs rebuilt;
         rebuilt.reset_once(s);
+        const reference::Breakdown b = reference::count(s);
+        const std::array<std::int64_t, AttendanceArcs::kTermCount> expected = {
+                b.requiredAttendanceConflictCost, b.preferredAttendanceConflictCost,
+                b.requiredAndPreferredAttendanceConflictCost, b.roomChangeCost};
         for (int term = 0; term < AttendanceArcs::kTermCount; ++term) {
             const auto t = static_cast<AttendanceArcs::Term>(term);
             if (heard.total(t) != rebuilt.total(t)) ++mismatches;
+            if (rebuilt.total(t) != expected[static_cast<std::size_t>(term)]) ++referenceMismatches;
             sawTerm[static_cast<std::size_t>(term)] =
                     sawTerm[static_cast<std::size_t>(term)] || rebuilt.total(t) > 0;
         }
@@ -936,6 +973,7 @@ void verifyAttendanceArcsOrder() {
     check(sawTerm[0] && sawTerm[1] && sawTerm[2] && sawTerm[3],
           "the walk meets all four attendance terms");
     check(mismatches == 0, "400 moves heard in either order keep all four totals");
+    check(referenceMismatches == 0, "the four totals match the reference");
     std::printf("\n");
 }
 
@@ -1009,6 +1047,7 @@ void verifyArcBaseAgainstContext() {
 }
 
 int main() {
+    verifyAssemblyParity();
     verifyIncremental();
     verifyPartialAssemblies();
     verifyOverrides();
