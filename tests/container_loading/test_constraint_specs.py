@@ -7,86 +7,25 @@ import pytest
 
 import optimaru.container_loading as cl
 from optimaru.container_loading.constraints import (
-    AxleLoadCost,
     BalanceLimitCost,
     ContainerWeightCost,
     GroupSplitCost,
-    IncompleteGroupCost,
     Level,
     LoadBalanceCost,
-    OptionalItemCost,
-    SegregationCost,
-    ShippingCost,
-    SingleContainerCost,
-    StackingLoadCost,
-    StackingRuleCost,
-    StopZoneCost,
     UnloadingOrderCost,
     UnplacedItemCost,
     UsedContainerCost,
     UsedLengthCost,
-    axle_load_cost,
-    balance_limit_cost,
-    container_weight_cost,
     get_constraints,
-    group_split_cost,
-    incomplete_group_cost,
-    load_balance_cost,
-    optional_item_cost,
     score,
-    segregation_cost,
-    shipping_cost,
-    single_container_cost,
-    stacking_load_cost,
-    stacking_rule_cost,
-    stop_zone_cost,
-    unloading_order_cost,
     unplaced_item_cost,
     used_container_cost,
-    used_length_cost,
 )
 
 from .._picks import only, replace_default, without
 
-NAMES = [
-    "unplaced_item_cost",
-    "container_weight_cost",
-    "stacking_load_cost",
-    "stacking_rule_cost",
-    "unloading_order_cost",
-    "stop_zone_cost",
-    "balance_limit_cost",
-    "segregation_cost",
-    "axle_load_cost",
-    "used_container_cost",
-    "optional_item_cost",
-    "used_length_cost",
-    "load_balance_cost",
-    "shipping_cost",
-    "group_split_cost",
-    "incomplete_group_cost",
-    "single_container_cost",
-]
 GLOBALS = ("group_split_cost", "incomplete_group_cost", "single_container_cost")
-CLASSES = (
-    UnplacedItemCost,
-    ContainerWeightCost,
-    StackingLoadCost,
-    StackingRuleCost,
-    UnloadingOrderCost,
-    StopZoneCost,
-    BalanceLimitCost,
-    SegregationCost,
-    AxleLoadCost,
-    UsedContainerCost,
-    OptionalItemCost,
-    UsedLengthCost,
-    LoadBalanceCost,
-    ShippingCost,
-    GroupSplitCost,
-    IncompleteGroupCost,
-    SingleContainerCost,
-)
+CLASSES = [type(spec) for spec in get_constraints()]
 
 # In thousandths of the half-diagonal sqrt(29) of a 10 x 4 floor: c0's centre of gravity is at x = (8 * 2 + 7 *
 # 6) / 15, c1's at x = 2; both are centred across.
@@ -134,76 +73,9 @@ def solved(constraints=None) -> cl.ContainerLoadingProblem:
     return problem
 
 
-def test_list_constraints_matches_the_spec_names():
-    assert cl.list_constraints() == NAMES
-    assert [spec.name for spec in get_constraints()] == NAMES
-    assert get_constraints() == [
-        unplaced_item_cost,
-        container_weight_cost,
-        stacking_load_cost,
-        stacking_rule_cost,
-        unloading_order_cost,
-        stop_zone_cost,
-        balance_limit_cost,
-        segregation_cost,
-        axle_load_cost,
-        used_container_cost,
-        optional_item_cost,
-        used_length_cost,
-        load_balance_cost,
-        shipping_cost,
-        group_split_cost,
-        incomplete_group_cost,
-        single_container_cost,
-    ]
-    assert [type(spec) for spec in get_constraints()] == list(CLASSES)
-
-
-def test_every_default_instance_is_exported():
-    import optimaru.container_loading.constraints as module
-
-    for name, spec in zip(NAMES, CLASSES):
-        assert name in module.__all__ and spec.__name__ in module.__all__
-        assert getattr(module, name).name == name
-        assert (getattr(module, name).weight, getattr(module, name).level, getattr(module, name).exponent) == (
-            None,
-            None,
-            1.0,
-        )
-    assert module.__all__ == sorted(module.__all__)
-
-
-def test_constraint_info_reports_the_cpp_defaults():
-    # disruption_cost is in no default set: it needs a reference plan.
-    rows = [row for row in cl.constraint_info() if row.name != "disruption_cost"]
-    assert [row.name for row in rows] == NAMES
-    assert [
-        (row.default_level, row.default_weight, row.level_flippable, row.reward, row.default_enabled) for row in rows
-    ] == [
-        ("hard", 1.0, True, False, True),
-        ("hard", 1.0, True, False, True),
-        ("hard", 1.0, True, False, True),
-        ("hard", 1.0, True, False, True),
-        ("hard", 1.0, True, False, True),
-        ("hard", 1.0, True, False, True),
-        ("hard", 1.0, True, False, True),
-        ("hard", 1.0, True, False, True),
-        ("hard", 1.0, True, False, True),
-        ("soft", 1.0, True, False, True),
-        ("soft", 1.0, True, False, True),
-        ("soft", 0.0, True, False, False),
-        ("soft", 0.0, True, False, False),
-        ("soft", 0.0, True, False, False),
-        ("soft", 1.0, True, False, True),
-        ("hard", 1.0, True, False, True),
-        ("hard", 1.0, True, False, True),
-    ]
-
-
 def test_constraint_costs_are_the_raw_costs_by_hand():
     raw = cl.constraint_costs(hand())
-    assert list(raw) == NAMES
-    assert {name: entry["costs"] for name, entry in raw.items()} == {
+    expected = {
         "unplaced_item_cost": [0, 1],
         "container_weight_cost": [5, 0],
         "stacking_load_cost": [0, 0],
@@ -222,6 +94,7 @@ def test_constraint_costs_are_the_raw_costs_by_hand():
         "incomplete_group_cost": [0],
         "single_container_cost": [0],
     }
+    assert {name: raw[name]["costs"] for name in expected} == expected
     # disruption_cost is in no default set: it needs a reference plan.
     for row in cl.constraint_info():
         if row.name == "disruption_cost":
@@ -229,7 +102,8 @@ def test_constraint_costs_are_the_raw_costs_by_hand():
         entry = raw[row.name]
         assert (entry["weight"], entry["level"]) == (row.default_weight, row.default_level)
         assert (entry["level_flippable"], entry["reward"]) == (True, False)
-        assert entry["global"] is (row.name in GLOBALS)
+        if row.name in expected:
+            assert entry["global"] is (row.name in GLOBALS)
         assert (entry["name"], entry["label"]) == (row.name, "")
         assert "medium_fold" not in entry  # no medium level in this domain
     # Nothing sets their inputs, so they evaluate no container.

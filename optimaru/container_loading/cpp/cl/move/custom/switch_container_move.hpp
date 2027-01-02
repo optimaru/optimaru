@@ -1,9 +1,10 @@
-#ifndef CL_MOVE_CUSTOM_SWITCH_CONTAINER_HPP
-#define CL_MOVE_CUSTOM_SWITCH_CONTAINER_HPP
+#ifndef CL_MOVE_CUSTOM_SWITCH_CONTAINER_MOVE_HPP
+#define CL_MOVE_CUSTOM_SWITCH_CONTAINER_MOVE_HPP
 
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <random>
 #include <vector>
 
@@ -30,17 +31,27 @@ namespace cl {
 // works, one random item is relocated.
 class SwitchContainerMove final : public optimaru::MoveOperator<ContainerLoadingProblem> {
 public:
+    static constexpr const char* kSetting = "switch_container";
+    static constexpr bool kDefaultOn = true;
+    static constexpr const char* kDescription =
+            "move the load of one container into empty containers of another size or cost that "
+            "cost no "
+            "more, as it is or split over several. Used only when the containers differ.";
+
+    // Null unless two containers differ in size, cost, weight limit or shipping terms.
+    template <typename Context>
+    static std::unique_ptr<SwitchContainerMove> from(const Context& context) {
+        const ContainerLoadingProblem& problem = context.problem;
+        for (const Container& container : problem.containers) {
+            if (differ(problem, container, problem.containers.front()))
+                return std::make_unique<SwitchContainerMove>(problem);
+        }
+        return nullptr;
+    }
+
     explicit SwitchContainerMove(const ContainerLoadingProblem& problem) { cache_.reset(problem); }
 
     const char* name() const override { return "switchContainer"; }
-
-    // Whether two containers differ in size, cost, weight limit or shipping terms.
-    static bool applies(const ContainerLoadingProblem& problem) {
-        for (const Container& container : problem.containers) {
-            if (differ(problem, container, problem.containers.front())) return true;
-        }
-        return false;
-    }
 
     bool apply(optimaru::OperatorContext<ContainerLoadingProblem>& ctx, std::mt19937_64& rng,
                std::vector<int>& entities) override {
@@ -200,4 +211,4 @@ private:
 
 }  // namespace cl
 
-#endif  // CL_MOVE_CUSTOM_SWITCH_CONTAINER_HPP
+#endif  // CL_MOVE_CUSTOM_SWITCH_CONTAINER_MOVE_HPP

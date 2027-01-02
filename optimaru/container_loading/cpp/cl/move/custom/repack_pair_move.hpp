@@ -1,10 +1,11 @@
-#ifndef CL_MOVE_CUSTOM_REPACK_PAIR_HPP
-#define CL_MOVE_CUSTOM_REPACK_PAIR_HPP
+#ifndef CL_MOVE_CUSTOM_REPACK_PAIR_MOVE_HPP
+#define CL_MOVE_CUSTOM_REPACK_PAIR_MOVE_HPP
 
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <memory>
 #include <random>
 #include <vector>
 
@@ -33,6 +34,21 @@ namespace cl {
 // unloading or segregation violation. Otherwise one random item is relocated.
 class RepackPairMove final : public optimaru::MoveOperator<ContainerLoadingProblem> {
 public:
+    static constexpr const char* kSetting = "repack";
+    static constexpr bool kDefaultOn = true;
+    static constexpr const char* kDescription =
+            "load the items of two containers in use again, group by group, every second time with "
+            "an "
+            "empty container as a third. A group stays whole wherever a container has room for it. "
+            "Made only when every load comes out without a violation.";
+
+    // Null with one container: no second one to load.
+    template <typename Context>
+    static std::unique_ptr<RepackPairMove> from(const Context& context) {
+        if (context.problem.containers.size() < 2) return nullptr;
+        return std::make_unique<RepackPairMove>(context.problem);
+    }
+
     explicit RepackPairMove(const ContainerLoadingProblem& problem) { cache_.reset(problem); }
 
     const char* name() const override { return "repackPair"; }
@@ -248,4 +264,4 @@ private:
 
 }  // namespace cl
 
-#endif  // CL_MOVE_CUSTOM_REPACK_PAIR_HPP
+#endif  // CL_MOVE_CUSTOM_REPACK_PAIR_MOVE_HPP

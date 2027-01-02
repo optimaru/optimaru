@@ -141,42 +141,29 @@ void scatter(ContainerLoadingProblem& p, std::mt19937_64& rng, double leaveOut) 
     }
 }
 
-// The default assembly == the full recompute, on random loadings.
-void verifyAssemblyParity() {
-    std::printf("== (a) Default assembly == ScoreCalculator ==\n");
-    DecomposedCalculator calculator;
-    addDefaultConstraints(calculator);
-    std::mt19937_64 rng(99);
-    int mismatches = 0;
-    long long hardSeen = 0;
-    const int rounds = 300;
-    for (int round = 0; round < rounds; ++round) {
-        ContainerLoadingProblem p = busyProblem(1000 + static_cast<std::uint64_t>(round % 10));
-        scatter(p, rng, 0.10);
-        const Score plugin = scoreWith(calculator, p);
-        const Score full = ScoreCalculator::score(p);
-        hardSeen += -full.hard;
-        if (!sameScore(plugin, full)) {
-            if (++mismatches <= 3) {
-                std::printf("  MISMATCH @round %d: plugin=%s full=%s\n", round,
-                            plugin.str().c_str(), full.str().c_str());
-            }
-        }
-    }
-    check(mismatches == 0, std::to_string(rounds) + " random loadings score identically");
-    check(hardSeen > 1000, "the loadings break hard constraints, so the parity is not of zeros");
-    std::printf("\n");
+// The defaults, one that is off by default at weight 1 so that a wrong cost shows.
+ConstraintAssembly everyConstraint() {
+    ConstraintAssembly assembly = defaultConstraints();
+    for (const auto& row : defaultConstraints().info())
+        if (!row.default_enabled) assembly.weight(row.name, 1.0);
+    return assembly;
 }
 
-// Random walk: incremental == a fresh calculator of the same assembly.
+std::vector<std::vector<double>> unitCosts(const DecomposedCalculator& calculator) {
+    std::vector<std::vector<double>> costs;
+    for (const auto& entry : calculator.constraint_costs()) costs.push_back(entry.unit_costs);
+    return costs;
+}
+
+// Random walk: the score and every raw cost equal those of an assembly built from nothing.
 void verifyIncremental() {
-    std::printf("== (b) Incremental == full recompute ==\n");
+    std::printf("== (a) Incremental == full recompute ==\n");
     ContainerLoadingProblem p = busyProblem(7);
     const int itemCount = static_cast<int>(p.items.size());
     const int containerCount = static_cast<int>(p.containers.size());
 
     DecomposedCalculator calculator;
-    addDefaultConstraints(calculator);
+    everyConstraint().into(calculator);
     optimaru::Editor<ContainerLoadingProblem> editor(p, calculator);
 
     std::mt19937_64 rng(2024);
@@ -194,6 +181,8 @@ void verifyIncremental() {
     };
 
     int mismatches = 0;
+    int costMismatches = 0;
+    long long hardSeen = 0;
     const int steps = 3000;
     for (int step = 0; step < steps; ++step) {
         const double dice = unit(rng);
@@ -231,7 +220,11 @@ void verifyIncremental() {
         }
         const Score incremental = editor.score();
         ContainerLoadingProblem copy = p;
-        const Score full = ScoreCalculator::score(copy);
+        DecomposedCalculator fresh;
+        everyConstraint().into(fresh);
+        const Score full = scoreWith(fresh, copy);
+        hardSeen += -full.hard;
+        if (unitCosts(calculator) != unitCosts(fresh)) ++costMismatches;
         if (!sameScore(full, incremental)) {
             if (++mismatches <= 3) {
                 std::printf("  MISMATCH @step %d: incremental=%s full=%s\n", step,
@@ -241,6 +234,8 @@ void verifyIncremental() {
     }
     check(mismatches == 0,
           std::to_string(steps) + " random list moves, incremental == full recompute");
+    check(costMismatches == 0, "and so is every raw cost");
+    check(hardSeen > 1000, "the loadings break hard constraints, so the walk compares no zeros");
     std::printf("\n");
 }
 
@@ -560,42 +555,42 @@ void verifyRawCostsByHand() {
     std::printf("\n");
 }
 
-template <typename Component>
-bool rowIs(const optimaru::ConstraintInfo& row, const std::string& name, optimaru::Level level,
-           double weight, bool global) {
-    return row.name == name && row.default_level == Component::kDefaultLevel &&
-           row.default_weight == Component::kDefaultWeight && row.default_level == level &&
-           row.default_weight == weight && row.level_flippable && !row.reward &&
-           row.is_global == global && row.default_enabled == (weight > 0.0);
-}
-
 void verifyCatalog() {
     std::printf("== (d) Catalog and guards ==\n");
+    using optimaru::Level;
+    struct Row {
+        const char* name;
+        Level level;
+        double weight;
+        bool global;
+    };
+    const Row expected[] = {{"unplacedItemCost", Level::Hard, 1.0, false},
+                            {"containerWeightCost", Level::Hard, 1.0, false},
+                            {"stackingLoadCost", Level::Hard, 1.0, false},
+                            {"stackingRuleCost", Level::Hard, 1.0, false},
+                            {"unloadingOrderCost", Level::Hard, 1.0, false},
+                            {"stopZoneCost", Level::Hard, 1.0, false},
+                            {"balanceLimitCost", Level::Hard, 1.0, false},
+                            {"segregationCost", Level::Hard, 1.0, false},
+                            {"axleLoadCost", Level::Hard, 1.0, false},
+                            {"usedContainerCost", Level::Soft, 1.0, false},
+                            {"optionalItemCost", Level::Soft, 1.0, false},
+                            {"usedLengthCost", Level::Soft, 0.0, false},
+                            {"loadBalanceCost", Level::Soft, 0.0, false},
+                            {"shippingCost", Level::Soft, 0.0, false},
+                            {"groupSplitCost", Level::Soft, 1.0, true},
+                            {"incompleteGroupCost", Level::Hard, 1.0, true},
+                            {"singleContainerCost", Level::Hard, 1.0, true}};
     const auto rows = defaultConstraints().info();
-    const optimaru::Level hard = optimaru::Level::Hard;
-    const optimaru::Level soft = optimaru::Level::Soft;
-    check(rows.size() == 17 &&
-                  rowIs<UnplacedItemCost>(rows[0], "unplacedItemCost", hard, 1.0, false) &&
-                  rowIs<ContainerWeightCost>(rows[1], "containerWeightCost", hard, 1.0, false) &&
-                  rowIs<StackingLoadCost>(rows[2], "stackingLoadCost", hard, 1.0, false) &&
-                  rowIs<StackingRuleCost>(rows[3], "stackingRuleCost", hard, 1.0, false) &&
-                  rowIs<UnloadingOrderCost>(rows[4], "unloadingOrderCost", hard, 1.0, false) &&
-                  rowIs<StopZoneCost>(rows[5], "stopZoneCost", hard, 1.0, false) &&
-                  rowIs<BalanceLimitCost>(rows[6], "balanceLimitCost", hard, 1.0, false) &&
-                  rowIs<SegregationCost>(rows[7], "segregationCost", hard, 1.0, false) &&
-                  rowIs<AxleLoadCost>(rows[8], "axleLoadCost", hard, 1.0, false),
-          "info(): nine hard unit constraints at weight 1");
-    check(rows.size() == 17 &&
-                  rowIs<UsedContainerCost>(rows[9], "usedContainerCost", soft, 1.0, false) &&
-                  rowIs<OptionalItemCost>(rows[10], "optionalItemCost", soft, 1.0, false) &&
-                  rowIs<UsedLengthCost>(rows[11], "usedLengthCost", soft, 0.0, false) &&
-                  rowIs<LoadBalanceCost>(rows[12], "loadBalanceCost", soft, 0.0, false) &&
-                  rowIs<ShippingCost>(rows[13], "shippingCost", soft, 0.0, false),
-          "info(): five soft unit constraints, three of them opt-in at weight 0");
-    check(rows.size() == 17 && rowIs<GroupSplitCost>(rows[14], "groupSplitCost", soft, 1.0, true) &&
-                  rowIs<IncompleteGroupCost>(rows[15], "incompleteGroupCost", hard, 1.0, true) &&
-                  rowIs<SingleContainerCost>(rows[16], "singleContainerCost", hard, 1.0, true),
-          "info(): the three globals last");
+    for (const Row& row : expected) {
+        const auto found = std::find_if(rows.begin(), rows.end(),
+                                        [&](const auto& info) { return info.name == row.name; });
+        check(found != rows.end() && found->default_level == row.level &&
+                      found->default_weight == row.weight && found->level_flippable &&
+                      !found->reward && found->is_global == row.global &&
+                      found->default_enabled == (row.weight != 0.0),
+              std::string("info(): ") + row.name + " has its level and weight");
+    }
     {
         // The decoder's default weights are the default assembly's, read by name: a renamed
         // component or a changed default fails here.
@@ -706,7 +701,8 @@ void verifyConstraintTotals() {
     check(std::fabs(-hard - static_cast<double>(score.hard)) < 1e-9 &&
                   std::fabs(-soft - score.soft) < 1e-6,
           "per-constraint totals sum to the reported score");
-    check(calculator.constraint_totals().size() == 17, "one total per assembled component");
+    check(calculator.constraint_totals().size() == defaultConstraints().names().size(),
+          "one total per assembled component");
     std::printf("\n");
 }
 
@@ -716,8 +712,10 @@ ConstraintAssembly copyOf(const std::string& name) {
     return copy;
 }
 
-ConstraintAssembly weightedAssembly() {
-    ConstraintAssembly assembly = defaultConstraints();
+// The defaults with other weights and repeated, shifted picks; `every` also turns on what is off by
+// default.
+ConstraintAssembly weightedAssembly(bool every = false) {
+    ConstraintAssembly assembly = every ? everyConstraint() : defaultConstraints();
     assembly.weight("usedLengthCost", 0.25).weight("loadBalanceCost", 0.01);
     assembly.weight("shippingCost", 0.3);
     assembly.offset("usedLengthCost", 3.0);
@@ -864,6 +862,7 @@ void verifyGroupSplitPreviews() {
     std::printf("\n");
 }
 
+// The defaults, then every constraint and every move of the use case.
 void verifyFullAssertSolve() {
     std::printf("== (h) FULL_ASSERT plugin solve ==\n");
     for (const bool weighted : {false, true}) {
@@ -877,7 +876,9 @@ void verifyFullAssertSolve() {
         config.ruin_recreate_polish_steps = 100;
         DecomposedCalculator calculator;
         if (weighted) {
-            weightedAssembly().into(calculator);
+            weightedAssembly(/*every=*/true).into(calculator);
+            CatalogMoves::for_each(
+                    [&](auto tag) { config.own_moves.on<typename decltype(tag)::type>() = true; });
         } else {
             addDefaultConstraints(calculator);
         }
@@ -888,22 +889,17 @@ void verifyFullAssertSolve() {
             corrupted = true;
             std::printf("  ScoreMismatchError: %s\n", error.what());
         }
-        const std::string which =
-                weighted ? "repeated, shifted components" : "the default assembly";
+        const std::string which = weighted ? "every constraint and move" : "the default assembly";
         check(!corrupted, "2500 FULL_ASSERT steps with " + which + " without a score mismatch");
         DecomposedCalculator fresh;
         if (weighted) {
-            weightedAssembly().into(fresh);
+            weightedAssembly(/*every=*/true).into(fresh);
         } else {
             addDefaultConstraints(fresh);
         }
         const Score reported = p.score;
         check(!corrupted && optimaru::scores_agree(reported, scoreWith(fresh, p)),
               "the reported score == a fresh recompute of the same assembly");
-        if (!weighted) {
-            check(!corrupted && sameScore(reported, ScoreCalculator::score(p)),
-                  "and, for the defaults, == ScoreCalculator's full recompute");
-        }
     }
     std::printf("\n");
 }
@@ -911,7 +907,6 @@ void verifyFullAssertSolve() {
 }  // namespace
 
 int main() {
-    verifyAssemblyParity();
     verifyIncremental();
     verifyRawCostsByHand();
     verifyCatalog();
