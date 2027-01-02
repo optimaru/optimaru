@@ -8,8 +8,8 @@ the model and its constraints are in the [guide](README.md), with [its C++ files
 | Step | What you do | What it touches |
 | --- | --- | --- |
 | [1](#1-change-a-constraint-that-exists) | Reweight, drop, re-level or shape a constraint that exists | a Python call |
-| [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header, one Python class |
-| [3](#3-check-it) | Prove it right | one test file, one row in the guide |
+| [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header |
+| [3](#3-check-it) | Prove it right | one test file |
 | [4](#4-make-it-cheaper-per-move) | Cut what it costs per move | the header, one field of the shared walk |
 | [5](#5-turn-it-on-by-default) | Turn it on by default | the weight, the scores the tests state |
 | [6](#6-measure) | Show what it costs and what it buys | no code |
@@ -75,6 +75,11 @@ namespace op {
 struct OrderRevisitCost final : OpUnitConstraint {
     static constexpr double kDefaultWeight = 0.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
+    static constexpr const char* kDescription =
+            "For each trolley, the picks whose order is not the previous pick's but was picked "
+            "earlier on that trolley: each order has its own bucket, and every return means "
+            "finding it again. One unit of cost is one return; 0 means every order's picks follow "
+            "each other.";
 
     explicit OrderRevisitCost(double weight = kDefaultWeight)
         : OpUnitConstraint("orderRevisitCost", weight, kDefaultLevel) {}
@@ -108,30 +113,7 @@ Rules for the component:
 - A hard constraint returns whole numbers: a hard contribution is rounded per trolley.
 - A constraint that is not a sum over trolleys derives from `OpGlobalConstraint`; [step 4](#4-make-it-cheaper-per-move) says what that costs.
 
-**2. The Python spec**, `optimaru/order_picking/_constraints/order_revisit_cost.py`:
-
-```python
-from ..._constraint import Constraint
-
-
-class OrderRevisitCost(Constraint):
-    """Picks that return to an order the trolley already left. Default: soft, weight 0 (off)."""
-
-    name = "order_revisit_cost"
-    label_en = "Orders picked in pieces"
-    label_ko = "끊어서 피킹한 주문"
-    description_en = (
-        "For each trolley, the picks whose order is not the previous pick's but was picked "
-        "earlier on that trolley: each order has its own bucket, and every return means finding "
-        "it again. One unit of cost is one return; 0 means every order's picks follow each other. "
-        "Off by default (weight 0)."
-    )
-    description_ko = (
-        "트롤리마다 다른 주문을 피킹하다가 앞서 피킹하던 주문으로 돌아온 횟수를 더합니다. 주문마다 버킷이 "
-        "따로 있어 돌아올 때마다 버킷을 다시 찾아야 합니다. 한 번이 비용 1이며, 0이면 모든 주문을 끊지 않고 "
-        "이어서 피킹합니다. 기본 가중치가 0이라 가중치를 지정해야 점수에 반영됩니다."
-    )
-```
+**2. Its text** is `kDescription`: what is counted, then what one unit of cost is. From the header the build writes the Python class `OrderRevisitCost`, its instance `order_revisit_cost` and its row in the [guide](README.md). Write the class yourself only if the constraint takes parameters: [The Python spec](../../adding-a-cost.md#4-the-python-spec).
 
 The file name is the class name in snake_case, for the header too. At weight 0 the constraint changes no default score and costs a move nothing.
 
@@ -142,7 +124,7 @@ export OPTIMARU_USE_CASES=order_picking
 uv sync --reinstall-package optimaru       # rebuilds optimaru.order_picking._core
 ```
 
-The build also rewrites `optimaru/order_picking/_catalog.py`, which imports the class and makes its instance `order_revisit_cost`. Commit that file with yours.
+The build also writes `optimaru/order_picking/_catalog.py` and the row in the guide. You do not have to commit them.
 
 ```python
 from optimaru.order_picking.constraints import OrderRevisitCost
@@ -212,8 +194,6 @@ ctest --test-dir build --output-on-failure     # op_test, op_plugin_test
 ```
 
 The other tests find the new constraint by themselves. `op_plugin_test` walks at random with every constraint at a weight and compares each trolley's cost with a fresh calculation.
-
-**The row in the guide.** Add one to the constraint table of [README.md](README.md), equal to `op.constraint_info()`, and a line to `CHANGELOG.md`.
 
 **On a plan of your own**, solve with every score checked the same way. A difference raises `RuntimeError` ("Score corruption: ..."):
 
@@ -368,10 +348,9 @@ For a constraint that is on by default, `./build/order_picking/op_demo` solves t
 | --- | --- | --- | --- | --- |
 | `cpp/op/score/constraint/<subject>_cost.hpp` | new | | base, `of()` | weight |
 | `cpp/op/score/constraint/trolley_loads.hpp` | | | the field and its terms | |
-| `_constraints/<subject>_cost.py` | new | | | "off" in the text |
-| `_catalog.py` | rewritten by the build | | | |
+| `_catalog.py` | written by the build | | | |
 | `tests/order_picking/test_<subject>_cost.py` | | new | | expected scores |
-| `docs/use-cases/order-picking/README.md`, `CHANGELOG.md` | | a row, a line | | defaults, score text |
+| `docs/use-cases/order-picking/README.md` | the row, written by the build | | | defaults, score text |
 | `tests/order_picking/cpp/op_reference.hpp` | | | | the cost |
 | the other tests in `tests/order_picking/` | | | | expected scores |
 | `benchmarks/order-picking` | | | | results |

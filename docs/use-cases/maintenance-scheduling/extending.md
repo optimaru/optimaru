@@ -8,8 +8,8 @@ the model and its constraints are in the [guide](README.md).
 | Step | What you do | What it touches |
 | --- | --- | --- |
 | [1](#1-change-a-constraint-that-exists) | Reweight, drop, re-level or shape a constraint that exists | a Python call |
-| [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header, one Python class |
-| [3](#3-check-it) | Prove it right | one test file, one row in the guide |
+| [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header |
+| [3](#3-check-it) | Prove it right | one test file |
 | [4](#4-make-it-cheaper-per-move) | Cut what it costs per move | the header |
 | [5](#5-turn-it-on-by-default) | Turn it on by default | the weight, the scores the tests state |
 | [6](#6-measure) | Show what it costs and what it buys | no code |
@@ -82,6 +82,10 @@ namespace mnt {
 struct WeekendSpanCost final : PerJobConstraint {
     static constexpr double kDefaultWeight = 0.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
+    static constexpr const char* kDescription =
+            "Weekend days between the first and the last working day of an assigned job, summed "
+            "over the jobs. One unit of cost is one Saturday or Sunday a job stays open across; 0 "
+            "means every job starts and ends within one working week.";
 
     explicit WeekendSpanCost(double weight = kDefaultWeight)
         : PerJobConstraint("weekendSpanCost", weight, kDefaultLevel) {}
@@ -104,28 +108,7 @@ Rules for the component:
 
 The base does the rest: the cost of a unit is the sum of `jobCost` over its jobs, and a move is priced by the job that joins or leaves.
 
-**2. The Python spec**, `optimaru/maintenance_scheduling/_constraints/weekend_span_cost.py`:
-
-```python
-from ..._constraint import Constraint
-
-
-class WeekendSpanCost(Constraint):
-    """Weekend days a job stays open across. Default: soft, weight 0 (off)."""
-
-    name = "weekend_span_cost"
-    label_en = "Jobs open over a weekend"
-    label_ko = "주말에 걸친 작업"
-    description_en = (
-        "Weekend days between the first and the last working day of an assigned job, summed over the "
-        "jobs. One unit of cost is one Saturday or Sunday a job stays open across; 0 means every job "
-        "starts and ends within one working week."
-    )
-    description_ko = (
-        "배정된 작업마다 첫 작업일과 마지막 작업일 사이에 있는 토요일과 일요일의 수를 더합니다. "
-        "하루가 비용 1이며, 0이면 모든 작업이 한 주의 평일 안에서 시작하고 끝납니다."
-    )
-```
+**2. Its text** is `kDescription`: what is counted, then what one unit of cost is. From the header the build writes the Python class `WeekendSpanCost`, its instance `weekend_span_cost` and its row in the [guide](README.md). Write the class yourself only if the constraint takes parameters: [The Python spec](../../adding-a-cost.md#4-the-python-spec).
 
 The file name is the class name in snake_case, for the header too. At weight 0 the constraint changes no default score.
 
@@ -136,7 +119,7 @@ export OPTIMARU_USE_CASES=maintenance_scheduling
 uv sync                                    # rebuilds optimaru.maintenance_scheduling._core
 ```
 
-The build also rewrites `optimaru/maintenance_scheduling/_catalog.py`, which imports the class and makes its instance `weekend_span_cost`. Commit that file with yours.
+The build also writes `optimaru/maintenance_scheduling/_catalog.py` and the row in the guide. You do not have to commit them.
 
 ```python
 from optimaru.maintenance_scheduling.constraints import WeekendSpanCost
@@ -216,8 +199,6 @@ ctest --test-dir build --output-on-failure        # mnt_test and mnt_plugin_test
 ```
 
 The other tests find the new constraint by themselves. `mnt_plugin_test` walks at random with every constraint at a weight and compares the score with a fresh calculation.
-
-**The row in the guide.** Add one to the constraint table of [README.md](README.md), equal to `mnt.constraint_info()`, and a line to `CHANGELOG.md`.
 
 **On a schedule of your own**, solve with every score checked the same way. A move that leaves the score stale raises `RuntimeError` ("Score corruption: ..."):
 
@@ -311,10 +292,9 @@ Against CP-SAT, after step 5: `uv run maintenance-scheduling-compare --seconds 1
 | File | 2 | 3 | 4 | 5 |
 | --- | --- | --- | --- | --- |
 | `cpp/mnt/score/constraint/<subject>_cost.hpp` | new | | table, preview | weight |
-| `_constraints/<subject>_cost.py` | new | | | "off" in the text |
-| `_catalog.py` | rewritten by the build | | | |
+| `_catalog.py` | written by the build | | | |
 | `tests/maintenance_scheduling/test_<subject>_cost.py` | | new | | expected scores |
-| `docs/use-cases/maintenance-scheduling/README.md`, `CHANGELOG.md` | | a row, a line | | defaults |
+| `docs/use-cases/maintenance-scheduling/README.md` | the row, written by the build | | | defaults |
 | the other tests in `tests/maintenance_scheduling/` with `cpp/mnt_reference.hpp` | | | | expected scores, the term |
 | `benchmarks/maintenance-scheduling` | | | | results |
 

@@ -1,4 +1,4 @@
-"""Every constraint of `optimaru.vehicle_routing`, one per file of `_constraints/`.
+"""Every constraint of `optimaru.vehicle_routing`.
 
 Written by scripts/catalog.py: do not edit.
 """

@@ -8,8 +8,8 @@ the model and its constraints are in the [guide](README.md).
 | Step | What you do | What it touches |
 | --- | --- | --- |
 | [1](#1-change-a-constraint-that-exists) | Reweight, drop, re-level or shape a constraint that exists | a Python call |
-| [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header, one Python class |
-| [3](#3-check-it) | Prove it right | one test file, one row in the guide |
+| [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header |
+| [3](#3-check-it) | Prove it right | one test file |
 | [4](#4-make-it-cheaper-per-move) | Cut what it costs per move | the header |
 | [5](#5-put-it-on-the-default-path) | Turn it on by default | the weight, the scores the tests state |
 | [6](#6-measure) | Show what it costs and what it buys | no code |
@@ -85,6 +85,10 @@ namespace ts {
 struct ConsecutiveDaysCost final : TsUnitConstraint {
     static constexpr double kDefaultWeight = 0.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
+    static constexpr const char* kDescription =
+            "A team scheduled on two days in a row. Each pair of a team's assignments on days "
+            "whose date indexes differ by one costs 1; 0 means every team has a day off between "
+            "any two of its matches.";
 
     explicit ConsecutiveDaysCost(double weight = kDefaultWeight)
         : TsUnitConstraint("consecutiveDaysCost", weight, kDefaultLevel) {}
@@ -120,27 +124,7 @@ Rules for the component:
 - The weight is in units of that level. The engine applies the 10^6 of the medium level (`kMediumFold` in [`domain.hpp`](../../../optimaru/tournament_scheduling/cpp/ts/model/domain.hpp)), so no weight carries it.
 - A hard constraint returns whole numbers: a hard contribution is rounded.
 
-**2. The Python spec**, `optimaru/tournament_scheduling/_constraints/consecutive_days_cost.py`:
-
-```python
-from ..._constraint import Constraint
-
-
-class ConsecutiveDaysCost(Constraint):
-    """Pairs of assignments one team has on two days in a row. Default: soft, weight 0 (off)."""
-
-    name = "consecutive_days_cost"
-    label_en = "Team plays on consecutive days"
-    label_ko = "연속된 날의 경기"
-    description_en = (
-        "A team scheduled on two days in a row. Each pair of a team's assignments on days whose date indexes "
-        "differ by one costs 1; 0 means every team has a day off between any two of its matches."
-    )
-    description_ko = (
-        "한 팀이 이틀 연속 경기하는 경우입니다. 같은 팀의 배정 두 개가 날짜 인덱스로 1 차이 나면 그 쌍마다 "
-        "비용이 1이며, 0이면 모든 팀이 경기 사이에 하루 이상 쉽니다."
-    )
-```
+**2. Its text** is `kDescription`: what is counted, then what one unit of cost is. From the header the build writes the Python class `ConsecutiveDaysCost`, its instance `consecutive_days_cost` and its row in the [guide](README.md). Write the class yourself only if the constraint takes parameters: [The Python spec](../../adding-a-cost.md#4-the-python-spec).
 
 The file name is the class name in snake_case, for the header too. At weight 0 the constraint changes no default score.
 
@@ -151,7 +135,7 @@ export OPTIMARU_USE_CASES=tournament_scheduling
 uv sync                                    # rebuilds optimaru.tournament_scheduling._core
 ```
 
-The build also rewrites `optimaru/tournament_scheduling/_catalog.py`, which imports the class and makes its instance `consecutive_days_cost`. Commit that file with yours.
+The build also writes `optimaru/tournament_scheduling/_catalog.py` and the row in the guide. You do not have to commit them.
 
 ```python
 from optimaru.tournament_scheduling.constraints import ConsecutiveDaysCost
@@ -230,8 +214,6 @@ ctest --test-dir build --output-on-failure        # ts_test and ts_plugin_test
 ```
 
 The other tests find the new constraint by themselves. `ts_plugin_test` walks at random with every constraint at a weight and compares the score with a fresh calculation.
-
-**The row in the guide.** Add one to the constraint table of [README.md](README.md), equal to `ts.constraint_info()`, and a line to `CHANGELOG.md`.
 
 **On a schedule of your own**, solve with every score checked the same way. A move that leaves the score stale raises `RuntimeError` ("Score corruption: ..."):
 
@@ -381,10 +363,9 @@ uv run tournament-scheduling-compare --seconds 10 --workers 8
 | File | 2 | 3 | 4 | 5 |
 | --- | --- | --- | --- | --- |
 | `cpp/ts/score/constraint/<subject>_cost.hpp` | new | | table, delta | weight |
-| `_constraints/<subject>_cost.py` | new | | | "off" in the text |
-| `_catalog.py` | rewritten by the build | | | |
+| `_catalog.py` | written by the build | | | |
 | `tests/tournament_scheduling/test_<subject>_cost.py` | | new | | expected scores |
-| `docs/use-cases/tournament-scheduling/README.md`, `CHANGELOG.md` | | a row, a line | | defaults |
+| `docs/use-cases/tournament-scheduling/README.md` | the row, written by the build | | | defaults |
 | the other tests in `tests/tournament_scheduling/` with `cpp/ts_reference.hpp` | | | | expected scores, the term |
 | `benchmarks/tournament-scheduling` | | | | results |
 

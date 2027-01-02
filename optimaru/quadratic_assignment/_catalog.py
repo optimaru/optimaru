@@ -1,4 +1,4 @@
-"""Every constraint of `optimaru.quadratic_assignment`, one per file of `_constraints/`.
+"""Every constraint of `optimaru.quadratic_assignment`.
 
 Written by scripts/catalog.py: do not edit.
 """

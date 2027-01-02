@@ -1,4 +1,4 @@
-"""Every constraint of `optimaru.assembly_line_balancing`, one per file of `_constraints/`.
+"""Every constraint of `optimaru.assembly_line_balancing`.
 
 Written by scripts/catalog.py: do not edit.
 """

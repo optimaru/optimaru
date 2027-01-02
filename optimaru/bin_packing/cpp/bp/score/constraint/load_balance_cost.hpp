@@ -5,12 +5,15 @@
 
 namespace bp {
 
-// Off by default (weight 0). Load below the even share. Per bin in use: max(0, share - load), where
-// the share is the total weight divided by the fewest bins that could hold it, rounded down.
-// Without a delta: the clamp makes an item's share depend on the whole bin.
+// Per bin in use: max(0, share - load). Without a delta: the clamp makes an item's share depend on
+// the whole bin.
 struct LoadBalanceCost final : BpUnitConstraint {
     static constexpr double kDefaultWeight = 0.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
+    static constexpr const char* kDescription =
+            "For each bin in use: how far its load is below the even share, the total item weight "
+            "divided by the fewest bins that could hold it, rounded down. 0 means every bin in use "
+            "carries at least its share.";
 
     explicit LoadBalanceCost(double weight = kDefaultWeight)
         : BpUnitConstraint("loadBalanceCost", weight, kDefaultLevel) {}

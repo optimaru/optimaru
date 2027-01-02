@@ -337,7 +337,7 @@ The same code, in fixed places, for a use case `<uc>` with the C++ namespace `<n
 | `Shop`, `SolutionTraits<Shop>` | `optimaru/<uc>/cpp/<ns>/model/domain.hpp` |
 | `ConflictCost`, `LoadBalanceCost` | one file each, `optimaru/<uc>/cpp/<ns>/score/constraint/<subject>_cost.hpp`, on the base in `common.hpp` there |
 | `constraints()` | `defaultConstraints()` in `optimaru/<uc>/cpp/<ns>/constraints.hpp`, made from those files: what Python can pick from |
-| the knobs of step 1 | a spec class, `optimaru/<uc>/_constraints/<subject>_cost.py`; the build writes its import and default instance into `optimaru/<uc>/_catalog.py` |
+| the knobs of step 1 | a spec class, which the build writes into `optimaru/<uc>/_catalog.py`; one with parameters is a file, `optimaru/<uc>/_constraints/<subject>_cost.py` |
 | `LevelLoadMove`, `add_move_operator` | one file, `optimaru/<uc>/cpp/<ns>/move/custom/<subject>_move.hpp`, which names its switch in the `custom_moves` group; the build registers it |
 | the checks in `main()` | `tests/<uc>/cpp/<ns>_plugin_test.cpp` and `tests/<uc>/test_constraint_specs.py` |
 

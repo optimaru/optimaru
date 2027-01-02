@@ -1,4 +1,4 @@
-"""Every constraint of `optimaru.bin_packing`, one per file of `_constraints/`.
+"""Every constraint of `optimaru.bin_packing`.
 
 Written by scripts/catalog.py: do not edit.
 """
@@ -13,7 +13,6 @@ from ._constraints.color_conflict_cost import ColorConflictCost
 from ._constraints.disruption_cost import DisruptionCost
 from ._constraints.item_conflict_cost import ItemConflictCost
 from ._constraints.item_group_split_cost import ItemGroupSplitCost
-from ._constraints.load_balance_cost import LoadBalanceCost
 from ._constraints.max_distinct_classes_per_bin_cost import MaxDistinctClassesPerBinCost
 from ._constraints.max_items_per_bin_cost import MaxItemsPerBinCost
 from ._constraints.min_bin_fill_cost import MinBinFillCost
@@ -30,7 +29,6 @@ __all__ = [
     "DisruptionCost",
     "ItemConflictCost",
     "ItemGroupSplitCost",
-    "LoadBalanceCost",
     "MaxDistinctClassesPerBinCost",
     "MaxItemsPerBinCost",
     "MinBinFillCost",
@@ -45,7 +43,6 @@ __all__ = [
     "disruption_cost",
     "item_conflict_cost",
     "item_group_split_cost",
-    "load_balance_cost",
     "max_distinct_classes_per_bin_cost",
     "max_items_per_bin_cost",
     "min_bin_fill_cost",
@@ -62,7 +59,6 @@ color_conflict_cost = ColorConflictCost()
 disruption_cost = DisruptionCost()
 item_conflict_cost = ItemConflictCost()
 item_group_split_cost = ItemGroupSplitCost()
-load_balance_cost = LoadBalanceCost()
 max_distinct_classes_per_bin_cost = MaxDistinctClassesPerBinCost()
 max_items_per_bin_cost = MaxItemsPerBinCost()
 min_bin_fill_cost = MinBinFillCost()

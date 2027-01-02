@@ -1,4 +1,4 @@
-"""Every constraint of `optimaru.order_picking`, one per file of `_constraints/`.
+"""Every constraint of `optimaru.order_picking`.
 
 Written by scripts/catalog.py: do not edit.
 """

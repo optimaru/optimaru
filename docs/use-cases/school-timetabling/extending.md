@@ -8,8 +8,8 @@ the model and its constraints are in the [guide](README.md).
 | Step | What you do | What it touches |
 | --- | --- | --- |
 | [1](#1-change-a-constraint-that-exists) | Reweight, drop, re-level or shape a constraint that exists | a Python call |
-| [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header, one Python class |
-| [3](#3-check-it) | Prove it right | one test file, one row in the guide |
+| [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header |
+| [3](#3-check-it) | Prove it right | one test file |
 | [4](#4-make-it-cheaper-per-move) | Cut what it costs per move | the header |
 | [5](#5-turn-it-on-by-default) | Turn it on in every solve | the weight, the independent count |
 | [6](#6-measure) | Show what it costs and what it buys | no code |
@@ -98,6 +98,10 @@ namespace st::canon {
 struct SpecialRoomLastPeriodCost final : CanonUnitConstraint {
     static constexpr double kDefaultWeight = 0.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
+    static constexpr const char* kDescription =
+            "Special rooms needed by lessons in the last period of their day (a parallel group "
+            "counts each section's room). 0 means every special room is free in the last period, "
+            "for after-school use.";
 
     explicit SpecialRoomLastPeriodCost(double weight = kDefaultWeight)
         : CanonUnitConstraint("specialRoomLastPeriodCost", weight, kDefaultLevel) {}
@@ -137,27 +141,7 @@ Rules for the component:
 - The weight of a hard constraint is a whole number.
 - `on_reset()` calls `requirePrepared`, which makes sure `ScoreCalculator::prepare(table)` has run.
 
-**2. The Python spec**, `optimaru/school_timetabling/_constraints/special_room_last_period_cost.py`:
-
-```python
-from ..._constraint import Constraint
-
-
-class SpecialRoomLastPeriodCost(Constraint):
-    """Special rooms taken in the last period of a day. Default: soft, weight 0 (off)."""
-
-    name = "special_room_last_period_cost"
-    label_en = "Special rooms in the last period"
-    label_ko = "마지막 교시 특별실 사용"
-    description_en = (
-        "Special rooms needed by lessons in the last period of their day (a parallel group counts each "
-        "section's room). 0 means every special room is free in the last period, for after-school use."
-    )
-    description_ko = (
-        "요일마다 마지막 교시 수업이 사용하는 특별실의 수를 더합니다(분반 묶음은 분반마다 따로 계산). "
-        "0이면 마지막 교시에 특별실이 모두 비어 있어 방과 후 활동에 쓸 수 있습니다."
-    )
-```
+**2. Its text** is `kDescription`: what is counted, then what one unit of cost is. From the header the build writes the Python class `SpecialRoomLastPeriodCost`, its instance `special_room_last_period_cost` and its row in the [guide](README.md). Write the class yourself only if the constraint takes parameters: [The Python spec](../../adding-a-cost.md#4-the-python-spec).
 
 The file name is the class name in snake_case, for the header too. The header may also go into `slot/`, `teacher/` or `global/`.
 
@@ -168,7 +152,7 @@ export OPTIMARU_USE_CASES=school_timetabling
 uv sync                                    # rebuilds optimaru.school_timetabling._core
 ```
 
-The build also rewrites `optimaru/school_timetabling/_catalog.py`, which imports the class and makes its instance `special_room_last_period_cost`. Commit that file with yours.
+The build also writes `optimaru/school_timetabling/_catalog.py` and the row in the guide. You do not have to commit them.
 
 ```python
 from optimaru.school_timetabling.constraints import SpecialRoomLastPeriodCost
@@ -250,8 +234,6 @@ ctest --test-dir build --output-on-failure      # st_test, st_canonical_test, st
 ```
 
 The other tests find the new constraint by themselves. `st_canonical_plugin_test` walks at random and solves with every constraint at a weight, and compares each score with a fresh calculation.
-
-**The row in the guide.** Add one to the constraint table of [README.md](README.md#constraints), equal to `st.constraint_info()`, and a line to `CHANGELOG.md`.
 
 **On a school of your own**, solve with every score checked the same way. A move that leaves the score stale raises `RuntimeError` ("Score corruption: ..."):
 
@@ -372,10 +354,9 @@ The other benchmark tracks say nothing about a constraint of the default domain:
 | File | 2 | 3 | 4 | 5 |
 | --- | --- | --- | --- | --- |
 | `cpp/st/score/constraint/<subject>_cost.hpp` | new | | `delta_cost()`, `sums_member_facts()` | weight |
-| `_constraints/<subject>_cost.py` | new | | | "off" in the text |
-| `_catalog.py` | rewritten by the build | | | |
+| `_catalog.py` | written by the build | | | |
 | `tests/school_timetabling/test_<subject>_cost.py` | | new | | |
-| `docs/use-cases/school-timetabling/README.md`, `CHANGELOG.md` | | a row, a line | | defaults |
+| `docs/use-cases/school-timetabling/README.md` | the row, written by the build | | | defaults |
 | `tests/school_timetabling/cpp/st_reference.hpp` | | | | the count and its term |
 | `objective_weights.hpp`, `canonical_constraints.hpp`, `bindings.cpp`, `_core.pyi` | | | | a weight field, if callers set it |
 | `benchmarks/school-timetabling` | | | | the CP-SAT model, results |

@@ -8,8 +8,8 @@ the model and its constraints are in the [guide](README.md).
 | Step | What you do | What it touches |
 | --- | --- | --- |
 | [1](#1-change-a-constraint-that-exists) | Reweight, drop, re-level or shape a constraint that exists | a Python call |
-| [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header, one Python class |
-| [3](#3-check-it) | Prove it right | one test file, one row in the guide |
+| [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header |
+| [3](#3-check-it) | Prove it right | one test file |
 | [4](#4-make-it-cheaper-per-move) | Cut what it costs per move | the header |
 | [5](#5-turn-it-on-by-default) | Turn it on by default | the weight, the scores the tests state |
 | [6](#6-measure) | Show what it costs and what it buys | no code |
@@ -102,6 +102,9 @@ namespace fl {
 struct DemandDistanceCost final : FlUnitConstraint {
     static constexpr double kDefaultWeight = 0.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
+    static constexpr const char* kDescription =
+            "For each assigned consumer: its demand times the distance in meters to its facility, "
+            "summed. 0 means all demand is served on the spot.";
 
     explicit DemandDistanceCost(double weight = kDefaultWeight)
         : FlUnitConstraint("demandDistanceCost", weight, kDefaultLevel) {}
@@ -132,28 +135,7 @@ Rules for the component:
 
 At weight 0 it changes no default score.
 
-**2. The Python spec**, `optimaru/facility_location/_constraints/demand_distance_cost.py`:
-
-```python
-from ..._constraint import Constraint
-
-
-class DemandDistanceCost(Constraint):
-    """Meters from each consumer to its facility * its demand. Default: soft, weight 0 (off)."""
-
-    name = "demand_distance_cost"
-    label_en = "Demand-weighted distance"
-    label_ko = "수요 가중 거리"
-    description_en = (
-        "For each assigned consumer: its demand times the distance in meters to its facility, summed. "
-        "0 means all demand is served on the spot. Off by default (weight 0)."
-    )
-    description_ko = (
-        "배정된 고객마다 수요에 담당 시설까지의 거리(m)를 곱해 더합니다. "
-        "0이면 수요가 있는 고객이 모두 담당 시설과 같은 위치에 있습니다. "
-        "기본 가중치가 0이라 가중치를 지정해야 점수에 반영됩니다."
-    )
-```
+**2. Its text** is `kDescription`: what is counted, then what one unit of cost is. From the header the build writes the Python class `DemandDistanceCost`, its instance `demand_distance_cost` and its row in the [guide](README.md). Write the class yourself only if the constraint takes parameters: [The Python spec](../../adding-a-cost.md#4-the-python-spec).
 
 Build and use it (`build_problem` is from step 1):
 
@@ -162,7 +144,7 @@ export OPTIMARU_USE_CASES=facility_location
 uv sync                                    # rebuilds optimaru.facility_location._core
 ```
 
-The build also rewrites `optimaru/facility_location/_catalog.py`, which imports the class and makes its instance `demand_distance_cost`. Commit that file with yours.
+The build also writes `optimaru/facility_location/_catalog.py` and the row in the guide. You do not have to commit them.
 
 ```python
 from optimaru.facility_location.constraints import DemandDistanceCost, get_constraints
@@ -242,8 +224,6 @@ ctest --test-dir build --output-on-failure        # fl_test and fl_plugin_test
 ```
 
 The other tests find the new constraint by themselves. `fl_plugin_test` walks at random with every constraint at a weight and compares the score with a fresh calculation.
-
-**The row in the guide.** Add one to the constraint table of [README.md](README.md), equal to `fl.constraint_info()`, and a line to `CHANGELOG.md`.
 
 **On a problem of your own**, solve with every score checked the same way. A move that leaves the score stale raises `RuntimeError` ("Score corruption: ..."):
 
@@ -340,10 +320,9 @@ Against CP-SAT, after step 5: `uv run facility-location-compare --seconds 10 --w
 | File | 2 | 3 | 4 | 5 |
 | --- | --- | --- | --- | --- |
 | `cpp/fl/score/constraint/<subject>_cost.hpp` | new | | `delta_cost`, `sums_member_facts` | weight |
-| `_constraints/<subject>_cost.py` | new | | | "off" in the text |
-| `_catalog.py` | rewritten by the build | | | |
+| `_catalog.py` | written by the build | | | |
 | `tests/facility_location/test_<subject>_cost.py` | | new | | expected scores |
-| `docs/use-cases/facility-location/README.md`, `CHANGELOG.md` | | a row, a line | | defaults |
+| `docs/use-cases/facility-location/README.md` | the row, written by the build | | | defaults |
 | the other tests in `tests/facility_location/` with `cpp/fl_reference.hpp` | | | | expected scores, the term |
 | `benchmarks/facility-location` | | | | results |
 

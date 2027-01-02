@@ -1,4 +1,4 @@
-"""Every constraint of `optimaru.box_sizing`, one per file of `_constraints/`.
+"""Every constraint of `optimaru.box_sizing`.
 
 Written by scripts/catalog.py: do not edit.
 """

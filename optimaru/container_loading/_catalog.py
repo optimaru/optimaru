@@ -1,4 +1,4 @@
-"""Every constraint of `optimaru.container_loading`, one per file of `_constraints/`.
+"""Every constraint of `optimaru.container_loading`.
 
 Written by scripts/catalog.py: do not edit.
 """

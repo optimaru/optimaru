@@ -8,8 +8,8 @@ the model and its constraints are in the [guide](README.md).
 | Step | What you do | What it touches |
 | --- | --- | --- |
 | [1](#1-change-a-constraint-that-exists) | Reweight, drop, re-level or shape a constraint that exists | a Python call |
-| [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header, one Python class |
-| [3](#3-check-it) | Prove it right | one test file, one row in the guide |
+| [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header |
+| [3](#3-check-it) | Prove it right | one test file |
 | [4](#4-make-it-cheaper-per-move) | Cut what it costs per move | the header |
 | [5](#5-put-it-on-the-default-path) | Turn it on by default | the weight, the scores the tests state |
 | [6](#6-measure) | Show what it costs and what it buys | no code |
@@ -86,6 +86,10 @@ namespace bp {
 struct LoadBalanceCost final : BpUnitConstraint {
     static constexpr double kDefaultWeight = 0.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
+    static constexpr const char* kDescription =
+            "For each bin in use: how far its load is below the even share, the total item weight "
+            "divided by the fewest bins that could hold it. 0 means every bin in use carries at "
+            "least its share.";
 
     explicit LoadBalanceCost(double weight = kDefaultWeight)
         : BpUnitConstraint("loadBalanceCost", weight, kDefaultLevel) {}
@@ -115,27 +119,7 @@ Rules for the component:
 - `kDefaultWeight` and `kDefaultLevel` are declared here and nowhere else. The level is `Hard` or `Soft`; this use case has no medium level.
 - A hard constraint returns whole numbers: count weight, items or bins in `int64`.
 
-**2. The Python spec**, `optimaru/bin_packing/_constraints/load_balance_cost.py`:
-
-```python
-from ..._constraint import Constraint
-
-
-class LoadBalanceCost(Constraint):
-    """Load below the even share, per bin in use. Default: soft, weight 0 (off)."""
-
-    name = "load_balance_cost"
-    label_en = "Load balance"
-    label_ko = "상자 무게 균형"
-    description_en = (
-        "For each bin in use: how far its load is below the even share, the total item weight divided by "
-        "the fewest bins that could hold it. 0 means every bin in use carries at least its share."
-    )
-    description_ko = (
-        "사용한 상자마다 평균 무게에 모자라는 양을 더합니다. 평균 무게는 전체 물품 무게를 "
-        "그 무게를 담을 수 있는 최소 상자 수로 나눈 값입니다. 0이면 사용한 상자마다 평균 이상을 담고 있습니다."
-    )
-```
+**2. Its text** is `kDescription`: what is counted, then what one unit of cost is. From the header the build writes the Python class `LoadBalanceCost`, its instance `load_balance_cost` and its row in the [guide](README.md). Write the class yourself only if the constraint takes parameters: [The Python spec](../../adding-a-cost.md#4-the-python-spec).
 
 The file name is the class name in snake_case, for the header too: `lifo_cost.hpp` holds `LifoCost`. At weight 0 the constraint changes no default score.
 
@@ -146,7 +130,7 @@ export OPTIMARU_USE_CASES=bin_packing
 uv sync                                    # rebuilds optimaru.bin_packing._core
 ```
 
-The build also rewrites `optimaru/bin_packing/_catalog.py`, which imports the class and makes its instance `load_balance_cost`. Commit that file with yours.
+The build also writes `optimaru/bin_packing/_catalog.py` and the row in the guide. You do not have to commit them.
 
 ```python
 from optimaru.bin_packing.constraints import LoadBalanceCost
@@ -218,8 +202,6 @@ ctest --test-dir build --output-on-failure        # bp_test and bp_plugin_test
 ```
 
 The other tests find the new constraint by themselves. `bp_plugin_test` walks at random with every constraint at a weight and compares each bin's cost with a fresh calculation, and `test_constraint_specs.py` scores random picks in C++ and in Python.
-
-**The row in the guide.** Add one to the constraint table of [README.md](README.md), equal to `bp.constraint_info()`, and a line to `CHANGELOG.md`.
 
 A maintainer adds the constraint to the independent scorer, `tests/bin_packing/reference_bin_packing.py`, after your pull request.
 
@@ -343,10 +325,9 @@ The first bench solves on the default path only, so it measures a constraint aft
 | File | 2 | 3 | 4 | 5 |
 | --- | --- | --- | --- | --- |
 | `cpp/bp/score/constraint/<subject>_cost.hpp` | new | | `on_reset`, `evenShare()` | weight |
-| `_constraints/<subject>_cost.py` | new | | | "off" in the text |
-| `_catalog.py` | rewritten by the build | | | |
+| `_catalog.py` | written by the build | | | |
 | `tests/bin_packing/test_<subject>_cost.py` | | new | | expected scores |
-| `docs/use-cases/bin-packing/README.md`, `CHANGELOG.md` | | a row, a line | | defaults |
+| `docs/use-cases/bin-packing/README.md` | the row, written by the build | | | defaults |
 | the other tests in `tests/bin_packing/`, the reference scorer | | | | expected scores, cases |
 | `benchmarks/bin-packing` | | | | results |
 

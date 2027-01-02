@@ -8,9 +8,9 @@ none. A reward returns `0` or less. The engine applies the level, the weight and
 The steps follow a vehicle routing cost,
 [`latency_cost.hpp`](../optimaru/vehicle_routing/cpp/vrp/score/constraint/latency_cost.hpp).
 
-You add two files, the component and its Python spec. The build finds them by their names and writes the
-lists (`scripts/catalog.py`): `my_rule_cost.hpp` holds `MyRuleCost`, and so does `my_rule_cost.py`. A file
-with another ending is a helper.
+You add two files: the component, `my_rule_cost.hpp`, and a test. The build finds the component by its file
+name and writes the rest (`scripts/catalog.py`): the Python class, the lists and the row in the guide. A
+header with another ending is a helper.
 
 ## 1. Facts (only if the cost needs new input)
 
@@ -39,6 +39,8 @@ namespace vrp {
 struct MyRuleCost final : detail::PerVehicleConstraint {
     static constexpr double kDefaultWeight = 0.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
+    static constexpr const char* kDescription =
+            "What is counted. One unit of cost is ...; 0 means ...";
 
     explicit MyRuleCost(double weight = kDefaultWeight)
         : PerVehicleConstraint("myRuleCost", weight, kDefaultLevel) {}
@@ -56,7 +58,7 @@ struct MyRuleCost final : detail::PerVehicleConstraint {
 
 **Names and defaults.** The struct is `<Subject>Cost`, its registry name the same with a lower-case
 first letter, and Python derives `my_rule_cost` from that. Defaults are declared only as
-`kDefaultWeight` and `kDefaultLevel`.
+`kDefaultWeight` and `kDefaultLevel`, and the text users read only as `kDescription`.
 
 **Rules for every constraint:**
 
@@ -152,7 +154,7 @@ Either way it is in `defaultConstraints()`, which is what Python can pick from, 
 same components from nothing. Two kinds are not in that set:
 
 - a component that needs settings to exist, and every opt-in constraint of employee scheduling. It says
-  `static constexpr bool kInDefaults = false;`, and its Python class `in_defaults = False`. Set both;
+  `static constexpr bool kInDefaults = false;`, and so does its Python class, if you write one: `in_defaults = False`;
 - [a build's own constraints](build-extensions.md#constraints-beyond-the-default-assembly).
 
 A C++ caller edits the assembly by name: `weight()`, `soft()`, `drop()`, all in
@@ -164,7 +166,13 @@ goes to the hard level.
 
 ## 4. The Python spec
 
-One class per file, in `optimaru/<uc>/_constraints/my_rule_cost.py`:
+There is nothing to write for most constraints. `uv sync` puts the class `MyRuleCost` and its instance
+`my_rule_cost` into `optimaru/<uc>/_catalog.py`, and a row into the table of `docs/use-cases/<slug>/README.md`.
+Both come from the header. You do not have to commit them: a maintainer does, and CI writes its own.
+
+Write the class yourself, in `optimaru/<uc>/_constraints/my_rule_cost.py`, when the constraint takes parameters,
+which are dataclass fields, or to give it a Korean text. The build then imports it and takes only the row in the
+guide from `kDescription`:
 
 ```python
 from ..._constraint import Constraint
@@ -180,10 +188,8 @@ class MyRuleCost(Constraint):
     description_ko = "..."
 ```
 
-`uv sync` then rewrites `optimaru/<uc>/_catalog.py`, which imports the class and makes its instance
-`my_rule_cost`. Commit that file with yours.
-
-The spec holds no level or weight: they come from `constraint_info()`.
+The spec holds no level or weight: they come from `constraint_info()`. In employee scheduling
+the class of a constraint per employee derives from `_Scoped`, whose fields limit it to some workers or shifts.
 
 ## 5. Tests
 
@@ -198,8 +204,9 @@ The spec holds no level or weight: they come from `constraint_info()`.
 
 ## 6. Docs and the CP-SAT comparison
 
-- Add the constraint to the table in `docs/use-cases/<slug>/README.md`. It must equal
-  `constraint_info()`.
+- The build adds a row to the guide where the constraint has none, and never changes one that is there. Reword it if a
+  formula says more, or delete it to have it written again.
+- A maintainer adds the line in `CHANGELOG.md`.
 - Update the use case's notebook in `examples/` if it lists constraints.
 - Most CP-SAT models are in [external-solver](https://github.com/optimaru/external-solver), which is
   frozen, so a new cost has no CP-SAT side there. If the cost is on by default, say so in the pull

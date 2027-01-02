@@ -1,4 +1,4 @@
-"""Every constraint of `optimaru.flight_crew_scheduling`, one per file of `_constraints/`.
+"""Every constraint of `optimaru.flight_crew_scheduling`.
 
 Written by scripts/catalog.py: do not edit.
 """

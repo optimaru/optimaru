@@ -8,8 +8,8 @@ the model and its constraints are in the [guide](README.md).
 | Step | What you do | What it touches |
 | --- | --- | --- |
 | [1](#1-change-a-constraint-that-exists) | Reweight, drop, re-level or shape a constraint that exists | a Python call |
-| [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header, one Python class |
-| [3](#3-check-it) | Prove it right | one test file, one row in the guide |
+| [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header |
+| [3](#3-check-it) | Prove it right | one test file |
 | [4](#4-make-it-cheaper-per-move) | Cut what it costs per move | the header |
 | [5](#5-put-it-on-the-default-path) | Turn it on by default | the weight, the scores the tests state |
 | [6](#6-measure) | Show what it costs and what it buys | no code |
@@ -79,6 +79,9 @@ namespace cs {
 struct RoomOverflowCost final : CsUnitConstraint {
     static constexpr double kDefaultWeight = 0.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
+    static constexpr const char* kDescription =
+            "For each talk: the favorites beyond the capacity of its room, times the timeslot's "
+            "duration in minutes. 0 means every room seats all the favorites of its talks.";
 
     explicit RoomOverflowCost(double weight = kDefaultWeight)
         : CsUnitConstraint("roomOverflowCost", weight, kDefaultLevel) {}
@@ -105,27 +108,7 @@ Rules for the component:
 - A hard constraint returns whole numbers: a hard contribution is rounded per cell.
 - A reward (a quantity to maximize) returns a negative cost and sets `reward = true; level_flippable = false;` in its constructor ([`language_diversity_cost.hpp`](../../../optimaru/conference_scheduling/cpp/cs/score/constraint/language_diversity_cost.hpp)).
 
-**2. The Python spec**, `optimaru/conference_scheduling/_constraints/room_overflow_cost.py`:
-
-```python
-from ..._constraint import Constraint
-
-
-class RoomOverflowCost(Constraint):
-    """Talks with more favorites than their room seats, by missing seats * minutes. Default: soft, weight 0 (off)."""
-
-    name = "room_overflow_cost"
-    label_en = "Room overflow"
-    label_ko = "방 수용 인원 초과"
-    description_en = (
-        "For each talk: the favorites beyond the capacity of its room, times the timeslot's duration in minutes. 0 "
-        "means every room seats all the favorites of its talks."
-    )
-    description_ko = (
-        "발표마다 즐겨찾기 수에서 배정된 방의 수용 인원을 뺀 값에 시간대 길이(분)를 곱해 더합니다. 0이면 즐겨찾기 "
-        "수가 방의 수용 인원을 넘는 발표가 없습니다."
-    )
-```
+**2. Its text** is `kDescription`: what is counted, then what one unit of cost is. From the header the build writes the Python class `RoomOverflowCost`, its instance `room_overflow_cost` and its row in the [guide](README.md). Write the class yourself only if the constraint takes parameters: [The Python spec](../../adding-a-cost.md#4-the-python-spec).
 
 The file name is the class name in snake_case, for the header too. At weight 0 the constraint changes no default score.
 
@@ -136,7 +119,7 @@ export OPTIMARU_USE_CASES=conference_scheduling
 uv sync                                    # rebuilds optimaru.conference_scheduling._core
 ```
 
-The build also rewrites `optimaru/conference_scheduling/_catalog.py`, which imports the class and makes its instance `room_overflow_cost`. Commit that file with yours.
+The build also writes `optimaru/conference_scheduling/_catalog.py` and the row in the guide. You do not have to commit them.
 
 ```python
 from optimaru.conference_scheduling.constraints import RoomOverflowCost
@@ -217,8 +200,6 @@ ctest --test-dir build --output-on-failure
 ```
 
 The other tests find the new constraint by themselves. `cs_plugin_test` walks at random and solves with every constraint at a weight, and compares each score with a fresh calculation.
-
-**The row in the guide.** Add one to the constraint table of [README.md](README.md), equal to `cs.constraint_info()`, and a line to `CHANGELOG.md`.
 
 **On a conference of your own**, solve with every score checked the same way. A move that leaves the score stale raises `RuntimeError` ("Score corruption: ..."):
 
@@ -374,10 +355,9 @@ Against CP-SAT: `uv run conference-scheduling-compare --seconds 10 --workers 8` 
 | File | 2 | 3 | 4 | 5 |
 | --- | --- | --- | --- | --- |
 | `cpp/cs/score/constraint/<subject>_cost.hpp` | new | | `delta_cost()` | weight |
-| `_constraints/<subject>_cost.py` | new | | | "off" in the text |
-| `_catalog.py` | rewritten by the build | | | |
+| `_catalog.py` | written by the build | | | |
 | `tests/conference_scheduling/test_<subject>_cost.py` | | new | | |
-| `docs/use-cases/conference-scheduling/README.md`, `CHANGELOG.md` | | a row, a line | | defaults |
+| `docs/use-cases/conference-scheduling/README.md` | the row, written by the build | | | defaults |
 | `cpp/cs/score/calculation/tallies.hpp`, `tallies.cpp` | | | a member and its term, if it joins | |
 | `tests/conference_scheduling/cpp/cs_reference.hpp` | | | the same | the term at its weight |
 | `benchmarks/conference-scheduling` | | | | results |
