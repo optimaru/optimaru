@@ -23,6 +23,7 @@ The example is `customerSwitchCost`: the times an employee goes from a task of o
 - The score is kept per **unit**. A unit is one employee; its **members** are the tasks on their list, in order. A move changes one or two lists, and only those are scored again, each as a whole.
 - Every solve searches on an assembly of components (`cpp/ta/score/constraint/`): the default one, `defaultConstraints()`, or the ones you pass as `constraints=`. A constraint costs the same per move in both.
 - `calculate_score` builds the same default assembly from nothing, and fills in each task's employee and start time. The tests compare the score kept move by move with such a fresh one.
+- `tests/task_assigning/cpp/ta_reference.hpp` counts the default score a second way, without the components. `ta_plugin_test` compares the default assembly with it on random plans.
 
 ## 1. Change a constraint that exists
 
@@ -238,8 +239,9 @@ The engine asks what a move would cost before it makes it (a **preview**), and m
 
 ## 5. Put it on the default path
 
-Do this when every solve should use the constraint. Set the weight in the component: `static constexpr double kDefaultWeight = 200.0;`. On the soft level it shows in `soft2`, which must stay below 10^7. No test states a score that it changes. What to update:
+Do this when every solve should use the constraint. Set the weight in the component: `static constexpr double kDefaultWeight = 200.0;`. On the soft level it shows in `soft2`, which must stay below 10^7. What states a score at the defaults changes with it:
 
+- `score()` in `tests/task_assigning/cpp/ta_reference.hpp`. Add the cost there, without calling the component. `ta_plugin_test` fails until both agree.
 - A line for the constraint in `verifyCatalog()` of `ta_plugin_test.cpp`.
 - The tables in [README.md](README.md) and [python.md](python.md), the score levels in `domain.hpp` and the Python docstrings.
 - The published results of [`benchmarks/task-assigning`](../../../benchmarks/task-assigning) and `CHANGELOG.md`. The CP-SAT model of the benchmark stays as it is, because [external-solver](https://github.com/optimaru/external-solver) is frozen. Say so in the pull request: the benchmark then compares two objectives.
@@ -303,6 +305,7 @@ There is no C++ quality bench. To compare the default before and after step 5, s
 | `tests/task_assigning/test_<subject>_cost.py` | | new | | |
 | `docs/use-cases/task-assigning/README.md`, `CHANGELOG.md` | | a row, a line | | defaults |
 | `tests/task_assigning/cpp/ta_plugin_test.cpp` | | | | a catalog line |
+| `tests/task_assigning/cpp/ta_reference.hpp` | | | | the same cost |
 | `benchmarks/task-assigning` | | | | results |
 
 Moves and the construction are a different subject: [Extending](README.md#extending) in the guide.

@@ -16,6 +16,7 @@
 #include "ta/score/calculation/score_calculator.hpp"
 #include "ta/solver.hpp"
 #include "ta_fixtures.hpp"
+#include "ta_reference.hpp"
 #include "optimaru/solution/editor.hpp"
 
 using namespace ta;
@@ -31,10 +32,43 @@ Score scoreWith(DecomposedCalculator& calculator, TaskAssigningSolution& s) {
     return fromEngineScore(calculator.score());
 }
 
+void verifyAssemblyParity() {
+    std::printf("== (a) Default assembly == the reference, which uses no component ==\n");
+    TaskAssigningSolution solution = buildRandomInstance(/*taskCount*/ 30, /*employeeCount*/ 6, 7);
+
+    DecomposedCalculator calculator;
+    addDefaultConstraints(calculator);
+
+    std::mt19937_64 rng(99);
+    std::uniform_real_distribution<double> unit(0.0, 1.0);
+    const int taskCount = static_cast<int>(solution.tasks.size());
+    const int employeeCount = static_cast<int>(solution.employees.size());
+    int mismatches = 0;
+    const int rounds = 300;
+    for (int round = 0; round < rounds; ++round) {
+        for (Employee& employee : solution.employees) employee.tasks.clear();
+        for (int t = 0; t < taskCount; ++t) {
+            if (unit(rng) < 0.10) continue;  // left unassigned
+            const int list = static_cast<int>(rng() % employeeCount);
+            solution.employees[list].tasks.push_back(t);
+        }
+        const Score plugin = scoreWith(calculator, solution);
+        const Score full = reference::score(solution);
+        if (!(plugin == full)) {
+            if (++mismatches <= 3) {
+                std::printf("  MISMATCH @round %d: plugin=%s reference=%s\n", round,
+                            plugin.str().c_str(), full.str().c_str());
+            }
+        }
+    }
+    check(mismatches == 0, std::to_string(rounds) + " random list layouts score identically");
+    std::printf("\n");
+}
+
 // Random list moves through the engine's Editor, with every constraint: incremental == a fresh
 // assembly.
 void verifyIncremental() {
-    std::printf("== (a) Every constraint, incremental == a fresh assembly ==\n");
+    std::printf("== (b) Every constraint, incremental == a fresh assembly ==\n");
     TaskAssigningSolution solution = buildRandomInstance(/*taskCount*/ 30, /*employeeCount*/ 6, 7);
     const int taskCount = static_cast<int>(solution.tasks.size());
     const int employeeCount = static_cast<int>(solution.employees.size());
@@ -113,7 +147,7 @@ void verifyIncremental() {
 }
 
 void verifyPartialAssemblies() {
-    std::printf("== (b) Single-component assemblies ==\n");
+    std::printf("== (c) Single-component assemblies ==\n");
 
     {  // requiredSkillCost alone: the employee has none of the two required
         // skills -> 2 points on the hard level.
@@ -179,7 +213,7 @@ void verifyPartialAssemblies() {
 // Weights are in units of the level: the 10^9 between a missing skill and an unassigned task is the
 // medium fold, not a part of the weight.
 void verifyOverrides() {
-    std::printf("== (c) Weight / level overrides ==\n");
+    std::printf("== (d) Weight / level overrides ==\n");
     Builder b;
     b.addEmployee({});
     const int task = b.addTask(/*baseDuration*/ 10, {"s0", "s1"});
@@ -242,7 +276,7 @@ void verifyOverrides() {
 }
 
 void verifyConstraintTotals() {
-    std::printf("== (d) constraintTotals() explains the score ==\n");
+    std::printf("== (e) constraintTotals() explains the score ==\n");
     TaskAssigningSolution solution = buildRandomInstance(/*taskCount*/ 24, /*employeeCount*/ 5, 13);
     std::mt19937_64 rng(5);
     for (int t = 0; t < static_cast<int>(solution.tasks.size()); ++t) {
@@ -283,7 +317,7 @@ void verifyConstraintTotals() {
 
 // Under ScoreChecks::Full the engine compares every incremental score with a full recompute.
 void verifyFullAssertSolve() {
-    std::printf("== (e) FULL_ASSERT solve, every constraint and every move ==\n");
+    std::printf("== (f) FULL_ASSERT solve, every constraint and every move ==\n");
     TaskAssigningSolution solution = buildRandomInstance(/*taskCount*/ 20, /*employeeCount*/ 5, 11);
 
     Solver::Config config;
@@ -326,7 +360,7 @@ Score scoreOf(ConstraintAssembly assembly, TaskAssigningSolution& s) {
 }
 
 void verifyMediumLevel() {
-    std::printf("== (f) Medium level ==\n");
+    std::printf("== (g) Medium level ==\n");
     // One employee without skills has task 0 (needs s0, 10 min x NONE 4, ends at 40, MINOR); tasks
     // 1 and 2 are unassigned.
     Builder b;
@@ -380,7 +414,7 @@ void verifyMediumLevel() {
 // Random list moves with the medium constraint promoted, demoted and reweighted: incremental == a
 // fresh recompute of the same assembly.
 void verifyMediumIncremental() {
-    std::printf("== (g) Medium overrides: incremental == full ==\n");
+    std::printf("== (h) Medium overrides: incremental == full ==\n");
     const std::vector<std::pair<std::string, std::function<ConstraintAssembly()>>> variants = {
             {"default", [] { return defaultConstraints(); }},
             {"hard()", [] { return defaultConstraints().hard("unassignedTasksCost"); }},
@@ -449,7 +483,7 @@ std::vector<double> rawCosts(TaskAssigningSolution& solution, const std::string&
 }
 
 void verifyRawCostsByHand() {
-    std::printf("== (h) Raw costs by hand, positive and zero ==\n");
+    std::printf("== (i) Raw costs by hand, positive and zero ==\n");
     {
         // e0 has s0 and a task that needs s0 + s1 + s2: 2 missing. e1 has nothing and a task that
         // needs s3: 1.
@@ -542,7 +576,7 @@ void verifyRawCostsByHand() {
 // The catalog of the default assembly holds the components' constants, and its guards on level and
 // weight hold.
 void verifyCatalog() {
-    std::printf("== (i) Catalog and guards ==\n");
+    std::printf("== (j) Catalog and guards ==\n");
     using optimaru::Level;
     const auto rows = defaultConstraints().info();
     const auto rowIs = [&](const char* name, Level level, double weight, bool is_global) {
@@ -637,7 +671,7 @@ ConstraintAssembly repeatedAssembly() {
 }
 
 void verifyRepeatsAndOffsets() {
-    std::printf("== (j) Repeated components, offset / clip ==\n");
+    std::printf("== (k) Repeated components, offset / clip ==\n");
     {
         TaskAssigningSolution s = repeatInstance();
         ConstraintAssembly twice = copyOf("criticalPriorityTaskEndTimeCost");
@@ -923,7 +957,7 @@ bool previewAndApply(DecomposedCalculator& calculator, const TaskAssigningSoluti
 }
 
 void verifyPreviews() {
-    std::printf("== (k) Move previews == the move applied ==\n");
+    std::printf("== (l) Move previews == the move applied ==\n");
     struct Case {
         const char* label;
         std::function<ConstraintAssembly()> assembly;
@@ -1057,6 +1091,7 @@ void verifyPreviews() {
 }  // namespace
 
 int main() {
+    verifyAssemblyParity();
     verifyIncremental();
     verifyPartialAssemblies();
     verifyOverrides();
