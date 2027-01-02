@@ -264,11 +264,9 @@ PYBIND11_MODULE(_core, m) {
           "The demo warehouse (deterministic for a given random_seed).");
     m.attr("build_demo_data") = m.attr("generate_demo_data");  // the name before 0.5.1
 
-    optimaru::python::bind_solver_config(
-            py::class_<Solver::Config>(m, "SolverConfig", py::module_local()))
+    opy::bind_own_moves(opy::bind_solver_config(
+                                py::class_<Solver::Config>(m, "SolverConfig", py::module_local())))
             .def(py::init<>())
-            .def_readwrite("custom_moves.order_consolidate",
-                           &Solver::Config::order_consolidate_moves)
             .def_readwrite("moves.relocate_weight", &Solver::Config::relocate_weight)
             .def_readwrite("moves.list_swap_weight", &Solver::Config::list_swap_weight)
             .def_readwrite("moves.two_opt_weight", &Solver::Config::two_opt_weight)

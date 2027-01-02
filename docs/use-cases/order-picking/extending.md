@@ -3,27 +3,29 @@
 Add a constraint to order picking in six steps, from a change in Python to one that every solve uses by default.
 Each step is complete by itself: stop at the first one that does what you need.
 The engine's contracts are in [Extending a use case](../../extending.md);
-the model and its four constraints are in the [guide](README.md), with [its C++ files](README.md#extending).
+the model and its constraints are in the [guide](README.md), with [its C++ files](README.md#extending).
 
 | Step | What you do | What it touches |
 | --- | --- | --- |
 | [1](#1-change-a-constraint-that-exists) | Reweight, drop, re-level or shape a constraint that exists | a Python call |
-| [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header, two lines of C++, one Python class |
-| [3](#3-check-it) | Prove it right | tests |
+| [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header, one Python class |
+| [3](#3-check-it) | Prove it right | one test file, one row in the guide |
 | [4](#4-make-it-cheaper-per-move) | Cut what it costs per move | the header, one field of the shared walk |
-| [5](#5-turn-it-on-by-default) | Turn it on by default | the weight, the full recompute |
+| [5](#5-turn-it-on-by-default) | Turn it on by default | the weight, the scores the tests state |
 | [6](#6-measure) | Show what it costs and what it buys | no code |
+
+You write no name into a list. The build makes the lists of constraints and moves from the files (`scripts/catalog.py`), in the order of the file names. Bin packing works the same way, and the draft pull request [Example of adding a cost](https://github.com/optimaru/optimaru/pull/376) shows all the files there.
 
 The example is `orderRevisitCost`: the picks that bring a trolley back to an order it already left. Orders never share a bucket, so each return means finding the right bucket again.
 
 ## How a plan is scored
 
 - The score is kept per **unit**: one trolley. Its **members** are its picks, in picking order.
-- All four constraints are a sum of one term per trolley. A move changes one or two lists, so only those are scored again.
+- The default constraints are sums of one term per trolley. A move changes one or two lists, so only those are scored again.
 - Every solve scores on an assembly of these components (`cpp/op/score/constraint/`): the default one, `defaultConstraints()`, or the ones you pass as `constraints=`.
 - Before a move is made, the engine asks what the changed trolleys would cost (a **move preview**). It hands over each candidate list as pieces of the lists that exist. A rejected move is never written.
-- The four read one shared context, `TrolleyLoads` ([`trolley_loads.hpp`](../../../optimaru/order_picking/cpp/op/score/constraint/trolley_loads.hpp)): the meters walked after each pick, and the volume and picks of every order on every trolley. `OrderConsolidateMove` reads it too.
-- A default solve reports the score of the full recompute, `ScoreCalculator` in `cpp/op/score/calculation/score_calculator.cpp`. `op_plugin_test` checks that both give the same score.
+- They read one shared context, `TrolleyLoads` ([`trolley_loads.hpp`](../../../optimaru/order_picking/cpp/op/score/constraint/trolley_loads.hpp)): the meters walked after each pick, and the volume and picks of every order on every trolley. `OrderConsolidateMove` reads it too.
+- The full recompute, `ScoreCalculator::score()` in `cpp/op/score/calculation/score_calculator.cpp`, scores a finished plan with the same components, built from nothing. The tests compare the incremental score with it.
 
 ## 1. Change a constraint that exists
 
@@ -106,15 +108,7 @@ Rules for the component:
 - A hard constraint returns whole numbers: a hard contribution is rounded per trolley.
 - A constraint that is not a sum over trolleys derives from `OpGlobalConstraint`; [step 4](#4-make-it-cheaper-per-move) says what that costs.
 
-**2. The assembly**, `cpp/op/constraints.hpp`: include the header and add one line at the end of `defaultConstraints()`:
-
-```cpp
-    assembly.emplace<OrderRevisitCost>();
-```
-
-Python sees only constraints listed here. At weight 0 it changes no default score.
-
-**3. The Python spec**, `optimaru/order_picking/_constraints/order_revisit_cost.py`:
+**2. The Python spec**, `optimaru/order_picking/_constraints/order_revisit_cost.py`:
 
 ```python
 from ..._constraint import Constraint
@@ -139,7 +133,7 @@ class OrderRevisitCost(Constraint):
     )
 ```
 
-**4. Its default instance**, in `optimaru/order_picking/constraints.py`: the import `from ._constraints.order_revisit_cost import OrderRevisitCost`, `order_revisit_cost = OrderRevisitCost()` with the other instances, that instance at the end of `_DEFAULTS`, and both names in `__all__`.
+The file name is the class name in snake_case, for the header too. At weight 0 the constraint changes no default score and costs a move nothing.
 
 Build and use it (`op` and `get_constraints` are from step 1):
 
@@ -147,6 +141,8 @@ Build and use it (`op` and `get_constraints` are from step 1):
 export OPTIMARU_USE_CASES=order_picking
 uv sync --reinstall-package optimaru       # rebuilds optimaru.order_picking._core
 ```
+
+The build also rewrites `optimaru/order_picking/_catalog.py`, which imports the class and makes its instance `order_revisit_cost`. Commit that file with yours.
 
 ```python
 from optimaru.order_picking.constraints import OrderRevisitCost
@@ -169,40 +165,57 @@ This prints 43 returns and 2,054 m of walking. At weight 0 the same solve leaves
 
 ## 3. Check it
 
-**A case worked out by hand**, in `verifyRawCostsByHand()` of `tests/order_picking/cpp/op_plugin_test.cpp`:
+**A test file of its own**, `tests/order_picking/test_order_revisit_cost.py`: cases worked out by hand, one of them free of cost, and a solve that compares every score and every preview with a full recompute.
 
-```cpp
-    {
-        // Orders 0 1 0 1 0 on the first trolley: the last three picks are returns. Orders 0 0 1 on
-        // the second: none is.
-        OrderPickingSolution s = makeBase(2);
-        const int t1 = addTrolley(s, 10, 100, origin);
-        const int t2 = addTrolley(s, 10, 100, origin);
-        for (int order : {0, 1, 0, 1, 0})
-            s.trolleys[t1].pickTaskIndices.push_back(addPick(s, order, 1, origin));
-        for (int order : {0, 0, 1})
-            s.trolleys[t2].pickTaskIndices.push_back(addPick(s, order, 1, origin));
-        check(rawCosts(s, "orderRevisitCost") == std::vector<double>{3.0, 0.0},
-              "orderRevisitCost: [3, 0] (0 1 0 1 0; 0 0 1)");
-    }
+```python
+"""order_revisit_cost: worked out by hand, and its incremental score against a full recompute."""
+
+import pytest
+
+import optimaru.order_picking as op
+from optimaru.order_picking.constraints import OrderRevisitCost, get_constraints
+
+from .._settings import step_limited
+
+
+@pytest.mark.parametrize(
+    ("orders", "cost"),
+    [
+        ([0, 1, 0, 1, 0], 3),  # the last three picks are returns
+        ([0, 0, 1], 0),
+        ([], 0),
+    ],
+)
+def test_the_cost_by_hand(orders, cost):
+    origin = op.WarehouseLocation(0, 0, op.Side.LEFT, 0)
+    solution = op.OrderPickingSolution(
+        [op.Order("o0"), op.Order("o1")],
+        [op.Trolley("t", 10, 100, origin)],
+        [op.PickTask(f"p{i}", order, 1, origin) for i, order in enumerate(orders)],
+    )
+    solution.trolleys[0].pick_task_indices = list(range(len(orders)))
+    assert op.constraint_costs(solution, [OrderRevisitCost(weight=5)])["order_revisit_cost"]["costs"] == [cost]
+
+
+def test_a_solve_keeps_the_score_right():
+    others = [spec for spec in get_constraints() if spec.name != "order_revisit_cost"]
+    picks = [*others, OrderRevisitCost(weight=10)]
+    solution = op.generate_demo_data()
+    op.solve(solution, config=step_limited(op, 5_000), constraints=picks, full_assert=True)
+    assert solution.score.hard == 0
 ```
 
 ```sh
+uv run pytest -q tests/order_picking tests/test_constraints_contract.py
 cmake -B build -DOPTIMARU_USE_CASES=order_picking && cmake --build build -j
 ctest --test-dir build --output-on-failure     # op_test, op_plugin_test
-uv run pytest -q tests/order_picking tests/test_constraints_contract.py
 ```
 
-**The lists of constraints.** The tests list every constraint, so they fail until you add the fifth:
+The other tests find the new constraint by themselves. `op_plugin_test` walks at random with every constraint at a weight and compares each trolley's cost with a fresh calculation.
 
-| File | What to add |
-| --- | --- |
-| `tests/order_picking/cpp/op_plugin_test.cpp` | the count in `verifyConstraintTotals()`; the count and the row in `verifyCatalog()`. `rowIs()` expects a constraint that is on by default, so check the new row's fields directly (`rows[4].name == "orderRevisitCost"`, `!rows[4].default_enabled`, ...) |
-| `tests/order_picking/test_constraint_specs.py` | the lists in `test_list_constraints_matches_the_spec_names`, `test_default_instance_carries_no_overrides` and `test_constraint_info_reports_the_cpp_defaults` |
-| [README.md](README.md) | the row in the constraint table, equal to `op.constraint_info()`, and the counts in the text |
-| `constraints.py`, `_core.pyi`, `common.hpp`, `constraints.hpp`, `examples/order-picking.ipynb` | the counts and lists in the text |
+**The row in the guide.** Add one to the constraint table of [README.md](README.md), equal to `op.constraint_info()`, and a line to `CHANGELOG.md`.
 
-**Incremental against full.** Solve with every score checked against a full recompute, and every preview against the score after the move. A difference raises `RuntimeError` ("Score corruption: ..."):
+**On a plan of your own**, solve with every score checked the same way. A difference raises `RuntimeError` ("Score corruption: ..."):
 
 ```python
 op.solve(solution, time_limit_seconds=1, random_seed=1, constraints=picks, full_assert=True)
@@ -212,7 +225,7 @@ Give the constraint a weight here. At weight 0 the engine does not ask it on a m
 
 ## 4. Make it cheaper per move
 
-The component of step 2 gets each candidate list written out and walks all of it. The other four join a few pieces instead. What each kind costs:
+The component of step 2 gets each candidate list written out and walks all of it. The default ones join a few pieces instead. What each kind costs:
 
 | The constraint is | Use | Per preview | Example to copy |
 | --- | --- | --- | --- |
@@ -293,38 +306,10 @@ The base answers `cost()` and the preview from it. The walk now adds the term in
 
 ## 5. Turn it on by default
 
-Do this when every solve should use the constraint. `op_plugin_test` fails from the moment the weight is not 0 until the full recompute adds the constraint too.
+Do this when every solve should use the constraint. Set the weight in the component: `static constexpr double kDefaultWeight = 10.0;`. What states a score at the defaults changes with it:
 
-**1. The weight**, in the component: `static constexpr double kDefaultWeight = 10.0;`. It must be a whole number. The full recompute reads it through `kSoftWeight<OrderRevisitCost>` (`common.hpp`), which does not compile for a fractional weight or another level.
-
-**2. The full recompute**, in `cpp/op/score/calculation/`:
-
-- `score_calculator.hpp`: a member `orderRevisitCost` in `ConstraintTotals`, subtracted in `toScore()`.
-- `score_calculator.cpp`: `kRevisitWeight = kSoftWeight<OrderRevisitCost>` next to the other weights, and the term at the end of `ScoreCalculator::calculateTotals()`:
-
-```cpp
-    // orderRevisitCost
-    std::vector<char> left(static_cast<std::size_t>(orderCount), 0);
-    for (const Trolley& trolley : solution.trolleys) {
-        int previous = -1;
-        for (int pickIndex : trolley.pickTaskIndices) {
-            const int order = solution.pickTasks[pickIndex].orderIndex;
-            if (order == previous) continue;
-            if (left[order]) totals.orderRevisitCost += kRevisitWeight;
-            if (previous >= 0) left[previous] = 1;
-            previous = order;
-        }
-        std::fill(left.begin(), left.end(), 0);
-    }
-```
-
-It counts the returns as they are defined, not as runs minus orders, so the test also checks step 4.
-
-**3. What states a default score**, and changes with it
-
-- The row in `verifyCatalog()` and in `test_constraint_info_reports_the_cpp_defaults`, and the weights in `test_weight_none_means_the_component_default`.
-- `op_test`: the exact scores on the one-way loop of named locations.
-- The constraint table and the score text in [README.md](README.md), [python.md](python.md), the C++ comments and the Python docstrings, and `CHANGELOG.md`.
+- Expected scores in `tests/order_picking/cpp/` and in the Python tests, and the weights in `test_weight_none_means_the_component_default`.
+- The constraint table and the score text in [README.md](README.md) and [python.md](python.md), the C++ comments and the Python docstrings, and `CHANGELOG.md`.
 - The published results of [`benchmarks/order-picking`](../../../benchmarks/order-picking). The CP-SAT model of the benchmark stays as it is, because [external-solver](https://github.com/optimaru/external-solver) is frozen. Say so in the pull request: the benchmark then compares two objectives.
 
 ## 6. Measure
@@ -356,11 +341,11 @@ Measured on this instance (24 orders, 304 picks, 10 trolleys; optimaru 0.20.0, o
 
 | Assembly | Million steps per second |
 | --- | --- |
-| four constraints, default or picked | 0.83 |
+| the defaults, by default or picked | 0.83 |
 | + the example at weight 0 | 0.84 |
 | + the example of step 2 at weight 10 | 0.61 |
 | + the example of step 4 at weight 10 | 0.70 |
-| five constraints by default (step 5) | 0.70 |
+| the example on by default (step 5) | 0.70 |
 
 Compare two rates only when both solves end on the same score, as steps 2 and 4 do. Other rows visit other plans.
 
@@ -382,12 +367,11 @@ For a constraint that is on by default, `./build/order_picking/op_demo` solves t
 | --- | --- | --- | --- | --- |
 | `cpp/op/score/constraint/<subject>_cost.hpp` | new | | base, `of()` | weight |
 | `cpp/op/score/constraint/trolley_loads.hpp` | | | the field and its terms | |
-| `cpp/op/constraints.hpp` | include, `emplace` | | | |
-| `_constraints/order_revisit_cost.py`, `constraints.py` | spec (new file); import, instance, `_DEFAULTS`, `__all__` | | | the default in the text |
-| `tests/order_picking/cpp/op_plugin_test.cpp` | | case, catalog row, count | | catalog row |
-| `tests/order_picking/test_constraint_specs.py` | | lists | | catalog list, default weights |
-| `docs/use-cases/order-picking/README.md`, `python.md`, `_core.pyi`, the notebook | | table row, counts | | defaults, score text |
-| `cpp/op/score/calculation/score_calculator.hpp`, `cpp/op/score/calculation/score_calculator.cpp` | | | | `ConstraintTotals` member, the term |
+| `_constraints/<subject>_cost.py` | new | | | "off" in the text |
+| `_catalog.py` | rewritten by the build | | | |
+| `tests/order_picking/test_<subject>_cost.py` | | new | | expected scores |
+| `docs/use-cases/order-picking/README.md`, `CHANGELOG.md` | | a row, a line | | defaults, score text |
+| the other tests in `tests/order_picking/` | | | | expected scores |
 | `benchmarks/order-picking` | | | | results |
 
 Moves and the construction heuristic are a different subject: see
