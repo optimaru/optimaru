@@ -19,6 +19,7 @@
 #include "ts/score/calculation/score_calculator.hpp"
 #include "ts/solver.hpp"
 #include "ts_fixtures.hpp"
+#include "ts_reference.hpp"
 
 using namespace ts;
 using namespace ts_test;
@@ -40,6 +41,38 @@ Score scoreWith(DecomposedCalculator& calculator, TournamentSchedule& s) {
     return calculator.score();
 }
 
+// Random assignments, some left out, against the recompute by hand.
+void verifyAssemblyParity() {
+    std::printf("== (a) Default assembly == the recompute by hand ==\n");
+    TournamentSchedule s = buildRandomInstance(/*teams*/ 5,
+                                               /*days*/ 6,
+                                               /*perDay*/ 3,
+                                               /*seed*/ 7);
+
+    DecomposedCalculator calculator;
+    addDefaultConstraints(calculator);
+
+    std::mt19937_64 rng(99);
+    std::uniform_real_distribution<double> unit(0.0, 1.0);
+    int mismatches = 0;
+    const int rounds = 500;
+    for (int round = 0; round < rounds; ++round) {
+        for (TeamAssignment& assignment : s.teamAssignments) {
+            assignment.team = unit(rng) < 0.10 ? -1 : static_cast<int>(rng() % s.teamCount());
+        }
+        const Score plugin = scoreWith(calculator, s);
+        const Score full = reference::score(s);
+        if (!sameScore(plugin, full)) {
+            if (++mismatches <= 3) {
+                std::printf("  MISMATCH @round %d: plugin=%s full=%s\n", round,
+                            plugin.str().c_str(), full.str().c_str());
+            }
+        }
+    }
+    check(mismatches == 0, std::to_string(rounds) + " random assignments score identically");
+    std::printf("\n");
+}
+
 // Every default constraint, one at weight 0 raised to 1 so that a wrong delta reaches the score.
 ConstraintAssembly everyConstraint() {
     ConstraintAssembly assembly = defaultConstraints();
@@ -50,7 +83,7 @@ ConstraintAssembly everyConstraint() {
 
 // Random changes, swaps and unassignments through the engine's Editor.
 void verifyIncremental() {
-    std::printf("== (a) Plugin incremental == full recompute ==\n");
+    std::printf("== (b) Plugin incremental == full recompute ==\n");
     TournamentSchedule s = buildRandomInstance(/*teams*/ 5,
                                                /*days*/ 6,
                                                /*perDay*/ 3,
@@ -96,7 +129,7 @@ void verifyIncremental() {
 }
 
 void verifyPartialAssemblies() {
-    std::printf("== (b) Single-component assemblies ==\n");
+    std::printf("== (c) Single-component assemblies ==\n");
 
     {  // teamConflictCost alone: three assignments of one team on
         // one day -> C(3, 2) = 3 pairs.
@@ -162,7 +195,7 @@ void verifyPartialAssemblies() {
 }
 
 void verifyOverrides() {
-    std::printf("== (c) Weight / level overrides ==\n");
+    std::printf("== (d) Weight / level overrides ==\n");
     TournamentSchedule s = makeBase(/*teams*/ 2, /*days*/ 2);
     addAssignment(s, 0, 0);
     addAssignment(s, 0, 0);
@@ -192,7 +225,7 @@ void verifyOverrides() {
 }
 
 void verifyConstraintTotals() {
-    std::printf("== (d) constraintTotals() explains the score ==\n");
+    std::printf("== (e) constraintTotals() explains the score ==\n");
     TournamentSchedule s = buildRandomInstance(/*teams*/ 5,
                                                /*days*/ 6,
                                                /*perDay*/ 3,
@@ -223,7 +256,7 @@ void verifyConstraintTotals() {
 }
 
 void verifyFullAssertSolve() {
-    std::printf("== (e) FULL_ASSERT plugin solve ==\n");
+    std::printf("== (f) FULL_ASSERT plugin solve ==\n");
     TournamentSchedule s = buildRandomInstance(/*teams*/ 6,
                                                /*days*/ 6,
                                                /*perDay*/ 3,
@@ -282,7 +315,7 @@ void checkRaw(const std::string& label, TournamentSchedule& s, const std::string
 }
 
 void verifyRawCostsByHand() {
-    std::printf("== (f) Raw costs by hand ==\n");
+    std::printf("== (g) Raw costs by hand ==\n");
     {  // teamConflictCost, per team: T0 three times on D0 -> C(3, 2) = 3
         // pairs (its single D1 game adds none); T1 once on D1 -> 0.
         TournamentSchedule positive = makeBase(/*teams*/ 2, /*days*/ 2);
@@ -357,7 +390,7 @@ void verifyRawCostsByHand() {
 }
 
 void verifyCatalog() {
-    std::printf("== (g) Catalog ==\n");
+    std::printf("== (h) Catalog ==\n");
     using optimaru::Level;
     const auto rows = defaultConstraints().info();
     auto rowIs = [&rows](const char* name, Level level, bool is_global) {
@@ -390,7 +423,7 @@ DecomposedCalculator::LevelScores levelsWith(ConstraintAssembly assembly, Tourna
 bool near(double actual, double expected) { return std::fabs(actual - expected) < 1e-9; }
 
 void verifyMediumLevel() {
-    std::printf("== (h) Medium level ==\n");
+    std::printf("== (i) Medium level ==\n");
     // D0: T0, T1, T2; D1: T1, T2; D2: T1; D3: T1. Loads {1, 4, 2}: sqrt(21 - 49/3) = 2.16025
     // medium. Meetings (0,1)=1 (0,2)=1 (1,2)=2: sqrt(6 - 16/3) = 0.816497 soft. Nobody plays twice
     // a day: 0 hard.
@@ -461,7 +494,7 @@ void verifyMediumLevel() {
 
 // Incremental == full recompute with the medium constraint changed.
 void verifyMediumIncremental() {
-    std::printf("== (i) Medium overrides: incremental == full ==\n");
+    std::printf("== (j) Medium overrides: incremental == full ==\n");
     const char* imbalance = "assignmentCountImbalanceCost";
     const std::vector<std::pair<std::string, std::function<ConstraintAssembly()>>> variants{
             {"default", [] { return defaultConstraints(); }},
@@ -568,7 +601,7 @@ ConstraintAssembly repeatedAssembly() {
 }
 
 void verifyRepeatsAndOffsets() {
-    std::printf("== (j) Repeated components, offset / clip ==\n");
+    std::printf("== (k) Repeated components, offset / clip ==\n");
     const double medium = 2.16025;
     const double soft = 0.816497;
     {
@@ -813,7 +846,7 @@ TeamCountRun solveTeamCountInstance(bool teamCountMoves, optimaru::ScoreChecks c
 }
 
 void verifyTeamCountMove() {
-    std::printf("== (k) Loaded-team-count macro move on the plugin path ==\n");
+    std::printf("== (l) Loaded-team-count macro move on the plugin path ==\n");
     const TeamCountRun with = solveTeamCountInstance(true, optimaru::ScoreChecks::Full);
     check(!with.corrupted, "FULL_ASSERT plugin solve with TeamCountMove without score corruption");
     check(with.score.hard == 0, "penalty-free instance stays feasible");
@@ -841,7 +874,7 @@ void verifyTeamCountMove() {
 // A slot moves between two teams that both play its day, one walk in on_member_moved: the score
 // equals a fresh rebuild.
 void verifyMoveBetweenPlayingTeams() {
-    std::printf("== (l) A move between two teams playing the same day ==\n");
+    std::printf("== (m) A move between two teams playing the same day ==\n");
     TournamentSchedule s = makeBase(/*teams*/ 4, /*days*/ 2);
     // Day 0: teams 0, 1, 2, 2; day 1: teams 0, 1, 2, 3.
     for (int team : {0, 1, 2, 2}) addAssignment(s, 0, team);
@@ -864,6 +897,7 @@ void verifyMoveBetweenPlayingTeams() {
 }  // namespace
 
 int main() {
+    verifyAssemblyParity();
     verifyIncremental();
     verifyPartialAssemblies();
     verifyOverrides();

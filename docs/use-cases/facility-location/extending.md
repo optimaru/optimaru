@@ -245,8 +245,6 @@ The other tests find the new constraint by themselves. `fl_plugin_test` walks at
 
 **The row in the guide.** Add one to the constraint table of [README.md](README.md), equal to `fl.constraint_info()`, and a line to `CHANGELOG.md`.
 
-A maintainer adds the constraint to the independent scorer, `tests/facility_location/reference_facility_location.py`, after your pull request.
-
 **On a problem of your own**, solve with every score checked the same way. A move that leaves the score stale raises `RuntimeError` ("Score corruption: ..."):
 
 ```python
@@ -294,7 +292,7 @@ With the constraint at weight 1, in million steps per second (0.20.0):
 Do this when every solve should use the constraint. Set the weight in the component: `static constexpr double kDefaultWeight = 1.0;`. What states a score at the defaults changes with it:
 
 - Expected scores in `fl_test.cpp`, `fl_plugin_test.cpp` and the Python tests, and the check of step 3 that says the constraint is off.
-- The independent scorer, `tests/facility_location/reference_facility_location.py`, which the tests compare the default score with.
+- The recompute by hand, `tests/facility_location/cpp/fl_reference.hpp`, which `fl_plugin_test` compares the default assembly with. Add the term of your constraint, without calling the component.
 - The tables and the score formula in [README.md](README.md) and [python.md](python.md), the C++ comments and the Python docstrings, which say weight 0.
 - The published results of [`benchmarks/facility-location`](../../../benchmarks/facility-location) and `CHANGELOG.md`. The CP-SAT model of the benchmark stays as it is, because [external-solver](https://github.com/optimaru/external-solver) is frozen. Say so in the pull request: the benchmark then compares two objectives.
 
@@ -346,7 +344,7 @@ Against CP-SAT, after step 5: `uv run facility-location-compare --seconds 10 --w
 | `_catalog.py` | rewritten by the build | | | |
 | `tests/facility_location/test_<subject>_cost.py` | | new | | expected scores |
 | `docs/use-cases/facility-location/README.md`, `CHANGELOG.md` | | a row, a line | | defaults |
-| the other tests in `tests/facility_location/`, the reference scorer | | | | expected scores, cases |
+| the other tests in `tests/facility_location/` with `cpp/fl_reference.hpp` | | | | expected scores, the term |
 | `benchmarks/facility-location` | | | | results |
 
 Moves and the construction are a different subject: [Extending](README.md#extending) in the guide.

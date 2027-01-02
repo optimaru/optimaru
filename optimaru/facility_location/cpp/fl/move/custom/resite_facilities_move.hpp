@@ -32,9 +32,8 @@ public:
     static constexpr const char* kSetting = "resite_facility";
     static constexpr bool kDefaultOn = true;
     static constexpr const char* kDescription =
-            "open and close up to two facilities each around one consumer, then let consumers move "
-            "and "
-            "trade places while the distance falls.";
+            "open and close up to two facilities each around one consumer, "
+            "then let consumers move and trade places while the distance falls.";
 
     // How many of the consumer's nearest facilities are considered.
     static constexpr int kSurroundings = 24;

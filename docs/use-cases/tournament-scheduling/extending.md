@@ -233,8 +233,6 @@ The other tests find the new constraint by themselves. `ts_plugin_test` walks at
 
 **The row in the guide.** Add one to the constraint table of [README.md](README.md), equal to `ts.constraint_info()`, and a line to `CHANGELOG.md`.
 
-A maintainer adds the constraint to the independent scorer, `tests/tournament_scheduling/reference_tournament_scheduling.py`, after your pull request.
-
 **On a schedule of your own**, solve with every score checked the same way. A move that leaves the score stale raises `RuntimeError` ("Score corruption: ..."):
 
 ```python
@@ -304,7 +302,7 @@ Do this when every solve should use the constraint. Set the weight in the compon
 
 - Expected scores in `ts_test.cpp`, `ts_plugin_test.cpp` and the Python tests, and the check of step 3 that says the constraint is off.
 - `verifyTeamCountMove()` in `ts_test.cpp` and `ts_plugin_test.cpp`: its best schedule has four teams that play every day, which this constraint charges. A default constraint that pulls against the imbalance constraints is worth teaching `idealPenaltyFor()` in `move/custom/team_count_targets.hpp`.
-- The independent scorer, `tests/tournament_scheduling/reference_tournament_scheduling.py`, which the tests compare the default score with.
+- The recompute by hand, `tests/tournament_scheduling/cpp/ts_reference.hpp`, which `ts_plugin_test` compares the default assembly with. Add the term of your constraint, without calling the component.
 - The tables in [README.md](README.md) and [python.md](python.md), the C++ comments and the Python docstrings, which say weight 0.
 - The published results of [`benchmarks/tournament-scheduling`](../../../benchmarks/tournament-scheduling) and `CHANGELOG.md`. The CP-SAT model of the benchmark stays as it is, because [external-solver](https://github.com/optimaru/external-solver) is frozen. Say so in the pull request: the benchmark then compares two objectives.
 
@@ -387,7 +385,7 @@ uv run tournament-scheduling-compare --seconds 10 --workers 8
 | `_catalog.py` | rewritten by the build | | | |
 | `tests/tournament_scheduling/test_<subject>_cost.py` | | new | | expected scores |
 | `docs/use-cases/tournament-scheduling/README.md`, `CHANGELOG.md` | | a row, a line | | defaults |
-| the other tests in `tests/tournament_scheduling/`, the reference scorer | | | | expected scores, cases |
+| the other tests in `tests/tournament_scheduling/` with `cpp/ts_reference.hpp` | | | | expected scores, the term |
 | `benchmarks/tournament-scheduling` | | | | results |
 
 Moves and the construction are a different subject: [Extending](README.md#extending) in the guide.

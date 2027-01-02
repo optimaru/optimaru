@@ -30,9 +30,8 @@ public:
     // Against 1 for change and swap together.
     static constexpr double kWeight = 0.3;
     static constexpr const char* kDescription =
-            "a job goes to another date, on its crew or another one, and the crew's jobs in its "
-            "way "
-            "are pushed earlier or later.";
+            "a job goes to another date, on its crew or another one, "
+            "and the crew's jobs in its way are pushed earlier or later.";
 
     // nullptr without crewConflictCost: there is no room to make.
     template <typename Context>

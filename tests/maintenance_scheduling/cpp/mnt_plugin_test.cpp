@@ -16,6 +16,7 @@
 #include "mnt/score/calculation/score_calculator.hpp"
 #include "mnt/solver.hpp"
 #include "mnt_fixtures.hpp"
+#include "mnt_reference.hpp"
 #include "optimaru/solution/editor.hpp"
 
 using namespace mnt;
@@ -54,6 +55,36 @@ int addJob(MaintenanceSchedule& s, int durationInDays, std::vector<std::string> 
 Score scoreWith(DecomposedCalculator& calculator, MaintenanceSchedule& s) {
     calculator.rebuild(s);
     return calculator.score();
+}
+
+// Random assignments, some left out, against the recompute by hand.
+void verifyAssemblyParity() {
+    std::printf("== (a) Default assembly == the recompute by hand ==\n");
+    MaintenanceSchedule s = buildRandomInstance(/*jobCount*/ 24, /*seed*/ 7);
+    ScoreCalculator::prepare(s);
+
+    DecomposedCalculator calculator;
+    addDefaultConstraints(calculator);
+
+    std::mt19937_64 rng(99);
+    std::uniform_real_distribution<double> unit(0.0, 1.0);
+    int mismatches = 0;
+    const int rounds = 400;
+    for (int round = 0; round < rounds; ++round) {
+        for (Job& job : s.jobs) {
+            job.crewDate = unit(rng) < 0.10 ? -1 : static_cast<int>(rng() % s.crewDateCount());
+        }
+        const Score plugin = scoreWith(calculator, s);
+        const Score full = reference::score(s);
+        if (!sameScore(plugin, full)) {
+            if (++mismatches <= 3) {
+                std::printf("  MISMATCH @round %d: plugin=%s full=%s\n", round,
+                            plugin.str().c_str(), full.str().c_str());
+            }
+        }
+    }
+    check(mismatches == 0, std::to_string(rounds) + " random assignments score identically");
+    std::printf("\n");
 }
 
 // Every default constraint, one at weight 0 raised to 1 so that a wrong delta reaches the score.
@@ -125,14 +156,14 @@ void walk(const std::string& label, const std::function<ConstraintAssembly()>& a
 }
 
 void verifyIncremental() {
-    std::printf("== (a) Plugin incremental == full recompute ==\n");
+    std::printf("== (b) Plugin incremental == full recompute ==\n");
     walk("the defaults", [] { return defaultConstraints(); }, /*always_previewed=*/true);
     walk("every constraint at a weight", everyConstraint, /*always_previewed=*/false);
     std::printf("\n");
 }
 
 void verifyPartialAssemblies() {
-    std::printf("== (b) Single-component assemblies ==\n");
+    std::printf("== (c) Single-component assemblies ==\n");
 
     {  // Two jobs over [Mon, Sat) on one crew: 5 days.
         MaintenanceSchedule s = makeBase();
@@ -210,7 +241,7 @@ void verifyPartialAssemblies() {
 }
 
 void verifyOverrides() {
-    std::printf("== (c) Weight / level overrides ==\n");
+    std::printf("== (d) Weight / level overrides ==\n");
     MaintenanceSchedule s = makeBase();
     addJob(s, 2, {}, /*minStartDate*/ DAY_1 + 3);
     ScoreCalculator::prepare(s);
@@ -240,7 +271,7 @@ void verifyOverrides() {
 }
 
 void verifyConstraintTotals() {
-    std::printf("== (d) constraintTotals() explains the score ==\n");
+    std::printf("== (e) constraintTotals() explains the score ==\n");
     MaintenanceSchedule s = buildRandomInstance(/*jobCount*/ 16, /*seed*/ 13);
     ScoreCalculator::prepare(s);
     std::mt19937_64 rng(5);
@@ -261,7 +292,7 @@ void verifyConstraintTotals() {
 }
 
 void verifyFullAssertSolve() {
-    std::printf("== (e) FULL_ASSERT plugin solve ==\n");
+    std::printf("== (f) FULL_ASSERT plugin solve ==\n");
     MaintenanceSchedule s = buildRandomInstance(/*jobCount*/ 16, /*seed*/ 11);
 
     Solver::Config config;
@@ -292,7 +323,7 @@ void verifyFullAssertSolve() {
 }
 
 void verifyAssemblyBuilder() {
-    std::printf("== (f) defaultConstraints() builder ==\n");
+    std::printf("== (g) defaultConstraints() builder ==\n");
     MaintenanceSchedule s = buildRandomInstance(/*jobCount*/ 16, /*seed*/ 21);
     ScoreCalculator::prepare(s);
     std::mt19937_64 rng(8);
@@ -362,7 +393,7 @@ std::vector<double> oneCell(const MaintenanceSchedule& schedule, int crewDate, d
 }
 
 void verifyRawCostsByHand() {
-    std::printf("== (g) Raw costs by hand, positive and zero ==\n");
+    std::printf("== (h) Raw costs by hand, positive and zero ==\n");
     {
         // Both jobs run [DAY_1, DAY_1 + 5) on crew 0, Monday to Saturday: 5 days of overlap.
         MaintenanceSchedule s = makeBase();
@@ -488,7 +519,7 @@ void verifyRawCostsByHand() {
 
 // The default levels and weights, and the guards on level and weight.
 void verifyCatalog() {
-    std::printf("== (h) Catalog and guards ==\n");
+    std::printf("== (i) Catalog and guards ==\n");
     using optimaru::Level;
     const auto rows = defaultConstraints().info();
     auto rowIs = [&rows](const char* name, Level level, double weight, bool is_global) {
@@ -574,7 +605,7 @@ ConstraintAssembly repeatedAssembly() {
 }
 
 void verifyRepeatsAndOffsets() {
-    std::printf("== (i) Repeated components, offset / clip ==\n");
+    std::printf("== (j) Repeated components, offset / clip ==\n");
     {
         MaintenanceSchedule s = repeatInstance();
         check(s.crewDateCount() == 80, "80 (start date, crew) cells");
@@ -825,6 +856,7 @@ void verifyRepeatsAndOffsets() {
 }  // namespace
 
 int main() {
+    verifyAssemblyParity();
     verifyIncremental();
     verifyPartialAssemblies();
     verifyOverrides();

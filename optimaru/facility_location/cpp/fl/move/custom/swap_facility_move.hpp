@@ -33,9 +33,8 @@ public:
     static constexpr const char* kSetting = "swap_facility";
     static constexpr bool kDefaultOn = true;
     static constexpr const char* kDescription =
-            "open a closed facility and close the one that serves its surroundings in a single "
-            "step. "
-            "Without it the search keeps the facilities it first settles on.";
+            "open a closed facility and close the one that serves its surroundings "
+            "in a single step. Without it the search keeps the facilities it first settles on.";
 
     // nullptr without a list of other facilities (close_facility_keep = 0).
     template <typename Context>

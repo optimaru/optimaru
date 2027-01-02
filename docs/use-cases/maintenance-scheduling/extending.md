@@ -219,8 +219,6 @@ The other tests find the new constraint by themselves. `mnt_plugin_test` walks a
 
 **The row in the guide.** Add one to the constraint table of [README.md](README.md), equal to `mnt.constraint_info()`, and a line to `CHANGELOG.md`.
 
-A maintainer adds the constraint to the independent scorer, `tests/maintenance_scheduling/reference_maintenance_scheduling.py`, after your pull request.
-
 **On a schedule of your own**, solve with every score checked the same way. A move that leaves the score stale raises `RuntimeError` ("Score corruption: ..."):
 
 ```python
@@ -249,7 +247,7 @@ The assembly prices a change of one job before it is made, and writes only what 
 Do this when every solve should use the constraint. Set the weight in the component: `static constexpr double kDefaultWeight = 10.0;`. What states a score at the defaults changes with it:
 
 - Expected scores in `mnt_test.cpp`, `mnt_plugin_test.cpp` and the Python tests, and the check of step 3 that says the constraint is off.
-- The independent scorer, `tests/maintenance_scheduling/reference_maintenance_scheduling.py`, which the tests compare the default score with.
+- The recompute by hand, `tests/maintenance_scheduling/cpp/mnt_reference.hpp`, which `mnt_plugin_test` compares the default assembly with. Add the term of your constraint, without calling the component.
 - The tables and the score formula in [README.md](README.md) and [python.md](python.md), the C++ comments and the Python docstrings, which say weight 0.
 - The published results of [`benchmarks/maintenance-scheduling`](../../../benchmarks/maintenance-scheduling) and `CHANGELOG.md`. The CP-SAT model of the benchmark stays as it is, because [external-solver](https://github.com/optimaru/external-solver) is frozen. Say so in the pull request: the benchmark then compares two objectives.
 
@@ -317,7 +315,7 @@ Against CP-SAT, after step 5: `uv run maintenance-scheduling-compare --seconds 1
 | `_catalog.py` | rewritten by the build | | | |
 | `tests/maintenance_scheduling/test_<subject>_cost.py` | | new | | expected scores |
 | `docs/use-cases/maintenance-scheduling/README.md`, `CHANGELOG.md` | | a row, a line | | defaults |
-| the other tests in `tests/maintenance_scheduling/`, the reference scorer | | | | expected scores, cases |
+| the other tests in `tests/maintenance_scheduling/` with `cpp/mnt_reference.hpp` | | | | expected scores, the term |
 | `benchmarks/maintenance-scheduling` | | | | results |
 
 Moves and the construction are a different subject: [Extending](README.md#extending) in the guide.

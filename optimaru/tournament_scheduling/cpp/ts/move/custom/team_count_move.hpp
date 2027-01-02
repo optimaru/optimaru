@@ -41,9 +41,8 @@ public:
     // a higher weight it takes the steps that settle the schedule.
     static constexpr double kWeight = 0.02;
     static constexpr const char* kDescription =
-            "change the number of teams that play at all, in one step. Without it the search "
-            "hardly "
-            "ever gets from one number of teams to another.";
+            "change the number of teams that play at all, in one step. "
+            "Without it the search hardly ever gets from one number of teams to another.";
 
     // nullptr when the assembly counts no TeamDays, and when no reshape can help: every team is
     // needed, or every team has a pinned assignment.

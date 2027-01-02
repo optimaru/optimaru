@@ -26,11 +26,9 @@ public:
     static constexpr const char* kSetting = "open_facility";
     static constexpr bool kDefaultOn = false;
     static constexpr const char* kDescription =
-            "open a closed facility and let it take the consumers nearer to it while it has room. "
-            "No "
-            "facility closes, so it reaches a solution with one facility more. resite_facility "
-            "does "
-            "that too.";
+            "open a closed facility and let it take the consumers nearer to it "
+            "while it has room. No facility closes, so it reaches a solution "
+            "with one facility more. resite_facility does that too.";
 
     static constexpr int kPullRounds = 2;
 
