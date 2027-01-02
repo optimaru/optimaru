@@ -24,9 +24,8 @@ public:
     static constexpr const char* kSetting = "swap_box";
     static constexpr bool kDefaultOn = true;
     static constexpr const char* kDescription =
-            "open a size and close another in one step, three times in four the one whose "
-            "closing costs the least. At max_box_types it is the only way to another set of "
-            "sizes.";
+            "open a size and close another in one step, three times in four the one whose closing "
+            "costs the least. At max_box_types it is the only way to another set of sizes.";
     static constexpr int kRandomClose = 4;
 
     template <typename Context>

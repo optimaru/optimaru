@@ -23,7 +23,7 @@ The example is `looseFitCost`: the shipments that leave in a box less than half 
 - The score is kept per **unit**: one candidate box. Its **members** are the parcels that ship in it. A parcel without a box (`-1`) is in no unit and scores nothing.
 - A change moves one parcel. The moves on the set of sizes (`CloseBoxMove`, `OpenBoxMove`, `SwapBoxMove`) move many parcels in one batch.
 - Every solve searches on an assembly of the components in `cpp/bs/score/constraint/`: the default one, `defaultConstraints()`, or the ones you pass as `constraints=`.
-- The full recompute, `ScoreCalculator::score()` in [`score_calculator.cpp`](../../../optimaru/box_sizing/cpp/bs/score/calculation/score_calculator.cpp), scores a finished assignment with the same components, built from nothing. The tests compare the incremental score with it.
+- The full recompute, `ScoreCalculator::score()` in [`score_calculator.cpp`](../../../optimaru/box_sizing/cpp/bs/score/calculation/score_calculator.cpp), scores a finished assignment with the same components, built from nothing. The tests compare the incremental score with it, and the default one with an independent scorer, [`bs_reference.hpp`](../../../tests/box_sizing/cpp/bs_reference.hpp).
 
 ## 1. Change a constraint that exists
 
@@ -274,6 +274,7 @@ Do this when every solve should use the constraint.
 **3. What states a score at the defaults** changes with it:
 
 - Expected scores in the C++ and Python tests, and the optima of the small instances in `bs_test.cpp`.
+- The independent scorer, `tests/box_sizing/cpp/bs_reference.hpp`, which `bs_plugin_test` compares the default score with on random assignments: add the cost there, written out without the component.
 - The constraint table and the score formula in [README.md](README.md) and [python.md](python.md), the C++ comments and the Python docstrings.
 - The CP-SAT model of the benchmark, `benchmarks/box-sizing/cpsat/box_sizing_cpsat/model.py`: the same term in the price of a (group, box) pair, and a row in its tests. Without it the benchmark compares two objectives.
 - The benchmark's published results, the figures of [Search](README.md#search) and `CHANGELOG.md`.
@@ -327,6 +328,7 @@ Measured on 1,000 parcel sizes and 24 boxes (optimaru 0.20.0, one thread of an A
 | `tests/box_sizing/test_<subject>_cost.py` | | new | | expected scores |
 | `docs/use-cases/box-sizing/README.md`, `CHANGELOG.md` | | a row, a line | | defaults, formula |
 | `cpp/bs/model/pricing.hpp` | | | | the price, if the start should follow it |
+| `tests/box_sizing/cpp/bs_reference.hpp` | | | | the cost |
 | the other tests in `tests/box_sizing/` | | | | expected scores |
 | `benchmarks/box-sizing` | | | | the same term in the CP-SAT model, results |
 

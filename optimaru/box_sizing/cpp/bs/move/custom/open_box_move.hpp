@@ -19,8 +19,8 @@ public:
     static constexpr const char* kSetting = "open_box";
     static constexpr bool kDefaultOn = true;
     static constexpr const char* kDescription =
-            "put one more size into use and pull in every parcel it serves cheaper. No move "
-            "at max_box_types.";
+            "put one more size into use and pull in every "
+            "parcel it serves cheaper. No move at max_box_types.";
 
     template <typename Context>
     static std::unique_ptr<OpenBoxMove> from(const Context& context) {

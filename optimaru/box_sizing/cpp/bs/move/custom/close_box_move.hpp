@@ -21,8 +21,8 @@ public:
     static constexpr const char* kSetting = "close_box";
     static constexpr bool kDefaultOn = true;
     static constexpr const char* kDescription =
-            "take one size out of use and send its parcels to the cheapest remaining size "
-            "that takes them.";
+            "take one size out of use and send its parcels "
+            "to the cheapest remaining size that takes them.";
 
     template <typename Context>
     static std::unique_ptr<CloseBoxMove> from(const Context& context) {

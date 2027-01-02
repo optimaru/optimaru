@@ -14,6 +14,7 @@
 #include "bs/score/calculation/score_calculator.hpp"
 #include "bs/solver.hpp"
 #include "bs_fixtures.hpp"
+#include "bs_reference.hpp"
 #include "optimaru/solution/editor.hpp"
 #include "optimaru/testing/check.hpp"
 
@@ -56,6 +57,39 @@ std::vector<std::vector<double>> unitCosts(const DecomposedCalculator& calculato
     return costs;
 }
 
+void randomAssignment(BoxSizingProblem& problem, std::mt19937_64& rng) {
+    for (Parcel& parcel : problem.parcels) {
+        parcel.box = static_cast<int>(rng() % (problem.boxes.size() + 1)) - 1;  // -1 too
+    }
+}
+
+// The default assembly == the independent scorer, on random plans with some left unassigned.
+void verifyAssemblyParity() {
+    std::printf("== Default assembly == the reference ==\n");
+    for (double costStep : {0.0, 250.0, 0.37}) {
+        BoxSizingProblem p = randomInstance(10, 50, 4, 9, costStep);
+        p.boxes[3].required = true;
+        p.boxes[5].maxWeight = 6000;
+        std::mt19937_64 rng(4);
+        int mismatches = 0;
+        const int rounds = 300;
+        for (int round = 0; round < rounds; ++round) {
+            randomAssignment(p, rng);
+            DecomposedCalculator calculator;
+            addDefaultConstraints(calculator);
+            const Score plugin = scoreWith(calculator, p);
+            const Score expected = reference::score(p);
+            // Whole costs: every sum is exact.
+            const bool same = costStep == 0.37 ? optimaru::scores_agree(plugin, expected)
+                                               : plugin == expected;
+            if (!same) ++mismatches;
+        }
+        check(mismatches == 0, std::to_string(rounds) + " random assignments, cost step " +
+                                       std::to_string(costStep) + ": the same score");
+    }
+    std::printf("\n");
+}
+
 // Random walk with every constraint picked: the score and every raw cost equal those of an assembly
 // built from nothing.
 void verifyIncremental() {
@@ -71,6 +105,7 @@ void verifyIncremental() {
     std::mt19937_64 rng(99);
     int mismatches = 0;
     int costMismatches = 0;
+    int referenceMismatches = 0;
     const int steps = 4000;
     for (int step = 0; step < steps; ++step) {
         const int parcel = static_cast<int>(rng() % p.parcels.size());
@@ -87,10 +122,13 @@ void verifyIncremental() {
         DecomposedCalculator fresh;
         everyConstraint().into(fresh);
         if (!(editor.score() == scoreWith(fresh, shadow))) ++mismatches;
+        BoxSizingProblem copy = p;
+        if (!(ScoreCalculator::score(copy) == reference::score(copy))) ++referenceMismatches;
         if (unitCosts(calculator) != unitCosts(fresh)) ++costMismatches;
     }
     check(mismatches == 0, std::to_string(steps) + " random moves: incremental == fresh");
     check(costMismatches == 0, "and so is every raw cost");
+    check(referenceMismatches == 0, "the default score == the reference after each move");
     std::printf("\n");
 }
 
@@ -359,6 +397,7 @@ void verifyFullAssertSolve() {
 }  // namespace
 
 int main() {
+    verifyAssemblyParity();
     verifyIncremental();
     verifyRawCostsByHand();
     verifyCatalog();
