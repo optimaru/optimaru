@@ -113,7 +113,9 @@ def python_catalog(package: Path) -> str:
         # The engine has the disruption constraint, and the Enterprise edition the component of its own.
         elsewhere = path.stem == "disruption_cost" or re.search(r"^class .*\bEnterpriseConstraint\)", text, re.M)
         if path.stem not in scored and not elsewhere:
-            raise SystemExit(f"{path}: no {path.stem}.hpp for it below cpp/*/score/constraint/")
+            raise SystemExit(
+                f"{path}: no {path.stem}.hpp for it below cpp/*/score/constraint/ (file names end in _cost)"
+            )
     for stem in sorted(scored - dict(names).keys()):
         raise SystemExit(f"{stem}.hpp: no class for it in {package / '_constraints' / stem}.py")
     exported = sorted([cls for _, cls in names]) + sorted(name for name, _ in names)

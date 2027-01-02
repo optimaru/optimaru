@@ -27,7 +27,8 @@ public:
     static constexpr bool kDefaultOn = true;
     static constexpr const char* kDescription =
             "puts an unassigned lesson back, at the best of reassign_candidates "
-            "slots. Only when unassigned_lessons_cost is soft or left out.";
+            "slots. Only when unassigned_lessons_cost is soft or left out. Without it, lessons "
+            "that unassign takes out hardly come back.";
 
     template <typename Context>
     static std::unique_ptr<ReassignMove> from(const Context& context) {

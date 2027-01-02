@@ -5,12 +5,13 @@
 - **A new constraint or move is a new file, in every use case.** The build lists what is in `score/constraint/`,
   `move/custom/` and `_constraints/` (`scripts/catalog.py`), so the include lists, the instances in `constraints.py`, the
   bindings of the switches and the lists in the tests are gone. The constraints, settings and Python names are the same.
-  `list_constraints()`, `constraint_info()` and `enterprise_constraints()` list in alphabetical order, and where the order of
-  the moves or of a sum changed with it, a seeded solve can end on another solution than before. In C++ a move's
-  switch is `config.own_moves.on<TradeMove>()` instead of a field like `trade_moves`, and the hand-written totals
-  (`RawCosts`) are gone: `constraint_costs()` of a calculator gives the raw costs. In vehicle routing and pickup and
-  delivery `ScoreCalculator::score()` is gone too: use `calculateScore()`. Renamed headers are in
-  `docs/moved-headers.md`.
+  `get_constraints()` and `enterprise_constraints()` list in alphabetical order. `list_constraints()` does too, with the
+  constraints over the whole solution after the others, and `constraint_info()` adds those outside the default set at
+  the end. Where the order of the moves or of a sum changed with it, a seeded solve can end on another solution than
+  before. In C++ a move's switch is `config.own_moves.on<TradeMove>()` instead of a field like `trade_moves`, and the
+  hand-written totals (`RawCosts`) are gone: `constraint_costs()` of a calculator gives the raw costs. In vehicle
+  routing and pickup and delivery `ScoreCalculator::score()` is gone too: use `calculateScore()`. Renamed headers are
+  in `docs/moved-headers.md`.
 - **School timetabling: `custom_moves.unassign` and `custom_moves.reassign`** switch the two moves of a partial
   timetable. They are on by default, as before, and act only where `unassigned_lessons_cost` is soft or left out.
 - **Vehicle routing: `acceptance.adaptive_penalty`**, off by default, lets the search pass through plans that break a hard

@@ -540,7 +540,7 @@ class canon:
         """A step's move: built-in strategies, each with its weight as its share of steps."""
 
         class CustomMoves(_settings.CustomMoves):
-            """``config.custom_moves``: A step's move: this use case's own moves, each with an equal part of their share of steps (one part stays with the small moves); and your own in C++ (`libraries`)."""
+            """``config.custom_moves``: A step's move: this use case's own moves, each with an equal part of their share of steps (kempe_chain with half a part, and one part stays with the small moves); and your own in C++ (`libraries`)."""
 
             # Written by scripts/catalog.py from cpp/*/move/custom/:
             kempe_chain: bool
@@ -549,7 +549,7 @@ class canon:
             """
             reassign: bool
             """ReassignMove: puts an unassigned lesson back, at the best of reassign_candidates slots. Only when
-            unassigned_lessons_cost is soft or left out.
+            unassigned_lessons_cost is soft or left out. Without it, lessons that unassign takes out hardly come back.
             """
             smart_class_swap: bool
             """SmartClassSwapMove: the best of k swaps of a lesson with others of its class. While a hard constraint is
@@ -570,7 +570,7 @@ class canon:
             """
 
         custom_moves: CustomMoves
-        """A step's move: this use case's own moves, each with an equal part of their share of steps (one part stays with the small moves); and your own in C++ (`libraries`)."""
+        """A step's move: this use case's own moves, each with an equal part of their share of steps (kempe_chain with half a part, and one part stays with the small moves); and your own in C++ (`libraries`)."""
 
         class Moves:
             """``config.moves``: A step's move: the small moves on the steps left, each by its relative weight (0 turns a move off)."""
