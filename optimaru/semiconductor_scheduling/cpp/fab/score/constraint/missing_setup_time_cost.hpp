@@ -9,13 +9,12 @@ namespace fab {
 // c.start) for each consecutive pair (p, c) in machine order with a setup time s > 0 from p's
 // family to c's. Pairs of one family on a batch tool are skipped. The last setup_times entry wins;
 // none = 0.
-struct MissingSetupTimeCost final : ScheduleViewConstraint {
+struct MissingSetupTimeCost final : ScheduleViewConstraint<MissingSetupTimeCost, Per::Machine> {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;
-    static constexpr Term kTerm = Term::MissingSetupTimeCost;
 
     explicit MissingSetupTimeCost(double weight = kDefaultWeight)
-        : ScheduleViewConstraint("missingSetupTimeCost", weight, kDefaultLevel, kTerm) {}
+        : ScheduleViewConstraint("missingSetupTimeCost", weight, kDefaultLevel) {}
 
     static std::int64_t machineCost(const SemiconductorSchedule& schedule, int machine,
                                     const PlacementList& rows, std::vector<std::int64_t>* items) {

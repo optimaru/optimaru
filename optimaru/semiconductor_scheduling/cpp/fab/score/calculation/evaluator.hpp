@@ -46,9 +46,9 @@ private:
 
     const SemiconductorSchedule* schedule_ = nullptr;
     bool dataMode_ = true;
-    RawTotals dataTotals_{};
-    RawTotals seedTotals_{};
-    RawTotals totals_{};
+    RawTotals dataTotals_;
+    RawTotals seedTotals_;
+    RawTotals totals_;
 
     Decoder decoder_;
     std::vector<int> option_;
@@ -64,40 +64,26 @@ private:
     std::vector<char> isPending_;
     std::vector<char> matchesSeed_;
     int seedMismatches_ = 0;
-    // The totals until the next markChanged() or reset(): twenty components ask per score, and only
+    // The totals until the next markChanged() or reset(): every component asks per score, and only
     // the first call decodes.
     const RawTotals* current_ = nullptr;
 
     // The decoded schedule as the terms read it.
     std::vector<ScorePlacement> place_;
-    std::vector<char> placed_;
+    std::vector<const ScorePlacement*> placed_;  // per row: into place_, nullptr = not placed
     std::vector<std::vector<int>> machineRows_;
     std::vector<int> positionOnMachine_;
     std::vector<std::vector<int>> machinesOfGroup_;
 
-    // Raw costs per unit.
-    std::vector<std::int64_t> rowEligibility_, rowPreference_;
-    struct LotCache {
-        std::int64_t precedence = 0, maxQueue = 0, minQueue = 0, transport = 0;
-        std::int64_t maxCycle = 0, tardiness = 0, cycle = 0;
-        bool completed = false;
-        Time completion = 0;
-    };
-    std::vector<LotCache> lot_;
-    struct MachineCache {
-        std::int64_t capacity = 0, batchCapacity = 0, familyConflict = 0, setup = 0;
-        std::int64_t unavailability = 0, minBatch = 0, load = 0;
-    };
-    std::vector<MachineCache> machine_;
-    std::vector<std::int64_t> resourceCapacity_, resourceUnavailability_;
-    std::vector<std::int64_t> pin_;
-    std::vector<std::int64_t> group_;
+    // The raw costs behind totals_: [constraint][what it prices, see Per].
+    std::vector<std::vector<std::int64_t>> cost_;
+    std::vector<std::int64_t> machineLoad_;
 
     // Units to price again.
     std::vector<char> dirtyRow_, dirtyLot_, dirtyMachine_, dirtyResource_, dirtyPin_, dirtyGroup_;
     std::vector<int> dirtyRows_, dirtyLots_, dirtyMachines_, dirtyResources_, dirtyPins_,
             dirtyGroups_;
-    bool dirtyMakespan_ = false;
+    bool dirtySchedule_ = false;
 
     // Buffers.
     std::vector<int> movedRows_;  // rows whose placement may have changed since recost()

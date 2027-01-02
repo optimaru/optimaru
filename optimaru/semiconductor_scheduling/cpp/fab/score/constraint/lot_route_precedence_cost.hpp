@@ -7,13 +7,12 @@ namespace fab {
 
 // Route steps that start too early. Per lot: max(0, release time - start of the first step), plus
 // max(0, previous end - start) for each consecutive pair of assigned steps.
-struct LotRoutePrecedenceCost final : ScheduleViewConstraint {
+struct LotRoutePrecedenceCost final : ScheduleViewConstraint<LotRoutePrecedenceCost, Per::Lot> {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;
-    static constexpr Term kTerm = Term::LotRoutePrecedenceCost;
 
     explicit LotRoutePrecedenceCost(double weight = kDefaultWeight)
-        : ScheduleViewConstraint("lotRoutePrecedenceCost", weight, kDefaultLevel, kTerm) {}
+        : ScheduleViewConstraint("lotRoutePrecedenceCost", weight, kDefaultLevel) {}
 
     // route[i] is the assignment of route step i (nullptr = none).
     static std::int64_t lotCost(const SemiconductorSchedule& schedule, int lot,

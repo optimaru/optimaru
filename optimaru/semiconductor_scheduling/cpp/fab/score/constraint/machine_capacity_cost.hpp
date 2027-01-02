@@ -7,13 +7,12 @@ namespace fab {
 
 // Overlapping processing time on a unary tool (batch capacity 1). Per machine: the time-integrated
 // excess of its assignments over 1.
-struct MachineCapacityCost final : ScheduleViewConstraint {
+struct MachineCapacityCost final : ScheduleViewConstraint<MachineCapacityCost, Per::Machine> {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;
-    static constexpr Term kTerm = Term::MachineCapacityCost;
 
     explicit MachineCapacityCost(double weight = kDefaultWeight)
-        : ScheduleViewConstraint("machineCapacityCost", weight, kDefaultLevel, kTerm) {}
+        : ScheduleViewConstraint("machineCapacityCost", weight, kDefaultLevel) {}
 
     // The machine's assignments in machine order. A batch tool adds no item (BatchCapacityCost has
     // it).

@@ -27,6 +27,21 @@ inline void addDefaultConstraints(DecomposedCalculator& calculator) {
     defaultConstraints().into(calculator);
 }
 
+template <typename Component>
+std::size_t termOf() {
+    return CatalogConstraints::index_of<Component>();
+}
+
+// Calls visit(tag, term) for every constraint that prices per `kPer`. Its component is
+// decltype(tag)::type.
+template <Per kPer, typename Visit>
+void forEachPer(Visit&& visit) {
+    CatalogConstraints::for_each([&](auto tag) {
+        using Component = typename decltype(tag)::type;
+        if constexpr (Component::kPer == kPer) visit(tag, termOf<Component>());
+    });
+}
+
 }  // namespace fab
 
 #endif  // FAB_CONSTRAINTS_HPP

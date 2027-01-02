@@ -7,13 +7,13 @@ namespace fab {
 
 // Processing time inside a machine's unavailable windows. Per machine: the overlap time, summed
 // over its assignments and windows.
-struct MachineUnavailabilityCost final : ScheduleViewConstraint {
+struct MachineUnavailabilityCost final
+    : ScheduleViewConstraint<MachineUnavailabilityCost, Per::Machine> {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;
-    static constexpr Term kTerm = Term::MachineUnavailabilityCost;
 
     explicit MachineUnavailabilityCost(double weight = kDefaultWeight)
-        : ScheduleViewConstraint("machineUnavailabilityCost", weight, kDefaultLevel, kTerm) {}
+        : ScheduleViewConstraint("machineUnavailabilityCost", weight, kDefaultLevel) {}
 
     static std::int64_t machineCost(const SemiconductorSchedule& schedule, int machine,
                                     const PlacementList& rows, std::vector<std::int64_t>* items) {

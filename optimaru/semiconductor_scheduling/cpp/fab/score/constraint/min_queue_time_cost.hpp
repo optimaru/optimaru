@@ -8,13 +8,12 @@ namespace fab {
 // Hold time missing between consecutive route steps. Per lot: max(0, previous min_queue_time -
 // (next start - previous end)) for each consecutive pair of assigned steps. This also charges a
 // route overlap, in addition to lotRoutePrecedenceCost.
-struct MinQueueTimeCost final : ScheduleViewConstraint {
+struct MinQueueTimeCost final : ScheduleViewConstraint<MinQueueTimeCost, Per::Lot> {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;
-    static constexpr Term kTerm = Term::MinQueueTimeCost;
 
     explicit MinQueueTimeCost(double weight = kDefaultWeight)
-        : ScheduleViewConstraint("minQueueTimeCost", weight, kDefaultLevel, kTerm) {}
+        : ScheduleViewConstraint("minQueueTimeCost", weight, kDefaultLevel) {}
 
     static std::int64_t lotCost(const SemiconductorSchedule& schedule, int lot,
                                 const ScorePlacement* const* route,
