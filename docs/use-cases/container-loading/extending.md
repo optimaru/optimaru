@@ -8,8 +8,8 @@ the model and its constraints are in the [guide](README.md).
 | Step | What you do | What it touches |
 | --- | --- | --- |
 | [1](#1-change-a-constraint-that-exists) | Reweight, drop, re-level or shape a constraint that exists | a Python call |
-| [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header, one Python class |
-| [3](#3-check-it) | Prove it right | one test file, one row in the guide |
+| [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header |
+| [3](#3-check-it) | Prove it right | one test file |
 | [4](#4-make-it-cheaper-per-move) | Cut what it costs per move | the header, the decode |
 | [5](#5-turn-it-on-by-default) | Turn it on by default | the weight, the scores the tests state |
 | [6](#6-measure) | Show what it costs and what it buys | no code |
@@ -86,6 +86,10 @@ namespace cl {
 struct GravityHeightCost final : detail::PackedConstraint {
     static constexpr double kDefaultWeight = 0.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
+    static constexpr const char* kDescription =
+            "For each container, the height of its load's centre of gravity in thousandths of the "
+            "container's height (0 = on the floor, 500 = half way up). 0 for a container whose "
+            "placed items weigh nothing. Off until it is given a weight.";
 
     explicit GravityHeightCost(double weight = kDefaultWeight)
         : PackedConstraint("gravityHeightCost", weight, kDefaultLevel) {}
@@ -120,28 +124,7 @@ Rules for the component:
 - **Never read the derived fields** of an `Item` or a `Container` (`item.x`, `container.placedItems`, ...). They describe the last scored lists, and a preview asks about other ones.
 - A hard constraint returns whole numbers: a hard cost is rounded per container.
 
-**2. The Python spec**, `optimaru/container_loading/_constraints/gravity_height_cost.py`:
-
-```python
-from ..._constraint import Constraint
-
-
-class GravityHeightCost(Constraint):
-    """Height of each load's centre of gravity. Default: soft, weight 0 (off)."""
-
-    name = "gravity_height_cost"
-    label_en = "Height of the centre of gravity"
-    label_ko = "무게중심 높이"
-    description_en = (
-        "For each container, the height of its load's centre of gravity in thousandths of the "
-        "container's height (0 = on the floor, 500 = half way up). 0 for a container whose "
-        "placed items weigh nothing. Off until it is given a weight."
-    )
-    description_ko = (
-        "컨테이너마다 적재물 무게중심의 높이를 더합니다. 단위는 컨테이너 높이의 1/1000입니다(0 = 바닥, "
-        "500 = 절반 높이). 적재된 물품의 무게가 0이면 0입니다. 가중치를 지정해야 점수에 반영됩니다."
-    )
-```
+**2. Its text** is `kDescription`: what is counted, then what one unit of cost is. From the header the build writes the Python class `GravityHeightCost`, its instance `gravity_height_cost` and its row in the [guide](README.md). Write the class yourself only if the constraint takes parameters: [The Python spec](../../adding-a-cost.md#4-the-python-spec).
 
 The file name is the class name in snake_case, for the header too. At weight 0 the constraint changes no default score and costs a move nothing.
 
@@ -152,7 +135,7 @@ export OPTIMARU_USE_CASES=container_loading
 uv sync --reinstall-package optimaru       # rebuilds optimaru.container_loading._core
 ```
 
-The build also rewrites `optimaru/container_loading/_catalog.py`, which imports the class and makes its instance `gravity_height_cost`. Commit that file with yours.
+The build also writes `optimaru/container_loading/_catalog.py` and the row in the guide. You do not have to commit them.
 
 ```python
 from optimaru.container_loading.constraints import GravityHeightCost
@@ -215,8 +198,6 @@ ctest --test-dir build --output-on-failure     # cl_test, cl_plugin_test
 ```
 
 The other tests find the new constraint by themselves. `cl_plugin_test` walks at random with every constraint at a weight and compares each container's cost with a fresh calculation.
-
-**The row in the guide.** Add one to the constraint table of [README.md](README.md), equal to `cl.constraint_info()`, and a line to `CHANGELOG.md`.
 
 A maintainer adds the constraint to the two independent scorers after your pull request: `raw_costs()` in `tests/container_loading/reference_container_loading.py` and in `benchmarks/container-loading/cpsat/container_loading_cpsat/evaluator`. They compute it from the positions and not from the `Packing`.
 
@@ -340,10 +321,9 @@ In `benchmarks/container-loading/cpsat`, `uv run container-loading-known-optimum
 | --- | --- | --- | --- | --- |
 | `cpp/cl/score/constraint/<subject>_cost.hpp` | new | | `cost()` calls the kept function | weight |
 | `cpp/cl/score/calculation/packing.hpp`, `packing.cpp` | | | the field, its reset, the function | |
-| `_constraints/<subject>_cost.py` | new | | | "off" in the text |
-| `_catalog.py` | rewritten by the build | | | |
+| `_catalog.py` | written by the build | | | |
 | `tests/container_loading/test_<subject>_cost.py` | | new | | expected scores |
-| `docs/use-cases/container-loading/README.md`, `CHANGELOG.md` | | a row, a line | | defaults, score text |
+| `docs/use-cases/container-loading/README.md` | the row, written by the build | | | defaults, score text |
 | the other tests in `tests/container_loading/` | | | | expected scores, the reference |
 | `benchmarks/container-loading` | | | | the evaluator, the model's objective, results |
 

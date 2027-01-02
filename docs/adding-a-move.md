@@ -139,15 +139,17 @@ says what the switch is:
 ```cpp
 static constexpr const char* kSetting = "my";        // config.custom_moves.my
 static constexpr bool kDefaultOn = false;
-static constexpr const char* kDescription = "...";   // the text in _core.pyi
-static constexpr double kWeight = 0.25;              // optional, 1 without it
+static constexpr const char* kDescription = "...";   // the text in _core.pyi and the guide
+static constexpr double kWeight = 0.25;              // optional, above 0; 1 without it
 ```
 
-`uv sync` also writes the switch into `_core.pyi`: commit that file with yours.
+`uv sync` also writes the switch into `_core.pyi`, and into the table of switches where the guide has one. You do not
+have to commit those changes: a maintainer does, and CI writes its own.
 
 A move with a constructor that takes arguments has a static `from(context)` that makes it, or returns
 `nullptr` when it has nothing to do on this problem. `context` is the use case's `Solver::Config`, or its
-`MoveContext` (`solver.hpp`) where the moves also read the problem:
+`MoveContext` (`solver.hpp`) where the moves also read the problem, by const reference; another parameter does not
+compile:
 [`trade_move.hpp`](../optimaru/bin_packing/cpp/bp/move/custom/trade_move.hpp) and
 [`core_repack_move.hpp`](../optimaru/knapsack/cpp/ks/move/custom/core_repack_move.hpp). A number that callers set is a
 field of `Solver::Config` with a line in `bindings.cpp`, as bin packing's `custom_moves.empty_bin_candidates`.

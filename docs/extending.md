@@ -44,11 +44,10 @@ file names (`scripts/catalog.py`).
 
 1. Write the component in `optimaru/<uc>/cpp/<ns>/score/constraint/my_rule_cost.hpp`
    ([details](adding-a-cost.md#2-the-component)).
-2. Write the Python spec in `optimaru/<uc>/_constraints/my_rule_cost.py`
-   ([details](adding-a-cost.md#4-the-python-spec)).
-3. Add [tests](adding-a-cost.md#5-tests) and the [docs row](adding-a-cost.md#6-docs-and-the-cp-sat-comparison).
+2. Add a [test](adding-a-cost.md#5-tests).
 
-Python then picks it with `solve(problem, constraints=get_constraints([..., MyRuleCost(weight=5)]))`.
+The build writes the [Python class](adding-a-cost.md#4-the-python-spec) and the row in the guide from the header.
+Python then picks the constraint with `solve(problem, constraints=get_constraints([..., MyRuleCost(weight=5)]))`.
 `constraint_costs`, `recommend_placements` and `explain_placements` show it with no further step.
 
 **A move:**
@@ -59,7 +58,8 @@ Python then picks it with `solve(problem, constraints=get_constraints([..., MyRu
    `config.custom_moves.my = False`.
 3. [Test it](adding-a-move.md#3-test-it).
 
-`uv sync` also rewrites `optimaru/<uc>/_catalog.py` and the switches in `_core.pyi`: commit them with your files.
+`uv sync` brings `optimaru/<uc>/_catalog.py`, the switches in `_core.pyi` and the tables of the guide up to date. You
+do not have to commit those changes: a maintainer does, and CI writes its own.
 
 ## Where things are
 
@@ -73,7 +73,7 @@ Python then picks it with `solve(problem, constraints=get_constraints([..., MyRu
 | The default constraint set (`defaultConstraints()`) | `optimaru/<uc>/cpp/<ns>/constraints.hpp` |
 | The full recompute | `optimaru/<uc>/cpp/<ns>/score/calculation/score_calculator.cpp` |
 | The Python module `optimaru.<uc>._core`, and its stub | `optimaru/<uc>/cpp/bindings.cpp`, `optimaru/<uc>/_core.pyi` |
-| Constraint specs | `optimaru/<uc>/constraints.py`, `optimaru/<uc>/_constraints/` |
+| Constraint specs | `optimaru/<uc>/constraints.py`, `optimaru/<uc>/_catalog.py`; those with parameters or texts of their own in `optimaru/<uc>/_constraints/` |
 | Python models (`to_core()`, `from_core()`) | `optimaru/<uc>/models.py` |
 | Python shared by the use cases | `optimaru/_constraint.py`, `_enterprise_constraint.py`, `_scoring.py`, `_solve.py`, `_models.py`, `_config.py`, `_api.py` |
 | Tests | `tests/<uc>/cpp/<ns>_test.cpp`, `tests/<uc>/cpp/<ns>_plugin_test.cpp`, `tests/<uc>/test_*.py` |

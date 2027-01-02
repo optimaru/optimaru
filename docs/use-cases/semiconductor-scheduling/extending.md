@@ -8,8 +8,8 @@ the model and its constraints are in the [guide](README.md).
 | Step | What you do | What it touches |
 | --- | --- | --- |
 | [1](#1-change-a-constraint-that-exists) | Reweight, drop, re-level or shape a constraint that exists | a Python call |
-| [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header, one Python class |
-| [3](#3-check-it) | Prove it right | one test file, one row in the guide |
+| [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header |
+| [3](#3-check-it) | Prove it right | one test file |
 | [4](#4-make-it-cheaper-per-move) | Cut what it costs per move | nothing for the example |
 | [5](#5-turn-it-on-by-default) | Turn it on by default | the weight, the scores the tests state |
 | [6](#6-measure) | Show what it costs and what it buys | no code |
@@ -88,6 +88,10 @@ namespace fab {
 struct LateLotsCost final : ScheduleViewConstraint<LateLotsCost, Per::Lot> {
     static constexpr double kDefaultWeight = 0.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
+    static constexpr const char* kDescription =
+            "The number of lots with a completed route whose completion passes their due time, "
+            "whatever the delay and the priority. One unit is one late lot; 0 means every "
+            "completed lot is on time.";
 
     explicit LateLotsCost(double weight = kDefaultWeight)
         : ScheduleViewConstraint("lateLotsCost", weight, kDefaultLevel) {}
@@ -115,27 +119,7 @@ Rules for the component:
 - `kDefaultWeight` and `kDefaultLevel` are declared here and nowhere else. The level is `Hard` or `Soft`: this use case has no medium level.
 - A hard constraint returns whole numbers: hard totals are rounded per constraint.
 
-**2. The Python spec**, `optimaru/semiconductor_scheduling/_constraints/late_lots_cost.py`:
-
-```python
-from ..._constraint import Constraint
-
-
-class LateLotsCost(Constraint):
-    """Number of late lots, whatever their delay. Default: soft, weight 0 (off)."""
-
-    name = "late_lots_cost"
-    label_en = "Late lots"
-    label_ko = "납기 지연 로트 수"
-    description_en = (
-        "The number of lots with a completed route whose completion passes their due time, whatever the delay "
-        "and the priority. One unit is one late lot; 0 means every completed lot is on time."
-    )
-    description_ko = (
-        "공정을 모두 마친 로트 가운데 납기를 넘겨 완료된 로트의 수입니다. 지연 시간과 우선순위는 반영하지 않습니다. "
-        "지연 로트 1개가 비용 1이며, 0이면 공정을 마친 모든 로트가 납기를 지킵니다."
-    )
-```
+**2. Its text** is `kDescription`: what is counted, then what one unit of cost is. From the header the build writes the Python class `LateLotsCost`, its instance `late_lots_cost` and its row in the [guide](README.md). Write the class yourself only if the constraint takes parameters: [The Python spec](../../adding-a-cost.md#4-the-python-spec).
 
 The file name is the class name in snake_case, for the header too. At weight 0 the constraint changes no default score.
 
@@ -146,7 +130,7 @@ export OPTIMARU_USE_CASES=semiconductor_scheduling
 uv sync                                    # rebuilds optimaru.semiconductor_scheduling._core
 ```
 
-The build also rewrites `optimaru/semiconductor_scheduling/_catalog.py`, which imports the class and makes its instance `late_lots_cost`. Commit that file with yours.
+The build also writes `optimaru/semiconductor_scheduling/_catalog.py` and the row in the guide. You do not have to commit them.
 
 ```python
 from optimaru.semiconductor_scheduling.constraints import LateLotsCost
@@ -234,8 +218,6 @@ ctest --test-dir build --output-on-failure        # fab_test and fab_plugin_test
 ```
 
 The other tests find the new constraint by themselves. `fab_test` walks at random and compares every total of the evaluator with the full recompute.
-
-**The row in the guide.** Add one to the constraint table of [README.md](README.md), equal to `fab.constraint_info()`, and a line to `CHANGELOG.md`.
 
 A maintainer adds the constraint to the independent scorer, `tests/semiconductor_scheduling/reference_semiconductor_scheduling.py`, after your pull request.
 
@@ -369,10 +351,9 @@ Against CP-SAT: `uv run semiconductor-scheduling-compare --seconds 10 --workers 
 | File | 2 | 3 | 4 | 5 |
 | --- | --- | --- | --- | --- |
 | `cpp/fab/score/constraint/<subject>_cost.hpp` | new | |  | weight |
-| `_constraints/<subject>_cost.py` | new | | | "off" in the text |
-| `_catalog.py` | rewritten by the build | | | |
+| `_catalog.py` | written by the build | | | |
 | `tests/semiconductor_scheduling/test_<subject>_cost.py` | | new | | expected scores |
-| `docs/use-cases/semiconductor-scheduling/README.md`, `CHANGELOG.md` | | a row, a line | | defaults |
+| `docs/use-cases/semiconductor-scheduling/README.md` | the row, written by the build | | | defaults |
 | the other tests in `tests/semiconductor_scheduling/`, the reference scorer | | | | expected scores, cases |
 | `benchmarks/semiconductor-scheduling` | | | | results |
 

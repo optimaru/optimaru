@@ -1,7 +1,8 @@
 """The constraint-spec base shared by every optimaru use-case package.
 
-A use case has one spec class per module of its private ``_constraints/`` package. scripts/catalog.py lists them in
-its ``_catalog.py``, with one ready-made instance each::
+A use case has one spec class per constraint. scripts/catalog.py lists them in its ``_catalog.py``, with one ready-made
+instance each. It writes the class itself from the C++ header, unless there is a module for it in the private
+``_constraints/`` package::
 
     # optimaru/<use case>/_constraints/facility_capacity_cost.py
     from ..._constraint import Constraint

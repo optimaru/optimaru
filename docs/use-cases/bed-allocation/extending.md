@@ -8,8 +8,8 @@ the model and its constraints are in the [guide](README.md).
 | Step | What you do | What it touches |
 | --- | --- | --- |
 | [1](#1-change-a-constraint-that-exists) | Reweight, drop, re-level or shape a constraint that exists | a Python call |
-| [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header, one Python class |
-| [3](#3-check-it) | Prove it right | one test file, one row in the guide |
+| [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header |
+| [3](#3-check-it) | Prove it right | one test file |
 | [4](#4-make-it-cheaper-per-move) | Cut what it costs per move | the header |
 | [5](#5-turn-it-on-by-default) | Turn it on by default | the weight, the scores the tests state |
 | [6](#6-measure) | Show what it costs and what it buys | no code |
@@ -80,6 +80,10 @@ namespace ba {
 struct UnusedRoomEquipmentCost final : PerStayRoomConstraint {
     static constexpr double kDefaultWeight = 0.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
+    static constexpr const char* kDescription =
+            "For each stay: its nights times the number of equipment items of its room that the "
+            "patient neither requires nor prefers. 0 means no equipped room is taken by a patient "
+            "with no use for it.";
 
     explicit UnusedRoomEquipmentCost(double weight = kDefaultWeight)
         : PerStayRoomConstraint("unusedRoomEquipmentCost", weight, kDefaultLevel) {}
@@ -110,27 +114,7 @@ Rules for the component:
 - `kDefaultWeight` and `kDefaultLevel` are declared here and nowhere else. The level is `Hard`, `Medium` or `Soft`, and the weight is in units of that level: a medium weight does not carry the 10^9 (`kMediumFold` in `domain.hpp` does).
 - A hard constraint returns whole numbers: hard contributions are rounded per bed.
 
-**2. The Python spec**, `optimaru/bed_allocation/_constraints/unused_room_equipment_cost.py`:
-
-```python
-from ..._constraint import Constraint
-
-
-class UnusedRoomEquipmentCost(Constraint):
-    """Nights in a room * its equipment the patient has no use for. Default: soft, weight 0 (off)."""
-
-    name = "unused_room_equipment_cost"
-    label_en = "Unused room equipment"
-    label_ko = "쓰지 않는 병실 장비"
-    description_en = (
-        "For each stay: its nights times the number of equipment items of its room that the patient "
-        "neither requires nor prefers. 0 means no equipped room is taken by a patient with no use for it."
-    )
-    description_ko = (
-        "입원마다 환자에게 필요하지도 않고 환자가 선호하지도 않는 병실 장비 수에 재원 일수(박)를 곱해 더합니다. "
-        "0이면 쓰지 않을 장비가 있는 병실에 배정된 환자가 없습니다."
-    )
-```
+**2. Its text** is `kDescription`: what is counted, then what one unit of cost is. From the header the build writes the Python class `UnusedRoomEquipmentCost`, its instance `unused_room_equipment_cost` and its row in the [guide](README.md). Write the class yourself only if the constraint takes parameters: [The Python spec](../../adding-a-cost.md#4-the-python-spec).
 
 The file name is the class name in snake_case, for the header too. At weight 0 the constraint changes no default score and costs a move nothing.
 
@@ -141,7 +125,7 @@ export OPTIMARU_USE_CASES=bed_allocation
 uv sync                                    # rebuilds optimaru.bed_allocation._core
 ```
 
-The build also rewrites `optimaru/bed_allocation/_catalog.py`, which imports the class and makes its instance `unused_room_equipment_cost`. Commit that file with yours.
+The build also writes `optimaru/bed_allocation/_catalog.py` and the row in the guide. You do not have to commit them.
 
 ```python
 from optimaru.bed_allocation.constraints import UnusedRoomEquipmentCost
@@ -212,8 +196,6 @@ ctest --test-dir build --output-on-failure        # ba_test and ba_plugin_test
 ```
 
 The other tests find the new constraint by themselves. `ba_plugin_test` walks at random with every constraint at a weight and compares each bed's cost with a fresh calculation.
-
-**The row in the guide.** Add one to the constraint table of [README.md](README.md), equal to `ba.constraint_info()`, and a line to `CHANGELOG.md`.
 
 **On a plan of your own**, solve with every score checked the same way. A move that leaves the score stale raises `RuntimeError` ("Score corruption: ..."):
 
@@ -304,10 +286,9 @@ uv run --project benchmarks/bed-allocation/cpsat bed-allocation-dump-instances /
 | File | 2 | 3 | 4 | 5 |
 | --- | --- | --- | --- | --- |
 | `cpp/ba/score/constraint/<subject>_cost.hpp` | new | | delta, previews | weight |
-| `_constraints/<subject>_cost.py` | new | | | "off" in the text |
-| `_catalog.py` | rewritten by the build | | | |
+| `_catalog.py` | written by the build | | | |
 | `tests/bed_allocation/test_<subject>_cost.py` | | new | | expected scores |
-| `docs/use-cases/bed-allocation/README.md`, `CHANGELOG.md` | | a row, a line | | defaults |
+| `docs/use-cases/bed-allocation/README.md` | the row, written by the build | | | defaults |
 | `tests/bed_allocation/cpp/ba_reference.hpp` | | | | the cost |
 | the other tests in `tests/bed_allocation/` | | | | expected scores |
 | `benchmarks/bed-allocation` | | | | results |

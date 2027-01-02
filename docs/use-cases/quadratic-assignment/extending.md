@@ -8,8 +8,8 @@ the model and its constraints are in the [guide](README.md).
 | Step | What you do | What it touches |
 | --- | --- | --- |
 | [1](#1-change-a-constraint-that-exists) | Reweight, drop, re-level or shape a constraint that exists | a Python call |
-| [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header, one Python class |
-| [3](#3-check-it) | Prove it right | one test file, one row in the guide |
+| [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header |
+| [3](#3-check-it) | Prove it right | one test file |
 | [4](#4-make-it-cheaper-per-move) | Cut what it costs per move | the header |
 | [5](#5-put-it-on-the-default-path) | Turn it on by default | the weight, the scores the tests state |
 | [6](#6-measure) | Show what it costs and what it buys | no code |
@@ -104,6 +104,11 @@ namespace qap {
 struct UnusedLocationCapacityCost final : QapUnitConstraint {
     static constexpr double kDefaultWeight = 0.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
+    static constexpr const char* kDescription =
+            "Capacity of each location beyond the demand of the facility standing there, summed "
+            "over the locations with a capacity; a facility without a facility_demands entry has "
+            "demand 0. One unit of cost is one unit of capacity left unused; 0 means every "
+            "location with a capacity is filled.";
 
     explicit UnusedLocationCapacityCost(double weight = kDefaultWeight)
         : QapUnitConstraint("unusedLocationCapacityCost", weight, kDefaultLevel) {}
@@ -136,30 +141,7 @@ Rules for the component:
 - A hard constraint returns whole numbers: a hard contribution is rounded per location.
 - A constraint that reads flows, distances or direct costs may come out negative. It then overrides `raw_cost_can_be_negative()`, as `AssignmentCost` does, and the engine refuses it on the hard level.
 
-**2. The Python spec**, `optimaru/quadratic_assignment/_constraints/unused_location_capacity_cost.py`:
-
-```python
-from ..._constraint import Constraint
-
-
-class UnusedLocationCapacityCost(Constraint):
-    """Location capacity beyond the demand of its facilities. Default: soft, weight 0 (off)."""
-
-    name = "unused_location_capacity_cost"
-    label_en = "Unused location capacity"
-    label_ko = "남는 위치 용량"
-    description_en = (
-        "Capacity of each location beyond the demand of the facility standing there, summed over the locations "
-        "with a capacity; a facility without a facility_demands entry has demand 0. One unit of cost is one "
-        "unit of capacity left unused; 0 means every location with a capacity is filled. "
-        "Off by default (weight 0)."
-    )
-    description_ko = (
-        "용량이 정해진 위치마다 배치된 시설의 수요를 채우고 남은 용량을 더합니다. facility_demands에 없는 시설의 "
-        "수요는 0입니다. 남은 용량 1단위가 비용 1이며, 0이면 용량이 정해진 위치가 모두 가득 찬 상태입니다. "
-        "기본 가중치가 0이라 가중치를 지정해야 점수에 반영됩니다."
-    )
-```
+**2. Its text** is `kDescription`: what is counted, then what one unit of cost is. From the header the build writes the Python class `UnusedLocationCapacityCost`, its instance `unused_location_capacity_cost` and its row in the [guide](README.md). Write the class yourself only if the constraint takes parameters: [The Python spec](../../adding-a-cost.md#4-the-python-spec).
 
 The file name is the class name in snake_case, for the header too. At weight 0 the constraint changes no default score.
 
@@ -170,7 +152,7 @@ export OPTIMARU_USE_CASES=quadratic_assignment
 uv sync                                    # rebuilds optimaru.quadratic_assignment._core
 ```
 
-The build also rewrites `optimaru/quadratic_assignment/_catalog.py`, which imports the class and makes its instance `unused_location_capacity_cost`. Commit that file with yours.
+The build also writes `optimaru/quadratic_assignment/_catalog.py` and the row in the guide. You do not have to commit them.
 
 ```python
 from optimaru.quadratic_assignment.constraints import UnusedLocationCapacityCost
@@ -250,8 +232,6 @@ ctest --test-dir build --output-on-failure        # qap_test and qap_plugin_test
 ```
 
 The other tests find the new constraint by themselves. `qap_plugin_test` walks at random with every constraint at a weight and compares each location's cost with a fresh calculation.
-
-**The row in the guide.** Add one to the constraint table of [README.md](README.md), equal to `qap.constraint_info()`, and a line to `CHANGELOG.md`.
 
 A maintainer adds the constraint to the independent scorer, `tests/quadratic_assignment/reference_quadratic_assignment.py`, after your pull request.
 
@@ -364,10 +344,9 @@ Against CP-SAT, after step 5: `uv run quadratic-assignment-compare --seconds 10 
 | File | 2 | 3 | 4 | 5 |
 | --- | --- | --- | --- | --- |
 | `cpp/qap/score/constraint/<subject>_cost.hpp` | new | | scope | weight |
-| `_constraints/<subject>_cost.py` | new | | | "off" in the text |
-| `_catalog.py` | rewritten by the build | | | |
+| `_catalog.py` | written by the build | | | |
 | `tests/quadratic_assignment/test_<subject>_cost.py` | | new | | expected scores |
-| `docs/use-cases/quadratic-assignment/README.md`, `CHANGELOG.md` | | a row, a line | | defaults |
+| `docs/use-cases/quadratic-assignment/README.md` | the row, written by the build | | | defaults |
 | the other tests in `tests/quadratic_assignment/`, the reference scorer | | | | expected scores, cases |
 | `benchmarks/quadratic-assignment` | | | | results |
 

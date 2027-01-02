@@ -51,7 +51,7 @@ helpers. Functions and members are snake_case, types PascalCase.
 optimaru/<use case>/
 ├── __init__.py, models.py,          the Python API: solve, pydantic models,
 │   constraints.py, _core.pyi        constraint specs, extension stubs
-├── _constraints/                    the spec classes constraints.py lists, one per file
+├── _constraints/                    spec classes with parameters or texts of their own
 └── cpp/
     ├── bindings.cpp                 pybind11 module optimaru.<use case>._core
     ├── CMakeLists.txt               core library, demo and C++ tests

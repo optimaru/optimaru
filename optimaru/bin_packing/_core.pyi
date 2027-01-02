@@ -146,10 +146,6 @@ class SolverConfig:
         back best fit decreasing, without a new capacity, colour or conflict violation. It closes bins on instances
         with colours or conflicts.
         """
-        separate: bool
-        """SeparateMove: take one item out of a bin that holds another of its colour or a conflict partner, and put it
-        into the fullest bin that takes it without a clash, or an empty one. Off by default.
-        """
         trade: bool
         """TradeMove: trade up to two items of one bin for up to two of another so that the fuller bin gets fuller, or,
         when no trade does that, so that both keep their loads with other items. It works towards closing a bin while

@@ -8,8 +8,8 @@ the model and its constraints are in the [guide](README.md).
 | Step | What you do | What it touches |
 | --- | --- | --- |
 | [1](#1-change-a-constraint-that-exists) | Reweight, drop, re-level or shape a constraint that exists | a Python call |
-| [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header, one Python class |
-| [3](#3-check-it) | Prove it right | one test file, one row in the guide |
+| [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header |
+| [3](#3-check-it) | Prove it right | one test file |
 | [4](#4-make-it-cheaper-per-move) | Cut what it costs per move | the header, one field of the shared walk |
 | [5](#5-turn-it-on-by-default) | Turn it on by default | the weight, the scores the tests state |
 | [6](#6-measure) | Show what it costs and what it buys | no code |
@@ -80,6 +80,10 @@ namespace fp {
 struct BeforeIdealEndTimeCost final : detail::PerLineConstraint {
     static constexpr double kDefaultWeight = 0.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
+    static constexpr const char* kDescription =
+            "Minutes by which an assigned job ends before its ideal end time (ideal_end_time), "
+            "summed over the jobs of every line. One unit of cost is one minute early; 0 means no "
+            "assigned job ends before its ideal time.";
 
     explicit BeforeIdealEndTimeCost(double weight = kDefaultWeight)
         : detail::PerLineConstraint("beforeIdealEndTimeCost", weight, kDefaultLevel) {}
@@ -112,28 +116,7 @@ Rules for the component:
 - `kDefaultWeight` and `kDefaultLevel` are declared here and nowhere else. The level is `Hard`, `Medium` or `Soft`, and the weight is in units of that level: a medium weight does not carry the 10^10 (`kMediumFold` in `domain.hpp` does).
 - A hard constraint returns whole numbers: hard contributions are rounded per line.
 
-**2. The Python spec**, `optimaru/food_packaging/_constraints/before_ideal_end_time_cost.py`:
-
-```python
-from ..._constraint import Constraint
-
-
-class BeforeIdealEndTimeCost(Constraint):
-    """Minutes by which jobs end before their ideal end time. Default: soft, weight 0 (off)."""
-
-    name = "before_ideal_end_time_cost"
-    label_en = "Job done before its ideal end time"
-    label_ko = "이상적 종료 시각보다 이른 종료"
-    description_en = (
-        "Minutes by which an assigned job ends before its ideal end time (ideal_end_time), summed "
-        "over the jobs of every line. One unit of cost is one minute early; 0 means no assigned job "
-        "ends before its ideal time."
-    )
-    description_ko = (
-        "라인에 배정된 작업이 이상적 종료 시각(ideal_end_time)보다 일찍 끝난 시간(분)을 모두 더합니다. "
-        "1분이 비용 1이며, 0이면 이상적 종료 시각보다 일찍 끝나는 작업이 없습니다."
-    )
-```
+**2. Its text** is `kDescription`: what is counted, then what one unit of cost is. From the header the build writes the Python class `BeforeIdealEndTimeCost`, its instance `before_ideal_end_time_cost` and its row in the [guide](README.md). Write the class yourself only if the constraint takes parameters: [The Python spec](../../adding-a-cost.md#4-the-python-spec).
 
 The file name is the class name in snake_case, for the header too. At weight 0 the constraint changes no default score and is asked on no move.
 
@@ -144,7 +127,7 @@ export OPTIMARU_USE_CASES=food_packaging
 uv sync                                    # rebuilds optimaru.food_packaging._core
 ```
 
-The build also rewrites `optimaru/food_packaging/_catalog.py`, which imports the class and makes its instance `before_ideal_end_time_cost`. Commit that file with yours.
+The build also writes `optimaru/food_packaging/_catalog.py` and the row in the guide. You do not have to commit them.
 
 ```python
 from optimaru.food_packaging.constraints import BeforeIdealEndTimeCost
@@ -225,8 +208,6 @@ ctest --test-dir build --output-on-failure
 ```
 
 The other tests find the new constraint by themselves. `fp_test` walks at random and `fp_plugin_test` solves with every constraint at a weight, and they compare each score, and the previewed one, with a fresh calculation.
-
-**The row in the guide.** Add one to the constraint table of [README.md](README.md), equal to `fp.constraint_info()`, and a line to `CHANGELOG.md`.
 
 **On a schedule of your own**, solve with every score checked the same way. A move that leaves the score stale raises `RuntimeError` ("Score corruption: ..."):
 
@@ -348,10 +329,9 @@ There is no C++ quality bench. To compare the default before and after step 5, s
 | --- | --- | --- | --- | --- |
 | `cpp/fp/score/constraint/<subject>_cost.hpp` | new | | base, `of()` | weight |
 | `cpp/fp/score/constraint/line_times.hpp` | | | the field and its term | |
-| `_constraints/<subject>_cost.py` | new | | | "off" in the text |
-| `_catalog.py` | rewritten by the build | | | |
+| `_catalog.py` | written by the build | | | |
 | `tests/food_packaging/test_<subject>_cost.py` | | new | | |
-| `docs/use-cases/food-packaging/README.md`, `CHANGELOG.md` | | a row, a line | | defaults |
+| `docs/use-cases/food-packaging/README.md` | the row, written by the build | | | defaults |
 | `tests/food_packaging/` | | | | expected scores |
 | `tests/food_packaging/cpp/fp_reference.hpp` | | | | the same cost |
 | `benchmarks/food-packaging` | | | | results |

@@ -42,6 +42,10 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # A pull request may leave them out, a release may not.
+      - name: The written lists of constraints and moves are committed
+        run: python3 scripts/catalog.py --check
+
       - name: Read version and check for an existing tag
         id: v
         env:

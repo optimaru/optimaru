@@ -8,8 +8,8 @@ the model and its constraints are in the [guide](README.md), the C++ files in [c
 | Step | What you do | What it touches |
 | --- | --- | --- |
 | [1](#1-change-a-constraint-that-exists) | Reweight, drop, re-level or shape a constraint that exists | a Python call |
-| [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header, one Python class |
-| [3](#3-check-it) | Prove it right | one test file, one row in the guide |
+| [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header |
+| [3](#3-check-it) | Prove it right | one test file |
 | [4](#4-make-it-cheaper-per-move) | Cut what it costs per move | the header |
 | [5](#5-turn-it-on-by-default) | Turn it on by default | the weight, the scores the tests state |
 | [6](#6-measure) | Show what it costs and what it buys | no code |
@@ -95,6 +95,10 @@ namespace vrp {
 struct IdleTimeCost final : detail::PerVehicleConstraint {
     static constexpr double kDefaultWeight = 0.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
+    static constexpr const char* kDescription =
+            "The time each vehicle waits at its visits: for every visit it reaches before the "
+            "window opens (`min_start_time`), the seconds until it opens. One unit of cost is one "
+            "second of waiting; 0 means no vehicle arrives early.";
 
     explicit IdleTimeCost(double weight = kDefaultWeight)
         : PerVehicleConstraint("idleTimeCost", weight, kDefaultLevel) {}
@@ -122,29 +126,7 @@ Rules for the component:
 - A medium weight is in medium units (`unassignedVisitsCost`: 1 per penalty minute). The domain folds medium into the engine's score itself, as `medium * 10^9 + soft` (`kMediumFold` in `domain.hpp`).
 - A hard constraint returns whole numbers: a hard contribution is rounded per vehicle.
 
-**2. The Python spec**, `optimaru/vehicle_routing/_constraints/idle_time_cost.py`:
-
-```python
-from ..._constraint import Constraint
-
-
-class IdleTimeCost(Constraint):
-    """Seconds vehicles stand at visits before the time window opens. Default: soft, weight 0 (off)."""
-
-    name = "idle_time_cost"
-    label_en = "Idle time at visits"
-    label_ko = "방문지 대기 시간"
-    description_en = (
-        "The time each vehicle waits at its visits: for every visit it reaches before the window opens "
-        "(`min_start_time`), the seconds until it opens. One unit of cost is one second of waiting; 0 means "
-        "no vehicle arrives early. Off by default (weight 0)."
-    )
-    description_ko = (
-        "차량이 방문 시작 가능 시각(`min_start_time`)보다 일찍 도착한 방문지마다 기다린 시간(초)을 더합니다. "
-        "1초가 비용 1이며, 0이면 일찍 도착해 기다리는 차량이 없습니다. 기본 가중치가 0이라 가중치를 "
-        "지정해야 점수에 반영됩니다."
-    )
-```
+**2. Its text** is `kDescription`: what is counted, then what one unit of cost is. From the header the build writes the Python class `IdleTimeCost`, its instance `idle_time_cost` and its row in the [guide](README.md). Write the class yourself only if the constraint takes parameters: [The Python spec](../../adding-a-cost.md#4-the-python-spec).
 
 The file name is the class name in snake_case, for the header too. At weight 0 the constraint changes no default score.
 
@@ -155,7 +137,7 @@ export OPTIMARU_USE_CASES=vehicle_routing
 uv sync                                    # rebuilds optimaru.vehicle_routing._core
 ```
 
-The build also rewrites `optimaru/vehicle_routing/_catalog.py`, which imports the class and makes its instance `idle_time_cost`. Commit that file with yours.
+The build also writes `optimaru/vehicle_routing/_catalog.py` and the row in the guide. You do not have to commit them.
 
 ```python
 from optimaru.vehicle_routing.constraints import IdleTimeCost
@@ -226,8 +208,6 @@ ctest --test-dir build --output-on-failure     # this use case's: vrp_test, vrp_
 ```
 
 The other tests find the new constraint by themselves. `vrp_plugin_test` walks at random with every constraint at a weight, and compares each vehicle's cost with a fresh calculation and every preview with the score after the move.
-
-**The row in the guide.** Add one to the constraint table of [README.md](README.md), equal to `vrp.constraint_info()`, and a line to `CHANGELOG.md`.
 
 **On a problem of your own**, solve with every score checked the same way, and every preview against the score after the move. A difference raises `RuntimeError` ("Score corruption: ..."):
 
@@ -365,10 +345,9 @@ For a constraint that is on by default, `./build/vehicle_routing/vrp_demo 100 10
 | File | 2 | 3 | 4 | 5 |
 | --- | --- | --- | --- | --- |
 | `cpp/vrp/score/constraint/<subject>_cost.hpp` | new | | base, `piecewise_cost` (or `measure()`) | weight |
-| `_constraints/<subject>_cost.py` | new | | | the default in the text |
-| `_catalog.py` | rewritten by the build | | | |
+| `_catalog.py` | written by the build | | | |
 | `tests/vehicle_routing/test_<subject>_cost.py` | | new | | expected scores |
-| `docs/use-cases/vehicle-routing/README.md`, `CHANGELOG.md` | | a row, a line | | defaults, score text, usage example |
+| `docs/use-cases/vehicle-routing/README.md` | the row, written by the build | | | defaults, score text, usage example |
 | `tests/vehicle_routing/cpp/vrp_reference.hpp` and the other tests | | | | the cost, expected scores |
 
 Moves and the construction heuristic are a different subject: see

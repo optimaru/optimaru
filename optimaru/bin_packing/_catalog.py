@@ -1,4 +1,4 @@
-"""Every constraint of `optimaru.bin_packing`, one per file of `_constraints/`.
+"""Every constraint of `optimaru.bin_packing`.
 
 Written by scripts/catalog.py: do not edit.
 """

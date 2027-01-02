@@ -92,9 +92,11 @@ written that way.
 
 ## Pull requests
 
-- One constraint or one move per pull request, in English.
-- Update the docs in the same pull request: the guide, the `_core.pyi` stubs, the notebook, and
-  `CHANGELOG.md` for anything a user can see.
+- One constraint or one move per pull request, in English. It is two files: the C++ header and a test. `uv sync`
+  changes a few more (`_catalog.py`, `_core.pyi`, the guide); you may leave those out. A maintainer adds them, with
+  the line in `CHANGELOG.md`.
+- For any other change, update the docs in the same pull request: the guide, the `_core.pyi` stubs, the
+  notebook, and `CHANGELOG.md` for anything a user can see.
 - Leave `version` in `pyproject.toml` alone.
 - New files in `core/` start with the two header lines `scripts/check_license_headers.py` asks for.
 - Format from the repository root (`pre-commit install` does it on every commit):
