@@ -8,8 +8,8 @@ the model and its constraints are in the [guide](README.md).
 | Step | What you do | What it touches |
 | --- | --- | --- |
 | [1](#1-change-a-constraint-that-exists) | Reweight, drop, re-level or shape a constraint that exists | a Python call |
-| [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header, one Python class |
-| [3](#3-check-it) | Prove it right | one test file, one row in the guide |
+| [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header |
+| [3](#3-check-it) | Prove it right | one test file |
 | [4](#4-make-it-cheaper-per-move) | Cut what it costs per move | the header |
 | [5](#5-turn-it-on-by-default) | Turn it on by default | the weight, the scores the tests state |
 | [6](#6-measure) | Show what it costs and what it buys | no code |
@@ -84,6 +84,10 @@ namespace ms {
 struct LateStartCost final : PerAssignmentConstraint {
     static constexpr double kDefaultWeight = 0.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
+    static constexpr const char* kDescription =
+            "For each meeting, the time grains between the first grain of the day it starts on "
+            "and its starting grain, summed. One unit of cost is one grain; 0 means every meeting "
+            "starts with the first grain of its day.";
 
     explicit LateStartCost(double weight = kDefaultWeight)
         : PerAssignmentConstraint("lateStartCost", weight, kDefaultLevel) {}
@@ -112,28 +116,7 @@ Rules for the component:
 - The weight is in units of that level. The engine applies the 10^6 of the medium level (`kMediumFold` in `domain.hpp`), so no weight carries it.
 - A hard constraint returns whole numbers: a hard contribution is rounded per cell.
 
-**2. The Python spec**, `optimaru/meeting_scheduling/_constraints/late_start_cost.py`:
-
-```python
-from ..._constraint import Constraint
-
-
-class LateStartCost(Constraint):
-    """How late in its day each meeting starts, in time grains. Default: soft, weight 0 (off)."""
-
-    name = "late_start_cost"
-    label_en = "Late start in the day"
-    label_ko = "늦은 시작 시각"
-    description_en = (
-        "For each meeting, the time grains between the first grain of the day it starts on and its starting "
-        "grain, summed. One unit of cost is one grain; 0 means every meeting starts with the first grain of "
-        "its day."
-    )
-    description_ko = (
-        "회의마다 그날의 첫 그레인부터 시작 그레인까지의 그레인 수를 더합니다. "
-        "그레인 하나가 비용 1이며, 0이면 모든 회의가 그날의 첫 그레인에 시작합니다."
-    )
-```
+**2. Its text** is `kDescription`: what is counted, then what one unit of cost is. From the header the build writes the Python class `LateStartCost`, its instance `late_start_cost` and its row in the [guide](README.md). Write the class yourself only if the constraint takes parameters: [The Python spec](../../adding-a-cost.md#4-the-python-spec).
 
 The file name is the class name in snake_case, for the header too. At weight 0 the constraint changes no default score.
 
@@ -144,7 +127,7 @@ export OPTIMARU_USE_CASES=meeting_scheduling
 uv sync                                    # rebuilds optimaru.meeting_scheduling._core
 ```
 
-The build also rewrites `optimaru/meeting_scheduling/_catalog.py`, which imports the class and makes its instance `late_start_cost`. Commit that file with yours.
+The build also writes `optimaru/meeting_scheduling/_catalog.py` and the row in the guide. You do not have to commit them.
 
 ```python
 from optimaru.meeting_scheduling.constraints import LateStartCost
@@ -223,8 +206,6 @@ ctest --test-dir build --output-on-failure
 ```
 
 The other tests find the new constraint by themselves. `ms_plugin_test` walks at random and solves with every constraint at a weight, and compares each score, and the previewed one, with a fresh calculation.
-
-**The row in the guide.** Add one to the constraint table of [README.md](README.md), equal to `ms.constraint_info()`, and a line to `CHANGELOG.md`.
 
 **On a schedule of your own**, solve with every score checked the same way. A move that leaves the score stale raises `RuntimeError` ("Score corruption: ..."):
 
@@ -376,10 +357,9 @@ Against CP-SAT: `uv run meeting-scheduling-compare --seconds 10 --workers 8` in 
 | File | 2 | 3 | 4 | 5 |
 | --- | --- | --- | --- | --- |
 | `cpp/ms/score/constraint/<subject>_cost.hpp` | new | | table, preview | weight |
-| `_constraints/<subject>_cost.py` | new | | | "off" in the text |
-| `_catalog.py` | rewritten by the build | | | |
+| `_catalog.py` | written by the build | | | |
 | `tests/meeting_scheduling/test_<subject>_cost.py` | | new | | |
-| `docs/use-cases/meeting-scheduling/README.md`, `CHANGELOG.md` | | a row, a line | | defaults |
+| `docs/use-cases/meeting-scheduling/README.md` | the row, written by the build | | | defaults |
 | `tests/meeting_scheduling/cpp/ms_plugin_test.cpp`, `test_constraint_specs.py` | | | | expected scores, cases |
 | `tests/meeting_scheduling/cpp/ms_reference.hpp` | | | | the same cost |
 | `benchmarks/meeting-scheduling` | | | | results |

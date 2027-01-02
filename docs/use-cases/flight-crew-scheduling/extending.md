@@ -8,8 +8,8 @@ the model and its constraints are in the [guide](README.md).
 | Step | What you do | What it touches |
 | --- | --- | --- |
 | [1](#1-change-a-constraint-that-exists) | Reweight, drop, re-level or shape a constraint that exists | a Python call |
-| [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header, one Python class |
-| [3](#3-check-it) | Prove it right | one test file, one row in the guide |
+| [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header |
+| [3](#3-check-it) | Prove it right | one test file |
 | [4](#4-make-it-cheaper-per-move) | Know what it costs per move | the header |
 | [5](#5-put-it-on-the-default-path) | Turn it on by default | the weight, the scores the tests state |
 | [6](#6-measure) | Show what it costs and what it buys | no code |
@@ -115,6 +115,10 @@ namespace fcs {
 struct UnavailabilityBufferCost final : PerAssignmentConstraint {
     static constexpr double kDefaultWeight = 0.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
+    static constexpr const char* kDescription =
+            "Assignments whose flight lands on the day before a day the crew member is "
+            "unavailable, or departs on the day after one. One unit of cost is one such "
+            "assignment; 0 means every unavailable day has a free day on both sides.";
 
     explicit UnavailabilityBufferCost(double weight = kDefaultWeight)
         : PerAssignmentConstraint("unavailabilityBufferCost", weight, kDefaultLevel) {}
@@ -140,28 +144,7 @@ Rules for the component:
 - `flightDepDay` and `flightArrDay` are filled by `ScoreCalculator::prepare()`. The base throws if it has not run.
 - `employeeUnavailableOn()` covers only the days the flights span. The day after the last flight is outside it, so the example reads `unavailableDays` itself.
 
-**2. The Python spec**, `optimaru/flight_crew_scheduling/_constraints/unavailability_buffer_cost.py`:
-
-```python
-from ..._constraint import Constraint
-
-
-class UnavailabilityBufferCost(Constraint):
-    """Flights that land the day before a day off or leave the day after. Default: soft, weight 0 (off)."""
-
-    name = "unavailability_buffer_cost"
-    label_en = "Flight next to an unavailable day"
-    label_ko = "근무 불가일 전후 비행"
-    description_en = (
-        "Assignments whose flight lands on the day before a day the crew member is unavailable, or departs "
-        "on the day after one. One unit of cost is one such assignment; 0 means every unavailable day has "
-        "a free day on both sides."
-    )
-    description_ko = (
-        "승무원의 근무 불가일 전날에 도착하거나 다음 날에 출발하는 항공편 배정의 수입니다. "
-        "배정 하나가 비용 1이며, 0이면 근무 불가일 전날과 다음 날에 비행이 없습니다."
-    )
-```
+**2. Its text** is `kDescription`: what is counted, then what one unit of cost is. From the header the build writes the Python class `UnavailabilityBufferCost`, its instance `unavailability_buffer_cost` and its row in the [guide](README.md). Write the class yourself only if the constraint takes parameters: [The Python spec](../../adding-a-cost.md#4-the-python-spec).
 
 The file name is the class name in snake_case, for the header too. At weight 0 the constraint changes no default score.
 
@@ -172,7 +155,7 @@ export OPTIMARU_USE_CASES=flight_crew_scheduling
 uv sync                                    # rebuilds optimaru.flight_crew_scheduling._core
 ```
 
-The build also rewrites `optimaru/flight_crew_scheduling/_catalog.py`, which imports the class and makes its instance `unavailability_buffer_cost`. Commit that file with yours.
+The build also writes `optimaru/flight_crew_scheduling/_catalog.py` and the row in the guide. You do not have to commit them.
 
 ```python
 from optimaru.flight_crew_scheduling.constraints import UnavailabilityBufferCost
@@ -253,8 +236,6 @@ ctest --test-dir build --output-on-failure           # fcs_test, fcs_plugin_test
 ```
 
 The other tests find the new constraint by themselves. `fcs_plugin_test` walks at random and solves with every constraint at a weight, and compares each score with a fresh calculation.
-
-**The row in the guide.** Add one to the constraint table of [README.md](README.md), equal to `fc.constraint_info()`, and a line to `CHANGELOG.md`.
 
 **On a schedule of your own**, solve with every score checked the same way. A move that leaves the score stale raises `RuntimeError` ("Score corruption: ..."):
 
@@ -350,10 +331,9 @@ There is no quality bench binary. `./build/flight_crew_scheduling/fcs_demo 10` s
 | File | 2 | 3 | 4 | 5 |
 | --- | --- | --- | --- | --- |
 | `cpp/fcs/score/constraint/<subject>_cost.hpp` | new | | | weight |
-| `_constraints/<subject>_cost.py` | new | | | "off" in the text |
-| `_catalog.py` | rewritten by the build | | | |
+| `_catalog.py` | written by the build | | | |
 | `tests/flight_crew_scheduling/test_<subject>_cost.py` | | new | | expected scores |
-| `docs/use-cases/flight-crew-scheduling/README.md`, `CHANGELOG.md` | | a row, a line | | defaults |
+| `docs/use-cases/flight-crew-scheduling/README.md` | the row, written by the build | | | defaults |
 | `tests/flight_crew_scheduling/cpp/fcs_test.cpp`, `fcs_plugin_test.cpp` | | | | expected scores, the default set |
 | `tests/flight_crew_scheduling/cpp/fcs_reference.hpp` | | | | the same cost |
 | `benchmarks/flight-crew-scheduling` | | | | results |

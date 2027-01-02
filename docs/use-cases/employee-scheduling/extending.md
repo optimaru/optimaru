@@ -9,7 +9,7 @@ the model and its constraints are in the [guide](README.md).
 | --- | --- | --- |
 | [1](#1-change-a-constraint-that-exists) | Reweight, drop, re-level, shape or pick a constraint that exists | a Python call |
 | [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header, one Python class |
-| [3](#3-check-it) | Prove it right | one test file, one row in the guide |
+| [3](#3-check-it) | Prove it right | one test file |
 | [4](#4-make-it-cheaper-per-move) | Cut what it costs per move | the header, the delta group |
 | [5](#5-put-it-on-the-default-path) | Turn it on by default | two lines less, the scores the tests state |
 | [6](#6-measure) | Show what it costs and what it buys | no code |
@@ -88,6 +88,9 @@ struct UnusedSkillCost final : EsUnitConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
     static constexpr bool kInDefaults = false;
+    static constexpr const char* kDescription =
+            "per employee: over their shifts, the skills they hold that some shift requires and this "
+            "one does not (pinned shifts left out)";
 
     explicit UnusedSkillCost(double weight = kDefaultWeight)
         : EsUnitConstraint("unusedSkillCost", weight, kDefaultLevel) {}
@@ -146,7 +149,7 @@ class UnusedSkillCost(_Scoped):
     )
 ```
 
-- `_Scoped` gives a unit constraint its scope fields. A global constraint derives from `_EsConstraint`.
+- The class is there for the scope fields, which `_Scoped` gives a unit constraint, and for the Korean text. Without it the build writes one from `kDescription`, which has neither. A global constraint derives from `_EsConstraint`.
 - Parameters are dataclass fields, with their limits in `bounds`. The JSON model is generated from the class.
 
 Build and use it:
@@ -156,7 +159,7 @@ export OPTIMARU_USE_CASES=employee_scheduling
 uv sync                                    # rebuilds optimaru.employee_scheduling._core
 ```
 
-The build also rewrites `optimaru/employee_scheduling/_catalog.py`, which imports the class and makes its instance `unused_skill_cost`. Commit that file with yours.
+The build also writes `optimaru/employee_scheduling/_catalog.py` and the row in the guide. You do not have to commit them.
 
 ```python
 from optimaru.employee_scheduling.constraints import UnusedSkillCost
@@ -225,8 +228,6 @@ ctest --test-dir build --output-on-failure           # es_plugin_test
 ```
 
 `es_plugin_test` makes 2,000 random moves on every constraint and compares each score with a full recompute. It takes yours at its defaults; the tests in `tests/` name no list of constraints. A constraint with parameters costs nothing there when its defaults do nothing: then add one with values that bite to `addEveryComponent()`.
-
-**The row in the guide.** Add one to the opt-in table of [README.md](README.md), equal to `es.constraint_info()`, and a line to `CHANGELOG.md`.
 
 **On a problem of your own**, solve with every score checked the same way. A move that leaves the score stale raises `RuntimeError` ("Score corruption: ..."):
 
@@ -386,10 +387,10 @@ Against CP-SAT: `uv run employee-scheduling-compare --seconds 10 --workers 8` in
 | --- | --- | --- | --- | --- |
 | `cpp/es/score/constraint/<subject>_cost.hpp` | new | | table, delta, group base | `kInDefaults` |
 | `_constraints/<subject>_cost.py` | new | | | `in_defaults` |
-| `_catalog.py` | rewritten by the build | | | rewritten |
+| `_catalog.py` | written by the build | | | rewritten |
 | `cpp/es/score/constraint/assignment_delta_group.hpp` | | | the new member | |
 | `tests/employee_scheduling/test_<subject>_cost.py` | | new | | |
-| `docs/use-cases/employee-scheduling/README.md`, `CHANGELOG.md` | | a row, a line | | defaults |
+| `docs/use-cases/employee-scheduling/README.md` | the row, written by the build | | | defaults |
 | `tests/employee_scheduling/cpp/es_reference.hpp`, `_reference.py` and the other tests | | | | the cost, expected scores |
 | `benchmarks/employee-scheduling` | | | | results |
 

@@ -98,7 +98,7 @@ The last column gives the results without the two, with the cost, and with the c
 | [Wedding seating](custom-seating.ipynb) | Python | C++, loaded | parties that sit apart: 45 of 55, then 6 to 9, then none | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/custom-seating.ipynb) |
 | [A rota people can live with](custom-rota.ipynb) | Python, three of them | C++, loaded | single days on or off: 132, then 1, then none | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/custom-rota.ipynb) |
 | [Deliveries that save fuel](custom-delivery-fuel.ipynb) | Python | none needed | 5 to 8 % less weight moved over the distance | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/custom-delivery-fuel.ipynb) |
-| [Contributing a cost and a move](custom-contribution.ipynb) | C++, in a checkout of optimaru | C++, in the checkout | the seating problem again, with three new files in bin packing | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/custom-contribution.ipynb) |
+| [Contributing a cost and a move](custom-contribution.ipynb) | C++, in a checkout of optimaru | C++, in the checkout | the seating problem again, with two new headers in bin packing | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/custom-contribution.ipynb) |
 
 ## Going further
 

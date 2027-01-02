@@ -8,8 +8,8 @@ the model and its constraints are in the [guide](README.md).
 | Step | What you do | What it touches |
 | --- | --- | --- |
 | [1](#1-change-a-constraint-that-exists) | Reweight, drop, re-level or shape a constraint that exists | a Python call |
-| [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header, one Python class |
-| [3](#3-check-it) | Prove it right | one test file, one row in the guide |
+| [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header |
+| [3](#3-check-it) | Prove it right | one test file |
 | [4](#4-make-it-cheaper-per-move) | Cut what it costs per move | the header |
 | [5](#5-turn-it-on-by-default) | Turn it on by default | the weight, the scores the tests state |
 | [6](#6-measure) | Show what it costs and what it buys | no code |
@@ -86,6 +86,10 @@ namespace bs {
 struct LooseFitCost final : detail::PerParcelConstraint {
     static constexpr double kDefaultWeight = 0.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
+    static constexpr const char* kDescription =
+            "For each box, over the parcels that ship in it: the quantity of those whose volume "
+            "is below half the box's. 0 means every shipment fills at least half of its box. Off "
+            "by default (weight 0).";
 
     explicit LooseFitCost(double weight = kDefaultWeight)
         : PerParcelConstraint("looseFitCost", weight, kDefaultLevel) {}
@@ -108,27 +112,7 @@ Rules for the component:
 - `problem.parcelVolume`, `problem.boxVolume` and the sorted sides are built once by `ScoreCalculator::prepare()`.
 - A number that callers set, such as the half here, belongs on the problem: a field in `model/domain.hpp`, read in `bindings.cpp`, carried by `models.py`, with a row in `parameter_uses()`.
 
-**2. The Python spec**, `optimaru/box_sizing/_constraints/loose_fit_cost.py`:
-
-```python
-from ..._constraint import Constraint
-
-
-class LooseFitCost(Constraint):
-    """Shipments in a box less than half full. Default: soft, weight 0 (off)."""
-
-    name = "loose_fit_cost"
-    label_en = "Loose fit"
-    label_ko = "헐거운 포장"
-    description_en = (
-        "For each box, over the parcels that ship in it: the quantity of those whose volume is below half "
-        "the box's. 0 means every shipment fills at least half of its box. Off by default (weight 0)."
-    )
-    description_ko = (
-        "상자마다 부피가 상자 절반보다 작은 화물의 수량을 더합니다. 0이면 모든 화물이 상자의 절반 이상을 "
-        "채웁니다. 기본 가중치가 0이라 가중치를 지정해야 점수에 반영됩니다."
-    )
-```
+**2. Its text** is `kDescription`: what is counted, then what one unit of cost is. From the header the build writes the Python class `LooseFitCost`, its instance `loose_fit_cost` and its row in the [guide](README.md). Write the class yourself only if the constraint takes parameters: [The Python spec](../../adding-a-cost.md#4-the-python-spec).
 
 The file name is the class name in snake_case, for the header too. At weight 0 the constraint changes no default score and costs a move nothing.
 
@@ -139,7 +123,7 @@ export OPTIMARU_USE_CASES=box_sizing
 uv sync                                    # rebuilds optimaru.box_sizing._core
 ```
 
-The build also rewrites `optimaru/box_sizing/_catalog.py`, which imports the class and makes its instance `loose_fit_cost`. Commit that file with yours.
+The build also writes `optimaru/box_sizing/_catalog.py` and the row in the guide. You do not have to commit them.
 
 ```python
 from optimaru.box_sizing.constraints import LooseFitCost, get_constraints
@@ -215,8 +199,6 @@ ctest --test-dir build --output-on-failure        # bs_test and bs_plugin_test
 ```
 
 The other tests find the new constraint by themselves. `bs_plugin_test` walks at random with every constraint at a weight and compares each box's cost with a fresh calculation.
-
-**The row in the guide.** Add one to the constraint table of [README.md](README.md), equal to `bs.constraint_info()`, and a line to `CHANGELOG.md`.
 
 **On a problem of your own**, solve with every score checked the same way. A move that leaves the score stale raises `RuntimeError` ("Score corruption: ..."):
 
@@ -323,10 +305,9 @@ Measured on 1,000 parcel sizes and 24 boxes (optimaru 0.20.0, one thread of an A
 | File | 2 | 3 | 4 | 5 |
 | --- | --- | --- | --- | --- |
 | `cpp/bs/score/constraint/<subject>_cost.hpp` | new | | a delta, if it pays | weight |
-| `_constraints/<subject>_cost.py` | new | | | "off" in the text |
-| `_catalog.py` | rewritten by the build | | | |
+| `_catalog.py` | written by the build | | | |
 | `tests/box_sizing/test_<subject>_cost.py` | | new | | expected scores |
-| `docs/use-cases/box-sizing/README.md`, `CHANGELOG.md` | | a row, a line | | defaults, formula |
+| `docs/use-cases/box-sizing/README.md` | the row, written by the build | | | defaults, formula |
 | `cpp/bs/model/pricing.hpp` | | | | the price, if the start should follow it |
 | `tests/box_sizing/cpp/bs_reference.hpp` | | | | the cost |
 | the other tests in `tests/box_sizing/` | | | | expected scores |

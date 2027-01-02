@@ -8,8 +8,8 @@ the model and its constraints are in the [guide](README.md).
 | Step | What you do | What it touches |
 | --- | --- | --- |
 | [1](#1-change-a-constraint-that-exists) | Reweight, drop, re-level or shape a constraint that exists | a Python call |
-| [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header, one Python class |
-| [3](#3-check-it) | Prove it right | one test file, one row in the guide |
+| [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header |
+| [3](#3-check-it) | Prove it right | one test file |
 | [4](#4-make-it-cheaper-per-move) | Cut what it costs per move | the header |
 | [5](#5-put-it-on-the-default-path) | Turn it on by default | the weight, what states the defaults |
 | [6](#6-measure) | Show what it costs and what it buys | no code |
@@ -83,6 +83,10 @@ namespace ta {
 struct CustomerSwitchCost final : TaUnitConstraint {
     static constexpr double kDefaultWeight = 0.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
+    static constexpr const char* kDescription =
+            "For each employee: the number of consecutive tasks on its list that are for "
+            "different customers. One unit of cost is one switch; 0 means all tasks of every "
+            "employee are for one customer.";
 
     explicit CustomerSwitchCost(double weight = kDefaultWeight)
         : TaUnitConstraint("customerSwitchCost", weight, kDefaultLevel) {}
@@ -111,27 +115,7 @@ Rules for the component:
 - A hard or a medium constraint returns whole numbers: both are rounded per employee.
 - A new soft constraint shares the soft level with `squaredMakespanCost`, which weighs 10^7 per squared minute. With a weight far below that it decides between solutions of equal makespans, and its total shows in `soft2`.
 
-**2. The Python spec**, `optimaru/task_assigning/_constraints/customer_switch_cost.py`:
-
-```python
-from ..._constraint import Constraint
-
-
-class CustomerSwitchCost(Constraint):
-    """Times an employee goes from one customer's task to another's. Default: soft, weight 0 (off)."""
-
-    name = "customer_switch_cost"
-    label_en = "Customer switches"
-    label_ko = "고객 전환"
-    description_en = (
-        "For each employee: the number of consecutive tasks on its list that are for different customers. "
-        "One unit of cost is one switch; 0 means all tasks of every employee are for one customer."
-    )
-    description_ko = (
-        "직원마다 이어지는 두 작업의 고객이 서로 다른 횟수를 더합니다. 고객이 한 번 바뀔 때마다 비용이 "
-        "1이며, 0이면 모든 직원이 각자 한 고객의 작업만 맡습니다."
-    )
-```
+**2. Its text** is `kDescription`: what is counted, then what one unit of cost is. From the header the build writes the Python class `CustomerSwitchCost`, its instance `customer_switch_cost` and its row in the [guide](README.md). Write the class yourself only if the constraint takes parameters: [The Python spec](../../adding-a-cost.md#4-the-python-spec).
 
 The file name is the class name in snake_case, for the header too. At weight 0 the constraint changes no default score and the engine asks it on no move.
 
@@ -142,7 +126,7 @@ export OPTIMARU_USE_CASES=task_assigning
 uv sync                                    # rebuilds optimaru.task_assigning._core
 ```
 
-The build also rewrites `optimaru/task_assigning/_catalog.py`, which imports the class and makes its instance `customer_switch_cost`. Commit that file with yours.
+The build also writes `optimaru/task_assigning/_catalog.py` and the row in the guide. You do not have to commit them.
 
 ```python
 from optimaru.task_assigning.constraints import CustomerSwitchCost
@@ -215,8 +199,6 @@ ctest --test-dir build --output-on-failure
 ```
 
 The other tests find the new constraint by themselves. `ta_plugin_test` walks at random and solves with every constraint at a weight, and compares each score, and the previewed one, with a fresh calculation.
-
-**The row in the guide.** Add one to the constraint table of [README.md](README.md), equal to `ta.constraint_info()`, and a line to `CHANGELOG.md`.
 
 **On a solution of your own**, solve with every score checked the same way. A move that leaves the score stale raises `RuntimeError` ("Score corruption: ..."):
 
@@ -300,10 +282,9 @@ There is no C++ quality bench. To compare the default before and after step 5, s
 | --- | --- | --- | --- | --- |
 | `cpp/ta/score/constraint/<subject>_cost.hpp` | new | | the walk it joins, if any | weight |
 | `cpp/ta/score/constraint/common.hpp` | | | a term of `TaskChains`, if it joins | |
-| `_constraints/<subject>_cost.py` | new | | | "off" in the text |
-| `_catalog.py` | rewritten by the build | | | |
+| `_catalog.py` | written by the build | | | |
 | `tests/task_assigning/test_<subject>_cost.py` | | new | | |
-| `docs/use-cases/task-assigning/README.md`, `CHANGELOG.md` | | a row, a line | | defaults |
+| `docs/use-cases/task-assigning/README.md` | the row, written by the build | | | defaults |
 | `tests/task_assigning/cpp/ta_plugin_test.cpp` | | | | a catalog line |
 | `tests/task_assigning/cpp/ta_reference.hpp` | | | | the same cost |
 | `benchmarks/task-assigning` | | | | results |

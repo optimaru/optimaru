@@ -156,6 +156,7 @@ These 19 constraints belong to the optimaru Enterprise edition. `enterprise_cons
 | Setting | Default | What it does |
 |---|---|---|
 | `custom_moves.employee_unassign` | `False` | lets the search leave a shift open. Use it with `unassigned_shifts_cost` at the soft level, for optional coverage or too few people |
+| `custom_moves.employee_window` | `True` | two employees swap all their shifts of a few days; only with `custom_moves.guided` |
 | `custom_moves.employee_window_max_days` | 3 | the longest window a swap takes |
 | `custom_moves.employee_window_partners` | 1 | how many partners a window swap tries; above 1 it takes the best |
 | `custom_moves.employee_window_eligible_partners` | `False` | draws partners who may work the first shift drawn; the other shifts of the window are not checked |
