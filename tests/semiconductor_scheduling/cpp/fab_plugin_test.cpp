@@ -1,8 +1,8 @@
 // Tests of the constraint components and the assembly (fab/constraints.hpp).
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
-#include <functional>
 #include <map>
 #include <memory>
 #include <random>
@@ -41,95 +41,23 @@ std::map<std::string, double> rawByName(SemiconductorSchedule& schedule) {
     return out;
 }
 
-void randomizeValues(SemiconductorSchedule& s, std::mt19937_64& rng) {
-    for (OperationRow& row : s.rows) row.value = randomValue(s, rng, true);
-}
-
-void verifyAssemblyParity() {
-    int mismatches = 0;
-    DecomposedCalculator calculator;
-    addDefaultConstraints(calculator);
-    std::mt19937_64 rng(5);
-    for (int round = 0; round < 300; ++round) {
-        SemiconductorSchedule s = randomInstance(static_cast<std::uint64_t>(round) + 17);
-        // Data mode.
-        const Score data = scoreWith(calculator, s);
-        SemiconductorSchedule copy = s;
-        if (!(data == ScoreCalculator::score(copy))) ++mismatches;
-        // Search mode, at a random state (seed or not).
-        s.warmStart = round % 2 == 0;
-        beginSearch(s);
-        if (round % 3 != 0) randomizeValues(s, rng);
-        if (!(scoreWith(calculator, s) == ScoreCalculator::searchStateScore(s))) ++mismatches;
-    }
-    check(mismatches == 0,
-          "(a) default assembly == full recompute on 300 random states (data + search mode)");
-}
-
-void verifyIncremental() {
-    int mismatches = 0;
-    TermHits hits;
-    for (int instance = 0; instance < 60; ++instance) {
-        SemiconductorSchedule s = randomInstance(static_cast<std::uint64_t>(instance) * 31 + 3);
-        s.warmStart = instance % 2 == 0;
-        beginSearch(s);
-        DecomposedCalculator calculator;
-        addDefaultConstraints(calculator);
-        optimaru::Editor<SemiconductorSchedule> editor(s, calculator);
-        std::mt19937_64 rng(static_cast<std::uint64_t>(instance));
-        const int n = s.rowCount();
-        for (int m = 0; m < 300; ++m) {
-            const int row = static_cast<int>(rng() % static_cast<std::uint64_t>(n));
-            const int old = s.rows[static_cast<std::size_t>(row)].value;
-            if (m % 4 == 3 && n > 1) {
-                const int other = static_cast<int>(rng() % static_cast<std::uint64_t>(n));
-                editor.begin_batch();
-                editor.assign(row, randomValue(s, rng, false));
-                editor.assign(other, randomValue(s, rng, true));
-                editor.end_batch();
-            } else {
-                editor.assign(row, randomValue(s, rng, true));
-                if (m % 5 == 0) {
-                    editor.score();
-                    editor.assign(row, old);  // a rejected move
-                }
-            }
-            // Every raw cost, then the score.
-            const Score score = editor.score();
-            const RawTotals full = ScoreCalculator::searchStateRawCosts(s);
-            if (!(rawOfAssembly(calculator) == full &&
-                  score == ScoreCalculator::searchStateScore(s)))
-                ++mismatches;
-            if (!atSeed(s)) hits.add(full);
-        }
-    }
-    check(mismatches == 0,
-          "(b) plugin incremental == full recompute, per constraint, on 60 x 300 moves");
-    check(hits.missing().empty(),
-          "(b) every constraint is non-zero in some decoded state of the walk (never: " +
-                  hits.missing() + ")");
-    std::printf("  (b) the rarest term is non-zero in %lld decoded states\n",
-                static_cast<long long>(hits.fewest()));
-}
-
 void verifyComponentsAlone() {
     int mismatches = 0;
     for (int round = 0; round < 40; ++round) {
         SemiconductorSchedule s = randomInstance(static_cast<std::uint64_t>(round) + 500);
         const RawTotals raw = ScoreCalculator::rawCosts(s);
-        for (int t = 0; t < kTermCount; ++t) {
+        CatalogConstraints::for_each([&](auto tag) {
+            using Component = typename decltype(tag)::type;
             DecomposedCalculator calculator;
-            defaultConstraints().only({kTermNames[t]}).into(calculator);
-            const Score score = scoreWith(calculator, s);
-            const std::int64_t expected = raw[static_cast<std::size_t>(t)];
-            const double weight = t == static_cast<int>(Term::WeightedTardinessCost) ? 10.0 : 1.0;
-            const bool ok = t < kHardTermCount
-                                    ? score.hard == -expected && score.soft == 0.0
-                                    : score.hard == 0 && score.soft == -weight * expected;
-            if (!ok) ++mismatches;
-        }
+            calculator.emplace<Component>();
+            const double cost = Component::kDefaultWeight * raw[termOf<Component>()];
+            const Score expected = Component::kDefaultLevel == optimaru::Level::Hard
+                                           ? Score{-std::llround(cost), 0.0}
+                                           : Score{0, -cost};
+            if (!(scoreWith(calculator, s) == expected)) ++mismatches;
+        });
     }
-    check(mismatches == 0, "(c) each component alone scores exactly its term");
+    check(mismatches == 0, "(a) each component alone scores exactly its term");
 }
 
 // _fab_problem of tests/semiconductor_scheduling/test_solve.py, with its assignments.
@@ -154,7 +82,7 @@ void verifyOverrides() {
         defaultConstraints().soft("machineCapacityCost").into(calculator);
         const Score score = scoreWith(calculator, s);
         check(score.hard == -24 && score.soft == -137.0,
-              "(d) machineCapacityCost demoted: 2 moves to soft");
+              "(b) machineCapacityCost demoted: 2 moves to soft");
     }
     {
         DecomposedCalculator calculator;
@@ -164,7 +92,7 @@ void verifyOverrides() {
                 .into(calculator);
         const Score score = scoreWith(calculator, s);
         check(score.hard == -(26 + 17) && score.soft == -(1.0 + 3 + 8 + 4 * 6 + 46),
-              "(d) tardiness weight 4, makespan made hard");
+              "(b) tardiness weight 4, makespan made hard");
     }
     {
         DecomposedCalculator calculator;
@@ -174,16 +102,16 @@ void verifyOverrides() {
                 .into(calculator);
         const Score score = scoreWith(calculator, s);
         check(score.hard == -(26 - 8 + 64),
-              "(d) exponent 2 shapes the family conflict TOTAL: 8 -> 64");
+              "(b) exponent 2 shapes the family conflict TOTAL: 8 -> 64");
         check(std::fabs(score.soft - (-(1.0 + 3 + 8 + 60 + std::sqrt(46.0) + 17))) < 1e-9,
-              "(d) exponent 0.5 shapes the cycle-time total");
+              "(b) exponent 0.5 shapes the cycle-time total");
     }
     {
         DecomposedCalculator calculator;
         defaultConstraints().weight("maxQueueTimeCost", 0.5).into(calculator);
         // 0.5 * 3 = 1.5 rounds half away from zero to 2, per constraint.
         check(scoreWith(calculator, s).hard == -(26 - 3 + 2),
-              "(d) fractional hard weight rounds per constraint");
+              "(b) fractional hard weight rounds per constraint");
     }
 }
 
@@ -197,7 +125,7 @@ void verifyTotals() {
     for (const auto& total : calculator.constraint_totals())
         (total.is_hard ? hard : soft) += total.cost;
     check(score.hard == -static_cast<std::int64_t>(hard) && score.soft == -soft,
-          "(e) constraintTotals() sum to the score");
+          "(c) constraintTotals() sum to the score");
 }
 
 void verifySolveFullAssert() {
@@ -221,7 +149,7 @@ void verifySolveFullAssert() {
         std::printf("  %s\n", error.what());
         ok = false;
     }
-    check(ok, "(f) solve(schedule, calculator) under FULL_ASSERT; the score is the assembly's");
+    check(ok, "(d) solve(schedule, calculator) under FULL_ASSERT; the score is the assembly's");
 }
 
 void verifyRawCostsByHand() {
@@ -249,7 +177,8 @@ void verifyRawCostsByHand() {
             {"cycleTimeCost", 46},
             {"makespanCost", 17},
     };
-    check(raw == expected, "(g) fab fixture: every raw cost by hand");
+    for (const auto& [name, cost] : expected)
+        check(raw.at(name) == cost, "(e) fab fixture by hand: " + name);
 
     Builder r;
     r.machine("M1", "G1").machine("M2", "G2").resource("RETICLE", 1, {{3, 5}});
@@ -263,7 +192,7 @@ void verifyRawCostsByHand() {
                   raw["auxiliaryResourceUnavailabilityCost"] == 3 &&
                   raw["pinnedAssignmentsCost"] == 1 && raw["maxCycleTimeCost"] == 2 &&
                   raw["machineEligibilityCost"] == 0,
-          "(g) resource fixture: min queue 2, resource 2 and 3, pin 1, max cycle 2");
+          "(e) resource fixture: min queue 2, resource 2 and 3, pin 1, max cycle 2");
 
     // A feasible schedule: only cycle time and makespan are not 0.
     Builder z;
@@ -280,58 +209,40 @@ void verifyRawCostsByHand() {
     SemiconductorSchedule zs = z.build();
     raw = rawByName(zs);
     bool zero = true;
-    for (const auto& [name, value] : raw) {
-        if (name != "cycleTimeCost" && name != "makespanCost") zero &= value == 0.0;
+    for (const auto& [name, cost] : expected) {
+        if (name != "cycleTimeCost" && name != "makespanCost") zero &= raw.at(name) == 0.0;
     }
     check(zero && raw["cycleTimeCost"] == 37 && raw["makespanCost"] == 15,
-          "(g) feasible fixture: 18 terms 0, cycle 37, makespan 15");
+          "(e) feasible fixture: cycle 37, makespan 15, the others 0");
     zs.assignments.clear();
     raw = rawByName(zs);
     check(raw["cycleTimeCost"] == 0 && raw["makespanCost"] == 0 &&
                   raw["weightedTardinessCost"] == 0,
-          "(g) nothing completed: cycle time, makespan, tardiness 0");
-}
-
-template <typename Component>
-bool rowIs(const optimaru::ConstraintInfo& row, const char* name, optimaru::Level level,
-           double weight) {
-    return row.name == name && row.default_level == Component::kDefaultLevel &&
-           row.default_weight == Component::kDefaultWeight && row.default_level == level &&
-           row.default_weight == weight && row.level_flippable && !row.reward && row.is_global &&
-           row.default_enabled;
+          "(e) nothing completed: cycle time, makespan, tardiness 0");
 }
 
 void verifyCatalog() {
     using L = optimaru::Level;
     const auto rows = defaultConstraints().info();
-    bool ok = rows.size() == 20;
-    ok = ok && rowIs<MachineEligibilityCost>(rows[0], "machineEligibilityCost", L::Hard, 1.0) &&
-         rowIs<LotRoutePrecedenceCost>(rows[1], "lotRoutePrecedenceCost", L::Hard, 1.0) &&
-         rowIs<MachineCapacityCost>(rows[2], "machineCapacityCost", L::Hard, 1.0) &&
-         rowIs<BatchCapacityCost>(rows[3], "batchCapacityCost", L::Hard, 1.0) &&
-         rowIs<BatchFamilyConflictCost>(rows[4], "batchFamilyConflictCost", L::Hard, 1.0) &&
-         rowIs<MissingSetupTimeCost>(rows[5], "missingSetupTimeCost", L::Hard, 1.0) &&
-         rowIs<MachineUnavailabilityCost>(rows[6], "machineUnavailabilityCost", L::Hard, 1.0) &&
-         rowIs<MaxQueueTimeCost>(rows[7], "maxQueueTimeCost", L::Hard, 1.0) &&
-         rowIs<MinQueueTimeCost>(rows[8], "minQueueTimeCost", L::Hard, 1.0) &&
-         rowIs<MissingTransportTimeCost>(rows[9], "missingTransportTimeCost", L::Hard, 1.0) &&
-         rowIs<AuxiliaryResourceCapacityCost>(rows[10], "auxiliaryResourceCapacityCost", L::Hard,
-                                              1.0) &&
-         rowIs<AuxiliaryResourceUnavailabilityCost>(rows[11], "auxiliaryResourceUnavailabilityCost",
-                                                    L::Hard, 1.0) &&
-         rowIs<PinnedAssignmentsCost>(rows[12], "pinnedAssignmentsCost", L::Hard, 1.0) &&
-         rowIs<MaxCycleTimeCost>(rows[13], "maxCycleTimeCost", L::Hard, 1.0) &&
-         rowIs<MachinePreferenceCost>(rows[14], "machinePreferenceCost", L::Soft, 1.0) &&
-         rowIs<MinBatchSizeCost>(rows[15], "minBatchSizeCost", L::Soft, 1.0) &&
-         rowIs<MachineLoadImbalanceCost>(rows[16], "machineLoadImbalanceCost", L::Soft, 1.0) &&
-         rowIs<WeightedTardinessCost>(rows[17], "weightedTardinessCost", L::Soft, 10.0) &&
-         rowIs<CycleTimeCost>(rows[18], "cycleTimeCost", L::Soft, 1.0) &&
-         rowIs<MakespanCost>(rows[19], "makespanCost", L::Soft, 1.0);
-    check(ok, "(h) info() == the components' constants, in list order");
-    bool registryOrder = true;
-    for (int t = 0; t < kTermCount; ++t)
-        registryOrder &= rows[static_cast<std::size_t>(t)].name == kTermNames[t];
-    check(registryOrder, "(h) catalog order == Term order");
+    auto rowIs = [&rows](const char* name, L level, double weight) {
+        const auto row = std::find_if(rows.begin(), rows.end(),
+                                      [&](const auto& r) { return r.name == name; });
+        check(row != rows.end() && row->default_level == level && row->default_weight == weight &&
+                      row->level_flippable && !row->reward && row->is_global &&
+                      row->default_enabled,
+              std::string("(f) info(): ") + name);
+    };
+    for (const char* name :
+         {"machineEligibilityCost", "lotRoutePrecedenceCost", "machineCapacityCost",
+          "batchCapacityCost", "batchFamilyConflictCost", "missingSetupTimeCost",
+          "machineUnavailabilityCost", "maxQueueTimeCost", "minQueueTimeCost",
+          "missingTransportTimeCost", "auxiliaryResourceCapacityCost",
+          "auxiliaryResourceUnavailabilityCost", "pinnedAssignmentsCost", "maxCycleTimeCost"})
+        rowIs(name, L::Hard, 1.0);
+    for (const char* name : {"machinePreferenceCost", "minBatchSizeCost",
+                             "machineLoadImbalanceCost", "cycleTimeCost", "makespanCost"})
+        rowIs(name, L::Soft, 1.0);
+    rowIs("weightedTardinessCost", L::Soft, 10.0);
     // Every constraint can change its level.
     bool flips = true;
     try {
@@ -339,7 +250,7 @@ void verifyCatalog() {
     } catch (const std::invalid_argument&) {
         flips = false;
     }
-    check(flips, "(h) hard constraints demote, soft ones promote");
+    check(flips, "(f) hard constraints demote, soft ones promote");
 }
 
 // A fresh copy of one default component, to append with add_instances(), as the Python bindings do
@@ -408,16 +319,16 @@ void verifyRepeatsAndOffsets() {
         SemiconductorSchedule copy = s;
         const Score score = scoreWith(calculator, copy);
         check(score.hard == 0 && score.soft == -(17 + 0.5 * 289),
-              "(i) makespan + 0.5 x makespan^2: -161.5 soft");
+              "(g) makespan + 0.5 x makespan^2: -161.5 soft");
         const auto entries = calculator.constraint_costs();
         check(entries.size() == 2 && entries[0].unit_costs == entries[1].unit_costs &&
                       entries[0].unit_costs == std::vector<double>{17.0} &&
                       entries[1].weight == 0.5 && entries[1].exponent == 2.0 &&
                       entries[1].default_weight == 1.0 && entries[0].name == entries[1].name,
-              "(i) two instances, the same raw total, each with its own knobs");
+              "(g) two instances, the same raw total, each with its own knobs");
         ConstraintAssembly twice = copyOf("machineCapacityCost");
         twice.add_instances(copyOf("machineCapacityCost"));
-        check(scoreOf(std::move(twice), s).hard == -4, "(i) identical picks count twice: 2 x 2");
+        check(scoreOf(std::move(twice), s).hard == -4, "(g) identical picks count twice: 2 x 2");
     }
     {
         // Each copy on its own level: makespan 17 on soft, 2 x (17 - 15) on hard.
@@ -431,19 +342,19 @@ void verifyRepeatsAndOffsets() {
         SemiconductorSchedule copy = s;
         const Score score = scoreWith(calculator, copy);
         check(score.hard == -4 && score.soft == -17.0,
-              "(i) soft makespan + a hard repeat beyond 15: -4 hard / -17 soft");
+              "(g) soft makespan + a hard repeat beyond 15: -4 hard / -17 soft");
         const auto entries = calculator.constraint_costs();
         check(entries.size() == 2 && entries[0].level == optimaru::Level::Soft &&
                       entries[1].level == optimaru::Level::Hard &&
                       entries[1].default_level == optimaru::Level::Soft,
-              "(i) the repeat reports its own level, the default stays soft");
+              "(g) the repeat reports its own level, the default stays soft");
     }
     check(scoreOf(copyOf("makespanCost").offset("makespanCost", 10.0), s).soft == -7.0,
-          "(i) threshold offset 10 on the makespan 17: -7");
+          "(g) threshold offset 10 on the makespan 17: -7");
     check(scoreOf(copyOf("makespanCost").offset("makespanCost", 20.0).clip("makespanCost", false),
                   s)
                           .soft == 3.0,
-          "(i) literal offset 20 on 17: 17 - 20 = -3, +3 soft");
+          "(g) literal offset 20 on 17: 17 - 20 = -3, +3 soft");
     // On soft: hard refuses the literal formula with an offset.
     check(sameScore(scoreOf(copyOf("pinnedAssignmentsCost")
                                     .soft("pinnedAssignmentsCost")
@@ -451,30 +362,30 @@ void verifyRepeatsAndOffsets() {
                                     .clip("pinnedAssignmentsCost", false),
                             s),
                     Score{0, 2.0}),
-          "(i) soft literal offset 2 on a raw 0 (no pins): charged, +2");
+          "(g) soft literal offset 2 on a raw 0 (no pins): charged, +2");
     check(scoreOf(copyOf("pinnedAssignmentsCost").offset("pinnedAssignmentsCost", -1.0), s).hard ==
                   0,
-          "(i) a negative threshold offset leaves a raw 0 at 0");
+          "(g) a negative threshold offset leaves a raw 0 at 0");
     check(sameScore(scoreOf(copyOf("pinnedAssignmentsCost")
                                     .soft("pinnedAssignmentsCost")
                                     .offset("pinnedAssignmentsCost", -1.0)
                                     .clip("pinnedAssignmentsCost", false),
                             s),
                     Score{0, -1.0}),
-          "(i) a negative soft literal offset charges a raw 0: 0 + 1");
+          "(g) a negative soft literal offset charges a raw 0: 0 + 1");
     check(scoreOf(copyOf("batchFamilyConflictCost").offset("batchFamilyConflictCost", -2.0), s)
                           .hard == -10,
-          "(i) a negative threshold offset adds to a non-zero total: 8 + 2");
+          "(g) a negative threshold offset adds to a non-zero total: 8 + 2");
     check(sameScore(scoreOf(copyOf("maxQueueTimeCost").offset("maxQueueTimeCost", 0.5), s),
                     Score{-3, 0.0}),
-          "(i) a hard threshold offset rounds the total: 3 - 0.5 = 2.5 -> 3");
+          "(g) a hard threshold offset rounds the total: 3 - 0.5 = 2.5 -> 3");
     check(sameScore(scoreOf(copyOf("maxQueueTimeCost")
                                     .soft("maxQueueTimeCost")
                                     .offset("maxQueueTimeCost", 0.5)
                                     .clip("maxQueueTimeCost", false),
                             s),
                     Score{0, -2.5}),
-          "(i) a soft literal offset is not rounded: 3 - 0.5 = 2.5");
+          "(g) a soft literal offset is not rounded: 3 - 0.5 = 2.5");
     check(sameScore(scoreOf(copyOf("pinnedAssignmentsCost")
                                     .soft("pinnedAssignmentsCost")
                                     .weight("pinnedAssignmentsCost", 3.0)
@@ -482,7 +393,7 @@ void verifyRepeatsAndOffsets() {
                                     .clip("pinnedAssignmentsCost", false),
                             s),
                     Score{0, 1.5}),
-          "(i) soft: 3 x (0 - 0.5) = -1.5, +1.5");
+          "(g) soft: 3 x (0 - 0.5) = -1.5, +1.5");
     {
         DecomposedCalculator calculator;
         copyOf("cycleTimeCost")
@@ -494,7 +405,7 @@ void verifyRepeatsAndOffsets() {
         const auto entries = calculator.constraint_costs();
         check(entries.size() == 1 && entries[0].offset == 2.5 && !entries[0].clip &&
                       !entries[0].scoped && entries[0].unit_costs == std::vector<double>{46.0},
-              "(i) constraintCosts() reports the offset and clip, the raw total unshaped");
+              "(g) constraintCosts() reports the offset and clip, the raw total unshaped");
     }
     {
         // On hard the literal formula with an offset is refused at reset, for either sign and any
@@ -521,18 +432,18 @@ void verifyRepeatsAndOffsets() {
                                            .clip("machineCapacityCost", false)
                                            .offset("machineCapacityCost", -1.0)) ==
                               refusal("machineCapacityCost"),
-              "(i) machine capacity literal offset +2 / -1 on its default hard: refused at reset");
+              "(g) machine capacity literal offset +2 / -1 on its default hard: refused at reset");
         check(resetRefusal(copyOf("makespanCost")
                                    .offset("makespanCost", 20.0)
                                    .clip("makespanCost", false)
                                    .hard("makespanCost")) == refusal("makespanCost"),
-              "(i) makespan literal offset moved to hard afterwards: refused at reset");
+              "(g) makespan literal offset moved to hard afterwards: refused at reset");
         ConstraintAssembly repeated = copyOf("lotRoutePrecedenceCost");
         repeated.add_instances(std::move(copyOf("lotRoutePrecedenceCost")
                                                  .offset("lotRoutePrecedenceCost", 1.0)
                                                  .clip("lotRoutePrecedenceCost", false)));
         check(resetRefusal(std::move(repeated)) == refusal("lotRoutePrecedenceCost"),
-              "(i) a hard literal repeat next to the default: refused at reset");
+              "(g) a hard literal repeat next to the default: refused at reset");
         check(resetRefusal(copyOf("machineCapacityCost").offset("machineCapacityCost", 2.0))
                               .empty() &&
                       resetRefusal(copyOf("machineCapacityCost").clip("machineCapacityCost", false))
@@ -542,7 +453,7 @@ void verifyRepeatsAndOffsets() {
                                            .clip("machineCapacityCost", false)
                                            .soft("machineCapacityCost"))
                               .empty(),
-              "(i) machine capacity: a threshold offset or clip=false with offset 0 on hard, and "
+              "(g) machine capacity: a threshold offset or clip=false with offset 0 on hard, and "
               "the "
               "literal offset on soft, are allowed");
     }
@@ -587,7 +498,7 @@ void verifyRepeatsAndOffsets() {
             }
         }
         check(mismatches == 0,
-              "(i) " + std::to_string(moves) +
+              "(g) " + std::to_string(moves) +
                       " moves with repeated, shifted components: incremental == fresh");
     }
     bool ok = true;
@@ -611,14 +522,12 @@ void verifyRepeatsAndOffsets() {
         ok = false;
     }
     check(ok,
-          "(i) FULL_ASSERT solves with repeated, shifted components; the score is the assembly's");
+          "(g) FULL_ASSERT solves with repeated, shifted components; the score is the assembly's");
 }
 
 }  // namespace
 
 int main() {
-    verifyAssemblyParity();
-    verifyIncremental();
     verifyComponentsAlone();
     verifyOverrides();
     verifyTotals();

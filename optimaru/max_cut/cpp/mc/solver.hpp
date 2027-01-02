@@ -3,7 +3,9 @@
 
 #include <utility>
 
+#include "mc/catalog/moves.hpp"
 #include "mc/model/domain.hpp"
+#include "optimaru/move/custom/own_moves.hpp"
 #include "optimaru/score/calculation/decomposed_objective.hpp"
 #include "optimaru/solution/editor.hpp"
 #include "optimaru/solver_config.hpp"
@@ -34,6 +36,9 @@ public:
 
         // Weight of the best-improvement descent. 0 = off; ignored with an exact size.
         double descent_weight = 0.0;
+
+        // The moves of move/custom/, each with its own switch. There are none yet.
+        optimaru::OwnMoves<CatalogMoves> own_moves;
     };
 
     Solver() = default;
@@ -57,6 +62,12 @@ public:
 
 private:
     Config config_;
+};
+
+// What a move's `from(context)` can read (optimaru/move/custom/own_moves.hpp).
+struct MoveContext {
+    const Solver::Config& config;
+    const MaxCutProblem& problem;  // every vertex has a side. A move keeps an exactSize()
 };
 
 }  // namespace mc

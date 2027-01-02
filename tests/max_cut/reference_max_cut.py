@@ -18,7 +18,7 @@ import math
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-#: In the engine's catalog order.
+#: Every constraint of the oracle.
 REFERENCE_NAMES = (
     "fixed_partition",
     "same_partition_pairs",

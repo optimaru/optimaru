@@ -10,13 +10,8 @@
 #include "fl/constraints.hpp"
 #include "fl/score/calculation/score_calculator.hpp"
 #include "fl/move/custom/facility_plan.hpp"
-#include "fl/move/custom/close_facility_move.hpp"
-#include "fl/move/custom/swap_facility_move.hpp"
-#include "fl/move/custom/open_facility_move.hpp"
-#include "fl/move/custom/resite_facilities_move.hpp"
 #include "optimaru/solver.hpp"
 #include "optimaru/settings.hpp"
-#include "optimaru/move/custom/operators.hpp"
 #include "optimaru/utils/random.hpp"
 
 // A build's own moves (docs/build-extensions.md, "A build's own moves"). This repository has none.
@@ -27,38 +22,6 @@
 namespace fl {
 
 namespace {
-
-// The use case's own moves (in Python: config.custom_moves), entries of the step's move table
-// (core/optimaru/move/move_table.hpp). To add one: write it in move/custom/ and register it here,
-// behind a switch of the Config.
-void registerMoves(optimaru::Solver<FacilityLocationProblem>& engine, const Solver::Config& config,
-                   const FacilityLocationProblem& problem,
-                   const std::shared_ptr<std::vector<int>>& preference, int preferenceKeep) {
-    if (preference && config.close_facility_moves) {
-        engine.add_move_operator(std::make_unique<CloseFacilityMove>(
-                preference, preferenceKeep, config.close_facility_migrate_probability));
-    }
-    int reach = 0;
-    std::shared_ptr<std::vector<int>> nearest;
-    if ((preference && (config.swap_facility_moves || config.resite_facility_moves)) ||
-        config.open_facility_moves) {
-        reach = pullReach(problem);
-        nearest = buildNearestConsumers(problem, reach);
-    }
-    if (preference && config.swap_facility_moves) {
-        engine.add_move_operator(
-                std::make_unique<SwapFacilityMove>(preference, preferenceKeep, nearest, reach));
-    }
-    if (preference && config.resite_facility_moves) {
-        const int wide = std::min(problem.facilityCount(), ResiteFacilitiesMove::kSurroundings);
-        engine.add_move_operator(std::make_unique<ResiteFacilitiesMove>(
-                preference, preferenceKeep, buildFacilityPreference(problem, wide), wide, nearest,
-                reach));
-    }
-    if (config.open_facility_moves) {
-        engine.add_move_operator(std::make_unique<OpenFacilityMove>(nearest, reach));
-    }
-}
 
 // The search of both solve() overloads, on the default assembly or the caller's.
 void runEngine(const Solver::Config& config, FacilityLocationProblem& problem,
@@ -89,23 +52,13 @@ void runEngine(const Solver::Config& config, FacilityLocationProblem& problem,
         };
     }
 
-    // Where the custom moves look for a new facility for a consumer. A list of length 0
-    // (close_facility_keep) leaves them out.
-    const int preferenceKeep = std::min(config.close_facility_keep, problem.facilityCount());
-    std::shared_ptr<std::vector<int>> preference;
-    if ((config.close_facility_moves || config.swap_facility_moves ||
-         config.resite_facility_moves) &&
-        preferenceKeep > 0)
-        preference = buildFacilityPreference(problem, preferenceKeep);
+    NearestLists nearest(problem);
 
     // A change move draws one of the consumer's nearest facilities (-1 = the engine's uniform
     // draw).
-    std::shared_ptr<std::vector<int>> valuePreference;
     const int valueKeep = std::min(config.value_recommender_keep, problem.facilityCount());
     if (config.value_recommender_probability > 0.0 && valueKeep > 0) {
-        valuePreference = (valueKeep == preferenceKeep && preference)
-                                  ? preference
-                                  : buildFacilityPreference(problem, valueKeep);
+        const NearestLists::List valuePreference = nearest.facilities(valueKeep);
         const double p = config.value_recommender_probability;
         engineConfig.selection.value_hint = [valuePreference, valueKeep, p](
                                                     std::mt19937_64& rng, int entityIndex) -> int {
@@ -117,7 +70,8 @@ void runEngine(const Solver::Config& config, FacilityLocationProblem& problem,
 
     optimaru::Solver<FacilityLocationProblem> engine(std::move(engineConfig));
     if (config.stop_flag) engine.share_stop_flag(config.stop_flag);
-    registerMoves(engine, config, problem, preference, preferenceKeep);
+    const int keep = std::min(config.close_facility_keep, problem.facilityCount());
+    optimaru::add_own_moves(engine, config, MoveContext{config, problem, nearest, keep});
     engine.solve(problem, calculator);
 }
 

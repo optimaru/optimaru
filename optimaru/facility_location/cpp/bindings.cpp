@@ -155,19 +155,15 @@ PYBIND11_MODULE(_core, m) {
             },
             py::arg("problem"), "Full recompute of the score (also stores problem.score).");
 
-    optimaru::python::bind_solver_config(
-            py::class_<Solver::Config>(m, "SolverConfig", py::module_local()))
+    opy::bind_own_moves(opy::bind_solver_config(
+                                py::class_<Solver::Config>(m, "SolverConfig", py::module_local())))
             .def(py::init<>())
             // Weight of the best-improvement descent. 0 = off.
             .def_readwrite("strategies.descent_weight", &Solver::Config::descent_weight)
             .def_readwrite("custom_moves.share", &Solver::Config::custom_move_probability)
-            .def_readwrite("custom_moves.close_facility", &Solver::Config::close_facility_moves)
             .def_readwrite("custom_moves.close_facility_keep", &Solver::Config::close_facility_keep)
             .def_readwrite("custom_moves.close_facility_migrate_probability",
                            &Solver::Config::close_facility_migrate_probability)
-            .def_readwrite("custom_moves.open_facility", &Solver::Config::open_facility_moves)
-            .def_readwrite("custom_moves.resite_facility", &Solver::Config::resite_facility_moves)
-            .def_readwrite("custom_moves.swap_facility", &Solver::Config::swap_facility_moves)
             .def_readwrite("moves.change_weight", &Solver::Config::change_weight)
             .def_readwrite("moves.swap_weight", &Solver::Config::swap_weight)
             .def_readwrite("selection.nearby_size", &Solver::Config::nearby_size)

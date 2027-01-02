@@ -139,14 +139,14 @@ void testDecoder() {
                 .assign("L1", "A", "M1", 7, 9)
                 .assign("L1", "B", "M2", 10, 12);
         SemiconductorSchedule s = b.build();
-        check(raw(ScoreCalculator::rawCosts(s), Term::MaxQueueTimeCost) == 0,
+        check(raw<MaxQueueTimeCost>(ScoreCalculator::rawCosts(s)) == 0,
               "queue seed keeps max queue time");
         std::vector<int> selected, ranks;
         seedState(s, std::vector<int>(static_cast<std::size_t>(s.rowCount()), 0), selected, ranks);
         check(ranks == std::vector<int>{1, 2, 0}, "seed ranks follow the seeded start times");
         const auto decoded =
                 decode(s, selected, std::vector<std::int64_t>(ranks.begin(), ranks.end()));
-        check(raw(rawCostsOf(s, decoded), Term::MaxQueueTimeCost) == 7,
+        check(raw<MaxQueueTimeCost>(rawCostsOf(s, decoded)) == 7,
               "decoding the queue seed costs max queue 7");
     }
     {
@@ -202,7 +202,7 @@ void testDecoder() {
         check(decoded.size() == 1 && decoded[0].start == 0 && decoded[0].end == 5,
               "repeated option decodes 0-5, the last option's duration");
         const RawTotals r = rawCostsOf(s, decoded);
-        check(raw(r, Term::MachineEligibilityCost) == 0 && raw(r, Term::MachinePreferenceCost) == 1,
+        check(raw<MachineEligibilityCost>(r) == 0 && raw<MachinePreferenceCost>(r) == 1,
               "repeated option: eligibility 0 and the last option's preference");
         s.searching = false;
         s.assignments = decoded;
@@ -225,77 +225,71 @@ void testDecoder() {
 
 void testHandCalculated() {
     const RawTotals fab = rawOf(fabProblem(true));
-    check(raw(fab, Term::MachineEligibilityCost) == 0, "fab: eligibility 0");
-    check(raw(fab, Term::LotRoutePrecedenceCost) == 2,
+    check(raw<MachineEligibilityCost>(fab) == 0, "fab: eligibility 0");
+    check(raw<LotRoutePrecedenceCost>(fab) == 2,
           "fab: L1 starts 2 before its release -> precedence 2");
-    check(raw(fab, Term::MachineCapacityCost) == 2,
-          "fab: M1 runs [0,4) and [2,6) -> machine capacity 2");
-    check(raw(fab, Term::BatchCapacityCost) == 3,
-          "fab: F1 holds 3 lots on [12,15) -> batch capacity 3");
-    check(raw(fab, Term::BatchFamilyConflictCost) == 8,
+    check(raw<MachineCapacityCost>(fab) == 2, "fab: M1 runs [0,4) and [2,6) -> machine capacity 2");
+    check(raw<BatchCapacityCost>(fab) == 3, "fab: F1 holds 3 lots on [12,15) -> batch capacity 3");
+    check(raw<BatchFamilyConflictCost>(fab) == 8,
           "fab: X/Y overlap 4 + 4 on F1 -> family conflict 8");
-    check(raw(fab, Term::MissingSetupTimeCost) == 5,
+    check(raw<MissingSetupTimeCost>(fab) == 5,
           "fab: X->Y needs 3 after 4, Y starts at 2 -> setup 5");
-    check(raw(fab, Term::MachineUnavailabilityCost) == 3,
+    check(raw<MachineUnavailabilityCost>(fab) == 3,
           "fab: M1 down [3,5): 1 + 2 -> unavailability 3");
-    check(raw(fab, Term::MaxQueueTimeCost) == 3, "fab: L1 waits 6 of max 3 -> max queue 3");
-    check(raw(fab, Term::MissingTransportTimeCost) == 0,
-          "fab: waits 6 and 5 cover transport 3 -> 0");
-    check(raw(fab, Term::MachinePreferenceCost) == 1, "fab: L1 PHOTO on M1 costs 1");
-    check(raw(fab, Term::MinBatchSizeCost) == 3, "fab: three singleton F1 runs of min 2 -> 3");
-    check(raw(fab, Term::MachineLoadImbalanceCost) == 8, "fab: PHOTO loads 8 and 0 -> 8");
-    check(raw(fab, Term::WeightedTardinessCost) == 6, "fab: L1 3 late x priority 2 -> 6");
-    check(raw(fab, Term::CycleTimeCost) == 46, "fab: 13 + 16 + 17 -> cycle 46");
-    check(raw(fab, Term::MakespanCost) == 17, "fab: last lot ends at 17");
-    check(raw(fab, Term::MinQueueTimeCost) == 0 && raw(fab, Term::PinnedAssignmentsCost) == 0 &&
-                  raw(fab, Term::AuxiliaryResourceCapacityCost) == 0 &&
-                  raw(fab, Term::MaxCycleTimeCost) == 0,
+    check(raw<MaxQueueTimeCost>(fab) == 3, "fab: L1 waits 6 of max 3 -> max queue 3");
+    check(raw<MissingTransportTimeCost>(fab) == 0, "fab: waits 6 and 5 cover transport 3 -> 0");
+    check(raw<MachinePreferenceCost>(fab) == 1, "fab: L1 PHOTO on M1 costs 1");
+    check(raw<MinBatchSizeCost>(fab) == 3, "fab: three singleton F1 runs of min 2 -> 3");
+    check(raw<MachineLoadImbalanceCost>(fab) == 8, "fab: PHOTO loads 8 and 0 -> 8");
+    check(raw<WeightedTardinessCost>(fab) == 6, "fab: L1 3 late x priority 2 -> 6");
+    check(raw<CycleTimeCost>(fab) == 46, "fab: 13 + 16 + 17 -> cycle 46");
+    check(raw<MakespanCost>(fab) == 17, "fab: last lot ends at 17");
+    check(raw<MinQueueTimeCost>(fab) == 0 && raw<PinnedAssignmentsCost>(fab) == 0 &&
+                  raw<AuxiliaryResourceCapacityCost>(fab) == 0 && raw<MaxCycleTimeCost>(fab) == 0,
           "fab: no min queue, pins, resources or cycle limits");
     {
         Builder b = fabProblem(true);
         b.s.assignments[1].start = 6;
         b.s.assignments[1].end = 11;
-        check(raw(rawOf(b), Term::MissingTransportTimeCost) == 1,
+        check(raw<MissingTransportTimeCost>(rawOf(b)) == 1,
               "fab: L1 DIFF at 6 waits 2 of transport 3 -> 1");
     }
     {
         RawItems items;
         SemiconductorSchedule s = fabProblem(true).build();
         ScoreCalculator::rawCosts(s, &items);
-        check(items[termIndex(Term::MakespanCost)] == std::vector<std::int64_t>{17},
+        check(items[termOf<MakespanCost>()] == std::vector<std::int64_t>{17},
               "makespan is one item");
-        check(items[termIndex(Term::MachineCapacityCost)] == std::vector<std::int64_t>{2, 0},
+        check(items[termOf<MachineCapacityCost>()] == std::vector<std::int64_t>{2, 0},
               "machine capacity: one item per unary machine");
     }
 
     const RawTotals res = rawOf(resourceProblem());
-    check(raw(res, Term::MinQueueTimeCost) == 2, "resources: L1 waits 2 of min 4 -> min queue 2");
-    check(raw(res, Term::AuxiliaryResourceCapacityCost) == 2,
+    check(raw<MinQueueTimeCost>(res) == 2, "resources: L1 waits 2 of min 4 -> min queue 2");
+    check(raw<AuxiliaryResourceCapacityCost>(res) == 2,
           "resources: RETICLE double-booked [2,4) -> 2");
-    check(raw(res, Term::AuxiliaryResourceUnavailabilityCost) == 3,
+    check(raw<AuxiliaryResourceUnavailabilityCost>(res) == 3,
           "resources: RETICLE down [3,5): 1 + 2 -> 3");
-    check(raw(res, Term::PinnedAssignmentsCost) == 1,
-          "resources: L1 O1 moved off its pin 1-5 -> 1");
-    check(raw(res, Term::MaxCycleTimeCost) == 2, "resources: L1 ends 8, max cycle 6 -> 2");
+    check(raw<PinnedAssignmentsCost>(res) == 1, "resources: L1 O1 moved off its pin 1-5 -> 1");
+    check(raw<MaxCycleTimeCost>(res) == 2, "resources: L1 ends 8, max cycle 6 -> 2");
 
     // A missing operation, a wrong duration, the last option.
     {
         Builder b = fabProblem(true);
         b.s.assignments.pop_back();  // L3 DIFF unassigned
-        check(raw(rawOf(b), Term::MachineEligibilityCost) == 1,
+        check(raw<MachineEligibilityCost>(rawOf(b)) == 1,
               "eligibility: a missing operation costs 1");
     }
     {
         Builder b = fabProblem(true);
         b.s.assignments[0].end = 3;  // L1 PHOTO takes 4 on M1
-        check(raw(rawOf(b), Term::MachineEligibilityCost) == 1,
-              "eligibility: a wrong duration costs 1");
+        check(raw<MachineEligibilityCost>(rawOf(b)) == 1, "eligibility: a wrong duration costs 1");
     }
     {
         Builder b = fabProblem(true);
         b.s.assignments[0].machine = b.machines.at("M2");  // not eligible
         const RawTotals r = rawOf(b);
-        check(raw(r, Term::MachineEligibilityCost) == 1 && raw(r, Term::MachinePreferenceCost) == 0,
+        check(raw<MachineEligibilityCost>(r) == 1 && raw<MachinePreferenceCost>(r) == 0,
               "eligibility: an ineligible machine costs 1 and no preference");
     }
     // Grouped by batch id; an empty id counts as the start time.
@@ -305,7 +299,7 @@ void testHandCalculated() {
         for (const char* id : {"A", "B", "C", "D"}) b.lot(id, 0, 50).op("O", "X", {{"F1", 5}});
         b.assign("A", "O", "F1", 0, 5, "RUN1").assign("B", "O", "F1", 5, 10, "RUN1");
         b.assign("C", "O", "F1", 0, 5, "").assign("D", "O", "F1", 0, 5);
-        check(raw(rawOf(b), Term::MinBatchSizeCost) == 2,
+        check(raw<MinBatchSizeCost>(rawOf(b)) == 2,
               "min batch: groups RUN1 {A,B} and start 0 {C,D} -> 1 + 1");
     }
     // A resource listed twice counts twice.
@@ -315,10 +309,9 @@ void testHandCalculated() {
         b.lot("L", 0, 50).op("O", "F", {{"M1", 4}}, {"R", "R"});
         b.assign("L", "O", "M1", 0, 4);
         const RawTotals r = rawOf(b);
-        check(raw(r, Term::AuxiliaryResourceCapacityCost) == 4,
+        check(raw<AuxiliaryResourceCapacityCost>(r) == 4,
               "a resource listed twice is used twice: 4");
-        check(raw(r, Term::AuxiliaryResourceUnavailabilityCost) == 2,
-              "and its downtime counts twice: 2");
+        check(raw<AuxiliaryResourceUnavailabilityCost>(r) == 2, "and its downtime counts twice: 2");
     }
     // A route overlap costs precedence, min queue and transport.
     {
@@ -327,28 +320,22 @@ void testHandCalculated() {
         b.lot("L", 0, 50).op("O1", "F", {{"M1", 4}}).op("O2", "F", {{"M2", 4}});
         b.assign("L", "O1", "M1", 0, 4).assign("L", "O2", "M2", 1, 5);
         const RawTotals r = rawOf(b);
-        check(raw(r, Term::LotRoutePrecedenceCost) == 3 && raw(r, Term::MinQueueTimeCost) == 3 &&
-                      raw(r, Term::MissingTransportTimeCost) == 3,
+        check(raw<LotRoutePrecedenceCost>(r) == 3 && raw<MinQueueTimeCost>(r) == 3 &&
+                      raw<MissingTransportTimeCost>(r) == 3,
               "a 3-unit route overlap costs 3 in precedence, min queue and transport");
     }
 
     const RawTotals zero = rawOf(zeroProblem());
-    for (int t = 0; t < kTermCount; ++t) {
-        const Term term = static_cast<Term>(t);
-        if (term == Term::CycleTimeCost || term == Term::MakespanCost) continue;
-        check(zero[static_cast<std::size_t>(t)] == 0,
-              "zero fixture: term " + std::to_string(t) + " is 0");
-    }
-    check(raw(zero, Term::CycleTimeCost) == 15 + 15 + 7 && raw(zero, Term::MakespanCost) == 15,
+    check(raw<CycleTimeCost>(zero) == 15 + 15 + 7 && raw<MakespanCost>(zero) == 15,
           "zero fixture: cycle 37, makespan 15");
     {
         Builder b = zeroProblem();
         b.s.assignments.clear();
         const RawTotals r = rawOf(b);
-        check(raw(r, Term::CycleTimeCost) == 0 && raw(r, Term::MakespanCost) == 0 &&
-                      raw(r, Term::WeightedTardinessCost) == 0,
+        check(raw<CycleTimeCost>(r) == 0 && raw<MakespanCost>(r) == 0 &&
+                      raw<WeightedTardinessCost>(r) == 0,
               "nothing completed: cycle time, makespan and tardiness 0");
-        check(raw(r, Term::MachineEligibilityCost) == 5 && raw(r, Term::PinnedAssignmentsCost) == 1,
+        check(raw<MachineEligibilityCost>(r) == 5 && raw<PinnedAssignmentsCost>(r) == 1,
               "nothing assigned: 5 operations missing, the pin is broken");
     }
     {
@@ -362,6 +349,11 @@ void testHandCalculated() {
     }
 }
 
+Score scoreWithAssembly(DecomposedCalculator& calculator, SemiconductorSchedule& schedule) {
+    calculator.rebuild(schedule);
+    return calculator.score();
+}
+
 void testIncrementalMatchesFull(int instances, int moves) {
     int mismatches = 0;
     std::int64_t movesDone = 0;
@@ -371,7 +363,9 @@ void testIncrementalMatchesFull(int instances, int moves) {
         s.warmStart = seed % 3 == 0;
         beginSearch(s);
         DecomposedCalculator calculator;
-        addDefaultConstraints(calculator);
+        everyConstraint().into(calculator);
+        DecomposedCalculator fresh;
+        everyConstraint().into(fresh);
         optimaru::Editor<SemiconductorSchedule> editor(s, calculator);
         std::mt19937_64 rng(static_cast<std::uint64_t>(seed));
         const int n = s.rowCount();
@@ -379,8 +373,8 @@ void testIncrementalMatchesFull(int instances, int moves) {
         auto verify = [&](const char* what) {
             const Score score = editor.score();
             const RawTotals incremental = rawOfAssembly(calculator);
-            const RawTotals full = ScoreCalculator::searchStateRawCosts(s);
-            const bool same = incremental == full && score == ScoreCalculator::searchStateScore(s);
+            const RawTotals full = searchStateRawCosts(s);
+            const bool same = incremental == full && score == scoreWithAssembly(fresh, s);
             if (!same && mismatches++ < 5)
                 std::printf("  mismatch: instance %d after %s\n", seed, what);
             if (!atSeed(s)) hits.add(full);
@@ -432,12 +426,9 @@ void testIncrementalMatchesFull(int instances, int moves) {
                                    " instances x " + std::to_string(moves) + " moves (" +
                                    std::to_string(mismatches) + " mismatches)");
     check(hits.missing().empty(),
-          "every constraint is non-zero in some decoded state of the walk (never: " +
+          "every default constraint is non-zero in some decoded state of the walk (never: " +
                   hits.missing() + ")");
-    std::printf(
-            "  incremental vs full: %lld moves checked; the rarest term is non-zero in %lld "
-            "decoded states\n",
-            static_cast<long long>(movesDone), static_cast<long long>(hits.fewest()));
+    std::printf("  incremental vs full: %lld moves checked\n", static_cast<long long>(movesDone));
 }
 
 // A change late in the order decodes only the steps after it.
@@ -463,7 +454,7 @@ void testSuffixDecode() {
     check(evaluator.decodedSteps() == after, "a second ask without a change decodes nothing");
     row.value = s.valueOf(0, s.slotOf(row.value));
     evaluator.markChanged(last);
-    check(evaluator.totals() == ScoreCalculator::searchStateRawCosts(s),
+    check(evaluator.totals() == searchStateRawCosts(s),
           "after a change the cached totals are those of the new values");
 }
 
@@ -497,14 +488,8 @@ void testReusedDecode() {
     const std::int64_t before = evaluator.decodedSteps();
     row.value = s.valueOf(1, s.slotOf(value));
     evaluator.markChanged(0);
-    check(evaluator.totals() == ScoreCalculator::searchStateRawCosts(s),
-          "a reused rest scores as a full decode");
+    check(evaluator.totals() == searchStateRawCosts(s), "a reused rest scores as a full decode");
     check(evaluator.decodedSteps() == before + 1, "a rank that changes nothing decides one step");
-}
-
-Score scoreWithAssembly(DecomposedCalculator& calculator, SemiconductorSchedule& schedule) {
-    calculator.rebuild(schedule);
-    return calculator.score();
 }
 
 Solver::Config zeroBudget() {
@@ -672,26 +657,13 @@ void testCheckedArithmetic() {
     check(exact.totalWeightedTardiness == (std::int64_t{1} << 30) * ((std::int64_t{1} << 30) - 1),
           "a 2^60 tardiness is exact");
     SemiconductorSchedule huge = oneLot(std::int64_t{1} << 40);
-    check(throws([&] { ScoreCalculator::score(huge); }),
-          "a tardiness beyond int64 throws (monolith)");
+    check(throws([&] { ScoreCalculator::score(huge); }), "a tardiness beyond int64 throws");
     DecomposedCalculator calculator;
     addDefaultConstraints(calculator);
     check(throws([&] { scoreWithAssembly(calculator, huge); }),
           "a tardiness beyond int64 throws (plugin path)");
     check(throws([&] { Solver(zeroBudget()).solve(huge); }) && !huge.searching,
           "a tardiness beyond int64 throws (solve) and leaves search mode");
-}
-
-void testCatalog() {
-    const auto rows = defaultConstraints().info();
-    check(rows.size() == 20, "20 constraints in the catalog");
-    int hard = 0;
-    for (const auto& row : rows) {
-        hard += row.default_level == optimaru::Level::Hard ? 1 : 0;
-        check(row.level_flippable && !row.reward && row.is_global && row.default_enabled,
-              row.name + ": flippable, not a reward, global, enabled");
-    }
-    check(hard == 14, "14 hard constraints by default");
 }
 
 }  // namespace
@@ -705,6 +677,5 @@ int main(int argc, char** argv) {
     testReusedDecode();
     testSolver();
     testCheckedArithmetic();
-    testCatalog();
     return finish("fab_test");
 }

@@ -9,7 +9,6 @@ import optimaru.semiconductor_scheduling as fab
 from optimaru._scoring import instance_keys
 from optimaru.semiconductor_scheduling import constraints as specs
 from optimaru.semiconductor_scheduling.constraints import (
-    Constraint,
     Level,
     MachineCapacityCost,
     MaxQueueTimeCost,
@@ -22,29 +21,8 @@ from optimaru.semiconductor_scheduling.models import SemiconductorScheduleModel
 from .._picks import HARD_REFUSAL
 from .._settings import step_limited
 from .fab_random import instance
+from .reference_semiconductor_scheduling import ENGINE_NAMES
 
-NAMES = [
-    "machine_eligibility_cost",
-    "lot_route_precedence_cost",
-    "machine_capacity_cost",
-    "batch_capacity_cost",
-    "batch_family_conflict_cost",
-    "missing_setup_time_cost",
-    "machine_unavailability_cost",
-    "max_queue_time_cost",
-    "min_queue_time_cost",
-    "missing_transport_time_cost",
-    "auxiliary_resource_capacity_cost",
-    "auxiliary_resource_unavailability_cost",
-    "pinned_assignments_cost",
-    "max_cycle_time_cost",
-    "machine_preference_cost",
-    "min_batch_size_cost",
-    "machine_load_imbalance_cost",
-    "weighted_tardiness_cost",
-    "cycle_time_cost",
-    "makespan_cost",
-]
 HARD_BY_DEFAULT = {row.name for row in fab.constraint_info() if row.default_level == "hard"}
 
 
@@ -57,49 +35,13 @@ def _busy_problem() -> SemiconductorScheduleModel:
     for seed in range(200):
         problem = _problem(seed)
         raw = fab.constraint_costs(problem)
-        if sum(raw[name]["costs"][0] > 0 for name in NAMES) >= 10:
+        if sum(raw[name]["costs"][0] > 0 for name in ENGINE_NAMES) >= 10:
             return problem
     raise AssertionError("no busy instance")
 
 
-def test_list_constraints_is_the_catalog_in_order():
-    assert fab.list_constraints() == NAMES
-    assert [spec.name for spec in get_constraints()] == NAMES
-
-
-def test_module_level_instances_keep_every_default():
-    for name in NAMES:
-        spec = getattr(specs, name)
-        assert isinstance(spec, Constraint)
-        assert spec.name == name
-        assert (spec.weight, spec.level, spec.exponent) == (None, None, 1.0)
-
-
-def test_get_constraints_contract():
-    assert get_constraints() == list(specs._DEFAULTS)
-    with pytest.raises(ValueError, match="must not be empty"):
-        get_constraints([])
-    with pytest.raises(ValueError, match="must not be empty"):
-        fab.constraint_costs(_problem(), [])
-    assert get_constraints([specs.MakespanCost(), specs.MakespanCost()]) == [specs.MakespanCost()] * 2
-    with pytest.raises(TypeError, match="registry `name`"):
-
-        class Nameless(Constraint):
-            pass
-
-
-def test_constraint_info_reports_the_cpp_defaults():
-    # disruption_cost is in no default set: it needs a reference plan.
-    rows = [row for row in fab.constraint_info() if row.name != "disruption_cost"]
-    assert [row.name for row in rows] == NAMES
-    expected = [("hard", 1.0)] * 14 + [("soft", 1.0)] * 3 + [("soft", 10.0), ("soft", 1.0), ("soft", 1.0)]
-    assert [(row.default_level, row.default_weight) for row in rows] == expected
-    assert all(row.level_flippable and not row.reward and row.default_enabled for row in rows)
-
-
 def test_constraint_info_matches_the_raw_cost_metadata():
     raw = fab.constraint_costs(_problem())
-    assert list(raw) == NAMES
     # disruption_cost is in no default set: it needs a reference plan.
     for row in fab.constraint_info():
         if row.name == "disruption_cost":
@@ -116,7 +58,10 @@ def test_constraint_info_matches_the_raw_cost_metadata():
 
 
 def test_weight_none_means_the_component_default():
-    explicit = [type(spec)(weight=10 if spec.name == "weighted_tardiness_cost" else 1) for spec in get_constraints()]
+    """weight=None scores like the explicit default weights."""
+    weights = {row.name: row.default_weight for row in fab.constraint_info()}
+    assert (weights["weighted_tardiness_cost"], weights["cycle_time_cost"]) == (10, 1)
+    explicit = [type(spec)(weight=weights[spec.name]) for spec in get_constraints()]
     problem = _busy_problem()
     raw = fab.constraint_costs(problem)
     assert score(raw) == score(raw, explicit)

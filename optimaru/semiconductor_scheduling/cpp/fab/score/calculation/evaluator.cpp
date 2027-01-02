@@ -17,13 +17,33 @@ void markOnce(std::vector<char>& flag, std::vector<T>& list, int index) {
     }
 }
 
+// How many a constraint has to price.
+std::size_t countOf(Per per, const SemiconductorSchedule& schedule) {
+    switch (per) {
+        case Per::Operation:
+            return schedule.rows.size();
+        case Per::Lot:
+            return schedule.lots.size();
+        case Per::Machine:
+            return schedule.machines.size();
+        case Per::Resource:
+            return schedule.auxiliaryResources.size();
+        case Per::Pin:
+            return schedule.pinnedAssignments.size();
+        case Per::MachineGroup:
+            return schedule.groupNames.size();
+        case Per::Schedule:
+            return 1;
+    }
+    return 0;
+}
+
 }  // namespace
 
 void ScheduleEvaluator::reset(const SemiconductorSchedule& schedule) {
     schedule_ = &schedule;
     dataMode_ = !schedule.searching;
     current_ = nullptr;
-    totals_.fill(0);
     if (dataMode_) {
         dataTotals_ = rawCostsOf(schedule, schedule.assignments);
         current_ = &dataTotals_;
@@ -33,7 +53,6 @@ void ScheduleEvaluator::reset(const SemiconductorSchedule& schedule) {
     const std::size_t machines = schedule.machines.size();
     const std::size_t resources = schedule.auxiliaryResources.size();
 
-    seedTotals_.fill(0);
     if (schedule.seedComplete) seedTotals_ = rawCostsOf(schedule, schedule.seedAssignments);
 
     decoder_.bind(schedule);
@@ -58,7 +77,7 @@ void ScheduleEvaluator::reset(const SemiconductorSchedule& schedule) {
 
     // Nothing is placed yet: every unit is dirty and every cached cost 0.
     place_.assign(n, ScorePlacement{});
-    placed_.assign(n, 0);
+    placed_.assign(n, nullptr);
     machineRows_.assign(machines, {});
     positionOnMachine_.assign(n, -1);
     machinesOfGroup_.assign(schedule.groupNames.size(), {});
@@ -66,14 +85,13 @@ void ScheduleEvaluator::reset(const SemiconductorSchedule& schedule) {
         machinesOfGroup_[static_cast<std::size_t>(schedule.machines[m].groupIndex)].push_back(
                 static_cast<int>(m));
 
-    rowEligibility_.assign(n, 0);
-    rowPreference_.assign(n, 0);
-    lot_.assign(schedule.lots.size(), LotCache{});
-    machine_.assign(machines, MachineCache{});
-    resourceCapacity_.assign(resources, 0);
-    resourceUnavailability_.assign(resources, 0);
-    pin_.assign(schedule.pinnedAssignments.size(), 0);
-    group_.assign(schedule.groupNames.size(), 0);
+    totals_.assign(CatalogConstraints::kSize, 0);
+    cost_.resize(CatalogConstraints::kSize);
+    CatalogConstraints::for_each([&](auto tag) {
+        using Component = typename decltype(tag)::type;
+        cost_[termOf<Component>()].assign(countOf(Component::kPer, schedule), 0);
+    });
+    machineLoad_.assign(machines, 0);
 
     dirtyRow_.assign(n, 0);
     dirtyLot_.assign(schedule.lots.size(), 0);
@@ -98,7 +116,7 @@ void ScheduleEvaluator::reset(const SemiconductorSchedule& schedule) {
         markOnce(dirtyPin_, dirtyPins_, static_cast<int>(p));
     for (std::size_t g = 0; g < schedule.groupNames.size(); ++g)
         markOnce(dirtyGroup_, dirtyGroups_, static_cast<int>(g));
-    dirtyMakespan_ = true;
+    dirtySchedule_ = true;
 }
 
 void ScheduleEvaluator::markChanged(int row) {
@@ -205,7 +223,7 @@ void ScheduleEvaluator::updatePlacement(int row) {
     const std::size_t r = static_cast<std::size_t>(row);
     const Decoder::Placement& d = decoder_.placement(row);
     const bool nowPlaced = d.step >= 0;
-    const bool wasPlaced = placed_[r] != 0;
+    const bool wasPlaced = placed_[r] != nullptr;
     ScorePlacement& p = place_[r];
     if (nowPlaced == wasPlaced && (!nowPlaced || (p.machine == d.machine && p.start == d.start &&
                                                   p.end == d.end && p.seq == d.seq)))
@@ -234,7 +252,7 @@ void ScheduleEvaluator::updatePlacement(int row) {
         list.push_back(row);
         markMachineDirty(p.machine);
     }
-    placed_[r] = nowPlaced ? 1 : 0;
+    placed_[r] = nowPlaced ? &p : nullptr;
     markRowDirty(row);
 }
 
@@ -252,91 +270,59 @@ void ScheduleEvaluator::markRowDirty(int row) {
         markOnce(dirtyResource_, dirtyResources_, resource);
     const int pin = schedule.pinOfRow[static_cast<std::size_t>(row)];
     if (pin >= 0) markOnce(dirtyPin_, dirtyPins_, pin);
-    dirtyMakespan_ = true;
+    dirtySchedule_ = true;
 }
 
 void ScheduleEvaluator::recost() {
     const SemiconductorSchedule& schedule = *schedule_;
-    auto move = [this](Term term, std::int64_t& cell, std::int64_t value) {
-        std::int64_t& total = totals_[termIndex(term)];
-        total = checked::add(checked::sub(total, cell), value);
-        cell = value;
-    };
-    auto at = [this](int row) -> const ScorePlacement* {
-        return placed_[static_cast<std::size_t>(row)] ? &place_[static_cast<std::size_t>(row)]
-                                                      : nullptr;
+    // Replaces the raw cost of item `index` in the total of a constraint.
+    auto reprice = [this](std::size_t term, int index, std::int64_t value) {
+        std::int64_t& cost = cost_[term][static_cast<std::size_t>(index)];
+        totals_[term] = checked::add(checked::sub(totals_[term], cost), value);
+        cost = value;
     };
 
     for (int row : dirtyRows_) {
         dirtyRow_[static_cast<std::size_t>(row)] = 0;
-        const ScorePlacement* p = at(row);
-        move(Term::MachineEligibilityCost, rowEligibility_[static_cast<std::size_t>(row)],
-             MachineEligibilityCost::rowCost(schedule, row, p));
-        move(Term::MachinePreferenceCost, rowPreference_[static_cast<std::size_t>(row)],
-             MachinePreferenceCost::rowCost(schedule, row, p));
+        const ScorePlacement* p = placed_[static_cast<std::size_t>(row)];
+        forEachPer<Per::Operation>([&](auto tag, std::size_t term) {
+            reprice(term, row, decltype(tag)::type::rowCost(schedule, row, p));
+        });
     }
     dirtyRows_.clear();
 
-    PlacementList& route = scratch_;
     for (int lot : dirtyLots_) {
         dirtyLot_[static_cast<std::size_t>(lot)] = 0;
-        const Lot& l = schedule.lots[static_cast<std::size_t>(lot)];
-        route.resize(l.operations.size());
-        for (std::size_t i = 0; i < l.operations.size(); ++i)
-            route[i] = at(l.firstRow + static_cast<int>(i));
-        LotCache& c = lot_[static_cast<std::size_t>(lot)];
-        move(Term::LotRoutePrecedenceCost, c.precedence,
-             LotRoutePrecedenceCost::lotCost(schedule, lot, route.data(), nullptr));
-        move(Term::MaxQueueTimeCost, c.maxQueue,
-             MaxQueueTimeCost::lotCost(schedule, lot, route.data(), nullptr));
-        move(Term::MinQueueTimeCost, c.minQueue,
-             MinQueueTimeCost::lotCost(schedule, lot, route.data(), nullptr));
-        move(Term::MissingTransportTimeCost, c.transport,
-             MissingTransportTimeCost::lotCost(schedule, lot, route.data(), nullptr));
-        move(Term::MaxCycleTimeCost, c.maxCycle,
-             MaxCycleTimeCost::lotCost(schedule, lot, route.data(), nullptr));
-        move(Term::WeightedTardinessCost, c.tardiness,
-             WeightedTardinessCost::lotCost(schedule, lot, route.data(), nullptr));
-        move(Term::CycleTimeCost, c.cycle,
-             CycleTimeCost::lotCost(schedule, lot, route.data(), nullptr));
-        const ScorePlacement* last = route.back();
-        c.completed = last != nullptr;
-        c.completion = last != nullptr ? last->end : 0;
+        const ScorePlacement* const* route =
+                placed_.data() + schedule.lots[static_cast<std::size_t>(lot)].firstRow;
+        forEachPer<Per::Lot>([&](auto tag, std::size_t term) {
+            reprice(term, lot, decltype(tag)::type::lotCost(schedule, lot, route, nullptr));
+        });
     }
     dirtyLots_.clear();
-
-    if (dirtyMakespan_) {
-        std::vector<Time> completions;
-        for (const LotCache& c : lot_) {
-            if (c.completed) completions.push_back(c.completion);
-        }
-        std::int64_t makespan = MakespanCost::scheduleCost(completions, nullptr);
-        totals_[termIndex(Term::MakespanCost)] = makespan;
-        dirtyMakespan_ = false;
-    }
 
     for (int resource : dirtyResources_) {
         dirtyResource_[static_cast<std::size_t>(resource)] = 0;
         scratch_.clear();
         for (int row : schedule.rowsUsingResource[static_cast<std::size_t>(resource)]) {
-            if (const ScorePlacement* p = at(row)) scratch_.push_back(p);
+            if (const ScorePlacement* p = placed_[static_cast<std::size_t>(row)])
+                scratch_.push_back(p);
         }
-        move(Term::AuxiliaryResourceCapacityCost,
-             resourceCapacity_[static_cast<std::size_t>(resource)],
-             AuxiliaryResourceCapacityCost::resourceCost(schedule, resource, scratch_, nullptr));
-        move(Term::AuxiliaryResourceUnavailabilityCost,
-             resourceUnavailability_[static_cast<std::size_t>(resource)],
-             AuxiliaryResourceUnavailabilityCost::resourceCost(schedule, resource, scratch_,
-                                                               nullptr));
+        forEachPer<Per::Resource>([&](auto tag, std::size_t term) {
+            reprice(term, resource,
+                    decltype(tag)::type::resourceCost(schedule, resource, scratch_, nullptr));
+        });
     }
     dirtyResources_.clear();
 
     for (int pin : dirtyPins_) {
         dirtyPin_[static_cast<std::size_t>(pin)] = 0;
         const Assignment& expected = schedule.pinnedAssignments[static_cast<std::size_t>(pin)];
-        move(Term::PinnedAssignmentsCost, pin_[static_cast<std::size_t>(pin)],
-             PinnedAssignmentsCost::pinCost(schedule, pin,
-                                            at(schedule.rowOf(expected.lot, expected.operation))));
+        const ScorePlacement* actual =
+                placed_[static_cast<std::size_t>(schedule.rowOf(expected.lot, expected.operation))];
+        forEachPer<Per::Pin>([&](auto tag, std::size_t term) {
+            reprice(term, pin, decltype(tag)::type::pinCost(schedule, pin, actual));
+        });
     }
     dirtyPins_.clear();
 
@@ -346,20 +332,11 @@ void ScheduleEvaluator::recost() {
         for (int row : machineRows_[static_cast<std::size_t>(machine)])
             scratch_.push_back(&place_[static_cast<std::size_t>(row)]);
         terms::sortMachineRows(schedule, scratch_);
-        MachineCache& c = machine_[static_cast<std::size_t>(machine)];
-        move(Term::MachineCapacityCost, c.capacity,
-             MachineCapacityCost::machineCost(schedule, machine, scratch_, nullptr));
-        move(Term::BatchCapacityCost, c.batchCapacity,
-             BatchCapacityCost::machineCost(schedule, machine, scratch_, nullptr));
-        move(Term::BatchFamilyConflictCost, c.familyConflict,
-             BatchFamilyConflictCost::machineCost(schedule, machine, scratch_, nullptr));
-        move(Term::MissingSetupTimeCost, c.setup,
-             MissingSetupTimeCost::machineCost(schedule, machine, scratch_, nullptr));
-        move(Term::MachineUnavailabilityCost, c.unavailability,
-             MachineUnavailabilityCost::machineCost(schedule, machine, scratch_, nullptr));
-        move(Term::MinBatchSizeCost, c.minBatch,
-             MinBatchSizeCost::machineCost(schedule, machine, scratch_, nullptr));
-        c.load = MachineLoadImbalanceCost::machineLoad(scratch_);
+        forEachPer<Per::Machine>([&](auto tag, std::size_t term) {
+            reprice(term, machine,
+                    decltype(tag)::type::machineCost(schedule, machine, scratch_, nullptr));
+        });
+        machineLoad_[static_cast<std::size_t>(machine)] = terms::loadOf(scratch_);
     }
     dirtyMachines_.clear();
 
@@ -368,11 +345,19 @@ void ScheduleEvaluator::recost() {
         dirtyGroup_[static_cast<std::size_t>(group)] = 0;
         loads.clear();
         for (int machine : machinesOfGroup_[static_cast<std::size_t>(group)])
-            loads.push_back(machine_[static_cast<std::size_t>(machine)].load);
-        move(Term::MachineLoadImbalanceCost, group_[static_cast<std::size_t>(group)],
-             MachineLoadImbalanceCost::groupCost(loads, nullptr));
+            loads.push_back(machineLoad_[static_cast<std::size_t>(machine)]);
+        forEachPer<Per::MachineGroup>([&](auto tag, std::size_t term) {
+            reprice(term, group, decltype(tag)::type::groupCost(loads, nullptr));
+        });
     }
     dirtyGroups_.clear();
+
+    if (dirtySchedule_) {
+        dirtySchedule_ = false;
+        forEachPer<Per::Schedule>([&](auto tag, std::size_t term) {
+            reprice(term, 0, decltype(tag)::type::scheduleCost(schedule, placed_.data(), nullptr));
+        });
+    }
 }
 
 }  // namespace fab

@@ -90,10 +90,11 @@ print(result.score_hard, result.score_soft)
 | File | What it holds |
 |---|---|
 | `model/domain.hpp` | the problem and its `optimaru::SolutionTraits` (**assignment** shape: the value is a team), the medium scale |
-| `score/constraint/` | one component per constraint, and the shared `TeamDays` counts in `common.hpp`; `constraints.hpp` assembles the default set |
-| `score/calculation/score_calculator.cpp` | the full recompute, the reference the components are checked against |
-| `solver.cpp` | the engine setup; register a move of your own in `registerMoves`. `construction.difficulty` in the engine settings places the hardest slots first |
-| `move/custom/team_count_move.hpp` | `TeamCountMove`, the example to copy for a move |
+| `score/constraint/` | one component per constraint, and the shared `TeamDays` counts in `common.hpp` |
+| `constraints.hpp` | the default set, `defaultConstraints()`, made from the files of `score/constraint/` |
+| `score/calculation/score_calculator.cpp` | `validate()`, and the score of a finished schedule built from nothing |
+| `solver.hpp`, `solver.cpp` | the engine setup, and `MoveContext`, what a move can read. `construction.difficulty` in the engine settings places the hardest slots first |
+| `move/custom/` | one move per file, `<subject>_move.hpp`. The build registers it in every start and gives it a switch in `custom_moves` ([Adding a move](../../adding-a-move.md)). `TeamCountMove` is the example to copy |
 | `move/custom/team_count_targets.hpp` | the numbers of teams `TeamCountMove` aims for; a move of your own can include it |
 
 Build and test:

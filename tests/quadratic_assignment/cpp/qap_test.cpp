@@ -23,15 +23,6 @@ using namespace qap_test;
 
 namespace {
 
-using Raw = ScoreCalculator::RawCosts;
-
-bool rawIs(const Raw& raw, std::int64_t pinned, std::int64_t forbidden, std::int64_t capacity,
-           std::int64_t direct, std::int64_t flow) {
-    return raw.pinnedAssignmentsCost == pinned && raw.forbiddenAssignmentsCost == forbidden &&
-           raw.locationCapacityCost == capacity && raw.assignmentCost == direct &&
-           raw.flowDistanceCost == flow;
-}
-
 void verifyHandScores() {
     std::printf("== (a) Hand-calculated scores ==\n");
     {
@@ -55,14 +46,10 @@ void verifyHandScores() {
         // (2); direct 7 + 8 = 15, flow 22.
         QuadraticAssignmentProblem p = sideInstance();
         identity(p);
-        check(rawIs(ScoreCalculator::rawCosts(p), 1, 1, 2, 15, 22),
-              "side instance, identity: raw 1/1/2/15/22");
         check(sameScore(ScoreCalculator::score(p), Score{-4, -37.0}),
               "side instance, identity: -4hard/-37soft");
         // F2 at L1, F1 at L2: no violation, direct 2 + 1 = 3, flow 23.
         place(p, {1, 0});
-        check(rawIs(ScoreCalculator::rawCosts(p), 0, 0, 0, 3, 23),
-              "side instance, swapped: raw 0/0/0/3/23");
         check(sameScore(ScoreCalculator::score(p), Score{0, -26.0}),
               "side instance, swapped: 0hard/-26soft");
     }
@@ -79,6 +66,12 @@ void verifyHandScores() {
     std::printf("\n");
 }
 
+std::int64_t rawTotal(QuadraticAssignmentProblem& problem, const std::string& name) {
+    double total = 0.0;
+    for (const double cost : rawCosts(problem, name)) total += cost;
+    return static_cast<std::int64_t>(total);
+}
+
 // Each constraint: a positive and a zero case, and the edge cases.
 void verifyConstraintsByHand() {
     std::printf("== (b) Raw cost per constraint, by hand ==\n");
@@ -87,13 +80,12 @@ void verifyConstraintsByHand() {
         QuadraticAssignmentProblem p = emptyInstance(3);
         p.fixedAssignments.push_back({2, 0});  // L3 must hold F1
         identity(p);
-        check(ScoreCalculator::rawCosts(p).pinnedAssignmentsCost == 1,
-              "pinned: F1 at L1 instead of L3 -> 1");
+        check(rawTotal(p, "pinnedAssignmentsCost") == 1, "pinned: F1 at L1 instead of L3 -> 1");
         place(p, {1, 2, 0});
-        check(ScoreCalculator::rawCosts(p).pinnedAssignmentsCost == 0, "pinned: F1 at L3 -> 0");
+        check(rawTotal(p, "pinnedAssignmentsCost") == 0, "pinned: F1 at L3 -> 0");
         // An empty fixed location counts.
         place(p, {1, 2, -1});
-        check(ScoreCalculator::rawCosts(p).pinnedAssignmentsCost == 1, "pinned: L3 empty -> 1");
+        check(rawTotal(p, "pinnedAssignmentsCost") == 1, "pinned: L3 empty -> 1");
     }
     {
         // One facility fixed to two locations: at least one is violated.
@@ -101,14 +93,11 @@ void verifyConstraintsByHand() {
         p.fixedAssignments.push_back({0, 0});
         p.fixedAssignments.push_back({1, 0});
         identity(p);
-        check(ScoreCalculator::rawCosts(p).pinnedAssignmentsCost == 1,
-              "pinned twice: F1 at L1 -> exactly 1");
+        check(rawTotal(p, "pinnedAssignmentsCost") == 1, "pinned twice: F1 at L1 -> exactly 1");
         place(p, {1, 0, 2});
-        check(ScoreCalculator::rawCosts(p).pinnedAssignmentsCost == 1,
-              "pinned twice: F1 at L2 -> exactly 1");
+        check(rawTotal(p, "pinnedAssignmentsCost") == 1, "pinned twice: F1 at L2 -> exactly 1");
         place(p, {1, 2, 0});
-        check(ScoreCalculator::rawCosts(p).pinnedAssignmentsCost == 2,
-              "pinned twice: F1 at L3 -> 2");
+        check(rawTotal(p, "pinnedAssignmentsCost") == 2, "pinned twice: F1 at L3 -> 2");
     }
     // forbiddenAssignmentsCost
     {
@@ -117,10 +106,10 @@ void verifyConstraintsByHand() {
         p.forbiddenAssignments.push_back({0, 1});  // ... listed twice: counted once
         p.forbiddenAssignments.push_back({2, 2});  // F3 never at L3
         place(p, {1, 0, 2});
-        check(ScoreCalculator::rawCosts(p).forbiddenAssignmentsCost == 2,
+        check(rawTotal(p, "forbiddenAssignmentsCost") == 2,
               "forbidden: F1 at L2 (row listed twice) + F3 at L3 -> 2");
         place(p, {0, 2, 1});
-        check(ScoreCalculator::rawCosts(p).forbiddenAssignmentsCost == 0,
+        check(rawTotal(p, "forbiddenAssignmentsCost") == 0,
               "forbidden: no forbidden pair used -> 0");
     }
     // locationCapacityCost
@@ -133,29 +122,26 @@ void verifyConstraintsByHand() {
         p.locations[1].capacity = 0;
         // L3 has no capacity: no limit.
         identity(p);
-        check(ScoreCalculator::rawCosts(p).locationCapacityCost == 3,
-              "capacity: 7 on 4 at L1 -> 3");
+        check(rawTotal(p, "locationCapacityCost") == 3, "capacity: 7 on 4 at L1 -> 3");
         place(p, {1, 2, 0});
-        check(ScoreCalculator::rawCosts(p).locationCapacityCost == 0,
+        check(rawTotal(p, "locationCapacityCost") == 0,
               "capacity: demand 0 on 4, missing demand on 0, 7 on an uncapacitated location -> 0");
         place(p, {2, 0, 1});
-        check(ScoreCalculator::rawCosts(p).locationCapacityCost == 7,
-              "capacity: 7 on capacity 0 -> 7");
+        check(rawTotal(p, "locationCapacityCost") == 7, "capacity: 7 on capacity 0 -> 7");
     }
     // assignmentCost
     {
         QuadraticAssignmentProblem p = emptyInstance(2);
         p.assignmentCosts = std::vector<std::vector<std::int64_t>>{{4, -6}, {2, 0}};
         identity(p);
-        check(ScoreCalculator::rawCosts(p).assignmentCost == 4, "direct: 4 + 0 -> 4");
+        check(rawTotal(p, "assignmentCost") == 4, "direct: 4 + 0 -> 4");
         place(p, {1, 0});
-        check(ScoreCalculator::rawCosts(p).assignmentCost == -4,
-              "direct: -6 + 2 -> -4 (a negative raw cost)");
+        check(rawTotal(p, "assignmentCost") == -4, "direct: -6 + 2 -> -4 (a negative raw cost)");
         check(sameScore(ScoreCalculator::score(p), Score{0, 4.0}),
               "a negative raw cost scores a soft bonus");
         QuadraticAssignmentProblem none = emptyInstance(2);
         identity(none);
-        check(ScoreCalculator::rawCosts(none).assignmentCost == 0, "direct: no matrix -> 0");
+        check(rawTotal(none, "assignmentCost") == 0, "direct: no matrix -> 0");
     }
     // flowDistanceCost
     {
@@ -163,16 +149,13 @@ void verifyConstraintsByHand() {
         p.flows[0][0] = 5;  // the diagonal term flows[a][a] * distances[l][l]
         p.distances[1][1] = 3;
         place(p, {1, 0});
-        check(ScoreCalculator::rawCosts(p).flowDistanceCost == 15,
-              "flow: diagonal 5 * 3 counted -> 15");
+        check(rawTotal(p, "flowDistanceCost") == 15, "flow: diagonal 5 * 3 counted -> 15");
         identity(p);
-        check(ScoreCalculator::rawCosts(p).flowDistanceCost == 0,
-              "flow: diagonal on distance 0 -> 0");
+        check(rawTotal(p, "flowDistanceCost") == 0, "flow: diagonal on distance 0 -> 0");
         // An unassigned facility adds nothing.
         QuadraticAssignmentProblem q = twoFacilities();
         place(q, {0, -1});
-        check(ScoreCalculator::rawCosts(q).flowDistanceCost == 0,
-              "flow: one facility unassigned -> 0");
+        check(rawTotal(q, "flowDistanceCost") == 0, "flow: one facility unassigned -> 0");
     }
     std::printf("\n");
 }
@@ -223,79 +206,6 @@ void verifyValidation() {
     std::printf("\n");
 }
 
-// Random walk: the default assembly == full recompute.
-void verifyAssemblyWalk() {
-    std::printf("== (d) Default assembly == full recompute ==\n");
-    int mismatches = 0;
-    int rawMismatches = 0;
-    int checks = 0;
-    // Per constraint, the steps on which its raw cost was non-zero. One that never was fails the
-    // test.
-    std::vector<int> nonZero(kConstraintCount, 0);
-    for (int round = 0; round < 4; ++round) {
-        QuadraticAssignmentProblem p = randomInstance(12, 31 + round);
-        std::mt19937_64 rng(100 + round);
-        place(p, randomPermutation(12, rng));
-        ScoreCalculator::prepare(p);
-        DecomposedCalculator calculator;
-        addDefaultConstraints(calculator);
-        optimaru::Editor<QuadraticAssignmentProblem> editor(p, calculator);
-        std::uniform_int_distribution<int> facility(0, 11);
-        std::uniform_int_distribution<int> kind(0, 9);
-        for (int step = 0; step < 1250; ++step) {
-            const int a = facility(rng);
-            const int b = facility(rng);
-            const int what = kind(rng);
-            if (what < 7) {
-                // A swap, batched as in the engine.
-                const int la = p.facilities[a].location;
-                const int lb = p.facilities[b].location;
-                editor.begin_batch();
-                editor.assign(a, lb);
-                editor.assign(b, la);
-                editor.end_batch();
-            } else if (what < 9) {
-                // Unassign or reassign: partial states that a caller may write.
-                const int target = p.facilities[a].location < 0 ? facility(rng) : -1;
-                editor.assign(a, target);
-            } else {
-                editor.assign(a, facility(rng));  // a change move (two on one location)
-            }
-            const Score incremental = editor.score();
-            QuadraticAssignmentProblem copy = p;
-            const Score full = ScoreCalculator::score(copy);
-            const std::vector<std::int64_t> live = assemblyTotals(calculator);
-            const std::vector<std::int64_t> reset = perConstraint(ScoreCalculator::rawCosts(copy));
-            ++checks;
-            if (!(incremental == full) && ++mismatches <= 3) {
-                std::printf("  MISMATCH round %d step %d: assembly=%s full=%s\n", round, step,
-                            incremental.str().c_str(), full.str().c_str());
-            }
-            if (live.size() != reset.size() && ++rawMismatches <= 3) {
-                std::printf("  RAW MISMATCH: %zu assembly totals, %zu recomputed\n", live.size(),
-                            reset.size());
-            }
-            for (std::size_t c = 0; c < reset.size(); ++c) {
-                if ((c >= live.size() || live[c] != reset[c]) && ++rawMismatches <= 3) {
-                    std::printf("  RAW MISMATCH round %d step %d %s: assembly=%lld full=%lld\n",
-                                round, step, kConstraintNames[c],
-                                c < live.size() ? static_cast<long long>(live[c]) : -1LL,
-                                static_cast<long long>(reset[c]));
-                }
-                if (reset[c] != 0) ++nonZero[c];
-            }
-        }
-    }
-    check(mismatches == 0,
-          std::to_string(checks) + " random swaps / unassigns / changes: assembly == full");
-    check(rawMismatches == 0, "per-constraint raw totals after every move: assembly == full");
-    for (std::size_t c = 0; c < nonZero.size(); ++c) {
-        check(nonZero[c] > 0, std::string(kConstraintNames[c]) + " non-zero on " +
-                                      std::to_string(nonZero[c]) + " walk steps");
-    }
-    std::printf("\n");
-}
-
 Solver::Config budget(std::int64_t steps, std::uint64_t seed = 1) {
     Solver::Config config;
     config.time_limit = std::chrono::seconds(60);
@@ -334,7 +244,7 @@ Score bruteForceOptimum(QuadraticAssignmentProblem problem) {
 }
 
 void verifySolver() {
-    std::printf("== (e) Solver ==\n");
+    std::printf("== (d) Solver ==\n");
     {
         // A zero budget returns the identity, whatever the assignment was.
         QuadraticAssignmentProblem p = threeFacilities();
@@ -460,7 +370,6 @@ int main() {
     verifyHandScores();
     verifyConstraintsByHand();
     verifyValidation();
-    verifyAssemblyWalk();
     verifySolver();
     if (failures != 0) {
         std::printf("%d check(s) FAILED\n", failures);

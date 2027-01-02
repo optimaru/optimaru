@@ -137,12 +137,11 @@ PYBIND11_MODULE(_core, m) {
           "Load-balance unfairness of the given loads (6 s.f., "
           "HALF_EVEN).");
 
-    optimaru::python::bind_solver_config(
-            py::class_<Solver::Config>(m, "SolverConfig", py::module_local()))
+    opy::bind_own_moves(opy::bind_solver_config(
+                                py::class_<Solver::Config>(m, "SolverConfig", py::module_local())))
             .def(py::init<>())
             .def_readwrite("strategies.descent_weight", &Solver::Config::descent_weight)
             .def_readwrite("custom_moves.share", &Solver::Config::custom_move_probability)
-            .def_readwrite("custom_moves.team_count", &Solver::Config::team_count_moves)
             .def_readwrite("moves.change_weight", &Solver::Config::change_weight)
             .def_readwrite("moves.swap_weight", &Solver::Config::swap_weight)
             .def_readwrite("selection.value_recommender", &Solver::Config::value_hint);

@@ -3,7 +3,9 @@
 
 #include <utility>
 
+#include "mnt/catalog/moves.hpp"
 #include "mnt/model/domain.hpp"
+#include "optimaru/move/custom/own_moves.hpp"
 #include "optimaru/score/calculation/decomposed_objective.hpp"
 #include "optimaru/solution/editor.hpp"
 #include "optimaru/solver_config.hpp"
@@ -11,7 +13,7 @@
 namespace mnt {
 
 // Solves a maintenance schedule with optimaru::Solver: the default constraints, a construction,
-// change and swap moves, InsertJobMove and ruin and recreate.
+// change and swap moves, the moves of move/custom/ and ruin and recreate.
 class Solver {
 public:
     // Shared settings: optimaru/solver_config.hpp. history_length 0 = clamp(8 * jobs, 400, 3200); a
@@ -48,8 +50,8 @@ public:
         // job. 0 = any crew.
         int free_crew_candidates = 4;
 
-        // InsertJobMove (move/custom/insert_job_move.hpp).
-        bool insert_job_moves = true;
+        // The moves of move/custom/, each with its own switch.
+        optimaru::OwnMoves<CatalogMoves> own_moves;
     };
 
     Solver() = default;
@@ -70,6 +72,14 @@ public:
 
 private:
     Config config_;
+};
+
+// What a move's `from(context)` can read (optimaru/move/custom/own_moves.hpp).
+struct MoveContext {
+    const Solver::Config& config;
+    const MaintenanceSchedule& schedule;
+    // The live calculator: which jobs are where, and the shared contexts of its constraints.
+    const optimaru::DecomposedObjective<MaintenanceSchedule>& calculator;
 };
 
 }  // namespace mnt

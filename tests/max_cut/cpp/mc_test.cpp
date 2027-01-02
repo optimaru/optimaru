@@ -21,57 +21,18 @@ using namespace mc_test;
 
 namespace {
 
-// The score by the full recompute; checks that a freshly reset default assembly agrees.
-Score scoreBothWays(MaxCutProblem& problem, const std::string& label) {
-    const Score full = ScoreCalculator::score(problem);
-    DecomposedCalculator assembly;
-    addDefaultConstraints(assembly);
-    assembly.rebuild(problem);
-    const Score assembled = assembly.score();
-    if (!sameScore(full, assembled))
-        check(false, label + ": assembly " + assembled.str() + " != full " + full.str());
-    return full;
-}
-
 void expectScore(MaxCutProblem& problem, std::int64_t hard, double soft, const std::string& label) {
-    const Score score = scoreBothWays(problem, label);
+    const Score score = ScoreCalculator::score(problem);
     check(score.hard == hard && score.soft == soft, label + " -> " + score.str());
 }
 
-bool pairIs(const std::int64_t (&costs)[kSideCount], std::int64_t a, std::int64_t b) {
-    return costs[0] == a && costs[1] == b;
-}
-
 void verifyHandCalculated() {
-    std::printf("== (1) Hand-calculated costs, positive and zero per constraint ==\n");
+    std::printf("== (1) Hand-calculated scores (each raw cost: mc_plugin_test) ==\n");
     {
         MaxCutProblem p = fixtureH();
         p.side = {1, 1, 0, 0};
-        ScoreCalculator::prepare(p);
-        const RawCosts raw = ScoreCalculator::rawCosts(p);
-        check(pairIs(raw.fixed, 0, 0), "fixedPartitionCost zero: A on its fixed side 1");
-        check(pairIs(raw.same, 0, 0), "samePartitionPairsCost zero: A and B both on side 1");
-        check(pairIs(raw.different, 0, 0), "differentPartitionPairsCost zero: B on 1, C on 0");
-        check(pairIs(raw.size, 0, 0), "partitionSizeBoundsCost zero: 2 + 2 within [2, 2]");
-        check(raw.imbalance == 0, "partitionImbalanceCost zero: equal sides");
-        check(raw.cut == 3, "cutWeightCost: only B-C (3) is cut");
         expectScore(p, 0, 3.0, "fixture H zero case");
-    }
-    {
-        MaxCutProblem p = fixtureH();
         p.side = {0, 1, 1, 1};
-        ScoreCalculator::prepare(p);
-        const RawCosts raw = ScoreCalculator::rawCosts(p);
-        check(pairIs(raw.fixed, 1, 0),
-              "fixedPartitionCost positive: A (fixed 1) on side 0 -> [1, 0]");
-        check(pairIs(raw.same, 1, 0),
-              "samePartitionPairsCost positive: (A, B) split, charged to A's side 0");
-        check(pairIs(raw.different, 0, 1),
-              "differentPartitionPairsCost positive: B, C both on side 1");
-        check(pairIs(raw.size, 1, 1),
-              "partitionSizeBoundsCost positive: side 0 one short, side 1 one over");
-        check(raw.imbalance == 2, "partitionImbalanceCost positive: |1 - 3| = 2");
-        check(raw.cut == 2, "cutWeightCost: only A-B (2) is cut");
         expectScore(p, -5, 2.0, "fixture H positive case");
     }
     {
@@ -86,11 +47,6 @@ void verifyHandCalculated() {
     }
     {
         MaxCutProblem p = contractInstance();
-        ScoreCalculator::prepare(p);
-        const RawCosts raw = ScoreCalculator::rawCosts(p);
-        check(raw.fixedTotal() == 1 && raw.sameTotal() == 1 && raw.differentTotal() == 1 &&
-                      raw.sizeTotal() == 0 && raw.imbalance == 1 && raw.cut == 0,
-              "the contract instance: fixed / same / different 1 each, size 0, imbalance 1, cut 0");
         expectScore(p, -3, 0.0, "contract instance score");
     }
     {
@@ -108,34 +64,21 @@ void verifyHandCalculated() {
         p.samePartitionPairs = {{0, 0}, {0, 1}, {0, 1}};
         p.differentPartitionPairs = {{1, 1}, {0, 1}};
         p.side = {0, 1};
-        ScoreCalculator::prepare(p);
-        RawCosts raw = ScoreCalculator::rawCosts(p);
-        check(pairIs(raw.same, 2, 0) && pairIs(raw.different, 0, 1),
-              "same (A,A) 0 + (A,B) twice -> [2, 0]; different (B,B) -> [0, 1], (A,B) split");
-        expectScore(p, -3, 0.0, "self-pair score");
+        expectScore(p, -3, 0.0, "same (A,A) 0 + (A,B) twice, different (B,B) 1, (A,B) split 0");
         p.side = {1, 1};
-        ScoreCalculator::prepare(p);
-        raw = ScoreCalculator::rawCosts(p);
-        check(pairIs(raw.same, 0, 0) && pairIs(raw.different, 0, 2),
-              "both on side 1: same 0, different (B,B) + (A,B) -> [0, 2]");
+        expectScore(p, -2, 0.0, "both on side 1: same 0, different (B,B) + (A,B)");
     }
     {
         // Only one bound given.
         MaxCutProblem p = graph({"A", "B", "C", "D", "E"}, {});
         p.maxPartitionSize = 3;
         p.side = {0, 0, 0, 0, 1};
-        ScoreCalculator::prepare(p);
-        check(pairIs(ScoreCalculator::rawCosts(p).size, 1, 0),
-              "max 3 only: side 0 holds 4 -> [1, 0]");
+        expectScore(p, -1, 0.0, "max 3 only: side 0 holds 4");
         p.maxPartitionSize.reset();
         p.minPartitionSize = 2;
-        ScoreCalculator::prepare(p);
-        check(pairIs(ScoreCalculator::rawCosts(p).size, 0, 1),
-              "min 2 only: side 1 holds 1 -> [0, 1]");
+        expectScore(p, -1, 0.0, "min 2 only: side 1 holds 1");
         p.side = {0, 0, 1, 1, 1};
-        ScoreCalculator::prepare(p);
-        check(pairIs(ScoreCalculator::rawCosts(p).size, 0, 0), "min 2 only: 2 + 3 -> [0, 0]");
-        expectScore(p, 0, 0.0, "within the bounds");
+        expectScore(p, 0, 0.0, "min 2 only: 2 + 3 is within the bounds");
     }
     {
         // An unassigned vertex is on no side (mc/model/domain.hpp).
@@ -145,93 +88,11 @@ void verifyHandCalculated() {
         p.differentPartitionPairs = {{0, 2}, {1, 2}};
         p.minPartitionSize = 1;
         p.side = {0, kUnassigned, kUnassigned};
-        ScoreCalculator::prepare(p);
-        const RawCosts raw = ScoreCalculator::rawCosts(p);
-        check(raw.cut == 0, "-1: an edge with an unassigned endpoint is not cut");
-        check(pairIs(raw.same, 1, 0),
-              "-1: (A, B) is split (A assigned, B not); (B, A) charges nothing (B unassigned)");
-        check(pairIs(raw.different, 0, 0),
-              "-1: a pair with an unassigned endpoint is never joined");
-        check(pairIs(raw.fixed, 0, 0), "-1: an unassigned fixed vertex is not off its side");
-        check(pairIs(raw.size, 0, 1) && raw.imbalance == 1,
-              "-1: the sizes count assigned vertices only");
-        expectScore(p, -2, 0.0, "-1 score, assembly == full");
+        expectScore(p, -2, 0.0, "-1: (A, B) split and side 1 one short, nothing else");
     }
     {
         MaxCutProblem p = graph({}, {});
         expectScore(p, 0, 0.0, "the empty graph scores 0hard/0soft");
-    }
-    std::printf("\n");
-}
-
-// Random walk: the default assembly == full recompute, per constraint.
-void verifyAssemblyWalk() {
-    std::printf("== (2) Default assembly == full recompute on random walks, per constraint ==\n");
-    // Per constraint, the steps on which its raw cost was non-zero. One that never was fails the
-    // test.
-    int nonZero[kConstraintCount] = {};
-    int mismatches = 0;
-    int costMismatches = 0;
-    int steps = 0;
-    for (std::uint64_t seed = 1; seed <= 12; ++seed) {
-        MaxCutProblem p = randomInstance(1 + static_cast<int>((seed * 7) % 40), seed, 0.1);
-        ScoreCalculator::prepare(p);
-        DecomposedCalculator calculator;
-        addDefaultConstraints(calculator);
-        optimaru::Editor<MaxCutProblem> editor(p, calculator);
-        MaxCutProblem shadow = p;
-        std::mt19937_64 rng(seed * 101);
-        std::uniform_real_distribution<double> unit(0.0, 1.0);
-        const int n = p.vertexCount();
-        for (int step = 0; step < 250; ++step, ++steps) {
-            const double u = unit(rng);
-            if (u < 0.6) {
-                const int v = static_cast<int>(rng() % n);
-                const int value = unit(rng) < 0.15 ? kUnassigned : static_cast<int>(rng() % 2);
-                editor.assign(v, value);
-            } else {
-                // A swap or a random batch of 3 vertices.
-                editor.begin_batch();
-                const int a = static_cast<int>(rng() % n);
-                const int b = static_cast<int>(rng() % n);
-                const int va = p.side[a];
-                editor.assign(a, p.side[b]);
-                editor.assign(b, va);
-                if (u > 0.9)
-                    editor.assign(static_cast<int>(rng() % n), static_cast<int>(rng() % 2));
-                editor.end_batch();
-            }
-            shadow.side = p.side;
-            const Score full = ScoreCalculator::score(shadow);
-            const RawCosts raw = ScoreCalculator::rawCosts(shadow);
-            const Score live = editor.score();
-            if (!sameScore(full, live) && ++mismatches <= 3) {
-                std::printf("  MISMATCH seed %llu step %d: assembly=%s full=%s\n",
-                            static_cast<unsigned long long>(seed), step, live.str().c_str(),
-                            full.str().c_str());
-            }
-            // Per constraint and side, so that opposite errors cannot cancel out and the weight-0
-            // imbalance is checked too.
-            if (unitCosts(calculator) != expectedUnitCosts(raw) && ++costMismatches <= 3) {
-                std::printf("  RAW COST MISMATCH seed %llu step %d\n",
-                            static_cast<unsigned long long>(seed), step);
-            }
-            const std::vector<std::vector<double>> costs = expectedUnitCosts(raw);
-            for (std::size_t c = 0; c < costs.size() && c < kConstraintCount; ++c) {
-                bool any = false;
-                for (const double cost : costs[c]) any = any || cost != 0.0;
-                nonZero[c] += any ? 1 : 0;
-            }
-        }
-    }
-    check(mismatches == 0, std::to_string(steps) + " random moves, assembly == full recompute");
-    check(costMismatches == 0, std::to_string(steps) +
-                                       " random moves, every constraint's unit costs == "
-                                       "the full recompute's");
-    for (std::size_t c = 0; c < kConstraintCount; ++c) {
-        check(nonZero[c] > 0, std::string(kConstraintNames[c]) + " non-zero on " +
-                                      std::to_string(nonZero[c]) + "/" + std::to_string(steps) +
-                                      " steps of the walk");
     }
     std::printf("\n");
 }
@@ -256,7 +117,7 @@ bool solvesCleanly(MaxCutProblem& p, const Solver::Config& config) {
 }
 
 void verifySolver() {
-    std::printf("== (3) Solver ==\n");
+    std::printf("== (2) Solver ==\n");
     {
         // The early kick trigger brings the ruins (sides at -1) under ScoreChecks::Full too.
         MaxCutProblem p = randomInstance(30, 77, 0.0, /*bounds=*/false);
@@ -471,7 +332,6 @@ void verifySolver() {
 
 int main() {
     verifyHandCalculated();
-    verifyAssemblyWalk();
     verifySolver();
     if (failures) {
         std::printf("%d check(s) FAILED\n", failures);

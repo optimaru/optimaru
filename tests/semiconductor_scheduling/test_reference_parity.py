@@ -10,6 +10,7 @@ import pytest
 import optimaru.semiconductor_scheduling as fab
 from optimaru.semiconductor_scheduling.models import SemiconductorScheduleModel
 
+from .._reference import check_reference
 from . import reference_semiconductor_scheduling as ref
 from ._decoder import construct, operation_rows, seed_state
 from .fab_random import instance, search_state
@@ -49,6 +50,11 @@ CASES = [(name, data) for name, data in SAMPLES] + [
 ]
 
 
+@pytest.mark.parametrize("row", fab.constraint_info(), ids=lambda row: row.name)
+def test_a_constraint_has_a_reference(row):
+    check_reference(row, ref.ENGINE_NAMES)
+
+
 def _model(data: dict) -> SemiconductorScheduleModel:
     return SemiconductorScheduleModel.model_validate(data)
 
@@ -61,7 +67,6 @@ def _assert_costs_match(model: SemiconductorScheduleModel) -> None:
     oracle = ref.constraint_costs(model)
     costs = fab.constraint_costs(model)
     items = fab.constraint_items(model)
-    assert list(costs) == ref.ENGINE_NAMES
     for reference, engine in ref.ENGINE_NAME.items():
         assert costs[engine]["costs"] == [sum(oracle[reference])], engine
         assert items[engine] == oracle[reference], engine
