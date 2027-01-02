@@ -9,7 +9,7 @@
   the moves or of a sum changed with it, a seeded solve can end on another solution than before. In C++ a move's
   switch is `config.own_moves.on<TradeMove>()` instead of a field like `trade_moves`, and the hand-written totals
   (`RawCosts`) are gone: `constraint_costs()` of a calculator gives the raw costs. Renamed headers are in
-  [Moved headers](docs/moved-headers.md).
+  `docs/moved-headers.md`.
 - **Vehicle routing: `acceptance.adaptive_penalty`**, off by default, lets the search pass through plans that break a hard
   constraint, at a price that keeps about half of the candidates feasible. With a longer iterated local search it took
   the mean gap from 6.85% to 3.39% on 12 Gehring & Homberger instances and from 2.45% to 1.54% on 10 X instances

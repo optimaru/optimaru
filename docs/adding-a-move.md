@@ -247,7 +247,7 @@ Register it with `engine.add_ruin_operator(...)`, and bind its switch in the `ru
 Example: employee scheduling's
 [`EmployeeHotRuinOperator`](../optimaru/employee_scheduling/cpp/es/move/strategies/ruin_recreate/ruin/employee_hot_ruin_operator.hpp)
 (`ruin_recreate.employee_ruin`). Like a move, it belongs to one solver
-([Multi-start](#2-register-it)).
+([Multi-start](#2-name-its-switch)).
 
 ## A repair of your own
 
@@ -267,7 +267,7 @@ Every ruin and recreate then draws one ruin and one repair, and learns from the 
 
 `ctx.greedy` is the engine's repair: `insert_cheapest` places one element, and `excluded_list_for(e)`
 names the list `e` must not go to. A repair keeps no undo log. `ScoreChecks::Full` checks it after
-every draw. Like a move, it belongs to one solver ([Multi-start](#2-register-it)).
+every draw. Like a move, it belongs to one solver ([Multi-start](#2-name-its-switch)).
 
 ## A ruin and a repair as one move
 
