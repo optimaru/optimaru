@@ -15,6 +15,9 @@ It works in every use case and for a model of [`optimaru.modeling`](modeling.md)
 ([Limits](#limits)). You need a C++17 compiler: `xcode-select --install` on macOS, the `g++` or `clang` package on
 Linux.
 
+Two notebooks go from a problem to a move and measure it: [wedding seating](../examples/custom-seating.ipynb) and
+[a rota](../examples/custom-rota.ipynb).
+
 Look first at [the built-in moves](adding-a-move.md#first-check-the-built-in-moves) and at the use case's own, which
 `print(config.custom_moves)` lists. If one of them makes your change already, give it more of the steps instead.
 

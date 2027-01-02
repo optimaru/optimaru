@@ -24,7 +24,10 @@ print(solution.values, solution.score)  # [0, 1, 1, 0] 0hard/0medium/19soft
 With a C++ compiler on the machine the functions are [compiled](#functions-that-are-compiled).
 Without one they run in Python, [many times slower](#performance). The notebook
 [`examples/modeling.ipynb`](https://github.com/optimaru/optimaru/blob/main/examples/modeling.ipynb)
-rebuilds a knapsack and a vehicle routing problem this way.
+rebuilds a knapsack and a vehicle routing problem this way, and three others write a cost for a problem of
+their own: [wedding seating](https://github.com/optimaru/optimaru/blob/main/examples/custom-seating.ipynb),
+[a rota](https://github.com/optimaru/optimaru/blob/main/examples/custom-rota.ipynb) and
+[deliveries that save fuel](https://github.com/optimaru/optimaru/blob/main/examples/custom-delivery-fuel.ipynb).
 
 ## Decisions
 

@@ -27,3 +27,7 @@ benchmarks/vehicle-routing/bench/
 benchmarks/school-timetabling/cpsat/out/
 site/
 .mkdocs-versioned.yml
+
+# What the notebooks in examples/ write.
+/examples/*.cpp
+/examples/optimaru-source/
