@@ -191,8 +191,9 @@ The spec holds no level or weight: they come from `constraint_info()`.
 - **Python**, in a file of its own, `tests/<uc>/test_my_rule_cost.py`: cases calculated by hand, and a
   solve with `full_assert=True` that picks it. `tests/test_constraints_contract.py` already checks what all
   use cases share. No existing test lists the constraints, so an opt-in one changes none of them.
-- **Reference scorer**: seven use cases have an independent one in Python,
-  `tests/<uc>/reference_<uc>.py`. A maintainer adds the cost there after your pull request.
+- **Independent scorer**: every use case has a second, hand-written calculation of the default score,
+  `tests/<uc>/reference_<uc>.py` or `tests/<uc>/cpp/<ns>_reference.hpp`. An opt-in cost needs no line there;
+  a maintainer adds it after your pull request. One that is on by default goes there with it.
 
 ## 6. Docs and the CP-SAT comparison
 

@@ -188,9 +188,9 @@ one round, patients in one bed. The engine's
 [`KempeChainMove`](../core/optimaru/move/small/kempe_chain.hpp) takes an entity on value `a` and a
 second value `b`, follows the conflicts between the entities on `a` and `b`, and swaps the two values
 on the whole chain. A solution without conflicts stays without conflicts. Three use cases have one, in
-`move/custom/kempe_chain.hpp`: [sports league](../optimaru/sports_league_scheduling/cpp/sls/move/custom/kempe_chain.hpp),
-[school timetabling](../optimaru/school_timetabling/cpp/st/move/custom/kempe_chain.hpp) and
-[bed allocation](../optimaru/bed_allocation/cpp/ba/move/custom/kempe_chain.hpp).
+`move/custom/kempe_chain_move.hpp`: [sports league](../optimaru/sports_league_scheduling/cpp/sls/move/custom/kempe_chain_move.hpp),
+[school timetabling](../optimaru/school_timetabling/cpp/st/move/custom/kempe_chain_move.hpp) and
+[bed allocation](../optimaru/bed_allocation/cpp/ba/move/custom/kempe_chain_move.hpp).
 
 You write the conflict relation:
 
@@ -210,10 +210,12 @@ struct SameClassOrTeacher : optimaru::KempeRelation<Timetable> {
 
 optimaru::KempeChainSettings kempe;
 kempe.max_component = 32;
-engine.add_move_operator(
-    std::make_unique<optimaru::KempeChainMove<Timetable, SameClassOrTeacher>>(
-        SameClassOrTeacher{{}, &clashes}, kempe));
+auto move = std::make_unique<optimaru::KempeChainMove<Timetable, SameClassOrTeacher>>(
+        SameClassOrTeacher{{}, &clashes}, kempe);
 ```
+
+In a use case, a class in `move/custom/kempe_chain_move.hpp` derives from it, names the switch and makes itself in
+`from(context)`, as the three above do. In a program of your own, pass `move` to `engine.add_move_operator()`.
 
 `neighbours` must be **symmetric**, and **complete** for the guarantee: a conflict it leaves out can
 be created by a swap. Instead of a list of all clashes you can keep the calculator:

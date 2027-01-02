@@ -65,5 +65,5 @@ min_bin_fill_cost = MinBinFillCost()
 ship_alone_cost = ShipAloneCost()
 used_bins_cost = UsedBinsCost()
 
-#: What a solve scores unless told otherwise, in list_constraints() order.
+#: What a solve scores unless told otherwise, in the order of the file names.
 DEFAULTS = default_set(globals())
