@@ -10,6 +10,7 @@ class DesiredShiftCost(_Scoped):
     """
 
     name = "desired_shift_cost"
+    in_defaults = False
     label_en = "Desired shift"
     label_ko = "희망 근무"
     description_en = (

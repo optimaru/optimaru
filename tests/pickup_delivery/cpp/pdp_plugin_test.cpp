@@ -1,4 +1,4 @@
-// The constraint assembly (pdp/constraints.hpp) against ScoreCalculator and costs by hand.
+// The constraint assembly (pdp/constraints.hpp) against an independent scorer and costs by hand.
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "pdp/constraints.hpp"
+#include "pdp_reference.hpp"
 #include "pdp/model/demo_data.hpp"
 #include "pdp/model/domain.hpp"
 #include "pdp/score/calculation/score_calculator.hpp"
@@ -52,7 +53,7 @@ void randomizeRoutes(PdpRoutePlan& plan, std::mt19937_64& rng, double poolRate) 
 }
 
 void verifyAssemblyParity() {
-    std::printf("== (a) Default assembly == ScoreCalculator::score ==\n");
+    std::printf("== (a) Default assembly == the reference ==\n");
     PdpRoutePlan plan = buildRandomInstance(20, 4, /*seed=*/11);
 
     DecomposedCalculator calculator;
@@ -64,10 +65,10 @@ void verifyAssemblyParity() {
     for (int round = 0; round < rounds; ++round) {
         randomizeRoutes(plan, rng, /*poolRate=*/0.10);
         const Score assembled = scoreWith(calculator, plan);
-        const Score full = ScoreCalculator::score(plan);
+        const Score full = reference::score(plan);
         if (!(assembled == full)) {
             if (++mismatches <= 3) {
-                std::printf("  MISMATCH @round %d: assembly=%s full=%s\n", round,
+                std::printf("  MISMATCH @round %d: assembly=%s reference=%s\n", round,
                             assembled.str().c_str(), full.str().c_str());
             }
         }
@@ -76,9 +77,113 @@ void verifyAssemblyParity() {
     std::printf("\n");
 }
 
-// Incremental score == full recompute over random list edits through the Editor.
+bool near(const std::vector<double>& got, const std::vector<double>& want) {
+    if (got.size() != want.size()) return false;
+    for (std::size_t i = 0; i < got.size(); ++i)
+        if (std::fabs(got[i] - want[i]) > 1e-6 * std::max(1.0, std::fabs(want[i]))) return false;
+    return true;
+}
+
+// Every constraint, one that is off by default at weight 1 so that a wrong preview or a stale cost
+// shows.
+ConstraintAssembly everyConstraint() {
+    ConstraintAssembly assembly = defaultConstraints();
+    for (const auto& row : defaultConstraints().info())
+        if (!row.default_enabled) assembly.weight(row.name, 1.0);
+    return assembly;
+}
+
+// A plan with an input for every constraint.
+PdpRoutePlan busyInstance() {
+    PdpRoutePlan plan = buildRandomInstance(20, 4, /*seed=*/11);
+    for (Vehicle& vehicle : plan.vehicles) {
+        vehicle.maxTravelTime = 1800;
+        vehicle.maxRouteDuration = 3600;
+        vehicle.maxEndTime = vehicle.departureTime + 4000;
+        vehicle.maxStops = 9;
+        vehicle.minLoadRatio = 0.9;
+        vehicle.fixedCost = 250.0;
+        vehicle.maxRouteRadiusMeters = 2000.0;
+    }
+    plan.vehicles[2].pinnedNodeIndices = {plan.deliveries[3].pickupNodeIndex};
+    plan.deliveries[0].requiredVehicleIndex = 2;
+    plan.deliveries[5].requiredVehicleIndex = 0;
+    for (std::size_t d : {1, 2, 7}) plan.deliveries[d].groupIndex = 0;
+    plan.profileRequests = {{{4, 6}, {8}}, {{}, {9, 10}}};
+    plan.vehicles[0].profileRequestsIndex = 0;
+    plan.vehicles[3].profileRequestsIndex = 1;
+    plan.rebuildUnassignedPool();
+    return plan;
+}
+
+// Random walk through the Editor: every cost == a fresh assembly's, every preview == the applied
+// score.
 void verifyIncremental() {
-    std::printf("== (b) Incremental == full recompute ==\n");
+    std::printf("== (b) Every constraint: incremental == full recompute ==\n");
+    PdpRoutePlan plan = busyInstance();
+    DecomposedCalculator calculator;
+    everyConstraint().into(calculator);
+    optimaru::Editor<PdpRoutePlan> editor(plan, calculator);
+
+    using Descriptor = optimaru::SolutionTraits<PdpRoutePlan>;
+    std::mt19937_64 rng(3);
+    int mismatches = 0;
+    std::vector<int> nonZero(defaultConstraints().size(), 0);
+    const auto compare = [&](int step) {
+        const Score incremental = fromEngineScore(editor.score());
+        DecomposedCalculator fresh;
+        everyConstraint().into(fresh);
+        const Score full = scoreWith(fresh, plan);
+        if (!(incremental == full) && ++mismatches <= 3) {
+            std::printf("  MISMATCH @step %d: incremental=%s full=%s\n", step,
+                        incremental.str().c_str(), full.str().c_str());
+        }
+        const auto running = calculator.constraint_costs();
+        const auto expected = fresh.constraint_costs();
+        for (std::size_t c = 0; c < expected.size(); ++c) {
+            if (!near(running[c].unit_costs, expected[c].unit_costs) && ++mismatches <= 3)
+                std::printf("  COST MISMATCH @step %d: %s\n", step, expected[c].name.c_str());
+            for (double cost : expected[c].unit_costs) {
+                if (cost == 0.0) continue;
+                ++nonZero[c];
+                break;
+            }
+        }
+    };
+    const int steps = 1500;
+    for (int step = 0; step < steps; ++step) {
+        const int list_count = Descriptor::list_count(plan);
+        const int from = static_cast<int>(rng() % static_cast<std::uint64_t>(list_count));
+        if (Descriptor::list_size(plan, from) == 0) continue;
+        const int position = static_cast<int>(
+                rng() % static_cast<std::uint64_t>(Descriptor::list_size(plan, from)));
+        const int element = Descriptor::element_at(plan, from, position);
+        editor.remove(from, position);
+        compare(step);  // with the request half routed
+
+        const int to = static_cast<int>(rng() % static_cast<std::uint64_t>(list_count));
+        const int insert_at = static_cast<int>(
+                rng() % static_cast<std::uint64_t>(Descriptor::list_size(plan, to) + 1));
+        editor.insert(to, insert_at, element);
+        compare(step);
+    }
+    check(mismatches == 0, std::to_string(steps) +
+                                   " random list moves, the score and every cost == a fresh "
+                                   "assembly's");
+    const auto rows = defaultConstraints().info();
+    for (std::size_t c = 0; c < rows.size(); ++c) {
+        // A constraint that is off by default may need an input this plan does not have.
+        check(nonZero[c] > 0 || !rows[c].default_enabled,
+              rows[c].name + " is not zero in " + std::to_string(nonZero[c]) + " states");
+    }
+    const optimaru::testing::PreviewParity parity =
+            optimaru::testing::run_preview_parity(editor, calculator, /*seed=*/5, /*trials=*/2000);
+    check(parity.all_equal(), "every preview equals the applied score");
+    std::printf("\n");
+}
+
+void verifyDefaultWalk() {
+    std::printf("== (b2) Default assembly: incremental == the reference ==\n");
     PdpRoutePlan plan = buildRandomInstance(20, 4, /*seed=*/11);
     plan.rebuildUnassignedPool();
 
@@ -105,16 +210,16 @@ void verifyIncremental() {
         editor.insert(to, insert_at, element);
 
         const Score incremental = fromEngineScore(editor.score());
-        const Score full = ScoreCalculator::score(plan);
+        const Score full = reference::score(plan);
         if (!(incremental == full)) {
             if (++mismatches <= 3) {
-                std::printf("  MISMATCH @step %d: incremental=%s full=%s\n", step,
+                std::printf("  MISMATCH @step %d: incremental=%s reference=%s\n", step,
                             incremental.str().c_str(), full.str().c_str());
             }
         }
     }
     check(mismatches == 0,
-          std::to_string(steps) + " random list moves, incremental == full recompute");
+          std::to_string(steps) + " random list moves, incremental == the reference");
     std::printf("\n");
 }
 
@@ -124,7 +229,7 @@ void verifyPartialAssemblies() {
     PdpRoutePlan plan = buildRandomInstance(16, 3, /*seed=*/21);
     std::mt19937_64 rng(5);
     randomizeRoutes(plan, rng, /*poolRate=*/0.15);
-    const Score full = ScoreCalculator::score(plan);
+    const Score full = reference::score(plan);
 
     {
         DecomposedCalculator calculator;
@@ -239,10 +344,7 @@ void verifyFullAssertSolve() {
     }
     check(!corrupted, "FULL_ASSERT solve without score corruption");
     if (!corrupted) {
-        // ScoreCalculator::score() overwrites plan.score, so keep the solve's score.
-        const Score reported = plan.score;
-        const Score recomputed = ScoreCalculator::score(plan);
-        check(reported == recomputed, "the reported score == full recompute");
+        check(plan.score == reference::score(plan), "the reported score == the reference");
     }
     std::printf("\n");
 }
@@ -381,13 +483,6 @@ std::vector<double> rawCosts(PdpRoutePlan plan, const std::string& name) {
     for (const auto& entry : calculator.constraint_costs())
         if (entry.name == name) return entry.unit_costs;
     throw std::logic_error("no constraint " + name);
-}
-
-bool near(const std::vector<double>& got, const std::vector<double>& want) {
-    if (got.size() != want.size()) return false;
-    for (std::size_t i = 0; i < got.size(); ++i)
-        if (std::fabs(got[i] - want[i]) > 1e-6 * std::max(1.0, std::fabs(want[i]))) return false;
-    return true;
 }
 
 void byHand(const std::string& name, const std::function<void(PdpRoutePlan&)>& positive,
@@ -564,69 +659,51 @@ void verifyRawCostsByHand() {
     std::printf("\n");
 }
 
-template <typename Component>
-bool rowIs(const optimaru::ConstraintInfo& row, const char* name, optimaru::Level level,
-           double weight, bool is_global) {
-    return row.name == name && row.default_level == Component::kDefaultLevel &&
-           row.default_weight == Component::kDefaultWeight && row.default_level == level &&
-           row.default_weight == weight && row.level_flippable && !row.reward &&
-           row.is_global == is_global && row.default_enabled == (weight > 0.0);
-}
-
 void verifyCatalog() {
-    std::printf("== (j) Catalog == component constants ==\n");
+    std::printf("== (j) Catalog ==\n");
     using optimaru::Level;
+    struct Row {
+        const char* name;
+        Level level;
+        double weight;
+        bool global = false;
+    };
+    const Row expected[] = {
+            {"vehicleCapacityCost", Level::Hard, 1.0},
+            {"maxEndTimeCost", Level::Hard, 1.0},
+            {"travelTimeCost", Level::Soft, 1.0},
+            {"travelDistanceCost", Level::Soft, 0.0},
+            {"maxTravelTimeCost", Level::Hard, 1.0},
+            {"maxRouteDurationCost", Level::Hard, 1.0},
+            {"vehicleMaxEndTimeCost", Level::Hard, 1.0},
+            {"maxStopsCost", Level::Hard, 1.0},
+            {"maxRouteRadiusCost", Level::Hard, 1.0},
+            {"enclosingCircleRadiusCost", Level::Soft, 0.0},
+            {"minCapacityUtilizationCost", Level::Soft, 1.0},
+            {"routeDurationCost", Level::Soft, 0.0},
+            {"latencyCost", Level::Soft, 0.0},
+            {"squaredOrderAgeCost", Level::Soft, 0.0},
+            {"vehicleFixedCost", Level::Soft, 1.0},
+            {"pinnedStopsCost", Level::Hard, 1e12},
+            {"requiredVehicleCost", Level::Hard, 1000.0},
+            {"profileForbiddenRequestCost", Level::Hard, 1000.0},
+            {"profilePreferredRequestCost", Level::Soft, 300.0},
+            {"pairedRequestCost", Level::Hard, 1000.0, true},
+            {"sameVehicleCost", Level::Hard, 1000.0, true},
+            {"pickupBeforeDropoffCost", Level::Hard, 1000.0, true},
+            {"requestGroupCost", Level::Hard, 1000.0, true},
+            {"unassignedRequestsCost", Level::Medium, 1.0, true},
+    };
     const auto rows = defaultConstraints().info();
-    check(rows.size() == 24, "24 catalog rows");
-    if (rows.size() != 24) return;
-    // The list_constraints() order: unit constraints, then the globals.
-    check(rowIs<VehicleCapacityCost>(rows[0], "vehicleCapacityCost", Level::Hard, 1.0, false) &&
-                  rowIs<MaxEndTimeCost>(rows[1], "maxEndTimeCost", Level::Hard, 1.0, false) &&
-                  rowIs<TravelTimeCost>(rows[2], "travelTimeCost", Level::Soft, 1.0, false) &&
-                  rowIs<TravelDistanceCost>(rows[3], "travelDistanceCost", Level::Soft, 0.0,
-                                            false) &&
-                  rowIs<MaxTravelTimeCost>(rows[4], "maxTravelTimeCost", Level::Hard, 1.0, false) &&
-                  rowIs<MaxRouteDurationCost>(rows[5], "maxRouteDurationCost", Level::Hard, 1.0,
-                                              false) &&
-                  rowIs<VehicleMaxEndTimeCost>(rows[6], "vehicleMaxEndTimeCost", Level::Hard, 1.0,
-                                               false) &&
-                  rowIs<MaxStopsCost>(rows[7], "maxStopsCost", Level::Hard, 1.0, false) &&
-                  rowIs<MaxRouteRadiusCost>(rows[8], "maxRouteRadiusCost", Level::Hard, 1.0,
-                                            false) &&
-                  rowIs<EnclosingCircleRadiusCost>(rows[9], "enclosingCircleRadiusCost",
-                                                   Level::Soft, 0.0, false) &&
-                  rowIs<MinCapacityUtilizationCost>(rows[10], "minCapacityUtilizationCost",
-                                                    Level::Soft, 1.0, false) &&
-                  rowIs<RouteDurationCost>(rows[11], "routeDurationCost", Level::Soft, 0.0,
-                                           false) &&
-                  rowIs<LatencyCost>(rows[12], "latencyCost", Level::Soft, 0.0, false) &&
-                  rowIs<SquaredOrderAgeCost>(rows[13], "squaredOrderAgeCost", Level::Soft, 0.0,
-                                             false) &&
-                  rowIs<VehicleFixedCost>(rows[14], "vehicleFixedCost", Level::Soft, 1.0, false) &&
-                  rowIs<PinnedStopsCost>(rows[15], "pinnedStopsCost", Level::Hard, 1e12, false) &&
-                  rowIs<RequiredVehicleCost>(rows[16], "requiredVehicleCost", Level::Hard, 1000.0,
-                                             false) &&
-                  rowIs<ProfileForbiddenRequestCost>(rows[17], "profileForbiddenRequestCost",
-                                                     Level::Hard, 1000.0, false) &&
-                  rowIs<ProfilePreferredRequestCost>(rows[18], "profilePreferredRequestCost",
-                                                     Level::Soft, 300.0, false) &&
-                  rowIs<PairedRequestCost>(rows[19], "pairedRequestCost", Level::Hard, 1000.0,
-                                           true) &&
-                  rowIs<SameVehicleCost>(rows[20], "sameVehicleCost", Level::Hard, 1000.0, true) &&
-                  rowIs<PickupBeforeDropoffCost>(rows[21], "pickupBeforeDropoffCost", Level::Hard,
-                                                 1000.0, true) &&
-                  rowIs<RequestGroupCost>(rows[22], "requestGroupCost", Level::Hard, 1000.0,
-                                          true) &&
-                  rowIs<UnassignedRequestsCost>(rows[23], "unassignedRequestsCost", Level::Medium,
-                                                1.0, true),
-          "info() == the components' kDefaultWeight / kDefaultLevel");
-    check(PairedRequestCost::kDefaultWeight == ScoreCalculator::kCouplingPenalty &&
-                  RequiredVehicleCost::kDefaultWeight == ScoreCalculator::kCouplingPenalty &&
-                  ProfileForbiddenRequestCost::kDefaultWeight ==
-                          ScoreCalculator::kCouplingPenalty &&
-                  RequestGroupCost::kDefaultWeight == ScoreCalculator::kCouplingPenalty &&
-                  PinnedStopsCost::kDefaultWeight == ScoreCalculator::kPinnedPenalty,
-          "the penalty defaults are ScoreCalculator's constants");
+    for (const Row& row : expected) {
+        const auto found = std::find_if(rows.begin(), rows.end(),
+                                        [&](const auto& info) { return info.name == row.name; });
+        check(found != rows.end() && found->default_level == row.level &&
+                      found->default_weight == row.weight && found->is_global == row.global &&
+                      found->level_flippable && !found->reward &&
+                      found->default_enabled == (row.weight > 0.0),
+              std::string("info(): ") + row.name + " has its level and weight");
+    }
     std::printf("\n");
 }
 
@@ -645,7 +722,7 @@ void verifyMediumLevel() {
     PdpRoutePlan plan = buildHandInstance();
     plan.vehicles[0].nodeIndices = {0, 1};
     plan.rebuildUnassignedPool();
-    const Score full = ScoreCalculator::score(plan);
+    const Score full = reference::score(plan);
     check(full.hard == 0 && full.medium == -2 && full.soft == -200,
           "the hand plan drops 2 medium minutes");
 
@@ -1284,6 +1361,7 @@ void verifyRadiusIgnoresTheOrder() {
 int main() {
     verifyAssemblyParity();
     verifyIncremental();
+    verifyDefaultWalk();
     verifyPartialAssemblies();
     verifyOverrides();
     verifyConstraintTotals();

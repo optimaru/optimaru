@@ -11,6 +11,7 @@ class DayPatternCost(_Scoped):
     """
 
     name = "day_pattern_cost"
+    in_defaults = False
     label_en = "Forbidden day pattern"
     label_ko = "금지 근무 패턴"
     description_en = (

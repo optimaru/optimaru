@@ -274,8 +274,6 @@ class SolverConfig:
     class CustomMoves(_settings.CustomMoves):
         """``config.custom_moves``: A step's move: this use case's own moves, each with an equal part of their share of steps (one part stays with the small moves); and your own in C++ (`libraries`)."""
 
-        pair: bool
-        pair_exchange: bool
         pair_exchange_min_nodes: int
         """Only with at least this many stops (300); 0 = always."""
         pair_repair_probability: float
@@ -288,6 +286,15 @@ class SolverConfig:
         bundle_max_requests: int
         """The most requests in one bundle, a group counting as one."""
         # Written by scripts/catalog.py from cpp/*/move/custom/:
+        pair_exchange: bool
+        """PairExchangeMove: Swap two whole requests of different routes. Only with at least pair_exchange_min_nodes
+        stops.
+        """
+        pair: bool
+        """PairRelocateMove: Move a whole request: repair one whose stops are apart or in the wrong order, unassign one
+        or route an unassigned one, or place one next to nearby stops. pair_repair_probability and
+        pair_assignment_probability are the shares of the first two.
+        """
         # End of scripts/catalog.py
 
     custom_moves: CustomMoves
@@ -407,8 +414,8 @@ class Solver:
         """
 
 def list_constraints() -> list[str]:
-    """The constraint names, in catalog order: per vehicle first, then the five globals (paired_request_cost,
-    same_vehicle_cost, pickup_before_dropoff_cost, request_group_cost, unassigned_requests_cost).
+    """The constraint names, by file name: the ones with a cost per vehicle first, then the globals, which have one
+    total.
     """
 
 def constraint_costs(plan: PdpRoutePlan, constraints: Iterable[Any] | None = ...) -> dict[str, dict[str, Any]]:

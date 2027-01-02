@@ -29,9 +29,9 @@ print(schedule.score)                    # 0hard/-180soft; 0hard means no must-c
 
 | Function | What it gives |
 |---|---|
-| `calculate_score(schedule)` | the score of an assignment with the eight defaults, without solving |
+| `calculate_score(schedule)` | the score of an assignment with the default constraints, without solving |
 | `constraint_costs(schedule, constraints=None)` | the raw cost of every constraint, per employee |
-| `constraint_info()`, `list_constraints()` | every constraint with its default level and weight, the eight defaults first; the names without `disruption_cost` |
+| `constraint_info()`, `list_constraints()` | every constraint with its default level and weight, the defaults first; the names without `disruption_cost` |
 | `recommend_placements(schedule, shift_id, top=5)`, `explain_placements(schedule)` | the best employees for one shift; what each assignment costs. Pinned shifts are skipped |
 | `make_random_roster(...)`, `summary(schedule)`, `to_dataframe(schedule)` | a random problem; a text summary; a pandas table |
 

@@ -1,5 +1,5 @@
-"""The kept CP-SAT model against the engine: the same catalog and defaults, and the same costs for
-pinned routes on the 0.6 input (a travel profile and an end depot other than the start)."""
+"""The kept CP-SAT model against the engine: the same costs for pinned routes on the 0.6 input (a travel
+profile and an end depot other than the start)."""
 
 import math
 
@@ -17,29 +17,7 @@ from optimaru.pickup_delivery.models import (
     VehicleModel,
     to_plan,
 )
-from pickup_delivery_cpsat.model import catalog, solve_request
-
-# Engine constraints the CP-SAT model has no plugin for.
-ENGINE_ONLY = {
-    "enclosing_circle_radius_cost",
-    "squared_order_age_cost",
-    "pinned_stops_cost",
-    "required_vehicle_cost",
-    "request_group_cost",
-    "profile_forbidden_request_cost",
-    "profile_preferred_request_cost",
-}
-
-
-def test_the_catalog_is_the_engine_list_without_the_engine_only_rows() -> None:
-    rows = {row.name: row for row in engine.constraint_info()}
-    entries = catalog()
-    assert [entry["name"] for entry in entries] == [
-        name for name in engine.list_constraints() if name not in ENGINE_ONLY
-    ]
-    for entry in entries:
-        assert entry["default_level"] == rows[entry["name"]].default_level
-        assert entry["default_weight"] == rows[entry["name"]].default_weight
+from pickup_delivery_cpsat.model import solve_request
 
 
 def _request(*, second: dict | None = None, e_location=(0.0, 0.03), **vehicle) -> PdpRequest:

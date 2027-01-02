@@ -9,6 +9,7 @@
 
 #include "vrp/catalog/constraints.hpp"
 #include "vrp/score/constraint/common.hpp"
+#include "vrp/score/constraint/late_curve.hpp"
 
 namespace vrp {
 

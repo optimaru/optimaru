@@ -10,6 +10,7 @@
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -37,15 +38,18 @@ namespace {
 
 namespace opy = optimaru::python;
 
-// A domain parameter of a pick. A missing key or None keeps the fallback, the component's own
-// default.
-template <typename T>
-T param(const py::dict& params, const char* key, T fallback) {
-    if (!params.contains(key)) return fallback;
-    py::object v = params[key];
-    if (v.is_none()) return fallback;
-    return v.cast<T>();
-}
+// The domain parameters of a pick, as a component's from(params) reads them
+// (es/score/constraint/common.hpp). A missing key or None gives the fallback.
+struct PickParams {
+    const py::dict& values;
+
+    template <typename T>
+    T get(const char* key, T fallback) const {
+        if (!values.contains(key)) return fallback;
+        py::object value = values[key];
+        return value.is_none() ? fallback : value.cast<T>();
+    }
+};
 
 // What the factory built: a unit constraint or a global one.
 struct Built {
@@ -57,174 +61,58 @@ struct Built {
     }
 };
 
-template <typename C, typename... Args>
-Built unitOf(Args&&... args) {
+template <typename C, typename = void>
+struct TakesParams : std::false_type {};
+template <typename C>
+struct TakesParams<C, std::void_t<decltype(C::from(std::declval<const PickParams&>()))>>
+    : std::true_type {};
+
+template <typename C, typename = void>
+struct ReadsScope : std::false_type {};
+template <typename C>
+struct ReadsScope<C, std::void_t<decltype(C::kReadsScope)>> : std::bool_constant<C::kReadsScope> {};
+
+template <typename C>
+Built build(const py::dict& params) {
+    std::unique_ptr<C> component;
+    if constexpr (TakesParams<C>::value) {
+        component = C::from(PickParams{params});
+    } else {
+        component = std::make_unique<C>();
+    }
     Built built;
-    built.unit = std::make_unique<C>(C::kDefaultWeight, std::forward<Args>(args)...);
+    if constexpr (std::is_base_of_v<EsUnitConstraint, C>) {
+        built.unit = std::move(component);
+    } else {
+        built.global = std::move(component);
+    }
     return built;
 }
 
-template <typename C, typename... Args>
-Built globalOf(Args&&... args) {
-    Built built;
-    built.global = std::make_unique<C>(C::kDefaultWeight, std::forward<Args>(args)...);
-    return built;
-}
-
-// The constraint factory, in CONSTRAINT_NAMES order: the names, the "available:" list of an error
-// and the lookup all read this table. es::catalogConstraints() must hold the same components
-// (test_constraint_specs.py checks it). The knobs are applied afterwards, by apply_knobs.
+// The constraint factory: every component of the catalog under its Python name. The names, the
+// "available:" list of an error and the lookup all read this table. The knobs are applied
+// afterwards, by apply_knobs.
 struct FactoryEntry {
-    const char* name;
+    std::string name;
     Built (*build)(const py::dict& params);
+    bool readsScope;
 };
 
 const std::vector<FactoryEntry>& factory() {
-    static const std::vector<FactoryEntry> table = {
-            {"required_skill_cost", [](const py::dict&) { return unitOf<RequiredSkillCost>(); }},
-            {"employee_unavailability_cost",
-             [](const py::dict&) { return unitOf<EmployeeUnavailabilityCost>(); }},
-            {"shift_overlap_cost", [](const py::dict&) { return unitOf<ShiftOverlapCost>(); }},
-            {"max_one_shift_per_day_cost",
-             [](const py::dict&) { return unitOf<MaxOneShiftPerDayCost>(); }},
-            {"min_rest_cost",
-             [](const py::dict& p) {
-                 return unitOf<MinRestCost>(
-                         param<Minutes>(p, "min_gap_minutes", ScoreCalculator::MIN_REST_MINUTES));
-             }},
-            {"undesired_day_cost",
-             [](const py::dict& p) {
-                 return unitOf<UndesiredDayCost>(param<bool>(p, "per_day", false));
-             }},
-            {"desired_day_cost",
-             [](const py::dict& p) {
-                 return unitOf<DesiredDayCost>(param<bool>(p, "per_day", false));
-             }},
-            {"desired_shift_cost", [](const py::dict&) { return unitOf<DesiredShiftCost>(); }},
-            {"shift_count_imbalance_cost",
-             [](const py::dict&) { return globalOf<ShiftCountImbalanceCost>(); }},
-            {"max_consecutive_days_cost",
-             [](const py::dict& p) {
-                 return unitOf<MaxConsecutiveDaysCost>(param<int>(p, "value", 6));
-             }},
-            {"min_consecutive_days_cost",
-             [](const py::dict& p) {
-                 return unitOf<MinConsecutiveDaysCost>(param<int>(p, "value", 2));
-             }},
-            {"max_consecutive_days_off_cost",
-             [](const py::dict& p) {
-                 return unitOf<MaxConsecutiveDaysOffCost>(param<int>(p, "value", 3));
-             }},
-            {"rest_after_consecutive_work_cost",
-             [](const py::dict& p) {
-                 return unitOf<RestAfterConsecutiveWorkCost>(param<int>(p, "work_days", 6),
-                                                             param<int>(p, "rest_days", 3));
-             }},
-            {"max_weekly_minutes_cost",
-             [](const py::dict& p) {
-                 return unitOf<MaxWeeklyMinutesCost>(param<Minutes>(p, "minutes", 40 * 60),
-                                                     param<int>(p, "week_anchor", 0));
-             }},
-            {"min_weekly_minutes_cost",
-             [](const py::dict& p) {
-                 return unitOf<MinWeeklyMinutesCost>(param<Minutes>(p, "minutes", 8 * 60),
-                                                     param<int>(p, "week_anchor", 0));
-             }},
-            {"min_weekly_rest_days_cost",
-             [](const py::dict& p) {
-                 return unitOf<MinWeeklyRestDaysCost>(param<int>(p, "value", 1));
-             }},
-            {"assignment_cost",
-             [](const py::dict& p) {
-                 return unitOf<AssignmentCost>(
-                         param<double>(p, "cost_per_hour", 0.0),
-                         param<double>(p, "cost_per_shift", 0.0),
-                         param<AssignmentCost::CostMatrix>(p, "shift_costs", {}));
-             }},
-            {"unassigned_shifts_cost",
-             [](const py::dict&) { return globalOf<UnassignedShiftsCost>(); }},
-            {"shift_count_gap_cost",
-             [](const py::dict& p) {
-                 return globalOf<ShiftCountGapCost>(param<int>(p, "tolerance", 0));
-             }},
-            {"weekly_minutes_gap_cost",
-             [](const py::dict& p) {
-                 return globalOf<WeeklyMinutesGapCost>(param<int>(p, "tolerance_minutes", 120));
-             }},
-            {"shift_coverage_cost",
-             [](const py::dict& p) {
-                 // Takes its scope itself: the groups come from the shifts.
-                 return globalOf<ShiftCoverageCost>(
-                         param<std::string>(p, "worker_skill", std::string()),
-                         param<int>(p, "min_count", 0), param<int>(p, "max_count", -1),
-                         param<std::vector<int>>(p, "worker_indices", {}),
-                         param<std::vector<int>>(p, "shift_indices", {}));
-             }},
-            {"location_run_length_cost",
-             [](const py::dict& p) {
-                 return unitOf<LocationRunLengthCost>(
-                         param<std::string>(p, "location", std::string()),
-                         param<int>(p, "min_run", 0), param<int>(p, "max_run", -1),
-                         param<bool>(p, "waive_min_at_end", true));
-             }},
-            {"rest_after_location_run_cost",
-             [](const py::dict& p) {
-                 return unitOf<RestAfterLocationRunCost>(
-                         param<std::string>(p, "location", std::string()),
-                         param<int>(p, "rest_days", 1));
-             }},
-            {"location_run_gap_cost",
-             [](const py::dict& p) {
-                 return unitOf<LocationRunGapCost>(param<std::string>(p, "location", std::string()),
-                                                   param<int>(p, "min_gap", 0));
-             }},
-            {"worker_location_count_cost",
-             [](const py::dict& p) {
-                 return unitOf<WorkerLocationCountCost>(
-                         param<std::string>(p, "location", std::string()),
-                         param<std::string>(p, "worker_skill", std::string()),
-                         param<int>(p, "min_count", 0), param<int>(p, "max_count", -1));
-             }},
-            {"day_pattern_cost",
-             [](const py::dict& p) {
-                 return unitOf<DayPatternCost>(param<std::string>(p, "pattern", std::string()));
-             }},
-            {"target_days_off_cost",
-             [](const py::dict& p) {
-                 return unitOf<TargetDaysOffCost>(param<std::vector<int>>(p, "target_days", {}),
-                                                  param<int>(p, "min_count", 0));
-             }},
-            {"worker_day_count_in_range_cost",
-             [](const py::dict& p) {
-                 return unitOf<WorkerDayCountInRangeCost>(
-                         param<int>(p, "lo", 0), param<int>(p, "hi", -1),
-                         param<int>(p, "min_count", 0), param<int>(p, "max_count", -1),
-                         param<std::string>(p, "location", std::string()));
-             }},
-            {"location_imbalance_cost",
-             [](const py::dict& p) {
-                 return globalOf<LocationImbalanceCost>(
-                         param<std::string>(p, "location", std::string()),
-                         param<std::string>(p, "worker_skill", std::string()),
-                         param<std::string>(p, "metric", std::string("ssd")),
-                         param<int>(p, "tolerance", 0),
-                         param<std::vector<int>>(p, "off_target_days", {}));
-             }},
-            {"worker_pairing_cost",
-             [](const py::dict& p) {
-                 return globalOf<WorkerPairingCost>(
-                         param<int>(p, "anchor", -1), param<int>(p, "paired", -1),
-                         param<std::vector<int>>(p, "bucket_days", {}),
-                         param<std::vector<std::string>>(p, "bucket_locations", {}),
-                         param<bool>(p, "penalty", false));
-             }},
-    };
+    static const std::vector<FactoryEntry> table = [] {
+        std::vector<FactoryEntry> entries;
+        CatalogConstraints::for_each([&](auto tag) {
+            using C = typename decltype(tag)::type;
+            entries.push_back({opy::python_name(C().name), &build<C>, ReadsScope<C>::value});
+        });
+        return entries;
+    }();
     return table;
 }
 
 std::vector<std::string> factoryNames() {
     std::vector<std::string> names;
-    for (const FactoryEntry& entry : factory()) names.emplace_back(entry.name);
+    for (const FactoryEntry& entry : factory()) names.push_back(entry.name);
     return names;
 }
 
@@ -271,15 +159,10 @@ void addConstraintByName(DecomposedCalculator& calc, const py::handle& pick,
     if (!scored) {
         std::string known;
         for (const FactoryEntry& candidate : factory())
-            known += (known.empty() ? "" : ", ") + std::string(candidate.name);
+            known += (known.empty() ? "" : ", ") + candidate.name;
         known += ", " + std::string(opy::kDisruptionName);
         throw py::value_error("unknown constraint '" + name + "'; available: " + known);
     }
-    if (opy::python_name(built.metadata().name) != name) {
-        throw std::logic_error("factory entry '" + name + "' builds '" + built.metadata().name +
-                               "'");
-    }
-
     // The scope: employee and shift indices, resolved by the caller. Absent or None = no
     // restriction.
     auto hasIdx = [&](const char* key) { return params.contains(key) && !params[key].is_none(); };
@@ -294,8 +177,8 @@ void addConstraintByName(DecomposedCalculator& calc, const py::handle& pick,
         built.unit =
                 std::make_unique<ScopedUnit>(std::move(built.unit), std::move(workerIdx),
                                              std::move(shiftIdx), hasWorkerScope, hasShiftScope);
-    } else if (built.global && (hasWorkerScope || hasShiftScope) && name != "shift_coverage_cost") {
-        // shift_coverage_cost has taken its scope already; the other global constraints have none.
+    } else if (built.global && (hasWorkerScope || hasShiftScope) &&
+               !(entry != nullptr && entry->readsScope)) {
         throw py::value_error(
                 "rule scope (worker_indices/shift_indices) is "
                 "not yet supported for "
@@ -413,7 +296,7 @@ PYBIND11_MODULE(_core, m) {
             "Pluggable score calculator. Assemble constraints from a "
             "list of constraint specs (see optimaru.employee_scheduling.constraints) or "
             "one by one via add(name, ...), then pass it to "
-            "Solver.solve(schedule, calc). The eight defaults at their default "
+            "Solver.solve(schedule, calc). The defaults at their default "
             "weights reproduce calculate_score exactly. A constraint may be "
             "added several times (with other parameters, scope or knobs, or the "
             "same ones): each is its own instance, and the instances add up.")
@@ -506,7 +389,7 @@ PYBIND11_MODULE(_core, m) {
                 addDefaultConstraints(*calc);
                 return calc;
             },
-            "A DecomposedCalculator preloaded with the eight default constraints "
+            "A DecomposedCalculator preloaded with the default constraints "
             "at their default weights (equivalent to the built-in score).");
 
     m.def(
@@ -517,7 +400,7 @@ PYBIND11_MODULE(_core, m) {
                 return opy::constraint_costs(*calc, schedule);
             },
             py::arg("schedule"), py::arg("constraints") = py::none(),
-            "Raw per-employee cost of every constraint instance (the eight "
+            "Raw per-employee cost of every constraint instance (the "
             "defaults for None), before weight/exponent/offset/level: {key: "
             "{costs, weight, exponent, offset, clip, hard, global, level, reward, "
             "level_flippable, name, label[, units]}}. The k-th instance of a name "
@@ -546,9 +429,9 @@ PYBIND11_MODULE(_core, m) {
             m, [] { return defaultConstraints(); }, [] { return catalogConstraints(); });
 
     // No automatic history length: it must be positive.
-    optimaru::python::bind_solver_config(
-            py::class_<Solver::Config>(m, "SolverConfig", py::module_local()),
-            /*late_acceptance_auto=*/false)
+    opy::bind_own_moves(opy::bind_solver_config(
+                                py::class_<Solver::Config>(m, "SolverConfig", py::module_local()),
+                                /*late_acceptance_auto=*/false))
             .def(py::init<>())
             .def_readwrite("construction.employee_greedy",
                            &Solver::Config::employee_greedy_construction)
@@ -585,9 +468,6 @@ PYBIND11_MODULE(_core, m) {
                                     "custom_moves.employee_run_repair_max_days must be positive");
                         c.employee_run_repair_max_days = days;
                     })
-            .def_readwrite("custom_moves.employee_unassign",
-                           &Solver::Config::employee_unassign_moves)
-            .def_readwrite("custom_moves.employee_window", &Solver::Config::employee_window_moves)
             .def_property(
                     "custom_moves.employee_window_max_days",
                     [](const Solver::Config& c) { return c.employee_window_max_days; },
@@ -609,7 +489,6 @@ PYBIND11_MODULE(_core, m) {
             .def_readwrite("custom_moves.employee_window_eligible_partners",
                            &Solver::Config::employee_window_eligible_partners)
             .def_readwrite("custom_moves.guided", &Solver::Config::guided_moves)
-            .def_readwrite("custom_moves.smart_change", &Solver::Config::smart_change_moves)
             .def_property(
                     "custom_moves.smart_change_candidate_count",
                     [](const Solver::Config& c) { return c.smart_change_candidate_count; },

@@ -3,8 +3,7 @@
 Each plugin subclasses the engine's spec of the same name and carries only
 ``build()``: the default level and weight come from the engine's
 ``optimaru.pickup_delivery.constraint_info()`` (cpsat-common reads the row), so the two
-solvers cannot disagree on a default. The registry follows the
-``list_constraints()`` order.
+solvers cannot disagree on a default.
 
 The circuit formulation in solve.py enforces the three request-coupling constraints
 (``paired_request_cost``, ``same_vehicle_cost``, ``pickup_before_dropoff_cost``)
@@ -285,7 +284,6 @@ class VehicleFixedCost(domain.VehicleFixedCost, ConstraintPlugin[PdpContext]):
             objective.add(self.name, cost * context.vehicle_used[vehicle], bound=cost)
 
 
-# list_constraints() order, without the five engine-only constraints.
 REGISTRY = ConstraintRegistry(
     [
         VehicleCapacityCost(),

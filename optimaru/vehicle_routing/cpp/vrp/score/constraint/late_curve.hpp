@@ -1,5 +1,5 @@
-#ifndef VRP_SCORE_CONSTRAINT_LATE_CURVE_COST_HPP
-#define VRP_SCORE_CONSTRAINT_LATE_CURVE_COST_HPP
+#ifndef VRP_SCORE_CONSTRAINT_LATE_CURVE_HPP
+#define VRP_SCORE_CONSTRAINT_LATE_CURVE_HPP
 
 #include <cstdint>
 #include <functional>
@@ -17,9 +17,9 @@ namespace vrp {
 // must keep a route's sum within int64 (cap one that grows fast). One component holds one curve;
 // give each its own name.
 //
-// In no default set: add it with ConstraintAssembly::emplace. Previews read the shared sums, like
-// maxEndTimeCost, for up to LateCurves::kMax curves; past that, and on a plan with breaks or
-// several windows on a visit, they walk the written-out route.
+// It needs a curve, so it is no constraint of the catalog: add it with ConstraintAssembly::emplace.
+// Previews read the shared sums, like maxEndTimeCost, for up to LateCurves::kMax curves; past that,
+// and on a plan with breaks or several windows on a visit, they walk the written-out route.
 struct LateCurveCost final : detail::SummedUnitConstraint {
     using Curve = std::function<std::int64_t(std::int64_t lateMinutes)>;
 
@@ -72,4 +72,4 @@ private:
 
 }  // namespace vrp
 
-#endif  // VRP_SCORE_CONSTRAINT_LATE_CURVE_COST_HPP
+#endif  // VRP_SCORE_CONSTRAINT_LATE_CURVE_HPP

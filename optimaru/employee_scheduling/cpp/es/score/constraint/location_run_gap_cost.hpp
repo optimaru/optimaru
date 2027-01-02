@@ -10,6 +10,13 @@ namespace es {
 struct LocationRunGapCost final : LocationPresenceBase {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
+    static constexpr bool kInDefaults = false;
+
+    template <typename Params>
+    static std::unique_ptr<LocationRunGapCost> from(const Params& params) {
+        return std::make_unique<LocationRunGapCost>(
+                kDefaultWeight, params.get("location", std::string()), params.get("min_gap", 0));
+    }
 
     explicit LocationRunGapCost(double weight = kDefaultWeight, std::string location = {},
                                 int minGap = 0)

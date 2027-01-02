@@ -10,6 +10,7 @@ class RestAfterLocationRunCost(_Scoped):
     """
 
     name = "rest_after_location_run_cost"
+    in_defaults = False
     label_en = "Rest after location run"
     label_ko = "장소 근무 후 휴식"
     description_en = (

@@ -5,7 +5,6 @@
 
 #include "pdp/model/demo_data.hpp"
 #include "pdp/model/domain.hpp"
-#include "pdp/score/calculation/score_calculator.hpp"
 #include "pdp/solver.hpp"
 
 using namespace pdp;
@@ -26,13 +25,14 @@ int main(int argc, char** argv) {
     PdpRoutePlan plan = buildRandomInstance(requests, vehicles, /*seed=*/2);
 
     plan.rebuildUnassignedPool();
-    std::printf("  initial (all unassigned): %s\n", ScoreCalculator::score(plan).str().c_str());
+    std::printf("  initial (all unassigned): %s\n", calculateScore(plan).str().c_str());
 
     Solver::Config config;
     config.time_limit = std::chrono::seconds(seconds);
     config.seed = 2;
-    config.pair_moves = request_operators;
-    config.pair_exchange_moves = request_operators;
+    CatalogMoves::for_each([&](auto tag) {
+        config.own_moves.on<typename decltype(tag)::type>() = request_operators;
+    });
     config.pair_ruin = request_operators;
     config.request_ruin_recreate = request_operators;
     config.bundle_moves = request_operators;

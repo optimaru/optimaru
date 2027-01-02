@@ -195,7 +195,7 @@ def solve(
     best solution. ``full_assert`` checks every incremental score against a full recompute (debugging, much
     slower).
 
-    ``constraints`` is the cost function, None = the eight defaults: a list of specs (see
+    ``constraints`` is the cost function, None = the default constraints: a list of specs (see
     `optimaru.employee_scheduling.constraints`) or a `DecomposedCalculator`. A calculator holds the state of one
     search, so it runs one start whatever ``parallel_solver_count`` says::
 

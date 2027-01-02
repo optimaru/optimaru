@@ -11,6 +11,11 @@ struct UndesiredDayCost final : DateOverlapConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
 
+    template <typename Params>
+    static std::unique_ptr<UndesiredDayCost> from(const Params& params) {
+        return std::make_unique<UndesiredDayCost>(kDefaultWeight, params.get("per_day", false));
+    }
+
     explicit UndesiredDayCost(double weight = kDefaultWeight, bool perDay = false)
         : DateOverlapConstraint("undesiredDayCost", weight, kDefaultLevel,
                                 &Employee::undesiredDates, +1.0, perDay) {}

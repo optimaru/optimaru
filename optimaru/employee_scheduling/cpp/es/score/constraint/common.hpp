@@ -19,14 +19,17 @@
 namespace es {
 
 // What all constraint components share. A unit is an employee, its members are the shifts assigned
-// to it. The default components use the ScoreCalculator helpers, so the default assembly gives
-// exactly the score of the full recompute.
+// to it.
 //
 // A component <Subject>Cost has the registry name <subject>Cost (required_skill_cost in Python),
 // declares kDefaultWeight and kDefaultLevel, and takes the weight first, then its parameters, each
-// with a default. With parameters it sets `label`, which tells its instances apart in
-// constraint_totals(). A reward has a raw cost <= 0 and sets `reward = true; level_flippable =
-// false;`.
+// with a default. `kInDefaults = false` keeps it out of the default set: it is scored when picked.
+// A reward has a raw cost <= 0 and sets `reward = true; level_flippable = false;`.
+//
+// With parameters it has a static `from(params)` that makes it from a pick, where
+// `params.get("value", 6)` is the pick's `value`, or 6 without one. It sets `label`, which tells
+// its instances apart in constraint_totals(). A global one that reads the pick's worker_indices and
+// shift_indices itself says `kReadsScope = true`; a unit constraint gets them through ScopedUnit.
 
 using DecomposedCalculator = optimaru::DecomposedObjective<EmployeeSchedule>;
 using ConstraintAssembly = optimaru::ConstraintAssembly<EmployeeSchedule>;

@@ -459,8 +459,8 @@ class Solver:
         """
 
 def list_constraints() -> list[str]:
-    """The constraint names, in catalog order: per vehicle first, then the two globals (visit_group_cost,
-    unassigned_visits_cost).
+    """The constraint names, by file name: the ones with a cost per vehicle first, then the globals, which have one
+    total.
     """
 
 def constraint_costs(plan: VehicleRoutePlan, constraints: Iterable[Any] | None = ...) -> dict[str, dict[str, Any]]:

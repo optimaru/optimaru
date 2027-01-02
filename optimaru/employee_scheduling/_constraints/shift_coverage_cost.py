@@ -13,6 +13,7 @@ class ShiftCoverageCost(_EsConstraint):
     """
 
     name = "shift_coverage_cost"
+    in_defaults = False
     label_en = "Shift coverage"
     label_ko = "근무 인원 충족"
     description_en = (
