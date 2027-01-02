@@ -17,10 +17,9 @@
 
 namespace fcs {
 
-// Bases of the six constraints. A unit is an employee and its members are the assignments they
-// hold; every constraint is a function of one employee's itinerary, so there are no globals. Two
-// judge each assignment alone (PerAssignmentConstraint). The other four read the itinerary through
-// ScoreCalculator::itineraryStats, as the full recompute does, and share one walk of it
+// Bases of the constraints. A unit is an employee and its members are the assignments they hold.
+// PerAssignmentConstraint judges each assignment alone. ItineraryConstraint reads the employee's
+// itinerary through ScoreCalculator::itineraryStats, and all of them share one walk of it
 // (Itineraries).
 //
 // Every component needs ScoreCalculator::prepare(schedule) to have run.

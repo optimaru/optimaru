@@ -1,7 +1,6 @@
 #include "fcs/solver.hpp"
 
 #include <algorithm>
-#include <memory>
 
 #include "fcs/constraints.hpp"
 #include "fcs/score/calculation/score_calculator.hpp"
@@ -19,9 +18,8 @@ namespace {
 
 // The engine's settings for a solve, for both solve() overloads.
 optimaru::Settings buildEngineConfig(const Solver::Config& config,
-                                     const FlightCrewSchedule& schedule, int parallel_starts) {
+                                     const FlightCrewSchedule& schedule) {
     optimaru::Settings engineConfig = optimaru::settings_from(config);
-    engineConfig.run.parallel_starts = parallel_starts;
     // 4 per seat, tuned on the benchmark at 10 s: with a longer history the search accepts soft
     // losses it cannot win back.
     optimaru::set_late_acceptance(
@@ -31,6 +29,15 @@ optimaru::Settings buildEngineConfig(const Solver::Config& config,
     engineConfig.moves.swap_weight = config.swap_weight;
 
     return engineConfig;
+}
+
+// One start on a prepared schedule.
+void runEngine(const Solver::Config& config, FlightCrewSchedule& schedule,
+               optimaru::Objective<FlightCrewSchedule>& calculator) {
+    optimaru::Solver<FlightCrewSchedule> engine(buildEngineConfig(config, schedule));
+    if (config.stop_flag) engine.share_stop_flag(config.stop_flag);
+    optimaru::add_own_moves(engine, config);
+    schedule.score = engine.solve(schedule, calculator);
 }
 
 }  // namespace
@@ -43,17 +50,14 @@ void Solver::solve(FlightCrewSchedule& schedule) {
     }
     optimaru::check_config(config_);
 
-    optimaru::Solver<FlightCrewSchedule> engine(
-            buildEngineConfig(config_, schedule, std::max(1, config_.parallel_solver_count)));
-    // One default assembly per start: the engine owns them.
-    engine.solve_multistart(schedule, [] {
-        auto calculator = std::make_unique<DecomposedCalculator>();
-        addDefaultConstraints(*calculator);
-        return calculator;
-    });
-
-    // The final score: a full recompute on the best solution.
-    schedule.score = ScoreCalculator::score(schedule);
+    optimaru::solve_parallel_starts(
+            config_, schedule,
+            [](const Solver::Config& config, FlightCrewSchedule& candidate, int /*start*/) {
+                DecomposedCalculator calculator;
+                addDefaultConstraints(calculator);
+                runEngine(config, candidate, calculator);
+            });
+    ScoreCalculator::score(schedule);
 }
 
 void Solver::solve(FlightCrewSchedule& schedule,
@@ -62,9 +66,7 @@ void Solver::solve(FlightCrewSchedule& schedule,
     optimaru::check_config(config_);
     if (!schedule.flightAssignments.empty() && !schedule.employees.empty()) {
         // One start: the caller's calculator cannot be cloned for more workers.
-        auto engine = optimaru::Solver<FlightCrewSchedule>(buildEngineConfig(config_, schedule, 1));
-        if (config_.stop_flag) engine.share_stop_flag(config_.stop_flag);
-        engine.solve(schedule, calculator);
+        runEngine(config_, schedule, calculator);
     }
 
     // Score the best solution with the caller's assembly. The calculator stays on it, so
