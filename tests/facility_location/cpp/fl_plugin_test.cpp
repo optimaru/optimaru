@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <functional>
 #include <memory>
 #include <random>
 #include <stdexcept>
@@ -63,44 +64,18 @@ Score scoreWith(DecomposedCalculator& calculator, FacilityLocationProblem& probl
     return calculator.score();
 }
 
-// The default assembly == the full recompute on random assignments, 10% of the consumers
-// unassigned.
-void verifyAssemblyParity() {
-    std::printf("== (a) Default assembly == full recompute ==\n");
-    FacilityLocationProblem p = buildRandomInstance(/*facilities*/ 8,
-                                                    /*consumers*/ 40,
-                                                    /*seed*/ 7,
-                                                    /*demandEach*/ 15,
-                                                    /*slack*/ 1);
-    ScoreCalculator::prepare(p);
-
-    DecomposedCalculator calculator;
-    addDefaultConstraints(calculator);
-
-    std::mt19937_64 rng(99);
-    std::uniform_real_distribution<double> unit(0.0, 1.0);
-    int mismatches = 0;
-    const int rounds = 500;
-    for (int round = 0; round < rounds; ++round) {
-        for (Consumer& consumer : p.consumers) {
-            consumer.facility = unit(rng) < 0.10 ? -1 : static_cast<int>(rng() % p.facilityCount());
-        }
-        const Score plugin = scoreWith(calculator, p);
-        const Score recompute = ScoreCalculator::score(p);
-        if (!sameScore(plugin, recompute)) {
-            if (++mismatches <= 3) {
-                std::printf("  MISMATCH @round %d: plugin=%s full=%s\n", round,
-                            plugin.str().c_str(), recompute.str().c_str());
-            }
-        }
-    }
-    check(mismatches == 0, std::to_string(rounds) + " random assignments score identically");
-    std::printf("\n");
+// Every default constraint, one at weight 0 raised to 1 so that a wrong delta reaches the score.
+ConstraintAssembly everyConstraint() {
+    ConstraintAssembly assembly = defaultConstraints();
+    for (const auto& row : defaultConstraints().info())
+        if (!row.default_enabled) assembly.weight(row.name, 1.0);
+    return assembly;
 }
 
-// Random walk of changes and swaps: incremental == full recompute.
-void verifyIncremental() {
-    std::printf("== (b) Plugin incremental == full recompute ==\n");
+// Random changes, swaps and unassignments through the engine's Editor. A change is priced before it
+// is made as well: the default constraints always are, which the speed of the search rests on.
+void walk(const std::string& label, const std::function<ConstraintAssembly()>& assembly,
+          bool always_previewed) {
     FacilityLocationProblem p = buildRandomInstance(/*facilities*/ 8,
                                                     /*consumers*/ 40,
                                                     /*seed*/ 7,
@@ -109,9 +84,8 @@ void verifyIncremental() {
     ScoreCalculator::prepare(p);
 
     DecomposedCalculator calculator;
-    addDefaultConstraints(calculator);
+    assembly().into(calculator);
     optimaru::Editor<FacilityLocationProblem> editor(p, calculator);
-    FacilityLocationProblem shadow = p;
 
     std::mt19937_64 rng(123);
     const int consumerCount = p.consumerCount();
@@ -128,7 +102,8 @@ void verifyIncremental() {
             Score previewed;
             const bool served = calculator.preview_change(consumer, value, previewed);
             editor.assign(consumer, value);
-            if (!served || !sameScore(previewed, editor.score())) ++previewMismatches;
+            if (served ? !sameScore(previewed, editor.score()) : always_previewed)
+                ++previewMismatches;
         } else {
             const int a = static_cast<int>(rng() % consumerCount);
             const int b = static_cast<int>(rng() % consumerCount);
@@ -137,9 +112,9 @@ void verifyIncremental() {
             editor.assign(a, vb);
             editor.assign(b, va);
         }
-        for (int i = 0; i < consumerCount; ++i)
-            shadow.consumers[i].facility = p.consumers[i].facility;
-        const Score full = ScoreCalculator::score(shadow);
+        DecomposedCalculator fresh;
+        assembly().into(fresh);
+        const Score full = scoreWith(fresh, p);
         const Score incremental = editor.score();
         if (!sameScore(full, incremental)) {
             if (++mismatches <= 3) {
@@ -148,13 +123,20 @@ void verifyIncremental() {
             }
         }
     }
-    check(mismatches == 0, std::to_string(steps) + " random moves, incremental == full recompute");
-    check(previewMismatches == 0, "every change previewed as it scored once made");
+    check(mismatches == 0,
+          label + ": " + std::to_string(steps) + " random moves, incremental == full recompute");
+    check(previewMismatches == 0, label + ": a change is previewed at its score");
+}
+
+void verifyIncremental() {
+    std::printf("== (a) Plugin incremental == full recompute ==\n");
+    walk("the defaults", [] { return defaultConstraints(); }, /*always_previewed=*/true);
+    walk("every constraint at a weight", everyConstraint, /*always_previewed=*/false);
     std::printf("\n");
 }
 
 void verifyPartialAssemblies() {
-    std::printf("== (c) Partial assemblies ==\n");
+    std::printf("== (b) Partial assemblies ==\n");
     FacilityLocationProblem p;
     Facility near;
     near.id = "near";
@@ -206,7 +188,7 @@ void verifyPartialAssemblies() {
 }
 
 void verifyOverrides() {
-    std::printf("== (d) Weight / level overrides ==\n");
+    std::printf("== (c) Weight / level overrides ==\n");
     FacilityLocationProblem p;
     Facility only;
     only.id = "only";
@@ -252,7 +234,7 @@ void verifyOverrides() {
 }
 
 void verifyConstraintTotals() {
-    std::printf("== (e) constraintTotals() explains the score ==\n");
+    std::printf("== (d) constraintTotals() explains the score ==\n");
     FacilityLocationProblem p = buildRandomInstance(/*facilities*/ 6,
                                                     /*consumers*/ 24,
                                                     /*seed*/ 13,
@@ -275,12 +257,11 @@ void verifyConstraintTotals() {
     check(std::fabs(-hard - static_cast<double>(score.hard)) < 1e-9 &&
                   std::fabs(-soft - score.soft) < 1e-9,
           "per-constraint totals sum to the reported score");
-    check(calculator.constraint_totals().size() == 3, "one total per assembled component");
     std::printf("\n");
 }
 
 void verifyFullAssertSolve() {
-    std::printf("== (f) FULL_ASSERT plugin solve ==\n");
+    std::printf("== (e) FULL_ASSERT plugin solve ==\n");
     FacilityLocationProblem p = buildRandomInstance(/*facilities*/ 6,
                                                     /*consumers*/ 20,
                                                     /*seed*/ 11,
@@ -317,7 +298,7 @@ void verifyFullAssertSolve() {
 
 // The builder gives the same calculator as listing the components by hand.
 void verifyAssemblyBuilder() {
-    std::printf("== (g) defaultConstraints() builder ==\n");
+    std::printf("== (f) defaultConstraints() builder ==\n");
     FacilityLocationProblem p = buildRandomInstance(/*facilities*/ 6,
                                                     /*consumers*/ 24,
                                                     /*seed*/ 17,
@@ -345,11 +326,6 @@ void verifyAssemblyBuilder() {
             .into(built);
     check(sameScore(scoreWith(built, p), expected),
           "named edits == the same assembly listed by hand");
-
-    DecomposedCalculator plain;
-    defaultConstraints().into(plain);
-    check(sameScore(scoreWith(plain, p), ScoreCalculator::score(p)),
-          "defaultConstraints() alone == the full recompute");
 
     // A wrong name must throw.
     bool threw = false;
@@ -406,7 +382,7 @@ void addConsumerAt(FacilityLocationProblem& p, double longitude, std::int64_t de
 }
 
 void verifyRawCostsByHand() {
-    std::printf("== (h) Raw costs by hand, positive and zero ==\n");
+    std::printf("== (g) Raw costs by hand, positive and zero ==\n");
     {
         // F0 has 8 + 7 = 15 on capacity 10: 5. F1 has 3 on 50: 0.
         FacilityLocationProblem p = twoFacilities();
@@ -455,29 +431,22 @@ void verifyRawCostsByHand() {
     std::printf("\n");
 }
 
-template <typename Component>
-bool rowIs(const optimaru::ConstraintInfo& row, const char* name, optimaru::Level level,
-           double weight) {
-    return row.name == name && row.default_level == Component::kDefaultLevel &&
-           row.default_weight == Component::kDefaultWeight && row.default_level == level &&
-           row.default_weight == weight && row.level_flippable && !row.reward && !row.is_global &&
-           row.default_enabled;
-}
-
-// The catalog of the default assembly holds the components' constants, and its guards on level and
-// weight hold.
+// The default levels and weights, and the guards on level and weight.
 void verifyCatalog() {
-    std::printf("== (i) Catalog and guards ==\n");
+    std::printf("== (h) Catalog and guards ==\n");
+    using optimaru::Level;
     const auto rows = defaultConstraints().info();
-    check(rows.size() == 3 &&
-                  rowIs<FacilityCapacityCost>(rows[0], "facilityCapacityCost",
-                                              optimaru::Level::Hard, 1.0) &&
-                  rowIs<FacilitySetupCost>(rows[1], "facilitySetupCost", optimaru::Level::Soft,
-                                           2.0) &&
-                  rowIs<DistanceFromFacilityCost>(rows[2], "distanceFromFacilityCost",
-                                                  optimaru::Level::Soft, 6.0),
-          "info(): capacity hard 1, setup soft 2, distance soft 6; all "
-          "flippable, no reward, no global, all default-enabled");
+    auto rowIs = [&rows](const char* name, Level level, double weight) {
+        const auto row = std::find_if(rows.begin(), rows.end(),
+                                      [&](const auto& r) { return r.name == name; });
+        check(row != rows.end() && row->default_level == level && row->default_weight == weight &&
+                      row->level_flippable && !row->reward && !row->is_global &&
+                      row->default_enabled,
+              std::string("info(): ") + name);
+    };
+    rowIs("facilityCapacityCost", Level::Hard, 1.0);
+    rowIs("facilitySetupCost", Level::Soft, 2.0);
+    rowIs("distanceFromFacilityCost", Level::Soft, 6.0);
     check(!throwsInvalid([] { defaultConstraints().soft("facilityCapacityCost"); }) &&
                   !throwsInvalid([] { defaultConstraints().hard("distanceFromFacilityCost"); }),
           "every level flips both ways");
@@ -530,7 +499,7 @@ ConstraintAssembly repeatedAssembly() {
 }
 
 void verifyRepeatsAndOffsets() {
-    std::printf("== (j) Repeated components, offset / clip ==\n");
+    std::printf("== (i) Repeated components, offset / clip ==\n");
     {
         FacilityLocationProblem p = repeatInstance();
         ConstraintAssembly assembly = copyOf("distanceFromFacilityCost");
@@ -682,7 +651,6 @@ void verifyRepeatsAndOffsets() {
 }  // namespace
 
 int main() {
-    verifyAssemblyParity();
     verifyIncremental();
     verifyPartialAssemblies();
     verifyOverrides();

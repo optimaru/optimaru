@@ -45,18 +45,6 @@ def solve(constraints=None):
     return problem.score
 
 
-def test_list_constraints_matches_the_spec_names():
-    """The core knows every spec's name."""
-    available = fl.list_constraints()
-    assert available == [
-        "facility_capacity_cost",
-        "facility_setup_cost",
-        "distance_from_facility_cost",
-    ]
-    for spec in get_constraints():
-        assert spec.name in available
-
-
 def test_default_solve_equals_explicit_default_constraints():
     """`constraints=get_constraints()` scores the same as the default path."""
     plain = solve()
@@ -82,29 +70,6 @@ def test_level_can_be_flipped():
     assert problem.score.hard == 0
 
 
-def test_module_level_instances_keep_every_default():
-    for spec in (facility_capacity_cost, facility_setup_cost, distance_from_facility_cost):
-        assert (spec.weight, spec.level, spec.exponent) == (None, None, 1.0)
-    assert [spec.name for spec in get_constraints()] == [
-        "facility_capacity_cost",
-        "facility_setup_cost",
-        "distance_from_facility_cost",
-    ]
-
-
-def test_constraint_info_reports_the_cpp_defaults():
-    # disruption_cost is in no default set: it needs a reference plan.
-    rows = [row for row in fl.constraint_info() if row.name != "disruption_cost"]
-    assert [row.name for row in rows] == fl.list_constraints()
-    assert [
-        (row.default_level, row.default_weight, row.level_flippable, row.reward, row.default_enabled) for row in rows
-    ] == [
-        ("hard", 1.0, True, False, True),
-        ("soft", 2.0, True, False, True),
-        ("soft", 6.0, True, False, True),
-    ]
-
-
 def test_constraint_info_matches_the_raw_cost_metadata():
     raw = fl.constraint_costs(build_problem())
     # disruption_cost is in no default set: it needs a reference plan.
@@ -124,11 +89,9 @@ def test_constraint_info_matches_the_raw_cost_metadata():
 
 def test_weight_none_means_the_component_default():
     """weight=None scores like the explicit default weights."""
-    explicit = [
-        FacilityCapacityCost(weight=1),
-        FacilitySetupCost(weight=2),
-        DistanceFromFacilityCost(weight=6),
-    ]
+    weights = {row.name: row.default_weight for row in fl.constraint_info()}
+    assert (weights["facility_setup_cost"], weights["distance_from_facility_cost"]) == (2, 6)
+    explicit = [type(spec)(weight=weights[spec.name]) for spec in get_constraints()]
     problem = _solved()
     raw = fl.constraint_costs(problem)
     assert score(raw) == score(raw, explicit)

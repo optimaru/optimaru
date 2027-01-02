@@ -3,16 +3,18 @@
 Add a constraint to facility location in six steps, from a change in Python to one that every solve uses by default.
 Each step is complete by itself: stop at the first one that does what you need.
 The engine's contracts are in [Extending a use case](../../extending.md);
-the model and its three constraints are in the [guide](README.md).
+the model and its constraints are in the [guide](README.md).
 
 | Step | What you do | What it touches |
 | --- | --- | --- |
 | [1](#1-change-a-constraint-that-exists) | Reweight, drop, re-level or shape a constraint that exists | a Python call |
-| [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header, two lines of C++, one Python class |
-| [3](#3-check-it) | Prove it right | C++ test cases, the lists of constraints in the tests |
+| [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header, one Python class |
+| [3](#3-check-it) | Prove it right | one test file, one row in the guide |
 | [4](#4-make-it-cheaper-per-move) | Cut what it costs per move | the header |
-| [5](#5-turn-it-on-by-default) | Turn it on by default | the weight, the term in the full recompute |
+| [5](#5-turn-it-on-by-default) | Turn it on by default | the weight, the scores the tests state |
 | [6](#6-measure) | Show what it costs and what it buys | no code |
+
+You write no name into a list. The build makes the lists of constraints and moves from the files (`scripts/catalog.py`), in the order of the file names.
 
 The example is `demandDistanceCost`: the meters between a consumer and its facility, times the consumer's demand. You do not need it in practice: a consumer's `distance_weight` does the same ([Model](README.md#model)). It is here because it is small.
 
@@ -21,7 +23,7 @@ The example is `demandDistanceCost`: the meters between a consumer and its facil
 - The score is kept per **unit**: one facility. Its **members** are the consumers assigned to it. A consumer without a facility (`-1`) is in no unit and scores nothing.
 - A move changes one or two consumers, or all consumers of a facility that opens or closes. Only the facilities they leave and join are scored again.
 - Every solve searches on an assembly of the components in `cpp/fl/score/constraint/`: the default one, `defaultConstraints()`, or the ones you pass as `constraints=`. The search is the same for both.
-- A default solve reports the score of the full recompute, `ScoreCalculator::score()` in [`score_calculator.cpp`](../../../optimaru/facility_location/cpp/fl/score/calculation/score_calculator.cpp): the three defaults written out by hand. `fl_plugin_test` checks that both give the same score.
+- The full recompute, `ScoreCalculator::score()` in [`score_calculator.cpp`](../../../optimaru/facility_location/cpp/fl/score/calculation/score_calculator.cpp), scores a finished assignment with the same components, built from nothing. The tests compare the incremental score with it.
 
 ## 1. Change a constraint that exists
 
@@ -128,15 +130,9 @@ Rules for the component:
 - `kDefaultWeight` and `kDefaultLevel` are declared here and nowhere else. The level is `Hard` or `Soft`; this use case has no medium level.
 - A hard constraint returns whole numbers. Add in `int64` and convert at the end, so that sums stay exact.
 
-**2. The assembly**, `cpp/fl/constraints.hpp`: include the header, add its row to the comment that lists the set, and add one line at the end of `defaultConstraints()`:
+At weight 0 it changes no default score.
 
-```cpp
-    assembly.emplace<DemandDistanceCost>();
-```
-
-Python sees only constraints listed here. At weight 0 it changes no default score.
-
-**3. The Python spec**, `optimaru/facility_location/_constraints/demand_distance_cost.py`:
+**2. The Python spec**, `optimaru/facility_location/_constraints/demand_distance_cost.py`:
 
 ```python
 from ..._constraint import Constraint
@@ -159,14 +155,14 @@ class DemandDistanceCost(Constraint):
     )
 ```
 
-**4. Its default instance**, in `optimaru/facility_location/constraints.py`: the import `from ._constraints.demand_distance_cost import DemandDistanceCost`, `demand_distance_cost = DemandDistanceCost()` with the other instances, that instance at the end of `_DEFAULTS`, and both names in `__all__`.
-
 Build and use it (`build_problem` is from step 1):
 
 ```sh
 export OPTIMARU_USE_CASES=facility_location
 uv sync                                    # rebuilds optimaru.facility_location._core
 ```
+
+The build also rewrites `optimaru/facility_location/_catalog.py`, which imports the class and makes its instance `demand_distance_cost`. Commit that file with yours.
 
 ```python
 from optimaru.facility_location.constraints import DemandDistanceCost, get_constraints
@@ -187,41 +183,77 @@ This prints 10555383. A default solve of the same length leaves 11996129 (0.20.0
 
 ## 3. Check it
 
-**Cases worked out by hand**, in `verifyRawCostsByHand()` of `tests/facility_location/cpp/fl_plugin_test.cpp`. Write one that costs, like this one, and one that costs 0:
+**A test file of its own**, `tests/facility_location/test_demand_distance_cost.py`: cases worked out by hand, one of them free of cost, and a solve that compares every score with a full recompute.
 
-```cpp
-    {
-        // Demands 3 and 5 served by F1 from 27750 m. F0's own consumer stands on it.
-        FacilityLocationProblem p = twoFacilities();
-        addConsumerAt(p, 0.0, 9, 0);
-        addConsumerAt(p, 0.0, 3, 1);
-        addConsumerAt(p, 0.0, 5, 1);
-        check(rawCosts(p, "demandDistanceCost") == std::vector<double>{0.0, 222000.0},
-              "demandDistanceCost: [0, 222000] (demand 8 served from 27750 m)");
-    }
+```python
+"""demand_distance_cost: worked out by hand, and its incremental score against a full recompute."""
+
+import pytest
+
+import optimaru.facility_location as fl
+from optimaru.facility_location.constraints import DemandDistanceCost, get_constraints, score
+
+OTHERS = [spec for spec in get_constraints() if spec.name != "demand_distance_cost"]
+METERS = [[0, 700], [200, 0], [300, 100]]  # [consumer][facility]
+
+
+def problem_of(*assignment):
+    """Consumers of demand 9, 3 and 5; two facilities with room for all."""
+    here = fl.Location(0, 0)
+    problem = fl.FacilityLocationProblem(
+        [fl.Facility("A", here, 0, 100), fl.Facility("B", here, 0, 100)],
+        [fl.Consumer(str(i), here, demand) for i, demand in enumerate((9, 3, 5))],
+        distances=METERS,
+    )
+    problem.set_assignment(assignment)
+    return problem
+
+
+@pytest.mark.parametrize(
+    ("assignment", "costs"),
+    [
+        ((0, 0, 0), [3 * 200 + 5 * 300, 0]),
+        ((0, 1, 1), [0, 5 * 100]),
+        ((0, 1, -1), [0, 0]),  # the third has no facility
+    ],
+)
+def test_the_cost_by_hand(assignment, costs):
+    assert fl.constraint_costs(problem_of(*assignment))["demand_distance_cost"]["costs"] == costs
+
+
+def test_it_counts_once_it_has_a_weight():
+    raw = fl.constraint_costs(problem_of(0, 1, 1))
+    assert score(raw) == (0, -6 * 100)  # the distance alone
+    assert score(raw, [*OTHERS, DemandDistanceCost(weight=2)]) == (0, -6 * 100 - 2 * 500)
+
+
+def test_a_solve_keeps_the_score_right():
+    config = fl.SolverConfig()
+    config.stop.step_limit = 2_000
+    problem = problem_of(-1, -1, -1)
+    fl.solve(problem, config=config, constraints=[*OTHERS, DemandDistanceCost(weight=2)], full_assert=True)
+    assert problem.assignment() == [0, 1, 1]
 ```
 
 ```sh
+uv run pytest -q tests/facility_location tests/test_constraints_contract.py
 cmake -B build -DOPTIMARU_USE_CASES=facility_location && cmake --build build -j
-ctest --test-dir build --output-on-failure
+ctest --test-dir build --output-on-failure        # fl_test and fl_plugin_test
 ```
 
-**The lists of constraints.** The tests list every constraint, so they fail until you add the fourth:
+The other tests find the new constraint by themselves. `fl_plugin_test` walks at random with every constraint at a weight and compares the score with a fresh calculation.
 
-| File | What to add |
-| --- | --- |
-| `tests/facility_location/cpp/fl_plugin_test.cpp` | the counts of 3 in `verifyConstraintTotals()` and `verifyCatalog()`, and the new row. `rowIs()` expects a constraint that is on by default: make it expect `row.default_enabled == (weight > 0.0)` |
-| `tests/facility_location/test_constraint_specs.py` | the name, the instance, the row `("soft", 0.0, True, False, False)`, and a pick list with the constraint in `test_full_assert_solves_with_repeats_and_offsets` |
-| [README.md](README.md) | the row in the constraint table, equal to `fl.constraint_info()` |
-| `optimaru/facility_location/_core.pyi` | the docstrings of `list_constraints()` and `constraint_info()` |
+**The row in the guide.** Add one to the constraint table of [README.md](README.md), equal to `fl.constraint_info()`, and a line to `CHANGELOG.md`.
 
-**Incremental against full.** Solve with every score checked against a full recompute. A move that leaves the score stale raises `RuntimeError` ("Score corruption: ..."):
+A maintainer adds the constraint to the independent scorer, `tests/facility_location/reference_facility_location.py`, after your pull request.
+
+**On a problem of your own**, solve with every score checked the same way. A move that leaves the score stale raises `RuntimeError` ("Score corruption: ..."):
 
 ```python
 fl.solve(build_problem(), time_limit_seconds=1, random_seed=1, constraints=picks, full_assert=True)
 ```
 
-Give the constraint a weight here, as `picks` does. At weight 0 a wrong value scores the same and nothing fails.
+Give the constraint a weight here, as `picks` does: at weight 0 a wrong value scores the same and nothing fails.
 
 ## 4. Make it cheaper per move
 
@@ -259,34 +291,11 @@ With the constraint at weight 1, in million steps per second (0.20.0):
 
 ## 5. Turn it on by default
 
-Do this when every solve should use the constraint. `fl_plugin_test` fails from the moment the weight is not 0 until the full recompute adds the constraint too.
+Do this when every solve should use the constraint. Set the weight in the component: `static constexpr double kDefaultWeight = 1.0;`. What states a score at the defaults changes with it:
 
-**1. The weight**, in the component: `static constexpr double kDefaultWeight = 1.0;`. It must be a whole number, because the full recompute adds in `int64`.
-
-**2. The term**, in `cpp/fl/score/calculation/score_calculator.cpp`. Include the header and read the weight off the component:
-
-```cpp
-constexpr auto kDemandDistanceWeight =
-        static_cast<std::int64_t>(DemandDistanceCost::kDefaultWeight);
-```
-
-Add the weight to the `static_assert`, declare `std::int64_t demandDistance = 0;` in `ScoreCalculator::score()`, and add the sum to its loop over the consumers and to the soft level:
-
-```cpp
-        demandDistance += consumer.demand * problem.distanceOf(c, consumer.facility);
-```
-
-```cpp
-    score.soft = static_cast<double>(-(kSetupWeight * setupCost + kDistanceWeight * distance +
-                                       kDemandDistanceWeight * demandDistance));
-```
-
-**3. What states a score at the defaults**, and changes with it
-
-- `fl_test.cpp`: the hand-computed scores with a distance in them.
-- `fl_plugin_test.cpp`: "named edits == the same assembly listed by hand", and the catalog row of step 3.
-- `test_constraint_specs.py`, `test_solve.py` and `test_distance_weights.py`: the default rows, weights and expected scores.
-- The tables, the score formula and the counts in [README.md](README.md), [python.md](python.md), `_core.pyi`, the C++ comments and the Python docstrings.
+- Expected scores in `fl_test.cpp`, `fl_plugin_test.cpp` and the Python tests, and the check of step 3 that says the constraint is off.
+- The independent scorer, `tests/facility_location/reference_facility_location.py`, which the tests compare the default score with.
+- The tables and the score formula in [README.md](README.md) and [python.md](python.md), the C++ comments and the Python docstrings, which say weight 0.
 - The published results of [`benchmarks/facility-location`](../../../benchmarks/facility-location) and `CHANGELOG.md`. The CP-SAT model of the benchmark stays as it is, because [external-solver](https://github.com/optimaru/external-solver) is frozen. Say so in the pull request: the benchmark then compares two objectives.
 
 ## 6. Measure
@@ -317,12 +326,12 @@ Measured on the instance of step 1, 4 million steps (optimaru 0.20.0, one thread
 
 | Solve | Million steps per second |
 | --- | --- |
-| default, three constraints | 0.99 |
-| picks, three constraints | 0.99 |
-| picks, three + the example at weight 0 | 0.98 |
-| picks, three + the example at weight 1 | 1.71 |
+| default | 0.99 |
+| picks, the default constraints | 0.99 |
+| picks, the defaults + the example at weight 0 | 0.98 |
+| picks, the defaults + the example at weight 1 | 1.71 |
 | picks, the same with the delta of step 4 | 2.63 |
-| default, four constraints (step 5) | 2.66 |
+| default, with the example on (step 5) | 2.66 |
 
 **What it buys**: solve `build_problem()` with the same `time_limit_seconds` over several values of `random_seed`, with and without the constraint in `constraints`, and compare.
 
@@ -333,13 +342,11 @@ Against CP-SAT, after step 5: `uv run facility-location-compare --seconds 10 --w
 | File | 2 | 3 | 4 | 5 |
 | --- | --- | --- | --- | --- |
 | `cpp/fl/score/constraint/<subject>_cost.hpp` | new | | `delta_cost`, `sums_member_facts` | weight |
-| `cpp/fl/constraints.hpp` | include, `emplace`, comment row | | | comment row |
-| `_constraints/demand_distance_cost.py`, `constraints.py` | spec; import, instance, `_DEFAULTS`, `__all__` | | | counts in the text |
-| `tests/facility_location/cpp/fl_plugin_test.cpp` | | cases, counts, catalog row | | builder case, catalog row |
-| `tests/facility_location/test_constraint_specs.py` | | lists, info row, cases | | default scores |
-| `docs/use-cases/facility-location/README.md`, `python.md`, `_core.pyi` | | table row, lists | | defaults, formula |
-| `cpp/fl/score/calculation/score_calculator.cpp` | | | | the term |
-| `tests/facility_location/cpp/fl_test.cpp`, `test_solve.py`, `test_distance_weights.py` | | | | expected scores |
+| `_constraints/<subject>_cost.py` | new | | | "off" in the text |
+| `_catalog.py` | rewritten by the build | | | |
+| `tests/facility_location/test_<subject>_cost.py` | | new | | expected scores |
+| `docs/use-cases/facility-location/README.md`, `CHANGELOG.md` | | a row, a line | | defaults |
+| the other tests in `tests/facility_location/`, the reference scorer | | | | expected scores, cases |
 | `benchmarks/facility-location` | | | | results |
 
 Moves and the construction are a different subject: [Extending](README.md#extending) in the guide.

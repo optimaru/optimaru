@@ -30,6 +30,23 @@ namespace fl {
 // facility that takes.
 class SwapFacilityMove final : public optimaru::BatchMove<FacilityLocationProblem> {
 public:
+    static constexpr const char* kSetting = "swap_facility";
+    static constexpr bool kDefaultOn = true;
+    static constexpr const char* kDescription =
+            "open a closed facility and close the one that serves its surroundings in a single "
+            "step. "
+            "Without it the search keeps the facilities it first settles on.";
+
+    // nullptr without a list of other facilities (close_facility_keep = 0).
+    template <typename Context>
+    static std::unique_ptr<SwapFacilityMove> from(const Context& context) {
+        if (context.keep <= 0) return nullptr;
+        const int reach = pullReach(context.problem);
+        return std::make_unique<SwapFacilityMove>(context.nearest.facilities(context.keep),
+                                                  context.keep, context.nearest.consumers(reach),
+                                                  reach);
+    }
+
     static constexpr int kSeeds = 8;
     static constexpr int kPullRounds = 2;
 
