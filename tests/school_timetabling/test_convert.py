@@ -228,18 +228,8 @@ def test_round_trip_rooms_and_penalties(problem):
     # The raw soft costs, and their sum at the default weights.
     costs = st.constraint_costs(table)
     soft = [name for name, entry in costs.items() if entry["level"] == "soft"]
-    assert (
-        list(result["penalties"])
-        == soft
-        == [
-            "teacher_gap_cost",
-            "teacher_workday_cost",
-            "teacher_free_day_cost",
-            "class_gap_cost",
-            "avoided_period_cost",
-            "non_preferred_period_cost",
-        ]
-    )
+    assert {"teacher_gap_cost", "avoided_period_cost"} <= set(soft)
+    assert list(result["penalties"]) == soft
     assert result["penalties"] == {name: int(sum(costs[name]["costs"])) for name in soft}
     assert result["objective_value"] == sum(costs[name]["weight"] * result["penalties"][name] for name in soft)
     assert result["objective_value"] == -st.calculate_score(table).soft

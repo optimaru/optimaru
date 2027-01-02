@@ -6,7 +6,6 @@ add_library(st_core
 )
 target_include_directories(st_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(st_core PUBLIC optimaru)
-optimaru_catalog(st_core st)
 
 add_executable(st_demo main.cpp)
 target_link_libraries(st_demo PRIVATE st_core)
@@ -21,11 +20,12 @@ add_library(st_canon
 )
 target_include_directories(st_canon PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(st_canon PUBLIC optimaru)
+optimaru_catalog(st_canon st)
 
 add_executable(st_canonical_test ${OPTIMARU_TESTS_DIR}/school_timetabling/cpp/st_canonical_test.cpp)
 target_link_libraries(st_canonical_test PRIVATE st_canon)
 
-# The constraint assembly of st/canonical_constraints.hpp against the full recompute.
+# The constraint assembly of st/canonical_constraints.hpp against an independent count.
 add_executable(st_canonical_plugin_test ${OPTIMARU_TESTS_DIR}/school_timetabling/cpp/st_canonical_plugin_test.cpp)
 target_link_libraries(st_canonical_plugin_test PRIVATE st_canon)
 

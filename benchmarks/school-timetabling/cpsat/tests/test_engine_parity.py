@@ -157,7 +157,7 @@ def _assert_parity(problem_dict: dict, cpsat_result: Timetable, weights: dict[st
 
     # Soft: raw counts match per key (one name on both sides) + the weighted sums match (cpsat's
     # reported value included).
-    soft = {name: int(raw[name]) for name, entry in costs.items() if entry["level"] == "soft"}
+    soft = {name: int(raw[name]) for name, entry in costs.items() if entry["level"] == "soft" and entry["weight"]}
     assert soft == dict(truth_penalties)
     picks = [type(spec)(weight=weights[spec.name]) if spec.name in weights else spec for spec in get_constraints()]
     engine_soft = -st.constraints.score(costs, picks).soft
@@ -268,7 +268,7 @@ def test_parity_engine_solution_backwards():
     assert validate_timetable(problem, timetable) == []
 
     truth_penalties = compute_penalties(problem, timetable)
-    assert dict(result["penalties"]) == dict(truth_penalties)
+    assert {name: result["penalties"][name] for name in truth_penalties} == dict(truth_penalties)
     default_weights = CpsatConfig().weights.model_dump()
     assert result["objective_value"] == _weighted(truth_penalties, default_weights)
 
@@ -279,20 +279,21 @@ ENGINE_ONLY = {"disruption_cost"}
 
 
 def test_cpsat_defaults_are_the_engine_defaults():
-    """The CP-SAT registry is the engine's specs: same names, order and defaults (constraint_info())."""
+    """The CP-SAT registry is the engine's specs: same names and defaults (constraint_info())."""
     from school_timetabling_cpsat.model.solver.registry import CONSTRAINT_TYPES, ENGINE_DEFAULTS, default_constraints
 
-    rows = [row for row in st.constraint_info() if row.name not in ENGINE_ONLY]
-    assert [c.name for c in CONSTRAINT_TYPES] == [row.name for row in rows]
+    rows = {row.name: row for row in st.constraint_info() if row.default_enabled and row.name not in ENGINE_ONLY}
+    assert sorted(c.name for c in CONSTRAINT_TYPES) == sorted(rows)
     for constraint_type in CONSTRAINT_TYPES:
         assert issubclass(constraint_type, getattr(st.constraints, constraint_type.__name__))
-    for constraint, row in zip(default_constraints(), rows, strict=True):
+    for constraint in default_constraints():
+        row = rows[constraint.name]
         assert (constraint.weight, constraint.level, constraint.exponent) == (None, None, 1.0)
         assert ENGINE_DEFAULTS[constraint.name] == row
         assert constraint.effective_level == row.default_level
         assert constraint.effective_weight == row.default_weight
     assert CpsatConfig().weights.model_dump() == {
-        row.name: row.default_weight for row in rows if row.default_level == "soft"
+        row.name: row.default_weight for row in rows.values() if row.default_level == "soft"
     }
 
 

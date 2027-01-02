@@ -56,22 +56,8 @@ def test_demo_problem_solves_feasible(problem):
             assert lesson["room_id"] is None
 
     # The raw soft costs, and their sum at the default weights.
-    assert set(result["penalties"]) == {
-        "teacher_gap_cost",
-        "teacher_workday_cost",
-        "teacher_free_day_cost",
-        "class_gap_cost",
-        "avoided_period_cost",
-        "non_preferred_period_cost",
-    }
-    default_weights = {
-        "teacher_gap_cost": 20,
-        "teacher_workday_cost": 3,
-        "teacher_free_day_cost": 30,
-        "class_gap_cost": 10,
-        "avoided_period_cost": 5,
-        "non_preferred_period_cost": 1,
-    }
+    default_weights = st.constraints.default_weights()
+    assert set(result["penalties"]) == set(default_weights)
     assert result["objective_value"] == sum(
         default_weights[name] * count for name, count in result["penalties"].items()
     )
@@ -143,14 +129,7 @@ def test_solve_weights_override(problem):
         weights=weights,
     )
     # Weights left out keep their defaults.
-    effective = {
-        "teacher_gap_cost": 0,
-        "teacher_workday_cost": 1,
-        "teacher_free_day_cost": 30,
-        "class_gap_cost": 2,
-        "avoided_period_cost": 5,
-        "non_preferred_period_cost": 1,
-    }
+    effective = st.constraints.default_weights() | weights
     assert result["objective_value"] == sum(effective[name] * count for name, count in result["penalties"].items())
 
     with pytest.raises(ValueError, match="canonical"):

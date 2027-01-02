@@ -4,7 +4,6 @@
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>  // std::vector / std::set / std::map / std::string conversions
 
-#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <memory>
@@ -67,44 +66,6 @@ void bindSolverConfigCommon(py::class_<Config>& cls) {
 // Puts the constraints of `picks` (None = the default set) into `calc`.
 void addPicks(cn::DecomposedCalculator& calc, const py::object& picks) {
     opy::apply_constraints([] { return cn::defaultConstraints(); }, picks).into(calc);
-}
-
-// The constraint names in catalog order.
-std::vector<std::string> catalogNames() {
-    std::vector<std::string> names;
-    for (const std::string& name : cn::constraintOrder()) names.push_back(opy::python_name(name));
-    return names;
-}
-
-// The rows of constraint_info(), in catalog order; ConstraintAssembly::info() has the unit
-// constraints first.
-std::vector<optimaru::ConstraintInfo> catalogRows() {
-    const std::vector<optimaru::ConstraintInfo> rows = cn::defaultConstraints().info();
-    std::vector<optimaru::ConstraintInfo> ordered;
-    for (const std::string& name : cn::constraintOrder()) {
-        for (const optimaru::ConstraintInfo& row : rows) {
-            if (row.name == name) ordered.push_back(row);
-        }
-    }
-    return ordered;
-}
-
-// opy::constraint_costs(calc, table) in catalog order, the picks of one name together.
-py::dict orderedConstraintCosts(cn::DecomposedCalculator& calc, cn::Timetable& table) {
-    fresh(table);
-    const py::dict costs = opy::constraint_costs(calc, table);
-    py::dict ordered;
-    for (const std::string& name : catalogNames()) {
-        for (const auto& item : costs) {
-            const py::dict entry = py::reinterpret_borrow<py::dict>(item.second);
-            if (entry["name"].cast<std::string>() == name) ordered[item.first] = item.second;
-        }
-    }
-    for (const auto& item : costs)  // anything outside the catalog order
-    {
-        if (!ordered.contains(item.first)) ordered[item.first] = item.second;
-    }
-    return ordered;
 }
 
 // allowedSlot is a std::vector<char>, in Python a list of bools.
@@ -371,20 +332,8 @@ void bindCanon(py::module_& canon) {
             .def(
                     "constraint_totals",
                     [](const cn::DecomposedCalculator& calc) {
-                        // In catalog order; constraint_totals() has the unit constraints first.
-                        // What is not in the catalog comes last.
-                        const std::vector<std::string> order = cn::constraintOrder();
-                        const auto rank = [&order](const std::string& name) {
-                            return std::find(order.begin(), order.end(), name) - order.begin();
-                        };
-                        std::vector<optimaru::ConstraintTotal> totals = calc.constraint_totals();
-                        std::stable_sort(totals.begin(), totals.end(),
-                                         [&rank](const optimaru::ConstraintTotal& a,
-                                                 const optimaru::ConstraintTotal& b) {
-                                             return rank(a.name) < rank(b.name);
-                                         });
                         py::list out;
-                        for (const optimaru::ConstraintTotal& t : totals) {
+                        for (const optimaru::ConstraintTotal& t : calc.constraint_totals()) {
                             py::dict d;
                             d["name"] = opy::python_name(t.name);
                             d["label"] = t.label;
@@ -401,7 +350,8 @@ void bindCanon(py::module_& canon) {
             .def(
                     "constraint_costs",
                     [](cn::DecomposedCalculator& calc, cn::Timetable& table) {
-                        return orderedConstraintCosts(calc, table);
+                        fresh(table);
+                        return opy::constraint_costs(calc, table);
                     },
                     py::arg("table"),
                     "Raw per-unit costs of this assembly's constraints on `table` "
@@ -411,7 +361,8 @@ void bindCanon(py::module_& canon) {
                                    "Number of structural delta groups compiled by "
                                    "the last reset/solve.");
 
-    canon.attr("CONSTRAINT_NAMES") = py::tuple(py::cast(catalogNames()));
+    canon.attr("CONSTRAINT_NAMES") =
+            py::tuple(py::cast(opy::constraint_names(cn::defaultConstraints())));
 
     canon.attr("UNASSIGNED_LESSONS_SOFT_WEIGHT") = cn::UnassignedLessonsCost::kSoftWeight;
 
@@ -431,7 +382,8 @@ void bindCanon(py::module_& canon) {
             [](cn::Timetable& table, const py::object& constraints) {
                 cn::DecomposedCalculator calc;
                 addPicks(calc, constraints);
-                return orderedConstraintCosts(calc, table);
+                fresh(table);
+                return opy::constraint_costs(calc, table);
             },
             py::arg("table"), py::arg("constraints") = py::none(),
             "Raw per-unit cost of every default constraint (or of the picked "
@@ -462,9 +414,8 @@ void bindCanon(py::module_& canon) {
             },
             names);
 
-    py::class_<cn::Solver::Config> config(canon, "SolverConfig", py::module_local());
-
-    optimaru::python::bind_solver_config(config);
+    py::class_<cn::Solver::Config> config = opy::bind_own_moves(opy::bind_solver_config(
+            py::class_<cn::Solver::Config>(canon, "SolverConfig", py::module_local())));
     bindSolverConfigCommon(config);
     config.def_readwrite("cost.weights", &cn::Solver::Config::weights);
     config.def_readwrite("selection.same_class_nearby", &cn::Solver::Config::same_class_nearby);
@@ -472,11 +423,8 @@ void bindCanon(py::module_& canon) {
                          &cn::Solver::Config::same_class_nearby_probability);
     config.def_readwrite("selection.hot_lesson_probability",
                          &cn::Solver::Config::hot_lesson_probability);
-    config.def_readwrite("custom_moves.kempe_chain", &cn::Solver::Config::kempe_chain_moves);
     config.def_readwrite("custom_moves.reassign_candidates",
                          &cn::Solver::Config::reassign_candidates);
-    config.def_readwrite("custom_moves.smart_class_swap",
-                         &cn::Solver::Config::smart_class_swap_moves);
     config.def_readwrite("custom_moves.smart_class_swap_candidates",
                          &cn::Solver::Config::smart_class_swap_candidates);
 
@@ -635,11 +583,10 @@ PYBIND11_MODULE(_core, m) {
     bindCanon(canonModule);
 
     // The catalog of the canonical domain; the quickstart model has none. On the top-level module,
-    // so that ConstraintInfo pickles by reference. bind_info_rows keeps the catalog order, which
-    // ConstraintAssembly::info() does not.
-    opy::detail::bind_info_rows(m, [] { return catalogRows(); });
+    // so that ConstraintInfo pickles by reference.
+    opy::bind_constraint_info(m, [] { return cn::defaultConstraints(); });
     m.def(
-            "list_constraints", [] { return catalogNames(); },
-            "The canonical constraint names, in catalog order (the same as "
+            "list_constraints", [] { return opy::constraint_names(cn::defaultConstraints()); },
+            "The canonical constraint names (the same as "
             "canon.CONSTRAINT_NAMES).");
 }

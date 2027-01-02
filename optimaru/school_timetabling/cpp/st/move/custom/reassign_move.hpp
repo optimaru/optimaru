@@ -1,5 +1,5 @@
-#ifndef ST_MOVE_CUSTOM_REASSIGN_HPP
-#define ST_MOVE_CUSTOM_REASSIGN_HPP
+#ifndef ST_MOVE_CUSTOM_REASSIGN_MOVE_HPP
+#define ST_MOVE_CUSTOM_REASSIGN_MOVE_HPP
 
 #include <algorithm>
 #include <cstdint>
@@ -13,14 +13,29 @@
 
 namespace st::canon {
 
-// Puts an unassigned lesson back, at the best of up to `candidateCount` placements. Registered
-// together with UnassignMove. Unassigned lessons do not show up in violating_entity(), and a change
-// move tries one random slot, which clashes in a full timetable.
+// Puts an unassigned lesson back, at the best of up to `candidateCount` placements. Only when
+// lessons may stay unassigned. Unassigned lessons do not show up in violating_entity(), and a
+// change move tries one random slot, which clashes in a full timetable.
 //
 // A block goes back as a whole, on consecutive periods of one day: blockAdjacencyCost charges a
 // half-placed one.
+//
+// Without it too many lessons stay out: only a random change would put one back.
 class ReassignMove final : public optimaru::BatchMove<Timetable> {
 public:
+    static constexpr const char* kSetting = "reassign";
+    static constexpr bool kDefaultOn = true;
+    static constexpr const char* kDescription =
+            "puts an unassigned lesson back, at the best of reassign_candidates "
+            "slots. Only when unassigned_lessons_cost is soft or left out.";
+
+    template <typename Context>
+    static std::unique_ptr<ReassignMove> from(const Context& context) {
+        if (!context.mayUnassign) return nullptr;
+        return std::make_unique<ReassignMove>(context.allowedSlots,
+                                              context.config.reassign_candidates);
+    }
+
     ReassignMove(std::shared_ptr<std::vector<std::vector<int>>> allowedSlots, int candidateCount)
         : allowedSlots_(std::move(allowedSlots)), candidateCount_(std::max(1, candidateCount)) {}
 
@@ -92,4 +107,4 @@ private:
 
 }  // namespace st::canon
 
-#endif  // ST_MOVE_CUSTOM_REASSIGN_HPP
+#endif  // ST_MOVE_CUSTOM_REASSIGN_MOVE_HPP

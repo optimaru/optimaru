@@ -34,7 +34,9 @@ def constraint_info() -> list[ConstraintInfo]:
     """
 
 def list_constraints() -> list[str]:
-    """The canonical constraint names, in catalog order (= canon.CONSTRAINT_NAMES)."""
+    """The canonical constraint names (= canon.CONSTRAINT_NAMES): first those with a cost per slot, then those with one
+    total.
+    """
 
 class Score:
     """The score. `hard` is the sum of violations (0 = feasible), `soft` the objective. Hard is compared first."""
@@ -175,9 +177,6 @@ class SolverConfig:
 
     class CustomMoves(_settings.CustomMoves):
         """``config.custom_moves``: A step's move: your own moves in C++ (`optimaru.moves`), by their share of all steps."""
-
-        # Written by scripts/catalog.py from cpp/*/move/custom/:
-        # End of scripts/catalog.py
 
     custom_moves: CustomMoves
     """A step's move: your own moves in C++ (`optimaru.moves`), by their share of all steps."""
@@ -404,7 +403,7 @@ class canon:
         def exponent(self) -> float: ...
 
     CONSTRAINT_NAMES: tuple[str, ...]
-    """Every name a selection accepts, in catalog order. `constraint_info()` reports the default levels and
+    """Every name a selection accepts, like `list_constraints()`. `constraint_info()` reports the default levels and
     weights.
     """
 
@@ -543,17 +542,29 @@ class canon:
         class CustomMoves(_settings.CustomMoves):
             """``config.custom_moves``: A step's move: this use case's own moves, each with an equal part of their share of steps (one part stays with the small moves); and your own in C++ (`libraries`)."""
 
-            smart_class_swap: bool
-            """SmartClassSwapMove: the best of k swaps of a lesson with others of its class. While a hard
-            constraint is violated, one plain move of a violating lesson instead.
-            """
-            smart_class_swap_candidates: int
+            # Written by scripts/catalog.py from cpp/*/move/custom/:
             kempe_chain: bool
-            """KempeChainMove: two slots trade a chain of lessons that share a class or a teacher, so that nobody
-            is in two places.
+            """KempeChainMove: two slots trade a chain of lessons that share a class or a teacher, so that nobody is in
+            two places.
             """
+            reassign: bool
+            """ReassignMove: puts an unassigned lesson back, at the best of reassign_candidates slots. Only when
+            unassigned_lessons_cost is soft or left out.
+            """
+            smart_class_swap: bool
+            """SmartClassSwapMove: the best of k swaps of a lesson with others of its class. While a hard constraint is
+            violated, one plain move of a violating lesson instead.
+            """
+            unassign: bool
+            """UnassignMove: takes one lesson, or a whole block, out of the timetable. Only when
+            unassigned_lessons_cost is soft or left out.
+            """
+            # End of scripts/catalog.py
+
+            smart_class_swap_candidates: int
+            """How many of them it compares (8)."""
             reassign_candidates: int
-            """Slots tried when an unassigned lesson is put back (32). Used only when unassigned_lessons_cost is
+            """Slots tried when an unassigned lesson is put back (32). Read only when unassigned_lessons_cost is
             soft or left out. A tight timetable has few slots without a clash, so it looks at more than the swap
             does.
             """
