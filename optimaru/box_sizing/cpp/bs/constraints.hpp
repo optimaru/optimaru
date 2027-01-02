@@ -1,19 +1,12 @@
 #ifndef BS_CONSTRAINTS_HPP
 #define BS_CONSTRAINTS_HPP
 
-// All constraint components. Each has its own file under score/constraint/, named after its struct;
-// what they share is in common.hpp. To add one: a file, an include here and, for the default set, a
-// line in defaultConstraints() below.
+// The default constraints: one component per *_cost.hpp below score/constraint/, in the order of
+// the file names. To add one, add a file: scripts/catalog.py writes the list at every build. What
+// the components share is in common.hpp.
 
-#include "bs/score/constraint/board_area_cost.hpp"
-#include "bs/score/constraint/box_cost.hpp"
-#include "bs/score/constraint/box_type_cost.hpp"
-#include "bs/score/constraint/box_type_limit_cost.hpp"
-#include "bs/score/constraint/box_weight_cost.hpp"
+#include "bs/catalog/constraints.hpp"
 #include "bs/score/constraint/common.hpp"
-#include "bs/score/constraint/parcel_fit_cost.hpp"
-#include "bs/score/constraint/shipping_cost.hpp"
-#include "bs/score/constraint/void_volume_cost.hpp"
 
 namespace bs {
 
@@ -26,16 +19,7 @@ namespace bs {
 //         .drop("boxCost")
 //         .into(calc);
 inline ConstraintAssembly defaultConstraints() {
-    ConstraintAssembly assembly;
-    assembly.emplace<ParcelFitCost>();
-    assembly.emplace<BoxWeightCost>();
-    assembly.emplace<VoidVolumeCost>();
-    assembly.emplace<BoxCost>();
-    assembly.emplace<BoardAreaCost>();
-    assembly.emplace<ShippingCost>();
-    assembly.emplace<BoxTypeLimitCost>();
-    assembly.emplace<BoxTypeCost>();
-    return assembly;
+    return optimaru::default_assembly_of<ConstraintAssembly, CatalogConstraints>();
 }
 
 inline void addDefaultConstraints(DecomposedCalculator& calculator) {

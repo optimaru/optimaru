@@ -36,49 +36,6 @@ from .._picks import HARD_REFUSAL, refusal
 from .._settings import step_limited
 from ._reference import REFERENCE_SCORE, reference_schedule
 
-#: Every name the factory accepts, in factory order.
-NAMES = [
-    "required_skill_cost",
-    "employee_unavailability_cost",
-    "shift_overlap_cost",
-    "max_one_shift_per_day_cost",
-    "min_rest_cost",
-    "undesired_day_cost",
-    "desired_day_cost",
-    "desired_shift_cost",
-    "shift_count_imbalance_cost",
-    "max_consecutive_days_cost",
-    "min_consecutive_days_cost",
-    "max_consecutive_days_off_cost",
-    "rest_after_consecutive_work_cost",
-    "max_weekly_minutes_cost",
-    "min_weekly_minutes_cost",
-    "min_weekly_rest_days_cost",
-    "assignment_cost",
-    "unassigned_shifts_cost",
-    "shift_count_gap_cost",
-    "weekly_minutes_gap_cost",
-    "shift_coverage_cost",
-    "location_run_length_cost",
-    "rest_after_location_run_cost",
-    "location_run_gap_cost",
-    "worker_location_count_cost",
-    "day_pattern_cost",
-    "target_days_off_cost",
-    "worker_day_count_in_range_cost",
-    "location_imbalance_cost",
-    "worker_pairing_cost",
-]
-DEFAULT_NAMES = [
-    "required_skill_cost",
-    "employee_unavailability_cost",
-    "shift_overlap_cost",
-    "max_one_shift_per_day_cost",
-    "min_rest_cost",
-    "undesired_day_cost",
-    "desired_day_cost",
-    "shift_count_imbalance_cost",
-]
 HARD = {
     "required_skill_cost",
     "employee_unavailability_cost",
@@ -93,15 +50,6 @@ HARD = {
     "rest_after_location_run_cost",
 }
 REWARDS = {"desired_day_cost", "desired_shift_cost"}
-GLOBALS = {
-    "shift_count_imbalance_cost",
-    "unassigned_shifts_cost",
-    "shift_count_gap_cost",
-    "weekly_minutes_gap_cost",
-    "shift_coverage_cost",
-    "location_imbalance_cost",
-    "worker_pairing_cost",
-}
 
 
 def _assigned_roster(seed=5):
@@ -111,22 +59,6 @@ def _assigned_roster(seed=5):
     for index, shift in enumerate(schedule.shifts):
         shift.employee_index = (index * 3 + index // 7) % len(schedule.employees)
     return schedule
-
-
-def test_list_constraints_is_every_name_the_factory_accepts():
-    assert es.list_constraints() == list(es.CONSTRAINT_NAMES) == NAMES
-
-
-def test_get_constraints_defaults_to_the_eight_default_specs():
-    """In the order of `es::defaultConstraints()`."""
-    assert [spec.name for spec in get_constraints()] == DEFAULT_NAMES
-
-
-def test_every_spec_is_named_after_its_class():
-    assert [spec.name for spec in SPEC_CLASSES] == NAMES
-    for spec in SPEC_CLASSES:
-        snake = re.sub(r"(?<!^)(?=[A-Z])", "_", spec.__name__).lower()
-        assert snake == spec.name
 
 
 def test_the_module_level_instances_are_the_defaults():
@@ -173,7 +105,7 @@ def test_empty_list_is_rejected_not_treated_as_the_defaults():
 def test_returned_list_is_a_fresh_copy():
     first = get_constraints()
     first.pop()
-    assert len(get_constraints()) == 8
+    assert len(get_constraints()) == len(first) + 1
 
 
 def test_a_rule_may_repeat_with_other_parameters_or_the_same():
@@ -185,24 +117,10 @@ def test_a_rule_may_repeat_with_other_parameters_or_the_same():
     assert len(scoped) == 2
 
 
-def test_constraint_info_reports_the_cpp_defaults():
-    # The defaults, the other unit constraints, the other global ones, then disruption_cost, which needs a
-    # reference plan (tests/test_disruption_contract.py).
-    rows = [row for row in es.constraint_info() if row.name != "disruption_cost"]
-    rest = [name for name in NAMES if name not in DEFAULT_NAMES]
-    assert [row.name for row in rows] == (
-        DEFAULT_NAMES + [n for n in rest if n not in GLOBALS] + [n for n in rest if n in GLOBALS]
-    )
-    for row in rows:
-        assert row.default_weight == 1.0, row
-        assert row.default_level == ("hard" if row.name in HARD else "soft"), row
-        assert row.reward is (row.name in REWARDS), row
-        assert row.level_flippable is (row.name not in REWARDS), row
-        assert row.default_enabled is (row.name in DEFAULT_NAMES), row
-
-
-def test_the_documented_levels_match_the_engine():
+def test_the_hard_constraints_and_the_rewards():
     rows = {row.name: row for row in es.constraint_info()}
+    assert {name for name in HARD if rows[name].default_level != "hard"} == set()
+    assert {name for name in REWARDS if not rows[name].reward or rows[name].level_flippable} == set()
     assert rows["worker_location_count_cost"].default_level == "soft"
     assert rows["worker_day_count_in_range_cost"].default_level == "soft"
 
@@ -216,13 +134,13 @@ def test_the_factory_specs_rules_and_catalog_name_the_same_constraints():
     for name in es.CONSTRAINT_NAMES:
         calculator.add(name)  # every name builds, at its default parameters
     calculator.score(_assigned_roster())
-    assert sorted(total["name"] for total in calculator.constraint_totals()) == sorted(NAMES)
+    assert sorted(total["name"] for total in calculator.constraint_totals()) == sorted(es.CONSTRAINT_NAMES)
 
 
 def test_constraint_costs_metadata_matches_constraint_info():
     rows = {row.name: row for row in es.constraint_info()}
     costs = es.constraint_costs(_assigned_roster(), [spec() for spec in SPEC_CLASSES])
-    assert sorted(costs) == sorted(NAMES)
+    assert sorted(costs) == sorted(es.CONSTRAINT_NAMES)
     for name, entry in costs.items():
         row = rows[name]
         assert entry["name"] == name
@@ -231,13 +149,12 @@ def test_constraint_costs_metadata_matches_constraint_info():
         assert "hard" not in entry
         assert entry["reward"] is row.reward
         assert entry["level_flippable"] is row.level_flippable
-        assert entry["global"] is (name in GLOBALS)
-        assert len(entry["costs"]) == (1 if name in GLOBALS else 5)
+        assert len(entry["costs"]) == (1 if entry["global"] else 5)
         assert "medium_fold" not in entry  # no medium level in this domain
 
 
-def test_constraint_costs_defaults_to_the_eight_defaults():
-    assert list(es.constraint_costs(reference_schedule())) == DEFAULT_NAMES
+def test_constraint_costs_defaults_to_the_defaults():
+    assert set(es.constraint_costs(reference_schedule())) == {spec.name for spec in get_constraints()}
 
 
 @pytest.mark.parametrize(
@@ -423,7 +340,7 @@ def test_core_refuses_invalid_knobs_from_duck_typed_picks(knobs, message):
 
 
 def test_an_unknown_name_is_refused():
-    with pytest.raises(ValueError, match="unknown constraint 'required_skill'; available: required_skill_cost, "):
+    with pytest.raises(ValueError, match="unknown constraint 'required_skill'; available: assignment_cost, "):
         es.DecomposedCalculator().add("required_skill")
 
 

@@ -46,7 +46,7 @@ public:
 Name each entity at most once. To compare several proposals and make the best one, override
 `candidates(problem, rng)`: it returns how many to compare (1 by default; 0 means no move).
 Examples: [`close_facility_move.hpp`](../optimaru/facility_location/cpp/fl/move/custom/close_facility_move.hpp),
-[`smart_class_swap.hpp`](../optimaru/school_timetabling/cpp/st/move/custom/smart_class_swap.hpp)
+[`smart_class_swap_move.hpp`](../optimaru/school_timetabling/cpp/st/move/custom/smart_class_swap_move.hpp)
 (with `candidates()`).
 
 **`ListBatchMove`.** `propose()` appends each list that changes, once, with everything it holds
@@ -130,46 +130,39 @@ For the sequence shape, `ctx.element_list[e]` and `ctx.element_position[e]` say 
 `.position` wins when both are set. A move that learns from its results overrides
 `outcome(MoveOutcome)`.
 
-## 2. Register it
+## 2. Name its switch
 
-In **bin packing** the build registers every move in `move/custom/` and gives it a switch, so there is no
-line to add in steps 2 and 3. The header names the move after its file (`my_move.hpp` holds `MyMove`) and
+The build registers every move in `move/custom/` and gives it a switch in `config.custom_moves`. The file is
+named after the class (`my_move.hpp` holds `MyMove`; a file with another ending is a helper), and the class
 says what the switch is:
 
 ```cpp
 static constexpr const char* kSetting = "my";        // config.custom_moves.my
 static constexpr bool kDefaultOn = false;
 static constexpr const char* kDescription = "...";   // the text in _core.pyi
+static constexpr double kWeight = 0.25;              // optional, 1 without it
 ```
 
-A move that reads other settings has a static `from(config)` that makes it, as
-[`trade_move.hpp`](../optimaru/bin_packing/cpp/bp/move/custom/trade_move.hpp). `uv sync` also writes the
-switch into `_core.pyi`: commit that file with yours. In the other use cases, do the following.
+`uv sync` also writes the switch into `_core.pyi`: commit that file with yours.
 
-Add it to `registerMoves()` in `optimaru/<uc>/cpp/<ns>/solver.cpp`. A use case without that function
-gets one, called right after it builds its `optimaru::Solver`:
-
-```cpp
-if (config.my_moves) engine.add_move_operator(std::make_unique<MyMove>());
-```
+A move with a constructor that takes arguments has a static `from(context)` that makes it, or returns
+`nullptr` when it has nothing to do on this problem. `context` is the use case's `Solver::Config`, or its
+`MoveContext` (`solver.hpp`) where the moves also read the problem:
+[`trade_move.hpp`](../optimaru/bin_packing/cpp/bp/move/custom/trade_move.hpp) and
+[`core_repack_move.hpp`](../optimaru/knapsack/cpp/ks/move/custom/core_repack_move.hpp). A number that callers set is a
+field of `Solver::Config` with a line in `bindings.cpp`, as bin packing's `custom_moves.empty_bin_candidates`.
 
 The use case's moves share `config.custom_moves.share` of the steps that the strategies leave. With
-`n` moves of weight 1, each takes `1 / (n + 1)` of that share and small moves take the rest. The second
-argument is the weight (finite and not negative, or `std::invalid_argument`):
-
-```cpp
-engine.add_move_operator(std::make_unique<MyMove>(), 0.25);
-```
+`n` moves of weight 1, each takes `1 / (n + 1)` of that share and small moves take the rest. The weight is
+finite and not negative, or the solve throws `std::invalid_argument`.
 
 Shares stay fixed unless the use case sets `move_selection.adaptation`
 ([Move choice](how-it-solves.md#6-move-choice)).
 
 **Multi-start.** An operator belongs to one `optimaru::Solver`, and `engine.solve_multistart(...)`
 does not pass it on to its starts. Use `optimaru::solve_parallel_starts`
-([`solver_config.hpp`](../core/optimaru/solver_config.hpp)) instead: each start builds its own solver
-and registers its own operators, as in
-[`alb/solver.cpp`](../optimaru/assembly_line_balancing/cpp/alb/solver.cpp). If the `solver.cpp` you are
-in calls `engine.solve_multistart(...)`, switch it before you add a move.
+([`solver_config.hpp`](../core/optimaru/solver_config.hpp)) instead, as the use cases do: each start builds its
+own solver and registers its own operators.
 
 With `solve_parallel_starts`:
 
@@ -177,18 +170,7 @@ With `solve_parallel_starts`:
 - a solver overload that takes a calculator must call `engine.share_stop_flag(config_.stop_flag)`;
 - the first start to reach the target score stops the others, and the best of all starts wins.
 
-## 3. Expose a switch (recommended)
-
-1. A field in the use case's `Solver::Config`: `bool my_moves = true;`.
-2. Its binding in `bindings.cpp`, under its group and name in Python:
-   `.def_readwrite("custom_moves.my", &Solver::Config::my_moves)`.
-3. Its line in `optimaru/<uc>/_core.pyi`, under `class CustomMoves`.
-
-Python then has `config.custom_moves.my`. Limits, seed, parallel starts, ruin and recreate, and
-acceptance come from the shared bases in `solver_config.hpp`, so do not add them. A number a move reads
-is a field of its own, as bin packing's `custom_moves.empty_bin_candidates`.
-
-## 4. Test it
+## 3. Test it
 
 - **Contract.** Solve once with `config.score_checks = optimaru::ScoreChecks::Full` in C++, or
   `solve(..., full_assert=True)` in Python. A stale score throws `ScoreMismatchError` (Python:
@@ -206,9 +188,9 @@ one round, patients in one bed. The engine's
 [`KempeChainMove`](../core/optimaru/move/small/kempe_chain.hpp) takes an entity on value `a` and a
 second value `b`, follows the conflicts between the entities on `a` and `b`, and swaps the two values
 on the whole chain. A solution without conflicts stays without conflicts. Three use cases have one, in
-`move/custom/kempe_chain.hpp`: [sports league](../optimaru/sports_league_scheduling/cpp/sls/move/custom/kempe_chain.hpp),
-[school timetabling](../optimaru/school_timetabling/cpp/st/move/custom/kempe_chain.hpp) and
-[bed allocation](../optimaru/bed_allocation/cpp/ba/move/custom/kempe_chain.hpp).
+`move/custom/kempe_chain_move.hpp`: [sports league](../optimaru/sports_league_scheduling/cpp/sls/move/custom/kempe_chain_move.hpp),
+[school timetabling](../optimaru/school_timetabling/cpp/st/move/custom/kempe_chain_move.hpp) and
+[bed allocation](../optimaru/bed_allocation/cpp/ba/move/custom/kempe_chain_move.hpp).
 
 You write the conflict relation:
 
@@ -228,10 +210,12 @@ struct SameClassOrTeacher : optimaru::KempeRelation<Timetable> {
 
 optimaru::KempeChainSettings kempe;
 kempe.max_component = 32;
-engine.add_move_operator(
-    std::make_unique<optimaru::KempeChainMove<Timetable, SameClassOrTeacher>>(
-        SameClassOrTeacher{{}, &clashes}, kempe));
+auto move = std::make_unique<optimaru::KempeChainMove<Timetable, SameClassOrTeacher>>(
+        SameClassOrTeacher{{}, &clashes}, kempe);
 ```
+
+In a use case, a class in `move/custom/kempe_chain_move.hpp` derives from it, names the switch and makes itself in
+`from(context)`, as the three above do. In a program of your own, pass `move` to `engine.add_move_operator()`.
 
 `neighbours` must be **symmetric**, and **complete** for the guarantee: a conflict it leaves out can
 be created by a swap. Instead of a list of all clashes you can keep the calculator:
@@ -263,7 +247,7 @@ Register it with `engine.add_ruin_operator(...)`, and bind its switch in the `ru
 Example: employee scheduling's
 [`EmployeeHotRuinOperator`](../optimaru/employee_scheduling/cpp/es/move/strategies/ruin_recreate/ruin/employee_hot_ruin_operator.hpp)
 (`ruin_recreate.employee_ruin`). Like a move, it belongs to one solver
-([Multi-start](#2-register-it)).
+([Multi-start](#2-name-its-switch)).
 
 ## A repair of your own
 
@@ -283,7 +267,7 @@ Every ruin and recreate then draws one ruin and one repair, and learns from the 
 
 `ctx.greedy` is the engine's repair: `insert_cheapest` places one element, and `excluded_list_for(e)`
 names the list `e` must not go to. A repair keeps no undo log. `ScoreChecks::Full` checks it after
-every draw. Like a move, it belongs to one solver ([Multi-start](#2-register-it)).
+every draw. Like a move, it belongs to one solver ([Multi-start](#2-name-its-switch)).
 
 ## A ruin and a repair as one move
 

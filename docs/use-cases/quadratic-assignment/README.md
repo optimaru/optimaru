@@ -104,11 +104,13 @@ again = qap.solve(with_initial_solution(problem, solved), time_limit_seconds=1.0
 | File | What it holds |
 |---|---|
 | `model/domain.hpp` | the problem and its `optimaru::SolutionTraits` (**assignment** shape: a facility's location index, `-1` = unassigned) |
-| `score/constraint/` | one component per constraint; `constraints.hpp` assembles the default set |
-| `score/calculation/score_calculator.cpp` | `prepare()` (validation, flat matrices) and the full recompute, the reference the components are checked against |
+| `score/constraint/` | one component per constraint; `common.hpp` has the bases |
+| `constraints.hpp` | the default set, `defaultConstraints()`, made from the files of `score/constraint/` |
+| `score/calculation/score_calculator.cpp` | `prepare()` (validation, flat matrices), and the score of a finished assignment built from nothing |
+| `move/custom/` | not there yet: a move of your own goes here, one per file `<subject>_move.hpp`. The build registers it in every start and gives it a switch in `custom_moves` ([Adding a move](../../adding-a-move.md)) |
 | `solver.cpp` | the engine setup and the start (`start()`) |
 
-A move or a start of your own must keep every facility at its own location, or the solve ends with an error. `solve` runs its starts with `solve_multistart`, which does not pass on moves added with `engine.add_move_operator(...)`: switch to `optimaru::solve_parallel_starts` first ([Extending a use case](../../extending.md)). A move from a [move library](../../move-libraries.md) reaches every start.
+A move or a start of your own must keep every facility at its own location, or the solve ends with an error.
 
 Build and test:
 

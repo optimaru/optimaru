@@ -13,33 +13,17 @@
 
 namespace op {
 
-// Base of the four constraints. A unit is a trolley and its members are its pick tasks in picking
-// order. All four are sums over the trolleys, so there are no globals.
+// Base of the constraints. A unit is a trolley and its members are its pick tasks in picking order.
+// The default ones are sums over the trolleys.
 //
 // A component must not read the derived fields of a PickTask or the trolley's own list: a move
-// preview asks cost() for a list the solution does not hold yet. The four here read TrolleyLoads;
-// one of your own walks the `members` it is given.
+// preview asks cost() for a list the solution does not hold yet. The default ones read
+// TrolleyLoads; one of your own walks the `members` it is given.
 
 using DecomposedCalculator = optimaru::DecomposedObjective<OrderPickingSolution>;
 using ConstraintAssembly = optimaru::ConstraintAssembly<OrderPickingSolution>;
 using OpUnitConstraint = optimaru::UnitConstraint<OrderPickingSolution>;
 using OpGlobalConstraint = optimaru::GlobalConstraint<OrderPickingSolution>;
-
-// A component's kDefaultWeight as an integer, for the full recompute in int64. Fails to compile
-// when a default weight is not integral or the component is on another level.
-template <typename Component, optimaru::Level kLevel>
-constexpr std::int64_t integralWeight() {
-    static_assert(Component::kDefaultLevel == kLevel,
-                  "the full recompute sums this constraint into another level");
-    constexpr auto weight = static_cast<std::int64_t>(Component::kDefaultWeight);
-    static_assert(weight == Component::kDefaultWeight,
-                  "the full recompute assumes integral default weights");
-    return weight;
-}
-template <typename Component>
-constexpr std::int64_t kHardWeight = integralWeight<Component, optimaru::Level::Hard>();
-template <typename Component>
-constexpr std::int64_t kSoftWeight = integralWeight<Component, optimaru::Level::Soft>();
 
 namespace detail {
 

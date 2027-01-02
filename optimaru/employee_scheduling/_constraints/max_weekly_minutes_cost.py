@@ -10,6 +10,7 @@ class MaxWeeklyMinutesCost(_Scoped):
     """
 
     name = "max_weekly_minutes_cost"
+    in_defaults = False
     label_en = "Max minutes per week"
     label_ko = "주간 최대 근무 시간"
     description_en = (

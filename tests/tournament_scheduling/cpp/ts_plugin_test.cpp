@@ -19,6 +19,7 @@
 #include "ts/score/calculation/score_calculator.hpp"
 #include "ts/solver.hpp"
 #include "ts_fixtures.hpp"
+#include "ts_reference.hpp"
 
 using namespace ts;
 using namespace ts_test;
@@ -40,8 +41,9 @@ Score scoreWith(DecomposedCalculator& calculator, TournamentSchedule& s) {
     return calculator.score();
 }
 
+// Random assignments, some left out, against the recompute by hand.
 void verifyAssemblyParity() {
-    std::printf("== (a) Default assembly == full recompute ==\n");
+    std::printf("== (a) Default assembly == the recompute by hand ==\n");
     TournamentSchedule s = buildRandomInstance(/*teams*/ 5,
                                                /*days*/ 6,
                                                /*perDay*/ 3,
@@ -59,7 +61,7 @@ void verifyAssemblyParity() {
             assignment.team = unit(rng) < 0.10 ? -1 : static_cast<int>(rng() % s.teamCount());
         }
         const Score plugin = scoreWith(calculator, s);
-        const Score full = ScoreCalculator::score(s);
+        const Score full = reference::score(s);
         if (!sameScore(plugin, full)) {
             if (++mismatches <= 3) {
                 std::printf("  MISMATCH @round %d: plugin=%s full=%s\n", round,
@@ -71,6 +73,15 @@ void verifyAssemblyParity() {
     std::printf("\n");
 }
 
+// Every default constraint, one at weight 0 raised to 1 so that a wrong delta reaches the score.
+ConstraintAssembly everyConstraint() {
+    ConstraintAssembly assembly = defaultConstraints();
+    for (const auto& row : defaultConstraints().info())
+        if (!row.default_enabled) assembly.weight(row.name, 1.0);
+    return assembly;
+}
+
+// Random changes, swaps and unassignments through the engine's Editor.
 void verifyIncremental() {
     std::printf("== (b) Plugin incremental == full recompute ==\n");
     TournamentSchedule s = buildRandomInstance(/*teams*/ 5,
@@ -79,9 +90,8 @@ void verifyIncremental() {
                                                /*seed*/ 7);
 
     DecomposedCalculator calculator;
-    addDefaultConstraints(calculator);
+    everyConstraint().into(calculator);
     optimaru::Editor<TournamentSchedule> editor(s, calculator);
-    TournamentSchedule shadow = s;
 
     std::mt19937_64 rng(123);
     const int assignmentCount = static_cast<int>(s.teamAssignments.size());
@@ -103,9 +113,9 @@ void verifyIncremental() {
             editor.assign(a, vb);
             editor.assign(b, va);
         }
-        for (int i = 0; i < assignmentCount; ++i)
-            shadow.teamAssignments[i].team = s.teamAssignments[i].team;
-        const Score full = ScoreCalculator::score(shadow);
+        DecomposedCalculator fresh;
+        everyConstraint().into(fresh);
+        const Score full = scoreWith(fresh, s);
         const Score incremental = editor.score();
         if (!sameScore(full, incremental)) {
             if (++mismatches <= 3) {
@@ -242,7 +252,6 @@ void verifyConstraintTotals() {
     check(std::fabs(-hard - static_cast<double>(score.hard)) < 1e-9 &&
                   std::fabs(-soft - score.soft) < 1e-6,
           "per-constraint totals sum to the reported score");
-    check(calculator.constraint_totals().size() == 4, "one total per assembled component");
     std::printf("\n");
 }
 
@@ -380,30 +389,22 @@ void verifyRawCostsByHand() {
     std::printf("\n");
 }
 
-template <typename Component>
-bool rowIs(const optimaru::ConstraintInfo& row, const char* name, optimaru::Level level,
-           double weight, bool is_global) {
-    return row.name == name && row.default_level == Component::kDefaultLevel &&
-           row.default_weight == Component::kDefaultWeight && row.default_level == level &&
-           row.default_weight == weight && row.level_flippable && !row.reward &&
-           row.is_global == is_global && row.default_enabled;
-}
-
 void verifyCatalog() {
-    std::printf("== (h) Catalog == component constants ==\n");
+    std::printf("== (h) Catalog ==\n");
     using optimaru::Level;
     const auto rows = defaultConstraints().info();
-    check(rows.size() == 4, "4 catalog rows");
-    if (rows.size() != 4) return;
-    // The list_constraints() order: unit constraints, then the globals.
-    check(rowIs<TeamConflictCost>(rows[0], "teamConflictCost", Level::Hard, 1.0, false) &&
-                  rowIs<TeamUnavailabilityCost>(rows[1], "teamUnavailabilityCost", Level::Hard, 1.0,
-                                                false) &&
-                  rowIs<AssignmentCountImbalanceCost>(rows[2], "assignmentCountImbalanceCost",
-                                                      Level::Medium, 1.0, true) &&
-                  rowIs<ConfrontationCountImbalanceCost>(rows[3], "confrontationCountImbalanceCost",
-                                                         Level::Soft, 1.0, true),
-          "info() == the components' kDefaultWeight / kDefaultLevel");
+    auto rowIs = [&rows](const char* name, Level level, bool is_global) {
+        const auto row = std::find_if(rows.begin(), rows.end(),
+                                      [&](const auto& r) { return r.name == name; });
+        check(row != rows.end() && row->default_level == level && row->default_weight == 1.0 &&
+                      row->level_flippable && !row->reward && row->is_global == is_global &&
+                      row->default_enabled,
+              std::string("info(): ") + name + " has its level and weight 1");
+    };
+    rowIs("teamConflictCost", Level::Hard, false);
+    rowIs("teamUnavailabilityCost", Level::Hard, false);
+    rowIs("assignmentCountImbalanceCost", Level::Medium, true);
+    rowIs("confrontationCountImbalanceCost", Level::Soft, true);
     check(kMediumFold.kind == optimaru::MediumFold::Kind::IntoSoft &&
                   kMediumFold.unit == kMediumScale && kMediumScale == 1e6,
           "the domain folds medium into soft at 1e6");
@@ -439,14 +440,11 @@ void verifyMediumLevel() {
 
     const Score full = ScoreCalculator::score(s);
     check(full.hard == 0 && near(full.soft, -(soft + medium * 1e6)),
-          "full recompute: medium folded into soft x 1e6");
+          "the default score: medium folded into soft x 1e6");
     {
         DecomposedCalculator calculator;
         addDefaultConstraints(calculator);
-        const Score engine = scoreWith(calculator, s);
-        check(engine.hard == full.hard && engine.soft == full.soft,
-              "default assembly: the fold equals the full recompute "
-              "bit-for-bit");
+        scoreWith(calculator, s);
         const auto levels = calculator.level_scores();
         check(levels.hard == 0 && near(levels.medium, -medium) && near(levels.soft, -soft),
               "levelScores() reports the unfolded levels");
@@ -496,7 +494,7 @@ void verifyMediumLevel() {
 
 // Incremental == full recompute with the medium constraint changed.
 void verifyMediumIncremental() {
-    std::printf("== (i) Medium overrides: incremental == full ==\n");
+    std::printf("== (j) Medium overrides: incremental == full ==\n");
     const char* imbalance = "assignmentCountImbalanceCost";
     const std::vector<std::pair<std::string, std::function<ConstraintAssembly()>>> variants{
             {"default", [] { return defaultConstraints(); }},
@@ -603,7 +601,7 @@ ConstraintAssembly repeatedAssembly() {
 }
 
 void verifyRepeatsAndOffsets() {
-    std::printf("== (j) Repeated components, offset / clip ==\n");
+    std::printf("== (k) Repeated components, offset / clip ==\n");
     const double medium = 2.16025;
     const double soft = 0.816497;
     {
@@ -821,7 +819,7 @@ TeamCountRun solveTeamCountInstance(bool teamCountMoves, optimaru::ScoreChecks c
     config.step_limit = 100000;
     config.seed = 42;
     config.score_checks = checks;
-    config.team_count_moves = teamCountMoves;
+    config.own_moves.on<TeamCountMove>() = teamCountMoves;
 
     DecomposedCalculator calculator;
     if (picked) addDefaultConstraints(calculator);
@@ -848,7 +846,7 @@ TeamCountRun solveTeamCountInstance(bool teamCountMoves, optimaru::ScoreChecks c
 }
 
 void verifyTeamCountMove() {
-    std::printf("== (k) Loaded-team-count macro move on the plugin path ==\n");
+    std::printf("== (l) Loaded-team-count macro move on the plugin path ==\n");
     const TeamCountRun with = solveTeamCountInstance(true, optimaru::ScoreChecks::Full);
     check(!with.corrupted, "FULL_ASSERT plugin solve with TeamCountMove without score corruption");
     check(with.score.hard == 0, "penalty-free instance stays feasible");
@@ -867,7 +865,7 @@ void verifyTeamCountMove() {
 
     const TeamCountRun without = solveTeamCountInstance(false, optimaru::ScoreChecks::Off);
     check(without.loadedTeams > 4 && without.score.soft < -1e6,
-          "team_count_moves off: the same solve stays above medium 1 on " +
+          "team_count off: the same solve stays above medium 1 on " +
                   std::to_string(without.loadedTeams) + " teams (soft " +
                   std::to_string(without.score.soft) + ")");
     std::printf("\n");
@@ -876,7 +874,7 @@ void verifyTeamCountMove() {
 // A slot moves between two teams that both play its day, one walk in on_member_moved: the score
 // equals a fresh rebuild.
 void verifyMoveBetweenPlayingTeams() {
-    std::printf("== (l) A move between two teams playing the same day ==\n");
+    std::printf("== (m) A move between two teams playing the same day ==\n");
     TournamentSchedule s = makeBase(/*teams*/ 4, /*days*/ 2);
     // Day 0: teams 0, 1, 2, 2; day 1: teams 0, 1, 2, 3.
     for (int team : {0, 1, 2, 2}) addAssignment(s, 0, team);

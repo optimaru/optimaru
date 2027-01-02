@@ -2,8 +2,6 @@
 #ifndef BS_TEST_FIXTURES_HPP
 #define BS_TEST_FIXTURES_HPP
 
-#include <algorithm>
-#include <cmath>
 #include <cstdint>
 #include <optional>
 #include <random>
@@ -84,13 +82,6 @@ inline void addRates(bs::BoxSizingProblem& problem, std::int64_t divisor = 5000)
         if (p % 3 != 0) problem.parcels[p].zone = "Z" + std::to_string(p % 3);
     }
     problem.prepared = false;
-}
-
-// Equal hard levels, and soft levels equal to 1e-12 of their size: fractional costs near 1e9 summed
-// in another order.
-inline bool closeScore(const bs::Score& a, const bs::Score& b) {
-    return a.hard == b.hard &&
-           std::fabs(a.soft - b.soft) <= 1e-12 * std::max(1.0, std::fabs(b.soft));
 }
 
 }  // namespace bs_fixtures

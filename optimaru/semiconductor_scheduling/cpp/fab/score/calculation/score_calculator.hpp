@@ -8,12 +8,8 @@
 
 namespace fab {
 
-// The full recompute at the default weights, which the tests check the default assembly against.
-// The Python reference `constraint_costs` gives the same raw costs and per-item lists.
-//
-//   hard = -(sum of the 14 hard terms)
-//   soft = -(preference + min batch size + load imbalance + 10 * weighted tardiness
-//            + cycle time + makespan)
+// What the constraints need: the checks and the lookups. And the raw costs and the default score of
+// a schedule, each built from nothing.
 class ScoreCalculator {
 public:
     // Validates the schedule (std::invalid_argument) and fills its derived lookups. Does nothing on
@@ -25,21 +21,16 @@ public:
 
     // Data mode: the raw costs of schedule.assignments.
     static RawTotals rawCosts(const SemiconductorSchedule& schedule, RawItems* items = nullptr);
-    // Search mode: the seed as given while it was complete and every row holds its seed value, else
-    // decode(rows).
-    static RawTotals searchStateRawCosts(const SemiconductorSchedule& schedule);
 
-    // The default score of raw totals.
-    static Score scoreOf(const RawTotals& raw);
-
-    // Data mode: scores schedule.assignments and stores score, makespan, totalWeightedTardiness and
-    // totalCycleTime.
+    // The score of the default constraints: of schedule.assignments, or while searching, of the
+    // current values.
+    static Score defaultScore(SemiconductorSchedule& schedule);
+    // Data mode: the default score of schedule.assignments. Stores score, makespan,
+    // totalWeightedTardiness and totalCycleTime.
     static Score score(SemiconductorSchedule& schedule);
-    // Search mode: the score of the current values.
-    static Score searchStateScore(const SemiconductorSchedule& schedule);
 
-    // Stores makespan, totalWeightedTardiness and totalCycleTime.
-    static void storeTotals(SemiconductorSchedule& schedule, const RawTotals& raw);
+    // Data mode: stores makespan, totalWeightedTardiness and totalCycleTime.
+    static void storeTotals(SemiconductorSchedule& schedule);
 };
 
 }  // namespace fab

@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <memory>
 #include <random>
 #include <utility>
 #include <vector>
@@ -29,6 +30,19 @@ namespace op {
 // from the constraints' shared table.
 class OrderConsolidateMove final : public optimaru::MoveOperator<OrderPickingSolution> {
 public:
+    static constexpr const char* kSetting = "order_consolidate";
+    static constexpr bool kDefaultOn = true;
+    static constexpr const char* kDescription =
+            "gather a split order onto one trolley, and "
+            "move or swap whole orders once none is split.";
+
+    // Null when the caller's assembly has no constraint that keeps the table.
+    template <typename Context>
+    static std::unique_ptr<OrderConsolidateMove> from(const Context& context) {
+        const auto* loads = context.calculator.template shared_context<detail::TrolleyLoads>();
+        return loads != nullptr ? std::make_unique<OrderConsolidateMove>(loads) : nullptr;
+    }
+
     // `loads` is the calculator's context and lives as long as the calculator.
     explicit OrderConsolidateMove(const detail::TrolleyLoads* loads) : loads_(loads) {}
 

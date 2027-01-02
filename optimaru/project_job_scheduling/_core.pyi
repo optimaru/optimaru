@@ -199,15 +199,17 @@ class SolverConfig:
     class CustomMoves(_settings.CustomMoves):
         """``config.custom_moves``: A step's move: this use case's own moves, each with an equal part of their share of steps (one part stays with the small moves); and your own in C++ (`libraries`)."""
 
+        share: float
+        """The share of the steps left by the built-in strategies that these moves and the small moves divide
+        equally (0.2: the serial schedule move has a tenth of them). That move costs a few passes over the schedule.
+        """
+        # Written by scripts/catalog.py from cpp/*/move/custom/:
         serial_schedule: bool
         """SerialScheduleMove: change the order of the schedule (the place of one allocation or a group, or an
-        execution mode) and place every allocation again in that order, as early as its predecessors and the
-        renewable resources allow. Without it the search changes one delay or mode at a time and stalls early.
+        execution mode) and place every allocation again in that order, as early as its predecessors and the renewable
+        resources allow. Without it the search changes one delay or mode at a time and stalls early.
         """
-        share: float
-        """The share of the steps left by the built-in strategies that the serial schedule move and the small moves
-        divide equally (0.2: the move has a tenth of them). The move costs a few passes over the schedule.
-        """
+        # End of scripts/catalog.py
 
     custom_moves: CustomMoves
     """A step's move: this use case's own moves, each with an equal part of their share of steps (one part stays with the small moves); and your own in C++ (`libraries`)."""
@@ -273,7 +275,7 @@ def constraint_costs(
     "hard" | "medium" | "soft", "reward": bool, "level_flippable": bool, "name": str, "label": str,
     "default_weight": float, "default_level": str, "medium_fold": {"kind": "into_soft", "unit": 1e9}}}.
 
-    "costs" has one total: all four constraints are global. "medium_fold" is on every entry.
+    "costs" has one total: the constraints are global. "medium_fold" is on every entry.
 
     None = the default constraints. With a pick list, each entry has its pick's knobs, and the k-th pick of a
     name, from the second on, has the key "<name>#<k>". `optimaru.project_job_scheduling.constraints.score()`

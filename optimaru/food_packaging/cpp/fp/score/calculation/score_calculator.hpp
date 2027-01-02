@@ -1,33 +1,16 @@
 #ifndef FP_SCORE_CALCULATION_SCORE_CALCULATOR_HPP
 #define FP_SCORE_CALCULATION_SCORE_CALCULATOR_HPP
 
-#include <cstdint>
-
 #include "fp/model/domain.hpp"
+#include "optimaru/score/calculation/decomposed_objective.hpp"
 
 namespace fp {
 
-// The raw total of every default constraint, before weight and level. Integers; 0 = no violation.
-// Only for the C++ tests.
-struct ConstraintBreakdown {
-    std::int64_t maxEndTimeCost = 0;                // hard, minutes late
-    std::int64_t operatorCleaningConflictCost = 0;  // hard, overlap minutes
-    std::int64_t afterIdealEndTimeCost = 0;         // medium, minutes late
-    std::int64_t unassignedJobsCost = 0;            // medium, unassigned minutes
-    std::int64_t squaredMakespanCost = 0;           // soft, sum of makespan^2
+// The levels of the calculator's score before the medium fold, each rounded on its own. Decoding
+// the folded soft level would put a soft total of 10^10 or more under medium.
+Score levelScoreOf(const optimaru::DecomposedObjective<PackagingSchedule>& calculator);
 
-    // The score at the default weights.
-    Score toScore() const;
-};
-
-// The full recompute, which the tests check the default assembly against.
-//
-//   maxEndTimeCost                per job, minutes(end - maxEndTime) if positive
-//   operatorCleaningConflictCost  per pair of jobs on lines that share an operator, the minutes
-//                                 their cleaning windows [startCleaning, startProduction) overlap
-//   afterIdealEndTimeCost         per job, minutes(end - idealEndTime) if positive
-//   unassignedJobsCost            per unassigned job, its duration
-//   squaredMakespanCost           per line, (end of the last job - line start)^2
+// What the constraints need: the checks and the job times. And the default score.
 class ScoreCalculator {
 public:
     // Checks the instance and builds the engine view. Throws std::invalid_argument on duplicate
@@ -65,12 +48,9 @@ public:
     // needed cleanup entry is missing.
     static void updateShadowVariables(PackagingSchedule& schedule);
 
-    // The score at the default weights, also stored in schedule.score, with the derived fields
-    // updated.
+    // The score of the default constraints, from nothing. Stored in schedule.score too. Updates the
+    // derived fields.
     static Score score(PackagingSchedule& schedule);
-
-    // The same recompute as raw totals per constraint.
-    static ConstraintBreakdown analyze(PackagingSchedule& schedule);
 };
 
 }  // namespace fp

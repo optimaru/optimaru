@@ -232,11 +232,11 @@ PYBIND11_MODULE(_core, m) {
                     py::arg("task_lists"));
 
     m.def("calculate_score", &ScoreCalculator::score, py::arg("solution"),
-          "Full recompute of the four-level score at the default weights "
+          "The four-level score of the default constraints, from nothing "
           "(recomputes the derived task fields and stores solution.score).");
 
-    optimaru::python::bind_solver_config(
-            py::class_<Solver::Config>(m, "SolverConfig", py::module_local()))
+    opy::bind_own_moves(opy::bind_solver_config(
+                                py::class_<Solver::Config>(m, "SolverConfig", py::module_local())))
             .def(py::init<>())
             // (hard, soft0, soft1, soft2); INT64_MIN on soft1 or soft2 = no floor there
             // (toEngineScoreLimit).

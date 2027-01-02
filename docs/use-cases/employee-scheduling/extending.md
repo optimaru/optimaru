@@ -3,28 +3,30 @@
 Add a constraint to the roster in six steps, from a change in Python to one that every solve uses by default.
 Each step is complete by itself: stop at the first one that does what you need.
 The engine's contracts are in [Extending a use case](../../extending.md);
-the model and its 30 constraints are in the [guide](README.md).
+the model and its constraints are in the [guide](README.md).
 
 | Step | What you do | What it touches |
 | --- | --- | --- |
 | [1](#1-change-a-constraint-that-exists) | Reweight, drop, re-level, shape or pick a constraint that exists | a Python call |
-| [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header, three lines of C++, one Python class |
-| [3](#3-check-it) | Prove it right | tests that work a case out by hand or list the constraints |
+| [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header, one Python class |
+| [3](#3-check-it) | Prove it right | one test file, one row in the guide |
 | [4](#4-make-it-cheaper-per-move) | Cut what it costs per move | the header, the delta group |
-| [5](#5-put-it-on-the-default-path) | Turn it on by default | one line of C++, one of Python, the term in the full recompute |
+| [5](#5-put-it-on-the-default-path) | Turn it on by default | two lines less, the scores the tests state |
 | [6](#6-measure) | Show what it costs and what it buys | no code |
 
-The example is `unusedSkillCost`: for each assigned shift, the skills its employee has that other shifts need and this one does not. It keeps people with many skills free for the shifts only they can take. The figures below were measured on 0.20.0. Paths that start with `cpp/` are under `optimaru/employee_scheduling/`.
+You write no name into a list. The build makes the lists of constraints and moves from the files (`scripts/catalog.py`), in the order of the file names. Bin packing works the same way, and the draft pull request [Example of adding a cost](https://github.com/optimaru/optimaru/pull/376) shows all the files there.
+
+The example is `unusedSkillCost`: for each assigned shift, the skills its employee has that other shifts need and this one does not. It keeps people with many skills free for the shifts only they can take. Paths that start with `cpp/` are under `optimaru/employee_scheduling/`.
 
 ## How a schedule is scored
 
 - A **unit** is one employee; its **members** are the shifts assigned to them. A shift nobody works belongs to no unit. A move scores again only the employees it touches.
 - Every solve searches on an **assembly**: one component per constraint you picked (`cpp/es/score/constraint/`).
-- `cpp/es/constraints.hpp` holds two lists: `defaultConstraints()`, the eight defaults, and `catalogConstraints()`, all 30. The other 22 are **opt-in**: a caller has to pick them.
-- Python builds a pick through `factory()` in [`cpp/bindings.cpp`](../../../optimaru/employee_scheduling/cpp/bindings.cpp): one entry per Python name, which also reads its parameters.
-- `ScoreCalculator::score()` in `cpp/es/score/calculation/score_calculator.cpp` is the full recompute of the eight defaults, written by hand. A solve without `constraints=` reports its score, and `es_plugin_test` checks that the default assembly gives the same.
+- `defaultConstraints()` in `cpp/es/constraints.hpp` is what a solve scores when you pick nothing. Every other constraint is **opt-in**: a caller has to pick it.
+- Python builds a pick by its name and hands the component its parameters (`from(params)`, step 2).
+- The full recompute, `ScoreCalculator::score()` in `cpp/es/score/calculation/score_calculator.cpp`, scores a finished schedule with the default components, built from nothing. The tests compare the incremental score with it.
 
-Steps 1 to 4 add a constraint to the catalog. Step 5 adds it to the defaults and the full recompute.
+Steps 1 to 4 add an opt-in constraint. Step 5 adds it to the defaults.
 
 ## 1. Change a constraint that exists
 
@@ -80,12 +82,12 @@ The example adds up one employee's shifts, so it is the third row.
 
 namespace es {
 
-// Opt-in: not in defaultConstraints(). Skills that an assigned shift leaves unused. Per employee:
-// over their shifts, the skills they hold that some shift requires and this one does not. Pinned
-// shifts are left out.
+// Opt-in. Skills that an assigned shift leaves unused. Per employee: over their shifts, the skills
+// they hold that some shift requires and this one does not. Pinned shifts are left out.
 struct UnusedSkillCost final : EsUnitConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
+    static constexpr bool kInDefaults = false;
 
     explicit UnusedSkillCost(double weight = kDefaultWeight)
         : EsUnitConstraint("unusedSkillCost", weight, kDefaultLevel) {}
@@ -108,30 +110,15 @@ struct UnusedSkillCost final : EsUnitConstraint {
 Rules for the component:
 
 - The name given to the base is the struct name with a lower-case first letter. Python derives `unused_skill_cost` from it.
-- `kDefaultWeight` and `kDefaultLevel` are declared here and nowhere else. The weight is 1 also for an opt-in constraint: it is off because it is not in `defaultConstraints()`. The level is `Hard` or `Soft`.
+- `kDefaultWeight` and `kDefaultLevel` are declared here and nowhere else. The weight is 1 also for an opt-in constraint: `kInDefaults = false` is what keeps it out of the default set. The level is `Hard` or `Soft`.
 - A hard constraint returns whole numbers, because hard is rounded per employee.
 - A reward returns 0 or less and sets `reward = true; level_flippable = false;` in its constructor (`DesiredDayCost`).
-- Parameters come after the weight, each with a default that does nothing. Set `label` to tell the picks apart (`DayPatternCost`).
+- Parameters come after the weight, each with a default that does nothing. Set `label` to tell the picks apart (`DayPatternCost`). A static `from(params)` makes the component from a pick and reads the parameters by their Python names, such as `params.get("value", 6)` in [`max_consecutive_days_cost.hpp`](../../../optimaru/employee_scheduling/cpp/es/score/constraint/max_consecutive_days_cost.hpp). Without parameters there is nothing to write.
+- `worker_indices` and `shift_indices` need no code: a unit constraint with a scope is wrapped in `ScopedUnit`. The wrapper passes only the shifts in scope as `members`, so read an employee's shifts through `members` alone.
 - Pinned shifts are history, so a constraint about single shifts skips them.
 - `ScoreCalculator::prepare()` fills `skillMask` and `requiredSkillBit` before anything is scored. Only skills that some shift needs get a bit.
 
-**2. The catalog**, `cpp/es/constraints.hpp`: include the header, and add one line at the end of `catalogConstraints()`:
-
-```cpp
-    assembly.emplace<UnusedSkillCost>();
-```
-
-**3. The factory entry**, at the end of the table in `factory()` in `cpp/bindings.cpp`:
-
-```cpp
-            {"unused_skill_cost", [](const py::dict&) { return unitOf<UnusedSkillCost>(); }},
-```
-
-- The order is the same in `factory()`, `catalogConstraints()` and `SPEC_CLASSES`.
-- A constraint with parameters reads them here by their Python names: `param<int>(p, "value", 6)`.
-- `worker_indices` and `shift_indices` need no code: the factory wraps the constraint in `ScopedUnit`. The wrapper passes only the shifts in scope as `members`, so read an employee's shifts through `members` alone.
-
-**4. The Python spec**, `optimaru/employee_scheduling/_constraints/unused_skill_cost.py`:
+**2. The Python spec**, `optimaru/employee_scheduling/_constraints/unused_skill_cost.py`:
 
 ```python
 from dataclasses import dataclass
@@ -144,6 +131,7 @@ class UnusedSkillCost(_Scoped):
     """Skills an assigned shift leaves unused, of those that some shift requires. Default: soft, weight 1."""
 
     name = "unused_skill_cost"
+    in_defaults = False
     label_en = "Unused skills"
     label_ko = "쓰지 않는 기술"
     description_en = (
@@ -161,14 +149,14 @@ class UnusedSkillCost(_Scoped):
 - `_Scoped` gives a unit constraint its scope fields. A global constraint derives from `_EsConstraint`.
 - Parameters are dataclass fields, with their limits in `bounds`. The JSON model is generated from the class.
 
-**5. Its place**, in `optimaru/employee_scheduling/constraints.py`: the import `from ._constraints.unused_skill_cost import UnusedSkillCost`, `UnusedSkillCost` at the end of `SPEC_CLASSES`, `unused_skill_cost = UnusedSkillCost()` with the other instances, and both names in `__all__`. Leave `_DEFAULTS` as it is.
-
 Build and use it:
 
 ```sh
 export OPTIMARU_USE_CASES=employee_scheduling
 uv sync                                    # rebuilds optimaru.employee_scheduling._core
 ```
+
+The build also rewrites `optimaru/employee_scheduling/_catalog.py`, which imports the class and makes its instance `unused_skill_cost`. Commit that file with yours.
 
 ```python
 from optimaru.employee_scheduling.constraints import UnusedSkillCost
@@ -183,51 +171,68 @@ for picked in (None, picks):
     print(sum(es.constraint_costs(schedule, picks)["unused_skill_cost"]["costs"]))
 ```
 
-On the demo (84 shifts, 12 workers) a default solve leaves that sum at 119; the solve that picks the constraint, at 102.
+On the demo (84 shifts, 12 workers) a default solve leaves that sum at 119; the solve that picks the constraint, at 102 (0.22.0).
 
 ## 3. Check it
 
-**A case worked out by hand**, one positive and one zero, in `tests/employee_scheduling/test_constraints.py`:
+**A test file of its own**, `tests/employee_scheduling/test_unused_skill_cost.py`: a case worked out by hand, one free of cost, and a solve that compares every score with a full recompute.
 
 ```python
-def test_unused_skill_cost():
-    # No shift needs C. E0 leaves B unused on the first shift, A and B on the second: 3.
-    shifts = [(0, 9, 8, "L", "A", 0), (1, 9, 8, "L", "", 0), (2, 9, 8, "L", "B", 1)]
-    spec = UnusedSkillCost()
-    assert raw(roster([es.Employee("E0", {"A", "B", "C"}), es.Employee("E1", {"B"})], shifts), spec) == [3.0, 0.0]
-    exact = [(0, 9, 8, "L", "A", 0), (2, 9, 8, "L", "B", 1)]
-    assert raw(roster([es.Employee("E0", {"A", "C"}), es.Employee("E1", {"B"})], exact), spec) == [0.0, 0.0]
+"""unused_skill_cost: worked out by hand, and its incremental score against a full recompute."""
+
+import pytest
+
+import optimaru.employee_scheduling as es
+from optimaru.employee_scheduling.constraints import UnusedSkillCost, get_constraints
+
+from .._settings import step_limited
+
+
+def roster(assigned):
+    """Shifts on days 0, 1 and 2: the first needs skill A, the second none, the third B. Nobody needs C."""
+    skills = ["A", "", "B"]
+    shifts = [es.Shift(f"S{d}", es.minutes(d, 9), es.minutes(d, 17), "L", skill) for d, skill in enumerate(skills)]
+    for shift, employee in zip(shifts, assigned, strict=True):
+        shift.employee_index = employee
+    return es.EmployeeSchedule([es.Employee("E0", {"A", "B", "C"}), es.Employee("E1", {"B"})], shifts)
+
+
+@pytest.mark.parametrize(
+    ("assigned", "unused"),
+    [
+        ([0, 0, 1], [3.0, 0.0]),  # E0: B on the first shift, A and B on the second
+        ([0, 1, 1], [1.0, 1.0]),
+        ([-1, -1, 1], [0.0, 0.0]),
+    ],
+)
+def test_the_cost_by_hand(assigned, unused):
+    costs = es.constraint_costs(roster(assigned), [UnusedSkillCost()])["unused_skill_cost"]["costs"]
+    assert costs == unused
+
+
+def test_a_solve_keeps_the_score_right():
+    others = [spec for spec in get_constraints() if spec.name != "unused_skill_cost"]
+    config = step_limited(es, 2_000)
+    config.run.full_assert = True
+    schedule = es.solve(roster([-1, -1, -1]), config=config, constraints=[*others, UnusedSkillCost(weight=10)])
+    assert [shift.employee_index for shift in schedule.shifts] == [0, 1, 1]  # only E0 can take the first
 ```
 
-**Incremental against full.** `es_plugin_test` makes 2,000 random moves on an assembly of every component and compares each score with a full recompute. Add the constraint to `addEveryComponent()` in `tests/employee_scheduling/cpp/es_plugin_test.cpp`:
-
-```cpp
-    calc.emplace<UnusedSkillCost>();
+```sh
+uv run pytest -q tests/employee_scheduling tests/test_constraints_contract.py
+cmake -B build -DOPTIMARU_USE_CASES=employee_scheduling -DOPTIMARU_ENGINE_TESTS=OFF && cmake --build build -j
+ctest --test-dir build --output-on-failure           # es_plugin_test
 ```
 
-From Python, solve with every score checked. A move that leaves the score stale raises `RuntimeError` ("Score corruption: ..."):
+`es_plugin_test` makes 2,000 random moves on every constraint and compares each score with a full recompute. It takes yours at its defaults; the tests in `tests/` name no list of constraints. A constraint with parameters costs nothing there when its defaults do nothing: then add one with values that bite to `addEveryComponent()`.
+
+**The row in the guide.** Add one to the opt-in table of [README.md](README.md), equal to `es.constraint_info()`, and a line to `CHANGELOG.md`.
+
+**On a problem of your own**, solve with every score checked the same way. A move that leaves the score stale raises `RuntimeError` ("Score corruption: ..."):
 
 ```python
 es.solve(generate_demo_data().to_core(), time_limit_seconds=1, random_seed=1,
          constraints=picks, full_assert=True)
-```
-
-**The lists of constraints.** The tests list every constraint, so they fail until you add the 31st:
-
-| File | What to add |
-| --- | --- |
-| `es_plugin_test.cpp`, `verifyCatalog()` | 31 in both `rows.size() == 30`; `rowIs<UnusedSkillCost>(rows[24], "unusedSkillCost", Level::Soft, false, false)` after `workerDayCountInRangeCost`. The six global constraints after it move to `rows[25]`..`rows[30]` |
-| `tests/employee_scheduling/test_constraint_specs.py` | the name in `NAMES` |
-| [README.md](README.md) | the row in the opt-in table, equal to `es.constraint_info()` |
-| `constraints.py`, `__init__.py`, `_core.pyi`, `cpp/es/score/constraint/common.hpp`, `cpp/es/constraints.hpp` | the counts of 30 and 22 in the text |
-
-Then the whole suite:
-
-```sh
-cmake -B build -DOPTIMARU_USE_CASES=employee_scheduling -DOPTIMARU_ENGINE_TESTS=OFF
-cmake --build build -j
-ctest --test-dir build --output-on-failure           # es_plugin_test
-uv run pytest -q tests/employee_scheduling tests/test_constraints_contract.py
 ```
 
 ## 4. Make it cheaper per move
@@ -242,7 +247,7 @@ With `cost()` alone the engine computes the whole employee again on every change
 | something several picks compute alike | a `SharedConstraintContext` (`shared_context_key()`, `bind_shared_context()`) | computed once for all of them | [`day_pattern_cost.hpp`](../../../optimaru/employee_scheduling/cpp/es/score/constraint/day_pattern_cost.hpp) |
 | across employees | `EsGlobalConstraint` with `supports_member_change()` and `on_member_changed()` | what your update costs | [`shift_count_imbalance_cost.hpp`](../../../optimaru/employee_scheduling/cpp/es/score/constraint/shift_count_imbalance_cost.hpp), [`shift_coverage_cost.hpp`](../../../optimaru/employee_scheduling/cpp/es/score/constraint/shift_coverage_cost.hpp) |
 
-The example is the first row. It takes two changes.
+The example is the first row. It takes two changes. The delta group is the one list you still edit by hand, because its constraints compute their deltas together.
 
 **A table and a delta.** Skills never change during a solve, so a table holds the term (`<cstdint>` and `<vector>` come with `common.hpp`):
 
@@ -305,14 +310,15 @@ Rules of the group:
 
 ## 5. Put it on the default path
 
-Do this when every solve should use the constraint. Requests without `constraints` get it too, because `models.default_constraints()` reads `get_constraints()`. `es_plugin_test` fails until the default assembly and the full recompute agree.
+Do this when every solve should use the constraint. Requests without `constraints` get it too, because `models.default_constraints()` reads `get_constraints()`.
 
-**1. The default set.** Add `assembly.emplace<UnusedSkillCost>();` to `defaultConstraints()` before `ShiftCountImbalanceCost` (unit constraints come before global ones). Keep the line in `catalogConstraints()`. In `constraints.py`, put `unused_skill_cost` in `_DEFAULTS` at the same place. The weight stays 1: the full recompute has no weights.
+Take out `static constexpr bool kInDefaults = false;` in the component and `in_defaults = False` in the Python class. What states a score at the defaults changes with it:
 
-**2. The term**, in `cpp/es/score/calculation/score_calculator.cpp`. Include the header and `<bitset>`, add the weight and the level to the two `static_assert`s, and add the term to `ScoreCalculator::shiftSoftDelta()`:
+- `REFERENCE_SCORE` in `tests/employee_scheduling/_reference.py`: with the example it goes from `-602hard/357.34169soft` to `-602hard/351.34169soft`.
+- `es::reference::score` in `tests/employee_scheduling/cpp/es_reference.hpp`, an independent recompute of the default constraints. `es_plugin_test` fails until it has the cost. Include `<bitset>` and the component's header, add the weight and the level to the two `static_assert`s, and the term to `shiftSoftDelta()`:
 
 ```cpp
-std::int64_t ScoreCalculator::shiftSoftDelta(const Employee& emp, const Shift& shift) {
+inline std::int64_t shiftSoftDelta(const Employee& emp, const Shift& shift) {
     if (shift.pinned) return 0;  // settled history, as in shiftHardPenalty
     const std::int64_t spare = std::bitset<64>(emp.skillMask & ~shift.requiredSkillBit).count();
     return overlapWithDates(shift, emp.desiredDates)       // desiredDayCost (reward)
@@ -321,15 +327,9 @@ std::int64_t ScoreCalculator::shiftSoftDelta(const Employee& emp, const Shift& s
 }
 ```
 
-Other kinds of constraints have other places: a hard one per shift, `shiftHardPenalty()`; a hard one per pair, `pairHardPenalty()`; runs, weeks or several employees, a sum of its own in `ScoreCalculator::score()`.
-
-**3. What states the defaults**, and changes with them:
-
-- `verifyCatalog()` in `es_plugin_test.cpp`: `defaults.size() == 9`, the new row at `defaults[7]` and `shiftCountImbalanceCost` at `defaults[8]`. The opt-in rows start at `rows[9]`, without the new constraint.
-- The tests that count or list the eight defaults, in `test_constraint_specs.py` and `test_solve.py`.
-- `REFERENCE_SCORE` in `tests/employee_scheduling/_reference.py`: with the example it goes from `-602hard/357.34169soft` to `-602hard/351.34169soft`.
-- The tables and the word "eight" in [README.md](README.md), [python.md](python.md), `constraints.py`, `__init__.py`, `_core.pyi`, `bindings.cpp`, `constraints.hpp`, `common.hpp` and `score_calculator.cpp`.
-- The published results of [`benchmarks/employee-scheduling`](../../../benchmarks/employee-scheduling) and `CHANGELOG.md`. The CP-SAT model of the benchmark stays as it is, because [external-solver](https://github.com/optimaru/external-solver) is frozen. Say so in the pull request: the benchmark then compares two objectives.
+  Other kinds have other places: a hard one per shift, `shiftHardPenalty()`; a hard one per pair, `pairHardPenalty()`; runs, weeks or several employees, a sum of its own in `score()`.
+- The tables in [README.md](README.md), [python.md](python.md), the Python docstrings, and `CHANGELOG.md`.
+- The published results of [`benchmarks/employee-scheduling`](../../../benchmarks/employee-scheduling). The CP-SAT model of the benchmark stays as it is, because [external-solver](https://github.com/optimaru/external-solver) is frozen. Say so in the pull request: the benchmark then compares two objectives.
 
 ## 6. Measure
 
@@ -355,19 +355,19 @@ for label, picked in (("default path", None), ("assembly", get_constraints())):
     print(f"{label:14s} {steps / seconds / 1e6:5.2f} M steps/s  {schedule.score}")
 ```
 
-With the eight defaults, both lines take the same steps and end on the same score, `0hard/23040soft`.
+Both lines take the same steps and end on the same score, `0hard/23040soft`.
 
 Measured at the benchmark's medium size (336 shifts, 24 workers), 2 million steps, one thread of an Apple M4 Max, 0.20.0. Medians of three runs; the runs of one row differed by up to 3%, the builds by up to 5%.
 
 | Solve | Steps per second |
 | --- | --- |
-| default, eight constraints | 2.89 million |
-| `get_constraints()`, eight constraints | 2.87 million |
-| eight + the constraint of step 2 (`cost()` alone) | 2.02 million |
-| eight + the table and delta of step 4 | 2.39 million |
-| eight + a group member that the group does not know | 1.67 million |
-| eight + the constraint in the delta group (step 4) | 2.46 million |
-| default, nine constraints (step 5) | 2.40 million |
+| the defaults | 2.89 million |
+| `get_constraints()`, the same picks | 2.87 million |
+| the defaults + the constraint of step 2 (`cost()` alone) | 2.02 million |
+| the defaults + the table and delta of step 4 | 2.39 million |
+| the defaults + a group member that the group does not know | 1.67 million |
+| the defaults + the constraint in the delta group (step 4) | 2.46 million |
+| the example on by default (step 5) | 2.40 million |
 
 **What it buys**: compare the scores at the same budget over several seeds, before and after:
 
@@ -384,17 +384,13 @@ Against CP-SAT: `uv run employee-scheduling-compare --seconds 10 --workers 8` in
 
 | File | 2 | 3 | 4 | 5 |
 | --- | --- | --- | --- | --- |
-| `cpp/es/score/constraint/<subject>_cost.hpp` | new | | table, delta, group base | |
-| `cpp/es/constraints.hpp` | include, `catalogConstraints()` | | | `defaultConstraints()` |
-| `cpp/bindings.cpp` | factory entry | | | counts in the text |
-| `_constraints/unused_skill_cost.py`, `constraints.py` | spec (new file); import, instance, `SPEC_CLASSES`, `__all__` | | | `_DEFAULTS` |
+| `cpp/es/score/constraint/<subject>_cost.hpp` | new | | table, delta, group base | `kInDefaults` |
+| `_constraints/<subject>_cost.py` | new | | | `in_defaults` |
+| `_catalog.py` | rewritten by the build | | | rewritten |
 | `cpp/es/score/constraint/assignment_delta_group.hpp` | | | the new member | |
-| `tests/employee_scheduling/test_constraints.py` | | case | | |
-| `tests/employee_scheduling/cpp/es_plugin_test.cpp` | | `addEveryComponent()`, catalog | | catalog |
-| `tests/employee_scheduling/test_constraint_specs.py` | | `NAMES` | | default lists |
-| `docs/use-cases/employee-scheduling/README.md` | | table row | | defaults |
-| `cpp/es/score/calculation/score_calculator.cpp` | | | | the term, `static_assert`s |
-| `tests/employee_scheduling/_reference.py`, `test_solve.py` | | | | expected scores |
+| `tests/employee_scheduling/test_<subject>_cost.py` | | new | | |
+| `docs/use-cases/employee-scheduling/README.md`, `CHANGELOG.md` | | a row, a line | | defaults |
+| `tests/employee_scheduling/cpp/es_reference.hpp`, `_reference.py` and the other tests | | | | the cost, expected scores |
 | `benchmarks/employee-scheduling` | | | | results |
 
 Moves and the construction are a different subject: [Extending](README.md#extending) in the guide.

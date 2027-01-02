@@ -8,6 +8,7 @@ class LocationRunGapCost(_Scoped):
     """Days missing to `min_gap` between two runs of days at `location` in a row. Default: soft, weight 1."""
 
     name = "location_run_gap_cost"
+    in_defaults = False
     label_en = "Location run gap"
     label_ko = "장소 근무 간격"
     description_en = (

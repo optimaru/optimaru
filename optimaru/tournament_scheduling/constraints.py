@@ -33,52 +33,15 @@ from .._constraint import Constraint, Level, adopt_spec_classes, select
 from .._constraint import Disruption as Disruption
 from .._scoring import Score, score_costs
 
-# In definition order, the order of the reference docs.
-# isort: off
-from ._constraints.team_conflict_cost import TeamConflictCost
-from ._constraints.team_unavailability_cost import TeamUnavailabilityCost
-from ._constraints.assignment_count_imbalance_cost import AssignmentCountImbalanceCost
-from ._constraints.confrontation_count_imbalance_cost import ConfrontationCountImbalanceCost
-from ._constraints.disruption_cost import DisruptionCost
-# isort: on
+# Every spec class and its ready-made instance (``team_conflict_cost`` is ``TeamConflictCost()``), one per file of
+# _constraints/. scripts/catalog.py writes the list.
+from . import _catalog
+from ._catalog import *  # noqa: F403
 
 adopt_spec_classes(globals())
 
-__all__ = [
-    "AssignmentCountImbalanceCost",
-    "ConfrontationCountImbalanceCost",
-    "Constraint",
-    "DisruptionCost",
-    "Level",
-    "Score",
-    "TeamConflictCost",
-    "TeamUnavailabilityCost",
-    "assignment_count_imbalance_cost",
-    "confrontation_count_imbalance_cost",
-    "disruption_cost",
-    "get_constraints",
-    "score",
-    "team_conflict_cost",
-    "team_unavailability_cost",
-]
-
-
-#: Ready-made default instances (``team_conflict_cost`` is ``TeamConflictCost()``).
-team_conflict_cost = TeamConflictCost()
-team_unavailability_cost = TeamUnavailabilityCost()
-assignment_count_imbalance_cost = AssignmentCountImbalanceCost()
-confrontation_count_imbalance_cost = ConfrontationCountImbalanceCost()
-
-#: Not a default: pick it with a reference plan, ``DisruptionCost(reference=...)``.
-disruption_cost = DisruptionCost()
-
-# The default set, in list_constraints() order.
-_DEFAULTS = (
-    team_conflict_cost,
-    team_unavailability_cost,
-    assignment_count_imbalance_cost,
-    confrontation_count_imbalance_cost,
-)
+__all__ = ["Constraint", "Level", "Score", "get_constraints", "score"]
+__all__ += _catalog.__all__
 
 
 def get_constraints(constraints: list[Constraint] | None = None) -> list[Constraint]:
@@ -89,7 +52,7 @@ def get_constraints(constraints: list[Constraint] | None = None) -> list[Constra
 
         get_constraints([TeamConflictCost(), ConfrontationCountImbalanceCost(weight=10)])
     """
-    return select(constraints, _DEFAULTS)
+    return select(constraints, _catalog.DEFAULTS)
 
 
 def score(costs: dict, constraints: list[Constraint] | None = None) -> Score:

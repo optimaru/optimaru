@@ -1,17 +1,12 @@
 #ifndef MC_CONSTRAINTS_HPP
 #define MC_CONSTRAINTS_HPP
 
-// All constraint components. Each has its own file under score/constraint/, named after its struct;
-// what they share is in common.hpp. To add one: a file, an include here and, for the default set, a
-// line in defaultConstraints() below.
+// The default constraints: one component per *_cost.hpp below score/constraint/, in the order of
+// the file names. To add one, add a file: scripts/catalog.py writes the list at every build. What
+// the components share is in common.hpp.
 
+#include "mc/catalog/constraints.hpp"
 #include "mc/score/constraint/common.hpp"
-#include "mc/score/constraint/cut_weight_cost.hpp"
-#include "mc/score/constraint/different_partition_pairs_cost.hpp"
-#include "mc/score/constraint/fixed_partition_cost.hpp"
-#include "mc/score/constraint/partition_imbalance_cost.hpp"
-#include "mc/score/constraint/partition_size_bounds_cost.hpp"
-#include "mc/score/constraint/same_partition_pairs_cost.hpp"
 
 namespace mc {
 
@@ -25,14 +20,7 @@ namespace mc {
 //         .drop("fixedPartitionCost")
 //         .into(calc);
 inline ConstraintAssembly defaultConstraints() {
-    ConstraintAssembly assembly;
-    assembly.emplace<FixedPartitionCost>();
-    assembly.emplace<SamePartitionPairsCost>();
-    assembly.emplace<DifferentPartitionPairsCost>();
-    assembly.emplace<PartitionSizeBoundsCost>();
-    assembly.emplace<PartitionImbalanceCost>();
-    assembly.emplace<CutWeightCost>();
-    return assembly;
+    return optimaru::default_assembly_of<ConstraintAssembly, CatalogConstraints>();
 }
 
 inline void addDefaultConstraints(DecomposedCalculator& calculator) {

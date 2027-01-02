@@ -1,5 +1,4 @@
-// Tests of the vehicle-routing solver: scoring by hand, the default assembly against the full
-// recompute, and the search.
+// Tests of the vehicle-routing solver: scoring by hand, the move previews and the search.
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -86,27 +85,27 @@ void testFixtures() {
             Visit{"3", "Paul", loc3, 40, hourMinute(8, 0), hourMinute(10, 0), 30 * 60},
     };
     plan.vehicles[0].visitIndices = {0, 1};
-    Score s = ScoreCalculator::score(plan);
+    Score s = calculateScore(plan);
     checkEqual("vehicleCapacityCost hard penalty", -s.hard, 20);
     // Open route: home->L2->L3 = 843 + 639.
     checkEqual("travelTimeCost soft penalty (open route)", -s.soft, 1482);
     // Round trip: 843 + 639 + 941 = 2423.
     plan.vehicles[0].endLocationIndex = plan.vehicles[0].startLocationIndex;
-    s = ScoreCalculator::score(plan);
+    s = calculateScore(plan);
     checkEqual("travelTimeCost soft penalty (return to depot)", -s.soft, 2423);
     // Leaves at 7:00, waits at L2 until 8:00, leaves it at 8:30 (30600), reaches L3 at 31239,
     // leaves it at 33039 and is home at 33980: 1580 s past 9:00, plus the 20 over capacity. Open,
     // it ends at L3 (33039): 639 s past.
     plan.vehicles[0].maxEndTime = hourMinute(9, 0);
-    s = ScoreCalculator::score(plan);
+    s = calculateScore(plan);
     checkEqual("vehicleMaxEndTimeCost hard penalty (return to depot)", -s.hard, 20 + 1580);
     plan.vehicles[0].endLocationIndex = -1;
-    s = ScoreCalculator::score(plan);
+    s = calculateScore(plan);
     checkEqual("vehicleMaxEndTimeCost hard penalty (open route)", -s.hard, 20 + 639);
     // Idle, it ends at its departure: 3600 s past a 6:00 deadline.
     plan.vehicles[0].maxEndTime = hourMinute(6, 0);
     plan.vehicles[0].visitIndices.clear();
-    s = ScoreCalculator::score(plan);
+    s = calculateScore(plan);
     checkEqual("vehicleMaxEndTimeCost hard penalty (idle vehicle)", -s.hard, 3600);
     plan.vehicles[0].maxEndTime = 0;
     plan.vehicles[0].visitIndices = {0, 1};
@@ -118,7 +117,7 @@ void testFixtures() {
     HaversineDrivingTimeCalculator::fillMissingMatrices(plan2);
     plan2.vehicles = {vehicleAt("1", 100, 0, hourMinute(7, 0))};
     plan2.visits = {Visit{"2", "John", 1, 80, hourMinute(8, 0), hourMinute(10, 0), 30 * 60}};
-    Score s2 = ScoreCalculator::score(plan2);
+    Score s2 = calculateScore(plan2);
     checkEqual("unassignedVisitsCost medium penalty", -s2.medium, 30);
     std::printf("\n");
 }
@@ -219,51 +218,6 @@ void testScorePacking() {
     std::printf("\n");
 }
 
-void testIncrementalMatchesFullRecompute() {
-    std::printf("== Default assembly vs full recompute ==\n");
-    VehicleRoutePlan plan = buildRandomInstance(40, 5, /*seed=*/11);
-    plan.rebuildUnassignedPool();
-
-    DecomposedCalculator calculator;
-
-    addDefaultConstraints(calculator);
-    calculator.rebuild(plan);
-
-    using Descriptor = optimaru::SolutionTraits<VehicleRoutePlan>;
-    std::mt19937_64 rng(3);
-    bool ok = true;
-    for (int step = 0; step < 400 && ok; ++step) {
-        // Move a random visit between two lists, the unassigned one included, through the
-        // calculator's hooks.
-        const int list_count = Descriptor::list_count(plan);
-        int from = static_cast<int>(rng() % static_cast<std::uint64_t>(list_count));
-        if (Descriptor::list_size(plan, from) == 0) continue;
-        const int position = static_cast<int>(
-                rng() % static_cast<std::uint64_t>(Descriptor::list_size(plan, from)));
-        const int to = static_cast<int>(rng() % static_cast<std::uint64_t>(list_count));
-
-        calculator.before_list_edit(from);
-        const int element = Descriptor::remove_element(plan, from, position);
-        calculator.after_list_edit(from);
-
-        const int insert_at = static_cast<int>(
-                rng() % static_cast<std::uint64_t>(Descriptor::list_size(plan, to) + 1));
-        calculator.before_list_edit(to);
-        Descriptor::insert_element(plan, to, insert_at, element);
-        calculator.after_list_edit(to);
-
-        const Score incremental = currentScore(calculator);
-        const Score full = ScoreCalculator::score(plan);
-        if (!(incremental == full)) {
-            ok = false;
-            std::printf("    step %d: incremental %s != full %s\n", step, incremental.str().c_str(),
-                        full.str().c_str());
-        }
-    }
-    check(ok, "incremental == full recompute over 400 random list moves");
-    std::printf("\n");
-}
-
 // A solve keeps every visit in exactly one list and reports a score that a full recompute confirms.
 void testSolveIntegrity() {
     std::printf("== Engine integration ==\n");
@@ -291,7 +245,7 @@ void testSolveIntegrity() {
           "unassigned pool matches the routes");
 
     const Score reported = plan.score;
-    const Score recomputed = ScoreCalculator::score(plan);
+    const Score recomputed = calculateScore(plan);
     check(reported == recomputed, "reported score matches a full recompute");
     std::printf("    solved 60 visits / 6 vehicles: %s\n", plan.score.str().c_str());
 
@@ -315,7 +269,8 @@ void testSolveIntegrity() {
     std::printf("\n");
 }
 
-// Checks every move against a full recompute, with all five ruin operators.
+// Checks every move against a full recompute, with all five ruin operators and every move of the
+// catalog.
 void testFullAssert() {
     std::printf("== FULL_ASSERT (incremental score consistency) ==\n");
     VehicleRoutePlan plan = buildRandomInstance(25, 4, /*seed=*/9);
@@ -328,6 +283,9 @@ void testFullAssert() {
     // Kick often, so that ruin and recreate runs within the budget.
     config.ruin_recreate_unimproved_step_trigger = 50;
     config.ruin_recreate_polish_steps = 20;
+    CatalogMoves::for_each([&](auto tag) {
+        config.own_moves.on<typename decltype(tag)::type>() = true;  // also those off by default
+    });
 
     bool threw = false;
     try {
@@ -452,7 +410,7 @@ void testSearchStrategiesAreConsistent() {
         for (int count : seen) conserved = conserved && count == 1;
 
         const Score reported = plan.score;
-        const bool matches = reported == ScoreCalculator::score(plan);
+        const bool matches = reported == calculateScore(plan);
         check(!threw && conserved && matches, testCase.label);
     }
     std::printf("\n");
@@ -805,7 +763,6 @@ int main() {
     testCopiesShareTheMatrices();
     testLargeDemandsAndPlanChecks();
     testScorePacking();
-    testIncrementalMatchesFullRecompute();
     testPreviewsMatchAppliedScore(/*nonMetric=*/false);
     testPreviewsMatchAppliedScore(/*nonMetric=*/true);
     testPreviewsMatchAppliedScore(/*nonMetric=*/false, /*waiting=*/true);

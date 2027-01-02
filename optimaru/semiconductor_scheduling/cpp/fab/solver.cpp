@@ -11,7 +11,6 @@
 
 #include "fab/constraints.hpp"
 #include "fab/model/decoder.hpp"
-#include "fab/move/custom/priority_swap.hpp"
 #include "fab/score/calculation/score_calculator.hpp"
 #include "optimaru/solver.hpp"
 #include "optimaru/settings.hpp"
@@ -115,14 +114,6 @@ std::function<int(std::mt19937_64&, int)> value_hint(const SemiconductorSchedule
 
 }  // namespace
 
-// The use case's own moves (in Python: config.custom_moves), entries of the step's move table
-// (core/optimaru/move/move_table.hpp). To add one: write it in move/custom/ and register it here,
-// behind a switch of the Config.
-static void registerMoves(optimaru::Solver<SemiconductorSchedule>& engine,
-                          const Solver::Config& config) {
-    if (config.priority_swap_moves) engine.add_move_operator(std::make_unique<PrioritySwapMove>());
-}
-
 void Solver::runSingle(SemiconductorSchedule& schedule,
                        optimaru::Objective<SemiconductorSchedule>& calculator) const {
     optimaru::Settings engineConfig = optimaru::settings_from(config_);
@@ -144,7 +135,7 @@ void Solver::runSingle(SemiconductorSchedule& schedule,
 
     optimaru::Solver<SemiconductorSchedule> engine(std::move(engineConfig));
     if (config_.stop_flag) engine.share_stop_flag(config_.stop_flag);
-    registerMoves(engine, config_);
+    optimaru::add_own_moves(engine, config_);
     engine.solve(schedule, calculator);
 }
 
@@ -173,7 +164,7 @@ void Solver::searchFromBegun(SemiconductorSchedule& schedule) {
                     DecomposedCalculator calculator;
                     addDefaultConstraints(calculator);
                     Solver(config).runSingle(candidate, calculator);
-                    candidate.score = ScoreCalculator::searchStateScore(candidate);
+                    candidate.score = ScoreCalculator::defaultScore(candidate);
                 });
     } else {
         DecomposedCalculator calculator;

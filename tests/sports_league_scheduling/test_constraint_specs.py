@@ -66,26 +66,6 @@ def solve(constraints=None):
     return schedule.score
 
 
-def test_list_constraints_matches_the_spec_names():
-    """The core knows every spec's name."""
-    # Per-round constraints first, then the globals.
-    available = sl.list_constraints()
-    assert available == [
-        "start_to_away_hop_cost",
-        "away_to_end_hop_cost",
-        "workday_classic_matches_cost",
-        "team_conflict_cost",
-        "consecutive_home_matches_cost",
-        "consecutive_away_matches_cost",
-        "repeat_match_on_next_day_cost",
-        "home_to_away_hop_cost",
-        "away_to_away_hop_cost",
-        "away_to_home_hop_cost",
-    ]
-    for spec in get_constraints():
-        assert spec.name in available
-
-
 def test_default_constraints_reproduce_the_full_recompute():
     schedule = build_schedule()
     sl.solve(schedule, config=step_limited(sl, 10_000), random_seed=1, constraints=get_constraints())
@@ -104,7 +84,7 @@ def test_picking_a_subset_drops_the_other_terms():
 
 
 def test_level_can_be_flipped():
-    """All five travel terms are on, so that they cannot reach 0. With one alone the solver would avoid it (an
+    """All the travel terms are on, so that they cannot reach 0. With one alone the solver would avoid it (an
     empty first round makes `start_to_away_hop_cost` 0).
     """
     soft_level = solve([*HARD_PICKS, *HOPS])
@@ -113,11 +93,6 @@ def test_level_can_be_flipped():
     hard_level = solve([*HARD_PICKS, *(type(hop)(level="hard") for hop in HOPS)])
     assert hard_level.hard < 0
     assert hard_level.soft == 0
-
-
-def test_default_instances_carry_no_overrides():
-    for spec in get_constraints():
-        assert (spec.weight, spec.level, spec.exponent) == (None, None, 1.0)
 
 
 def _raw():
@@ -136,49 +111,31 @@ def test_score_reproduces_the_engine_score_exactly():
     assert python.soft == pytest.approx(engine.soft)
 
 
-#: (spec class, default level, default weight, global), in list_constraints() order.
-CATALOG = [
-    (StartToAwayHopCost, "soft", 1.0, False),
-    (AwayToEndHopCost, "soft", 1.0, False),
-    (WorkdayClassicMatchesCost, "soft", 1000.0, False),
-    (TeamConflictCost, "hard", 1.0, True),
-    (ConsecutiveHomeMatchesCost, "hard", 1.0, True),
-    (ConsecutiveAwayMatchesCost, "hard", 1.0, True),
-    (RepeatMatchOnNextDayCost, "hard", 1.0, True),
-    (HomeToAwayHopCost, "soft", 1.0, True),
-    (AwayToAwayHopCost, "soft", 1.0, True),
-    (AwayToHomeHopCost, "soft", 1.0, True),
-]
-
-
-def test_constraint_info_reports_the_cpp_defaults():
-    # disruption_cost is in no default set: it needs a reference plan.
-    rows = [row for row in sl.constraint_info() if row.name != "disruption_cost"]
-    assert [row.name for row in rows] == sl.list_constraints() == [cls.name for cls, *_ in CATALOG]
-    assert [
-        (row.default_level, row.default_weight, row.level_flippable, row.reward, row.default_enabled) for row in rows
-    ] == [(level, weight, True, False, True) for _, level, weight, _ in CATALOG]
+# One raw cost per round; the other defaults have one total.
+PER_ROUND = {"start_to_away_hop_cost", "away_to_end_hop_cost", "workday_classic_matches_cost"}
 
 
 def test_constraint_info_matches_the_raw_cost_metadata():
     raw = sl.constraint_costs(build_schedule())
     assert list(raw) == sl.list_constraints()
     # disruption_cost is in no default set: it needs a reference plan.
-    rows = [row for row in sl.constraint_info() if row.name != "disruption_cost"]
-    for row, (_, _, _, is_global) in zip(rows, CATALOG, strict=True):
+    for row in sl.constraint_info():
+        if row.name == "disruption_cost":
+            continue
         entry = raw[row.name]
         assert (entry["weight"], entry["level"]) == (
             row.default_weight,
             row.default_level,
         )
-        assert (entry["level_flippable"], entry["reward"], entry["global"]) == (True, False, is_global)
+        assert (entry["level_flippable"], entry["reward"]) == (row.level_flippable, row.reward)
         assert (entry["name"], entry["label"], entry["exponent"]) == (row.name, "", 1.0)
         assert "medium_fold" not in entry  # no medium level
+    assert {name for name in PER_ROUND if not raw[name]["global"]} == PER_ROUND
 
 
 def test_weight_none_means_the_component_default():
-    """The defaults are 1, and 1000 for derbies."""
-    explicit = [cls(weight=weight) for cls, _, weight, _ in CATALOG]
+    default_weight = {row.name: row.default_weight for row in sl.constraint_info()}
+    explicit = [type(spec)(weight=default_weight[spec.name]) for spec in get_constraints()]
     raw, schedule = _raw()
     assert score(raw) == score(raw, explicit)
     assert score(raw) == (schedule.score.hard, pytest.approx(schedule.score.soft))

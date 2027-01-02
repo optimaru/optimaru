@@ -1,10 +1,14 @@
 #ifndef ST_CANONICAL_SOLVER_HPP
 #define ST_CANONICAL_SOLVER_HPP
 
+#include <memory>
 #include <utility>
+#include <vector>
 
+#include "st/catalog/moves.hpp"
 #include "st/model/canonical_domain.hpp"
 #include "st/score/calculation/objective_weights.hpp"
+#include "optimaru/move/custom/own_moves.hpp"
 #include "optimaru/score/calculation/decomposed_objective.hpp"
 #include "optimaru/solution/editor.hpp"
 #include "optimaru/solver_config.hpp"
@@ -36,12 +40,12 @@ public:
         // there are any. 0 = off.
         double hot_lesson_probability = 0.7;
 
-        // SmartClassSwapMove: swap a lesson with the best of k others of its class.
-        bool smart_class_swap_moves = true;
-        int smart_class_swap_candidates = 8;
+        // The moves of move/custom/, each with its own switch, e.g.
+        // own_moves.on<KempeChainMove>() = false.
+        optimaru::OwnMoves<CatalogMoves> own_moves;
 
-        // KempeChainMove: two slots trade a chain of lessons that share a class or a teacher.
-        bool kempe_chain_moves = true;
+        // Swap partners SmartClassSwapMove compares.
+        int smart_class_swap_candidates = 8;
 
         // Slots ReassignMove tries for an unassigned lesson, more than the swap's k because few
         // slots of a full timetable are free of clashes. Tuned on the benchmark at 10 s.
@@ -75,6 +79,17 @@ public:
 
 private:
     Config config_;
+};
+
+// What a move's `from(context)` can read (optimaru/move/custom/own_moves.hpp).
+struct MoveContext {
+    const Solver::Config& config;
+    const Timetable& table;  // prepared
+    const optimaru::DecomposedObjective<Timetable>& calculator;
+    std::shared_ptr<std::vector<std::vector<int>>> allowedSlots;  // per lesson
+    const std::vector<int>& classOf;                              // per lesson
+    const std::vector<std::vector<int>>& lessonsOfClass;
+    bool mayUnassign;  // no unassignedLessonsCost of the calculator is hard
 };
 
 }  // namespace st::canon

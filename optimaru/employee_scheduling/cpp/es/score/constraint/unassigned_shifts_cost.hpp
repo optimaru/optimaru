@@ -10,6 +10,7 @@ namespace es {
 struct UnassignedShiftsCost final : EsGlobalConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;
+    static constexpr bool kInDefaults = false;
 
     explicit UnassignedShiftsCost(double weight = kDefaultWeight)
         : EsGlobalConstraint("unassignedShiftsCost", weight, kDefaultLevel) {}

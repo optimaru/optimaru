@@ -181,8 +181,8 @@ PYBIND11_MODULE(_core, m) {
           "The demo instance (deterministic; see ms/model/demo_data.hpp).");
     m.attr("demo_data") = m.attr("generate_demo_data");  // the former name
 
-    optimaru::python::bind_solver_config(
-            py::class_<Solver::Config>(m, "SolverConfig", py::module_local()))
+    opy::bind_own_moves(opy::bind_solver_config(
+                                py::class_<Solver::Config>(m, "SolverConfig", py::module_local())))
             .def(py::init<>())
             .def_readwrite("moves.change_weight", &Solver::Config::change_weight)
             .def_readwrite("moves.swap_weight", &Solver::Config::swap_weight)

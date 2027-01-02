@@ -26,10 +26,8 @@ namespace {
 // because the engine falls back to a change when both weights are 0. Every strategy that assigns
 // values one by one is switched off here, whatever the engine's defaults are.
 optimaru::Settings buildEngineConfig(const Solver::Config& config,
-                                     const QuadraticAssignmentProblem& problem, int starts,
-                                     bool seeded) {
+                                     const QuadraticAssignmentProblem& problem, bool seeded) {
     optimaru::Settings engineConfig = optimaru::settings_from(config);
-    engineConfig.run.parallel_starts = starts;
 
     optimaru::set_late_acceptance(
             engineConfig.acceptance, config.history_length,
@@ -80,24 +78,31 @@ void requireBijection(const QuadraticAssignmentProblem& problem) {
         throw std::logic_error("quadratic-assignment solve left a non-bijective assignment");
 }
 
+// One start, on the default assembly or the caller's. Returns the engine's best score.
+Score runEngine(const Solver::Config& config, QuadraticAssignmentProblem& problem,
+                optimaru::Objective<QuadraticAssignmentProblem>& calculator, bool seeded) {
+    optimaru::Solver<QuadraticAssignmentProblem> engine(buildEngineConfig(config, problem, seeded));
+    if (config.stop_flag) engine.share_stop_flag(config.stop_flag);
+    optimaru::add_own_moves(engine, config, MoveContext{config, problem});
+    return engine.solve(problem, calculator);
+}
+
 }  // namespace
 
 void Solver::solve(QuadraticAssignmentProblem& problem) {
     requireConfig(config_);
     const bool seeded = problem.warmStart;
     if (start(problem)) {
-        // Start i searches with seed + i on its own default assembly.
-        const int starts = std::max(1, config_.parallel_solver_count);
-        optimaru::Solver<QuadraticAssignmentProblem> engine(
-                buildEngineConfig(config_, problem, starts, seeded));
-        engine.solve_multistart(problem, [] {
-            auto calculator = std::make_unique<DecomposedCalculator>();
-            addDefaultConstraints(*calculator);
-            return calculator;
-        });
+        // Start i searches its own copy with seed + i on its own default assembly.
+        optimaru::solve_parallel_starts(
+                config_, problem,
+                [seeded](const Config& config, QuadraticAssignmentProblem& candidate, int) {
+                    DecomposedCalculator calculator;
+                    addDefaultConstraints(calculator);
+                    candidate.score = runEngine(config, candidate, calculator, seeded);
+                });
     }
     requireBijection(problem);
-    // The final score: a full recompute on the best solution.
     ScoreCalculator::score(problem);
 }
 
@@ -105,12 +110,7 @@ void Solver::solve(QuadraticAssignmentProblem& problem,
                    optimaru::DecomposedObjective<QuadraticAssignmentProblem>& calculator) {
     requireConfig(config_);
     const bool seeded = problem.warmStart;
-    if (start(problem)) {
-        optimaru::Solver<QuadraticAssignmentProblem> engine(
-                buildEngineConfig(config_, problem, 1, seeded));
-        if (config_.stop_flag) engine.share_stop_flag(config_.stop_flag);
-        engine.solve(problem, calculator);
-    }
+    if (start(problem)) runEngine(config_, problem, calculator, seeded);
     requireBijection(problem);
     // Score the best solution with the caller's assembly. The calculator stays on it, so
     // constraint_totals() explains this score.

@@ -154,6 +154,9 @@ class SolverConfig:
     class CustomMoves(_settings.CustomMoves):
         """``config.custom_moves``: A step's move: your own moves in C++ (`optimaru.moves`), by their share of all steps."""
 
+        # Written by scripts/catalog.py from cpp/*/move/custom/:
+        # End of scripts/catalog.py
+
     custom_moves: CustomMoves
     """A step's move: your own moves in C++ (`optimaru.moves`), by their share of all steps."""
 

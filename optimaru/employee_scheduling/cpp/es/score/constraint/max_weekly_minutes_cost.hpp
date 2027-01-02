@@ -11,6 +11,14 @@ namespace es {
 struct MaxWeeklyMinutesCost final : WeeklyMinutesConstraint, DescribesRow {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;
+    static constexpr bool kInDefaults = false;
+
+    template <typename Params>
+    static std::unique_ptr<MaxWeeklyMinutesCost> from(const Params& params) {
+        return std::make_unique<MaxWeeklyMinutesCost>(kDefaultWeight,
+                                                      params.get("minutes", Minutes{40 * 60}),
+                                                      params.get("week_anchor", 0));
+    }
 
     explicit MaxWeeklyMinutesCost(double weight = kDefaultWeight, Minutes minutes = 40 * 60,
                                   int weekAnchor = 0)

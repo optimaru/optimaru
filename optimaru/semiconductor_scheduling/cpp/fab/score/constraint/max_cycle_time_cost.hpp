@@ -7,13 +7,12 @@ namespace fab {
 
 // Cycle time beyond a lot's maximum. Per lot with a max_cycle_time and its last step assigned:
 // max(0, last end - release time - max_cycle_time).
-struct MaxCycleTimeCost final : ScheduleViewConstraint {
+struct MaxCycleTimeCost final : ScheduleViewConstraint<MaxCycleTimeCost, Per::Lot> {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;
-    static constexpr Term kTerm = Term::MaxCycleTimeCost;
 
     explicit MaxCycleTimeCost(double weight = kDefaultWeight)
-        : ScheduleViewConstraint("maxCycleTimeCost", weight, kDefaultLevel, kTerm) {}
+        : ScheduleViewConstraint("maxCycleTimeCost", weight, kDefaultLevel) {}
 
     static std::int64_t lotCost(const SemiconductorSchedule& schedule, int lot,
                                 const ScorePlacement* const* route,

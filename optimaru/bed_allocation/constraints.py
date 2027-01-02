@@ -32,91 +32,15 @@ from .._constraint import Constraint, Level, adopt_spec_classes, select
 from .._constraint import Disruption as Disruption
 from .._scoring import Score, score_costs
 
-# In definition order, the order of the reference docs.
-# isort: off
-from ._constraints.bed_conflict_cost import BedConflictCost
-from ._constraints.female_in_male_room_cost import FemaleInMaleRoomCost
-from ._constraints.male_in_female_room_cost import MaleInFemaleRoomCost
-from ._constraints.mixed_gender_room_cost import MixedGenderRoomCost
-from ._constraints.department_min_age_cost import DepartmentMinAgeCost
-from ._constraints.department_max_age_cost import DepartmentMaxAgeCost
-from ._constraints.required_patient_equipment_cost import RequiredPatientEquipmentCost
-from ._constraints.unassigned_stays_cost import UnassignedStaysCost
-from ._constraints.preferred_max_room_capacity_cost import PreferredMaxRoomCapacityCost
-from ._constraints.department_specialty_cost import DepartmentSpecialtyCost
-from ._constraints.department_specialty_priority_cost import DepartmentSpecialtyPriorityCost
-from ._constraints.preferred_patient_equipment_cost import PreferredPatientEquipmentCost
-from ._constraints.disruption_cost import DisruptionCost
-# isort: on
+# Every spec class and its ready-made instance (``bed_conflict_cost`` is ``BedConflictCost()``), one per file of
+# _constraints/. scripts/catalog.py writes the list.
+from . import _catalog
+from ._catalog import *  # noqa: F403
 
 adopt_spec_classes(globals())
 
-__all__ = [
-    "BedConflictCost",
-    "Constraint",
-    "DepartmentMaxAgeCost",
-    "DepartmentMinAgeCost",
-    "DepartmentSpecialtyCost",
-    "DepartmentSpecialtyPriorityCost",
-    "DisruptionCost",
-    "FemaleInMaleRoomCost",
-    "Level",
-    "MaleInFemaleRoomCost",
-    "MixedGenderRoomCost",
-    "PreferredMaxRoomCapacityCost",
-    "PreferredPatientEquipmentCost",
-    "RequiredPatientEquipmentCost",
-    "Score",
-    "UnassignedStaysCost",
-    "bed_conflict_cost",
-    "department_max_age_cost",
-    "department_min_age_cost",
-    "department_specialty_cost",
-    "department_specialty_priority_cost",
-    "disruption_cost",
-    "female_in_male_room_cost",
-    "get_constraints",
-    "male_in_female_room_cost",
-    "mixed_gender_room_cost",
-    "preferred_max_room_capacity_cost",
-    "preferred_patient_equipment_cost",
-    "required_patient_equipment_cost",
-    "score",
-    "unassigned_stays_cost",
-]
-
-
-#: Ready-made default instances (``bed_conflict_cost`` is ``BedConflictCost()``).
-bed_conflict_cost = BedConflictCost()
-female_in_male_room_cost = FemaleInMaleRoomCost()
-male_in_female_room_cost = MaleInFemaleRoomCost()
-mixed_gender_room_cost = MixedGenderRoomCost()
-department_min_age_cost = DepartmentMinAgeCost()
-department_max_age_cost = DepartmentMaxAgeCost()
-required_patient_equipment_cost = RequiredPatientEquipmentCost()
-unassigned_stays_cost = UnassignedStaysCost()
-preferred_max_room_capacity_cost = PreferredMaxRoomCapacityCost()
-department_specialty_cost = DepartmentSpecialtyCost()
-department_specialty_priority_cost = DepartmentSpecialtyPriorityCost()
-preferred_patient_equipment_cost = PreferredPatientEquipmentCost()
-
-#: In the order of `ba.list_constraints()`. disruption_cost is not a default: pick it with a reference plan.
-disruption_cost = DisruptionCost()
-
-_DEFAULTS = (
-    bed_conflict_cost,
-    female_in_male_room_cost,
-    male_in_female_room_cost,
-    department_min_age_cost,
-    department_max_age_cost,
-    required_patient_equipment_cost,
-    unassigned_stays_cost,
-    preferred_max_room_capacity_cost,
-    department_specialty_cost,
-    department_specialty_priority_cost,
-    preferred_patient_equipment_cost,
-    mixed_gender_room_cost,
-)
+__all__ = ["Constraint", "Level", "Score", "get_constraints", "score"]
+__all__ += _catalog.__all__
 
 
 def get_constraints(constraints: list[Constraint] | None = None) -> list[Constraint]:
@@ -127,7 +51,7 @@ def get_constraints(constraints: list[Constraint] | None = None) -> list[Constra
 
         get_constraints([BedConflictCost(), DepartmentSpecialtyCost(weight=40)])
     """
-    return select(constraints, _DEFAULTS)
+    return select(constraints, _catalog.DEFAULTS)
 
 
 def score(costs: dict, constraints: list[Constraint] | None = None) -> Score:

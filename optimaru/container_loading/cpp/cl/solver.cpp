@@ -10,10 +10,6 @@
 #include "cl/constraints.hpp"
 #include "cl/construct/construction.hpp"
 #include "cl/score/calculation/score_calculator.hpp"
-#include "cl/move/custom/empty_container.hpp"
-#include "cl/move/custom/repack_pair.hpp"
-#include "cl/move/custom/stop_order.hpp"
-#include "cl/move/custom/switch_container.hpp"
 #include "optimaru/move/custom/operators.hpp"
 #include "optimaru/settings.hpp"
 #include "optimaru/solver.hpp"
@@ -24,27 +20,6 @@
 #endif
 
 namespace cl {
-
-namespace {
-
-// The use case's own moves (in Python: config.custom_moves), entries of the step's move table
-// (core/optimaru/move/move_table.hpp). To add one: write it in move/custom/ and register it here,
-// behind a switch of the Config.
-void registerMoves(optimaru::Solver<ContainerLoadingProblem>& engine, const Solver::Config& config,
-                   const ContainerLoadingProblem& problem) {
-    if (config.stop_order_moves && StopOrderMove::applies(problem))
-        engine.add_move_operator(std::make_unique<StopOrderMove>());
-    if (problem.containers.size() < 2) return;  // nowhere to move a load to
-    if (config.empty_container_moves) {
-        engine.add_move_operator(
-                std::make_unique<EmptyContainerMove>(problem, config.empty_container_candidates));
-    }
-    if (config.repack_moves) engine.add_move_operator(std::make_unique<RepackPairMove>(problem));
-    if (config.switch_container_moves && SwitchContainerMove::applies(problem))
-        engine.add_move_operator(std::make_unique<SwitchContainerMove>(problem));
-}
-
-}  // namespace
 
 // Only the weight and the level of a pick are read: each counts as linear and as a penalty,
 // whatever its exponent, offset or clip. Repeated picks add up, one left out counts nothing, and a
@@ -138,7 +113,7 @@ void runEngine(const Solver::Config& config, ContainerLoadingProblem& problem,
 
     optimaru::Solver<ContainerLoadingProblem> engine(std::move(engineConfig));
     if (config.stop_flag) engine.share_stop_flag(config.stop_flag);
-    registerMoves(engine, config, problem);
+    optimaru::add_own_moves(engine, config, MoveContext{config, problem});
     engine.solve(problem, calculator);
 }
 

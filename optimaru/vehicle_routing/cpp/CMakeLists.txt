@@ -9,6 +9,7 @@ add_library(vrp_core
 )
 target_include_directories(vrp_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(vrp_core PUBLIC optimaru)
+optimaru_catalog(vrp_core vrp)
 
 add_executable(vrp_demo main.cpp)
 target_link_libraries(vrp_demo PRIVATE vrp_core)

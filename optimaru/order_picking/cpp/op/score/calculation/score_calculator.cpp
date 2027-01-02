@@ -1,25 +1,10 @@
 #include "op/score/calculation/score_calculator.hpp"
 
-#include <cstdint>
 #include <vector>
 
-#include "op/score/constraint/distance_from_last_pick_task_to_path_origin_cost.hpp"
-#include "op/score/constraint/distance_from_previous_pick_task_cost.hpp"
-#include "op/score/constraint/order_split_by_trolley_cost.hpp"
-#include "op/score/constraint/trolley_capacity_cost.hpp"
+#include "op/constraints.hpp"
 
 namespace op {
-
-namespace {
-
-// The components' own weights; kHardWeight and kSoftWeight check at compile time that each is
-// integral and on the level it is summed into here.
-constexpr std::int64_t kCapacityWeight = kHardWeight<TrolleyCapacityCost>;
-constexpr std::int64_t kPreviousWeight = kSoftWeight<DistanceFromPreviousPickTaskCost>;
-constexpr std::int64_t kReturnWeight = kSoftWeight<DistanceFromLastPickTaskToPathOriginCost>;
-constexpr std::int64_t kSplitWeight = kSoftWeight<OrderSplitByTrolleyCost>;
-
-}  // namespace
 
 void ScoreCalculator::updateShadowVariables(OrderPickingSolution& solution) {
     for (PickTask& task : solution.pickTasks) {
@@ -38,71 +23,12 @@ void ScoreCalculator::updateShadowVariables(OrderPickingSolution& solution) {
     }
 }
 
-ConstraintTotals ScoreCalculator::calculateTotals(OrderPickingSolution& solution) {
-    updateShadowVariables(solution);
-
-    const int trolleyCount = static_cast<int>(solution.trolleys.size());
-    const int orderCount = static_cast<int>(solution.orders.size());
-    const Warehouse& warehouse = solution.warehouse;
-    ConstraintTotals totals;
-
-    // The distances, from the derived fields.
-    for (const PickTask& task : solution.pickTasks) {
-        if (task.trolleyIndex == -1) continue;  // unassigned: contributes nothing
-        const Trolley& trolley = solution.trolleys[task.trolleyIndex];
-
-        // distanceFromPreviousPickTaskCost
-        const WarehouseLocation& previousLocation =
-                task.previousPickTask != -1 ? solution.pickTasks[task.previousPickTask].location
-                                            : trolley.location;
-        totals.distanceFromPreviousPickTaskCost +=
-                kPreviousWeight * calculateDistance(warehouse, previousLocation, task.location);
-
-        // distanceFromLastPickTaskToPathOriginCost
-        if (task.isLast()) {
-            totals.distanceFromLastPickTaskToPathOriginCost +=
-                    kReturnWeight * calculateDistance(warehouse, task.location, trolley.location);
-        }
-    }
-
-    // trolleyCapacityCost and orderSplitByTrolleyCost, from volume[trolley][order], the total
-    // volume of the order's picks on the trolley.
-    std::vector<std::int64_t> volume(static_cast<std::size_t>(trolleyCount) * orderCount, 0);
-    std::vector<char> orderOnTrolley(static_cast<std::size_t>(trolleyCount) * orderCount, 0);
-    for (int t = 0; t < trolleyCount; ++t) {
-        for (int pickIndex : solution.trolleys[t].pickTaskIndices) {
-            const PickTask& task = solution.pickTasks[pickIndex];
-            const std::size_t cell = static_cast<std::size_t>(t) * orderCount + task.orderIndex;
-            volume[cell] += task.volume;
-            orderOnTrolley[cell] = 1;
-        }
-    }
-    for (int t = 0; t < trolleyCount; ++t) {
-        const Trolley& trolley = solution.trolleys[t];
-        std::int64_t requiredBuckets = 0;
-        for (int o = 0; o < orderCount; ++o) {
-            const std::size_t cell = static_cast<std::size_t>(t) * orderCount + o;
-            if (orderOnTrolley[cell]) {
-                requiredBuckets +=
-                        calculateOrderRequiredBuckets(volume[cell], trolley.bucketCapacity);
-            }
-        }
-        if (requiredBuckets > trolley.bucketCount)
-            totals.trolleyCapacityCost += kCapacityWeight * (requiredBuckets - trolley.bucketCount);
-    }
-    for (int o = 0; o < orderCount; ++o) {
-        std::int64_t distinctTrolleys = 0;
-        for (int t = 0; t < trolleyCount; ++t) {
-            distinctTrolleys += orderOnTrolley[static_cast<std::size_t>(t) * orderCount + o];
-        }
-        totals.orderSplitByTrolleyCost += distinctTrolleys * kSplitWeight;
-    }
-
-    return totals;
-}
-
 Score ScoreCalculator::score(OrderPickingSolution& solution) {
-    solution.score = calculateTotals(solution).toScore();
+    updateShadowVariables(solution);
+    DecomposedCalculator calculator;
+    addDefaultConstraints(calculator);
+    calculator.rebuild(solution);
+    solution.score = calculator.score();
     return solution.score;
 }
 

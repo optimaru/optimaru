@@ -26,11 +26,12 @@ from optimaru.max_cut.constraints import (
 from optimaru.max_cut.models import MaxCutProblemModel as Model
 
 from .._picks import only
+from .._reference import check_reference
 from . import reference_max_cut as ref
 
 FIXTURES = Path(__file__).parent / "fixtures"
-ENGINE_NAMES = [ref.ENGINE_NAME[name] for name in ref.REFERENCE_NAMES]
 REFERENCE_NAME = {engine: name for name, engine in ref.ENGINE_NAME.items()}
+REFERENCED = [spec for spec in get_constraints() if spec.name in REFERENCE_NAME]
 
 
 def _samples() -> dict[str, dict]:
@@ -162,6 +163,11 @@ def _cases() -> list[tuple[str, dict]]:
 CASES = _cases()
 
 
+@pytest.mark.parametrize("row", max_cut.constraint_info(), ids=lambda row: row.name)
+def test_a_constraint_has_a_reference(row):
+    check_reference(row, REFERENCE_NAME)
+
+
 def test_there_are_enough_cases():
     assert sum(name.startswith("random") for name, _ in CASES) >= 50 * 6
     assert {name.split("/")[0] for name, _ in CASES} >= set(_samples())
@@ -172,8 +178,8 @@ def test_constraint_costs_and_default_score_equal_the_oracle(name, data):
     dumped = _dump(data)
     expected = ref.constraint_costs(dumped)
     model = Model.model_validate(data)
-    raw = max_cut.constraint_costs(model)
-    assert list(raw) == ENGINE_NAMES
+    raw = max_cut.constraint_costs(model, REFERENCED)
+    assert set(raw) == set(REFERENCE_NAME)
     for engine_name, entry in raw.items():
         terms = expected[REFERENCE_NAME[engine_name]]
         assert sum(entry["costs"]) == sum(terms), f"{name}: {engine_name}"
@@ -182,7 +188,7 @@ def test_constraint_costs_and_default_score_equal_the_oracle(name, data):
         assert raw[engine_name]["costs"] == [float(value) for value in expected[REFERENCE_NAME[engine_name]]]
     result = max_cut.calculate_score(model)
     assert (result.hard, result.soft) == ref.calculate_score(dumped)
-    assert score(raw) == ref.calculate_score(dumped)
+    assert score(raw, REFERENCED) == ref.calculate_score(dumped)
     assert model.cut_weight == ref.cut_weight(dumped)
 
 
@@ -200,7 +206,7 @@ def _reference_selection(specs: list[Constraint]) -> list[dict]:
 
 def _random_selection(rng: random.Random) -> list[Constraint]:
     """Random picks with integral weights, any level and exponent 1, where the two sides agree."""
-    picked = [spec for spec in get_constraints() if rng.random() < 0.7] or only(get_constraints(), "cut_weight_cost")
+    picked = [spec for spec in REFERENCED if rng.random() < 0.7] or only(REFERENCED, "cut_weight_cost")
     selection = []
     for spec in picked:
         weight = rng.choice([None, 0, 1, 2, 5])

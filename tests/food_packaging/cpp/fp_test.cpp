@@ -1,4 +1,5 @@
-// Unit tests of the food packaging solver.
+// Tests of the solve, its input checks and the deltas; single constraints are in
+// fp_plugin_test.cpp.
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -15,157 +16,18 @@
 #include "fp/model/domain.hpp"
 #include "fp/score/calculation/score_calculator.hpp"
 #include "fp/solver.hpp"
+#include "fp_fixtures.hpp"
 #include "optimaru/construct/construction.hpp"
 #include "optimaru/solution/editor.hpp"
 #include "optimaru/testing/check.hpp"
 
 using namespace fp;
+using namespace fp_test;
 
 namespace {
 
 using optimaru::testing::check;
 using optimaru::testing::failures;
-
-void checkScore(const std::string& label, const Score& actual, const Score& expected) {
-    const bool ok = actual == expected;
-    std::printf("  [%s] %-46s got=%s expected=%s\n", ok ? "PASS" : "FAIL", label.c_str(),
-                actual.str().c_str(), expected.str().c_str());
-    if (!ok) ++failures;
-}
-
-// Far in the future: the end times never cost anything.
-constexpr Minutes BIG = 1000000000LL;
-
-// The test products: 0 = A small, 1 = A large, 2 = B.
-void addTestProducts(PackagingSchedule& s) {
-    s.products = {{"1", "Product A small"}, {"2", "Product A large"}, {"3", "Product B"}};
-    // [previous * 3 + current]
-    s.cleanupMinutes = {
-            0,  0,
-            40,  // previous: A small
-            5,  0,
-            40,  // previous: A large
-            60, 60,
-            0,  // previous: B
-    };
-}
-
-constexpr int PA_S = 0;  // A large (1) is used by no case below
-constexpr int PB = 2;
-
-struct JobSpec {
-    int product;
-    Minutes duration;
-    Minutes idealEnd = BIG;
-    Minutes maxEnd = BIG;
-    bool pinned = false;
-};
-
-int addJob(PackagingSchedule& s, const JobSpec& spec) {
-    Job job;
-    job.id = std::to_string(s.jobs.size());
-    job.name = "job" + job.id;
-    job.productIndex = spec.product;
-    job.durationMinutes = spec.duration;
-    job.minStartTime = 0;
-    job.idealEndTime = spec.idealEnd;
-    job.maxEndTime = spec.maxEnd;
-    job.pinned = spec.pinned;
-    s.jobs.push_back(std::move(job));
-    return static_cast<int>(s.jobs.size()) - 1;
-}
-
-void addLine(PackagingSchedule& s, int operator_index, const std::vector<JobSpec>& specs) {
-    Line line;
-    line.id = std::to_string(s.lines.size());
-    line.name = "Line " + line.id;
-    line.startDateTime = 0;
-    line.operator_index = operator_index;
-    for (const JobSpec& spec : specs) line.jobs.push_back(addJob(s, spec));
-    s.lines.push_back(std::move(line));
-}
-
-PackagingSchedule baseSchedule(int operatorCount) {
-    PackagingSchedule s;
-    s.fromMinute = 0;
-    s.toMinute = 14 * 24 * 60;
-    addTestProducts(s);
-    for (int o = 0; o < operatorCount; ++o)
-        s.operators.push_back({"Operator " + std::to_string(o + 1)});
-    return s;
-}
-
-// Full scores by hand, over all five constraints.
-void verifyConstraints() {
-    std::printf("== (a) Verifying each constraint (hand-computed) ==\n");
-
-    {
-        // J0 runs 0..200, J1 200..350 (no cleaning between A small and A small): 100 late against
-        // 250; makespan 350^2.
-        PackagingSchedule s = baseSchedule(1);
-        addLine(s, 0, {{PA_S, 200, BIG, 200}, {PA_S, 150, BIG, 250}});
-        checkScore("maxEndTimeCost 100 minutes late", ScoreCalculator::score(s),
-                   {-100, 0, -350 * 350});
-    }
-    {
-        // J1 cleans from 100 (cleanup B -> A small = 60) and runs 160..260.
-        PackagingSchedule s = baseSchedule(1);
-        addLine(s, 0, {{PB, 100}, {PA_S, 100}});
-        checkScore("cleanup chain (B -> A small = 60)", ScoreCalculator::score(s),
-                   {0, 0, -260 * 260});
-        const Job& j1 = s.jobs[1];
-        check(j1.lineIndex == 0 && j1.startCleaningDateTime == 100 &&
-                      j1.startProductionDateTime == 160 && j1.endDateTime == 260,
-              "derived job times (startCleaning/startProduction/end)");
-        const Job& j0 = s.jobs[0];
-        check(j0.startCleaningDateTime == 0 && j0.startProductionDateTime == 0 &&
-                      j0.endDateTime == 100,
-              "first job: zero-length cleaning window at line start");
-    }
-    {
-        // Lines 0 and 1 share operator 0: windows [10, 70) and [30, 90) overlap 40 minutes. Line 2
-        // (operator 1) cleans [5, 65) alone. Makespans 170^2 + 190^2 + 165^2.
-        PackagingSchedule s = baseSchedule(2);
-        addLine(s, 0, {{PB, 10}, {PA_S, 100}});
-        addLine(s, 0, {{PB, 30}, {PA_S, 100}});
-        addLine(s, 1, {{PB, 5}, {PA_S, 100}});
-        checkScore("operatorCleaningConflictCost 40 overlap minutes", ScoreCalculator::score(s),
-                   {-40, 0, -(170 * 170 + 190 * 190 + 165 * 165)});
-    }
-    {
-        // Ends 200 and 350 against the ideal 200 and 250.
-        PackagingSchedule s = baseSchedule(1);
-        addLine(s, 0, {{PA_S, 200, 200, BIG}, {PA_S, 150, 250, BIG}});
-        checkScore("afterIdealEndTimeCost 100 minutes late", ScoreCalculator::score(s),
-                   {0, -100, -350 * 350});
-    }
-    {
-        // A job in no list and one in the pool both count with their duration.
-        PackagingSchedule s = baseSchedule(1);
-        addLine(s, 0, {{PA_S, 100}});
-        addJob(s, {PA_S, 200});                           // loose
-        s.unassignedJobs.push_back(addJob(s, {PB, 50}));  // pooled
-        checkScore("unassignedJobsCost 250 unassigned minutes", ScoreCalculator::score(s),
-                   {0, -250, -100 * 100});
-    }
-    {
-        // Line 0 ends at 100. Line 1: 0..200, cleanup A small -> B 40, then 1000 minutes: 1240. The
-        // unassigned 6000-minute job is medium.
-        PackagingSchedule s = baseSchedule(2);
-        addLine(s, 0, {{PA_S, 100}});
-        addLine(s, 1, {{PA_S, 200}, {PB, 1000}});
-        addJob(s, {PA_S, 6000});
-        checkScore("squaredMakespanCost 100^2 + 1240^2", ScoreCalculator::score(s),
-                   {0, -6000, -(100 * 100 + 1240 * 1240)});
-    }
-    {
-        // An empty line costs nothing.
-        PackagingSchedule s = baseSchedule(1);
-        addLine(s, 0, {});
-        checkScore("empty line scores 0", ScoreCalculator::score(s), {0, 0, 0});
-    }
-    std::printf("\n");
-}
 
 // A random instance: 4 lines, 2 operators, a random cleanup matrix, one pinned prefix and one
 // pinned unassigned job.
@@ -222,15 +84,17 @@ PackagingSchedule buildRandomInstance(int jobCount, std::uint64_t seed) {
     return s;
 }
 
-// A random walk through the Editor, as the engine moves: incremental == full recompute.
-void verifyIncremental() {
-    std::printf("== (b) Verifying incremental scoring == full recompute ==\n");
+// A random walk through the Editor, as the engine moves, with every constraint: incremental == a
+// fresh assembly. `operators` gives each line's operator, -1 = none.
+void verifyIncremental(const std::vector<int>& operators) {
+    std::printf("== (a) Every constraint, incremental == a fresh assembly ==\n");
     PackagingSchedule s = buildRandomInstance(/*jobCount*/ 30, /*seed*/ 7);
+    for (std::size_t l = 0; l < operators.size(); ++l) s.lines[l].operator_index = operators[l];
     ScoreCalculator::prepare(s);
 
     using Descriptor = optimaru::SolutionTraits<PackagingSchedule>;
     DecomposedCalculator calculator;
-    addDefaultConstraints(calculator);
+    everyConstraint().into(calculator);
     optimaru::Editor<PackagingSchedule> editor(s, calculator);
 
     std::mt19937_64 rng(123);
@@ -280,17 +144,18 @@ void verifyIncremental() {
         }
 
         const optimaru::Score incremental = editor.score();
-        PackagingSchedule shadow = s;  // full recompute on a copy
-        const optimaru::Score full = toEngineScore(ScoreCalculator::score(shadow));
-        if (incremental.hard != full.hard || std::fabs(incremental.soft - full.soft) > 1e-9) {
+        DecomposedCalculator fresh;
+        everyConstraint().into(fresh);
+        fresh.rebuild(s);
+        const optimaru::Score full = fresh.score();
+        if (!optimaru::scores_agree(incremental, full)) {
             if (++mismatches <= 3) {
-                std::printf("  MISMATCH @step %d: incremental=%s full=%s\n", step,
+                std::printf("  MISMATCH @step %d: incremental=%s fresh=%s\n", step,
                             incremental.str().c_str(), full.str().c_str());
             }
         }
     }
-    check(mismatches == 0,
-          std::to_string(steps) + " random list moves, incremental == full recompute");
+    check(mismatches == 0, std::to_string(steps) + " random list moves, incremental == fresh");
 
     // The pinned jobs did not move.
     check(!s.lines[0].jobs.empty() && s.lines[0].jobs[0] == 0,
@@ -303,7 +168,7 @@ void verifyIncremental() {
 // The engine checks every move's incremental score against a full recompute and throws
 // ScoreMismatchError when they differ.
 void verifyFullAssertSolve() {
-    std::printf("== (c) FULL_ASSERT solve ==\n");
+    std::printf("== (b) FULL_ASSERT solve ==\n");
     PackagingSchedule s = buildRandomInstance(/*jobCount*/ 14, /*seed*/ 11);
 
     Solver::Config config;
@@ -334,7 +199,7 @@ void verifyFullAssertSolve() {
 }
 
 void verifyPinnedSolve() {
-    std::printf("== (d) Pinned jobs and the unassigned pool ==\n");
+    std::printf("== (c) Pinned jobs and the unassigned pool ==\n");
     {
         // What the solver asks before it sets the late acceptance stages
         // (optimaru::nothing_placed): with only pinned jobs in the lists, nothing is placed yet.
@@ -392,9 +257,9 @@ void verifyPinnedSolve() {
 }
 
 void verifyOperatorAssignment() {
-    std::printf("== (e) Operator assignment (Line.operator stand-in) ==\n");
+    std::printf("== (d) Operator assignment (Line.operator stand-in) ==\n");
     {
-        PackagingSchedule s = baseSchedule(5);
+        PackagingSchedule s = handSchedule(5);
         addLine(s, -1, {});
         addLine(s, -1, {});
         addLine(s, -1, {});
@@ -403,26 +268,11 @@ void verifyOperatorAssignment() {
                       s.lines[2].operator_index == 2,
               "seeding is injective while operators remain (0,1,2)");
     }
-    {
-        // Windows: line 0 [10, 70), line 1 [12, 72), line 2 [300, 360). Lines 0 and 1 share
-        // operator 0, 58 minutes of overlap; operator 1 overlaps with neither.
-        PackagingSchedule s = baseSchedule(2);
-        addLine(s, 0, {{PB, 10}, {PA_S, 100}});
-        addLine(s, 0, {{PB, 12}, {PA_S, 100}});
-        addLine(s, 1, {{PB, 300}, {PA_S, 100}});
-        ScoreCalculator::prepare(s);
-        const std::int64_t conflictBefore =
-                ScoreCalculator::analyze(s).operatorCleaningConflictCost;
-        check(conflictBefore == 58, "shared operator costs 58 before");
-        const bool changed = improveOperatorAssignment(s);
-        const std::int64_t conflictAfter = ScoreCalculator::analyze(s).operatorCleaningConflictCost;
-        check(changed && conflictAfter == 0, "hill climb resolves the operator conflict to 0");
-    }
     std::printf("\n");
 }
 
 void verifyDemo() {
-    std::printf("== (f) demo instance (seed 37) ==\n");
+    std::printf("== (e) demo instance (seed 37) ==\n");
     PackagingSchedule s = generateDemoData();
     check(static_cast<int>(s.products.size()) == 60, "60 products (10 ingredients x 6)");
     check(s.lineCount() == 5 && s.operators.size() == 5 && s.jobs.size() == 100,
@@ -468,7 +318,7 @@ void verifyDemo() {
 }
 
 void verifyMappingAndValidation() {
-    std::printf("== (g) Score mapping and input validation ==\n");
+    std::printf("== (f) Score mapping and input validation ==\n");
     {
         const Score samples[] = {{0, 0, 0},
                                  {-3, -5, -7},
@@ -497,7 +347,7 @@ void verifyMappingAndValidation() {
     }
     {
         // Scoring a pair with no cleanup entry throws.
-        PackagingSchedule s = baseSchedule(1);
+        PackagingSchedule s = handSchedule(1);
         s.cleanupMinutes[PB * 3 + PA_S] = kMissingCleanup;
         addLine(s, 0, {{PB, 100}, {PA_S, 100}});
         bool threw = false;
@@ -509,7 +359,7 @@ void verifyMappingAndValidation() {
         check(threw, "missing cleanup entry throws on first use");
     }
     {
-        PackagingSchedule s = baseSchedule(1);
+        PackagingSchedule s = handSchedule(1);
         addLine(s, 0, {{PA_S, 100}, {PA_S, 100, BIG, BIG, true}});
         bool threw = false;
         try {
@@ -520,7 +370,7 @@ void verifyMappingAndValidation() {
         check(threw, "pinned job after an unpinned one is rejected");
     }
     {
-        PackagingSchedule s = baseSchedule(1);
+        PackagingSchedule s = handSchedule(1);
         addLine(s, 0, {{PA_S, 100}});
         s.unassignedJobs.push_back(0);
         bool threw = false;
@@ -533,7 +383,7 @@ void verifyMappingAndValidation() {
     }
     {
         // refresh() sees the new job and the new pin; prepare() alone keeps the old engine view.
-        PackagingSchedule s = baseSchedule(1);
+        PackagingSchedule s = handSchedule(1);
         addLine(s, 0, {{PA_S, 100}, {PA_S, 100}});
         ScoreCalculator::score(s);
         Job extra = s.jobs[0];
@@ -555,9 +405,9 @@ void verifyMappingAndValidation() {
         check(threw, "refresh validates a list changed after the first prepare");
     }
     {
-        // The assembly throws like the full recompute, and a solve whose search could meet the pair
+        // The constraints throw too, and a solve whose search could meet the pair
         // is refused.
-        PackagingSchedule s = baseSchedule(1);
+        PackagingSchedule s = handSchedule(1);
         s.cleanupMinutes[PB * 3 + PA_S] = kMissingCleanup;
         addLine(s, 0, {{PB, 100}, {PA_S, 100}});
         ScoreCalculator::prepare(s);
@@ -570,10 +420,10 @@ void verifyMappingAndValidation() {
         } catch (const std::invalid_argument&) {
             assemblyThrew = true;
         }
-        check(assemblyThrew, "missing cleanup entry throws in the assembly too");
+        check(assemblyThrew, "missing cleanup entry throws in the constraints too");
         bool solveThrew = false;
         try {
-            PackagingSchedule fresh = baseSchedule(1);
+            PackagingSchedule fresh = handSchedule(1);
             fresh.cleanupMinutes[PB * 3 + PA_S] = kMissingCleanup;
             addLine(fresh, 0, {{PA_S, 100}, {PB, 100}});  // a fine order to start from
             Solver::Config config;
@@ -585,7 +435,7 @@ void verifyMappingAndValidation() {
         }
         check(solveThrew, "a solve that could meet a missing cleanup pair is refused up front");
         // One job per product, both pinned: nothing can meet the pair.
-        PackagingSchedule pinned = baseSchedule(1);
+        PackagingSchedule pinned = handSchedule(1);
         pinned.cleanupMinutes[PB * 3 + PA_S] = kMissingCleanup;
         addLine(pinned, 0, {{PA_S, 100, BIG, BIG, true}, {PB, 100, BIG, BIG, true}});
         ScoreCalculator::prepare(pinned);
@@ -598,7 +448,7 @@ void verifyMappingAndValidation() {
         check(accepted, "a missing pair no search can reach is accepted");
     }
     {
-        PackagingSchedule s = baseSchedule(1);
+        PackagingSchedule s = handSchedule(1);
         addLine(s, 0, {{PA_S, kMaxChainMinutes}, {PA_S, 1}});
         bool threw = false;
         try {
@@ -607,7 +457,7 @@ void verifyMappingAndValidation() {
             threw = true;
         }
         check(threw, "durations adding up past 2^31 minutes are refused");
-        PackagingSchedule late = baseSchedule(1);
+        PackagingSchedule late = handSchedule(1);
         addLine(late, 0, {{PA_S, 100, kMaxTime + 1, BIG}});
         threw = false;
         try {
@@ -709,13 +559,13 @@ bool previewAndApply(DecomposedCalculator& calculator, const PackagingSchedule& 
 }
 
 void verifyPreviews() {
-    std::printf("== (h) Move previews == the move applied ==\n");
+    std::printf("== (g) Move previews == the move applied ==\n");
     struct Case {
         const char* label;
         std::function<ConstraintAssembly()> assembly;
     };
     const std::vector<Case> cases = {
-            {"default assembly", [] { return defaultConstraints(); }},
+            {"every constraint", [] { return everyConstraint(); }},
             {"shaped and re-weighted",
              [] {
                  ConstraintAssembly assembly = defaultConstraints();
@@ -791,8 +641,9 @@ static_assert(optimaru::has_unassigned_list_v<optimaru::SolutionTraits<fp::Packa
               "the traits name the unassigned pool");
 
 int main() {
-    verifyConstraints();
-    verifyIncremental();
+    verifyIncremental({0, 1, 0, 1});
+    verifyIncremental({-1, -1, -1, -1});  // without operators all lines count as sharing one
+    verifyIncremental({0, 0, 1, -1});
     verifyFullAssertSolve();
     verifyPinnedSolve();
     verifyOperatorAssignment();

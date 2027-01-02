@@ -3,7 +3,9 @@
 
 #include <utility>
 
+#include "cl/catalog/moves.hpp"
 #include "cl/model/domain.hpp"
+#include "optimaru/move/custom/own_moves.hpp"
 #include "optimaru/solution/editor.hpp"
 #include "optimaru/score/calculation/decomposed_objective.hpp"
 #include "optimaru/solver_config.hpp"
@@ -11,8 +13,9 @@
 namespace cl {
 
 // Solves container loading with optimaru::Solver: the default constraints, first fit decreasing by
-// decode (cl/construct/construction.hpp) and the moves below. The search works on loading orders,
-// and a step costs a decode of the one or two lists it touches, from the first place they change.
+// decode (cl/construct/construction.hpp), the engine's list moves and the moves of move/custom/.
+// The search works on loading orders, and a step costs a decode of the one or two lists it touches,
+// from the first place they change.
 //
 // breakWeightsOf: what the decoder weighs when every place left for an item breaks something, read
 // off the constraints of `calculator`. A solve sets it on its problem.
@@ -46,22 +49,11 @@ public:
         double two_opt_weight = 0.05;
         double or_opt_weight = 0.15;
 
-        // EmptyContainerMove: moves all items of one of the least filled containers into the
-        // others.
-        bool empty_container_moves = true;
-        // It picks among this many least filled containers in use.
+        // The moves of move/custom/, each with its own switch:
+        // own_moves.on<RepackPairMove>() = false.
+        optimaru::OwnMoves<CatalogMoves> own_moves;
+        // EmptyContainerMove picks among this many least filled containers in use.
         int empty_container_candidates = 3;
-
-        // RepackPairMove: loads the items of two containers again, group by group.
-        bool repack_moves = true;
-
-        // SwitchContainerMove: moves a load into empty containers of another size or cost that cost
-        // no more. Registered only when the containers differ.
-        bool switch_container_moves = true;
-
-        // StopOrderMove: puts a loading order back in stop blocks, with one change inside a block.
-        // Registered only when at least two items have an unloadOrder.
-        bool stop_order_moves = true;
 
         // Only when at least half the items have an unloadOrder: how often a small move puts an
         // item next to one of its nearby items, those of the same stop and the neighbouring stops,
@@ -88,6 +80,12 @@ public:
 
 private:
     Config config_;
+};
+
+// What a move's `from(context)` can read (optimaru/move/custom/own_moves.hpp).
+struct MoveContext {
+    const Solver::Config& config;
+    const ContainerLoadingProblem& problem;
 };
 
 }  // namespace cl

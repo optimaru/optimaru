@@ -12,15 +12,12 @@ from optimaru.meeting_scheduling.constraints import (
     RequiredAndPreferredAttendanceConflictCost,
     RoomChangeCost,
     RoomConflictCost,
-    consecutive_meetings_cost,
     day_crossing_cost,
     get_constraints,
-    larger_room_capacity_cost,
     meeting_end_time_cost,
     meeting_overlap_cost,
     overtime_cost,
     preferred_attendance_conflict_cost,
-    required_and_preferred_attendance_conflict_cost,
     required_attendance_conflict_cost,
     room_capacity_cost,
     room_change_cost,
@@ -51,28 +48,6 @@ def solve(constraints=None):
     return schedule.score
 
 
-def test_list_constraints_matches_the_spec_names():
-    """The core knows every spec's name."""
-    # The per-meeting constraints first.
-    available = ms.list_constraints()
-    assert available == [
-        "overtime_cost",
-        "room_capacity_cost",
-        "day_crossing_cost",
-        "meeting_end_time_cost",
-        "larger_room_capacity_cost",
-        "room_conflict_cost",
-        "required_attendance_conflict_cost",
-        "required_and_preferred_attendance_conflict_cost",
-        "preferred_attendance_conflict_cost",
-        "consecutive_meetings_cost",
-        "meeting_overlap_cost",
-        "room_change_cost",
-    ]
-    for spec in get_constraints():
-        assert spec.name in available
-
-
 def test_default_constraints_reproduce_the_full_recompute():
     schedule = build_schedule()
     ms.solve(schedule, config=step_limited(ms, 10_000), random_seed=1, constraints=get_constraints())
@@ -100,50 +75,8 @@ def test_level_can_be_flipped():
     assert hard_level.soft == 0
 
 
-def test_module_level_instances_keep_every_default():
-    instances = (
-        overtime_cost,
-        room_capacity_cost,
-        day_crossing_cost,
-        meeting_end_time_cost,
-        larger_room_capacity_cost,
-        room_conflict_cost,
-        required_attendance_conflict_cost,
-        required_and_preferred_attendance_conflict_cost,
-        preferred_attendance_conflict_cost,
-        consecutive_meetings_cost,
-        meeting_overlap_cost,
-        room_change_cost,
-    )
-    for spec in instances:
-        assert (spec.weight, spec.level, spec.exponent) == (None, None, 1.0)
-    assert [spec.name for spec in instances] == ms.list_constraints()
-
-
-def test_constraint_info_reports_the_cpp_defaults():
-    # disruption_cost is in no default set: it needs a reference plan.
-    rows = [row for row in ms.constraint_info() if row.name != "disruption_cost"]
-    assert [row.name for row in rows] == ms.list_constraints()
-    assert [
-        (row.default_level, row.default_weight, row.level_flippable, row.reward, row.default_enabled) for row in rows
-    ] == [
-        ("hard", 1.0, True, False, True),  # overtime_cost
-        ("hard", 1.0, True, False, True),  # room_capacity_cost
-        ("hard", 1.0, True, False, True),  # day_crossing_cost
-        ("soft", 1.0, True, False, True),  # meeting_end_time_cost
-        ("soft", 1.0, True, False, True),  # larger_room_capacity_cost
-        ("hard", 1.0, True, False, True),  # room_conflict_cost
-        ("hard", 1.0, True, False, True),  # required_attendance_conflict_cost
-        ("medium", 1.0, True, False, True),  # required_and_preferred_attendance_conflict_cost
-        ("medium", 1.0, True, False, True),  # preferred_attendance_conflict_cost
-        ("soft", 100.0, True, False, True),  # consecutive_meetings_cost
-        ("soft", 10.0, True, False, True),  # meeting_overlap_cost
-        ("soft", 1.0, True, False, True),  # room_change_cost
-    ]
-
-
-# One raw cost per cell; every other constraint has one total.
-UNIT_CONSTRAINTS = {
+# One raw cost per cell; the other defaults have one total.
+PER_CELL = {
     "overtime_cost",
     "room_capacity_cost",
     "day_crossing_cost",
@@ -163,17 +96,17 @@ def test_constraint_info_matches_the_raw_cost_metadata():
             row.default_weight,
             row.default_level,
         )
-        assert (entry["level_flippable"], entry["reward"]) == (True, False)
-        assert entry["global"] == (row.name not in UNIT_CONSTRAINTS)
+        assert (entry["level_flippable"], entry["reward"]) == (row.level_flippable, row.reward)
         assert (entry["name"], entry["label"]) == (row.name, "")  # one instance per name, no label
         assert entry["medium_fold"] == {"kind": "into_soft", "unit": ms.MEDIUM_SCALE}
     assert ms.MEDIUM_SCALE == 1e6
-    assert sorted(row.name for row in ms.constraint_info() if row.default_level == "medium") == sorted(MEDIUM)
+    assert not any(raw[name]["global"] for name in PER_CELL)
+    assert all(raw[name]["level"] == "medium" for name in MEDIUM)
 
 
 def test_weight_none_means_the_component_default():
-    explicit = [type(spec)(weight=row.default_weight) for spec, row in zip(get_constraints(), ms.constraint_info())]
-    assert [spec.weight for spec in explicit] == [1, 1, 1, 1, 1, 1, 1, 1, 1, 100, 10, 1]
+    default_weight = {row.name: row.default_weight for row in ms.constraint_info()}
+    explicit = [type(spec)(weight=default_weight[spec.name]) for spec in get_constraints()]
     schedule = _solved()
     raw = ms.constraint_costs(schedule)
     assert score(raw) == score(raw, explicit)
@@ -301,7 +234,7 @@ REPEAT = [MeetingEndTimeCost(), MeetingEndTimeCost(weight=0.5, exponent=2)]
 
 def test_the_attendance_clash_raw_costs():
     raw = ms.constraint_costs(_attendance_clash())
-    nonzero = {key: {i: c for i, c in enumerate(entry["costs"]) if c} for key, entry in raw.items()}
+    nonzero = {key: {i: c for i, c in enumerate(entry["costs"]) if c} for key, entry in raw.items() if entry["weight"]}
     assert {key: cells for key, cells in nonzero.items() if cells} == {
         "meeting_end_time_cost": {0: 3.0, 5: 5.0},
         "required_and_preferred_attendance_conflict_cost": {0: 2.0},

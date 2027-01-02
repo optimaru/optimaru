@@ -12,6 +12,14 @@ namespace es {
 struct MinWeeklyMinutesCost final : WeeklyMinutesConstraint, DescribesRow {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
+    static constexpr bool kInDefaults = false;
+
+    template <typename Params>
+    static std::unique_ptr<MinWeeklyMinutesCost> from(const Params& params) {
+        return std::make_unique<MinWeeklyMinutesCost>(kDefaultWeight,
+                                                      params.get("minutes", Minutes{8 * 60}),
+                                                      params.get("week_anchor", 0));
+    }
 
     explicit MinWeeklyMinutesCost(double weight = kDefaultWeight, Minutes minutes = 8 * 60,
                                   int weekAnchor = 0)

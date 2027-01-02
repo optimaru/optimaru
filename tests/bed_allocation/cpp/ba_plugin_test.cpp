@@ -18,6 +18,7 @@
 #include "ba/score/calculation/score_calculator.hpp"
 #include "ba/solver.hpp"
 #include "ba_fixtures.hpp"
+#include "ba_reference.hpp"
 #include "optimaru/solution/editor.hpp"
 
 using namespace ba;
@@ -41,10 +42,23 @@ Score scoreWith(DecomposedCalculator& calculator, BedPlan& plan) {
     return fromEngineScore(calculator.score());
 }
 
-// The default assembly equals the full recompute on random plans, with "no bed" and unassigned
-// stays.
+// The defaults, one that is off by default at weight 1 so that a wrong delta shows.
+void assemble(DecomposedCalculator& calculator) {
+    ConstraintAssembly assembly = defaultConstraints();
+    for (const auto& row : defaultConstraints().info())
+        if (!row.default_enabled) assembly.weight(row.name, 1.0);
+    assembly.into(calculator);
+}
+
+std::vector<std::vector<double>> unitCosts(const DecomposedCalculator& calculator) {
+    std::vector<std::vector<double>> costs;
+    for (const auto& entry : calculator.constraint_costs()) costs.push_back(entry.unit_costs);
+    return costs;
+}
+
+// The default assembly == the independent scorer, on random plans with some left unassigned.
 void verifyAssemblyParity() {
-    std::printf("== (a) Default assembly == full recompute ==\n");
+    std::printf("== Default assembly == the reference ==\n");
     BedPlan plan = buildRandomInstance(/*stayCount*/ 30, /*seed*/ 7);
     ScoreCalculator::prepare(plan);
 
@@ -66,11 +80,11 @@ void verifyAssemblyParity() {
                 stay.bed = static_cast<int>(rng() % plan.bedCount());
         }
         const Score plugin = scoreWith(calculator, plan);
-        const Score recomputed = ScoreCalculator::score(plan);
-        if (!(plugin == recomputed)) {
+        const Score expected = reference::score(plan);
+        if (!(plugin == expected)) {
             if (++mismatches <= 3) {
-                std::printf("  MISMATCH @round %d: plugin=%s recomputed=%s\n", round,
-                            plugin.str().c_str(), recomputed.str().c_str());
+                std::printf("  MISMATCH @round %d: plugin=%s expected=%s\n", round,
+                            plugin.str().c_str(), expected.str().c_str());
             }
         }
     }
@@ -78,16 +92,16 @@ void verifyAssemblyParity() {
     std::printf("\n");
 }
 
-// Random change and swap moves through the engine's Editor: incremental == full recompute.
+// Random change and swap moves through the engine's Editor, to -1 and "no bed" too: the score and
+// every raw cost equal those of an assembly built from nothing.
 void verifyIncremental() {
-    std::printf("== (b) Plugin incremental == full recompute ==\n");
+    std::printf("== (a) Incremental == full recompute ==\n");
     BedPlan plan = buildRandomInstance(/*stayCount*/ 30, /*seed*/ 7);
     ScoreCalculator::prepare(plan);
 
     DecomposedCalculator calculator;
-    addDefaultConstraints(calculator);
+    assemble(calculator);
     optimaru::Editor<BedPlan> editor(plan, calculator);
-    BedPlan shadow = plan;
 
     std::mt19937_64 rng(123);
     const int stayCount = static_cast<int>(plan.stays.size());
@@ -95,6 +109,8 @@ void verifyIncremental() {
     std::uniform_real_distribution<double> unit(0.0, 1.0);
 
     int mismatches = 0;
+    int costMismatches = 0;
+    int referenceMismatches = 0;
     const int steps = 3000;
     for (int step = 0; step < steps; ++step) {
         if (unit(rng) < 0.75) {
@@ -109,8 +125,9 @@ void verifyIncremental() {
             editor.assign(a, vb);
             editor.assign(b, va);
         }
-        for (int i = 0; i < stayCount; ++i) shadow.stays[i].bed = plan.stays[i].bed;
-        const Score full = ScoreCalculator::score(shadow);
+        DecomposedCalculator fresh;
+        assemble(fresh);
+        const Score full = scoreWith(fresh, plan);
         const Score incremental = fromEngineScore(editor.score());
         if (!(full == incremental)) {
             if (++mismatches <= 3) {
@@ -118,8 +135,14 @@ void verifyIncremental() {
                             incremental.str().c_str(), full.str().c_str());
             }
         }
+        BedPlan copy = plan;
+        if (!(ScoreCalculator::score(copy) == reference::score(copy))) ++referenceMismatches;
+        if (unitCosts(calculator) != unitCosts(fresh) && ++costMismatches <= 3)
+            std::printf("  RAW COST MISMATCH @step %d\n", step);
     }
     check(mismatches == 0, std::to_string(steps) + " random moves, incremental == full recompute");
+    check(costMismatches == 0, "every raw cost == a fresh assembly's after each move");
+    check(referenceMismatches == 0, "the default score == the reference after each move");
     std::printf("\n");
 }
 
@@ -280,11 +303,13 @@ void verifyConstraintTotals() {
     check(std::fabs(-hard - static_cast<double>(score.hard)) < 1e-9 &&
                   std::fabs(-soft - score.soft) < 1e-3,
           "per-constraint totals sum to the reported score");
-    check(calculator.constraint_totals().size() == 12, "one total per assembled component");
+    check(calculator.constraint_totals().size() == defaultConstraints().size(),
+          "one total per assembled component");
     std::printf("\n");
 }
 
-// Under ScoreChecks::Full the engine compares every incremental score with a full recompute.
+// Under ScoreChecks::Full the engine compares every incremental score with a full recompute. Every
+// move of move/custom/ is on.
 void verifyFullAssertSolve() {
     std::printf("== (f) FULL_ASSERT plugin solve ==\n");
     BedPlan plan = buildRandomInstance(/*stayCount*/ 20, /*seed*/ 11);
@@ -296,9 +321,11 @@ void verifyFullAssertSolve() {
     config.score_checks = optimaru::ScoreChecks::Full;
     config.ruin_recreate_unimproved_step_trigger = 200;
     config.ruin_recreate_polish_steps = 100;
+    CatalogMoves::for_each(
+            [&](auto tag) { config.own_moves.on<typename decltype(tag)::type>() = true; });
 
     DecomposedCalculator calculator;
-    addDefaultConstraints(calculator);
+    assemble(calculator);
 
     bool corrupted = false;
     try {
@@ -310,8 +337,9 @@ void verifyFullAssertSolve() {
     }
     check(!corrupted, "FULL_ASSERT plugin solve without score corruption");
     if (!corrupted) {
-        const Score recomputed = ScoreCalculator::score(plan);
-        check(plan.score == recomputed, "plugin-reported score == full recompute");
+        DecomposedCalculator fresh;
+        assemble(fresh);
+        check(plan.score == scoreWith(fresh, plan), "plugin-reported score == full recompute");
     }
     std::printf("\n");
 }
@@ -565,49 +593,36 @@ void verifyRawCostsByHand() {
     std::printf("\n");
 }
 
-template <typename Component>
-bool rowIs(const optimaru::ConstraintInfo& row, const char* name, optimaru::Level level,
-           double weight, bool is_global) {
-    return row.name == name && row.default_level == Component::kDefaultLevel &&
-           row.default_weight == Component::kDefaultWeight && row.default_level == level &&
-           row.default_weight == weight && row.level_flippable && !row.reward &&
-           row.is_global == is_global && row.default_enabled;
-}
-
 void verifyCatalog() {
-    std::printf("== (h) Catalog == component constants ==\n");
+    std::printf("== (h) Catalog ==\n");
     using optimaru::Level;
+    struct Row {
+        const char* name;
+        Level level;
+        double weight;
+    };
+    const Row expected[] = {{"bedConflictCost", Level::Hard, 1000.0},
+                            {"femaleInMaleRoomCost", Level::Hard, 50.0},
+                            {"maleInFemaleRoomCost", Level::Hard, 50.0},
+                            {"mixedGenderRoomCost", Level::Hard, 1000.0},
+                            {"departmentMinAgeCost", Level::Hard, 100.0},
+                            {"departmentMaxAgeCost", Level::Hard, 100.0},
+                            {"requiredPatientEquipmentCost", Level::Hard, 50.0},
+                            {"unassignedStaysCost", Level::Medium, 1.0},
+                            {"preferredMaxRoomCapacityCost", Level::Soft, 8.0},
+                            {"departmentSpecialtyCost", Level::Soft, 10.0},
+                            {"departmentSpecialtyPriorityCost", Level::Soft, 10.0},
+                            {"preferredPatientEquipmentCost", Level::Soft, 50.0}};
     const auto rows = defaultConstraints().info();
-    check(rows.size() == 12, "12 catalog rows");
-    if (rows.size() != 12) return;
-    // The list_constraints() order: unit constraints, then the globals.
-    check(rowIs<BedConflictCost>(rows[0], "bedConflictCost", Level::Hard, 1000.0, false) &&
-                  rowIs<FemaleInMaleRoomCost>(rows[1], "femaleInMaleRoomCost", Level::Hard, 50.0,
-                                              false) &&
-                  rowIs<MaleInFemaleRoomCost>(rows[2], "maleInFemaleRoomCost", Level::Hard, 50.0,
-                                              false) &&
-                  rowIs<DepartmentMinAgeCost>(rows[3], "departmentMinAgeCost", Level::Hard, 100.0,
-                                              false) &&
-                  rowIs<DepartmentMaxAgeCost>(rows[4], "departmentMaxAgeCost", Level::Hard, 100.0,
-                                              false) &&
-                  rowIs<RequiredPatientEquipmentCost>(rows[5], "requiredPatientEquipmentCost",
-                                                      Level::Hard, 50.0, false) &&
-                  rowIs<UnassignedStaysCost>(rows[6], "unassignedStaysCost", Level::Medium, 1.0,
-                                             false) &&
-                  rowIs<PreferredMaxRoomCapacityCost>(rows[7], "preferredMaxRoomCapacityCost",
-                                                      Level::Soft, 8.0, false) &&
-                  rowIs<DepartmentSpecialtyCost>(rows[8], "departmentSpecialtyCost", Level::Soft,
-                                                 10.0, false) &&
-                  rowIs<DepartmentSpecialtyPriorityCost>(rows[9], "departmentSpecialtyPriorityCost",
-                                                         Level::Soft, 10.0, false) &&
-                  rowIs<PreferredPatientEquipmentCost>(rows[10], "preferredPatientEquipmentCost",
-                                                       Level::Soft, 50.0, false) &&
-                  rowIs<MixedGenderRoomCost>(rows[11], "mixedGenderRoomCost", Level::Hard, 1000.0,
-                                             true),
-          "info() == the components' kDefaultWeight / kDefaultLevel");
-    std::vector<std::string> infoNames;
-    for (const auto& row : rows) infoNames.push_back(row.name);
-    check(infoNames == defaultConstraints().names(), "info() rows in names() order");
+    for (const Row& row : expected) {
+        const auto found = std::find_if(rows.begin(), rows.end(),
+                                        [&](const auto& info) { return info.name == row.name; });
+        check(found != rows.end() && found->default_level == row.level &&
+                      found->default_weight == row.weight && found->level_flippable &&
+                      !found->reward && found->default_enabled &&
+                      found->is_global == (found->name == "mixedGenderRoomCost"),
+              std::string("info(): ") + row.name + " has its level and weight");
+    }
     std::printf("\n");
 }
 

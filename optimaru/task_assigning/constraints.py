@@ -36,97 +36,15 @@ from .._enterprise_constraint import EnterpriseConstraint as EnterpriseConstrain
 from .._enterprise_constraint import enterprise_constraints as _enterprise_constraints
 from .._scoring import Score, score_costs
 
-# In definition order, the order of the reference docs.
-# isort: off
-from ._constraints.required_skill_cost import RequiredSkillCost
-from ._constraints.squared_makespan_cost import SquaredMakespanCost
-from ._constraints.critical_priority_task_end_time_cost import CriticalPriorityTaskEndTimeCost
-from ._constraints.major_priority_task_end_time_cost import MajorPriorityTaskEndTimeCost
-from ._constraints.minor_priority_task_end_time_cost import MinorPriorityTaskEndTimeCost
-from ._constraints.unassigned_tasks_cost import UnassignedTasksCost
-from ._constraints.disruption_cost import DisruptionCost
-from ._constraints.employee_workload_balance_cost import EmployeeWorkloadBalanceCost
-from ._constraints.preferred_employee_cost import PreferredEmployeeCost
-from ._constraints.forbidden_employee_cost import ForbiddenEmployeeCost
-from ._constraints.task_deadline_cost import TaskDeadlineCost
-from ._constraints.max_tasks_per_employee_cost import MaxTasksPerEmployeeCost
-from ._constraints.task_group_split_cost import TaskGroupSplitCost
-from ._constraints.task_precedence_cost import TaskPrecedenceCost
-# isort: on
+# Every spec class and its ready-made instance (``required_skill_cost`` is ``RequiredSkillCost()``), one per file of
+# _constraints/. scripts/catalog.py writes the list.
+from . import _catalog
+from ._catalog import *  # noqa: F403
 
 adopt_spec_classes(globals())
 
-__all__ = [
-    "Constraint",
-    "CriticalPriorityTaskEndTimeCost",
-    "DisruptionCost",
-    "EmployeeWorkloadBalanceCost",
-    "ForbiddenEmployeeCost",
-    "Level",
-    "MajorPriorityTaskEndTimeCost",
-    "MaxTasksPerEmployeeCost",
-    "MinorPriorityTaskEndTimeCost",
-    "PreferredEmployeeCost",
-    "RequiredSkillCost",
-    "Score",
-    "SquaredMakespanCost",
-    "TaskDeadlineCost",
-    "TaskGroupSplitCost",
-    "TaskPrecedenceCost",
-    "UnassignedTasksCost",
-    "critical_priority_task_end_time_cost",
-    "disruption_cost",
-    "employee_workload_balance_cost",
-    "enterprise_constraints",
-    "forbidden_employee_cost",
-    "get_constraints",
-    "major_priority_task_end_time_cost",
-    "max_tasks_per_employee_cost",
-    "minor_priority_task_end_time_cost",
-    "preferred_employee_cost",
-    "required_skill_cost",
-    "score",
-    "squared_makespan_cost",
-    "task_deadline_cost",
-    "task_group_split_cost",
-    "task_precedence_cost",
-    "unassigned_tasks_cost",
-]
-
-
-#: Ready-made default instances (``required_skill_cost`` is ``RequiredSkillCost()``).
-required_skill_cost = RequiredSkillCost()
-squared_makespan_cost = SquaredMakespanCost()
-critical_priority_task_end_time_cost = CriticalPriorityTaskEndTimeCost()
-major_priority_task_end_time_cost = MajorPriorityTaskEndTimeCost()
-minor_priority_task_end_time_cost = MinorPriorityTaskEndTimeCost()
-unassigned_tasks_cost = UnassignedTasksCost()
-
-#: Not a default: pick it with a reference plan, ``DisruptionCost(reference=...)``.
-disruption_cost = DisruptionCost()
-
-# The default set, in list_constraints() order.
-_DEFAULTS = (
-    required_skill_cost,
-    squared_makespan_cost,
-    critical_priority_task_end_time_cost,
-    major_priority_task_end_time_cost,
-    minor_priority_task_end_time_cost,
-    unassigned_tasks_cost,
-)
-
-
-# The Enterprise edition's constraints, solved on the optimaru API. This engine checks their parameters and
-# raises optimaru.EnterpriseOnlyError when asked to score one.
-
-
-employee_workload_balance_cost = EmployeeWorkloadBalanceCost()
-preferred_employee_cost = PreferredEmployeeCost()
-forbidden_employee_cost = ForbiddenEmployeeCost()
-task_deadline_cost = TaskDeadlineCost()
-max_tasks_per_employee_cost = MaxTasksPerEmployeeCost()
-task_group_split_cost = TaskGroupSplitCost()
-task_precedence_cost = TaskPrecedenceCost()
+__all__ = ["Constraint", "Level", "Score", "enterprise_constraints", "get_constraints", "score"]
+__all__ += _catalog.__all__
 
 
 def enterprise_constraints() -> list[Constraint]:
@@ -146,7 +64,7 @@ def get_constraints(constraints: list[Constraint] | None = None) -> list[Constra
 
         get_constraints([RequiredSkillCost(), SquaredMakespanCost(weight=10)])
     """
-    return select(constraints, _DEFAULTS)
+    return select(constraints, _catalog.DEFAULTS)
 
 
 def score(costs: dict, constraints: list[Constraint] | None = None) -> Score:

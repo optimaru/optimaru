@@ -6,9 +6,16 @@ The old paths have no forwarding headers: an extension written for an earlier ve
 
 | Before | Now |
 | --- | --- |
+| `ba/move/custom/kempe_chain.hpp`, `sls/move/custom/kempe_chain.hpp`, `st/move/custom/kempe_chain.hpp` | `kempe_chain_move.hpp` in the same folder |
 | `bp/move/custom/moves.hpp` | `bp/move/custom/empty_bin_move.hpp`, `repack_move.hpp`, `trade_move.hpp` |
+| `bs/move/custom/open_set_move.hpp` | `bs/move/custom/open_set.hpp` |
+| `cl/move/custom/empty_container.hpp`, `repack_pair.hpp`, `stop_order.hpp`, `switch_container.hpp` | `empty_container_move.hpp`, `repack_pair_move.hpp`, `stop_order_move.hpp`, `switch_container_move.hpp` in the same folder |
+| `es/move/custom/window_swap.hpp` | `es/move/custom/employee_window_swap_move.hpp`, and `penalized_employees.hpp` for its getters |
+| `fab/move/custom/priority_swap.hpp` | `fab/move/custom/priority_swap_move.hpp` |
 | `ks/move/custom/moves.hpp` | `ks/move/custom/core_repack_move.hpp` |
 | `pjs/move/custom/moves.hpp` | `pjs/move/custom/serial_schedule_move.hpp` |
+| `st/move/custom/reassign.hpp`, `smart_class_swap.hpp`, `unassign.hpp` | `reassign_move.hpp`, `smart_class_swap_move.hpp`, `unassign_move.hpp` in the same folder |
+| `vrp/score/constraint/late_curve_cost.hpp` | `vrp/score/constraint/late_curve.hpp` |
 | `vrp/score/constraint/route_geometry.hpp`, `pdp/score/constraint/route_geometry.hpp` | `optimaru/score/constraint/geo.hpp` |
 | `optimaru/python/solver_config.hpp` | `optimaru/python/config_binding.hpp` |
 

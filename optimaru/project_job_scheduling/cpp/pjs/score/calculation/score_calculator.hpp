@@ -2,17 +2,12 @@
 #define PJS_SCORE_CALCULATION_SCORE_CALCULATOR_HPP
 
 #include "pjs/model/domain.hpp"
+#include "optimaru/score/calculation/decomposed_objective.hpp"
 
 namespace pjs {
 
-// The full recompute, which the tests and ScoreChecks::Full check the default assembly against.
-//
-//   nonRenewableResourceCapacityCost  per non-renewable resource, max(0, requirement of all
-//                                     assigned modes - capacity)
-//   renewableResourceCapacityCost     per renewable resource and day, max(0, requirement of the
-//                                     allocations busy that day - capacity)
-//   projectDelayCost                  per SINK, max(0, endDate - criticalPathEndDate)
-//   makespanCost                      the latest SINK endDate
+// What the constraints need: the checked input and the lookups. And the dates of a schedule and its
+// default score.
 //
 // The dates, in topological order:
 //   predecessorsDoneDate = max(0, latest endDate of the predecessors)
@@ -22,9 +17,13 @@ namespace pjs {
 // delay and duration 0 and uses no resource.
 class ScoreCalculator {
 public:
-    // The score at the default weights, also stored in schedule.score, with the derived dates
-    // updated.
+    // The score of the default constraints, from nothing. Stored in schedule.score too, with the
+    // derived dates updated.
     static Score score(ProjectJobSchedule& schedule);
+
+    // The three levels as the calculator keeps them. Decoding the folded soft level would put a
+    // soft total of 10^9 or more under medium.
+    static Score levelsOf(const optimaru::DecomposedObjective<ProjectJobSchedule>& calculator);
 
     // The same as an engine score.
     static optimaru::Score calculateEngineScore(ProjectJobSchedule& schedule) {

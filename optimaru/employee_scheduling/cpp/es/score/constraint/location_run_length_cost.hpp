@@ -11,6 +11,14 @@ namespace es {
 struct LocationRunLengthCost final : LocationPresenceBase, DescribesRow {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
+    static constexpr bool kInDefaults = false;
+
+    template <typename Params>
+    static std::unique_ptr<LocationRunLengthCost> from(const Params& params) {
+        return std::make_unique<LocationRunLengthCost>(
+                kDefaultWeight, params.get("location", std::string()), params.get("min_run", 0),
+                params.get("max_run", -1), params.get("waive_min_at_end", true));
+    }
 
     explicit LocationRunLengthCost(double weight = kDefaultWeight, std::string location = {},
                                    int minRun = 0, int maxRun = -1, bool waiveMinAtEnd = true)

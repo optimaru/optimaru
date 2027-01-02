@@ -98,11 +98,13 @@ warm = max_cut.solve(with_initial_solution(problem, result), time_limit_seconds=
 | File | What it holds |
 |---|---|
 | `model/domain.hpp` | the problem and its `optimaru::SolutionTraits` (**assignment** shape: a side per vertex) |
-| `score/constraint/` | one component per constraint, and their bases in `common.hpp`; `constraints.hpp` assembles the default set |
-| `score/calculation/score_calculator.cpp` | the full recompute, the reference the components are checked against, and `prepare()`, which builds the lists of neighbours and pairs |
+| `score/constraint/` | one component per constraint, and their bases in `common.hpp` |
+| `constraints.hpp` | the default set, `defaultConstraints()`, made from the files of `score/constraint/` |
+| `score/calculation/score_calculator.cpp` | the score of a finished partition built from nothing, and `prepare()`, which builds the lists of neighbours and pairs |
+| `move/custom/` | not there yet: a move of your own goes here, one per file `<subject>_move.hpp`. The build registers it and gives it a switch in `custom_moves` ([Adding a move](../../adding-a-move.md)) |
 | `solver.cpp` | the start (`construct()`; tests compare it with a Python reference) and the engine setup |
 
-A move of your own is registered with `engine.add_move_operator(...)` on both engines that `solver.cpp` builds: in `searchOneStart()` and in the `solve()` that takes a calculator. With exact sizes it must keep the sizes of the sides.
+With exact sizes a move must keep the sizes of the sides. Its `from(context)` can read the problem, and returns null where the move should stay out.
 
 Build and test:
 

@@ -54,7 +54,7 @@ A solved allocation also has its `start_date` and `end_date`. These raise `Value
 | `makespan_cost` | `MakespanCost` | soft | 1 | the latest SINK end date, as a day index (one value for the schedule, a max, not a sum) |
 | `disruption_cost` | `DisruptionCost` | soft | 1 (needs a reference plan; in no default set) | per (mode, delay) value: allocations the reference plan gave it that now have another execution mode or delay ([Replanning](../../solving.md#replanning-with-minimal-disruption)) |
 
-All are on by default except `disruption_cost`. Any of them can take any of the three levels, and none is a reward. The first four are global: each has one total for the whole schedule.
+All are on by default except `disruption_cost`. Any of them can take any of the three levels, and none is a reward. `disruption_cost` is counted per value; the others are global: each has one total for the whole schedule.
 
 - **Medium outranks soft.** One medium unit counts as 10^9 soft units inside the engine. A weight is in units of its level, never with the 10^9 in it: `ProjectDelayCost(weight=2)` costs two medium units per day.
 - The levels stay apart while the medium total is below about 9 x 10^6 and the soft total below 10^9.
@@ -90,10 +90,10 @@ These 4 constraints belong to the optimaru Enterprise edition, which the optimar
 
 | Constraint | Default level | Parameters | What one unit of cost is |
 | --- | --- | --- | --- |
-| `resource_leveling_cost` | soft | none | Per renewable resource, the sum over time of the change in units used from one period to the next, so that crews and machines are used steadily rather than in peaks. One unit of cost is one unit of change; 0 means every resource is used at a constant level. |
-| `project_deadline_cost` | hard | `deadlines` | Periods a project finishes after its deadline in deadlines (on the schedule's clock). One unit of cost is one period late; 0 means every listed project meets its deadline. |
-| `weighted_project_delay_cost` | soft | `weights` | Each project's delay beyond its critical path, times its weight in weights (1 when not listed), so that important projects finish first. One unit of cost is one weighted period; 0 means no project is delayed. |
 | `job_time_window_cost` | hard | `earliest_starts`, `latest_ends` | Periods a job starts before its earliest start in earliest_starts, plus periods it ends after its latest end in latest_ends (both on the schedule's clock, by job index): a delivery of material that a job must wait for, or a milestone inside a project. One unit of cost is one period too early or too late; 0 means every listed job runs inside its window. |
+| `project_deadline_cost` | hard | `deadlines` | Periods a project finishes after its deadline in deadlines (on the schedule's clock). One unit of cost is one period late; 0 means every listed project meets its deadline. |
+| `resource_leveling_cost` | soft | none | Per renewable resource, the sum over time of the change in units used from one period to the next, so that crews and machines are used steadily rather than in peaks. One unit of cost is one unit of change; 0 means every resource is used at a constant level. |
+| `weighted_project_delay_cost` | soft | `weights` | Each project's delay beyond its critical path, times its weight in weights (1 when not listed), so that important projects finish first. One unit of cost is one weighted period; 0 means no project is delayed. |
 
 ## Starting from an existing solution
 
@@ -112,11 +112,11 @@ again = pj.solve(pj.with_initial_solution(schedule, result), time_limit_seconds=
 | File | What it holds |
 |---|---|
 | `model/domain.hpp` | the problem, its `optimaru::SolutionTraits` (**assignment** shape: one number per allocation for mode and delay) and the score levels |
-| `score/constraint/` | one component per constraint, and in `schedule_dates.hpp` the dates they share; `constraints.hpp` assembles the default set |
-| `score/calculation/score_calculator.cpp` | the full recompute, the reference the components are checked against |
-| `move/custom/serial_schedule_move.hpp` | `SerialScheduleMove`, an example of a move |
+| `score/constraint/` | one component per constraint, and in `schedule_dates.hpp` the dates they share; `constraints.hpp` makes the default set from these files |
+| `score/calculation/score_calculator.cpp` | the input checks, the dates, and the score of a finished schedule built from nothing |
+| `move/custom/` | one move per `*_move.hpp`, each with its switch in `custom_moves`; `serial_schedule_move.hpp` is an example. The build registers a move of your own, and `pjs_plugin_test` checks its scores |
 | `move/custom/serial_schedule.hpp` | `serialSchedule` and `serialScheduleInOrder`: turn an order of the allocations into a schedule. A move of your own can call them |
-| `solver.cpp` | the engine setup; register a move in `registerMoves()`. `engineConfig.construction.difficulty` orders the allocations for the start |
+| `solver.cpp` | the engine setup. `engineConfig.construction.difficulty` orders the allocations for the start |
 
 Build and test:
 

@@ -21,24 +21,6 @@ struct GroupSplitCost final : ClGlobalConstraint {
     explicit GroupSplitCost(double weight = kDefaultWeight)
         : ClGlobalConstraint("groupSplitCost", weight, kDefaultLevel) {}
 
-    // The raw cost of a whole solution, for ScoreCalculator.
-    static std::int64_t splits(const ContainerLoadingProblem& problem) {
-        std::vector<int> last(static_cast<std::size_t>(problem.groupCount), -1);
-        std::vector<int> places(static_cast<std::size_t>(problem.groupCount), 0);
-        for (std::size_t c = 0; c < problem.containers.size(); ++c) {
-            for (int item : problem.containers[c].items) {
-                const int group = problem.groupOf[static_cast<std::size_t>(item)];
-                if (group < 0 || last[static_cast<std::size_t>(group)] == static_cast<int>(c))
-                    continue;
-                last[static_cast<std::size_t>(group)] = static_cast<int>(c);
-                ++places[static_cast<std::size_t>(group)];
-            }
-        }
-        std::int64_t total = 0;
-        for (int count : places) total += count > 1 ? count - 1 : 0;
-        return total;
-    }
-
     void reset(const ContainerLoadingProblem& problem,
                const std::vector<std::vector<int>>& members_per_unit) override {
         const auto groups = static_cast<std::size_t>(problem.groupCount);

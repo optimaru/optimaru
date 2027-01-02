@@ -10,6 +10,7 @@ class WorkerLocationCountCost(_Scoped):
     """
 
     name = "worker_location_count_cost"
+    in_defaults = False
     label_en = "Worker location count"
     label_ko = "직원별 장소 근무 수"
     description_en = (

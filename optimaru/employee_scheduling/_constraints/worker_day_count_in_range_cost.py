@@ -12,6 +12,7 @@ class WorkerDayCountInRangeCost(_Scoped):
     """
 
     name = "worker_day_count_in_range_cost"
+    in_defaults = False
     label_en = "Worked days in a range"
     label_ko = "기간 내 근무일 수"
     description_en = (

@@ -8,8 +8,9 @@ none. A reward returns `0` or less. The engine applies the level, the weight and
 The steps follow a vehicle routing cost,
 [`latency_cost.hpp`](../optimaru/vehicle_routing/cpp/vrp/score/constraint/latency_cost.hpp).
 
-In **bin packing** the build lists the constraints for you: write the component and the Python spec, and
-skip step 3, step 4 and the list in step 5 ([its guide](use-cases/bin-packing/extending.md)).
+You add two files, the component and its Python spec. The build finds them by their names and writes the
+lists (`scripts/catalog.py`): `my_rule_cost.hpp` holds `MyRuleCost`, and so does `my_rule_cost.py`. A file
+with another ending is a helper.
 
 ## 1. Facts (only if the cost needs new input)
 
@@ -139,22 +140,20 @@ Employee scheduling can also describe a rule to a move that builds a worker's ro
 [`row_rules.hpp`](../optimaru/employee_scheduling/cpp/es/score/constraint/row_rules.hpp). No move in
 this repository reads it.
 
-## 3. Add it to the assembly
-
-Include the header in `constraints.hpp` and add one line to `defaultConstraints()`, in catalog order:
-
-```cpp
-assembly.emplace<MyRuleCost>();
-```
-
-Python can pick what this assembly holds. The [exceptions](extending.md#where-things-are) are employee
-scheduling's second catalog, `disruption_cost`, which every use case builds from its pick, and
-[a build's own constraints](build-extensions.md#constraints-beyond-the-default-assembly).
+## 3. Opt-in or on by default
 
 | Kind | `kDefaultWeight` | Effect |
 | --- | --- | --- |
-| Opt-in (right for most new constraints) | `0.0` | scores nothing until a caller gives it a weight. A unit constraint at weight 0 costs a move nothing. Skip step 4 |
-| On by default | above 0 | changes every default solve and the published scores. Do step 4 |
+| Opt-in (right for most new constraints) | `0.0` | scores nothing until a caller gives it a weight. A unit constraint at weight 0 costs a move nothing |
+| On by default | above 0 | changes every default solve, the scores the tests state and the published ones. See [Turn it on by default](use-cases/bed-allocation/extending.md#5-turn-it-on-by-default) in bed allocation's guide |
+
+Either way it is in `defaultConstraints()`, which is what Python can pick from, and in the full recompute
+`ScoreCalculator::score()` (`calculateScore()` in vehicle routing and pickup and delivery), which builds the
+same components from nothing. Two kinds are not in that set:
+
+- a component that needs settings to exist, and every opt-in constraint of employee scheduling. It says
+  `static constexpr bool kInDefaults = false;`, and its Python class `in_defaults = False`. Set both;
+- [a build's own constraints](build-extensions.md#constraints-beyond-the-default-assembly).
 
 A C++ caller edits the assembly by name: `weight()`, `soft()`, `drop()`, all in
 [`constraint_assembly.hpp`](../core/optimaru/score/constraint/constraint_assembly.hpp). A constraint may be
@@ -163,20 +162,7 @@ in their settings, and computes the raw cost once. A name held several times is 
 (`weight(name, instance, w)`, `drop_all(name)`), and its name alone throws. A reward (raw cost <= 0) never
 goes to the hard level.
 
-## 4. The full recompute (on-by-default costs only)
-
-`score_calculator.cpp` computes the score of a finished plan from nothing, and `<ns>_plugin_test`
-compares the default assembly with it, bit for bit. Add the raw cost there, multiplied by the
-component's `kDefaultWeight` (read the constant, do not copy the number). The test fails until both
-sides match.
-
-Vehicle routing's covers only its core constraints, but its tests still compare the default assembly
-with it, so a new default cost that charges those plans goes there too
-([its guide](use-cases/vehicle-routing/extending.md)). For the rest of the change, see
-[Turn it on by default](use-cases/bed-allocation/extending.md#5-turn-it-on-by-default) in bed
-allocation's guide.
-
-## 5. The Python spec
+## 4. The Python spec
 
 One class per file, in `optimaru/<uc>/_constraints/my_rule_cost.py`:
 
@@ -194,31 +180,27 @@ class MyRuleCost(Constraint):
     description_ko = "..."
 ```
 
-In `optimaru/<uc>/constraints.py` (bin packing: nothing, the build writes `_catalog.py`, which you commit):
-
-1. import the class;
-2. add an instance, `my_rule_cost = MyRuleCost()`;
-3. put it in `_DEFAULTS`, at the same position as in `defaultConstraints()`;
-4. add both names to `__all__`, which is sorted.
+`uv sync` then rewrites `optimaru/<uc>/_catalog.py`, which imports the class and makes its instance
+`my_rule_cost`. Commit that file with yours.
 
 The spec holds no level or weight: they come from `constraint_info()`.
 
-## 6. Tests
+## 5. Tests
 
-- **C++** (`<ns>_plugin_test.cpp`): one case calculated by hand, one that costs 0, and random moves
-  under `ScoreChecks::Full` with the constraint picked. Pick it twice in one of them.
-- **Python** (`tests/<uc>/test_constraint_specs.py`): update the expected `list_constraints()` and
-  `constraint_info()`. Pick the constraint, change its weight and level, and check that
-  `constraints.score(constraint_costs(...), picks)` equals the solver's score.
-  `tests/test_constraints_contract.py` already checks what all use cases share.
-- **Reference scorer**: seven use cases have an independent one in Python,
-  `tests/<uc>/reference_<uc>.py`. A maintainer adds the cost there after your pull request.
+- **C++** (`<ns>_plugin_test.cpp`) needs no line: it already walks at random with every constraint picked and
+  compares with a fresh calculation. Add a case where a cheaper path of yours (a delta, a preview) needs one.
+- **Python**, in a file of its own, `tests/<uc>/test_my_rule_cost.py`: cases calculated by hand, and a
+  solve with `full_assert=True` that picks it. `tests/test_constraints_contract.py` already checks what all
+  use cases share. No existing test lists the constraints, so an opt-in one changes none of them.
+- **Independent scorer**: every use case has a second, hand-written calculation of the default score,
+  `tests/<uc>/reference_<uc>.py` or `tests/<uc>/cpp/<ns>_reference.hpp`. An opt-in cost needs no line there;
+  a maintainer adds it after your pull request. One that is on by default goes there with it.
 
-## 7. Docs and the CP-SAT comparison
+## 6. Docs and the CP-SAT comparison
 
 - Add the constraint to the table in `docs/use-cases/<slug>/README.md`. It must equal
   `constraint_info()`.
-- Update `_core.pyi` and the use case's notebook in `examples/` if they list constraints.
+- Update the use case's notebook in `examples/` if it lists constraints.
 - Most CP-SAT models are in [external-solver](https://github.com/optimaru/external-solver), which is
   frozen, so a new cost has no CP-SAT side there. If the cost is on by default, say so in the pull
   request: `benchmarks/<slug>/` then compares two different objectives. The models of box sizing,

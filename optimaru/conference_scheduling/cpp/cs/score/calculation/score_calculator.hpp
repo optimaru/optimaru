@@ -10,70 +10,12 @@
 
 namespace cs {
 
-// The raw units of every constraint over the whole schedule. Each member has its constraint's
-// registry name. All are positive, the rewards too: their components negate them.
-struct Breakdown {
-    // Hard. The formulas are at the components (cs/score/constraint/).
-    std::int64_t talkTypeIncompatibilityCost = 0;         // max(duration, 1), slot and room
-    std::int64_t roomUnavailabilityCost = 0;              // duration
-    std::int64_t roomConflictCost = 0;                    // overlap minutes
-    std::int64_t speakerUnavailabilityCost = 0;           // duration per speaker
-    std::int64_t speakerConflictCost = 0;                 // overlap minutes per shared speaker
-    std::int64_t talkPrerequisiteTalksCost = 0;           // combined duration
-    std::int64_t talkMutuallyExclusiveTalksTagsCost = 0;  // tags x overlap
-    std::int64_t consecutiveTalksPauseCost = 0;           // combined duration
-    std::int64_t crowdControlRiskCost = 0;                // duration
-    std::int64_t speakerRequiredTimeslotTagsCost = 0;     // missing x duration
-    std::int64_t speakerProhibitedTimeslotTagsCost = 0;   // prevailing x minutes
-    std::int64_t talkRequiredTimeslotTagsCost = 0;
-    std::int64_t talkProhibitedTimeslotTagsCost = 0;
-    std::int64_t speakerRequiredRoomTagsCost = 0;
-    std::int64_t speakerProhibitedRoomTagsCost = 0;
-    std::int64_t talkRequiredRoomTagsCost = 0;
-    std::int64_t talkProhibitedRoomTagsCost = 0;
-
-    // Soft penalties.
-    std::int64_t themeTrackConflictCost = 0;                 // themes x overlap
-    std::int64_t themeTrackRoomChangeCost = 0;               // themes x combined duration
-    std::int64_t sectorConflictCost = 0;                     // sectors x overlap
-    std::int64_t audienceTypeThemeTrackConflictCost = 0;     // th x aud x overlap
-    std::int64_t contentAudienceLevelFlowViolationCost = 0;  // content x comb.
-    std::int64_t contentConflictCost = 0;                    // content x overlap
-    std::int64_t differentDayTalksCost = 0;                  // (themes + content) x combined
-    std::int64_t popularTalksRoomSizeCost = 0;               // combined duration
-    std::int64_t speakerPreferredTimeslotTagsCost = 0;       // missing x duration
-    std::int64_t speakerUndesiredTimeslotTagsCost = 0;       // prevailing x duration
-    std::int64_t talkPreferredTimeslotTagsCost = 0;
-    std::int64_t talkUndesiredTimeslotTagsCost = 0;
-    std::int64_t speakerPreferredRoomTagsCost = 0;
-    std::int64_t speakerUndesiredRoomTagsCost = 0;
-    std::int64_t talkPreferredRoomTagsCost = 0;
-    std::int64_t talkUndesiredRoomTagsCost = 0;
-    std::int64_t speakerMakespanCost = 0;  // (day span - 1) x 8h per speaker
-
-    // Soft rewards.
-    std::int64_t audienceTypeDiversityCost = 0;   // audiences x slot duration
-    std::int64_t audienceLevelDiversityCost = 0;  // slot duration
-    std::int64_t languageDiversityCost = 0;       // slot duration
-
-    // The totals at the components' default weights.
-    std::int64_t hardTotal() const;
-    std::int64_t softPenaltyTotal() const;
-    std::int64_t softRewardTotal() const;
-    Score toScore() const {
-        return Score{-hardTotal(), static_cast<double>(softRewardTotal() - softPenaltyTotal())};
-    }
-};
-
-// The conference-scheduling score as one full recompute, the reference for the tallies. Unassigned
-// talks contribute nothing. The formulas are at the components (cs/score/constraint/).
+// What the constraints need: the checks and the lookups. And the default score.
 class ScoreCalculator {
 public:
+    // The score of the default constraints, from nothing. Stored in schedule.score too. Unassigned
+    // talks contribute nothing.
     static Score score(ConferenceSchedule& schedule);
-    static Breakdown computeBreakdown(ConferenceSchedule& schedule);
-
-    // The same on a schedule that is already prepared; undefined on another.
-    static Breakdown breakdownOfPrepared(const ConferenceSchedule& schedule);
 
     // Checks the schedule, turns tags and languages into ids and fills the tables of
     // ConferenceSchedule. Runs once per schedule and must run before scoring.

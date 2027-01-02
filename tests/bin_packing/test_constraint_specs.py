@@ -102,10 +102,10 @@ def test_constraint_info_matches_the_raw_cost_metadata():
             row.default_weight,
             row.default_level,
         )
-        assert (entry["level_flippable"], entry["reward"]) == (True, False)
-        assert entry["global"] is (row.name == "used_bins_cost")
+        assert (entry["level_flippable"], entry["reward"]) == (row.level_flippable, row.reward)
         assert (entry["name"], entry["label"]) == (row.name, "")
         assert "medium_fold" not in entry  # no medium level in this domain
+    assert raw["used_bins_cost"]["global"] and not raw["bin_capacity_cost"]["global"]
 
 
 def test_constraint_costs_shapes():

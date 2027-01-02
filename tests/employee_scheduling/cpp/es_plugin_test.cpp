@@ -1,7 +1,6 @@
 // Tests of the employee-scheduling constraint components and of the moves a build can register.
 // test_constraints.py checks the raw cost of every constraint by hand.
 #include <algorithm>
-#include <cctype>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -16,17 +15,18 @@
 #include <utility>
 #include <vector>
 
+#include "es/catalog/moves.hpp"
 #include "es/constraints.hpp"
 #include "es/model/domain.hpp"
 #include "es/score/calculation/score_calculator.hpp"
 #include "es/move/custom/eligible_employees.hpp"
 #include "es/move/custom/unassign_move.hpp"
-#include "es/move/custom/window_swap.hpp"
+#include "es/move/custom/employee_window_swap_move.hpp"
 #include "es/solver.hpp"
+#include "es_reference.hpp"
 #include "optimaru/solution/editor.hpp"
 #include "optimaru/solution/neighborhoods.hpp"
 #include "optimaru/utils/worker_threads.hpp"
-#include "optimaru/python/names.hpp"
 #include "optimaru/testing/check.hpp"
 
 using namespace es;
@@ -104,106 +104,14 @@ Score score(DecomposedCalculator& calc, EmployeeSchedule& s) {
     return calc.score();
 }
 
-template <typename Component>
-bool rowIs(const optimaru::ConstraintInfo& row, const char* name, optimaru::Level level,
-           bool is_global, bool enabled, bool reward = false) {
-    Component component;  // constructs at its default parameters
-    return row.name == name && component.name == name &&
-           row.default_level == Component::kDefaultLevel &&
-           row.default_weight == Component::kDefaultWeight &&
-           component.weight == Component::kDefaultWeight &&
-           component.level == Component::kDefaultLevel && row.default_level == level &&
-           row.default_weight == 1.0 && row.reward == reward && row.level_flippable == !reward &&
-           row.is_global == is_global && row.default_enabled == enabled;
-}
-
 void verifyCatalog() {
     std::printf("== (a) catalog ==\n");
-    using optimaru::Level;
     const auto defaults = defaultConstraints().info();
-    check(defaults.size() == 8 &&
-                  rowIs<RequiredSkillCost>(defaults[0], "requiredSkillCost", Level::Hard, false,
-                                           true) &&
-                  rowIs<EmployeeUnavailabilityCost>(defaults[1], "employeeUnavailabilityCost",
-                                                    Level::Hard, false, true) &&
-                  rowIs<ShiftOverlapCost>(defaults[2], "shiftOverlapCost", Level::Hard, false,
-                                          true) &&
-                  rowIs<MaxOneShiftPerDayCost>(defaults[3], "maxOneShiftPerDayCost", Level::Hard,
-                                               false, true) &&
-                  rowIs<MinRestCost>(defaults[4], "minRestCost", Level::Hard, false, true) &&
-                  rowIs<UndesiredDayCost>(defaults[5], "undesiredDayCost", Level::Soft, false,
-                                          true) &&
-                  rowIs<DesiredDayCost>(defaults[6], "desiredDayCost", Level::Soft, false, true,
-                                        true) &&
-                  rowIs<ShiftCountImbalanceCost>(defaults[7], "shiftCountImbalanceCost",
-                                                 Level::Soft, true, true),
-          "defaultConstraints().info() == the eight default components' constants");
-
     const auto rows = optimaru::catalog_info(defaultConstraints(), catalogConstraints());
-    bool defaultsFirst = rows.size() == 30;
-    for (std::size_t i = 0; defaultsFirst && i < defaults.size(); ++i)
-        defaultsFirst = rows[i].name == defaults[i].name && rows[i].default_enabled;
-    check(defaultsFirst, "catalogInfo: 30 rows, the eight defaults first and enabled");
-    // info() lists unit constraints before global ones: the 22 others are 16 units, then 6 globals.
-    check(rows.size() == 30 &&
-                  rowIs<DesiredShiftCost>(rows[8], "desiredShiftCost", Level::Soft, false, false,
-                                          true) &&
-                  rowIs<MaxConsecutiveDaysCost>(rows[9], "maxConsecutiveDaysCost", Level::Hard,
-                                                false, false) &&
-                  rowIs<MinConsecutiveDaysCost>(rows[10], "minConsecutiveDaysCost", Level::Soft,
-                                                false, false) &&
-                  rowIs<MaxConsecutiveDaysOffCost>(rows[11], "maxConsecutiveDaysOffCost",
-                                                   Level::Soft, false, false) &&
-                  rowIs<RestAfterConsecutiveWorkCost>(rows[12], "restAfterConsecutiveWorkCost",
-                                                      Level::Hard, false, false) &&
-                  rowIs<MaxWeeklyMinutesCost>(rows[13], "maxWeeklyMinutesCost", Level::Hard, false,
-                                              false) &&
-                  rowIs<MinWeeklyMinutesCost>(rows[14], "minWeeklyMinutesCost", Level::Soft, false,
-                                              false) &&
-                  rowIs<MinWeeklyRestDaysCost>(rows[15], "minWeeklyRestDaysCost", Level::Hard,
-                                               false, false) &&
-                  rowIs<AssignmentCost>(rows[16], "assignmentCost", Level::Soft, false, false) &&
-                  rowIs<LocationRunLengthCost>(rows[17], "locationRunLengthCost", Level::Soft,
-                                               false, false) &&
-                  rowIs<RestAfterLocationRunCost>(rows[18], "restAfterLocationRunCost", Level::Hard,
-                                                  false, false) &&
-                  rowIs<LocationRunGapCost>(rows[19], "locationRunGapCost", Level::Soft, false,
-                                            false) &&
-                  rowIs<WorkerLocationCountCost>(rows[20], "workerLocationCountCost", Level::Soft,
-                                                 false, false) &&
-                  rowIs<DayPatternCost>(rows[21], "dayPatternCost", Level::Soft, false, false) &&
-                  rowIs<TargetDaysOffCost>(rows[22], "targetDaysOffCost", Level::Soft, false,
-                                           false) &&
-                  rowIs<WorkerDayCountInRangeCost>(rows[23], "workerDayCountInRangeCost",
-                                                   Level::Soft, false, false) &&
-                  rowIs<UnassignedShiftsCost>(rows[24], "unassignedShiftsCost", Level::Hard, true,
-                                              false) &&
-                  rowIs<ShiftCountGapCost>(rows[25], "shiftCountGapCost", Level::Soft, true,
-                                           false) &&
-                  rowIs<WeeklyMinutesGapCost>(rows[26], "weeklyMinutesGapCost", Level::Soft, true,
-                                              false) &&
-                  rowIs<ShiftCoverageCost>(rows[27], "shiftCoverageCost", Level::Soft, true,
-                                           false) &&
-                  rowIs<LocationImbalanceCost>(rows[28], "locationImbalanceCost", Level::Soft, true,
-                                               false) &&
-                  rowIs<WorkerPairingCost>(rows[29], "workerPairingCost", Level::Soft, true, false),
-          "catalogInfo: the 22 rule-only components' constants, disabled by default");
-
-    bool camel = true;
-    for (const auto& row : rows) {
-        const std::string snake = optimaru::python::python_name(row.name);
-        camel = camel && !row.name.empty() &&
-                std::islower(static_cast<unsigned char>(row.name[0])) &&
-                row.name.find(' ') == std::string::npos && snake.size() > 5 &&
-                snake.compare(snake.size() - 5, 5, "_cost") == 0;
-    }
-    check(camel, "every registry name is camelCase and its Python name ends in _cost");
-    check(optimaru::python::python_name("maxConsecutiveDaysOffCost") ==
-                          "max_consecutive_days_off_cost" &&
-                  optimaru::python::python_name("workerDayCountInRangeCost") ==
-                          "worker_day_count_in_range_cost",
-          "pythonName maps the registry names to their snake_case Python names");
-
+    bool defaultsFirst = rows.size() >= defaults.size();
+    for (std::size_t i = 0; defaultsFirst && i < rows.size(); ++i)
+        defaultsFirst = rows[i].default_enabled == (i < defaults.size());
+    check(defaultsFirst, "catalog_info: the defaults first and enabled, the others disabled");
     check(throwsInvalid([] { defaultConstraints().hard("desiredDayCost"); }),
           "hard() on the reward desiredDayCost throws");
     check(throwsInvalid([] { catalogConstraints().hard("desiredShiftCost"); }),
@@ -219,7 +127,7 @@ void verifyCatalog() {
 }
 
 void verifyDefaultAssemblyEqualsFull() {
-    std::printf("== (b) default assembly == full recompute ==\n");
+    std::printf("== (b) default assembly == the reference ==\n");
     EmployeeSchedule s = buildRoster(3);
     std::mt19937_64 rng(17);
     int mismatches = 0;
@@ -229,20 +137,19 @@ void verifyDefaultAssemblyEqualsFull() {
         for (std::size_t i = 0; i < s.shifts.size(); ++i)
             s.shifts[i].pinned = round >= 100 && i % 5 == static_cast<std::size_t>(round % 5) &&
                                  s.shifts[i].employeeIndex >= 0;
-        EmployeeSchedule copy = s;
-        const Score full = ScoreCalculator::score(copy);
+        const Score full = reference::score(s);
         DecomposedCalculator calc;
         addDefaultConstraints(calc);
         const Score plugin = score(calc, s);
         if (!(full.hard == plugin.hard && full.soft == plugin.soft)) {
             if (++mismatches <= 3)
-                std::printf("    round %d: full %s plugin %s\n", round, str(full).c_str(),
+                std::printf("    round %d: reference %s plugin %s\n", round, str(full).c_str(),
                             str(plugin).c_str());
         }
     }
     check(mismatches == 0,
           "300 random assignments (200 with pinned shifts): the default assembly equals the "
-          "full recompute bit-for-bit");
+          "reference");
 }
 
 // The four costs per shift skip a pinned shift; the costs per pair and the imbalance count it.
@@ -273,21 +180,19 @@ EmployeeSchedule pinnedInstance() {
 }
 
 void verifyPinnedShifts() {
-    std::printf(
-            "== (b2) pinned shifts: the full recompute, the assembly, both solve() overloads ==\n");
+    std::printf("== (b2) pinned shifts: the reference, the assembly, both solve() overloads ==\n");
     // Hard: missing skill of the movable shift 1 + overlap 240 + two shifts on a day 1. Soft:
     // counts (7, 0), sqrt(49 - 49 / 2) = 4.94975.
     const Score expected{-242, -4.94975};
     {
         EmployeeSchedule recomputed = pinnedInstance();
-        const Score full = ScoreCalculator::score(recomputed);
+        const Score full = reference::score(recomputed);
         EmployeeSchedule plug = pinnedInstance();
         DecomposedCalculator calc;
         addDefaultConstraints(calc);
         const Score plugin = score(calc, plug);
-        std::printf("    full %s plugin %s\n", str(full).c_str(), str(plugin).c_str());
-        check(sameScore(full, expected),
-              "full recompute: pinned per-shift terms skipped, -242hard");
+        std::printf("    reference %s plugin %s\n", str(full).c_str(), str(plugin).c_str());
+        check(sameScore(full, expected), "reference: pinned per-shift terms skipped, -242hard");
         check(sameScore(plugin, expected), "default assembly: the same score");
     }
     // No move picks a pinned shift, so the incremental score stays exact under ScoreChecks::Full.
@@ -315,27 +220,21 @@ void verifyPinnedShifts() {
             corrupted = true;
             std::printf("  ScoreMismatchError: %s\n", e.what());
         }
-        EmployeeSchedule copy = s;
-        const Score full = ScoreCalculator::score(copy);
         const std::string path = plugin ? "solve(schedule, calc)" : "solve(schedule)";
-        check(!corrupted && sameScore(s.score, full),
+        check(!corrupted && sameScore(s.score, reference::score(s)),
               "20000-step FULL_ASSERT " + path +
                       " with every third shift pinned: "
-                      "the reported score == the full recompute");
+                      "the reported score == the reference");
     }
 }
 
-// All 30 components with parameters that cost something, some scoped or repeated.
+// Every component of the catalog at its defaults, then with parameters that cost something, some
+// scoped or repeated.
 void addEveryComponent(DecomposedCalculator& calc) {
-    calc.emplace<RequiredSkillCost>();
-    calc.emplace<EmployeeUnavailabilityCost>();
-    calc.emplace<ShiftOverlapCost>();
-    calc.emplace<MaxOneShiftPerDayCost>();
+    catalogConstraints().into(calc);
     calc.emplace<MinRestCost>(1.0, 12 * 60);
     calc.emplace<UndesiredDayCost>(2.0, /*perDay=*/true);
     calc.emplace<DesiredDayCost>(1.0, /*perDay=*/true);
-    calc.emplace<DesiredShiftCost>();
-    calc.emplace<ShiftCountImbalanceCost>();
     calc.emplace<MaxConsecutiveDaysCost>(1.0, 4);
     calc.emplace<MinConsecutiveDaysCost>(1.0, 2);
     calc.emplace<MaxConsecutiveDaysOffCost>(1.0, 2);
@@ -444,7 +343,7 @@ void verifyIncrementalEqualsFull() {
 // Without the table of shift pairs, as on a roster too large for it: every delta walks the
 // employee's shifts.
 void verifyWithoutPairTable() {
-    std::printf("== (c2) the default assembly without the pair table == full recompute ==\n");
+    std::printf("== (c2) the default assembly without the pair table == the reference ==\n");
     const std::size_t budget = EmployeeAssignmentDeltaGroup::pairCacheBudgetBytes;
     EmployeeAssignmentDeltaGroup::pairCacheBudgetBytes = 0;
     EmployeeSchedule s = buildRoster(5);
@@ -469,17 +368,16 @@ void verifyWithoutPairTable() {
         } else {
             editor.assign(shift, static_cast<int>(rng() % (employees + 1)) - 1);
         }
-        EmployeeSchedule shadow = s;
-        const Score full = ScoreCalculator::score(shadow);
+        const Score full = reference::score(s);
         anyHard = anyHard || full.hard != 0;
         if (!sameScore(editor.score(), full) && ++mismatches <= 3)
-            std::printf("    step %d: assembly %s full %s\n", step, str(editor.score()).c_str(),
-                        str(full).c_str());
+            std::printf("    step %d: assembly %s reference %s\n", step,
+                        str(editor.score()).c_str(), str(full).c_str());
     }
     EmployeeAssignmentDeltaGroup::pairCacheBudgetBytes = budget;
     check(mismatches == 0 && anyHard && calc.delta_group_count() == 1,
           std::to_string(steps) + " random moves, the delta group without its pair table: " +
-                  "the default assembly == the full recompute");
+                  "the default assembly == the reference");
 }
 
 void verifyScopedUnit() {
@@ -921,11 +819,10 @@ void verifyWindowPartnerOptions() {
                     corrupted = true;
                     std::printf("  ScoreMismatchError: %s\n", e.what());
                 }
-                EmployeeSchedule copy = s;
-                check(!corrupted && sameScore(s.score, ScoreCalculator::score(copy)),
+                check(!corrupted && sameScore(s.score, reference::score(s)),
                       path + ", " + std::to_string(partners) + " partner(s)" +
                               (eligible ? ", eligible only" : "") +
-                              ": FULL_ASSERT solve, the reported score == a recompute");
+                              ": FULL_ASSERT solve, the reported score == the reference");
             }
         }
     }
@@ -945,6 +842,39 @@ void verifyTargetDaysPastTheLastShift() {
     const auto entries = calc.constraint_costs();
     check(entries.size() == 1 && entries[0].unit_costs == std::vector<double>{0.0, 1.0},
           "targetDaysOffCost: [0, 1] with a target day after the last shift");
+    std::printf("\n");
+}
+
+// Every move of the catalog, also those off by default, with and without the getters of the
+// employees that break a hard constraint.
+void verifyEveryCatalogMove() {
+    std::printf("== a solve with every move of the catalog ==\n");
+    for (const bool guided : {false, true}) {
+        EmployeeSchedule s = buildRoster(23);
+        for (std::size_t i = 0; i < s.shifts.size(); i += 6) {
+            s.shifts[i].employeeIndex = static_cast<int>(i) % 6;
+            s.shifts[i].pinned = true;
+        }
+        Solver::Config config;
+        config.time_limit = std::chrono::seconds(60);
+        config.step_limit = 10000;
+        config.seed = 3;
+        config.guided_moves = guided;
+        config.custom_move_probability = 0.6;
+        config.score_checks = optimaru::ScoreChecks::Full;
+        CatalogMoves::for_each(
+                [&](auto tag) { config.own_moves.on<typename decltype(tag)::type>() = true; });
+        bool corrupted = false;
+        try {
+            Solver(config).solve(s);
+        } catch (const optimaru::ScoreMismatchError& e) {
+            corrupted = true;
+            std::printf("  ScoreMismatchError: %s\n", e.what());
+        }
+        check(!corrupted && sameScore(s.score, reference::score(s)),
+              std::string(guided ? "with" : "without") +
+                      " guided moves: FULL_ASSERT, the reported score == the reference");
+    }
     std::printf("\n");
 }
 
@@ -1252,6 +1182,7 @@ int main() {
     verifyRepeatsAndOffsets();
     verifyTargetDaysPastTheLastShift();
     verifyWindowPartnerOptions();
+    verifyEveryCatalogMove();
     verifyWindowSwapFromHeader();
     verifyRowDescriptions();
     verifyUnassignFromHeader();

@@ -3,7 +3,9 @@
 
 #include <utility>
 
+#include "ms/catalog/moves.hpp"
 #include "ms/model/domain.hpp"
+#include "optimaru/move/custom/own_moves.hpp"
 #include "optimaru/score/calculation/decomposed_objective.hpp"
 #include "optimaru/solution/editor.hpp"
 #include "optimaru/solver_config.hpp"
@@ -33,6 +35,9 @@ public:
         // = off. Tuned on the benchmark at 10 s: at 1.0 the search loses starts it needs on the way
         // to better schedules.
         double day_fit_value_probability = 0.8;
+
+        // The moves of move/custom/, each with its own switch.
+        optimaru::OwnMoves<CatalogMoves> own_moves;
     };
 
     Solver() = default;

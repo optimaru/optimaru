@@ -3,7 +3,9 @@
 
 #include <utility>
 
+#include "ba/catalog/moves.hpp"
 #include "ba/model/domain.hpp"
+#include "optimaru/move/custom/own_moves.hpp"
 #include "optimaru/score/calculation/decomposed_objective.hpp"
 #include "optimaru/solution/editor.hpp"
 #include "optimaru/solver_config.hpp"
@@ -28,8 +30,9 @@ public:
         double nearby_probability = 0.4;
         int nearby_size = 20;
 
-        // KempeChainMove (move/custom/kempe_chain.hpp): two beds trade the stays that share nights.
-        bool kempe_chain_moves = true;
+        // The moves of move/custom/, each with its own switch:
+        // own_moves.on<KempeChainMove>() = false.
+        optimaru::OwnMoves<CatalogMoves> own_moves;
     };
 
     Solver() = default;
@@ -49,6 +52,13 @@ public:
 
 private:
     Config config_;
+};
+
+// What a move's `from(context)` can read (optimaru/move/custom/own_moves.hpp).
+struct MoveContext {
+    const Solver::Config& config;
+    const BedPlan& plan;                                       // prepared
+    const optimaru::DecomposedObjective<BedPlan>& calculator;  // who is in a bed: members_of(bed)
 };
 
 }  // namespace ba

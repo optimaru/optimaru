@@ -1,76 +1,20 @@
-#ifndef ES_MOVE_CUSTOM_WINDOW_SWAP_HPP
-#define ES_MOVE_CUSTOM_WINDOW_SWAP_HPP
-
-// The window swap move, in a header so that a build's own moves (docs/build-extensions.md) can
-// register it with other options, beside the one of solver.cpp.
-//
-// The solver passes getters for the employees with a hard violation and for their shifts. A build
-// that does not see the calculator uses noPenalizedEmployees() and noShiftsOf(): every seed shift
-// is then a uniform draw. A getter returns a reference, so the list must outlive the call: a lambda
-// that returns a vector by value compiles, but the move then reads a destroyed temporary.
+#ifndef ES_MOVE_CUSTOM_EMPLOYEE_WINDOW_SWAP_MOVE_HPP
+#define ES_MOVE_CUSTOM_EMPLOYEE_WINDOW_SWAP_MOVE_HPP
 
 #include <algorithm>
 #include <cstdint>
-#include <functional>
 #include <memory>
 #include <random>
 #include <utility>
 #include <vector>
 
 #include "es/model/domain.hpp"
+#include "es/move/custom/penalized_employees.hpp"
 #include "optimaru/score/score.hpp"
 #include "optimaru/move/custom/operators.hpp"
 #include "optimaru/utils/random.hpp"
 
 namespace es {
-
-// The employees with a hard violation, and the shifts of one employee.
-using PenalizedGetter = std::function<const std::vector<int>&()>;
-using ShiftsOfGetter = std::function<const std::vector<int>&(int)>;
-
-// Getters for a move registered without the calculator.
-inline PenalizedGetter noPenalizedEmployees() {
-    return []() -> const std::vector<int>& {
-        static const std::vector<int> none;
-        return none;
-    };
-}
-inline ShiftsOfGetter noShiftsOf() {
-    return [](int) -> const std::vector<int>& {
-        static const std::vector<int> none;
-        return none;
-    };
-}
-
-// Moves never pick a pinned shift.
-inline bool pinnedShift(const EmployeeSchedule& schedule, int i) {
-    return i >= 0 && schedule.shifts[i].pinned;
-}
-
-// A movable shift: with `probability` one of a random employee with a hard violation, if there is
-// one, else a uniform draw. -1 when every shift is pinned.
-inline int randomShiftFromHotEmployee(const EmployeeSchedule& schedule,
-                                      const PenalizedGetter& penalized,
-                                      const ShiftsOfGetter& shiftsOf, std::mt19937_64& rng,
-                                      double probability) {
-    if (schedule.shifts.empty()) return -1;
-    const std::vector<int>& hot = penalized();
-    if (!hot.empty() && optimaru::random_unit(rng) < probability) {
-        const std::vector<int>& list = shiftsOf(hot[rng() % hot.size()]);
-        if (!list.empty()) {
-            const int s = list[rng() % list.size()];
-            if (!pinnedShift(schedule, s)) return s;
-        }
-    }
-    const int n = static_cast<int>(schedule.shifts.size());
-    for (int t = 0; t < 8; ++t) {
-        const int s = static_cast<int>(rng() % static_cast<std::uint64_t>(n));
-        if (!pinnedShift(schedule, s)) return s;
-    }
-    for (int s = 0; s < n; ++s)
-        if (!pinnedShift(schedule, s)) return s;
-    return -1;  // every shift is pinned
-}
 
 // Two employees swap all their movable shifts in a window of days around a seed shift, which mostly
 // belongs to an employee with a hard violation. One batch.
@@ -84,6 +28,21 @@ inline int randomShiftFromHotEmployee(const EmployeeSchedule& schedule,
 //     are not checked, the score counts their violations.
 class EmployeeWindowSwapMove final : public optimaru::MoveOperator<EmployeeSchedule> {
 public:
+    static constexpr const char* kSetting = "employee_window";
+    static constexpr bool kDefaultOn = true;
+    static constexpr const char* kDescription =
+            "Two employees swap all their shifts of a few days. Needs custom_moves.guided.";
+
+    template <typename Context>
+    static std::unique_ptr<EmployeeWindowSwapMove> from(const Context& context) {
+        const auto& config = context.config;
+        if (!config.guided_moves) return nullptr;
+        return std::make_unique<EmployeeWindowSwapMove>(
+                context.schedule, config.employee_window_max_days, config.employee_window_partners,
+                config.employee_window_eligible_partners ? context.eligible : nullptr,
+                context.penalized, context.shiftsOf);
+    }
+
     // `eligible` is buildEligibleEmployees of the schedule, or nullptr for partners from everyone.
     // `schedule` has the same shifts as the one the editor works on (the move keeps them by day),
     // and the getters return valid indices of it.
@@ -267,4 +226,4 @@ private:
 
 }  // namespace es
 
-#endif  // ES_MOVE_CUSTOM_WINDOW_SWAP_HPP
+#endif  // ES_MOVE_CUSTOM_EMPLOYEE_WINDOW_SWAP_MOVE_HPP

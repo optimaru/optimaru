@@ -15,8 +15,8 @@
 namespace vrp {
 
 // Bases and helpers of the constraint components. A unit is a vehicle and its members are its
-// visits in route order. visitGroupCost and unassignedVisitsCost are globals; all others derive
-// from detail::PerVehicleConstraint.
+// visits in route order. A sum over the vehicles derives from detail::PerVehicleConstraint, a
+// constraint that belongs to no single route from VrpGlobalConstraint.
 //
 // A component must not read the derived fields of a visit (vehicleIndex, arrivalTime): walkRoute
 // below computes the arrivals from the member order, so that a cost depends on (solution, unit,

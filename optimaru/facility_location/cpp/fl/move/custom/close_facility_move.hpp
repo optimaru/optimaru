@@ -24,6 +24,19 @@ namespace fl {
 // change move.
 class CloseFacilityMove final : public optimaru::BatchMove<FacilityLocationProblem> {
 public:
+    static constexpr const char* kSetting = "close_facility";
+    static constexpr bool kDefaultOn = true;
+    static constexpr const char* kDescription = "empty one used facility in a single step.";
+
+    // nullptr without a list of other facilities (close_facility_keep = 0).
+    template <typename Context>
+    static std::unique_ptr<CloseFacilityMove> from(const Context& context) {
+        if (context.keep <= 0) return nullptr;
+        return std::make_unique<CloseFacilityMove>(
+                context.nearest.facilities(context.keep), context.keep,
+                context.config.close_facility_migrate_probability);
+    }
+
     // `preference`: the `keep` nearest facilities per consumer (buildFacilityPreference).
     CloseFacilityMove(std::shared_ptr<std::vector<int>> preference, int keep,
                       double migrateProbability)

@@ -6,7 +6,9 @@
 #include <memory>
 #include <utility>
 
+#include "pdp/catalog/moves.hpp"
 #include "pdp/model/domain.hpp"
+#include "optimaru/move/custom/own_moves.hpp"
 #include "optimaru/score/calculation/decomposed_objective.hpp"
 #include "optimaru/solution/editor.hpp"
 #include "optimaru/settings.hpp"
@@ -14,6 +16,8 @@
 #include "optimaru/solver_config.hpp"
 
 namespace pdp {
+
+class RequestGroups;
 
 // Solves a pickup-and-delivery plan with optimaru::Solver, with operators whose unit is the request
 // instead of the stop:
@@ -60,15 +64,13 @@ public:
         double cross_exchange_weight = 0.0;
         int cross_exchange_max_run = 3;
 
-        // PairRelocateMove (pair_moves) and PairExchangeMove.
-        bool pair_moves = true;
-        bool pair_exchange_moves = true;
-        // Exchange takes too many steps on small instances. Only with at least this many stops; 0 =
-        // always.
+        // PairExchangeMove takes too many steps on small instances. Only with at least this many
+        // stops; 0 = always.
         int pair_exchange_min_nodes = 300;
-        // The share of pair moves that repair a broken request, when one is found.
+        // PairRelocateMove: the share of its moves that repair a broken request, when one is
+        // found.
         double pair_repair_probability = 0.7;
-        // The share of the other pair moves that unassign the request.
+        // The share of its other moves that unassign the request.
         double pair_assignment_probability = 0.1;
 
         // requestRuinRecreate: takes up to request_ruin_max_requests requests out and puts each
@@ -105,6 +107,10 @@ public:
         bool driving_time_nearby = true;
         int driving_time_nearby_size = 20;
         double driving_time_nearby_probability = 0.8;
+
+        // The moves of move/custom/*_move.hpp, each with its own switch:
+        // own_moves.on<PairRelocateMove>() = false.
+        optimaru::OwnMoves<CatalogMoves> own_moves;
     };
 
     Solver() = default;
@@ -134,6 +140,13 @@ public:
 
 private:
     Config config_;
+};
+
+// What a move's `from(context)` can read (optimaru/move/custom/own_moves.hpp).
+struct MoveContext {
+    const Solver::Config& config;
+    const PdpRoutePlan& plan;                            // after the construction
+    const std::shared_ptr<const RequestGroups>& groups;  // move/custom/request_insertion.hpp
 };
 
 // Checks the indices; checkProfileRequestIndices runs it first. Throws std::invalid_argument

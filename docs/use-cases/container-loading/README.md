@@ -254,7 +254,7 @@ A field that acts only through a cost is refused with `ValueError` when your `co
 ## Search
 
 - **Start**: largest first. Each box goes to the first container that takes it without breaking a rule. What leaves last goes in first. Optional and low-priority boxes, and boxes with a `max_load_on_top`, go in late. Groups stay together. `time_limit_seconds=0` returns this.
-- **Moves**: the engine's moves on the loading orders, ruin and recreate, and four moves of this use case.
+- **Moves**: the engine's moves on the loading orders, ruin and recreate, and the moves of this use case.
 
 | Setting | Default | What it does |
 |---|---|---|
@@ -307,13 +307,13 @@ These 8 constraints belong to the optimaru Enterprise edition. `optimaru.contain
 | Constraint | Default level | Parameters | What one unit of cost is |
 | --- | --- | --- | --- |
 | `center_of_gravity_height_cost` | soft | `max_height_ratio` | Per used container, the height of the load's centre of gravity above max_height_ratio of the container's height (0 = count every millimetre), so that heavy items ride low. One unit of cost is one millimetre; 0 means every load's centre of gravity is low enough. |
-| `heavy_on_top_cost` | soft | none | Weight by which an item outweighs the lightest item it rests on, for loads that should go heaviest first even where the stacking limits allow otherwise. One unit of cost is one unit of weight; 0 means no item rests on a lighter one. |
-| `preferred_orientation_cost` | soft | `items` | Items in items placed rotated from their given orientation, for goods that may be turned but are better shipped as they are (labels facing out, upright). One unit of cost is one turned item; 0 means every listed item keeps its orientation. |
 | `group_contiguity_cost` | soft | none | Per container and group (an item's group), the separate clusters of the group's placed items beyond one. Two items are in one cluster when they touch, face to face with a positive contact area, directly or through other items of the group, so that an order or a store aisle comes off the truck in one piece. One unit of cost is one extra cluster; 0 means every group stands together. |
 | `group_mixing_cost` | hard | `max_distinct` | Per container, the distinct groups (an item's group) among its placed items beyond max_distinct (default 1: consignments are not mixed). Items without a group are not counted. One unit of cost is one group too many; 0 means no container mixes more than max_distinct groups. |
+| `heavy_on_top_cost` | soft | none | Weight by which an item outweighs the lightest item it rests on, for loads that should go heaviest first even where the stacking limits allow otherwise. One unit of cost is one unit of weight; 0 means no item rests on a lighter one. |
 | `max_containers_cost` | hard | `value` | Containers that hold at least one placed item beyond value, for a fixed number of trucks or dock slots. One unit of cost is one container too many; 0 means at most value containers are in use. |
-| `used_height_cost` | soft | none | Per used container, the highest point of the load: the largest top (z plus placed height) of its placed items, so that loads stay low and stable. One unit of cost is one millimetre; 0 only for an empty container. |
 | `mixed_support_cost` | soft | none | Placed items above the floor that rest on more than one item (their base meets the tops of two or more items with a positive area), for column stacking: a stack that stands on one item does not shift when its neighbours settle. One unit of cost is one such item; 0 means every stacked item stands on a single item. |
+| `preferred_orientation_cost` | soft | `items` | Items in items placed rotated from their given orientation, for goods that may be turned but are better shipped as they are (labels facing out, upright). One unit of cost is one turned item; 0 means every listed item keeps its orientation. |
+| `used_height_cost` | soft | none | Per used container, the highest point of the load: the largest top (z plus placed height) of its placed items, so that loads stay low and stable. One unit of cost is one millimetre; 0 only for an empty container. |
 
 ## Starting from an existing solution
 
@@ -344,12 +344,12 @@ again = cl.solve(with_initial_solution(model, solved), time_limit_seconds=1.0, r
 | `model/domain.hpp` | the problem and its `optimaru::SolutionTraits` (**sequence** shape: each container's loading order) |
 | `score/calculation/packing.hpp`, `.cpp` | the decoder, `decode()`, and the costs of one decoded container |
 | `score/calculation/packing_cache.hpp` | `PackingCache`: a container is decoded once for all constraints |
-| `score/calculation/score_calculator.cpp` | the input checks, and the full recompute the components are checked against |
+| `score/calculation/score_calculator.cpp` | the input checks, the derived fields, and the score of a finished loading built from nothing |
 | `score/constraint/` | one component per constraint; `common.hpp` has the bases |
-| `constraints.hpp` | the default set, `defaultConstraints()` |
+| `constraints.hpp` | `defaultConstraints()`: the default set, made from these files |
 | `construct/construction.cpp` | the start: another order or rule goes here |
-| `move/custom/` | the four moves; copy one for a move of your own |
-| `solver.cpp` | the engine setup; register a move in `registerMoves()` and give it a case in `cl_test` |
+| `move/custom/` | one move per file, each with its switch in `custom_moves`. Copy one for a move of your own: the build registers it, and `cl_plugin_test` checks its scores |
+| `solver.cpp` | the engine setup |
 
 **Changing the placement rule.** `decode()` may depend only on the problem's facts, the container and the list, and item *k*'s place only on the items before it. `cl_test` checks both on random lists.
 

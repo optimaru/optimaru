@@ -13,9 +13,9 @@
 
 namespace pjs {
 
-// Bases of the four constraints. Each cost reads dates or modes across the whole schedule: one
+// Bases of the constraints. Each cost reads dates or modes across the whole schedule: one
 // changed allocation shifts the dates of all its successors, and with them the resource use, the
-// delays and the makespan. So there is no unit, all four are globals with one total, and they share
+// delays and the makespan. So there is no unit, all are globals with one total, and they share
 // one context, ScheduleDates, which follows the dates only where they move.
 //
 // Every component needs ScoreCalculator::prepare(schedule) to have run. A constraint of your own

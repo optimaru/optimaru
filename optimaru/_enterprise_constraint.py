@@ -10,7 +10,7 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any, ClassVar, NoReturn
 
-from ._constraint import Constraint, Disruption, is_bool
+from ._constraint import Constraint, is_bool
 
 __all__ = ["EnterpriseConstraint", "EnterpriseOnlyError", "enterprise_constraints"]
 
@@ -145,6 +145,7 @@ class EnterpriseConstraint(Constraint, abstract=True):
     the Enterprise edition uses for knobs left at None; ``units`` says what one unit of raw cost is.
     """
 
+    in_defaults: ClassVar[bool] = False
     edition: ClassVar[str] = "enterprise"
     #: Whether this build scores the constraint. The Enterprise edition sets it on the classes it has a C++
     #: component for.
@@ -188,14 +189,6 @@ def enterprise_constraints(namespace: Mapping[str, Any]) -> list[EnterpriseConst
     them as ``enterprise_constraints()``; ``get_constraints()`` leaves them out.
     """
     return [value for value in namespace.values() if isinstance(value, EnterpriseConstraint)]
-
-
-def default_set(namespace: Mapping[str, Any]) -> tuple[Constraint, ...]:
-    """The ready-made instances in a ``_catalog`` module that a solve scores unless told otherwise: all but the
-    Enterprise constraints and the disruption cost, which needs a reference plan.
-    """
-    specs = [value for value in namespace.values() if isinstance(value, Constraint)]
-    return tuple(spec for spec in specs if not isinstance(spec, (EnterpriseConstraint, Disruption)))
 
 
 def refuse_enterprise_picks(constraints: Iterable[Any] | None) -> None:

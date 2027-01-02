@@ -1,22 +1,19 @@
 #ifndef MNT_MOVE_CUSTOM_INSERT_JOB_MOVE_HPP
 #define MNT_MOVE_CUSTOM_INSERT_JOB_MOVE_HPP
 
+#include <memory>
 #include <random>
 #include <utility>
 #include <vector>
 
 #include "mnt/model/domain.hpp"
+#include "mnt/move/custom/date_windows.hpp"
+#include "mnt/score/constraint/common.hpp"
 #include "optimaru/move/custom/batch_move.hpp"
 #include "optimaru/score/calculation/decomposed_objective.hpp"
 #include "optimaru/utils/random.hpp"
 
 namespace mnt {
-
-// Per job the first and the last start date worth proposing, as indices into
-// MaintenanceSchedule::startDates (see buildDateWindows in solver.cpp).
-struct DateWindows {
-    std::vector<int> lo, top;
-};
 
 // A job goes to a date of its window, on its own crew or another one, and the crew's jobs in its
 // way are pushed: those that start on that date or later go later, those that started before go
@@ -28,6 +25,22 @@ struct DateWindows {
 // jobs of one length.
 class InsertJobMove final : public optimaru::BatchMove<MaintenanceSchedule> {
 public:
+    static constexpr const char* kSetting = "insert_job";
+    static constexpr bool kDefaultOn = true;
+    // Against 1 for change and swap together.
+    static constexpr double kWeight = 0.3;
+    static constexpr const char* kDescription =
+            "a job goes to another date, on its crew or another one, "
+            "and the crew's jobs in its way are pushed earlier or later.";
+
+    // nullptr without crewConflictCost: there is no room to make.
+    template <typename Context>
+    static std::unique_ptr<InsertJobMove> from(const Context& context) {
+        if (context.calculator.template shared_context<CrewDays>() == nullptr) return nullptr;
+        return std::make_unique<InsertJobMove>(context.calculator,
+                                               buildDateWindows(context.schedule));
+    }
+
     // `calculator` tells who is where and must outlive the move.
     InsertJobMove(const optimaru::DecomposedObjective<MaintenanceSchedule>& calculator,
                   DateWindows windows)

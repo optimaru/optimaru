@@ -10,6 +10,7 @@ class MaxConsecutiveDaysOffCost(_Scoped):
     """
 
     name = "max_consecutive_days_off_cost"
+    in_defaults = False
     label_en = "Max days off in a row"
     label_ko = "최대 연속 휴무일"
     description_en = (

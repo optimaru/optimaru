@@ -12,6 +12,16 @@ namespace es {
 struct WorkerPairingCost final : EsGlobalConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
+    static constexpr bool kInDefaults = false;
+
+    template <typename Params>
+    static std::unique_ptr<WorkerPairingCost> from(const Params& params) {
+        return std::make_unique<WorkerPairingCost>(
+                kDefaultWeight, params.get("anchor", -1), params.get("paired", -1),
+                params.get("bucket_days", std::vector<int>{}),
+                params.get("bucket_locations", std::vector<std::string>{}),
+                params.get("penalty", false));
+    }
 
     explicit WorkerPairingCost(double weight = kDefaultWeight, int anchor = -1, int paired = -1,
                                std::vector<int> bucketDays = {},

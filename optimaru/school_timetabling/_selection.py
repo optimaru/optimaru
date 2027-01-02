@@ -22,7 +22,7 @@ if not _WEIGHT_FIELDS <= _SOFT_DEFAULTS.keys():
 
 
 def soft_weights(weights: "canon.ObjectiveWeights | Mapping[str, float] | None" = None) -> dict[str, float]:
-    """The weight of every soft constraint, by name in catalog order.
+    """The weight of every soft constraint, by name in list_constraints() order.
 
     From an `ObjectiveWeights` (None = the defaults); a soft constraint without a field there takes its default
     weight. From a mapping, the weights of a selection: a name left out weighs 0, and one that is not a soft

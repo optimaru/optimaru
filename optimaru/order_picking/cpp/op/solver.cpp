@@ -7,7 +7,6 @@
 
 #include "op/model/layout.hpp"
 #include "op/constraints.hpp"
-#include "op/move/custom/order_consolidate_move.hpp"
 #include "op/score/calculation/score_calculator.hpp"
 #include "optimaru/solver.hpp"
 #include "optimaru/settings.hpp"
@@ -57,24 +56,12 @@ optimaru::Settings buildEngineConfig(const Solver::Config& config,
     return engineConfig;
 }
 
-// The use case's own moves (in Python: config.custom_moves), entries of the step's move table
-// (core/optimaru/move/move_table.hpp). To add one: write it in move/custom/ and register it here,
-// behind a switch of the Config.
-void registerMoves(optimaru::Solver<OrderPickingSolution>& engine, const Solver::Config& config,
-                   const DecomposedCalculator& calculator) {
-    // Null when the caller's assembly has none of the four components that keep the tables.
-    const auto* loads = calculator.shared_context<detail::TrolleyLoads>();
-    if (config.order_consolidate_moves && loads != nullptr) {
-        engine.add_move_operator(std::make_unique<OrderConsolidateMove>(loads));
-    }
-}
-
 // The search of both solve() overloads, on the default assembly or the caller's.
 void runEngine(const Solver::Config& config, OrderPickingSolution& solution,
                DecomposedCalculator& calculator) {
     optimaru::Solver<OrderPickingSolution> engine(buildEngineConfig(config, solution));
     if (config.stop_flag) engine.share_stop_flag(config.stop_flag);
-    registerMoves(engine, config, calculator);
+    optimaru::add_own_moves(engine, config, MoveContext{config, solution, calculator});
     engine.solve(solution, calculator);
 }
 
@@ -88,8 +75,8 @@ void Solver::solve(OrderPickingSolution& solution) {
     }
     optimaru::check_config(config_);
 
-    // Parallel starts of this solver, not the engine's: the order-consolidation move reads its own
-    // start's calculator.
+    // Parallel starts of this solver, not the engine's: a move may read its own start's
+    // calculator.
     {
         // Every distance of the search is a lookup in one table, which the starts share.
         const ActiveDistances distances(solution);
@@ -102,8 +89,8 @@ void Solver::solve(OrderPickingSolution& solution) {
                 });
     }
 
-    // The final score: a full recompute on the best solution, off the layout and not the solve's
-    // table. It also refreshes the derived fields.
+    // The final score of the best solution, off the layout and not the solve's table. It also
+    // refreshes the derived fields.
     solution.score = ScoreCalculator::score(solution);
 }
 

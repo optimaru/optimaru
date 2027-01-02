@@ -10,7 +10,6 @@
 
 #include "ks/construct/construction.hpp"
 #include "ks/constraints.hpp"
-#include "ks/move/custom/core_repack_move.hpp"
 #include "ks/score/calculation/score_calculator.hpp"
 #include "optimaru/solver.hpp"
 #include "optimaru/settings.hpp"
@@ -67,23 +66,13 @@ bool construct(KnapsackProblem& problem) {
     return seeded;
 }
 
-// The use case's own moves (in Python: config.custom_moves), entries of the step's move table
-// (core/optimaru/move/move_table.hpp). To add one: write it in move/custom/ and register it here,
-// behind a switch of the Config.
-void registerMoves(optimaru::Solver<KnapsackProblem>& engine, const Solver::Config& config,
-                   const KnapsackProblem& problem) {
-    if (config.core_repack_moves && problem.itemCount() >= 2) {
-        engine.add_move_operator(std::make_unique<CoreRepackMove>(problem));
-    }
-}
-
 // One start on a constructed problem, on the default assembly or the caller's. Returns the engine's
 // best score.
 Score runEngine(const Solver::Config& config, KnapsackProblem& problem,
                 optimaru::Objective<KnapsackProblem>& calculator, bool seeded) {
     optimaru::Solver<KnapsackProblem> engine(buildEngineConfig(config, problem, seeded));
     if (config.stop_flag) engine.share_stop_flag(config.stop_flag);
-    registerMoves(engine, config, problem);
+    optimaru::add_own_moves(engine, config, MoveContext{config, problem});
     return engine.solve(problem, calculator);
 }
 
@@ -103,7 +92,6 @@ void Solver::solve(KnapsackProblem& problem) {
                     candidate.score = runEngine(config, candidate, calculator, seeded);
                 });
     }
-    // The final score: a full recompute, equal to the default assembly's.
     ScoreCalculator::score(problem);
 }
 

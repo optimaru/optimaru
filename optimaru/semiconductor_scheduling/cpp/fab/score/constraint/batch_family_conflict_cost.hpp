@@ -8,13 +8,13 @@ namespace fab {
 // Different recipe families at the same time on a batch tool. Per batch machine: the overlap time
 // of every pair of assignments of different families, comparing each, in machine order, with the
 // later ones until one starts at or after its end.
-struct BatchFamilyConflictCost final : ScheduleViewConstraint {
+struct BatchFamilyConflictCost final
+    : ScheduleViewConstraint<BatchFamilyConflictCost, Per::Machine> {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;
-    static constexpr Term kTerm = Term::BatchFamilyConflictCost;
 
     explicit BatchFamilyConflictCost(double weight = kDefaultWeight)
-        : ScheduleViewConstraint("batchFamilyConflictCost", weight, kDefaultLevel, kTerm) {}
+        : ScheduleViewConstraint("batchFamilyConflictCost", weight, kDefaultLevel) {}
 
     static std::int64_t machineCost(const SemiconductorSchedule& schedule, int machine,
                                     const PlacementList& rows, std::vector<std::int64_t>* items) {

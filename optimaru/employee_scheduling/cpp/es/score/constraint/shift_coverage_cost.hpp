@@ -12,6 +12,17 @@ namespace es {
 struct ShiftCoverageCost final : EsGlobalConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
+    static constexpr bool kInDefaults = false;
+    static constexpr bool kReadsScope = true;  // worker_indices, shift_indices
+
+    template <typename Params>
+    static std::unique_ptr<ShiftCoverageCost> from(const Params& params) {
+        return std::make_unique<ShiftCoverageCost>(
+                kDefaultWeight, params.get("worker_skill", std::string()),
+                params.get("min_count", 0), params.get("max_count", -1),
+                params.get("worker_indices", std::vector<int>{}),
+                params.get("shift_indices", std::vector<int>{}));
+    }
 
     // Scope: only these shifts form groups, and only these workers count. Empty = all.
     explicit ShiftCoverageCost(double weight = kDefaultWeight, std::string workerSkill = {},

@@ -7,20 +7,14 @@ namespace fab {
 
 // Uneven load between the tools of an equipment group. Per group of at least two machines: max load
 // - min load, a load being the summed length of a machine's assignments.
-struct MachineLoadImbalanceCost final : ScheduleViewConstraint {
+struct MachineLoadImbalanceCost final
+    : ScheduleViewConstraint<MachineLoadImbalanceCost, Per::MachineGroup> {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
-    static constexpr Term kTerm = Term::MachineLoadImbalanceCost;
 
     explicit MachineLoadImbalanceCost(double weight = kDefaultWeight)
-        : ScheduleViewConstraint("machineLoadImbalanceCost", weight, kDefaultLevel, kTerm) {}
+        : ScheduleViewConstraint("machineLoadImbalanceCost", weight, kDefaultLevel) {}
 
-    static std::int64_t machineLoad(const PlacementList& rows) {
-        std::int64_t load = 0;
-        for (const ScorePlacement* p : rows)
-            load = checked::add(load, checked::sub(p->end, p->start));
-        return load;
-    }
     // The loads of the group's machines, in machine order.
     static std::int64_t groupCost(const std::vector<std::int64_t>& loads,
                                   std::vector<std::int64_t>* items) {

@@ -8,6 +8,7 @@ class UnassignedShiftsCost(_EsConstraint):
     """The number of shifts without an employee, as one total. Default: hard, weight 1."""
 
     name = "unassigned_shifts_cost"
+    in_defaults = False
     label_en = "Shifts left unassigned"
     label_ko = "미배정 근무"
     description_en = (

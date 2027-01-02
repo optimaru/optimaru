@@ -232,11 +232,9 @@ PYBIND11_MODULE(_core, m) {
             "A demo instance (deterministic, seed 17). from_date is the first day, a Monday as an "
             "epoch day; the default is 2026-01-05.");
 
-    py::class_<Solver::Config> config(m, "SolverConfig", py::module_local());
-
-    optimaru::python::bind_solver_config(config);
-    config.def(py::init<>())
-            .def_readwrite("custom_moves.insert_job", &Solver::Config::insert_job_moves)
+    opy::bind_own_moves(opy::bind_solver_config(
+                                py::class_<Solver::Config>(m, "SolverConfig", py::module_local())))
+            .def(py::init<>())
             .def_readwrite("moves.change_weight", &Solver::Config::change_weight)
             .def_readwrite("moves.swap_weight", &Solver::Config::swap_weight)
             .def_readwrite("selection.window_value_probability",

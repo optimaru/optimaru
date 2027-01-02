@@ -1,4 +1,4 @@
-"""The constraint specs: selection, the catalog, the five knobs and repeated picks."""
+"""The constraint specs: selection, raw costs, the knobs and repeated picks."""
 
 from types import SimpleNamespace
 
@@ -6,7 +6,6 @@ import pytest
 
 import optimaru.food_packaging as fp
 from optimaru._scoring import instance_keys
-from optimaru.food_packaging import constraints as specs
 from optimaru.food_packaging.constraints import (
     AfterIdealEndTimeCost,
     Level,
@@ -42,20 +41,6 @@ def solve(constraints=None):
     return schedule.score
 
 
-def test_list_constraints_matches_the_spec_names():
-    """The core knows every spec's name."""
-    available = fp.list_constraints()
-    assert available == [
-        "max_end_time_cost",
-        "after_ideal_end_time_cost",
-        "squared_makespan_cost",
-        "operator_cleaning_conflict_cost",
-        "unassigned_jobs_cost",
-    ]
-    for spec in get_constraints():
-        assert spec.name in available
-
-
 def test_default_solve_equals_explicit_default_constraints():
     """`constraints=get_constraints()` scores the same as the default solve."""
     plain = solve()
@@ -89,15 +74,6 @@ def test_level_can_be_flipped():
     assert hard_level.hard == 0  # no line runs, so no hard cost either
 
 
-def test_default_instance_carries_no_overrides():
-    assert operator_cleaning_conflict_cost.weight is None
-    assert operator_cleaning_conflict_cost.level is None
-    assert operator_cleaning_conflict_cost.exponent == 1.0
-    for spec in get_constraints():
-        assert (spec.weight, spec.level, spec.exponent) == (None, None, 1.0), spec.name
-        assert getattr(specs, spec.name) is spec  # the instance is named after the constraint
-
-
 def _raw():
     schedule = build_schedule()
     fp.solve(schedule, config=step_limited(fp, 10_000), random_seed=1)
@@ -107,25 +83,6 @@ def _raw():
 def test_score_reproduces_the_engine_hard_level():
     raw, solution = _raw()
     assert score(raw).hard == fp.calculate_score(solution).hard
-
-
-# (name, default level, default weight), in list_constraints() order. Medium weights are in medium units.
-EXPECTED_INFO = [
-    ("max_end_time_cost", "hard", 1.0),
-    ("after_ideal_end_time_cost", "medium", 1.0),
-    ("squared_makespan_cost", "soft", 1.0),
-    ("operator_cleaning_conflict_cost", "hard", 1.0),
-    ("unassigned_jobs_cost", "medium", 1.0),
-]
-GLOBALS = {"operator_cleaning_conflict_cost", "unassigned_jobs_cost"}
-
-
-def test_constraint_info_reports_the_cpp_defaults():
-    # disruption_cost is in no default set: it needs a reference plan.
-    rows = [row for row in fp.constraint_info() if row.name != "disruption_cost"]
-    assert [row.name for row in rows] == fp.list_constraints()
-    assert [(row.name, row.default_level, row.default_weight) for row in rows] == EXPECTED_INFO
-    assert all(row.level_flippable and not row.reward and row.default_enabled for row in rows)
 
 
 def test_constraint_info_matches_the_raw_cost_metadata():
@@ -140,8 +97,7 @@ def test_constraint_info_matches_the_raw_cost_metadata():
             row.default_weight,
             row.default_level,
         )
-        assert (entry["level_flippable"], entry["reward"]) == (True, False)
-        assert entry["global"] == (row.name in GLOBALS)
+        assert (entry["level_flippable"], entry["reward"]) == (row.level_flippable, row.reward)
         assert (entry["name"], entry["label"]) == (row.name, "")
         assert entry["medium_fold"] == {"kind": "into_soft", "unit": float(MEDIUM_UNIT)}
 
@@ -182,7 +138,8 @@ def _late_and_unassigned():
 
 def test_weight_none_means_the_component_default():
     """weight=None scores like the explicit default weights."""
-    explicit = [type(spec)(weight=weight) for spec, (_, _, weight) in zip(get_constraints(), EXPECTED_INFO)]
+    default_weight = {row.name: row.default_weight for row in fp.constraint_info()}
+    explicit = [type(spec)(weight=default_weight[spec.name]) for spec in get_constraints()]
     schedule = _late_and_unassigned()
     raw = fp.constraint_costs(schedule)
     assert score(raw) == score(raw, explicit)

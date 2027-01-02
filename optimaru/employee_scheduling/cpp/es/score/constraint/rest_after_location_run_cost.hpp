@@ -10,6 +10,13 @@ namespace es {
 struct RestAfterLocationRunCost final : LocationPresenceBase {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;
+    static constexpr bool kInDefaults = false;
+
+    template <typename Params>
+    static std::unique_ptr<RestAfterLocationRunCost> from(const Params& params) {
+        return std::make_unique<RestAfterLocationRunCost>(
+                kDefaultWeight, params.get("location", std::string()), params.get("rest_days", 1));
+    }
 
     explicit RestAfterLocationRunCost(double weight = kDefaultWeight, std::string location = {},
                                       int restDays = 1)

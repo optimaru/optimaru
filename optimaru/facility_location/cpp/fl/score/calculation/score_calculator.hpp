@@ -5,14 +5,12 @@
 
 namespace fl {
 
-// The full recompute: the final score of a default solve, and what the tests check the default
-// assembly against. Unassigned consumers (facility == -1) contribute nothing.
-//
-//   facilityCapacityCost      per used facility, max(0, demand - capacity)
-//   facilitySetupCost         per used facility, its setup cost
-//   distanceFromFacilityCost  per consumer, llround(meters x distanceWeight)
+// What the constraints need: the checks and the distances. And the default score, for
+// calculate_score, for the final score of a default solve and for the tests. Unassigned consumers
+// (facility == -1) contribute nothing.
 class ScoreCalculator {
 public:
+    // The score of the default constraints, built from nothing. Also stores problem.score.
     static Score score(FacilityLocationProblem& problem);
 
     // Checks the problem and builds the distance matrices (only while

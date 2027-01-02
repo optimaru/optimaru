@@ -8,13 +8,12 @@ namespace fab {
 // Frozen operations that moved. Per pin: 1 when its operation has no assignment or one on another
 // machine, start or end (the batch id is ignored). The decoder keeps the pins, so only a seed or a
 // given assignment list can break one.
-struct PinnedAssignmentsCost final : ScheduleViewConstraint {
+struct PinnedAssignmentsCost final : ScheduleViewConstraint<PinnedAssignmentsCost, Per::Pin> {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;
-    static constexpr Term kTerm = Term::PinnedAssignmentsCost;
 
     explicit PinnedAssignmentsCost(double weight = kDefaultWeight)
-        : ScheduleViewConstraint("pinnedAssignmentsCost", weight, kDefaultLevel, kTerm) {}
+        : ScheduleViewConstraint("pinnedAssignmentsCost", weight, kDefaultLevel) {}
 
     // `pin` is an index into pinnedAssignments; `actual` is its operation's assignment (nullptr =
     // none).

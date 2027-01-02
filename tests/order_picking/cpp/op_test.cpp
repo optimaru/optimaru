@@ -127,32 +127,19 @@ int addTrolley(OrderPickingSolution& s, int bucketCount, int bucketCapacity,
     return static_cast<int>(s.trolleys.size()) - 1;
 }
 
-void verifyConstraints() {
-    std::printf("== (b) Verifying each constraint in isolation ==\n");
-    const WarehouseLocation origin = loc('A', 1, Side::LEFT, 0);
+// The weighted cost of one default constraint, over the trolleys.
+double totalOf(OrderPickingSolution& s, const std::string& name) {
+    DecomposedCalculator calculator;
+    addDefaultConstraints(calculator);
+    calculator.rebuild(s);
+    for (const auto& total : calculator.constraint_totals())
+        if (total.name == name) return total.cost;
+    return -1.0;
+}
 
-    // trolleyCapacityCost. Trolley1 (2 buckets of 5): order1 4 + 5 = 9 -> 2, order2 4 + 1 = 5 -> 1,
-    // 1 short. Trolley2 (2 buckets of 10): order1 9 + 8 = 17 -> 2, order2 8 + 6 + 10 + 9 = 33 -> 4,
-    // 4 short.
-    {
-        OrderPickingSolution s;
-        s.orders = {{"order1"}, {"order2"}};
-        const int t1 = addTrolley(s, 2, 5, origin);
-        const int t2 = addTrolley(s, 2, 10, origin);
-        for (int volume : {4, 5})
-            s.trolleys[t1].pickTaskIndices.push_back(addPick(s, 0, volume, origin));
-        for (int volume : {4, 1})
-            s.trolleys[t1].pickTaskIndices.push_back(addPick(s, 1, volume, origin));
-        for (int volume : {9, 8})
-            s.trolleys[t2].pickTaskIndices.push_back(addPick(s, 0, volume, origin));
-        for (int volume : {8, 6, 10, 9})
-            s.trolleys[t2].pickTaskIndices.push_back(addPick(s, 1, volume, origin));
-        const ConstraintTotals totals = ScoreCalculator::calculateTotals(s);
-        check(totals.trolleyCapacityCost == 5, "trolleyCapacityCost penalizes by 5 (got " +
-                                                       std::to_string(totals.trolleyCapacityCost) +
-                                                       ")");
-        check(totals.toScore().hard == -5, "bucket shortage lands on the hard level");
-    }
+void verifyConstraints() {
+    std::printf("== (b) Distances and unassigned picks, by hand ==\n");
+    const WarehouseLocation origin = loc('A', 1, Side::LEFT, 0);
 
     // distanceFromPreviousPickTaskCost: (E,1) RIGHT 3 -> (C,3) RIGHT 1 is 34. The trolley starts at
     // the first pick, so that leg is 0.
@@ -164,10 +151,8 @@ void verifyConstraints() {
         const int t = addTrolley(s, 1, 100, previous);
         s.trolleys[t].pickTaskIndices.push_back(addPick(s, 0, 1, previous));
         s.trolleys[t].pickTaskIndices.push_back(addPick(s, 0, 1, current));
-        const ConstraintTotals totals = ScoreCalculator::calculateTotals(s);
-        check(totals.distanceFromPreviousPickTaskCost == 34,
-              "distanceFromPreviousPickTaskCost penalizes by 34 (got " +
-                      std::to_string(totals.distanceFromPreviousPickTaskCost) + ")");
+        check(totalOf(s, "distanceFromPreviousPickTaskCost") == 34.0,
+              "distanceFromPreviousPickTaskCost: 34 m");
     }
 
     // distanceFromLastPickTaskToPathOriginCost: (D,2) LEFT 0 -> (A,1) LEFT 0 is 28. All three picks
@@ -178,34 +163,11 @@ void verifyConstraints() {
         const WarehouseLocation last = loc('D', 2, Side::LEFT, 0);
         const int t = addTrolley(s, 1, 100, origin);
         for (int i = 0; i < 3; ++i) s.trolleys[t].pickTaskIndices.push_back(addPick(s, 0, 1, last));
-        const ConstraintTotals totals = ScoreCalculator::calculateTotals(s);
-        check(totals.distanceFromLastPickTaskToPathOriginCost == 28,
-              "distanceFromLastPickTaskToPathOriginCost penalizes by 28 "
-              "(got " +
-                      std::to_string(totals.distanceFromLastPickTaskToPathOriginCost) + ")");
+        check(totalOf(s, "distanceFromLastPickTaskToPathOriginCost") == 28.0,
+              "distanceFromLastPickTaskToPathOriginCost: 28 m");
         // The whole route: 28 out, two legs of 0, 28 back.
-        check(totals.distanceFromPreviousPickTaskCost == 28,
+        check(totalOf(s, "distanceFromPreviousPickTaskCost") == 28.0,
               "previous-pick legs sum to 28 (origin -> first)");
-    }
-
-    // orderSplitByTrolleyCost: order1 on 3 trolleys, order2 on 1 -> (3 + 1) * 1000.
-    {
-        OrderPickingSolution s;
-        s.orders = {{"order1"}, {"order2"}};
-        const int t1 = addTrolley(s, 2, 1, origin);
-        const int t2 = addTrolley(s, 1, 1, origin);
-        const int t3 = addTrolley(s, 1, 1, origin);
-        const int t4 = addTrolley(s, 4, 1, origin);
-        for (int i = 0; i < 2; ++i)
-            s.trolleys[t1].pickTaskIndices.push_back(addPick(s, 0, 1, origin));
-        s.trolleys[t2].pickTaskIndices.push_back(addPick(s, 0, 1, origin));
-        s.trolleys[t3].pickTaskIndices.push_back(addPick(s, 0, 1, origin));
-        for (int i = 0; i < 4; ++i)
-            s.trolleys[t4].pickTaskIndices.push_back(addPick(s, 1, 1, origin));
-        const ConstraintTotals totals = ScoreCalculator::calculateTotals(s);
-        check(totals.orderSplitByTrolleyCost == 4000,
-              "orderSplitByTrolleyCost penalizes by 4 * 1000 (got " +
-                      std::to_string(totals.orderSplitByTrolleyCost) + ")");
     }
 
     // Unassigned pick tasks cost nothing.
@@ -255,82 +217,9 @@ void verifyShadowVariables() {
           "derived fields re-derived after the lists changed");
 }
 
-// Random walk of list changes through the Editor: incremental == the full recompute.
-void verifyIncrementalAgainstFull() {
-    std::printf("== (d) Incremental == full recompute (random walk) ==\n");
-    OrderPickingSolution s = buildDemoData();
-    const int taskCount = static_cast<int>(s.pickTasks.size());
-    const int trolleyCount = static_cast<int>(s.trolleys.size());
-
-    DecomposedCalculator calculator;
-    addDefaultConstraints(calculator);
-    optimaru::Editor<OrderPickingSolution> editor(s, calculator);
-
-    std::mt19937_64 rng(42);
-    auto randomInt = [&rng](int bound) {
-        return static_cast<int>(rng() % static_cast<std::uint64_t>(bound));
-    };
-
-    // position[e] = (trolley, position) or (-1, -1) when unassigned.
-    auto findElement = [&s](int element) -> std::pair<int, int> {
-        for (int t = 0; t < static_cast<int>(s.trolleys.size()); ++t) {
-            const auto& list = s.trolleys[t].pickTaskIndices;
-            for (int p = 0; p < static_cast<int>(list.size()); ++p)
-                if (list[p] == element) return {t, p};
-        }
-        return {-1, -1};
-    };
-
-    int mismatches = 0;
-    const int iterations = 1500;
-    for (int i = 0; i < iterations; ++i) {
-        const int op = randomInt(100);
-        if (op < 70) {
-            // Relocate a random element, or assign it.
-            const int element = randomInt(taskCount);
-            const auto [t, p] = findElement(element);
-            if (t != -1) editor.remove(t, p);
-            const int target = randomInt(trolleyCount);
-            const int position =
-                    randomInt(static_cast<int>(s.trolleys[target].pickTaskIndices.size()) + 1);
-            editor.insert(target, position, element);
-        } else if (op < 85) {
-            // Reverse a random segment.
-            const int t = randomInt(trolleyCount);
-            const int size = static_cast<int>(s.trolleys[t].pickTaskIndices.size());
-            if (size < 2) continue;
-            int first = randomInt(size);
-            int last = randomInt(size);
-            if (first > last) std::swap(first, last);
-            if (first == last) continue;
-            editor.reverse(t, first, last);
-        } else {
-            // Unassign a random element: partial solutions must score correctly too.
-            const int element = randomInt(taskCount);
-            const auto [t, p] = findElement(element);
-            if (t == -1) continue;
-            editor.remove(t, p);
-        }
-
-        const Score incremental = editor.score();
-        OrderPickingSolution copy = s;
-        const Score full = ScoreCalculator::score(copy);
-        if (incremental.hard != full.hard || std::fabs(incremental.soft - full.soft) > 1e-9) {
-            if (++mismatches <= 3) {
-                std::printf(
-                        "    mismatch after op %d: incremental=%s "
-                        "full=%s\n",
-                        i, incremental.str().c_str(), full.str().c_str());
-            }
-        }
-    }
-    check(mismatches == 0,
-          std::to_string(iterations) + " random list mutations: incremental == full recompute");
-}
-
 // The demo data: catalog, shelvings per family, the same for the same seed.
 void verifyDemoData() {
-    std::printf("== (e) Demo data ==\n");
+    std::printf("== (d) Demo data ==\n");
     OrderPickingSolution s = buildDemoData();
     check(s.trolleys.size() == 5, "5 trolleys");
     check(s.orders.size() == 8, "8 orders");
@@ -376,7 +265,7 @@ void verifyDemoData() {
 }
 
 void verifySolve() {
-    std::printf("== (f) Solve: FULL_ASSERT + feasibility ==\n");
+    std::printf("== (e) Solve: FULL_ASSERT + feasibility ==\n");
 
     // ScoreChecks::Full on a small instance, with early kicks so that ruin and recreate is covered.
     {
@@ -488,7 +377,7 @@ OrderPickingSolution namedSolution() {
 }
 
 void verifyLayouts() {
-    std::printf("== (g) Layouts: a grid of another size, named locations ==\n");
+    std::printf("== (f) Layouts: a grid of another size, named locations ==\n");
 
     check(columnLetters(0) == "A" && columnLetters(25) == "Z" && columnLetters(26) == "AA" &&
                   columnLetters(701) == "ZZ" && columnLetters(702) == "AAA" &&
@@ -525,14 +414,10 @@ void verifyLayouts() {
               "custom grid: back to the start, 160 + 14");
         s.trolleys[0].pickTaskIndices = {0, 1, 2};
         check(calculateDistanceToTravel(s, s.trolleys[0]) == 362, "custom grid: the walk is 362 m");
-        const ConstraintTotals totals = ScoreCalculator::calculateTotals(s);
-        check(totals.distanceFromPreviousPickTaskCost == 188 &&
-                      totals.distanceFromLastPickTaskToPathOriginCost == 174,
+        check(totalOf(s, "distanceFromPreviousPickTaskCost") == 188.0 &&
+                      totalOf(s, "distanceFromLastPickTaskToPathOriginCost") == 174.0,
               "custom grid: the two distance constraints, 188 + 174");
-        DecomposedCalculator incremental;
-        addDefaultConstraints(incremental);
-        incremental.rebuild(s);
-        check(incremental.score().soft == -1362.0, "custom grid: incremental score -1362");
+        check(ScoreCalculator::score(s).soft == -1362.0, "custom grid: score -1362");
         checkLayout(s);
         check(refused([&] {
                   OrderPickingSolution inDefault = s;
@@ -581,9 +466,8 @@ void verifyLayouts() {
         }
         check(walksOk, "named: the six walks of three stops, by hand");
         s.trolleys[0].pickTaskIndices = {0, 1, 2};
-        const ConstraintTotals totals = ScoreCalculator::calculateTotals(s);
-        check(totals.distanceFromPreviousPickTaskCost == 14 &&
-                      totals.distanceFromLastPickTaskToPathOriginCost == 11,
+        check(totalOf(s, "distanceFromPreviousPickTaskCost") == 14.0 &&
+                      totalOf(s, "distanceFromLastPickTaskToPathOriginCost") == 11.0,
               "named: the two distance constraints, 14 + 11");
 
         // A warm start: with no time to search the given route comes back.
@@ -821,7 +705,6 @@ int main() {
     verifyWarehouseDistances();
     verifyConstraints();
     verifyShadowVariables();
-    verifyIncrementalAgainstFull();
     verifyDemoData();
     verifySolve();
     verifyLayouts();

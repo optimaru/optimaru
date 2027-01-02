@@ -7,41 +7,11 @@
 #include <unordered_set>
 #include <vector>
 
-#include "ks/score/constraint/forbidden_items_cost.hpp"
-#include "ks/score/constraint/item_dependency_cost.hpp"
-#include "ks/score/constraint/knapsack_capacity_cost.hpp"
-#include "ks/score/constraint/mandatory_items_cost.hpp"
-#include "ks/score/constraint/resource_capacity_cost.hpp"
-#include "ks/score/constraint/selected_value_cost.hpp"
-#include "ks/score/constraint/selection_group_bounds_cost.hpp"
+#include "ks/constraints.hpp"
 
 namespace ks {
 
 namespace {
-
-constexpr auto kCapacityWeight = static_cast<std::int64_t>(KnapsackCapacityCost::kDefaultWeight);
-constexpr auto kResourceWeight = static_cast<std::int64_t>(ResourceCapacityCost::kDefaultWeight);
-constexpr auto kMandatoryWeight = static_cast<std::int64_t>(MandatoryItemsCost::kDefaultWeight);
-constexpr auto kForbiddenWeight = static_cast<std::int64_t>(ForbiddenItemsCost::kDefaultWeight);
-constexpr auto kGroupWeight = static_cast<std::int64_t>(SelectionGroupBoundsCost::kDefaultWeight);
-constexpr auto kDependencyWeight = static_cast<std::int64_t>(ItemDependencyCost::kDefaultWeight);
-constexpr auto kValueWeight = static_cast<std::int64_t>(SelectedValueCost::kDefaultWeight);
-static_assert(kCapacityWeight == KnapsackCapacityCost::kDefaultWeight &&
-                      kResourceWeight == ResourceCapacityCost::kDefaultWeight &&
-                      kMandatoryWeight == MandatoryItemsCost::kDefaultWeight &&
-                      kForbiddenWeight == ForbiddenItemsCost::kDefaultWeight &&
-                      kGroupWeight == SelectionGroupBoundsCost::kDefaultWeight &&
-                      kDependencyWeight == ItemDependencyCost::kDefaultWeight &&
-                      kValueWeight == SelectedValueCost::kDefaultWeight,
-              "the full recompute assumes integral default weights");
-static_assert(KnapsackCapacityCost::kDefaultLevel == optimaru::Level::Hard &&
-                      ResourceCapacityCost::kDefaultLevel == optimaru::Level::Hard &&
-                      MandatoryItemsCost::kDefaultLevel == optimaru::Level::Hard &&
-                      ForbiddenItemsCost::kDefaultLevel == optimaru::Level::Hard &&
-                      SelectionGroupBoundsCost::kDefaultLevel == optimaru::Level::Hard &&
-                      ItemDependencyCost::kDefaultLevel == optimaru::Level::Hard &&
-                      SelectedValueCost::kDefaultLevel == optimaru::Level::Soft,
-              "the full recompute assumes six hard constraints and a soft reward");
 
 [[noreturn]] void invalid(const std::string& message) { throw std::invalid_argument(message); }
 
@@ -153,74 +123,13 @@ void ScoreCalculator::prepare(KnapsackProblem& problem) {
     problem.prepared = true;
 }
 
-RawCosts ScoreCalculator::rawCosts(KnapsackProblem& problem) {
-    prepare(problem);
-    const int n = problem.itemCount();
-    auto selected = [&problem](int i) { return problem.items[i].isSelected(); };
-
-    std::int64_t load = 0;
-    std::int64_t value = 0;
-    for (int i = 0; i < n; ++i) {
-        if (selected(i)) {
-            load += problem.items[i].weight;
-            value += problem.items[i].value;
-        }
-    }
-    const std::int64_t capacityOverflow = load > problem.capacity ? load - problem.capacity : 0;
-
-    std::int64_t resourceOverflow = 0;
-    for (const Resource& resource : problem.resources) {
-        std::int64_t usage = 0;
-        for (int i = 0; i < n; ++i) {
-            if (!selected(i)) continue;
-            const auto found = problem.items[i].resourceUsage.find(resource.id);
-            if (found != problem.items[i].resourceUsage.end()) usage += found->second;
-        }
-        if (usage > resource.capacity) resourceOverflow += usage - resource.capacity;
-    }
-
-    std::int64_t missingMandatory = 0;
-    for (int index : problem.mandatoryItems) missingMandatory += selected(index) ? 0 : 1;
-    std::int64_t chosenForbidden = 0;
-    for (int index : problem.forbiddenItems) chosenForbidden += selected(index) ? 1 : 0;
-
-    std::int64_t groupViolation = 0;
-    for (const SelectionGroup& group : problem.selectionGroups) {
-        std::int64_t count = 0;
-        for (int index : group.items) count += selected(index) ? 1 : 0;
-        const std::int64_t under = group.minSelected - count;
-        const std::int64_t over = count - group.effectiveMax();
-        groupViolation += (under > 0 ? under : 0) + (over > 0 ? over : 0);
-    }
-
-    std::int64_t unmetDependencies = 0;
-    for (int i = 0; i < n; ++i) {
-        if (!selected(i)) continue;
-        for (int required : problem.items[i].requiredItems)
-            unmetDependencies += selected(required) ? 0 : 1;
-    }
-
-    RawCosts raw;
-    raw.capacityOverflow = capacityOverflow;
-    raw.resourceOverflow = resourceOverflow;
-    raw.missingMandatory = missingMandatory;
-    raw.chosenForbidden = chosenForbidden;
-    raw.groupViolation = groupViolation;
-    raw.unmetDependencies = unmetDependencies;
-    raw.value = value;
-    return raw;
-}
-
 Score ScoreCalculator::score(KnapsackProblem& problem) {
-    const RawCosts raw = rawCosts(problem);
-    Score score;
-    score.hard =
-            -(kCapacityWeight * raw.capacityOverflow + kResourceWeight * raw.resourceOverflow +
-              kMandatoryWeight * raw.missingMandatory + kForbiddenWeight * raw.chosenForbidden +
-              kGroupWeight * raw.groupViolation + kDependencyWeight * raw.unmetDependencies);
-    score.soft = static_cast<double>(kValueWeight * raw.value);
-    problem.score = score;
-    return score;
+    prepare(problem);
+    DecomposedCalculator calculator;
+    addDefaultConstraints(calculator);
+    calculator.rebuild(problem);
+    problem.score = calculator.score();
+    return problem.score;
 }
 
 }  // namespace ks

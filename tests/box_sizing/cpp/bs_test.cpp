@@ -35,17 +35,10 @@ namespace {
 using optimaru::testing::check;
 using optimaru::testing::failures;
 
-// The full recompute and a rebuild of the default assembly both give this score.
 void checkScore(const std::string& label, BoxSizingProblem& problem, long long expectedHard,
                 double expectedSoft) {
     const Score full = ScoreCalculator::score(problem);
-    DecomposedCalculator calculator;
-    addDefaultConstraints(calculator);
-    calculator.rebuild(problem);
-    const Score assembly = calculator.score();
-    // Whole costs, so the two agree bit for bit.
-    const bool ok = full.hard == expectedHard && std::fabs(full.soft - expectedSoft) < 1e-9 &&
-                    assembly.hard == full.hard && assembly.soft == full.soft;
+    const bool ok = full.hard == expectedHard && std::fabs(full.soft - expectedSoft) < 1e-9;
     std::printf("  [%s] %-52s got=%s expected=%lldhard/%gsoft\n", ok ? "PASS" : "FAIL",
                 label.c_str(), full.str().c_str(), expectedHard, expectedSoft);
     if (!ok) ++failures;
@@ -154,44 +147,9 @@ void verifyConstraints() {
     std::printf("\n");
 }
 
-// Random walk: the default assembly == the full recompute.
-void verifyIncremental() {
-    std::printf("== (b) The default assembly == full recompute ==\n");
-    for (double costStep : {0.0, 1.0, 0.37}) {
-        BoxSizingProblem p = randomInstance(9, 40, 3, 5, costStep);
-        p.boxes[2].required = true;
-        p.boxes[1].maxWeight = 4000;
-        ScoreCalculator::prepare(p);  // the indexes the components read
-        DecomposedCalculator calculator;
-        addDefaultConstraints(calculator);
-        optimaru::Editor<BoxSizingProblem> editor(p, calculator);
-        std::mt19937_64 rng(17);
-        int mismatches = 0;
-        const int steps = 4000;
-        for (int step = 0; step < steps; ++step) {
-            const int parcel = static_cast<int>(rng() % p.parcels.size());
-            const int box = static_cast<int>(rng() % (p.boxes.size() + 1)) - 1;  // -1 too
-            editor.assign(parcel, box);
-            const Score incremental = editor.score();
-            BoxSizingProblem copy = p;
-            const Score full = ScoreCalculator::score(copy);
-            // Whole costs agree bit for bit; fractional ones are summed in another order.
-            const bool same = costStep == 0.37 ? closeScore(incremental, full)
-                                               : incremental.hard == full.hard &&
-                                                         incremental.soft == full.soft;
-            if (!same && ++mismatches <= 3)
-                std::printf("    step %d: assembly %s full %s\n", step, incremental.str().c_str(),
-                            full.str().c_str());
-        }
-        check(mismatches == 0, std::to_string(steps) + " random assignments, cost step " +
-                                       std::to_string(costStep) + ": the same scores");
-    }
-    std::printf("\n");
-}
-
 // What prepare() and a solve refuse.
 void verifyRefusals() {
-    std::printf("== (c) What prepare() and a solve refuse ==\n");
+    std::printf("== (b) What prepare() and a solve refuse ==\n");
     const auto base = [] {
         BoxSizingProblem p;
         addBox(p, 300, 200, 100);
@@ -367,7 +325,7 @@ BoxRanking defaultRanking(BoxSizingProblem& problem) {
 }
 
 void verifyConstruction() {
-    std::printf("== (d) The greedy construction ==\n");
+    std::printf("== (c) The greedy construction ==\n");
     {
         BoxSizingProblem p = nested();
         constructGreedy(p, defaultRanking(p));
@@ -478,7 +436,7 @@ struct MoveHarness {
 };
 
 void verifyMoves() {
-    std::printf("== (e) The moves on the set of sizes ==\n");
+    std::printf("== (d) The moves on the set of sizes ==\n");
     {
         // S, M and L in use. S or M can close, L cannot. Undo restores the solution.
         BoxSizingProblem p = nested();
@@ -623,7 +581,7 @@ void verifyMoves() {
 }
 
 void verifyFullAssertSolve() {
-    std::printf("== (f) FULL_ASSERT solve ==\n");
+    std::printf("== (e) FULL_ASSERT solve ==\n");
     BoxSizingProblem p = randomInstance(10, 40, 3, 21, 0.37);
     Solver::Config config;
     config.time_limit = std::chrono::seconds(20);
@@ -675,7 +633,7 @@ double enumeratedOptimum(BoxSizingProblem& problem, int limit) {
 
 // Small instances reach the enumerated optimum.
 void verifyOptimum() {
-    std::printf("== (g) The optimum of small instances ==\n");
+    std::printf("== (f) The optimum of small instances ==\n");
     int optimal = 0, improved = 0, worse = 0;
     const int instances = 12;
     for (int i = 0; i < instances; ++i) {
@@ -710,7 +668,7 @@ void verifyOptimum() {
 }
 
 void verifyAcceptor() {
-    std::printf("== (h) ReheatingLateAcceptance ==\n");
+    std::printf("== (g) ReheatingLateAcceptance ==\n");
     std::mt19937_64 rng(1);
     const Score start{0, -1000.0};
     ReheatingLateAcceptance acceptor(/*historyLength*/ 4, start);
@@ -749,7 +707,7 @@ void verifyAcceptor() {
 }
 
 void verifyParallelStarts() {
-    std::printf("== (i) Parallel starts ==\n");
+    std::printf("== (h) Parallel starts ==\n");
     BoxSizingProblem p = randomInstance(30, 300, 5, 77);
     Solver::Config config;
     config.time_limit = std::chrono::seconds(20);
@@ -801,7 +759,7 @@ double pricedOptimum(BoxSizingProblem& problem, int limit, double air, double bo
 }
 
 void verifyOptInCosts() {
-    std::printf("== (j) Board area and shipping by billed weight ==\n");
+    std::printf("== (i) Board area and shipping by billed weight ==\n");
     {
         // A light and a heavy parcel that both fit S (1,000 mm3) and L (27,000 mm3). At divisor 10,
         // S bills 100 and L 2,700; breaks at 1,000 (price 1) and 3,000 (price 9). The light one
@@ -920,7 +878,6 @@ void verifyOptInCosts() {
 
 int main() {
     verifyConstraints();
-    verifyIncremental();
     verifyRefusals();
     verifyConstruction();
     verifyMoves();

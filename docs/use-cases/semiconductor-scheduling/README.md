@@ -89,7 +89,7 @@ A solve that fails leaves the schedule as it was.
 
 All are on by default except `disruption_cost`. Any of them can be hard or soft, and none is a reward. There is no medium level.
 
-- Every one of the 20 is global: it has one total for the schedule. `fab.constraint_items(problem)` lists what is behind each total, per lot, machine, window and so on.
+- Every constraint is global: it has one total for the schedule. `fab.constraint_items(problem)` lists what is behind each total, per lot, machine, window and so on.
 - An overlap of two steps of a lot is charged three times on purpose: by the route, the minimum queue time and the transport time constraint.
 - The decoder keeps release times, downtime, capacities, batch families, setups, transport, minimum waits and pins whatever `constraints=` says. `max_queue_time`, `max_cycle_time` and `minimum_batch_size` act only through their constraint.
 
@@ -135,11 +135,11 @@ warm = fab.solve(fab.with_initial_solution(result, result), time_limit_seconds=1
 |---|---|
 | `model/domain.hpp` | the problem and its `optimaru::SolutionTraits` (**assignment** shape: one number per operation, `rank * K + slot`, for its place in the order and its machine; `K` is the most options any operation has) |
 | `model/decoder.hpp` | the decoder. `reference_semiconductor_scheduling.py` in the tests has the same one in Python, and tests compare the two |
-| `score/constraint/` | one component per constraint, each with its formula; `constraints.hpp` assembles the default set |
+| `score/constraint/` | one component per constraint, each with its formula. A new file here is a new constraint |
 | `score/calculation/evaluator.cpp` | the view all constraints read: it decodes again from the first changed step and scores again only what moved |
-| `score/calculation/score_calculator.cpp` | the full recompute, the reference the components are checked against |
-| `move/custom/priority_swap.hpp` | `PrioritySwapMove`, an example of a move |
-| `solver.cpp` | the engine setup; `beginSearch()` is the start, and `registerMoves()` the place for a move of your own |
+| `score/calculation/score_calculator.cpp` | `prepare()`, and the raw costs and the score of a schedule, built from nothing |
+| `move/custom/` | one move per file, with its switch in `custom_moves`. `PrioritySwapMove` is the one to copy |
+| `solver.cpp` | the engine setup; `beginSearch()` is the start |
 
 Build and test:
 

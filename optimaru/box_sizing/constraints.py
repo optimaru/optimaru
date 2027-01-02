@@ -31,87 +31,15 @@ from .._enterprise_constraint import EnterpriseConstraint as EnterpriseConstrain
 from .._enterprise_constraint import enterprise_constraints as _enterprise_constraints
 from .._scoring import Score, score_costs
 
-# In definition order, the order of the reference docs.
-# isort: off
-from ._constraints.parcel_fit_cost import ParcelFitCost
-from ._constraints.box_weight_cost import BoxWeightCost
-from ._constraints.void_volume_cost import VoidVolumeCost
-from ._constraints.box_cost import BoxCost
-from ._constraints.board_area_cost import BoardAreaCost
-from ._constraints.shipping_cost import ShippingCost
-from ._constraints.box_type_limit_cost import BoxTypeLimitCost
-from ._constraints.box_type_cost import BoxTypeCost
-from ._constraints.disruption_cost import DisruptionCost
-from ._constraints.min_box_fill_cost import MinBoxFillCost
-from ._constraints.allowed_box_cost import AllowedBoxCost
-from ._constraints.parcel_clearance_cost import ParcelClearanceCost
-# isort: on
+# Every spec class and its ready-made instance (``parcel_fit_cost`` is ``ParcelFitCost()``), one per file of
+# _constraints/. scripts/catalog.py writes the list.
+from . import _catalog
+from ._catalog import *  # noqa: F403
 
 adopt_spec_classes(globals())
 
-__all__ = [
-    "AllowedBoxCost",
-    "BoardAreaCost",
-    "BoxCost",
-    "BoxTypeCost",
-    "BoxTypeLimitCost",
-    "BoxWeightCost",
-    "Constraint",
-    "DisruptionCost",
-    "Level",
-    "MinBoxFillCost",
-    "ParcelClearanceCost",
-    "ParcelFitCost",
-    "Score",
-    "ShippingCost",
-    "VoidVolumeCost",
-    "allowed_box_cost",
-    "board_area_cost",
-    "box_cost",
-    "box_type_cost",
-    "box_type_limit_cost",
-    "box_weight_cost",
-    "disruption_cost",
-    "enterprise_constraints",
-    "get_constraints",
-    "min_box_fill_cost",
-    "parcel_clearance_cost",
-    "parcel_fit_cost",
-    "score",
-    "shipping_cost",
-    "void_volume_cost",
-]
-
-
-#: Ready-made default instances (``void_volume_cost`` is ``VoidVolumeCost()``).
-parcel_fit_cost = ParcelFitCost()
-box_weight_cost = BoxWeightCost()
-void_volume_cost = VoidVolumeCost()
-box_cost = BoxCost()
-board_area_cost = BoardAreaCost()
-shipping_cost = ShippingCost()
-box_type_limit_cost = BoxTypeLimitCost()
-box_type_cost = BoxTypeCost()
-
-#: Not a default: pick it with a reference plan, ``DisruptionCost(reference=...)``.
-disruption_cost = DisruptionCost()
-
-# The default set, in list_constraints() order.
-_DEFAULTS = (
-    parcel_fit_cost,
-    box_weight_cost,
-    void_volume_cost,
-    box_cost,
-    board_area_cost,
-    shipping_cost,
-    box_type_limit_cost,
-    box_type_cost,
-)
-
-
-min_box_fill_cost = MinBoxFillCost()
-allowed_box_cost = AllowedBoxCost()
-parcel_clearance_cost = ParcelClearanceCost()
+__all__ = ["Constraint", "Level", "Score", "enterprise_constraints", "get_constraints", "score"]
+__all__ += _catalog.__all__
 
 
 def enterprise_constraints() -> list[Constraint]:
@@ -131,7 +59,7 @@ def get_constraints(constraints: list[Constraint] | None = None) -> list[Constra
 
         [BoxCost(weight=1000) if spec.name == "box_cost" else spec for spec in get_constraints()]
     """
-    return select(constraints, _DEFAULTS)
+    return select(constraints, _catalog.DEFAULTS)
 
 
 def score(costs: dict, constraints: list[Constraint] | None = None) -> Score:

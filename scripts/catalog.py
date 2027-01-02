@@ -4,8 +4,9 @@
     python3 scripts/catalog.py            # rewrite the Python files that are out of date
     python3 scripts/catalog.py --check    # only say which are (exit code 1)
 
-A constraint is a header in ``cpp/<ns>/score/constraint/`` and a class in ``_constraints/``, a move a header in
-``cpp/<ns>/move/custom/``. Nobody writes their names into a list:
+A constraint is a header ``*_cost.hpp`` below ``cpp/<ns>/score/constraint/`` and a class in ``_constraints/``, a move a
+header ``*_move.hpp`` in ``cpp/<ns>/move/custom/``. The other headers there are helpers. Nobody writes their names into a
+list:
 
 - ``optimaru/<use case>/_catalog.py`` imports every spec class, makes its default instance and lists both. It is
   committed, because editors and type checkers read it.
@@ -15,7 +16,7 @@ A constraint is a header in ``cpp/<ns>/score/constraint/`` and a class in ``_con
   (``--headers <cpp directory> <out directory>``, run by ``setup.py`` and CMake).
 
 Names come in alphabetical order of their files. An in-place build (``uv sync``) rewrites the Python files too.
-A use case takes part once it has a ``_catalog.py``. Standard library only: ``setup.py`` runs this file by its path.
+Standard library only: ``setup.py`` runs this file by its path.
 """
 
 from __future__ import annotations
@@ -27,8 +28,8 @@ import textwrap
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-STUB_START = "        # Written by scripts/catalog.py from cpp/*/move/custom/:\n"
-STUB_END = "        # End of scripts/catalog.py\n"
+STUB_START = "# Written by scripts/catalog.py from cpp/*/move/custom/:\n"
+STUB_END = "# End of scripts/catalog.py\n"
 
 
 def class_name(path: Path) -> str:
@@ -42,8 +43,19 @@ def _require_class(path: Path, text: str) -> None:
 
 
 def _sources(folder: Path, suffix: str) -> list[Path]:
-    """The files that hold one class each: not the shared ``common``, nor an editor's hidden ones."""
-    return sorted(p for p in folder.glob(f"[a-z]*{suffix}") if p.stem != "common")
+    """The files that hold one class each, by name: not the helpers, nor an editor's hidden ones."""
+    files = sorted(folder.rglob(f"[a-z]*{suffix}"), key=lambda path: path.name)
+    for one, next_one in zip(files, files[1:]):
+        if one.name == next_one.name:
+            raise SystemExit(f"{one} and {next_one}: one class in two files")
+    return files
+
+
+def _namespace(path: Path, text: str) -> str:
+    found = re.search(r"^namespace ([\w:]+) \{", text, re.MULTILINE)
+    if not found:
+        raise SystemExit(f"{path}: no line `namespace <name> {{`")
+    return found.group(1)
 
 
 def namespace_of(cpp: Path) -> Path:
@@ -52,18 +64,24 @@ def namespace_of(cpp: Path) -> Path:
     return solver.parent
 
 
-def _header(tree: Path, folder: str, alias: str) -> str:
-    files = _sources(tree / folder, ".hpp")
+def _header(tree: Path, folder: str, suffix: str, alias: str) -> str:
+    files = _sources(tree / folder, suffix)
+    namespaces = {}
     for path in files:
-        _require_class(path, path.read_text(encoding="utf-8"))
+        text = path.read_text(encoding="utf-8")
+        _require_class(path, text)
+        namespaces[_namespace(path, text)] = path
+    if len(namespaces) > 1:
+        raise SystemExit(f"{tree / folder}: one namespace for all, not {' and '.join(map(str, namespaces.values()))}")
+    namespace = next(iter(namespaces), tree.name)
     guard = f"{tree.name}_CATALOG_{alias}_HPP".upper()
-    includes = "".join(f'#include "{tree.name}/{folder}/{p.name}"\n' for p in files)
+    includes = "".join(f'#include "{tree.name}/{p.relative_to(tree).as_posix()}"\n' for p in files)
     return (
         f"// Written by scripts/catalog.py at every build, from {tree.name}/{folder}/.\n"
         f"#ifndef {guard}\n#define {guard}\n\n{includes}"
-        f'#include "optimaru/utils/type_list.hpp"\n\nnamespace {tree.name} {{\n\n'
+        f'#include "optimaru/utils/type_list.hpp"\n\nnamespace {namespace} {{\n\n'
         f"using {alias} = optimaru::TypeList<{', '.join(map(class_name, files))}>;\n\n"
-        f"}}  // namespace {tree.name}\n\n#endif\n"
+        f"}}  // namespace {namespace}\n\n#endif\n"
     )
 
 
@@ -71,13 +89,13 @@ def write_headers(cpp: Path, out: Path) -> list[Path]:
     """Write the two lists of the use case in ``cpp`` under ``out``. An unchanged one keeps its date."""
     tree = namespace_of(cpp)
     written = []
-    for name, folder, alias in (
-        ("constraints", "score/constraint", "CatalogConstraints"),
-        ("moves", "move/custom", "CatalogMoves"),
+    for name, folder, suffix, alias in (
+        ("constraints", "score/constraint", "_cost.hpp", "CatalogConstraints"),
+        ("moves", "move/custom", "_move.hpp", "CatalogMoves"),
     ):
         path = out / tree.name / "catalog" / f"{name}.hpp"
         path.parent.mkdir(parents=True, exist_ok=True)
-        text = _header(tree, folder, alias)
+        text = _header(tree, folder, suffix, alias)
         if not path.is_file() or path.read_text(encoding="utf-8") != text:
             path.write_text(text, encoding="utf-8")
         written.append(path)
@@ -86,13 +104,20 @@ def write_headers(cpp: Path, out: Path) -> list[Path]:
 
 def python_catalog(package: Path) -> str:
     """The text of ``_catalog.py``."""
+    scored = {path.stem for path in _sources(namespace_of(package / "cpp") / "score" / "constraint", "_cost.hpp")}
     names = []
-    for path in _sources(package / "_constraints", ".py"):
-        _require_class(path, path.read_text(encoding="utf-8"))
+    for path in _sources(package / "_constraints", "_cost.py"):
+        text = path.read_text(encoding="utf-8")
+        _require_class(path, text)
         names.append((path.stem, class_name(path)))
-    for path in _sources(namespace_of(package / "cpp") / "score" / "constraint", ".hpp"):
-        if path.stem not in dict(names):
-            raise SystemExit(f"{path}: no class for it in {package / '_constraints' / path.stem}.py")
+        # The engine has the disruption constraint, and the Enterprise edition the component of its own.
+        elsewhere = path.stem == "disruption_cost" or re.search(r"^class .*\bEnterpriseConstraint\)", text, re.M)
+        if path.stem not in scored and not elsewhere:
+            raise SystemExit(
+                f"{path}: no {path.stem}.hpp for it below cpp/*/score/constraint/ (file names end in _cost)"
+            )
+    for stem in sorted(scored - dict(names).keys()):
+        raise SystemExit(f"{stem}.hpp: no class for it in {package / '_constraints' / stem}.py")
     exported = sorted([cls for _, cls in names]) + sorted(name for name, _ in names)
     return "\n".join(
         [
@@ -101,7 +126,7 @@ def python_catalog(package: Path) -> str:
             "Written by scripts/catalog.py: do not edit.",
             '"""',
             "",
-            "from .._enterprise_constraint import default_set",
+            "from .._constraint import default_set",
             *(f"from ._constraints.{name} import {cls}" for name, cls in names),
             "",
             "__all__ = [",
@@ -110,7 +135,7 @@ def python_catalog(package: Path) -> str:
             "",
             *(f"{name} = {cls}()" for name, cls in names),
             "",
-            "#: What a solve scores unless told otherwise, in list_constraints() order.",
+            "#: What a solve scores unless told otherwise, in the order of the file names.",
             "DEFAULTS = default_set(globals())",
             "",
         ]
@@ -126,17 +151,18 @@ def _constant(text: str, name: str, path: Path) -> str:
     return "".join(strings).replace('\\"', '"') if strings else found.group(1).strip()
 
 
-def _stub_lines(package: Path) -> str:
+def _stub_lines(package: Path, indent: str) -> str:
     lines = []
-    for path in _sources(namespace_of(package / "cpp") / "move" / "custom", ".hpp"):
+    width = 119 - len(indent)
+    for path in _sources(namespace_of(package / "cpp") / "move" / "custom", "_move.hpp"):
         text = path.read_text(encoding="utf-8")
         off = "" if _constant(text, "kDefaultOn", path) == "true" else " Off by default."
         doc = f'"""{class_name(path)}: {_constant(text, "kDescription", path)}{off}"""'
         lines.append(f"{_constant(text, 'kSetting', path)}: bool")
-        if len(doc) > 111:
-            doc = "\n".join([*textwrap.wrap(doc[:-3], 111, break_on_hyphens=False), '"""'])
+        if len(doc) > width:
+            doc = "\n".join([*textwrap.wrap(doc[:-3], width, break_on_hyphens=False), '"""'])
         lines.append(doc)
-    return textwrap.indent("\n".join(lines) + "\n", " " * 8) if lines else ""
+    return textwrap.indent("\n".join(lines) + "\n", indent) if lines else ""
 
 
 def python_stub(package: Path) -> str:
@@ -145,16 +171,17 @@ def python_stub(package: Path) -> str:
     if text.count(STUB_START) != 1 or text.count(STUB_END) != 1:
         raise SystemExit(f"{package / '_core.pyi'}: expected one pair of scripts/catalog.py comments")
     before, rest = text.split(STUB_START)
-    return before + STUB_START + _stub_lines(package) + STUB_END + rest.split(STUB_END)[1]
+    indent = before[before.rindex("\n") + 1 :]
+    return before + STUB_START + _stub_lines(package, indent) + indent + STUB_END + rest.split(STUB_END)[1]
 
 
 def update_python(packages: Path, *, write: bool = True) -> list[Path]:
     """The Python files that were out of date, rewritten if ``write``."""
     stale = []
-    for catalog in sorted(packages.glob("*/_catalog.py")):
-        package = catalog.parent
-        for path, text in ((catalog, python_catalog(package)), (package / "_core.pyi", python_stub(package))):
-            if path.read_text(encoding="utf-8") != text:
+    for stub in sorted(packages.glob("*/_core.pyi")):
+        package = stub.parent
+        for path, text in ((package / "_catalog.py", python_catalog(package)), (stub, python_stub(package))):
+            if not path.exists() or path.read_text(encoding="utf-8") != text:
                 stale.append(path)
                 if write:
                     path.write_text(text, encoding="utf-8")

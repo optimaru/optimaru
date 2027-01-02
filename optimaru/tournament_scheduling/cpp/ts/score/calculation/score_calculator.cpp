@@ -45,68 +45,11 @@ void ScoreCalculator::validate(const TournamentSchedule& schedule) {
 
 Score ScoreCalculator::score(TournamentSchedule& schedule) {
     validate(schedule);
-    const int teamCount = schedule.teamCount();
-    const int dayCount = schedule.dayCount();
-    Score score;
-
-    // Assignments per (team, day).
-    std::vector<int> cellCnt(static_cast<std::size_t>(teamCount) * dayCount, 0);
-    std::vector<std::int64_t> teamLoad(teamCount, 0);
-    for (const TeamAssignment& assignment : schedule.teamAssignments) {
-        if (assignment.team < 0) continue;  // unassigned contributes nothing
-        ++cellCnt[static_cast<std::size_t>(assignment.team) * dayCount + assignment.day];
-        ++teamLoad[assignment.team];
-    }
-
-    // teamConflictCost: C(c, 2) per cell.
-    std::int64_t teamConflicts = 0;
-    for (int c : cellCnt) teamConflicts += pairs(c);
-
-    // teamUnavailabilityCost: one per fact whose cell is in use.
-    std::int64_t unavailableHits = 0;
-    for (const UnavailabilityPenalty& penalty : schedule.unavailabilityPenalties) {
-        if (cellCnt[static_cast<std::size_t>(penalty.team) * dayCount + penalty.day] > 0)
-            ++unavailableHits;
-    }
-
-    // assignmentCountImbalanceCost: teams without an assignment are left out.
-    std::int64_t balSum = 0, balSumSq = 0;
-    int balN = 0;
-    for (int t = 0; t < teamCount; ++t) {
-        if (teamLoad[t] == 0) continue;
-        balSum += teamLoad[t];
-        balSumSq += teamLoad[t] * teamLoad[t];
-        ++balN;
-    }
-    const double medium = optimaru::unfairness_from_aggregates(balSum, balSumSq, balN);
-
-    // confrontationCountImbalanceCost: every pair of assignments of two different teams on a day is
-    // one confrontation; pairs without any are left out.
-    std::int64_t confSum = 0, confSumSq = 0;
-    int confN = 0;
-    for (int t1 = 0; t1 < teamCount; ++t1) {
-        for (int t2 = t1 + 1; t2 < teamCount; ++t2) {
-            std::int64_t confrontations = 0;
-            for (int d = 0; d < dayCount; ++d) {
-                confrontations += static_cast<std::int64_t>(
-                                          cellCnt[static_cast<std::size_t>(t1) * dayCount + d]) *
-                                  cellCnt[static_cast<std::size_t>(t2) * dayCount + d];
-            }
-            if (confrontations == 0) continue;
-            confSum += confrontations;
-            confSumSq += confrontations * confrontations;
-            ++confN;
-        }
-    }
-    const double soft = optimaru::unfairness_from_aggregates(confSum, confSumSq, confN);
-
-    score.hard = -(kHardWeight<TeamConflictCost> * teamConflicts +
-                   kHardWeight<TeamUnavailabilityCost> * unavailableHits);
-    score.soft =
-            combinedSoft(static_cast<double>(kMediumWeight<AssignmentCountImbalanceCost>) * medium,
-                         static_cast<double>(kSoftWeight<ConfrontationCountImbalanceCost>) * soft);
-    schedule.score = score;
-    return score;
+    DecomposedCalculator calculator;
+    addDefaultConstraints(calculator);
+    calculator.rebuild(schedule);
+    schedule.score = calculator.score();
+    return schedule.score;
 }
 
 }  // namespace ts

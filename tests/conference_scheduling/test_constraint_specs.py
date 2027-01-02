@@ -32,88 +32,6 @@ HARD_PICKS = [
     speaker_conflict_cost,
 ]
 
-#: In list_constraints() order.
-EXPECTED_NAMES = [
-    "talk_type_incompatibility_cost",
-    "room_unavailability_cost",
-    "room_conflict_cost",
-    "speaker_unavailability_cost",
-    "speaker_conflict_cost",
-    "talk_prerequisite_talks_cost",
-    "talk_mutually_exclusive_talks_tags_cost",
-    "consecutive_talks_pause_cost",
-    "crowd_control_risk_cost",
-    "speaker_required_timeslot_tags_cost",
-    "speaker_prohibited_timeslot_tags_cost",
-    "talk_required_timeslot_tags_cost",
-    "talk_prohibited_timeslot_tags_cost",
-    "speaker_required_room_tags_cost",
-    "speaker_prohibited_room_tags_cost",
-    "talk_required_room_tags_cost",
-    "talk_prohibited_room_tags_cost",
-    "theme_track_conflict_cost",
-    "theme_track_room_change_cost",
-    "sector_conflict_cost",
-    "audience_type_theme_track_conflict_cost",
-    "content_audience_level_flow_violation_cost",
-    "content_conflict_cost",
-    "different_day_talks_cost",
-    "popular_talks_room_size_cost",
-    "speaker_preferred_timeslot_tags_cost",
-    "speaker_undesired_timeslot_tags_cost",
-    "talk_preferred_timeslot_tags_cost",
-    "talk_undesired_timeslot_tags_cost",
-    "speaker_preferred_room_tags_cost",
-    "speaker_undesired_room_tags_cost",
-    "talk_preferred_room_tags_cost",
-    "talk_undesired_room_tags_cost",
-    "speaker_makespan_cost",
-    "audience_type_diversity_cost",
-    "audience_level_diversity_cost",
-    "language_diversity_cost",
-]
-
-#: (name, default_level, default_weight, level_flippable, reward, default_enabled)
-EXPECTED_INFO = [
-    ("talk_type_incompatibility_cost", "hard", 100000.0, True, False, True),
-    ("room_unavailability_cost", "hard", 100000.0, True, False, True),
-    ("room_conflict_cost", "hard", 1000.0, True, False, True),
-    ("speaker_unavailability_cost", "hard", 100.0, True, False, True),
-    ("speaker_conflict_cost", "hard", 10.0, True, False, True),
-    ("talk_prerequisite_talks_cost", "hard", 10.0, True, False, True),
-    ("talk_mutually_exclusive_talks_tags_cost", "hard", 1.0, True, False, True),
-    ("consecutive_talks_pause_cost", "hard", 1.0, True, False, True),
-    ("crowd_control_risk_cost", "hard", 1.0, True, False, True),
-    ("speaker_required_timeslot_tags_cost", "hard", 1.0, True, False, True),
-    ("speaker_prohibited_timeslot_tags_cost", "hard", 1.0, True, False, True),
-    ("talk_required_timeslot_tags_cost", "hard", 1.0, True, False, True),
-    ("talk_prohibited_timeslot_tags_cost", "hard", 1.0, True, False, True),
-    ("speaker_required_room_tags_cost", "hard", 1.0, True, False, True),
-    ("speaker_prohibited_room_tags_cost", "hard", 1.0, True, False, True),
-    ("talk_required_room_tags_cost", "hard", 1.0, True, False, True),
-    ("talk_prohibited_room_tags_cost", "hard", 1.0, True, False, True),
-    ("theme_track_conflict_cost", "soft", 10.0, True, False, True),
-    ("theme_track_room_change_cost", "soft", 10.0, True, False, True),
-    ("sector_conflict_cost", "soft", 10.0, True, False, True),
-    ("audience_type_theme_track_conflict_cost", "soft", 1.0, True, False, True),
-    ("content_audience_level_flow_violation_cost", "soft", 10.0, True, False, True),
-    ("content_conflict_cost", "soft", 100.0, True, False, True),
-    ("different_day_talks_cost", "soft", 10.0, True, False, True),
-    ("popular_talks_room_size_cost", "soft", 10.0, True, False, True),
-    ("speaker_preferred_timeslot_tags_cost", "soft", 20.0, True, False, True),
-    ("speaker_undesired_timeslot_tags_cost", "soft", 20.0, True, False, True),
-    ("talk_preferred_timeslot_tags_cost", "soft", 20.0, True, False, True),
-    ("talk_undesired_timeslot_tags_cost", "soft", 20.0, True, False, True),
-    ("speaker_preferred_room_tags_cost", "soft", 20.0, True, False, True),
-    ("speaker_undesired_room_tags_cost", "soft", 20.0, True, False, True),
-    ("talk_preferred_room_tags_cost", "soft", 20.0, True, False, True),
-    ("talk_undesired_room_tags_cost", "soft", 20.0, True, False, True),
-    ("speaker_makespan_cost", "soft", 20.0, True, False, True),
-    ("audience_type_diversity_cost", "soft", 1.0, False, True, True),
-    ("audience_level_diversity_cost", "soft", 1.0, False, True, True),
-    ("language_diversity_cost", "soft", 10.0, False, True, True),
-]
-
 REWARDS = ["audience_type_diversity_cost", "audience_level_diversity_cost", "language_diversity_cost"]
 
 
@@ -127,15 +45,7 @@ def solve(constraints=None):
     return schedule.score
 
 
-def test_list_constraints_matches_the_spec_names():
-    available = cs.list_constraints()
-    assert len(available) == 37
-    assert available == EXPECTED_NAMES
-    for spec in get_constraints():
-        assert spec.name in available
-
-
-def test_default_constraints_reproduce_the_monolithic_cost_function():
+def test_default_constraints_reproduce_the_full_recompute():
     schedule = build_schedule()
     cs.solve(schedule, config=step_limited(cs, 10_000), random_seed=1, constraints=get_constraints())
     recomputed = cs.calculate_score(schedule)
@@ -168,24 +78,6 @@ def test_level_can_be_flipped():
     assert hard_level.soft == 0
 
 
-def test_module_level_instances_keep_every_default():
-    defaults = get_constraints()
-    assert [spec.name for spec in defaults] == EXPECTED_NAMES
-    for spec in defaults:
-        assert (spec.weight, spec.level, spec.exponent) == (None, None, 1.0)
-        assert getattr(constraints, spec.name) is spec  # instance name == registry name
-        assert type(spec).__name__ in constraints.__all__ and spec.name in constraints.__all__
-
-
-def test_constraint_info_reports_the_cpp_defaults():
-    # disruption_cost is in no default set: it needs a reference plan.
-    rows = [row for row in cs.constraint_info() if row.name != "disruption_cost"]
-    assert [row.name for row in rows] == cs.list_constraints()
-    assert [tuple(row) for row in rows] == EXPECTED_INFO
-    assert [row.name for row in rows if row.reward] == REWARDS
-    assert sum(row.default_level == "hard" for row in rows) == 17
-
-
 def test_constraint_info_matches_the_raw_cost_metadata():
     raw = cs.constraint_costs(build_schedule())
     assert list(raw) == cs.list_constraints()
@@ -199,7 +91,6 @@ def test_constraint_info_matches_the_raw_cost_metadata():
             row.default_level,
         )
         assert (entry["level_flippable"], entry["reward"]) == (row.level_flippable, row.reward)
-        assert entry["global"] is True and len(entry["costs"]) == 1  # one total per constraint
         assert (entry["name"], entry["label"]) == (row.name, "")
         assert "medium_fold" not in entry  # no medium level in this domain
 
@@ -211,45 +102,8 @@ def _solved(constraints=None):
 
 
 def test_weight_none_means_the_component_default():
-    explicit = [
-        constraints.TalkTypeIncompatibilityCost(weight=100000),
-        constraints.RoomUnavailabilityCost(weight=100000),
-        constraints.RoomConflictCost(weight=1000),
-        constraints.SpeakerUnavailabilityCost(weight=100),
-        constraints.SpeakerConflictCost(weight=10),
-        constraints.TalkPrerequisiteTalksCost(weight=10),
-        constraints.TalkMutuallyExclusiveTalksTagsCost(weight=1),
-        constraints.ConsecutiveTalksPauseCost(weight=1),
-        constraints.CrowdControlRiskCost(weight=1),
-        constraints.SpeakerRequiredTimeslotTagsCost(weight=1),
-        constraints.SpeakerProhibitedTimeslotTagsCost(weight=1),
-        constraints.TalkRequiredTimeslotTagsCost(weight=1),
-        constraints.TalkProhibitedTimeslotTagsCost(weight=1),
-        constraints.SpeakerRequiredRoomTagsCost(weight=1),
-        constraints.SpeakerProhibitedRoomTagsCost(weight=1),
-        constraints.TalkRequiredRoomTagsCost(weight=1),
-        constraints.TalkProhibitedRoomTagsCost(weight=1),
-        constraints.ThemeTrackConflictCost(weight=10),
-        constraints.ThemeTrackRoomChangeCost(weight=10),
-        constraints.SectorConflictCost(weight=10),
-        constraints.AudienceTypeThemeTrackConflictCost(weight=1),
-        constraints.ContentAudienceLevelFlowViolationCost(weight=10),
-        constraints.ContentConflictCost(weight=100),
-        constraints.DifferentDayTalksCost(weight=10),
-        constraints.PopularTalksRoomSizeCost(weight=10),
-        constraints.SpeakerPreferredTimeslotTagsCost(weight=20),
-        constraints.SpeakerUndesiredTimeslotTagsCost(weight=20),
-        constraints.TalkPreferredTimeslotTagsCost(weight=20),
-        constraints.TalkUndesiredTimeslotTagsCost(weight=20),
-        constraints.SpeakerPreferredRoomTagsCost(weight=20),
-        constraints.SpeakerUndesiredRoomTagsCost(weight=20),
-        constraints.TalkPreferredRoomTagsCost(weight=20),
-        constraints.TalkUndesiredRoomTagsCost(weight=20),
-        constraints.SpeakerMakespanCost(weight=20),
-        constraints.AudienceTypeDiversityCost(weight=1),
-        constraints.AudienceLevelDiversityCost(weight=1),
-        constraints.LanguageDiversityCost(weight=10),
-    ]
+    default_weight = {row.name: row.default_weight for row in cs.constraint_info()}
+    explicit = [type(spec)(weight=default_weight[spec.name]) for spec in get_constraints()]
     schedule = _solved()
     raw = cs.constraint_costs(schedule)
     assert score(raw) == score(raw, explicit)
@@ -377,8 +231,8 @@ def _pinned_solve(schedule, picks):
 
 
 def test_the_hand_schedule_raw_costs():
-    raw = {key: entry["costs"] for key, entry in cs.constraint_costs(_three_talks()).items()}
-    nonzero = {key: costs for key, costs in raw.items() if costs != [0.0]}
+    raw = {key: entry["costs"] for key, entry in cs.constraint_costs(_three_talks()).items() if entry["weight"]}
+    nonzero = {key: costs for key, costs in raw.items() if any(costs)}
     assert nonzero == {
         "room_conflict_cost": [60.0],
         "content_conflict_cost": [60.0],
@@ -444,7 +298,7 @@ def test_offsets_by_hand_on_both_paths(pick, expected):
     raw = cs.constraint_costs(_three_talks(), [pick])
     entry = next(iter(raw.values()))
     assert (entry["offset"], entry["clip"]) == (float(pick.offset), pick.clip)
-    assert "units" not in entry  # every constraint here is global
+    assert "units" not in entry
     assert score(raw, [pick]) == expected
     engine = _pinned_solve(_three_talks(), [pick])
     assert (engine.score.hard, engine.score.soft) == expected

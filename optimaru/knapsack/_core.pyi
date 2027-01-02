@@ -164,11 +164,13 @@ class SolverConfig:
     class CustomMoves(_settings.CustomMoves):
         """``config.custom_moves``: A step's move: this use case's own moves, each with an equal part of their share of steps (one part stays with the small moves); and your own in C++ (`libraries`)."""
 
+        # Written by scripts/catalog.py from cpp/*/move/custom/:
         core_repack: bool
-        """CoreRepackMove: select anew, by dynamic programming over the weight, the best items of a window around
-        the break item of the value / weight order. It finds the exchanges at the capacity that no flip or swap
-        reaches, and looks at the capacity only.
+        """CoreRepackMove: select anew, by dynamic programming over the weight, the best items of a window around the
+        break item of the value / weight order. It finds the exchanges at the capacity that no flip or swap reaches,
+        and looks at the capacity only.
         """
+        # End of scripts/catalog.py
 
     custom_moves: CustomMoves
     """A step's move: this use case's own moves, each with an equal part of their share of steps (one part stays with the small moves); and your own in C++ (`libraries`)."""

@@ -10,7 +10,7 @@
 #include <vector>
 
 #include "mnt/constraints.hpp"
-#include "mnt/move/custom/insert_job_move.hpp"
+#include "mnt/move/custom/date_windows.hpp"
 #include "mnt/score/calculation/score_calculator.hpp"
 #include "optimaru/solver.hpp"
 #include "optimaru/settings.hpp"
@@ -24,40 +24,6 @@
 namespace mnt {
 
 namespace {
-
-// The start dates worth proposing per job, from the first that respects minStartDate (lo) to the
-// last that ends by idealEndDate (top), within maxEndDate. End dates grow with the start, so each
-// bound is a binary search.
-DateWindows buildDateWindows(const MaintenanceSchedule& schedule) {
-    const int dateCount = schedule.dateCount();
-    DateWindows w;
-    w.lo.reserve(schedule.jobs.size());
-    w.top.reserve(schedule.jobs.size());
-    for (const Job& job : schedule.jobs) {
-        int lo = 0;
-        if (job.minStartDate != kNoDate) {
-            lo = static_cast<int>(std::lower_bound(schedule.startDates.begin(),
-                                                   schedule.startDates.end(), job.minStartDate) -
-                                  schedule.startDates.begin());
-        }
-        const std::int64_t* ends = schedule.endDateByDur.data() +
-                                   static_cast<std::size_t>(job.durationInDays) * dateCount;
-        auto lastEndingBy = [&](std::int64_t limit) {
-            return static_cast<int>(std::upper_bound(ends, ends + dateCount, limit) - ends) - 1;
-        };
-        int hi = job.maxEndDate != kNoDate ? lastEndingBy(job.maxEndDate) : dateCount - 1;
-        int top = job.idealEndDate != kNoDate ? lastEndingBy(job.idealEndDate) : hi;
-        // No start satisfies both bounds: search the whole calendar for the least bad one.
-        if (lo > hi || hi < 0) {
-            lo = 0;
-            hi = dateCount - 1;
-        }
-        top = std::clamp(top, lo, hi);
-        w.lo.push_back(lo);
-        w.top.push_back(top);
-    }
-    return w;
-}
 
 // The engine settings both solve() overloads share.
 optimaru::Settings buildEngineConfig(const Solver::Config& config,
@@ -73,23 +39,6 @@ optimaru::Settings buildEngineConfig(const Solver::Config& config,
     engineConfig.strategies.descent_weight = config.descent_weight;
     engineConfig.strategies.descent_max_sweeps = config.descent_max_sweeps;
     return engineConfig;
-}
-
-// Against 1 for change and swap together.
-constexpr double kInsertJobWeight = 0.3;
-
-// The use case's own moves (in Python: config.custom_moves), entries of the step's move table
-// (core/optimaru/move/move_table.hpp). To add one: write it in move/custom/ and register it here,
-// behind a switch of the Config.
-void registerMoves(optimaru::Solver<MaintenanceSchedule>& engine, const Solver::Config& config,
-                   const MaintenanceSchedule& schedule,
-                   const optimaru::DecomposedObjective<MaintenanceSchedule>& calculator) {
-    // Without crewConflictCost there is no room to make.
-    if (config.insert_job_moves && calculator.shared_context<CrewDays>() != nullptr) {
-        engine.add_move_operator(
-                std::make_unique<InsertJobMove>(calculator, buildDateWindows(schedule)),
-                kInsertJobWeight);
-    }
 }
 
 // Unassigned jobs cost nothing, so without a place to go they would all come back unassigned with a
@@ -205,7 +154,7 @@ void Solver::solve(MaintenanceSchedule& schedule) {
 
     optimaru::Solver<MaintenanceSchedule> engine(std::move(engineConfig));
     if (config_.stop_flag) engine.share_stop_flag(config_.stop_flag);
-    registerMoves(engine, config_, schedule, calculator);
+    optimaru::add_own_moves(engine, config_, MoveContext{config_, schedule, calculator});
     engine.solve(schedule, calculator);
 
     // The final score: a full recompute on the best solution.
@@ -224,7 +173,7 @@ void Solver::solve(MaintenanceSchedule& schedule,
 
         optimaru::Solver<MaintenanceSchedule> engine(std::move(engineConfig));
         if (config_.stop_flag) engine.share_stop_flag(config_.stop_flag);
-        registerMoves(engine, config_, schedule, calculator);
+        optimaru::add_own_moves(engine, config_, MoveContext{config_, schedule, calculator});
         engine.solve(schedule, calculator);
     }
 

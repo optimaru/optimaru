@@ -11,10 +11,6 @@
 #include "bs/construct/construction.hpp"
 #include "bs/model/pricing.hpp"
 #include "bs/score/calculation/score_calculator.hpp"
-#include "bs/move/custom/close_box_move.hpp"
-#include "bs/move/custom/open_box_move.hpp"
-#include "bs/move/custom/swap_box_move.hpp"
-#include "optimaru/move/custom/operators.hpp"
 #include "optimaru/settings.hpp"
 #include "optimaru/solver.hpp"
 
@@ -62,18 +58,6 @@ Pricing pricingOf(const optimaru::DecomposedObjective<BoxSizingProblem>& calcula
     return pricing;
 }
 
-// The use case's own moves (in Python: config.custom_moves), entries of the step's move table
-// (core/optimaru/move/move_table.hpp). To add one: write it in move/custom/ and register it here,
-// behind a switch of the Config.
-void registerMoves(optimaru::Solver<BoxSizingProblem>& engine, const Solver::Config& config,
-                   const BoxSizingProblem& problem,
-                   const std::shared_ptr<const BoxRanking>& ranking) {
-    if (problem.boxCount() < 2) return;  // one candidate: nothing to decide
-    if (config.close_box_moves) engine.add_move_operator(std::make_unique<CloseBoxMove>(ranking));
-    if (config.open_box_moves) engine.add_move_operator(std::make_unique<OpenBoxMove>(ranking));
-    if (config.swap_box_moves) engine.add_move_operator(std::make_unique<SwapBoxMove>(ranking));
-}
-
 // The search of both solve() overloads, on the default assembly or the caller's. constructGreedy
 // has already placed every parcel.
 void runEngine(const Solver::Config& config, BoxSizingProblem& problem,
@@ -102,7 +86,7 @@ void runEngine(const Solver::Config& config, BoxSizingProblem& problem,
             return std::make_unique<ReheatingLateAcceptance>(historyLength, initial);
         });
     }
-    registerMoves(engine, config, problem, ranking);
+    optimaru::add_own_moves(engine, config, MoveContext{config, problem, ranking});
     engine.solve(problem, calculator);
 }
 
@@ -114,7 +98,6 @@ void searchOneStart(const Solver::Config& config, BoxSizingProblem& problem) {
     DecomposedCalculator calculator;
     addDefaultConstraints(calculator);
     runEngine(config, problem, calculator, ranking, built);
-    // The final score: a full recompute, equal to the default assembly's.
     problem.score = ScoreCalculator::score(problem);
 }
 

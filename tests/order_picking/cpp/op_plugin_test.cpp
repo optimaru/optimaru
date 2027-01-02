@@ -17,6 +17,7 @@
 #include "op/model/layout.hpp"
 #include "op/score/calculation/score_calculator.hpp"
 #include "op/solver.hpp"
+#include "op_reference.hpp"
 #include "optimaru/solution/editor.hpp"
 #include "optimaru/testing/preview_parity.hpp"
 #include "optimaru/testing/check.hpp"
@@ -81,9 +82,23 @@ Score scoreWith(DecomposedCalculator& calculator, OrderPickingSolution& s) {
     return calculator.score();
 }
 
-// The default assembly == the full recompute, on random lists with some picks unassigned.
+// The defaults, one that is off by default at weight 1 so that a wrong cost shows.
+ConstraintAssembly everyConstraint() {
+    ConstraintAssembly assembly = defaultConstraints();
+    for (const auto& row : defaultConstraints().info())
+        if (!row.default_enabled) assembly.weight(row.name, 1.0);
+    return assembly;
+}
+
+std::vector<std::vector<double>> unitCosts(const DecomposedCalculator& calculator) {
+    std::vector<std::vector<double>> costs;
+    for (const auto& entry : calculator.constraint_costs()) costs.push_back(entry.unit_costs);
+    return costs;
+}
+
+// The default assembly == the independent scorer, on random plans with some left unassigned.
 void verifyAssemblyParity() {
-    std::printf("== (a) Default assembly == full recompute ==\n");
+    std::printf("== Default assembly == the reference ==\n");
     OrderPickingSolution s = buildDemoData();
 
     DecomposedCalculator calculator;
@@ -103,11 +118,11 @@ void verifyAssemblyParity() {
             s.trolleys[trolley].pickTaskIndices.push_back(t);
         }
         const Score plugin = scoreWith(calculator, s);
-        const Score full = ScoreCalculator::score(s);
-        if (!sameScore(plugin, full)) {
+        const Score expected = reference::score(s);
+        if (!sameScore(plugin, expected)) {
             if (++mismatches <= 3) {
-                std::printf("  MISMATCH @round %d: plugin=%s full=%s\n", round,
-                            plugin.str().c_str(), full.str().c_str());
+                std::printf("  MISMATCH @round %d: plugin=%s expected=%s\n", round,
+                            plugin.str().c_str(), expected.str().c_str());
             }
         }
     }
@@ -115,15 +130,16 @@ void verifyAssemblyParity() {
     std::printf("\n");
 }
 
-// Random walk of list changes through the Editor: incremental == the full recompute.
+// Random walk of list changes through the Editor: the score and every raw cost equal those of an
+// assembly built from nothing.
 void verifyIncremental() {
-    std::printf("== (b) Plugin incremental == full recompute ==\n");
+    std::printf("== (a) Incremental == full recompute ==\n");
     OrderPickingSolution s = buildDemoData();
     const int taskCount = static_cast<int>(s.pickTasks.size());
     const int trolleyCount = static_cast<int>(s.trolleys.size());
 
     DecomposedCalculator calculator;
-    addDefaultConstraints(calculator);
+    everyConstraint().into(calculator);
     optimaru::Editor<OrderPickingSolution> editor(s, calculator);
 
     std::mt19937_64 rng(2024);
@@ -142,6 +158,8 @@ void verifyIncremental() {
     };
 
     int mismatches = 0;
+    int costMismatches = 0;
+    int referenceMismatches = 0;
     const int steps = 2000;
     for (int step = 0; step < steps; ++step) {
         const double dice = unit(rng);
@@ -180,7 +198,12 @@ void verifyIncremental() {
         }
 
         const Score incremental = editor.score();
-        const Score full = ScoreCalculator::score(s);
+        DecomposedCalculator fresh;
+        everyConstraint().into(fresh);
+        const Score full = scoreWith(fresh, s);
+        OrderPickingSolution copy = s;
+        if (!(ScoreCalculator::score(copy) == reference::score(copy))) ++referenceMismatches;
+        if (unitCosts(calculator) != unitCosts(fresh)) ++costMismatches;
         if (!sameScore(full, incremental)) {
             if (++mismatches <= 3) {
                 std::printf("  MISMATCH @step %d: incremental=%s full=%s\n", step,
@@ -190,11 +213,13 @@ void verifyIncremental() {
     }
     check(mismatches == 0,
           std::to_string(steps) + " random list moves, incremental == full recompute");
+    check(costMismatches == 0, "and so is every raw cost");
+    check(referenceMismatches == 0, "the default score == the reference after each move");
     std::printf("\n");
 }
 
 void verifyPartialAssemblies() {
-    std::printf("== (c) Single-component assemblies ==\n");
+    std::printf("== (b) Single-component assemblies ==\n");
     const WarehouseLocation origin = loc('A', 1, Side::LEFT, 0);
 
     {  // trolleyCapacityCost: trolley1
@@ -251,7 +276,7 @@ void verifyPartialAssemblies() {
 }
 
 void verifyOverrides() {
-    std::printf("== (d) Weight / level overrides ==\n");
+    std::printf("== (c) Weight / level overrides ==\n");
     const WarehouseLocation origin = loc('A', 1, Side::LEFT, 0);
     OrderPickingSolution s = makeBase(1);
     const int t = addTrolley(s, 1, 5, origin);
@@ -282,7 +307,7 @@ void verifyOverrides() {
 }
 
 void verifyConstraintTotals() {
-    std::printf("== (e) constraintTotals() explains the score ==\n");
+    std::printf("== (d) constraintTotals() explains the score ==\n");
     OrderPickingSolution s = buildDemoData();
     std::mt19937_64 rng(5);
     for (int t = 0; t < static_cast<int>(s.pickTasks.size()); ++t) {
@@ -301,12 +326,14 @@ void verifyConstraintTotals() {
     check(std::fabs(-hard - static_cast<double>(score.hard)) < 1e-9 &&
                   std::fabs(-soft - score.soft) < 1e-6,
           "per-constraint totals sum to the reported score");
-    check(calculator.constraint_totals().size() == 4, "one total per assembled component");
+    check(calculator.constraint_totals().size() == defaultConstraints().names().size(),
+          "one total per assembled component");
     std::printf("\n");
 }
 
+// Every constraint and every move of the use case. op_test does the same at the defaults.
 void verifyFullAssertSolve() {
-    std::printf("== (f) FULL_ASSERT plugin solve ==\n");
+    std::printf("== (e) FULL_ASSERT plugin solve ==\n");
     OrderPickingSolution s = buildDemoData(3, 4, 60 * 40 * 20, 3, 37);
 
     Solver::Config config;
@@ -316,9 +343,11 @@ void verifyFullAssertSolve() {
     config.score_checks = optimaru::ScoreChecks::Full;
     config.ruin_recreate_unimproved_step_trigger = 200;
     config.ruin_recreate_polish_steps = 100;
+    CatalogMoves::for_each(
+            [&](auto tag) { config.own_moves.on<typename decltype(tag)::type>() = true; });
 
     DecomposedCalculator calculator;
-    addDefaultConstraints(calculator);
+    everyConstraint().into(calculator);
 
     bool corrupted = false;
     try {
@@ -330,17 +359,16 @@ void verifyFullAssertSolve() {
     }
     check(!corrupted, "FULL_ASSERT plugin solve without score corruption");
     if (!corrupted) {
-        // ScoreCalculator::score() overwrites s.score.
-        const Score reported = s.score;
-        const Score recomputed = ScoreCalculator::score(s);
-        check(sameScore(reported, recomputed), "plugin-reported score == full recompute");
+        DecomposedCalculator fresh;
+        everyConstraint().into(fresh);
+        check(sameScore(s.score, scoreWith(fresh, s)), "plugin-reported score == full recompute");
     }
     std::printf("\n");
 }
 
 // The defaultConstraints() builder: edits by name == the same assembly by hand.
 void verifyAssemblyBuilder() {
-    std::printf("== (g) defaultConstraints() builder ==\n");
+    std::printf("== (f) defaultConstraints() builder ==\n");
     OrderPickingSolution s = buildDemoData();
     std::mt19937_64 rng(17);
     for (int t = 0; t < static_cast<int>(s.pickTasks.size()); ++t) {
@@ -368,12 +396,6 @@ void verifyAssemblyBuilder() {
             .into(built);
     check(sameScore(scoreWith(built, s), expected),
           "named edits == the same assembly listed by hand");
-
-    // The default assembly, untouched, still matches the full recompute.
-    DecomposedCalculator plain;
-    defaultConstraints().into(plain);
-    check(sameScore(scoreWith(plain, s), ScoreCalculator::score(s)),
-          "defaultConstraints() alone == the full recompute");
 
     // A misspelt name throws.
     bool threw = false;
@@ -412,7 +434,7 @@ std::vector<double> rawCosts(OrderPickingSolution& solution, const std::string& 
 }
 
 void verifyRawCostsByHand() {
-    std::printf("== (h) Raw costs by hand, positive and zero ==\n");
+    std::printf("== (g) Raw costs by hand, positive and zero ==\n");
     const WarehouseLocation origin = loc('A', 1, Side::LEFT, 0);
     const WarehouseLocation row2 = loc('A', 1, Side::LEFT, 2);
     const WarehouseLocation row5 = loc('A', 1, Side::LEFT, 5);
@@ -497,33 +519,28 @@ void verifyRawCostsByHand() {
     std::printf("\n");
 }
 
-template <typename Component>
-bool rowIs(const optimaru::ConstraintInfo& row, const char* name, optimaru::Level level,
-           double weight) {
-    return row.name == name && row.default_level == Component::kDefaultLevel &&
-           row.default_weight == Component::kDefaultWeight && row.default_level == level &&
-           row.default_weight == weight && row.level_flippable && !row.reward && !row.is_global &&
-           row.default_enabled;
-}
-
-// The catalog of the default assembly holds the components' constants, and its guards on level and
-// weight hold.
+// The level and weight of every component, and the guards on both.
 void verifyCatalog() {
-    std::printf("== (i) Catalog and guards ==\n");
+    std::printf("== (h) Catalog and guards ==\n");
+    using optimaru::Level;
+    struct Row {
+        const char* name;
+        Level level;
+        double weight;
+    };
+    const Row expected[] = {{"trolleyCapacityCost", Level::Hard, 1.0},
+                            {"distanceFromPreviousPickTaskCost", Level::Soft, 1.0},
+                            {"distanceFromLastPickTaskToPathOriginCost", Level::Soft, 1.0},
+                            {"orderSplitByTrolleyCost", Level::Soft, 1000.0}};
     const auto rows = defaultConstraints().info();
-    check(rows.size() == 4 &&
-                  rowIs<TrolleyCapacityCost>(rows[0], "trolleyCapacityCost", optimaru::Level::Hard,
-                                             1.0) &&
-                  rowIs<DistanceFromPreviousPickTaskCost>(rows[1],
-                                                          "distanceFromPreviousPickTaskCost",
-                                                          optimaru::Level::Soft, 1.0) &&
-                  rowIs<DistanceFromLastPickTaskToPathOriginCost>(
-                          rows[2], "distanceFromLastPickTaskToPathOriginCost",
-                          optimaru::Level::Soft, 1.0) &&
-                  rowIs<OrderSplitByTrolleyCost>(rows[3], "orderSplitByTrolleyCost",
-                                                 optimaru::Level::Soft, 1000.0),
-          "info(): capacity hard 1, two distances soft 1, split soft 1000; "
-          "all flippable, no reward, no global, all default-enabled");
+    for (const Row& row : expected) {
+        const auto found = std::find_if(rows.begin(), rows.end(),
+                                        [&](const auto& info) { return info.name == row.name; });
+        check(found != rows.end() && found->default_level == row.level &&
+                      found->default_weight == row.weight && found->level_flippable &&
+                      !found->reward && !found->is_global && found->default_enabled,
+              std::string("info(): ") + row.name + " has its level and weight");
+    }
     check(!throwsInvalid([] { defaultConstraints().soft("trolleyCapacityCost"); }) &&
                   !throwsInvalid([] { defaultConstraints().hard("orderSplitByTrolleyCost"); }),
           "every level flips both ways");
@@ -605,7 +622,7 @@ OrderPickingSolution assignedDemo(int trolleys, std::uint64_t seed) {
 }
 
 void verifyRepeatsAndOffsets() {
-    std::printf("== (j) Repeated components, offset / clip ==\n");
+    std::printf("== (i) Repeated components, offset / clip ==\n");
     {
         OrderPickingSolution s = repeatInstance();
         ConstraintAssembly assembly = copyOf("distanceFromPreviousPickTaskCost");
@@ -794,7 +811,7 @@ void verifyRepeatsAndOffsets() {
 
 // Layouts other than the default grid.
 void verifyLayouts() {
-    std::printf("== (k) Layouts: a grid of another size, named locations ==\n");
+    std::printf("== (j) Layouts: a grid of another size, named locations ==\n");
 
     // 4 named locations with an asymmetric table, and a grid of 40 x 6 shelvings: 3 trolleys, 4
     // orders, 24 picks each.
@@ -838,16 +855,26 @@ void verifyLayouts() {
         DecomposedCalculator calculator;
         addDefaultConstraints(calculator);
         int mismatches = 0;
+        int referenceMismatches = 0;
         for (int round = 0; round < 100; ++round) {
             for (Trolley& trolley : s->trolleys) trolley.pickTaskIndices.clear();
             for (int p = 0; p < 24; ++p) {
                 if (rng() % 10 == 0) continue;  // left unassigned
                 s->trolleys[rng() % 3].pickTaskIndices.push_back(p);
             }
-            if (!sameScore(scoreWith(calculator, *s), ScoreCalculator::score(*s))) ++mismatches;
+            if (!sameScore(scoreWith(calculator, *s), reference::score(*s))) ++referenceMismatches;
+            const std::vector<double> out = rawCosts(*s, "distanceFromPreviousPickTaskCost");
+            const std::vector<double> back =
+                    rawCosts(*s, "distanceFromLastPickTaskToPathOriginCost");
+            for (std::size_t t = 0; t < s->trolleys.size(); ++t) {
+                if (out[t] + back[t] != calculateDistanceToTravel(*s, s->trolleys[t])) ++mismatches;
+            }
         }
-        check(mismatches == 0,
-              std::string(kind) + ": default assembly == full recompute on 100 random lists");
+        check(mismatches == 0, std::string(kind) +
+                                       ": the two distance constraints add up to the walk of every "
+                                       "trolley, on 100 random lists");
+        check(referenceMismatches == 0,
+              std::string(kind) + ": default assembly == the reference on the same lists");
 
         for (Trolley& trolley : s->trolleys) trolley.pickTaskIndices.clear();
         Solver::Config config;

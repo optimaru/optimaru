@@ -11,7 +11,7 @@
 
 namespace ks {
 
-// Base of the seven constraints. The two units are the values: unit 0 holds the unselected items,
+// Base of the constraints. The two units are the values: unit 0 holds the unselected items,
 // unit 1 the selected ones; an undecided item is in neither. Every constraint depends on the
 // selected set as a whole, so all are globals with one total: the exponent shapes it, and a hard
 // one is rounded once. Each updates its total when an item joins or leaves unit 1.

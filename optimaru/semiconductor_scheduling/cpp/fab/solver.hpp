@@ -3,7 +3,9 @@
 
 #include <utility>
 
+#include "fab/catalog/moves.hpp"
 #include "fab/model/domain.hpp"
+#include "optimaru/move/custom/own_moves.hpp"
 #include "optimaru/score/calculation/decomposed_objective.hpp"
 #include "optimaru/solution/editor.hpp"
 #include "optimaru/settings.hpp"
@@ -37,12 +39,13 @@ public:
 
         // The moves. A change move takes another machine for the row with machine_move_probability,
         // else shifts its rank by 1 to 8. swap_weight, the engine's swap of whole values, is off.
-        // The priority swap exchanges the ranks of two rows; custom_move_probability is the share
-        // of the steps left by the built-in strategies that it and the small moves divide equally.
+        // own_moves are those of move/custom/, each with its own switch; custom_move_probability is
+        // the share of the steps left by the built-in strategies that they and the small moves
+        // divide equally.
         double change_weight = 1.0;
         double swap_weight = 0.0;
         double machine_move_probability = 0.55;
-        bool priority_swap_moves = true;
+        optimaru::OwnMoves<CatalogMoves> own_moves;
         double custom_move_probability = 0.45;
     };
 

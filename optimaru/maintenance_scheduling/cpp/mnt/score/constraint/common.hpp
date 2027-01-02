@@ -20,8 +20,8 @@ namespace mnt {
 // What the constraint components share. A unit is a value: one (start date, crew) cell, whose
 // members are the jobs placed there. Unassigned jobs belong to no unit and cost nothing.
 //
-// The four date constraints add up a cost per job and derive from PerJobConstraint. The two
-// conflict constraints compare jobs of different cells, so they are global: each reads its total
+// The date constraints add up a cost per job and derive from PerJobConstraint. The conflict
+// constraints compare jobs of different cells, so they are global: each reads its total
 // off a shared context, CrewDays or TagDays, which counts the jobs per day. The solver's guided
 // moves read the same contexts.
 //
@@ -82,7 +82,7 @@ private:
     std::vector<const PerJobConstraint*> constraints_;  // parallel to indexes_
 };
 
-// Base of the four date constraints. The subclass writes jobCost(); the cost of a cell and its O(1)
+// Base of the date constraints. The subclass writes jobCost(); the cost of a cell and its O(1)
 // delta follow from it.
 struct PerJobConstraint : MntUnitConstraint {
     using MntUnitConstraint::MntUnitConstraint;

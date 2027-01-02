@@ -12,6 +12,7 @@ class WorkerPairingCost(_EsConstraint):
     """
 
     name = "worker_pairing_cost"
+    in_defaults = False
     label_en = "Worker pairing"
     label_ko = "직원 함께·따로 근무"
     description_en = (

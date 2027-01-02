@@ -16,10 +16,12 @@
 #include "st/score/calculation/canonical_score_calculator.hpp"
 #include "st/canonical_solver.hpp"
 #include "st_fixtures.hpp"
+#include "st_reference.hpp"
 #include "optimaru/solution/editor.hpp"
 
 using namespace st::canon;
 using namespace st_test;
+using reference::Breakdown;
 
 namespace {
 
@@ -34,7 +36,7 @@ void verifyHardConstraints() {
         addLesson(t, 0, 0, {0});
         addLesson(t, 0, 1, {1});
         addLesson(t, 0, 2, {2}, 0);
-        const Breakdown b = ScoreCalculator::computeBreakdown(t);
+        const Breakdown b = reference::count(t);
         checkCount("unassignedLessonsCost two unassigned lessons", b.unassignedLessonsCost, 2);
         checkCount("unassignedLessonsCost hard total", b.hardTotal(), 2);
     }
@@ -42,18 +44,18 @@ void verifyHardConstraints() {
         Timetable t = makeGrid(kGrid25);
         addLesson(t, 0, 0, {0}, 0);
         addLesson(t, 0, 1, {1}, 0);
-        Breakdown b = ScoreCalculator::computeBreakdown(t);
+        Breakdown b = reference::count(t);
         checkCount("classConflictCost class conflict pair", b.classConflictCost, 1);
         addLesson(t, 0, 2, {2}, 0);
         t.prepared = false;  // structural change: re-run prepare()
-        b = ScoreCalculator::computeBreakdown(t);
+        b = reference::count(t);
         checkCount("classConflictCost class conflict triple = C(3,2)", b.classConflictCost, 3);
     }
     {
         Timetable t = makeGrid(kGrid25);
         addLesson(t, 0, 0, {0}, 0);
         addLesson(t, 1, 1, {0}, 0);
-        const Breakdown b = ScoreCalculator::computeBreakdown(t);
+        const Breakdown b = reference::count(t);
         checkCount("teacherConflictCost teacher conflict pair", b.teacherConflictCost, 1);
         checkCount("teacherConflictCost no class conflict across classes", b.classConflictCost, 0);
     }
@@ -62,7 +64,7 @@ void verifyHardConstraints() {
         Timetable t = makeGrid(kGrid25);
         addLesson(t, 0, 0, {0, 1}, 0);
         addLesson(t, 1, 1, {0, 1}, 0);
-        const Breakdown b = ScoreCalculator::computeBreakdown(t);
+        const Breakdown b = reference::count(t);
         checkCount("teacherConflictCost team-teaching double conflict", b.teacherConflictCost, 2);
     }
     {
@@ -70,10 +72,10 @@ void verifyHardConstraints() {
         const int i = addLesson(t, 0, 0, {0}, 0);
         t.lessons[i].allowedSlot.assign(10, 1);
         t.lessons[i].allowedSlot[0] = 0;
-        Breakdown b = ScoreCalculator::computeBreakdown(t);
+        Breakdown b = reference::count(t);
         checkCount("disallowedSlotCost forbidden slot hit", b.disallowedSlotCost, 1);
         t.lessons[i].slot = 1;
-        b = ScoreCalculator::computeBreakdown(t);
+        b = reference::count(t);
         checkCount("disallowedSlotCost allowed slot ok", b.disallowedSlotCost, 0);
     }
     // One science lab for two classes.
@@ -84,10 +86,10 @@ void verifyHardConstraints() {
         const int b1 = addLesson(t, 1, 1, {1}, 0);
         t.lessons[a].roomTypeDemand = {1};
         t.lessons[b1].roomTypeDemand = {1};
-        Breakdown b = ScoreCalculator::computeBreakdown(t);
+        Breakdown b = reference::count(t);
         checkCount("roomCapacityCost demand 2 > capacity 1", b.roomCapacityCost, 1);
         t.lessons[b1].slot = 1;
-        b = ScoreCalculator::computeBreakdown(t);
+        b = reference::count(t);
         checkCount("roomCapacityCost spread over slots ok", b.roomCapacityCost, 0);
     }
     // A merged lesson needs two rooms.
@@ -96,11 +98,11 @@ void verifyHardConstraints() {
         t.roomCapacityByType = {1};
         const int i = addLesson(t, 0, 0, {0, 1}, 0);
         t.lessons[i].roomTypeDemand = {2};
-        Breakdown b = ScoreCalculator::computeBreakdown(t);
+        Breakdown b = reference::count(t);
         checkCount("roomCapacityCost merged demand 2 > capacity 1", b.roomCapacityCost, 1);
         t.roomCapacityByType = {2};
         t.prepared = false;
-        b = ScoreCalculator::computeBreakdown(t);
+        b = reference::count(t);
         checkCount("roomCapacityCost merged demand 2 <= capacity 2", b.roomCapacityCost, 0);
     }
     {
@@ -108,11 +110,11 @@ void verifyHardConstraints() {
         addLesson(t, 0, 0, {0}, slotIdx(kGrid25, 0, 1));
         addLesson(t, 0, 0, {0}, slotIdx(kGrid25, 0, 3));
         t.courseDailyLimit = {1};
-        Breakdown b = ScoreCalculator::computeBreakdown(t);
+        Breakdown b = reference::count(t);
         checkCount("courseMaxPeriodsPerDayCost two same-course lessons one day",
                    b.courseMaxPeriodsPerDayCost, 1);
         t.lessons[1].slot = slotIdx(kGrid25, 1, 3);
-        b = ScoreCalculator::computeBreakdown(t);
+        b = reference::count(t);
         checkCount("courseMaxPeriodsPerDayCost spread over days ok", b.courseMaxPeriodsPerDayCost,
                    0);
     }
@@ -126,7 +128,7 @@ void verifyHardConstraints() {
                 t.lessons[i].blockGroup = 0;
             }
             t.courseDailyLimit = {4};  // keep courseMaxPeriodsPerDayCost out of the way
-            const Breakdown b = ScoreCalculator::computeBreakdown(t);
+            const Breakdown b = reference::count(t);
             checkCount(label, b.blockAdjacencyCost, expected);
         };
         blockCase({{0, 1}, {0, 2}}, 0, "blockAdjacencyCost pair adjacent");
@@ -145,7 +147,7 @@ void verifyHardConstraints() {
         t.lessons[a].blockGroup = 0;
         t.lessons[b1].blockGroup = 0;
         t.courseDailyLimit = {4};
-        const Breakdown b = ScoreCalculator::computeBreakdown(t);
+        const Breakdown b = reference::count(t);
         checkCount("blockAdjacencyCost half-placed block is charged", b.blockAdjacencyCost, 1);
         checkCount(
                 "blockAdjacencyCost ... and unassignedLessonsCost charges "
@@ -159,7 +161,7 @@ void verifyHardConstraints() {
         t.lessons[a].blockGroup = 0;
         t.lessons[b1].blockGroup = 0;
         t.courseDailyLimit = {4};
-        const Breakdown b = ScoreCalculator::computeBreakdown(t);
+        const Breakdown b = reference::count(t);
         checkCount("blockAdjacencyCost group dropped whole is free", b.blockAdjacencyCost, 0);
         checkCount("blockAdjacencyCost ... unassignedLessonsCost alone prices it",
                    b.unassignedLessonsCost, 2);
@@ -170,7 +172,7 @@ void verifyHardConstraints() {
         addLesson(t, 0, 0, {0}, slotIdx(kGrid25, 0, 1));
         addLesson(t, 1, 1, {0}, slotIdx(kGrid25, 0, 3));
         addLesson(t, 2, 2, {0}, slotIdx(kGrid25, 0, 5));
-        const Breakdown b = ScoreCalculator::computeBreakdown(t);
+        const Breakdown b = reference::count(t);
         checkCount("teacherMaxPeriodsCost 3 periods > maxPerDay 2", b.teacherMaxPeriodsCost, 1);
     }
     // Two lessons on one slot are a teacher conflict and count as one busy period.
@@ -179,7 +181,7 @@ void verifyHardConstraints() {
         t.teacherMaxPerDay = {1};
         addLesson(t, 0, 0, {0}, 0);
         addLesson(t, 1, 1, {0}, 0);
-        const Breakdown b = ScoreCalculator::computeBreakdown(t);
+        const Breakdown b = reference::count(t);
         checkCount("teacherMaxPeriodsCost same-slot overlap: conflict", b.teacherConflictCost, 1);
         checkCount("teacherMaxPeriodsCost same-slot overlap: no daily excess",
                    b.teacherMaxPeriodsCost, 0);
@@ -190,7 +192,7 @@ void verifyHardConstraints() {
         addLesson(t, 0, 0, {0}, slotIdx(kGrid25, 0, 1));
         addLesson(t, 1, 1, {0}, slotIdx(kGrid25, 0, 3));
         addLesson(t, 2, 2, {0}, slotIdx(kGrid25, 1, 1));
-        const Breakdown b = ScoreCalculator::computeBreakdown(t);
+        const Breakdown b = reference::count(t);
         checkCount("teacherMaxPeriodsCost 3 weekly periods > maxPerWeek 2", b.teacherMaxPeriodsCost,
                    1);
     }
@@ -205,7 +207,7 @@ void verifyHardConstraints() {
                 const int id = next++;
                 addLesson(t, id, id, {0}, slotIdx(kGrid25, 0, p));
             }
-            const Breakdown b = ScoreCalculator::computeBreakdown(t);
+            const Breakdown b = reference::count(t);
             checkCount(label, b.teacherMaxConsecutivePeriodsCost, expected);
         };
         runCase({1, 2, 3}, 2, 1, "teacherMaxConsecutivePeriodsCost run 3 over limit 2");
@@ -224,7 +226,7 @@ void verifySoftConstraints() {
         weights.teacherGapCost = 1;
         addLesson(t, 0, 0, {0}, slotIdx(kGrid25, 0, 1));
         addLesson(t, 1, 1, {0}, slotIdx(kGrid25, 0, 3));
-        const Breakdown b = ScoreCalculator::computeBreakdown(t);
+        const Breakdown b = reference::count(t);
         checkCount("teacherGapCost periods {1,3} -> gap 1", b.teacherGapCost, 1);
         checkCount("teacherGapCost weighted soft penalty",
                    static_cast<std::int64_t>(b.softPenalty(weights)), 1);
@@ -238,7 +240,7 @@ void verifySoftConstraints() {
             t.lessons[i].allowedSlot.assign(10, 1);
             t.lessons[i].allowedSlot[slotIdx(kGrid25, 0, 2)] = 0;
         }
-        const Breakdown b = ScoreCalculator::computeBreakdown(t);
+        const Breakdown b = reference::count(t);
         checkCount("teacherGapCost unavailable period still a gap", b.teacherGapCost, 1);
     }
     // One class on periods 1 and 5: 3 gaps for the teacher and for the class.
@@ -247,7 +249,7 @@ void verifySoftConstraints() {
         addLesson(t, 0, 0, {0}, slotIdx(kGrid25, 0, 1));
         addLesson(t, 0, 0, {0}, slotIdx(kGrid25, 0, 5));
         t.courseDailyLimit = {2};
-        const Breakdown b = ScoreCalculator::computeBreakdown(t);
+        const Breakdown b = reference::count(t);
         checkCount("teacherGapCost forced gap: teacher 3", b.teacherGapCost, 3);
         checkCount("classGapCost forced gap: class 3", b.classGapCost, 3);
         checkCount("hard stays 0", b.hardTotal(), 0);
@@ -257,17 +259,17 @@ void verifySoftConstraints() {
         addLesson(t, 0, 0, {0}, slotIdx(kGrid25, 0, 1));
         addLesson(t, 1, 1, {0}, slotIdx(kGrid25, 0, 2));
         addLesson(t, 2, 2, {0}, slotIdx(kGrid25, 1, 1));
-        const Breakdown b = ScoreCalculator::computeBreakdown(t);
+        const Breakdown b = reference::count(t);
         checkCount("teacherWorkdayCost lessons on two days -> 2 workdays", b.teacherWorkdayCost, 2);
     }
     {
         Timetable t = makeGrid(kGrid25);
         t.teacherPreferredFreeDays = {1 << 1};  // Tue
         addLesson(t, 0, 0, {0}, slotIdx(kGrid25, 1, 1));
-        Breakdown b = ScoreCalculator::computeBreakdown(t);
+        Breakdown b = reference::count(t);
         checkCount("teacherFreeDayCost lesson on preferred-free day", b.teacherFreeDayCost, 1);
         t.lessons[0].slot = slotIdx(kGrid25, 0, 1);
-        b = ScoreCalculator::computeBreakdown(t);
+        b = reference::count(t);
         checkCount("teacherFreeDayCost lesson moved off the free day", b.teacherFreeDayCost, 0);
     }
     // Two teachers, so only the class has a gap.
@@ -275,7 +277,7 @@ void verifySoftConstraints() {
         Timetable t = makeGrid(kGrid25);
         addLesson(t, 0, 0, {0}, slotIdx(kGrid25, 0, 2));
         addLesson(t, 0, 1, {1}, slotIdx(kGrid25, 0, 4));
-        const Breakdown b = ScoreCalculator::computeBreakdown(t);
+        const Breakdown b = reference::count(t);
         checkCount("classGapCost class periods {2,4} -> gap 1", b.classGapCost, 1);
         checkCount("teacherGapCost single-lesson teachers have no gap", b.teacherGapCost, 0);
     }
@@ -285,11 +287,11 @@ void verifySoftConstraints() {
         t.courseAvoidedPeriodMask = {0x0001};    // period 1
         t.coursePreferredPeriodMask = {0x0002};  // period 2
         addLesson(t, 0, 0, {0}, slotIdx(kGrid25, 0, 1));
-        Breakdown b = ScoreCalculator::computeBreakdown(t);
+        Breakdown b = reference::count(t);
         checkCount("avoidedPeriodCost avoided period hit", b.avoidedPeriodCost, 1);
         checkCount("nonPreferredPeriodCost off the preferred periods", b.nonPreferredPeriodCost, 1);
         t.lessons[0].slot = slotIdx(kGrid25, 0, 2);
-        b = ScoreCalculator::computeBreakdown(t);
+        b = reference::count(t);
         checkCount("avoidedPeriodCost clean period", b.avoidedPeriodCost, 0);
         checkCount("nonPreferredPeriodCost preferred period", b.nonPreferredPeriodCost, 0);
     }
@@ -297,7 +299,7 @@ void verifySoftConstraints() {
     {
         Timetable t = makeGrid(kGrid25);
         addLesson(t, 0, 0, {0}, slotIdx(kGrid25, 0, 5));
-        const Breakdown b = ScoreCalculator::computeBreakdown(t);
+        const Breakdown b = reference::count(t);
         checkCount("nonPreferredPeriodCost no preference, no penalty", b.nonPreferredPeriodCost, 0);
     }
     // Two units, avoided {1} and avoided {1} with preferred {2}: in period 1 avoided 2 and
@@ -306,12 +308,12 @@ void verifySoftConstraints() {
         Timetable t = makeGrid(kGrid25);
         const int i = addLesson(t, 0, 0, {0, 1}, slotIdx(kGrid25, 0, 1));
         t.lessons[i].preferenceUnits = {{0x0001, 0x0000}, {0x0001, 0x0002}};
-        Breakdown b = ScoreCalculator::computeBreakdown(t);
+        Breakdown b = reference::count(t);
         checkCount("avoidedPeriodCost merged units, both avoided", b.avoidedPeriodCost, 2);
         checkCount("nonPreferredPeriodCost merged units, one preferred", b.nonPreferredPeriodCost,
                    1);
         t.lessons[i].slot = slotIdx(kGrid25, 0, 2);
-        b = ScoreCalculator::computeBreakdown(t);
+        b = reference::count(t);
         checkCount("avoidedPeriodCost merged units clean period", b.avoidedPeriodCost, 0);
         checkCount("nonPreferredPeriodCost merged units on preferred", b.nonPreferredPeriodCost, 0);
     }
@@ -345,10 +347,9 @@ bool standsInViolation(Timetable table, int lesson) {
             const int slot = table.lessons[member].slot;
             if (slot >= 0) places.emplace_back(table.dayOfSlot[slot], table.periodOfSlot[slot]);
         }
-        if (ScoreCalculator::blockViolation(places, table.blockMembers[group].size()) > 0)
-            return true;
+        if (reference::blockViolation(places, table.blockMembers[group].size()) > 0) return true;
     }
-    const std::int64_t with = placed(ScoreCalculator::computeBreakdown(table));
+    const std::int64_t with = placed(reference::count(table));
     // Another lesson of the teacher on the slot keeps the period busy, so the day can stay too long
     // without this one. It counts as a violation too.
     for (int teacher : table.lessons[lesson].teachers) {
@@ -365,17 +366,17 @@ bool standsInViolation(Timetable table, int lesson) {
         }
         const int week = static_cast<int>(slots.size());
         if (st::bits::popcount(mask) > table.teacherMaxPerDay[teacher] ||
-            ScoreCalculator::runExcessOf(mask, table.teacherMaxConsecutive[teacher]) > 0 ||
+            reference::runExcessOf(mask, table.teacherMaxConsecutive[teacher]) > 0 ||
             (table.teacherMaxPerWeek[teacher] >= 0 && week > table.teacherMaxPerWeek[teacher]))
             return true;
     }
     table.lessons[lesson].slot = -1;
-    return placed(ScoreCalculator::computeBreakdown(table)) < with;
+    return placed(reference::count(table)) < with;
 }
 
 // violating_entity() names a lesson in a violated place while there is one, and none otherwise.
 bool namesTheViolations(Timetable& table, const DecomposedCalculator& calc, std::mt19937_64& rng) {
-    const Breakdown costs = ScoreCalculator::computeBreakdown(table);
+    const Breakdown costs = reference::count(table);
     const bool violated = costs.hardTotal() > costs.unassignedLessonsCost;
     if (calc.names_violations() != violated) return false;
     const int lesson = calc.violating_entity(rng);
@@ -422,7 +423,7 @@ void verifyIncremental() {
             editor.end_batch();
         }
         for (int i = 0; i < lessonCount; ++i) shadow.lessons[i].slot = t.lessons[i].slot;
-        const Score full = ScoreCalculator::computeBreakdown(shadow).toScore(ObjectiveWeights{});
+        const Score full = reference::score(shadow);
         const Score incremental = editor.score();
         if (!namesTheViolations(shadow, calc, rng)) ++guidanceMismatches;
         if (full.hard != incremental.hard || std::fabs(full.soft - incremental.soft) > 1e-9) {
@@ -464,7 +465,7 @@ void verifyFullAssertSolve() {
     }
     check(!corrupted, "FULL_ASSERT solve without score corruption");
     if (!corrupted) {
-        const Score recomputed = ScoreCalculator::score(t);
+        const Score recomputed = reference::score(t);
         check(final.hard == recomputed.hard && std::fabs(final.soft - recomputed.soft) < 1e-9,
               "solver-reported score == full recompute");
     }
@@ -518,7 +519,7 @@ void verifyBlockScenario() {
 
     Solver solver(quickSolveConfig(1));
     solver.solve(t);
-    const Breakdown b = ScoreCalculator::computeBreakdown(t);
+    const Breakdown b = reference::count(t);
     checkCount("block scenario reaches hard 0", b.hardTotal(), 0);
     const int sa = t.lessons[blockA].slot;
     const int sb = t.lessons[blockB].slot;
@@ -550,7 +551,7 @@ void verifyMergedLessonScenario() {
 
     Solver solver(quickSolveConfig(2));
     solver.solve(t);
-    const Breakdown b = ScoreCalculator::computeBreakdown(t);
+    const Breakdown b = reference::count(t);
     checkCount("merged scenario reaches hard 0", b.hardTotal(), 0);
     check(t.dayOfSlot[t.lessons[merged[0]].slot] != t.dayOfSlot[t.lessons[merged[1]].slot],
           "merged course spread over two days (daily cap 1)");
@@ -586,7 +587,7 @@ void verifyTeamTeachingScenario() {
 
     Solver solver(quickSolveConfig(3));
     solver.solve(t);
-    const Breakdown b = ScoreCalculator::computeBreakdown(t);
+    const Breakdown b = reference::count(t);
     checkCount("team-teaching scenario reaches hard 0", b.hardTotal(), 0);
     const int teamSlot = t.lessons[team].slot;
     bool overlap = false;
@@ -615,7 +616,7 @@ void verifySampleScaleSolve() {
     const double seconds =
             std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
 
-    const Breakdown b = ScoreCalculator::computeBreakdown(d.t);
+    const Breakdown b = reference::count(d.t);
     std::printf("  solved in %.1fs, score %s\n", seconds, d.t.score.str().c_str());
     checkCount("sample-scale hard total", b.hardTotal(), 0);
     check(seconds <= 20.5, "finished within the 20s budget");

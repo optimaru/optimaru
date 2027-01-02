@@ -4,7 +4,6 @@
 // Shared by the C++ tests: check(), a fixture builder by ids and random instances.
 
 #include <algorithm>
-#include <array>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -17,6 +16,7 @@
 #include <vector>
 
 #include "fab/constraints.hpp"
+#include "fab/model/decoder.hpp"
 #include "fab/model/domain.hpp"
 #include "fab/score/calculation/score_calculator.hpp"
 #include "fab/score/calculation/score_terms.hpp"
@@ -145,42 +145,37 @@ struct Builder {
     }
 };
 
-inline std::int64_t raw(const RawTotals& totals, Term term) { return totals[termIndex(term)]; }
+template <typename Component>
+std::int64_t raw(const RawTotals& totals) {
+    return totals[termOf<Component>()];
+}
 
-// The constraint names, in Term order.
-inline const char* const kTermNames[kTermCount] = {
-        "machineEligibilityCost",
-        "lotRoutePrecedenceCost",
-        "machineCapacityCost",
-        "batchCapacityCost",
-        "batchFamilyConflictCost",
-        "missingSetupTimeCost",
-        "machineUnavailabilityCost",
-        "maxQueueTimeCost",
-        "minQueueTimeCost",
-        "missingTransportTimeCost",
-        "auxiliaryResourceCapacityCost",
-        "auxiliaryResourceUnavailabilityCost",
-        "pinnedAssignmentsCost",
-        "maxCycleTimeCost",
-        "machinePreferenceCost",
-        "minBatchSizeCost",
-        "machineLoadImbalanceCost",
-        "weightedTardinessCost",
-        "cycleTimeCost",
-        "makespanCost",
-};
+// The constraint names, by term.
+inline std::vector<std::string> termNames() {
+    std::vector<std::string> names;
+    CatalogConstraints::for_each(
+            [&](auto tag) { names.push_back(typename decltype(tag)::type().name); });
+    return names;
+}
 
-// The raw cost of every constraint of `calculator`, in Term order; -1 for one the assembly does not
-// have.
+// Every constraint of the catalog, one at weight 0 raised to 1 so that a wrong delta reaches the
+// score.
+inline ConstraintAssembly everyConstraint() {
+    auto assembly = optimaru::assembly_of<ConstraintAssembly, CatalogConstraints>();
+    for (const auto& row : assembly.info())
+        if (row.default_weight == 0.0) assembly.weight(row.name, 1.0);
+    return assembly;
+}
+
+// The raw total of every constraint of `calculator`, by term; -1 for one it does not have.
 inline RawTotals rawOfAssembly(const DecomposedCalculator& calculator) {
-    RawTotals out;
-    out.fill(-1);
+    const std::vector<std::string> names = termNames();
+    RawTotals out(names.size(), -1);
     for (const auto& entry : calculator.constraint_costs()) {
-        for (int t = 0; t < kTermCount; ++t) {
-            if (entry.name == kTermNames[t] && entry.unit_costs.size() == 1)
-                out[static_cast<std::size_t>(t)] = static_cast<std::int64_t>(entry.unit_costs[0]);
-        }
+        const auto name = std::find(names.begin(), names.end(), entry.name);
+        if (name != names.end() && entry.unit_costs.size() == 1)
+            out[static_cast<std::size_t>(name - names.begin())] =
+                    static_cast<std::int64_t>(entry.unit_costs[0]);
     }
     return out;
 }
@@ -194,25 +189,30 @@ inline bool atSeed(const SemiconductorSchedule& s) {
     return true;
 }
 
-// How often each term was non-zero during a walk: the walk only proves a term's incremental update
-// if the term moved away from 0.
+// The raw totals of the current values without the evaluator: the seed as given while every row
+// holds its seed value, else a whole decode.
+inline RawTotals searchStateRawCosts(const SemiconductorSchedule& s) {
+    return rawCostsOf(s, atSeed(s) ? s.seedAssignments : decodeValues(s));
+}
+
+// How often each total was non-zero during a walk: the walk only proves the incremental update of a
+// constraint whose total moved away from 0.
 struct TermHits {
-    std::array<std::int64_t, kTermCount> hits{};
+    std::map<std::string, std::int64_t> hits;
 
     void add(const RawTotals& totals) {
-        for (int t = 0; t < kTermCount; ++t)
-            hits[static_cast<std::size_t>(t)] += totals[static_cast<std::size_t>(t)] != 0 ? 1 : 0;
+        const std::vector<std::string> names = termNames();
+        for (std::size_t t = 0; t < names.size(); ++t) hits[names[t]] += totals[t] != 0 ? 1 : 0;
     }
-    // The terms that were never non-zero, comma-separated.
+    // The constraints on by default that were never non-zero, comma-separated.
     std::string missing() const {
         std::string out;
-        for (int t = 0; t < kTermCount; ++t) {
-            if (hits[static_cast<std::size_t>(t)] == 0)
-                out += (out.empty() ? "" : ", ") + std::string(kTermNames[t]);
+        for (const auto& row : defaultConstraints().info()) {
+            if (row.default_enabled && hits.at(row.name) == 0)
+                out += (out.empty() ? "" : ", ") + row.name;
         }
         return out;
     }
-    std::int64_t fewest() const { return *std::min_element(hits.begin(), hits.end()); }
 };
 
 // A random instance with a random assignment list (not decoded): re-entrant routes, repeated

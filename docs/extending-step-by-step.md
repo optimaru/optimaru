@@ -336,13 +336,12 @@ The same code, in fixed places, for a use case `<uc>` with the C++ namespace `<n
 | --- | --- |
 | `Shop`, `SolutionTraits<Shop>` | `optimaru/<uc>/cpp/<ns>/model/domain.hpp` |
 | `ConflictCost`, `LoadBalanceCost` | one file each, `optimaru/<uc>/cpp/<ns>/score/constraint/<subject>_cost.hpp`, on the base in `common.hpp` there |
-| `constraints()` | `defaultConstraints()` in `optimaru/<uc>/cpp/<ns>/constraints.hpp`: what Python can pick from |
-| the knobs of step 1 | a spec class, `optimaru/<uc>/_constraints/<subject>_cost.py`; its import and default instance (`_DEFAULTS`) in `optimaru/<uc>/constraints.py` |
-| `LevelLoadMove`, `add_move_operator` | `optimaru/<uc>/cpp/<ns>/move/custom/`, registered in `solver.cpp`, with a switch in the `custom_moves` group (`bindings.cpp`) |
+| `constraints()` | `defaultConstraints()` in `optimaru/<uc>/cpp/<ns>/constraints.hpp`, made from those files: what Python can pick from |
+| the knobs of step 1 | a spec class, `optimaru/<uc>/_constraints/<subject>_cost.py`; the build writes its import and default instance into `optimaru/<uc>/_catalog.py` |
+| `LevelLoadMove`, `add_move_operator` | one file, `optimaru/<uc>/cpp/<ns>/move/custom/<subject>_move.hpp`, which names its switch in the `custom_moves` group; the build registers it |
 | the checks in `main()` | `tests/<uc>/cpp/<ns>_plugin_test.cpp` and `tests/<uc>/test_constraint_specs.py` |
 
-A constraint with a default weight above 0 is on by default. It must then also go into the use case's full recompute,
-`score/calculation/score_calculator.cpp`, which the plugin test compares the assembly with.
+A constraint with a default weight above 0 is on by default, and changes the score of every default solve.
 
 Every use case has these steps in its own code in `docs/use-cases/<slug>/extending.md`
 ([bed allocation](use-cases/bed-allocation/extending.md), for one).

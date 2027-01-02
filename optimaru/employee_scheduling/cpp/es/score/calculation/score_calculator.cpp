@@ -7,39 +7,10 @@
 #include <unordered_map>
 #include <vector>
 
-#include "es/score/constraint/desired_day_cost.hpp"
-#include "es/score/constraint/employee_unavailability_cost.hpp"
-#include "es/score/constraint/max_one_shift_per_day_cost.hpp"
-#include "es/score/constraint/min_rest_cost.hpp"
-#include "es/score/constraint/required_skill_cost.hpp"
-#include "es/score/constraint/shift_count_imbalance_cost.hpp"
-#include "es/score/constraint/shift_overlap_cost.hpp"
-#include "es/score/constraint/undesired_day_cost.hpp"
-#include "optimaru/score/constraint/fairness.hpp"
+#include "es/constraints.hpp"
 #include "optimaru/utils/unique_ids.hpp"
 
 namespace es {
-
-// The full recompute sums the eight default components without weights. These asserts fail when a
-// default weight or level changes.
-static_assert(RequiredSkillCost::kDefaultWeight == 1.0 &&
-                      EmployeeUnavailabilityCost::kDefaultWeight == 1.0 &&
-                      ShiftOverlapCost::kDefaultWeight == 1.0 &&
-                      MaxOneShiftPerDayCost::kDefaultWeight == 1.0 &&
-                      MinRestCost::kDefaultWeight == 1.0 &&
-                      UndesiredDayCost::kDefaultWeight == 1.0 &&
-                      DesiredDayCost::kDefaultWeight == 1.0 &&
-                      ShiftCountImbalanceCost::kDefaultWeight == 1.0,
-              "the full recompute assumes weight 1 for every default constraint");
-static_assert(RequiredSkillCost::kDefaultLevel == optimaru::Level::Hard &&
-                      EmployeeUnavailabilityCost::kDefaultLevel == optimaru::Level::Hard &&
-                      ShiftOverlapCost::kDefaultLevel == optimaru::Level::Hard &&
-                      MaxOneShiftPerDayCost::kDefaultLevel == optimaru::Level::Hard &&
-                      MinRestCost::kDefaultLevel == optimaru::Level::Hard &&
-                      UndesiredDayCost::kDefaultLevel == optimaru::Level::Soft &&
-                      DesiredDayCost::kDefaultLevel == optimaru::Level::Soft &&
-                      ShiftCountImbalanceCost::kDefaultLevel == optimaru::Level::Soft,
-              "the full recompute puts the first five defaults on hard, the rest on soft");
 
 void ScoreCalculator::prepare(EmployeeSchedule& schedule) {
     // Results name shifts and employees by these.
@@ -110,81 +81,13 @@ Minutes ScoreCalculator::overlapWithDates(const Shift& shift, const std::set<Day
     return total;
 }
 
-std::int64_t ScoreCalculator::shiftHardPenalty(const Employee& emp, const Shift& shift) {
-    if (shift.pinned) return 0;  // settled history: the per-shift terms do not judge it
-    std::int64_t p = 0;
-    if (shift.requiredSkillBit != 0 && (emp.skillMask & shift.requiredSkillBit) == 0)
-        p += 1;  // requiredSkillCost (bit 0 == no requirement)
-    p += overlapWithDates(shift, emp.unavailableDates);  // employeeUnavailabilityCost
-    return p;
-}
-
-std::int64_t ScoreCalculator::shiftSoftDelta(const Employee& emp, const Shift& shift) {
-    if (shift.pinned) return 0;                       // settled history, as in shiftHardPenalty
-    return overlapWithDates(shift, emp.desiredDates)  // desiredDayCost (reward)
-           - overlapWithDates(shift, emp.undesiredDates);  // undesiredDayCost (penalty)
-}
-
-std::int64_t ScoreCalculator::pairHardPenalty(const Shift& a, const Shift& b) {
-    std::int64_t p = 0;
-    // shiftOverlapCost, in minutes.
-    Minutes overlap = std::min(a.end, b.end) - std::max(a.start, b.start);
-    if (overlap > 0) p += overlap;
-    // maxOneShiftPerDayCost.
-    if (a.startDay == b.startDay) p += 1;
-    // minRestCost at 10 hours; a gap of zero counts.
-    const Shift& early = (a.start <= b.start) ? a : b;
-    const Shift& late = (a.start <= b.start) ? b : a;
-    if (early.end <= late.start) {
-        Minutes gap = late.start - early.end;
-        if (gap < MIN_REST_MINUTES) p += (MIN_REST_MINUTES - gap);
-    }
-    return p;
-}
-
 Score ScoreCalculator::score(EmployeeSchedule& schedule) {
     prepare(schedule);
-    Score score;
-    const auto& shifts = schedule.shifts;
-    const auto& employees = schedule.employees;
-
-    std::vector<std::vector<int>> byEmployee(employees.size());
-    for (int i = 0; i < static_cast<int>(shifts.size()); ++i) {
-        int e = shifts[i].employeeIndex;
-        if (e >= 0) byEmployee[e].push_back(i);
-    }
-
-    // Costs per shift; a pinned one adds nothing.
-    for (const Shift& shift : shifts) {
-        if (shift.employeeIndex < 0) continue;
-        const Employee& emp = employees[shift.employeeIndex];
-        score.hard -= shiftHardPenalty(emp, shift);
-        score.soft += shiftSoftDelta(emp, shift);
-    }
-
-    // Costs per pair of one employee's shifts; pinned ones count.
-    for (const std::vector<int>& group : byEmployee) {
-        for (std::size_t a = 0; a < group.size(); ++a) {
-            for (std::size_t b = a + 1; b < group.size(); ++b) {
-                score.hard -= pairHardPenalty(shifts[group[a]], shifts[group[b]]);
-            }
-        }
-    }
-
-    // shiftCountImbalanceCost, over all employees.
-    if (!employees.empty()) {
-        long sum = 0, sumSq = 0;
-        for (const auto& g : byEmployee) {
-            long c = static_cast<long>(g.size());
-            sum += c;
-            sumSq += c * c;
-        }
-        score.soft -= optimaru::unfairness_from_aggregates(sum, sumSq,
-                                                           static_cast<int>(employees.size()));
-    }
-
-    schedule.score = score;
-    return score;
+    DecomposedCalculator calculator;
+    addDefaultConstraints(calculator);
+    calculator.rebuild(schedule);
+    schedule.score = calculator.score();
+    return schedule.score;
 }
 
 }  // namespace es

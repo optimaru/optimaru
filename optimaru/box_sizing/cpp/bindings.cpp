@@ -224,13 +224,10 @@ PYBIND11_MODULE(_core, m) {
             py::arg("problem"), py::arg("constraints") = py::none(),
             "Full recompute of the score (also stores problem.score).");
 
-    optimaru::python::bind_solver_config(
-            py::class_<Solver::Config>(m, "SolverConfig", py::module_local()))
+    opy::bind_own_moves(opy::bind_solver_config(
+                                py::class_<Solver::Config>(m, "SolverConfig", py::module_local())))
             .def(py::init<>())
             .def_readwrite("custom_moves.share", &Solver::Config::custom_move_probability)
-            .def_readwrite("custom_moves.close_box", &Solver::Config::close_box_moves)
-            .def_readwrite("custom_moves.open_box", &Solver::Config::open_box_moves)
-            .def_readwrite("custom_moves.swap_box", &Solver::Config::swap_box_moves)
             .def_readwrite("moves.change_weight", &Solver::Config::change_weight)
             .def_readwrite("moves.swap_weight", &Solver::Config::swap_weight)
             .def_readwrite("acceptance.reheat", &Solver::Config::reheat);

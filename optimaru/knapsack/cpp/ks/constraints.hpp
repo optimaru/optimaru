@@ -1,18 +1,12 @@
 #ifndef KS_CONSTRAINTS_HPP
 #define KS_CONSTRAINTS_HPP
 
-// All constraint components. Each has its own file under score/constraint/, named after its struct;
-// what they share is in common.hpp. To add one: a file, an include here and, for the default set, a
-// line in defaultConstraints() below.
+// The default constraints: one component per *_cost.hpp below score/constraint/, in the order of
+// the file names. To add one, add a file: scripts/catalog.py writes the list at every build. What
+// the components share is in common.hpp.
 
+#include "ks/catalog/constraints.hpp"
 #include "ks/score/constraint/common.hpp"
-#include "ks/score/constraint/forbidden_items_cost.hpp"
-#include "ks/score/constraint/item_dependency_cost.hpp"
-#include "ks/score/constraint/knapsack_capacity_cost.hpp"
-#include "ks/score/constraint/mandatory_items_cost.hpp"
-#include "ks/score/constraint/resource_capacity_cost.hpp"
-#include "ks/score/constraint/selected_value_cost.hpp"
-#include "ks/score/constraint/selection_group_bounds_cost.hpp"
 
 namespace ks {
 
@@ -26,15 +20,7 @@ namespace ks {
 //         .drop("itemDependencyCost")
 //         .into(calc);
 inline ConstraintAssembly defaultConstraints() {
-    ConstraintAssembly assembly;
-    assembly.emplace<KnapsackCapacityCost>();
-    assembly.emplace<ResourceCapacityCost>();
-    assembly.emplace<MandatoryItemsCost>();
-    assembly.emplace<ForbiddenItemsCost>();
-    assembly.emplace<SelectionGroupBoundsCost>();
-    assembly.emplace<ItemDependencyCost>();
-    assembly.emplace<SelectedValueCost>();
-    return assembly;
+    return optimaru::default_assembly_of<ConstraintAssembly, CatalogConstraints>();
 }
 
 inline void addDefaultConstraints(DecomposedCalculator& calculator) {

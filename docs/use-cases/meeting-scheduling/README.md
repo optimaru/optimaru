@@ -58,7 +58,7 @@ All are on by default except `disruption_cost`. Each can be hard, medium or soft
 
 **Medium** counts between hard and soft: one medium unit is 1,000,000 soft (`MEDIUM_SCALE`), and the soft score holds both. A weight is in units of the constraint's own level.
 
-Weights, levels, `exponent`, `offset`, `clip` and picking a constraint twice work as in every use case: [Constraints: names and knobs](../../constraints.md). They shape the cost of each (time grain, room) cell for the first five and for `disruption_cost`, and the one total for the others. This also charges, on the hard level, every meeting that ends after grain 100:
+Weights, levels, `exponent`, `offset`, `clip` and picking a constraint twice work as in every use case: [Constraints: names and knobs](../../constraints.md). They shape the cost of each (time grain, room) cell where the raw cost is per meeting or per cell, and the one total for the others. This also charges, on the hard level, every meeting that ends after grain 100:
 
 ```python
 from optimaru.meeting_scheduling.constraints import MeetingEndTimeCost, get_constraints
@@ -101,9 +101,11 @@ print(result.score_hard, result.score_soft)
 | File | What it holds |
 |---|---|
 | `model/domain.hpp` | the problem and its `optimaru::SolutionTraits` (**assignment** shape: the value is `grain_room`), the medium scale |
-| `score/constraint/` | one component per constraint, and the shared bases in `common.hpp`; `constraints.hpp` assembles the default set |
-| `score/calculation/score_calculator.cpp` | the full recompute, the reference the components are checked against |
-| `solver.cpp` | the engine setup. A move or a ruin registered on the engine here does not reach its parallel starts. `construction.difficulty` in its settings places the hardest meetings first |
+| `score/constraint/` | one component per constraint; `common.hpp` has the shared bases |
+| `constraints.hpp` | the default set, `defaultConstraints()`, made from the files of `score/constraint/` |
+| `score/calculation/score_calculator.cpp` | the input checks, and the score of a finished schedule built from nothing |
+| `move/custom/` | the place for a move of your own, one per file ([Adding a move](../../adding-a-move.md)). The build registers it and gives it a switch in `custom_moves` |
+| `solver.cpp` | the engine setup; register a ruin of your own on the engine there. `construction.difficulty` in its settings places the hardest meetings first |
 
 Build and test:
 

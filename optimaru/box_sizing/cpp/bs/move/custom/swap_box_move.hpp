@@ -9,7 +9,7 @@
 #include <utility>
 #include <vector>
 
-#include "bs/move/custom/open_set_move.hpp"
+#include "bs/move/custom/open_set.hpp"
 
 namespace bs {
 
@@ -21,8 +21,17 @@ namespace bs {
 // not always repeat the same swap.
 class SwapBoxMove final : public OpenSetMove {
 public:
+    static constexpr const char* kSetting = "swap_box";
+    static constexpr bool kDefaultOn = true;
+    static constexpr const char* kDescription =
+            "open a size and close another in one step, three times in four the one whose closing "
+            "costs the least. At max_box_types it is the only way to another set of sizes.";
     static constexpr int kRandomClose = 4;
 
+    template <typename Context>
+    static std::unique_ptr<SwapBoxMove> from(const Context& context) {
+        return makeFor<SwapBoxMove>(context);
+    }
     using OpenSetMove::OpenSetMove;
 
     const char* name() const override { return "swapBox"; }

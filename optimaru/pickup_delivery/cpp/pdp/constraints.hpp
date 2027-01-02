@@ -1,38 +1,14 @@
 #ifndef PDP_CONSTRAINTS_HPP
 #define PDP_CONSTRAINTS_HPP
 
-// All constraint components. Each has its own file under score/constraint/, named after its struct;
-// what they share is in common.hpp. To add one: a file, an include here and, for the default set, a
-// line in defaultConstraints() below.
+// The default constraints: one component per *_cost.hpp below score/constraint/, in the order of
+// the file names. To add one, add a file: scripts/catalog.py writes the list at every build. What
+// the components share is in common.hpp.
 
 #include <stdexcept>
 
+#include "pdp/catalog/constraints.hpp"
 #include "pdp/score/constraint/common.hpp"
-#include "pdp/score/constraint/enclosing_circle_radius_cost.hpp"
-#include "pdp/score/constraint/latency_cost.hpp"
-#include "pdp/score/constraint/max_end_time_cost.hpp"
-#include "pdp/score/constraint/max_route_duration_cost.hpp"
-#include "pdp/score/constraint/max_route_radius_cost.hpp"
-#include "pdp/score/constraint/max_stops_cost.hpp"
-#include "pdp/score/constraint/max_travel_time_cost.hpp"
-#include "pdp/score/constraint/min_capacity_utilization_cost.hpp"
-#include "pdp/score/constraint/paired_request_cost.hpp"
-#include "pdp/score/constraint/pickup_before_dropoff_cost.hpp"
-#include "pdp/score/constraint/pinned_stops_cost.hpp"
-#include "pdp/score/constraint/request_group_cost.hpp"
-#include "pdp/score/constraint/profile_forbidden_request_cost.hpp"
-#include "pdp/score/constraint/profile_preferred_request_cost.hpp"
-#include "pdp/score/constraint/profile_request_table.hpp"
-#include "pdp/score/constraint/required_vehicle_cost.hpp"
-#include "pdp/score/constraint/route_duration_cost.hpp"
-#include "pdp/score/constraint/same_vehicle_cost.hpp"
-#include "pdp/score/constraint/squared_order_age_cost.hpp"
-#include "pdp/score/constraint/travel_distance_cost.hpp"
-#include "pdp/score/constraint/travel_time_cost.hpp"
-#include "pdp/score/constraint/unassigned_requests_cost.hpp"
-#include "pdp/score/constraint/vehicle_capacity_cost.hpp"
-#include "pdp/score/constraint/vehicle_fixed_cost.hpp"
-#include "pdp/score/constraint/vehicle_max_end_time_cost.hpp"
 
 namespace pdp {
 
@@ -45,32 +21,7 @@ namespace pdp {
 //         .drop("pairedRequestCost")
 //         .into(calc);
 inline ConstraintAssembly defaultConstraints() {
-    ConstraintAssembly assembly;
-    assembly.emplace<PairedRequestCost>();
-    assembly.emplace<SameVehicleCost>();
-    assembly.emplace<PickupBeforeDropoffCost>();
-    assembly.emplace<RequestGroupCost>();
-    assembly.emplace<VehicleCapacityCost>();
-    assembly.emplace<MaxEndTimeCost>();
-    assembly.emplace<UnassignedRequestsCost>();
-    assembly.emplace<TravelTimeCost>();
-    assembly.emplace<TravelDistanceCost>();
-    assembly.emplace<MaxTravelTimeCost>();
-    assembly.emplace<MaxRouteDurationCost>();
-    assembly.emplace<VehicleMaxEndTimeCost>();
-    assembly.emplace<MaxStopsCost>();
-    assembly.emplace<MaxRouteRadiusCost>();
-    assembly.emplace<EnclosingCircleRadiusCost>();
-    assembly.emplace<MinCapacityUtilizationCost>();
-    assembly.emplace<RouteDurationCost>();
-    assembly.emplace<LatencyCost>();
-    assembly.emplace<SquaredOrderAgeCost>();
-    assembly.emplace<VehicleFixedCost>();
-    assembly.emplace<PinnedStopsCost>();
-    assembly.emplace<RequiredVehicleCost>();
-    assembly.emplace<ProfileForbiddenRequestCost>();
-    assembly.emplace<ProfilePreferredRequestCost>();
-    return assembly;
+    return optimaru::default_assembly_of<ConstraintAssembly, CatalogConstraints>();
 }
 
 inline void addDefaultConstraints(DecomposedCalculator& calculator) {

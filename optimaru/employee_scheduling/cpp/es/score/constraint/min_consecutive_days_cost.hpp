@@ -11,6 +11,12 @@ namespace es {
 struct MinConsecutiveDaysCost final : DayPresenceConstraint, DescribesRow {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
+    static constexpr bool kInDefaults = false;
+
+    template <typename Params>
+    static std::unique_ptr<MinConsecutiveDaysCost> from(const Params& params) {
+        return std::make_unique<MinConsecutiveDaysCost>(kDefaultWeight, params.get("value", 2));
+    }
 
     explicit MinConsecutiveDaysCost(double weight = kDefaultWeight, int value = 2)
         : DayPresenceConstraint("minConsecutiveDaysCost", weight, kDefaultLevel), value_(value) {}

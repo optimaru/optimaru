@@ -1,16 +1,12 @@
 #ifndef QAP_CONSTRAINTS_HPP
 #define QAP_CONSTRAINTS_HPP
 
-// All constraint components. Each has its own file under score/constraint/, named after its struct;
-// what they share is in common.hpp. To add one: a file, an include here and, for the default set, a
-// line in defaultConstraints() below.
+// The default constraints: one component per *_cost.hpp below score/constraint/, in the order of
+// the file names. To add one, add a file: scripts/catalog.py writes the list at every build. What
+// the components share is in common.hpp.
 
-#include "qap/score/constraint/assignment_cost.hpp"
+#include "qap/catalog/constraints.hpp"
 #include "qap/score/constraint/common.hpp"
-#include "qap/score/constraint/flow_distance_cost.hpp"
-#include "qap/score/constraint/forbidden_assignments_cost.hpp"
-#include "qap/score/constraint/location_capacity_cost.hpp"
-#include "qap/score/constraint/pinned_assignments_cost.hpp"
 
 namespace qap {
 
@@ -24,13 +20,7 @@ namespace qap {
 //         .drop("assignmentCost")
 //         .into(calc);
 inline ConstraintAssembly defaultConstraints() {
-    ConstraintAssembly assembly;
-    assembly.emplace<PinnedAssignmentsCost>();
-    assembly.emplace<ForbiddenAssignmentsCost>();
-    assembly.emplace<LocationCapacityCost>();
-    assembly.emplace<AssignmentCost>();
-    assembly.emplace<FlowDistanceCost>();
-    return assembly;
+    return optimaru::default_assembly_of<ConstraintAssembly, CatalogConstraints>();
 }
 
 inline void addDefaultConstraints(DecomposedCalculator& calculator) {

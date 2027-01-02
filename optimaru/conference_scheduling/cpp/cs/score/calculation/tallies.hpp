@@ -9,8 +9,55 @@
 
 namespace cs {
 
-// Every constraint's raw units (a Breakdown), kept up to date as talks join and leave cells. All
-// sums are integers, so they equal ScoreCalculator::breakdownOfPrepared exactly.
+// What the tallies count: one raw total per constraint that reads them, with its registry name. All
+// are positive, the rewards too: their components negate them.
+struct Breakdown {
+    // Hard. The formulas are at the components (cs/score/constraint/).
+    std::int64_t talkTypeIncompatibilityCost = 0;         // max(duration, 1), slot and room
+    std::int64_t roomUnavailabilityCost = 0;              // duration
+    std::int64_t roomConflictCost = 0;                    // overlap minutes
+    std::int64_t speakerUnavailabilityCost = 0;           // duration per speaker
+    std::int64_t speakerConflictCost = 0;                 // overlap minutes per shared speaker
+    std::int64_t talkPrerequisiteTalksCost = 0;           // combined duration
+    std::int64_t talkMutuallyExclusiveTalksTagsCost = 0;  // tags x overlap
+    std::int64_t consecutiveTalksPauseCost = 0;           // combined duration
+    std::int64_t crowdControlRiskCost = 0;                // duration
+    std::int64_t speakerRequiredTimeslotTagsCost = 0;     // missing x duration
+    std::int64_t speakerProhibitedTimeslotTagsCost = 0;   // prevailing x minutes
+    std::int64_t talkRequiredTimeslotTagsCost = 0;
+    std::int64_t talkProhibitedTimeslotTagsCost = 0;
+    std::int64_t speakerRequiredRoomTagsCost = 0;
+    std::int64_t speakerProhibitedRoomTagsCost = 0;
+    std::int64_t talkRequiredRoomTagsCost = 0;
+    std::int64_t talkProhibitedRoomTagsCost = 0;
+
+    // Soft penalties.
+    std::int64_t themeTrackConflictCost = 0;                 // themes x overlap
+    std::int64_t themeTrackRoomChangeCost = 0;               // themes x combined duration
+    std::int64_t sectorConflictCost = 0;                     // sectors x overlap
+    std::int64_t audienceTypeThemeTrackConflictCost = 0;     // th x aud x overlap
+    std::int64_t contentAudienceLevelFlowViolationCost = 0;  // content x comb.
+    std::int64_t contentConflictCost = 0;                    // content x overlap
+    std::int64_t differentDayTalksCost = 0;                  // (themes + content) x combined
+    std::int64_t popularTalksRoomSizeCost = 0;               // combined duration
+    std::int64_t speakerPreferredTimeslotTagsCost = 0;       // missing x duration
+    std::int64_t speakerUndesiredTimeslotTagsCost = 0;       // prevailing x duration
+    std::int64_t talkPreferredTimeslotTagsCost = 0;
+    std::int64_t talkUndesiredTimeslotTagsCost = 0;
+    std::int64_t speakerPreferredRoomTagsCost = 0;
+    std::int64_t speakerUndesiredRoomTagsCost = 0;
+    std::int64_t talkPreferredRoomTagsCost = 0;
+    std::int64_t talkUndesiredRoomTagsCost = 0;
+    std::int64_t speakerMakespanCost = 0;  // (day span - 1) x 8h per speaker
+
+    // Soft rewards.
+    std::int64_t audienceTypeDiversityCost = 0;   // audiences x slot duration
+    std::int64_t audienceLevelDiversityCost = 0;  // slot duration
+    std::int64_t languageDiversityCost = 0;       // slot duration
+};
+
+// Keeps the totals of a Breakdown up to date as talks join and leave cells. All sums are integers,
+// so they equal a count from nothing exactly (cs_test.cpp checks every one).
 //
 //   - One talk (tags, availability, type): tag counts per (talk, slot) and per (talk, room), built
 //     by reset. O(1).

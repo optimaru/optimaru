@@ -17,26 +17,14 @@ from optimaru.max_cut.constraints import (
     PartitionSizeBoundsCost,
     SamePartitionPairsCost,
     cut_weight_cost,
-    different_partition_pairs_cost,
     fixed_partition_cost,
     get_constraints,
-    partition_imbalance_cost,
     partition_size_bounds_cost,
-    same_partition_pairs_cost,
     score,
 )
 from optimaru.max_cut.models import EdgeModel, MaxCutProblemModel, VertexPairModel
 
 from .._picks import refusal, replace_default
-
-NAMES = [
-    "fixed_partition_cost",
-    "same_partition_pairs_cost",
-    "different_partition_pairs_cost",
-    "partition_size_bounds_cost",
-    "partition_imbalance_cost",
-    "cut_weight_cost",
-]
 
 
 def fixture_h(partition=(0, 1, 1, 1)) -> MaxCutProblemModel:
@@ -88,43 +76,9 @@ def engine_score(problem: MaxCutProblemModel, constraints) -> tuple[int, float]:
     return core.score.hard, core.score.soft
 
 
-def test_list_constraints_matches_the_spec_names():
-    """The core knows every spec's name."""
-    assert max_cut.list_constraints() == NAMES
-    for spec in get_constraints():
-        assert spec.name in NAMES
-
-
-def test_module_level_instances_keep_every_default():
-    instances = (
-        fixed_partition_cost,
-        same_partition_pairs_cost,
-        different_partition_pairs_cost,
-        partition_size_bounds_cost,
-        partition_imbalance_cost,
-        cut_weight_cost,
-    )
-    for spec in instances:
-        assert (spec.weight, spec.level, spec.exponent) == (None, None, 1.0)
-        assert spec.params() == {}
-    assert list(instances) == get_constraints()
-
-
-def test_constraint_info_reports_the_cpp_defaults():
-    # disruption_cost is in no default set: it needs a reference plan.
-    rows = [row for row in max_cut.constraint_info() if row.name != "disruption_cost"]
-    assert [row.name for row in rows] == max_cut.list_constraints()
-    assert [
-        (row.default_level, row.default_weight, row.level_flippable, row.reward, row.default_enabled) for row in rows
-    ] == [("hard", 1.0, True, False, True)] * 4 + [
-        ("soft", 0.0, True, False, False),  # partition_imbalance_cost: opt-in
-        ("soft", 1.0, False, True, True),  # cut_weight_cost: a reward
-    ]
-
-
 def test_constraint_info_matches_the_raw_cost_metadata():
     raw = max_cut.constraint_costs(fixture_h())
-    assert list(raw) == NAMES
+    assert list(raw) == max_cut.list_constraints()
     # disruption_cost is in no default set: it needs a reference plan.
     for row in max_cut.constraint_info():
         if row.name == "disruption_cost":
@@ -135,29 +89,25 @@ def test_constraint_info_matches_the_raw_cost_metadata():
             row.default_level,
         )
         assert (entry["level_flippable"], entry["reward"]) == (row.level_flippable, row.reward)
-        is_global = row.name in ("partition_imbalance_cost", "cut_weight_cost")
-        assert entry["global"] is is_global and len(entry["costs"]) == (1 if is_global else 2)
+        assert len(entry["costs"]) == (1 if entry["global"] else 2)
         assert (entry["name"], entry["label"], entry["exponent"]) == (row.name, "", 1.0)
         assert "medium_fold" not in entry  # no medium level in this domain
+    assert raw["partition_imbalance_cost"]["global"] and raw["cut_weight_cost"]["global"]
 
 
 def test_constraint_costs_match_the_hand_calculation():
     raw = max_cut.constraint_costs(fixture_h())
-    assert {name: entry["costs"] for name, entry in raw.items()} == {
-        "fixed_partition_cost": [1.0, 0.0],
-        "same_partition_pairs_cost": [1.0, 0.0],
-        "different_partition_pairs_cost": [0.0, 1.0],
-        "partition_size_bounds_cost": [1.0, 1.0],
-        "partition_imbalance_cost": [2.0],
-        "cut_weight_cost": [-2.0],
-    }
-    assert score(raw) == (-5, 2.0)
     clean = max_cut.constraint_costs(fixture_h((1, 1, 0, 0)))
-    assert {name: entry["costs"] for name, entry in clean.items()} == {
-        **{name: [0.0, 0.0] for name in NAMES[:4]},
-        "partition_imbalance_cost": [0.0],
-        "cut_weight_cost": [-3.0],
-    }
+    for name, violated, kept in (
+        ("fixed_partition_cost", [1.0, 0.0], [0.0, 0.0]),
+        ("same_partition_pairs_cost", [1.0, 0.0], [0.0, 0.0]),
+        ("different_partition_pairs_cost", [0.0, 1.0], [0.0, 0.0]),
+        ("partition_size_bounds_cost", [1.0, 1.0], [0.0, 0.0]),
+        ("partition_imbalance_cost", [2.0], [0.0]),
+        ("cut_weight_cost", [-2.0], [-3.0]),
+    ):
+        assert (raw[name]["costs"], clean[name]["costs"]) == (violated, kept), name
+    assert score(raw) == (-5, 2.0)
     assert score(clean) == (0, 3.0)
 
 
@@ -180,8 +130,9 @@ def test_units_shape_per_side_and_globals_their_total():
 
 
 def test_weight_none_means_the_component_default():
-    """weight=None scores like the explicit default weights (1, imbalance 0)."""
-    explicit = [type(spec)(weight=0 if spec.name == "partition_imbalance_cost" else 1) for spec in get_constraints()]
+    """weight=None scores like the explicit default weights."""
+    weights = {row.name: row.default_weight for row in max_cut.constraint_info()}
+    explicit = [type(spec)(weight=weights[spec.name]) for spec in get_constraints()]
     problem = solved()
     raw = max_cut.constraint_costs(problem)
     assert score(raw) == score(raw, explicit)

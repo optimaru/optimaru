@@ -130,6 +130,7 @@ void searchSegments(const Solver::Config& config, ConferenceSchedule& schedule,
 
         auto engine = optimaru::Solver<ConferenceSchedule>(std::move(segmentConfig));
         if (config.stop_flag) engine.share_stop_flag(config.stop_flag);
+        optimaru::add_own_moves(engine, config);
         lastStep = 0;
         best = engine.solve(schedule, calculator);
         stepOffset += lastStep + 1;
@@ -156,8 +157,7 @@ void Solver::solve(ConferenceSchedule& schedule) {
                                         DecomposedCalculator calculator;
                                         addDefaultConstraints(calculator);
                                         searchSegments(config, candidate, calculator);
-                                        // The final score: a full recompute on the best solution.
-                                        candidate.score = ScoreCalculator::score(candidate);
+                                        ScoreCalculator::score(candidate);
                                     });
 }
 

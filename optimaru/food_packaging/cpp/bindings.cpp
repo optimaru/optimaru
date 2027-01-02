@@ -195,10 +195,9 @@ PYBIND11_MODULE(_core, m) {
           "The demo plant (deterministic, seed 37); minute 0 is the demo's "
           "Monday 00:00.");
 
-    py::class_<Solver::Config> config(m, "SolverConfig", py::module_local());
-
-    optimaru::python::bind_solver_config(config);
-    config.def(py::init<>())
+    opy::bind_own_moves(opy::bind_solver_config(
+                                py::class_<Solver::Config>(m, "SolverConfig", py::module_local())))
+            .def(py::init<>())
             .def_readwrite("moves.relocate_weight", &Solver::Config::relocate_weight)
             .def_readwrite("moves.list_swap_weight", &Solver::Config::list_swap_weight)
             .def_readwrite("moves.two_opt_weight", &Solver::Config::two_opt_weight)

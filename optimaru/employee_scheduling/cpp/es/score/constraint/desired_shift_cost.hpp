@@ -10,6 +10,7 @@ namespace es {
 struct DesiredShiftCost final : GroupableAssignmentConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
+    static constexpr bool kInDefaults = false;
 
     explicit DesiredShiftCost(double weight = kDefaultWeight)
         : GroupableAssignmentConstraint("desiredShiftCost", weight, kDefaultLevel) {

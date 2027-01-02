@@ -298,8 +298,8 @@ PYBIND11_MODULE(_core, m) {
             .value("ALPHA_UCB", optimaru::SelectionScheme::AlphaUcb)
             .value("RANDOM", optimaru::SelectionScheme::Uniform);
 
-    optimaru::python::bind_solver_config(
-            py::class_<Solver::Config>(m, "SolverConfig", py::module_local()))
+    opy::bind_own_moves(opy::bind_solver_config(
+                                py::class_<Solver::Config>(m, "SolverConfig", py::module_local())))
             .def(py::init<>())
             .def_readwrite("construction.first_fit_decreasing",
                            &Solver::Config::first_fit_decreasing)
@@ -333,12 +333,10 @@ PYBIND11_MODULE(_core, m) {
                         }
                         c.bundle_max_requests = count;
                     })
-            .def_readwrite("custom_moves.pair", &Solver::Config::pair_moves)
             .def_readwrite("custom_moves.pair_assignment_probability",
                            &Solver::Config::pair_assignment_probability)
             .def_readwrite("custom_moves.pair_repair_probability",
                            &Solver::Config::pair_repair_probability)
-            .def_readwrite("custom_moves.pair_exchange", &Solver::Config::pair_exchange_moves)
             .def_readwrite("custom_moves.pair_exchange_min_nodes",
                            &Solver::Config::pair_exchange_min_nodes)
             .def_readwrite("moves.relocate_weight", &Solver::Config::relocate_weight)

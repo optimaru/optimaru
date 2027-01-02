@@ -30,130 +30,91 @@ Score scoreWith(DecomposedCalculator& calculator, MaxCutProblem& problem) {
     return calculator.score();
 }
 
-// The default assembly == the full recompute.
-void verifyAssemblyParity() {
-    std::printf("== (a) Default assembly == full recompute ==\n");
+// Random walk: the incremental score and unit costs == a fresh assembly's.
+void verifyIncremental() {
+    std::printf("== (a) Assembly incremental == fresh, per constraint ==\n");
+    const auto rows = defaultConstraints().info();
+    std::vector<int> nonZero(rows.size(), 0);
     int mismatches = 0;
     int costMismatches = 0;
-    const int assignments = 500;
-    for (int k = 0; k < assignments; ++k) {
-        MaxCutProblem p = randomInstance(1 + k % 25, 1000 + static_cast<std::uint64_t>(k),
-                                         k % 3 == 0 ? 0.2 : 0.0);
+    int moves = 0;
+    for (std::uint64_t seed = 1; seed <= 12; ++seed) {
+        MaxCutProblem p = randomInstance(1 + static_cast<int>((seed * 7) % 41), seed, 0.1);
+        ScoreCalculator::prepare(p);
         DecomposedCalculator calculator;
-        addDefaultConstraints(calculator);
-        const Score plugin = scoreWith(calculator, p);
-        const Score full = ScoreCalculator::score(p);
-        if (!sameScore(plugin, full) && ++mismatches <= 3) {
-            std::printf("  MISMATCH #%d: plugin=%s full=%s\n", k, plugin.str().c_str(),
-                        full.str().c_str());
-        }
-        if (unitCosts(calculator) != expectedUnitCosts(ScoreCalculator::rawCosts(p)) &&
-            ++costMismatches <= 3)
-            std::printf("  RAW COST MISMATCH #%d\n", k);
-    }
-    check(mismatches == 0, std::to_string(assignments) +
-                                   " random assignments (-1 included): plugin == full recompute");
-    check(costMismatches == 0,
-          std::to_string(assignments) +
-                  " random assignments: every unit cost == ScoreCalculator::rawCosts");
-    std::printf("\n");
-}
+        assemble(calculator);
+        optimaru::Editor<MaxCutProblem> editor(p, calculator);
+        MaxCutProblem shadow = p;
 
-// Random walk: incremental == full recompute, per constraint.
-void verifyIncremental() {
-    std::printf("== (b) Assembly incremental == full recompute, per constraint ==\n");
-    // The defaults, and the defaults with the imbalance at weight 1, so that its incremental cost
-    // reaches the score too.
-    for (const bool imbalanceOn : {false, true}) {
-        int nonZero[kConstraintCount] = {};
-        int mismatches = 0;
-        int costMismatches = 0;
-        int moves = 0;
-        for (std::uint64_t seed = 7; seed < 10; ++seed) {
-            MaxCutProblem p = randomInstance(40, seed, 0.1);
-            ScoreCalculator::prepare(p);
-            DecomposedCalculator calculator;
-            if (imbalanceOn)
-                defaultConstraints().weight("partitionImbalanceCost", 1).into(calculator);
-            else
-                addDefaultConstraints(calculator);
-            optimaru::Editor<MaxCutProblem> editor(p, calculator);
-            MaxCutProblem shadow = p;
-
-            std::mt19937_64 rng(seed * 123);
-            std::uniform_real_distribution<double> unit(0.0, 1.0);
-            const int n = p.vertexCount();
-            for (int step = 0; step < 1000; ++step, ++moves) {
-                const double u = unit(rng);
-                if (u < 0.6) {
-                    const int v = static_cast<int>(rng() % n);
-                    const int value = unit(rng) < 0.15 ? kUnassigned : static_cast<int>(rng() % 2);
-                    editor.assign(v, value);
-                } else {
-                    editor.begin_batch();
-                    const int a = static_cast<int>(rng() % n);
-                    const int b = static_cast<int>(rng() % n);
-                    const int va = p.side[a];
-                    editor.assign(a, p.side[b]);
-                    editor.assign(b, va);
-                    if (u > 0.9)
-                        editor.assign(static_cast<int>(rng() % n), static_cast<int>(rng() % 2));
-                    editor.end_batch();
+        std::mt19937_64 rng(seed * 123);
+        std::uniform_real_distribution<double> unit(0.0, 1.0);
+        const int n = p.vertexCount();
+        for (int step = 0; step < 400; ++step, ++moves) {
+            const double u = unit(rng);
+            if (u < 0.6) {
+                const int v = static_cast<int>(rng() % n);
+                const int value = unit(rng) < 0.15 ? kUnassigned : static_cast<int>(rng() % 2);
+                editor.assign(v, value);
+            } else {
+                editor.begin_batch();
+                const int a = static_cast<int>(rng() % n);
+                const int b = static_cast<int>(rng() % n);
+                const int va = p.side[a];
+                editor.assign(a, p.side[b]);
+                editor.assign(b, va);
+                if (u > 0.9)
+                    editor.assign(static_cast<int>(rng() % n), static_cast<int>(rng() % 2));
+                editor.end_batch();
+            }
+            shadow.side = p.side;
+            DecomposedCalculator fresh;
+            assemble(fresh);
+            const Score full = scoreWith(fresh, shadow);
+            const Score incremental = editor.score();
+            if (!sameScore(full, incremental) && ++mismatches <= 3) {
+                std::printf("  MISMATCH seed %llu step %d: incremental=%s full=%s\n",
+                            static_cast<unsigned long long>(seed), step, incremental.str().c_str(),
+                            full.str().c_str());
+            }
+            const std::vector<std::vector<double>> costs = unitCosts(calculator);
+            const std::vector<std::vector<double>> expected = unitCosts(fresh);
+            for (std::size_t c = 0; c < rows.size(); ++c) {
+                if (costs[c] != expected[c] && ++costMismatches <= 3) {
+                    std::printf("  RAW COST MISMATCH seed %llu step %d: %s\n",
+                                static_cast<unsigned long long>(seed), step, rows[c].name.c_str());
                 }
-                shadow.side = p.side;
-                Score full = ScoreCalculator::score(shadow);
-                const RawCosts raw = ScoreCalculator::rawCosts(shadow);
-                if (imbalanceOn) full.soft = static_cast<double>(raw.cut - raw.imbalance);
-                const Score incremental = editor.score();
-                if (!sameScore(full, incremental) && ++mismatches <= 3) {
-                    std::printf("  MISMATCH seed %llu step %d: incremental=%s full=%s\n",
-                                static_cast<unsigned long long>(seed), step,
-                                incremental.str().c_str(), full.str().c_str());
-                }
-                const std::vector<std::vector<double>> costs = unitCosts(calculator);
-                if (costs != expectedUnitCosts(raw) && ++costMismatches <= 3) {
-                    std::printf("  RAW COST MISMATCH seed %llu step %d\n",
-                                static_cast<unsigned long long>(seed), step);
-                }
-                for (std::size_t c = 0; c < costs.size() && c < kConstraintCount; ++c) {
-                    bool any = false;
-                    for (const double cost : costs[c]) any = any || cost != 0.0;
-                    nonZero[c] += any ? 1 : 0;
-                }
+                if (std::any_of(expected[c].begin(), expected[c].end(),
+                                [](double cost) { return cost != 0.0; }))
+                    ++nonZero[c];
             }
         }
-        const std::string assembly =
-                imbalanceOn ? " (partitionImbalanceCost at weight 1)" : " (defaults)";
-        check(mismatches == 0,
-              std::to_string(moves) + " random moves, incremental == full recompute" + assembly);
-        check(costMismatches == 0,
-              std::to_string(moves) +
-                      " random moves, every unit cost == ScoreCalculator::rawCosts" + assembly);
-        for (std::size_t c = 0; c < kConstraintCount; ++c) {
-            check(nonZero[c] > 0, std::string(kConstraintNames[c]) + " non-zero on " +
-                                          std::to_string(nonZero[c]) + "/" + std::to_string(moves) +
-                                          " moves" + assembly);
-        }
+    }
+    check(mismatches == 0, std::to_string(moves) + " random moves, incremental == fresh");
+    check(costMismatches == 0,
+          std::to_string(moves) + " random moves, every unit cost == a fresh assembly's");
+    for (std::size_t c = 0; c < rows.size(); ++c) {
+        check(nonZero[c] > 0, rows[c].name + " non-zero on " + std::to_string(nonZero[c]) + "/" +
+                                      std::to_string(moves) + " moves");
     }
     std::printf("\n");
 }
 
 void verifyPartialAssemblies() {
-    std::printf("== (c) Partial assemblies ==\n");
+    std::printf("== (b) Partial assemblies ==\n");
     MaxCutProblem p = fixtureH();
     p.side = {0, 1, 1, 1};  // every hard term positive, cut 2, imbalance 2
     ScoreCalculator::prepare(p);
-    const RawCosts raw = ScoreCalculator::rawCosts(p);
     struct Case {
         const char* name;
         Score expected;
     };
-    // The default score is -5hard/2soft; each line is the score without one constraint.
+    // The default score is -5hard/2soft: fixed, same and different 1 each, size 2, cut 2. Each line
+    // is the score without one constraint.
     const Case cases[] = {
-            {"fixedPartitionCost", {-5 + raw.fixedTotal(), 2.0}},
-            {"samePartitionPairsCost", {-5 + raw.sameTotal(), 2.0}},
-            {"differentPartitionPairsCost", {-5 + raw.differentTotal(), 2.0}},
-            {"partitionSizeBoundsCost", {-5 + raw.sizeTotal(), 2.0}},
+            {"fixedPartitionCost", {-4, 2.0}},
+            {"samePartitionPairsCost", {-4, 2.0}},
+            {"differentPartitionPairsCost", {-4, 2.0}},
+            {"partitionSizeBoundsCost", {-3, 2.0}},
             {"partitionImbalanceCost", {-5, 2.0}},  // weight 0: nothing to remove
             {"cutWeightCost", {-5, 0.0}},
     };
@@ -168,7 +129,7 @@ void verifyPartialAssemblies() {
 }
 
 void verifyOverrides() {
-    std::printf("== (d) Weight / level / exponent overrides ==\n");
+    std::printf("== (c) Weight / level / exponent overrides ==\n");
     MaxCutProblem p = fixtureH();
     p.side = {0, 1, 1, 1};
     {
@@ -236,23 +197,15 @@ void verifyOverrides() {
 }
 
 void verifyConstraintTotals() {
-    std::printf("== (e) constraintTotals() ==\n");
+    std::printf("== (d) constraintTotals() ==\n");
     MaxCutProblem p = randomInstance(30, 41);
     DecomposedCalculator calculator;
     defaultConstraints().weight("partitionImbalanceCost", 2).into(calculator);
     const Score score = scoreWith(calculator, p);
     double hard = 0.0;
     double soft = 0.0;
-    std::vector<std::string> names;
-    for (const optimaru::ConstraintTotal& total : calculator.constraint_totals()) {
-        names.push_back(total.name);
+    for (const optimaru::ConstraintTotal& total : calculator.constraint_totals())
         (total.is_hard ? hard : soft) += total.cost;
-    }
-    check(names == std::vector<std::string>({"fixedPartitionCost", "samePartitionPairsCost",
-                                             "differentPartitionPairsCost",
-                                             "partitionSizeBoundsCost", "partitionImbalanceCost",
-                                             "cutWeightCost"}),
-          "totals in catalog order");
     check(-hard == static_cast<double>(score.hard) && -soft == score.soft,
           "sum of the totals == the score (" + score.str() + ")");
     std::printf("\n");
@@ -281,7 +234,7 @@ bool fullAssertSolve(MaxCutProblem& p, ConstraintAssembly assembly, const std::s
 }
 
 void verifyFullAssertSolve() {
-    std::printf("== (f) FULL_ASSERT plugin solve ==\n");
+    std::printf("== (e) FULL_ASSERT plugin solve ==\n");
     {
         MaxCutProblem p = randomInstance(30, 11, 0.0, /*bounds=*/false);
         if (fullAssertSolve(p, defaultConstraints(),
@@ -314,17 +267,17 @@ void verifyFullAssertSolve() {
 }
 
 void verifyAssemblyBuilder() {
-    std::printf("== (g) defaultConstraints() builder ==\n");
+    std::printf("== (f) defaultConstraints() builder ==\n");
     MaxCutProblem p = randomInstance(25, 17);
     DecomposedCalculator byHand;
     {
-        byHand.emplace<SamePartitionPairsCost>();
         byHand.emplace<DifferentPartitionPairsCost>(4.0);
         auto size = std::make_unique<PartitionSizeBoundsCost>();
         size->set_level(optimaru::Level::Soft);
         byHand.add(std::move(size));
-        byHand.emplace<PartitionImbalanceCost>(1.0);
+        byHand.emplace<SamePartitionPairsCost>();
         byHand.emplace<CutWeightCost>();
+        byHand.emplace<PartitionImbalanceCost>(1.0);
     }
     const Score expected = scoreWith(byHand, p);
     DecomposedCalculator built;
@@ -336,10 +289,6 @@ void verifyAssemblyBuilder() {
             .into(built);
     check(sameScore(scoreWith(built, p), expected),
           "named edits == the same assembly listed by hand");
-    DecomposedCalculator plain;
-    defaultConstraints().into(plain);
-    check(sameScore(scoreWith(plain, p), ScoreCalculator::score(p)),
-          "defaultConstraints() alone == the full recompute");
     bool threw = false;
     try {
         defaultConstraints().weight("cutWeightCosts", 4);
@@ -363,7 +312,7 @@ Costs rawCosts(MaxCutProblem& problem, const std::string& name) {
 }
 
 void verifyRawCostsByHand() {
-    std::printf("== (h) Raw costs by hand, positive and zero ==\n");
+    std::printf("== (g) Raw costs by hand, positive and zero ==\n");
     {
         MaxCutProblem p = fixtureH();
         p.side = {0, 1, 1, 1};
@@ -393,8 +342,8 @@ void verifyRawCostsByHand() {
               "cutWeightCost: [0.0] (not -0.0) with nothing cut");
     }
     {
-        // A self-loop is never cut; parallel edges add up.
-        MaxCutProblem p = graph({"A", "B"}, {{0, 0, 5}, {0, 1, 1}, {1, 0, 2}});
+        // A self-loop is never cut; parallel edges add up; zero weights count 0.
+        MaxCutProblem p = graph({"A", "B"}, {{0, 0, 5}, {0, 1, 1}, {1, 0, 2}, {0, 1, 0}});
         p.side = {0, 1};
         check(rawCosts(p, "cutWeightCost") == Costs{-3.0},
               "cutWeightCost: [-3] (self-loop 5 never cut)");
@@ -428,41 +377,31 @@ void verifyRawCostsByHand() {
     std::printf("\n");
 }
 
-template <typename Component>
-bool rowIs(const optimaru::ConstraintInfo& row, const char* name, optimaru::Level level,
-           double weight, bool is_global, bool reward = false) {
-    return row.name == name && row.default_level == Component::kDefaultLevel &&
-           row.default_weight == Component::kDefaultWeight && row.default_level == level &&
-           row.default_weight == weight && row.level_flippable == !reward && row.reward == reward &&
-           row.is_global == is_global && row.default_enabled == (weight > 0.0);
-}
-
 void verifyCatalog() {
-    std::printf("== (i) Catalog and guards ==\n");
+    std::printf("== (h) Catalog and guards ==\n");
     using optimaru::Level;
     const auto rows = defaultConstraints().info();
-    check(rows.size() == 6 &&
-                  rowIs<FixedPartitionCost>(rows[0], "fixedPartitionCost", Level::Hard, 1.0,
-                                            false) &&
-                  rowIs<SamePartitionPairsCost>(rows[1], "samePartitionPairsCost", Level::Hard, 1.0,
-                                                false) &&
-                  rowIs<DifferentPartitionPairsCost>(rows[2], "differentPartitionPairsCost",
-                                                     Level::Hard, 1.0, false) &&
-                  rowIs<PartitionSizeBoundsCost>(rows[3], "partitionSizeBoundsCost", Level::Hard,
-                                                 1.0, false) &&
-                  rowIs<PartitionImbalanceCost>(rows[4], "partitionImbalanceCost", Level::Soft, 0.0,
-                                                true) &&
-                  rowIs<CutWeightCost>(rows[5], "cutWeightCost", Level::Soft, 1.0, true,
-                                       /*reward=*/true),
-          "info() == the components' constants, in catalog order");
-    check(!rows[4].default_enabled,
-          "partitionImbalanceCost is opt-in: default_enabled false at weight 0");
-    check(defaultConstraints().names() ==
-                  std::vector<std::string>({"fixedPartitionCost", "samePartitionPairsCost",
-                                            "differentPartitionPairsCost",
-                                            "partitionSizeBoundsCost", "partitionImbalanceCost",
-                                            "cutWeightCost"}),
-          "names() in catalog order");
+    struct Row {
+        const char* name;
+        Level level;
+        double weight;
+        bool is_global;
+    };
+    for (const Row& expected : {Row{"fixedPartitionCost", Level::Hard, 1.0, false},
+                                Row{"samePartitionPairsCost", Level::Hard, 1.0, false},
+                                Row{"differentPartitionPairsCost", Level::Hard, 1.0, false},
+                                Row{"partitionSizeBoundsCost", Level::Hard, 1.0, false},
+                                Row{"partitionImbalanceCost", Level::Soft, 0.0, true},  // opt-in
+                                Row{"cutWeightCost", Level::Soft, 1.0, true}}) {
+        const bool reward = std::string(expected.name) == "cutWeightCost";
+        const auto row = std::find_if(rows.begin(), rows.end(),
+                                      [&](const auto& r) { return r.name == expected.name; });
+        check(row != rows.end() && row->default_level == expected.level &&
+                      row->default_weight == expected.weight && row->level_flippable == !reward &&
+                      row->reward == reward && row->is_global == expected.is_global &&
+                      row->default_enabled == (expected.weight > 0.0),
+              std::string("info(): ") + expected.name + " has its level and weight");
+    }
     check(throwsInvalid([] { defaultConstraints().hard("cutWeightCost"); }),
           "hard() on the cutWeightCost reward throws");
     check(throwsInvalid([] { CutWeightCost().set_level(Level::Hard); }),
@@ -572,7 +511,7 @@ ConstraintAssembly repeatedAssembly() {
 }
 
 void verifyRepeatsAndOffsets() {
-    std::printf("== (j) Repeated components, offset / clip ==\n");
+    std::printf("== (i) Repeated components, offset / clip ==\n");
     {
         // Size [1, 1]: (1 + 1) + 2 x (1^2 + 1^2) = 6 hard.
         ConstraintAssembly assembly = copyOf("partitionSizeBoundsCost");
@@ -832,7 +771,6 @@ void verifyRepeatsAndOffsets() {
 }  // namespace
 
 int main() {
-    verifyAssemblyParity();
     verifyIncremental();
     verifyPartialAssemblies();
     verifyOverrides();

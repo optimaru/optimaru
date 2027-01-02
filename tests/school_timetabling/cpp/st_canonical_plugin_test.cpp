@@ -18,52 +18,48 @@
 #include "st/score/calculation/canonical_score_calculator.hpp"
 #include "st/canonical_solver.hpp"
 #include "st_fixtures.hpp"
+#include "st_reference.hpp"
 #include "optimaru/solution/editor.hpp"
 
 using namespace st::canon;
 using namespace st_test;
+using reference::Breakdown;
 
 namespace {
 
-// The default assembly at the given soft weights.
-ConstraintAssembly weightedDefaults(const ObjectiveWeights& w) {
-    return defaultConstraints()
-            .weight("teacherGapCost", w.teacherGapCost)
-            .weight("teacherWorkdayCost", w.teacherWorkdayCost)
-            .weight("teacherFreeDayCost", w.teacherFreeDayCost)
-            .weight("classGapCost", w.classGapCost)
-            .weight("avoidedPeriodCost", w.avoidedPeriodCost)
-            .weight("nonPreferredPeriodCost", w.nonPreferredPeriodCost);
+// Every constraint, one that is off by default at weight 1 so that a wrong delta shows.
+ConstraintAssembly everyConstraint() {
+    ConstraintAssembly assembly = defaultConstraints();
+    for (const auto& row : defaultConstraints().info())
+        if (!row.default_enabled) assembly.weight(row.name, 1.0);
+    return assembly;
+}
+
+// Every move of move/custom/, one that is off by default too.
+void turnOnEveryMove(Solver::Config& config) {
+    CatalogMoves::for_each(
+            [&](auto tag) { config.own_moves.template on<typename decltype(tag)::type>() = true; });
+}
+
+Score scoreWithAssembly(ConstraintAssembly assembly, Timetable& t) {
+    DecomposedCalculator calc;
+    std::move(assembly).into(calc);
+    calc.rebuild(t);
+    return calc.score();
 }
 
 // The default set at the soft weights of `w`, without one component (by name; empty = all).
 void assembleExcept(DecomposedCalculator& calc, const ObjectiveWeights& w,
                     const std::string& skip) {
-    auto keep = [&skip](const char* name) { return skip != name; };
-    if (keep("unassignedLessonsCost")) calc.emplace<UnassignedLessonsCost>();
-    if (keep("classConflictCost")) calc.emplace<ClassConflictCost>();
-    if (keep("teacherConflictCost")) calc.emplace<TeacherConflictCost>();
-    if (keep("disallowedSlotCost")) calc.emplace<DisallowedSlotCost>();
-    if (keep("roomCapacityCost")) calc.emplace<RoomCapacityCost>();
-    if (keep("courseMaxPeriodsPerDayCost")) calc.emplace<CourseMaxPeriodsPerDayCost>();
-    if (keep("blockAdjacencyCost")) calc.emplace<BlockAdjacencyCost>();
-    if (keep("teacherMaxPeriodsCost")) calc.emplace<TeacherMaxPeriodsCost>();
-    if (keep("teacherMaxConsecutivePeriodsCost")) calc.emplace<TeacherMaxConsecutivePeriodsCost>();
-    if (keep("teacherGapCost")) calc.emplace<TeacherGapCost>(w.teacherGapCost);
-    if (keep("teacherWorkdayCost")) calc.emplace<TeacherWorkdayCost>(w.teacherWorkdayCost);
-    if (keep("teacherFreeDayCost")) calc.emplace<TeacherFreeDayCost>(w.teacherFreeDayCost);
-    if (keep("classGapCost")) calc.emplace<ClassGapCost>(w.classGapCost);
-    if (keep("avoidedPeriodCost")) calc.emplace<AvoidedPeriodCost>(w.avoidedPeriodCost);
-    if (keep("nonPreferredPeriodCost"))
-        calc.emplace<NonPreferredPeriodCost>(w.nonPreferredPeriodCost);
-    if (keep("fixedSlotsCost")) calc.emplace<FixedSlotsCost>();
-    if (keep("parallelGroupsCost")) calc.emplace<ParallelGroupsCost>();
+    ConstraintAssembly assembly = defaultConstraints(w);
+    if (!skip.empty()) assembly.drop(skip);
+    std::move(assembly).into(calc);
 }
 
-// The default assembly equals the full recompute on 500 random assignments, 10% of the lessons
-// unassigned.
+// The default assembly equals the independent count (st_reference.hpp) on 500 random assignments,
+// 10% of the lessons unassigned.
 void verifyAssemblyParity() {
-    std::printf("== (a) Default assembly == full recompute, 500 random rounds ==\n");
+    std::printf("== (a) Default assembly == independent count, 500 random rounds ==\n");
     Timetable t = buildRandomInstance(/*courseCount*/ 16, /*seed*/ 7);
     ScoreCalculator::prepare(t);
     std::printf("  instance: %d lessons, %d slots, %d block groups\n",
@@ -83,7 +79,7 @@ void verifyAssemblyParity() {
         for (int i = 0; i < lessonCount; ++i) {
             t.lessons[i].slot = unit(rng) < 0.10 ? -1 : static_cast<int>(rng() % slotCount);
         }
-        const Score full = ScoreCalculator::computeBreakdown(t).toScore(ObjectiveWeights{});
+        const Score full = reference::score(t);
         calc.rebuild(t);
         const Score assembled = calc.score();
         if (assembled.hard != full.hard || assembled.soft != full.soft) {
@@ -94,18 +90,19 @@ void verifyAssemblyParity() {
         }
     }
     check(mismatches == 0,
-          std::to_string(rounds) + " random assignments, assembly == full recompute bit-for-bit");
+          std::to_string(rounds) +
+                  " random assignments, assembly == independent count bit-for-bit");
 
     // The same at other soft weights, fractional ones too.
     const ObjectiveWeights custom{7.0, 2.5, 11.0, 4.0, 9.0, 3.0};
     DecomposedCalculator weighted;
-    weightedDefaults(custom).into(weighted);
+    defaultConstraints(custom).into(weighted);
     int weightedMismatches = 0;
     for (int round = 0; round < 100; ++round) {
         for (int i = 0; i < lessonCount; ++i) {
             t.lessons[i].slot = unit(rng) < 0.10 ? -1 : static_cast<int>(rng() % slotCount);
         }
-        const Score full = ScoreCalculator::computeBreakdown(t).toScore(custom);
+        const Score full = reference::score(t, custom);
         weighted.rebuild(t);
         const Score assembled = weighted.score();
         if (assembled.hard != full.hard || assembled.soft != full.soft) {
@@ -113,7 +110,7 @@ void verifyAssemblyParity() {
         }
     }
     check(weightedMismatches == 0,
-          "100 random assignments at custom soft weights: assembly == full recompute");
+          "100 random assignments at custom soft weights: assembly == independent count");
 
     // The totals per constraint add up to the score.
     double hardTotal = 0.0;
@@ -126,15 +123,15 @@ void verifyAssemblyParity() {
     std::printf("\n");
 }
 
-// Random walk of changes and swaps through the Editor, unassigning too: incremental == full
-// recompute.
+// Random walk of changes and swaps through the Editor, unassigning too: incremental == the same
+// constraints on a fresh calculator. Every constraint takes part.
 void verifyIncremental() {
     std::printf("== (b) Plugin incremental == full, 3000 director moves ==\n");
     Timetable t = buildRandomInstance(/*courseCount*/ 16, /*seed*/ 7);
     ScoreCalculator::prepare(t);
 
     DecomposedCalculator calc;
-    addDefaultConstraints(calc);
+    everyConstraint().into(calc);
     optimaru::Editor<Timetable> editor(t, calc);
     Timetable shadow = t;
 
@@ -163,9 +160,9 @@ void verifyIncremental() {
             editor.end_batch();
         }
         for (int i = 0; i < lessonCount; ++i) shadow.lessons[i].slot = t.lessons[i].slot;
-        const Score full = ScoreCalculator::computeBreakdown(shadow).toScore(ObjectiveWeights{});
+        const Score full = scoreWithAssembly(everyConstraint(), shadow);
         const Score incremental = editor.score();
-        if (full.hard != incremental.hard || full.soft != incremental.soft) {
+        if (!optimaru::scores_agree(incremental, full)) {
             if (++mismatches <= 3) {
                 std::printf("  MISMATCH @step %d: incremental=%s full=%s\n", step,
                             incremental.str().c_str(), full.str().c_str());
@@ -305,7 +302,7 @@ void verifyOverrides() {
     std::printf("\n");
 }
 
-// A solve that checks every incremental score, the custom moves' too.
+// A solve that checks every incremental score, with every constraint and every move on.
 void verifyFullAssertSolve() {
     std::printf("== (e) FULL_ASSERT plugin solve ==\n");
     Timetable t = buildRandomInstance(/*courseCount*/ 8, /*seed*/ 11);
@@ -318,9 +315,10 @@ void verifyFullAssertSolve() {
     // Kick early, so that ScoreChecks::Full covers ruin and recreate too.
     config.ruin_recreate_unimproved_step_trigger = 200;
     config.ruin_recreate_polish_steps = 100;
+    turnOnEveryMove(config);
 
     DecomposedCalculator calc;
-    addDefaultConstraints(calc);
+    everyConstraint().into(calc);
 
     bool corrupted = false;
     Score final{};
@@ -334,9 +332,8 @@ void verifyFullAssertSolve() {
     }
     check(!corrupted, "FULL_ASSERT plugin solve without score corruption");
     if (!corrupted) {
-        const Score recomputed = ScoreCalculator::computeBreakdown(t).toScore(ObjectiveWeights{});
-        check(final.hard == recomputed.hard && final.soft == recomputed.soft,
-              "plugin-reported score == full recompute");
+        const Score recomputed = scoreWithAssembly(everyConstraint(), t);
+        check(optimaru::scores_agree(final, recomputed), "plugin-reported score == full recompute");
         check(calc.score().hard == final.hard && calc.score().soft == final.soft,
               "calculator left primed on the final solution");
     }
@@ -364,7 +361,7 @@ void verifySampleScaleSolve() {
     const double seconds =
             std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
 
-    const Breakdown b = ScoreCalculator::computeBreakdown(d.t);
+    const Breakdown b = reference::count(d.t);
     std::printf("  solved in %.1fs, score %s\n", seconds, d.t.score.str().c_str());
     checkCount("sample-scale hard total", b.hardTotal(), 0);
     check(seconds <= 20.5, "finished within the 20s budget");
@@ -408,9 +405,9 @@ void verifyRelaxedUnassigned() {
     // Hard: every lesson takes a slot, and those too many are class conflicts.
     Timetable strict = buildOverConstrained();
     DecomposedCalculator hard;
-    weightedDefaults(kZeroWeights).into(hard);
+    defaultConstraints(kZeroWeights).into(hard);
     Solver(config).solve(strict, hard);
-    const Breakdown strictBreakdown = ScoreCalculator::computeBreakdown(strict);
+    const Breakdown strictBreakdown = reference::count(strict);
     checkCount("unassignedLessonsCost hard: nothing left unassigned",
                strictBreakdown.unassignedLessonsCost, 0);
     check(strictBreakdown.classConflictCost > 0,
@@ -420,12 +417,12 @@ void verifyRelaxedUnassigned() {
     // Soft: the 10 lessons that do not fit come out, and the rest has no conflict.
     Timetable partial = buildOverConstrained();
     DecomposedCalculator soft;
-    weightedDefaults(kZeroWeights)
+    defaultConstraints(kZeroWeights)
             .soft("unassignedLessonsCost")
             .weight("unassignedLessonsCost", UnassignedLessonsCost::kSoftWeight)
             .into(soft);
     Solver(config).solve(partial, soft);
-    const Breakdown breakdown = ScoreCalculator::computeBreakdown(partial);
+    const Breakdown breakdown = reference::count(partial);
     checkCount("unassignedLessonsCost soft: 30 lessons - 20 slots left unassigned",
                breakdown.unassignedLessonsCost, 10);
     checkCount("unassignedLessonsCost soft: what stayed is conflict-free",
@@ -518,14 +515,14 @@ void verifyRawCostsByHand() {
                 addLesson(t, 1, 1, {2}, slotOf(0, 1));
             });
     {
-        // The same instance in the full recompute, a rebuilt assembly and a solve with every score
-        // checked.
+        // The same instance in the independent count, a rebuilt assembly and a solve with every
+        // score checked.
         Timetable t = makeGrid(kGridRaw);
         addLesson(t, 0, 0, {0, 0}, slotOf(0, 1));
         addLesson(t, 1, 1, {0}, slotOf(0, 1));
         addLesson(t, 1, 2, {0, 1, 1});
-        checkCount("teacherConflictCost: repeated teacher, full recompute",
-                   ScoreCalculator::computeBreakdown(t).teacherConflictCost, 3);
+        checkCount("teacherConflictCost: repeated teacher, independent count",
+                   reference::count(t).teacherConflictCost, 3);
         Solver::Config config;
         config.step_limit = 3000;
         config.seed = 5;
@@ -541,7 +538,7 @@ void verifyRawCostsByHand() {
         }
         check(!corrupted, "teacherConflictCost: repeated teacher, deltas == full recompute");
         if (!corrupted) {
-            const Breakdown breakdown = ScoreCalculator::computeBreakdown(t);
+            const Breakdown breakdown = reference::count(t);
             check(t.score.hard == breakdown.toScore(ObjectiveWeights{}).hard,
                   "teacherConflictCost: repeated teacher, incremental == full recompute after the "
                   "solve");
@@ -748,16 +745,6 @@ void verifyRawCostsByHand() {
     std::printf("\n");
 }
 
-// The rows of info() equal the components' constants, in catalog order.
-template <typename Component>
-bool rowIs(const optimaru::ConstraintInfo& row, const char* name, optimaru::Level level,
-           double weight, bool flippable = true) {
-    return row.name == name && row.default_level == Component::kDefaultLevel &&
-           row.default_weight == Component::kDefaultWeight && row.default_level == level &&
-           row.default_weight == weight && row.level_flippable == flippable && !row.reward &&
-           row.default_enabled;
-}
-
 template <typename F>
 bool throwsInvalidArgument(F&& f) {
     try {
@@ -768,67 +755,9 @@ bool throwsInvalidArgument(F&& f) {
     return false;
 }
 
-void verifyCatalog() {
-    std::printf("== (i) Catalog: info() == the components' constants ==\n");
-    using optimaru::Level;
-    const std::vector<std::string> order = constraintOrder();
-    const std::vector<std::string> expected{
-            "unassignedLessonsCost", "classConflictCost",     "teacherConflictCost",
-            "disallowedSlotCost",    "roomCapacityCost",      "courseMaxPeriodsPerDayCost",
-            "blockAdjacencyCost",    "teacherMaxPeriodsCost", "teacherMaxConsecutivePeriodsCost",
-            "teacherGapCost",        "teacherWorkdayCost",    "teacherFreeDayCost",
-            "classGapCost",          "avoidedPeriodCost",     "nonPreferredPeriodCost",
-            "fixedSlotsCost",        "parallelGroupsCost"};
-    check(order == expected, "constraintOrder() is the catalog order");
-
-    const std::vector<optimaru::ConstraintInfo> rows = defaultConstraints().info();
-    std::map<std::string, optimaru::ConstraintInfo> byName;
-    for (const optimaru::ConstraintInfo& row : rows) byName.emplace(row.name, row);
-    bool sameSet = rows.size() == order.size();
-    for (const std::string& name : order) sameSet = sameSet && byName.count(name) == 1;
-    check(sameSet, "constraintOrder() names exactly the default assembly");
-    if (!sameSet) return;
-
-    auto row = [&byName](const char* name) { return byName.at(name); };
-    check(rowIs<UnassignedLessonsCost>(row("unassignedLessonsCost"), "unassignedLessonsCost",
-                                       Level::Hard, 1.0) &&
-                  rowIs<ClassConflictCost>(row("classConflictCost"), "classConflictCost",
-                                           Level::Hard, 1.0) &&
-                  rowIs<TeacherConflictCost>(row("teacherConflictCost"), "teacherConflictCost",
-                                             Level::Hard, 1.0) &&
-                  rowIs<DisallowedSlotCost>(row("disallowedSlotCost"), "disallowedSlotCost",
-                                            Level::Hard, 1.0) &&
-                  rowIs<RoomCapacityCost>(row("roomCapacityCost"), "roomCapacityCost", Level::Hard,
-                                          1.0) &&
-                  rowIs<CourseMaxPeriodsPerDayCost>(row("courseMaxPeriodsPerDayCost"),
-                                                    "courseMaxPeriodsPerDayCost", Level::Hard,
-                                                    1.0) &&
-                  rowIs<BlockAdjacencyCost>(row("blockAdjacencyCost"), "blockAdjacencyCost",
-                                            Level::Hard, 1.0) &&
-                  rowIs<TeacherMaxPeriodsCost>(row("teacherMaxPeriodsCost"),
-                                               "teacherMaxPeriodsCost", Level::Hard, 1.0) &&
-                  rowIs<TeacherMaxConsecutivePeriodsCost>(row("teacherMaxConsecutivePeriodsCost"),
-                                                          "teacherMaxConsecutivePeriodsCost",
-                                                          Level::Hard, 1.0),
-          "the nine hard rows: hard, weight 1, flippable");
-    check(rowIs<TeacherGapCost>(row("teacherGapCost"), "teacherGapCost", Level::Soft, 20.0) &&
-                  rowIs<TeacherWorkdayCost>(row("teacherWorkdayCost"), "teacherWorkdayCost",
-                                            Level::Soft, 3.0) &&
-                  rowIs<TeacherFreeDayCost>(row("teacherFreeDayCost"), "teacherFreeDayCost",
-                                            Level::Soft, 30.0) &&
-                  rowIs<ClassGapCost>(row("classGapCost"), "classGapCost", Level::Soft, 10.0) &&
-                  rowIs<AvoidedPeriodCost>(row("avoidedPeriodCost"), "avoidedPeriodCost",
-                                           Level::Soft, 5.0) &&
-                  rowIs<NonPreferredPeriodCost>(row("nonPreferredPeriodCost"),
-                                                "nonPreferredPeriodCost", Level::Soft, 1.0),
-          "the six soft rows: 20/3/30/10/5/1, flippable");
-    check(rowIs<FixedSlotsCost>(row("fixedSlotsCost"), "fixedSlotsCost", Level::Hard, 1.0,
-                                /*flippable=*/false) &&
-                  rowIs<ParallelGroupsCost>(row("parallelGroupsCost"), "parallelGroupsCost",
-                                            Level::Hard, 1.0,
-                                            /*flippable=*/false),
-          "the two structural rows: hard, weight 1, not flippable");
-
+// soft() and hard() work where info() says so, and never on the two structural constraints.
+void verifyLevels() {
+    std::printf("== (i) Levels ==\n");
     for (const char* name : {"fixedSlotsCost", "parallelGroupsCost"}) {
         check(throwsInvalidArgument([name] { defaultConstraints().soft(name); }),
               std::string(name) + ": soft() is refused");
@@ -837,16 +766,15 @@ void verifyCatalog() {
         check(throwsInvalidArgument([name] { defaultConstraints().weight(name, -1.0); }),
               std::string(name) + ": a negative weight is refused");
     }
-    // All but the two structural constraints change level.
-    bool flippable = true;
-    for (const std::string& name : order) {
-        if (name == "fixedSlotsCost" || name == "parallelGroupsCost") continue;
-        flippable = flippable && !throwsInvalidArgument([&name] {
-                        defaultConstraints().soft(name);
-                        defaultConstraints().hard(name);
-                    });
+    bool as_stated = true;
+    for (const optimaru::ConstraintInfo& row : defaultConstraints().info()) {
+        const bool refused = throwsInvalidArgument([&row] {
+            defaultConstraints().soft(row.name);
+            defaultConstraints().hard(row.name);
+        });
+        as_stated = as_stated && refused != row.level_flippable;
     }
-    check(flippable, "the fifteen other constraints flip both ways");
+    check(as_stated, "every other constraint flips both ways, as info() says");
     std::printf("\n");
 }
 
@@ -908,13 +836,6 @@ ConstraintAssembly repeatedAssembly() {
                                    .offset("classConflictCost", -1.0)
                                    .clip("classConflictCost", false));
     return assembly;
-}
-
-Score scoreWithAssembly(ConstraintAssembly assembly, Timetable& t) {
-    DecomposedCalculator calc;
-    std::move(assembly).into(calc);
-    calc.rebuild(t);
-    return calc.score();
 }
 
 void verifyRepeatsAndOffsets() {
@@ -1114,7 +1035,7 @@ int main() {
     verifyFullAssertSolve();
     verifyRelaxedUnassigned();
     verifyRawCostsByHand();
-    verifyCatalog();
+    verifyLevels();
     verifySampleScaleSolve();
     verifyRepeatsAndOffsets();
 
