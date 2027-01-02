@@ -9,7 +9,7 @@ A `MeetingSchedule` is problem and solution in one object, and each assignment's
     ms.solve(schedule, time_limit_seconds=10.0, random_seed=42)
     print(schedule.score.hard, schedule.score.soft)
 
-The score has 5 hard, 2 medium and 5 soft constraints. The engine's soft level holds both of the last: ``soft =
+The constraints are hard, medium or soft. The engine's soft level holds the last two: ``soft =
 -(medium * MEDIUM_SCALE + raw soft)`` with MEDIUM_SCALE = 1e6. `constraint_costs(schedule)` gives the raw cost
 of each, and `constraint_info()` the default levels and weights.
 

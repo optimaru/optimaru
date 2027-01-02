@@ -16,7 +16,7 @@ list, only the listed constraints are scored::
 Every spec takes ``weight``, ``level``, ``exponent``, ``offset`` and ``clip`` (see `optimaru._constraint`);
 `ms.constraint_info()` reports the defaults. A constraint may take any of the three levels, and its weight is in
 units of that level. One medium unit is ``MEDIUM_SCALE`` (1e6) on the engine's soft level. The unit is a (time
-grain, room) cell for the five per-meeting constraints; the seven that compare meetings have one total.
+grain, room) cell for the per-meeting constraints; those that compare meetings have one total.
 
 The same constraint may be picked several times, each with its own knobs, and the picks add up. The overlap plus
 its square beyond eight grains::
@@ -42,9 +42,6 @@ adopt_spec_classes(globals())
 
 __all__ = ["Constraint", "Level", "Score", "get_constraints", "score"]
 __all__ += _catalog.__all__
-
-
-#: In no default set: it needs a reference plan, ``DisruptionCost(reference=...)``.
 
 
 def get_constraints(constraints: list[Constraint] | None = None) -> list[Constraint]:

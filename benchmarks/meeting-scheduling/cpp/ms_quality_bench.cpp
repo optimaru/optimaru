@@ -29,6 +29,7 @@
 #include <string>
 #include <vector>
 
+#include "ms/constraints.hpp"
 #include "ms/model/domain.hpp"
 #include "ms/score/calculation/score_calculator.hpp"
 #include "ms/solver.hpp"
@@ -143,31 +144,20 @@ MeetingSchedule loadSchedule(const std::string& path) {
     return schedule;
 }
 
-void printBreakdown(const Breakdown& b) {
-    struct Row {
-        const char* name;
-        std::int64_t units;
-    };
-    const Row rows[] = {
-            {"H.roomConflictCost", b.roomConflictCost},
-            {"H.overtimeCost", b.overtimeCost},
-            {"H.requiredAttendanceConflictCost", b.requiredAttendanceConflictCost},
-            {"H.roomCapacityCost", b.roomCapacityCost},
-            {"H.dayCrossingCost", b.dayCrossingCost},
-            {"M.requiredAndPreferredAttendanceConflictCost",
-             b.requiredAndPreferredAttendanceConflictCost},
-            {"M.preferredAttendanceConflictCost", b.preferredAttendanceConflictCost},
-            {"S.meetingEndTimeCost", b.meetingEndTimeCost},
-            {"S.consecutiveMeetingsCost", b.consecutiveMeetingsCost},
-            {"S.meetingOverlapCost", b.meetingOverlapCost},
-            {"S.largerRoomCapacityCost", b.largerRoomCapacityCost},
-            {"S.roomChangeCost", b.roomChangeCost},
-    };
-    for (const Row& row : rows) {
-        if (row.units != 0)
-            std::printf("MS_BENCH breakdown %s units=%lld\n", row.name,
-                        static_cast<long long>(row.units));
+// Prints the raw cost of every default constraint that is not 0 and returns the score per level.
+DecomposedCalculator::LevelScores printBreakdown(MeetingSchedule& schedule) {
+    ScoreCalculator::prepare(schedule);
+    DecomposedCalculator calculator;
+    addDefaultConstraints(calculator);
+    calculator.rebuild(schedule);
+    for (const auto& entry : calculator.constraint_costs()) {
+        const char level = entry.is_hard ? 'H' : entry.level == optimaru::Level::Medium ? 'M' : 'S';
+        double units = 0.0;
+        for (double cost : entry.unit_costs) units += cost;
+        if (units != 0.0)
+            std::printf("MS_BENCH breakdown %c.%s units=%.0f\n", level, entry.name.c_str(), units);
     }
+    return calculator.level_scores();
 }
 
 int run(int argc, char** argv) {
@@ -191,7 +181,7 @@ int run(int argc, char** argv) {
             MeetingAssignment& assignment = schedule.meetingAssignments[i];
             if (!assignment.pinned) assignment.grainRoom = (7 * i) % schedule.grainRoomCount();
         }
-        printBreakdown(ScoreCalculator::computeBreakdown(schedule));
+        printBreakdown(schedule);
         const Score score = ScoreCalculator::score(schedule);
         std::printf("MS_BENCH_CROSSCHECK hard=%lld soft=%.0f\n", static_cast<long long>(score.hard),
                     score.soft);
@@ -272,14 +262,12 @@ int run(int argc, char** argv) {
 
     const double movesPerSec =
             lastMs > 0 ? 1000.0 * static_cast<double>(lastStep) / static_cast<double>(lastMs) : 0.0;
-    Breakdown breakdown = ScoreCalculator::computeBreakdown(schedule);
-    printBreakdown(breakdown);
+    const auto levels = printBreakdown(schedule);
     std::printf(
-            "MS_BENCH_FINAL hard=%lld medium=%lld soft=%lld feasible=%s "
+            "MS_BENCH_FINAL hard=%lld medium=%.0f soft=%.0f feasible=%s "
             "first_feasible_ms=%lld moves_per_sec=%.0f\n",
-            static_cast<long long>(breakdown.hardTotal()),
-            static_cast<long long>(breakdown.mediumTotal()),
-            static_cast<long long>(breakdown.softTotal()),
+            // 0 - x: costs, without a negative zero.
+            -levels.hard, 0.0 - levels.medium, 0.0 - levels.soft,
             schedule.score.feasible() ? "true" : "false", feasibleMs, movesPerSec);
     return 0;
 }

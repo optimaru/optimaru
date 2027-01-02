@@ -110,7 +110,7 @@ struct MeetingSchedule {
     std::vector<std::int64_t> largerRoomPenalty;
     std::vector<int> requiredCapacityOf;   // per meeting
     std::vector<int> assignmentOfMeeting;  // meeting -> assignment index (1:1)
-    // For the full recompute.
+    // Every pair of meetings with an attendee in common.
     std::vector<ConflictArc> conflictArcs;
     // Attendance pairs within one meeting: not 0 only when it lists a person twice.
     std::vector<std::int64_t> selfRequiredPairs;      // per meeting

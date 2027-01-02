@@ -43,43 +43,13 @@ Score scoreWith(DecomposedCalculator& calculator, MeetingSchedule& s) {
     return calculator.score();
 }
 
-void verifyAssemblyParity() {
-    std::printf("== (a) Default assembly == full recompute ==\n");
-    MeetingSchedule s = buildRandomInstance(/*meetings*/ 14, /*seed*/ 7);
-    ScoreCalculator::prepare(s);
-
-    DecomposedCalculator calculator;
-    addDefaultConstraints(calculator);
-
-    std::mt19937_64 rng(99);
-    std::uniform_real_distribution<double> unit(0.0, 1.0);
-    int mismatches = 0;
-    const int rounds = 400;
-    for (int round = 0; round < rounds; ++round) {
-        for (MeetingAssignment& assignment : s.meetingAssignments) {
-            assignment.grainRoom =
-                    unit(rng) < 0.10 ? -1 : static_cast<int>(rng() % s.grainRoomCount());
-        }
-        const Score plugin = scoreWith(calculator, s);
-        const Score recompute = ScoreCalculator::score(s);
-        if (!sameScore(plugin, recompute)) {
-            if (++mismatches <= 3) {
-                std::printf("  MISMATCH @round %d: plugin=%s full=%s\n", round,
-                            plugin.str().c_str(), recompute.str().c_str());
-            }
-        }
-    }
-    check(mismatches == 0, std::to_string(rounds) + " random assignments score identically");
-    std::printf("\n");
-}
-
 void verifyIncremental() {
-    std::printf("== (b) Plugin incremental == full recompute ==\n");
+    std::printf("== (a) Every constraint, incremental == a fresh assembly ==\n");
     MeetingSchedule s = buildRandomInstance(/*meetings*/ 14, /*seed*/ 7);
     ScoreCalculator::prepare(s);
 
     DecomposedCalculator calculator;
-    addDefaultConstraints(calculator);
+    assembleAll(calculator);
     optimaru::Editor<MeetingSchedule> editor(s, calculator);
     MeetingSchedule shadow = s;
 
@@ -120,7 +90,9 @@ void verifyIncremental() {
         }
         for (int i = 0; i < assignmentCount; ++i)
             shadow.meetingAssignments[i].grainRoom = s.meetingAssignments[i].grainRoom;
-        const Score full = ScoreCalculator::score(shadow);
+        DecomposedCalculator fresh;
+        assembleAll(fresh);
+        const Score full = scoreWith(fresh, shadow);
         const Score incremental = editor.score();
         if (!sameScore(full, incremental)) {
             if (++mismatches <= 3) {
@@ -136,7 +108,7 @@ void verifyIncremental() {
 }
 
 void verifyPartialAssemblies() {
-    std::printf("== (c) Single-component assemblies ==\n");
+    std::printf("== (b) Single-component assemblies ==\n");
 
     {  // Same room, 2 grains of overlap.
         MeetingSchedule s = makeBase(1, 12, {5, 5});
@@ -230,7 +202,7 @@ void verifyPartialAssemblies() {
 }
 
 void verifyOverrides() {
-    std::printf("== (d) Weight / level overrides ==\n");
+    std::printf("== (c) Weight / level overrides ==\n");
     MeetingSchedule s = makeBase(1, 12, {5, 5});
     addMeeting(s, 4, {}, {}, 0, 0);
     addMeeting(s, 4, {}, {}, 2, 0);
@@ -259,7 +231,7 @@ void verifyOverrides() {
 }
 
 void verifyConstraintTotals() {
-    std::printf("== (e) constraintTotals() explains the score ==\n");
+    std::printf("== (d) constraintTotals() explains the score ==\n");
     MeetingSchedule s = buildRandomInstance(/*meetings*/ 10, /*seed*/ 13);
     ScoreCalculator::prepare(s);
     std::mt19937_64 rng(5);
@@ -284,12 +256,13 @@ void verifyConstraintTotals() {
     check(std::fabs(-hard - static_cast<double>(score.hard)) < 1e-9 &&
                   std::fabs(-soft - score.soft) < 1e-3,
           "per-constraint totals sum to the reported score");
-    check(calculator.constraint_totals().size() == 12, "one total per assembled component");
+    check(calculator.constraint_totals().size() == defaultConstraints().info().size(),
+          "one total per assembled component");
     std::printf("\n");
 }
 
 void verifyFullAssertSolve() {
-    std::printf("== (f) FULL_ASSERT plugin solve ==\n");
+    std::printf("== (e) FULL_ASSERT solve, every constraint and every move ==\n");
     MeetingSchedule s = buildRandomInstance(/*meetings*/ 8, /*seed*/ 11);
 
     Solver::Config config;
@@ -299,9 +272,10 @@ void verifyFullAssertSolve() {
     config.score_checks = optimaru::ScoreChecks::Full;
     config.ruin_recreate_unimproved_step_trigger = 200;
     config.ruin_recreate_polish_steps = 100;
+    turnOnEveryMove(config);
 
     DecomposedCalculator calculator;
-    addDefaultConstraints(calculator);
+    assembleAll(calculator);
 
     bool corrupted = false;
     try {
@@ -313,8 +287,9 @@ void verifyFullAssertSolve() {
     }
     check(!corrupted, "FULL_ASSERT plugin solve without score corruption");
     if (!corrupted) {
-        const Score recomputed = ScoreCalculator::score(s);
-        check(sameScore(s.score, recomputed), "plugin-reported score == full recompute");
+        DecomposedCalculator fresh;
+        assembleAll(fresh);
+        check(sameScore(s.score, scoreWith(fresh, s)), "the reported score == a fresh assembly's");
     }
     std::printf("\n");
 }
@@ -345,7 +320,7 @@ void checkRaw(const std::string& label, MeetingSchedule s, const std::string& na
 }
 
 void verifyRawCostsByHand() {
-    std::printf("== (g) Raw costs by hand (positive / zero) ==\n");
+    std::printf("== (f) Raw costs by hand (positive / zero) ==\n");
     {  // Same room, [0,4) and [2,6): 2 shared grains; back to back: 0.
         MeetingSchedule positive = makeBase(1, 12, {5, 5});
         addMeeting(positive, 4, {}, {}, 0, 0);
@@ -355,6 +330,12 @@ void verifyRawCostsByHand() {
         addMeeting(zero, 4, {}, {}, 0, 0);
         addMeeting(zero, 4, {}, {}, 4, 0);
         checkRaw("roomConflictCost: back to back", zero, "roomConflictCost", 0.0);
+        positive.meetingAssignments[0].pinned = true;
+        checkRaw("roomConflictCost: a pinned meeting counts", positive, "roomConflictCost", 2.0);
+        MeetingSchedule apart = makeBase(1, 12, {5, 5});
+        addMeeting(apart, 4, {}, {}, 0, 0);
+        addMeeting(apart, 4, {}, {}, 2, 1);
+        checkRaw("roomConflictCost: different rooms", apart, "roomConflictCost", 0.0);
     }
     {  // Grains 0..3: 4 grains from 2 end at the missing index 5, from 0 at 3.
         MeetingSchedule positive = makeBase(1, 4, {5});
@@ -376,6 +357,13 @@ void verifyRawCostsByHand() {
         checkRaw("requiredAttendanceConflictCost: back to back", zero,
                  "requiredAttendanceConflictCost", 0.0);
     }
+    {  // Two shared people, overlap 1: 2 person-grains.
+        MeetingSchedule both = makeBase(1, 12, {5, 5});
+        addMeeting(both, 4, {0, 1}, {}, 0, 0);
+        addMeeting(both, 4, {0, 1}, {}, 3, 1);
+        checkRaw("requiredAttendanceConflictCost: two people", both,
+                 "requiredAttendanceConflictCost", 2.0);
+    }
     {  // 1 required + 1 preferred = 2 seats: capacity 1 is 1 short, 2 fits.
         MeetingSchedule positive = makeBase(1, 12, {1});
         addMeeting(positive, 4, {0}, {1}, 0, 0);
@@ -388,6 +376,7 @@ void verifyRawCostsByHand() {
         MeetingSchedule positive = makeBase(2, 4, {5});
         addMeeting(positive, 4, {}, {}, 2, 0);
         checkRaw("dayCrossingCost: crosses into day 101", positive, "dayCrossingCost", 1.0);
+        checkRaw("  not overtime, the grain exists", positive, "overtimeCost", 0.0);
         MeetingSchedule zero = makeBase(2, 4, {5});
         addMeeting(zero, 4, {}, {}, 0, 0);
         checkRaw("dayCrossingCost: within day 100", zero, "dayCrossingCost", 0.0);
@@ -463,47 +452,43 @@ void verifyRawCostsByHand() {
         addMeeting(zero, 4, {0}, {}, 0, 0);
         addMeeting(zero, 4, {0}, {}, 8, 1);
         checkRaw("roomChangeCost: gap of 4 grains", zero, "roomChangeCost", 0.0);
+        MeetingSchedule same = makeBase(1, 16, {5, 5});
+        addMeeting(same, 4, {0}, {}, 0, 0);
+        addMeeting(same, 4, {0}, {}, 4, 0);
+        checkRaw("roomChangeCost: the same room", same, "roomChangeCost", 0.0);
+    }
+    {  // Too many attendees for the room, but the meeting has no place.
+        MeetingSchedule unassigned = makeBase(1, 12, {1});
+        addMeeting(unassigned, 4, {0, 1, 2}, {}, -1);
+        checkScore("unassigned contributes nothing", ScoreCalculator::score(unassigned), 0, 0.0);
     }
     std::printf("\n");
 }
 
-template <typename Component>
-bool rowIs(const optimaru::ConstraintInfo& row, const char* name, optimaru::Level level,
-           double weight, bool is_global) {
-    return row.name == name && row.default_level == Component::kDefaultLevel &&
-           row.default_weight == Component::kDefaultWeight && row.default_level == level &&
-           row.default_weight == weight && row.level_flippable && !row.reward &&
-           row.is_global == is_global && row.default_enabled;
-}
-
 void verifyCatalog() {
-    std::printf("== (h) Catalog == component constants ==\n");
+    std::printf("== (g) Catalog ==\n");
     using optimaru::Level;
     const auto rows = defaultConstraints().info();
-    check(rows.size() == 12, "12 catalog rows");
-    if (rows.size() != 12) return;
-    // The list_constraints() order: unit constraints, then the globals.
-    check(rowIs<OvertimeCost>(rows[0], "overtimeCost", Level::Hard, 1.0, false) &&
-                  rowIs<RoomCapacityCost>(rows[1], "roomCapacityCost", Level::Hard, 1.0, false) &&
-                  rowIs<DayCrossingCost>(rows[2], "dayCrossingCost", Level::Hard, 1.0, false) &&
-                  rowIs<MeetingEndTimeCost>(rows[3], "meetingEndTimeCost", Level::Soft, 1.0,
-                                            false) &&
-                  rowIs<LargerRoomCapacityCost>(rows[4], "largerRoomCapacityCost", Level::Soft, 1.0,
-                                                false) &&
-                  rowIs<RoomConflictCost>(rows[5], "roomConflictCost", Level::Hard, 1.0, true) &&
-                  rowIs<RequiredAttendanceConflictCost>(rows[6], "requiredAttendanceConflictCost",
-                                                        Level::Hard, 1.0, true) &&
-                  rowIs<RequiredAndPreferredAttendanceConflictCost>(
-                          rows[7], "requiredAndPreferredAttendanceConflictCost", Level::Medium, 1.0,
-                          true) &&
-                  rowIs<PreferredAttendanceConflictCost>(rows[8], "preferredAttendanceConflictCost",
-                                                         Level::Medium, 1.0, true) &&
-                  rowIs<ConsecutiveMeetingsCost>(rows[9], "consecutiveMeetingsCost", Level::Soft,
-                                                 100.0, true) &&
-                  rowIs<MeetingOverlapCost>(rows[10], "meetingOverlapCost", Level::Soft, 10.0,
-                                            true) &&
-                  rowIs<RoomChangeCost>(rows[11], "roomChangeCost", Level::Soft, 1.0, true),
-          "info() == the components' kDefaultWeight / kDefaultLevel");
+    const auto rowIs = [&](const char* name, Level level, double weight, bool is_global) {
+        const auto row = std::find_if(rows.begin(), rows.end(),
+                                      [&](const auto& each) { return each.name == name; });
+        check(row != rows.end() && row->default_level == level && row->default_weight == weight &&
+                      row->level_flippable && !row->reward && row->is_global == is_global &&
+                      row->default_enabled,
+              std::string("info(): ") + name);
+    };
+    rowIs("overtimeCost", Level::Hard, 1.0, false);
+    rowIs("roomCapacityCost", Level::Hard, 1.0, false);
+    rowIs("dayCrossingCost", Level::Hard, 1.0, false);
+    rowIs("meetingEndTimeCost", Level::Soft, 1.0, false);
+    rowIs("largerRoomCapacityCost", Level::Soft, 1.0, false);
+    rowIs("roomConflictCost", Level::Hard, 1.0, true);
+    rowIs("requiredAttendanceConflictCost", Level::Hard, 1.0, true);
+    rowIs("requiredAndPreferredAttendanceConflictCost", Level::Medium, 1.0, true);
+    rowIs("preferredAttendanceConflictCost", Level::Medium, 1.0, true);
+    rowIs("consecutiveMeetingsCost", Level::Soft, 100.0, true);
+    rowIs("meetingOverlapCost", Level::Soft, 10.0, true);
+    rowIs("roomChangeCost", Level::Soft, 1.0, true);
     check(kMediumFold.kind == optimaru::MediumFold::Kind::IntoSoft &&
                   kMediumFold.unit == kMediumScale && kMediumScale == 1e6,
           "the domain folds medium into soft at 1e6");
@@ -521,7 +506,7 @@ DecomposedCalculator::LevelScores levelsWith(ConstraintAssembly assembly, Meetin
 }
 
 void verifyMediumLevel() {
-    std::printf("== (i) Medium level ==\n");
+    std::printf("== (h) Medium level ==\n");
     // Person 0 required at [0,4) in room 0 and preferred at [2,6) in room 1: 2
     // required-and-preferred person-grains. Person 1 preferred at both: 2 preferred person-grains.
     // Soft: last indices 3 + 5, overlap 2 x 10, and two room changes (the second meeting starts
@@ -529,19 +514,11 @@ void verifyMediumLevel() {
     MeetingSchedule s = makeBase(1, 12, {5, 5}, /*people*/ 2);
     addMeeting(s, 4, {0}, {1}, 0, 0);
     addMeeting(s, 4, {}, {0, 1}, 2, 1);
-    const Breakdown breakdown = ScoreCalculator::computeBreakdown(s);
-    check(breakdown.requiredAndPreferredAttendanceConflictCost == 2 &&
-                  breakdown.preferredAttendanceConflictCost == 2 && breakdown.hardTotal() == 0 &&
-                  breakdown.softTotal() == 30,
-          "the hand instance: 2 + 2 medium person-grains, 30 soft");
-    const Score recompute = ScoreCalculator::score(s);
-    check(recompute.hard == 0 && recompute.soft == -30.0 - 4.0 * 1e6,
-          "full recompute: medium folded into soft x 1e6");
     {
         DecomposedCalculator calculator;
         addDefaultConstraints(calculator);
-        const Score engine = scoreWith(calculator, s);
-        check(sameScore(engine, recompute), "default assembly: the fold equals the full recompute");
+        checkScore("the hand instance: 2 + 2 medium person-grains, 30 soft",
+                   scoreWith(calculator, s), 0, -30.0 - 4.0 * 1e6);
         const auto levels = calculator.level_scores();
         check(levels.hard == 0 && levels.medium == -4.0 && levels.soft == -30.0,
               "levelScores() reports the unfolded levels");
@@ -923,7 +900,7 @@ void verifyGrainOccupancyOrder() {
 }
 
 void verifyAttendanceArcsOrder() {
-    std::printf("== AttendanceArcs: either order, against the breakdown ==\n");
+    std::printf("== AttendanceArcs: join before leave, and after ==\n");
     MeetingSchedule s = buildRandomInstance(/*meetings*/ 14, /*seed*/ 5);
     ScoreCalculator::prepare(s);
     const int cellCount = static_cast<int>(s.timeGrains.size()) * s.roomCount();
@@ -934,7 +911,6 @@ void verifyAttendanceArcsOrder() {
     AttendanceArcs heard;
     heard.reset_once(s);
     int mismatches = 0;
-    int breakdownMismatches = 0;
     std::array<bool, AttendanceArcs::kTermCount> sawTerm{};
     for (int step = 0; step < 400; ++step) {
         const int index = static_cast<int>(rng() % s.meetingAssignments.size());
@@ -950,14 +926,9 @@ void verifyAttendanceArcsOrder() {
 
         AttendanceArcs rebuilt;
         rebuilt.reset_once(s);
-        const Breakdown breakdown = ScoreCalculator::computeBreakdown(s);
-        const std::array<std::int64_t, AttendanceArcs::kTermCount> expected = {
-                breakdown.requiredAttendanceConflictCost, breakdown.preferredAttendanceConflictCost,
-                breakdown.requiredAndPreferredAttendanceConflictCost, breakdown.roomChangeCost};
         for (int term = 0; term < AttendanceArcs::kTermCount; ++term) {
             const auto t = static_cast<AttendanceArcs::Term>(term);
             if (heard.total(t) != rebuilt.total(t)) ++mismatches;
-            if (rebuilt.total(t) != expected[static_cast<std::size_t>(term)]) ++breakdownMismatches;
             sawTerm[static_cast<std::size_t>(term)] =
                     sawTerm[static_cast<std::size_t>(term)] || rebuilt.total(t) > 0;
         }
@@ -965,7 +936,6 @@ void verifyAttendanceArcsOrder() {
     check(sawTerm[0] && sawTerm[1] && sawTerm[2] && sawTerm[3],
           "the walk meets all four attendance terms");
     check(mismatches == 0, "400 moves heard in either order keep all four totals");
-    check(breakdownMismatches == 0, "the four totals match the full recompute's breakdown");
     std::printf("\n");
 }
 
@@ -1039,7 +1009,6 @@ void verifyArcBaseAgainstContext() {
 }
 
 int main() {
-    verifyAssemblyParity();
     verifyIncremental();
     verifyPartialAssemblies();
     verifyOverrides();

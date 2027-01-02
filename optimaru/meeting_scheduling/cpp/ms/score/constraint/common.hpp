@@ -34,24 +34,6 @@ using DecomposedCalculator = optimaru::DecomposedObjective<MeetingSchedule>;
 using ConstraintAssembly = optimaru::ConstraintAssembly<MeetingSchedule>;
 using MsUnitConstraint = optimaru::UnitConstraint<MeetingSchedule>;
 
-// A component's kDefaultWeight as an integer, for the full recompute in int64. Fails to compile
-// when a default weight is not integral or the component is on another level.
-template <typename Component, optimaru::Level kLevel>
-constexpr std::int64_t fullRecomputeWeight() {
-    static_assert(Component::kDefaultLevel == kLevel,
-                  "the full recompute sums this constraint into another level");
-    constexpr auto weight = static_cast<std::int64_t>(Component::kDefaultWeight);
-    static_assert(weight == Component::kDefaultWeight,
-                  "the full recompute assumes integral default weights");
-    return weight;
-}
-template <typename Component>
-constexpr std::int64_t kHardWeight = fullRecomputeWeight<Component, optimaru::Level::Hard>();
-template <typename Component>
-constexpr std::int64_t kMediumWeight = fullRecomputeWeight<Component, optimaru::Level::Medium>();
-template <typename Component>
-constexpr std::int64_t kSoftWeight = fullRecomputeWeight<Component, optimaru::Level::Soft>();
-
 namespace detail {
 
 inline void requirePrepared(const MeetingSchedule& schedule) {
