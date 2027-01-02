@@ -17,8 +17,8 @@ target_compile_features(optimaru INTERFACE cxx_std_17)
 target_link_libraries(optimaru INTERFACE Threads::Threads)
 
 # Writes the lists of constraints and moves of a use case (scripts/catalog.py) and puts them on
-# the include path of `target`. A third argument names the use case's cpp/ folder when it is not the current one.
-# Adding or removing a file configures again.
+# the include path of `target`. A third argument names the use case's cpp/ folder when it is not
+# the current one. Adding or removing a file configures again.
 function(optimaru_catalog target namespace)
     find_package(Python3 COMPONENTS Interpreter REQUIRED)
     set(cpp ${CMAKE_CURRENT_SOURCE_DIR}/${ARGN})
