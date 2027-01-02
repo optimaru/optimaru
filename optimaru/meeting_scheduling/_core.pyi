@@ -293,8 +293,8 @@ def constraint_costs(schedule: MeetingSchedule, constraints: Iterable[Any] | Non
     "hard" | "medium" | "soft", "reward": bool, "level_flippable": bool, "name": str, "label": str,
     "default_weight": float, "default_level": str, "medium_fold": {"kind": "into_soft", "unit": 1e6}}}.
 
-    "costs" has one value per (time grain, room) cell for the five per-meeting constraints, and one total for
-    the seven that compare meetings ("global"). "medium_fold" is the same in every entry.
+    "costs" has one value per (time grain, room) cell for the per-meeting constraints, and one total for
+    those that compare meetings ("global"). "medium_fold" is the same in every entry.
 
     None = the default constraints. With a pick list, each entry has its pick's knobs, and the k-th pick of a
     name, from the second on, has the key "<name>#<k>". `optimaru.meeting_scheduling.constraints.score()` turns

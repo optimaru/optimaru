@@ -28,8 +28,8 @@ import textwrap
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-STUB_START = "        # Written by scripts/catalog.py from cpp/*/move/custom/:\n"
-STUB_END = "        # End of scripts/catalog.py\n"
+STUB_START = "# Written by scripts/catalog.py from cpp/*/move/custom/:\n"
+STUB_END = "# End of scripts/catalog.py\n"
 
 
 def class_name(path: Path) -> str:
@@ -55,16 +55,19 @@ def namespace_of(cpp: Path) -> Path:
 
 def _header(tree: Path, folder: str, suffix: str, alias: str) -> str:
     files = _sources(tree / folder, suffix)
+    namespace = tree.name
     for path in files:
-        _require_class(path, path.read_text(encoding="utf-8"))
+        text = path.read_text(encoding="utf-8")
+        _require_class(path, text)
+        namespace = re.search(r"^namespace ([\w:]+) \{", text, re.MULTILINE).group(1)
     guard = f"{tree.name}_CATALOG_{alias}_HPP".upper()
     includes = "".join(f'#include "{tree.name}/{p.relative_to(tree).as_posix()}"\n' for p in files)
     return (
         f"// Written by scripts/catalog.py at every build, from {tree.name}/{folder}/.\n"
         f"#ifndef {guard}\n#define {guard}\n\n{includes}"
-        f'#include "optimaru/utils/type_list.hpp"\n\nnamespace {tree.name} {{\n\n'
+        f'#include "optimaru/utils/type_list.hpp"\n\nnamespace {namespace} {{\n\n'
         f"using {alias} = optimaru::TypeList<{', '.join(map(class_name, files))}>;\n\n"
-        f"}}  // namespace {tree.name}\n\n#endif\n"
+        f"}}  // namespace {namespace}\n\n#endif\n"
     )
 
 
@@ -130,17 +133,18 @@ def _constant(text: str, name: str, path: Path) -> str:
     return "".join(strings).replace('\\"', '"') if strings else found.group(1).strip()
 
 
-def _stub_lines(package: Path) -> str:
+def _stub_lines(package: Path, indent: str) -> str:
     lines = []
+    width = 119 - len(indent)
     for path in _sources(namespace_of(package / "cpp") / "move" / "custom", "_move.hpp"):
         text = path.read_text(encoding="utf-8")
         off = "" if _constant(text, "kDefaultOn", path) == "true" else " Off by default."
         doc = f'"""{class_name(path)}: {_constant(text, "kDescription", path)}{off}"""'
         lines.append(f"{_constant(text, 'kSetting', path)}: bool")
-        if len(doc) > 111:
-            doc = "\n".join([*textwrap.wrap(doc[:-3], 111, break_on_hyphens=False), '"""'])
+        if len(doc) > width:
+            doc = "\n".join([*textwrap.wrap(doc[:-3], width, break_on_hyphens=False), '"""'])
         lines.append(doc)
-    return textwrap.indent("\n".join(lines) + "\n", " " * 8) if lines else ""
+    return textwrap.indent("\n".join(lines) + "\n", indent) if lines else ""
 
 
 def python_stub(package: Path) -> str:
@@ -149,7 +153,8 @@ def python_stub(package: Path) -> str:
     if text.count(STUB_START) != 1 or text.count(STUB_END) != 1:
         raise SystemExit(f"{package / '_core.pyi'}: expected one pair of scripts/catalog.py comments")
     before, rest = text.split(STUB_START)
-    return before + STUB_START + _stub_lines(package) + STUB_END + rest.split(STUB_END)[1]
+    indent = before[before.rindex("\n") + 1 :]
+    return before + STUB_START + _stub_lines(package, indent) + indent + STUB_END + rest.split(STUB_END)[1]
 
 
 def update_python(packages: Path, *, write: bool = True) -> list[Path]:

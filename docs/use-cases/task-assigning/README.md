@@ -84,10 +84,10 @@ These 7 constraints belong to the optimaru Enterprise edition, which the optimar
 | Constraint | Default level | Parameters | What one unit of cost is |
 | --- | --- | --- | --- |
 | `employee_workload_balance_cost` | soft | none | The gap between the employee with the most task minutes and the one with the fewest. One unit of cost is one minute; 0 means everyone works as long. |
-| `preferred_employee_cost` | soft | `preferred` | Tasks done by someone other than an employee listed for them in preferred, such as the technician who knows the site. One unit of cost is one such task; 0 means every listed task goes to a preferred employee. |
 | `forbidden_employee_cost` | hard | `forbidden` | Tasks done by an employee listed against them in forbidden, such as a customer who asked not to see someone again. One unit of cost is one such task; 0 means no task goes to an excluded employee. |
-| `task_deadline_cost` | soft | `deadlines` | Minutes a task ends after its deadline in deadlines (minutes on the schedule's clock), such as a service-level agreement. One unit of cost is one minute late; 0 means every listed task ends in time. |
 | `max_tasks_per_employee_cost` | hard | `value` | Tasks an employee holds beyond value. One unit of cost is one task too many; 0 means nobody holds more than value tasks. |
+| `preferred_employee_cost` | soft | `preferred` | Tasks done by someone other than an employee listed for them in preferred, such as the technician who knows the site. One unit of cost is one such task; 0 means every listed task goes to a preferred employee. |
+| `task_deadline_cost` | soft | `deadlines` | Minutes a task ends after its deadline in deadlines (minutes on the schedule's clock), such as a service-level agreement. One unit of cost is one minute late; 0 means every listed task ends in time. |
 | `task_group_split_cost` | soft | `groups` | For every group in groups (tasks sharing a label, such as the jobs of one site visit), the number of employees beyond one who work on it. One unit of cost is one extra employee; 0 means every group is done by one person. |
 | `task_precedence_cost` | hard | `pairs` | For every (before, after) pair in pairs, the minutes the `after` task starts before the `before` task has ended, whoever does them: a pick that waits for a replenishment, or an inspection after a repair. A pair with an unassigned task is not counted. One unit of cost is one minute of overlap; 0 means every listed task starts after the task it depends on. |
 
@@ -108,9 +108,11 @@ again = ta.solve(ta.with_initial_solution(solution, result), time_limit_seconds=
 | File | What it holds |
 |---|---|
 | `model/domain.hpp` | the problem, its `optimaru::SolutionTraits` (**sequence** shape: a list of tasks per employee) and the score levels |
-| `score/constraint/` | one component per constraint, and in `common.hpp` the walk along a list they share; `constraints.hpp` assembles the default set |
-| `score/calculation/score_calculator.cpp` | the full recompute, the reference the components are checked against |
-| `solver.cpp` | the engine setup; register a move or a ruin of your own on the engine there. `engineConfig.construction.difficulty` orders the tasks for the start |
+| `score/constraint/` | one component per constraint; `common.hpp` has the shared bases and the walk along a list they share |
+| `constraints.hpp` | the default set, `defaultConstraints()`, made from the files of `score/constraint/` |
+| `score/calculation/score_calculator.cpp` | the derived task times, and the score of a finished solution built from nothing |
+| `move/custom/` | the place for a move of your own, one per file ([Adding a move](../../adding-a-move.md)). The build registers it and gives it a switch in `custom_moves` |
+| `solver.cpp` | the engine setup; register a ruin of your own on the engine there. `engineConfig.construction.difficulty` orders the tasks for the start |
 
 Build and test:
 

@@ -7,8 +7,8 @@
 #include <vector>
 #include <random>
 
+#include "sls/constraints.hpp"
 #include "sls/model/domain.hpp"
-#include "sls/score/calculation/score_calculator.hpp"
 #include "sls/solver.hpp"
 #include "optimaru/utils/random.hpp"
 
@@ -119,6 +119,18 @@ void printSchedule(const LeagueSchedule& schedule) {
     std::printf("  (*: weekend/holiday round, !: classic match)\n\n");
 }
 
+void printCosts(LeagueSchedule& schedule) {
+    DecomposedCalculator calculator;
+    addDefaultConstraints(calculator);
+    calculator.rebuild(schedule);
+    for (const auto& entry : calculator.constraint_costs()) {
+        double raw = 0.0;
+        for (double cost : entry.unit_costs) raw += cost;
+        std::printf("  [%s] %-28s %.0f (x%g)\n", entry.is_hard ? "hard" : "soft",
+                    entry.name.c_str(), raw, entry.weight);
+    }
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -147,26 +159,7 @@ int main(int argc, char** argv) {
                 schedule.score.feasible() ? "true" : "false");
     printSchedule(schedule);
 
-    const Breakdown b = ScoreCalculator::computeBreakdown(schedule);
-    std::printf(
-            "  hard: teamConflictCost=%lld "
-            "consecutiveHomeMatchesCost=%lld "
-            "consecutiveAwayMatchesCost=%lld "
-            "repeatMatchOnNextDayCost=%lld\n",
-            static_cast<long long>(b.teamConflictCost),
-            static_cast<long long>(b.consecutiveHomeMatchesCost),
-            static_cast<long long>(b.consecutiveAwayMatchesCost),
-            static_cast<long long>(b.repeatMatchOnNextDayCost));
-    std::printf(
-            "  soft: travel km startToAwayHopCost=%lld "
-            "homeToAwayHopCost=%lld awayToAwayHopCost=%lld "
-            "awayToHomeHopCost=%lld awayToEndHopCost=%lld, "
-            "workdayClassicMatchesCost=%lld\n",
-            static_cast<long long>(b.startToAwayHopCost),
-            static_cast<long long>(b.homeToAwayHopCost),
-            static_cast<long long>(b.awayToAwayHopCost),
-            static_cast<long long>(b.awayToHomeHopCost), static_cast<long long>(b.awayToEndHopCost),
-            static_cast<long long>(b.workdayClassicMatchesCost));
+    printCosts(schedule);
 
     bool allAssigned = true;
     for (const Match& match : schedule.matches) {

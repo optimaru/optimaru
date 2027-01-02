@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <cstdint>
-#include <memory>
 #include <random>
 #include <utility>
 #include <vector>
@@ -46,14 +45,9 @@ std::vector<std::vector<int>> buildDayFitStarts(const MeetingSchedule& schedule)
     return starts;
 }
 
-}  // namespace
-
-namespace {
-
-// Builds the engine settings of both solve() overloads and calls search(engine).
-template <typename Search>
-void runEngine(const Solver::Config& config, MeetingSchedule& schedule, int parallel_starts,
-               const Search& search) {
+// One start on a prepared schedule.
+void runEngine(const Solver::Config& config, MeetingSchedule& schedule,
+               optimaru::Objective<MeetingSchedule>& calculator) {
     optimaru::Settings engineConfig = optimaru::settings_from(config);
     optimaru::set_late_acceptance(
             engineConfig.acceptance, config.history_length,
@@ -62,8 +56,7 @@ void runEngine(const Solver::Config& config, MeetingSchedule& schedule, int para
     engineConfig.moves.swap_weight = config.swap_weight;
 
     // With day_fit_value_probability a change move draws its start from the day-fit grains, and its
-    // room uniformly. -1 = the engine's uniform draw, which keeps other starts reachable. The hook
-    // reads only fixed input, so every parallel start may share it.
+    // room uniformly. -1 = the engine's uniform draw, which keeps other starts reachable.
     std::vector<std::vector<int>> dayFitStarts;
     if (config.day_fit_value_probability > 0.0) {
         dayFitStarts = buildDayFitStarts(schedule);
@@ -83,10 +76,10 @@ void runEngine(const Solver::Config& config, MeetingSchedule& schedule, int para
         };
     }
 
-    engineConfig.run.parallel_starts = parallel_starts;
-    // Every parallel start copies the Settings, but not a move or ruin registered on this engine.
     optimaru::Solver<MeetingSchedule> engine(std::move(engineConfig));
-    search(engine);
+    if (config.stop_flag) engine.share_stop_flag(config.stop_flag);
+    optimaru::add_own_moves(engine, config);
+    schedule.score = engine.solve(schedule, calculator);
 }
 
 }  // namespace
@@ -99,18 +92,14 @@ void Solver::solve(MeetingSchedule& schedule) {
     }
     optimaru::check_config(config_);
 
-    // A calculator for each start.
-    runEngine(config_, schedule, std::max(1, config_.parallel_solver_count),
-              [&schedule](optimaru::Solver<MeetingSchedule>& engine) {
-                  engine.solve_multistart(schedule, [] {
-                      auto calculator = std::make_unique<DecomposedCalculator>();
-                      addDefaultConstraints(*calculator);
-                      return calculator;
-                  });
-              });
-
-    // The final score: a full recompute on the best solution.
-    schedule.score = ScoreCalculator::score(schedule);
+    optimaru::solve_parallel_starts(
+            config_, schedule,
+            [](const Solver::Config& config, MeetingSchedule& candidate, int /*start*/) {
+                DecomposedCalculator calculator;
+                addDefaultConstraints(calculator);
+                runEngine(config, candidate, calculator);
+            });
+    ScoreCalculator::score(schedule);
 }
 
 void Solver::solve(MeetingSchedule& schedule,
@@ -118,12 +107,7 @@ void Solver::solve(MeetingSchedule& schedule,
     ScoreCalculator::prepare(schedule);
     optimaru::check_config(config_);
     if (!schedule.meetingAssignments.empty() && schedule.grainRoomCount() != 0) {
-        // The caller's calculator cannot be copied, so there is one start.
-        runEngine(config_, schedule, 1,
-                  [this, &schedule, &calculator](optimaru::Solver<MeetingSchedule>& engine) {
-                      if (config_.stop_flag) engine.share_stop_flag(config_.stop_flag);
-                      engine.solve(schedule, calculator);
-                  });
+        runEngine(config_, schedule, calculator);
     }
 
     // Score the best solution with the caller's assembly. The calculator stays on it, so

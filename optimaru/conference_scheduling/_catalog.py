@@ -161,5 +161,5 @@ talk_undesired_timeslot_tags_cost = TalkUndesiredTimeslotTagsCost()
 theme_track_conflict_cost = ThemeTrackConflictCost()
 theme_track_room_change_cost = ThemeTrackRoomChangeCost()
 
-#: What a solve scores unless told otherwise, in the order of the file names.
+#: What a solve scores unless told otherwise, in list_constraints() order.
 DEFAULTS = default_set(globals())

@@ -7,7 +7,9 @@
 #include <string>
 #include <vector>
 
+#include "ms/constraints.hpp"
 #include "ms/model/domain.hpp"
+#include "ms/solver.hpp"
 #include "optimaru/testing/check.hpp"
 
 namespace ms_test {
@@ -80,6 +82,20 @@ inline MeetingSchedule buildRandomInstance(int meetingCount, std::uint64_t seed)
         addMeeting(s, duration, required, preferred);
     }
     return s;
+}
+
+// Every constraint, one that is off by default at weight 1 so that a wrong delta shows.
+inline void assembleAll(DecomposedCalculator& calculator) {
+    ConstraintAssembly assembly = defaultConstraints();
+    for (const auto& row : defaultConstraints().info())
+        if (!row.default_enabled) assembly.weight(row.name, 1.0);
+    assembly.into(calculator);
+}
+
+// Every move of move/custom/, one that is off by default too.
+inline void turnOnEveryMove(Solver::Config& config) {
+    CatalogMoves::for_each(
+            [&](auto tag) { config.own_moves.template on<typename decltype(tag)::type>() = true; });
 }
 
 }  // namespace ms_test

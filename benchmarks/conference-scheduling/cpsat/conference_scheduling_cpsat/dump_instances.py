@@ -142,7 +142,7 @@ def crosscheck(problem) -> tuple[str, dict[str, float]]:
 
 def bench_crosscheck(bench: str, path: Path) -> tuple[str, dict[str, float]]:
     """What the C++ bench scores the fixed assignment of the dumped file at: the total and
-    its non-zero `Breakdown` members."""
+    the raw costs that are not 0."""
     proc = subprocess.run([bench, "crosscheck", str(path)], capture_output=True, text=True)
     found = re.search(r"_BENCH_CROSSCHECK (.*)", proc.stdout)
     if proc.returncode != 0 or found is None:

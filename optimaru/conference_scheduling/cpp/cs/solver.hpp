@@ -3,7 +3,9 @@
 
 #include <utility>
 
+#include "cs/catalog/moves.hpp"
 #include "cs/model/domain.hpp"
+#include "optimaru/move/custom/own_moves.hpp"
 #include "optimaru/score/calculation/decomposed_objective.hpp"
 #include "optimaru/solution/editor.hpp"
 #include "optimaru/solver_config.hpp"
@@ -42,6 +44,9 @@ public:
         // The probability that a change move draws a cell that accepts the talk's type. Swaps may
         // still produce other cells.
         double compatible_value_probability = 0.9;
+
+        // The moves of move/custom/, each with its own switch.
+        optimaru::OwnMoves<CatalogMoves> own_moves;
     };
 
     Solver() = default;

@@ -121,10 +121,9 @@ PYBIND11_MODULE(_core, m) {
             },
             py::arg("schedule"), "Full recompute of the score (also stores schedule.score).");
 
-    optimaru::python::bind_solver_config(
-            py::class_<Solver::Config>(m, "SolverConfig", py::module_local()))
+    opy::bind_own_moves(opy::bind_solver_config(
+                                py::class_<Solver::Config>(m, "SolverConfig", py::module_local())))
             .def(py::init<>())
-            .def_readwrite("custom_moves.kempe_chain", &Solver::Config::kempe_chain_moves)
             .def_readwrite("moves.change_weight", &Solver::Config::change_weight)
             .def_readwrite("moves.swap_weight", &Solver::Config::swap_weight)
             .def_readwrite("selection.nearby_size", &Solver::Config::nearby_size)

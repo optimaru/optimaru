@@ -21,7 +21,7 @@ target_link_libraries(optimaru INTERFACE Threads::Threads)
 function(optimaru_catalog target namespace)
     find_package(Python3 COMPONENTS Interpreter REQUIRED)
     set(cpp ${CMAKE_CURRENT_SOURCE_DIR})
-    file(GLOB files CONFIGURE_DEPENDS
+    file(GLOB_RECURSE files CONFIGURE_DEPENDS
         ${cpp}/${namespace}/score/constraint/*.hpp ${cpp}/${namespace}/move/custom/*.hpp)
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
         ${optimaru_SOURCE_DIR}/scripts/catalog.py)

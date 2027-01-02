@@ -9,7 +9,9 @@
 #include <string>
 #include <vector>
 
+#include "sls/constraints.hpp"
 #include "sls/model/domain.hpp"
+#include "sls/solver.hpp"
 #include "optimaru/testing/check.hpp"
 
 namespace sls_test {
@@ -87,6 +89,20 @@ inline LeagueSchedule buildRandomInstance(int matchCount, std::uint64_t seed) {
         addMatch(s, home, away, /*round*/ -1, /*classic*/ (rng() % 5) == 0);
     }
     return s;
+}
+
+// Every constraint, one that is off by default at weight 1 so that a wrong delta shows.
+inline ConstraintAssembly everyConstraint() {
+    ConstraintAssembly assembly = defaultConstraints();
+    for (const auto& row : defaultConstraints().info())
+        if (!row.default_enabled) assembly.weight(row.name, 1.0);
+    return assembly;
+}
+
+// Every move of move/custom/, one that is off by default too.
+inline void turnOnEveryMove(Solver::Config& config) {
+    CatalogMoves::for_each(
+            [&](auto tag) { config.own_moves.template on<typename decltype(tag)::type>() = true; });
 }
 
 }  // namespace sls_test

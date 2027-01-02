@@ -37,5 +37,5 @@ last_assignment_not_arriving_at_home_cost = LastAssignmentNotArrivingAtHomeCost(
 required_skill_cost = RequiredSkillCost()
 transfer_between_two_flights_cost = TransferBetweenTwoFlightsCost()
 
-#: What a solve scores unless told otherwise, in the order of the file names.
+#: What a solve scores unless told otherwise, in list_constraints() order.
 DEFAULTS = default_set(globals())

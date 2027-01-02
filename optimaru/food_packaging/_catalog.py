@@ -33,5 +33,5 @@ operator_cleaning_conflict_cost = OperatorCleaningConflictCost()
 squared_makespan_cost = SquaredMakespanCost()
 unassigned_jobs_cost = UnassignedJobsCost()
 
-#: What a solve scores unless told otherwise, in the order of the file names.
+#: What a solve scores unless told otherwise, in list_constraints() order.
 DEFAULTS = default_set(globals())

@@ -9,9 +9,8 @@ A `ConferenceSchedule` is problem and solution in one object, and each talk's ``
     cs.solve(schedule, time_limit_seconds=10.0, random_seed=42)
     print(schedule.score, schedule.assignment())
 
-The score has 37 constraints by default, 17 hard and 20 soft; three of the soft ones (`*_diversity_cost`) are
-rewards. `constraint_costs(schedule)` gives the raw cost of each, `constraint_info()` the default levels and
-weights, and ``solve(..., constraints=...)`` picks or re-weights them (see
+The `*_diversity_cost` constraints are rewards. `constraint_costs(schedule)` gives the raw cost of each
+constraint, `constraint_info()` the default levels and weights, and ``solve(..., constraints=...)`` picks or re-weights them (see
 `optimaru.conference_scheduling.constraints`).
 
 `optimaru.conference_scheduling.models` has the same shapes in pydantic, for JSON.

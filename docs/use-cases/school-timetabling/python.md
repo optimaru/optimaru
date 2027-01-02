@@ -57,7 +57,7 @@ for lesson in result["lessons"]:
 | `inject_solution(converted, lessons)` | writes an earlier result onto the table, so that `solve` starts from it |
 | `constraint_costs(table, constraints=None)` | the raw cost of every constraint |
 | `calculate_score(table)` | the score, without solving |
-| `constraint_info()`, `list_constraints()` | the constraints with their default levels and weights; the 17 names without `disruption_cost` |
+| `constraint_info()`, `list_constraints()` | the constraints with their default levels and weights; without `disruption_cost` |
 
 A course becomes `periods_per_week` lessons with the ids `"C11-MATH#1"`, `"C11-MATH#2"`, ...; a parallel group uses its own name. `recommend_placements` and `explain_placements` name lessons by these ids. Two lessons with one id raise `ValueError`.
 
@@ -68,7 +68,7 @@ from optimaru import school_timetabling as st
 from optimaru.school_timetabling.constraints import TeacherGapCost, get_constraints
 from optimaru.school_timetabling.models import TimetableRequest
 
-print(st.list_constraints())  # the 17 constraint names, in catalog order
+print(st.list_constraints())  # the constraint names
 
 # Start from the defaults: teacher_gap_cost weight 20 -> 40, teacher_workday_cost dropped.
 picks = [

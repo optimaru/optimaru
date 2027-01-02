@@ -65,5 +65,5 @@ task_group_split_cost = TaskGroupSplitCost()
 task_precedence_cost = TaskPrecedenceCost()
 unassigned_tasks_cost = UnassignedTasksCost()
 
-#: What a solve scores unless told otherwise, in the order of the file names.
+#: What a solve scores unless told otherwise, in list_constraints() order.
 DEFAULTS = default_set(globals())

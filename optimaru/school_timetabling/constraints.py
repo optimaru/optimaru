@@ -33,18 +33,28 @@ from .._constraint import Disruption as Disruption
 from .._enterprise_constraint import EnterpriseConstraint as EnterpriseConstraint
 from .._enterprise_constraint import enterprise_constraints as _enterprise_constraints
 from .._scoring import Score, score_costs
-from ._core import canon, constraint_info
 
 # Every spec class and its ready-made instance (``unassigned_lessons_cost`` is ``UnassignedLessonsCost()``), one per file of
 # _constraints/. scripts/catalog.py writes the list.
 from . import _catalog
 from ._catalog import *  # noqa: F403
-
-# isort: on
+from ._core import canon, constraint_info
 
 adopt_spec_classes(globals())
 
-__all__ = ["UNASSIGNED_LESSONS_SOFT_WEIGHT", "Constraint", "Level", "Score", "default_weights", "enterprise_constraints", "get_constraints", "list_constraints", "score", "soft_specs", "spec_named"]
+__all__ = [
+    "UNASSIGNED_LESSONS_SOFT_WEIGHT",
+    "Constraint",
+    "Level",
+    "Score",
+    "default_weights",
+    "enterprise_constraints",
+    "get_constraints",
+    "list_constraints",
+    "score",
+    "soft_specs",
+    "spec_named",
+]
 __all__ += _catalog.__all__
 
 #: The recommended weight of a soft ``unassigned_lessons_cost`` (partial timetabling): the price of one unplaced
@@ -56,7 +66,7 @@ UNASSIGNED_LESSONS_SOFT_WEIGHT: float = float(canon.UNASSIGNED_LESSONS_SOFT_WEIG
 
 
 def list_constraints() -> list[str]:
-    """Every constraint name a selection accepts, in catalog order."""
+    """Every constraint name a selection accepts."""
     return list(canon.CONSTRAINT_NAMES)
 
 
@@ -64,7 +74,7 @@ _SPEC_BY_NAME: dict[str, type[Constraint]] = {type(spec).name: type(spec) for sp
 
 
 def soft_specs() -> tuple[type[Constraint], ...]:
-    """The spec classes that are soft by default, in catalog order, read from ``constraint_info()``. Without
+    """The spec classes that are soft by default, in list_constraints() order, read from ``constraint_info()``. Without
     `DisruptionCost`, which is in no default set.
     """
     return tuple(_SPEC_BY_NAME[row.name] for row in _objective_rows())
@@ -98,8 +108,7 @@ def enterprise_constraints() -> list[Constraint]:
 
 
 def get_constraints(constraints: list[Constraint] | None = None) -> list[Constraint]:
-    """The cost function as a list of specs: None = the default set, in list_constraints() order; a list replaces
-    it::
+    """The cost function as a list of specs: None = the default set; a list replaces it::
 
         st.DecomposedCalculator(get_constraints())             # the defaults
         st.DecomposedCalculator(get_constraints([              # pick and choose

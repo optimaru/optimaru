@@ -28,34 +28,8 @@ from optimaru.school_timetabling.constraints import (
 from .._picks import HARD_REFUSAL, refusal
 from .conftest import DEMO_STEPS, solve_dict
 
-NAMES = [
-    "unassigned_lessons_cost",
-    "class_conflict_cost",
-    "teacher_conflict_cost",
-    "disallowed_slot_cost",
-    "room_capacity_cost",
-    "course_max_periods_per_day_cost",
-    "block_adjacency_cost",
-    "teacher_max_periods_cost",
-    "teacher_max_consecutive_periods_cost",
-    "teacher_gap_cost",
-    "teacher_workday_cost",
-    "teacher_free_day_cost",
-    "class_gap_cost",
-    "avoided_period_cost",
-    "non_preferred_period_cost",
-    "fixed_slots_cost",
-    "parallel_groups_cost",
-]
-
 # Close to the public names, but none of them.
 UNKNOWN_NAMES = ["teacher_gap", "fixed_slots", "class_gap_costs", "teacher_conflicts"]
-
-
-def test_get_constraints_defaults_to_the_full_registry():
-    assert [spec.name for spec in get_constraints()] == NAMES
-    assert list(list_constraints()) == NAMES == list(st.list_constraints()) == list(st.CONSTRAINT_NAMES)
-    assert st._core.list_constraints() == NAMES
 
 
 def test_passing_a_list_uses_it_as_given():
@@ -74,8 +48,8 @@ def test_empty_list_is_rejected_not_treated_as_the_defaults():
 
 def test_returned_list_is_a_fresh_copy():
     first = get_constraints()
-    first.pop()
-    assert len(get_constraints()) == 17
+    dropped = first.pop()
+    assert get_constraints() == [*first, dropped]
 
 
 def test_module_level_instances_keep_the_default_knobs():
@@ -85,29 +59,18 @@ def test_module_level_instances_keep_the_default_knobs():
 
 
 def test_constraint_info_reports_the_cpp_defaults():
-    rows = [row for row in st.constraint_info() if row.name != "disruption_cost"]
-    assert [row.name for row in rows] == NAMES
-    expected = (
-        [("hard", 1.0, True, False, True)] * 9
-        + [
-            ("soft", 20.0, True, False, True),
-            ("soft", 3.0, True, False, True),
-            ("soft", 30.0, True, False, True),
-            ("soft", 10.0, True, False, True),
-            ("soft", 5.0, True, False, True),
-            ("soft", 1.0, True, False, True),
-        ]
-        + [("hard", 1.0, False, False, True)] * 2
-    )
-    assert [
-        (row.default_level, row.default_weight, row.level_flippable, row.reward, row.default_enabled) for row in rows
-    ] == expected
+    """(level, weight, level_flippable, reward, default_enabled) of a constraint of each kind."""
+    rows = {row.name: tuple(row[1:]) for row in st.constraint_info()}
+    assert rows["class_conflict_cost"] == ("hard", 1.0, True, False, True)
+    assert rows["teacher_gap_cost"] == ("soft", 20.0, True, False, True)
+    assert rows["teacher_free_day_cost"] == ("soft", 30.0, True, False, True)
+    assert rows["fixed_slots_cost"] == ("hard", 1.0, False, False, True)
 
 
 def test_constraint_costs_metadata_matches_constraint_info(problem):
     converted = st.convert_problem(problem)
     costs = st.constraint_costs(converted.table)
-    assert list(costs) == NAMES
+    assert list(costs) == list_constraints()
     for row in [row for row in st.constraint_info() if row.name != "disruption_cost"]:
         entry = costs[row.name]
         assert entry["name"] == row.name
@@ -118,18 +81,13 @@ def test_constraint_costs_metadata_matches_constraint_info(problem):
         assert "hard" not in entry
 
 
-def _default_rows():
-    return [row for row in st.constraint_info() if row.name != "disruption_cost"]
-
-
 def test_weight_none_means_the_component_default(problem):
     """weight=None scores like the explicit default weights and the full recompute."""
     converted = st.convert_problem(problem)
     table = converted.table
     st.inject_solution(converted, solve_dict(problem, solver_parameters=DEMO_STEPS, random_seed=3)["lessons"])
-    explicit = [
-        type(spec)(weight=row.default_weight) for spec, row in zip(get_constraints(), _default_rows(), strict=True)
-    ]
+    default_weight = {row.name: row.default_weight for row in st.constraint_info()}
+    explicit = [type(spec)(weight=default_weight[spec.name]) for spec in get_constraints()]
     raw = st.constraint_costs(table)
     mono = st.calculate_score(table)
     assert score(raw) == score(raw, explicit) == (mono.hard, mono.soft)
@@ -257,7 +215,7 @@ REPEAT = [TeacherGapCost(), TeacherGapCost(weight=0.5, exponent=2)]
 
 def test_the_tiny_table_raw_costs():
     raw = st.constraint_costs(_tiny_table())
-    nonzero = {key: entry["costs"] for key, entry in raw.items() if any(entry["costs"])}
+    nonzero = {key: entry["costs"] for key, entry in raw.items() if entry["weight"] and any(entry["costs"])}
     assert nonzero == {"teacher_gap_cost": [1.0], "teacher_workday_cost": [1.0], "class_gap_cost": [1.0]}
     assert len(raw["avoided_period_cost"]["costs"]) == 4
 

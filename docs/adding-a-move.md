@@ -46,7 +46,7 @@ public:
 Name each entity at most once. To compare several proposals and make the best one, override
 `candidates(problem, rng)`: it returns how many to compare (1 by default; 0 means no move).
 Examples: [`close_facility_move.hpp`](../optimaru/facility_location/cpp/fl/move/custom/close_facility_move.hpp),
-[`smart_class_swap.hpp`](../optimaru/school_timetabling/cpp/st/move/custom/smart_class_swap.hpp)
+[`smart_class_swap_move.hpp`](../optimaru/school_timetabling/cpp/st/move/custom/smart_class_swap_move.hpp)
 (with `candidates()`).
 
 **`ListBatchMove`.** `propose()` appends each list that changes, once, with everything it holds

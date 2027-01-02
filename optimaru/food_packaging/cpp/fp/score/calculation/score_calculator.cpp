@@ -6,40 +6,10 @@
 #include <string>
 #include <vector>
 
-#include "fp/score/constraint/after_ideal_end_time_cost.hpp"
-#include "fp/score/constraint/max_end_time_cost.hpp"
-#include "fp/score/constraint/operator_cleaning_conflict_cost.hpp"
-#include "fp/score/constraint/squared_makespan_cost.hpp"
-#include "fp/score/constraint/unassigned_jobs_cost.hpp"
+#include "fp/constraints.hpp"
 #include "optimaru/utils/unique_ids.hpp"
 
 namespace fp {
-
-namespace {
-
-// The components' default weights. They are integral, so the score is exact in int64.
-constexpr auto kMaxEndWeight = static_cast<std::int64_t>(MaxEndTimeCost::kDefaultWeight);
-constexpr auto kCleaningConflictWeight =
-        static_cast<std::int64_t>(OperatorCleaningConflictCost::kDefaultWeight);
-constexpr auto kAfterIdealEndWeight =
-        static_cast<std::int64_t>(AfterIdealEndTimeCost::kDefaultWeight);
-constexpr auto kUnassignedWeight = static_cast<std::int64_t>(UnassignedJobsCost::kDefaultWeight);
-constexpr auto kMakespanWeight = static_cast<std::int64_t>(SquaredMakespanCost::kDefaultWeight);
-static_assert(kMaxEndWeight == MaxEndTimeCost::kDefaultWeight &&
-                      kCleaningConflictWeight == OperatorCleaningConflictCost::kDefaultWeight &&
-                      kAfterIdealEndWeight == AfterIdealEndTimeCost::kDefaultWeight &&
-                      kUnassignedWeight == UnassignedJobsCost::kDefaultWeight &&
-                      kMakespanWeight == SquaredMakespanCost::kDefaultWeight,
-              "the full recompute assumes integral default weights");
-static_assert(MaxEndTimeCost::kDefaultLevel == optimaru::Level::Hard &&
-                      OperatorCleaningConflictCost::kDefaultLevel == optimaru::Level::Hard &&
-                      AfterIdealEndTimeCost::kDefaultLevel == optimaru::Level::Medium &&
-                      UnassignedJobsCost::kDefaultLevel == optimaru::Level::Medium &&
-                      SquaredMakespanCost::kDefaultLevel == optimaru::Level::Soft,
-              "the full recompute scores each term on its default "
-              "level");
-
-}  // namespace
 
 void ScoreCalculator::throwMissingCleanup(const PackagingSchedule& s, int previousProduct,
                                           int product) {
@@ -212,59 +182,20 @@ void ScoreCalculator::updateShadowVariables(PackagingSchedule& schedule) {
     }
 }
 
-Score ConstraintBreakdown::toScore() const {
-    return {-(kMaxEndWeight * maxEndTimeCost +
-              kCleaningConflictWeight * operatorCleaningConflictCost),
-            -(kAfterIdealEndWeight * afterIdealEndTimeCost +
-              kUnassignedWeight * unassignedJobsCost),
-            -(kMakespanWeight * squaredMakespanCost)};
-}
-
-ConstraintBreakdown ScoreCalculator::analyze(PackagingSchedule& schedule) {
-    prepare(schedule);
-    updateShadowVariables(schedule);
-    ConstraintBreakdown breakdown;
-
-    for (const Job& job : schedule.jobs) {
-        if (job.endDateTime == kNoTime) {
-            breakdown.unassignedJobsCost += job.durationMinutes;
-            continue;
-        }
-        if (job.maxEndTime < job.endDateTime)
-            breakdown.maxEndTimeCost += job.endDateTime - job.maxEndTime;
-        if (job.idealEndTime < job.endDateTime)
-            breakdown.afterIdealEndTimeCost += job.endDateTime - job.idealEndTime;
-    }
-
-    // Every pair of assigned jobs whose lines share an operator (lines without one count as
-    // sharing) and whose cleaning windows overlap. A plain O(n^2) loop, as a reference.
-    const int jobCount = static_cast<int>(schedule.jobs.size());
-    for (int a = 0; a < jobCount; ++a) {
-        const Job& jobA = schedule.jobs[a];
-        if (jobA.lineIndex < 0) continue;
-        for (int b = a + 1; b < jobCount; ++b) {
-            const Job& jobB = schedule.jobs[b];
-            if (jobB.lineIndex < 0) continue;
-            if (schedule.lines[jobA.lineIndex].operator_index !=
-                schedule.lines[jobB.lineIndex].operator_index)
-                continue;
-            const Minutes start = std::max(jobA.startCleaningDateTime, jobB.startCleaningDateTime);
-            const Minutes end =
-                    std::min(jobA.startProductionDateTime, jobB.startProductionDateTime);
-            if (start < end) breakdown.operatorCleaningConflictCost += end - start;
-        }
-    }
-
-    for (const Line& line : schedule.lines) {
-        if (line.jobs.empty()) continue;
-        const Minutes makespan = schedule.jobs[line.jobs.back()].endDateTime - line.startDateTime;
-        breakdown.squaredMakespanCost += makespan * makespan;
-    }
-    return breakdown;
+Score levelScoreOf(const optimaru::DecomposedObjective<PackagingSchedule>& calculator) {
+    const auto levels = calculator.level_scores();
+    return Score{static_cast<std::int64_t>(levels.hard),
+                 optimaru::round_score_level(levels.medium, "medium"),
+                 optimaru::round_score_level(levels.soft, "soft")};
 }
 
 Score ScoreCalculator::score(PackagingSchedule& schedule) {
-    schedule.score = analyze(schedule).toScore();
+    prepare(schedule);
+    updateShadowVariables(schedule);
+    DecomposedCalculator calculator;
+    addDefaultConstraints(calculator);
+    calculator.rebuild(schedule);
+    schedule.score = levelScoreOf(calculator);
     return schedule.score;
 }
 

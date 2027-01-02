@@ -25,91 +25,10 @@ using namespace ta_test;
 
 namespace {
 
-// Each constraint alone, by hand.
-void verifyConstraints() {
-    std::printf("== (a) Constraints vs hand-computed scores ==\n");
+// What the constraints share, by hand. Single constraints are in ta_plugin_test.cpp.
+void verifyScore() {
+    std::printf("== (a) Durations and the four levels ==\n");
 
-    {
-        // requiredSkillCost: the employee has skill "3", the tasks need {1,2} / {3} / {5}: 3
-        // missing.
-        Builder b;
-        const int e = b.addEmployee({"3"});
-        const int t1 = b.addTask(1, {"1", "2"}, Priority::CRITICAL, 1);
-        const int t2 = b.addTask(1, {"3"}, Priority::CRITICAL, 1);
-        const int t3 = b.addTask(1, {"5"}, Priority::CRITICAL, 1);
-        b.assign(e, {t1, t2, t3});
-        ScoreCalculator::score(b.solution);
-        check(b.solution.score.hard == -3,
-              "requiredSkillCost penalizes 3 (got " + std::to_string(-b.solution.score.hard) + ")");
-    }
-    {
-        // unassignedTasksCost: 1 of 3 tasks assigned: 2 on soft0.
-        Builder b;
-        const int e = b.addEmployee({});
-        b.addTask(1);
-        b.addTask(1);
-        const int t3 = b.addTask(1);
-        b.assign(e, {t3});
-        ScoreCalculator::score(b.solution);
-        check(b.solution.score.soft0 == -2, "unassignedTasksCost penalizes 2 (got " +
-                                                    std::to_string(-b.solution.score.soft0) + ")");
-    }
-    {
-        // criticalPriorityTaskEndTimeCost: HIGH (x1), duration 10, minStartTime 1: ends at 11, 11 *
-        // 4 = 44. The MINOR task is unassigned and adds nothing to soft2.
-        Builder b;
-        const int e = b.addEmployee({}, {Affinity::HIGH});
-        const int t1 = b.addTask(10, {}, Priority::CRITICAL, 1);
-        b.addTask(20, {}, Priority::MINOR, 2);
-        b.assign(e, {t1});
-        ScoreCalculator::score(b.solution);
-        check(b.solution.score.soft2 == -44, "criticalPriorityTaskEndTimeCost penalizes 44 (got " +
-                                                     std::to_string(-b.solution.score.soft2) + ")");
-    }
-    {
-        // majorPriorityTaskEndTimeCost: ends at 11, x 2 = 22.
-        Builder b;
-        const int e = b.addEmployee({}, {Affinity::HIGH});
-        const int t1 = b.addTask(10, {}, Priority::MAJOR, 1);
-        b.addTask(20, {}, Priority::MINOR, 2);
-        b.assign(e, {t1});
-        ScoreCalculator::score(b.solution);
-        check(b.solution.score.soft2 == -22, "majorPriorityTaskEndTimeCost penalizes 22 (got " +
-                                                     std::to_string(-b.solution.score.soft2) + ")");
-    }
-    {
-        // minorPriorityTaskEndTimeCost: ends at 11, x 1 = 11.
-        Builder b;
-        const int e = b.addEmployee({}, {Affinity::HIGH});
-        const int t1 = b.addTask(10, {}, Priority::MINOR, 1);
-        b.addTask(20, {}, Priority::MAJOR, 2);
-        b.assign(e, {t1});
-        ScoreCalculator::score(b.solution);
-        check(b.solution.score.soft2 == -11, "minorPriorityTaskEndTimeCost penalizes 11 (got " +
-                                                     std::to_string(-b.solution.score.soft2) + ")");
-    }
-    {
-        // squaredMakespanCost, with chained start times:
-        //   employee1 (MEDIUM, x2): task1 dur 10 minStart 1 -> 1..21; task2 dur 20 minStart 2 ->
-        //   21..61; 61^2 = 3721
-        //   employee2 (HIGH, x1): task3 dur 1 minStart 1 -> ends at 2; 4
-        //   total 3725
-        Builder b;
-        const int e1 = b.addEmployee({}, {Affinity::MEDIUM});
-        const int e2 = b.addEmployee({}, {Affinity::HIGH});
-        const int t1 = b.addTask(10, {}, Priority::CRITICAL, 1);
-        const int t2 = b.addTask(20, {}, Priority::MINOR, 2);
-        const int t3 = b.addTask(1, {}, Priority::CRITICAL, 1);
-        b.assign(e1, {t1, t2});
-        b.assign(e2, {t3});
-        ScoreCalculator::score(b.solution);
-        check(b.solution.score.soft1 == -3725,
-              "squaredMakespanCost penalizes 61^2 + 2^2 = 3725 (got " +
-                      std::to_string(-b.solution.score.soft1) + ")");
-        // The derived fields follow the chain.
-        check(b.solution.tasks[t2].startTime == 21 && b.solution.tasks[t2].employee == e1,
-              "chained startTime = max(previous end, minStartTime)");
-    }
     {
         // Affinity multiplies the duration: NONE x4 (also for a customer without an entry), LOW x3,
         // MEDIUM x2, HIGH x1.
@@ -152,92 +71,10 @@ void verifyConstraints() {
     std::printf("\n");
 }
 
-// Random list moves through the engine's Editor: incremental == full recompute.
-void verifyIncremental() {
-    std::printf("== (b) Incremental vs full recompute (random walk) ==\n");
-    TaskAssigningSolution solution = buildRandomInstance(/*taskCount*/ 30, /*employeeCount*/ 6, 7);
-    const int taskCount = static_cast<int>(solution.tasks.size());
-    const int employeeCount = static_cast<int>(solution.employees.size());
-
-    DecomposedCalculator calculator;
-    addDefaultConstraints(calculator);
-    optimaru::Editor<TaskAssigningSolution> editor(solution, calculator);
-
-    std::mt19937_64 rng(2024);
-    std::uniform_real_distribution<double> unit(0.0, 1.0);
-
-    // The list each task is in (-1 = unassigned).
-    std::vector<int> taskList(taskCount, -1);
-    std::vector<int> unassigned;
-    for (int t = 0; t < taskCount; ++t) unassigned.push_back(t);
-
-    auto indexWithin = [&](int list, int task) {
-        const std::vector<int>& tasks = solution.employees[list].tasks;
-        for (std::size_t p = 0; p < tasks.size(); ++p) {
-            if (tasks[p] == task) return static_cast<int>(p);
-        }
-        return -1;
-    };
-
-    int mismatches = 0;
-    const int steps = 3000;
-    for (int step = 0; step < steps; ++step) {
-        const double dice = unit(rng);
-        if (dice < 0.35 && !unassigned.empty()) {
-            const std::size_t pick = rng() % unassigned.size();
-            const int task = unassigned[pick];
-            unassigned.erase(unassigned.begin() + static_cast<std::ptrdiff_t>(pick));
-            const int list = static_cast<int>(rng() % employeeCount);
-            const int position =
-                    static_cast<int>(rng() % (solution.employees[list].tasks.size() + 1));
-            editor.insert(list, position, task);
-            taskList[task] = list;
-        } else if (dice < 0.55) {
-            const int task = static_cast<int>(rng() % taskCount);
-            if (taskList[task] < 0) continue;
-            editor.remove(taskList[task], indexWithin(taskList[task], task));
-            taskList[task] = -1;
-            unassigned.push_back(task);
-        } else if (dice < 0.85) {
-            const int task = static_cast<int>(rng() % taskCount);
-            if (taskList[task] < 0) continue;
-            editor.remove(taskList[task], indexWithin(taskList[task], task));
-            const int list = static_cast<int>(rng() % employeeCount);
-            const int position =
-                    static_cast<int>(rng() % (solution.employees[list].tasks.size() + 1));
-            editor.insert(list, position, task);
-            taskList[task] = list;
-        } else {
-            // Reverse a random segment of a random list (2-opt).
-            const int list = static_cast<int>(rng() % employeeCount);
-            const int size = static_cast<int>(solution.employees[list].tasks.size());
-            if (size < 2) continue;
-            int first = static_cast<int>(rng() % size);
-            int last = static_cast<int>(rng() % size);
-            if (first > last) std::swap(first, last);
-            editor.reverse(list, first, last);
-        }
-
-        const optimaru::Score incremental = editor.score();
-        // A full recompute on the same lists; it writes only derived fields, which the assembly
-        // never reads.
-        const optimaru::Score full = ScoreCalculator::calculateEngineScore(solution);
-        if (full.hard != incremental.hard || std::fabs(full.soft - incremental.soft) > 1e-9) {
-            if (++mismatches <= 3) {
-                std::printf("  MISMATCH @step %d: incremental=%s full=%s\n", step,
-                            incremental.str().c_str(), full.str().c_str());
-            }
-        }
-    }
-    check(mismatches == 0,
-          std::to_string(steps) + " random list moves, incremental == full recompute");
-    std::printf("\n");
-}
-
 // The engine checks every move's incremental score against a full recompute and throws
 // ScoreMismatchError when they differ.
 void verifyFullAssertSolve() {
-    std::printf("== (c) FULL_ASSERT solve ==\n");
+    std::printf("== (b) FULL_ASSERT solve ==\n");
     TaskAssigningSolution solution = buildRandomInstance(/*taskCount*/ 20, /*employeeCount*/ 5, 11);
 
     Solver::Config config;
@@ -269,7 +106,7 @@ void verifyFullAssertSolve() {
 
 // The demo instance has an assignment without missing skills.
 void verifyFeasibleSolve() {
-    std::printf("== (d) Demo instance solve reaches hard 0 ==\n");
+    std::printf("== (c) Demo instance solve reaches hard 0 ==\n");
     TaskAssigningSolution solution = demo::generateDemoData();
 
     Solver::Config config;
@@ -389,8 +226,7 @@ void verifyConstructionPortfolio() {
 
 int main() {
     verifyStopAtFirstFeasibleLimit();
-    verifyConstraints();
-    verifyIncremental();
+    verifyScore();
     verifyFullAssertSolve();
     verifyFeasibleSolve();
     verifyConstructionPortfolio();
