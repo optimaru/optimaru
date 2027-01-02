@@ -8,7 +8,8 @@
   `get_constraints()` and `enterprise_constraints()` list in alphabetical order. `list_constraints()` does too, with the
   constraints over the whole solution after the others, and `constraint_info()` adds those outside the default set at
   the end. Where the order of the moves or of a sum changed with it, a seeded solve can end on another solution than
-  before. In C++ a move's switch is `config.own_moves.on<TradeMove>()` instead of a field like `trade_moves`, and the
+  before. In C++ a move's switch is `config.own_moves.on<TradeMove>()` instead of a field like `trade_moves`, its
+  `from()` has to take what the use case's solver hands out (`docs/adding-a-move.md`), and the
   hand-written totals (`RawCosts`) are gone: `constraint_costs()` of a calculator gives the raw costs. In vehicle
   routing and pickup and delivery `ScoreCalculator::score()` is gone too: use `calculateScore()`. Renamed headers are
   in `docs/moved-headers.md`.

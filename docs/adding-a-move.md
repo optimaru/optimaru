@@ -147,7 +147,8 @@ static constexpr double kWeight = 0.25;              // optional, above 0; 1 wit
 
 A move with a constructor that takes arguments has a static `from(context)` that makes it, or returns
 `nullptr` when it has nothing to do on this problem. `context` is the use case's `Solver::Config`, or its
-`MoveContext` (`solver.hpp`) where the moves also read the problem:
+`MoveContext` (`solver.hpp`) where the moves also read the problem, by const reference; another parameter does not
+compile:
 [`trade_move.hpp`](../optimaru/bin_packing/cpp/bp/move/custom/trade_move.hpp) and
 [`core_repack_move.hpp`](../optimaru/knapsack/cpp/ks/move/custom/core_repack_move.hpp). A number that callers set is a
 field of `Solver::Config` with a line in `bindings.cpp`, as bin packing's `custom_moves.empty_bin_candidates`.
