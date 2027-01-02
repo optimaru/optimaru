@@ -41,22 +41,6 @@ def solve(constraints=None):
     return schedule.score
 
 
-def test_list_constraints_matches_the_spec_names():
-    """The core knows every spec's name."""
-    # Per-cell constraints first, then the two globals.
-    available = mnt.list_constraints()
-    assert available == [
-        "min_start_date_cost",
-        "max_end_date_cost",
-        "before_ideal_end_date_cost",
-        "after_ideal_end_date_cost",
-        "crew_conflict_cost",
-        "tag_conflict_cost",
-    ]
-    for spec in get_constraints():
-        assert spec.name in available
-
-
 def test_default_constraints_reproduce_the_full_recompute():
     """A solve with picks runs without the guided moves, so the solution differs from a default solve's."""
     schedule = build_schedule()
@@ -90,45 +74,8 @@ def test_level_can_be_flipped():
     assert hard_level.soft == 0
 
 
-def test_module_level_instances_keep_every_default():
-    for spec in (
-        min_start_date_cost,
-        max_end_date_cost,
-        before_ideal_end_date_cost,
-        after_ideal_end_date_cost,
-        crew_conflict_cost,
-        tag_conflict_cost,
-    ):
-        assert (spec.weight, spec.level, spec.exponent) == (None, None, 1.0)
-    assert [spec.name for spec in get_constraints()] == [
-        "min_start_date_cost",
-        "max_end_date_cost",
-        "before_ideal_end_date_cost",
-        "after_ideal_end_date_cost",
-        "crew_conflict_cost",
-        "tag_conflict_cost",
-    ]
-
-
-def test_constraint_info_reports_the_cpp_defaults():
-    # disruption_cost is in no default set: it needs a reference plan.
-    rows = [row for row in mnt.constraint_info() if row.name != "disruption_cost"]
-    assert [row.name for row in rows] == mnt.list_constraints()
-    assert [
-        (row.default_level, row.default_weight, row.level_flippable, row.reward, row.default_enabled) for row in rows
-    ] == [
-        ("hard", 1.0, True, False, True),
-        ("hard", 1.0, True, False, True),
-        ("soft", 1.0, True, False, True),
-        ("soft", 1_000_000.0, True, False, True),
-        ("hard", 1.0, True, False, True),
-        ("soft", 1_000.0, True, False, True),
-    ]
-
-
 def test_constraint_info_matches_the_raw_cost_metadata():
     raw = mnt.constraint_costs(build_schedule())
-    global_names = {"crew_conflict_cost", "tag_conflict_cost"}
     # disruption_cost is in no default set: it needs a reference plan.
     for row in mnt.constraint_info():
         if row.name == "disruption_cost":
@@ -138,22 +85,17 @@ def test_constraint_info_matches_the_raw_cost_metadata():
             row.default_weight,
             row.default_level,
         )
-        assert (entry["level_flippable"], entry["reward"]) == (True, False)
-        assert entry["global"] == (row.name in global_names)
+        assert len(entry["costs"]) == (1 if entry["global"] else build_schedule().crew_date_count())
         assert (entry["name"], entry["label"]) == (row.name, "")  # one instance per name, no label
         assert "medium_fold" not in entry  # no medium level
+    assert raw["crew_conflict_cost"]["global"] and raw["tag_conflict_cost"]["global"]
 
 
 def test_weight_none_means_the_component_default():
-    """The defaults are 1 / 1 / 1 / 10^6 / 1 / 1000."""
-    explicit = [
-        MinStartDateCost(weight=1),
-        MaxEndDateCost(weight=1),
-        BeforeIdealEndDateCost(weight=1),
-        AfterIdealEndDateCost(weight=1_000_000),
-        CrewConflictCost(weight=1),
-        TagConflictCost(weight=1_000),
-    ]
+    """weight=None scores like the explicit default weights."""
+    weights = {row.name: row.default_weight for row in mnt.constraint_info()}
+    assert (weights["after_ideal_end_date_cost"], weights["tag_conflict_cost"]) == (1_000_000, 1_000)
+    explicit = [type(spec)(weight=weights[spec.name]) for spec in get_constraints()]
     schedule = _solved()
     raw = mnt.constraint_costs(schedule)
     assert score(raw) == score(raw, explicit)
@@ -232,7 +174,14 @@ def test_constraint_costs_are_zero_without_violations():
         ]
     )
     raw = mnt.constraint_costs(schedule)
-    for name in mnt.list_constraints():
+    for name in (
+        "min_start_date_cost",
+        "max_end_date_cost",
+        "before_ideal_end_date_cost",
+        "after_ideal_end_date_cost",
+        "crew_conflict_cost",
+        "tag_conflict_cost",
+    ):
         assert not any(raw[name]["costs"]), name
     assert score(raw) == (0, 0.0)
 

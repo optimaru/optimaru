@@ -3,16 +3,18 @@
 Add a constraint to maintenance scheduling in six steps, from a change in Python to one that every solve uses by default.
 Each step is complete by itself: stop at the first one that does what you need.
 The engine's contracts are in [Extending a use case](../../extending.md);
-the model and its six constraints are in the [guide](README.md).
+the model and its constraints are in the [guide](README.md).
 
 | Step | What you do | What it touches |
 | --- | --- | --- |
 | [1](#1-change-a-constraint-that-exists) | Reweight, drop, re-level or shape a constraint that exists | a Python call |
-| [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header, two lines of C++, one Python class |
-| [3](#3-check-it) | Prove it right | C++ test cases, the lists of constraints in the tests |
+| [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header, one Python class |
+| [3](#3-check-it) | Prove it right | one test file, one row in the guide |
 | [4](#4-make-it-cheaper-per-move) | Cut what it costs per move | the header |
-| [5](#5-turn-it-on-by-default) | Turn it on by default | the weight, the term in the full recompute |
+| [5](#5-turn-it-on-by-default) | Turn it on by default | the weight, the scores the tests state |
 | [6](#6-measure) | Show what it costs and what it buys | no code |
+
+You write no name into a list. The build makes the lists of constraints and moves from the files (`scripts/catalog.py`), in the order of the file names.
 
 The example is `weekendSpanCost`: the Saturdays and Sundays between the first and the last working day of a job.
 
@@ -21,7 +23,7 @@ The example is `weekendSpanCost`: the Saturdays and Sundays between the first an
 - The score is kept per **unit**: one `crewDate`, that is, one start date of one crew ([Model](README.md#model)). Its **members** are the jobs placed there. An unassigned job is in no unit and scores nothing.
 - A move changes one or two jobs, so only the units they leave and join are scored again.
 - Every solve searches on an assembly of the components in `cpp/mnt/score/constraint/`: the default one, `defaultConstraints()`, or the ones you pass as `constraints=`.
-- A default solve reports the score of the full recompute, `ScoreCalculator::score()` in [`score_calculator.cpp`](../../../optimaru/maintenance_scheduling/cpp/mnt/score/calculation/score_calculator.cpp): the six defaults written out by hand. `mnt_plugin_test` checks that both give the same score.
+- The full recompute, `ScoreCalculator::score()` in [`score_calculator.cpp`](../../../optimaru/maintenance_scheduling/cpp/mnt/score/calculation/score_calculator.cpp), scores a finished schedule with the same components, built from nothing. The tests compare the incremental score with it.
 - A solve with `constraints=` runs without the [guided moves](README.md#how-it-searches), so it takes another path than a default solve.
 
 ## 1. Change a constraint that exists
@@ -102,15 +104,7 @@ Rules for the component:
 
 The base does the rest: the cost of a unit is the sum of `jobCost` over its jobs, and a move is priced by the job that joins or leaves.
 
-**2. The assembly**, `cpp/mnt/constraints.hpp`: include the header and add one line at the end of `defaultConstraints()`:
-
-```cpp
-    assembly.emplace<WeekendSpanCost>();
-```
-
-Python sees only constraints listed here. At weight 0 it changes no default score.
-
-**3. The Python spec**, `optimaru/maintenance_scheduling/_constraints/weekend_span_cost.py`:
+**2. The Python spec**, `optimaru/maintenance_scheduling/_constraints/weekend_span_cost.py`:
 
 ```python
 from ..._constraint import Constraint
@@ -133,7 +127,7 @@ class WeekendSpanCost(Constraint):
     )
 ```
 
-**4. Its default instance**, in `optimaru/maintenance_scheduling/constraints.py`: the import `from ._constraints.weekend_span_cost import WeekendSpanCost`, `weekend_span_cost = WeekendSpanCost()` with the other instances, that instance in `_DEFAULTS` before `crew_conflict_cost`, and both names in `__all__`. `list_constraints()` reports the per-job constraints first and the two globals last, and `_DEFAULTS` keeps that order.
+The file name is the class name in snake_case, for the header too. At weight 0 the constraint changes no default score.
 
 Build and use it:
 
@@ -141,6 +135,8 @@ Build and use it:
 export OPTIMARU_USE_CASES=maintenance_scheduling
 uv sync                                    # rebuilds optimaru.maintenance_scheduling._core
 ```
+
+The build also rewrites `optimaru/maintenance_scheduling/_catalog.py`, which imports the class and makes its instance `weekend_span_cost`. Commit that file with yours.
 
 ```python
 from optimaru.maintenance_scheduling.constraints import WeekendSpanCost
@@ -158,43 +154,80 @@ This prints 56. A default solve of the same length leaves 88, which is 44 weeken
 
 ## 3. Check it
 
-**Cases worked out by hand**, in `tests/maintenance_scheduling/cpp/mnt_plugin_test.cpp`. One in `verifyPartialAssemblies()`:
+**A test file of its own**, `tests/maintenance_scheduling/test_weekend_span_cost.py`: cases worked out by hand, one of them free of cost, and a solve that compares every score with a full recompute.
 
-```cpp
-    {  // weekendSpanCost alone: 3 working days from a Thursday span one weekend, 2 days.
-        MaintenanceSchedule s = makeBase();
-        addJob(s, 3);
-        ScoreCalculator::prepare(s);
-        s.jobs[0].crewDate = s.crewDateOf(3, 0);  // DAY_1 + 3, a Thursday
-        DecomposedCalculator calculator;
-        calculator.emplace<WeekendSpanCost>(3.0);
-        checkScore("weekendSpanCost alone (3 * 2)", scoreWith(calculator, s), 0, -6.0);
-    }
+```python
+"""weekend_span_cost: worked out by hand, and its incremental score against a full recompute."""
+
+import pytest
+
+import optimaru.maintenance_scheduling as mnt
+from optimaru.maintenance_scheduling.constraints import WeekendSpanCost, get_constraints, score
+
+OTHERS = [spec for spec in get_constraints() if spec.name != "weekend_span_cost"]
+MONDAY = 20458  # 2026-01-05
+
+
+def schedule_of(*jobs):
+    """One crew over four weeks; every job is (working days, its start as a number of weekdays from Monday)."""
+    schedule = mnt.MaintenanceSchedule(
+        MONDAY,
+        MONDAY + 28,
+        [mnt.Crew("1", "Alpha crew")],
+        [mnt.Job(str(i), f"Job {i}", duration) for i, (duration, _) in enumerate(jobs)],
+    )
+    schedule.set_assignment([-1 if start is None else schedule.crew_date_of(start, 0) for _, start in jobs])
+    return schedule
+
+
+@pytest.mark.parametrize(
+    ("duration", "start", "days"),
+    [
+        (5, 0, 0),  # Monday to Friday
+        (3, 3, 2),  # Thursday, Friday, Monday
+        (6, 2, 2),  # Wednesday to the next Wednesday
+        (11, 0, 4),  # two weekends
+        (11, None, 0),  # not placed
+    ],
+)
+def test_the_cost_by_hand(duration, start, days):
+    costs = mnt.constraint_costs(schedule_of((duration, start)))["weekend_span_cost"]["costs"]
+    assert sum(costs) == days
+
+
+def test_it_counts_once_it_has_a_weight():
+    raw = mnt.constraint_costs(schedule_of((3, 3)))
+    assert score(raw) == (0, 0)
+    assert score(raw, [*OTHERS, WeekendSpanCost(weight=10)]) == (0, -20)
+
+
+def test_a_solve_keeps_the_score_right():
+    config = mnt.SolverConfig()
+    config.stop.step_limit = 2_000
+    schedule = schedule_of((3, None), (2, None), (4, None))
+    mnt.solve(schedule, config=config, constraints=[*OTHERS, WeekendSpanCost(weight=10)], full_assert=True)
+    assert (schedule.score.hard, schedule.score.soft) == (0, 0)  # no job has to stay open over a weekend
 ```
-
-And two in `verifyRawCostsByHand()`: six working days from a Wednesday cost 2 in their unit, five from a Monday cost 0.
 
 ```sh
+uv run pytest -q tests/maintenance_scheduling tests/test_constraints_contract.py
 cmake -B build -DOPTIMARU_USE_CASES=maintenance_scheduling && cmake --build build -j
-ctest --test-dir build --output-on-failure
+ctest --test-dir build --output-on-failure        # mnt_test and mnt_plugin_test
 ```
 
-**The lists of constraints.** The tests list every constraint, so they fail until you add the seventh:
+The other tests find the new constraint by themselves. `mnt_plugin_test` walks at random with every constraint at a weight and compares the score with a fresh calculation.
 
-| File | What to add |
-| --- | --- |
-| `tests/maintenance_scheduling/cpp/mnt_plugin_test.cpp` | the counts of 6 in `verifyConstraintTotals()` and `verifyCatalog()`, and the new row before `crewConflictCost`. `rowIs()` expects a constraint that is on by default, so check the new row's fields directly (`!rows[4].default_enabled`) |
-| `tests/maintenance_scheduling/test_constraint_specs.py` | the name, the instance and the `constraint_info()` row |
-| `tests/maintenance_scheduling/test_parameter_costs.py` | the length of `get_constraints()` |
-| [README.md](README.md) | the row in the constraint table, equal to `mnt.constraint_info()` |
+**The row in the guide.** Add one to the constraint table of [README.md](README.md), equal to `mnt.constraint_info()`, and a line to `CHANGELOG.md`.
 
-**Incremental against full.** Solve with every score checked against a full recompute. A move that leaves the score stale raises `RuntimeError` ("Score corruption: ..."):
+A maintainer adds the constraint to the independent scorer, `tests/maintenance_scheduling/reference_maintenance_scheduling.py`, after your pull request.
+
+**On a schedule of your own**, solve with every score checked the same way. A move that leaves the score stale raises `RuntimeError` ("Score corruption: ..."):
 
 ```python
 mnt.solve(schedule, time_limit_seconds=1, random_seed=1, constraints=picks, full_assert=True)
 ```
 
-Give the constraint a weight here: at weight 0 a wrong value scores the same. Run it once more with the constraint picked twice (`WeekendSpanCost(weight=10), WeekendSpanCost(weight=1, exponent=2)`).
+Give the constraint a weight here, as `picks` does: at weight 0 a wrong value scores the same. Run it once more with the constraint picked twice (`WeekendSpanCost(weight=10), WeekendSpanCost(weight=1, exponent=2)`).
 
 ## 4. Make it cheaper per move
 
@@ -213,29 +246,11 @@ The assembly prices a change of one job before it is made, and writes only what 
 
 ## 5. Turn it on by default
 
-Do this when every solve should use the constraint. `mnt_plugin_test` fails from the moment the weight is not 0 until the full recompute adds the constraint too.
+Do this when every solve should use the constraint. Set the weight in the component: `static constexpr double kDefaultWeight = 10.0;`. What states a score at the defaults changes with it:
 
-**1. The weight**, in the component: `static constexpr double kDefaultWeight = 10.0;`. It must be a whole number, because the full recompute adds in `int64`.
-
-**2. The term**, in `cpp/mnt/score/calculation/score_calculator.cpp`:
-
-- include the header and add `constexpr auto kWeekendWeight = static_cast<std::int64_t>(WeekendSpanCost::kDefaultWeight);`
-- add the weight and the level to the two `static_assert`s
-- declare `std::int64_t weekendSpan = 0;` before the loop over the jobs in `score()`, and add this after the ideal-date terms:
-
-```cpp
-        // weekendSpanCost
-        weekendSpan += endDate - startDate - job.durationInDays;
-```
-
-- add `+ kWeekendWeight * weekendSpan` to the sum in `score.soft`.
-
-**3. What states a score at the defaults**, and changes with it
-
-- `mnt_plugin_test.cpp`: the catalog row of step 3, and the assembly listed by hand in `verifyAssemblyBuilder()`.
-- `mnt_test.cpp`: two hand-computed scores, "crewConflictCost overlap counts weekend days" and "endDate skips weekend (after)".
-- `test_constraint_specs.py`: the `constraint_info()` row, and the weights in `test_weight_none_means_the_component_default`.
-- The tables, the score formula and the counts in [README.md](README.md), [python.md](python.md), the C++ comments and the Python docstrings.
+- Expected scores in `mnt_test.cpp`, `mnt_plugin_test.cpp` and the Python tests, and the check of step 3 that says the constraint is off.
+- The independent scorer, `tests/maintenance_scheduling/reference_maintenance_scheduling.py`, which the tests compare the default score with.
+- The tables and the score formula in [README.md](README.md) and [python.md](python.md), the C++ comments and the Python docstrings, which say weight 0.
 - The published results of [`benchmarks/maintenance-scheduling`](../../../benchmarks/maintenance-scheduling) and `CHANGELOG.md`. The CP-SAT model of the benchmark stays as it is, because [external-solver](https://github.com/optimaru/external-solver) is frozen. Say so in the pull request: the benchmark then compares two objectives.
 
 ## 6. Measure
@@ -298,13 +313,11 @@ Against CP-SAT, after step 5: `uv run maintenance-scheduling-compare --seconds 1
 | File | 2 | 3 | 4 | 5 |
 | --- | --- | --- | --- | --- |
 | `cpp/mnt/score/constraint/<subject>_cost.hpp` | new | | table, preview | weight |
-| `cpp/mnt/constraints.hpp` | include, `emplace` | | | the list in the comment |
-| `_constraints/weekend_span_cost.py`, `constraints.py` | spec; import, instance, `_DEFAULTS`, `__all__` | | | counts in the text |
-| `tests/maintenance_scheduling/cpp/mnt_plugin_test.cpp` | | cases, counts | | catalog row, builder |
-| `tests/maintenance_scheduling/test_constraint_specs.py`, `test_parameter_costs.py` | | lists, count | | defaults |
-| `docs/use-cases/maintenance-scheduling/README.md`, `python.md` | | table row | | defaults, score |
-| `cpp/mnt/score/calculation/score_calculator.cpp` | | | | the term |
-| `tests/maintenance_scheduling/cpp/mnt_test.cpp` | | | | expected scores |
+| `_constraints/<subject>_cost.py` | new | | | "off" in the text |
+| `_catalog.py` | rewritten by the build | | | |
+| `tests/maintenance_scheduling/test_<subject>_cost.py` | | new | | expected scores |
+| `docs/use-cases/maintenance-scheduling/README.md`, `CHANGELOG.md` | | a row, a line | | defaults |
+| the other tests in `tests/maintenance_scheduling/`, the reference scorer | | | | expected scores, cases |
 | `benchmarks/maintenance-scheduling` | | | | results |
 
 Moves and the construction are a different subject: [Extending](README.md#extending) in the guide.

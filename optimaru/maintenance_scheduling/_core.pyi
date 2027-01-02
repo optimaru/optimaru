@@ -166,11 +166,11 @@ class SolverConfig:
     class CustomMoves(_settings.CustomMoves):
         """``config.custom_moves``: A step's move: this use case's own move, and your own in C++ (`libraries`)."""
 
-        insert_job: bool
-        """InsertJobMove: a job goes to another date, on its crew or another one, and the crew's jobs in its way
-        are pushed earlier or later.
-        """
         # Written by scripts/catalog.py from cpp/*/move/custom/:
+        insert_job: bool
+        """InsertJobMove: a job goes to another date, on its crew or another one, and the crew's jobs in its way are
+        pushed earlier or later.
+        """
         # End of scripts/catalog.py
 
     custom_moves: CustomMoves

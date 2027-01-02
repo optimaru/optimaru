@@ -11,7 +11,6 @@ from optimaru.maintenance_scheduling.constraints import (
     MaxEndDateCost,
     MinStartDateCost,
     TagConflictCost,
-    get_constraints,
 )
 from optimaru.maintenance_scheduling.models import (
     CrewModel,
@@ -85,7 +84,6 @@ def test_one_of_several_costs_is_enough_and_a_weight_of_zero_counts():
 
 def test_a_parameter_left_at_its_default_needs_no_cost():
     mnt.solve(_schedule(), time_limit_seconds=0, constraints=[CrewConflictCost()])
-    assert len(get_constraints()) == 6
 
 
 def test_a_compiled_schedule_is_not_checked():

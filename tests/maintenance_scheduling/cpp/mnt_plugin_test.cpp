@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <functional>
 #include <memory>
 #include <random>
 #include <stdexcept>
@@ -55,44 +56,24 @@ Score scoreWith(DecomposedCalculator& calculator, MaintenanceSchedule& s) {
     return calculator.score();
 }
 
-void verifyAssemblyParity() {
-    std::printf("== (a) Default assembly == full recompute ==\n");
-    MaintenanceSchedule s = buildRandomInstance(/*jobCount*/ 24, /*seed*/ 7);
-    ScoreCalculator::prepare(s);
-
-    DecomposedCalculator calculator;
-    addDefaultConstraints(calculator);
-
-    std::mt19937_64 rng(99);
-    std::uniform_real_distribution<double> unit(0.0, 1.0);
-    int mismatches = 0;
-    const int rounds = 400;
-    for (int round = 0; round < rounds; ++round) {
-        for (Job& job : s.jobs) {
-            job.crewDate = unit(rng) < 0.10 ? -1 : static_cast<int>(rng() % s.crewDateCount());
-        }
-        const Score plugin = scoreWith(calculator, s);
-        const Score full = ScoreCalculator::score(s);
-        if (!sameScore(plugin, full)) {
-            if (++mismatches <= 3) {
-                std::printf("  MISMATCH @round %d: plugin=%s full=%s\n", round,
-                            plugin.str().c_str(), full.str().c_str());
-            }
-        }
-    }
-    check(mismatches == 0, std::to_string(rounds) + " random assignments score identically");
-    std::printf("\n");
+// Every default constraint, one at weight 0 raised to 1 so that a wrong delta reaches the score.
+ConstraintAssembly everyConstraint() {
+    ConstraintAssembly assembly = defaultConstraints();
+    for (const auto& row : defaultConstraints().info())
+        if (!row.default_enabled) assembly.weight(row.name, 1.0);
+    return assembly;
 }
 
-void verifyIncremental() {
-    std::printf("== (b) Plugin incremental == full recompute ==\n");
+// Random changes, swaps and unassignments through the engine's Editor. A change is priced before it
+// is made as well: the default constraints always are, which the speed of the search rests on.
+void walk(const std::string& label, const std::function<ConstraintAssembly()>& assembly,
+          bool always_previewed) {
     MaintenanceSchedule s = buildRandomInstance(/*jobCount*/ 24, /*seed*/ 7);
     ScoreCalculator::prepare(s);
 
     DecomposedCalculator calculator;
-    addDefaultConstraints(calculator);
+    assembly().into(calculator);
     optimaru::Editor<MaintenanceSchedule> editor(s, calculator);
-    MaintenanceSchedule shadow = s;
 
     std::mt19937_64 rng(123);
     const int jobCount = static_cast<int>(s.jobs.size());
@@ -116,7 +97,8 @@ void verifyIncremental() {
             Score previewed;
             const bool served = calculator.preview_change(job, value, previewed);
             editor.assign(job, value);
-            if (!served || !sameScore(previewed, editor.score())) ++previewMismatches;
+            if (served ? !sameScore(previewed, editor.score()) : always_previewed)
+                ++previewMismatches;
         } else {
             const int a = static_cast<int>(rng() % jobCount);
             const int b = static_cast<int>(rng() % jobCount);
@@ -125,8 +107,9 @@ void verifyIncremental() {
             editor.assign(a, vb);
             editor.assign(b, va);
         }
-        for (int i = 0; i < jobCount; ++i) shadow.jobs[i].crewDate = s.jobs[i].crewDate;
-        const Score full = ScoreCalculator::score(shadow);
+        DecomposedCalculator fresh;
+        assembly().into(fresh);
+        const Score full = scoreWith(fresh, s);
         const Score incremental = editor.score();
         if (!sameScore(full, incremental)) {
             if (++mismatches <= 3) {
@@ -135,13 +118,21 @@ void verifyIncremental() {
             }
         }
     }
-    check(mismatches == 0, std::to_string(steps) + " random moves, incremental == full recompute");
-    check(previewMismatches == 0 && overlapping > 100, "every change previewed at its score");
+    check(mismatches == 0,
+          label + ": " + std::to_string(steps) + " random moves, incremental == full recompute");
+    check(previewMismatches == 0 && overlapping > 100,
+          label + ": a change is previewed at its score");
+}
+
+void verifyIncremental() {
+    std::printf("== (a) Plugin incremental == full recompute ==\n");
+    walk("the defaults", [] { return defaultConstraints(); }, /*always_previewed=*/true);
+    walk("every constraint at a weight", everyConstraint, /*always_previewed=*/false);
     std::printf("\n");
 }
 
 void verifyPartialAssemblies() {
-    std::printf("== (c) Single-component assemblies ==\n");
+    std::printf("== (b) Single-component assemblies ==\n");
 
     {  // Two jobs over [Mon, Sat) on one crew: 5 days.
         MaintenanceSchedule s = makeBase();
@@ -219,7 +210,7 @@ void verifyPartialAssemblies() {
 }
 
 void verifyOverrides() {
-    std::printf("== (d) Weight / level overrides ==\n");
+    std::printf("== (c) Weight / level overrides ==\n");
     MaintenanceSchedule s = makeBase();
     addJob(s, 2, {}, /*minStartDate*/ DAY_1 + 3);
     ScoreCalculator::prepare(s);
@@ -249,7 +240,7 @@ void verifyOverrides() {
 }
 
 void verifyConstraintTotals() {
-    std::printf("== (e) constraintTotals() explains the score ==\n");
+    std::printf("== (d) constraintTotals() explains the score ==\n");
     MaintenanceSchedule s = buildRandomInstance(/*jobCount*/ 16, /*seed*/ 13);
     ScoreCalculator::prepare(s);
     std::mt19937_64 rng(5);
@@ -266,12 +257,11 @@ void verifyConstraintTotals() {
     check(std::fabs(-hard - static_cast<double>(score.hard)) < 1e-9 &&
                   std::fabs(-soft - score.soft) < 1e-6,
           "per-constraint totals sum to the reported score");
-    check(calculator.constraint_totals().size() == 6, "one total per assembled component");
     std::printf("\n");
 }
 
 void verifyFullAssertSolve() {
-    std::printf("== (f) FULL_ASSERT plugin solve ==\n");
+    std::printf("== (e) FULL_ASSERT plugin solve ==\n");
     MaintenanceSchedule s = buildRandomInstance(/*jobCount*/ 16, /*seed*/ 11);
 
     Solver::Config config;
@@ -302,7 +292,7 @@ void verifyFullAssertSolve() {
 }
 
 void verifyAssemblyBuilder() {
-    std::printf("== (g) defaultConstraints() builder ==\n");
+    std::printf("== (f) defaultConstraints() builder ==\n");
     MaintenanceSchedule s = buildRandomInstance(/*jobCount*/ 16, /*seed*/ 21);
     ScoreCalculator::prepare(s);
     std::mt19937_64 rng(8);
@@ -330,11 +320,6 @@ void verifyAssemblyBuilder() {
             .into(built);
     check(sameScore(scoreWith(built, s), expected),
           "named edits == the same assembly listed by hand");
-
-    DecomposedCalculator plain;
-    defaultConstraints().into(plain);
-    check(sameScore(scoreWith(plain, s), ScoreCalculator::score(s)),
-          "defaultConstraints() alone == the full recompute");
 
     // A misspelt name is an error.
     bool threw = false;
@@ -377,7 +362,7 @@ std::vector<double> oneCell(const MaintenanceSchedule& schedule, int crewDate, d
 }
 
 void verifyRawCostsByHand() {
-    std::printf("== (h) Raw costs by hand, positive and zero ==\n");
+    std::printf("== (g) Raw costs by hand, positive and zero ==\n");
     {
         // Both jobs run [DAY_1, DAY_1 + 5) on crew 0, Monday to Saturday: 5 days of overlap.
         MaintenanceSchedule s = makeBase();
@@ -501,34 +486,25 @@ void verifyRawCostsByHand() {
     std::printf("\n");
 }
 
-template <typename Component>
-bool rowIs(const optimaru::ConstraintInfo& row, const char* name, optimaru::Level level,
-           double weight, bool is_global) {
-    return row.name == name && row.default_level == Component::kDefaultLevel &&
-           row.default_weight == Component::kDefaultWeight && row.default_level == level &&
-           row.default_weight == weight && row.level_flippable && !row.reward &&
-           row.is_global == is_global && row.default_enabled;
-}
-
-// The catalog of the default assembly holds the components' constants, and its guards on level and
-// weight hold.
+// The default levels and weights, and the guards on level and weight.
 void verifyCatalog() {
-    std::printf("== (i) Catalog and guards ==\n");
+    std::printf("== (h) Catalog and guards ==\n");
     using optimaru::Level;
     const auto rows = defaultConstraints().info();
-    // The per-cell constraints first, then the globals.
-    check(rows.size() == 6 &&
-                  rowIs<MinStartDateCost>(rows[0], "minStartDateCost", Level::Hard, 1.0, false) &&
-                  rowIs<MaxEndDateCost>(rows[1], "maxEndDateCost", Level::Hard, 1.0, false) &&
-                  rowIs<BeforeIdealEndDateCost>(rows[2], "beforeIdealEndDateCost", Level::Soft, 1.0,
-                                                false) &&
-                  rowIs<AfterIdealEndDateCost>(rows[3], "afterIdealEndDateCost", Level::Soft,
-                                               1000000.0, false) &&
-                  rowIs<CrewConflictCost>(rows[4], "crewConflictCost", Level::Hard, 1.0, true) &&
-                  rowIs<TagConflictCost>(rows[5], "tagConflictCost", Level::Soft, 1000.0, true),
-          "info(): crew/minStart/maxEnd hard 1, beforeIdeal soft 1, "
-          "afterIdeal soft 1e6, tag soft 1e3; all flippable, no reward, all "
-          "default-enabled; crew and tag global");
+    auto rowIs = [&rows](const char* name, Level level, double weight, bool is_global) {
+        const auto row = std::find_if(rows.begin(), rows.end(),
+                                      [&](const auto& r) { return r.name == name; });
+        check(row != rows.end() && row->default_level == level && row->default_weight == weight &&
+                      row->level_flippable && !row->reward && row->is_global == is_global &&
+                      row->default_enabled,
+              std::string("info(): ") + name);
+    };
+    rowIs("minStartDateCost", Level::Hard, 1.0, false);
+    rowIs("maxEndDateCost", Level::Hard, 1.0, false);
+    rowIs("beforeIdealEndDateCost", Level::Soft, 1.0, false);
+    rowIs("afterIdealEndDateCost", Level::Soft, 1000000.0, false);
+    rowIs("crewConflictCost", Level::Hard, 1.0, true);
+    rowIs("tagConflictCost", Level::Soft, 1000.0, true);
     check(!throwsInvalid([] { defaultConstraints().soft("crewConflictCost"); }) &&
                   !throwsInvalid([] { defaultConstraints().hard("tagConflictCost"); }) &&
                   !throwsInvalid([] { defaultConstraints().hard("afterIdealEndDateCost"); }),
@@ -598,7 +574,7 @@ ConstraintAssembly repeatedAssembly() {
 }
 
 void verifyRepeatsAndOffsets() {
-    std::printf("== (j) Repeated components, offset / clip ==\n");
+    std::printf("== (i) Repeated components, offset / clip ==\n");
     {
         MaintenanceSchedule s = repeatInstance();
         check(s.crewDateCount() == 80, "80 (start date, crew) cells");
@@ -849,7 +825,6 @@ void verifyRepeatsAndOffsets() {
 }  // namespace
 
 int main() {
-    verifyAssemblyParity();
     verifyIncremental();
     verifyPartialAssemblies();
     verifyOverrides();
