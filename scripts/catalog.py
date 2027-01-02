@@ -16,7 +16,7 @@ list:
   (``--headers <cpp directory> <out directory>``, run by ``setup.py`` and CMake).
 
 Names come in alphabetical order of their files. An in-place build (``uv sync``) rewrites the Python files too.
-A use case takes part once it has a ``_catalog.py``. Standard library only: ``setup.py`` runs this file by its path.
+Standard library only: ``setup.py`` runs this file by its path.
 """
 
 from __future__ import annotations
@@ -155,10 +155,10 @@ def python_stub(package: Path) -> str:
 def update_python(packages: Path, *, write: bool = True) -> list[Path]:
     """The Python files that were out of date, rewritten if ``write``."""
     stale = []
-    for catalog in sorted(packages.glob("*/_catalog.py")):
-        package = catalog.parent
-        for path, text in ((catalog, python_catalog(package)), (package / "_core.pyi", python_stub(package))):
-            if path.read_text(encoding="utf-8") != text:
+    for stub in sorted(packages.glob("*/_core.pyi")):
+        package = stub.parent
+        for path, text in ((package / "_catalog.py", python_catalog(package)), (stub, python_stub(package))):
+            if not path.exists() or path.read_text(encoding="utf-8") != text:
                 stale.append(path)
                 if write:
                     path.write_text(text, encoding="utf-8")

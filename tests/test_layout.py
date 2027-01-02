@@ -26,7 +26,6 @@ import optimaru
 
 ROOT = Path(__file__).resolve().parent.parent
 USE_CASES = {path.parent.name for path in (ROOT / "optimaru").glob("*/_core.pyi")}
-CATALOGUED = {path.parent.name for path in (ROOT / "optimaru").glob("*/_catalog.py")}
 
 
 def test_ruff_is_configured_in_one_place():
@@ -127,18 +126,15 @@ def test_a_use_case_keeps_only_its_sources_under_cpp():
 def test_each_constraint_spec_class_has_a_file_of_its_own():
     """One spec class per file: `optimaru/<use case>/_constraints/<snake_case>.py` defines the one
     public class of that name, `_common.py` holds what several share (no public class), and
-    `constraints.py` defines no class but imports each from its file. Where scripts/catalog.py
-    writes the imports (`_catalog.py`), a new constraint is a new file; elsewhere it is a file and
-    a line in `constraints.py`."""
+    `constraints.py` defines no class. `_catalog.py`, which scripts/catalog.py writes, imports each."""
     for name in sorted(USE_CASES):
         package = ROOT / "optimaru" / name / "_constraints"
         assert (package / "__init__.py").is_file(), name
         public = ast.parse((ROOT / "optimaru" / name / "constraints.py").read_text()).body
         assert not [node.name for node in public if isinstance(node, ast.ClassDef)], name
-        listing = "_catalog.py" if name in CATALOGUED else "constraints.py"
         imported = {
             alias.name: node.module
-            for node in ast.parse((ROOT / "optimaru" / name / listing).read_text()).body
+            for node in ast.parse((ROOT / "optimaru" / name / "_catalog.py").read_text()).body
             if isinstance(node, ast.ImportFrom) and node.level == 1 and (node.module or "").startswith("_constraints.")
             for alias in node.names
         }
@@ -153,7 +149,7 @@ def test_each_constraint_spec_class_has_a_file_of_its_own():
             (cls,) = classes
             snake = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", re.sub(r"([A-Z]+)([A-Z][a-z])", r"\1_\2", cls)).lower()
             assert path.stem == snake, (name, path.name, cls)
-            assert imported.get(cls) == f"_constraints.{path.stem}", f"{name}: {listing} does not import {cls}"
+            assert imported.get(cls) == f"_constraints.{path.stem}", f"{name}: _catalog.py does not import {cls}"
 
 
 def test_the_written_catalogs_are_up_to_date():
@@ -377,48 +373,8 @@ def test_picks_select_defaults_by_name_not_by_position():
     assert not hits, f"defaults picked by position, select them by name: {hits}"
 
 
-_NUMBER_WORDS = (
-    "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen "
-    "seventeen eighteen nineteen twenty"
-).split()
-_TENS = {"twenty": 20, "thirty": 30, "forty": 40, "fifty": 50}
-
-
-def _number(text: str) -> int | None:
-    """`12`, `twelve` or `twenty-one` as a number."""
-    text = text.lower()
-    if text.isdigit():
-        return int(text)
-    if text in _NUMBER_WORDS:
-        return _NUMBER_WORDS.index(text)
-    tens, _, ones = text.partition("-")
-    if tens in _TENS and (not ones or ones in _NUMBER_WORDS[1:10]):
-        return _TENS[tens] + (_NUMBER_WORDS.index(ones) if ones else 0)
-    return None
-
-
 def _extending_guide(name: str) -> str:
     return (ROOT / "docs" / "use-cases" / name.replace("_", "-") / "extending.md").read_text()
-
-
-def test_a_guide_states_the_number_of_constraints_its_use_case_has():
-    """The first paragraph of docs/use-cases/<slug>/extending.md says "the model and its N
-    constraints". N is what the specs module lists: `_DEFAULTS`, or employee scheduling's
-    `SPEC_CLASSES`, which also holds the ones that are off by default. Read off the source, so
-    it needs no compiled extension; a constraint added without the guide fails here. A use case
-    with a `_catalog.py` states no number: a new constraint then leaves the guide's text alone."""
-    for name in sorted(USE_CASES - CATALOGUED):
-        opening = " ".join(" ".join(_extending_guide(name).split("\n")[:12]).split())
-        stated = re.search(r"the model and its ([\w-]+) constraints are in", opening)
-        assert stated, f"{name}: the guide's first paragraph does not say how many constraints the use case has"
-        catalog = "SPEC_CLASSES" if name == "employee_scheduling" else "_DEFAULTS"
-        listed = None
-        for node in ast.parse((ROOT / "optimaru" / name / "constraints.py").read_text()).body:
-            target = node.targets[0] if isinstance(node, ast.Assign) else getattr(node, "target", None)
-            if getattr(target, "id", None) == catalog and isinstance(node.value, (ast.Tuple, ast.List)):
-                listed = len(node.value.elts)
-        assert listed is not None, f"{name}: no {catalog} tuple in constraints.py"
-        assert _number(stated.group(1)) == listed, f"{name}: the guide says {stated.group(1)}, {catalog} lists {listed}"
 
 
 def test_the_tests_a_guide_names_exist():
