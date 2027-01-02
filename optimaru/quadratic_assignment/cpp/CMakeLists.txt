@@ -11,9 +11,8 @@ optimaru_catalog(qap_core qap)
 add_executable(qap_demo main.cpp)
 target_link_libraries(qap_demo PRIVATE qap_core)
 
-# Monolithic path: per-constraint hand checks, incremental == full recompute
-# on random moves, ScoreChecks::Full, warm starts, the bijection guard and
-# brute-force solves.
+# Hand-calculated scores, the input checks, ScoreChecks::Full, warm starts, the
+# bijection guard and brute-force solves.
 add_executable(qap_test ${OPTIMARU_TESTS_DIR}/quadratic_assignment/cpp/qap_test.cpp)
 target_link_libraries(qap_test PRIVATE qap_core)
 

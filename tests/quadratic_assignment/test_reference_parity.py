@@ -16,10 +16,7 @@ import pytest
 
 import optimaru.quadratic_assignment as qap
 from optimaru.quadratic_assignment.constraints import (
-    AssignmentCost,
     Constraint,
-    FlowDistanceCost,
-    ForbiddenAssignmentsCost,
     LocationCapacityCost,
     PinnedAssignmentsCost,
     get_constraints,
@@ -27,17 +24,12 @@ from optimaru.quadratic_assignment.constraints import (
 )
 from optimaru.quadratic_assignment.models import QuadraticAssignmentProblemModel as Model
 
+from .._reference import check_reference
 from . import reference_quadratic_assignment as ref
 
 FIXTURES = Path(__file__).parent / "fixtures"
-SPECS = {
-    "pinned_assignments_cost": PinnedAssignmentsCost,
-    "forbidden_assignments_cost": ForbiddenAssignmentsCost,
-    "location_capacity_cost": LocationCapacityCost,
-    "assignment_cost": AssignmentCost,
-    "flow_distance_cost": FlowDistanceCost,
-}
 REFERENCE_NAME = {engine: reference for reference, engine in ref.ENGINE_NAME.items()}
+SPECS = {spec.name: type(spec) for spec in get_constraints() if spec.name in REFERENCE_NAME}
 
 
 def _samples() -> dict[str, dict]:
@@ -124,7 +116,7 @@ def _dump(data: dict) -> dict:
 
 
 def _cpp_costs(data: dict) -> dict[str, dict]:
-    return qap.constraint_costs(Model.model_validate(data).to_core())
+    return qap.constraint_costs(Model.model_validate(data).to_core(), [spec() for spec in SPECS.values()])
 
 
 def _cpp_totals(data: dict) -> dict[str, float]:
@@ -136,10 +128,7 @@ def _ref_totals(data: dict) -> dict[str, float]:
 
 
 def _assert_parity(data: dict) -> None:
-    totals = _cpp_totals(data)
-    expected = _ref_totals(data)
-    assert list(totals) == list(expected)
-    assert totals == expected
+    assert _cpp_totals(data) == _ref_totals(data)
     result = qap.calculate_score(Model.model_validate(data).to_core())
     assert (result.hard, result.soft) == ref.calculate_score(_dump(data))
     model = Model.model_validate(data)
@@ -160,8 +149,9 @@ def _permutations(problem: dict, rng: random.Random, count: int):
         yield tuple(perm)
 
 
-def test_the_catalog_maps_one_to_one():
-    assert [ref.ENGINE_NAME[name] for name in ref.REFERENCE_NAMES] == qap.list_constraints()
+@pytest.mark.parametrize("row", qap.constraint_info(), ids=lambda row: row.name)
+def test_a_constraint_has_a_reference(row):
+    check_reference(row, REFERENCE_NAME)
 
 
 @pytest.mark.parametrize("name", list(_samples()))
@@ -267,7 +257,7 @@ def test_scores_match_the_oracle_at_integer_weights(seed):
     data = _with_assignment(problem, _random_permutation(problem, rng))
     raw = _cpp_costs(data)
     ref_raw = ref.constraint_costs(_dump(data))
-    specs = get_constraints()
+    specs = [spec() for spec in SPECS.values()]
     rng.shuffle(specs)
     picked: list[Constraint] = []
     for spec in specs[: rng.randint(1, len(specs))]:

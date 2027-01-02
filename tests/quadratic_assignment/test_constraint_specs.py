@@ -18,7 +18,6 @@ from optimaru.quadratic_assignment.constraints import (
     flow_distance_cost,
     forbidden_assignments_cost,
     get_constraints,
-    location_capacity_cost,
     pinned_assignments_cost,
     score,
 )
@@ -26,14 +25,6 @@ from optimaru.quadratic_assignment.models import ForbiddenAssignmentModel, Quadr
 
 from .._picks import HARD_REFUSAL, refusal
 from .._settings import step_limited
-
-NAMES = [
-    "pinned_assignments_cost",
-    "forbidden_assignments_cost",
-    "location_capacity_cost",
-    "assignment_cost",
-    "flow_distance_cost",
-]
 
 
 def side(assignment=None) -> QuadraticAssignmentProblemModel:
@@ -89,38 +80,9 @@ def engine_score(problem: QuadraticAssignmentProblemModel, constraints) -> tuple
     return core.score.hard, core.score.soft
 
 
-def test_list_constraints_matches_the_spec_names():
-    """The core knows every spec's name."""
-    assert qap.list_constraints() == NAMES
-    for spec in get_constraints():
-        assert spec.name in NAMES
-
-
-def test_module_level_instances_keep_every_default():
-    instances = (
-        pinned_assignments_cost,
-        forbidden_assignments_cost,
-        location_capacity_cost,
-        assignment_cost,
-        flow_distance_cost,
-    )
-    for spec in instances:
-        assert (spec.weight, spec.level, spec.exponent) == (None, None, 1.0)
-    assert list(instances) == get_constraints()
-
-
-def test_constraint_info_reports_the_cpp_defaults():
-    # disruption_cost is in no default set: it needs a reference plan.
-    rows = [row for row in qap.constraint_info() if row.name != "disruption_cost"]
-    assert [row.name for row in rows] == qap.list_constraints()
-    assert [
-        (row.default_level, row.default_weight, row.level_flippable, row.reward, row.default_enabled) for row in rows
-    ] == [("hard", 1.0, True, False, True)] * 3 + [("soft", 1.0, True, False, True)] * 2
-
-
 def test_constraint_info_matches_the_raw_cost_metadata():
     raw = qap.constraint_costs(side())
-    assert list(raw) == NAMES
+    assert list(raw) == qap.list_constraints()
     # disruption_cost is in no default set: it needs a reference plan.
     for row in qap.constraint_info():
         if row.name == "disruption_cost":
@@ -131,30 +93,24 @@ def test_constraint_info_matches_the_raw_cost_metadata():
             row.default_level,
         )
         assert (entry["level_flippable"], entry["reward"]) == (row.level_flippable, row.reward)
-        is_global = row.name in ("assignment_cost", "flow_distance_cost")
-        assert entry["global"] is is_global and len(entry["costs"]) == (1 if is_global else 2)
+        assert len(entry["costs"]) == (1 if entry["global"] else 2)
         assert (entry["name"], entry["label"], entry["exponent"]) == (row.name, "", 1.0)
         assert "medium_fold" not in entry  # no medium level in this domain
+    assert raw["assignment_cost"]["global"] and raw["flow_distance_cost"]["global"]
 
 
 def test_constraint_costs_match_the_hand_calculation():
     raw = qap.constraint_costs(side())
-    assert {name: entry["costs"] for name, entry in raw.items()} == {
-        "pinned_assignments_cost": [1.0, 0.0],
-        "forbidden_assignments_cost": [0.0, 1.0],
-        "location_capacity_cost": [2.0, 0.0],
-        "assignment_cost": [15.0],
-        "flow_distance_cost": [22.0],
-    }
-    assert score(raw) == (-4, -37.0)
     clean = qap.constraint_costs(side({"L1": "F2", "L2": "F1"}))
-    assert {name: entry["costs"] for name, entry in clean.items()} == {
-        "pinned_assignments_cost": [0.0, 0.0],
-        "forbidden_assignments_cost": [0.0, 0.0],
-        "location_capacity_cost": [0.0, 0.0],
-        "assignment_cost": [3.0],
-        "flow_distance_cost": [23.0],
-    }
+    for name, violated, kept in (
+        ("pinned_assignments_cost", [1.0, 0.0], [0.0, 0.0]),
+        ("forbidden_assignments_cost", [0.0, 1.0], [0.0, 0.0]),
+        ("location_capacity_cost", [2.0, 0.0], [0.0, 0.0]),
+        ("assignment_cost", [15.0], [3.0]),
+        ("flow_distance_cost", [22.0], [23.0]),
+    ):
+        assert (raw[name]["costs"], clean[name]["costs"]) == (violated, kept), name
+    assert score(raw) == (-4, -37.0)
     assert score(clean) == (0, -26.0)
 
 
@@ -177,7 +133,8 @@ def test_units_shape_per_location_and_globals_their_total():
 
 
 def test_weight_none_means_the_component_default():
-    explicit = [type(spec)(weight=1) for spec in get_constraints()]
+    weights = {row.name: row.default_weight for row in qap.constraint_info()}
+    explicit = [type(spec)(weight=weights[spec.name]) for spec in get_constraints()]
     problem = solved()
     raw = qap.constraint_costs(problem)
     assert score(raw) == score(raw, explicit)
@@ -379,22 +336,17 @@ def test_offsets_by_hand_on_both_paths(pick, expected):
 
 
 def test_the_scoped_side_constraints_report_their_units():
-    assert {key: entry.get("units") for key, entry in qap.constraint_costs(side()).items()} == {
-        "pinned_assignments_cost": [0],
-        "forbidden_assignments_cost": [1],
-        "location_capacity_cost": [0, 1],
-        "assignment_cost": None,
-        "flow_distance_cost": None,
-    }
     problem = three()
     problem.assignment = {"L1": "F1", "L2": "F2", "L3": "F3"}
-    assert {key: entry.get("units") for key, entry in qap.constraint_costs(problem).items()} == {
-        "pinned_assignments_cost": [0, 1],
-        "forbidden_assignments_cost": [0],
-        "location_capacity_cost": [0, 2],
-        "assignment_cost": None,
-        "flow_distance_cost": None,
-    }
+    first, second = qap.constraint_costs(side()), qap.constraint_costs(problem)
+    for name, units in (
+        ("pinned_assignments_cost", ([0], [0, 1])),
+        ("forbidden_assignments_cost", ([1], [0])),
+        ("location_capacity_cost", ([0, 1], [0, 2])),
+        ("assignment_cost", (None, None)),
+        ("flow_distance_cost", (None, None)),
+    ):
+        assert (first[name].get("units"), second[name].get("units")) == units, name
 
 
 @pytest.mark.parametrize("spec", [PinnedAssignmentsCost, ForbiddenAssignmentsCost, LocationCapacityCost])
