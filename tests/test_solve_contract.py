@@ -403,3 +403,16 @@ def test_solve_request_is_solve_with_the_request_settings(use_case):
 def _model_of(module, problem):
     model_class = _request_class(module.__name__.rsplit(".", 1)[1]).model_fields["model_input"].annotation
     return model_class.from_core(problem)
+
+
+@pytest.mark.parametrize("use_case", optimaru.__all__)
+def test_every_move_keeps_the_score_right(use_case):
+    """All moves of `move/custom/` on, those that are off by default too, with every score checked."""
+    module = use_case_module(use_case)
+    config = step_limited(module, 2_000)
+    for name in dir(config.custom_moves):
+        if isinstance(getattr(config.custom_moves, name), bool):
+            setattr(config.custom_moves, name, True)
+    config.run.random_seed = 1
+    config.run.full_assert = True
+    module.solve(small_problem(use_case), config=config)
