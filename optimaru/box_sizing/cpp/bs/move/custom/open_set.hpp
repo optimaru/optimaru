@@ -1,5 +1,5 @@
-#ifndef BS_MOVE_CUSTOM_OPEN_SET_MOVE_HPP
-#define BS_MOVE_CUSTOM_OPEN_SET_MOVE_HPP
+#ifndef BS_MOVE_CUSTOM_OPEN_SET_HPP
+#define BS_MOVE_CUSTOM_OPEN_SET_HPP
 
 #include <algorithm>
 #include <memory>
@@ -36,6 +36,13 @@ public:
     }
 
 protected:
+    // For a move's from(context). Null with one candidate: nothing to decide.
+    template <typename Move, typename Context>
+    static std::unique_ptr<Move> makeFor(const Context& context) {
+        if (context.problem.boxCount() < 2) return nullptr;
+        return std::make_unique<Move>(context.ranking);
+    }
+
     // Reads the current solution: the parcels per box, the sizes in use, and the plan, which starts
     // as the sizes in use.
     void census(const BoxSizingProblem& problem) {
@@ -156,4 +163,4 @@ private:
 
 }  // namespace bs
 
-#endif  // BS_MOVE_CUSTOM_OPEN_SET_MOVE_HPP
+#endif  // BS_MOVE_CUSTOM_OPEN_SET_HPP

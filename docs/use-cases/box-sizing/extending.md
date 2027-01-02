@@ -3,16 +3,18 @@
 Add a constraint to box sizing in six steps, from a change in Python to one that every solve uses by default.
 Each step is complete by itself: stop at the first one that does what you need.
 The engine's contracts are in [Extending a use case](../../extending.md);
-the model and its eight constraints are in the [guide](README.md).
+the model and its constraints are in the [guide](README.md).
 
 | Step | What you do | What it touches |
 | --- | --- | --- |
 | [1](#1-change-a-constraint-that-exists) | Reweight, drop, re-level or shape a constraint that exists | a Python call |
-| [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header, two lines of C++, one Python class |
-| [3](#3-check-it) | Prove it right | two C++ test cases, four checks that count or list the catalog |
+| [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header, one Python class |
+| [3](#3-check-it) | Prove it right | one test file, one row in the guide |
 | [4](#4-make-it-cheaper-per-move) | Cut what it costs per move | the header |
-| [5](#5-put-it-on-the-default-path) | Turn it on by default | the weight, the term in the full recompute |
+| [5](#5-turn-it-on-by-default) | Turn it on by default | the weight, the scores the tests state |
 | [6](#6-measure) | Show what it costs and what it buys | no code |
+
+You write no name into a list. The build makes the lists of constraints and moves from the files (`scripts/catalog.py`), in the order of the file names. Bin packing works the same way, and the draft pull request [Example of adding a cost](https://github.com/optimaru/optimaru/pull/376) shows all the files there.
 
 The example is `looseFitCost`: the shipments that leave in a box less than half full.
 
@@ -21,7 +23,7 @@ The example is `looseFitCost`: the shipments that leave in a box less than half 
 - The score is kept per **unit**: one candidate box. Its **members** are the parcels that ship in it. A parcel without a box (`-1`) is in no unit and scores nothing.
 - A change moves one parcel. The moves on the set of sizes (`CloseBoxMove`, `OpenBoxMove`, `SwapBoxMove`) move many parcels in one batch.
 - Every solve searches on an assembly of the components in `cpp/bs/score/constraint/`: the default one, `defaultConstraints()`, or the ones you pass as `constraints=`.
-- A default solve reports the score of the full recompute, `ScoreCalculator::score()` in [`score_calculator.cpp`](../../../optimaru/box_sizing/cpp/bs/score/calculation/score_calculator.cpp): the default constraints written out by hand. `bs_plugin_test` checks that both give the same score.
+- The full recompute, `ScoreCalculator::score()` in [`score_calculator.cpp`](../../../optimaru/box_sizing/cpp/bs/score/calculation/score_calculator.cpp), scores a finished assignment with the same components, built from nothing. The tests compare the incremental score with it.
 
 ## 1. Change a constraint that exists
 
@@ -106,15 +108,7 @@ Rules for the component:
 - `problem.parcelVolume`, `problem.boxVolume` and the sorted sides are built once by `ScoreCalculator::prepare()`.
 - A number that callers set, such as the half here, belongs on the problem: a field in `model/domain.hpp`, read in `bindings.cpp`, carried by `models.py`, with a row in `parameter_uses()`.
 
-**2. The assembly**, `cpp/bs/constraints.hpp`: include the header, add its row to the comment that lists the set, and add one line to `defaultConstraints()`, after `ShippingCost`:
-
-```cpp
-    assembly.emplace<LooseFitCost>();
-```
-
-Python sees only constraints listed here. At weight 0 it changes no default score.
-
-**3. The Python spec**, `optimaru/box_sizing/_constraints/loose_fit_cost.py`:
+**2. The Python spec**, `optimaru/box_sizing/_constraints/loose_fit_cost.py`:
 
 ```python
 from ..._constraint import Constraint
@@ -136,7 +130,7 @@ class LooseFitCost(Constraint):
     )
 ```
 
-**4. Its default instance**, in `optimaru/box_sizing/constraints.py`: the import `from ._constraints.loose_fit_cost import LooseFitCost`, `loose_fit_cost = LooseFitCost()` with the other instances, that instance in `_DEFAULTS` after `shipping_cost` (the order of the catalog), and both names in `__all__`.
+The file name is the class name in snake_case, for the header too. At weight 0 the constraint changes no default score and costs a move nothing.
 
 Build and use it:
 
@@ -144,6 +138,8 @@ Build and use it:
 export OPTIMARU_USE_CASES=box_sizing
 uv sync                                    # rebuilds optimaru.box_sizing._core
 ```
+
+The build also rewrites `optimaru/box_sizing/_catalog.py`, which imports the class and makes its instance `loose_fit_cost`. Commit that file with yours.
 
 ```python
 from optimaru.box_sizing.constraints import LooseFitCost, get_constraints
@@ -162,43 +158,67 @@ print(sum(bs.constraint_costs(problem, picks)["loose_fit_cost"]["costs"]), probl
 
 This leaves 2,615 of the 3,424 shipments loose and ships 20,976 litres of air. A default solve of the same length leaves 2,752 loose and ships 20,055 litres. At a tenth of the weight nothing changes.
 
-The start and the moves do not price the new constraint; they only see the whole score. That is enough for a cost that mostly pulls the same way as the volume. For one that pulls another way, see [step 5](#5-put-it-on-the-default-path), the prices.
+The start and the moves do not price the new constraint; they only see the whole score. That is enough for a cost that mostly pulls the same way as the volume. For one that pulls another way, see [step 5](#5-turn-it-on-by-default), the prices.
 
 ## 3. Check it
 
-**A case worked out by hand**, in `verifyRawCostsByHand()` of `tests/box_sizing/cpp/bs_plugin_test.cpp`, with one case that costs and one that costs 0:
+**A test file of its own**, `tests/box_sizing/test_loose_fit_cost.py`: cases worked out by hand, one of them free of cost, and a solve that compares every score with a full recompute.
 
-```cpp
-    {
-        // B0 holds 6,000,000 mm3: 1,000,000 is loose, 3,000,000 is not. In B1 (24,000,000),
-        // 12,000,000 is not loose either.
-        BoxSizingProblem p = twoBoxes();
-        addParcel(p, 100, 100, 100, 0, /*quantity*/ 4);
-        addParcel(p, 300, 100, 100, 0, /*quantity*/ 1);
-        addParcel(p, 400, 300, 100, 1, /*quantity*/ 7);
-        check(rawCosts(p, "looseFitCost") == std::vector<double>{4.0, 0.0},
-              "looseFitCost: four shipments fill less than half of B0; none in B1");
-        p.parcels[0].box = -1;
-        check(rawCosts(p, "looseFitCost") == std::vector<double>{0.0, 0.0},
-              "looseFitCost: every shipment fills at least half of its box");
-    }
+```python
+"""loose_fit_cost: worked out by hand, and its incremental score against a full recompute."""
+
+import pytest
+
+import optimaru.box_sizing as bs
+from optimaru.box_sizing.constraints import LooseFitCost, get_constraints
+
+from .._settings import step_limited
+
+
+def problem(boxes):
+    """B0 holds 6,000,000 and B1 24,000,000. `loose` (1,000,000, x4), `half` (3,000,000) and `flat` (12,000,000, x7)."""
+    return bs.BoxSizingProblem(
+        [bs.Box("B0", 300, 200, 100), bs.Box("B1", 400, 300, 200)],
+        [
+            bs.Parcel(name, *sides, quantity=quantity, box=box)
+            for (name, sides, quantity), box in zip(
+                [("loose", (100, 100, 100), 4), ("half", (300, 100, 100), 1), ("flat", (400, 300, 100), 7)], boxes
+            )
+        ],
+    )
+
+
+@pytest.mark.parametrize(
+    ("boxes", "costs"),
+    [
+        ([0, 0, 1], [4, 0]),  # a parcel of exactly half its box is not loose
+        ([1, 1, 1], [0, 5]),
+        ([-1, 0, 1], [0, 0]),
+    ],
+)
+def test_the_cost_by_hand(boxes, costs):
+    assert bs.constraint_costs(problem(boxes), [LooseFitCost(weight=5)])["loose_fit_cost"]["costs"] == costs
+
+
+def test_a_solve_keeps_the_score_right():
+    others = [spec for spec in get_constraints() if spec.name != "loose_fit_cost"]
+    picks = [*others, LooseFitCost(weight=10_000_000)]
+    solved = bs.solve(problem([-1] * 3), config=step_limited(bs, 2_000), constraints=picks, full_assert=True)
+    # 4 loose ones and the air: 4 x 5,000,000 + 3,000,000 + 7 x 12,000,000.
+    assert (solved.score.hard, solved.score.soft) == (0, -(4 * 10_000_000 + 107_000_000))
 ```
 
 ```sh
+uv run pytest -q tests/box_sizing tests/test_constraints_contract.py
 cmake -B build -DOPTIMARU_USE_CASES=box_sizing && cmake --build build -j
-ctest --test-dir build --output-on-failure
+ctest --test-dir build --output-on-failure        # bs_test and bs_plugin_test
 ```
 
-**The lists of constraints.** Four checks fail until you add the ninth:
+The other tests find the new constraint by themselves. `bs_plugin_test` walks at random with every constraint at a weight and compares each box's cost with a fresh calculation.
 
-| File | What to add |
-| --- | --- |
-| `tests/box_sizing/cpp/bs_plugin_test.cpp`, `verifyCatalog()` | the count of 8, the row `rowIs<LooseFitCost>(rows[6], "looseFitCost", soft, 0.0, false)`, and the two globals one row down |
-| `tests/box_sizing/test_constraint_specs.py` | `NAMES`; the row `("soft", 0.0, True, False, False)` in `test_constraint_info_reports_the_cpp_defaults`; the instance in `test_module_level_instances_keep_every_default` |
-| [README.md](README.md) | the row in the constraint table, equal to `bs.constraint_info()` |
-| `_core.pyi`, `examples/box-sizing.ipynb` | the docstrings of `list_constraints()` and `constraint_info()`; the notebook's output |
+**The row in the guide.** Add one to the constraint table of [README.md](README.md), equal to `bs.constraint_info()`, and a line to `CHANGELOG.md`.
 
-**Incremental against full.** Solve with every score checked against a full recompute. A move that leaves the score stale raises `RuntimeError` ("Score corruption: ..."):
+**On a problem of your own**, solve with every score checked the same way. A move that leaves the score stale raises `RuntimeError` ("Score corruption: ..."):
 
 ```python
 config = bs.SolverConfig()
@@ -206,7 +226,7 @@ config.stop.step_limit = 5_000
 bs.solve(build_problem(200), config=config, random_seed=1, constraints=picks, full_assert=True)
 ```
 
-Give the constraint a weight here, as `picks` does. At weight 0 a wrong value scores the same. To keep the check, add the constraint to the picks of `test_full_assert_solves_with_repeats_and_offsets`.
+Give the constraint a weight here, as `picks` does. At weight 0 a wrong value scores the same.
 
 ## 4. Make it cheaper per move
 
@@ -239,39 +259,22 @@ It is exactly `cost(with the parcel) - cost(without it)`, which the `full_assert
 
 [Adding a cost](../../adding-a-cost.md#2-the-component) says what each of these functions promises.
 
-## 5. Put it on the default path
+## 5. Turn it on by default
 
-Do this when every solve should use the constraint. `bs_plugin_test` fails from the moment the weight is not 0 until the full recompute adds the constraint too.
+Do this when every solve should use the constraint.
 
 **1. The weight**, in the component: `static constexpr double kDefaultWeight = 10000000.0;` (ten litres of air per loose shipment).
 
-**2. The term**, in `cpp/bs/score/calculation/score_calculator.cpp`. Include the header, keep the total per box, and add it after the box's cost. The recompute adds box by box in the order of the assembly, so that a fractional `cost` gives the same double on both:
-
-```cpp
-    std::vector<std::int64_t> looseOfBox(boxCount, 0);
-    const LooseFitCost looseFit;
-```
-
-```cpp
-        looseOfBox[box] += static_cast<std::int64_t>(looseFit.term(problem, p, box));
-```
-
-```cpp
-        soft += LooseFitCost::kDefaultWeight * static_cast<double>(looseOfBox[b]);
-```
-
-A constraint over the boxes in use is counted the way `boxTypeLimitCost` is, from the boxes that hold a parcel or are required.
-
-**3. The prices.** The start and the moves price a size in [`model/pricing.hpp`](../../../optimaru/box_sizing/cpp/bs/model/pricing.hpp):
+**2. The prices.** The start and the moves price a size in [`model/pricing.hpp`](../../../optimaru/box_sizing/cpp/bs/model/pricing.hpp):
 
 - A cost that is one number per box is a term of `BoxRanking::unitPrice`.
 - A cost that depends on the parcel too, such as this one, joins the group key and the group's price in `BoxRanking::of`, as `shippingCost` does (`perGroup`, `orderOf`, `priceOf`).
 - Left out, the search still judges every step by the whole score.
 
-**4. What states a score at the defaults**, and changes with it
+**3. What states a score at the defaults** changes with it:
 
-- Expected scores in `bs_test.cpp` (the swap move's case and the optima of the small instances), `bs_plugin_test.cpp` (`verifyOverrides()`, the catalog row, `info()`), `test_models.py`, `test_initial_solution.py` and `test_solve.py`.
-- The tables, the score formula and the counts in [README.md](README.md), [python.md](python.md), `constraints.py`, `__init__.py`, `_core.pyi`, `domain.hpp`, `score_calculator.hpp` and `common.hpp`.
+- Expected scores in the C++ and Python tests, and the optima of the small instances in `bs_test.cpp`.
+- The constraint table and the score formula in [README.md](README.md) and [python.md](python.md), the C++ comments and the Python docstrings.
 - The CP-SAT model of the benchmark, `benchmarks/box-sizing/cpsat/box_sizing_cpsat/model.py`: the same term in the price of a (group, box) pair, and a row in its tests. Without it the benchmark compares two objectives.
 - The benchmark's published results, the figures of [Search](README.md#search) and `CHANGELOG.md`.
 
@@ -304,13 +307,13 @@ Measured on 1,000 parcel sizes and 24 boxes (optimaru 0.20.0, one thread of an A
 
 | Solve | Rate |
 | --- | ---: |
-| default path, eight constraints | 140 |
-| assembly, eight constraints | 142 |
-| assembly, eight + the example at weight 0 | 141 |
-| assembly, eight + the example at ten litres | 119 |
+| default path, the defaults | 140 |
+| assembly, the defaults | 142 |
+| assembly, the defaults and the example at weight 0 | 141 |
+| assembly, the defaults and the example at ten litres | 119 |
 | assembly, the same with the delta of step 4 | 112 |
-| default path, nine constraints (step 5) | 120 |
-| assembly, nine constraints (step 5) | 118 |
+| default path with the example (step 5) | 120 |
+| assembly with the example (step 5) | 118 |
 
 **What it buys**: solve `build_problem()` with the same `time_limit_seconds` and several seeds, with and without the constraint, and compare. After step 5, `uv run box-sizing-compare --seconds 10 --workers 8` in `benchmarks/box-sizing/cpsat` compares with CP-SAT ([README](../../../benchmarks/box-sizing/README.md)); it solves with the default constraints only.
 
@@ -319,13 +322,12 @@ Measured on 1,000 parcel sizes and 24 boxes (optimaru 0.20.0, one thread of an A
 | File | 2 | 3 | 4 | 5 |
 | --- | --- | --- | --- | --- |
 | `cpp/bs/score/constraint/<subject>_cost.hpp` | new | | a delta, if it pays | weight |
-| `cpp/bs/constraints.hpp` | include, `emplace`, comment row | | | comment row |
-| `_constraints/loose_fit_cost.py`, `constraints.py` | spec; import, instance, `_DEFAULTS`, `__all__` | | | counts in the text |
-| `tests/box_sizing/cpp/bs_plugin_test.cpp` | | cases, count, catalog row | | catalog row, expected scores |
-| `tests/box_sizing/test_constraint_specs.py` | | lists, info row, cases with the constraint picked | | default scores |
-| `docs/use-cases/box-sizing/README.md`, `python.md`, `_core.pyi` | | table row, lists | | defaults, formula |
-| `cpp/bs/score/calculation/score_calculator.cpp` | | | | the term |
-| `tests/box_sizing/cpp/bs_test.cpp`, `tests/box_sizing/test_solve.py`, `test_models.py`, `test_initial_solution.py` | | | | expected scores |
+| `_constraints/<subject>_cost.py` | new | | | "off" in the text |
+| `_catalog.py` | rewritten by the build | | | |
+| `tests/box_sizing/test_<subject>_cost.py` | | new | | expected scores |
+| `docs/use-cases/box-sizing/README.md`, `CHANGELOG.md` | | a row, a line | | defaults, formula |
+| `cpp/bs/model/pricing.hpp` | | | | the price, if the start should follow it |
+| the other tests in `tests/box_sizing/` | | | | expected scores |
 | `benchmarks/box-sizing` | | | | the same term in the CP-SAT model, results |
 
 Moves and the construction are a different subject: [Extending](README.md#extending) in the guide.

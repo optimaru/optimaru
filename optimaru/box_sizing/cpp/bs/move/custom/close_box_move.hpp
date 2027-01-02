@@ -6,7 +6,7 @@
 #include <utility>
 #include <vector>
 
-#include "bs/move/custom/open_set_move.hpp"
+#include "bs/move/custom/open_set.hpp"
 
 namespace bs {
 
@@ -18,6 +18,16 @@ namespace bs {
 // when one of its parcels fits no other candidate.
 class CloseBoxMove final : public OpenSetMove {
 public:
+    static constexpr const char* kSetting = "close_box";
+    static constexpr bool kDefaultOn = true;
+    static constexpr const char* kDescription =
+            "take one size out of use and send its parcels to the cheapest remaining size "
+            "that takes them.";
+
+    template <typename Context>
+    static std::unique_ptr<CloseBoxMove> from(const Context& context) {
+        return makeFor<CloseBoxMove>(context);
+    }
     using OpenSetMove::OpenSetMove;
 
     const char* name() const override { return "closeBox"; }
