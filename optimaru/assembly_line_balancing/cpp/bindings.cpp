@@ -146,13 +146,12 @@ PYBIND11_MODULE(_core, m) {
             "Full recompute of the score at the default constraints (also "
             "stores problem.score).");
 
-    optimaru::python::bind_solver_config(
-            py::class_<Solver::Config>(m, "SolverConfig", py::module_local()))
+    opy::bind_own_moves(opy::bind_solver_config(
+                                py::class_<Solver::Config>(m, "SolverConfig", py::module_local())))
             .def(py::init<>())
             // Weight of the best-improvement descent. 0 = off.
             .def_readwrite("strategies.descent_weight", &Solver::Config::descent_weight)
             .def_readwrite("custom_moves.share", &Solver::Config::custom_move_probability)
-            .def_readwrite("custom_moves.close_station", &Solver::Config::close_station_moves)
             .def_readwrite("moves.change_weight", &Solver::Config::change_weight)
             .def_readwrite("moves.swap_weight", &Solver::Config::swap_weight)
             .def_readwrite("selection.value_recommender_probability",
@@ -176,33 +175,8 @@ PYBIND11_MODULE(_core, m) {
                     },
                     py::arg("problem"), py::arg("constraints") = py::none());
 
-    // Raw costs of the default assembly or of the picks, the names in catalog order (an assembly
-    // has its unit constraints first).
-    m.def(
-            "constraint_costs",
-            [](AssemblyLineBalancingProblem& problem, const py::object& constraints) {
-                ScoreCalculator::prepare(problem);
-                DecomposedCalculator calculator;
-                opy::apply_constraints([] { return defaultConstraints(); }, constraints)
-                        .into(calculator);
-                const py::dict costs = opy::constraint_costs(calculator, problem);
-                py::dict ordered;
-                for (const std::string& name : catalogNames()) {
-                    const std::string python_name = opy::python_name(name);
-                    for (const auto& item : costs) {
-                        if (py::reinterpret_borrow<py::dict>(item.second)["name"]
-                                    .cast<std::string>() == python_name)
-                            ordered[item.first] = item.second;
-                    }
-                }
-                // Picks outside the catalog order (disruption_cost) come last.
-                for (const auto& item : costs) {
-                    if (!ordered.contains(item.first)) ordered[item.first] = item.second;
-                }
-                return ordered;
-            },
-            py::arg("problem"), py::arg("constraints") = py::none(),
-            "Raw per-unit cost of every constraint, before weight/exponent/offset/level.");
+    opy::bind_constraints<AssemblyLineBalancingProblem>(
+            m, "problem", [] { return defaultConstraints(); }, &ScoreCalculator::prepare);
 
     // A value is a station index.
     opy::PlacementNames<AssemblyLineBalancingProblem> names;
@@ -216,18 +190,4 @@ PYBIND11_MODULE(_core, m) {
             opy::placement_objective<AssemblyLineBalancingProblem>(
                     [] { return defaultConstraints(); }, &ScoreCalculator::prepare),
             names);
-
-    m.def(
-            "list_constraints",
-            [] {
-                std::vector<std::string> names;
-                for (const std::string& name : catalogNames())
-                    names.push_back(opy::python_name(name));
-                return names;
-            },
-            "Constraint names available to optimaru.assembly_line_balancing.constraints.");
-
-    // The catalog's rows are in catalog order; info() of an assembly has the unit constraints
-    // first.
-    opy::detail::bind_info_rows(m, [] { return catalogRows(); });
 }

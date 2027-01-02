@@ -11,7 +11,7 @@
 
 namespace alb {
 
-// Bases of the ten constraints. A unit is a station and its members are the tasks on it; an
+// Bases of the constraints. A unit is a station and its members are the tasks on it; an
 // unassigned task is in no unit and costs nothing. Costs per station are unit constraints; costs
 // across stations are globals with one total, updated per task that joins or leaves a station.
 //
@@ -59,7 +59,7 @@ struct PerTaskConstraint : AlbUnitConstraint {
     }
 };
 
-// Base of the four globals: their totals follow from joins and leaves alone.
+// Base of the globals here: their totals follow from joins and leaves alone.
 using MemberChangeGlobalConstraint =
         optimaru::MemberChangeGlobalConstraint<AssemblyLineBalancingProblem>;
 

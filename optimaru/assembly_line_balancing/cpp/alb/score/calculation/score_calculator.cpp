@@ -3,58 +3,16 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
-#include <set>
 #include <stdexcept>
 #include <string>
 #include <vector>
 
-#include "alb/score/constraint/different_station_pairs_cost.hpp"
-#include "alb/score/constraint/fixed_task_stations_cost.hpp"
-#include "alb/score/constraint/forbidden_task_stations_cost.hpp"
-#include "alb/score/constraint/max_stations_cost.hpp"
-#include "alb/score/constraint/same_station_groups_cost.hpp"
-#include "alb/score/constraint/station_capacity_cost.hpp"
-#include "alb/score/constraint/task_precedence_cost.hpp"
-#include "alb/score/constraint/task_station_bounds_cost.hpp"
-#include "alb/score/constraint/used_stations_cost.hpp"
-#include "alb/score/constraint/workload_imbalance_cost.hpp"
+#include "alb/constraints.hpp"
 #include "optimaru/utils/unique_ids.hpp"
 
 namespace alb {
 
 namespace {
-
-// The components' own default weights. They are integral, so the score is computed exactly, in
-// int64.
-template <typename Component>
-constexpr std::int64_t weightOf() {
-    return static_cast<std::int64_t>(Component::kDefaultWeight);
-}
-
-static_assert(weightOf<StationCapacityCost>() == StationCapacityCost::kDefaultWeight &&
-                      weightOf<TaskPrecedenceCost>() == TaskPrecedenceCost::kDefaultWeight &&
-                      weightOf<MaxStationsCost>() == MaxStationsCost::kDefaultWeight &&
-                      weightOf<TaskStationBoundsCost>() == TaskStationBoundsCost::kDefaultWeight &&
-                      weightOf<FixedTaskStationsCost>() == FixedTaskStationsCost::kDefaultWeight &&
-                      weightOf<ForbiddenTaskStationsCost>() ==
-                              ForbiddenTaskStationsCost::kDefaultWeight &&
-                      weightOf<SameStationGroupsCost>() == SameStationGroupsCost::kDefaultWeight &&
-                      weightOf<DifferentStationPairsCost>() ==
-                              DifferentStationPairsCost::kDefaultWeight &&
-                      weightOf<UsedStationsCost>() == UsedStationsCost::kDefaultWeight &&
-                      weightOf<WorkloadImbalanceCost>() == WorkloadImbalanceCost::kDefaultWeight,
-              "the full recompute assumes integral default weights");
-static_assert(StationCapacityCost::kDefaultLevel == optimaru::Level::Hard &&
-                      TaskPrecedenceCost::kDefaultLevel == optimaru::Level::Hard &&
-                      MaxStationsCost::kDefaultLevel == optimaru::Level::Hard &&
-                      TaskStationBoundsCost::kDefaultLevel == optimaru::Level::Hard &&
-                      FixedTaskStationsCost::kDefaultLevel == optimaru::Level::Hard &&
-                      ForbiddenTaskStationsCost::kDefaultLevel == optimaru::Level::Hard &&
-                      SameStationGroupsCost::kDefaultLevel == optimaru::Level::Hard &&
-                      DifferentStationPairsCost::kDefaultLevel == optimaru::Level::Hard &&
-                      UsedStationsCost::kDefaultLevel == optimaru::Level::Soft &&
-                      WorkloadImbalanceCost::kDefaultLevel == optimaru::Level::Soft,
-              "the full recompute assumes these default levels");
 
 void requireIndex(int index, int count, const char* what) {
     if (index < 0 || index >= count) {
@@ -153,80 +111,13 @@ void ScoreCalculator::prepare(AssemblyLineBalancingProblem& problem) {
     problem.prepared = true;
 }
 
-RawCosts ScoreCalculator::rawCosts(AssemblyLineBalancingProblem& problem) {
-    if (!problem.prepared) prepare(problem);
-
-    RawCosts raw;
-    int top = -1;
-    for (const Task& task : problem.tasks) top = std::max(top, task.station);
-    std::vector<std::int64_t> load(static_cast<std::size_t>(top + 1), 0);
-
-    for (int t = 0; t < problem.taskCount(); ++t) {
-        const Task& task = problem.tasks[t];
-        const int s = task.station;
-        if (s < 0) continue;  // unassigned: contributes nothing
-        load[s] += task.duration;
-        if (problem.maxStations) raw.maxStationsCost += std::max(0, s - *problem.maxStations + 1);
-        raw.taskStationBoundsCost += std::max(0, task.minStation - s);
-        if (task.maxStation) raw.taskStationBoundsCost += std::max(0, s - *task.maxStation);
-        if (task.fixedStation && *task.fixedStation != s) ++raw.fixedTaskStationsCost;
-        const std::vector<int>& forbidden = problem.forbiddenSorted[t];
-        if (std::binary_search(forbidden.begin(), forbidden.end(), s))
-            ++raw.forbiddenTaskStationsCost;
-    }
-
-    std::int64_t heaviest = 0;
-    std::int64_t lightest = 0;
-    for (std::int64_t stationLoad : load) {
-        raw.stationCapacityCost += std::max<std::int64_t>(0, stationLoad - problem.cycleTime);
-        if (stationLoad > 0) {
-            heaviest = raw.usedStationsCost == 0 ? stationLoad : std::max(heaviest, stationLoad);
-            lightest = raw.usedStationsCost == 0 ? stationLoad : std::min(lightest, stationLoad);
-            ++raw.usedStationsCost;
-        }
-    }
-    raw.workloadImbalanceCost = heaviest - lightest;
-
-    for (const Precedence& arc : problem.precedences) {
-        const int before = problem.tasks[arc.before].station;
-        const int after = problem.tasks[arc.after].station;
-        if (before >= 0 && after >= 0 && before > after) ++raw.taskPrecedenceCost;
-    }
-
-    for (const std::vector<int>& members : problem.groupMembers) {
-        std::set<int> stations;
-        for (int task : members) {
-            if (problem.tasks[task].station >= 0) stations.insert(problem.tasks[task].station);
-        }
-        if (stations.size() > 1)
-            raw.sameStationGroupsCost += static_cast<std::int64_t>(stations.size()) - 1;
-    }
-
-    for (const TaskPair& pair : problem.differentStationPairs) {
-        const int first = problem.tasks[pair.first].station;
-        if (first >= 0 && first == problem.tasks[pair.second].station)
-            ++raw.differentStationPairsCost;
-    }
-    return raw;
-}
-
 Score ScoreCalculator::score(AssemblyLineBalancingProblem& problem) {
-    const RawCosts raw = rawCosts(problem);
-    Score score;
-    score.hard = -(weightOf<StationCapacityCost>() * raw.stationCapacityCost +
-                   weightOf<TaskPrecedenceCost>() * raw.taskPrecedenceCost +
-                   weightOf<MaxStationsCost>() * raw.maxStationsCost +
-                   weightOf<TaskStationBoundsCost>() * raw.taskStationBoundsCost +
-                   weightOf<FixedTaskStationsCost>() * raw.fixedTaskStationsCost +
-                   weightOf<ForbiddenTaskStationsCost>() * raw.forbiddenTaskStationsCost +
-                   weightOf<SameStationGroupsCost>() * raw.sameStationGroupsCost +
-                   weightOf<DifferentStationPairsCost>() * raw.differentStationPairsCost);
-    // Negate in integer space so a zero penalty prints as 0, not -0.
-    score.soft =
-            static_cast<double>(-(weightOf<UsedStationsCost>() * raw.usedStationsCost +
-                                  weightOf<WorkloadImbalanceCost>() * raw.workloadImbalanceCost));
-    problem.score = score;
-    return score;
+    if (!problem.prepared) prepare(problem);
+    DecomposedCalculator calculator;
+    addDefaultConstraints(calculator);
+    calculator.rebuild(problem);
+    problem.score = calculator.score();
+    return problem.score;
 }
 
 }  // namespace alb

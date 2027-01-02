@@ -21,9 +21,13 @@ using namespace alb_test;
 
 namespace {
 
-RawCosts rawOf(AssemblyLineBalancingProblem p) {
+// Every default constraint's raw total, by name.
+std::map<std::string, double> rawOf(AssemblyLineBalancingProblem p) {
     ScoreCalculator::prepare(p);
-    return ScoreCalculator::rawCosts(p);
+    DecomposedCalculator calculator;
+    addDefaultConstraints(calculator);
+    calculator.rebuild(p);
+    return assemblyTotals(calculator);
 }
 
 Score scoreOf(AssemblyLineBalancingProblem p) {
@@ -33,42 +37,51 @@ Score scoreOf(AssemblyLineBalancingProblem p) {
 
 void verifyConstraints() {
     std::printf("== (a) Per-constraint raw costs by hand ==\n");
-    const RawCosts h = rawOf(fixtureH());
-    check(h.stationCapacityCost == 1,
+    const std::map<std::string, double> h = rawOf(fixtureH());
+    check(h.at("stationCapacityCost") == 1,
           "stationCapacityCost positive: station 3 carries 6 of 5 -> 1");
-    check(h.taskPrecedenceCost == 1, "taskPrecedenceCost positive: A on 1 before B on 0 -> 1");
-    check(h.maxStationsCost == 1, "maxStationsCost positive: D on 3 with max_stations 3 -> 1");
-    check(h.taskStationBoundsCost == 2,
+    check(h.at("taskPrecedenceCost") == 1,
+          "taskPrecedenceCost positive: A on 1 before B on 0 -> 1");
+    check(h.at("maxStationsCost") == 1,
+          "maxStationsCost positive: D on 3 with max_stations 3 -> 1");
+    check(h.at("taskStationBoundsCost") == 2,
           "taskStationBoundsCost positive: B below 1, D above 2 -> 2");
-    check(h.fixedTaskStationsCost == 1, "fixedTaskStationsCost positive: A off its fixed 0 -> 1");
-    check(h.forbiddenTaskStationsCost == 1,
+    check(h.at("fixedTaskStationsCost") == 1,
+          "fixedTaskStationsCost positive: A off its fixed 0 -> 1");
+    check(h.at("forbiddenTaskStationsCost") == 1,
           "forbiddenTaskStationsCost positive: A on 1, listed twice -> 1");
-    check(h.sameStationGroupsCost == 1, "sameStationGroupsCost positive: {B, A, C} on {0, 1} -> 1");
-    check(h.differentStationPairsCost == 2,
+    check(h.at("sameStationGroupsCost") == 1,
+          "sameStationGroupsCost positive: {B, A, C} on {0, 1} -> 1");
+    check(h.at("differentStationPairsCost") == 2,
           "differentStationPairsCost positive: (A, C) together + self-pair (B, B) -> 2");
-    check(h.usedStationsCost == 3, "usedStationsCost positive: stations 0, 1, 3 -> 3");
-    check(h.workloadImbalanceCost == 3, "workloadImbalanceCost positive: loads 3 / 5 / 6 -> 3");
+    check(h.at("usedStationsCost") == 3, "usedStationsCost positive: stations 0, 1, 3 -> 3");
+    check(h.at("workloadImbalanceCost") == 3,
+          "workloadImbalanceCost positive: loads 3 / 5 / 6 -> 3");
     check(sameScore(scoreOf(fixtureH()), Score{-10, -3.0}),
           "fixture H default score -10hard/-3soft");
 
-    const RawCosts z = rawOf(fixtureZ());
-    check(z.stationCapacityCost == 0, "stationCapacityCost zero: loads 5 / 5 on cycle 5");
-    check(z.taskPrecedenceCost == 0, "taskPrecedenceCost zero: A, C on 0 before B, D on 1");
-    check(z.maxStationsCost == 0, "maxStationsCost zero: every task below station 3");
-    check(z.taskStationBoundsCost == 0, "taskStationBoundsCost zero: every task inside its domain");
-    check(z.fixedTaskStationsCost == 0, "fixedTaskStationsCost zero: A and C on their fixed 0");
-    check(z.forbiddenTaskStationsCost == 0,
+    const std::map<std::string, double> z = rawOf(fixtureZ());
+    check(z.at("stationCapacityCost") == 0, "stationCapacityCost zero: loads 5 / 5 on cycle 5");
+    check(z.at("taskPrecedenceCost") == 0, "taskPrecedenceCost zero: A, C on 0 before B, D on 1");
+    check(z.at("maxStationsCost") == 0, "maxStationsCost zero: every task below station 3");
+    check(z.at("taskStationBoundsCost") == 0,
+          "taskStationBoundsCost zero: every task inside its domain");
+    check(z.at("fixedTaskStationsCost") == 0,
+          "fixedTaskStationsCost zero: A and C on their fixed 0");
+    check(z.at("forbiddenTaskStationsCost") == 0,
           "forbiddenTaskStationsCost zero: no forbidden station hit");
-    check(z.sameStationGroupsCost == 0, "sameStationGroupsCost zero: each group on one station");
-    check(z.differentStationPairsCost == 0, "differentStationPairsCost zero: every pair separated");
-    check(z.usedStationsCost == 2, "usedStationsCost on Z: 2 stations");
-    check(z.workloadImbalanceCost == 0, "workloadImbalanceCost zero: loads 5 / 5");
+    check(z.at("sameStationGroupsCost") == 0,
+          "sameStationGroupsCost zero: each group on one station");
+    check(z.at("differentStationPairsCost") == 0,
+          "differentStationPairsCost zero: every pair separated");
+    check(z.at("usedStationsCost") == 2, "usedStationsCost on Z: 2 stations");
+    check(z.at("workloadImbalanceCost") == 0, "workloadImbalanceCost zero: loads 5 / 5");
     check(sameScore(scoreOf(fixtureZ()), Score{0, -2.0}), "fixture Z default score 0hard/-2soft");
 
     AssemblyLineBalancingProblem empty = fixtureH();
     for (Task& t : empty.tasks) t.station = -1;
-    const RawCosts e = rawOf(empty);
-    check(e.usedStationsCost == 0 && e.workloadImbalanceCost == 0,
+    const std::map<std::string, double> e = rawOf(empty);
+    check(e.at("usedStationsCost") == 0 && e.at("workloadImbalanceCost") == 0,
           "usedStationsCost / workloadImbalanceCost zero with no task assigned");
     check(sameScore(scoreOf(empty), Score{0, 0.0}),
           "every task unassigned scores 0: unassigned tasks contribute nothing");
@@ -95,38 +108,37 @@ void verifyEdgeCases() {
     check(far.stationLoads().size() == 8 && far.stationLoads()[7] == 3 &&
                   far.stationLoads()[3] == 0 && far.stationsUsed() == 2,
           "station loads list the empty middle stations");
-    const RawCosts farRaw = ScoreCalculator::rawCosts(far);
-    check(farRaw.maxStationsCost == 0 && farRaw.taskStationBoundsCost == 0,
+    const std::map<std::string, double> farRaw = rawOf(far);
+    check(farRaw.at("maxStationsCost") == 0 && farRaw.at("taskStationBoundsCost") == 0,
           "no max_stations / max_station: no station is too far");
     far.maxStations = 2;
     ScoreCalculator::prepare(far);
-    check(ScoreCalculator::rawCosts(far).maxStationsCost == 6,
-          "max_stations 2, station 7 -> 7 - 2 + 1");
+    check(rawOf(far).at("maxStationsCost") == 6, "max_stations 2, station 7 -> 7 - 2 + 1");
 
     // Duplicate arcs count once per copy; a self-arc never costs.
     AssemblyLineBalancingProblem arcs;
     arcs.cycleTime = 10;
     arcs.tasks = {task("A", 1, 2), task("B", 1, 1)};
     arcs.precedences = {{0, 1}, {0, 1}, {1, 1}};
-    check(rawOf(arcs).taskPrecedenceCost == 2,
+    check(rawOf(arcs).at("taskPrecedenceCost") == 2,
           "a duplicated reversed arc counts twice, a self-arc 0");
 
     // Unassigned endpoints never count.
     AssemblyLineBalancingProblem partial = fixtureH();
     partial.tasks[1].station = -1;  // B
-    const RawCosts pr = rawOf(partial);
-    check(pr.taskPrecedenceCost == 0, "an arc into an unassigned task does not count");
-    check(pr.differentStationPairsCost == 1,
+    const std::map<std::string, double> pr = rawOf(partial);
+    check(pr.at("taskPrecedenceCost") == 0, "an arc into an unassigned task does not count");
+    check(pr.at("differentStationPairsCost") == 1,
           "pairs with an unassigned task (incl. its self-pair) do not count");
-    check(pr.sameStationGroupsCost == 0, "an unassigned member does not split its group");
-    check(pr.taskStationBoundsCost == 1, "an unassigned task is outside no domain");
+    check(pr.at("sameStationGroupsCost") == 0, "an unassigned member does not split its group");
+    check(pr.at("taskStationBoundsCost") == 1, "an unassigned task is outside no domain");
 
     // Overlapping groups: a task in two groups splits both.
     AssemblyLineBalancingProblem overlap;
     overlap.cycleTime = 10;
     overlap.tasks = {task("A", 1, 0), task("B", 1, 1), task("C", 1, 2)};
     overlap.sameStationGroups = {{"x", {0, 1}}, {"y", {1, 2, 0}}};
-    check(rawOf(overlap).sameStationGroupsCost == 3, "groups {A, B} -> 1 and {B, C, A} -> 2");
+    check(rawOf(overlap).at("sameStationGroupsCost") == 3, "groups {A, B} -> 1 and {B, C, A} -> 2");
 
     // prepare() refuses an invalid problem; with `message`, with exactly that text.
     auto refuses = [](AssemblyLineBalancingProblem p, const std::string& message = "") {
@@ -273,79 +285,6 @@ void verifyConstruction() {
     std::printf("\n");
 }
 
-// Walks the default assembly and compares it with the full recompute after every move. Returns the
-// states whose score differs; `totalMismatches` counts the states with a different raw total,
-// `nonZeroStates` those where a constraint is non-zero.
-int randomWalk(AssemblyLineBalancingProblem& p, DecomposedCalculator& calculator, int steps,
-               std::uint64_t seed, int& totalMismatches,
-               std::map<std::string, int>& nonZeroStates) {
-    optimaru::Editor<AssemblyLineBalancingProblem> editor(p, calculator);
-    std::mt19937_64 rng(seed);
-    std::uniform_real_distribution<double> unit(0.0, 1.0);
-    const int n = p.taskCount();
-    const int values = p.stationCount;
-    int mismatches = 0;
-    int printBudget = 3;
-    for (int step = 0; step < steps; ++step) {
-        const double kind = unit(rng);
-        if (kind < 0.55) {
-            const int t = static_cast<int>(rng() % n);
-            const int value = unit(rng) < 0.1 ? -1 : static_cast<int>(rng() % values);
-            editor.assign(t, value);
-        } else if (kind < 0.85) {
-            const int a = static_cast<int>(rng() % n);
-            const int b = static_cast<int>(rng() % n);
-            const int va = p.tasks[a].station;
-            const int vb = p.tasks[b].station;
-            editor.begin_batch();
-            editor.assign(a, vb);
-            editor.assign(b, va);
-            editor.end_batch();
-        } else {
-            // Empty one station in a batch, as CloseStationMove does.
-            const int victim = static_cast<int>(rng() % values);
-            editor.begin_batch();
-            for (int t = 0; t < n; ++t) {
-                if (p.tasks[t].station == victim)
-                    editor.assign(t, static_cast<int>(rng() % values));
-            }
-            editor.end_batch();
-        }
-        AssemblyLineBalancingProblem shadow = p;
-        const Score full = ScoreCalculator::score(shadow);
-        const Score incremental = editor.score();
-        if (!(full == incremental) && ++mismatches <= 3) {
-            std::printf("  MISMATCH @step %d: assembly=%s full=%s\n", step,
-                        incremental.str().c_str(), full.str().c_str());
-        }
-        if (!sameTotals(assemblyTotals(calculator), namedTotals(ScoreCalculator::rawCosts(shadow)),
-                        nonZeroStates, "@step " + std::to_string(step), printBudget))
-            ++totalMismatches;
-    }
-    return mismatches;
-}
-
-void verifyIncremental() {
-    std::printf("== (d) The default assembly == full recompute ==\n");
-    int mismatches = 0;
-    int totalMismatches = 0;
-    std::map<std::string, int> nonZeroStates;
-    for (std::uint64_t seed = 1; seed <= 6; ++seed) {
-        AssemblyLineBalancingProblem p = randomInstance(12 + static_cast<int>(seed), seed);
-        ScoreCalculator::prepare(p);
-        DecomposedCalculator calculator;
-        addDefaultConstraints(calculator);
-        mismatches += randomWalk(p, calculator, 600, 100 + seed, totalMismatches, nonZeroStates);
-    }
-    check(mismatches == 0, "3600 random change / swap / unassign / batch moves, assembly == full");
-    check(totalMismatches == 0,
-          "after every move each constraint's raw total on the assembly == rawCosts()");
-    // workloadImbalanceCost has weight 0, but its raw total is compared too.
-    check(everyConstraintNonZero(nonZeroStates, kNames),
-          "every constraint is non-zero at least once in the walk");
-    std::printf("\n");
-}
-
 bool fullAssertSolve(AssemblyLineBalancingProblem p, const std::string& label) {
     Solver::Config config;
     config.time_limit = std::chrono::seconds(30);
@@ -355,7 +294,6 @@ bool fullAssertSolve(AssemblyLineBalancingProblem p, const std::string& label) {
     config.ruin_recreate_unimproved_step_trigger = 100;
     config.ruin_recreate_polish_steps = 50;
     config.value_recommender_probability = 0.5;
-    config.close_station_moves = true;
     bool corrupted = false;
     try {
         Solver(config).solve(p);
@@ -372,7 +310,7 @@ bool fullAssertSolve(AssemblyLineBalancingProblem p, const std::string& label) {
 }
 
 void verifyFullAssertSolve() {
-    std::printf("== (e) FULL_ASSERT solves ==\n");
+    std::printf("== (d) FULL_ASSERT solves ==\n");
     AssemblyLineBalancingProblem rich = randomInstance(14, 77);
     rich.precedences.clear();  // the construction needs an acyclic graph
     for (int t = 1; t < rich.taskCount(); t += 2) rich.precedences.push_back({t - 1, t});
@@ -382,7 +320,7 @@ void verifyFullAssertSolve() {
 }
 
 void verifySolves() {
-    std::printf("== (f) Solves ==\n");
+    std::printf("== (e) Solves ==\n");
     Solver::Config config;
     config.time_limit = std::chrono::seconds(30);
     config.step_limit = 4000;
@@ -431,7 +369,6 @@ int main() {
     verifyConstraints();
     verifyEdgeCases();
     verifyConstruction();
-    verifyIncremental();
     verifyFullAssertSolve();
     verifySolves();
 
