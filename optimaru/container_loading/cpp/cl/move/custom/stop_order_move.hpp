@@ -30,10 +30,10 @@ public:
     static constexpr const char* kSetting = "stop_order";
     static constexpr bool kDefaultOn = true;
     static constexpr const char* kDescription =
-            "put a container's loading order back in stop blocks, the latest stop first, with one "
-            "change inside one block: an item moved, two swapped, or the block sorted by volume, "
-            "height, base area, depth or at random. Used only when at least two items have an "
-            "unload_order.";
+            "put a container's loading order back in stop blocks, the latest "
+            "stop first, with one change inside one block: an item moved, two "
+            "swapped, or the block sorted by volume, height, base area, depth or "
+            "at random. Used only when at least two items have an unload_order.";
 
     // Null unless at least two items have an unloadOrder.
     template <typename Context>

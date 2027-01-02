@@ -32,9 +32,8 @@ public:
     static constexpr bool kDefaultOn = true;
     static constexpr const char* kDescription =
             "move all items of one of the least filled containers into the others in a single "
-            "step. An "
-            "item moves only where it and everything already there keep a place, within the weight "
-            "limit and without a new stacking or unloading violation.";
+            "step. An item moves only where it and everything already there keep a place, "
+            "within the weight limit and without a new stacking or unloading violation.";
 
     // Null with one container: nowhere to move a load to.
     template <typename Context>

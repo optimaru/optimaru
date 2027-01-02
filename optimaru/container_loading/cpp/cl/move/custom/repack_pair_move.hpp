@@ -37,10 +37,9 @@ public:
     static constexpr const char* kSetting = "repack";
     static constexpr bool kDefaultOn = true;
     static constexpr const char* kDescription =
-            "load the items of two containers in use again, group by group, every second time with "
-            "an "
-            "empty container as a third. A group stays whole wherever a container has room for it. "
-            "Made only when every load comes out without a violation.";
+            "load the items of two containers in use again, group by group, every second time "
+            "with an empty container as a third. A group stays whole wherever a container has "
+            "room for it. Made only when every load comes out without a violation.";
 
     // Null with one container: no second one to load.
     template <typename Context>

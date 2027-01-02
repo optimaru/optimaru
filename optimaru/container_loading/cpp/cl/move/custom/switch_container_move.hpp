@@ -35,8 +35,7 @@ public:
     static constexpr bool kDefaultOn = true;
     static constexpr const char* kDescription =
             "move the load of one container into empty containers of another size or cost that "
-            "cost no "
-            "more, as it is or split over several. Used only when the containers differ.";
+            "cost no more, as it is or split over several. Used only when the containers differ.";
 
     // Null unless two containers differ in size, cost, weight limit or shipping terms.
     template <typename Context>
