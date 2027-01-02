@@ -18,6 +18,7 @@
 #include "fp/score/calculation/score_calculator.hpp"
 #include "fp/solver.hpp"
 #include "fp_fixtures.hpp"
+#include "fp_reference.hpp"
 #include "optimaru/solution/editor.hpp"
 #include "optimaru/testing/check.hpp"
 
@@ -58,9 +59,35 @@ void randomizeLists(PackagingSchedule& s, std::mt19937_64& rng, double poolRate)
     }
 }
 
+void verifyAssemblyParity() {
+    std::printf("== (a) Default assembly == the reference, which uses no component ==\n");
+    PackagingSchedule s = generateDemoData(/*lines*/ 4, /*jobs*/ 30);
+    ScoreCalculator::prepare(s);
+
+    DecomposedCalculator calculator;
+    addDefaultConstraints(calculator);
+
+    std::mt19937_64 rng(99);
+    int mismatches = 0;
+    const int rounds = 200;
+    for (int round = 0; round < rounds; ++round) {
+        randomizeLists(s, rng, /*poolRate*/ 0.10);
+        const Score plugin = scoreWith(calculator, s);
+        const Score recomputed = reference::score(s);
+        if (!sameScore(plugin, recomputed)) {
+            if (++mismatches <= 3) {
+                std::printf("  MISMATCH @round %d: plugin=%s reference=%s\n", round,
+                            plugin.str().c_str(), recomputed.str().c_str());
+            }
+        }
+    }
+    check(mismatches == 0, std::to_string(rounds) + " random list layouts score identically");
+    std::printf("\n");
+}
+
 // constraint_totals() adds up to the score.
 void verifyConstraintTotals() {
-    std::printf("== (a) Per-component totals ==\n");
+    std::printf("== (b) Per-component totals ==\n");
     PackagingSchedule s = generateDemoData(/*lines*/ 4, /*jobs*/ 24);
     ScoreCalculator::prepare(s);
     std::mt19937_64 rng(5);
@@ -92,7 +119,7 @@ void verifyConstraintTotals() {
 }
 
 void verifyOverrides() {
-    std::printf("== (b) Weight / level overrides ==\n");
+    std::printf("== (c) Weight / level overrides ==\n");
     // One operator cleans [10, 70) on line 0 and [30, 90) on line 1: 40 minutes at once. Line 0
     // ends at 170, 100 minutes late.
     PackagingSchedule s = handSchedule(1);
@@ -136,7 +163,7 @@ void verifyOverrides() {
 }
 
 void verifyFullAssertSolve() {
-    std::printf("== (c) FULL_ASSERT solve, every constraint and every move ==\n");
+    std::printf("== (d) FULL_ASSERT solve, every constraint and every move ==\n");
     PackagingSchedule s = generateDemoData(/*lines*/ 3, /*jobs*/ 12);
 
     Solver::Config config;
@@ -184,7 +211,7 @@ std::vector<double> rawCosts(PackagingSchedule& schedule, const std::string& nam
 }
 
 void verifyRawCostsByHand() {
-    std::printf("== (d) Raw costs by hand, positive and zero ==\n");
+    std::printf("== (e) Raw costs by hand, positive and zero ==\n");
     using Costs = std::vector<double>;
     {
         // Line 0: J0 0..200 (deadline 200), J1 200..350 (deadline 250), so 100 late.
@@ -276,7 +303,7 @@ void verifyRawCostsByHand() {
 // The catalog of the default assembly holds the components' constants, and its guards on level and
 // weight hold.
 void verifyCatalog() {
-    std::printf("== (e) Catalog and guards ==\n");
+    std::printf("== (f) Catalog and guards ==\n");
     using optimaru::Level;
     const auto rows = defaultConstraints().info();
     const auto rowIs = [&](const char* name, Level level, double weight, bool is_global) {
@@ -322,7 +349,7 @@ bool levelsAre(const optimaru::DecomposedObjective<PackagingSchedule>::LevelScor
 }
 
 void verifyMediumLevel() {
-    std::printf("== (f) Medium level ==\n");
+    std::printf("== (g) Medium level ==\n");
     // Line 0: J0 0..200 (ideal 200), J1 200..350 (ideal 250), so 100 minutes past the ideal end;
     // one loose 50-minute job; makespan 350^2 = 122500.
     PackagingSchedule s = handSchedule(1);
@@ -407,7 +434,7 @@ void verifyMediumLevel() {
 // Incremental == a fresh assembly with each medium term overridden, over relocations (to the pool
 // too) and reversals.
 void verifyMediumIncremental() {
-    std::printf("== (g) Medium overrides: incremental == fresh ==\n");
+    std::printf("== (h) Medium overrides: incremental == fresh ==\n");
     // `overridden`: the constraint changed (empty for the default assembly), to check that the walk
     // reaches states where it costs something.
     struct Variant {
@@ -517,7 +544,7 @@ void verifyMediumIncremental() {
 // into medium and soft. The last new best is the returned solution, so its report must equal
 // schedule.score.
 void verifyPluginCallbackLevels() {
-    std::printf("== (h) Plugin-path onNewBest levels == schedule.score ==\n");
+    std::printf("== (i) Plugin-path onNewBest levels == schedule.score ==\n");
     PackagingSchedule s = generateDemoData(/*lines*/ 3, /*jobs*/ 18);
 
     Solver::Config config;
@@ -606,7 +633,7 @@ ConstraintAssembly repeatedAssembly() {
 }
 
 void verifyRepeatsAndOffsets() {
-    std::printf("== (i) Repeated components, offset / clip ==\n");
+    std::printf("== (j) Repeated components, offset / clip ==\n");
     {
         PackagingSchedule s = repeatSchedule();
         ConstraintAssembly twice = copyOf("squaredMakespanCost");
@@ -820,6 +847,7 @@ void verifyRepeatsAndOffsets() {
 }  // namespace
 
 int main() {
+    verifyAssemblyParity();
     verifyConstraintTotals();
     verifyOverrides();
     verifyFullAssertSolve();

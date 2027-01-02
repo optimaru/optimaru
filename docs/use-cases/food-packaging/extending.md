@@ -25,6 +25,7 @@ The example is `beforeIdealEndTimeCost`: the minutes a job is done before its id
 - They read one shared context, `LineTimes` ([`line_times.hpp`](../../../optimaru/food_packaging/cpp/fp/score/constraint/line_times.hpp)): one walk of a changed line gives each what it needs, from the first job that is not where it was.
 - Before a move is made, the engine asks what the changed lines would cost (a **move preview**). A rejected move is never written.
 - `calculate_score` builds the same default assembly from nothing. The tests compare the score kept move by move with such a fresh one.
+- `tests/food_packaging/cpp/fp_reference.hpp` counts the default score a second way, without the components. `fp_plugin_test` compares the default assembly with it on random plans.
 
 ## 1. Change a constraint that exists
 
@@ -289,6 +290,7 @@ What each kind of constraint costs:
 
 Do this when every solve should use the constraint. Set the weight in the component: `static constexpr double kDefaultWeight = 1000.0;`. Keep the soft total below 10^10, where the medium level starts. What states a score at the defaults changes with it:
 
+- `score()` in `tests/food_packaging/cpp/fp_reference.hpp`. Add the cost there, without calling the component. `fp_plugin_test` fails until both agree.
 - `test_constraints.py`, `test_models.py` and `test_initial_solution.py` in `tests/food_packaging`: their jobs end before their ideal end times. Add a line for the constraint to `verifyCatalog()` of `fp_plugin_test.cpp`.
 - The tables in [README.md](README.md) and [python.md](python.md), and the formula in `__init__.py`.
 - The published results of [`benchmarks/food-packaging`](../../../benchmarks/food-packaging) and `CHANGELOG.md`. The CP-SAT model of the benchmark stays as it is, because [external-solver](https://github.com/optimaru/external-solver) is frozen. Say so in the pull request: the benchmark then compares two objectives.
@@ -351,6 +353,7 @@ There is no C++ quality bench. To compare the default before and after step 5, s
 | `tests/food_packaging/test_<subject>_cost.py` | | new | | |
 | `docs/use-cases/food-packaging/README.md`, `CHANGELOG.md` | | a row, a line | | defaults |
 | `tests/food_packaging/` | | | | expected scores |
+| `tests/food_packaging/cpp/fp_reference.hpp` | | | | the same cost |
 | `benchmarks/food-packaging` | | | | results |
 
 Moves and the construction are a different subject: [Extending](README.md#extending) in the guide.
