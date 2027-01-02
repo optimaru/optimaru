@@ -18,6 +18,7 @@
 #include "ba/score/calculation/score_calculator.hpp"
 #include "ba/solver.hpp"
 #include "ba_fixtures.hpp"
+#include "ba_reference.hpp"
 #include "optimaru/solution/editor.hpp"
 
 using namespace ba;
@@ -55,6 +56,42 @@ std::vector<std::vector<double>> unitCosts(const DecomposedCalculator& calculato
     return costs;
 }
 
+// The default assembly == the independent scorer, on random plans with some left unassigned.
+void verifyAssemblyParity() {
+    std::printf("== Default assembly == the reference ==\n");
+    BedPlan plan = buildRandomInstance(/*stayCount*/ 30, /*seed*/ 7);
+    ScoreCalculator::prepare(plan);
+
+    DecomposedCalculator calculator;
+    addDefaultConstraints(calculator);
+
+    std::mt19937_64 rng(99);
+    std::uniform_real_distribution<double> unit(0.0, 1.0);
+    int mismatches = 0;
+    const int rounds = 500;
+    for (int round = 0; round < rounds; ++round) {
+        for (Stay& stay : plan.stays) {
+            const double roll = unit(rng);
+            if (roll < 0.05)
+                stay.bed = -1;  // uninitialized
+            else if (roll < 0.15)
+                stay.bed = plan.noBedValue();
+            else
+                stay.bed = static_cast<int>(rng() % plan.bedCount());
+        }
+        const Score plugin = scoreWith(calculator, plan);
+        const Score expected = reference::score(plan);
+        if (!(plugin == expected)) {
+            if (++mismatches <= 3) {
+                std::printf("  MISMATCH @round %d: plugin=%s expected=%s\n", round,
+                            plugin.str().c_str(), expected.str().c_str());
+            }
+        }
+    }
+    check(mismatches == 0, std::to_string(rounds) + " random assignments score identically");
+    std::printf("\n");
+}
+
 // Random change and swap moves through the engine's Editor, to -1 and "no bed" too: the score and
 // every raw cost equal those of an assembly built from nothing.
 void verifyIncremental() {
@@ -73,6 +110,7 @@ void verifyIncremental() {
 
     int mismatches = 0;
     int costMismatches = 0;
+    int referenceMismatches = 0;
     const int steps = 3000;
     for (int step = 0; step < steps; ++step) {
         if (unit(rng) < 0.75) {
@@ -97,11 +135,14 @@ void verifyIncremental() {
                             incremental.str().c_str(), full.str().c_str());
             }
         }
+        BedPlan copy = plan;
+        if (!(ScoreCalculator::score(copy) == reference::score(copy))) ++referenceMismatches;
         if (unitCosts(calculator) != unitCosts(fresh) && ++costMismatches <= 3)
             std::printf("  RAW COST MISMATCH @step %d\n", step);
     }
     check(mismatches == 0, std::to_string(steps) + " random moves, incremental == full recompute");
     check(costMismatches == 0, "every raw cost == a fresh assembly's after each move");
+    check(referenceMismatches == 0, "the default score == the reference after each move");
     std::printf("\n");
 }
 
@@ -1029,6 +1070,7 @@ void verifyNightOccupancyOrder() {
 }
 
 int main() {
+    verifyAssemblyParity();
     verifyIncremental();
     verifyPreviews();
     verifyPartialAssemblies();

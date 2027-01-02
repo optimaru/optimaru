@@ -22,7 +22,7 @@ The example is `unusedRoomEquipmentCost`: the nights a stay spends in a room tim
 
 - The score is kept per **unit**. A unit is one bed, or the "no bed" value; its **members** are the stays assigned to it. A move changes one or two stays, so only the units they leave and join are scored again.
 - Every solve searches on an **assembly**, one component per constraint (`cpp/ba/score/constraint/`): the default one, `defaultConstraints()`, or the ones you pass as `constraints=`.
-- The full recompute, `ScoreCalculator::score()` in `cpp/ba/score/calculation/score_calculator.cpp`, scores a finished plan with the same components, built from nothing. The tests compare the incremental score with it.
+- The full recompute, `ScoreCalculator::score()` in `cpp/ba/score/calculation/score_calculator.cpp`, scores a finished plan with the same components, built from nothing. The tests compare the incremental score with it, and the default one with an independent scorer, [`ba_reference.hpp`](../../../tests/bed_allocation/cpp/ba_reference.hpp).
 
 ## 1. Change a constraint that exists
 
@@ -249,6 +249,7 @@ The example is in the first row and has nothing left to cut.
 Do this when every solve should use the constraint. Set the weight in the component: `static constexpr double kDefaultWeight = 2.0;`. What states a score at the defaults changes with it:
 
 - Expected scores in `tests/bed_allocation/cpp/ba_test.cpp` and in the Python tests. With the example at weight 2, one case of `ba_test` that expected a soft score of 0 gets -12.
+- The independent scorer, `tests/bed_allocation/cpp/ba_reference.hpp`, which `ba_plugin_test` compares the default score with on random plans: add the cost there, written out without the component.
 - The constraint table in [README.md](README.md), the C++ comments and the Python docstrings.
 - The published results of [`benchmarks/bed-allocation`](../../../benchmarks/bed-allocation) and `CHANGELOG.md`. The CP-SAT model of the benchmark stays as it is, because [external-solver](https://github.com/optimaru/external-solver) is frozen. Say so in the pull request: the benchmark then compares two objectives.
 
@@ -307,6 +308,7 @@ uv run --project benchmarks/bed-allocation/cpsat bed-allocation-dump-instances /
 | `_catalog.py` | rewritten by the build | | | |
 | `tests/bed_allocation/test_<subject>_cost.py` | | new | | expected scores |
 | `docs/use-cases/bed-allocation/README.md`, `CHANGELOG.md` | | a row, a line | | defaults |
+| `tests/bed_allocation/cpp/ba_reference.hpp` | | | | the cost |
 | the other tests in `tests/bed_allocation/` | | | | expected scores |
 | `benchmarks/bed-allocation` | | | | results |
 
