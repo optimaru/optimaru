@@ -93,5 +93,5 @@ missing_transport_time_cost = MissingTransportTimeCost()
 pinned_assignments_cost = PinnedAssignmentsCost()
 weighted_tardiness_cost = WeightedTardinessCost()
 
-#: What a solve scores unless told otherwise, in list_constraints() order.
+#: What a solve scores unless told otherwise, in the order of the file names.
 DEFAULTS = default_set(globals())

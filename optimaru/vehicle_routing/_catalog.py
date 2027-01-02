@@ -225,5 +225,5 @@ waiting_time_cost = WaitingTimeCost()
 workload_balance_cost = WorkloadBalanceCost()
 zone_switch_cost = ZoneSwitchCost()
 
-#: What a solve scores unless told otherwise, in list_constraints() order.
+#: What a solve scores unless told otherwise, in the order of the file names.
 DEFAULTS = default_set(globals())

@@ -81,5 +81,5 @@ trolley_mixing_cost = TrolleyMixingCost()
 trolley_weight_cost = TrolleyWeightCost()
 trolley_workload_balance_cost = TrolleyWorkloadBalanceCost()
 
-#: What a solve scores unless told otherwise, in list_constraints() order.
+#: What a solve scores unless told otherwise, in the order of the file names.
 DEFAULTS = default_set(globals())

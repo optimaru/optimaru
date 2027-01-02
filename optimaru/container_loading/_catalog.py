@@ -113,5 +113,5 @@ used_container_cost = UsedContainerCost()
 used_height_cost = UsedHeightCost()
 used_length_cost = UsedLengthCost()
 
-#: What a solve scores unless told otherwise, in list_constraints() order.
+#: What a solve scores unless told otherwise, in the order of the file names.
 DEFAULTS = default_set(globals())

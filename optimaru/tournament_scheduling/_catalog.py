@@ -29,5 +29,5 @@ disruption_cost = DisruptionCost()
 team_conflict_cost = TeamConflictCost()
 team_unavailability_cost = TeamUnavailabilityCost()
 
-#: What a solve scores unless told otherwise, in list_constraints() order.
+#: What a solve scores unless told otherwise, in the order of the file names.
 DEFAULTS = default_set(globals())
