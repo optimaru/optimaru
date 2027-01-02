@@ -3,16 +3,18 @@
 Add a constraint to bed allocation in six steps, from a change in Python to one that every solve uses by default.
 Each step is complete by itself: stop at the first one that does what you need.
 The engine's contracts are in [Extending a use case](../../extending.md);
-the model and its twelve constraints are in the [guide](README.md).
+the model and its constraints are in the [guide](README.md).
 
 | Step | What you do | What it touches |
 | --- | --- | --- |
 | [1](#1-change-a-constraint-that-exists) | Reweight, drop, re-level or shape a constraint that exists | a Python call |
-| [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header, two lines of C++, one Python class |
-| [3](#3-check-it) | Prove it right | one C++ test case, the lists of constraints in the tests |
+| [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header, one Python class |
+| [3](#3-check-it) | Prove it right | one test file, one row in the guide |
 | [4](#4-make-it-cheaper-per-move) | Cut what it costs per move | the header |
-| [5](#5-turn-it-on-by-default) | Turn it on by default | the weight, the term in the full recompute |
+| [5](#5-turn-it-on-by-default) | Turn it on by default | the weight, the scores the tests state |
 | [6](#6-measure) | Show what it costs and what it buys | no code |
+
+You write no name into a list. The build makes the lists of constraints and moves from the files (`scripts/catalog.py`), in the order of the file names. Bin packing works the same way, and the draft pull request [Example of adding a cost](https://github.com/optimaru/optimaru/pull/376) shows all the files there.
 
 The example is `unusedRoomEquipmentCost`: the nights a stay spends in a room times the equipment of that room the patient neither requires nor prefers. It keeps equipped rooms free for the patients who need them.
 
@@ -20,7 +22,7 @@ The example is `unusedRoomEquipmentCost`: the nights a stay spends in a room tim
 
 - The score is kept per **unit**. A unit is one bed, or the "no bed" value; its **members** are the stays assigned to it. A move changes one or two stays, so only the units they leave and join are scored again.
 - Every solve searches on an **assembly**, one component per constraint (`cpp/ba/score/constraint/`): the default one, `defaultConstraints()`, or the ones you pass as `constraints=`.
-- A default solve and `calculate_score` report the score of the full recompute, `ScoreCalculator` in `cpp/ba/score/calculation/score_calculator.cpp`: the twelve written out by hand. Tests check that both give the same score.
+- The full recompute, `ScoreCalculator::score()` in `cpp/ba/score/calculation/score_calculator.cpp`, scores a finished plan with the same components, built from nothing. The tests compare the incremental score with it.
 
 ## 1. Change a constraint that exists
 
@@ -54,7 +56,7 @@ print(score(raw, picks))                            # the score those picks give
 
 A constraint is a struct in its own header. It returns a **raw cost**: positive for a violation, 0 for none. The engine applies the weight and the level.
 
-Ten of the twelve are a sum of one term per stay. Pick its base in [`score/constraint/common.hpp`](../../../optimaru/bed_allocation/cpp/ba/score/constraint/common.hpp) by what the term reads:
+Most constraints are a sum of one term per stay. Pick its base in [`score/constraint/common.hpp`](../../../optimaru/bed_allocation/cpp/ba/score/constraint/common.hpp) by what the term reads:
 
 | The term reads | Base | You write |
 | --- | --- | --- |
@@ -108,15 +110,7 @@ Rules for the component:
 - `kDefaultWeight` and `kDefaultLevel` are declared here and nowhere else. The level is `Hard`, `Medium` or `Soft`, and the weight is in units of that level: a medium weight does not carry the 10^9 (`kMediumFold` in `domain.hpp` does).
 - A hard constraint returns whole numbers: hard contributions are rounded per bed.
 
-**2. The assembly**, `cpp/ba/constraints.hpp`: include the header and add one line at the end of `defaultConstraints()`:
-
-```cpp
-    assembly.emplace<UnusedRoomEquipmentCost>();
-```
-
-Python sees only constraints listed here. At weight 0 it changes no default score and costs a move nothing.
-
-**3. The Python spec**, `optimaru/bed_allocation/_constraints/unused_room_equipment_cost.py`:
+**2. The Python spec**, `optimaru/bed_allocation/_constraints/unused_room_equipment_cost.py`:
 
 ```python
 from ..._constraint import Constraint
@@ -138,7 +132,7 @@ class UnusedRoomEquipmentCost(Constraint):
     )
 ```
 
-**4. Its default instance**, in `optimaru/bed_allocation/constraints.py`: the import `from ._constraints.unused_room_equipment_cost import UnusedRoomEquipmentCost`, `unused_room_equipment_cost = UnusedRoomEquipmentCost()` with the other instances, that instance in `_DEFAULTS` before `mixed_gender_room_cost` (the per-bed constraints come first, the global last), and both names in `__all__`.
+The file name is the class name in snake_case, for the header too. At weight 0 the constraint changes no default score and costs a move nothing.
 
 Build and use it:
 
@@ -146,6 +140,8 @@ Build and use it:
 export OPTIMARU_USE_CASES=bed_allocation
 uv sync                                    # rebuilds optimaru.bed_allocation._core
 ```
+
+The build also rewrites `optimaru/bed_allocation/_catalog.py`, which imports the class and makes its instance `unused_room_equipment_cost`. Commit that file with yours.
 
 ```python
 from optimaru.bed_allocation.constraints import UnusedRoomEquipmentCost
@@ -163,35 +159,63 @@ On the demo instance this prints 143. A default solve of the same length leaves 
 
 ## 3. Check it
 
-**A case worked out by hand**, in `verifyPartialAssemblies()` of `tests/bed_allocation/cpp/ba_plugin_test.cpp`:
+**A test file of its own**, `tests/bed_allocation/test_unused_room_equipment_cost.py`: cases worked out by hand, one of them free of cost, and a solve that compares every score with a full recompute.
 
-```cpp
-    {  // unusedRoomEquipmentCost alone: 6 nights * 1 unused item. The other one is preferred.
-        BedPlan plan = makeBase();
-        const int room = addRoom(plan, GenderLimitation::ANY_GENDER, 1, {"oxygen", "monitor"});
-        const int stay = addStay(plan, 0, 5, Gender::MALE, addBed(plan, room));
-        plan.stays[stay].patientPreferredEquipment = {"monitor"};
-        ScoreCalculator::prepare(plan);
-        DecomposedCalculator calculator;
-        calculator.emplace<UnusedRoomEquipmentCost>(1.0);
-        checkScore("unusedRoomEquipmentCost alone", scoreWith(calculator, plan), 0, 0, -6);
-    }
+```python
+"""unused_room_equipment_cost: worked out by hand, and its incremental score against a full recompute."""
+
+import pytest
+
+import optimaru.bed_allocation as ba
+from optimaru.bed_allocation.constraints import UnusedRoomEquipmentCost, get_constraints
+
+from .._settings import step_limited
+
+
+def plan(*beds):
+    """Two rooms with oxygen and a monitor, and a stay of 6 nights per bed given. The patients prefer a monitor."""
+    return ba.BedPlan(
+        [ba.Department("d0", "Dept", {"default": 1})],
+        [ba.Room(f"r{i}", f"r{i}", equipment=["oxygen", "monitor"]) for i in range(2)],
+        [ba.Bed(f"b{i}", i) for i in range(2)],
+        [
+            ba.Stay(f"s{i}", "", ba.Gender.MALE, 30, 0, 5, "default", patient_preferred_equipment=["monitor"], bed=bed)
+            for i, bed in enumerate(beds)
+        ],
+    )
+
+
+@pytest.mark.parametrize(
+    ("beds", "costs"),
+    [
+        ([0, 1], [6, 6, 0]),  # the oxygen of each room, 6 nights
+        ([0, 2], [6, 0, 0]),  # without a bed a stay keeps no equipment
+        ([2, 2], [0, 0, 0]),
+    ],
+)
+def test_the_cost_by_hand(beds, costs):
+    picks = [UnusedRoomEquipmentCost(weight=5)]
+    assert ba.constraint_costs(plan(*beds), picks)["unused_room_equipment_cost"]["costs"] == costs
+
+
+def test_a_solve_keeps_the_score_right():
+    others = [spec for spec in get_constraints() if spec.name != "unused_room_equipment_cost"]
+    picks = [*others, UnusedRoomEquipmentCost(weight=5)]
+    solved = ba.solve(plan(-1, -1), config=step_limited(ba, 5_000), constraints=picks, full_assert=True)
+    assert (solved.score.hard, solved.score.medium, solved.score.soft) == (0, 0, -60)
 ```
 
 ```sh
+uv run pytest -q tests/bed_allocation tests/test_constraints_contract.py
 cmake -B build -DOPTIMARU_USE_CASES=bed_allocation && cmake --build build -j
-ctest --test-dir build --output-on-failure
+ctest --test-dir build --output-on-failure        # ba_test and ba_plugin_test
 ```
 
-**The lists of constraints.** The tests list every constraint, so they fail until you add the thirteenth:
+The other tests find the new constraint by themselves. `ba_plugin_test` walks at random with every constraint at a weight and compares each bed's cost with a fresh calculation.
 
-| File | What to add |
-| --- | --- |
-| `tests/bed_allocation/cpp/ba_plugin_test.cpp` | the two counts of 12, `constraint_totals().size()` and `rows.size()`; the new row in `verifyCatalog()`, before `mixedGenderRoomCost`, checked field by field (`!rows[11].default_enabled`), because `rowIs()` expects a constraint that is on by default |
-| `tests/bed_allocation/test_constraint_specs.py` | the name in `test_list_constraints_matches_the_spec_names`; the row in `EXPECTED_INFO`, and the assertion beside it that every row is on by default |
-| [README.md](README.md) | the row in the constraint table, equal to `ba.constraint_info()` |
+**The row in the guide.** Add one to the constraint table of [README.md](README.md), equal to `ba.constraint_info()`, and a line to `CHANGELOG.md`.
 
-**Incremental against full.** Solve with every score checked against a full recompute. A move that leaves the score stale raises `RuntimeError` ("Score corruption: ..."):
+**On a plan of your own**, solve with every score checked the same way. A move that leaves the score stale raises `RuntimeError` ("Score corruption: ..."):
 
 ```python
 ba.solve(plan, time_limit_seconds=1, random_seed=1, constraints=picks, full_assert=True)
@@ -222,37 +246,10 @@ The example is in the first row and has nothing left to cut.
 
 ## 5. Turn it on by default
 
-Do this when every solve should use the constraint. `ba_plugin_test` fails from the moment the weight is not 0 until the full recompute adds the constraint too.
+Do this when every solve should use the constraint. Set the weight in the component: `static constexpr double kDefaultWeight = 2.0;`. What states a score at the defaults changes with it:
 
-**1. The weight**, in the component: `static constexpr double kDefaultWeight = 2.0;`. It must be a whole number, because the full recompute adds in `int64`; a `static_assert` in `score_calculator.cpp` refuses anything else.
-
-**2. The term**, in `cpp/ba/score/calculation/score_calculator.cpp`. Include the header, read the weight off the component, add the level to the `static_assert`, and add the term to `ScoreCalculator::singleStayImpact()`:
-
-```cpp
-constexpr std::int64_t kUnusedEquipmentWeight = integralWeight<UnusedRoomEquipmentCost>();
-```
-
-```cpp
-    // unusedRoomEquipmentCost
-    const auto listed = [](const std::vector<int>& ids, int id) {
-        return std::find(ids.begin(), ids.end(), id) != ids.end();
-    };
-    std::int64_t unused = 0;
-    for (int id = 0; id < plan.equipmentTypeCount; ++id) {
-        if (!plan.roomHasEquipment(roomIndex, id)) continue;
-        if (!listed(stay.requiredEquipmentIds, id) && !listed(stay.preferredEquipmentIds, id))
-            ++unused;
-    }
-    impact.soft += kUnusedEquipmentWeight * nights * unused;
-```
-
-A constraint over pairs adds its sum to the loops over the beds or the rooms in `ScoreCalculator::score()`. They may be slow: no move runs them.
-
-**3. What states a score at the defaults**, and changes with it
-
-- The catalog checks of step 3: the row's weight, and that it is on by default.
 - Expected scores in `tests/bed_allocation/cpp/ba_test.cpp` and in the Python tests. With the example at weight 2, one case of `ba_test` that expected a soft score of 0 gets -12.
-- The table and counts in [README.md](README.md), the C++ comments and the Python docstrings.
+- The constraint table in [README.md](README.md), the C++ comments and the Python docstrings.
 - The published results of [`benchmarks/bed-allocation`](../../../benchmarks/bed-allocation) and `CHANGELOG.md`. The CP-SAT model of the benchmark stays as it is, because [external-solver](https://github.com/optimaru/external-solver) is frozen. Say so in the pull request: the benchmark then compares two objectives.
 
 ## 6. Measure
@@ -285,11 +282,11 @@ Measured on the demo instance (optimaru 0.20.0, one thread of an Apple M4 Max, 2
 
 | Assembly | Million steps per second |
 | --- | --- |
-| default solve, twelve constraints | 11.9 |
-| picks, twelve constraints | 12.0 |
-| picks, twelve and the example at weight 0 | 12.0 |
-| picks, twelve and the example at weight 5 | 11.8 |
-| default solve, thirteen constraints (step 5, weight 2) | 12.0 |
+| default solve | 11.9 |
+| picks, the defaults | 12.0 |
+| picks, the defaults and the example at weight 0 | 12.0 |
+| picks, the defaults and the example at weight 5 | 11.8 |
+| default solve with the example (step 5, weight 2) | 12.0 |
 
 **What it buys**: compare the results at the same budget over several seeds, before and after.
 
@@ -306,13 +303,11 @@ uv run --project benchmarks/bed-allocation/cpsat bed-allocation-dump-instances /
 | File | 2 | 3 | 4 | 5 |
 | --- | --- | --- | --- | --- |
 | `cpp/ba/score/constraint/<subject>_cost.hpp` | new | | delta, previews | weight |
-| `cpp/ba/constraints.hpp` | include, `emplace` | | | |
-| `_constraints/unused_room_equipment_cost.py`, `constraints.py` | spec; import, instance, `_DEFAULTS`, `__all__` | | | counts in the text |
-| `tests/bed_allocation/cpp/ba_plugin_test.cpp` | | case, counts | | the row |
-| `tests/bed_allocation/test_constraint_specs.py` | | lists | | the row |
-| `docs/use-cases/bed-allocation/README.md` | | table row | | defaults |
-| `cpp/ba/score/calculation/score_calculator.cpp` | | | | the term |
-| `tests/bed_allocation/cpp/ba_test.cpp` | | | | expected scores |
+| `_constraints/<subject>_cost.py` | new | | | "off" in the text |
+| `_catalog.py` | rewritten by the build | | | |
+| `tests/bed_allocation/test_<subject>_cost.py` | | new | | expected scores |
+| `docs/use-cases/bed-allocation/README.md`, `CHANGELOG.md` | | a row, a line | | defaults |
+| the other tests in `tests/bed_allocation/` | | | | expected scores |
 | `benchmarks/bed-allocation` | | | | results |
 
 Moves and the construction are a different subject: [Extending](README.md#extending) in the guide.
