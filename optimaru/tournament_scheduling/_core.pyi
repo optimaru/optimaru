@@ -168,6 +168,8 @@ class SolverConfig:
         """TeamCountMove: change the number of teams that play at all, in one step. Without it the search hardly
         ever gets from one number of teams to another.
         """
+        # Written by scripts/catalog.py from cpp/*/move/custom/:
+        # End of scripts/catalog.py
 
     custom_moves: CustomMoves
     """A step's move: this use case's own move, on its weight's part of their share of steps (the rest stays with

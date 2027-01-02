@@ -6,6 +6,7 @@ add_library(ms_core
 )
 target_include_directories(ms_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(ms_core PUBLIC optimaru)
+optimaru_catalog(ms_core ms)
 
 add_executable(ms_demo main.cpp)
 target_link_libraries(ms_demo PRIVATE ms_core)

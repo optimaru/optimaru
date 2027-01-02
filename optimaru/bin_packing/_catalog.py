@@ -3,7 +3,7 @@
 Written by scripts/catalog.py: do not edit.
 """
 
-from .._enterprise_constraint import default_set
+from .._constraint import default_set
 from ._constraints.allowed_bin_cost import AllowedBinCost
 from ._constraints.bin_capacity_cost import BinCapacityCost
 from ._constraints.bin_extra_capacity_cost import BinExtraCapacityCost

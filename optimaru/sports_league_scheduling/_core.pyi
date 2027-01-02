@@ -135,6 +135,8 @@ class SolverConfig:
         """KempeChainMove: two rounds trade a ring of matches that share teams, so every team still plays once in
         both.
         """
+        # Written by scripts/catalog.py from cpp/*/move/custom/:
+        # End of scripts/catalog.py
 
     custom_moves: CustomMoves
     """A step's move: this use case's own move, and your own in C++ (`libraries`)."""

@@ -379,6 +379,8 @@ class SolverConfig:
         employee with a hard violation. Useful only when an open shift costs less than a filled one, so put
         ``unassigned_shifts_cost`` on soft.
         """
+        # Written by scripts/catalog.py from cpp/*/move/custom/:
+        # End of scripts/catalog.py
 
     custom_moves: CustomMoves
     """A step's move: this use case's own moves, each with an equal part of their share of steps (one part stays

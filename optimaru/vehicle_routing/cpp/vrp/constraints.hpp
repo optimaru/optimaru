@@ -1,38 +1,14 @@
 #ifndef VRP_CONSTRAINTS_HPP
 #define VRP_CONSTRAINTS_HPP
 
-// All constraint components. Each has its own file under score/constraint/, named after its struct;
-// what they share is in common.hpp. To add one: a file, an include here and, for the default set, a
-// line in defaultConstraints() below.
+// The default constraints: one component per *_cost.hpp below score/constraint/, in the order of
+// the file names. To add one, add a file: scripts/catalog.py writes the list at every build. What
+// the components share is in common.hpp.
 
 #include <stdexcept>
 
-#include "vrp/score/constraint/backhaul_order_cost.hpp"
+#include "vrp/catalog/constraints.hpp"
 #include "vrp/score/constraint/common.hpp"
-#include "vrp/score/constraint/enclosing_circle_radius_cost.hpp"
-#include "vrp/score/constraint/latency_cost.hpp"
-#include "vrp/score/constraint/late_curve_cost.hpp"
-#include "vrp/score/constraint/max_end_time_cost.hpp"
-#include "vrp/score/constraint/max_route_duration_cost.hpp"
-#include "vrp/score/constraint/max_route_radius_cost.hpp"
-#include "vrp/score/constraint/max_stops_cost.hpp"
-#include "vrp/score/constraint/max_travel_time_cost.hpp"
-#include "vrp/score/constraint/min_capacity_utilization_cost.hpp"
-#include "vrp/score/constraint/profile_forbidden_visit_cost.hpp"
-#include "vrp/score/constraint/profile_preferred_visit_cost.hpp"
-#include "vrp/score/constraint/profile_visit_table.hpp"
-#include "vrp/score/constraint/route_duration_cost.hpp"
-#include "vrp/score/constraint/route_sums.hpp"
-#include "vrp/score/constraint/travel_distance_cost.hpp"
-#include "vrp/score/constraint/travel_time_cost.hpp"
-#include "vrp/score/constraint/unassigned_visits_cost.hpp"
-#include "vrp/score/constraint/vehicle_break_cost.hpp"
-#include "vrp/score/constraint/vehicle_capacities_cost.hpp"
-#include "vrp/score/constraint/vehicle_capacity_cost.hpp"
-#include "vrp/score/constraint/vehicle_fixed_cost.hpp"
-#include "vrp/score/constraint/vehicle_max_end_time_cost.hpp"
-#include "vrp/score/constraint/visit_group_cost.hpp"
-#include "vrp/score/constraint/visit_order_cost.hpp"
 
 namespace vrp {
 
@@ -45,30 +21,7 @@ namespace vrp {
 //         .drop("travelTimeCost")
 //         .into(calc);
 inline ConstraintAssembly defaultConstraints() {
-    ConstraintAssembly assembly;
-    assembly.emplace<VehicleCapacityCost>();
-    assembly.emplace<VehicleCapacitiesCost>();
-    assembly.emplace<MaxEndTimeCost>();
-    assembly.emplace<VehicleBreakCost>();
-    assembly.emplace<VisitGroupCost>();
-    assembly.emplace<UnassignedVisitsCost>();
-    assembly.emplace<TravelTimeCost>();
-    assembly.emplace<TravelDistanceCost>();
-    assembly.emplace<MaxTravelTimeCost>();
-    assembly.emplace<MaxRouteDurationCost>();
-    assembly.emplace<VehicleMaxEndTimeCost>();
-    assembly.emplace<MaxStopsCost>();
-    assembly.emplace<MaxRouteRadiusCost>();
-    assembly.emplace<EnclosingCircleRadiusCost>();
-    assembly.emplace<MinCapacityUtilizationCost>();
-    assembly.emplace<RouteDurationCost>();
-    assembly.emplace<LatencyCost>();
-    assembly.emplace<VehicleFixedCost>();
-    assembly.emplace<VisitOrderCost>();
-    assembly.emplace<BackhaulOrderCost>();
-    assembly.emplace<ProfileForbiddenVisitCost>();
-    assembly.emplace<ProfilePreferredVisitCost>();
-    return assembly;
+    return optimaru::default_assembly_of<ConstraintAssembly, CatalogConstraints>();
 }
 
 inline void addDefaultConstraints(DecomposedCalculator& calculator) {

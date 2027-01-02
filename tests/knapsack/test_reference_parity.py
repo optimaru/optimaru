@@ -26,6 +26,7 @@ from optimaru.knapsack.constraints import (
 )
 from optimaru.knapsack.models import KnapsackProblemModel as Model
 
+from .._reference import check_reference
 from . import reference_knapsack as ref
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -112,8 +113,16 @@ def _dump(data: dict) -> dict:
     return Model.model_validate(data).model_dump()
 
 
+REFERENCED = [spec for spec in get_constraints() if spec.name in ref.ENGINE_NAME.values()]
+
+
+@pytest.mark.parametrize("row", knapsack.constraint_info(), ids=lambda row: row.name)
+def test_a_constraint_has_a_reference(row):
+    check_reference(row, ref.ENGINE_NAME.values())
+
+
 def _cpp_totals(data: dict) -> dict[str, float]:
-    costs = knapsack.constraint_costs(Model.model_validate(data).to_core())
+    costs = knapsack.constraint_costs(Model.model_validate(data).to_core(), REFERENCED)
     return {name: sum(entry["costs"]) for name, entry in costs.items()}
 
 
@@ -127,10 +136,7 @@ def _cpp_score(data: dict) -> tuple[int, float]:
 
 
 def _assert_parity(data: dict) -> None:
-    totals = _cpp_totals(data)
-    expected = _ref_totals(data)
-    assert list(totals) == list(expected)
-    assert totals == expected
+    assert _cpp_totals(data) == _ref_totals(data)
     assert _cpp_score(data) == ref.calculate_score(_dump(data))
     model = Model.model_validate(data)
     knapsack.calculate_score(model)
@@ -145,10 +151,6 @@ def _constructed(data: dict) -> list[bool]:
     model = Model.model_validate(data)
     model = knapsack.solve(model, time_limit_seconds=0)
     return [item.selected for item in model.items]
-
-
-def test_the_catalog_maps_one_to_one():
-    assert [ref.ENGINE_NAME[name] for name in ref.REFERENCE_NAMES] == knapsack.list_constraints()
 
 
 @pytest.mark.parametrize("name", list(_samples()))
@@ -277,7 +279,7 @@ def test_scores_match_the_oracle_at_integer_weights(seed):
     raw = knapsack.constraint_costs(Model.model_validate(data).to_core())
     reference = ref.constraint_costs(_dump(data))
     reference_name = {engine: name for name, engine in ref.ENGINE_NAME.items()}
-    specs = get_constraints()
+    specs = list(REFERENCED)
     rng.shuffle(specs)
     picked: list[Constraint] = []
     for spec in specs[: rng.randint(1, len(specs))]:

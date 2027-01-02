@@ -1,17 +1,12 @@
 #ifndef MNT_CONSTRAINTS_HPP
 #define MNT_CONSTRAINTS_HPP
 
-// All constraint components. Each has its own file under score/constraint/, named after its struct;
-// what they share is in common.hpp. To add one: a file, an include here and, for the default set, a
-// line in defaultConstraints() below.
+// The default constraints: one component per *_cost.hpp below score/constraint/, in the order of
+// the file names. To add one, add a file: scripts/catalog.py writes the list at every build. What
+// the components share is in common.hpp.
 
-#include "mnt/score/constraint/after_ideal_end_date_cost.hpp"
-#include "mnt/score/constraint/before_ideal_end_date_cost.hpp"
+#include "mnt/catalog/constraints.hpp"
 #include "mnt/score/constraint/common.hpp"
-#include "mnt/score/constraint/crew_conflict_cost.hpp"
-#include "mnt/score/constraint/max_end_date_cost.hpp"
-#include "mnt/score/constraint/min_start_date_cost.hpp"
-#include "mnt/score/constraint/tag_conflict_cost.hpp"
 
 namespace mnt {
 
@@ -24,14 +19,7 @@ namespace mnt {
 //         .drop("beforeIdealEndDateCost")
 //         .into(calc);
 inline ConstraintAssembly defaultConstraints() {
-    ConstraintAssembly assembly;
-    assembly.emplace<CrewConflictCost>();
-    assembly.emplace<MinStartDateCost>();
-    assembly.emplace<MaxEndDateCost>();
-    assembly.emplace<BeforeIdealEndDateCost>();
-    assembly.emplace<AfterIdealEndDateCost>();
-    assembly.emplace<TagConflictCost>();
-    return assembly;
+    return optimaru::default_assembly_of<ConstraintAssembly, CatalogConstraints>();
 }
 
 inline void addDefaultConstraints(DecomposedCalculator& calculator) {

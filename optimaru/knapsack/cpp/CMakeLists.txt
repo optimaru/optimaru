@@ -7,6 +7,7 @@ add_library(ks_core
 )
 target_include_directories(ks_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(ks_core PUBLIC optimaru)
+optimaru_catalog(ks_core ks)
 
 add_executable(ks_demo main.cpp)
 target_link_libraries(ks_demo PRIVATE ks_core)

@@ -4,8 +4,9 @@
     python3 scripts/catalog.py            # rewrite the Python files that are out of date
     python3 scripts/catalog.py --check    # only say which are (exit code 1)
 
-A constraint is a header in ``cpp/<ns>/score/constraint/`` and a class in ``_constraints/``, a move a header in
-``cpp/<ns>/move/custom/``. Nobody writes their names into a list:
+A constraint is a header ``*_cost.hpp`` below ``cpp/<ns>/score/constraint/`` and a class in ``_constraints/``, a move a
+header ``*_move.hpp`` in ``cpp/<ns>/move/custom/``. The other headers there are helpers. Nobody writes their names into a
+list:
 
 - ``optimaru/<use case>/_catalog.py`` imports every spec class, makes its default instance and lists both. It is
   committed, because editors and type checkers read it.
@@ -42,8 +43,8 @@ def _require_class(path: Path, text: str) -> None:
 
 
 def _sources(folder: Path, suffix: str) -> list[Path]:
-    """The files that hold one class each: not the shared ``common``, nor an editor's hidden ones."""
-    return sorted(p for p in folder.glob(f"[a-z]*{suffix}") if p.stem != "common")
+    """The files that hold one class each, by name: not the helpers, nor an editor's hidden ones."""
+    return sorted(folder.rglob(f"[a-z]*{suffix}"), key=lambda path: path.name)
 
 
 def namespace_of(cpp: Path) -> Path:
@@ -52,12 +53,12 @@ def namespace_of(cpp: Path) -> Path:
     return solver.parent
 
 
-def _header(tree: Path, folder: str, alias: str) -> str:
-    files = _sources(tree / folder, ".hpp")
+def _header(tree: Path, folder: str, suffix: str, alias: str) -> str:
+    files = _sources(tree / folder, suffix)
     for path in files:
         _require_class(path, path.read_text(encoding="utf-8"))
     guard = f"{tree.name}_CATALOG_{alias}_HPP".upper()
-    includes = "".join(f'#include "{tree.name}/{folder}/{p.name}"\n' for p in files)
+    includes = "".join(f'#include "{tree.name}/{p.relative_to(tree).as_posix()}"\n' for p in files)
     return (
         f"// Written by scripts/catalog.py at every build, from {tree.name}/{folder}/.\n"
         f"#ifndef {guard}\n#define {guard}\n\n{includes}"
@@ -71,13 +72,13 @@ def write_headers(cpp: Path, out: Path) -> list[Path]:
     """Write the two lists of the use case in ``cpp`` under ``out``. An unchanged one keeps its date."""
     tree = namespace_of(cpp)
     written = []
-    for name, folder, alias in (
-        ("constraints", "score/constraint", "CatalogConstraints"),
-        ("moves", "move/custom", "CatalogMoves"),
+    for name, folder, suffix, alias in (
+        ("constraints", "score/constraint", "_cost.hpp", "CatalogConstraints"),
+        ("moves", "move/custom", "_move.hpp", "CatalogMoves"),
     ):
         path = out / tree.name / "catalog" / f"{name}.hpp"
         path.parent.mkdir(parents=True, exist_ok=True)
-        text = _header(tree, folder, alias)
+        text = _header(tree, folder, suffix, alias)
         if not path.is_file() or path.read_text(encoding="utf-8") != text:
             path.write_text(text, encoding="utf-8")
         written.append(path)
@@ -86,13 +87,16 @@ def write_headers(cpp: Path, out: Path) -> list[Path]:
 
 def python_catalog(package: Path) -> str:
     """The text of ``_catalog.py``."""
+    scored = {path.stem for path in _sources(namespace_of(package / "cpp") / "score" / "constraint", "_cost.hpp")}
     names = []
-    for path in _sources(package / "_constraints", ".py"):
-        _require_class(path, path.read_text(encoding="utf-8"))
+    for path in _sources(package / "_constraints", "_cost.py"):
+        text = path.read_text(encoding="utf-8")
+        _require_class(path, text)
         names.append((path.stem, class_name(path)))
-    for path in _sources(namespace_of(package / "cpp") / "score" / "constraint", ".hpp"):
-        if path.stem not in dict(names):
-            raise SystemExit(f"{path}: no class for it in {package / '_constraints' / path.stem}.py")
+        if path.stem not in scored and f"class {class_name(path)}(Constraint)" in text:
+            raise SystemExit(f"{path}: no {path.stem}.hpp for it below cpp/*/score/constraint/")
+    for stem in sorted(scored - dict(names).keys()):
+        raise SystemExit(f"{stem}.hpp: no class for it in {package / '_constraints' / stem}.py")
     exported = sorted([cls for _, cls in names]) + sorted(name for name, _ in names)
     return "\n".join(
         [
@@ -101,7 +105,7 @@ def python_catalog(package: Path) -> str:
             "Written by scripts/catalog.py: do not edit.",
             '"""',
             "",
-            "from .._enterprise_constraint import default_set",
+            "from .._constraint import default_set",
             *(f"from ._constraints.{name} import {cls}" for name, cls in names),
             "",
             "__all__ = [",
@@ -128,7 +132,7 @@ def _constant(text: str, name: str, path: Path) -> str:
 
 def _stub_lines(package: Path) -> str:
     lines = []
-    for path in _sources(namespace_of(package / "cpp") / "move" / "custom", ".hpp"):
+    for path in _sources(namespace_of(package / "cpp") / "move" / "custom", "_move.hpp"):
         text = path.read_text(encoding="utf-8")
         off = "" if _constant(text, "kDefaultOn", path) == "true" else " Off by default."
         doc = f'"""{class_name(path)}: {_constant(text, "kDescription", path)}{off}"""'

@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <random>
 #include <vector>
 
@@ -30,6 +31,18 @@ namespace ks {
 // (custom_moves.share).
 class CoreRepackMove final : public optimaru::MoveOperator<KnapsackProblem> {
 public:
+    static constexpr const char* kSetting = "core_repack";
+    static constexpr bool kDefaultOn = true;
+    static constexpr const char* kDescription =
+            "select anew, by dynamic programming over the weight, the best items of a window around "
+            "the break item of the value / weight order. It finds the exchanges at the capacity that "
+            "no flip or swap reaches, and looks at the capacity only.";
+
+    template <typename Context>
+    static std::unique_ptr<CoreRepackMove> from(const Context& context) {
+        if (context.problem.itemCount() < 2) return nullptr;
+        return std::make_unique<CoreRepackMove>(context.problem);
+    }
     explicit CoreRepackMove(const KnapsackProblem& problem) : order_(densityOrder(problem)) {
         // The first rank that no longer fits (the last one when all fit). Looks at the capacity
         // only: mandatory or forbidden items may move the real boundary.

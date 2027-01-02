@@ -208,6 +208,8 @@ class SolverConfig:
         """The share of the steps left by the built-in strategies that the serial schedule move and the small moves
         divide equally (0.2: the move has a tenth of them). The move costs a few passes over the schedule.
         """
+        # Written by scripts/catalog.py from cpp/*/move/custom/:
+        # End of scripts/catalog.py
 
     custom_moves: CustomMoves
     """A step's move: this use case's own moves, each with an equal part of their share of steps (one part stays with the small moves); and your own in C++ (`libraries`)."""

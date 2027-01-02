@@ -243,6 +243,8 @@ class SolverConfig:
         """SwapBoxMove: open a size and close another in one step, three times in four the one whose closing costs
         the least. At max_box_types it is the only way to another set of sizes.
         """
+        # Written by scripts/catalog.py from cpp/*/move/custom/:
+        # End of scripts/catalog.py
 
     custom_moves: CustomMoves
     """A step's move: the moves on the set of sizes, and your own in C++ (`libraries`)."""

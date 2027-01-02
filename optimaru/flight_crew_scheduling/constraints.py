@@ -32,62 +32,15 @@ from .._constraint import Constraint, Level, adopt_spec_classes, select
 from .._constraint import Disruption as Disruption
 from .._scoring import Score, score_costs
 
-# In definition order, the order of the reference docs.
-# isort: off
-from ._constraints.required_skill_cost import RequiredSkillCost
-from ._constraints.flight_conflict_cost import FlightConflictCost
-from ._constraints.transfer_between_two_flights_cost import TransferBetweenTwoFlightsCost
-from ._constraints.employee_unavailability_cost import EmployeeUnavailabilityCost
-from ._constraints.first_assignment_not_departing_from_home_cost import FirstAssignmentNotDepartingFromHomeCost
-from ._constraints.last_assignment_not_arriving_at_home_cost import LastAssignmentNotArrivingAtHomeCost
-from ._constraints.disruption_cost import DisruptionCost
-# isort: on
+# Every spec class and its ready-made instance (``required_skill_cost`` is ``RequiredSkillCost()``), one per file of
+# _constraints/. scripts/catalog.py writes the list.
+from . import _catalog
+from ._catalog import *  # noqa: F403
 
 adopt_spec_classes(globals())
 
-__all__ = [
-    "Constraint",
-    "DisruptionCost",
-    "EmployeeUnavailabilityCost",
-    "FirstAssignmentNotDepartingFromHomeCost",
-    "FlightConflictCost",
-    "LastAssignmentNotArrivingAtHomeCost",
-    "Level",
-    "RequiredSkillCost",
-    "Score",
-    "TransferBetweenTwoFlightsCost",
-    "disruption_cost",
-    "employee_unavailability_cost",
-    "first_assignment_not_departing_from_home_cost",
-    "flight_conflict_cost",
-    "get_constraints",
-    "last_assignment_not_arriving_at_home_cost",
-    "required_skill_cost",
-    "score",
-    "transfer_between_two_flights_cost",
-]
-
-
-#: Ready-made default instances (``required_skill_cost`` is ``RequiredSkillCost()``).
-required_skill_cost = RequiredSkillCost()
-flight_conflict_cost = FlightConflictCost()
-transfer_between_two_flights_cost = TransferBetweenTwoFlightsCost()
-employee_unavailability_cost = EmployeeUnavailabilityCost()
-first_assignment_not_departing_from_home_cost = FirstAssignmentNotDepartingFromHomeCost()
-last_assignment_not_arriving_at_home_cost = LastAssignmentNotArrivingAtHomeCost()
-
-#: Not a default: pick it with a reference plan, ``DisruptionCost(reference=...)``.
-disruption_cost = DisruptionCost()
-
-# The default set, in list_constraints() order.
-_DEFAULTS = (
-    required_skill_cost,
-    flight_conflict_cost,
-    transfer_between_two_flights_cost,
-    employee_unavailability_cost,
-    first_assignment_not_departing_from_home_cost,
-    last_assignment_not_arriving_at_home_cost,
-)
+__all__ = ["Constraint", "Level", "Score", "get_constraints", "score"]
+__all__ += _catalog.__all__
 
 
 def get_constraints(constraints: list[Constraint] | None = None) -> list[Constraint]:
@@ -98,7 +51,7 @@ def get_constraints(constraints: list[Constraint] | None = None) -> list[Constra
 
         get_constraints([FlightConflictCost(), RequiredSkillCost(weight=500)])
     """
-    return select(constraints, _DEFAULTS)
+    return select(constraints, _catalog.DEFAULTS)
 
 
 def score(costs: dict, constraints: list[Constraint] | None = None) -> Score:

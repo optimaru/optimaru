@@ -187,6 +187,8 @@ class SolverConfig:
 
         kempe_chain: bool
         """KempeChainMove: two beds trade the stays that share nights, so that neither is booked twice."""
+        # Written by scripts/catalog.py from cpp/*/move/custom/:
+        # End of scripts/catalog.py
 
     custom_moves: CustomMoves
     """A step's move: this use case's own move, and yours in C++ (`libraries`)."""

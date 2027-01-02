@@ -1,15 +1,12 @@
 #ifndef OP_CONSTRAINTS_HPP
 #define OP_CONSTRAINTS_HPP
 
-// All constraint components. Each has its own file under score/constraint/, named after its struct;
-// what they share is in common.hpp. To add one: a file, an include here and, for the default set, a
-// line in defaultConstraints() below.
+// The default constraints: one component per *_cost.hpp below score/constraint/, in the order of
+// the file names. To add one, add a file: scripts/catalog.py writes the list at every build. What
+// the components share is in common.hpp.
 
+#include "op/catalog/constraints.hpp"
 #include "op/score/constraint/common.hpp"
-#include "op/score/constraint/distance_from_last_pick_task_to_path_origin_cost.hpp"
-#include "op/score/constraint/distance_from_previous_pick_task_cost.hpp"
-#include "op/score/constraint/order_split_by_trolley_cost.hpp"
-#include "op/score/constraint/trolley_capacity_cost.hpp"
 
 namespace op {
 
@@ -22,12 +19,7 @@ namespace op {
 //         .drop("distanceFromPreviousPickTaskCost")
 //         .into(calc);
 inline ConstraintAssembly defaultConstraints() {
-    ConstraintAssembly assembly;
-    assembly.emplace<TrolleyCapacityCost>();
-    assembly.emplace<DistanceFromPreviousPickTaskCost>();
-    assembly.emplace<DistanceFromLastPickTaskToPathOriginCost>();
-    assembly.emplace<OrderSplitByTrolleyCost>();
-    return assembly;
+    return optimaru::default_assembly_of<ConstraintAssembly, CatalogConstraints>();
 }
 
 inline void addDefaultConstraints(DecomposedCalculator& calculator) {

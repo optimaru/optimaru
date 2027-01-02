@@ -7,6 +7,7 @@ add_library(fp_core
 )
 target_include_directories(fp_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(fp_core PUBLIC optimaru)
+optimaru_catalog(fp_core fp)
 
 add_executable(fp_demo main.cpp)
 target_link_libraries(fp_demo PRIVATE fp_core)

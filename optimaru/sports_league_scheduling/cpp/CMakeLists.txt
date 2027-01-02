@@ -6,6 +6,7 @@ add_library(sls_core
 )
 target_include_directories(sls_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(sls_core PUBLIC optimaru)
+optimaru_catalog(sls_core sls)
 
 add_executable(sls_demo main.cpp)
 target_link_libraries(sls_demo PRIVATE sls_core)

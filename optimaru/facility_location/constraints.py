@@ -34,70 +34,15 @@ from .._enterprise_constraint import EnterpriseConstraint as EnterpriseConstrain
 from .._enterprise_constraint import enterprise_constraints as _enterprise_constraints
 from .._scoring import Score, score_costs
 
-# In definition order, the order of the reference docs.
-# isort: off
-from ._constraints.facility_capacity_cost import FacilityCapacityCost
-from ._constraints.facility_setup_cost import FacilitySetupCost
-from ._constraints.distance_from_facility_cost import DistanceFromFacilityCost
-from ._constraints.disruption_cost import DisruptionCost
-from ._constraints.max_open_facilities_cost import MaxOpenFacilitiesCost
-from ._constraints.max_service_distance_cost import MaxServiceDistanceCost
-from ._constraints.facility_utilization_balance_cost import FacilityUtilizationBalanceCost
-from ._constraints.required_facility_cost import RequiredFacilityCost
-from ._constraints.min_open_facilities_cost import MinOpenFacilitiesCost
-# isort: on
+# Every spec class and its ready-made instance (``facility_capacity_cost`` is ``FacilityCapacityCost()``), one per file of
+# _constraints/. scripts/catalog.py writes the list.
+from . import _catalog
+from ._catalog import *  # noqa: F403
 
 adopt_spec_classes(globals())
 
-__all__ = [
-    "Constraint",
-    "DisruptionCost",
-    "DistanceFromFacilityCost",
-    "FacilityCapacityCost",
-    "FacilitySetupCost",
-    "FacilityUtilizationBalanceCost",
-    "Level",
-    "MaxOpenFacilitiesCost",
-    "MaxServiceDistanceCost",
-    "MinOpenFacilitiesCost",
-    "RequiredFacilityCost",
-    "Score",
-    "disruption_cost",
-    "distance_from_facility_cost",
-    "enterprise_constraints",
-    "facility_capacity_cost",
-    "facility_setup_cost",
-    "facility_utilization_balance_cost",
-    "get_constraints",
-    "max_open_facilities_cost",
-    "max_service_distance_cost",
-    "min_open_facilities_cost",
-    "required_facility_cost",
-    "score",
-]
-
-
-#: Ready-made default instances (``facility_capacity_cost`` is ``FacilityCapacityCost()``).
-facility_capacity_cost = FacilityCapacityCost()
-facility_setup_cost = FacilitySetupCost()
-distance_from_facility_cost = DistanceFromFacilityCost()
-
-#: Not a default: pick it with a reference plan, ``DisruptionCost(reference=...)``.
-disruption_cost = DisruptionCost()
-
-# The default set, in list_constraints() order.
-_DEFAULTS = (facility_capacity_cost, facility_setup_cost, distance_from_facility_cost)
-
-
-# The Enterprise edition's constraints, solved on the optimaru API. This engine checks their parameters and
-# raises optimaru.EnterpriseOnlyError when asked to score one.
-
-
-max_open_facilities_cost = MaxOpenFacilitiesCost()
-max_service_distance_cost = MaxServiceDistanceCost()
-facility_utilization_balance_cost = FacilityUtilizationBalanceCost()
-required_facility_cost = RequiredFacilityCost()
-min_open_facilities_cost = MinOpenFacilitiesCost()
+__all__ = ["Constraint", "Level", "Score", "enterprise_constraints", "get_constraints", "score"]
+__all__ += _catalog.__all__
 
 
 def enterprise_constraints() -> list[Constraint]:
@@ -117,7 +62,7 @@ def get_constraints(constraints: list[Constraint] | None = None) -> list[Constra
 
         get_constraints([FacilityCapacityCost(), FacilitySetupCost(), DistanceFromFacilityCost(weight=10)])
     """
-    return select(constraints, _DEFAULTS)
+    return select(constraints, _catalog.DEFAULTS)
 
 
 def score(costs: dict, constraints: list[Constraint] | None = None) -> Score:

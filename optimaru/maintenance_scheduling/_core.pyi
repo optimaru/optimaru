@@ -170,6 +170,8 @@ class SolverConfig:
         """InsertJobMove: a job goes to another date, on its crew or another one, and the crew's jobs in its way
         are pushed earlier or later.
         """
+        # Written by scripts/catalog.py from cpp/*/move/custom/:
+        # End of scripts/catalog.py
 
     custom_moves: CustomMoves
     """A step's move: this use case's own move, and your own in C++ (`libraries`)."""

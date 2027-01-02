@@ -1,17 +1,12 @@
 #ifndef FCS_CONSTRAINTS_HPP
 #define FCS_CONSTRAINTS_HPP
 
-// All constraint components. Each has its own file under score/constraint/, named after its struct;
-// what they share is in common.hpp. To add one: a file, an include here and, for the default set, a
-// line in defaultConstraints() below.
+// The default constraints: one component per *_cost.hpp below score/constraint/, in the order of
+// the file names. To add one, add a file: scripts/catalog.py writes the list at every build. What
+// the components share is in common.hpp.
 
+#include "fcs/catalog/constraints.hpp"
 #include "fcs/score/constraint/common.hpp"
-#include "fcs/score/constraint/employee_unavailability_cost.hpp"
-#include "fcs/score/constraint/first_assignment_not_departing_from_home_cost.hpp"
-#include "fcs/score/constraint/flight_conflict_cost.hpp"
-#include "fcs/score/constraint/last_assignment_not_arriving_at_home_cost.hpp"
-#include "fcs/score/constraint/required_skill_cost.hpp"
-#include "fcs/score/constraint/transfer_between_two_flights_cost.hpp"
 
 namespace fcs {
 
@@ -25,14 +20,7 @@ namespace fcs {
 //         .drop("firstAssignmentNotDepartingFromHomeCost")
 //         .into(calc);
 inline ConstraintAssembly defaultConstraints() {
-    ConstraintAssembly assembly;
-    assembly.emplace<RequiredSkillCost>();
-    assembly.emplace<FlightConflictCost>();
-    assembly.emplace<TransferBetweenTwoFlightsCost>();
-    assembly.emplace<EmployeeUnavailabilityCost>();
-    assembly.emplace<FirstAssignmentNotDepartingFromHomeCost>();
-    assembly.emplace<LastAssignmentNotArrivingAtHomeCost>();
-    return assembly;
+    return optimaru::default_assembly_of<ConstraintAssembly, CatalogConstraints>();
 }
 
 inline void addDefaultConstraints(DecomposedCalculator& calculator) {

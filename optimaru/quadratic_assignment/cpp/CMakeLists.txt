@@ -6,6 +6,7 @@ add_library(qap_core
 )
 target_include_directories(qap_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(qap_core PUBLIC optimaru)
+optimaru_catalog(qap_core qap)
 
 add_executable(qap_demo main.cpp)
 target_link_libraries(qap_demo PRIVATE qap_core)

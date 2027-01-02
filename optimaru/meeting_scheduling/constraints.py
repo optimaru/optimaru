@@ -33,92 +33,18 @@ from .._constraint import Constraint, Level, adopt_spec_classes, select
 from .._constraint import Disruption as Disruption
 from .._scoring import Score, score_costs
 
-# In definition order, the order of the reference docs.
-# isort: off
-from ._constraints.overtime_cost import OvertimeCost
-from ._constraints.room_capacity_cost import RoomCapacityCost
-from ._constraints.day_crossing_cost import DayCrossingCost
-from ._constraints.meeting_end_time_cost import MeetingEndTimeCost
-from ._constraints.larger_room_capacity_cost import LargerRoomCapacityCost
-from ._constraints.room_conflict_cost import RoomConflictCost
-from ._constraints.required_attendance_conflict_cost import RequiredAttendanceConflictCost
-from ._constraints.required_and_preferred_attendance_conflict_cost import RequiredAndPreferredAttendanceConflictCost
-from ._constraints.preferred_attendance_conflict_cost import PreferredAttendanceConflictCost
-from ._constraints.consecutive_meetings_cost import ConsecutiveMeetingsCost
-from ._constraints.meeting_overlap_cost import MeetingOverlapCost
-from ._constraints.room_change_cost import RoomChangeCost
-from ._constraints.disruption_cost import DisruptionCost
-# isort: on
+# Every spec class and its ready-made instance (``overtime_cost`` is ``OvertimeCost()``), one per file of
+# _constraints/. scripts/catalog.py writes the list.
+from . import _catalog
+from ._catalog import *  # noqa: F403
 
 adopt_spec_classes(globals())
 
-__all__ = [
-    "ConsecutiveMeetingsCost",
-    "Constraint",
-    "DayCrossingCost",
-    "DisruptionCost",
-    "LargerRoomCapacityCost",
-    "Level",
-    "MeetingEndTimeCost",
-    "MeetingOverlapCost",
-    "OvertimeCost",
-    "PreferredAttendanceConflictCost",
-    "RequiredAndPreferredAttendanceConflictCost",
-    "RequiredAttendanceConflictCost",
-    "RoomCapacityCost",
-    "RoomChangeCost",
-    "RoomConflictCost",
-    "Score",
-    "consecutive_meetings_cost",
-    "day_crossing_cost",
-    "disruption_cost",
-    "get_constraints",
-    "larger_room_capacity_cost",
-    "meeting_end_time_cost",
-    "meeting_overlap_cost",
-    "overtime_cost",
-    "preferred_attendance_conflict_cost",
-    "required_and_preferred_attendance_conflict_cost",
-    "required_attendance_conflict_cost",
-    "room_capacity_cost",
-    "room_change_cost",
-    "room_conflict_cost",
-    "score",
-]
+__all__ = ["Constraint", "Level", "Score", "get_constraints", "score"]
+__all__ += _catalog.__all__
 
-
-#: One ready-made default instance each.
-overtime_cost = OvertimeCost()
-room_capacity_cost = RoomCapacityCost()
-day_crossing_cost = DayCrossingCost()
-meeting_end_time_cost = MeetingEndTimeCost()
-larger_room_capacity_cost = LargerRoomCapacityCost()
-room_conflict_cost = RoomConflictCost()
-required_attendance_conflict_cost = RequiredAttendanceConflictCost()
-required_and_preferred_attendance_conflict_cost = RequiredAndPreferredAttendanceConflictCost()
-preferred_attendance_conflict_cost = PreferredAttendanceConflictCost()
-consecutive_meetings_cost = ConsecutiveMeetingsCost()
-meeting_overlap_cost = MeetingOverlapCost()
-room_change_cost = RoomChangeCost()
 
 #: In no default set: it needs a reference plan, ``DisruptionCost(reference=...)``.
-disruption_cost = DisruptionCost()
-
-# The default set, in list_constraints() order: the per-meeting constraints first.
-_DEFAULTS = (
-    overtime_cost,
-    room_capacity_cost,
-    day_crossing_cost,
-    meeting_end_time_cost,
-    larger_room_capacity_cost,
-    room_conflict_cost,
-    required_attendance_conflict_cost,
-    required_and_preferred_attendance_conflict_cost,
-    preferred_attendance_conflict_cost,
-    consecutive_meetings_cost,
-    meeting_overlap_cost,
-    room_change_cost,
-)
 
 
 def get_constraints(constraints: list[Constraint] | None = None) -> list[Constraint]:
@@ -128,7 +54,7 @@ def get_constraints(constraints: list[Constraint] | None = None) -> list[Constra
 
     An empty list raises ValueError. A constraint listed several times is scored once per pick.
     """
-    return select(constraints, _DEFAULTS)
+    return select(constraints, _catalog.DEFAULTS)
 
 
 def score(costs: dict, constraints: list[Constraint] | None = None) -> Score:

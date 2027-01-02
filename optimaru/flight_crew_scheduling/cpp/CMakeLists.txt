@@ -6,6 +6,7 @@ add_library(fcs_core
 )
 target_include_directories(fcs_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(fcs_core PUBLIC optimaru)
+optimaru_catalog(fcs_core fcs)
 
 add_executable(fcs_demo main.cpp)
 target_link_libraries(fcs_demo PRIVATE fcs_core)

@@ -395,6 +395,8 @@ class SolverConfig:
         change inside one block: an item moved, two swapped, or the block sorted by volume, height, base area,
         depth or at random. Used only when at least two items have an unload_order.
         """
+        # Written by scripts/catalog.py from cpp/*/move/custom/:
+        # End of scripts/catalog.py
 
     custom_moves: CustomMoves
     """A step's move: this use case's own moves, each with an equal part of their share of steps (one part stays with the small moves); and your own in C++ (`libraries`)."""

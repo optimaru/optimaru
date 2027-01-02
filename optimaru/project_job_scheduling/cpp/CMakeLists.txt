@@ -6,6 +6,7 @@ add_library(pjs_core
 )
 target_include_directories(pjs_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(pjs_core PUBLIC optimaru)
+optimaru_catalog(pjs_core pjs)
 
 add_executable(pjs_demo main.cpp)
 target_link_libraries(pjs_demo PRIVATE pjs_core)

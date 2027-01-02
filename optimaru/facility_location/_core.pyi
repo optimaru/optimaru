@@ -181,6 +181,8 @@ class SolverConfig:
         """ResiteFacilitiesMove: open and close up to two facilities each around one consumer, then let consumers
         move and trade places while the distance falls.
         """
+        # Written by scripts/catalog.py from cpp/*/move/custom/:
+        # End of scripts/catalog.py
 
     custom_moves: CustomMoves
     """A step's move: this use case's own moves, each with an equal part of their share of steps (one part stays with the small moves); and your own in C++ (`libraries`)."""

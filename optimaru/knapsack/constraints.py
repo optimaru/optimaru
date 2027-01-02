@@ -38,67 +38,15 @@ from .._constraint import Constraint, Level, adopt_spec_classes, select
 from .._constraint import Disruption as Disruption
 from .._scoring import Score, score_costs
 
-# In definition order, the order of the reference docs.
-# isort: off
-from ._constraints.knapsack_capacity_cost import KnapsackCapacityCost
-from ._constraints.resource_capacity_cost import ResourceCapacityCost
-from ._constraints.mandatory_items_cost import MandatoryItemsCost
-from ._constraints.forbidden_items_cost import ForbiddenItemsCost
-from ._constraints.selection_group_bounds_cost import SelectionGroupBoundsCost
-from ._constraints.item_dependency_cost import ItemDependencyCost
-from ._constraints.selected_value_cost import SelectedValueCost
-from ._constraints.disruption_cost import DisruptionCost
-# isort: on
+# Every spec class and its ready-made instance (``knapsack_capacity_cost`` is ``KnapsackCapacityCost()``), one per file of
+# _constraints/. scripts/catalog.py writes the list.
+from . import _catalog
+from ._catalog import *  # noqa: F403
 
 adopt_spec_classes(globals())
 
-__all__ = [
-    "Constraint",
-    "DisruptionCost",
-    "ForbiddenItemsCost",
-    "ItemDependencyCost",
-    "KnapsackCapacityCost",
-    "Level",
-    "MandatoryItemsCost",
-    "ResourceCapacityCost",
-    "Score",
-    "SelectedValueCost",
-    "SelectionGroupBoundsCost",
-    "disruption_cost",
-    "forbidden_items_cost",
-    "get_constraints",
-    "item_dependency_cost",
-    "knapsack_capacity_cost",
-    "mandatory_items_cost",
-    "resource_capacity_cost",
-    "score",
-    "selected_value_cost",
-    "selection_group_bounds_cost",
-]
-
-
-#: Ready-made default instances (``knapsack_capacity_cost`` is ``KnapsackCapacityCost()``).
-knapsack_capacity_cost = KnapsackCapacityCost()
-resource_capacity_cost = ResourceCapacityCost()
-mandatory_items_cost = MandatoryItemsCost()
-forbidden_items_cost = ForbiddenItemsCost()
-selection_group_bounds_cost = SelectionGroupBoundsCost()
-item_dependency_cost = ItemDependencyCost()
-selected_value_cost = SelectedValueCost()
-
-#: Not a default: pick it with a reference plan, ``DisruptionCost(reference=...)``.
-disruption_cost = DisruptionCost()
-
-# The default set, in list_constraints() order.
-_DEFAULTS = (
-    knapsack_capacity_cost,
-    resource_capacity_cost,
-    mandatory_items_cost,
-    forbidden_items_cost,
-    selection_group_bounds_cost,
-    item_dependency_cost,
-    selected_value_cost,
-)
+__all__ = ["Constraint", "Level", "Score", "get_constraints", "score"]
+__all__ += _catalog.__all__
 
 
 def get_constraints(constraints: list[Constraint] | None = None) -> list[Constraint]:
@@ -113,7 +61,7 @@ def get_constraints(constraints: list[Constraint] | None = None) -> list[Constra
         ]
         get_constraints(picks)
     """
-    return select(constraints, _DEFAULTS)
+    return select(constraints, _catalog.DEFAULTS)
 
 
 def score(costs: dict, constraints: list[Constraint] | None = None) -> Score:

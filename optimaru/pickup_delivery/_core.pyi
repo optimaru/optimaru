@@ -287,6 +287,8 @@ class SolverConfig:
         """
         bundle_max_requests: int
         """The most requests in one bundle, a group counting as one."""
+        # Written by scripts/catalog.py from cpp/*/move/custom/:
+        # End of scripts/catalog.py
 
     custom_moves: CustomMoves
     """A step's move: this use case's own moves, which divide their share of the steps equally (one part stays with

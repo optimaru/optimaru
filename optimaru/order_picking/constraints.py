@@ -44,111 +44,15 @@ from .._enterprise_constraint import EnterpriseConstraint as EnterpriseConstrain
 from .._enterprise_constraint import enterprise_constraints as _enterprise_constraints
 from .._scoring import Score, score_costs
 
-# In definition order, the order of the reference docs.
-# isort: off
-from ._constraints.trolley_capacity_cost import TrolleyCapacityCost
-from ._constraints.distance_from_previous_pick_task_cost import DistanceFromPreviousPickTaskCost
-from ._constraints.distance_from_last_pick_task_to_path_origin_cost import DistanceFromLastPickTaskToPathOriginCost
-from ._constraints.order_split_by_trolley_cost import OrderSplitByTrolleyCost
-from ._constraints.disruption_cost import DisruptionCost
-from ._constraints.priority_order_cost import PriorityOrderCost
-from ._constraints.trolley_workload_balance_cost import TrolleyWorkloadBalanceCost
-from ._constraints.max_trolley_distance_cost import MaxTrolleyDistanceCost
-from ._constraints.pick_zone_cost import PickZoneCost
-from ._constraints.max_orders_per_trolley_cost import MaxOrdersPerTrolleyCost
-from ._constraints.trolley_weight_cost import TrolleyWeightCost
-from ._constraints.max_picks_per_trolley_cost import MaxPicksPerTrolleyCost
-from ._constraints.trolley_mixing_cost import TrolleyMixingCost
-from ._constraints.pick_precedence_cost import PickPrecedenceCost
-from ._constraints.max_trolley_duration_cost import MaxTrolleyDurationCost
-from ._constraints.min_trolley_load_cost import MinTrolleyLoadCost
-from ._constraints.order_deadline_cost import OrderDeadlineCost
-from ._constraints.order_completion_time_cost import OrderCompletionTimeCost
-# isort: on
+# Every spec class and its ready-made instance (``trolley_capacity_cost`` is ``TrolleyCapacityCost()``), one per file of
+# _constraints/. scripts/catalog.py writes the list.
+from . import _catalog
+from ._catalog import *  # noqa: F403
 
 adopt_spec_classes(globals())
 
-__all__ = [
-    "Constraint",
-    "DisruptionCost",
-    "DistanceFromLastPickTaskToPathOriginCost",
-    "DistanceFromPreviousPickTaskCost",
-    "Level",
-    "MaxOrdersPerTrolleyCost",
-    "MaxPicksPerTrolleyCost",
-    "MaxTrolleyDistanceCost",
-    "MaxTrolleyDurationCost",
-    "MinTrolleyLoadCost",
-    "OrderCompletionTimeCost",
-    "OrderDeadlineCost",
-    "OrderSplitByTrolleyCost",
-    "PickPrecedenceCost",
-    "PickZoneCost",
-    "PriorityOrderCost",
-    "Score",
-    "TrolleyCapacityCost",
-    "TrolleyMixingCost",
-    "TrolleyWeightCost",
-    "TrolleyWorkloadBalanceCost",
-    "disruption_cost",
-    "distance_from_last_pick_task_to_path_origin_cost",
-    "distance_from_previous_pick_task_cost",
-    "enterprise_constraints",
-    "get_constraints",
-    "max_orders_per_trolley_cost",
-    "max_picks_per_trolley_cost",
-    "max_trolley_distance_cost",
-    "max_trolley_duration_cost",
-    "min_trolley_load_cost",
-    "order_completion_time_cost",
-    "order_deadline_cost",
-    "order_split_by_trolley_cost",
-    "pick_precedence_cost",
-    "pick_zone_cost",
-    "priority_order_cost",
-    "score",
-    "trolley_capacity_cost",
-    "trolley_mixing_cost",
-    "trolley_weight_cost",
-    "trolley_workload_balance_cost",
-]
-
-
-#: Ready-made default instances (``trolley_capacity_cost`` is ``TrolleyCapacityCost()``).
-trolley_capacity_cost = TrolleyCapacityCost()
-distance_from_previous_pick_task_cost = DistanceFromPreviousPickTaskCost()
-distance_from_last_pick_task_to_path_origin_cost = DistanceFromLastPickTaskToPathOriginCost()
-order_split_by_trolley_cost = OrderSplitByTrolleyCost()
-
-#: Not a default: pick it with a reference plan, ``DisruptionCost(reference=...)``.
-disruption_cost = DisruptionCost()
-
-# The default set, in list_constraints() order.
-_DEFAULTS = (
-    trolley_capacity_cost,
-    distance_from_previous_pick_task_cost,
-    distance_from_last_pick_task_to_path_origin_cost,
-    order_split_by_trolley_cost,
-)
-
-
-# The Enterprise edition's constraints, solved on the optimaru API. This engine checks their parameters and
-# raises optimaru.EnterpriseOnlyError when asked to score one.
-
-
-priority_order_cost = PriorityOrderCost()
-trolley_workload_balance_cost = TrolleyWorkloadBalanceCost()
-max_trolley_distance_cost = MaxTrolleyDistanceCost()
-pick_zone_cost = PickZoneCost()
-max_orders_per_trolley_cost = MaxOrdersPerTrolleyCost()
-trolley_weight_cost = TrolleyWeightCost()
-max_picks_per_trolley_cost = MaxPicksPerTrolleyCost()
-trolley_mixing_cost = TrolleyMixingCost()
-pick_precedence_cost = PickPrecedenceCost()
-max_trolley_duration_cost = MaxTrolleyDurationCost()
-min_trolley_load_cost = MinTrolleyLoadCost()
-order_deadline_cost = OrderDeadlineCost()
-order_completion_time_cost = OrderCompletionTimeCost()
+__all__ = ["Constraint", "Level", "Score", "enterprise_constraints", "get_constraints", "score"]
+__all__ += _catalog.__all__
 
 
 def enterprise_constraints() -> list[Constraint]:
@@ -168,7 +72,7 @@ def get_constraints(constraints: list[Constraint] | None = None) -> list[Constra
 
         get_constraints([TrolleyCapacityCost(), OrderSplitByTrolleyCost(weight=100)])
     """
-    return select(constraints, _DEFAULTS)
+    return select(constraints, _catalog.DEFAULTS)
 
 
 def score(costs: dict, constraints: list[Constraint] | None = None) -> Score:
