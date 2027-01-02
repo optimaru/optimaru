@@ -283,15 +283,14 @@ PYBIND11_MODULE(_core, m) {
                 fresh(schedule);
                 return ScoreCalculator::score(schedule);
             },
-            py::arg("schedule"), "Full recompute of the score (also stores schedule.score).");
+            py::arg("schedule"), "The default score from nothing (also stores schedule.score).");
     m.def("prepare", &fresh, py::arg("schedule"),
           "Normalize the instance in place (idempotent; also run by "
           "calculate_score / constraint_costs / Solver.solve).");
 
-    py::class_<Solver::Config> config(m, "SolverConfig", py::module_local());
-
-    optimaru::python::bind_solver_config(config);
-    config.def(py::init<>())
+    opy::bind_own_moves(opy::bind_solver_config(
+                                py::class_<Solver::Config>(m, "SolverConfig", py::module_local())))
+            .def(py::init<>())
             .def_readwrite("strategies.descent_weight", &Solver::Config::descent_weight)
             .def_readwrite("moves.change_weight", &Solver::Config::change_weight)
             .def_readwrite("moves.swap_weight", &Solver::Config::swap_weight)

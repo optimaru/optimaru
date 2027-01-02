@@ -8,7 +8,9 @@
 #include <utility>
 #include <vector>
 
+#include "cs/constraints.hpp"
 #include "cs/model/domain.hpp"
+#include "cs/solver.hpp"
 #include "optimaru/testing/check.hpp"
 
 namespace cs_test {
@@ -92,6 +94,20 @@ inline ConferenceSchedule buildRandomInstance(int talkCount, std::uint64_t seed)
         c.talks.push_back(std::move(t));
     }
     return c;
+}
+
+// Every constraint, one that is off by default at weight 1 so that a wrong delta shows.
+inline ConstraintAssembly everyConstraint() {
+    ConstraintAssembly assembly = defaultConstraints();
+    for (const auto& row : defaultConstraints().info())
+        if (!row.default_enabled) assembly.weight(row.name, 1.0);
+    return assembly;
+}
+
+// Every move of move/custom/, one that is off by default too.
+inline void turnOnEveryMove(Solver::Config& config) {
+    CatalogMoves::for_each(
+            [&](auto tag) { config.own_moves.template on<typename decltype(tag)::type>() = true; });
 }
 
 }  // namespace cs_test

@@ -17,6 +17,7 @@
 #include "cs/score/calculation/score_calculator.hpp"
 #include "cs/solver.hpp"
 #include "cs_fixtures.hpp"
+#include "cs_reference.hpp"
 #include "optimaru/solution/editor.hpp"
 
 using namespace cs;
@@ -34,7 +35,7 @@ Score scoreWith(DecomposedCalculator& calculator, ConferenceSchedule& c) {
 }
 
 void verifyAssemblyParity() {
-    std::printf("== (a) Default assembly == full recompute ==\n");
+    std::printf("== (a) Default assembly == the reference ==\n");
     ConferenceSchedule c = buildRandomInstance(/*talkCount*/ 24, /*seed*/ 7);
     ScoreCalculator::prepare(c);
 
@@ -50,7 +51,7 @@ void verifyAssemblyParity() {
             talk.slotRoom = unit(rng) < 0.10 ? -1 : static_cast<int>(rng() % c.slotRoomCount());
         }
         const Score plugin = scoreWith(calculator, c);
-        const Score full = ScoreCalculator::score(c);
+        const Score full = reference::score(c);
         if (!sameScore(plugin, full)) {
             if (++mismatches <= 3) {
                 std::printf("  MISMATCH @round %d: plugin=%s full=%s\n", round,
@@ -63,12 +64,12 @@ void verifyAssemblyParity() {
 }
 
 void verifyIncremental() {
-    std::printf("== (b) Plugin incremental == full recompute ==\n");
+    std::printf("== (b) Every constraint, incremental == a fresh assembly ==\n");
     ConferenceSchedule c = buildRandomInstance(/*talkCount*/ 18, /*seed*/ 11);
     ScoreCalculator::prepare(c);
 
     DecomposedCalculator calculator;
-    addDefaultConstraints(calculator);
+    everyConstraint().into(calculator);
     optimaru::Editor<ConferenceSchedule> editor(c, calculator);
     ConferenceSchedule shadow = c;
 
@@ -93,7 +94,9 @@ void verifyIncremental() {
             editor.assign(b, va);
         }
         for (int i = 0; i < talkCount; ++i) shadow.talks[i].slotRoom = c.talks[i].slotRoom;
-        const Score full = ScoreCalculator::score(shadow);
+        DecomposedCalculator fresh;
+        everyConstraint().into(fresh);
+        const Score full = scoreWith(fresh, shadow);
         const Score incremental = editor.score();
         if (!sameScore(full, incremental)) {
             if (++mismatches <= 3) {
@@ -106,175 +109,13 @@ void verifyIncremental() {
     std::printf("\n");
 }
 
-// Every component alone scores exactly its own Breakdown term. The rewards raise the soft score.
-void verifyPartialAssemblies() {
-    std::printf("== (c) Every component in isolation ==\n");
-    ConferenceSchedule c = buildRandomInstance(/*talkCount*/ 24, /*seed*/ 13);
-    ScoreCalculator::prepare(c);
-    std::mt19937_64 rng(5);
-    for (Talk& talk : c.talks) talk.slotRoom = static_cast<int>(rng() % c.slotRoomCount());
-    const Breakdown b = ScoreCalculator::computeBreakdown(c);
-
-    // One row per component, in catalog order, with its default weight, level and reward flag.
-    struct Case {
-        const char* label;
-        std::int64_t units;  // the Breakdown member of the same name
-        double weight;       // the component's kDefaultWeight
-        bool hard;           // kDefaultLevel == Level::Hard
-        bool reward;
-        void (*add)(DecomposedCalculator&);
-    };
-    const Case cases[] = {
-            {"TalkTypeIncompatibilityCost", b.talkTypeIncompatibilityCost, 100000.0, true, false,
-             [](DecomposedCalculator& calc) { calc.emplace<TalkTypeIncompatibilityCost>(); }},
-            {"RoomUnavailabilityCost", b.roomUnavailabilityCost, 100000.0, true, false,
-             [](DecomposedCalculator& calc) { calc.emplace<RoomUnavailabilityCost>(); }},
-            {"RoomConflictCost", b.roomConflictCost, 1000.0, true, false,
-             [](DecomposedCalculator& calc) { calc.emplace<RoomConflictCost>(); }},
-            {"SpeakerUnavailabilityCost", b.speakerUnavailabilityCost, 100.0, true, false,
-             [](DecomposedCalculator& calc) { calc.emplace<SpeakerUnavailabilityCost>(); }},
-            {"SpeakerConflictCost", b.speakerConflictCost, 10.0, true, false,
-             [](DecomposedCalculator& calc) { calc.emplace<SpeakerConflictCost>(); }},
-            {"TalkPrerequisiteTalksCost", b.talkPrerequisiteTalksCost, 10.0, true, false,
-             [](DecomposedCalculator& calc) { calc.emplace<TalkPrerequisiteTalksCost>(); }},
-            {"TalkMutuallyExclusiveTalksTagsCost", b.talkMutuallyExclusiveTalksTagsCost, 1.0, true,
-             false,
-             [](DecomposedCalculator& calc) {
-                 calc.emplace<TalkMutuallyExclusiveTalksTagsCost>();
-             }},
-            {"ConsecutiveTalksPauseCost", b.consecutiveTalksPauseCost, 1.0, true, false,
-             [](DecomposedCalculator& calc) { calc.emplace<ConsecutiveTalksPauseCost>(); }},
-            {"CrowdControlRiskCost", b.crowdControlRiskCost, 1.0, true, false,
-             [](DecomposedCalculator& calc) { calc.emplace<CrowdControlRiskCost>(); }},
-            {"SpeakerRequiredTimeslotTagsCost", b.speakerRequiredTimeslotTagsCost, 1.0, true, false,
-             [](DecomposedCalculator& calc) { calc.emplace<SpeakerRequiredTimeslotTagsCost>(); }},
-            {"SpeakerProhibitedTimeslotTagsCost", b.speakerProhibitedTimeslotTagsCost, 1.0, true,
-             false,
-             [](DecomposedCalculator& calc) { calc.emplace<SpeakerProhibitedTimeslotTagsCost>(); }},
-            {"TalkRequiredTimeslotTagsCost", b.talkRequiredTimeslotTagsCost, 1.0, true, false,
-             [](DecomposedCalculator& calc) { calc.emplace<TalkRequiredTimeslotTagsCost>(); }},
-            {"TalkProhibitedTimeslotTagsCost", b.talkProhibitedTimeslotTagsCost, 1.0, true, false,
-             [](DecomposedCalculator& calc) { calc.emplace<TalkProhibitedTimeslotTagsCost>(); }},
-            {"SpeakerRequiredRoomTagsCost", b.speakerRequiredRoomTagsCost, 1.0, true, false,
-             [](DecomposedCalculator& calc) { calc.emplace<SpeakerRequiredRoomTagsCost>(); }},
-            {"SpeakerProhibitedRoomTagsCost", b.speakerProhibitedRoomTagsCost, 1.0, true, false,
-             [](DecomposedCalculator& calc) { calc.emplace<SpeakerProhibitedRoomTagsCost>(); }},
-            {"TalkRequiredRoomTagsCost", b.talkRequiredRoomTagsCost, 1.0, true, false,
-             [](DecomposedCalculator& calc) { calc.emplace<TalkRequiredRoomTagsCost>(); }},
-            {"TalkProhibitedRoomTagsCost", b.talkProhibitedRoomTagsCost, 1.0, true, false,
-             [](DecomposedCalculator& calc) { calc.emplace<TalkProhibitedRoomTagsCost>(); }},
-            {"ThemeTrackConflictCost", b.themeTrackConflictCost, 10.0, false, false,
-             [](DecomposedCalculator& calc) { calc.emplace<ThemeTrackConflictCost>(); }},
-            {"ThemeTrackRoomChangeCost", b.themeTrackRoomChangeCost, 10.0, false, false,
-             [](DecomposedCalculator& calc) { calc.emplace<ThemeTrackRoomChangeCost>(); }},
-            {"SectorConflictCost", b.sectorConflictCost, 10.0, false, false,
-             [](DecomposedCalculator& calc) { calc.emplace<SectorConflictCost>(); }},
-            {"AudienceTypeThemeTrackConflictCost", b.audienceTypeThemeTrackConflictCost, 1.0, false,
-             false,
-             [](DecomposedCalculator& calc) {
-                 calc.emplace<AudienceTypeThemeTrackConflictCost>();
-             }},
-            {"ContentAudienceLevelFlowViolationCost", b.contentAudienceLevelFlowViolationCost, 10.0,
-             false, false,
-             [](DecomposedCalculator& calc) {
-                 calc.emplace<ContentAudienceLevelFlowViolationCost>();
-             }},
-            {"ContentConflictCost", b.contentConflictCost, 100.0, false, false,
-             [](DecomposedCalculator& calc) { calc.emplace<ContentConflictCost>(); }},
-            {"DifferentDayTalksCost", b.differentDayTalksCost, 10.0, false, false,
-             [](DecomposedCalculator& calc) { calc.emplace<DifferentDayTalksCost>(); }},
-            {"PopularTalksRoomSizeCost", b.popularTalksRoomSizeCost, 10.0, false, false,
-             [](DecomposedCalculator& calc) { calc.emplace<PopularTalksRoomSizeCost>(); }},
-            {"SpeakerPreferredTimeslotTagsCost", b.speakerPreferredTimeslotTagsCost, 20.0, false,
-             false,
-             [](DecomposedCalculator& calc) { calc.emplace<SpeakerPreferredTimeslotTagsCost>(); }},
-            {"SpeakerUndesiredTimeslotTagsCost", b.speakerUndesiredTimeslotTagsCost, 20.0, false,
-             false,
-             [](DecomposedCalculator& calc) { calc.emplace<SpeakerUndesiredTimeslotTagsCost>(); }},
-            {"TalkPreferredTimeslotTagsCost", b.talkPreferredTimeslotTagsCost, 20.0, false, false,
-             [](DecomposedCalculator& calc) { calc.emplace<TalkPreferredTimeslotTagsCost>(); }},
-            {"TalkUndesiredTimeslotTagsCost", b.talkUndesiredTimeslotTagsCost, 20.0, false, false,
-             [](DecomposedCalculator& calc) { calc.emplace<TalkUndesiredTimeslotTagsCost>(); }},
-            {"SpeakerPreferredRoomTagsCost", b.speakerPreferredRoomTagsCost, 20.0, false, false,
-             [](DecomposedCalculator& calc) { calc.emplace<SpeakerPreferredRoomTagsCost>(); }},
-            {"SpeakerUndesiredRoomTagsCost", b.speakerUndesiredRoomTagsCost, 20.0, false, false,
-             [](DecomposedCalculator& calc) { calc.emplace<SpeakerUndesiredRoomTagsCost>(); }},
-            {"TalkPreferredRoomTagsCost", b.talkPreferredRoomTagsCost, 20.0, false, false,
-             [](DecomposedCalculator& calc) { calc.emplace<TalkPreferredRoomTagsCost>(); }},
-            {"TalkUndesiredRoomTagsCost", b.talkUndesiredRoomTagsCost, 20.0, false, false,
-             [](DecomposedCalculator& calc) { calc.emplace<TalkUndesiredRoomTagsCost>(); }},
-            {"SpeakerMakespanCost", b.speakerMakespanCost, 20.0, false, false,
-             [](DecomposedCalculator& calc) { calc.emplace<SpeakerMakespanCost>(); }},
-            {"AudienceTypeDiversityCost", b.audienceTypeDiversityCost, 1.0, false, true,
-             [](DecomposedCalculator& calc) { calc.emplace<AudienceTypeDiversityCost>(); }},
-            {"AudienceLevelDiversityCost", b.audienceLevelDiversityCost, 1.0, false, true,
-             [](DecomposedCalculator& calc) { calc.emplace<AudienceLevelDiversityCost>(); }},
-            {"LanguageDiversityCost", b.languageDiversityCost, 10.0, false, true,
-             [](DecomposedCalculator& calc) { calc.emplace<LanguageDiversityCost>(); }},
-    };
-
-    const std::vector<optimaru::ConstraintInfo> rows = defaultConstraints().info();
-    int wrong = 0;
-    int wrongMetadata = 0;
-    std::size_t index = 0;
-    for (const Case& item : cases) {
-        DecomposedCalculator calculator;
-        item.add(calculator);
-        const Score score = scoreWith(calculator, c);
-
-        // constraint_costs() and info() report the values of the table.
-        std::string name = item.label;
-        name[0] = static_cast<char>(name[0] - 'A' + 'a');
-        const auto entries = calculator.constraint_costs();
-        const double raw =
-                item.reward ? -static_cast<double>(item.units) : static_cast<double>(item.units);
-        const bool entryOk =
-                entries.size() == 1 && entries[0].name == name &&
-                entries[0].weight == item.weight && entries[0].is_hard == item.hard &&
-                entries[0].level == (item.hard ? optimaru::Level::Hard : optimaru::Level::Soft) &&
-                entries[0].reward == item.reward && entries[0].level_flippable == !item.reward &&
-                entries[0].is_global && entries[0].unit_costs == std::vector<double>{raw};
-        const bool rowOk = index < rows.size() && rows[index].name == name &&
-                           rows[index].default_weight == item.weight &&
-                           (rows[index].default_level == optimaru::Level::Hard) == item.hard &&
-                           rows[index].reward == item.reward &&
-                           rows[index].level_flippable == !item.reward && rows[index].is_global &&
-                           rows[index].default_enabled;
-        ++index;
-        if (!entryOk || !rowOk) {
-            ++wrongMetadata;
-            std::printf("  METADATA MISMATCH %s (entry %d, catalog row %d)\n", item.label,
-                        entryOk ? 1 : 0, rowOk ? 1 : 0);
-        }
-        const double expectedHard =
-                item.hard ? -item.weight * static_cast<double>(item.units) : 0.0;
-        const double expectedSoft =
-                item.hard ? 0.0
-                          : (item.reward ? item.weight * static_cast<double>(item.units)
-                                         : -item.weight * static_cast<double>(item.units));
-        if (std::fabs(static_cast<double>(score.hard) - expectedHard) > 1e-6 ||
-            std::fabs(score.soft - expectedSoft) > 1e-6) {
-            ++wrong;
-            std::printf("  MISMATCH %-40s got=%s expected=%ghard/%gsoft\n", item.label,
-                        score.str().c_str(), expectedHard, expectedSoft);
-        }
-    }
-    check(wrong == 0, std::to_string(sizeof(cases) / sizeof(cases[0])) +
-                              " components each isolate exactly their breakdown term");
-    check(wrongMetadata == 0 && rows.size() == index,
-          "constraintCosts() metadata and the info() catalog rows equal the "
-          "table, in catalog order (" +
-                  std::to_string(rows.size()) + " rows)");
-    std::printf("\n");
-}
-
 void verifyOverrides() {
-    std::printf("== (d) Weight / level overrides ==\n");
+    std::printf("== (c) Weight / level overrides ==\n");
     ConferenceSchedule c = buildRandomInstance(/*talkCount*/ 18, /*seed*/ 17);
     ScoreCalculator::prepare(c);
     std::mt19937_64 rng(9);
     for (Talk& talk : c.talks) talk.slotRoom = static_cast<int>(rng() % c.slotRoomCount());
-    const Breakdown b = ScoreCalculator::computeBreakdown(c);
+    const Breakdown b = reference::count(c);
 
     {
         DecomposedCalculator calculator;
@@ -304,7 +145,7 @@ void verifyOverrides() {
 }
 
 void verifyConstraintTotals() {
-    std::printf("== (e) constraintTotals() explains the score ==\n");
+    std::printf("== (d) constraintTotals() explains the score ==\n");
     ConferenceSchedule c = buildRandomInstance(/*talkCount*/ 18, /*seed*/ 19);
     ScoreCalculator::prepare(c);
     std::mt19937_64 rng(5);
@@ -321,12 +162,13 @@ void verifyConstraintTotals() {
     check(std::fabs(-hard - static_cast<double>(score.hard)) < 1e-6 &&
                   std::fabs(-soft - score.soft) < 1e-6,
           "per-constraint totals sum to the reported score");
-    check(calculator.constraint_totals().size() == 37, "one total per assembled component");
+    check(calculator.constraint_totals().size() == defaultConstraints().info().size(),
+          "one total per assembled component");
     std::printf("\n");
 }
 
 void verifyFullAssertSolve() {
-    std::printf("== (f) FULL_ASSERT plugin solve ==\n");
+    std::printf("== (e) FULL_ASSERT solve, every constraint and every move ==\n");
     ConferenceSchedule c = buildRandomInstance(/*talkCount*/ 12, /*seed*/ 11);
 
     Solver::Config config;
@@ -336,9 +178,10 @@ void verifyFullAssertSolve() {
     config.score_checks = optimaru::ScoreChecks::Full;
     config.ruin_recreate_unimproved_step_trigger = 200;
     config.ruin_recreate_polish_steps = 100;
+    turnOnEveryMove(config);
 
     DecomposedCalculator calculator;
-    addDefaultConstraints(calculator);
+    everyConstraint().into(calculator);
 
     bool corrupted = false;
     try {
@@ -350,8 +193,9 @@ void verifyFullAssertSolve() {
     }
     check(!corrupted, "FULL_ASSERT plugin solve without score corruption");
     if (!corrupted) {
-        const Score recomputed = ScoreCalculator::score(c);
-        check(sameScore(c.score, recomputed), "plugin-reported score == full recompute");
+        DecomposedCalculator fresh;
+        everyConstraint().into(fresh);
+        check(sameScore(c.score, scoreWith(fresh, c)), "the reported score == a fresh assembly's");
     }
     std::printf("\n");
 }
@@ -404,7 +248,7 @@ Talk& placeTalk(ConferenceSchedule& c, std::vector<int> speakers, int slot, int 
     return c.talks.back();
 }
 
-// The raw cost of every default constraint, by registry name.
+// The raw cost of every constraint that is on by default, by registry name.
 std::map<std::string, double> rawCosts(ConferenceSchedule& c) {
     ScoreCalculator::prepare(c);
     DecomposedCalculator calculator;
@@ -412,15 +256,17 @@ std::map<std::string, double> rawCosts(ConferenceSchedule& c) {
     calculator.rebuild(c);
     calculator.score();
     std::map<std::string, double> raw;
-    for (const auto& entry : calculator.constraint_costs())
-        raw[entry.name] = entry.unit_costs.at(0);
+    for (const auto& entry : calculator.constraint_costs()) {
+        if (entry.weight == 0.0) continue;
+        for (double cost : entry.unit_costs) raw[entry.name] += cost;
+    }
     return raw;
 }
 
 void checkRaw(ConferenceSchedule c, const std::map<std::string, double>& expected,
               const std::string& label) {
     const std::map<std::string, double> raw = rawCosts(c);
-    bool ok = raw.size() == 37;
+    bool ok = true;
     for (const auto& [name, value] : expected)
         ok = ok && raw.count(name) == 1;  // a misspelt name fails too
     for (const auto& [name, value] : raw) {
@@ -435,12 +281,12 @@ void checkRaw(ConferenceSchedule c, const std::map<std::string, double>& expecte
 }
 
 void verifyRawCostsByHand() {
-    std::printf("== (g) Raw costs by hand, positive and zero ==\n");
+    std::printf("== (f) Raw costs by hand, positive and zero ==\n");
     {
         ConferenceSchedule c = rawBase();
         placeTalk(c, {0}, 0, 0);
         placeTalk(c, {1}, 3, 1);
-        checkRaw(c, {}, "a quiet schedule: all 37 raw costs are 0");
+        checkRaw(c, {}, "a quiet schedule: every raw cost is 0");
     }
     // An "L" talk in a "B"-only slot and room: max(60, 1) for each.
     {
@@ -449,8 +295,10 @@ void verifyRawCostsByHand() {
         placeTalk(c, {0}, 0, 0).talkType = 1;
         checkRaw(c, {{"talkTypeIncompatibilityCost", 120.0}},
                  "talkTypeIncompatibilityCost: 2 x 60 (slot and room)");
-        c.timeslots[0].talkTypes = {0, 1};
         c.rooms[0].talkTypes = {0, 1};
+        checkRaw(c, {{"talkTypeIncompatibilityCost", 60.0}},
+                 "talkTypeIncompatibilityCost: 60 (slot only)");
+        c.timeslots[0].talkTypes = {0, 1};
         checkRaw(c, {}, "talkTypeIncompatibilityCost: 0 once both admit L");
     }
     // r0 is closed in s0.
@@ -471,6 +319,11 @@ void verifyRawCostsByHand() {
         checkRaw(c, {{"roomConflictCost", 30.0}}, "roomConflictCost: 30 overlapping minutes");
         c.talks[1].slotRoom = c.slotRoomOf(3, 0);
         checkRaw(c, {}, "roomConflictCost: 0 back to back in one room");
+        c.talks[1].slotRoom = c.slotRoomOf(1, 0);
+        c.talks[1].pinned = true;
+        checkRaw(c, {{"roomConflictCost", 60.0}}, "roomConflictCost: a pinned talk counts");
+        c.talks[1].slotRoom = -1;
+        checkRaw(c, {}, "an unassigned talk contributes nothing");
     }
     // Both speakers are unavailable in s0.
     {
@@ -524,6 +377,9 @@ void verifyRawCostsByHand() {
                  "consecutiveTalksPauseCost: gap 0, combined 120");
         c.talks[0].slotRoom = c.slotRoomOf(0, 0);  // gap 30 == the minimum
         checkRaw(c, {}, "consecutiveTalksPauseCost: 0 with a 30-minute gap");
+        c.minimumConsecutiveTalksPauseInMinutes = 31;
+        checkRaw(c, {{"consecutiveTalksPauseCost", 120.0}},
+                 "consecutiveTalksPauseCost: the minimum of the schedule");
     }
     // Three risky talks in s0: 3 x 60. Two are fine.
     {
@@ -709,9 +565,57 @@ void verifyRawCostsByHand() {
     std::printf("\n");
 }
 
-// The rewards refuse hard() and any other level; every other constraint can change its level.
+// The default level and weight of each constraint. The rewards refuse hard() and any other level;
+// every other constraint can change its level.
 void verifyGuards() {
-    std::printf("== (h) Reward and knob guards ==\n");
+    std::printf("== (g) Catalog, reward and knob guards ==\n");
+    const auto rows = defaultConstraints().info();
+    const auto rowIs = [&](const char* name, optimaru::Level level, double weight,
+                           bool reward = false) {
+        const auto row = std::find_if(rows.begin(), rows.end(),
+                                      [&](const auto& each) { return each.name == name; });
+        check(row != rows.end() && row->default_level == level && row->default_weight == weight &&
+                      row->level_flippable == !reward && row->reward == reward &&
+                      row->default_enabled,
+              std::string("info(): ") + name);
+    };
+    rowIs("talkTypeIncompatibilityCost", optimaru::Level::Hard, 100000.0);
+    rowIs("roomUnavailabilityCost", optimaru::Level::Hard, 100000.0);
+    rowIs("roomConflictCost", optimaru::Level::Hard, 1000.0);
+    rowIs("speakerUnavailabilityCost", optimaru::Level::Hard, 100.0);
+    rowIs("speakerConflictCost", optimaru::Level::Hard, 10.0);
+    rowIs("talkPrerequisiteTalksCost", optimaru::Level::Hard, 10.0);
+    rowIs("talkMutuallyExclusiveTalksTagsCost", optimaru::Level::Hard, 1.0);
+    rowIs("consecutiveTalksPauseCost", optimaru::Level::Hard, 1.0);
+    rowIs("crowdControlRiskCost", optimaru::Level::Hard, 1.0);
+    rowIs("speakerRequiredTimeslotTagsCost", optimaru::Level::Hard, 1.0);
+    rowIs("speakerProhibitedTimeslotTagsCost", optimaru::Level::Hard, 1.0);
+    rowIs("talkRequiredTimeslotTagsCost", optimaru::Level::Hard, 1.0);
+    rowIs("talkProhibitedTimeslotTagsCost", optimaru::Level::Hard, 1.0);
+    rowIs("speakerRequiredRoomTagsCost", optimaru::Level::Hard, 1.0);
+    rowIs("speakerProhibitedRoomTagsCost", optimaru::Level::Hard, 1.0);
+    rowIs("talkRequiredRoomTagsCost", optimaru::Level::Hard, 1.0);
+    rowIs("talkProhibitedRoomTagsCost", optimaru::Level::Hard, 1.0);
+    rowIs("themeTrackConflictCost", optimaru::Level::Soft, 10.0);
+    rowIs("themeTrackRoomChangeCost", optimaru::Level::Soft, 10.0);
+    rowIs("sectorConflictCost", optimaru::Level::Soft, 10.0);
+    rowIs("audienceTypeThemeTrackConflictCost", optimaru::Level::Soft, 1.0);
+    rowIs("contentAudienceLevelFlowViolationCost", optimaru::Level::Soft, 10.0);
+    rowIs("contentConflictCost", optimaru::Level::Soft, 100.0);
+    rowIs("differentDayTalksCost", optimaru::Level::Soft, 10.0);
+    rowIs("popularTalksRoomSizeCost", optimaru::Level::Soft, 10.0);
+    rowIs("speakerPreferredTimeslotTagsCost", optimaru::Level::Soft, 20.0);
+    rowIs("speakerUndesiredTimeslotTagsCost", optimaru::Level::Soft, 20.0);
+    rowIs("talkPreferredTimeslotTagsCost", optimaru::Level::Soft, 20.0);
+    rowIs("talkUndesiredTimeslotTagsCost", optimaru::Level::Soft, 20.0);
+    rowIs("speakerPreferredRoomTagsCost", optimaru::Level::Soft, 20.0);
+    rowIs("speakerUndesiredRoomTagsCost", optimaru::Level::Soft, 20.0);
+    rowIs("talkPreferredRoomTagsCost", optimaru::Level::Soft, 20.0);
+    rowIs("talkUndesiredRoomTagsCost", optimaru::Level::Soft, 20.0);
+    rowIs("speakerMakespanCost", optimaru::Level::Soft, 20.0);
+    rowIs("audienceTypeDiversityCost", optimaru::Level::Soft, 1.0, true);
+    rowIs("audienceLevelDiversityCost", optimaru::Level::Soft, 1.0, true);
+    rowIs("languageDiversityCost", optimaru::Level::Soft, 10.0, true);
     const char* rewards[] = {"audienceTypeDiversityCost", "audienceLevelDiversityCost",
                              "languageDiversityCost"};
     bool rewardsRefuse = true;
@@ -729,16 +633,14 @@ void verifyGuards() {
                       throwsInvalid([&] { component.set_level(optimaru::Level::Hard); }),
               "a reward component refuses setLevel(Hard) itself");
     }
-    int flips = 0;
     bool othersFlip = true;
     for (const optimaru::ConstraintInfo& row : defaultConstraints().info()) {
         if (row.reward) continue;
-        ++flips;
         othersFlip = othersFlip && row.level_flippable &&
                      !throwsInvalid([&] { defaultConstraints().soft(row.name); }) &&
                      !throwsInvalid([&] { defaultConstraints().hard(row.name); });
     }
-    check(othersFlip && flips == 34, "the other 34 constraints flip both ways");
+    check(othersFlip, "every other constraint flips both ways");
     {
         // A hard constraint moved to soft.
         ConferenceSchedule c = rawBase();
@@ -815,7 +717,7 @@ ConstraintAssembly repeatedAssembly() {
 }
 
 void verifyRepeatsAndOffsets() {
-    std::printf("== (i) Repeated components, offset / clip ==\n");
+    std::printf("== (h) Repeated components, offset / clip ==\n");
     {
         ConferenceSchedule c = repeatInstance();
         ConstraintAssembly assembly = copyOf("contentConflictCost");
@@ -1007,7 +909,6 @@ void verifyRepeatsAndOffsets() {
 int main() {
     verifyAssemblyParity();
     verifyIncremental();
-    verifyPartialAssemblies();
     verifyOverrides();
     verifyConstraintTotals();
     verifyFullAssertSolve();
