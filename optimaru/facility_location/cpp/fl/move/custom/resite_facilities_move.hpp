@@ -29,11 +29,28 @@ namespace fl {
 // that takes and at most kSettleLimit improvements.
 class ResiteFacilitiesMove final : public optimaru::BatchMove<FacilityLocationProblem> {
 public:
+    static constexpr const char* kSetting = "resite_facility";
+    static constexpr bool kDefaultOn = true;
+    static constexpr const char* kDescription =
+            "open and close up to two facilities each around one consumer, "
+            "then let consumers move and trade places while the distance falls.";
+
     // How many of the consumer's nearest facilities are considered.
     static constexpr int kSurroundings = 24;
     static constexpr int kSpread = 6;
     static constexpr int kPullRounds = 2;
     static constexpr int kSettleLimit = 60;
+
+    // nullptr without a list of other facilities (close_facility_keep = 0).
+    template <typename Context>
+    static std::unique_ptr<ResiteFacilitiesMove> from(const Context& context) {
+        if (context.keep <= 0) return nullptr;
+        const int wide = std::min(context.problem.facilityCount(), kSurroundings);
+        const int reach = pullReach(context.problem);
+        return std::make_unique<ResiteFacilitiesMove>(
+                context.nearest.facilities(context.keep), context.keep,
+                context.nearest.facilities(wide), wide, context.nearest.consumers(reach), reach);
+    }
 
     // As for SwapFacilityMove; `surroundings` is the same list as `preference`, `wide` long.
     ResiteFacilitiesMove(std::shared_ptr<std::vector<int>> preference, int keep,

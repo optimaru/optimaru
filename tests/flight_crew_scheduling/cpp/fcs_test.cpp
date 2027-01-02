@@ -2,7 +2,6 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
-#include <random>
 #include <stdexcept>
 #include <string>
 
@@ -213,61 +212,10 @@ void verifyConstraints() {
     std::printf("\n");
 }
 
-// Random changes and swaps (unassignments included) through the Editor: the kept-up score of the
-// default assembly equals the full recompute.
-void verifyIncremental() {
-    std::printf("== (b) Verifying incremental scoring == full recompute ==\n");
-    FlightCrewSchedule s = buildRandomInstance(/*flights*/ 18, /*employees*/ 8, /*seed*/ 7);
-
-    ScoreCalculator::prepare(s);  // the components require it
-    DecomposedCalculator calc;
-    addDefaultConstraints(calc);
-    optimaru::Editor<FlightCrewSchedule> editor(s, calc);
-    FlightCrewSchedule shadow = s;
-
-    std::mt19937_64 rng(123);
-    const int assignmentCount = static_cast<int>(s.flightAssignments.size());
-    const int employeeCount = static_cast<int>(s.employees.size());
-    std::uniform_real_distribution<double> unit(0.0, 1.0);
-
-    int mismatches = 0;
-    const int steps = 3000;
-    for (int step = 0; step < steps; ++step) {
-        if (unit(rng) < 0.75) {
-            // A change; 10% of the time to unassigned.
-            const int assignment = static_cast<int>(rng() % assignmentCount);
-            const int value = (unit(rng) < 0.10) ? -1 : static_cast<int>(rng() % employeeCount);
-            editor.assign(assignment, value);
-        } else {
-            // A swap.
-            const int a = static_cast<int>(rng() % assignmentCount);
-            const int b = static_cast<int>(rng() % assignmentCount);
-            const int va = s.flightAssignments[a].employee;
-            const int vb = s.flightAssignments[b].employee;
-            editor.assign(a, vb);
-            editor.assign(b, va);
-        }
-        // Full recompute on the same assignment.
-        for (int i = 0; i < assignmentCount; ++i) {
-            shadow.flightAssignments[i].employee = s.flightAssignments[i].employee;
-        }
-        const Score full = ScoreCalculator::score(shadow);
-        const Score incremental = editor.score();
-        if (full.hard != incremental.hard || std::fabs(full.soft - incremental.soft) > 1e-9) {
-            if (++mismatches <= 3) {
-                std::printf("  MISMATCH @step %d: incremental=%s full=%s\n", step,
-                            incremental.str().c_str(), full.str().c_str());
-            }
-        }
-    }
-    check(mismatches == 0, std::to_string(steps) + " random moves, incremental == full recompute");
-    std::printf("\n");
-}
-
 // The engine checks every move's incremental score against a full recompute and throws
 // ScoreMismatchError when they differ.
 void verifyFullAssertSolve() {
-    std::printf("== (c) FULL_ASSERT solve ==\n");
+    std::printf("== (b) FULL_ASSERT solve ==\n");
     FlightCrewSchedule s = buildRandomInstance(/*flights*/ 12, /*employees*/ 6, /*seed*/ 11);
 
     Solver::Config config;
@@ -300,7 +248,7 @@ void verifyFullAssertSolve() {
 
 // Pinned assignments keep their employee through a solve, and every other one gets one.
 void verifyPinnedSolve() {
-    std::printf("== (d) Pinned assignment survives a solve ==\n");
+    std::printf("== (c) Pinned assignment survives a solve ==\n");
     FlightCrewSchedule s = buildRandomInstance(/*flights*/ 8, /*employees*/ 6, /*seed*/ 21);
     s.flightAssignments[0].employee = 3;
     s.flightAssignments[0].pinned = true;
@@ -325,7 +273,6 @@ void verifyPinnedSolve() {
 
 int main() {
     verifyConstraints();
-    verifyIncremental();
     verifyFullAssertSolve();
     verifyPinnedSolve();
 

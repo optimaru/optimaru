@@ -314,16 +314,15 @@ std::shared_ptr<const VisitGroups> visitGroupsOf(VehicleRoutePlan& plan) {
     return groups;
 }
 
-// The use case's own moves (in Python: config.custom_moves), entries of the step's move table
-// (core/optimaru/move/move_table.hpp). To add one: write it in move/custom/ and register it here,
-// behind a switch of the Config. The group operators read the plan only, so they work with any
-// calculator.
+// The group operators, which ruin_recreate.group_ruin turns on, and the moves of the catalog
+// (move/custom/*_move.hpp).
 void registerMoves(optimaru::Solver<VehicleRoutePlan>& engine, const Solver::Config& config,
-                   const std::shared_ptr<const VisitGroups>& groups) {
+                   const VehicleRoutePlan& plan, const std::shared_ptr<const VisitGroups>& groups) {
     GroupMoveSettings moves;
     moves.ruinRecreate = config.group_ruin_recreate;
     moves.ruinMaxVisits = config.group_ruin_max_visits;
     for (auto& move : makeGroupMoves(moves, groups)) engine.add_move_operator(std::move(move));
+    optimaru::add_own_moves(engine, config, MoveContext{config, plan, groups});
 }
 
 // The driving times of whichever profile is fastest on each leg: with one profile, its own matrix.
@@ -511,7 +510,7 @@ void Solver::solve(VehicleRoutePlan& plan,
         }
         optimaru::Solver<VehicleRoutePlan> engine(std::move(engineConfig));
         if (config_.stop_flag) engine.share_stop_flag(config_.stop_flag);
-        registerMoves(engine, config_, groups);
+        registerMoves(engine, config_, plan, groups);
         engine.solve(plan, calculator);
     }
 

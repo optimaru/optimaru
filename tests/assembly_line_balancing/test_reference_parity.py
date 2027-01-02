@@ -17,9 +17,11 @@ import optimaru.assembly_line_balancing as alb
 from optimaru.assembly_line_balancing.constraints import Constraint, get_constraints, score
 from optimaru.assembly_line_balancing.models import AssemblyLineBalancingProblemModel as Model
 
+from .._reference import check_reference
 from . import reference_assembly_line_balancing as ref
 
 FIXTURES = Path(__file__).parent / "fixtures"
+REFERENCED = [spec for spec in get_constraints() if spec.name in ref.ENGINE_NAME.values()]
 
 
 def _samples() -> dict[str, dict]:
@@ -83,8 +85,13 @@ def _with_stations(problem: dict, stations: list[int], *, warm_start: bool = Fal
     return data
 
 
+@pytest.mark.parametrize("row", alb.constraint_info(), ids=lambda row: row.name)
+def test_a_constraint_has_a_reference(row):
+    check_reference(row, ref.ENGINE_NAME.values())
+
+
 def _cpp_totals(data: dict) -> dict[str, float]:
-    costs = alb.constraint_costs(Model.model_validate(data).to_core())
+    costs = alb.constraint_costs(Model.model_validate(data).to_core(), REFERENCED)
     return {name: sum(entry["costs"]) for name, entry in costs.items()}
 
 
@@ -215,7 +222,7 @@ def test_scores_match_the_oracle_at_integer_weights(seed):
     raw = alb.constraint_costs(Model.model_validate(data).to_core())
     reference_costs = ref.constraint_costs(Model.model_validate(data).model_dump())
     reference_name = {new: ref_name for ref_name, new in ref.ENGINE_NAME.items()}
-    specs = get_constraints()
+    specs = list(REFERENCED)
     rng.shuffle(specs)
     picked: list[Constraint] = []
     for spec in specs[: rng.randint(1, len(specs))]:

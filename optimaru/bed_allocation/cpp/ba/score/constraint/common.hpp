@@ -20,11 +20,11 @@
 
 namespace ba {
 
-// Bases of the twelve constraints. A unit is a value a stay can have, a bed or "no bed"
+// Bases of the constraints. A unit is a value a stay can have, a bed or "no bed"
 // (BedPlan::noBedValue()), and its members are the stays on it; an unassigned stay (bed == -1) is
 // in no unit and costs nothing.
 //
-// Ten constraints are a sum over single stays (PerStayConstraint). bedConflictCost sums over the
+// Most constraints are a sum over single stays (PerStayConstraint). bedConflictCost sums over the
 // pairs in one bed. mixedGenderRoomCost pairs stays of one room, which has several beds, so it is a
 // global. Both read NightOccupancy.
 //

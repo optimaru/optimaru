@@ -10,6 +10,7 @@ class TargetDaysOffCost(_Scoped):
     """
 
     name = "target_days_off_cost"
+    in_defaults = False
     label_en = "Target days off"
     label_ko = "지정 휴무일"
     description_en = (

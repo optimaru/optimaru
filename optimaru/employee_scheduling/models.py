@@ -306,7 +306,7 @@ def _as_constraint_data(constraint: Any) -> Any:
 
 
 def default_constraints() -> list[ConstraintModelBase]:
-    """The eight default constraints at their default weights."""
+    """The default constraints at their default weights."""
     return [CONSTRAINT_MODELS[spec.name]() for spec in _specs.get_constraints()]
 
 

@@ -12,6 +12,12 @@ namespace es {
 struct MinWeeklyRestDaysCost final : EsUnitConstraint, DescribesRow {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;
+    static constexpr bool kInDefaults = false;
+
+    template <typename Params>
+    static std::unique_ptr<MinWeeklyRestDaysCost> from(const Params& params) {
+        return std::make_unique<MinWeeklyRestDaysCost>(kDefaultWeight, params.get("value", 1));
+    }
 
     explicit MinWeeklyRestDaysCost(double weight = kDefaultWeight, int value = 1)
         : EsUnitConstraint("minWeeklyRestDaysCost", weight, kDefaultLevel),

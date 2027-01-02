@@ -7,6 +7,7 @@ add_library(alb_core
 )
 target_include_directories(alb_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(alb_core PUBLIC optimaru)
+optimaru_catalog(alb_core alb)
 
 add_executable(alb_demo main.cpp)
 target_link_libraries(alb_demo PRIVATE alb_core)

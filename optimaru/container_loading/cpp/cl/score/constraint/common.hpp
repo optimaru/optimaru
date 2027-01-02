@@ -16,8 +16,7 @@
 namespace cl {
 
 // What the constraint components share. A unit is a container, its members the items in loading
-// order. groupSplitCost, incompleteGroupCost and singleContainerCost span containers and are
-// global.
+// order. A constraint that spans containers is global.
 //
 // Where the items stand is not in the solution: the decoder derives it from the list
 // (cl/score/calculation/packing.hpp). The components share one decode per container and list

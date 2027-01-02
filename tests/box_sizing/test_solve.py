@@ -203,7 +203,9 @@ def test_full_assert_passes_on_both_paths():
 
 def test_the_settings_of_this_use_case():
     config = bs.SolverConfig()
-    assert config.custom_moves.to_dict() == {"share": 1.0, "close_box": True, "open_box": True, "swap_box": True}
+    moves = config.custom_moves.to_dict()
+    assert moves["share"] == 1.0
+    assert moves["close_box"] is moves["open_box"] is moves["swap_box"] is True
     assert config.acceptance.to_dict() == {"late_acceptance_size": 0, "reheat": True}
     assert config.perturbation.enabled is False
 

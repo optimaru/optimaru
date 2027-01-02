@@ -8,24 +8,11 @@
 #include <unordered_set>
 #include <vector>
 
-#include "bs/score/constraint/box_cost.hpp"
-#include "bs/score/constraint/box_type_limit_cost.hpp"
-#include "bs/score/constraint/box_weight_cost.hpp"
-#include "bs/score/constraint/parcel_fit_cost.hpp"
-#include "bs/score/constraint/void_volume_cost.hpp"
+#include "bs/constraints.hpp"
 
 namespace bs {
 
 namespace {
-
-// The components' own weights. The hard ones are integral, so the hard level is exact in int64.
-constexpr auto kFitWeight = static_cast<std::int64_t>(ParcelFitCost::kDefaultWeight);
-constexpr auto kWeightWeight = static_cast<std::int64_t>(BoxWeightCost::kDefaultWeight);
-constexpr auto kLimitWeight = static_cast<std::int64_t>(BoxTypeLimitCost::kDefaultWeight);
-static_assert(kFitWeight == ParcelFitCost::kDefaultWeight &&
-                      kWeightWeight == BoxWeightCost::kDefaultWeight &&
-                      kLimitWeight == BoxTypeLimitCost::kDefaultWeight,
-              "the full recompute assumes integral default hard weights");
 
 [[noreturn]] void refuse(const std::string& message) { throw std::invalid_argument(message); }
 
@@ -227,47 +214,11 @@ void ScoreCalculator::requireSolvable(const BoxSizingProblem& problem) {
 
 Score ScoreCalculator::score(BoxSizingProblem& problem) {
     prepare(problem);
-
-    const std::size_t boxCount = problem.boxes.size();
-    std::vector<std::int64_t> voidOfBox(boxCount, 0);
-    std::vector<std::int64_t> quantityOfBox(boxCount, 0);
-    std::vector<char> used(boxCount, 0);
-    for (std::size_t b = 0; b < boxCount; ++b) used[b] = problem.boxes[b].required ? 1 : 0;
-
-    std::int64_t fitExcess = 0;     // hard 1
-    std::int64_t weightExcess = 0;  // hard 2
-    for (int p = 0; p < problem.parcelCount(); ++p) {
-        const int box = problem.parcels[p].box;
-        if (box < 0) continue;  // unassigned: contributes nothing
-        fitExcess += problem.fitExcess(p, box);
-        weightExcess += problem.weightExcess(p, box);
-        voidOfBox[box] += problem.voidOf(p, box);
-        quantityOfBox[box] += problem.parcels[p].quantity;
-        used[box] = 1;
-    }
-
-    // boxTypeLimitCost.
-    std::int64_t boxTypes = 0;
-    for (char u : used) boxTypes += u;
-    const std::int64_t overLimit = problem.maxBoxTypes && boxTypes > *problem.maxBoxTypes
-                                           ? boxTypes - *problem.maxBoxTypes
-                                           : 0;
-
-    // Box by box, void before cost, as the default assembly adds them up: a cost may be fractional,
-    // and the same order gives the same double.
-    double soft = 0.0;
-    for (std::size_t b = 0; b < boxCount; ++b) {
-        soft += VoidVolumeCost::kDefaultWeight * static_cast<double>(voidOfBox[b]);
-        soft += BoxCost::kDefaultWeight *
-                (static_cast<double>(quantityOfBox[b]) * problem.boxes[b].cost);
-    }
-
-    Score score;
-    score.hard =
-            -(kFitWeight * fitExcess + kWeightWeight * weightExcess + kLimitWeight * overLimit);
-    score.soft = soft == 0.0 ? 0.0 : -soft;  // a zero penalty is 0, not -0
-    problem.score = score;
-    return score;
+    DecomposedCalculator calculator;
+    addDefaultConstraints(calculator);
+    calculator.rebuild(problem);
+    problem.score = calculator.score();
+    return problem.score;
 }
 
 }  // namespace bs

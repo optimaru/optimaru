@@ -7,14 +7,13 @@ namespace fab {
 
 // Use of an auxiliary resource inside its unavailable windows. Per resource: the overlap time,
 // summed over the assignments that use it (one entry per listing) and its windows.
-struct AuxiliaryResourceUnavailabilityCost final : ScheduleViewConstraint {
+struct AuxiliaryResourceUnavailabilityCost final
+    : ScheduleViewConstraint<AuxiliaryResourceUnavailabilityCost, Per::Resource> {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;
-    static constexpr Term kTerm = Term::AuxiliaryResourceUnavailabilityCost;
 
     explicit AuxiliaryResourceUnavailabilityCost(double weight = kDefaultWeight)
-        : ScheduleViewConstraint("auxiliaryResourceUnavailabilityCost", weight, kDefaultLevel,
-                                 kTerm) {}
+        : ScheduleViewConstraint("auxiliaryResourceUnavailabilityCost", weight, kDefaultLevel) {}
 
     static std::int64_t resourceCost(const SemiconductorSchedule& schedule, int resource,
                                      const PlacementList& users, std::vector<std::int64_t>* items) {

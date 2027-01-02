@@ -1,7 +1,7 @@
 """The constraint-spec base shared by every optimaru use-case package.
 
-A use case has one spec class per module of its private ``_constraints/`` package, and its ``constraints.py``
-lists them::
+A use case has one spec class per module of its private ``_constraints/`` package. scripts/catalog.py lists them in
+its ``_catalog.py``, with one ready-made instance each::
 
     # optimaru/<use case>/_constraints/facility_capacity_cost.py
     from ..._constraint import Constraint
@@ -16,13 +16,11 @@ lists them::
     # optimaru/<use case>/constraints.py
     from .._constraint import select
     from .._scoring import Score, score_costs
-    from ._constraints.facility_capacity_cost import FacilityCapacityCost
-
-    facility_capacity_cost = FacilityCapacityCost()  # the ready-made FacilityCapacityCost()
-    _DEFAULTS = (facility_capacity_cost, ...)
+    from . import _catalog
+    from ._catalog import *
 
     def get_constraints(constraints=None):
-        return select(constraints, _DEFAULTS)
+        return select(constraints, _catalog.DEFAULTS)
 
     def score(costs, constraints=None):
         return score_costs(costs, get_constraints(constraints))
@@ -105,6 +103,9 @@ class Constraint:
     label_ko: ClassVar[str] = ""
     description_en: ClassVar[str] = ""
     description_ko: ClassVar[str] = ""
+    #: Whether a solve without ``constraints=`` scores it. False: only when it is picked. The C++ component says
+    #: the same with ``kInDefaults``.
+    in_defaults: ClassVar[bool] = True
 
     def __init_subclass__(cls, *, abstract: bool = False, **kwargs):
         super().__init_subclass__(**kwargs)
@@ -149,6 +150,7 @@ class Disruption(Constraint, abstract=True):
     name = "disruption_cost"
     label_en = "Changes from the reference plan"
     label_ko = "기준 계획 대비 변경"
+    in_defaults = False
 
     reference: Any = field(default=None, kw_only=True, repr=False, hash=False)
 
@@ -235,6 +237,11 @@ def adopt_spec_classes(namespace: dict[str, Any]) -> None:
     for value in list(namespace.values()):
         if isinstance(value, type) and issubclass(value, Constraint) and value.__module__.startswith(private):
             value.__module__ = module
+
+
+def default_set(namespace: Mapping[str, Any]) -> tuple[Constraint, ...]:
+    """The ready-made instances in a ``_catalog`` module that a solve scores unless told otherwise."""
+    return tuple(value for value in namespace.values() if isinstance(value, Constraint) and value.in_defaults)
 
 
 def select(constraints: Iterable[Any] | None, defaults: Sequence[Any]) -> list[Any]:

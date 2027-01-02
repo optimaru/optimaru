@@ -1,10 +1,13 @@
-// Unit tests of the conference-scheduling solver.
+// Tests of the tallies and of the default solve; the constraints are in cs_plugin_test.cpp.
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <random>
 #include <string>
+#include <type_traits>
 #include <vector>
 
 #include "cs/constraints.hpp"
@@ -14,27 +17,12 @@
 #include "cs/score/calculation/tallies.hpp"
 #include "cs/solver.hpp"
 #include "cs_fixtures.hpp"
-#include "optimaru/solution/editor.hpp"
+#include "cs_reference.hpp"
 
 using namespace cs;
 using namespace cs_test;
 
 namespace {
-
-void checkUnits(const std::string& label, std::int64_t actual, std::int64_t expected) {
-    const bool ok = actual == expected;
-    std::printf("  [%s] %-46s got=%lld expected=%lld\n", ok ? "PASS" : "FAIL", label.c_str(),
-                static_cast<long long>(actual), static_cast<long long>(expected));
-    if (!ok) ++failures;
-}
-
-void checkScore(const std::string& label, const Score& actual, long long expectedHard,
-                double expectedSoft) {
-    const bool ok = (actual.hard == expectedHard && std::fabs(actual.soft - expectedSoft) < 1e-9);
-    std::printf("  [%s] %-46s got=%s expected=%lldhard/%gsoft\n", ok ? "PASS" : "FAIL",
-                label.c_str(), actual.str().c_str(), expectedHard, expectedSoft);
-    if (!ok) ++failures;
-}
 
 // One talk type, six timeslots and three rooms, no tags and no unavailability:
 //   s0 540-600 (day 0)          s1 540-600 (day 0, the same time)
@@ -85,478 +73,27 @@ int addTalk(ConferenceSchedule& c, const std::string& code, std::vector<int> spe
     return static_cast<int>(c.talks.size()) - 1;
 }
 
-// Each constraint against hand-calculated units.
-void verifyConstraints() {
-    std::printf("== (a) Verifying each constraint in isolation ==\n");
-
-    // An "L" talk in a "B"-only slot and room: 2 x 60.
-    {
-        ConferenceSchedule c = makeBase();
-        c.talkTypes.push_back("L");
-        int i = addTalk(c, "A", {0}, 0, 0);
-        c.talks[i].talkType = 1;
-        Breakdown b = ScoreCalculator::computeBreakdown(c);
-        checkUnits("talkTypeIncompatibilityCost both", b.talkTypeIncompatibilityCost, 120);
-        checkScore("talkTypeIncompatibilityCost score", b.toScore(), -12000000, 0);
-    }
-    {
-        ConferenceSchedule c = makeBase();
-        c.talkTypes.push_back("L");
-        c.rooms[0].talkTypes = {0, 1};  // room now admits "L"
-        int i = addTalk(c, "A", {0}, 0, 0);
-        c.talks[i].talkType = 1;
-        checkUnits("talkTypeIncompatibilityCost slot only",
-                   ScoreCalculator::computeBreakdown(c).talkTypeIncompatibilityCost, 60);
-    }
-    {
-        ConferenceSchedule c = makeBase();
-        c.rooms[0].unavailableTimeslots = {0};
-        addTalk(c, "A", {0}, 0, 0);
-        Breakdown b = ScoreCalculator::computeBreakdown(c);
-        checkUnits("roomUnavailabilityCost hit", b.roomUnavailabilityCost, 60);
-        checkScore("roomUnavailabilityCost score", b.toScore(), -6000000, 0);
-    }
-    {
-        ConferenceSchedule c = makeBase();
-        c.rooms[0].unavailableTimeslots = {0};
-        addTalk(c, "A", {0}, 3, 0);
-        checkUnits("roomUnavailabilityCost miss",
-                   ScoreCalculator::computeBreakdown(c).roomUnavailabilityCost, 0);
-    }
-    // Two slots at the same time.
-    {
-        ConferenceSchedule c = makeBase();
-        addTalk(c, "A", {0}, 0, 0);
-        addTalk(c, "B", {1}, 1, 0);
-        checkUnits("roomConflictCost full overlap",
-                   ScoreCalculator::computeBreakdown(c).roomConflictCost, 60);
-    }
-    {
-        ConferenceSchedule c = makeBase();
-        addTalk(c, "A", {0}, 0, 0);
-        addTalk(c, "B", {1}, 2, 0);  // s0/s2 overlap 570-600
-        checkUnits("roomConflictCost partial overlap",
-                   ScoreCalculator::computeBreakdown(c).roomConflictCost, 30);
-    }
-    {
-        ConferenceSchedule c = makeBase();
-        addTalk(c, "A", {0}, 0, 0);
-        addTalk(c, "B", {1}, 3, 0);  // disjoint times, same room
-        checkUnits("roomConflictCost disjoint",
-                   ScoreCalculator::computeBreakdown(c).roomConflictCost, 0);
-    }
-    {
-        ConferenceSchedule c = makeBase();
-        c.speakers[0].unavailableTimeslots = {0};
-        c.speakers[1].unavailableTimeslots = {0};
-        addTalk(c, "A", {0, 1}, 0, 0);
-        checkUnits("speakerUnavailabilityCost two speakers",
-                   ScoreCalculator::computeBreakdown(c).speakerUnavailabilityCost, 120);
-    }
-    // The pair also lacks the pause.
-    {
-        ConferenceSchedule c = makeBase();
-        addTalk(c, "A", {0, 1}, 0, 0);
-        addTalk(c, "B", {0, 1}, 1, 1);
-        Breakdown b = ScoreCalculator::computeBreakdown(c);
-        checkUnits("speakerConflictCost two shared", b.speakerConflictCost, 120);
-        checkUnits("consecutiveTalksPauseCost via overlap", b.consecutiveTalksPauseCost, 120);
-        checkScore("speakerConflictCost score", b.toScore(), -(10 * 120 + 120), 0);
-    }
-    // The prerequisite ends after the talk that needs it starts.
-    {
-        ConferenceSchedule c = makeBase();
-        int a = addTalk(c, "A", {0}, 3, 0);  // prerequisite at s3 (630-690)
-        addTalk(c, "B", {1}, 0, 1);          // dependent at s0 (540-600)
-        c.talks[1].prerequisiteTalks = {a};
-        checkUnits("talkPrerequisiteTalksCost violated",
-                   ScoreCalculator::computeBreakdown(c).talkPrerequisiteTalksCost, 120);
-    }
-    {
-        ConferenceSchedule c = makeBase();
-        int a = addTalk(c, "A", {0}, 0, 0);  // ends 600
-        addTalk(c, "B", {1}, 3, 1);          // starts 630
-        c.talks[1].prerequisiteTalks = {a};
-        checkUnits("talkPrerequisiteTalksCost satisfied",
-                   ScoreCalculator::computeBreakdown(c).talkPrerequisiteTalksCost, 0);
-    }
-    {
-        ConferenceSchedule c = makeBase();
-        int a = addTalk(c, "A", {0}, 0, 0);
-        int b = addTalk(c, "B", {1}, 1, 1);
-        c.talks[a].mutuallyExclusiveTalksTags = {"M", "N"};
-        c.talks[b].mutuallyExclusiveTalksTags = {"M", "N"};
-        checkUnits("mutuallyExclusiveTalksTags",
-                   ScoreCalculator::computeBreakdown(c).talkMutuallyExclusiveTalksTagsCost, 120);
-    }
-    {
-        ConferenceSchedule c = makeBase();
-        addTalk(c, "A", {0}, 2, 0);  // 570-630
-        addTalk(c, "B", {0}, 3, 1);  // 630-690: gap 0
-        checkUnits("consecutiveTalksPauseCost gap 0",
-                   ScoreCalculator::computeBreakdown(c).consecutiveTalksPauseCost, 120);
-    }
-    {
-        ConferenceSchedule c = makeBase();
-        addTalk(c, "A", {0}, 0, 0);  // ends 600
-        addTalk(c, "B", {0}, 3, 1);  // starts 630: gap 30 == minimum
-        checkUnits("consecutiveTalksPauseCost gap 30 ok",
-                   ScoreCalculator::computeBreakdown(c).consecutiveTalksPauseCost, 0);
-    }
-    {
-        ConferenceSchedule c = makeBase();
-        c.minimumConsecutiveTalksPauseInMinutes = 31;
-        addTalk(c, "A", {0}, 0, 0);
-        addTalk(c, "B", {0}, 3, 1);  // gap 30 < 31
-        checkUnits("consecutiveTalksPauseCost configurable minimum",
-                   ScoreCalculator::computeBreakdown(c).consecutiveTalksPauseCost, 120);
-    }
-    {
-        ConferenceSchedule c = makeBase();
-        addTalk(c, "A", {0}, 0, 0);  // day 0
-        addTalk(c, "B", {0}, 4, 1);  // day 1: pause exists across days
-        checkUnits("consecutiveTalksPauseCost different days",
-                   ScoreCalculator::computeBreakdown(c).consecutiveTalksPauseCost, 0);
-    }
-    // Three risky talks in one slot; two are fine.
-    {
-        ConferenceSchedule c = makeBase();
-        for (int r = 0; r < 3; ++r) {
-            int i = addTalk(c, "T" + std::to_string(r), {r}, 0, r);
-            c.talks[i].crowdControlRisk = 1;
-        }
-        checkUnits("crowdControlRiskCost three risk talks",
-                   ScoreCalculator::computeBreakdown(c).crowdControlRiskCost, 180);
-    }
-    {
-        ConferenceSchedule c = makeBase();
-        for (int r = 0; r < 2; ++r) {
-            int i = addTalk(c, "T" + std::to_string(r), {r}, 0, r);
-            c.talks[i].crowdControlRisk = 1;
-        }
-        checkUnits("crowdControlRiskCost paired ok",
-                   ScoreCalculator::computeBreakdown(c).crowdControlRiskCost, 0);
-    }
-    {
-        ConferenceSchedule c = makeBase();
-        int i = addTalk(c, "T", {0}, 0, 0);
-        c.talks[i].crowdControlRisk = 1;
-        checkUnits("crowdControlRiskCost alone ok",
-                   ScoreCalculator::computeBreakdown(c).crowdControlRiskCost, 0);
-    }
-    // The sixteen tag constraints: s0 has {TS}, r0 has {RM}.
-    {
-        ConferenceSchedule c = makeBase();
-        c.timeslots[0].tags = {"TS"};
-        c.rooms[0].tags = {"RM"};
-        int i = addTalk(c, "A", {0, 1}, 0, 0);
-        Talk& t = c.talks[i];
-        t.requiredTimeslotTags = {"TS", "X"};  // missing X
-        t.prohibitedTimeslotTags = {"TS"};     // prevailing TS
-        t.preferredTimeslotTags = {"Y"};       // missing Y
-        t.undesiredTimeslotTags = {"TS"};      // prevailing TS
-        t.requiredRoomTags = {"RM", "Z"};      // missing Z
-        t.prohibitedRoomTags = {"RM"};         // prevailing RM
-        t.preferredRoomTags = {"W"};           // missing W
-        t.undesiredRoomTags = {"RM"};          // prevailing RM
-        Speaker& k0 = c.speakers[0];
-        k0.requiredTimeslotTags = {"X"};         // missing
-        k0.prohibitedTimeslotTags = {"TS"};      // prevailing
-        k0.preferredTimeslotTags = {"TS", "Y"};  // missing Y only
-        k0.undesiredTimeslotTags = {"TS"};       // prevailing
-        Speaker& k1 = c.speakers[1];
-        k1.requiredRoomTags = {"Z", "W"};  // missing both
-        k1.prohibitedRoomTags = {"RM"};    // prevailing
-        k1.preferredRoomTags = {"W"};      // missing
-        k1.undesiredRoomTags = {"RM"};     // prevailing
-        Breakdown b = ScoreCalculator::computeBreakdown(c);
-        checkUnits("talkRequiredTimeslotTagsCost", b.talkRequiredTimeslotTagsCost, 60);
-        checkUnits("talkProhibitedTimeslotTagsCost", b.talkProhibitedTimeslotTagsCost, 60);
-        checkUnits("talkPreferredTimeslotTagsCost", b.talkPreferredTimeslotTagsCost, 60);
-        checkUnits("talkUndesiredTimeslotTagsCost", b.talkUndesiredTimeslotTagsCost, 60);
-        checkUnits("talkRequiredRoomTagsCost", b.talkRequiredRoomTagsCost, 60);
-        checkUnits("talkProhibitedRoomTagsCost", b.talkProhibitedRoomTagsCost, 60);
-        checkUnits("talkPreferredRoomTagsCost", b.talkPreferredRoomTagsCost, 60);
-        checkUnits("talkUndesiredRoomTagsCost", b.talkUndesiredRoomTagsCost, 60);
-        checkUnits("speakerRequiredTimeslotTagsCost", b.speakerRequiredTimeslotTagsCost, 60);
-        checkUnits("speakerProhibitedTimeslotTagsCost", b.speakerProhibitedTimeslotTagsCost, 60);
-        checkUnits("speakerPreferredTimeslotTagsCost", b.speakerPreferredTimeslotTagsCost, 60);
-        checkUnits("speakerUndesiredTimeslotTagsCost", b.speakerUndesiredTimeslotTagsCost, 60);
-        checkUnits("speakerRequiredRoomTagsCost (2 tags)", b.speakerRequiredRoomTagsCost, 120);
-        checkUnits("speakerProhibitedRoomTagsCost", b.speakerProhibitedRoomTagsCost, 60);
-        checkUnits("speakerPreferredRoomTagsCost", b.speakerPreferredRoomTagsCost, 60);
-        checkUnits("speakerUndesiredRoomTagsCost", b.speakerUndesiredRoomTagsCost, 60);
-    }
-    // The slot has no tags, so every required tag is missing.
-    {
-        ConferenceSchedule c = makeBase();
-        int i = addTalk(c, "A", {}, 0, 0);
-        c.talks[i].requiredTimeslotTags = {"X", "Y", "Z"};
-        checkUnits("talkRequiredTimeslotTagsCost all missing",
-                   ScoreCalculator::computeBreakdown(c).talkRequiredTimeslotTagsCost, 180);
-    }
-    // Theme conflict, room change, and theme with audience, on one overlapping pair in different
-    // rooms.
-    {
-        ConferenceSchedule c = makeBase();
-        int a = addTalk(c, "A", {0}, 0, 0);
-        int b = addTalk(c, "B", {1}, 1, 1);
-        c.talks[a].themeTrackTags = {"AI"};
-        c.talks[b].themeTrackTags = {"AI"};
-        c.talks[a].audienceTypes = {"Dev"};
-        c.talks[b].audienceTypes = {"Dev"};
-        Breakdown bd = ScoreCalculator::computeBreakdown(c);
-        checkUnits("themeTrackConflictCost", bd.themeTrackConflictCost, 60);
-        checkUnits("themeTrackRoomChangeCost", bd.themeTrackRoomChangeCost, 120);
-        checkUnits("audienceTypeThemeTrackConflictCost", bd.audienceTypeThemeTrackConflictCost, 60);
-        checkUnits("audienceTypeDiversityCost (different slots)", bd.audienceTypeDiversityCost, 0);
-    }
-    // The same room: no room change.
-    {
-        ConferenceSchedule c = makeBase();
-        int a = addTalk(c, "A", {0}, 0, 0);
-        int b = addTalk(c, "B", {1}, 3, 0);  // disjoint times, same room
-        c.talks[a].themeTrackTags = {"AI"};
-        c.talks[b].themeTrackTags = {"AI"};
-        checkUnits("themeTrackRoomChangeCost same room",
-                   ScoreCalculator::computeBreakdown(c).themeTrackRoomChangeCost, 0);
-    }
-    {
-        ConferenceSchedule c = makeBase();
-        int a = addTalk(c, "A", {0}, 0, 0);
-        int b = addTalk(c, "B", {1}, 2, 1);  // overlap 30
-        c.talks[a].sectorTags = {"Fin", "Gov"};
-        c.talks[b].sectorTags = {"Fin", "Gov"};
-        checkUnits("sectorConflictCost two sectors",
-                   ScoreCalculator::computeBreakdown(c).sectorConflictCost, 60);
-    }
-    // The three rewards.
-    {
-        ConferenceSchedule c = makeBase();
-        int a = addTalk(c, "A", {0}, 0, 0);
-        int b = addTalk(c, "B", {1}, 0, 1);  // same slot, different rooms
-        c.talks[a].audienceTypes = {"Dev"};
-        c.talks[b].audienceTypes = {"Dev"};
-        c.talks[a].audienceLevel = 1;
-        c.talks[b].audienceLevel = 2;
-        c.talks[b].language = "de";
-        Breakdown bd = ScoreCalculator::computeBreakdown(c);
-        checkUnits("audienceTypeDiversityCost", bd.audienceTypeDiversityCost, 60);
-        checkUnits("audienceLevelDiversityCost", bd.audienceLevelDiversityCost, 60);
-        checkUnits("languageDiversityCost", bd.languageDiversityCost, 60);
-        // 60 + 60 + 10 x 60.
-        checkScore("diversity rewards score", bd.toScore(), 0, 720);
-    }
-    // The lower level ends after the higher level starts.
-    {
-        ConferenceSchedule c = makeBase();
-        int a = addTalk(c, "A", {0}, 3, 0);  // level 1 at 630-690
-        int b = addTalk(c, "B", {1}, 0, 1);  // level 2 at 540-600
-        c.talks[a].audienceLevel = 1;
-        c.talks[b].audienceLevel = 2;
-        c.talks[a].contentTags = {"CT"};
-        c.talks[b].contentTags = {"CT"};
-        checkUnits("contentAudienceLevelFlowViolationCost",
-                   ScoreCalculator::computeBreakdown(c).contentAudienceLevelFlowViolationCost, 120);
-    }
-    {
-        ConferenceSchedule c = makeBase();
-        int a = addTalk(c, "A", {0}, 0, 0);  // level 1 ends 600
-        int b = addTalk(c, "B", {1}, 3, 1);  // level 2 starts 630
-        c.talks[a].audienceLevel = 1;
-        c.talks[b].audienceLevel = 2;
-        c.talks[a].contentTags = {"CT"};
-        c.talks[b].contentTags = {"CT"};
-        checkUnits("flow satisfied (lower level first)",
-                   ScoreCalculator::computeBreakdown(c).contentAudienceLevelFlowViolationCost, 0);
-    }
-    // Equal levels, so the flow constraint stays 0.
-    {
-        ConferenceSchedule c = makeBase();
-        int a = addTalk(c, "A", {0}, 0, 0);
-        int b = addTalk(c, "B", {1}, 1, 1);
-        c.talks[a].contentTags = {"CT"};
-        c.talks[b].contentTags = {"CT"};
-        Breakdown bd = ScoreCalculator::computeBreakdown(c);
-        checkUnits("contentConflictCost", bd.contentConflictCost, 60);
-        checkUnits("flow quiet on equal levels", bd.contentAudienceLevelFlowViolationCost, 0);
-    }
-    {
-        ConferenceSchedule c = makeBase();
-        int a = addTalk(c, "A", {0}, 0, 0);  // day 0
-        int b = addTalk(c, "B", {1}, 4, 1);  // day 1
-        c.talks[a].contentTags = {"CT"};
-        c.talks[b].contentTags = {"CT"};
-        c.talks[a].themeTrackTags = {"AI"};
-        c.talks[b].themeTrackTags = {"AI"};
-        checkUnits("differentDayTalksCost theme+content",
-                   ScoreCalculator::computeBreakdown(c).differentDayTalksCost, 240);
-    }
-    // The more popular talk is in the smaller room.
-    {
-        ConferenceSchedule c = makeBase();
-        int a = addTalk(c, "A", {0}, 0, 2);  // fav 10, capacity 300
-        int b = addTalk(c, "B", {1}, 3, 0);  // fav 20, capacity 100
-        c.talks[a].favoriteCount = 10;
-        c.talks[b].favoriteCount = 20;
-        checkUnits("popularTalksRoomSizeCost violated",
-                   ScoreCalculator::computeBreakdown(c).popularTalksRoomSizeCost, 120);
-    }
-    {
-        ConferenceSchedule c = makeBase();
-        int a = addTalk(c, "A", {0}, 0, 0);  // fav 10, capacity 100
-        int b = addTalk(c, "B", {1}, 3, 2);  // fav 20, capacity 300
-        c.talks[a].favoriteCount = 10;
-        c.talks[b].favoriteCount = 20;
-        checkUnits("popularTalksRoomSizeCost satisfied",
-                   ScoreCalculator::computeBreakdown(c).popularTalksRoomSizeCost, 0);
-    }
-    // Days 0 and 2: one day of 480 minutes.
-    {
-        ConferenceSchedule c = makeBase();
-        addTalk(c, "A", {0}, 0, 0);  // day 0
-        addTalk(c, "B", {0}, 5, 1);  // day 2
-        checkUnits("speakerMakespanCost span 2",
-                   ScoreCalculator::computeBreakdown(c).speakerMakespanCost, 480);
-    }
-    {
-        ConferenceSchedule c = makeBase();
-        addTalk(c, "A", {0}, 0, 0);  // day 0
-        addTalk(c, "B", {0}, 4, 1);  // day 1: span 1 is fine
-        checkUnits("speakerMakespanCost span 1 ok",
-                   ScoreCalculator::computeBreakdown(c).speakerMakespanCost, 0);
-    }
-    {
-        ConferenceSchedule c = makeBase();
-        c.speakers[0].unavailableTimeslots = {0};
-        addTalk(c, "A", {0}, 0, 0);
-        addTalk(c, "B", {0});  // unassigned, would conflict if placed
-        checkScore("unassigned contributes nothing", ScoreCalculator::score(c), -6000, 0);
-    }
-    // Pinned talks are scored like any other.
-    {
-        ConferenceSchedule c = makeBase();
-        addTalk(c, "A", {0}, 0, 0);
-        c.talks.back().pinned = true;
-        addTalk(c, "B", {1}, 1, 0);
-        checkScore("pinned talk still scored", ScoreCalculator::score(c), -60000, 0);
-    }
-    std::printf("\n");
-}
-
-// Random walk of change and swap moves: incremental == full recompute, and the shared tallies' hot
-// talks == those of fresh tallies.
-void verifyIncremental() {
-    std::printf("== (b) Verifying incremental scoring == full recompute ==\n");
-    ConferenceSchedule c = buildRandomInstance(/*talkCount*/ 24, /*seed*/ 7);
-    ScoreCalculator::prepare(c);  // the assembly requires it
-
-    DecomposedCalculator calc;
-    addDefaultConstraints(calc);
-    optimaru::Editor<ConferenceSchedule> editor(c, calc);
-    const BreakdownProjection* tallies = calc.shared_context<BreakdownProjection>();
-    check(tallies != nullptr, "the default assembly binds the shared tallies");
-    ConferenceSchedule shadow = c;
-
-    std::mt19937_64 rng(123);
-    const int talkCount = c.talkCount();
-    const int value_count = c.slotRoomCount();
-    std::uniform_real_distribution<double> unit(0.0, 1.0);
-
-    int mismatches = 0;
-    int hotMismatches = 0;
-    const int steps = 3000;
-    for (int step = 0; step < steps; ++step) {
-        if (unit(rng) < 0.75) {
-            // A tenth of the moves unassign the talk.
-            const int talk = static_cast<int>(rng() % talkCount);
-            const int value = (unit(rng) < 0.10) ? -1 : static_cast<int>(rng() % value_count);
-            editor.assign(talk, value);
-        } else {
-            const int a = static_cast<int>(rng() % talkCount);
-            const int b = static_cast<int>(rng() % talkCount);
-            const int va = c.talks[a].slotRoom;
-            const int vb = c.talks[b].slotRoom;
-            editor.assign(a, vb);
-            editor.assign(b, va);
-        }
-        for (int i = 0; i < talkCount; ++i) shadow.talks[i].slotRoom = c.talks[i].slotRoom;
-        const Score full = ScoreCalculator::score(shadow);
-        const Score incremental = editor.score();
-        ConferenceTallies fresh;
-        fresh.reset(shadow);
-        for (int i = 0; i < talkCount; ++i)
-            hotMismatches += tallies->isHotTalk(i) != fresh.isHotTalk(i) ? 1 : 0;
-        if (full.hard != incremental.hard || std::fabs(full.soft - incremental.soft) > 1e-9) {
-            if (++mismatches <= 3) {
-                std::printf("  MISMATCH @step %d: incremental=%s full=%s\n", step,
-                            incremental.str().c_str(), full.str().c_str());
-            }
-        }
-    }
-    check(mismatches == 0, std::to_string(steps) + " random moves, incremental == full recompute");
-    check(hotMismatches == 0,
-          std::to_string(steps) + " random moves, the assembly's hot talks == fresh tallies");
-    std::printf("\n");
-}
-
-// The terms of a Breakdown.
-#define CS_BREAKDOWN_TERMS(X)                \
-    X(talkTypeIncompatibilityCost)           \
-    X(roomUnavailabilityCost)                \
-    X(roomConflictCost)                      \
-    X(speakerUnavailabilityCost)             \
-    X(speakerConflictCost)                   \
-    X(talkPrerequisiteTalksCost)             \
-    X(talkMutuallyExclusiveTalksTagsCost)    \
-    X(consecutiveTalksPauseCost)             \
-    X(crowdControlRiskCost)                  \
-    X(speakerRequiredTimeslotTagsCost)       \
-    X(speakerProhibitedTimeslotTagsCost)     \
-    X(talkRequiredTimeslotTagsCost)          \
-    X(talkProhibitedTimeslotTagsCost)        \
-    X(speakerRequiredRoomTagsCost)           \
-    X(speakerProhibitedRoomTagsCost)         \
-    X(talkRequiredRoomTagsCost)              \
-    X(talkProhibitedRoomTagsCost)            \
-    X(themeTrackConflictCost)                \
-    X(themeTrackRoomChangeCost)              \
-    X(sectorConflictCost)                    \
-    X(audienceTypeThemeTrackConflictCost)    \
-    X(contentAudienceLevelFlowViolationCost) \
-    X(contentConflictCost)                   \
-    X(differentDayTalksCost)                 \
-    X(popularTalksRoomSizeCost)              \
-    X(speakerPreferredTimeslotTagsCost)      \
-    X(speakerUndesiredTimeslotTagsCost)      \
-    X(talkPreferredTimeslotTagsCost)         \
-    X(talkUndesiredTimeslotTagsCost)         \
-    X(speakerPreferredRoomTagsCost)          \
-    X(speakerUndesiredRoomTagsCost)          \
-    X(talkPreferredRoomTagsCost)             \
-    X(talkUndesiredRoomTagsCost)             \
-    X(speakerMakespanCost)                   \
-    X(audienceTypeDiversityCost)             \
-    X(audienceLevelDiversityCost)            \
-    X(languageDiversityCost)
-
-// The terms that differ, by name.
+// The totals that differ, by their position in Breakdown, which holds nothing but int64 members.
 std::string breakdownDifference(const Breakdown& actual, const Breakdown& expected) {
+    static_assert(std::is_trivially_copyable_v<Breakdown> &&
+                  sizeof(Breakdown) % sizeof(std::int64_t) == 0);
+    std::array<std::int64_t, sizeof(Breakdown) / sizeof(std::int64_t)> got, want;
+    std::memcpy(got.data(), &actual, sizeof(Breakdown));
+    std::memcpy(want.data(), &expected, sizeof(Breakdown));
     std::string differs;
-#define CS_COMPARE_TERM(term)                                                            \
-    if (actual.term != expected.term) {                                                  \
-        differs += std::string(differs.empty() ? "" : ", ") + #term + " " +              \
-                   std::to_string(actual.term) + " != " + std::to_string(expected.term); \
+    for (std::size_t i = 0; i < got.size(); ++i) {
+        if (got[i] != want[i]) {
+            differs += " member " + std::to_string(i) + ": " + std::to_string(got[i]) +
+                       " != " + std::to_string(want[i]);
+        }
     }
-    CS_BREAKDOWN_TERMS(CS_COMPARE_TERM)
-#undef CS_COMPARE_TERM
     return differs;
 }
 
-// Random walk of joins and leaves: every term == the full recompute's. The weighted total would
-// miss two swapped terms of equal weight.
-void verifyTalliesPerTerm() {
-    std::printf("== (b) Verifying every tallies term == full recompute ==\n");
+// Random walk of joins and leaves: every total == the reference's, and the hot talks == those of
+// fresh tallies. The weighted score would miss two swapped totals of equal weight.
+void verifyTallies() {
+    std::printf("== (a) Every total of the tallies == the reference ==\n");
     ConferenceSchedule c = buildRandomInstance(/*talkCount*/ 24, /*seed*/ 11);
     ScoreCalculator::prepare(c);
     ConferenceTallies tallies;
@@ -576,9 +113,11 @@ void verifyTalliesPerTerm() {
     };
 
     int mismatches = 0;
+    int hotMismatches = 0;
     const int steps = 2000;
     for (int step = 0; step < steps; ++step) {
         if (unit(rng) < 0.75) {
+            // A tenth of the moves unassign the talk.
             const int talk = static_cast<int>(rng() % talkCount);
             place(talk, unit(rng) < 0.10 ? -1 : static_cast<int>(rng() % valueCount));
         } else {
@@ -589,13 +128,17 @@ void verifyTalliesPerTerm() {
             place(a, vb);
             place(b, va);
         }
-        const std::string differs =
-                breakdownDifference(tallies.breakdown(), ScoreCalculator::breakdownOfPrepared(c));
+        const std::string differs = breakdownDifference(tallies.breakdown(), reference::count(c));
         if (!differs.empty() && ++mismatches <= 3) {
-            std::printf("  MISMATCH @step %d: %s\n", step, differs.c_str());
+            std::printf("  MISMATCH @step %d:%s\n", step, differs.c_str());
         }
+        ConferenceTallies fresh;
+        fresh.reset(c);
+        for (int i = 0; i < talkCount; ++i)
+            hotMismatches += tallies.isHotTalk(i) != fresh.isHotTalk(i) ? 1 : 0;
     }
-    check(mismatches == 0, std::to_string(steps) + " random moves, every term == full recompute");
+    check(mismatches == 0, std::to_string(steps) + " random moves, every total == the reference");
+    check(hotMismatches == 0, "the hot talks == fresh tallies");
 
     // A leave counts only while the talk still holds that value, so a join heard first gives the
     // same result.
@@ -610,8 +153,7 @@ void verifyTalliesPerTerm() {
         projection.on_member_changed(to, talk, /*joined*/ true);
         projection.on_member_changed(from, talk, /*joined*/ false);
         c.talks[talk].slotRoom = to;
-        check(breakdownDifference(projection.breakdown(), ScoreCalculator::breakdownOfPrepared(c))
-                      .empty(),
+        check(breakdownDifference(projection.breakdown(), reference::count(c)).empty(),
               "a join heard before the leave of the same move");
     }
     std::printf("\n");
@@ -620,7 +162,7 @@ void verifyTalliesPerTerm() {
 // The engine checks every move's incremental score against a full recompute and throws
 // ScoreMismatchError when they differ.
 void verifyFullAssertSolve() {
-    std::printf("== (c) FULL_ASSERT solve ==\n");
+    std::printf("== (b) FULL_ASSERT solve ==\n");
     ConferenceSchedule c = buildRandomInstance(/*talkCount*/ 18, /*seed*/ 11);
 
     Solver::Config config;
@@ -653,7 +195,7 @@ void verifyFullAssertSolve() {
 
 // Pinned talks keep their place, and an easy instance reaches hard 0 with every talk assigned.
 void verifyPinnedSolve() {
-    std::printf("== (d) Pinned talk survives a solve ==\n");
+    std::printf("== (c) Pinned talk survives a solve ==\n");
     ConferenceSchedule c = makeBase();
     // Nine talks of four speakers in 6 slots x 3 rooms.
     for (int i = 0; i < 9; ++i) addTalk(c, ("P" + std::to_string(i)).c_str(), {i % 4});
@@ -681,9 +223,7 @@ void verifyPinnedSolve() {
 }  // namespace
 
 int main() {
-    verifyConstraints();
-    verifyIncremental();
-    verifyTalliesPerTerm();
+    verifyTallies();
     verifyFullAssertSolve();
     verifyPinnedSolve();
 

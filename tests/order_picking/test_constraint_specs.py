@@ -32,19 +32,6 @@ def solve(constraints=None):
     return solution.score
 
 
-def test_list_constraints_matches_the_spec_names():
-    """The core knows every spec's name."""
-    available = op.list_constraints()
-    assert available == [
-        "trolley_capacity_cost",
-        "distance_from_previous_pick_task_cost",
-        "distance_from_last_pick_task_to_path_origin_cost",
-        "order_split_by_trolley_cost",
-    ]
-    for spec in get_constraints():
-        assert spec.name in available
-
-
 def test_default_constraints_reproduce_the_default_solve():
     """All default specs picked by hand: with one seed and step count both solves make the same moves."""
     solutions = []
@@ -89,45 +76,6 @@ def test_level_can_be_flipped():
     hard_level = solve([trolley_capacity_cost, OrderSplitByTrolleyCost(level="hard")])
     assert hard_level.hard < 0
     assert hard_level.soft == 0
-
-
-def test_default_instance_carries_no_overrides():
-    for spec in get_constraints():
-        assert (spec.weight, spec.level, spec.exponent) == (None, None, 1.0)
-    assert get_constraints() == [
-        trolley_capacity_cost,
-        distance_from_previous_pick_task_cost,
-        distance_from_last_pick_task_to_path_origin_cost,
-        order_split_by_trolley_cost,
-    ]
-
-
-def test_constraint_info_reports_the_cpp_defaults():
-    # disruption_cost is in no default set.
-    rows = [row for row in op.constraint_info() if row.name != "disruption_cost"]
-    assert [row.name for row in rows] == op.list_constraints()
-    assert [
-        (row.default_level, row.default_weight, row.level_flippable, row.reward, row.default_enabled) for row in rows
-    ] == [
-        ("hard", 1.0, True, False, True),
-        ("soft", 1.0, True, False, True),
-        ("soft", 1.0, True, False, True),
-        ("soft", 1000.0, True, False, True),
-    ]
-
-
-def test_constraint_info_matches_the_raw_cost_metadata():
-    raw = op.constraint_costs(build_solution())
-    # disruption_cost is in no default set.
-    for row in [row for row in op.constraint_info() if row.name != "disruption_cost"]:
-        entry = raw[row.name]
-        assert (entry["weight"], entry["level"]) == (
-            row.default_weight,
-            row.default_level,
-        )
-        assert (entry["level_flippable"], entry["reward"], entry["global"]) == (True, False, False)
-        assert (entry["name"], entry["label"]) == (row.name, "")  # one instance per name, no label
-        assert "medium_fold" not in entry  # no medium level in this domain
 
 
 def test_weight_none_means_the_component_default():

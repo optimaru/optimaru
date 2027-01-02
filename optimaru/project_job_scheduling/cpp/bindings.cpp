@@ -205,8 +205,8 @@ PYBIND11_MODULE(_core, m) {
           "Full recompute of the hard / medium / soft score; also refreshes "
           "every allocation's derived dates and stores schedule.score.");
 
-    optimaru::python::bind_solver_config(
-            py::class_<Solver::Config>(m, "SolverConfig", py::module_local()))
+    opy::bind_own_moves(opy::bind_solver_config(
+                                py::class_<Solver::Config>(m, "SolverConfig", py::module_local())))
             .def(py::init<>())
             // INT64_MIN on medium or soft means no floor (toEngineScoreLimit).
             .def_property(
@@ -221,7 +221,6 @@ PYBIND11_MODULE(_core, m) {
                                 Score{std::get<0>(hms), std::get<1>(hms), std::get<2>(hms)};
                     })
             .def_readwrite("custom_moves.share", &Solver::Config::custom_move_probability)
-            .def_readwrite("custom_moves.serial_schedule", &Solver::Config::serial_schedule_moves)
             .def_readwrite("moves.change_weight", &Solver::Config::change_weight)
             .def_readwrite("moves.swap_weight", &Solver::Config::swap_weight);
 

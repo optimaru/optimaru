@@ -15,10 +15,9 @@
 
 namespace fp {
 
-// Bases of the five constraints. A unit is one engine list, a packaging line; its members are the
-// movable jobs in production order, as engine element ids. The three costs per line are unit
-// constraints. The cleaning conflicts pair jobs on different lines and a job may be in no list at
-// all, so those two are globals with one total.
+// Bases of the constraints. A unit is one engine list, a packaging line; its members are the
+// movable jobs in production order, as engine element ids. A cost per line is a unit constraint.
+// One that compares lines, or counts the jobs in no list at all, is a global with one total.
 //
 // Every component needs ScoreCalculator::prepare(schedule) to have run. A unit constraint reads the
 // `members` it is given and not the schedule's own list: a move preview asks for a list the
@@ -121,7 +120,7 @@ private:
     LineTimes* times_ = nullptr;
 };
 
-// Base of the two globals.
+// Base of the globals.
 struct LineTimesGlobal : FpGlobalConstraint {
     using FpGlobalConstraint::FpGlobalConstraint;
 

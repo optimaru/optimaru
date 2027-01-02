@@ -225,56 +225,17 @@ void verifyConstraints() {
     std::printf("\n");
 }
 
-// Random change and swap moves through the engine's Editor, to -1 and "no bed" too: incremental ==
-// full recompute.
-void verifyIncremental() {
-    std::printf("== (b) Verifying incremental scoring == full recompute ==\n");
+// The three levels survive the round trip through the engine's score.
+void verifyScoreRoundTrip() {
+    std::printf("== (b) Engine score round trip ==\n");
     BedPlan plan = buildRandomInstance(/*stayCount*/ 30, /*seed*/ 7);
-
-    DecomposedCalculator calc;
-    addDefaultConstraints(calc);
-    ScoreCalculator::prepare(plan);
-    optimaru::Editor<BedPlan> editor(plan, calc);
-    BedPlan shadow = plan;
-
     std::mt19937_64 rng(123);
-    const int stayCount = static_cast<int>(plan.stays.size());
-    const int value_count = plan.bedCount() + 1;  // beds + "no bed" sentinel
-    std::uniform_real_distribution<double> unit(0.0, 1.0);
-
-    int mismatches = 0;
-    const int steps = 3000;
-    for (int step = 0; step < steps; ++step) {
-        if (unit(rng) < 0.75) {
-            // A change move; 10% go back to unassigned (-1), the construction's starting state.
-            const int stay = static_cast<int>(rng() % stayCount);
-            const int value = (unit(rng) < 0.10) ? -1 : static_cast<int>(rng() % value_count);
-            editor.assign(stay, value);
-        } else {
-            const int a = static_cast<int>(rng() % stayCount);
-            const int b = static_cast<int>(rng() % stayCount);
-            const int va = plan.stays[a].bed;
-            const int vb = plan.stays[b].bed;
-            editor.assign(a, vb);
-            editor.assign(b, va);
-        }
-        // A full recompute on the same beds.
-        for (int i = 0; i < stayCount; ++i) shadow.stays[i].bed = plan.stays[i].bed;
-        const optimaru::Score full = ScoreCalculator::calculateEngineScore(shadow);
-        const optimaru::Score incremental = editor.score();
-        if (full.hard != incremental.hard || std::fabs(full.soft - incremental.soft) > 1e-9) {
-            if (++mismatches <= 3) {
-                std::printf("  MISMATCH @step %d: incremental=%s full=%s\n", step,
-                            incremental.str().c_str(), full.str().c_str());
-            }
-        }
-    }
-    check(mismatches == 0, std::to_string(steps) + " random moves, incremental == full recompute");
-
-    // The three levels survive the round trip through the engine's score.
-    const Score decoded = fromEngineScore(ScoreCalculator::calculateEngineScore(plan));
-    ScoreCalculator::score(plan);
-    check(decoded == plan.score, "fromEngineScore(toEngineScore(s)) == s");
+    for (Stay& stay : plan.stays) stay.bed = static_cast<int>(rng() % plan.bedCount());
+    plan.stays[0].bed = plan.noBedValue();
+    const Score score = ScoreCalculator::score(plan);
+    check(score.hard < 0 && score.medium < 0 && score.soft < 0 &&
+                  fromEngineScore(toEngineScore(score)) == score,
+          "fromEngineScore(toEngineScore(s)) == s");
     std::printf("\n");
 }
 
@@ -414,7 +375,7 @@ void verifyStopAtFirstFeasibleLimit() {
 int main() {
     verifyStopAtFirstFeasibleLimit();
     verifyConstraints();
-    verifyIncremental();
+    verifyScoreRoundTrip();
     verifyFullAssertSolve();
     verifyFeasibleSolve();
     verifyParallelSolve();

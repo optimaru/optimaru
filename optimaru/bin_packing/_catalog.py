@@ -3,7 +3,7 @@
 Written by scripts/catalog.py: do not edit.
 """
 
-from .._enterprise_constraint import default_set
+from .._constraint import default_set
 from ._constraints.allowed_bin_cost import AllowedBinCost
 from ._constraints.bin_capacity_cost import BinCapacityCost
 from ._constraints.bin_extra_capacity_cost import BinExtraCapacityCost
@@ -69,5 +69,5 @@ min_bin_fill_cost = MinBinFillCost()
 ship_alone_cost = ShipAloneCost()
 used_bins_cost = UsedBinsCost()
 
-#: What a solve scores unless told otherwise, in list_constraints() order.
+#: What a solve scores unless told otherwise, in the order of the file names.
 DEFAULTS = default_set(globals())

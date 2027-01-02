@@ -1,4 +1,5 @@
 // Tests of the constraint components and the assembly (bs/constraints.hpp).
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -13,6 +14,7 @@
 #include "bs/score/calculation/score_calculator.hpp"
 #include "bs/solver.hpp"
 #include "bs_fixtures.hpp"
+#include "bs_reference.hpp"
 #include "optimaru/solution/editor.hpp"
 #include "optimaru/testing/check.hpp"
 
@@ -38,14 +40,32 @@ Score scoreWith(ConstraintAssembly assembly, BoxSizingProblem& problem) {
     return scoreWith(calculator, problem);
 }
 
+// The defaults, one that is off by default at a weight too, so that a wrong cost shows.
+ConstraintAssembly everyConstraint() {
+    ConstraintAssembly assembly = defaultConstraints();
+    for (const auto& row : defaultConstraints().info())
+        if (!row.default_enabled) assembly.weight(row.name, 1.0);
+    assembly.weight("boxTypeCost", 1500.0);
+    assembly.weight("boardAreaCost", 30.0);
+    assembly.weight("shippingCost", 200000.0);
+    return assembly;
+}
+
+std::vector<std::vector<double>> unitCosts(const DecomposedCalculator& calculator) {
+    std::vector<std::vector<double>> costs;
+    for (const auto& entry : calculator.constraint_costs()) costs.push_back(entry.unit_costs);
+    return costs;
+}
+
 void randomAssignment(BoxSizingProblem& problem, std::mt19937_64& rng) {
     for (Parcel& parcel : problem.parcels) {
         parcel.box = static_cast<int>(rng() % (problem.boxes.size() + 1)) - 1;  // -1 too
     }
 }
 
+// The default assembly == the independent scorer, on random plans with some left unassigned.
 void verifyAssemblyParity() {
-    std::printf("== (a) Default assembly == full recompute ==\n");
+    std::printf("== Default assembly == the reference ==\n");
     for (double costStep : {0.0, 250.0, 0.37}) {
         BoxSizingProblem p = randomInstance(10, 50, 4, 9, costStep);
         p.boxes[3].required = true;
@@ -58,9 +78,10 @@ void verifyAssemblyParity() {
             DecomposedCalculator calculator;
             addDefaultConstraints(calculator);
             const Score plugin = scoreWith(calculator, p);
-            const Score full = ScoreCalculator::score(p);
+            const Score expected = reference::score(p);
             // Whole costs: every sum is exact.
-            const bool same = costStep == 0.37 ? sameScore(plugin, full) : plugin == full;
+            const bool same = costStep == 0.37 ? optimaru::scores_agree(plugin, expected)
+                                               : plugin == expected;
             if (!same) ++mismatches;
         }
         check(mismatches == 0, std::to_string(rounds) + " random assignments, cost step " +
@@ -69,17 +90,10 @@ void verifyAssemblyParity() {
     std::printf("\n");
 }
 
-ConstraintAssembly everyConstraint() {
-    ConstraintAssembly assembly = defaultConstraints();
-    assembly.weight("boxTypeCost", 1500.0);
-    assembly.weight("boardAreaCost", 30.0);
-    assembly.weight("shippingCost", 200000.0);
-    return assembly;
-}
-
-// Random walk: incremental == a fresh calculator, with every constraint picked.
+// Random walk with every constraint picked: the score and every raw cost equal those of an assembly
+// built from nothing.
 void verifyIncremental() {
-    std::printf("== (b) Incremental == fresh recompute ==\n");
+    std::printf("== (a) Incremental == fresh recompute ==\n");
     BoxSizingProblem p = randomInstance(9, 40, 3, 13, 250.0);
     p.boxes[2].required = true;
     p.boxes[4].maxWeight = 5000;
@@ -90,6 +104,8 @@ void verifyIncremental() {
     optimaru::Editor<BoxSizingProblem> editor(p, calculator);
     std::mt19937_64 rng(99);
     int mismatches = 0;
+    int costMismatches = 0;
+    int referenceMismatches = 0;
     const int steps = 4000;
     for (int step = 0; step < steps; ++step) {
         const int parcel = static_cast<int>(rng() % p.parcels.size());
@@ -103,9 +119,16 @@ void verifyIncremental() {
             editor.assign(parcel, box);
         }
         BoxSizingProblem shadow = p;
-        if (!(editor.score() == scoreWith(everyConstraint(), shadow))) ++mismatches;
+        DecomposedCalculator fresh;
+        everyConstraint().into(fresh);
+        if (!(editor.score() == scoreWith(fresh, shadow))) ++mismatches;
+        BoxSizingProblem copy = p;
+        if (!(ScoreCalculator::score(copy) == reference::score(copy))) ++referenceMismatches;
+        if (unitCosts(calculator) != unitCosts(fresh)) ++costMismatches;
     }
     check(mismatches == 0, std::to_string(steps) + " random moves: incremental == fresh");
+    check(costMismatches == 0, "and so is every raw cost");
+    check(referenceMismatches == 0, "the default score == the reference after each move");
     std::printf("\n");
 }
 
@@ -128,7 +151,7 @@ BoxSizingProblem twoBoxes() {
 }
 
 void verifyRawCostsByHand() {
-    std::printf("== (c) Raw costs by hand ==\n");
+    std::printf("== (b) Raw costs by hand ==\n");
     {
         // (120, 210, 330) against (100, 200, 300): 20 + 10 + 30 = 60.
         BoxSizingProblem p = twoBoxes();
@@ -221,30 +244,33 @@ void verifyRawCostsByHand() {
     std::printf("\n");
 }
 
-template <typename Component>
-bool rowIs(const optimaru::ConstraintInfo& row, const char* name, optimaru::Level level,
-           double weight, bool global) {
-    return row.name == name && row.default_level == Component::kDefaultLevel &&
-           row.default_weight == Component::kDefaultWeight && row.default_level == level &&
-           row.default_weight == weight && row.level_flippable && !row.reward &&
-           row.is_global == global && row.default_enabled == (weight != 0.0);
-}
-
 void verifyCatalog() {
-    std::printf("== (d) Catalog and guards ==\n");
+    std::printf("== (c) Catalog and guards ==\n");
+    using optimaru::Level;
+    struct Row {
+        const char* name;
+        Level level;
+        double weight;
+        bool global;
+    };
+    const Row expected[] = {{"parcelFitCost", Level::Hard, 1.0, false},
+                            {"boxWeightCost", Level::Hard, 1.0, false},
+                            {"voidVolumeCost", Level::Soft, 1.0, false},
+                            {"boxCost", Level::Soft, 1.0, false},
+                            {"boardAreaCost", Level::Soft, 0.0, false},
+                            {"shippingCost", Level::Soft, 0.0, false},
+                            {"boxTypeLimitCost", Level::Hard, 1.0, true},
+                            {"boxTypeCost", Level::Soft, 0.0, true}};
     const auto rows = defaultConstraints().info();
-    const auto hard = optimaru::Level::Hard;
-    const auto soft = optimaru::Level::Soft;
-    check(rows.size() == 8 && rowIs<ParcelFitCost>(rows[0], "parcelFitCost", hard, 1.0, false) &&
-                  rowIs<BoxWeightCost>(rows[1], "boxWeightCost", hard, 1.0, false) &&
-                  rowIs<VoidVolumeCost>(rows[2], "voidVolumeCost", soft, 1.0, false) &&
-                  rowIs<BoxCost>(rows[3], "boxCost", soft, 1.0, false) &&
-                  rowIs<BoardAreaCost>(rows[4], "boardAreaCost", soft, 0.0, false) &&
-                  rowIs<ShippingCost>(rows[5], "shippingCost", soft, 0.0, false) &&
-                  rowIs<BoxTypeLimitCost>(rows[6], "boxTypeLimitCost", hard, 1.0, true) &&
-                  rowIs<BoxTypeCost>(rows[7], "boxTypeCost", soft, 0.0, true),
-          "info(): fit, weight (hard 1), void, cost (soft 1), board, shipping (soft 0, opt-in), "
-          "limit (hard 1, global), type (soft 0, global, opt-in); all flippable, no reward");
+    for (const Row& row : expected) {
+        const auto found = std::find_if(rows.begin(), rows.end(),
+                                        [&](const auto& info) { return info.name == row.name; });
+        check(found != rows.end() && found->default_level == row.level &&
+                      found->default_weight == row.weight && found->level_flippable &&
+                      !found->reward && found->is_global == row.global &&
+                      found->default_enabled == (row.weight != 0.0),
+              std::string("info(): ") + row.name + " has its level and weight");
+    }
     check(!throwsInvalid([] { defaultConstraints().soft("parcelFitCost"); }) &&
                   !throwsInvalid([] { defaultConstraints().hard("voidVolumeCost"); }),
           "every level flips both ways");
@@ -256,7 +282,7 @@ void verifyCatalog() {
 }
 
 void verifyOverrides() {
-    std::printf("== (e) Partial assemblies and overrides ==\n");
+    std::printf("== (d) Partial assemblies and overrides ==\n");
     // B0 carries 1,000 at cost 2.5, B1 is required. P0 (x4, 1,300 g) in B0: 300 over the weight,
     // void 4 x 5,000,000, cost 4 x 2.5 = 10. Two sizes.
     BoxSizingProblem p = twoBoxes();
@@ -313,7 +339,7 @@ void verifyOverrides() {
 
 // boxTypeCost is the fixed cost of one more size: a solve with it stocks fewer.
 void verifyBoxTypeCost() {
-    std::printf("== (f) boxTypeCost: the fixed cost of a size ==\n");
+    std::printf("== (e) boxTypeCost: the fixed cost of a size ==\n");
     const auto solveWith = [](double typeWeight) {
         BoxSizingProblem p = randomInstance(16, 120, 0, 31);
         Solver::Config config;
@@ -335,43 +361,36 @@ void verifyBoxTypeCost() {
     std::printf("\n");
 }
 
-// A solve under ScoreChecks::Full through the assembly. The costs at weight 0 leave the default
-// solve as it is.
+// A solve under ScoreChecks::Full with every constraint and every move of the use case. bs_test
+// does the same at the defaults.
 void verifyFullAssertSolve() {
-    std::printf("== (g) FULL_ASSERT plugin solve ==\n");
-    for (bool everything : {false, true}) {
-        BoxSizingProblem p = randomInstance(10, 40, 3, 21, 250.0);
-        if (everything) addRates(p);
-        Solver::Config config;
-        config.time_limit = std::chrono::seconds(20);
-        config.step_limit = 5000;
-        config.seed = 3;
-        config.score_checks = optimaru::ScoreChecks::Full;
-        config.ruin_recreate_unimproved_step_trigger = 200;
-        config.ruin_recreate_polish_steps = 100;
+    std::printf("== (f) FULL_ASSERT plugin solve ==\n");
+    BoxSizingProblem p = randomInstance(10, 40, 3, 21, 250.0);
+    addRates(p);
+    Solver::Config config;
+    config.time_limit = std::chrono::seconds(20);
+    config.step_limit = 5000;
+    config.seed = 3;
+    config.score_checks = optimaru::ScoreChecks::Full;
+    config.ruin_recreate_unimproved_step_trigger = 200;
+    config.ruin_recreate_polish_steps = 100;
+    CatalogMoves::for_each(
+            [&](auto tag) { config.own_moves.on<typename decltype(tag)::type>() = true; });
 
-        DecomposedCalculator calculator;
-        if (everything) {
-            everyConstraint().into(calculator);
-        } else {
-            addDefaultConstraints(calculator);
-        }
-        bool corrupted = false;
-        try {
-            Solver(config).solve(p, calculator);
-        } catch (const optimaru::ScoreMismatchError& error) {
-            corrupted = true;
-            std::printf("  ScoreMismatchError: %s\n", error.what());
-        }
-        const std::string what = everything ? "every constraint" : "the defaults";
-        check(!corrupted, "5,000 FULL_ASSERT steps, " + what + ": no score mismatch");
-        check(p.score.hard == 0, "the plugin solve is feasible");
-        if (!everything) {
-            const Score reported = p.score;
-            check(reported == ScoreCalculator::score(p),
-                  "the plugin-reported score == the full recompute");
-        }
+    DecomposedCalculator calculator;
+    everyConstraint().into(calculator);
+    bool corrupted = false;
+    try {
+        Solver(config).solve(p, calculator);
+    } catch (const optimaru::ScoreMismatchError& error) {
+        corrupted = true;
+        std::printf("  ScoreMismatchError: %s\n", error.what());
     }
+    check(!corrupted, "5,000 FULL_ASSERT steps: no score mismatch");
+    check(p.score.hard == 0, "the plugin solve is feasible");
+    const Score reported = p.score;
+    check(sameScore(reported, scoreWith(everyConstraint(), p)),
+          "the reported score == a fresh assembly's");
     std::printf("\n");
 }
 

@@ -97,10 +97,10 @@ again = ba.solve(ba.with_initial_solution(plan, result), time_limit_seconds=5.0)
 | File | What it holds |
 |---|---|
 | `model/domain.hpp` | the problem and its `optimaru::SolutionTraits` (**assignment** shape: a stay's value is a bed index, `bed_count()` = no bed, -1 = undecided), and `kMediumFold` |
-| `score/constraint/` | one component per constraint, and in `common.hpp` the counts per night they share; `constraints.hpp` assembles the default set |
-| `score/calculation/score_calculator.cpp` | the full recompute, the reference the components are checked against |
-| `move/custom/kempe_chain.hpp` | who clashes with whom, for the Kempe chain |
-| `solver.cpp` | the engine setup; register a move or a ruin of your own on the engine there. `engineConfig.construction.difficulty` orders the stays for the start |
+| `score/constraint/` | one component per constraint, and in `common.hpp` the counts per night they share; `constraints.hpp` makes the default set from these files |
+| `score/calculation/score_calculator.cpp` | the lookups the components read, and the score of a finished plan built from nothing |
+| `move/custom/` | one move per file, each with its switch in `custom_moves`; copy `kempe_chain_move.hpp` for a move of your own. The build registers it, and `ba_plugin_test` checks its scores |
+| `solver.cpp` | the engine setup; register a ruin of your own on the engine there. `engineConfig.construction.difficulty` orders the stays for the start |
 
 Build and test:
 

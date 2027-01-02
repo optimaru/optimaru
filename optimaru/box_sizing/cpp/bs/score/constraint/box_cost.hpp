@@ -16,8 +16,7 @@ struct BoxCost final : BsUnitConstraint {
     explicit BoxCost(double weight = kDefaultWeight)
         : BsUnitConstraint("boxCost", weight, kDefaultLevel) {}
     void on_reset(const BoxSizingProblem& problem) override { detail::requirePrepared(problem); }
-    // The shipments are summed as a whole number first, which gives the same double as
-    // ScoreCalculator::score.
+    // The shipments are summed as a whole number first: one rounding per box.
     double cost(const BoxSizingProblem& problem, int unit,
                 const std::vector<int>& members) const override {
         std::int64_t quantity = 0;

@@ -3,7 +3,9 @@
 
 #include <utility>
 
+#include "fcs/catalog/moves.hpp"
 #include "fcs/model/domain.hpp"
+#include "optimaru/move/custom/own_moves.hpp"
 #include "optimaru/score/calculation/decomposed_objective.hpp"
 #include "optimaru/solution/editor.hpp"
 #include "optimaru/solver_config.hpp"
@@ -21,6 +23,9 @@ public:
         // Relative weights of the moves; 0 turns one off.
         double change_weight = 0.75;
         double swap_weight = 0.25;
+
+        // The moves of move/custom/, each with its own switch.
+        optimaru::OwnMoves<CatalogMoves> own_moves;
     };
 
     Solver() = default;

@@ -52,7 +52,7 @@ These raise `ValueError`:
 
 All are on by default except `disruption_cost`. Any of them can take any of the three levels, and none is a reward. Medium lies between hard and soft: one medium unit counts as 10^10 soft units. A weight is in units of its level, so `UnassignedJobsCost(level="soft")` costs one soft unit per minute.
 
-Weights, levels, `exponent`, `offset`, `clip` and picking a constraint twice work as in every use case: [Constraints: names and knobs](../../constraints.md). Here they shape the cost of each line (an empty one too, never the unassigned jobs), and the total of the two global ones:
+Weights, levels, `exponent`, `offset`, `clip` and picking a constraint twice work as in every use case: [Constraints: names and knobs](../../constraints.md). Here they shape the cost of each line (an empty one too, never the unassigned jobs), and the one total of a global one:
 
 ```python
 from optimaru.food_packaging.constraints import MaxEndTimeCost, get_constraints
@@ -98,10 +98,12 @@ again = fp.solve(fp.with_initial_solution(problem, solved), time_limit_seconds=2
 |---|---|
 | `model/domain.hpp` | the problem, its `optimaru::SolutionTraits` (**sequence** shape; the pinned jobs at the head of a line are hidden from the engine) and the medium level (`kMediumFold`) |
 | `model/demo_data.cpp` | the demo plant, drawn with seed 37; Monday 00:00 is minute 0 |
-| `score/constraint/` | one component per constraint; `constraints.hpp` assembles the default set |
-| `score/constraint/line_times.hpp` | `detail::LineTimes`, the walk of a line that the five constraints share |
-| `score/calculation/score_calculator.cpp` | the full recompute, the reference the components are checked against; also `prepare`, the derived job times and `analyze` |
-| `solver.cpp` | the engine setup, where you register a move or a ruin of your own (`engineConfig.construction.difficulty` orders the jobs for the start), and the operators: `assignMissingOperators` before the search, `improveOperatorAssignment` after it |
+| `score/constraint/` | one component per constraint; `common.hpp` has the shared bases |
+| `score/constraint/line_times.hpp` | `detail::LineTimes`, the walk of a line that the constraints share |
+| `constraints.hpp` | the default set, `defaultConstraints()`, made from the files of `score/constraint/` |
+| `score/calculation/score_calculator.cpp` | the input checks (`prepare`), the derived job times, and the score of a finished schedule built from nothing |
+| `move/custom/` | the place for a move of your own, one per file ([Adding a move](../../adding-a-move.md)). The build registers it and gives it a switch in `custom_moves` |
+| `solver.cpp` | the engine setup, where you register a ruin of your own (`engineConfig.construction.difficulty` orders the jobs for the start), and the operators: `assignMissingOperators` before the search, `improveOperatorAssignment` after it |
 
 - `operatorCleaningConflictCost` counts pairs on different lines only: the cleaning windows of one line never overlap.
 - A score treats lines without an operator (`operator_index == -1`) as if they shared one. A solve gives every line an operator first.

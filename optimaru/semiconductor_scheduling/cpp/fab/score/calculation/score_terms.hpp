@@ -2,7 +2,6 @@
 #define FAB_SCORE_CALCULATION_SCORE_TERMS_HPP
 
 #include <algorithm>
-#include <array>
 #include <cstdint>
 #include <limits>
 #include <tuple>
@@ -13,40 +12,31 @@
 
 namespace fab {
 
-// The 20 constraints, in list_constraints() order. Each component (fab/score/constraint/*_cost.hpp)
-// has its raw cost of one unit (a row, lot, machine, resource, pin or machine group) as a static
-// function, which the full recompute and the evaluator both call.
-enum class Term : int {
-    MachineEligibilityCost,
-    LotRoutePrecedenceCost,
-    MachineCapacityCost,
-    BatchCapacityCost,
-    BatchFamilyConflictCost,
-    MissingSetupTimeCost,
-    MachineUnavailabilityCost,
-    MaxQueueTimeCost,
-    MinQueueTimeCost,
-    MissingTransportTimeCost,
-    AuxiliaryResourceCapacityCost,
-    AuxiliaryResourceUnavailabilityCost,
-    PinnedAssignmentsCost,
-    MaxCycleTimeCost,
-    MachinePreferenceCost,
-    MinBatchSizeCost,
-    MachineLoadImbalanceCost,
-    WeightedTardinessCost,
-    CycleTimeCost,
-    MakespanCost,
+// What a constraint prices one by one. Its component (fab/score/constraint/*_cost.hpp) has the raw
+// cost of one as a static function, which the full recompute and the evaluator both call. `items`,
+// unless null, gets what fab.constraint_items() lists: call terms::emit() for each entry.
+enum class Per {
+    // rowCost(schedule, row, p): one operation and its assignment (nullptr = none). One entry.
+    Operation,
+    // lotCost(schedule, lot, route, items): route[i] is the assignment of step i (nullptr = none).
+    Lot,
+    // machineCost(schedule, machine, rows, items): its assignments in machine order.
+    Machine,
+    // resourceCost(schedule, resource, users, items): its assignments, one per listing.
+    Resource,
+    // pinCost(schedule, pin, actual): the assignment of the pinned operation (nullptr = none). One
+    // entry.
+    Pin,
+    // groupCost(loads, items): the loads (terms::loadOf) of the group's machines.
+    MachineGroup,
+    // scheduleCost(schedule, placements, items): every operation's assignment, by row.
+    Schedule,
 };
-constexpr int kTermCount = 20;
-constexpr int kHardTermCount = 14;  // the first 14 terms are hard by default
 
-constexpr std::size_t termIndex(Term term) { return static_cast<std::size_t>(term); }
-
-// The raw total of every term; 0 = no violation.
-using RawTotals = std::array<std::int64_t, kTermCount>;
-// The raw costs per item of every term, in the order of the Python reference.
-using RawItems = std::array<std::vector<std::int64_t>, kTermCount>;
+// The raw total of every constraint, by its place in the catalog (termOf); 0 = no violation.
+using RawTotals = std::vector<std::int64_t>;
+// The raw costs per item of every constraint, in the order of the Python reference.
+using RawItems = std::vector<std::vector<std::int64_t>>;
 
 // How minBatchSizeCost groups the assignments of a batch machine: by (family, key). The key is the
 // batch id, or the start time when it is empty; the two never compare equal.
@@ -123,6 +113,13 @@ inline std::int64_t overloadArea(const PlacementList& placements, int capacity) 
         hasPrevious = true;
     }
     return excess;
+}
+
+// The summed length of a machine's assignments.
+inline std::int64_t loadOf(const PlacementList& rows) {
+    std::int64_t load = 0;
+    for (const ScorePlacement* p : rows) load = checked::add(load, checked::sub(p->end, p->start));
+    return load;
 }
 
 inline int familyOf(const SemiconductorSchedule& schedule, const ScorePlacement* p) {

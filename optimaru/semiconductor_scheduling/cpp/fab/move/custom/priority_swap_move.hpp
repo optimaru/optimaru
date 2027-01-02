@@ -1,5 +1,5 @@
-#ifndef FAB_MOVE_CUSTOM_PRIORITY_SWAP_HPP
-#define FAB_MOVE_CUSTOM_PRIORITY_SWAP_HPP
+#ifndef FAB_MOVE_CUSTOM_PRIORITY_SWAP_MOVE_HPP
+#define FAB_MOVE_CUSTOM_PRIORITY_SWAP_MOVE_HPP
 
 #include <random>
 #include <vector>
@@ -14,6 +14,11 @@ namespace fab {
 // would exchange whole values and put one operation's machine slot on the other's options.
 class PrioritySwapMove final : public optimaru::MoveOperator<SemiconductorSchedule> {
 public:
+    static constexpr const char* kSetting = "priority_swap";
+    static constexpr bool kDefaultOn = true;
+    static constexpr const char* kDescription =
+            "swap the priorities of two operations, which keep their machines.";
+
     const char* name() const override { return "prioritySwap"; }
 
     bool apply(optimaru::OperatorContext<SemiconductorSchedule>& ctx, std::mt19937_64& rng,
@@ -67,4 +72,4 @@ private:
 
 }  // namespace fab
 
-#endif  // FAB_MOVE_CUSTOM_PRIORITY_SWAP_HPP
+#endif  // FAB_MOVE_CUSTOM_PRIORITY_SWAP_MOVE_HPP

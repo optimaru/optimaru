@@ -16,7 +16,7 @@ every heading names a script that exists.
 
 ### `catalog.py`: the lists of constraints and moves
 
-Writes the lists of a use case that has a `_catalog.py` from its files: `_catalog.py` itself (imports, default
+Writes the lists of every use case from its files: `_catalog.py` (imports, default
 instances, `__all__`), the moves' switches in `_core.pyi`, and the C++ headers `<ns>/catalog/constraints.hpp`
 and `moves.hpp`. `uv sync`, a wheel build and CMake run it, so you rarely have to. `--check` writes nothing and
 exits 1 when a committed file is out of date; `tests/test_layout.py` runs it.

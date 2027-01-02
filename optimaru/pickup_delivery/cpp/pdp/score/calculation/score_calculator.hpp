@@ -7,19 +7,8 @@
 
 namespace pdp {
 
-// The full recompute of seven constraints, the reference of the tests: solves and calculateScore()
-// (pdp/solver.hpp) score on the assembly in pdp/constraints.hpp.
-//
-//   hard   pairedRequestCost        half routed requests (x1000)
-//   hard   sameVehicleCost          requests split over two vehicles (x1000)
-//   hard   pickupBeforeDropoffCost  requests dropped off before the pickup (x1000)
-//   hard   vehicleCapacityCost      load above the capacity after each stop
-//   hard   maxEndTimeCost           late minutes, rounded up per stop
-//   medium unassignedRequestsCost   service minutes of the unassigned requests, at least 1 each
-//   soft   travelTimeCost           driving seconds
-//
-// at their default weights. Equals the default assembly on a plan that uses none of the other
-// constraints' inputs.
+// The derived fields of a plan, and what the constraints share. calculateScore() (pdp/solver.hpp)
+// scores a plan.
 class ScoreCalculator {
 public:
     // The default weight of pairedRequestCost, sameVehicleCost, pickupBeforeDropoffCost,
@@ -32,9 +21,6 @@ public:
 
     // Writes the derived fields (Node::vehicleIndex, arrivalTime) from the routes.
     static void updateShadowVariables(PdpRoutePlan& plan);
-
-    // Recomputes the derived fields and the score, also stored in plan.score.
-    static Score score(PdpRoutePlan& plan);
 
     // A positive number of seconds in whole minutes, rounded up.
     static std::int64_t ceilToMinutes(Seconds seconds) {

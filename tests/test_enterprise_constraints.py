@@ -373,8 +373,8 @@ def test_a_parameter_of_a_few_words_is_an_enum_in_the_employee_scheduling_schema
 def test_box_sizing_declares_its_enterprise_constraints():
     constraints = _constraints("box_sizing")
     assert [spec.name for spec in constraints.enterprise_constraints()] == [
-        "min_box_fill_cost",
         "allowed_box_cost",
+        "min_box_fill_cost",
         "parcel_clearance_cost",
     ]
     assert constraints.AllowedBoxCost(allowed=[[0, 1]]).allowed == ((0, 1),)

@@ -8,6 +8,7 @@ add_library(op_core
 )
 target_include_directories(op_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(op_core PUBLIC optimaru)
+optimaru_catalog(op_core op)
 
 add_executable(op_demo main.cpp)
 target_link_libraries(op_demo PRIVATE op_core)

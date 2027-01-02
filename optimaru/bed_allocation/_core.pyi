@@ -183,13 +183,15 @@ class SolverConfig:
     """When a stalled search is kicked, and the kick: a large ruin & recreate taken whatever it scores."""
 
     class CustomMoves(_settings.CustomMoves):
-        """``config.custom_moves``: A step's move: this use case's own move, and your own in C++ (`libraries`)."""
+        """``config.custom_moves``: A step's move: this use case's own moves, and your own in C++ (`libraries`)."""
 
+        # Written by scripts/catalog.py from cpp/*/move/custom/:
         kempe_chain: bool
         """KempeChainMove: two beds trade the stays that share nights, so that neither is booked twice."""
+        # End of scripts/catalog.py
 
     custom_moves: CustomMoves
-    """A step's move: this use case's own move, and yours in C++ (`libraries`)."""
+    """A step's move: this use case's own moves, and your own in C++ (`libraries`)."""
 
     class Moves:
         """``config.moves``: A step's move: the small moves on the steps left, each by its relative weight (0 turns a move off)."""

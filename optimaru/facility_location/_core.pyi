@@ -158,8 +158,6 @@ class SolverConfig:
         """The share of the steps left by the built-in strategies that the custom moves below and the small moves
         divide equally (1 = all of them).
         """
-        close_facility: bool
-        """CloseFacilityMove: empty one used facility in a single step."""
         close_facility_keep: int
         """How many of a consumer's nearest facilities the custom moves look at when they close its facility. 0
         switches close_facility, swap_facility and resite_facility off.
@@ -168,19 +166,23 @@ class SolverConfig:
         """The probability that the consumers of an emptied facility go together to one other site instead of being
         spread over the open ones.
         """
-        swap_facility: bool
-        """SwapFacilityMove: open a closed facility and close the one that serves its surroundings in a single
-        step. Without it the search keeps the facilities it first settles on.
-        """
+        # Written by scripts/catalog.py from cpp/*/move/custom/:
+        close_facility: bool
+        """CloseFacilityMove: empty one used facility in a single step."""
         open_facility: bool
-        """OpenFacilityMove (off by default): open a closed facility and let it take the consumers nearer to it
-        while it has room. No facility closes, so it reaches a solution with one facility more. resite_facility
-        does that too.
+        """OpenFacilityMove: open a closed facility and let it take the consumers nearer to it while it has room. No
+        facility closes, so it reaches a solution with one facility more. resite_facility does that too. Off by
+        default.
         """
         resite_facility: bool
-        """ResiteFacilitiesMove: open and close up to two facilities each around one consumer, then let consumers
-        move and trade places while the distance falls.
+        """ResiteFacilitiesMove: open and close up to two facilities each around one consumer, then let consumers move
+        and trade places while the distance falls.
         """
+        swap_facility: bool
+        """SwapFacilityMove: open a closed facility and close the one that serves its surroundings in a single step.
+        Without it the search keeps the facilities it first settles on.
+        """
+        # End of scripts/catalog.py
 
     custom_moves: CustomMoves
     """A step's move: this use case's own moves, each with an equal part of their share of steps (one part stays with the small moves); and your own in C++ (`libraries`)."""

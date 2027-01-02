@@ -186,15 +186,16 @@ void weighAndGiveDistances(FacilityLocationProblem& p, std::uint64_t seed) {
     }
 }
 
-void verifyIncremental(bool weighted = false) {
-    std::printf("== (b) Verifying incremental scoring == full recompute%s ==\n",
-                weighted ? " (weights + given distances)" : "");
+// The default constraints over a random walk; fl_plugin_test.cpp walks without weights or given
+// distances.
+void verifyWeightedIncremental() {
+    std::printf("== (e) Incremental scoring with weights + given distances ==\n");
     FacilityLocationProblem p = buildRandomInstance(/*facilities*/ 8,
                                                     /*consumers*/ 40,
                                                     /*seed*/ 7,
                                                     /*demandEach*/ 15,
                                                     /*slack*/ 1);  // tight: over-capacity happens
-    if (weighted) weighAndGiveDistances(p, 99);
+    weighAndGiveDistances(p, 99);
 
     ScoreCalculator::prepare(p);
     DecomposedCalculator calc;
@@ -242,7 +243,7 @@ void verifyIncremental(bool weighted = false) {
 // The engine checks every move's incremental score against a full recompute and throws
 // ScoreMismatchError when they differ.
 void verifyFullAssertSolve() {
-    std::printf("== (c) FULL_ASSERT solve ==\n");
+    std::printf("== (b) FULL_ASSERT solve ==\n");
     FacilityLocationProblem p = buildRandomInstance(/*facilities*/ 6,
                                                     /*consumers*/ 20,
                                                     /*seed*/ 11,
@@ -280,7 +281,7 @@ void verifyFullAssertSolve() {
 // 30 facilities of capacity 150 and 60 consumers of demand 15 must reach hard 0 with every consumer
 // assigned.
 void verifyDemoScaleSolve() {
-    std::printf("== (d) Demo-scale solve reaches 0hard ==\n");
+    std::printf("== (c) Demo-scale solve reaches 0hard ==\n");
     FacilityLocationProblem p = buildRandomInstance(/*facilities*/ 30,
                                                     /*consumers*/ 60,
                                                     /*seed*/ 21,
@@ -308,7 +309,7 @@ void verifyDemoScaleSolve() {
 
 // With parallel starts the winner comes back complete, with its own score.
 void verifyParallelSolve() {
-    std::printf("== (e) Parallel multi-start solve ==\n");
+    std::printf("== (d) Parallel multi-start solve ==\n");
     FacilityLocationProblem p = buildRandomInstance(/*facilities*/ 20,
                                                     /*consumers*/ 40,
                                                     /*seed*/ 31,
@@ -336,7 +337,7 @@ void verifyParallelSolve() {
 }
 
 void verifyWeightsAndMatrix() {
-    std::printf("== (f) Distance weights and a given distance matrix ==\n");
+    std::printf("== (e) Distance weights and a given distance matrix ==\n");
     {
         // 0.25 deg = 27750 m; weight 2.5 gives 69375.
         FacilityLocationProblem p;
@@ -401,9 +402,9 @@ void verifyWeightsAndMatrix() {
     }
     std::printf("\n");
 
-    verifyIncremental(/*weighted*/ true);
+    verifyWeightedIncremental();
 
-    std::printf("== (f) FULL_ASSERT solve with weights + given distances ==\n");
+    std::printf("== (e) FULL_ASSERT solve with weights + given distances ==\n");
     FacilityLocationProblem solved = buildRandomInstance(6, 30, 11, 15, 2);
     weighAndGiveDistances(solved, 5);
     Solver::Config config;
@@ -420,13 +421,13 @@ void verifyWeightsAndMatrix() {
 // found.
 void verifyOpenFacilityMove() {
     std::printf("== OpenFacilityMove under FULL_ASSERT ==\n");
-    check(!Solver::Config{}.open_facility_moves, "open_facility_moves is off by default");
+    check(!Solver::Config{}.own_moves.on<OpenFacilityMove>(), "OpenFacilityMove is off by default");
     FacilityLocationProblem p = buildRandomInstance(12, 40, 17, 15, 3);
     Solver::Config config;
     config.time_limit = std::chrono::seconds(60);
     config.step_limit = 4000;
     config.seed = 9;
-    config.open_facility_moves = true;
+    config.own_moves.on<OpenFacilityMove>() = true;
     config.custom_move_probability = 0.5;
     config.score_checks = optimaru::ScoreChecks::Full;
     bool corrupted = false;
@@ -451,7 +452,6 @@ void verifyOpenFacilityMove() {
 
 int main() {
     verifyConstraints();
-    verifyIncremental();
     verifyFullAssertSolve();
     verifyDemoScaleSolve();
     verifyParallelSolve();

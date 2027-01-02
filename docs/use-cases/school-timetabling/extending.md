@@ -3,18 +3,20 @@
 Add a constraint to the timetable in six steps, from a change in Python to one that every solve uses by default.
 Each step is complete by itself: stop at the first one that does what you need.
 The engine's contracts are in [Extending a use case](../../extending.md);
-the model and its seventeen constraints are in the [guide](README.md).
+the model and its constraints are in the [guide](README.md).
 
 | Step | What you do | What it touches |
 | --- | --- | --- |
 | [1](#1-change-a-constraint-that-exists) | Reweight, drop, re-level or shape a constraint that exists | a Python call |
-| [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header, one line of C++, one Python class |
-| [3](#3-check-it) | Prove it right | a case worked out by hand, the tests that list the constraints |
+| [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header, one Python class |
+| [3](#3-check-it) | Prove it right | one test file, one row in the guide |
 | [4](#4-make-it-cheaper-per-move) | Cut what it costs per move | the header |
-| [5](#5-turn-it-on-by-default) | Turn it on in every solve | the weight field, the full recompute |
+| [5](#5-turn-it-on-by-default) | Turn it on in every solve | the weight, the independent count |
 | [6](#6-measure) | Show what it costs and what it buys | no code |
 
-The example is `specialRoomLastPeriodCost`: the special rooms (lab, gym, music room) that lessons take in the last period of a day. It keeps those rooms free for the clubs that use them after school. The figures below were measured on 0.20.0. Paths that start with `cpp/` are under `optimaru/school_timetabling/`.
+You write no name into a list. The build makes the lists of constraints and moves from the files (`scripts/catalog.py`), in the order of the file names.
+
+The example is `specialRoomLastPeriodCost`: the special rooms (lab, gym, music room) that lessons take in the last period of a day. It keeps those rooms free for the clubs that use them after school. The speeds in step 4 and [step 6](#6-measure) were measured on 0.20.0. Paths that start with `cpp/` are under `optimaru/school_timetabling/`.
 
 The package also holds a second, smaller domain, the quickstart (`optimaru.school_timetabling.quickstart`). Its constraints are fixed, and this page is not about it. Work in the `canonical_*` files and in `cpp/st/score/constraint/`, outside its `quickstart/` folder.
 
@@ -22,10 +24,11 @@ The package also holds a second, smaller domain, the quickstart (`optimaru.schoo
 
 - A **unit** is one timeslot; its **members** are the lessons assigned to it. A move scores again only the slots that lessons leave and join.
 - A lesson is one weekly period of a course. A parallel group is merged into one lesson, and a fixed slot is a pinned lesson.
-- Every solve searches on an **assembly**: one component per constraint (`cpp/st/score/constraint/`). A default solve uses all seventeen, with the soft weights of `config.cost.weights`. A solve with `constraints=[...]` uses your picks.
-- `ScoreCalculator` in `cpp/st/score/calculation/canonical_score_calculator.cpp` is the full recompute of the default score, written by hand. `calculate_score` uses it, and `st_canonical_plugin_test` checks that the default assembly gives the same, bit for bit.
+- Every solve searches on an **assembly**: one component per constraint (`cpp/st/score/constraint/`). A default solve uses all of them, with the soft weights of `config.cost.weights`. A solve with `constraints=[...]` uses your picks.
+- `ScoreCalculator` in `cpp/st/score/calculation/canonical_score_calculator.cpp` is the full recompute of the default score: the same components, built from nothing. `calculate_score` uses it.
+- `tests/school_timetabling/cpp/st_reference.hpp` counts the default score a second way, without the components. `st_canonical_plugin_test` checks that both give the same, bit for bit.
 
-Steps 1 to 4 add a constraint at weight 0. Step 5 gives it a weight and adds it to the full recompute.
+Steps 1 to 4 add a constraint at weight 0. Step 5 gives it a weight and adds it to the independent count.
 
 ## 1. Change a constraint that exists
 
@@ -79,7 +82,7 @@ A constraint is a struct in its own header. It returns a **raw cost**: positive 
 
 The example is the first row. `cost()` is all it needs at first.
 
-**1. The component**, `cpp/st/score/constraint/special_room_last_period_cost.hpp`:
+**1. The component**, `optimaru/school_timetabling/cpp/st/score/constraint/special_room_last_period_cost.hpp`:
 
 ```cpp
 #ifndef ST_SCORE_CONSTRAINT_SPECIAL_ROOM_LAST_PERIOD_COST_HPP
@@ -134,15 +137,7 @@ Rules for the component:
 - The weight of a hard constraint is a whole number.
 - `on_reset()` calls `requirePrepared`, which makes sure `ScoreCalculator::prepare(table)` has run.
 
-**2. The assembly**, `cpp/st/canonical_constraints.hpp`: include the header, and add one line to `detail::buildDefaultSet()`, after `NonPreferredPeriodCost`:
-
-```cpp
-    add(std::make_unique<SpecialRoomLastPeriodCost>());
-```
-
-Python sees only constraints listed here. The order is the order of `list_constraints()`; the two structural constraints stay last.
-
-**3. The Python spec**, `optimaru/school_timetabling/_constraints/special_room_last_period_cost.py`:
+**2. The Python spec**, `optimaru/school_timetabling/_constraints/special_room_last_period_cost.py`:
 
 ```python
 from ..._constraint import Constraint
@@ -164,7 +159,7 @@ class SpecialRoomLastPeriodCost(Constraint):
     )
 ```
 
-**4. Its place**, in `optimaru/school_timetabling/constraints.py`: the import `from ._constraints.special_room_last_period_cost import SpecialRoomLastPeriodCost`, `special_room_last_period_cost = SpecialRoomLastPeriodCost()` with the other instances, that instance in `_DEFAULTS` at the same place as in `buildDefaultSet()`, and both names in `__all__`.
+The file name is the class name in snake_case, for the header too. The header may also go into `slot/`, `teacher/` or `global/`.
 
 Build and use it:
 
@@ -172,6 +167,8 @@ Build and use it:
 export OPTIMARU_USE_CASES=school_timetabling
 uv sync                                    # rebuilds optimaru.school_timetabling._core
 ```
+
+The build also rewrites `optimaru/school_timetabling/_catalog.py`, which imports the class and makes its instance `special_room_last_period_cost`. Commit that file with yours.
 
 ```python
 from optimaru.school_timetabling.constraints import SpecialRoomLastPeriodCost
@@ -188,66 +185,81 @@ result = st.convert_solution(converted, constraints=picks)
 print(result["penalties"]["special_room_last_period_cost"])
 ```
 
-On this school (12 classes) the count is 7; a default solve of the same length leaves it at 18.
+On this school (12 classes) the count is 9; a default solve of the same length leaves it at 20.
 
 - Every result's `penalties` has the new key from now on, so the response changes.
-- `weights` cannot set the constraint before [step 5](#5-turn-it-on-by-default): a request that tries raises `ValueError: ['special_room_last_period_cost'] cannot be reweighted here`. Until then, give the weight in `constraints=`.
+- `weights` cannot set the constraint before it has a weight field ([step 5](#5-turn-it-on-by-default)): a request that tries raises `ValueError: ['special_room_last_period_cost'] cannot be reweighted here`. Until then, give the weight in `constraints=`.
 
 ## 3. Check it
 
-**A case worked out by hand**, one positive and one zero, in `verifyRawCostsByHand()` of `tests/school_timetabling/cpp/st_canonical_plugin_test.cpp`:
+**A test file of its own**, `tests/school_timetabling/test_special_room_last_period_cost.py`: cases worked out by hand, one of them free of cost, and a solve that compares every score with a full recompute.
 
-```cpp
-    // Two lab lessons and a gym lesson on Tue 5, the last period: 3 rooms. On Tue 4: 0.
-    checkRaw(
-            "specialRoomLastPeriodCost",
-            [](Timetable& t) {
-                t.roomCapacityByType = {2, 1};
-                for (int c = 0; c < 3; ++c) {
-                    const int i = addLesson(t, c, c, {c}, slotOf(1, 5));
-                    t.lessons[i].roomTypeDemand = {c < 2 ? 1 : 0, c < 2 ? 0 : 1};
-                }
-                addLesson(t, 3, 3, {3}, slotOf(1, 5));  // no special room
-            },
-            3.0,
-            [](Timetable& t) {
-                t.roomCapacityByType = {2, 1};
-                for (int c = 0; c < 3; ++c) {
-                    const int i = addLesson(t, c, c, {c}, slotOf(1, 4));
-                    t.lessons[i].roomTypeDemand = {c < 2 ? 1 : 0, c < 2 ? 0 : 1};
-                }
-            });
+```python
+"""special_room_last_period_cost: worked out by hand, and its incremental score against a full recompute."""
+
+import pytest
+
+import optimaru.school_timetabling as st
+from optimaru.school_timetabling.constraints import SpecialRoomLastPeriodCost, get_constraints, score
+
+from .conftest import demo_problem
+
+
+def timetable(*slots):
+    """Two days of 2 and 3 periods (slots 0-1 and 2-4). A lesson with a lab, one with a lab and a gym, one without."""
+    demands = ([1, 0], [1, 1], [0, 0])
+    lessons = [st.Lesson(f"L{k}", k, k, [k], room_type_demand=demand) for k, demand in enumerate(demands)]
+    table = st.Timetable([0, 0, 1, 1, 1], [1, 2, 1, 2, 3], lessons)
+    table.room_capacity_by_type = [2, 1]
+    table.set_assignment(slots)
+    return table
+
+
+@pytest.mark.parametrize(
+    ("slots", "cost"),
+    [
+        ([1, 4, 4], 1 + 2),  # the last period of each day
+        ([1, 3, 4], 1),
+        ([0, 3, 4], 0),
+        ([-1, -1, -1], 0),
+    ],
+)
+def test_the_cost_by_hand(slots, cost):
+    assert sum(st.constraint_costs(timetable(*slots))["special_room_last_period_cost"]["costs"]) == cost
+
+
+def test_it_counts_once_it_has_a_weight():
+    raw = st.constraint_costs(timetable(1, 4, 4))
+    others = [spec for spec in get_constraints() if spec.name != "special_room_last_period_cost"]
+    assert score(raw, [*others, SpecialRoomLastPeriodCost(weight=2)]).soft == score(raw, others).soft - 6
+
+
+def test_a_solve_keeps_the_score_right():
+    others = [spec for spec in get_constraints() if spec.name != "special_room_last_period_cost"]
+    config = st.SolverConfig()
+    config.stop.step_limit = 5_000
+    table = st.convert_problem(demo_problem()).table
+    st.solve(table, config=config, constraints=[*others, SpecialRoomLastPeriodCost(weight=20)], full_assert=True)
+    assert table.score.hard == 0
 ```
 
 ```sh
+uv run pytest -q tests/school_timetabling tests/test_constraints_contract.py
 cmake -B build -DOPTIMARU_USE_CASES=school_timetabling && cmake --build build -j
 ctest --test-dir build --output-on-failure      # st_test, st_canonical_test, st_canonical_plugin_test
 ```
 
-**Incremental against full.** Solve with every score checked. A move that leaves the score stale raises `RuntimeError` ("Score corruption: ..."):
+The other tests find the new constraint by themselves. `st_canonical_plugin_test` walks at random and solves with every constraint at a weight, and compares each score with a fresh calculation.
+
+**The row in the guide.** Add one to the constraint table of [README.md](README.md#constraints), equal to `st.constraint_info()`, and a line to `CHANGELOG.md`.
+
+**On a school of your own**, solve with every score checked the same way. A move that leaves the score stale raises `RuntimeError` ("Score corruption: ..."):
 
 ```python
 st.solve(st.convert_problem(problem).table, time_limit_seconds=5, random_seed=1, constraints=picks, full_assert=True)
 ```
 
-Pick the constraint at a weight above 0, as here. The checks of `st_canonical_plugin_test` run at the default weight, which is 0, so they do not test it.
-
-**The lists of constraints.** The tests list every constraint, so they fail until you add the eighteenth:
-
-| File | What to add |
-| --- | --- |
-| `st_canonical_plugin_test.cpp`, `verifyCatalog()` | the name in `expected`; a check of the new row for weight 0 and `!default_enabled` (`rowIs()` expects a constraint that is on); the label "the fifteen other constraints flip both ways" |
-| `test_constraint_specs.py` | the name in `NAMES`, the count in `test_returned_list_is_a_fresh_copy`, the row in `test_constraint_info_reports_the_cpp_defaults` |
-| `test_constraints.py` | the name at 0 in `DEFAULT_WEIGHTS`, the counts in `test_list_constraints_matches_core_registry` and `test_drop_component` |
-| `test_solve.py`, `test_convert.py` | the soft names and the dicts of weights |
-| [README.md](README.md#constraints) | the row in the constraint table, equal to `st.constraint_info()` |
-| `benchmarks/school-timetabling/cpsat/school_timetabling_cpsat/model` | the plugin in `solver/registry.py` and the count in `validate.py` |
-
-The Python tests are in `tests/school_timetabling/`. The last row is the CP-SAT model that the benchmark compares with. `tests/test_engine_parity.py` next to it checks that both sides report the same penalties.
-
-```sh
-uv run pytest -q tests/school_timetabling tests/test_constraints_contract.py
-```
+Give the constraint a weight here, as `picks` does. At weight 0 a wrong value scores the same.
 
 ## 4. Make it cheaper per move
 
@@ -282,40 +294,29 @@ Rules ([Adding a cost](../../adding-a-cost.md#2-the-component) has the full cont
 
 ## 5. Turn it on by default
 
-Do this when every solve should use the constraint. `st_canonical_plugin_test` fails until the default assembly and the full recompute agree.
+Do this when every solve should use the constraint. Set the weight in the component: `static constexpr double kDefaultWeight = 5.0;`. A soft weight may be fractional. What states a score at the defaults changes with it:
 
-**1. The weight.** In the component: `static constexpr double kDefaultWeight = 5.0;`. A soft weight may be fractional.
-
-**2. The weight field**, which `config.cost.weights` and a request's `weights` set. A hard constraint needs none. Add it to `ObjectiveWeights` in `cpp/st/score/calculation/objective_weights.hpp`:
-
-```cpp
-    double specialRoomLastPeriodCost = SpecialRoomLastPeriodCost::kDefaultWeight;
-```
-
-Then a line in `weightedDefaults()` in `cpp/st/canonical_solver.cpp`:
-
-```cpp
-                             .weight("specialRoomLastPeriodCost", weights.specialRoomLastPeriodCost)
-```
-
-In `cpp/bindings.cpp`, add the field to `kWeightFields`, to the constructor of `ObjectiveWeights`, and to its `__eq__` and `__repr__`. List it in `_core.pyi` too.
-
-**3. The full recompute**, `canonical_score_calculator.hpp` and `.cpp`. Add a `Breakdown` member named like the constraint, and its term at the end of `Breakdown::softPenalty()`. Count it in the room-demand loop of `computeBreakdown()`, with the component's `lastOfDay()` made public:
-
-```cpp
-            if (SpecialRoomLastPeriodCost::lastOfDay(table, s))
-                b.specialRoomLastPeriodCost += lesson.roomTypeDemand[type];
-```
-
-Keep the terms in the order of the catalog, because the test compares bit for bit. A hard constraint goes into `Breakdown::hardTotal()` instead.
-
-**4. What states the defaults**, and changes with them:
-
-- The row in `verifyCatalog()` and in `test_constraint_info_reports_the_cpp_defaults`.
-- The dicts of default weights in `test_constraints.py` and `test_solve.py`. About ten tests fail while they still hold 0 for the constraint.
-- "Six soft" and "20/3/30/10/5/1" in `constraints.py`, `__init__.py`, `_core.pyi`, `objective_weights.hpp` and `canonical_constraints.hpp`, and the defaults in [README.md](README.md) and [json.md](json.md).
-- The CP-SAT plugin and `validate.py` of step 3. Without them the benchmark no longer compares one objective.
+- `tests/school_timetabling/cpp/st_reference.hpp`, which counts the default score without the components. Give `Breakdown` a member named like the constraint, count it in `count()`, and add its term to `softPenalty()`, or to `hardTotal()` for a hard constraint. `st_canonical_plugin_test` and `st_canonical_test` fail until it is there.
+- Hand-computed scores, if the test data violates the constraint (the example's does not).
+- The table in [README.md](README.md), the weights in [json.md](json.md), and "off" in the component's comment and the Python docstring.
+- The CP-SAT model of the benchmark: the plugin in `benchmarks/school-timetabling/cpsat/school_timetabling_cpsat/model/solver/registry.py`, the weight in `config.py` next to it, and the count in `model/validate.py`. `tests/test_engine_parity.py` there compares both sides.
 - The published results in `benchmarks/school-timetabling/README.md`, and `CHANGELOG.md`.
+
+**A weight that callers set.** `config.cost.weights` and a request's `weights` change the soft weights that have a field in `ObjectiveWeights`. Without one the constraint keeps its default weight there, and callers change it with `constraints=`. The field takes three places:
+
+1. At the end of `ObjectiveWeights` in `cpp/st/score/calculation/objective_weights.hpp`, with an include of the header:
+
+   ```cpp
+       double specialRoomLastPeriodCost = SpecialRoomLastPeriodCost::kDefaultWeight;
+   ```
+
+2. In `defaultConstraints(weights)` in `cpp/st/canonical_constraints.hpp`:
+
+   ```cpp
+                                .weight("specialRoomLastPeriodCost", weights.specialRoomLastPeriodCost)
+   ```
+
+3. In `cpp/bindings.cpp`: `kWeightFields`, the constructor of `ObjectiveWeights`, its `__eq__` and its `__repr__`. List it in `_core.pyi` too.
 
 ## 6. Measure
 
@@ -345,12 +346,12 @@ Measured on the M school (12 classes, 408 lessons, 34 slots), 2 million steps, o
 
 | Solve | Million steps per second |
 | --- | --- |
-| default, seventeen constraints | 1.36 |
-| `get_constraints()`, seventeen constraints | 1.34 |
-| seventeen + the constraint of step 2 at weight 0 | 1.37 |
-| seventeen + the constraint of step 2 at weight 20 | 0.37 |
+| default | 1.36 |
+| `get_constraints()`, the same constraints | 1.34 |
+| and the constraint of step 2 at weight 0 | 1.37 |
+| and the constraint of step 2 at weight 20 | 0.37 |
 | the same with the delta of step 4 | 1.30 |
-| default, eighteen constraints (step 5) | 1.47 |
+| default with the constraint (step 5) | 1.47 |
 
 The first three rows made the same moves, and so did the next two. The last row is faster only because its search visits other timetables.
 
@@ -371,13 +372,12 @@ The other benchmark tracks say nothing about a constraint of the default domain:
 | File | 2 | 3 | 4 | 5 |
 | --- | --- | --- | --- | --- |
 | `cpp/st/score/constraint/<subject>_cost.hpp` | new | | `delta_cost()`, `sums_member_facts()` | weight |
-| `cpp/st/canonical_constraints.hpp` | include, `add` | | | counts in the text |
-| `_constraints/special_room_last_period_cost.py`, `constraints.py` | spec (new file); import, instance, `_DEFAULTS`, `__all__` | | | counts in the text |
-| `tests/school_timetabling/cpp/st_canonical_plugin_test.cpp` | | case, catalog | | catalog row |
-| `tests/school_timetabling/test_*.py` (four files) | | names, counts, weights | | expected weights |
-| `docs/use-cases/school-timetabling/README.md` | | table row | | defaults |
-| `benchmarks/school-timetabling/cpsat` | | plugin, `validate.py` | | results |
-| `cpp/st/score/calculation/objective_weights.hpp`, `cpp/st/canonical_solver.cpp`, `cpp/bindings.cpp`, `_core.pyi` | | | | weight field |
-| `cpp/st/score/calculation/canonical_score_calculator.cpp` (+ `.hpp`) | | | | the term |
+| `_constraints/<subject>_cost.py` | new | | | "off" in the text |
+| `_catalog.py` | rewritten by the build | | | |
+| `tests/school_timetabling/test_<subject>_cost.py` | | new | | |
+| `docs/use-cases/school-timetabling/README.md`, `CHANGELOG.md` | | a row, a line | | defaults |
+| `tests/school_timetabling/cpp/st_reference.hpp` | | | | the count and its term |
+| `objective_weights.hpp`, `canonical_constraints.hpp`, `bindings.cpp`, `_core.pyi` | | | | a weight field, if callers set it |
+| `benchmarks/school-timetabling` | | | | the CP-SAT model, results |
 
 Moves and the construction are a different subject: [Extending](README.md#extending) in the guide.

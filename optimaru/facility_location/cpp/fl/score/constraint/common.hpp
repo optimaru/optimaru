@@ -13,9 +13,9 @@
 
 namespace fl {
 
-// What the three constraints share. A unit is a facility and its members are the consumers assigned
-// to it; a facility is in use when it has members. All three have an exact O(1) delta and answer
-// previews, so the engine prices a change without making it. Every component needs
+// What the constraints share. A unit is a facility and its members are the consumers assigned
+// to it; a facility is in use when it has members. The default ones have an exact O(1) delta and
+// answer previews, so the engine prices a change without making it. Every component needs
 // ScoreCalculator::prepare(problem) to have run.
 
 using DecomposedCalculator = optimaru::DecomposedObjective<FacilityLocationProblem>;

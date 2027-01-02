@@ -35,80 +35,15 @@ from .._enterprise_constraint import EnterpriseConstraint as EnterpriseConstrain
 from .._enterprise_constraint import enterprise_constraints as _enterprise_constraints
 from .._scoring import Score, score_costs
 
-# In definition order, the order of the reference docs.
-# isort: off
-from ._constraints.min_start_date_cost import MinStartDateCost
-from ._constraints.max_end_date_cost import MaxEndDateCost
-from ._constraints.before_ideal_end_date_cost import BeforeIdealEndDateCost
-from ._constraints.after_ideal_end_date_cost import AfterIdealEndDateCost
-from ._constraints.crew_conflict_cost import CrewConflictCost
-from ._constraints.tag_conflict_cost import TagConflictCost
-from ._constraints.disruption_cost import DisruptionCost
-from ._constraints.crew_workload_balance_cost import CrewWorkloadBalanceCost
-from ._constraints.max_parallel_jobs_cost import MaxParallelJobsCost
-from ._constraints.preferred_crew_cost import PreferredCrewCost
-# isort: on
+# Every spec class and its ready-made instance (``min_start_date_cost`` is ``MinStartDateCost()``), one per file of
+# _constraints/. scripts/catalog.py writes the list.
+from . import _catalog
+from ._catalog import *  # noqa: F403
 
 adopt_spec_classes(globals())
 
-__all__ = [
-    "AfterIdealEndDateCost",
-    "BeforeIdealEndDateCost",
-    "Constraint",
-    "CrewConflictCost",
-    "CrewWorkloadBalanceCost",
-    "DisruptionCost",
-    "Level",
-    "MaxEndDateCost",
-    "MaxParallelJobsCost",
-    "MinStartDateCost",
-    "PreferredCrewCost",
-    "Score",
-    "TagConflictCost",
-    "after_ideal_end_date_cost",
-    "before_ideal_end_date_cost",
-    "crew_conflict_cost",
-    "crew_workload_balance_cost",
-    "disruption_cost",
-    "enterprise_constraints",
-    "get_constraints",
-    "max_end_date_cost",
-    "max_parallel_jobs_cost",
-    "min_start_date_cost",
-    "preferred_crew_cost",
-    "score",
-    "tag_conflict_cost",
-]
-
-
-min_start_date_cost = MinStartDateCost()
-max_end_date_cost = MaxEndDateCost()
-before_ideal_end_date_cost = BeforeIdealEndDateCost()
-after_ideal_end_date_cost = AfterIdealEndDateCost()
-crew_conflict_cost = CrewConflictCost()
-tag_conflict_cost = TagConflictCost()
-
-#: In no default set: it needs a reference plan.
-disruption_cost = DisruptionCost()
-
-# The default set, in the order of `mnt.list_constraints()`.
-_DEFAULTS = (
-    min_start_date_cost,
-    max_end_date_cost,
-    before_ideal_end_date_cost,
-    after_ideal_end_date_cost,
-    crew_conflict_cost,
-    tag_conflict_cost,
-)
-
-
-# The Enterprise edition's constraints, solved on the optimaru API. This engine checks their parameters and
-# raises optimaru.EnterpriseOnlyError when asked to score one.
-
-
-crew_workload_balance_cost = CrewWorkloadBalanceCost()
-max_parallel_jobs_cost = MaxParallelJobsCost()
-preferred_crew_cost = PreferredCrewCost()
+__all__ = ["Constraint", "Level", "Score", "enterprise_constraints", "get_constraints", "score"]
+__all__ += _catalog.__all__
 
 
 def enterprise_constraints() -> list[Constraint]:
@@ -127,7 +62,7 @@ def get_constraints(constraints: list[Constraint] | None = None) -> list[Constra
 
         get_constraints([CrewConflictCost(), TagConflictCost(weight=10_000)])
     """
-    return select(constraints, _DEFAULTS)
+    return select(constraints, _catalog.DEFAULTS)
 
 
 def score(costs: dict, constraints: list[Constraint] | None = None) -> Score:

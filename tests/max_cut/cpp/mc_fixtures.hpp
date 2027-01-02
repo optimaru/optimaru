@@ -28,12 +28,6 @@ inline bool sameScore(const Score& a, const Score& b) {
     return a.hard == b.hard && a.soft == b.soft;
 }
 
-// In catalog order.
-inline const char* const kConstraintNames[] = {
-        "fixedPartitionCost",      "samePartitionPairsCost", "differentPartitionPairsCost",
-        "partitionSizeBoundsCost", "partitionImbalanceCost", "cutWeightCost"};
-inline constexpr std::size_t kConstraintCount = std::size(kConstraintNames);
-
 // Each component's unit costs, in assembly order.
 inline std::vector<std::vector<double>> unitCosts(const DecomposedCalculator& calculator) {
     std::vector<std::vector<double>> costs;
@@ -41,18 +35,12 @@ inline std::vector<std::vector<double>> unitCosts(const DecomposedCalculator& ca
     return costs;
 }
 
-// The unit costs the default assembly must report, in catalog order: [side 0, side 1], or one total
-// for the imbalance and the cut (-cut).
-inline std::vector<std::vector<double>> expectedUnitCosts(const RawCosts& raw) {
-    auto sides = [](const std::int64_t (&costs)[kSideCount]) {
-        return std::vector<double>{static_cast<double>(costs[0]), static_cast<double>(costs[1])};
-    };
-    return {sides(raw.fixed),
-            sides(raw.same),
-            sides(raw.different),
-            sides(raw.size),
-            {static_cast<double>(raw.imbalance)},
-            {-static_cast<double>(raw.cut)}};
+// Every default constraint, one at weight 0 raised to 1 so that a wrong delta reaches the score.
+inline void assemble(DecomposedCalculator& calculator) {
+    ConstraintAssembly assembly = defaultConstraints();
+    for (const auto& row : defaultConstraints().info())
+        if (!row.default_enabled) assembly.weight(row.name, 1.0);
+    assembly.into(calculator);
 }
 
 inline MaxCutProblem graph(std::vector<std::string> ids, std::vector<Edge> edges) {

@@ -199,8 +199,8 @@ These 3 constraints belong to the optimaru Enterprise edition. `optimaru.box_siz
 
 | Constraint | Default level | Parameters | What one unit of cost is |
 | --- | --- | --- | --- |
-| `min_box_fill_cost` | soft | `min_ratio` | For every parcel in a box, quantity x (min_ratio x box volume - parcel volume) when that is positive, so that nothing ships in a box that is mostly air. One unit of cost is one unit of volume missing in one shipment; 0 means every shipment fills min_ratio of its box at least. |
 | `allowed_box_cost` | hard | `allowed` | Parcels that ship in a box that is not among their allowed boxes, such as goods that need a reinforced or an insulated box. allowed lists (parcel, box) pairs, both positions in the problem's lists; a parcel with no pair may use any box. One unit of cost is one shipment (the parcel's quantity) in such a box; 0 means every parcel ships in a box it may use. |
+| `min_box_fill_cost` | soft | `min_ratio` | For every parcel in a box, quantity x (min_ratio x box volume - parcel volume) when that is positive, so that nothing ships in a box that is mostly air. One unit of cost is one unit of volume missing in one shipment; 0 means every shipment fills min_ratio of its box at least. |
 | `parcel_clearance_cost` | hard | `clearance`, `parcels` | For every listed parcel in a box, the length by which the box's sides fall short of the parcel's sides plus clearance, compared side by side from the shortest to the longest, so that fragile goods have room for cushioning. clearance is the room added to each of the three sides in total (both faces together). parcels lists positions in the problem's parcels; empty means every parcel. One unit of cost is one unit of length missing, counted once per parcel whatever its quantity; 0 means every listed parcel has clearance to spare on each side. |
 
 ## Starting from an existing solution
@@ -226,14 +226,14 @@ again = bs.solve(restart, time_limit_seconds=2.0, random_seed=43)
 | `model/domain.hpp` | the problem and its `optimaru::SolutionTraits` (**assignment** shape: the box of each parcel) |
 | `model/pricing.hpp` | what a box costs a parcel, for the start and the moves |
 | `score/constraint/` | one component per constraint; `common.hpp` has the bases |
-| `constraints.hpp` | the default set, `defaultConstraints()` |
-| `score/calculation/score_calculator.cpp` | the input checks, and the full recompute the components are checked against |
+| `constraints.hpp` | makes the default set, `defaultConstraints()`, from these files |
+| `score/calculation/score_calculator.cpp` | the input checks, and the score of a finished assignment built from nothing |
 | `construct/construction.cpp` | the greedy start, `constructGreedy()`; it runs before the engine |
-| `move/custom/` | the three moves and their base `OpenSetMove` |
+| `move/custom/` | one move per `*_move.hpp`, each with its switch in `custom_moves`, and the base `OpenSetMove` (`open_set.hpp`) |
 | `accept/reheating_late_acceptance.hpp` | late acceptance with the reheating |
 | `solver.cpp` | the engine setup |
 
-**A new move** on the set of sizes derives from `OpenSetMove` (`open_set_move.hpp`): read the solution with `census()`, change `planned_` and call `commit()`. Register it in `registerMoves()`, behind a switch of the `Config`.
+**A new move** on the set of sizes is a new file in `move/custom/` and derives from `OpenSetMove`: read the solution with `census()`, change `planned_` and call `commit()`. Copy `open_box_move.hpp` for the rest. The build registers it, and `bs_plugin_test` checks its scores.
 
 Build and test:
 

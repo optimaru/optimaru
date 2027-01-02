@@ -3,16 +3,18 @@
 Add a constraint to container loading in six steps, from a change in Python to one that every solve uses by default.
 Each step is complete by itself: stop at the first one that does what you need.
 The engine's contracts are in [Extending a use case](../../extending.md);
-the model and its seventeen constraints are in the [guide](README.md).
+the model and its constraints are in the [guide](README.md).
 
 | Step | What you do | What it touches |
 | --- | --- | --- |
 | [1](#1-change-a-constraint-that-exists) | Reweight, drop, re-level or shape a constraint that exists | a Python call |
-| [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header, two lines of C++, one Python class |
-| [3](#3-check-it) | Prove it right | one C++ test case, the lists in the tests, the two reference scorers |
+| [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header, one Python class |
+| [3](#3-check-it) | Prove it right | one test file, one row in the guide |
 | [4](#4-make-it-cheaper-per-move) | Cut what it costs per move | the header, the decode |
-| [5](#5-turn-it-on-by-default) | Turn it on by default | the weight, the full recompute |
+| [5](#5-turn-it-on-by-default) | Turn it on by default | the weight, the scores the tests state |
 | [6](#6-measure) | Show what it costs and what it buys | no code |
+
+You write no name into a list. The build makes the lists of constraints and moves from the files (`scripts/catalog.py`), in the order of the file names. Bin packing works the same way, and the draft pull request [Example of adding a cost](https://github.com/optimaru/optimaru/pull/376) shows all the files there.
 
 The example is `gravityHeightCost`: how high the centre of gravity of a container's load sits.
 
@@ -22,7 +24,7 @@ The example is `gravityHeightCost`: how high the centre of gravity of a containe
 - Most costs depend on where the items **stand**. The decoder ([`packing.hpp`](../../../optimaru/container_loading/cpp/cl/score/calculation/packing.hpp)) places a list and returns a `Packing`: the placed boxes with their positions. The constraints share one decode per container and list.
 - Most candidate moves are only **previewed**: every constraint says what the changed lists would cost, and the engine applies the moves it accepts.
 - Every solve searches on an assembly of the components in `cpp/cl/score/constraint/`: the default one, `defaultConstraints()`, or the ones you pass as `constraints=`.
-- A default solve reports the score of the full recompute, `ScoreCalculator::score()` in [`score_calculator.cpp`](../../../optimaru/container_loading/cpp/cl/score/calculation/score_calculator.cpp). `cl_plugin_test` checks that both give the same score.
+- The full recompute, `ScoreCalculator::score()` in [`score_calculator.cpp`](../../../optimaru/container_loading/cpp/cl/score/calculation/score_calculator.cpp), scores a finished loading with the same components, built from nothing. The tests compare the incremental score with it.
 
 ## 1. Change a constraint that exists
 
@@ -118,15 +120,7 @@ Rules for the component:
 - **Never read the derived fields** of an `Item` or a `Container` (`item.x`, `container.placedItems`, ...). They describe the last scored lists, and a preview asks about other ones.
 - A hard constraint returns whole numbers: a hard cost is rounded per container.
 
-**2. The assembly**, `cpp/cl/constraints.hpp`: include the header and add one line to `defaultConstraints()`, after `ShippingCost` (the unit constraints come before the three globals):
-
-```cpp
-    assembly.emplace<GravityHeightCost>();
-```
-
-Python sees only constraints listed here. At weight 0 it changes no solve.
-
-**3. The Python spec**, `optimaru/container_loading/_constraints/gravity_height_cost.py`:
+**2. The Python spec**, `optimaru/container_loading/_constraints/gravity_height_cost.py`:
 
 ```python
 from ..._constraint import Constraint
@@ -149,7 +143,7 @@ class GravityHeightCost(Constraint):
     )
 ```
 
-**4. Its default instance**, in `optimaru/container_loading/constraints.py`: the import `from ._constraints.gravity_height_cost import GravityHeightCost`, `gravity_height_cost = GravityHeightCost()` with the other instances, that instance in `_DEFAULTS` after `shipping_cost` (the order of the catalog), and both names in `__all__`.
+The file name is the class name in snake_case, for the header too. At weight 0 the constraint changes no default score and costs a move nothing.
 
 Build and use it:
 
@@ -157,6 +151,8 @@ Build and use it:
 export OPTIMARU_USE_CASES=container_loading
 uv sync --reinstall-package optimaru       # rebuilds optimaru.container_loading._core
 ```
+
+The build also rewrites `optimaru/container_loading/_catalog.py`, which imports the class and makes its instance `gravity_height_cost`. Commit that file with yours.
 
 ```python
 from optimaru.container_loading.constraints import GravityHeightCost
@@ -176,52 +172,61 @@ This prints `0hard/-32.48soft` with 5 pallets, and the centres of gravity at 370
 
 ## 3. Check it
 
-**A case worked out by hand**, in `verifyRawCostsByHand()` of `tests/container_loading/cpp/cl_plugin_test.cpp`:
+**A test file of its own**, `tests/container_loading/test_gravity_height_cost.py`: cases worked out by hand, one of them free of cost, and a solve that compares every score and every preview with a full recompute.
 
-```cpp
-    {
-        // gravityHeightCost: two boxes 4 high, 30 and 10 heavy, in a space 16 high.
-        // Heavy below: (30 * 2 + 10 * 6) / 40 = 3, 188 thousandths of 16.
-        // Light below: (10 * 2 + 30 * 6) / 40 = 5, 313 thousandths.
-        ContainerLoadingProblem p;
-        addContainer(p, 4, 4, 16);
-        addContainer(p, 4, 4, 16);
-        const int heavy = addItem(p, 4, 4, 4, 30);
-        const int light = addItem(p, 4, 4, 4, 10);
-        p.containers[0].items = {heavy, light};
-        check(rawCosts(p, "gravityHeightCost") == std::vector<double>({188.0, 0.0}),
-              "gravityHeightCost: the heavy box below; 0 for an empty container");
-        p.containers[0].items = {light, heavy};
-        check(rawCosts(p, "gravityHeightCost") == std::vector<double>({313.0, 0.0}),
-              "gravityHeightCost: higher with the heavy box on top");
-    }
+```python
+"""gravity_height_cost: worked out by hand, and its incremental score against a full recompute."""
+
+import pytest
+
+import optimaru.container_loading as cl
+from optimaru.container_loading.constraints import GravityHeightCost, get_constraints
+
+from .._settings import step_limited
+
+
+@pytest.mark.parametrize(
+    ("loading", "cost"),
+    [
+        ([0, 1], 188),  # the heavy box below: (30 * 2 + 10 * 6) / 40 = 3 of 16
+        ([1, 0], 313),  # the heavy box on top: (10 * 2 + 30 * 6) / 40 = 5 of 16
+        ([], 0),
+    ],
+)
+def test_the_cost_by_hand(loading, cost):
+    boxes = [cl.Item("heavy", 4, 4, 4, weight=30), cl.Item("light", 4, 4, 4, weight=10)]
+    problem = cl.ContainerLoadingProblem([cl.Container("c", 4, 4, 16)], boxes)
+    problem.set_loading([loading])
+    assert cl.constraint_costs(problem, [GravityHeightCost(weight=5)])["gravity_height_cost"]["costs"] == [cost]
+
+
+def test_a_solve_keeps_the_score_right():
+    others = [spec for spec in get_constraints() if spec.name != "gravity_height_cost"]
+    picks = [*others, GravityHeightCost(weight=0.01)]
+    problem = cl.generate_demo_data()
+    cl.solve(problem, config=step_limited(cl, 2_000), constraints=picks, full_assert=True)
+    assert problem.score.hard == 0
 ```
 
 ```sh
+uv run pytest -q tests/container_loading tests/test_constraints_contract.py
 cmake -B build -DOPTIMARU_USE_CASES=container_loading && cmake --build build -j
 ctest --test-dir build --output-on-failure     # cl_test, cl_plugin_test
-uv run pytest -q tests/container_loading tests/test_constraints_contract.py
 ```
 
-**The lists of constraints.** The tests list every constraint, so they fail until you add the eighteenth:
+The other tests find the new constraint by themselves. `cl_plugin_test` walks at random with every constraint at a weight and compares each container's cost with a fresh calculation.
 
-| File | What to add |
-| --- | --- |
-| `tests/container_loading/cpp/cl_plugin_test.cpp` | the counts of 17 in `verifyCatalog()` and `verifyConstraintTotals()`, the row `rowIs<GravityHeightCost>(rows[14], "gravityHeightCost", soft, 0.0, false)`, and the three globals one row down |
-| `tests/container_loading/test_constraint_specs.py` | `NAMES`, `CLASSES`, the rows of `test_constraint_info_reports_the_cpp_defaults`, the raw costs of `test_constraint_costs_are_the_raw_costs_by_hand` |
-| `tests/container_loading/reference_container_loading.py`, `raw_costs()` | the cost, computed from the positions and not from the `Packing` |
-| `benchmarks/container-loading/cpsat/container_loading_cpsat/evaluator`, `raw_costs()` | the same |
-| [README.md](README.md) | the row in the constraint table, equal to `cl.constraint_info()` |
-| this page | "seventeen" in the first paragraph; `tests/test_layout.py` reads it |
-| `constraints.py`, `__init__.py`, `_core.pyi`, `common.hpp`, `constraints.hpp`, `examples/container-loading.ipynb` | the counts and lists in the texts; the notebook's output |
+**The row in the guide.** Add one to the constraint table of [README.md](README.md), equal to `cl.constraint_info()`, and a line to `CHANGELOG.md`.
 
-**Incremental against full.** Solve with every score checked against a full recompute, and every preview against the score after the move. A difference raises `RuntimeError` ("Score corruption: ..."):
+A maintainer adds the constraint to the two independent scorers after your pull request: `raw_costs()` in `tests/container_loading/reference_container_loading.py` and in `benchmarks/container-loading/cpsat/container_loading_cpsat/evaluator`. They compute it from the positions and not from the `Packing`.
+
+**On a loading of your own**, solve with every score checked the same way. A difference raises `RuntimeError` ("Score corruption: ..."):
 
 ```python
 cl.solve(problem, time_limit_seconds=1, random_seed=1, constraints=picks, full_assert=True)
 ```
 
-Give the constraint a weight here, as `picks` does: at weight 0 it is not asked on a move. To keep the check, add it with a weight to `weightedAssembly()` in `cl_plugin_test.cpp`.
+Give the constraint a weight here, as `picks` does. At weight 0 the engine does not ask it on a move.
 
 ## 4. Make it cheaper per move
 
@@ -268,28 +273,15 @@ int gravityPerMille(const ContainerLoadingProblem& problem, int container, const
 
 ## 5. Turn it on by default
 
-Do this when every solve should use the constraint. The default assembly already holds it. `cl_plugin_test` fails from the moment the weight is not 0 until the full recompute adds the constraint too.
-
-**1. The weight**, in the component: `static constexpr double kDefaultWeight = 0.01;`.
+Do this when every solve should use the constraint. Set the weight in the component: `static constexpr double kDefaultWeight = 0.01;`.
 
 A whole number, with the raw cost in a coarser unit, is better. A fraction makes the search's running sum differ from the full recompute in the last bits, and `test_on_new_best_reports_step_and_score` and `test_solve_stops_at_the_first_feasible_solution_and_reports_it` compare the two exactly.
 
-**2. The full recompute**, `cpp/cl/score/calculation/score_calculator.hpp` and `.cpp`: a member `gravityHeightCost` in `ConstraintTotals`, its term in `toScore()`,
+What states a score at the defaults changes with it:
 
-```cpp
-                        GravityHeightCost::kDefaultWeight * static_cast<double>(gravityHeightCost);
-```
-
-and one line in the loop of `ScoreCalculator::calculateTotals()`, with the kept function of step 4:
-
-```cpp
-        totals.gravityHeightCost += gravityPerMille(problem, unit, packing);
-```
-
-**3. What states a score at the defaults**, and changes with it
-
-- Expected scores in `cl_plugin_test.cpp` (`verifyOverrides()`, `verifyCatalog()`), `cl_test.cpp` (`verifyScoreCalculator()`, `verifyMoves()`) and the Python tests of `tests/container_loading`.
-- The tables and the score text in [README.md](README.md), [python.md](python.md), `constraints.py`, `__init__.py`, `_core.pyi`, `domain.hpp`, `common.hpp`, `constraints.hpp` and `CHANGELOG.md`, and the notebook.
+- Expected scores in `tests/container_loading/cpp/` and in the Python tests.
+- The two independent scorers of step 3: the tests fail until the one in `tests/container_loading/` has the constraint.
+- The tables and the score text in [README.md](README.md) and [python.md](python.md), the C++ comments and the Python docstrings, `CHANGELOG.md` and the notebook.
 - The CP-SAT model of the benchmark, `benchmarks/container-loading/cpsat/container_loading_cpsat/model.py`, has the default objective written out. Add the cost or let the model refuse it; until then the benchmark compares two objectives. `test_the_model_covers_weight_limits_costs_and_groups` works a default score out by hand.
 
 ## 6. Measure
@@ -321,12 +313,12 @@ Measured on 120 boxes and 8 pallets (one thread of an Apple M4 Max, median of se
 
 | Solve | Rate |
 | --- | ---: |
-| default, eight constraints | 39.4 |
-| the eight, listed | 41.8 |
-| the eight + the example at weight 0 | 40.1 |
-| the eight + the example at weight 0.01 | 40.9 |
+| the defaults | 39.4 |
+| the defaults, listed | 41.8 |
+| the defaults + the example at weight 0 | 40.1 |
+| the defaults + the example at weight 0.01 | 40.9 |
 | the same, kept with the decode (step 4) | 42.1 |
-| default, nine constraints (step 5) | 41.7 |
+| the example on by default (step 5) | 41.7 |
 
 The first two are one search, so differences of two thousand are noise: the example costs nothing you can measure.
 
@@ -347,14 +339,12 @@ In `benchmarks/container-loading/cpsat`, `uv run container-loading-known-optimum
 | File | 2 | 3 | 4 | 5 |
 | --- | --- | --- | --- | --- |
 | `cpp/cl/score/constraint/<subject>_cost.hpp` | new | | `cost()` calls the kept function | weight |
-| `cpp/cl/constraints.hpp` | include, `emplace` | | | |
-| `_constraints/gravity_height_cost.py`, `constraints.py` | spec; import, instance, `_DEFAULTS`, `__all__` | | | the default in the text |
 | `cpp/cl/score/calculation/packing.hpp`, `packing.cpp` | | | the field, its reset, the function | |
-| `tests/container_loading/cpp/cl_plugin_test.cpp` | | case, catalog row, counts | | catalog row, expected scores |
-| `tests/container_loading/test_constraint_specs.py` | | lists | | catalog list, expected scores |
-| `tests/container_loading/reference_container_loading.py`, `benchmarks/container-loading/cpsat/container_loading_cpsat/evaluator` | | the cost, from the positions | | |
-| `docs/use-cases/container-loading/README.md`, `python.md`, `_core.pyi`, the notebook | | table row, counts | | defaults, score text |
-| `cpp/cl/score/calculation/score_calculator.hpp`, `score_calculator.cpp` | | | | `ConstraintTotals` member, the term |
-| `benchmarks/container-loading` | | | | the model's objective, results |
+| `_constraints/<subject>_cost.py` | new | | | "off" in the text |
+| `_catalog.py` | rewritten by the build | | | |
+| `tests/container_loading/test_<subject>_cost.py` | | new | | expected scores |
+| `docs/use-cases/container-loading/README.md`, `CHANGELOG.md` | | a row, a line | | defaults, score text |
+| the other tests in `tests/container_loading/` | | | | expected scores, the reference |
+| `benchmarks/container-loading` | | | | the evaluator, the model's objective, results |
 
 Moves, the construction and the placement rule are a different subject: [Extending](README.md#extending) in the guide.

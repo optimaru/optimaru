@@ -4,7 +4,7 @@ Times are whole minutes from day 0, 00:00; the day of a time t is `t // MINUTES_
 holds the solution: each shift's `employee_index`, -1 = unassigned. `hard` counts the violations (0 = feasible),
 `soft` is the objective; less negative is better for both.
 
-``Solver(cfg).solve(schedule)`` uses the eight default constraints. For another cost function, pass picks to
+``Solver(cfg).solve(schedule)`` uses the default constraints. For another cost function, pass picks to
 `solve_with_constraints` or a `DecomposedCalculator` to `solve`. :func:`constraint_info` reports every
 constraint's defaults.
 """
@@ -34,46 +34,8 @@ MINUTES_PER_DAY: int
 MAX_DAY: int
 """The last day a shift or a day range may reach."""
 CONSTRAINT_NAMES: tuple[str, ...]
-"""Every name :meth:`DecomposedCalculator.add` accepts. Weight 1 each; "default" marks the eight of the default
-set:
-
-- ``"required_skill_cost"``: hard, default; assigned shifts whose skill the employee lacks
-- ``"employee_unavailability_cost"``: hard, default; minutes on the employee's unavailable days
-- ``"shift_overlap_cost"``: hard, default; minutes two shifts of one employee overlap
-- ``"max_one_shift_per_day_cost"``: hard, default; pairs of shifts of one employee starting on one day
-- ``"min_rest_cost"``: hard, default; minutes missing to ``min_gap_minutes`` (600) between two shifts
-- ``"undesired_day_cost"``: soft, default; minutes on undesired days (``per_day``: 1 per shift)
-- ``"desired_day_cost"``: soft reward, default; minutes on desired days (``per_day``: 1 per shift)
-- ``"desired_shift_cost"``: soft reward; shifts that match a desired (day, location)
-- ``"shift_count_imbalance_cost"``: soft, default, global; uneven shift counts
-- ``"max_consecutive_days_cost"``: hard; days beyond ``value`` in a run of worked days
-- ``"min_consecutive_days_cost"``: soft; days missing to ``value`` in a run
-- ``"max_consecutive_days_off_cost"``: soft; days off beyond ``value`` between two worked days
-- ``"rest_after_consecutive_work_cost"``: hard; days off missing to ``rest_days`` after ``work_days`` or more
-  worked days in a row
-- ``"max_weekly_minutes_cost"``: hard; minutes beyond ``minutes`` per calendar week (``week_anchor``)
-- ``"min_weekly_minutes_cost"``: soft; minutes missing to ``minutes`` in every week (``week_anchor``)
-- ``"min_weekly_rest_days_cost"``: hard; worked days beyond ``7 - value`` per calendar week
-- ``"assignment_cost"``: soft; money: ``shift_costs[name][id]``, else ``cost_per_hour`` or ``cost_per_shift``
-- ``"unassigned_shifts_cost"``: hard, global; shifts without an employee
-- ``"shift_count_gap_cost"``: soft, global; busiest minus least busy shift count, beyond ``tolerance``
-- ``"weekly_minutes_gap_cost"``: soft, global; the same for the minutes of each week, beyond
-  ``tolerance_minutes``, in hours
-- ``"shift_coverage_cost"``: soft, global; employees with ``worker_skill`` per (day, location) outside
-  [``min_count``, ``max_count``]
-- ``"location_run_length_cost"``: soft; runs of days at ``location`` outside [``min_run``, ``max_run``]
-- ``"rest_after_location_run_cost"``: hard; worked days in the ``rest_days`` after a run at ``location``
-- ``"location_run_gap_cost"``: soft; days missing to ``min_gap`` between two runs at ``location``
-- ``"worker_location_count_cost"``: soft; shifts at ``location`` per holder of ``worker_skill`` outside
-  [``min_count``, ``max_count``]
-- ``"day_pattern_cost"``: soft; places where the days match ``pattern``, comma-separated locations, ``OFF``,
-  ``*`` (any day), ``WORK`` or ``!x`` (worked, not at x)
-- ``"target_days_off_cost"``: soft; days off missing to ``min_count`` among ``target_days``
-- ``"worker_day_count_in_range_cost"``: soft; worked days in [``lo``, ``hi``] outside [``min_count``,
-  ``max_count``]
-- ``"location_imbalance_cost"``: soft, global; uneven counts over the holders of ``worker_skill``
-- ``"worker_pairing_cost"``: soft, global; (day, location) pairs where ``anchor`` and ``paired`` are not
-  together, or are
+"""Every name :meth:`DecomposedCalculator.add` accepts, by file name. `optimaru.employee_scheduling.constraints` has
+a class for each, with its description and parameters; :func:`constraint_info` has the default level and weight.
 
 Unit constraints and ``shift_coverage_cost`` take a scope, ``worker_indices`` / ``shift_indices``; the other
 global ones do not.
@@ -155,7 +117,7 @@ class EmployeeSchedule:
         """The current employee index per shift."""
 
 def calculate_score(schedule: EmployeeSchedule) -> Score:
-    """The score at the eight default constraints, also stored in `schedule.score`. For others use
+    """The score at the default constraints, also stored in `schedule.score`. For others use
     :meth:`DecomposedCalculator.score`.
     """
 
@@ -178,7 +140,7 @@ class DecomposedCalculator:
         DecomposedCalculator([RequiredSkillCost(), MinRestCost(weight=0.25, level="soft")])
 
     or add constraints by name with :meth:`add`. The same constraint may be added several times, each with its
-    own parameters, scope and knobs, and the costs add up. :func:`default_calculator` has the eight defaults and
+    own parameters, scope and knobs, and the costs add up. :func:`default_calculator` has the defaults and
     scores like :func:`calculate_score`.
     """
     @overload
@@ -229,7 +191,7 @@ class DecomposedCalculator:
         """How many groups of constraints share one delta evaluation, as of the last score or solve."""
 
 def default_calculator() -> DecomposedCalculator:
-    """The eight default constraints at their default weights."""
+    """The default constraints at their default weights."""
 
 def constraint_costs(
     schedule: EmployeeSchedule, constraints: Iterable[ConstraintSpec] | None = None
@@ -242,7 +204,7 @@ def constraint_costs(
     "costs" has one entry per employee, or one total for a global constraint. With a worker scope, "units" lists
     the employees it evaluates.
 
-    None = the eight defaults; an empty list raises ValueError. With a pick list, each entry has its pick's
+    None = the defaults; an empty list raises ValueError. With a pick list, each entry has its pick's
     knobs, and the k-th pick of a name, from the second on, has the key "<name>#<k>".
     `optimaru.employee_scheduling.constraints.score()` with the same list turns it into a score.
     """
@@ -260,8 +222,8 @@ def explain_placements(schedule: EmployeeSchedule, constraints: Iterable[Any] | 
     """
 
 def constraint_info() -> list[ConstraintInfo]:
-    """The constraint catalog: the eight defaults (``default_enabled=True``, in ``get_constraints()`` order), then
-    the others, unit constraints before global ones. The last row, disruption_cost, needs a reference plan and
+    """The constraint catalog: the defaults (``default_enabled=True``), then the others; in each part by file name, unit
+    constraints before global ones. The last row, disruption_cost, needs a reference plan and
     is not in list_constraints().
     """
 
@@ -348,8 +310,6 @@ class SolverConfig:
         """Prefer shifts of employees with a hard violation, and employees who have the skill and are available
         (default True). False = uniform random moves.
         """
-        smart_change: bool
-        """Smart change move: try several employees for one shift and propose the best. Needs custom_moves.guided."""
         smart_change_candidate_count: int
         """Employees a smart change move tries (default 6)."""
         employee_day_repair: bool
@@ -358,8 +318,6 @@ class SolverConfig:
         """Repair move for runs of worked days that are too long. Needs custom_moves.guided."""
         employee_run_repair_max_days: int
         """The length of a run of worked days that triggers this repair (default 3)."""
-        employee_window: bool
-        """Window move: two employees swap all their shifts of a few days. Needs custom_moves.guided."""
         employee_window_max_days: int
         """The most days in such a window (default 3)."""
         employee_window_partners: int
@@ -374,11 +332,19 @@ class SolverConfig:
         """The share of the steps left by the built-in strategies that goes to the use case's own moves (default
         0.30). Each of them has an equal part, and one part stays with change and swap.
         """
-        employee_unassign: bool
-        """Unassign move (default False): leave a shift open, one from an overstaffed day and location or one of an
-        employee with a hard violation. Useful only when an open shift costs less than a filled one, so put
-        ``unassigned_shifts_cost`` on soft.
+        # Written by scripts/catalog.py from cpp/*/move/custom/:
+        employee_window: bool
+        """EmployeeWindowSwapMove: Two employees swap all their shifts of a few days. Needs custom_moves.guided."""
+        smart_change: bool
+        """SmartChangeMove: Try several employees for one shift and propose the best. Needs custom_moves.guided. Off by
+        default.
         """
+        employee_unassign: bool
+        """UnassignMove: Leave a shift open, one from an overstaffed day and location or one of an employee with a hard
+        violation. Useful only when an open shift costs less than a filled one, so put unassigned_shifts_cost on soft.
+        Off by default.
+        """
+        # End of scripts/catalog.py
 
     custom_moves: CustomMoves
     """A step's move: this use case's own moves, each with an equal part of their share of steps (one part stays

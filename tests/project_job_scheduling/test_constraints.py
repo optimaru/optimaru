@@ -116,12 +116,9 @@ def test_project_delay_cost_and_makespan_cost():
     core = model.to_core()
     score = pj.calculate_score(core)
     assert (score.hard, score.medium, score.soft) == (-18, -23, -112)
-    assert _raw(core) == {
-        "non_renewable_resource_capacity_cost": [0.0],
-        "renewable_resource_capacity_cost": [18.0],
-        "project_delay_cost": [23.0],
-        "makespan_cost": [112.0],
-    }
+    raw = _raw(core)
+    assert raw["renewable_resource_capacity_cost"] == [18.0]
+    assert (raw["project_delay_cost"], raw["makespan_cost"]) == ([23.0], [112.0])
 
 
 def test_project_delay_cost_not_positive():

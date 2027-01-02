@@ -8,13 +8,14 @@
 
 namespace es {
 
-// The full recompute at the default constraints: the reference for the default assembly and the
-// final score of Solver::solve(schedule). The components share overlapWithDates and
-// MIN_REST_MINUTES.
+// Prepares a schedule and scores it at the default constraints. The components share
+// overlapWithDates and MIN_REST_MINUTES.
 class ScoreCalculator {
 public:
     static constexpr Minutes MIN_REST_MINUTES = 10 * 60;  // "at least 10 hours"
 
+    // Prepares the schedule, rebuilds the default assembly on it and stores the score in
+    // schedule.score.
     static Score score(EmployeeSchedule& schedule);
 
     // Gives the required skills their bits and sets skillMask, requiredSkillBit, startDay and
@@ -31,16 +32,6 @@ private:
     // Minutes of a shift on a day. The day ends one minute before midnight, so a shift that reaches
     // midnight loses its last minute there.
     static Minutes minutesOnDay(const Shift& shift, DayIndex day);
-
-    // 1 for a missing skill plus the minutes on unavailable days. 0 for a pinned shift.
-    static std::int64_t shiftHardPenalty(const Employee& emp, const Shift& shift);
-
-    // Minutes on desired days minus minutes on undesired days. 0 for a pinned shift.
-    static std::int64_t shiftSoftDelta(const Employee& emp, const Shift& shift);
-
-    // For two shifts of one employee: overlap minutes, 1 for the same start day, and the minutes
-    // missing to 10 hours of rest. Pinned shifts count.
-    static std::int64_t pairHardPenalty(const Shift& a, const Shift& b);
 };
 
 }  // namespace es

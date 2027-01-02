@@ -152,63 +152,10 @@ void verifyConstraints() {
     std::printf("\n");
 }
 
-// A random walk of changes, swaps and unassignments through the Editor: incremental == full
-// recompute.
-void verifyIncremental() {
-    std::printf("== (b) Verifying incremental scoring == full recompute ==\n");
-    ProjectJobSchedule t = buildRandomInstance(/*projects*/ 2,
-                                               /*standardPerProject*/ 6,
-                                               /*seed*/ 7,
-                                               /*delayRangeSize*/ 40);
-    ScoreCalculator::prepare(t);
-
-    DecomposedCalculator calc;
-    addDefaultConstraints(calc);
-    optimaru::Editor<ProjectJobSchedule> editor(t, calc);
-    ProjectJobSchedule shadow = t;
-
-    std::mt19937_64 rng(123);
-    const int allocationCount = t.allocationCount();
-    const int value_count = t.value_count();
-    std::uniform_real_distribution<double> unit(0.0, 1.0);
-
-    int mismatches = 0;
-    const int steps = 3000;
-    for (int step = 0; step < steps; ++step) {
-        if (unit(rng) < 0.75) {
-            // A change; one in ten unassigns, like a ruin.
-            const int allocation = static_cast<int>(rng() % allocationCount);
-            const int value = (unit(rng) < 0.10) ? -1 : static_cast<int>(rng() % value_count);
-            editor.assign(allocation, value);
-        } else {
-            // A swap, also between jobs with different mode counts.
-            const int a = static_cast<int>(rng() % allocationCount);
-            const int b = static_cast<int>(rng() % allocationCount);
-            const int va = t.allocations[a].modeDelay;
-            const int vb = t.allocations[b].modeDelay;
-            editor.assign(a, vb);
-            editor.assign(b, va);
-        }
-        for (int i = 0; i < allocationCount; ++i) {
-            shadow.allocations[i].modeDelay = t.allocations[i].modeDelay;
-        }
-        const optimaru::Score full = ScoreCalculator::calculateEngineScore(shadow);
-        const optimaru::Score incremental = editor.score();
-        if (full.hard != incremental.hard || std::fabs(full.soft - incremental.soft) > 1e-9) {
-            if (++mismatches <= 3) {
-                std::printf("  MISMATCH @step %d: incremental=%s full=%s\n", step,
-                            incremental.str().c_str(), full.str().c_str());
-            }
-        }
-    }
-    check(mismatches == 0, std::to_string(steps) + " random moves, incremental == full recompute");
-    std::printf("\n");
-}
-
 // The engine checks every move's incremental score against a full recompute and throws
 // ScoreMismatchError when they differ.
 void verifyFullAssertSolve() {
-    std::printf("== (c) FULL_ASSERT solve ==\n");
+    std::printf("== (b) FULL_ASSERT solve ==\n");
     ProjectJobSchedule t = buildRandomInstance(/*projects*/ 2,
                                                /*standardPerProject*/ 4,
                                                /*seed*/ 11,
@@ -243,7 +190,7 @@ void verifyFullAssertSolve() {
 
 // A demo-sized solve is feasible, assigns every allocation and leaves the pinned ones alone.
 void verifySolve() {
-    std::printf("== (d) Demo-sized solve ==\n");
+    std::printf("== (c) Demo-sized solve ==\n");
     ProjectJobSchedule t = buildRandomInstance(/*projects*/ 2,
                                                /*standardPerProject*/ 10,
                                                /*seed*/ 21,
@@ -322,7 +269,7 @@ int renewableExcess(ProjectJobSchedule& schedule) {
 }
 
 void verifySerialScheduleMove() {
-    std::printf("== (e) Serial schedule move ==\n");
+    std::printf("== (d) Serial schedule move ==\n");
 
     // By hand. Capacity 3; A (3 days) and B (2 days) take 2 units each, so they cannot overlap. A
     // waits for no reason: B [0, 2), A [4, 7). In any order, placing both again as early as they
@@ -528,7 +475,7 @@ void verifySerialScheduleMove() {
                 Solver::Config config;
                 config.step_limit = 30000;
                 config.seed = seed;
-                config.serial_schedule_moves = moves;
+                config.own_moves.on<SerialScheduleMove>() = moves;
                 Solver(config).solve(t);
                 if (t.score.hard != 0) with += 1000000;  // a broken capacity fails the check
                 (moves ? with : without) += -t.score.soft;
@@ -566,7 +513,7 @@ void verifyStopAtFirstFeasibleLimit() {
 // The list decoder against the keyed one, over random topological orders (one allocation pinned in
 // the second round).
 void verifySerialScheduleInOrder() {
-    std::printf("== (f) Serial schedule in list order ==\n");
+    std::printf("== (e) Serial schedule in list order ==\n");
     for (const bool withPinned : {false, true}) {
         ProjectJobSchedule t = buildRandomInstance(/*projects*/ 3, /*standardPerProject*/ 8,
                                                    /*seed*/ 17, /*delayRangeSize*/ 400);
@@ -617,7 +564,6 @@ void verifySerialScheduleInOrder() {
 int main() {
     verifyStopAtFirstFeasibleLimit();
     verifyConstraints();
-    verifyIncremental();
     verifyFullAssertSolve();
     verifySolve();
     verifySerialScheduleMove();

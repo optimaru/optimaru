@@ -3,7 +3,9 @@
 
 #include <utility>
 
+#include "op/catalog/moves.hpp"
 #include "op/model/domain.hpp"
+#include "optimaru/move/custom/own_moves.hpp"
 #include "optimaru/score/calculation/decomposed_objective.hpp"
 #include "optimaru/solution/editor.hpp"
 #include "optimaru/solver_config.hpp"
@@ -12,7 +14,7 @@ namespace op {
 
 // Solves an order picking problem with optimaru::Solver: the default constraints, the built-in list
 // moves (relocate, swap, 2-opt, or-opt, tail swap) with partners drawn by walking distance, ruin
-// and recreate, and the order-consolidation move.
+// and recreate, and the moves of move/custom/.
 class Solver {
 public:
     // Shared settings: optimaru/solver_config.hpp. history_length 0 = clamp(4 * pick task count,
@@ -36,9 +38,9 @@ public:
         double distance_nearby_probability = 0.5;
         int distance_nearby_size = 24;
 
-        // Moves whole orders between trolleys (OrderConsolidateMove): one pick to another trolley
-        // splits its order, which costs 1000 and is nearly always rejected.
-        bool order_consolidate_moves = true;
+        // The moves of move/custom/, each with its own switch:
+        // own_moves.on<OrderConsolidateMove>() = false.
+        optimaru::OwnMoves<CatalogMoves> own_moves;
     };
 
     Solver() = default;
@@ -49,8 +51,8 @@ public:
 
     // The same solve, scored by the caller's assembly (op/constraints.hpp). The calculator stays on
     // the final solution, so constraint_totals() explains solution.score. One start only:
-    // parallel_solver_count is ignored. order_consolidate_moves needs one of the four default
-    // components in the assembly, which keep the tables it reads.
+    // parallel_solver_count is ignored. OrderConsolidateMove needs a component in the assembly that
+    // keeps the table it reads (TrolleyLoads), as the default ones do.
     void solve(OrderPickingSolution& solution,
                optimaru::DecomposedObjective<OrderPickingSolution>& calculator);
 
@@ -58,6 +60,14 @@ public:
 
 private:
     Config config_;
+};
+
+// What a move's `from(context)` can read (optimaru/move/custom/own_moves.hpp).
+struct MoveContext {
+    const Solver::Config& config;
+    const OrderPickingSolution& solution;
+    // What the constraints keep: shared_context<detail::TrolleyLoads>().
+    const optimaru::DecomposedObjective<OrderPickingSolution>& calculator;
 };
 
 }  // namespace op

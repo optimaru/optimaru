@@ -54,5 +54,4 @@ clip=False with a non-zero offset cannot be hard, ...`), the three structural co
 included, since they stay hard; medium folds into soft, as in the engine, so it takes the
 literal formula.
 
-`catalog()` lists the plugins in `list_constraints()` order;
-`tests/test_solve.py` and `tests/test_model.py` keep it equal to the engine's `constraint_info()` rows.
+`catalog()` lists the plugins; `tests/test_solve.py` keeps their defaults equal to the engine's `constraint_info()` rows.

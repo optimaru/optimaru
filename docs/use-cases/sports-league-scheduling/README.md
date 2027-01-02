@@ -96,10 +96,11 @@ print(restart.score)
 | File | What it holds |
 |---|---|
 | `model/domain.hpp` | the problem and its `optimaru::SolutionTraits` (**assignment** shape: the value is a round position) |
-| `score/constraint/` | one component per constraint, and the shared bases in `common.hpp`; `constraints.hpp` assembles the default set |
-| `score/calculation/score_calculator.cpp` | the full recompute, the reference the components are checked against |
-| `move/custom/kempe_chain.hpp` | who clashes with whom, for the Kempe chain |
-| `solver.cpp` | the engine setup. Register a move or a ruin of your own on the engine there. `construction.difficulty` in its settings places the hardest matches first |
+| `score/constraint/` | one component per constraint; `common.hpp` has the shared bases |
+| `constraints.hpp` | the default set, `defaultConstraints()`, made from the files of `score/constraint/` |
+| `score/calculation/score_calculator.cpp` | the input checks, and the score of a finished schedule built from nothing |
+| `move/custom/` | the moves of this use case, one per file ([Adding a move](../../adding-a-move.md)). The build registers each and gives it a switch in `custom_moves`. `kempe_chain_move.hpp` has who clashes with whom |
+| `solver.cpp` | the engine setup; register a ruin of your own on the engine there. `construction.difficulty` in its settings places the hardest matches first |
 
 Build and test:
 

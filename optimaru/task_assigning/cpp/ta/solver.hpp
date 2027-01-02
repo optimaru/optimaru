@@ -3,7 +3,9 @@
 
 #include <utility>
 
+#include "ta/catalog/moves.hpp"
 #include "ta/model/domain.hpp"
+#include "optimaru/move/custom/own_moves.hpp"
 #include "optimaru/score/calculation/decomposed_objective.hpp"
 #include "optimaru/solution/editor.hpp"
 #include "optimaru/solver_config.hpp"
@@ -23,6 +25,9 @@ public:
         double two_opt_weight = 0.1;
         double or_opt_weight = 0.1;
         double tail_swap_weight = 0.1;
+
+        // The moves of move/custom/, each with its own switch.
+        optimaru::OwnMoves<CatalogMoves> own_moves;
     };
 
     Solver() = default;

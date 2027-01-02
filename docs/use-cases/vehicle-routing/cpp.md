@@ -26,7 +26,7 @@ The demo turns the kick of a stalled search on. `Solver::Config` has it off by d
 | `walkSchedule` (`model/schedule.hpp`) | times one route: arrivals, windows, breaks. Everything that times a route by walking it calls this |
 | `HaversineDrivingTimeCalculator` (`model/haversine.hpp`) | the straight lines at 50 km/h that fill every matrix left empty |
 | `defaultConstraints()`, `addDefaultConstraints` (`constraints.hpp`) | the default assembly, one component per constraint in `score/constraint/` |
-| `ScoreCalculator` (`score/calculation/score_calculator.hpp`) | the reference full recompute, for the tests and the demo. `updateShadowVariables` refreshes the derived fields |
+| `ScoreCalculator` (`score/calculation/score_calculator.hpp`) | `updateShadowVariables` refreshes the derived fields |
 | `Solver`, `calculateScore` (`solver.hpp`) | the solve, and the score of the routes as they are |
 | `Solver::Config::time_limit` | wall-clock budget (default 30 s) |
 | `Solver::Config::target_score` | stops once the best score reaches it. `{0, kNoLevelFloor, kNoLevelFloor}` stops at the first feasible solution, which may leave visits unassigned |
@@ -35,7 +35,6 @@ The demo turns the kick of a stalled search on. `Solver::Config` has it off by d
 
 - `Solver::solve(plan)`, every parallel start and `calculateScore(plan)` score on the default assembly. The [guide](README.md#constraints) has the table. A component's registry name is its struct name with a lower-case first letter.
 - `Solver::solve(plan, calculator)` scores exactly what it is given, and runs one start. Pass your assembly through `withAlwaysOnConstraints(assembly, plan)` (`constraints.hpp`) first, as the Python bindings do. It adds `ProfileForbiddenVisitCost` when the plan forbids visits, and refuses a plan with preferred visits whose assembly lacks `ProfilePreferredVisitCost`.
-- `ScoreCalculator::score` recomputes five constraints: `VehicleCapacityCost`, `MaxEndTimeCost`, `UnassignedVisitsCost`, `TravelTimeCost` and `VehicleMaxEndTimeCost`. The search never calls it. `vrp_test` and `vrp_plugin_test` hold the assembly to it on plans that set no other limit.
 - `ScoreChecks::Full` checks the score against a full recompute of the assembly after every move.
 
 **The unassigned pool.** Every visit sits in exactly one list. The plan has one extra list, at index `vehicles.size()`, for the unassigned visits. So leaving a visit out and taking it back are ordinary relocate moves.

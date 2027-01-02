@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdio>
 #include <functional>
+#include <numeric>
 #include <random>
 #include <string>
 #include <utility>
@@ -15,10 +16,10 @@
 #include "cl/model/domain.hpp"
 #include "cl/score/calculation/packing.hpp"
 #include "cl/score/calculation/score_calculator.hpp"
-#include "cl/move/custom/empty_container.hpp"
-#include "cl/move/custom/repack_pair.hpp"
-#include "cl/move/custom/stop_order.hpp"
-#include "cl/move/custom/switch_container.hpp"
+#include "cl/move/custom/empty_container_move.hpp"
+#include "cl/move/custom/repack_pair_move.hpp"
+#include "cl/move/custom/stop_order_move.hpp"
+#include "cl/move/custom/switch_container_move.hpp"
 #include "cl/solver.hpp"
 #include "optimaru/solution/editor.hpp"
 #include "optimaru/solution/neighborhoods.hpp"
@@ -60,6 +61,26 @@ void loadAll(ContainerLoadingProblem& p) {
     p.containers[0].items.clear();
     for (std::size_t i = 0; i < p.items.size(); ++i)
         p.containers[0].items.push_back(static_cast<int>(i));
+}
+
+// One default constraint's raw cost, over the containers.
+double rawCost(ContainerLoadingProblem& p, const std::string& name) {
+    ScoreCalculator::prepare(p);
+    DecomposedCalculator calculator;
+    addDefaultConstraints(calculator);
+    calculator.rebuild(p);
+    for (const auto& entry : calculator.constraint_costs()) {
+        if (entry.name == name)
+            return std::accumulate(entry.unit_costs.begin(), entry.unit_costs.end(), 0.0);
+    }
+    return -1.0;
+}
+
+// Whether a solve of `p` uses the move.
+template <typename Move>
+bool used(const ContainerLoadingProblem& p) {
+    const Solver::Config config;
+    return Move::from(MoveContext{config, p}) != nullptr;
 }
 
 bool at(const Item& item, int x, int y, int z) {
@@ -289,7 +310,7 @@ void verifyDecoderByHand() {
         p.containers[0].items = {back, front, early};
         ScoreCalculator::score(p);
         check(at(p.items[1], 2, 0, 0) && at(p.items[2], 4, 0, 0) &&
-                      ScoreCalculator::calculateTotals(p).unloadingOrderCost == 0,
+                      rawCost(p, "unloadingOrderCost") == 0,
               "unloading orders: an earlier stop skips the hole behind a later one for the room "
               "in front");
         p.items[static_cast<std::size_t>(front)].unloadOrder.reset();
@@ -305,8 +326,7 @@ void verifyDecoderByHand() {
         q.items[static_cast<std::size_t>(earlier)].unloadOrder = 2;
         q.containers[0].items = {later, earlier};
         ScoreCalculator::score(q);
-        check(at(q.items[1], 2, 0, 0) &&
-                      ScoreCalculator::calculateTotals(q).unloadingOrderCost == 1,
+        check(at(q.items[1], 2, 0, 0) && rawCost(q, "unloadingOrderCost") == 1,
               "with no place that keeps the order, the first feasible one is taken (one pair "
               "costs no more than one item left out)");
         // A stop fills the depth it has reached first. Beside the first stop-1 box the second would
@@ -343,12 +363,12 @@ void verifyDecoderByHand() {
         r.containers[0].items = {left, right, behind};
         ScoreCalculator::score(r);
         check(!r.items[static_cast<std::size_t>(behind)].isPlaced() &&
-                      ScoreCalculator::calculateTotals(r).unloadingOrderCost == 0,
+                      rawCost(r, "unloadingOrderCost") == 0,
               "a place that blocks two items costs more than leaving the item out: left out");
         r.breakWeights.unplaced[0] = 1000.0;
         ScoreCalculator::score(r);
         check(at(r.items[static_cast<std::size_t>(behind)], 2, 0, 0) &&
-                      ScoreCalculator::calculateTotals(r).unloadingOrderCost == 2,
+                      rawCost(r, "unloadingOrderCost") == 2,
               "with leaving it out weighted 1,000, it blocks the two");
     }
     {
@@ -367,12 +387,12 @@ void verifyDecoderByHand() {
         addItem(p, 2, 2, 2, Rotation::Fixed, 5);
         loadAll(p);
         ScoreCalculator::score(p);
-        check(!p.items[3].isPlaced() && ScoreCalculator::calculateTotals(p).stackingLoadCost == 0,
+        check(!p.items[3].isPlaced() && rawCost(p, "stackingLoadCost") == 0,
               "with no other place left, at the default weights it is left out: 5 over the "
               "limit costs more than one item unplaced");
         p.breakWeights.unplaced[0] = 1000.0;
         ScoreCalculator::score(p);
-        check(at(p.items[3], 0, 0, 2) && ScoreCalculator::calculateTotals(p).stackingLoadCost == 5,
+        check(at(p.items[3], 0, 0, 2) && rawCost(p, "stackingLoadCost") == 5,
               "when leaving it out costs more, it goes on the fragile box, and the cost counts it");
         // A limit of 6 on the bottom box: the third box's weight, passed down through the second,
         // would exceed it.
@@ -387,7 +407,7 @@ void verifyDecoderByHand() {
         // beside them.
         ScoreCalculator::score(q);
         check(at(q.items[1], 0, 0, 2) && at(q.items[2], 2, 0, 0) &&
-                      ScoreCalculator::calculateTotals(q).stackingLoadCost == 0,
+                      rawCost(q, "stackingLoadCost") == 0,
               "a load passed down through another box counts against the limit below");
     }
     {
@@ -429,7 +449,7 @@ void verifyDecoderByHand() {
         p.stackingRules = {{"chem", "food"}};
         loadAll(p);
         ScoreCalculator::score(p);
-        check(at(p.items[1], 4, 0, 0) && ScoreCalculator::calculateTotals(p).stackingRuleCost == 0,
+        check(at(p.items[1], 4, 0, 0) && rawCost(p, "stackingRuleCost") == 0,
               "stacking rules: the forbidden box goes beside, not on top");
         p.stackingRules = {{"food", "chem"}};
         ScoreCalculator::score(p);
@@ -437,7 +457,7 @@ void verifyDecoderByHand() {
         p.stackingRules = {{"chem", "food"}};
         p.containers[0].length = 4;
         ScoreCalculator::score(p);
-        check(at(p.items[1], 0, 0, 4) && ScoreCalculator::calculateTotals(p).stackingRuleCost == 1,
+        check(at(p.items[1], 0, 0, 4) && rawCost(p, "stackingRuleCost") == 1,
               "no other place: on top all the same, and one pair counted");
         // The bottom box allows 2 layers, so the third box goes to the floor beside the column;
         // without floor left, on top, one layer too many.
@@ -450,11 +470,11 @@ void verifyDecoderByHand() {
         loadAll(q);
         ScoreCalculator::score(q);
         check(at(q.items[1], 0, 0, 4) && at(q.items[2], 4, 0, 0) &&
-                      ScoreCalculator::calculateTotals(q).stackingRuleCost == 0,
+                      rawCost(q, "stackingRuleCost") == 0,
               "layer limits: the third box starts a column of its own");
         q.containers[0].length = 4;
         ScoreCalculator::score(q);
-        check(at(q.items[2], 0, 0, 8) && ScoreCalculator::calculateTotals(q).stackingRuleCost == 1,
+        check(at(q.items[2], 0, 0, 8) && rawCost(q, "stackingRuleCost") == 1,
               "no other place: a third layer, one too many");
         // The new box's own limit: it allows 1 layer, so not on top of another.
         q.containers[0].length = 8;
@@ -474,13 +494,12 @@ void verifyDecoderByHand() {
         addItem(p, 4, 4, 4, Rotation::Fixed, 6);
         loadAll(p);
         ScoreCalculator::score(p);
-        check(p.items[1].isPlaced() && ScoreCalculator::calculateTotals(p).containerWeightCost == 2,
+        check(p.items[1].isPlaced() && rawCost(p, "containerWeightCost") == 2,
               "a required item is placed whatever it weighs");
         p.items[1].optional = true;
         ScoreCalculator::score(p);
-        const ConstraintTotals totals = ScoreCalculator::calculateTotals(p);
-        check(!p.items[1].isPlaced() && totals.containerWeightCost == 0 &&
-                      totals.optionalItemCost == 1 && totals.unplacedItemCost == 0,
+        check(!p.items[1].isPlaced() && rawCost(p, "containerWeightCost") == 0 &&
+                      rawCost(p, "optionalItemCost") == 1 && rawCost(p, "unplacedItemCost") == 0,
               "an optional item that would go over the limit is left out, and its weight with it");
         p.containers[0].maxWeight = 12;
         ScoreCalculator::score(p);
@@ -524,12 +543,12 @@ void verifyDecoderByHand() {
         check(at(p.items[2], 0, 4, 0), "without a rule the food box goes beside the chemicals");
         p.segregationRules = {{"chem", "food", 4}};
         ScoreCalculator::score(p);
-        check(at(p.items[2], 8, 0, 0) && ScoreCalculator::calculateTotals(p).segregationCost == 0,
+        check(at(p.items[2], 8, 0, 0) && rawCost(p, "segregationCost") == 0,
               "segregation: it keeps its distance where a corner allows it");
         p.containers[0].length = 8;
         ScoreCalculator::score(p);
         check(at(p.items[1], 4, 0, 0) && at(p.items[2], 0, 4, 0) &&
-                      ScoreCalculator::calculateTotals(p).segregationCost == 1,
+                      rawCost(p, "segregationCost") == 1,
               "no corner far enough: beside it all the same, one pair counted");
     }
     std::printf("\n");
@@ -676,14 +695,12 @@ void verifyCostsByHand() {
         p.items[static_cast<std::size_t>(b)].maxLoadOnTop = 2;
         p.breakWeights.unplaced[0] = 1000.0;  // placed even where they overload
         loadAll(p);
-        check(ScoreCalculator::calculateTotals(p).stackingLoadCost == 5,
+        check(rawCost(p, "stackingLoadCost") == 5,
               "stacking: a column passes its weight down (10 on a limit of 5, 2 on a limit of 2)");
         p.items[static_cast<std::size_t>(a)].maxLoadOnTop = 10;
-        check(ScoreCalculator::calculateTotals(p).stackingLoadCost == 0,
-              "stacking: 0 when every limit holds");
+        check(rawCost(p, "stackingLoadCost") == 0, "stacking: 0 when every limit holds");
         p.items[static_cast<std::size_t>(b)].maxLoadOnTop = 0;
-        check(ScoreCalculator::calculateTotals(p).stackingLoadCost == 2,
-              "stacking: a limit of 0 means nothing on top");
+        check(rawCost(p, "stackingLoadCost") == 2, "stacking: a limit of 0 means nothing on top");
     }
     {
         // Two bases side by side carry one item of 9 across both: 4.5 each.
@@ -698,7 +715,7 @@ void verifyCostsByHand() {
         ScoreCalculator::score(p);
         check(at(p.items[1], 0, 2, 0) && at(p.items[2], 0, 0, 4),
               "two bases and one item across them");
-        check(ScoreCalculator::calculateTotals(p).stackingLoadCost == 1,
+        check(rawCost(p, "stackingLoadCost") == 1,
               "stacking: the load is shared by contact area, an excess of 0.5 counts 1");
     }
     {
@@ -720,11 +737,10 @@ void verifyCostsByHand() {
         check(p.containers[0].unplacedItems.empty() && at(p.items[2], 0, 6, 1) &&
                       at(p.items[6], 0, 0, 2),
               "five supports side by side on the base, the slabs on them");
-        check(ScoreCalculator::calculateTotals(p).stackingLoadCost == 0,
+        check(rawCost(p, "stackingLoadCost") == 0,
               "stacking: a base loaded to exactly its limit by 5.6e10 costs nothing");
         p.items[static_cast<std::size_t>(base)].maxLoadOnTop = kSlabs * kSlabWeight - 1;
-        check(ScoreCalculator::calculateTotals(p).stackingLoadCost == 1,
-              "stacking: one unit over it still counts 1");
+        check(rawCost(p, "stackingLoadCost") == 1, "stacking: one unit over it still counts 1");
     }
     {
         // a leaves at stop 1, b at stop 2.
@@ -735,14 +751,14 @@ void verifyCostsByHand() {
         p.items[static_cast<std::size_t>(a)].unloadOrder = 1;
         p.items[static_cast<std::size_t>(b)].unloadOrder = 2;
         p.containers[0].items = {a, b};
-        check(ScoreCalculator::calculateTotals(p).unloadingOrderCost == 1,
+        check(rawCost(p, "unloadingOrderCost") == 1,
               "unloading: the later item between the earlier one and the door is one block");
         p.containers[0].items = {b, a};
-        check(ScoreCalculator::calculateTotals(p).unloadingOrderCost == 0,
+        check(rawCost(p, "unloadingOrderCost") == 0,
               "unloading: loaded the other way round, nothing is in the way");
         p.items[static_cast<std::size_t>(b)].unloadOrder.reset();
         p.containers[0].items = {a, b};
-        check(ScoreCalculator::calculateTotals(p).unloadingOrderCost == 0,
+        check(rawCost(p, "unloadingOrderCost") == 0,
               "unloading: an item without an order blocks nobody");
     }
     {
@@ -753,11 +769,10 @@ void verifyCostsByHand() {
         p.items[static_cast<std::size_t>(a)].unloadOrder = 1;
         p.items[static_cast<std::size_t>(b)].unloadOrder = 2;
         p.containers[0].items = {a, b};
-        check(ScoreCalculator::calculateTotals(p).unloadingOrderCost == 1,
+        check(rawCost(p, "unloadingOrderCost") == 1,
               "unloading: the later item on top of the earlier one is one block");
         p.items[static_cast<std::size_t>(b)].unloadOrder = 1;
-        check(ScoreCalculator::calculateTotals(p).unloadingOrderCost == 0,
-              "unloading: the same stop blocks nobody");
+        check(rawCost(p, "unloadingOrderCost") == 0, "unloading: the same stop blocks nobody");
     }
     {
         // One item of 4 x 4 x 4 in the corner of an 8 x 8 space: its centre (2, 2) is half the
@@ -766,17 +781,14 @@ void verifyCostsByHand() {
         addContainer(p, 8, 8, 8);
         addItem(p, 4, 4, 4, Rotation::Fixed, 7);
         loadAll(p);
-        ConstraintTotals totals = ScoreCalculator::calculateTotals(p);
-        check(totals.loadBalanceCost == 500 && totals.usedLengthCost == 4,
+        check(rawCost(p, "loadBalanceCost") == 500 && rawCost(p, "usedLengthCost") == 4,
               "balance: a corner load is 500 per mille off centre; used length 4");
         p.items[0].length = p.items[0].width = 8;
-        totals = ScoreCalculator::calculateTotals(p);
-        check(totals.loadBalanceCost == 0 && totals.usedLengthCost == 8,
+        check(rawCost(p, "loadBalanceCost") == 0 && rawCost(p, "usedLengthCost") == 8,
               "balance: a load over the whole floor is centred");
         p.items[0].weight = 0;
         p.items[0].length = 4;
-        check(ScoreCalculator::calculateTotals(p).loadBalanceCost == 0,
-              "balance: a load that weighs nothing costs 0");
+        check(rawCost(p, "loadBalanceCost") == 0, "balance: a load that weighs nothing costs 0");
     }
     {
         // A column food, chem, chem: "chem" may not stand on "food" (one pair); with chem on chem
@@ -790,25 +802,25 @@ void verifyCostsByHand() {
         p.items[1].stackGroup = p.items[2].stackGroup = "chem";
         p.stackingRules = {{"chem", "food"}};
         loadAll(p);
-        check(ScoreCalculator::calculateTotals(p).stackingRuleCost == 1,
+        check(rawCost(p, "stackingRuleCost") == 1,
               "stacking rules: one forbidden pair in the column (chem above chem is allowed)");
         p.stackingRules.push_back({"chem", "chem"});
-        check(ScoreCalculator::calculateTotals(p).stackingRuleCost == 2,
+        check(rawCost(p, "stackingRuleCost") == 2,
               "stacking rules: a group may be forbidden on itself");
         p.stackingRules = {{"food", "chem"}};
-        check(ScoreCalculator::calculateTotals(p).stackingRuleCost == 0,
+        check(rawCost(p, "stackingRuleCost") == 0,
               "stacking rules: only the direction named counts");
         // The column is 3 high. A limit of 2 on the bottom box and on the middle one: one layer too
         // many each.
         p.stackingRules.clear();
         p.items[0].maxStackLayers = 2;
         p.items[1].maxStackLayers = 2;
-        check(ScoreCalculator::calculateTotals(p).stackingRuleCost == 2,
+        check(rawCost(p, "stackingRuleCost") == 2,
               "layers: a column of 3 through two boxes that allow 2");
         p.items[0].maxStackLayers = 1;
         p.items[1].maxStackLayers.reset();
         p.items[2].maxStackLayers = 3;
-        check(ScoreCalculator::calculateTotals(p).stackingRuleCost == 2,
+        check(rawCost(p, "stackingRuleCost") == 2,
               "layers: a box that allows 1 under two more: two too many; 3 at the top holds");
     }
     {
@@ -822,7 +834,7 @@ void verifyCostsByHand() {
         p.items[0].maxStackLayers = p.items[1].maxStackLayers = 1;
         loadAll(p);
         ScoreCalculator::score(p);
-        check(at(p.items[2], 0, 0, 4) && ScoreCalculator::calculateTotals(p).stackingRuleCost == 2,
+        check(at(p.items[2], 0, 0, 4) && rawCost(p, "stackingRuleCost") == 2,
               "layers: a box across two bases tops both columns");
     }
     {
@@ -836,13 +848,11 @@ void verifyCostsByHand() {
         p.items[static_cast<std::size_t>(third)].priority = 5;
         p.containers[0].maxWeight = 2;
         loadAll(p);
-        ConstraintTotals totals = ScoreCalculator::calculateTotals(p);
-        check(totals.unplacedItemCost == 5 && totals.containerWeightCost == 9,
+        check(rawCost(p, "unplacedItemCost") == 5 && rawCost(p, "containerWeightCost") == 9,
               "priority: an unplaced item counts its priority");
         p.items[static_cast<std::size_t>(third)].optional = true;
-        totals = ScoreCalculator::calculateTotals(p);
-        check(totals.unplacedItemCost == 0 && totals.optionalItemCost == 5 &&
-                      totals.containerWeightCost == 0,
+        check(rawCost(p, "unplacedItemCost") == 0 && rawCost(p, "optionalItemCost") == 5 &&
+                      rawCost(p, "containerWeightCost") == 0,
               "optional: counted soft, its weight out of the load");
     }
     {
@@ -856,17 +866,14 @@ void verifyCostsByHand() {
         p.containers[0].items = {0, 2};
         p.containers[1].items = {1};
         p.groupRules = {{"order", true, true}};
-        ConstraintTotals totals = ScoreCalculator::calculateTotals(p);
-        check(totals.incompleteGroupCost == 1 && totals.singleContainerCost == 1,
+        check(rawCost(p, "incompleteGroupCost") == 1 && rawCost(p, "singleContainerCost") == 1,
               "groups: two of three placed costs 1; placed in two containers costs 1");
         p.containers[0].items = {0, 1, 2};
         p.containers[1].items = {};
-        totals = ScoreCalculator::calculateTotals(p);
-        check(totals.incompleteGroupCost == 1 && totals.singleContainerCost == 0,
+        check(rawCost(p, "incompleteGroupCost") == 1 && rawCost(p, "singleContainerCost") == 0,
               "groups: one placed and two left out costs 1; one container holds the placed one");
         p.groupRules = {{"order", false, false}};
-        totals = ScoreCalculator::calculateTotals(p);
-        check(totals.incompleteGroupCost == 0 && totals.singleContainerCost == 0,
+        check(rawCost(p, "incompleteGroupCost") == 0 && rawCost(p, "singleContainerCost") == 0,
               "groups: a rule that asks for nothing costs nothing");
     }
     {
@@ -880,17 +887,16 @@ void verifyCostsByHand() {
         p.items[1].segregationClass = "food";
         p.segregationRules = {{"hazmat", "food", std::nullopt}};
         p.containers[0].items = {0, 1, 2};
-        check(ScoreCalculator::calculateTotals(p).segregationCost == 2,
+        check(rawCost(p, "segregationCost") == 2,
               "segregation: every pair across the two classes in one container");
         p.segregationRules = {{"food", "hazmat", 4}};
-        check(ScoreCalculator::calculateTotals(p).segregationCost == 2,
+        check(rawCost(p, "segregationCost") == 2,
               "segregation: a distance of 4, the food cube touching both hazmat cubes");
         p.containers[0].items = {0, 2, 1};
-        check(ScoreCalculator::calculateTotals(p).segregationCost == 1,
+        check(rawCost(p, "segregationCost") == 1,
               "segregation: 0 apart from one, 4 from the other: one pair");
         p.segregationRules = {{"hazmat", "hazmat", std::nullopt}};
-        check(ScoreCalculator::calculateTotals(p).segregationCost == 1,
-              "segregation: a class kept from itself");
+        check(rawCost(p, "segregationCost") == 1, "segregation: a class kept from itself");
         // Two rules for one pair of classes: "not in one container" holds, whichever comes first. A
         // class kept from itself counts each pair once.
         p.containers[0].items = {0, 1, 2};
@@ -899,15 +905,14 @@ void verifyCostsByHand() {
                                   std::vector<SegregationRule>{{"food", "hazmat", std::nullopt},
                                                                {"hazmat", "food", 100}}}) {
             p.segregationRules = rules;
-            check(ScoreCalculator::calculateTotals(p).segregationCost == 2,
+            check(rawCost(p, "segregationCost") == 2,
                   "segregation: the rule without a distance wins in either order");
         }
         p.segregationRules = {{"hazmat", "hazmat", 1}, {"hazmat", "hazmat", 100}};
-        check(ScoreCalculator::calculateTotals(p).segregationCost == 1,
+        check(rawCost(p, "segregationCost") == 1,
               "segregation: of two distances the larger, each pair once");
         p.segregationRules.clear();
-        check(ScoreCalculator::calculateTotals(p).segregationCost == 0,
-              "segregation: no rule, no cost");
+        check(rawCost(p, "segregationCost") == 0, "segregation: no rule, no cost");
     }
     {
         // Axle loads, a truck 10 long, groups at -2 and 8: w with its middle at x puts w (8 - x) /
@@ -930,24 +935,22 @@ void verifyCostsByHand() {
                       std::fabs(stages[1].loads[0] - 70.0) < 1e-9 &&
                       std::fabs(stages[1].loads[1] - 30.0) < 1e-9,
               "axles: the lever rule at departure and after the stop");
-        check(ScoreCalculator::calculateTotals(p).axleLoadCost == 2,
+        check(rawCost(p, "axleLoadCost") == 2,
               "axles: the front group over its 68 only once the rear item is off (70)");
         p.containers[0].axleGroups[0].maxLoad = 70;
-        check(ScoreCalculator::calculateTotals(p).axleLoadCost == 0, "axles: within the limits");
+        check(rawCost(p, "axleLoadCost") == 0, "axles: within the limits");
         // A tare of 100, at the middle (x 5): 30 front, 70 rear. The worst stage is departure: 95
         // against 70 and 155 against 100.
         p.containers[0].tareWeight = 100;
-        check(ScoreCalculator::calculateTotals(p).axleLoadCost == 80,
+        check(rawCost(p, "axleLoadCost") == 80,
               "axles: the tare taken at the middle; the worst stage's excesses add up (25 + 55)");
         // Empty loads instead of the tare: 10 and 0.
         p.containers[0].tareWeight.reset();
         p.containers[0].axleGroups[0].emptyLoad = 10;
         p.containers[0].axleGroups[1].emptyLoad = 0;
-        check(ScoreCalculator::calculateTotals(p).axleLoadCost == 10,
-              "axles: the empty loads add to the groups");
+        check(rawCost(p, "axleLoadCost") == 10, "axles: the empty loads add to the groups");
         p.containers[0].axleGroups.clear();
-        check(ScoreCalculator::calculateTotals(p).axleLoadCost == 0 &&
-                      p.containers[0].axleLoads.size() == 2,
+        check(rawCost(p, "axleLoadCost") == 0 && p.containers[0].axleLoads.size() == 2,
               "axles: none, no cost");
     }
     {
@@ -968,7 +971,7 @@ void verifyCostsByHand() {
                       p.containers[1].billedWeight == 0 && p.containers[1].shippingCost == 0.0,
               "shipping: the dimensional weight is billed when it is more; an empty carton bills "
               "0");
-        check(ScoreCalculator::calculateTotals(p).shippingCost == 6.0 && p.score == Score{0, -1.0},
+        check(rawCost(p, "shippingCost") == 6.0 && p.score == Score{0, -1.0},
               "shipping: the total, at weight 0 out of the score");
         p.containers[0].dimDivisor.reset();
         ScoreCalculator::score(p);
@@ -985,14 +988,14 @@ void verifyCostsByHand() {
         p.items[0].weight = 35;
         ScoreCalculator::score(p);
         check(p.containers[0].billedWeight == 35 && p.containers[0].shippingCost == 6.0 &&
-                      ScoreCalculator::calculateTotals(p).containerWeightCost == 10,
+                      rawCost(p, "containerWeightCost") == 10,
               "shipping: above the top break, only over max_weight, at the top break's price");
         p.items[0].weight = 9;
         p.containers[1].maxWeight.reset();
         p.rateTables.clear();
         ScoreCalculator::score(p);
         check(p.containers[0].billedWeight == 9 && p.containers[0].shippingCost == 0.0 &&
-                      ScoreCalculator::calculateTotals(p).shippingCost == 0.0,
+                      rawCost(p, "shippingCost") == 0.0,
               "shipping: no price without rate tables");
     }
     {
@@ -1002,21 +1005,19 @@ void verifyCostsByHand() {
         addContainer(p, 8, 8, 8);
         addItem(p, 4, 4, 4, Rotation::Fixed, 7);
         loadAll(p);
-        check(ScoreCalculator::calculateTotals(p).balanceLimitCost == 0,
-              "balance limit: none set, none counted");
+        check(rawCost(p, "balanceLimitCost") == 0, "balance limit: none set, none counted");
         p.containers[0].maxOffsetLength = 0.2;
         p.containers[0].maxOffsetWidth = 0.5;
-        check(ScoreCalculator::calculateTotals(p).balanceLimitCost == 30,
+        check(rawCost(p, "balanceLimitCost") == 30,
               "balance limit: 0.5 off along x against 0.2 is 30; 0.5 across at 0.5 holds");
         p.containers[0].maxOffsetWidth = 0.25;
-        check(ScoreCalculator::calculateTotals(p).balanceLimitCost == 55,
-              "balance limit: both axes add up (30 + 25)");
+        check(rawCost(p, "balanceLimitCost") == 55, "balance limit: both axes add up (30 + 25)");
         p.containers[0].maxOffsetLength = 0.4999;
         p.containers[0].maxOffsetWidth.reset();
-        check(ScoreCalculator::calculateTotals(p).balanceLimitCost == 1,
+        check(rawCost(p, "balanceLimitCost") == 1,
               "balance limit: a hundredth of a percent over counts 1");
         p.items[0].weight = 0;
-        check(ScoreCalculator::calculateTotals(p).balanceLimitCost == 0,
+        check(rawCost(p, "balanceLimitCost") == 0,
               "balance limit: a load that weighs nothing costs 0");
     }
     std::printf("\n");
@@ -1259,9 +1260,8 @@ void verifyScoreCalculator() {
     p.items[static_cast<std::size_t>(c)].group = "order";
     p.containers[0].items = {a, b};
     p.containers[1].items = {c};
-    const ConstraintTotals totals = ScoreCalculator::calculateTotals(p);
-    check(totals.containerWeightCost == 5 && totals.unplacedItemCost == 0 &&
-                  totals.usedContainerCost == 3.5 && totals.groupSplitCost == 1,
+    check(rawCost(p, "containerWeightCost") == 5 && rawCost(p, "unplacedItemCost") == 0 &&
+                  rawCost(p, "usedContainerCost") == 3.5 && rawCost(p, "groupSplitCost") == 1,
           "totals: 5 over the weight limit, containers 1 + 2.5, one group in two containers");
     const Score score = ScoreCalculator::score(p);
     check(score.hard == -5 && std::fabs(score.soft + 4.5) < 1e-12, "score: -5hard/-4.5soft");
@@ -1282,8 +1282,7 @@ void verifyConstruction() {
         }
         check(std::all_of(count.begin(), count.end(), [](int c) { return c == 1; }),
               "every item is in exactly one list");
-        const ConstraintTotals totals = ScoreCalculator::calculateTotals(p);
-        check(totals.unplacedItemCost == 0 && totals.containerWeightCost == 0,
+        check(rawCost(p, "unplacedItemCost") == 0 && rawCost(p, "containerWeightCost") == 0,
               "the demo's construction places every item within the weight limits");
         ContainerLoadingProblem again = generateDemoData();
         ScoreCalculator::prepare(again);
@@ -1322,7 +1321,7 @@ void verifyConstruction() {
         constructLoading(p);
         check(p.containers[0].items == std::vector<int>({1, 2, 0}),
               "with unloading orders, what leaves last is loaded first");
-        check(ScoreCalculator::calculateTotals(p).unloadingOrderCost == 0,
+        check(rawCost(p, "unloadingOrderCost") == 0,
               "and nothing is in the way of an earlier stop");
         std::vector<int> list = {1, 0};
         check(insertPosition(p, list, 2) == 1 && insertPosition(p, list, 0) == 2,
@@ -1354,8 +1353,7 @@ void verifyConstruction() {
         addItem(p, 4, 4, 4);
         ScoreCalculator::prepare(p);
         constructLoading(p);
-        check(p.containers[0].items.size() == 2 &&
-                      ScoreCalculator::calculateTotals(p).unplacedItemCost == 1,
+        check(p.containers[0].items.size() == 2 && rawCost(p, "unplacedItemCost") == 1,
               "an item that fits nowhere is listed and counted as unplaced");
     }
     std::printf("\n");
@@ -1424,7 +1422,7 @@ void verifyMoves() {
         mixed.insert(mixed.begin() + 2, free);
         p.containers[0].items = mixed;
         ScoreCalculator::prepare(p);
-        check(StopOrderMove::applies(p), "StopOrderMove applies when an item has an order");
+        check(used<StopOrderMove>(p), "StopOrderMove is used when two items have an order");
         MoveHarness harness(p);
         const Score before = harness.editor.score();
         const auto lists = listsOf(p);
@@ -1538,7 +1536,7 @@ void verifyMoves() {
         // has its own (-2); neither is split.
         const Score after = harness.editor.score();
         check(moved && before == Score{0, -4.0} && after.hard == 0 && after.soft >= -2.0 &&
-                      ScoreCalculator::calculateTotals(p).groupSplitCost == 0,
+                      rawCost(p, "groupSplitCost") == 0,
               "RepackPairMove gathers two groups that two containers shared: -4 to -2 or better");
         harness.undo(move);
         check(listsOf(p) == lists && harness.editor.score() == before,
@@ -1613,8 +1611,8 @@ void verifyMoves() {
         p.containers[1].cost = 2.0;
         p.containers[0].items = {addItem(p, 2, 2, 2), addItem(p, 2, 2, 2)};
         ScoreCalculator::prepare(p);
-        check(SwitchContainerMove::applies(p),
-              "SwitchContainerMove applies when the containers differ");
+        check(used<SwitchContainerMove>(p),
+              "SwitchContainerMove is used when the containers differ");
         MoveHarness harness(p);
         const Score before = harness.editor.score();
         const auto lists = listsOf(p);
@@ -1629,7 +1627,7 @@ void verifyMoves() {
               "undo_last puts the lists and the score back");
         p.containers[1].cost = 5.0;
         p.containers[1].length = p.containers[1].width = p.containers[1].height = 10;
-        check(!SwitchContainerMove::applies(p), "and does not apply when all containers are alike");
+        check(!used<SwitchContainerMove>(p), "and is not when all containers are alike");
     }
     {
         // Two boxes in a large carton (cost 3.5) that weigh more than a small one carries: two

@@ -7,13 +7,12 @@ namespace fab {
 
 // Waiting beyond a route step's maximum queue time. Per lot: max(0, (next start - previous end) -
 // max_queue_time) for each consecutive pair of assigned steps whose earlier step sets one.
-struct MaxQueueTimeCost final : ScheduleViewConstraint {
+struct MaxQueueTimeCost final : ScheduleViewConstraint<MaxQueueTimeCost, Per::Lot> {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;
-    static constexpr Term kTerm = Term::MaxQueueTimeCost;
 
     explicit MaxQueueTimeCost(double weight = kDefaultWeight)
-        : ScheduleViewConstraint("maxQueueTimeCost", weight, kDefaultLevel, kTerm) {}
+        : ScheduleViewConstraint("maxQueueTimeCost", weight, kDefaultLevel) {}
 
     static std::int64_t lotCost(const SemiconductorSchedule& schedule, int lot,
                                 const ScorePlacement* const* route,

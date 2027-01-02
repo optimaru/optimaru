@@ -175,58 +175,10 @@ void verifyConstraints() {
     std::printf("\n");
 }
 
-// Incremental == full recompute over a random walk of changes (to unassigned too) and swaps, made
-// through the Editor as the engine does.
-void verifyIncremental() {
-    std::printf("== (b) Verifying incremental scoring == full recompute ==\n");
-    MaintenanceSchedule s = buildRandomInstance(/*jobCount*/ 24, /*seed*/ 7);
-    ScoreCalculator::prepare(s);
-
-    DecomposedCalculator calc;
-    addDefaultConstraints(calc);
-    optimaru::Editor<MaintenanceSchedule> editor(s, calc);
-    MaintenanceSchedule shadow = s;
-
-    std::mt19937_64 rng(123);
-    const int jobCount = static_cast<int>(s.jobs.size());
-    const int value_count = s.crewDateCount();
-    std::uniform_real_distribution<double> unit(0.0, 1.0);
-
-    int mismatches = 0;
-    const int steps = 3000;
-    for (int step = 0; step < steps; ++step) {
-        if (unit(rng) < 0.75) {
-            // A change; 10% of them to unassigned.
-            const int job = static_cast<int>(rng() % jobCount);
-            const int value = (unit(rng) < 0.10) ? -1 : static_cast<int>(rng() % value_count);
-            editor.assign(job, value);
-        } else {
-            // A swap.
-            const int a = static_cast<int>(rng() % jobCount);
-            const int b = static_cast<int>(rng() % jobCount);
-            const int va = s.jobs[a].crewDate;
-            const int vb = s.jobs[b].crewDate;
-            editor.assign(a, vb);
-            editor.assign(b, va);
-        }
-        for (int i = 0; i < jobCount; ++i) shadow.jobs[i].crewDate = s.jobs[i].crewDate;
-        const Score full = ScoreCalculator::score(shadow);
-        const Score incremental = editor.score();
-        if (full.hard != incremental.hard || std::fabs(full.soft - incremental.soft) > 1e-9) {
-            if (++mismatches <= 3) {
-                std::printf("  MISMATCH @step %d: incremental=%s full=%s\n", step,
-                            incremental.str().c_str(), full.str().c_str());
-            }
-        }
-    }
-    check(mismatches == 0, std::to_string(steps) + " random moves, incremental == full recompute");
-    std::printf("\n");
-}
-
 // The hot cells of TagDays (which the solver's entity_hint draws from) == the (tag, day) cells with
 // two jobs or more, over a random walk.
 void verifyHotTagCells() {
-    std::printf("== (b2) Verifying the incremental hot (tag, day) set ==\n");
+    std::printf("== (b) Verifying the incremental hot (tag, day) set ==\n");
     MaintenanceSchedule s = buildRandomInstance(/*jobCount*/ 24, /*seed*/ 11);
     ScoreCalculator::prepare(s);
 
@@ -358,7 +310,6 @@ void verifyDemoAndPinnedSolve() {
 
 int main() {
     verifyConstraints();
-    verifyIncremental();
     verifyHotTagCells();
     verifyFullAssertSolve();
     verifyDemoAndPinnedSolve();

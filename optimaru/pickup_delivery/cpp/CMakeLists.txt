@@ -8,6 +8,7 @@ add_library(pdp_core
 )
 target_include_directories(pdp_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(pdp_core PUBLIC optimaru)
+optimaru_catalog(pdp_core pdp)
 
 add_executable(pdp_demo main.cpp)
 target_link_libraries(pdp_demo PRIVATE pdp_core)

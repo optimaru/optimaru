@@ -110,10 +110,11 @@ warm = alb.solve(with_initial_solution(problem, result), time_limit_seconds=1.0)
 | File | What it holds |
 |---|---|
 | `model/domain.hpp` | the problem and its `optimaru::SolutionTraits` (**assignment** shape: a station per task) |
-| `score/constraint/` | one component per constraint, and their bases in `common.hpp`; `constraints.hpp` assembles the default set |
-| `score/calculation/score_calculator.cpp` | the full recompute, the reference the components are checked against |
+| `score/constraint/` | one component per constraint, and their bases in `common.hpp`; `constraints.hpp` makes the default set from these files |
+| `score/calculation/score_calculator.cpp` | the input checks, and the score of a finished line built from nothing |
 | `construct/construction.cpp` | the start. `tests/assembly_line_balancing/reference_assembly_line_balancing.py` has the same one in Python, and tests compare the two |
-| `solver.cpp` | the engine setup and `CloseStationMove`, an example of a move. Register yours in `registerMoves()` |
+| `solver.cpp` | the engine setup |
+| `move/custom/` | one move per file, each with its switch in `custom_moves`. Copy `close_station_move.hpp` for a move of your own: the build registers it, and `alb_plugin_test` checks its scores |
 
 Build and test:
 

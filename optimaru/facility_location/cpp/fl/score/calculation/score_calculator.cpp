@@ -8,27 +8,10 @@
 #include <string>
 #include <vector>
 
-#include "fl/score/constraint/distance_from_facility_cost.hpp"
-#include "fl/score/constraint/facility_capacity_cost.hpp"
-#include "fl/score/constraint/facility_setup_cost.hpp"
+#include "fl/constraints.hpp"
 #include "optimaru/utils/unique_ids.hpp"
 
 namespace fl {
-
-namespace {
-
-// The components' own default weights. They are integral, so the score is computed exactly, in
-// int64.
-constexpr auto kCapacityWeight = static_cast<std::int64_t>(FacilityCapacityCost::kDefaultWeight);
-constexpr auto kSetupWeight = static_cast<std::int64_t>(FacilitySetupCost::kDefaultWeight);
-constexpr auto kDistanceWeight =
-        static_cast<std::int64_t>(DistanceFromFacilityCost::kDefaultWeight);
-static_assert(kCapacityWeight == FacilityCapacityCost::kDefaultWeight &&
-                      kSetupWeight == FacilitySetupCost::kDefaultWeight &&
-                      kDistanceWeight == DistanceFromFacilityCost::kDefaultWeight,
-              "the full recompute assumes integral default weights");
-
-}  // namespace
 
 void ScoreCalculator::prepare(FacilityLocationProblem& problem) {
     // On every call: the assignment changes after a prepare, and `prepared` does not cover it.
@@ -91,34 +74,11 @@ void ScoreCalculator::prepare(FacilityLocationProblem& problem) {
 
 Score ScoreCalculator::score(FacilityLocationProblem& problem) {
     prepare(problem);
-
-    std::vector<std::int64_t> usedDemand(problem.facilities.size(), 0);
-    std::vector<int> consumerCnt(problem.facilities.size(), 0);
-
-    std::int64_t distance = 0;  // soft 3 (meters x distance weight, unweighted by the constraint)
-    for (int c = 0; c < problem.consumerCount(); ++c) {
-        const Consumer& consumer = problem.consumers[c];
-        if (!consumer.isAssigned()) continue;  // unassigned: contributes nothing
-        usedDemand[consumer.facility] += consumer.demand;
-        ++consumerCnt[consumer.facility];
-        distance += problem.weightedDistanceOf(c, consumer.facility);
-    }
-
-    // Only facilities with at least one consumer count.
-    std::int64_t overCapacity = 0;
-    std::int64_t setupCost = 0;
-    for (std::size_t f = 0; f < problem.facilities.size(); ++f) {
-        if (consumerCnt[f] == 0) continue;
-        overCapacity += std::max<std::int64_t>(0, usedDemand[f] - problem.facilities[f].capacity);
-        setupCost += problem.facilities[f].setupCost;
-    }
-
-    Score score;
-    score.hard = -kCapacityWeight * overCapacity;
-    // Negated as an integer, so that zero prints as 0 and not -0.
-    score.soft = static_cast<double>(-(kSetupWeight * setupCost + kDistanceWeight * distance));
-    problem.score = score;
-    return score;
+    DecomposedCalculator calculator;
+    addDefaultConstraints(calculator);
+    calculator.rebuild(problem);
+    problem.score = calculator.score();
+    return problem.score;
 }
 
 }  // namespace fl

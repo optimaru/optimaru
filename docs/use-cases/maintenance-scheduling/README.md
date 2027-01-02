@@ -116,10 +116,10 @@ These 3 constraints belong to the optimaru Enterprise edition. `optimaru.mainten
 | `model/domain.hpp` | the problem and its `optimaru::SolutionTraits` (**assignment** shape: one value per job, the `crew_date`) |
 | `model/demo_data.cpp` | the demo instances, the same on every platform |
 | `score/constraint/` | one component per constraint; `common.hpp` has the bases and the per-day counts |
-| `constraints.hpp` | the default set, `defaultConstraints()` |
-| `score/calculation/score_calculator.cpp` | the full recompute, the reference the components are checked against |
-| `move/custom/insert_job_move.hpp` | `InsertJobMove` |
-| `solver.cpp` | the engine setup and the guided moves; register a move of your own here |
+| `constraints.hpp` | the default set, `defaultConstraints()`, made from the files of `score/constraint/` |
+| `score/calculation/score_calculator.cpp` | `prepare()` (the checks and the lookups), and the score of a finished schedule built from nothing |
+| `move/custom/` | one move per file, `<subject>_move.hpp`. The build registers it in every start and gives it a switch in `custom_moves` ([Adding a move](../../adding-a-move.md)). `InsertJobMove` is the example to copy; `date_windows.hpp` has the start dates worth proposing per job |
+| `solver.hpp`, `solver.cpp` | the engine setup, the guided moves, and `MoveContext`, what a move can read |
 
 Build and test:
 

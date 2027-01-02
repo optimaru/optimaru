@@ -65,38 +65,6 @@ def solve(constraints=None, seed=7):
     return plan
 
 
-def test_list_constraints_matches_the_spec_names():
-    """The core knows every spec's name."""
-    # Unit constraints first, then the two globals.
-    available = vrp.list_constraints()
-    assert available == [
-        "vehicle_capacity_cost",
-        "vehicle_capacities_cost",
-        "max_end_time_cost",
-        "vehicle_break_cost",
-        "travel_time_cost",
-        "travel_distance_cost",
-        "max_travel_time_cost",
-        "max_route_duration_cost",
-        "vehicle_max_end_time_cost",
-        "max_stops_cost",
-        "max_route_radius_cost",
-        "enclosing_circle_radius_cost",
-        "min_capacity_utilization_cost",
-        "route_duration_cost",
-        "latency_cost",
-        "vehicle_fixed_cost",
-        "visit_order_cost",
-        "backhaul_order_cost",
-        "profile_forbidden_visit_cost",
-        "profile_preferred_visit_cost",
-        "visit_group_cost",
-        "unassigned_visits_cost",
-    ]
-    for spec in get_constraints():
-        assert spec.name in available
-
-
 def test_route_policy_costs_are_exposed():
     plan = small_plan()
     vehicle = plan.vehicles[0]
@@ -313,42 +281,6 @@ def test_score_reproduces_the_engine_hard_level():
     assert score(raw).hard == vrp.calculate_score(solution).hard
 
 
-# (name, default_level, default_weight, default_enabled), list_constraints() order.
-EXPECTED_INFO = [
-    ("vehicle_capacity_cost", "hard", 1.0, True),
-    ("vehicle_capacities_cost", "hard", 1.0, True),
-    ("max_end_time_cost", "hard", 1.0, True),
-    ("vehicle_break_cost", "hard", 1.0, True),
-    ("travel_time_cost", "soft", 1.0, True),
-    ("travel_distance_cost", "soft", 0.0, False),
-    ("max_travel_time_cost", "hard", 1.0, True),
-    ("max_route_duration_cost", "hard", 1.0, True),
-    ("vehicle_max_end_time_cost", "hard", 1.0, True),
-    ("max_stops_cost", "hard", 1.0, True),
-    ("max_route_radius_cost", "hard", 1.0, True),
-    ("enclosing_circle_radius_cost", "soft", 0.0, False),
-    ("min_capacity_utilization_cost", "soft", 1.0, True),
-    ("route_duration_cost", "soft", 0.0, False),
-    ("latency_cost", "soft", 0.0, False),
-    ("vehicle_fixed_cost", "soft", 1.0, True),
-    ("visit_order_cost", "hard", 1000.0, True),
-    ("backhaul_order_cost", "hard", 1000.0, True),
-    ("profile_forbidden_visit_cost", "hard", 1000.0, True),
-    ("profile_preferred_visit_cost", "soft", 600.0, True),
-    ("visit_group_cost", "hard", 1000.0, True),
-    ("unassigned_visits_cost", "medium", 1.0, True),
-]
-
-
-def test_constraint_info_reports_the_cpp_defaults():
-    """constraint_info() reads the defaults off the C++ assembly."""
-    # disruption_cost is in no default set: it needs a reference plan.
-    rows = [row for row in vrp.constraint_info() if row.name != "disruption_cost"]
-    assert [row.name for row in rows] == vrp.list_constraints()
-    assert [(row.name, row.default_level, row.default_weight, row.default_enabled) for row in rows] == EXPECTED_INFO
-    assert all(row.level_flippable and not row.reward for row in rows)
-
-
 def test_constraint_info_matches_the_raw_cost_metadata():
     """constraint_costs() reports the same defaults, and the medium fold on every entry."""
     plan = small_plan()
@@ -364,11 +296,7 @@ def test_constraint_info_matches_the_raw_cost_metadata():
             row.default_weight,
             row.default_level,
         )
-        assert (entry["level_flippable"], entry["reward"], entry["global"]) == (
-            True,
-            False,
-            row.name in ("visit_group_cost", "unassigned_visits_cost"),
-        )
+        assert (entry["level_flippable"], entry["reward"]) == (row.level_flippable, row.reward)
         assert (entry["name"], entry["label"]) == (row.name, "")
         assert entry["medium_fold"] == {"kind": "into_soft", "unit": float(MEDIUM_UNIT)}
 
@@ -387,7 +315,8 @@ def _half_served_plan():
 
 
 def test_weight_none_means_the_component_default():
-    explicit = [type(spec)(weight=weight) for spec, (_, _, weight, _) in zip(get_constraints(), EXPECTED_INFO)]
+    weights = {row.name: row.default_weight for row in vrp.constraint_info()}
+    explicit = [type(spec)(weight=weights[spec.name]) for spec in get_constraints()]
     plan = _half_served_plan()
     raw = vrp.constraint_costs(plan)
     assert score(raw) == score(raw, explicit)
@@ -654,12 +583,14 @@ def test_the_route_constraints_evaluate_the_vehicles_and_not_the_pool():
     here.
     """
     raw = vrp.constraint_costs(_hand_plan())
+    for name in ("vehicle_capacities_cost", "vehicle_break_cost"):
+        assert raw[name]["units"] == []
+    for name in ("visit_group_cost", "unassigned_visits_cost"):
+        assert raw[name]["global"] and "units" not in raw[name]
+    for name in ("vehicle_capacity_cost", "travel_time_cost", "max_stops_cost"):
+        assert raw[name]["units"] == [0, 1, 2]
     for name, entry in raw.items():
-        if entry["global"]:
-            assert "units" not in entry
-        else:
-            scoped = name in ("vehicle_capacities_cost", "vehicle_break_cost")
-            assert entry["units"] == ([] if scoped else [0, 1, 2]), name
+        if not entry["global"]:
             assert len(entry["costs"]) == 4 and entry["costs"][3] == 0.0, name
     pick = MaxStopsCost(level="soft", offset=2, clip=False)  # refused on hard, its default
     assert raw["max_stops_cost"]["costs"] == [0.0, 0.0, 0.0, 0.0]

@@ -1,7 +1,6 @@
 #include "fcs/score/calculation/score_calculator.hpp"
 
 #include <algorithm>
-#include <cstdint>
 #include <stdexcept>
 #include <string>
 #include <unordered_map>
@@ -11,36 +10,6 @@
 #include "optimaru/utils/value_range.hpp"
 
 namespace fcs {
-
-namespace {
-
-// The components' own weights. The checks below fail to compile when a constraint leaves the level
-// it is summed into here.
-constexpr auto kRequiredSkillWeight = static_cast<std::int64_t>(RequiredSkillCost::kDefaultWeight);
-constexpr auto kFlightConflictWeight =
-        static_cast<std::int64_t>(FlightConflictCost::kDefaultWeight);
-constexpr auto kTransferWeight =
-        static_cast<std::int64_t>(TransferBetweenTwoFlightsCost::kDefaultWeight);
-constexpr auto kUnavailabilityWeight =
-        static_cast<std::int64_t>(EmployeeUnavailabilityCost::kDefaultWeight);
-constexpr double kFirstNotHomeWeight = FirstAssignmentNotDepartingFromHomeCost::kDefaultWeight;
-constexpr double kLastNotHomeWeight = LastAssignmentNotArrivingAtHomeCost::kDefaultWeight;
-
-static_assert(kRequiredSkillWeight == RequiredSkillCost::kDefaultWeight &&
-                      kFlightConflictWeight == FlightConflictCost::kDefaultWeight &&
-                      kTransferWeight == TransferBetweenTwoFlightsCost::kDefaultWeight &&
-                      kUnavailabilityWeight == EmployeeUnavailabilityCost::kDefaultWeight,
-              "the full recompute assumes integral hard weights");
-static_assert(RequiredSkillCost::kDefaultLevel == optimaru::Level::Hard &&
-                      FlightConflictCost::kDefaultLevel == optimaru::Level::Hard &&
-                      TransferBetweenTwoFlightsCost::kDefaultLevel == optimaru::Level::Hard &&
-                      EmployeeUnavailabilityCost::kDefaultLevel == optimaru::Level::Hard &&
-                      FirstAssignmentNotDepartingFromHomeCost::kDefaultLevel ==
-                              optimaru::Level::Soft &&
-                      LastAssignmentNotArrivingAtHomeCost::kDefaultLevel == optimaru::Level::Soft,
-              "the full recompute assumes the component levels");
-
-}  // namespace
 
 void ScoreCalculator::prepare(FlightCrewSchedule& schedule) {
     if (schedule.prepared) return;
@@ -200,41 +169,11 @@ ItineraryStats ScoreCalculator::itineraryStats(int home, const std::vector<Leg>&
 
 Score ScoreCalculator::score(FlightCrewSchedule& schedule) {
     prepare(schedule);
-
-    std::int64_t missingSkill = 0;
-    std::int64_t unavailable = 0;
-    std::vector<std::vector<Leg>> byEmployee(schedule.employees.size());
-    for (int i = 0; i < static_cast<int>(schedule.flightAssignments.size()); ++i) {
-        const int employee = schedule.flightAssignments[i].employee;
-        if (employee < 0) continue;  // unassigned contributes nothing
-        if (missingRequiredSkill(schedule, i, employee)) ++missingSkill;
-        if (unavailableEmployee(schedule, i, employee)) ++unavailable;
-        byEmployee[employee].push_back(legOf(schedule, i));
-    }
-
-    std::int64_t conflictPairs = 0;
-    std::int64_t transfers = 0;
-    std::int64_t firstNotHome = 0;
-    std::int64_t lastNotHome = 0;
-    for (int e = 0; e < static_cast<int>(byEmployee.size()); ++e) {
-        if (byEmployee[e].empty()) continue;
-        std::sort(byEmployee[e].begin(), byEmployee[e].end());
-        const ItineraryStats stats =
-                itineraryStats(schedule.employees[e].homeAirport, byEmployee[e]);
-        conflictPairs += stats.conflictPairs;
-        transfers += stats.transferMismatches;
-        firstNotHome += stats.firstNotHome;
-        lastNotHome += stats.lastNotHome;
-    }
-
-    Score score;
-    score.hard = -(kRequiredSkillWeight * missingSkill + kFlightConflictWeight * conflictPairs +
-                   kTransferWeight * transfers + kUnavailabilityWeight * unavailable);
-    score.soft = -(kFirstNotHomeWeight * static_cast<double>(firstNotHome) +
-                   kLastNotHomeWeight * static_cast<double>(lastNotHome));
-    if (score.soft == 0.0) score.soft = 0.0;  // normalize -0.0
-    schedule.score = score;
-    return score;
+    DecomposedCalculator calculator;
+    addDefaultConstraints(calculator);
+    calculator.rebuild(schedule);
+    schedule.score = calculator.score();
+    return schedule.score;
 }
 
 }  // namespace fcs

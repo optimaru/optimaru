@@ -7,13 +7,12 @@ namespace fab {
 
 // Time from a lot's release to its completion. Per lot with its last step assigned: max(0, last end
 // - release time). The sum is the schedule's total_cycle_time.
-struct CycleTimeCost final : ScheduleViewConstraint {
+struct CycleTimeCost final : ScheduleViewConstraint<CycleTimeCost, Per::Lot> {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
-    static constexpr Term kTerm = Term::CycleTimeCost;
 
     explicit CycleTimeCost(double weight = kDefaultWeight)
-        : ScheduleViewConstraint("cycleTimeCost", weight, kDefaultLevel, kTerm) {}
+        : ScheduleViewConstraint("cycleTimeCost", weight, kDefaultLevel) {}
 
     static std::int64_t lotCost(const SemiconductorSchedule& schedule, int lot,
                                 const ScorePlacement* const* route,

@@ -14,6 +14,7 @@
 #include "fcs/score/calculation/score_calculator.hpp"
 #include "fcs/solver.hpp"
 #include "fcs_fixtures.hpp"
+#include "fcs_reference.hpp"
 #include "optimaru/solution/editor.hpp"
 
 using namespace fcs;
@@ -31,7 +32,7 @@ Score scoreWith(DecomposedCalculator& calculator, FlightCrewSchedule& s) {
 }
 
 void verifyAssemblyParity() {
-    std::printf("== (a) Default assembly == full recompute ==\n");
+    std::printf("== (a) Default assembly == the reference, which uses no component ==\n");
     FlightCrewSchedule s = buildRandomInstance(/*flights*/ 18, /*employees*/ 8, /*seed*/ 7);
     ScoreCalculator::prepare(s);
 
@@ -48,10 +49,10 @@ void verifyAssemblyParity() {
             assignment.employee = unit(rng) < 0.10 ? -1 : static_cast<int>(rng() % employeeCount);
         }
         const Score plugin = scoreWith(calculator, s);
-        const Score full = ScoreCalculator::score(s);
+        const Score full = reference::score(s);
         if (!sameScore(plugin, full)) {
             if (++mismatches <= 3) {
-                std::printf("  MISMATCH @round %d: plugin=%s full=%s\n", round,
+                std::printf("  MISMATCH @round %d: plugin=%s reference=%s\n", round,
                             plugin.str().c_str(), full.str().c_str());
             }
         }
@@ -61,12 +62,12 @@ void verifyAssemblyParity() {
 }
 
 void verifyIncremental() {
-    std::printf("== (b) Plugin incremental == full recompute ==\n");
+    std::printf("== (b) Every constraint, incremental == a fresh assembly ==\n");
     FlightCrewSchedule s = buildRandomInstance(/*flights*/ 18, /*employees*/ 8, /*seed*/ 7);
     ScoreCalculator::prepare(s);
 
     DecomposedCalculator calculator;
-    addDefaultConstraints(calculator);
+    assembleAll(calculator);
     optimaru::Editor<FlightCrewSchedule> editor(s, calculator);
     FlightCrewSchedule shadow = s;
 
@@ -92,7 +93,9 @@ void verifyIncremental() {
         }
         for (int i = 0; i < assignmentCount; ++i)
             shadow.flightAssignments[i].employee = s.flightAssignments[i].employee;
-        const Score full = ScoreCalculator::score(shadow);
+        DecomposedCalculator fresh;
+        assembleAll(fresh);
+        const Score full = scoreWith(fresh, shadow);
         const Score incremental = editor.score();
         if (!sameScore(full, incremental)) {
             if (++mismatches <= 3) {
@@ -240,12 +243,13 @@ void verifyConstraintTotals() {
     check(std::fabs(-hard - static_cast<double>(score.hard)) < 1e-9 &&
                   std::fabs(-soft - score.soft) < 1e-6,
           "per-constraint totals sum to the reported score");
-    check(calculator.constraint_totals().size() == 6, "one total per assembled component");
+    check(calculator.constraint_totals().size() == defaultConstraints().info().size(),
+          "one total per assembled component");
     std::printf("\n");
 }
 
 void verifyFullAssertSolve() {
-    std::printf("== (f) FULL_ASSERT plugin solve ==\n");
+    std::printf("== (f) FULL_ASSERT solve, every constraint and every move ==\n");
     FlightCrewSchedule s = buildRandomInstance(/*flights*/ 12, /*employees*/ 6, /*seed*/ 11);
 
     Solver::Config config;
@@ -255,9 +259,10 @@ void verifyFullAssertSolve() {
     config.score_checks = optimaru::ScoreChecks::Full;
     config.ruin_recreate_unimproved_step_trigger = 200;
     config.ruin_recreate_polish_steps = 100;
+    turnOnEveryMove(config);
 
     DecomposedCalculator calculator;
-    addDefaultConstraints(calculator);
+    assembleAll(calculator);
 
     bool corrupted = false;
     try {
@@ -269,8 +274,9 @@ void verifyFullAssertSolve() {
     }
     check(!corrupted, "FULL_ASSERT plugin solve without score corruption");
     if (!corrupted) {
-        const Score recomputed = ScoreCalculator::score(s);
-        check(sameScore(s.score, recomputed), "plugin-reported score == full recompute");
+        DecomposedCalculator fresh;
+        assembleAll(fresh);
+        check(sameScore(s.score, scoreWith(fresh, s)), "the reported score == a fresh assembly's");
     }
     std::printf("\n");
 }
@@ -306,12 +312,6 @@ void verifyAssemblyBuilder() {
             .into(built);
     check(sameScore(scoreWith(built, s), expected),
           "named edits == the same assembly listed by hand");
-
-    // The default assembly, untouched, still matches the full recompute.
-    DecomposedCalculator plain;
-    defaultConstraints().into(plain);
-    check(sameScore(scoreWith(plain, s), ScoreCalculator::score(s)),
-          "defaultConstraints() alone == the full recompute");
 
     // A misspelt name throws.
     bool threw = false;
@@ -476,35 +476,25 @@ void verifyRawCostsByHand() {
     std::printf("\n");
 }
 
-template <typename Component>
-bool rowIs(const optimaru::ConstraintInfo& row, const char* name, optimaru::Level level,
-           double weight) {
-    return row.name == name && row.default_level == Component::kDefaultLevel &&
-           row.default_weight == Component::kDefaultWeight && row.default_level == level &&
-           row.default_weight == weight && row.level_flippable && !row.reward && !row.is_global &&
-           row.default_enabled;
-}
-
-// The catalog of the default assembly holds the components' constants, and its guards on level and
-// weight hold.
+// The levels and weights of the defaults, and the guards on both.
 void verifyCatalog() {
     std::printf("== (i) Catalog and guards ==\n");
     using optimaru::Level;
     const auto rows = defaultConstraints().info();
-    check(rows.size() == 6 &&
-                  rowIs<RequiredSkillCost>(rows[0], "requiredSkillCost", Level::Hard, 100.0) &&
-                  rowIs<FlightConflictCost>(rows[1], "flightConflictCost", Level::Hard, 10.0) &&
-                  rowIs<TransferBetweenTwoFlightsCost>(rows[2], "transferBetweenTwoFlightsCost",
-                                                       Level::Hard, 1.0) &&
-                  rowIs<EmployeeUnavailabilityCost>(rows[3], "employeeUnavailabilityCost",
-                                                    Level::Hard, 10.0) &&
-                  rowIs<FirstAssignmentNotDepartingFromHomeCost>(
-                          rows[4], "firstAssignmentNotDepartingFromHomeCost", Level::Soft,
-                          1000.0) &&
-                  rowIs<LastAssignmentNotArrivingAtHomeCost>(
-                          rows[5], "lastAssignmentNotArrivingAtHomeCost", Level::Soft, 1000.0),
-          "info(): hard 100 / 10 / 1 / 10, soft 1000 / 1000; all "
-          "flippable, no reward, no global, all default-enabled");
+    const auto rowIs = [&](const char* name, Level level, double weight) {
+        const auto row = std::find_if(rows.begin(), rows.end(),
+                                      [&](const auto& each) { return each.name == name; });
+        check(row != rows.end() && row->default_level == level && row->default_weight == weight &&
+                      row->level_flippable && !row->reward && !row->is_global &&
+                      row->default_enabled,
+              std::string("info(): ") + name);
+    };
+    rowIs("requiredSkillCost", Level::Hard, 100.0);
+    rowIs("flightConflictCost", Level::Hard, 10.0);
+    rowIs("transferBetweenTwoFlightsCost", Level::Hard, 1.0);
+    rowIs("employeeUnavailabilityCost", Level::Hard, 10.0);
+    rowIs("firstAssignmentNotDepartingFromHomeCost", Level::Soft, 1000.0);
+    rowIs("lastAssignmentNotArrivingAtHomeCost", Level::Soft, 1000.0);
     check(!throwsInvalid([] {
         defaultConstraints().soft("requiredSkillCost");
     }) && !throwsInvalid([] { defaultConstraints().hard("lastAssignmentNotArrivingAtHomeCost"); }),

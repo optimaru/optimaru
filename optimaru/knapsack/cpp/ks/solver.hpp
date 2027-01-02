@@ -3,7 +3,9 @@
 
 #include <utility>
 
+#include "ks/catalog/moves.hpp"
 #include "ks/model/domain.hpp"
+#include "optimaru/move/custom/own_moves.hpp"
 #include "optimaru/score/calculation/decomposed_objective.hpp"
 #include "optimaru/solution/editor.hpp"
 #include "optimaru/solver_config.hpp"
@@ -37,9 +39,9 @@ public:
         double nearby_probability = 0.0;
         int nearby_size = 20;
 
-        // CoreRepackMove: decide the items around the break item anew, by dynamic programming. It
-        // finds the exchanges at the capacity that no flip or swap reaches.
-        bool core_repack_moves = true;
+        // The moves of move/custom/, each with its own switch:
+        // own_moves.on<CoreRepackMove>() = false.
+        optimaru::OwnMoves<CatalogMoves> own_moves;
     };
 
     Solver() = default;
@@ -60,6 +62,12 @@ public:
 
 private:
     Config config_;
+};
+
+// What a move's `from(context)` can read (optimaru/move/custom/own_moves.hpp).
+struct MoveContext {
+    const Solver::Config& config;
+    const KnapsackProblem& problem;  // constructed: every item is decided
 };
 
 }  // namespace ks

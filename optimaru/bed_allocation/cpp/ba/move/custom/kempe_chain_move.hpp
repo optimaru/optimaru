@@ -1,6 +1,7 @@
-#ifndef BA_MOVE_CUSTOM_KEMPE_CHAIN_HPP
-#define BA_MOVE_CUSTOM_KEMPE_CHAIN_HPP
+#ifndef BA_MOVE_CUSTOM_KEMPE_CHAIN_MOVE_HPP
+#define BA_MOVE_CUSTOM_KEMPE_CHAIN_MOVE_HPP
 
+#include <memory>
 #include <vector>
 
 #include "ba/model/domain.hpp"
@@ -32,8 +33,23 @@ struct SharedNight : optimaru::KempeRelation<BedPlan> {
     }
 };
 
-using KempeChainMove = optimaru::KempeChainMove<BedPlan, SharedNight>;
+class KempeChainMove final : public optimaru::KempeChainMove<BedPlan, SharedNight> {
+public:
+    static constexpr const char* kSetting = "kempe_chain";
+    static constexpr bool kDefaultOn = true;
+    static constexpr const char* kDescription =
+            "two beds trade the stays that share nights, so that neither is booked twice.";
+    // The small moves have weight 1 together, so this is about a tenth of the steps the strategies
+    // leave.
+    static constexpr double kWeight = 0.1;
+
+    template <typename Context>
+    static std::unique_ptr<KempeChainMove> from(const Context& context) {
+        return std::make_unique<KempeChainMove>(SharedNight(context.calculator));
+    }
+    using optimaru::KempeChainMove<BedPlan, SharedNight>::KempeChainMove;
+};
 
 }  // namespace ba
 
-#endif  // BA_MOVE_CUSTOM_KEMPE_CHAIN_HPP
+#endif  // BA_MOVE_CUSTOM_KEMPE_CHAIN_MOVE_HPP

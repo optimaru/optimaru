@@ -9,7 +9,6 @@
 #include <vector>
 
 #include "sls/constraints.hpp"
-#include "sls/move/custom/kempe_chain.hpp"
 #include "sls/score/calculation/score_calculator.hpp"
 #include "optimaru/solver.hpp"
 #include "optimaru/settings.hpp"
@@ -22,9 +21,6 @@
 namespace sls {
 
 namespace {
-
-// Against 1 for the small moves together. Tuned on the benchmark.
-constexpr double kKempeChainWeight = 0.1;
 
 // The engine settings. The nearby distance keeps a pointer to `schedule`, so they are good for one
 // single-start solve of that schedule only.
@@ -128,10 +124,7 @@ void search(const Solver::Config& config, LeagueSchedule& schedule,
 
     optimaru::Solver<LeagueSchedule> engine(std::move(engineConfig));
     if (config.stop_flag) engine.share_stop_flag(config.stop_flag);
-    if (config.kempe_chain_moves) {
-        engine.add_move_operator(std::make_unique<KempeChainMove>(SharedTeam(calculator)),
-                                 kKempeChainWeight);
-    }
+    optimaru::add_own_moves(engine, config, MoveContext{config, schedule, calculator});
     engine.solve(schedule, calculator);
     // The caller keeps the calculator, and nothing else reads the costs.
     if (guided) buckets->trackMatchCosts(false);
@@ -154,8 +147,7 @@ void Solver::solve(LeagueSchedule& schedule) {
                                         DecomposedCalculator calculator;
                                         addDefaultConstraints(calculator);
                                         search(config, candidate, calculator);
-                                        // The final score: a full recompute on the best solution.
-                                        candidate.score = ScoreCalculator::score(candidate);
+                                        ScoreCalculator::score(candidate);
                                     });
 }
 

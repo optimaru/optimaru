@@ -8,6 +8,7 @@ add_library(fab_core
 )
 target_include_directories(fab_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(fab_core PUBLIC optimaru)
+optimaru_catalog(fab_core fab)
 
 add_executable(fab_demo main.cpp)
 target_link_libraries(fab_demo PRIVATE fab_core)

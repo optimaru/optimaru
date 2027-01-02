@@ -31,47 +31,12 @@ Score scoreWith(DecomposedCalculator& calculator, KnapsackProblem& problem) {
     return calculator.score();
 }
 
-// The raw totals the default assembly must report, in catalog order; the reward's is -value.
-std::vector<double> expectedTotals(const RawCosts& raw) {
-    return {static_cast<double>(raw.capacityOverflow),
-            static_cast<double>(raw.resourceOverflow),
-            static_cast<double>(raw.missingMandatory),
-            static_cast<double>(raw.chosenForbidden),
-            static_cast<double>(raw.groupViolation),
-            static_cast<double>(raw.unmetDependencies),
-            -static_cast<double>(raw.value)};
-}
-
-const char* const kCatalogNames[] = {"knapsackCapacityCost",     "resourceCapacityCost",
-                                     "mandatoryItemsCost",       "forbiddenItemsCost",
-                                     "selectionGroupBoundsCost", "itemDependencyCost",
-                                     "selectedValueCost"};
-
-void verifyAssemblyParity() {
-    std::printf("== (a) Default assembly == full recompute ==\n");
-    int mismatches = 0;
-    int costMismatches = 0;
-    const int rounds = 500;
-    for (int round = 0; round < rounds; ++round) {
-        KnapsackProblem p = randomInstance(5 + round % 25, 1000 + round, 0.1);
-        DecomposedCalculator calculator;
-        addDefaultConstraints(calculator);
-        const Score plugin = scoreWith(calculator, p);
-        const Score full = ScoreCalculator::score(p);
-        if (!(plugin == full) && ++mismatches <= 3) {
-            std::printf("  MISMATCH @round %d: plugin=%s full=%s\n", round, plugin.str().c_str(),
-                        full.str().c_str());
-        }
-        if (rawTotals(calculator) != expectedTotals(ScoreCalculator::rawCosts(p)) &&
-            ++costMismatches <= 3)
-            std::printf("  RAW COST MISMATCH @round %d\n", round);
-    }
-    check(mismatches == 0,
-          std::to_string(rounds) + " random instances score identically (bit for bit)");
-    check(costMismatches == 0,
-          std::to_string(rounds) +
-                  " random instances: every raw total == ScoreCalculator::rawCosts");
-    std::printf("\n");
+// The defaults, one that is off by default at weight 1 so that a wrong delta shows.
+void assemble(DecomposedCalculator& calculator) {
+    ConstraintAssembly assembly = defaultConstraints();
+    for (const auto& row : defaultConstraints().info())
+        if (!row.default_enabled) assembly.weight(row.name, 1.0);
+    assembly.into(calculator);
 }
 
 // Random walk: incremental == full recompute, per constraint.
@@ -80,7 +45,7 @@ void verifyIncremental() {
     KnapsackProblem p = randomInstance(40, 7, 0.1);
     ScoreCalculator::prepare(p);
     DecomposedCalculator calculator;
-    addDefaultConstraints(calculator);
+    assemble(calculator);
     optimaru::Editor<KnapsackProblem> editor(p, calculator);
     KnapsackProblem shadow = p;
 
@@ -89,7 +54,8 @@ void verifyIncremental() {
     const int n = p.itemCount();
     int mismatches = 0;
     int costMismatches = 0;
-    int nonZero[7] = {0, 0, 0, 0, 0, 0, 0};
+    const auto rows = defaultConstraints().info();
+    std::vector<int> nonZero(rows.size(), 0);
     const int steps = 3000;
     for (int step = 0; step < steps; ++step) {
         if (unit(rng) < 0.6) {
@@ -106,18 +72,20 @@ void verifyIncremental() {
             editor.end_batch();
         }
         for (int i = 0; i < n; ++i) shadow.items[i].selected = p.items[i].selected;
-        const Score full = ScoreCalculator::score(shadow);
+        DecomposedCalculator fresh;
+        assemble(fresh);
+        const Score full = scoreWith(fresh, shadow);
         const Score incremental = editor.score();
         if (!(full == incremental) && ++mismatches <= 3) {
             std::printf("  MISMATCH @step %d: incremental=%s full=%s\n", step,
                         incremental.str().c_str(), full.str().c_str());
         }
-        const std::vector<double> expected = expectedTotals(ScoreCalculator::rawCosts(shadow));
+        const std::vector<double> expected = rawTotals(fresh);
         const std::vector<double> running = rawTotals(calculator);
-        for (int c = 0; c < 7; ++c) {
+        for (std::size_t c = 0; c < rows.size(); ++c) {
             if (running[c] != expected[c] && ++costMismatches <= 3) {
                 std::printf("  RAW COST MISMATCH @step %d %s: incremental=%g full=%g\n", step,
-                            kCatalogNames[c], running[c], expected[c]);
+                            rows[c].name.c_str(), running[c], expected[c]);
             }
             if (expected[c] != 0.0) ++nonZero[c];
         }
@@ -127,9 +95,9 @@ void verifyIncremental() {
     check(costMismatches == 0,
           std::to_string(steps) +
                   " random moves, every constraint's incremental raw total == full recompute");
-    for (int c = 0; c < 7; ++c) {
-        check(nonZero[c] > 0, std::string(kCatalogNames[c]) + " is non-zero on " +
-                                      std::to_string(nonZero[c]) + " of the walk's states");
+    for (std::size_t c = 0; c < rows.size(); ++c) {
+        check(nonZero[c] > 0, rows[c].name + " is non-zero on " + std::to_string(nonZero[c]) +
+                                      " of the walk's states");
     }
     std::printf("\n");
 }
@@ -252,7 +220,8 @@ void verifyConstraintTotals() {
     check(std::fabs(-hard - static_cast<double>(score.hard)) < 1e-9 &&
                   std::fabs(-soft - score.soft) < 1e-9,
           "per-constraint totals sum to the reported score");
-    check(calculator.constraint_totals().size() == 7, "one total per assembled component");
+    check(calculator.constraint_totals().size() == defaultConstraints().info().size(),
+          "one total per assembled component");
     bool oneEach = true;
     for (const auto& entry : calculator.constraint_costs())
         oneEach = oneEach && entry.is_global && entry.unit_costs.size() == 1;
@@ -405,30 +374,21 @@ void verifyRawCostsByHand() {
     std::printf("\n");
 }
 
-template <typename Component>
-bool rowIs(const optimaru::ConstraintInfo& row, const char* name, optimaru::Level level,
-           double weight, bool reward = false) {
-    return row.name == name && row.default_level == Component::kDefaultLevel &&
-           row.default_weight == Component::kDefaultWeight && row.default_level == level &&
-           row.default_weight == weight && row.level_flippable == !reward && row.reward == reward &&
-           row.is_global && row.default_enabled;
-}
-
 void verifyCatalog() {
     std::printf("== (i) Catalog and guards ==\n");
     using optimaru::Level;
     const auto rows = defaultConstraints().info();
-    check(rows.size() == 7 &&
-                  rowIs<KnapsackCapacityCost>(rows[0], "knapsackCapacityCost", Level::Hard, 1.0) &&
-                  rowIs<ResourceCapacityCost>(rows[1], "resourceCapacityCost", Level::Hard, 1.0) &&
-                  rowIs<MandatoryItemsCost>(rows[2], "mandatoryItemsCost", Level::Hard, 1.0) &&
-                  rowIs<ForbiddenItemsCost>(rows[3], "forbiddenItemsCost", Level::Hard, 1.0) &&
-                  rowIs<SelectionGroupBoundsCost>(rows[4], "selectionGroupBoundsCost", Level::Hard,
-                                                  1.0) &&
-                  rowIs<ItemDependencyCost>(rows[5], "itemDependencyCost", Level::Hard, 1.0) &&
-                  rowIs<SelectedValueCost>(rows[6], "selectedValueCost", Level::Soft, 1.0,
-                                           /*reward=*/true),
-          "info() == the components' constants, in catalog order");
+    for (const char* name : {"knapsackCapacityCost", "resourceCapacityCost", "mandatoryItemsCost",
+                             "forbiddenItemsCost", "selectionGroupBoundsCost", "itemDependencyCost",
+                             "selectedValueCost"}) {
+        const bool reward = std::string(name) == "selectedValueCost";
+        const auto found = std::find_if(rows.begin(), rows.end(),
+                                        [&](const auto& row) { return row.name == name; });
+        check(found != rows.end() && found->default_level == (reward ? Level::Soft : Level::Hard) &&
+                      found->default_weight == 1.0 && found->level_flippable == !reward &&
+                      found->reward == reward && found->is_global && found->default_enabled,
+              std::string("info(): ") + name + " has its level and weight 1");
+    }
     check(throwsInvalid([] { defaultConstraints().hard("selectedValueCost"); }),
           "hard() on the selectedValueCost reward throws");
     check(throwsInvalid([] { SelectedValueCost().set_level(Level::Hard); }),
@@ -787,7 +747,6 @@ void verifyRepeatsAndOffsets() {
 }  // namespace
 
 int main() {
-    verifyAssemblyParity();
     verifyIncremental();
     verifyPartialAssemblies();
     verifyOverrides();

@@ -8,6 +8,7 @@ class MaxConsecutiveDaysCost(_Scoped):
     """Days beyond `value` in a run of consecutive worked days. Default: hard, weight 1."""
 
     name = "max_consecutive_days_cost"
+    in_defaults = False
     label_en = "Max consecutive work days"
     label_ko = "최대 연속 근무일"
     description_en = (

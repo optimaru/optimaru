@@ -18,11 +18,25 @@ namespace fl {
 
 // Opens a random closed facility and lets it take the consumers nearer to it (FacilityPlan::pull).
 // It closes none, unless the pull takes all consumers of one, so it reaches a solution with one
-// facility more. Off by default. O(consumers + facilities) plus `reach` consumers per facility that
-// takes.
+// facility more, as ResiteFacilitiesMove does. Off by default: it made a solve from nothing worse;
+// try it where a search has to add a facility. O(consumers + facilities) plus `reach` consumers per
+// facility that takes.
 class OpenFacilityMove final : public optimaru::BatchMove<FacilityLocationProblem> {
 public:
+    static constexpr const char* kSetting = "open_facility";
+    static constexpr bool kDefaultOn = false;
+    static constexpr const char* kDescription =
+            "open a closed facility and let it take the consumers nearer to it "
+            "while it has room. No facility closes, so it reaches a solution "
+            "with one facility more. resite_facility does that too.";
+
     static constexpr int kPullRounds = 2;
+
+    template <typename Context>
+    static std::unique_ptr<OpenFacilityMove> from(const Context& context) {
+        const int reach = pullReach(context.problem);
+        return std::make_unique<OpenFacilityMove>(context.nearest.consumers(reach), reach);
+    }
 
     // `nearest` and `reach` as in buildNearestConsumers(), reach >= 1.
     OpenFacilityMove(std::shared_ptr<std::vector<int>> nearest, int reach)

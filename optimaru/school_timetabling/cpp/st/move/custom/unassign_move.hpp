@@ -1,7 +1,8 @@
-#ifndef ST_MOVE_CUSTOM_UNASSIGN_HPP
-#define ST_MOVE_CUSTOM_UNASSIGN_HPP
+#ifndef ST_MOVE_CUSTOM_UNASSIGN_MOVE_HPP
+#define ST_MOVE_CUSTOM_UNASSIGN_MOVE_HPP
 
 #include <cstdint>
+#include <memory>
 #include <random>
 #include <vector>
 
@@ -10,14 +11,26 @@
 
 namespace st::canon {
 
-// Takes one lesson out of the timetable; ReassignMove puts it back. Registered only when unassigned
-// lessons are allowed. The built-in moves draw values from [0, slotCount), so without it the search
+// Takes one lesson out of the timetable; ReassignMove puts it back. Only when lessons may
+// stay unassigned. The built-in moves draw values from [0, slotCount), so without it the search
 // could never leave a lesson out.
 //
 // Starts from a lesson with a hard violation when there is one: dropping it is an improvement then,
 // and the soft weight of unassignedLessonsCost makes the search look for a free slot again.
 class UnassignMove final : public optimaru::BatchMove<Timetable> {
 public:
+    static constexpr const char* kSetting = "unassign";
+    static constexpr bool kDefaultOn = true;
+    static constexpr const char* kDescription =
+            "takes one lesson, or a whole block, out of the timetable. "
+            "Only when unassigned_lessons_cost is soft or left out.";
+
+    template <typename Context>
+    static std::unique_ptr<UnassignMove> from(const Context& context) {
+        if (!context.mayUnassign) return nullptr;
+        return std::make_unique<UnassignMove>(context.calculator);
+    }
+
     explicit UnassignMove(const DecomposedCalculator& calculator) : calculator_(calculator) {}
 
     const char* name() const override { return "unassign"; }
@@ -53,4 +66,4 @@ private:
 
 }  // namespace st::canon
 
-#endif  // ST_MOVE_CUSTOM_UNASSIGN_HPP
+#endif  // ST_MOVE_CUSTOM_UNASSIGN_MOVE_HPP

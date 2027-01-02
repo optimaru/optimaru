@@ -1,28 +1,12 @@
 #ifndef CL_CONSTRAINTS_HPP
 #define CL_CONSTRAINTS_HPP
 
-// All constraint components. Each has its own file under score/constraint/, named after its struct;
-// what they share is in common.hpp. To add one: a file, an include here and, for the default set, a
-// line in defaultConstraints() below.
+// The default constraints: one component per *_cost.hpp below score/constraint/, in the order of
+// the file names. To add one, add a file: scripts/catalog.py writes the list at every build. What
+// the components share is in common.hpp.
 
-#include "cl/score/constraint/axle_load_cost.hpp"
-#include "cl/score/constraint/balance_limit_cost.hpp"
+#include "cl/catalog/constraints.hpp"
 #include "cl/score/constraint/common.hpp"
-#include "cl/score/constraint/container_weight_cost.hpp"
-#include "cl/score/constraint/group_split_cost.hpp"
-#include "cl/score/constraint/incomplete_group_cost.hpp"
-#include "cl/score/constraint/load_balance_cost.hpp"
-#include "cl/score/constraint/optional_item_cost.hpp"
-#include "cl/score/constraint/segregation_cost.hpp"
-#include "cl/score/constraint/shipping_cost.hpp"
-#include "cl/score/constraint/single_container_cost.hpp"
-#include "cl/score/constraint/stacking_load_cost.hpp"
-#include "cl/score/constraint/stacking_rule_cost.hpp"
-#include "cl/score/constraint/stop_zone_cost.hpp"
-#include "cl/score/constraint/unloading_order_cost.hpp"
-#include "cl/score/constraint/unplaced_item_cost.hpp"
-#include "cl/score/constraint/used_container_cost.hpp"
-#include "cl/score/constraint/used_length_cost.hpp"
 
 namespace cl {
 
@@ -35,25 +19,7 @@ namespace cl {
 //         .drop("groupSplitCost")
 //         .into(calc);
 inline ConstraintAssembly defaultConstraints() {
-    ConstraintAssembly assembly;
-    assembly.emplace<UnplacedItemCost>();
-    assembly.emplace<ContainerWeightCost>();
-    assembly.emplace<StackingLoadCost>();
-    assembly.emplace<StackingRuleCost>();
-    assembly.emplace<UnloadingOrderCost>();
-    assembly.emplace<StopZoneCost>();
-    assembly.emplace<BalanceLimitCost>();
-    assembly.emplace<SegregationCost>();
-    assembly.emplace<AxleLoadCost>();
-    assembly.emplace<UsedContainerCost>();
-    assembly.emplace<OptionalItemCost>();
-    assembly.emplace<UsedLengthCost>();
-    assembly.emplace<LoadBalanceCost>();
-    assembly.emplace<ShippingCost>();
-    assembly.emplace<GroupSplitCost>();
-    assembly.emplace<IncompleteGroupCost>();
-    assembly.emplace<SingleContainerCost>();
-    return assembly;
+    return optimaru::default_assembly_of<ConstraintAssembly, CatalogConstraints>();
 }
 
 inline void addDefaultConstraints(DecomposedCalculator& calculator) {

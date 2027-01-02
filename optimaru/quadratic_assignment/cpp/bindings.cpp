@@ -180,8 +180,8 @@ PYBIND11_MODULE(_core, m) {
 
     opy::bind_acceptor_type(m);
 
-    optimaru::python::bind_solver_config(
-            py::class_<Solver::Config>(m, "SolverConfig", py::module_local()))
+    opy::bind_own_moves(opy::bind_solver_config(
+                                py::class_<Solver::Config>(m, "SolverConfig", py::module_local())))
             .def(py::init<>());
 
     py::class_<Solver>(m, "Solver", py::module_local())

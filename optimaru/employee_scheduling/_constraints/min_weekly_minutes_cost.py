@@ -10,6 +10,7 @@ class MinWeeklyMinutesCost(_Scoped):
     """
 
     name = "min_weekly_minutes_cost"
+    in_defaults = False
     label_en = "Min minutes per week"
     label_ko = "주간 최소 근무 시간"
     description_en = (

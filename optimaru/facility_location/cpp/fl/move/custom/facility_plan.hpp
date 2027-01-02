@@ -1,14 +1,15 @@
 #ifndef FL_MOVE_CUSTOM_FACILITY_PLAN_HPP
 #define FL_MOVE_CUSTOM_FACILITY_PLAN_HPP
 
-// What the facility moves share: the two lists of nearest facilities and consumers, and
-// FacilityPlan, which plans a reassignment before it is made. In a header of its own, so that a
-// move of a build's own can use it too (docs/build-extensions.md).
+// What the facility moves share: the lists of nearest facilities and consumers, and FacilityPlan,
+// which plans a reassignment before it is made. In a header of its own, so that a move of a build's
+// own can use it too (docs/build-extensions.md).
 
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <map>
 #include <memory>
 #include <random>
 #include <utility>
@@ -59,6 +60,29 @@ inline std::shared_ptr<std::vector<int>> buildFacilityPreference(
     }
     return preference;
 }
+
+// The two lists above for the moves of one solve, each built when it is first asked for.
+class NearestLists {
+public:
+    using List = std::shared_ptr<std::vector<int>>;
+
+    explicit NearestLists(const FacilityLocationProblem& problem) : problem_(&problem) {}
+
+    List facilities(int keep) { return listed(facilities_, keep, buildFacilityPreference); }
+    List consumers(int reach) { return listed(consumers_, reach, buildNearestConsumers); }
+
+private:
+    template <typename Build>
+    List listed(std::map<int, List>& lists, int length, Build build) {
+        List& list = lists[length];
+        if (!list) list = build(*problem_, length);
+        return list;
+    }
+
+    const FacilityLocationProblem* problem_;
+    std::map<int, List> facilities_;  // by length
+    std::map<int, List> consumers_;
+};
 
 // How many consumers pull() looks at around a facility: eight times its even share, at least 64.
 // The problem must have consumers and facilities.

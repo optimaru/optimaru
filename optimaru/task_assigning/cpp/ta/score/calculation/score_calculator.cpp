@@ -1,23 +1,28 @@
 #include "ta/score/calculation/score_calculator.hpp"
 
 #include <algorithm>
+#include <cstdint>
 
 #include "ta/constraints.hpp"
 
 namespace ta {
 
-namespace {
-// This recompute counts one per raw unit on hard, medium and soft1, so the components' default
-// weights have to be these.
-static_assert(RequiredSkillCost::kDefaultWeight == 1.0 &&
-                      UnassignedTasksCost::kDefaultWeight == 1.0 &&
-                      SquaredMakespanCost::kDefaultWeight == static_cast<double>(kMakespanUnit),
-              "the full recompute assumes the component defaults");
-static_assert(RequiredSkillCost::kDefaultLevel == optimaru::Level::Hard &&
-                      UnassignedTasksCost::kDefaultLevel == optimaru::Level::Medium &&
-                      SquaredMakespanCost::kDefaultLevel == optimaru::Level::Soft,
-              "the full recompute assumes the component levels");
-}  // namespace
+Score levelScoreOf(const optimaru::DecomposedObjective<TaskAssigningSolution>& calculator) {
+    const auto levels = calculator.level_scores();
+    const std::int64_t soft = optimaru::round_score_level(levels.soft, "soft");
+    double makespan = 0.0;
+    for (const optimaru::ConstraintTotal& total : calculator.constraint_totals()) {
+        if (total.level == optimaru::Level::Soft && total.name == "squaredMakespanCost")
+            makespan += total.cost;
+    }
+    // Costs are positive, levels negative. The total of a pick that rewards (negative) stays in
+    // soft2.
+    const std::int64_t units =
+            makespan > 0.0 ? optimaru::round_score_level(makespan, "soft") / kMakespanUnit : 0;
+    return {static_cast<std::int64_t>(levels.hard),
+            optimaru::round_score_level(levels.medium, "medium"), -units,
+            soft + units * kMakespanUnit};
+}
 
 void ScoreCalculator::updateShadowVariables(TaskAssigningSolution& solution) {
     for (Task& task : solution.tasks) {
@@ -41,35 +46,11 @@ void ScoreCalculator::updateShadowVariables(TaskAssigningSolution& solution) {
 
 Score ScoreCalculator::score(TaskAssigningSolution& solution) {
     updateShadowVariables(solution);
-
-    std::int64_t missingSkillTotal = 0;     // hard[0]  requiredSkillCost
-    std::int64_t unassignedTotal = 0;       // soft[0]  unassignedTasksCost
-    std::int64_t makespanSquaredTotal = 0;  // soft[1]  squaredMakespanCost
-    std::int64_t weightedEndTimeTotal = 0;  // soft[2]  *PriorityTaskEndTimeCost
-
-    for (const Employee& employee : solution.employees) {
-        Minutes employeeEndTime = 0;  // 0 when empty
-        for (int taskIndex : employee.tasks) {
-            const Task& task = solution.tasks[taskIndex];
-            const Minutes endTime = task.startTime + solution.taskDuration(task, task.employee);
-            missingSkillTotal += solution.missingSkillCount(task, task.employee);
-            weightedEndTimeTotal += priorityWeight(task.priority) * endTime;
-            employeeEndTime = endTime;  // the LAST task's end time
-        }
-        // 0 for an employee without tasks.
-        makespanSquaredTotal += employeeEndTime * employeeEndTime;
-    }
-    for (const Task& task : solution.tasks) {
-        if (task.employee < 0) ++unassignedTotal;
-    }
-
-    solution.score = {-missingSkillTotal, -unassignedTotal, -makespanSquaredTotal,
-                      -weightedEndTimeTotal};
+    DecomposedCalculator calculator;
+    addDefaultConstraints(calculator);
+    calculator.rebuild(solution);
+    solution.score = levelScoreOf(calculator);
     return solution.score;
-}
-
-optimaru::Score ScoreCalculator::calculateEngineScore(TaskAssigningSolution& solution) {
-    return toEngineScore(score(solution));
 }
 
 }  // namespace ta

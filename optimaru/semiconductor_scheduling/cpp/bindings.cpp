@@ -59,7 +59,7 @@ int optionOf(const SemiconductorSchedule& schedule, int row, std::int64_t choice
 }
 
 void storeScore(SemiconductorSchedule& schedule, const Score& score) {
-    ScoreCalculator::storeTotals(schedule, ScoreCalculator::rawCosts(schedule));
+    ScoreCalculator::storeTotals(schedule);
     schedule.score = score;
     schedule.scored = true;
 }
@@ -314,7 +314,6 @@ PYBIND11_MODULE(_core, m) {
             "calculate_score",
             [](SemiconductorSchedule& schedule, const py::object& constraints) {
                 ScoreCalculator::prepare(schedule);
-                // The full recompute knows the default set only.
                 if (constraints.is_none()) return ScoreCalculator::score(schedule);
                 DecomposedCalculator calculator;
                 opy::apply_constraints([] { return defaultConstraints(); }, constraints)
@@ -333,11 +332,10 @@ PYBIND11_MODULE(_core, m) {
 
     opy::bind_acceptor_type(m);
 
-    optimaru::python::bind_solver_config(
-            py::class_<Solver::Config>(m, "SolverConfig", py::module_local()))
+    opy::bind_own_moves(opy::bind_solver_config(
+                                py::class_<Solver::Config>(m, "SolverConfig", py::module_local())))
             .def(py::init<>())
             .def_readwrite("custom_moves.share", &Solver::Config::custom_move_probability)
-            .def_readwrite("custom_moves.priority_swap", &Solver::Config::priority_swap_moves)
             .def_readwrite("moves.change_weight", &Solver::Config::change_weight)
             .def_readwrite("moves.swap_weight", &Solver::Config::swap_weight)
             .def_property(
@@ -387,10 +385,12 @@ PYBIND11_MODULE(_core, m) {
                 ScoreCalculator::prepare(schedule);
                 RawItems items;
                 ScoreCalculator::rawCosts(schedule, &items);
-                const std::vector<std::string> names = opy::constraint_names(defaultConstraints());
                 py::dict out;
-                for (std::size_t t = 0; t < names.size(); ++t)
-                    out[py::str(names[t])] = py::cast(items[t]);
+                CatalogConstraints::for_each([&](auto tag) {
+                    using Component = typename decltype(tag)::type;
+                    out[py::str(opy::python_name(Component().name))] =
+                            py::cast(items[termOf<Component>()]);
+                });
                 return out;
             },
             py::arg("schedule"),

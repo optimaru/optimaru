@@ -35,57 +35,18 @@ from .._constraint import Constraint, Level, adopt_spec_classes, select
 from .._constraint import Disruption as Disruption
 from .._scoring import Score, score_costs
 
-# In definition order, the order of the reference docs.
-# isort: off
-from ._constraints.pinned_assignments_cost import PinnedAssignmentsCost
-from ._constraints.forbidden_assignments_cost import ForbiddenAssignmentsCost
-from ._constraints.location_capacity_cost import LocationCapacityCost
-from ._constraints.assignment_cost import AssignmentCost
-from ._constraints.flow_distance_cost import FlowDistanceCost
-from ._constraints.disruption_cost import DisruptionCost
-# isort: on
+# Every spec class and its ready-made instance (``pinned_assignments_cost`` is ``PinnedAssignmentsCost()``), one per file of
+# _constraints/. scripts/catalog.py writes the list.
+from . import _catalog
+from ._catalog import *  # noqa: F403
 
 adopt_spec_classes(globals())
 
-__all__ = [
-    "AssignmentCost",
-    "Constraint",
-    "DisruptionCost",
-    "FlowDistanceCost",
-    "ForbiddenAssignmentsCost",
-    "Level",
-    "LocationCapacityCost",
-    "PinnedAssignmentsCost",
-    "Score",
-    "assignment_cost",
-    "disruption_cost",
-    "flow_distance_cost",
-    "forbidden_assignments_cost",
-    "get_constraints",
-    "location_capacity_cost",
-    "pinned_assignments_cost",
-    "score",
-]
+__all__ = ["Constraint", "Level", "Score", "get_constraints", "score"]
+__all__ += _catalog.__all__
 
-
-#: Ready-made default instances (``flow_distance_cost`` is ``FlowDistanceCost()``).
-pinned_assignments_cost = PinnedAssignmentsCost()
-forbidden_assignments_cost = ForbiddenAssignmentsCost()
-location_capacity_cost = LocationCapacityCost()
-assignment_cost = AssignmentCost()
-flow_distance_cost = FlowDistanceCost()
 
 #: Not a default: it needs a reference plan, ``DisruptionCost(reference=...)``.
-disruption_cost = DisruptionCost()
-
-# The default set, in list_constraints() order.
-_DEFAULTS = (
-    pinned_assignments_cost,
-    forbidden_assignments_cost,
-    location_capacity_cost,
-    assignment_cost,
-    flow_distance_cost,
-)
 
 
 def get_constraints(constraints: list[Constraint] | None = None) -> list[Constraint]:
@@ -100,7 +61,7 @@ def get_constraints(constraints: list[Constraint] | None = None) -> list[Constra
         ]
         get_constraints(picks)
     """
-    return select(constraints, _DEFAULTS)
+    return select(constraints, _catalog.DEFAULTS)
 
 
 def score(costs: dict, constraints: list[Constraint] | None = None) -> Score:

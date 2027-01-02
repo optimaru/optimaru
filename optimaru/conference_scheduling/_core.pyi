@@ -220,6 +220,9 @@ class SolverConfig:
     class CustomMoves(_settings.CustomMoves):
         """``config.custom_moves``: A step's move: your own moves in C++ (`optimaru.moves`), by their share of all steps."""
 
+        # Written by scripts/catalog.py from cpp/*/move/custom/:
+        # End of scripts/catalog.py
+
     custom_moves: CustomMoves
     """A step's move: your own moves in C++ (`optimaru.moves`), by their share of all steps."""
 
@@ -283,11 +286,12 @@ def constraint_costs(
     schedule: ConferenceSchedule, constraints: Iterable[Any] | None = ...
 ) -> dict[str, dict[str, Any]]:
     """Raw cost of every constraint, before weight, exponent, offset and level, in list_constraints() order: {key:
-    {"costs": [total], "weight": float, "exponent": float, "offset": float, "clip": bool, "global": True,
+    {"costs": [...], "weight": float, "exponent": float, "offset": float, "clip": bool, "global": bool,
     "level": "hard" | "soft", "reward": bool, "level_flippable": bool, "name": str, "label": str,
     "default_weight": float, "default_level": str}}.
 
-    "costs" has one total. The three *_diversity_cost rewards have a total <= 0.
+    "costs" has one total for a "global" constraint, which all the defaults are. The *_diversity_cost rewards have a
+    total <= 0.
 
     None = the default constraints. With a pick list, each entry has its pick's knobs, and the k-th pick of a
     name, from the second on, has the key "<name>#<k>". `optimaru.conference_scheduling.constraints.score()`

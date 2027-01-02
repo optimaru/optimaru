@@ -21,32 +21,16 @@ namespace sls {
 // the matches played in it. Unassigned matches belong to no unit and cost nothing.
 //
 // The constraints work on the round index (LeagueSchedule::roundIndexOf), and most compare matches
-// on the same or on adjacent indices, which no single unit has. So three are per round
-// (PerMatchConstraint) and the others are global: RoundIndexPairConstraint sums over pairs of
-// matches, TeamSideRunConstraint prices the home and away runs, and RepeatMatchOnNextDayCost counts
-// each match at most once.
+// on the same or on adjacent indices, which no single unit has. So those that read one match are
+// per round (PerMatchConstraint) and the others are global: RoundIndexPairConstraint sums over
+// pairs of matches, TeamSideRunConstraint prices the home and away runs, and
+// RepeatMatchOnNextDayCost counts each match at most once.
 //
 // ScoreCalculator::prepare must have run. See docs/adding-a-cost.md for a component of your own.
 
 using DecomposedCalculator = optimaru::DecomposedObjective<LeagueSchedule>;
 using ConstraintAssembly = optimaru::ConstraintAssembly<LeagueSchedule>;
 using SlsUnitConstraint = optimaru::UnitConstraint<LeagueSchedule>;
-
-// A component's kDefaultWeight as an integer, for the full recompute in int64. Fails to compile
-// when a default weight is not integral or the component is on another level.
-template <typename Component, optimaru::Level kLevel>
-constexpr std::int64_t fullRecomputeWeight() {
-    static_assert(Component::kDefaultLevel == kLevel,
-                  "the full recompute sums this constraint into another level");
-    constexpr auto weight = static_cast<std::int64_t>(Component::kDefaultWeight);
-    static_assert(weight == Component::kDefaultWeight,
-                  "the full recompute assumes integral default weights");
-    return weight;
-}
-template <typename Component>
-constexpr std::int64_t kHardWeight = fullRecomputeWeight<Component, optimaru::Level::Hard>();
-template <typename Component>
-constexpr std::int64_t kSoftWeight = fullRecomputeWeight<Component, optimaru::Level::Soft>();
 
 namespace detail {
 
@@ -226,7 +210,7 @@ private:
     std::vector<double> matchCost_;
 };
 
-// Base of the three constraints that read one match and its round. The subclass writes matchCost();
+// Base of the constraints that read one match and its round. The subclass writes matchCost();
 // the cost of a round and its O(1) delta follow from it.
 struct PerMatchConstraint : SlsUnitConstraint, MatchTerm {
     using SlsUnitConstraint::SlsUnitConstraint;
@@ -379,7 +363,7 @@ private:
     std::int64_t total_ = 0;
 };
 
-// Base of the two run constraints: the matches per (team, round index) in an optimaru::RunRows,
+// Base of the run constraints: the matches per (team, round index) in an optimaru::RunRows,
 // which prices only the run through an index that became occupied or empty.
 struct TeamSideRunConstraint : optimaru::MemberChangeGlobalConstraint<LeagueSchedule> {
     using MemberChangeGlobalConstraint::MemberChangeGlobalConstraint;

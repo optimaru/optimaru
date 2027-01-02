@@ -1,5 +1,5 @@
-#ifndef ST_MOVE_CUSTOM_KEMPE_CHAIN_HPP
-#define ST_MOVE_CUSTOM_KEMPE_CHAIN_HPP
+#ifndef ST_MOVE_CUSTOM_KEMPE_CHAIN_MOVE_HPP
+#define ST_MOVE_CUSTOM_KEMPE_CHAIN_MOVE_HPP
 
 #include <algorithm>
 #include <memory>
@@ -57,8 +57,24 @@ private:
     }
 };
 
-using KempeChainMove = optimaru::KempeChainMove<Timetable, SharedClassOrTeacher>;
+class KempeChainMove final : public optimaru::KempeChainMove<Timetable, SharedClassOrTeacher> {
+public:
+    static constexpr const char* kSetting = "kempe_chain";
+    static constexpr bool kDefaultOn = true;
+    static constexpr const char* kDescription =
+            "two slots trade a chain of lessons that share a class "
+            "or a teacher, so that nobody is in two places.";
+    // Half the share of a move of weight 1.
+    static constexpr double kWeight = 0.5;
+
+    template <typename Context>
+    static std::unique_ptr<KempeChainMove> from(const Context& context) {
+        return std::make_unique<KempeChainMove>(
+                SharedClassOrTeacher(context.calculator, context.allowedSlots));
+    }
+    using optimaru::KempeChainMove<Timetable, SharedClassOrTeacher>::KempeChainMove;
+};
 
 }  // namespace st::canon
 
-#endif  // ST_MOVE_CUSTOM_KEMPE_CHAIN_HPP
+#endif  // ST_MOVE_CUSTOM_KEMPE_CHAIN_MOVE_HPP

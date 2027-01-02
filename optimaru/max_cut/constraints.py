@@ -35,62 +35,15 @@ from .._constraint import Constraint, Level, adopt_spec_classes, select
 from .._constraint import Disruption as Disruption
 from .._scoring import Score, score_costs
 
-# In definition order, the order of the reference docs.
-# isort: off
-from ._constraints.fixed_partition_cost import FixedPartitionCost
-from ._constraints.same_partition_pairs_cost import SamePartitionPairsCost
-from ._constraints.different_partition_pairs_cost import DifferentPartitionPairsCost
-from ._constraints.partition_size_bounds_cost import PartitionSizeBoundsCost
-from ._constraints.partition_imbalance_cost import PartitionImbalanceCost
-from ._constraints.cut_weight_cost import CutWeightCost
-from ._constraints.disruption_cost import DisruptionCost
-# isort: on
+# Every spec class and its ready-made instance (``fixed_partition_cost`` is ``FixedPartitionCost()``), one per file of
+# _constraints/. scripts/catalog.py writes the list.
+from . import _catalog
+from ._catalog import *  # noqa: F403
 
 adopt_spec_classes(globals())
 
-__all__ = [
-    "Constraint",
-    "CutWeightCost",
-    "DifferentPartitionPairsCost",
-    "DisruptionCost",
-    "FixedPartitionCost",
-    "Level",
-    "PartitionImbalanceCost",
-    "PartitionSizeBoundsCost",
-    "SamePartitionPairsCost",
-    "Score",
-    "cut_weight_cost",
-    "different_partition_pairs_cost",
-    "disruption_cost",
-    "fixed_partition_cost",
-    "get_constraints",
-    "partition_imbalance_cost",
-    "partition_size_bounds_cost",
-    "same_partition_pairs_cost",
-    "score",
-]
-
-
-#: Ready-made default instances (``cut_weight_cost`` is ``CutWeightCost()``).
-fixed_partition_cost = FixedPartitionCost()
-same_partition_pairs_cost = SamePartitionPairsCost()
-different_partition_pairs_cost = DifferentPartitionPairsCost()
-partition_size_bounds_cost = PartitionSizeBoundsCost()
-partition_imbalance_cost = PartitionImbalanceCost()
-cut_weight_cost = CutWeightCost()
-
-#: Not a default: pick it with a reference plan, ``DisruptionCost(reference=...)``.
-disruption_cost = DisruptionCost()
-
-# The default set, in list_constraints() order.
-_DEFAULTS = (
-    fixed_partition_cost,
-    same_partition_pairs_cost,
-    different_partition_pairs_cost,
-    partition_size_bounds_cost,
-    partition_imbalance_cost,
-    cut_weight_cost,
-)
+__all__ = ["Constraint", "Level", "Score", "get_constraints", "score"]
+__all__ += _catalog.__all__
 
 
 def get_constraints(constraints: list[Constraint] | None = None) -> list[Constraint]:
@@ -105,7 +58,7 @@ def get_constraints(constraints: list[Constraint] | None = None) -> list[Constra
         ]
         get_constraints(picks)
     """
-    return select(constraints, _DEFAULTS)
+    return select(constraints, _catalog.DEFAULTS)
 
 
 def score(costs: dict, constraints: list[Constraint] | None = None) -> Score:

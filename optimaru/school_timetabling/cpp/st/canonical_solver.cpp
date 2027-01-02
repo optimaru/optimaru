@@ -8,10 +8,6 @@
 
 #include "st/canonical_constraints.hpp"
 #include "st/score/calculation/canonical_score_calculator.hpp"
-#include "st/move/custom/reassign.hpp"
-#include "st/move/custom/kempe_chain.hpp"
-#include "st/move/custom/smart_class_swap.hpp"
-#include "st/move/custom/unassign.hpp"
 #include "optimaru/solver.hpp"
 #include "optimaru/settings.hpp"
 #include "optimaru/utils/random.hpp"
@@ -24,9 +20,6 @@
 namespace st::canon {
 
 namespace {
-
-// Half the share of a move of weight 1.
-constexpr double kKempeChainWeight = 0.5;
 
 // What the custom moves need after configureEngine().
 struct GuidedSetup {
@@ -123,40 +116,6 @@ bool allowsUnassigned(const DecomposedCalculator& calculator) {
     return true;
 }
 
-// The use case's own moves (in Python: config.custom_moves), entries of the step's move table
-// (core/optimaru/move/move_table.hpp). To add one: write it in move/custom/ and register it here,
-// behind a switch of the Config.
-void registerMoves(optimaru::Solver<Timetable>& engine, const Solver::Config& config,
-                   const GuidedSetup& setup, const DecomposedCalculator& calculator) {
-    if (config.smart_class_swap_moves) {
-        engine.add_move_operator(std::make_unique<SmartClassSwapMove>(
-                setup.lessonsOfClass, *setup.classOf, setup.allowedSlots,
-                config.smart_class_swap_candidates, calculator));
-    }
-    if (config.kempe_chain_moves) {
-        engine.add_move_operator(std::make_unique<KempeChainMove>(
-                                         SharedClassOrTeacher(calculator, setup.allowedSlots)),
-                                 kKempeChainWeight);
-    }
-    if (allowsUnassigned(calculator)) {
-        engine.add_move_operator(std::make_unique<UnassignMove>(calculator));
-        // Without it too many lessons stay out: only a random change would put one back.
-        engine.add_move_operator(
-                std::make_unique<ReassignMove>(setup.allowedSlots, config.reassign_candidates));
-    }
-}
-
-// The default assembly with the soft weights of the config.
-ConstraintAssembly weightedDefaults(const ObjectiveWeights& weights) {
-    return std::move(defaultConstraints()
-                             .weight("teacherGapCost", weights.teacherGapCost)
-                             .weight("teacherWorkdayCost", weights.teacherWorkdayCost)
-                             .weight("teacherFreeDayCost", weights.teacherFreeDayCost)
-                             .weight("classGapCost", weights.classGapCost)
-                             .weight("avoidedPeriodCost", weights.avoidedPeriodCost)
-                             .weight("nonPreferredPeriodCost", weights.nonPreferredPeriodCost));
-}
-
 }  // namespace
 
 void Solver::solve(Timetable& table) {
@@ -178,11 +137,8 @@ void Solver::solve(Timetable& table) {
     }
 
     DecomposedCalculator calculator;
-    weightedDefaults(config_.weights).into(calculator);
+    defaultConstraints(config_.weights).into(calculator);
     solve(table, calculator);
-
-    // The final score: a full recompute on the best solution.
-    table.score = ScoreCalculator::score(table, config_.weights);
 }
 
 void Solver::solve(Timetable& table, optimaru::DecomposedObjective<Timetable>& calculator) {
@@ -210,7 +166,10 @@ void Solver::solve(Timetable& table, optimaru::DecomposedObjective<Timetable>& c
 
     optimaru::Solver<Timetable> engine(std::move(engineConfig));
     if (config_.stop_flag) engine.share_stop_flag(config_.stop_flag);
-    registerMoves(engine, config_, setup, calculator);
+    optimaru::add_own_moves(
+            engine, config_,
+            MoveContext{config_, table, calculator, setup.allowedSlots, *setup.classOf,
+                        setup.lessonsOfClass, allowsUnassigned(calculator)});
     engine.solve(table, calculator);
 
     // Score the best solution with the caller's assembly. The calculator stays on it, so

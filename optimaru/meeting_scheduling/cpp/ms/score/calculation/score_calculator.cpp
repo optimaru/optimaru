@@ -163,132 +163,13 @@ void ScoreCalculator::prepare(MeetingSchedule& schedule) {
     schedule.prepared = true;
 }
 
-// kHardWeight / kMediumWeight / kSoftWeight check that each default weight is integral and on the
-// level it is added to.
-std::int64_t Breakdown::hardTotal() const {
-    return kHardWeight<RoomConflictCost> * roomConflictCost +
-           kHardWeight<OvertimeCost> * overtimeCost +
-           kHardWeight<RequiredAttendanceConflictCost> * requiredAttendanceConflictCost +
-           kHardWeight<RoomCapacityCost> * roomCapacityCost +
-           kHardWeight<DayCrossingCost> * dayCrossingCost;
-}
-
-std::int64_t Breakdown::mediumTotal() const {
-    return kMediumWeight<RequiredAndPreferredAttendanceConflictCost> *
-                   requiredAndPreferredAttendanceConflictCost +
-           kMediumWeight<PreferredAttendanceConflictCost> * preferredAttendanceConflictCost;
-}
-
-std::int64_t Breakdown::softTotal() const {
-    return kSoftWeight<MeetingEndTimeCost> * meetingEndTimeCost +
-           kSoftWeight<ConsecutiveMeetingsCost> * consecutiveMeetingsCost +
-           kSoftWeight<MeetingOverlapCost> * meetingOverlapCost +
-           kSoftWeight<LargerRoomCapacityCost> * largerRoomCapacityCost +
-           kSoftWeight<RoomChangeCost> * roomChangeCost;
-}
-
-Breakdown ScoreCalculator::computeBreakdown(MeetingSchedule& schedule) {
-    prepare(schedule);
-    Breakdown b;
-    const int assignmentCount = static_cast<int>(schedule.meetingAssignments.size());
-
-    // Constraints on one meeting.
-    for (const MeetingAssignment& assignment : schedule.meetingAssignments) {
-        if (assignment.grainRoom < 0) continue;  // unassigned: contributes nothing
-        const int pos = schedule.timeGrainPosOf(assignment.grainRoom);
-        const int room = schedule.roomIndexOf(assignment.grainRoom);
-        const Meeting& meeting = schedule.meetings[assignment.meeting];
-        const int startIndex = schedule.timeGrains[pos].grainIndex;
-        const int lastIndex = startIndex + meeting.durationInGrains - 1;
-        const int lastOffset = lastIndex - schedule.grainIndexBase;
-
-        if (schedule.grainCountAtOffset(lastOffset) == 0) b.overtimeCost += lastIndex;
-        const int shortage =
-                schedule.requiredCapacityOf[assignment.meeting] - schedule.rooms[room].capacity;
-        if (shortage > 0) b.roomCapacityCost += shortage;
-        // The grains at the last index on another day than the start.
-        b.dayCrossingCost +=
-                schedule.grainCountAtOffset(lastOffset) -
-                schedule.grainCountAtOffsetOnDay(lastOffset, schedule.timeGrains[pos].dayOfYear);
-        b.meetingEndTimeCost += lastIndex;
-        b.largerRoomCapacityCost += schedule.largerRoomPenalty[room];
-        // A person listed twice in one meeting conflicts over its whole duration.
-        b.requiredAttendanceConflictCost +=
-                schedule.selfRequiredPairs[assignment.meeting] * meeting.durationInGrains;
-        b.preferredAttendanceConflictCost +=
-                schedule.selfPreferredPairs[assignment.meeting] * meeting.durationInGrains;
-        b.requiredAndPreferredAttendanceConflictCost +=
-                schedule.selfRequiredPreferred[assignment.meeting] * meeting.durationInGrains;
-    }
-
-    // Pairs of meetings.
-    for (int i = 0; i < assignmentCount; ++i) {
-        const MeetingAssignment& left = schedule.meetingAssignments[i];
-        if (left.grainRoom < 0) continue;
-        const int startI = schedule.timeGrains[schedule.timeGrainPosOf(left.grainRoom)].grainIndex;
-        const int durationI = schedule.meetings[left.meeting].durationInGrains;
-        const int roomI = schedule.roomIndexOf(left.grainRoom);
-        for (int j = i + 1; j < assignmentCount; ++j) {
-            const MeetingAssignment& right = schedule.meetingAssignments[j];
-            if (right.grainRoom < 0) continue;
-            const int startJ =
-                    schedule.timeGrains[schedule.timeGrainPosOf(right.grainRoom)].grainIndex;
-            const int durationJ = schedule.meetings[right.meeting].durationInGrains;
-            const std::int64_t overlap =
-                    overlapGrains(startI, startI + durationI, startJ, startJ + durationJ);
-            if (overlap > 0) {
-                b.meetingOverlapCost += overlap;
-                if (roomI == schedule.roomIndexOf(right.grainRoom)) b.roomConflictCost += overlap;
-            }
-            // At most one of the two can hold.
-            if (startI + durationI == startJ) ++b.consecutiveMeetingsCost;
-            if (startJ + durationJ == startI) ++b.consecutiveMeetingsCost;
-        }
-    }
-
-    // Pairs of meetings with an attendee in common.
-    for (const ConflictArc& arc : schedule.conflictArcs) {
-        const int i = schedule.assignmentOfMeeting[arc.meeting1];
-        const int j = schedule.assignmentOfMeeting[arc.meeting2];
-        if (i < 0 || j < 0) continue;
-        const MeetingAssignment& left = schedule.meetingAssignments[i];
-        const MeetingAssignment& right = schedule.meetingAssignments[j];
-        if (left.grainRoom < 0 || right.grainRoom < 0) continue;
-        const int posI = schedule.timeGrainPosOf(left.grainRoom);
-        const int posJ = schedule.timeGrainPosOf(right.grainRoom);
-        const int startI = schedule.timeGrains[posI].grainIndex;
-        const int startJ = schedule.timeGrains[posJ].grainIndex;
-        const int durationI = schedule.meetings[arc.meeting1].durationInGrains;
-        const int durationJ = schedule.meetings[arc.meeting2].durationInGrains;
-        const std::int64_t overlap =
-                overlapGrains(startI, startI + durationI, startJ, startJ + durationJ);
-        if (overlap > 0) {
-            b.requiredAttendanceConflictCost += arc.requiredWeight * overlap;
-            b.preferredAttendanceConflictCost += arc.preferredWeight * overlap;
-            b.requiredAndPreferredAttendanceConflictCost +=
-                    (arc.reqPrefForward + arc.reqPrefReverse) * overlap;
-        }
-        // The later meeting starts at most 2 grains after the earlier one ends, in another room.
-        // Meetings that start together have no order and cost nothing.
-        if (schedule.roomIndexOf(left.grainRoom) != schedule.roomIndexOf(right.grainRoom)) {
-            const int order =
-                    compareTimeGrains(schedule.timeGrains[posI], schedule.timeGrains[posJ]);
-            if (order != 0) {
-                const int firstStart = order < 0 ? startI : startJ;
-                const int firstDuration = order < 0 ? durationI : durationJ;
-                const int secondStart = order < 0 ? startJ : startI;
-                if (secondStart - firstDuration - firstStart <= 2)
-                    b.roomChangeCost += arc.attendanceWeight;
-            }
-        }
-    }
-    return b;
-}
-
 Score ScoreCalculator::score(MeetingSchedule& schedule) {
-    const Score score = toScore(computeBreakdown(schedule));
-    schedule.score = score;
-    return score;
+    prepare(schedule);
+    DecomposedCalculator calculator;
+    addDefaultConstraints(calculator);
+    calculator.rebuild(schedule);
+    schedule.score = calculator.score();
+    return schedule.score;
 }
 
 }  // namespace ms
