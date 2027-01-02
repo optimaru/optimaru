@@ -24,7 +24,7 @@ The example is `nonRenewableResourceUsageCost`: what the chosen execution modes 
 - A **unit** is one value of that number, and its **members** are the allocations that hold it. No constraint here is a sum over units: all are **global**, with one raw total for the schedule.
 - Every solve searches on an **assembly**, one component per constraint (`cpp/pjs/score/constraint/`): the default one, `defaultConstraints()`, or the ones you pass as `constraints=`.
 - They read one shared context, `ScheduleDates` ([`schedule_dates.hpp`](../../../optimaru/project_job_scheduling/cpp/pjs/score/constraint/schedule_dates.hpp)). It keeps the dates and the totals of the default constraints, and after a move it recomputes only the jobs that really shift.
-- The full recompute, `ScoreCalculator::score()` in `cpp/pjs/score/calculation/score_calculator.cpp`, scores a finished schedule with the same components, built from nothing. The tests compare the incremental score with it.
+- The full recompute, `ScoreCalculator::score()` in `cpp/pjs/score/calculation/score_calculator.cpp`, scores a finished schedule with the same components, built from nothing. The tests compare the incremental score with it, and the default one with an independent scorer, [`pjs_reference.hpp`](../../../tests/project_job_scheduling/cpp/pjs_reference.hpp).
 
 ## 1. Change a constraint that exists
 
@@ -302,6 +302,7 @@ private:
 Do this when every solve should use the constraint. Set the weight in the component: `static constexpr double kDefaultWeight = 1.0;`. What states a score at the defaults changes with it:
 
 - Expected scores of every schedule that takes from a stock, in `tests/project_job_scheduling/cpp/` and in the Python tests.
+- The independent scorer, `tests/project_job_scheduling/cpp/pjs_reference.hpp`, which `pjs_plugin_test` compares the default score with on random schedules: add the cost there, written out without the component.
 - The constraint table in [README.md](README.md), the C++ comments and the Python docstrings.
 - The published results of [`benchmarks/project-job-scheduling`](../../../benchmarks/project-job-scheduling) and `CHANGELOG.md`. The CP-SAT model of the benchmark stays as it is, because [external-solver](https://github.com/optimaru/external-solver) is frozen. Say so in the pull request: the benchmark then compares two objectives.
 
@@ -362,6 +363,7 @@ Against CP-SAT: `uv run project-job-scheduling-compare --seconds 10 --workers 8`
 | `_catalog.py` | rewritten by the build | | | |
 | `tests/project_job_scheduling/test_<subject>_cost.py` | | new | | expected scores |
 | `docs/use-cases/project-job-scheduling/README.md`, `CHANGELOG.md` | | a row, a line | | defaults |
+| `tests/project_job_scheduling/cpp/pjs_reference.hpp` | | | | the cost |
 | the other tests in `tests/project_job_scheduling/` | | | | expected scores |
 | `benchmarks/project-job-scheduling` | | | | results |
 

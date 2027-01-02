@@ -17,6 +17,7 @@
 #include "pjs/score/calculation/score_calculator.hpp"
 #include "pjs/solver.hpp"
 #include "pjs_fixtures.hpp"
+#include "pjs_reference.hpp"
 #include "optimaru/solution/editor.hpp"
 
 using namespace pjs;
@@ -46,6 +47,41 @@ std::vector<std::vector<double>> unitCosts(const DecomposedCalculator& calculato
     return costs;
 }
 
+// The default assembly == the independent scorer, on random plans with some left unassigned.
+void verifyAssemblyParity() {
+    std::printf("== Default assembly == the reference ==\n");
+    ProjectJobSchedule s = buildRandomInstance(/*projects*/ 2,
+                                               /*standardPerProject*/ 6,
+                                               /*seed*/ 7,
+                                               /*delayRangeSize*/ 12);
+    ScoreCalculator::prepare(s);
+
+    DecomposedCalculator calculator;
+    addDefaultConstraints(calculator);
+
+    std::mt19937_64 rng(99);
+    std::uniform_real_distribution<double> unit(0.0, 1.0);
+    int mismatches = 0;
+    const int rounds = 300;
+    for (int round = 0; round < rounds; ++round) {
+        for (int a = 0; a < s.allocationCount(); ++a) {
+            if (s.jobTypeOf(a) != JobType::STANDARD) continue;  // sources/sinks stay preassigned
+            s.allocations[a].modeDelay =
+                    unit(rng) < 0.10 ? -1 : static_cast<int>(rng() % s.value_count());
+        }
+        const Score plugin = scoreWith(calculator, s);
+        const Score expected = reference::score(s);
+        if (!(plugin == expected)) {
+            if (++mismatches <= 3) {
+                std::printf("  MISMATCH @round %d: plugin=%s expected=%s\n", round,
+                            plugin.str().c_str(), expected.str().c_str());
+            }
+        }
+    }
+    check(mismatches == 0, std::to_string(rounds) + " random assignments score identically");
+    std::printf("\n");
+}
+
 // A random walk of changes, swaps and unassignments through the Editor: the score and every raw
 // cost equal those of an assembly built from nothing.
 void verifyIncremental() {
@@ -68,6 +104,7 @@ void verifyIncremental() {
 
     int mismatches = 0;
     int costMismatches = 0;
+    int referenceMismatches = 0;
     const int steps = 3000;
     for (int step = 0; step < steps; ++step) {
         if (unit(rng) < 0.75) {
@@ -95,10 +132,13 @@ void verifyIncremental() {
             std::printf("  MISMATCH @step %d: incremental=%s full=%s\n", step,
                         incremental.str().c_str(), full.str().c_str());
         }
+        ProjectJobSchedule copy = shadow;
+        if (!(ScoreCalculator::score(copy) == reference::score(copy))) ++referenceMismatches;
         if (unitCosts(calculator) != unitCosts(fresh)) ++costMismatches;
     }
     check(mismatches == 0, std::to_string(steps) + " random moves, incremental == full recompute");
     check(costMismatches == 0, "and so is every raw cost");
+    check(referenceMismatches == 0, "the default score == the reference after each move");
     std::printf("\n");
 }
 
@@ -856,6 +896,7 @@ void verifyRepeatsAndOffsets() {
 }  // namespace
 
 int main() {
+    verifyAssemblyParity();
     verifyIncremental();
     verifySharedDates();
     verifyPartialAssemblies();
