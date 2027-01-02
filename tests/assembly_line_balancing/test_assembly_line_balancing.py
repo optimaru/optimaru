@@ -43,15 +43,6 @@ def test_zoning_and_station_domain_costs_match_manual_values():
     assert costs["same_station_groups_cost"] == [1]
     assert costs["different_station_pairs_cost"] == [0, 0]
     assert costs["task_precedence_cost"] == [1]
-    assert {name: sum(values) for name, values in costs.items()} == {
-        "station_capacity_cost": 0,
-        "task_precedence_cost": 1,
-        "max_stations_cost": 1,
-        "task_station_bounds_cost": 0,
-        "fixed_task_stations_cost": 1,
-        "forbidden_task_stations_cost": 1,
-        "same_station_groups_cost": 1,
-        "different_station_pairs_cost": 0,
-        "used_stations_cost": 2,
-        "workload_imbalance_cost": 0,
-    }
+    assert costs["station_capacity_cost"] == costs["task_station_bounds_cost"] == [0, 0]
+    assert costs["used_stations_cost"] == [2]
+    assert costs["workload_imbalance_cost"] == [0]

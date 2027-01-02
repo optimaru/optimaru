@@ -228,22 +228,21 @@ class SolverConfig:
         """
 
         share: float
-        """Share of the steps left by the built-in strategies that CloseBoxMove, OpenBoxMove, SwapBoxMove and the
-        small moves (change, swap) divide equally (1 = all of them).
+        """Share of the steps left by the built-in strategies that these moves and the small moves (change, swap) divide
+        equally (1 = all of them).
         """
+        # Written by scripts/catalog.py from cpp/*/move/custom/:
         close_box: bool
-        """CloseBoxMove: take one size out of use and send its parcels to the cheapest remaining size that takes
-        them.
+        """CloseBoxMove: take one size out of use and send its parcels to the cheapest remaining size that takes them.
         """
         open_box: bool
         """OpenBoxMove: put one more size into use and pull in every parcel it serves cheaper. No move at
         max_box_types.
         """
         swap_box: bool
-        """SwapBoxMove: open a size and close another in one step, three times in four the one whose closing costs
-        the least. At max_box_types it is the only way to another set of sizes.
+        """SwapBoxMove: open a size and close another in one step, three times in four the one whose closing costs the
+        least. At max_box_types it is the only way to another set of sizes.
         """
-        # Written by scripts/catalog.py from cpp/*/move/custom/:
         # End of scripts/catalog.py
 
     custom_moves: CustomMoves

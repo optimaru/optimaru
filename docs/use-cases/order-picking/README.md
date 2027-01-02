@@ -113,7 +113,7 @@ Weights, `exponent`, `offset`, `clip` and picking a constraint twice work as in 
 from optimaru.order_picking.constraints import DistanceFromPreviousPickTaskCost, get_constraints
 
 solution = op.solve(request, time_limit_seconds=2, constraints=[
-    *get_constraints(),                                                     # the four, as they are
+    *get_constraints(),                                                     # the defaults, as they are
     DistanceFromPreviousPickTaskCost(weight=0.1, exponent=2, offset=100),   # + 0.1 x (meters beyond 100)^2
 ])
 ```
@@ -122,7 +122,7 @@ solution = op.solve(request, time_limit_seconds=2, constraints=[
 
 - **Start**: each item goes where it adds the least cost, one after the other. An initial solution is kept, and only the rest is placed.
 - **Moves**: relocate an item, swap two, reverse a stretch (2-opt), move a short segment (Or-opt), swap the tails of two routes, and `OrderConsolidateMove`. Half of the partners are drawn from the 24 nearest items.
-- **`OrderConsolidateMove`** (`custom_moves.order_consolidate`, on by default) gathers a split order onto one trolley, and moves or swaps whole orders once none is split. It needs at least one of the four default constraints in your picks.
+- **`OrderConsolidateMove`** (`custom_moves.order_consolidate`, on by default) gathers a split order onto one trolley, and moves or swaps whole orders once none is split. It needs at least one of the default constraints in your picks.
 - **When it stalls**: after 50,000 steps without progress (`perturbation.unimproved_steps`; the wait doubles from one time to the next, [up to a limit](../../how-it-solves.md#4-search-stalled)), a large part of the plan is taken out and placed again.
 
 ## Enterprise constraints
@@ -173,11 +173,11 @@ To replan with few changes, pick `DisruptionCost(reference=solution)` next to th
 | `model/domain.hpp` | the problem, `Warehouse`, `calculateDistance(warehouse, start, end)` and the `optimaru::SolutionTraits` (**sequence** shape: a trolley's `pickTaskIndices` is the decision) |
 | `model/layout.hpp` | `makeGridWarehouse` and `makeNamedWarehouse`, which check their numbers; `checkLayout`; `ActiveDistances`, the distance table a solve reads (on a grid up to 2,048 distinct locations; beyond that distances are computed) |
 | `model/demo_data.cpp` | the demo warehouse (seed 37: 37 products, 8 orders, 5 trolleys of 4 buckets of 48,000 cm3) |
-| `score/constraint/` | one component per constraint. `trolley_loads.hpp` holds `TrolleyLoads`, the walk and the orders of every trolley, which the four read together |
-| `constraints.hpp` | `defaultConstraints()`: the default set, which is also the `constraint_info()` catalog |
-| `score/calculation/score_calculator.cpp` | the full recompute, the reference the components are checked against; the derived fields of a pick task |
-| `move/custom/order_consolidate_move.hpp` | `OrderConsolidateMove`, the template for a move of your own |
-| `solver.cpp` | the engine setup; register your move in `registerMoves`. To place items in another order than their index, set `engineConfig.construction.difficulty` in `buildEngineConfig` |
+| `score/constraint/` | one component per constraint. `trolley_loads.hpp` holds `TrolleyLoads`, the walk and the orders of every trolley, which the default ones read together |
+| `constraints.hpp` | `defaultConstraints()`: the default set, made from these files, which is also the `constraint_info()` catalog |
+| `score/calculation/score_calculator.cpp` | the score of a finished plan built from nothing, and the derived fields of a pick task |
+| `move/custom/` | one move per file, each with its switch in `custom_moves`. Copy `order_consolidate_move.hpp` for a move of your own: the build registers it, and `op_plugin_test` checks its scores |
+| `solver.cpp` | the engine setup. To place items in another order than their index, set `engineConfig.construction.difficulty` in `buildEngineConfig` |
 
 `Solver::solve(solution, calculator)` solves with an assembly of your own. It runs one start: `parallel_solver_count` does not apply.
 

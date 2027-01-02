@@ -430,12 +430,11 @@ PYBIND11_MODULE(_core, m) {
           py::arg("container_count") = 4, py::arg("random_seed") = 37,
           "The demo pallets (deterministic for a given random_seed).");
 
-    optimaru::python::bind_solver_config(
-            py::class_<Solver::Config>(m, "SolverConfig", py::module_local()))
+    opy::bind_own_moves(opy::bind_solver_config(
+                                py::class_<Solver::Config>(m, "SolverConfig", py::module_local())))
             .def(py::init<>())
             .def_readwrite("construction.first_fit_decreasing",
                            &Solver::Config::first_fit_decreasing)
-            .def_readwrite("custom_moves.empty_container", &Solver::Config::empty_container_moves)
             .def_property(
                     "custom_moves.empty_container_candidates",
                     [](const Solver::Config& c) { return c.empty_container_candidates; },
@@ -445,9 +444,6 @@ PYBIND11_MODULE(_core, m) {
                                     "custom_moves.empty_container_candidates must be positive");
                         c.empty_container_candidates = count;
                     })
-            .def_readwrite("custom_moves.repack", &Solver::Config::repack_moves)
-            .def_readwrite("custom_moves.stop_order", &Solver::Config::stop_order_moves)
-            .def_readwrite("custom_moves.switch_container", &Solver::Config::switch_container_moves)
             .def_readwrite("moves.relocate_weight", &Solver::Config::relocate_weight)
             .def_readwrite("moves.list_swap_weight", &Solver::Config::list_swap_weight)
             .def_readwrite("moves.two_opt_weight", &Solver::Config::two_opt_weight)

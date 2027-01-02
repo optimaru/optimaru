@@ -15,7 +15,7 @@ from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-#: In the engine's catalog order.
+#: The constraints with a reference.
 REFERENCE_NAMES = (
     "station_capacity",
     "task_precedence",

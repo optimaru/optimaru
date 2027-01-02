@@ -24,8 +24,12 @@ namespace {
 
 using optimaru::testing::throwsInvalid;
 
-std::map<std::string, double> recomputedTotals(AssemblyLineBalancingProblem& p) {
-    return namedTotals(ScoreCalculator::rawCosts(p));
+// The defaults, one that is off by default at `weight`.
+ConstraintAssembly everyConstraint(double weight = 1.0) {
+    ConstraintAssembly assembly = defaultConstraints();
+    for (const auto& row : defaultConstraints().info())
+        if (!row.default_enabled) assembly.weight(row.name, weight);
+    return assembly;
 }
 
 std::vector<double> unit_costs(AssemblyLineBalancingProblem p, const std::string& name) {
@@ -48,37 +52,15 @@ Score scoreWith(ConstraintAssembly assembly, AssemblyLineBalancingProblem p) {
     return calculator.score();
 }
 
-void verifyAssemblyParity() {
-    std::printf("== (a) Default assembly == full recompute ==\n");
-    int scoreMismatches = 0;
-    int totalMismatches = 0;
-    std::mt19937_64 rng(2024);
-    for (int round = 0; round < 500; ++round) {
-        AssemblyLineBalancingProblem p = randomInstance(3 + round % 12, 1000 + round);
-        ScoreCalculator::prepare(p);
-        // Stations anywhere in [-1, V - 1].
-        for (Task& t : p.tasks) t.station = static_cast<int>(rng() % (p.stationCount + 1)) - 1;
-        DecomposedCalculator calculator;
-        addDefaultConstraints(calculator);
-        calculator.rebuild(p);
-        const Score plugin = calculator.score();
-        AssemblyLineBalancingProblem shadow = p;
-        const Score full = ScoreCalculator::score(shadow);
-        if (!(plugin == full) && ++scoreMismatches <= 3)
-            std::printf("  SCORE MISMATCH round %d: plugin=%s full=%s\n", round,
-                        plugin.str().c_str(), full.str().c_str());
-        if (assemblyTotals(calculator) != recomputedTotals(shadow) && ++totalMismatches <= 3)
-            std::printf("  TOTALS MISMATCH round %d\n", round);
-        if (calculator.constraint_costs().size() != kNames.size()) ++totalMismatches;
-    }
-    check(scoreMismatches == 0, "500 random assignments: plugin score == full recompute");
-    check(totalMismatches == 0,
-          "500 random assignments: every raw total == ScoreCalculator::rawCosts");
-    std::printf("\n");
+// The walk's assembly: a shaped unit, a shaped global and the opt-in costs at a weight.
+ConstraintAssembly walkAssembly(double optInWeight) {
+    ConstraintAssembly assembly = everyConstraint(optInWeight);
+    assembly.exponent("stationCapacityCost", 2.0).exponent("sameStationGroupsCost", 2.0);
+    return assembly;
 }
 
 void verifyIncremental() {
-    std::printf("== (b) Plugin incremental == full recompute ==\n");
+    std::printf("== (a) Plugin incremental == full recompute ==\n");
     int mismatches = 0;
     int totalMismatches = 0;
     int printBudget = 3;
@@ -87,15 +69,10 @@ void verifyIncremental() {
         AssemblyLineBalancingProblem p = randomInstance(12 + static_cast<int>(seed), seed);
         ScoreCalculator::prepare(p);
         DecomposedCalculator calculator;
-        // Workload switched on, a shaped unit and a shaped global. The last two seeds keep workload
-        // at weight 0: it gets no changes then, and its raw total comes from the reset of
-        // constraint_costs().
-        const double workloadWeight = seed <= 6 ? 2 : 0;
-        defaultConstraints()
-                .weight("workloadImbalanceCost", workloadWeight)
-                .exponent("stationCapacityCost", 2.0)
-                .exponent("sameStationGroupsCost", 2.0)
-                .into(calculator);
+        // The last two seeds keep the opt-in costs at weight 0: a global gets no changes then, and
+        // its raw total comes from the reset of constraint_costs().
+        const double optInWeight = seed <= 6 ? 2 : 0;
+        walkAssembly(optInWeight).into(calculator);
         optimaru::Editor<AssemblyLineBalancingProblem> editor(p, calculator);
         std::mt19937_64 rng(500 + seed);
         std::uniform_real_distribution<double> unit(0.0, 1.0);
@@ -127,11 +104,7 @@ void verifyIncremental() {
             const Score incremental = editor.score();
             AssemblyLineBalancingProblem shadow = p;
             DecomposedCalculator fresh;
-            defaultConstraints()
-                    .weight("workloadImbalanceCost", workloadWeight)
-                    .exponent("stationCapacityCost", 2.0)
-                    .exponent("sameStationGroupsCost", 2.0)
-                    .into(fresh);
+            walkAssembly(optInWeight).into(fresh);
             fresh.rebuild(shadow);
             const Score full = fresh.score();
             if (!(incremental == full) && ++mismatches <= 3)
@@ -154,7 +127,7 @@ void verifyIncremental() {
 }
 
 void verifyPartialAssemblies() {
-    std::printf("== (c) Partial assemblies ==\n");
+    std::printf("== (b) Partial assemblies ==\n");
     const std::map<std::string, std::int64_t> hardRaw = {
             {"stationCapacityCost", 1},   {"taskPrecedenceCost", 1},
             {"maxStationsCost", 1},       {"taskStationBoundsCost", 2},
@@ -178,7 +151,7 @@ void verifyPartialAssemblies() {
 
 // Overrides, by hand on fixture H.
 void verifyOverrides() {
-    std::printf("== (d) Overrides ==\n");
+    std::printf("== (c) Overrides ==\n");
     check(sameScore(scoreWith(defaultConstraints().weight("workloadImbalanceCost", 2), fixtureH()),
                     Score{-10, -9.0}),
           "workload weight 2: -3 - 2 * 3 = -9soft");
@@ -215,7 +188,7 @@ void verifyOverrides() {
 }
 
 void verifyConstraintTotals() {
-    std::printf("== (e) constraintTotals ==\n");
+    std::printf("== (d) constraintTotals ==\n");
     AssemblyLineBalancingProblem p = fixtureH();
     ScoreCalculator::prepare(p);
     DecomposedCalculator calculator;
@@ -231,8 +204,9 @@ void verifyConstraintTotals() {
     std::printf("\n");
 }
 
+// Every constraint and every move of the use case. alb_test does the same at the defaults.
 void verifyFullAssertSolve() {
-    std::printf("== (f) FULL_ASSERT plugin solve ==\n");
+    std::printf("== (e) FULL_ASSERT plugin solve ==\n");
     AssemblyLineBalancingProblem p = randomInstance(14, 91);
     p.precedences.clear();
     for (int t = 1; t < p.taskCount(); t += 2) p.precedences.push_back({t - 1, t});
@@ -243,8 +217,10 @@ void verifyFullAssertSolve() {
     config.score_checks = optimaru::ScoreChecks::Full;
     config.ruin_recreate_unimproved_step_trigger = 100;
     config.ruin_recreate_polish_steps = 50;
+    CatalogMoves::for_each(
+            [&](auto tag) { config.own_moves.on<typename decltype(tag)::type>() = true; });
     DecomposedCalculator calculator;
-    defaultConstraints().weight("workloadImbalanceCost", 1).into(calculator);
+    everyConstraint().into(calculator);
     bool corrupted = false;
     try {
         Solver(config).solve(p, calculator);
@@ -254,14 +230,14 @@ void verifyFullAssertSolve() {
     }
     check(!corrupted, "FULL_ASSERT plugin solve without score corruption");
     DecomposedCalculator fresh;
-    defaultConstraints().weight("workloadImbalanceCost", 1).into(fresh);
+    everyConstraint().into(fresh);
     fresh.rebuild(p);
     check(sameScore(p.score, fresh.score()), "reported score == the assembly's full recompute");
     std::printf("\n");
 }
 
 void verifyAssemblyBuilder() {
-    std::printf("== (g) Assembly builder ==\n");
+    std::printf("== (f) Assembly builder ==\n");
     ConstraintAssembly byHand;
     byHand.emplace<StationCapacityCost>();
     byHand.emplace<TaskPrecedenceCost>();
@@ -299,7 +275,7 @@ void verifyAssemblyBuilder() {
 }
 
 void verifyRawCostsByHand() {
-    std::printf("== (h) Raw costs by hand ==\n");
+    std::printf("== (g) Raw costs by hand ==\n");
     using V = std::vector<double>;
     // H: V = 4 stations; loads 3 / 5 / 0 / 6.
     check(unit_costs(fixtureH(), "stationCapacityCost") == V({0, 0, 0, 1}),
@@ -344,44 +320,35 @@ void verifyRawCostsByHand() {
     std::printf("\n");
 }
 
-template <typename Component>
-bool rowIs(const optimaru::ConstraintInfo& row, const char* name, optimaru::Level level,
-           double weight, bool is_global) {
-    return row.name == name && row.default_level == Component::kDefaultLevel &&
-           row.default_weight == Component::kDefaultWeight && row.default_level == level &&
-           row.default_weight == weight && row.level_flippable && !row.reward &&
-           row.is_global == is_global && row.default_enabled == (weight > 0.0);
-}
-
 void verifyCatalog() {
-    std::printf("== (i) Catalog ==\n");
-    check(catalogNames() == kNames, "catalog order: the ten registry names in catalog order");
-    std::vector<std::string> sortedAssembly = defaultConstraints().names();
-    std::vector<std::string> sortedCatalog = catalogNames();
-    std::sort(sortedAssembly.begin(), sortedAssembly.end());
-    std::sort(sortedCatalog.begin(), sortedCatalog.end());
-    check(sortedAssembly == sortedCatalog,
-          "catalogNames() is a permutation of the default assembly");
-    const auto rows = catalogRows();
-    using L = optimaru::Level;
-    check(rows.size() == 10 &&
-                  rowIs<StationCapacityCost>(rows[0], "stationCapacityCost", L::Hard, 1, false) &&
-                  rowIs<TaskPrecedenceCost>(rows[1], "taskPrecedenceCost", L::Hard, 1, true) &&
-                  rowIs<MaxStationsCost>(rows[2], "maxStationsCost", L::Hard, 1, false) &&
-                  rowIs<TaskStationBoundsCost>(rows[3], "taskStationBoundsCost", L::Hard, 1,
-                                               false) &&
-                  rowIs<FixedTaskStationsCost>(rows[4], "fixedTaskStationsCost", L::Hard, 1,
-                                               false) &&
-                  rowIs<ForbiddenTaskStationsCost>(rows[5], "forbiddenTaskStationsCost", L::Hard, 1,
-                                                   false) &&
-                  rowIs<SameStationGroupsCost>(rows[6], "sameStationGroupsCost", L::Hard, 1,
-                                               true) &&
-                  rowIs<DifferentStationPairsCost>(rows[7], "differentStationPairsCost", L::Hard, 1,
-                                                   false) &&
-                  rowIs<UsedStationsCost>(rows[8], "usedStationsCost", L::Soft, 1, true) &&
-                  rowIs<WorkloadImbalanceCost>(rows[9], "workloadImbalanceCost", L::Soft, 0, true),
-          "catalogRows(): eight hard 1, used stations soft 1, workload soft 0 (opt-in); all "
-          "flippable");
+    std::printf("== (h) Catalog ==\n");
+    using optimaru::Level;
+    struct Row {
+        const char* name;
+        Level level;
+        double weight;
+        bool global;
+    };
+    const Row expected[] = {{"stationCapacityCost", Level::Hard, 1.0, false},
+                            {"taskPrecedenceCost", Level::Hard, 1.0, true},
+                            {"maxStationsCost", Level::Hard, 1.0, false},
+                            {"taskStationBoundsCost", Level::Hard, 1.0, false},
+                            {"fixedTaskStationsCost", Level::Hard, 1.0, false},
+                            {"forbiddenTaskStationsCost", Level::Hard, 1.0, false},
+                            {"sameStationGroupsCost", Level::Hard, 1.0, true},
+                            {"differentStationPairsCost", Level::Hard, 1.0, false},
+                            {"usedStationsCost", Level::Soft, 1.0, true},
+                            {"workloadImbalanceCost", Level::Soft, 0.0, true}};
+    const auto rows = defaultConstraints().info();
+    for (const Row& row : expected) {
+        const auto found = std::find_if(rows.begin(), rows.end(),
+                                        [&](const auto& info) { return info.name == row.name; });
+        check(found != rows.end() && found->default_level == row.level &&
+                      found->default_weight == row.weight && found->level_flippable &&
+                      !found->reward && found->is_global == row.global &&
+                      found->default_enabled == (row.weight != 0.0),
+              std::string("info(): ") + row.name + " has its level and weight");
+    }
     check(!throwsInvalid([] { defaultConstraints().soft("stationCapacityCost"); }) &&
                   !throwsInvalid([] { defaultConstraints().hard("workloadImbalanceCost"); }),
           "every level flips both ways");
@@ -455,7 +422,7 @@ ConstraintAssembly repeatedAssembly() {
 }
 
 void verifyRepeatsAndOffsets() {
-    std::printf("== (j) Repeated components, offset / clip ==\n");
+    std::printf("== (i) Repeated components, offset / clip ==\n");
     {
         // 3 stations used: 3 + 10 x (3 - 2).
         ConstraintAssembly assembly = copyOf("usedStationsCost");
@@ -581,7 +548,7 @@ void verifyRepeatsAndOffsets() {
                 unitsOk = unitsOk && entry.scoped && entry.units == std::vector<int>{3};
             else if (entry.name == "forbiddenTaskStationsCost")
                 unitsOk = unitsOk && entry.scoped && entry.units == std::vector<int>({0, 1});
-            else
+            else if (std::count(kNames.begin(), kNames.end(), entry.name) != 0)
                 unitsOk = unitsOk && !entry.scoped;
         }
         check(p.stationCount == 4 && unitsOk,
@@ -749,7 +716,6 @@ void verifyRepeatsAndOffsets() {
 }  // namespace
 
 int main() {
-    verifyAssemblyParity();
     verifyIncremental();
     verifyPartialAssemblies();
     verifyOverrides();

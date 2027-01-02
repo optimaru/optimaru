@@ -113,7 +113,7 @@ struct has_kempe_draw_partner<
 }  // namespace detail
 
 template <typename Solution, typename Relation>
-class KempeChainMove final : public MoveOperator<Solution> {
+class KempeChainMove : public MoveOperator<Solution> {
     using Traits = SolutionTraits<Solution>;
     static_assert(Traits::shape == Shape::Assignment,
                   "KempeChainMove is a move for assignment solutions");

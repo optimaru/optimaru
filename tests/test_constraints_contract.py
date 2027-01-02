@@ -126,7 +126,7 @@ def test_get_constraints_defaults_to_the_default_set(use_case):
     names = [spec.name for spec in constraints.get_constraints()]
     if use_case in CATALOG_BEYOND_THE_DEFAULTS:
         assert names == [row.name for row in module.constraint_info() if row.default_enabled]
-    else:  # the default assembly, its opt-in constraints (default weight 0) included. It lists globals last
+    else:  # the default assembly, its opt-in constraints (default weight 0) included; C++ lists its globals last
         assert sorted(names) == sorted(module.list_constraints())
 
 

@@ -1,9 +1,13 @@
 #ifndef BS_SOLVER_HPP
 #define BS_SOLVER_HPP
 
+#include <memory>
 #include <utility>
 
+#include "bs/catalog/moves.hpp"
 #include "bs/model/domain.hpp"
+#include "bs/model/pricing.hpp"
+#include "optimaru/move/custom/own_moves.hpp"
 #include "optimaru/solution/editor.hpp"
 #include "optimaru/score/calculation/decomposed_objective.hpp"
 #include "optimaru/solver_config.hpp"
@@ -27,16 +31,14 @@ public:
         double change_weight = 0.75;
         double swap_weight = 0.25;
 
-        // The share of the steps left by the built-in strategies that the three moves below and the
-        // small moves (change, swap) divide equally. 1 = all of them: with the three moves on,
+        // The share of the steps left by the built-in strategies that the moves below and the small
+        // moves (change, swap) divide equally. 1 = all of them: with the three default moves on,
         // three steps in four are theirs.
         double custom_move_probability = 1.0;
 
-        // The moves on the set of sizes (move/custom/). Without them the search keeps the sizes the
-        // construction chose.
-        bool close_box_moves = true;
-        bool open_box_moves = true;
-        bool swap_box_moves = true;
+        // The moves of move/custom/, each with its own switch: own_moves.on<SwapBoxMove>() = false.
+        // Without the moves on the set of sizes the search keeps the sizes the construction chose.
+        optimaru::OwnMoves<CatalogMoves> own_moves;
 
         // Late acceptance refills its history with a score just below its best when it stalls.
         // False: plain late acceptance, which only descends to the first set of sizes no single
@@ -67,6 +69,13 @@ public:
 
 private:
     Config config_;
+};
+
+// What a move's `from(context)` can read (optimaru/move/custom/own_moves.hpp).
+struct MoveContext {
+    const Solver::Config& config;
+    const BoxSizingProblem& problem;            // prepared
+    std::shared_ptr<const BoxRanking> ranking;  // what each box costs a parcel in this solve
 };
 
 }  // namespace bs

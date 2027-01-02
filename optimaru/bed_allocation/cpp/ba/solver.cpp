@@ -9,7 +9,6 @@
 #include <utility>
 
 #include "ba/constraints.hpp"
-#include "ba/move/custom/kempe_chain.hpp"
 #include "ba/score/calculation/score_calculator.hpp"
 #include "optimaru/solver.hpp"
 #include "optimaru/settings.hpp"
@@ -22,10 +21,6 @@
 namespace ba {
 
 namespace {
-
-// The small moves have weight 1 together, so this is about a tenth of the steps the strategies
-// leave.
-constexpr double kKempeChainWeight = 0.1;
 
 // The engine's Settings for a Config. The nearby distance reads `plan`, so the caller keeps it
 // alive for the whole solve.
@@ -66,15 +61,6 @@ optimaru::Settings buildEngineConfig(const Solver::Config& config, const BedPlan
     return engineConfig;
 }
 
-// The three levels as the calculator keeps them. Decoding the folded engine score would put a soft
-// total of 10^9 or more, or the fraction of a medium total, on the wrong level.
-Score levelScoreOf(const optimaru::DecomposedObjective<BedPlan>& calculator) {
-    const auto levels = calculator.level_scores();
-    return Score{static_cast<std::int64_t>(levels.hard),
-                 optimaru::round_score_level(levels.medium, "medium"),
-                 optimaru::round_score_level(levels.soft, "soft")};
-}
-
 // One single-threaded solve on the caller's calculator. The engine announces a new best right after
 // the working solution became it, so on_new_best can read the levels from the calculator.
 void solveSingle(const Solver::Config& config, BedPlan& plan,
@@ -84,16 +70,13 @@ void solveSingle(const Solver::Config& config, BedPlan& plan,
         auto on_new_best = config.on_new_best;
         engineConfig.run.on_new_best = [on_new_best, &calculator](std::int64_t step,
                                                                   const optimaru::Score&) {
-            on_new_best(step, levelScoreOf(calculator));
+            on_new_best(step, ScoreCalculator::levelsOf(calculator));
         };
     }
 
     optimaru::Solver<BedPlan> engine(std::move(engineConfig));
     if (config.stop_flag) engine.share_stop_flag(config.stop_flag);
-    if (config.kempe_chain_moves) {
-        engine.add_move_operator(std::make_unique<KempeChainMove>(SharedNight(calculator)),
-                                 kKempeChainWeight);
-    }
+    optimaru::add_own_moves(engine, config, MoveContext{config, plan, calculator});
     engine.solve(plan, calculator);
 }
 
@@ -118,7 +101,6 @@ void Solver::solve(BedPlan& plan) {
     // config, so the nearby distance reads the plan its start solves.
     const auto solveOne = [](const Config& config, BedPlan& candidate, int) {
         solveSingle(config, candidate);
-        // The final score: a full recompute on the best solution.
         ScoreCalculator::score(candidate);
     };
     optimaru::solve_parallel_starts(config_, plan, solveOne);
@@ -131,7 +113,7 @@ void Solver::solve(BedPlan& plan, optimaru::DecomposedObjective<BedPlan>& calcul
 
     // Leaves the calculator on the final solution, so constraint_totals() explains plan.score.
     calculator.rebuild(plan);
-    plan.score = levelScoreOf(calculator);
+    plan.score = ScoreCalculator::levelsOf(calculator);
 }
 
 }  // namespace ba

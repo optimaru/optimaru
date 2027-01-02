@@ -265,51 +265,7 @@ void appendOrientations(const Item& item, std::vector<Orientation>& out) {
                      });
 }
 
-// Per flagged group, how many of its items a list holds and how many found a place. Not shared with
-// PlacedGroupConstraint::tally, which the tests check against this.
-void groupTally(const ContainerLoadingProblem& problem, const std::vector<int>& members,
-                const Packing& packing, bool allOrNone, std::vector<detail::GroupTally>& out) {
-    out.clear();
-    const std::vector<char>& flags =
-            allOrNone ? problem.groupAllOrNone : problem.groupSingleContainer;
-    for (std::size_t position = 0; position < members.size(); ++position) {
-        const int group = problem.groupOf[static_cast<std::size_t>(members[position])];
-        if (group < 0 || !flags[static_cast<std::size_t>(group)]) continue;
-        auto found = std::find_if(out.begin(), out.end(), [group](const detail::GroupTally& t) {
-            return t.group == group;
-        });
-        if (found == out.end()) {
-            out.push_back({group, 0, 0});
-            found = out.end() - 1;
-        }
-        ++found->listed;
-        if (packing.boxOf[position] >= 0) ++found->placed;
-    }
-}
-
 }  // namespace
-
-Score ConstraintTotals::toScore() const {
-    const double hard =
-            UnplacedItemCost::kDefaultWeight * static_cast<double>(unplacedItemCost) +
-            ContainerWeightCost::kDefaultWeight * static_cast<double>(containerWeightCost) +
-            StackingLoadCost::kDefaultWeight * static_cast<double>(stackingLoadCost) +
-            StackingRuleCost::kDefaultWeight * static_cast<double>(stackingRuleCost) +
-            UnloadingOrderCost::kDefaultWeight * static_cast<double>(unloadingOrderCost) +
-            StopZoneCost::kDefaultWeight * static_cast<double>(stopZoneCost) +
-            BalanceLimitCost::kDefaultWeight * static_cast<double>(balanceLimitCost) +
-            SegregationCost::kDefaultWeight * static_cast<double>(segregationCost) +
-            AxleLoadCost::kDefaultWeight * static_cast<double>(axleLoadCost) +
-            IncompleteGroupCost::kDefaultWeight * static_cast<double>(incompleteGroupCost) +
-            SingleContainerCost::kDefaultWeight * static_cast<double>(singleContainerCost);
-    const double soft = UsedContainerCost::kDefaultWeight * usedContainerCost +
-                        OptionalItemCost::kDefaultWeight * static_cast<double>(optionalItemCost) +
-                        GroupSplitCost::kDefaultWeight * static_cast<double>(groupSplitCost) +
-                        UsedLengthCost::kDefaultWeight * static_cast<double>(usedLengthCost) +
-                        LoadBalanceCost::kDefaultWeight * static_cast<double>(loadBalanceCost) +
-                        ShippingCost::kDefaultWeight * shippingCost;
-    return {-static_cast<std::int64_t>(std::llround(hard)), -soft};
-}
 
 void ScoreCalculator::prepare(ContainerLoadingProblem& problem) {
     validate(problem);
@@ -534,65 +490,13 @@ void ScoreCalculator::updateDerived(ContainerLoadingProblem& problem) {
     }
 }
 
-ConstraintTotals ScoreCalculator::calculateTotals(ContainerLoadingProblem& problem) {
-    prepare(problem);
-    ConstraintTotals totals;
-    Packing packing;
-    std::vector<std::vector<detail::GroupTally>> allOrNone(problem.containers.size());
-    std::vector<std::vector<detail::GroupTally>> together(problem.containers.size());
-    for (std::size_t c = 0; c < problem.containers.size(); ++c) {
-        const Container& container = problem.containers[c];
-        const int unit = static_cast<int>(c);
-        if (container.items.empty()) continue;
-        decode(problem, unit, container.items, packing);
-        totals.containerWeightCost += ContainerWeightCost::excess(
-                problem, unit, container.items, unplacedOptionalWeight(problem, packing));
-        totals.unplacedItemCost += unplacedCost(problem, packing);
-        totals.optionalItemCost += optionalCost(problem, packing);
-        if (problem.anyAllOrNone) groupTally(problem, container.items, packing, true, allOrNone[c]);
-        if (problem.anySingleContainer)
-            groupTally(problem, container.items, packing, false, together[c]);
-        totals.stackingLoadCost += stackingExcess(problem, packing);
-        totals.stackingRuleCost += stackingViolations(problem, packing);
-        totals.unloadingOrderCost += unloadingBlocks(problem, packing);
-        totals.stopZoneCost += zoneCrossings(problem, unit, packing);
-        totals.balanceLimitCost += balanceExcess(problem, unit, packing);
-        totals.segregationCost += segregationPairs(problem, packing);
-        totals.axleLoadCost += axleExcess(problem, unit, packing);
-        if (!packing.boxes.empty()) totals.usedContainerCost += container.cost;
-        totals.usedLengthCost += packing.usedLength;
-        totals.loadBalanceCost += balancePerMille(problem, unit, packing);
-        if (!packing.boxes.empty())
-            totals.shippingCost += problem.shippingPrice(unit, packing.loadedWeight);
-    }
-    totals.groupSplitCost = GroupSplitCost::splits(problem);
-    // All or none: min(placed, left out). One container: those with a placed item, beyond the
-    // first.
-    const auto groups = static_cast<std::size_t>(problem.groupCount);
-    std::vector<int> listed(groups, 0), placed(groups, 0), holders(groups, 0);
-    for (const auto& unit : allOrNone) {
-        for (const detail::GroupTally& tally : unit) {
-            listed[static_cast<std::size_t>(tally.group)] += tally.listed;
-            placed[static_cast<std::size_t>(tally.group)] += tally.placed;
-        }
-    }
-    for (const auto& unit : together) {
-        for (const detail::GroupTally& tally : unit)
-            holders[static_cast<std::size_t>(tally.group)] += tally.placed > 0 ? 1 : 0;
-    }
-    for (std::size_t g = 0; g < groups; ++g) {
-        if (problem.groupAllOrNone[g])
-            totals.incompleteGroupCost += std::min(placed[g], listed[g] - placed[g]);
-        if (problem.groupSingleContainer[g] && holders[g] > 1)
-            totals.singleContainerCost += holders[g] - 1;
-    }
-    return totals;
-}
-
 Score ScoreCalculator::score(ContainerLoadingProblem& problem) {
-    const ConstraintTotals totals = calculateTotals(problem);
+    prepare(problem);
     updateDerived(problem);
-    problem.score = totals.toScore();
+    DecomposedCalculator calculator;
+    addDefaultConstraints(calculator);
+    calculator.rebuild(problem);
+    problem.score = calculator.score();
     return problem.score;
 }
 

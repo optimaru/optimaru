@@ -25,7 +25,7 @@ using optimaru::testing::check;
 using optimaru::testing::failures;
 using optimaru::testing::sameScore;
 
-// The constraint names, in catalog order.
+// The constraints worked out by hand on the two fixtures below.
 inline const std::vector<std::string> kNames = {
         "stationCapacityCost",   "taskPrecedenceCost",        "maxStationsCost",
         "taskStationBoundsCost", "fixedTaskStationsCost",     "forbiddenTaskStationsCost",
@@ -44,24 +44,8 @@ inline std::map<std::string, double> assemblyTotals(const alb::DecomposedCalcula
     return totals;
 }
 
-// The raw totals of the full recompute, by name.
-inline std::map<std::string, double> namedTotals(const RawCosts& raw) {
-    return {
-            {"stationCapacityCost", static_cast<double>(raw.stationCapacityCost)},
-            {"taskPrecedenceCost", static_cast<double>(raw.taskPrecedenceCost)},
-            {"maxStationsCost", static_cast<double>(raw.maxStationsCost)},
-            {"taskStationBoundsCost", static_cast<double>(raw.taskStationBoundsCost)},
-            {"fixedTaskStationsCost", static_cast<double>(raw.fixedTaskStationsCost)},
-            {"forbiddenTaskStationsCost", static_cast<double>(raw.forbiddenTaskStationsCost)},
-            {"sameStationGroupsCost", static_cast<double>(raw.sameStationGroupsCost)},
-            {"differentStationPairsCost", static_cast<double>(raw.differentStationPairsCost)},
-            {"usedStationsCost", static_cast<double>(raw.usedStationsCost)},
-            {"workloadImbalanceCost", static_cast<double>(raw.workloadImbalanceCost)},
-    };
-}
-
-// Whether every constraint's maintained total equals the full recompute's. Prints the first
-// difference (at most `printBudget` times) and counts the constraints that are non-zero.
+// Whether every constraint's maintained total equals that of an assembly built from nothing. Prints
+// the first difference (at most `printBudget` times) and counts the constraints that are non-zero.
 inline bool sameTotals(const std::map<std::string, double>& maintained,
                        const std::map<std::string, double>& recomputed,
                        std::map<std::string, int>& nonZeroStates, const std::string& where,

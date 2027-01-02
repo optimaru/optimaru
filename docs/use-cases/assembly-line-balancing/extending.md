@@ -3,16 +3,18 @@
 Add a constraint to assembly-line balancing in six steps, from a change in Python to one that every solve uses by default.
 Each step is complete by itself: stop at the first one that does what you need.
 The engine's contracts are in [Extending a use case](../../extending.md);
-the model and its ten constraints are in the [guide](README.md).
+the model and its constraints are in the [guide](README.md).
 
 | Step | What you do | What it touches |
 | --- | --- | --- |
 | [1](#1-change-a-constraint-that-exists) | Reweight, drop, re-level or shape a constraint that exists | a Python call |
-| [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header, two lines of C++, one Python class |
-| [3](#3-check-it) | Prove it right | the raw total in the full recompute, hand cases, the reference scorer, the lists in the tests |
+| [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header, one Python class |
+| [3](#3-check-it) | Prove it right | one test file, one row in the guide |
 | [4](#4-make-it-cheaper-per-move) | Cut what it costs per move | nothing for the example |
-| [5](#5-put-it-on-the-default-path) | Turn it on by default | the weight, the term in the full recompute |
+| [5](#5-put-it-on-the-default-path) | Turn it on by default | the weight, the scores the tests state |
 | [6](#6-measure) | Show what it costs and what it buys | no code |
+
+You write no name into a list. The build makes the lists of constraints and moves from the files (`scripts/catalog.py`), in the order of the file names. Bin packing works the same way, and the draft pull request [Example of adding a cost](https://github.com/optimaru/optimaru/pull/376) shows all the files there.
 
 The example is `lateWorkCost`: each task's duration times the index of its station. It pulls work towards the first stations, and closes the empty stations a default solve leaves inside the line.
 
@@ -20,7 +22,7 @@ The example is `lateWorkCost`: each task's duration times the index of its stati
 
 - The score is kept per **unit**. A unit is one station; its **members** are the tasks assigned to it. A move changes one or two tasks (`CloseStationMove`: the tasks of one station), so only the stations they leave and join are scored again.
 - Every solve searches on an **assembly**, one component per constraint (`cpp/alb/score/constraint/`): the default one, `defaultConstraints()`, or the ones you pass as `constraints=`.
-- A default solve reports the score of the full recompute, `ScoreCalculator` in `cpp/alb/score/calculation/score_calculator.cpp`: the constraints written out by hand. Tests check that both give the same score and the same raw totals.
+- The full recompute, `ScoreCalculator::score()` in `cpp/alb/score/calculation/score_calculator.cpp`, scores a finished line with the same components, built from nothing. The tests compare the incremental score with it.
 
 ## 1. Change a constraint that exists
 
@@ -34,12 +36,12 @@ from optimaru.assembly_line_balancing.models import AssemblyLineBalancingProblem
 
 demo = json.loads(Path("tests/assembly_line_balancing/fixtures/web_demo.json").read_text())
 line = AssemblyLineBalancingProblemModel.model_validate(demo)  # 12 tasks, cycle time 12
-changed = {"used_stations_cost", "fixed_task_stations_cost", "different_station_pairs_cost"}
+changed = {"used_stations_cost", "fixed_task_stations_cost", "forbidden_task_stations_cost"}
 picks = [
     *[spec for spec in get_constraints() if spec.name not in changed],  # the others as they are
     UsedStationsCost(weight=10),                                       # heavier (default 1)
     FixedTaskStationsCost(level="soft"),                               # hard by default
-]                                                                      # different_station_pairs_cost: dropped
+]                                                                      # forbidden_task_stations_cost: dropped, no task has any
 result = alb.solve(line, time_limit_seconds=2, constraints=picks)      # a new, solved model
 ```
 
@@ -104,15 +106,7 @@ Rules for the component:
 - `kDefaultWeight` and `kDefaultLevel` are declared here and nowhere else. The level is `Hard` or `Soft`: this use case has no medium level.
 - A hard constraint returns whole numbers: hard contributions are rounded per station.
 
-**2. The assembly**, `cpp/alb/constraints.hpp`: include the header and add one line to `forEachDefaultConstraint()`, before `WorkloadImbalanceCost`:
-
-```cpp
-    visit(std::make_unique<LateWorkCost>());
-```
-
-Python sees only constraints listed here. At weight 0 it changes no default score.
-
-**3. The Python spec**, `optimaru/assembly_line_balancing/_constraints/late_work_cost.py`. A test looks for the word `Default:` in the docstring:
+**2. The Python spec**, `optimaru/assembly_line_balancing/_constraints/late_work_cost.py`. A test looks for the word `Default:` in the docstring:
 
 ```python
 from ..._constraint import Constraint
@@ -134,7 +128,7 @@ class LateWorkCost(Constraint):
     )
 ```
 
-**4. Its default instance**, in `optimaru/assembly_line_balancing/constraints.py`: the import `from ._constraints.late_work_cost import LateWorkCost`, `late_work_cost = LateWorkCost()` with the other instances, that instance in `_DEFAULTS` before `workload_imbalance_cost` (the order of edit 2), and both names in `__all__`, which stays sorted.
+The file name is the class name in snake_case, for the header too. At weight 0 the constraint changes no default score.
 
 Build and use it, on the 100-task line of the benchmark:
 
@@ -142,6 +136,8 @@ Build and use it, on the 100-task line of the benchmark:
 export OPTIMARU_USE_CASES=assembly_line_balancing
 uv sync                                    # rebuilds optimaru.assembly_line_balancing._core
 ```
+
+The build also rewrites `optimaru/assembly_line_balancing/_catalog.py`, which imports the class and makes its instance `late_work_cost`. Commit that file with yours.
 
 ```python
 import random
@@ -175,65 +171,73 @@ late = sum(alb.constraint_costs(line, picks)["late_work_cost"]["costs"])
 print(late, line.stations_used(), len(line.station_loads()))
 ```
 
-This prints 15,722 units of late work on 18 stations, none of them empty. A default solve of the same length ends at 24,049 on 17 stations, spread over the first 63 (0.20.0). Even at weight 0.01 the late work can outweigh a station: seeds 2 to 5 kept 17.
+This prints 15,161 units of late work on 17 stations, none of them empty. A default solve of the same length ends at 24,049, also on 17 stations, but spread over the first 63 (0.22.0). At a higher weight the late work can outweigh a station.
 
 ## 3. Check it
 
-**The raw total in the full recompute.** Tests compare the raw total of every constraint, on or off, with `RawCosts` (`cpp/alb/score/calculation/score_calculator.hpp`). Add a field `lateWorkCost` there, and one line in the loop over the tasks of `ScoreCalculator::rawCosts()`:
+**A test file of its own**, `tests/assembly_line_balancing/test_late_work_cost.py`: cases worked out by hand, one of them free of cost, and a solve that compares every score with a full recompute.
 
-```cpp
-        raw.lateWorkCost += task.duration * s;
+```python
+"""late_work_cost: worked out by hand, and its incremental score against a full recompute."""
+
+import pytest
+
+import optimaru.assembly_line_balancing as alb
+from optimaru.assembly_line_balancing.constraints import LateWorkCost, get_constraints
+
+from .._settings import step_limited
+
+
+def line(durations):
+    tasks = [alb.Task(f"t{index}", duration) for index, duration in enumerate(durations)]
+    arcs = [alb.Precedence(index, index + 1) for index in range(len(tasks) - 1)]
+    return alb.AssemblyLineBalancingProblem(8, tasks, arcs)
+
+
+@pytest.mark.parametrize(
+    ("stations", "costs"),
+    [
+        ([1, 1, 3], [0, 5, 0, 18]),  # (3 + 2) * 1 and 6 * 3
+        ([0, 0, 0], [0, 0, 0]),
+        ([-1, -1, -1], [0, 0, 0]),
+    ],
+)
+def test_the_cost_by_hand(stations, costs):
+    problem = line([3, 2, 6])
+    problem.set_assignment(stations)
+    assert alb.constraint_costs(problem, [LateWorkCost(weight=5)])["late_work_cost"]["costs"] == costs
+
+
+@pytest.mark.parametrize("exponent", [1, 2])
+def test_a_solve_keeps_the_score_right(exponent):
+    others = [spec for spec in get_constraints() if spec.name != "late_work_cost"]
+    picks = [*others, LateWorkCost(weight=1, exponent=exponent)]
+    problem = line([3, 2, 6, 4, 1, 5, 2, 7, 3, 4])
+    alb.solve(problem, config=step_limited(alb, 5_000), constraints=picks, full_assert=True)
+    assert problem.score.hard == 0
 ```
 
-**Cases worked out by hand.** Add the new total to the comments of the two fixtures in `tests/assembly_line_balancing/cpp/alb_fixtures.hpp` (23 on fixture H, 5 on fixture Z). Then, in `alb_plugin_test.cpp`, two cases in `verifyRawCostsByHand()`:
-
-```cpp
-    check(unit_costs(fixtureH(), "lateWorkCost") == V({0, 5, 0, 18}),
-          "late work per station: [0, (3 + 2) * 1, 0, 6 * 3]");
-```
-
-```cpp
-    AssemblyLineBalancingProblem front = fixtureZ();
-    for (Task& t : front.tasks) t.station = 0;
-    check(unit_costs(front, "lateWorkCost") == V({0, 0, 0, 0}),
-          "late work zero: every task on station 0");
-```
-
-and one in `verifyOverrides()`:
-
-```cpp
-    check(sameScore(scoreWith(defaultConstraints().weight("lateWorkCost", 2), fixtureH()),
-                    Score{-10, -49.0}),
-          "late work weight 2: -3 - 2 * 23 = -49soft");
-```
-
-In `alb_test.cpp`, `verifyConstraints()` checks the full recompute: `h.lateWorkCost == 23`, 5 on fixture Z, 0 with no task assigned.
+The exponent of 2 matters: an error that is the same on the station a task leaves and on the one it joins cancels in the total at exponent 1.
 
 ```sh
+uv run pytest -q tests/assembly_line_balancing tests/test_constraints_contract.py
 cmake -B build -DOPTIMARU_USE_CASES=assembly_line_balancing && cmake --build build -j
 ctest --test-dir build --output-on-failure        # alb_test, alb_plugin_test, the engine tests
-uv run pytest -q tests/assembly_line_balancing tests/test_constraints_contract.py
 ```
 
-**The lists of constraints.** The tests list every constraint, so they fail until you add the eleventh:
+The other tests find the new constraint by themselves. `alb_plugin_test` walks at random with every constraint at a weight and compares each total with a fresh calculation.
 
-| File | What to add |
-| --- | --- |
-| `tests/assembly_line_balancing/cpp/alb_fixtures.hpp` | the name in `kNames` (same order as the assembly) and in `namedTotals()` |
-| `tests/assembly_line_balancing/cpp/alb_plugin_test.cpp` | in `verifyCatalog()`: the count of 10 and the row `rowIs<LateWorkCost>(rows[9], "lateWorkCost", L::Soft, 0, false)`, the workload row becoming `rows[10]`; in `verifyRawCostsByHand()`: 5 for late work in the loop over fixture Z |
-| `tests/assembly_line_balancing/test_constraint_specs.py` | `NAMES`, `INSTANCES`, the row of `test_constraint_info_reports_the_cpp_defaults`, the weight in `test_weight_none_means_the_component_default`, the costs in `test_constraint_costs_match_every_constraint_by_hand` |
-| `tests/assembly_line_balancing/test_assembly_line_balancing.py` | the total in `test_zoning_and_station_domain_costs_match_manual_values` |
-| [README.md](README.md) | the row in the constraint table, equal to `alb.constraint_info()` |
+**The row in the guide.** Add one to the constraint table of [README.md](README.md), equal to `alb.constraint_info()`, and a line to `CHANGELOG.md`.
 
-**The reference scorer.** `reference_assembly_line_balancing.py`, beside the tests, is a second implementation in plain Python, and `test_reference_parity.py` compares every total with it. Write the constraint there independently: its name in `REFERENCE_NAMES` and `ENGINE_NAME`, `(False, 0.0)` in `REFERENCE_DEFAULTS`, its list in `constraint_costs()`, and its total in `test_fixture_h_matches_the_hand_calculation`. The reference also scores unassigned tasks, so use `duration * max(0, station)`.
+A maintainer adds the constraint to the independent scorer, `tests/assembly_line_balancing/reference_assembly_line_balancing.py`, after your pull request.
 
-**Incremental against full.** Solve with every score checked against a full recompute. A move that leaves the score stale raises `RuntimeError` ("Score corruption: ..."):
+**On a line of your own**, solve with every score checked the same way. A difference raises `RuntimeError` ("Score corruption: ..."):
 
 ```python
 alb.solve(generated_line(), time_limit_seconds=1, random_seed=1, constraints=picks, full_assert=True)
 ```
 
-**The texts.** The constraints are also listed in `_core.pyi`, the docstring of `constraints.py`, the comments of `constraints.hpp` and `score/constraint/common.hpp`, and `benchmarks/assembly-line-balancing/README.md`.
+Give the constraint a weight here. At weight 0 the engine does not ask it on a move.
 
 ## 4. Make it cheaper per move
 
@@ -249,7 +253,7 @@ For every constraint, a move costs one call for the station a task leaves and on
 The example is in the first row and has nothing left to cut.
 
 - **Write the delta.** With `cost()` alone the engine recomputes the whole station on every change. `delta_cost()` returns what one task adds given the others: exactly `cost(with the task) - cost(without it)`.
-- **Check a delta with `exponent=2` too.** An error that is the same on the station left and the station joined cancels in the total, so `full_assert` sees it only with an exponent other than 1.
+- **Check a delta with `exponent=2` too**, as the test of step 3 does.
 - **Weight 0 costs nothing** for a unit constraint. A global is still sent every change, unless it declares `idle_at_weight_zero()`:
 
 ```cpp
@@ -263,18 +267,11 @@ The example is in the first row and has nothing left to cut.
 
 ## 5. Put it on the default path
 
-Do this when every solve should use the constraint. `alb_plugin_test` fails from the moment the weight is not 0 until the full recompute adds the constraint too.
+Do this when every solve should use the constraint. Set the weight in the component: `static constexpr double kDefaultWeight = 1.0;`. What states a score at the defaults changes with it:
 
-**1. The weight**, in the component: `static constexpr double kDefaultWeight = 1.0;`. It must be a whole number, because the full recompute adds in `int64`.
-
-**2. The term**, in `cpp/alb/score/calculation/score_calculator.cpp`. The raw total is there since step 3. Include the header, add the constraint to the two `static_assert`s (a whole weight, the soft level), and add `weightOf<LateWorkCost>() * raw.lateWorkCost` to the soft sum of `ScoreCalculator::score()`.
-
-**3. The reference scorer.** Its default for the constraint becomes `(False, 1.0)`.
-
-**4. What states a score at the defaults**, and changes with it
-
-- Expected scores in `alb_test.cpp`, `alb_plugin_test.cpp` (and its catalog row) and the Python tests (`test_assembly_line_balancing.py`, `test_constraint_specs.py`, `test_reference_parity.py`, `test_solve.py`).
-- The score formula and the defaults in [README.md](README.md), [python.md](python.md), the C++ comments and the Python docstrings.
+- Expected scores in `tests/assembly_line_balancing/cpp/` and in the Python tests.
+- The independent scorer of step 3: the tests fail until it has the constraint.
+- The score formula and the defaults in [README.md](README.md) and [python.md](python.md), the C++ comments and the Python docstrings.
 - The published results of [`benchmarks/assembly-line-balancing`](../../../benchmarks/assembly-line-balancing) and `CHANGELOG.md`. The CP-SAT model of the benchmark stays as it is, because [external-solver](https://github.com/optimaru/external-solver) is frozen. Say so in the pull request: the benchmark then compares two objectives.
 
 At weight 1 a unit of late work counts as much as a station. A default that must never cost a station needs a higher weight on `usedStationsCost`.
@@ -307,12 +304,12 @@ Measured on the 100-task line (optimaru 0.20.0, one thread of an Apple M4 Max, 2
 
 | Assembly | Million steps per second |
 | --- | --- |
-| default solve, nine constraints | 2.10 |
-| picks, the same nine | 2.12 |
+| default solve | 2.10 |
+| picks, the defaults with a weight | 2.12 |
 | picks, `get_constraints()` (`workload_imbalance_cost` at weight 0) | 2.11 |
-| picks, nine and the example at weight 0.01 | 2.00 |
-| picks, nine and `workload_imbalance_cost` at weight 0.01 | 1.07 |
-| default solve, ten constraints (step 5) | 1.98 |
+| picks, the defaults and the example at weight 0.01 | 2.00 |
+| picks, the defaults and `workload_imbalance_cost` at weight 0.01 | 1.07 |
+| the example on by default (step 5) | 1.98 |
 
 `workload_imbalance_cost` updates an ordered set on every change, which about halves the rate.
 
@@ -333,17 +330,11 @@ Both commands use the default constraints, so they measure a constraint after st
 | File | 2 | 3 | 4 | 5 |
 | --- | --- | --- | --- | --- |
 | `cpp/alb/score/constraint/<subject>_cost.hpp` | new | | | weight |
-| `cpp/alb/constraints.hpp` | include, `visit` | the list in its comment | | the default in that list |
-| `_constraints/late_work_cost.py`, `constraints.py` | spec; import, instance, `_DEFAULTS`, `__all__` | lists in the docstring | | defaults in the docstrings |
-| `cpp/alb/score/calculation/score_calculator.hpp`, `cpp/alb/score/calculation/score_calculator.cpp` | | `RawCosts`, the raw total | | the weight in `score()` |
-| `tests/assembly_line_balancing/cpp/alb_fixtures.hpp` | | names, totals | | |
-| `tests/assembly_line_balancing/cpp/alb_plugin_test.cpp`, `alb_test.cpp` | | cases, counts | | expected scores |
-| `tests/assembly_line_balancing/test_constraint_specs.py`, `test_assembly_line_balancing.py` | | lists | | expected scores |
-| `tests/assembly_line_balancing/test_solve.py` | | | | expected scores |
-| `tests/assembly_line_balancing/reference_assembly_line_balancing.py`, `test_reference_parity.py` | | the constraint, weight 0 | | weight, expected score |
-| `cpp/alb/score/constraint/common.hpp`, `_core.pyi` | | counts and lists in the comments | | |
-| `__init__.py`, `_core.pyi`, `cpp/alb/model/domain.hpp` | | | | the score formula |
-| `docs/use-cases/assembly-line-balancing/README.md`, `python.md` | | table row | | defaults |
-| `benchmarks/assembly-line-balancing` | | the count in its README | | results |
+| `_constraints/<subject>_cost.py` | new | | | "off" in the text |
+| `_catalog.py` | rewritten by the build | | | |
+| `tests/assembly_line_balancing/test_<subject>_cost.py` | | new | | expected scores |
+| `docs/use-cases/assembly-line-balancing/README.md`, `CHANGELOG.md` | | a row, a line | | defaults, score formula |
+| the other tests in `tests/assembly_line_balancing/` | | | | expected scores, the reference |
+| `benchmarks/assembly-line-balancing` | | | | results |
 
 Moves and the construction are a different subject: [Extending](README.md#extending) in the guide.

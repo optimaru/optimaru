@@ -197,8 +197,8 @@ PYBIND11_MODULE(_core, m) {
             "Full recompute of the hard / medium / soft score (also stores "
             "plan.score).");
 
-    optimaru::python::bind_solver_config(
-            py::class_<Solver::Config>(m, "SolverConfig", py::module_local()))
+    opy::bind_own_moves(opy::bind_solver_config(
+                                py::class_<Solver::Config>(m, "SolverConfig", py::module_local())))
             .def(py::init<>())
             // (hard, medium, soft); INT64_MIN on medium or soft = no floor there
             // (toEngineScoreLimit).
@@ -213,7 +213,6 @@ PYBIND11_MODULE(_core, m) {
                         c.target_score =
                                 Score{std::get<0>(hms), std::get<1>(hms), std::get<2>(hms)};
                     })
-            .def_readwrite("custom_moves.kempe_chain", &Solver::Config::kempe_chain_moves)
             .def_readwrite("moves.change_weight", &Solver::Config::change_weight)
             .def_readwrite("moves.swap_weight", &Solver::Config::swap_weight)
             .def_readwrite("selection.nearby_size", &Solver::Config::nearby_size)

@@ -33,7 +33,7 @@ the square of every meter beyond 100 m per trolley::
         OrderSplitByTrolleyCost(),
     ])
 
-`custom_moves.order_consolidate` needs at least one of the four default constraints among the picks, because it
+`custom_moves.order_consolidate` needs at least one of the default constraints among the picks, because it
 reads the table they share. It moves whole orders only to trolleys with enough buckets, also without
 `trolley_capacity_cost`.
 """

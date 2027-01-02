@@ -254,7 +254,7 @@ A field that acts only through a cost is refused with `ValueError` when your `co
 ## Search
 
 - **Start**: largest first. Each box goes to the first container that takes it without breaking a rule. What leaves last goes in first. Optional and low-priority boxes, and boxes with a `max_load_on_top`, go in late. Groups stay together. `time_limit_seconds=0` returns this.
-- **Moves**: the engine's moves on the loading orders, ruin and recreate, and four moves of this use case.
+- **Moves**: the engine's moves on the loading orders, ruin and recreate, and the moves of this use case.
 
 | Setting | Default | What it does |
 |---|---|---|
@@ -344,12 +344,12 @@ again = cl.solve(with_initial_solution(model, solved), time_limit_seconds=1.0, r
 | `model/domain.hpp` | the problem and its `optimaru::SolutionTraits` (**sequence** shape: each container's loading order) |
 | `score/calculation/packing.hpp`, `.cpp` | the decoder, `decode()`, and the costs of one decoded container |
 | `score/calculation/packing_cache.hpp` | `PackingCache`: a container is decoded once for all constraints |
-| `score/calculation/score_calculator.cpp` | the input checks, and the full recompute the components are checked against |
+| `score/calculation/score_calculator.cpp` | the input checks, the derived fields, and the score of a finished loading built from nothing |
 | `score/constraint/` | one component per constraint; `common.hpp` has the bases |
-| `constraints.hpp` | the default set, `defaultConstraints()` |
+| `constraints.hpp` | `defaultConstraints()`: the default set, made from these files |
 | `construct/construction.cpp` | the start: another order or rule goes here |
-| `move/custom/` | the four moves; copy one for a move of your own |
-| `solver.cpp` | the engine setup; register a move in `registerMoves()` and give it a case in `cl_test` |
+| `move/custom/` | one move per file, each with its switch in `custom_moves`. Copy one for a move of your own: the build registers it, and `cl_plugin_test` checks its scores |
+| `solver.cpp` | the engine setup |
 
 **Changing the placement rule.** `decode()` may depend only on the problem's facts, the container and the list, and item *k*'s place only on the items before it. `cl_test` checks both on random lists.
 

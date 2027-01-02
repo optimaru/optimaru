@@ -25,7 +25,7 @@ inline void requirePrepared(const ProjectJobSchedule& schedule) {
 
 }  // namespace detail
 
-// The dates of every allocation and the four totals that depend on them, kept once for all
+// The dates of every allocation and the totals that depend on them, kept once for all
 // components of a calculator.
 //
 // A change only marks its allocation as pending. The next read takes the pending ones in

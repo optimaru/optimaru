@@ -16,18 +16,11 @@ from optimaru.assembly_line_balancing.constraints import (
     TaskStationBoundsCost,
     UsedStationsCost,
     WorkloadImbalanceCost,
-    different_station_pairs_cost,
-    fixed_task_stations_cost,
-    forbidden_task_stations_cost,
     get_constraints,
-    max_stations_cost,
-    same_station_groups_cost,
     score,
     station_capacity_cost,
     task_precedence_cost,
-    task_station_bounds_cost,
     used_stations_cost,
-    workload_imbalance_cost,
 )
 from optimaru.assembly_line_balancing.models import (
     AssemblyLineBalancingProblemModel,
@@ -40,31 +33,19 @@ from optimaru.assembly_line_balancing.models import (
 from .._picks import replace_default
 from .._settings import step_limited
 
-NAMES = [
-    "station_capacity_cost",
-    "task_precedence_cost",
-    "max_stations_cost",
-    "task_station_bounds_cost",
-    "fixed_task_stations_cost",
-    "forbidden_task_stations_cost",
-    "same_station_groups_cost",
-    "different_station_pairs_cost",
-    "used_stations_cost",
-    "workload_imbalance_cost",
-]
-INSTANCES = (
-    station_capacity_cost,
-    task_precedence_cost,
-    max_stations_cost,
-    task_station_bounds_cost,
-    fixed_task_stations_cost,
-    forbidden_task_stations_cost,
-    same_station_groups_cost,
-    different_station_pairs_cost,
-    used_stations_cost,
-    workload_imbalance_cost,
-)
-GLOBALS = {"task_precedence_cost", "same_station_groups_cost", "used_stations_cost", "workload_imbalance_cost"}
+#: Fixture H by hand: per station (loads 3 / 5 / 0 / 6), or one total.
+FIXTURE_H_COSTS = {
+    "station_capacity_cost": [0, 0, 0, 1],  # station 3: 6 - 5
+    "task_precedence_cost": [1],  # A on 1 before B on 0
+    "max_stations_cost": [0, 0, 0, 1],  # D on 3 with max_stations 3
+    "task_station_bounds_cost": [1, 0, 0, 1],  # B below 1; D above 2
+    "fixed_task_stations_cost": [0, 1, 0, 0],  # A on 1, fixed 0
+    "forbidden_task_stations_cost": [0, 1, 0, 0],  # A on 1, forbidden twice: once
+    "same_station_groups_cost": [1],  # {B, A, C} on {0, 1}
+    "different_station_pairs_cost": [1, 1, 0, 0],  # self-pair (B, B) on 0; (A, C) on 1
+    "used_stations_cost": [3],
+    "workload_imbalance_cost": [3],  # 6 - 3
+}
 
 
 def build_model() -> AssemblyLineBalancingProblemModel:
@@ -125,13 +106,6 @@ def _with_workload(**knobs):
     return replace_default(get_constraints(), "workload_imbalance_cost", WorkloadImbalanceCost(**knobs))
 
 
-def test_list_constraints_matches_the_spec_names():
-    """The core knows every spec's name, in the same order."""
-    assert alb.list_constraints() == NAMES
-    for spec in get_constraints():
-        assert spec.name in alb.list_constraints()
-
-
 def test_default_solve_equals_explicit_default_constraints():
     """`constraints=get_constraints()` scores the same as the default path."""
     plain = solve()
@@ -165,46 +139,13 @@ def test_level_can_be_flipped():
     assert (promoted.hard, promoted.soft) == (-1, 0.0)
 
 
-def test_module_level_instances_keep_every_default():
-    for spec in INSTANCES:
-        assert (spec.weight, spec.level, spec.exponent) == (None, None, 1.0)
-    assert [spec.name for spec in INSTANCES] == NAMES
-    assert get_constraints() == list(INSTANCES)
-
-
-def test_constraint_info_reports_the_cpp_defaults():
-    # disruption_cost is in no default set: it needs a reference plan.
-    rows = [row for row in alb.constraint_info() if row.name != "disruption_cost"]
-    assert [row.name for row in rows] == alb.list_constraints()
-    assert [
-        (row.default_level, row.default_weight, row.level_flippable, row.reward, row.default_enabled) for row in rows
-    ] == [("hard", 1.0, True, False, True)] * 8 + [
-        ("soft", 1.0, True, False, True),
-        ("soft", 0.0, True, False, False),  # the opt-in objective
-    ]
-
-
-def test_constraint_info_matches_the_raw_cost_metadata():
-    raw = alb.constraint_costs(build_problem())
-    assert list(raw) == alb.list_constraints()
-    # disruption_cost is in no default set: it needs a reference plan.
-    for row in alb.constraint_info():
-        if row.name == "disruption_cost":
-            continue
-        entry = raw[row.name]
-        assert (entry["weight"], entry["level"]) == (
-            row.default_weight,
-            row.default_level,
-        )
-        assert (entry["level_flippable"], entry["reward"]) == (True, False)
-        assert entry["global"] == (row.name in GLOBALS)
-        assert (entry["name"], entry["label"]) == (row.name, "")
-        assert "medium_fold" not in entry  # no medium level in this domain
-
-
 def test_weight_none_means_the_component_default():
     """weight=None scores like the explicit default weights."""
-    explicit = [type(spec)(weight=0 if spec.name == "workload_imbalance_cost" else 1) for spec in get_constraints()]
+    explicit = [
+        type(spec)(weight=0 if spec.name == "workload_imbalance_cost" else 1)
+        for spec in get_constraints()
+        if spec.name in FIXTURE_H_COSTS
+    ]
     problem = fixture_h()
     raw = alb.constraint_costs(problem)
     engine = alb.calculate_score(problem)
@@ -212,21 +153,9 @@ def test_weight_none_means_the_component_default():
 
 
 def test_constraint_costs_match_every_constraint_by_hand():
-    """Fixture H, per station (V = 4: loads 3 / 5 / 0 / 6) and per global total."""
-    costs = {name: entry["costs"] for name, entry in alb.constraint_costs(fixture_h()).items()}
-    assert costs == {
-        "station_capacity_cost": [0, 0, 0, 1],  # station 3: 6 - 5
-        "task_precedence_cost": [1],  # A on 1 before B on 0
-        "max_stations_cost": [0, 0, 0, 1],  # D on 3 with max_stations 3
-        "task_station_bounds_cost": [1, 0, 0, 1],  # B below 1; D above 2
-        "fixed_task_stations_cost": [0, 1, 0, 0],  # A on 1, fixed 0
-        "forbidden_task_stations_cost": [0, 1, 0, 0],  # A on 1, forbidden twice: once
-        "same_station_groups_cost": [1],  # {B, A, C} on {0, 1}
-        "different_station_pairs_cost": [1, 1, 0, 0],  # self-pair (B, B) on 0; (A, C) on 1
-        "used_stations_cost": [3],
-        "workload_imbalance_cost": [3],  # 6 - 3
-    }
-    assert score(alb.constraint_costs(fixture_h())) == (-10, -3.0)
+    raw = alb.constraint_costs(fixture_h())
+    assert {name: raw[name]["costs"] for name in FIXTURE_H_COSTS} == FIXTURE_H_COSTS
+    assert score(raw) == (-10, -3.0)
 
 
 def test_exponent_shapes_per_station_and_global_totals():
@@ -289,7 +218,7 @@ def test_unassigned_tasks_contribute_nothing():
     problem = fixture_h()
     problem.set_assignment([-1, -1, -1, -1])
     raw = alb.constraint_costs(problem)
-    assert {name: sum(entry["costs"]) for name, entry in raw.items()} == dict.fromkeys(NAMES, 0)
+    assert not any(sum(raw[name]["costs"]) for name in FIXTURE_H_COSTS)
     score_ = alb.calculate_score(problem)
     assert (score_.hard, score_.soft) == (0, 0.0)
 
@@ -392,7 +321,7 @@ def test_the_scoped_constraints_report_and_charge_their_units_only():
     assert raw["forbidden_task_stations_cost"]["units"] == [0, 1]
     assert raw["max_stations_cost"]["costs"] == raw["forbidden_task_stations_cost"]["costs"] == [0, 0, 0, 0]
     assert all(
-        "units" not in entry for name, entry in raw.items() if "max_stations" not in name and "forbidden" not in name
+        "units" not in raw[name] for name in FIXTURE_H_COSTS if "max_stations" not in name and "forbidden" not in name
     )
     for pick, expected in (
         # On soft: hard refuses the literal formula with an offset.

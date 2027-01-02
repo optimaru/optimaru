@@ -226,14 +226,14 @@ again = bs.solve(restart, time_limit_seconds=2.0, random_seed=43)
 | `model/domain.hpp` | the problem and its `optimaru::SolutionTraits` (**assignment** shape: the box of each parcel) |
 | `model/pricing.hpp` | what a box costs a parcel, for the start and the moves |
 | `score/constraint/` | one component per constraint; `common.hpp` has the bases |
-| `constraints.hpp` | the default set, `defaultConstraints()` |
-| `score/calculation/score_calculator.cpp` | the input checks, and the full recompute the components are checked against |
+| `constraints.hpp` | makes the default set, `defaultConstraints()`, from these files |
+| `score/calculation/score_calculator.cpp` | the input checks, and the score of a finished assignment built from nothing |
 | `construct/construction.cpp` | the greedy start, `constructGreedy()`; it runs before the engine |
-| `move/custom/` | the three moves and their base `OpenSetMove` |
+| `move/custom/` | one move per `*_move.hpp`, each with its switch in `custom_moves`, and the base `OpenSetMove` (`open_set.hpp`) |
 | `accept/reheating_late_acceptance.hpp` | late acceptance with the reheating |
 | `solver.cpp` | the engine setup |
 
-**A new move** on the set of sizes derives from `OpenSetMove` (`open_set_move.hpp`): read the solution with `census()`, change `planned_` and call `commit()`. Register it in `registerMoves()`, behind a switch of the `Config`.
+**A new move** on the set of sizes is a new file in `move/custom/` and derives from `OpenSetMove`: read the solution with `census()`, change `planned_` and call `commit()`. Copy `open_box_move.hpp` for the rest. The build registers it, and `bs_plugin_test` checks its scores.
 
 Build and test:
 

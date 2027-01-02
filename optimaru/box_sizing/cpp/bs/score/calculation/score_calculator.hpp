@@ -5,18 +5,11 @@
 
 namespace bs {
 
-// The full recompute: the final score of a default solve, and what the tests check the default
-// assembly against. Unassigned parcels (box == -1) contribute nothing.
-//
-//   parcelFitCost      length by which a parcel exceeds its box, over the sorted sides
-//   boxWeightCost      parcel weight above its box's maxWeight
-//   boxTypeLimitCost   distinct boxes in use above maxBoxTypes
-//   voidVolumeCost     quantity * (box volume - parcel volume)
-//   boxCost            quantity * the box's cost
-//
-// boxTypeCost, boardAreaCost and shippingCost have weight 0 and are not computed here.
+// What the constraints need: the checked input and the lookups. And the default score.
 class ScoreCalculator {
 public:
+    // The score of the default constraints, from nothing. Stored in problem.score too. An
+    // unassigned parcel (box == -1) contributes nothing.
     static Score score(BoxSizingProblem& problem);
 
     // Checks the values and fills the lookup tables (sorted sides, volumes). Needed before scoring;

@@ -79,28 +79,6 @@ def solve_crowded(constraints=None):
     return plan.score
 
 
-def test_list_constraints_matches_the_spec_names():
-    """The core knows every spec's name."""
-    # Unit constraints first, so the global mixed_gender_room_cost is last.
-    available = ba.list_constraints()
-    assert available == [
-        "bed_conflict_cost",
-        "female_in_male_room_cost",
-        "male_in_female_room_cost",
-        "department_min_age_cost",
-        "department_max_age_cost",
-        "required_patient_equipment_cost",
-        "unassigned_stays_cost",
-        "preferred_max_room_capacity_cost",
-        "department_specialty_cost",
-        "department_specialty_priority_cost",
-        "preferred_patient_equipment_cost",
-        "mixed_gender_room_cost",
-    ]
-    for spec in get_constraints():
-        assert spec.name in available
-
-
 def test_default_solve_equals_explicit_default_constraints():
     """`constraints=get_constraints()` scores the same as the default path."""
     plain = solve()
@@ -134,12 +112,6 @@ def test_level_can_be_flipped():
     assert flipped.soft < 0
 
 
-def test_default_instance_carries_no_overrides():
-    for spec in get_constraints():
-        assert (spec.weight, spec.level, spec.exponent) == (None, None, 1.0), spec.name
-        assert getattr(specs, spec.name) is spec  # the instance is named after the constraint
-
-
 def _raw():
     """The raw costs of one solved plan."""
     plan = build_plan()
@@ -150,31 +122,6 @@ def _raw():
 def test_score_reproduces_the_engine_hard_level():
     raw, solution = _raw()
     assert score(raw).hard == ba.calculate_score(solution).hard
-
-
-# (name, default level, default weight), in list_constraints() order.
-EXPECTED_INFO = [
-    ("bed_conflict_cost", "hard", 1000.0),
-    ("female_in_male_room_cost", "hard", 50.0),
-    ("male_in_female_room_cost", "hard", 50.0),
-    ("department_min_age_cost", "hard", 100.0),
-    ("department_max_age_cost", "hard", 100.0),
-    ("required_patient_equipment_cost", "hard", 50.0),
-    ("unassigned_stays_cost", "medium", 1.0),
-    ("preferred_max_room_capacity_cost", "soft", 8.0),
-    ("department_specialty_cost", "soft", 10.0),
-    ("department_specialty_priority_cost", "soft", 10.0),
-    ("preferred_patient_equipment_cost", "soft", 50.0),
-    ("mixed_gender_room_cost", "hard", 1000.0),
-]
-
-
-def test_constraint_info_reports_the_cpp_defaults():
-    # disruption_cost is in no default set: it needs a reference plan.
-    rows = [row for row in ba.constraint_info() if row.name != "disruption_cost"]
-    assert [row.name for row in rows] == ba.list_constraints()
-    assert [(row.name, row.default_level, row.default_weight) for row in rows] == EXPECTED_INFO
-    assert all(row.level_flippable and not row.reward and row.default_enabled for row in rows)
 
 
 def test_constraint_info_matches_the_raw_cost_metadata():
@@ -189,8 +136,7 @@ def test_constraint_info_matches_the_raw_cost_metadata():
             row.default_weight,
             row.default_level,
         )
-        assert (entry["level_flippable"], entry["reward"]) == (True, False)
-        assert entry["global"] == (row.name == "mixed_gender_room_cost")
+        assert (entry["level_flippable"], entry["reward"]) == (row.level_flippable, row.reward)
         assert (entry["name"], entry["label"]) == (row.name, "")
         assert entry["medium_fold"] == {"kind": "into_soft", "unit": float(MEDIUM_UNIT)}
 
@@ -211,7 +157,8 @@ def _one_stay_without_a_bed():
 
 def test_weight_none_means_the_component_default():
     """weight=None scores like the explicit default weights."""
-    explicit = [type(spec)(weight=weight) for spec, (_, _, weight) in zip(get_constraints(), EXPECTED_INFO)]
+    weights = {row.name: row.default_weight for row in ba.constraint_info()}
+    explicit = [type(spec)(weight=weights[spec.name]) for spec in get_constraints()]
     plan = _one_stay_without_a_bed()
     raw = ba.constraint_costs(plan)
     assert score(raw) == score(raw, explicit)
@@ -417,14 +364,12 @@ def test_the_scopes_report_their_units():
     plan = build_plan()
     plan.set_assignment([0, 1, 2, 2])  # nobody without a bed
     raw = ba.constraint_costs(plan)
-    for key, entry in raw.items():
-        if key == "mixed_gender_room_cost":
-            assert "units" not in entry
-        elif key == "unassigned_stays_cost":
-            assert entry["units"] == [plan.no_bed_value()] == [3]
-        else:
-            assert entry["units"] == [0, 1, 2], key
+    for entry in raw.values():
         assert len(entry["costs"]) == (1 if entry["global"] else 4)
+    assert "units" not in raw["mixed_gender_room_cost"]
+    assert raw["unassigned_stays_cost"]["units"] == [plan.no_bed_value()] == [3]
+    for key in ("bed_conflict_cost", "male_in_female_room_cost", "preferred_max_room_capacity_cost"):
+        assert raw[key]["units"] == [0, 1, 2], key
     assert raw["unassigned_stays_cost"]["costs"] == [0.0, 0.0, 0.0, 0.0]
     assert raw["male_in_female_room_cost"]["costs"] == [0.0, 0.0, 0.0, 0.0]
     for pick, expected in (

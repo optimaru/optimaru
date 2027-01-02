@@ -12,7 +12,6 @@ from optimaru.box_sizing.constraints import (
     ParcelFitCost,
     ShippingCost,
     VoidVolumeCost,
-    board_area_cost,
     box_cost,
     box_type_cost,
     box_type_limit_cost,
@@ -20,23 +19,11 @@ from optimaru.box_sizing.constraints import (
     get_constraints,
     parcel_fit_cost,
     score,
-    shipping_cost,
     void_volume_cost,
 )
 
 from .._picks import only, replace_default, without
 from .._settings import step_limited
-
-NAMES = [
-    "parcel_fit_cost",
-    "box_weight_cost",
-    "void_volume_cost",
-    "box_cost",
-    "board_area_cost",
-    "shipping_cost",
-    "box_type_limit_cost",
-    "box_type_cost",
-]
 
 
 def by_hand():
@@ -65,57 +52,6 @@ def solved(constraints=None, **arguments):
     problem = bs.generate_demo_data(parcel_count=40, **arguments).to_core()
     bs.solve(problem, config=step_limited(bs, 10_000), random_seed=1, constraints=constraints)
     return problem
-
-
-def test_list_constraints_matches_the_spec_names():
-    assert bs.list_constraints() == NAMES
-    assert [spec.name for spec in get_constraints()] == NAMES
-
-
-def test_module_level_instances_keep_every_default():
-    instances = (
-        parcel_fit_cost,
-        box_weight_cost,
-        void_volume_cost,
-        box_cost,
-        board_area_cost,
-        shipping_cost,
-        box_type_limit_cost,
-        box_type_cost,
-    )
-    for spec in instances:
-        assert (spec.weight, spec.level, spec.exponent, spec.offset, spec.clip) == (None, None, 1.0, 0.0, True)
-    assert get_constraints() == list(instances)
-
-
-def test_constraint_info_reports_the_cpp_defaults():
-    # disruption_cost is in no default set: it needs a reference plan.
-    rows = [row for row in bs.constraint_info() if row.name != "disruption_cost"]
-    assert [row.name for row in rows] == NAMES
-    assert [
-        (row.default_level, row.default_weight, row.level_flippable, row.reward, row.default_enabled) for row in rows
-    ] == [
-        ("hard", 1.0, True, False, True),
-        ("hard", 1.0, True, False, True),
-        ("soft", 1.0, True, False, True),
-        ("soft", 1.0, True, False, True),
-        ("soft", 0.0, True, False, False),
-        ("soft", 0.0, True, False, False),
-        ("hard", 1.0, True, False, True),
-        ("soft", 0.0, True, False, False),
-    ]
-
-
-def test_constraint_info_matches_the_raw_cost_metadata():
-    raw = bs.constraint_costs(by_hand())
-    # disruption_cost is in no default set: it needs a reference plan.
-    for row in bs.constraint_info():
-        if row.name == "disruption_cost":
-            continue
-        entry = raw[row.name]
-        assert (entry["weight"], entry["level"]) == (row.default_weight, row.default_level)
-        assert entry["global"] == (row.name in ("box_type_limit_cost", "box_type_cost"))
-        assert (entry["level_flippable"], entry["reward"], entry["name"]) == (True, False, row.name)
 
 
 def test_constraint_costs_by_hand():
