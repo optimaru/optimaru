@@ -112,16 +112,18 @@ def _quoted(text: str) -> str:
     return f"'{text}'" if '"' in text and "'" not in text else json.dumps(text, ensure_ascii=False)
 
 
-def _spec(path: Path) -> str:
-    """The spec class of a constraint that has none in ``_constraints/``, from its header."""
+def _spec(path: Path, scoped: bool) -> str:
+    """The spec class of a constraint that has none in ``_constraints/``, from its header. ``scoped``: the use case
+    has a base ``_Scoped``, which limits a constraint to some units; one over the whole solution does not take it."""
     text, name = path.read_text(encoding="utf-8"), path.stem
-    if re.search(r"\bfrom\(const Params&", text):
+    if re.search(r"\bfrom\((?:const )?\w*Params\b", text):
         raise SystemExit(f"{path}: it takes parameters, so write its class in _constraints/{name}.py")
     description = _constant(text, "kDescription", path)
     label = name.removesuffix("_cost").replace("_", " ").capitalize()
     level, weight = _defaults(path, text)
     summary = f"{description} Default: {level}, weight {weight}{' (off)' if weight == '0' else ''}."
-    lines = [f"class {class_name(path)}(Constraint):"]
+    unit = not re.search(rf"^struct {class_name(path)}\b.*GlobalConstraint\b", text, re.MULTILINE)
+    lines = [f"class {class_name(path)}({'_Scoped' if scoped and unit else 'Constraint'}):"]
     lines += textwrap.wrap(f'"""{summary}"""', 115, initial_indent="    ", subsequent_indent="    ")
     lines += ["", f'    name = "{name}"', f'    label_en = label_ko = "{label}"']
     texts = f"    description_en = description_ko = {_quoted(description)}"
@@ -170,8 +172,11 @@ def python_catalog(package: Path) -> str:
             raise SystemExit(
                 f"{path}: no {path.stem}.hpp for it below cpp/*/score/constraint/ (file names end in _cost)"
             )
-    specs = [_spec(path) for name, path in headers.items() if name not in written]
-    names = sorted(written | {name: class_name(path) for name, path in headers.items()})
+    common = package / "_constraints" / "_common.py"
+    scoped = common.is_file() and "class _Scoped(" in common.read_text(encoding="utf-8")
+    specs = [_spec(path, scoped) for name, path in headers.items() if name not in written]
+    bases = {base for base in ("Constraint", "_Scoped") if any(f"({base}):" in spec for spec in specs)}
+    names = sorted({*written, *headers})
     classes = {name: class_name(Path(name)) for name in names}
     return "\n".join(
         [
@@ -180,7 +185,8 @@ def python_catalog(package: Path) -> str:
             "Written by scripts/catalog.py: do not edit.",
             '"""',
             "",
-            f"from .._constraint import {'Constraint, ' if specs else ''}default_set",
+            f"from .._constraint import {'Constraint, ' if 'Constraint' in bases else ''}default_set",
+            *(["from ._constraints._common import _Scoped"] if "_Scoped" in bases else []),
             *(f"from ._constraints.{name} import {cls}" for name, cls in written.items()),
             "",
             "__all__ = [",
@@ -204,7 +210,10 @@ def _constant(text: str, name: str, path: Path) -> str:
     if not found:
         raise SystemExit(f"{path}: no `static constexpr ... {name} = ...;`")
     strings = re.findall(r'"((?:[^"\\]|\\.)*)"', found.group(1))
-    return "".join(strings).replace('\\"', '"') if strings else found.group(1).strip()
+    value = "".join(strings).replace('\\"', '"') if strings else found.group(1).strip()
+    if "\\" in value:
+        raise SystemExit(f'{path}: no escape but \\" in {name}')
+    return value
 
 
 def _stub_lines(package: Path, indent: str) -> str:
@@ -232,10 +241,10 @@ def python_stub(package: Path) -> str:
 
 
 def _with_row(guide: str, header: str, cells: dict[str, str], *, last: bool = False) -> str:
-    """``guide`` with one more row below its first (or last) table whose head starts with ``header``, if it has one."""
+    """``guide`` with one more row below its first (or last) table whose head starts with ``header``."""
     heads = [found.start() for found in re.finditer(rf"^{re.escape(header)}", guide, re.MULTILINE)]
     if not heads:
-        return guide
+        raise SystemExit(f"a guide has no table `{header}` for {next(iter(cells.values()))}")
     start = heads[-1 if last else 0]
     end = re.compile(r"^(?!\|)", re.MULTILINE).search(guide, start).start()
     titles = [title.strip() for title in guide[start : guide.index("\n", start)].strip("|").split("|")]
@@ -263,7 +272,7 @@ def guide(package: Path, text: str) -> str:
     for path in _move_headers(package):
         source = path.read_text(encoding="utf-8")
         setting = f"`custom_moves.{_constant(source, 'kSetting', path)}`"
-        if setting not in text:
+        if setting not in text and "\n| Setting | Default |" in text:  # some guides have no such table
             on = "on" if _constant(source, "kDefaultOn", path) == "true" else "off"
             cells = {"Setting": setting, "Default": on, "What": _constant(source, "kDescription", path)}
             text = _with_row(text, "| Setting | Default |", cells)

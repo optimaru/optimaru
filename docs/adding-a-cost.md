@@ -188,8 +188,8 @@ class MyRuleCost(Constraint):
     description_ko = "..."
 ```
 
-The spec holds no level or weight: they come from `constraint_info()`. The constraints of employee scheduling
-derive from `_Scoped`, whose fields limit them to some workers or shifts.
+The spec holds no level or weight: they come from `constraint_info()`. In employee scheduling
+the class of a constraint per employee derives from `_Scoped`, whose fields limit it to some workers or shifts.
 
 ## 5. Tests
 
