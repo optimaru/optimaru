@@ -24,6 +24,7 @@ The example is `unavailabilityBufferCost`: the seats whose flight lands on the d
 - A change or a swap moves one or two seats, so only the employees they leave and join are scored again.
 - Every solve searches on an assembly of components (`cpp/fcs/score/constraint/`): the default one, `defaultConstraints()`, or the ones you pass as `constraints=`.
 - The full recompute, `ScoreCalculator::score()` in `cpp/fcs/score/calculation/score_calculator.cpp`, scores a finished schedule with the same components, built from nothing. The tests compare the incremental score with it.
+- `tests/flight_crew_scheduling/cpp/fcs_reference.hpp` counts the default score a second way, without the components. `fcs_plugin_test` compares the default assembly with it on random plans.
 - The itinerary constraints read an employee's whole itinerary. They share one context, `Itineraries` in `common.hpp`, which walks a changed itinerary once for all of them.
 
 ## 1. Change a constraint that exists
@@ -294,6 +295,7 @@ What a base is worth, at 2 million steps on the generated instance:
 
 Do this when every solve should use the constraint. Set the weight in the component: `static constexpr double kDefaultWeight = 100.0;`. What states the default set or a score changes with it:
 
+- `score()` in `tests/flight_crew_scheduling/cpp/fcs_reference.hpp`. Add the cost there, without calling the component. `fcs_plugin_test` fails until both agree.
 - `fcs_plugin_test.cpp`: the set that `verifyAssemblyBuilder()` lists by hand, and a line for the new constraint in `verifyCatalog()`.
 - `fcs_test.cpp`: the case "employeeUnavailabilityCost available (zero)" flies the day after a day off and now gets `0hard/-100soft`. Add a positive and a zero case for the new constraint.
 - The test file of step 3: the score without picks.
@@ -353,6 +355,7 @@ There is no quality bench binary. `./build/flight_crew_scheduling/fcs_demo 10` s
 | `tests/flight_crew_scheduling/test_<subject>_cost.py` | | new | | expected scores |
 | `docs/use-cases/flight-crew-scheduling/README.md`, `CHANGELOG.md` | | a row, a line | | defaults |
 | `tests/flight_crew_scheduling/cpp/fcs_test.cpp`, `fcs_plugin_test.cpp` | | | | expected scores, the default set |
+| `tests/flight_crew_scheduling/cpp/fcs_reference.hpp` | | | | the same cost |
 | `benchmarks/flight-crew-scheduling` | | | | results |
 
 Moves and the construction are a different subject: [Extending](README.md#extending) in the guide.
