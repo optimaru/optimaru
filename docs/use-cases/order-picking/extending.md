@@ -25,7 +25,7 @@ The example is `orderRevisitCost`: the picks that bring a trolley back to an ord
 - Every solve scores on an assembly of these components (`cpp/op/score/constraint/`): the default one, `defaultConstraints()`, or the ones you pass as `constraints=`.
 - Before a move is made, the engine asks what the changed trolleys would cost (a **move preview**). It hands over each candidate list as pieces of the lists that exist. A rejected move is never written.
 - They read one shared context, `TrolleyLoads` ([`trolley_loads.hpp`](../../../optimaru/order_picking/cpp/op/score/constraint/trolley_loads.hpp)): the meters walked after each pick, and the volume and picks of every order on every trolley. `OrderConsolidateMove` reads it too.
-- The full recompute, `ScoreCalculator::score()` in `cpp/op/score/calculation/score_calculator.cpp`, scores a finished plan with the same components, built from nothing. The tests compare the incremental score with it.
+- The full recompute, `ScoreCalculator::score()` in `cpp/op/score/calculation/score_calculator.cpp`, scores a finished plan with the same components, built from nothing. The tests compare the incremental score with it, and the default one with an independent scorer, [`op_reference.hpp`](../../../tests/order_picking/cpp/op_reference.hpp).
 
 ## 1. Change a constraint that exists
 
@@ -309,6 +309,7 @@ The base answers `cost()` and the preview from it. The walk now adds the term in
 Do this when every solve should use the constraint. Set the weight in the component: `static constexpr double kDefaultWeight = 10.0;`. What states a score at the defaults changes with it:
 
 - Expected scores in `tests/order_picking/cpp/` and in the Python tests, and the weights in `test_weight_none_means_the_component_default`.
+- The independent scorer, `tests/order_picking/cpp/op_reference.hpp`, which `op_plugin_test` compares the default score with on random plans: add the cost there, written out without the component.
 - The constraint table and the score text in [README.md](README.md) and [python.md](python.md), the C++ comments and the Python docstrings, and `CHANGELOG.md`.
 - The published results of [`benchmarks/order-picking`](../../../benchmarks/order-picking). The CP-SAT model of the benchmark stays as it is, because [external-solver](https://github.com/optimaru/external-solver) is frozen. Say so in the pull request: the benchmark then compares two objectives.
 
@@ -371,6 +372,7 @@ For a constraint that is on by default, `./build/order_picking/op_demo` solves t
 | `_catalog.py` | rewritten by the build | | | |
 | `tests/order_picking/test_<subject>_cost.py` | | new | | expected scores |
 | `docs/use-cases/order-picking/README.md`, `CHANGELOG.md` | | a row, a line | | defaults, score text |
+| `tests/order_picking/cpp/op_reference.hpp` | | | | the cost |
 | the other tests in `tests/order_picking/` | | | | expected scores |
 | `benchmarks/order-picking` | | | | results |
 

@@ -33,8 +33,8 @@ public:
     static constexpr const char* kSetting = "order_consolidate";
     static constexpr bool kDefaultOn = true;
     static constexpr const char* kDescription =
-            "gather a split order onto one trolley, and move or swap whole orders once none is "
-            "split.";
+            "gather a split order onto one trolley, and "
+            "move or swap whole orders once none is split.";
 
     // Null when the caller's assembly has no constraint that keeps the table.
     template <typename Context>

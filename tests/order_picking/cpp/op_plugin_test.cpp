@@ -17,6 +17,7 @@
 #include "op/model/layout.hpp"
 #include "op/score/calculation/score_calculator.hpp"
 #include "op/solver.hpp"
+#include "op_reference.hpp"
 #include "optimaru/solution/editor.hpp"
 #include "optimaru/testing/preview_parity.hpp"
 #include "optimaru/testing/check.hpp"
@@ -95,6 +96,40 @@ std::vector<std::vector<double>> unitCosts(const DecomposedCalculator& calculato
     return costs;
 }
 
+// The default assembly == the independent scorer, on random plans with some left unassigned.
+void verifyAssemblyParity() {
+    std::printf("== Default assembly == the reference ==\n");
+    OrderPickingSolution s = buildDemoData();
+
+    DecomposedCalculator calculator;
+    addDefaultConstraints(calculator);
+
+    std::mt19937_64 rng(99);
+    std::uniform_real_distribution<double> unit(0.0, 1.0);
+    const int taskCount = static_cast<int>(s.pickTasks.size());
+    const int trolleyCount = static_cast<int>(s.trolleys.size());
+    int mismatches = 0;
+    const int rounds = 300;
+    for (int round = 0; round < rounds; ++round) {
+        for (Trolley& trolley : s.trolleys) trolley.pickTaskIndices.clear();
+        for (int t = 0; t < taskCount; ++t) {
+            if (unit(rng) < 0.10) continue;  // left unassigned
+            const int trolley = static_cast<int>(rng() % trolleyCount);
+            s.trolleys[trolley].pickTaskIndices.push_back(t);
+        }
+        const Score plugin = scoreWith(calculator, s);
+        const Score expected = reference::score(s);
+        if (!sameScore(plugin, expected)) {
+            if (++mismatches <= 3) {
+                std::printf("  MISMATCH @round %d: plugin=%s expected=%s\n", round,
+                            plugin.str().c_str(), expected.str().c_str());
+            }
+        }
+    }
+    check(mismatches == 0, std::to_string(rounds) + " random list layouts score identically");
+    std::printf("\n");
+}
+
 // Random walk of list changes through the Editor: the score and every raw cost equal those of an
 // assembly built from nothing.
 void verifyIncremental() {
@@ -124,6 +159,7 @@ void verifyIncremental() {
 
     int mismatches = 0;
     int costMismatches = 0;
+    int referenceMismatches = 0;
     const int steps = 2000;
     for (int step = 0; step < steps; ++step) {
         const double dice = unit(rng);
@@ -165,6 +201,8 @@ void verifyIncremental() {
         DecomposedCalculator fresh;
         everyConstraint().into(fresh);
         const Score full = scoreWith(fresh, s);
+        OrderPickingSolution copy = s;
+        if (!(ScoreCalculator::score(copy) == reference::score(copy))) ++referenceMismatches;
         if (unitCosts(calculator) != unitCosts(fresh)) ++costMismatches;
         if (!sameScore(full, incremental)) {
             if (++mismatches <= 3) {
@@ -176,6 +214,7 @@ void verifyIncremental() {
     check(mismatches == 0,
           std::to_string(steps) + " random list moves, incremental == full recompute");
     check(costMismatches == 0, "and so is every raw cost");
+    check(referenceMismatches == 0, "the default score == the reference after each move");
     std::printf("\n");
 }
 
@@ -813,13 +852,17 @@ void verifyLayouts() {
 
     for (OrderPickingSolution* s : {&named, &grid}) {
         const char* kind = s->warehouse.isGrid() ? "custom grid" : "named";
+        DecomposedCalculator calculator;
+        addDefaultConstraints(calculator);
         int mismatches = 0;
+        int referenceMismatches = 0;
         for (int round = 0; round < 100; ++round) {
             for (Trolley& trolley : s->trolleys) trolley.pickTaskIndices.clear();
             for (int p = 0; p < 24; ++p) {
                 if (rng() % 10 == 0) continue;  // left unassigned
                 s->trolleys[rng() % 3].pickTaskIndices.push_back(p);
             }
+            if (!sameScore(scoreWith(calculator, *s), reference::score(*s))) ++referenceMismatches;
             const std::vector<double> out = rawCosts(*s, "distanceFromPreviousPickTaskCost");
             const std::vector<double> back =
                     rawCosts(*s, "distanceFromLastPickTaskToPathOriginCost");
@@ -830,6 +873,8 @@ void verifyLayouts() {
         check(mismatches == 0, std::string(kind) +
                                        ": the two distance constraints add up to the walk of every "
                                        "trolley, on 100 random lists");
+        check(referenceMismatches == 0,
+              std::string(kind) + ": default assembly == the reference on the same lists");
 
         for (Trolley& trolley : s->trolleys) trolley.pickTaskIndices.clear();
         Solver::Config config;
@@ -839,8 +884,6 @@ void verifyLayouts() {
         config.score_checks = optimaru::ScoreChecks::Full;
         config.ruin_recreate_unimproved_step_trigger = 200;
         config.ruin_recreate_polish_steps = 100;
-        DecomposedCalculator calculator;
-        addDefaultConstraints(calculator);
         bool corrupted = false;
         try {
             Solver(config).solve(*s, calculator);
@@ -860,6 +903,7 @@ void verifyLayouts() {
 }  // namespace
 
 int main() {
+    verifyAssemblyParity();
     verifyIncremental();
     verifyPartialAssemblies();
     verifyOverrides();
