@@ -8,7 +8,9 @@
 #include <utility>
 #include <vector>
 
+#include "ta/constraints.hpp"
 #include "ta/model/domain.hpp"
+#include "ta/solver.hpp"
 #include "optimaru/testing/check.hpp"
 
 namespace ta_test {
@@ -23,6 +25,20 @@ inline void checkScore(const std::string& label, const Score& actual, const Scor
     std::printf("  [%s] %-44s got=%s expected=%s\n", ok ? "PASS" : "FAIL", label.c_str(),
                 actual.str().c_str(), expected.str().c_str());
     if (!ok) ++failures;
+}
+
+// Every constraint, one that is off by default at weight 1 so that a wrong delta shows.
+inline ConstraintAssembly everyConstraint() {
+    ConstraintAssembly assembly = defaultConstraints();
+    for (const auto& row : defaultConstraints().info())
+        if (!row.default_enabled) assembly.weight(row.name, 1.0);
+    return assembly;
+}
+
+// Every move of move/custom/, one that is off by default too.
+inline void turnOnEveryMove(Solver::Config& config) {
+    CatalogMoves::for_each(
+            [&](auto tag) { config.own_moves.template on<typename decltype(tag)::type>() = true; });
 }
 
 // One customer, one task type per added task.

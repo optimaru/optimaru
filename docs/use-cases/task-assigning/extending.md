@@ -3,16 +3,18 @@
 Add a constraint to task assigning in six steps, from a change in Python to one that every solve uses by default.
 Each step is complete by itself: stop at the first one that does what you need.
 The engine's contracts are in [Extending a use case](../../extending.md);
-the model and its six constraints are in the [guide](README.md).
+the model and its constraints are in the [guide](README.md).
 
 | Step | What you do | What it touches |
 | --- | --- | --- |
 | [1](#1-change-a-constraint-that-exists) | Reweight, drop, re-level or shape a constraint that exists | a Python call |
-| [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header, two lines of C++, one Python class |
-| [3](#3-check-it) | Prove it right | two C++ test cases, the lists of constraints in the tests |
+| [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header, one Python class |
+| [3](#3-check-it) | Prove it right | one test file, one row in the guide |
 | [4](#4-make-it-cheaper-per-move) | Cut what it costs per move | the header |
-| [5](#5-put-it-on-the-default-path) | Turn it on by default | the weight, the term in the full recompute |
+| [5](#5-put-it-on-the-default-path) | Turn it on by default | the weight, what states the defaults |
 | [6](#6-measure) | Show what it costs and what it buys | no code |
+
+You write no name into a list. The build makes the lists of constraints and moves from the files (`scripts/catalog.py`), in the order of the file names.
 
 The example is `customerSwitchCost`: the times an employee goes from a task of one customer to a task of another. It keeps an employee's work for one customer together.
 
@@ -20,7 +22,7 @@ The example is `customerSwitchCost`: the times an employee goes from a task of o
 
 - The score is kept per **unit**. A unit is one employee; its **members** are the tasks on their list, in order. A move changes one or two lists, and only those are scored again, each as a whole.
 - Every solve searches on an assembly of components (`cpp/ta/score/constraint/`): the default one, `defaultConstraints()`, or the ones you pass as `constraints=`. A constraint costs the same per move in both.
-- A default solve and `calculate_score` report the score of the full recompute, `ScoreCalculator` in `cpp/ta/score/calculation/score_calculator.cpp`: the six written out by hand. It also fills in each task's employee and start time. Tests check that both give the same score.
+- `calculate_score` builds the same default assembly from nothing, and fills in each task's employee and start time. The tests compare the score kept move by move with such a fresh one.
 
 ## 1. Change a constraint that exists
 
@@ -103,20 +105,12 @@ Rules for the component:
 
 - `cost()` reads nothing but `(solution, unit, members)`: the engine also calls it on lists that do not exist yet. Data built once from the problem, such as a table made in `on_reset()`, is fine to read.
 - `Task::employee` and `Task::startTime` are filled in only when a solve ends. Take times from `detail::walkChain()`.
-- The name is the struct name with a lower-case first letter. Python derives `customer_switch_cost` from it.
+- The name given to the base is the struct name with a lower-case first letter. Python derives `customer_switch_cost` from it.
 - `kDefaultWeight` and `kDefaultLevel` are declared here and nowhere else. The level is `Hard`, `Medium` or `Soft`, and the weight is in units of that level, without the 10^9 of the medium fold.
 - A hard or a medium constraint returns whole numbers: both are rounded per employee.
 - A new soft constraint shares the soft level with `squaredMakespanCost`, which weighs 10^7 per squared minute. With a weight far below that it decides between solutions of equal makespans, and its total shows in `soft2`.
 
-**2. The assembly**, `cpp/ta/constraints.hpp`: include the header and add one line at the end of `defaultConstraints()`:
-
-```cpp
-    assembly.emplace<CustomerSwitchCost>();
-```
-
-Python sees only constraints listed here. At weight 0 it changes no default score and the engine asks it on no move.
-
-**3. The Python spec**, `optimaru/task_assigning/_constraints/customer_switch_cost.py`:
+**2. The Python spec**, `optimaru/task_assigning/_constraints/customer_switch_cost.py`:
 
 ```python
 from ..._constraint import Constraint
@@ -138,14 +132,16 @@ class CustomerSwitchCost(Constraint):
     )
 ```
 
-**4. Its default instance**, in `optimaru/task_assigning/constraints.py`: the import `from ._constraints.customer_switch_cost import CustomerSwitchCost`, `customer_switch_cost = CustomerSwitchCost()` with the other instances, that instance in `_DEFAULTS` before `unassigned_tasks_cost` (the per-employee constraints come first, the global last), and both names in `__all__`.
+The file name is the class name in snake_case, for the header too. At weight 0 the constraint changes no default score and the engine asks it on no move.
 
-Build and use it:
+Build and use it (`get_constraints` is from step 1):
 
 ```sh
 export OPTIMARU_USE_CASES=task_assigning
 uv sync                                    # rebuilds optimaru.task_assigning._core
 ```
+
+The build also rewrites `optimaru/task_assigning/_catalog.py`, which imports the class and makes its instance `customer_switch_cost`. Commit that file with yours.
 
 ```python
 from optimaru.task_assigning.constraints import CustomerSwitchCost
@@ -163,45 +159,71 @@ On the demo instance this prints 8. A default solve of the same length leaves it
 
 ## 3. Check it
 
-**Cases worked out by hand**, in `tests/task_assigning/cpp/ta_plugin_test.cpp`. One in `verifyPartialAssemblies()`, below, and in `verifyRawCostsByHand()` a violating and a clean case.
+**A test file of its own**, `tests/task_assigning/test_customer_switch_cost.py`: cases worked out by hand, one of them free of cost, and a solve that compares every score with a full recompute.
 
-```cpp
-    {  // customerSwitchCost alone: customers 0, 1, 1, 0 in a row are two switches.
-        Builder b;
-        const int other = b.addCustomer();
-        b.addEmployee({});
-        const int first = b.addTask(10);
-        const int second = b.addTask(10, {}, Priority::MINOR, /*minStart*/ 0, other);
-        const int third = b.addTask(10, {}, Priority::MINOR, /*minStart*/ 0, other);
-        const int fourth = b.addTask(10);
-        b.solution.employees[0].tasks = {first, second, third, fourth};
-        DecomposedCalculator calculator;
-        calculator.emplace<CustomerSwitchCost>(3.0);
-        checkScore("customerSwitchCost alone (3 * 2)", scoreWith(calculator, b.solution),
-                   Score{0, 0, 0, -6});
-    }
+```python
+"""customer_switch_cost: worked out by hand, and its incremental score against a full recompute."""
+
+import pytest
+
+import optimaru.task_assigning as ta
+from optimaru.task_assigning.constraints import CustomerSwitchCost, get_constraints, score
+
+
+def solution(*lists):
+    """Four tasks of 10 minutes: 0 and 3 for customer 0, 1 and 2 for customer 1."""
+    tasks = [ta.Task(str(i), task_type=0, customer=customer) for i, customer in enumerate((0, 1, 1, 0))]
+    employees = [ta.Employee(f"e{i}", tasks=assigned) for i, assigned in enumerate(lists)]
+    return ta.TaskAssigningSolution(
+        [ta.TaskType("T", base_duration=10)], [ta.Customer("a"), ta.Customer("b")], tasks, employees
+    )
+
+
+@pytest.mark.parametrize(
+    ("lists", "costs"),
+    [
+        (([0, 1, 2, 3], []), [2, 0]),  # to customer 1 and back
+        (([0, 1], [2, 3]), [1, 1]),
+        (([0, 3], [1, 2]), [0, 0]),
+    ],
+)
+def test_the_cost_by_hand(lists, costs):
+    assert ta.constraint_costs(solution(*lists))["customer_switch_cost"]["costs"] == costs
+
+
+def test_it_counts_once_it_has_a_weight():
+    raw = ta.constraint_costs(solution([0, 1, 2, 3]))
+    others = [spec for spec in get_constraints() if spec.name != "customer_switch_cost"]
+    assert score(raw, [*others, CustomerSwitchCost(weight=3)]).soft == score(raw, others).soft - 6
+
+
+def test_a_solve_keeps_the_score_right():
+    problem = solution([], [])
+    config = ta.SolverConfig()
+    config.stop.step_limit = 5_000
+    others = [spec for spec in get_constraints() if spec.name != "customer_switch_cost"]
+    ta.solve(problem, config=config, constraints=[*others, CustomerSwitchCost(weight=200)], full_assert=True)
+    # Two tasks each, and nobody changes customer.
+    assert sum(ta.constraint_costs(problem)["customer_switch_cost"]["costs"]) == 0
 ```
 
 ```sh
+uv run pytest -q tests/task_assigning tests/test_constraints_contract.py
 cmake -B build -DOPTIMARU_USE_CASES=task_assigning && cmake --build build -j
 ctest --test-dir build --output-on-failure
 ```
 
-**The lists of constraints.** The tests list every constraint, so they fail until you add the seventh:
+The other tests find the new constraint by themselves. `ta_plugin_test` walks at random and solves with every constraint at a weight, and compares each score, and the previewed one, with a fresh calculation.
 
-| File | What to add |
-| --- | --- |
-| `tests/task_assigning/cpp/ta_plugin_test.cpp` | the count of 6 in `verifyConstraintTotals()`; in `verifyCatalog()` the count, the name, and the new row before `unassignedTasksCost`, checked field by field (`!rows[5].default_enabled`), because `rowIs()` expects a constraint that is on by default |
-| `tests/task_assigning/test_constraint_specs.py` | the name in `test_list_constraints_matches_the_spec_names`, the instance in `test_module_level_instances_keep_every_default`, the row in `test_constraint_info_reports_the_cpp_defaults` |
-| [README.md](README.md) | the row in the constraint table, equal to `ta.constraint_info()` |
+**The row in the guide.** Add one to the constraint table of [README.md](README.md), equal to `ta.constraint_info()`, and a line to `CHANGELOG.md`.
 
-**Incremental against full.** Solve with every score checked against a full recompute. A move that leaves the score stale raises `RuntimeError` ("Score corruption: ..."):
+**On a solution of your own**, solve with every score checked the same way. A move that leaves the score stale raises `RuntimeError` ("Score corruption: ..."):
 
 ```python
 ta.solve(solution, time_limit_seconds=1, random_seed=1, constraints=picks, full_assert=True)
 ```
 
-Give the constraint a weight here: at weight 0 a wrong score would not show. Run it once more with the constraint picked twice (`CustomerSwitchCost(weight=200), CustomerSwitchCost(weight=1, exponent=2)`), which checks that a repeated pick shares its raw cost correctly.
+Give the constraint a weight here, as `picks` does. At weight 0 a wrong value scores the same. Run it once more with the constraint picked twice (`CustomerSwitchCost(weight=200), CustomerSwitchCost(weight=1, exponent=2)`), which checks that a repeated pick shares its raw cost correctly.
 
 ## 4. Make it cheaper per move
 
@@ -209,46 +231,17 @@ The engine asks what a move would cost before it makes it (a **preview**), and m
 
 - **Keep `cost()` to one pass over `members`.** Lists are short. The example compares one integer per task and has nothing left to cut.
 - **Put lookups in a table.** Build it in `on_reset()`, as `detail::TaskChains` does for the missing skills. A reset runs at the start and the end of a solve, not per move (under `full_assert` it runs on every step).
-- **Join the shared walk.** The five constraints that sum along a list share `detail::TaskChains`, which walks a candidate list once for all of them. Add a term to it (its id in `Term`, its sum in `Walker::step()`) and derive the component from `detail::ChainTermConstraint` with that id, as `squared_makespan_cost.hpp` does.
+- **Join the shared walk.** The constraints that sum along a list share `detail::TaskChains`, which walks a candidate list once for all of them. Add a term to it (its id in `Term`, its sum in `Walker::step()`) and derive the component from `detail::ChainTermConstraint` with that id, as `squared_makespan_cost.hpp` does.
 - **A global constraint must answer previews**, with `supports_preview()` and `preview_cost()`, as `unassigned_tasks_cost.hpp` does. One that does not switches them off for the whole assembly: the demo instance fell from 6.7 to 2.4 million steps per second.
 
 `verifyPreviews()` in `ta_plugin_test.cpp` and `full_assert` check previews against the score of the applied move.
 
 ## 5. Put it on the default path
 
-Do this when every solve should use the constraint. `ta_plugin_test` fails from the moment the weight is not 0 until the full recompute adds the constraint too.
+Do this when every solve should use the constraint. Set the weight in the component: `static constexpr double kDefaultWeight = 200.0;`. On the soft level it shows in `soft2`, which must stay below 10^7. No test states a score that it changes. What to update:
 
-**1. The weight**, in the component: `static constexpr double kDefaultWeight = 200.0;`. It must be a whole number, because the full recompute adds in `int64`.
-
-**2. Where the recompute reads it.** Add `customerSwitchWeight()` to `cpp/ta/constraints.hpp`, after `priorityWeight()`:
-
-```cpp
-inline std::int64_t customerSwitchWeight() {
-    constexpr auto kWeight = static_cast<std::int64_t>(CustomerSwitchCost::kDefaultWeight);
-    static_assert(kWeight == CustomerSwitchCost::kDefaultWeight &&
-                          CustomerSwitchCost::kDefaultLevel == optimaru::Level::Soft,
-                  "the full recompute adds a whole soft weight");
-    return kWeight;
-}
-```
-
-**3. The term**, in the loop over an employee's tasks of `ScoreCalculator::score()` in `cpp/ta/score/calculation/score_calculator.cpp`, with `const Task* previous = nullptr;` declared before the loop:
-
-```cpp
-            // customerSwitchCost, a soft term: it joins soft[2].
-            if (previous != nullptr && previous->customer != task.customer)
-                weightedEndTimeTotal += customerSwitchWeight();
-            previous = &task;
-```
-
-The level decides the total a term joins: hard `missingSkillTotal`, medium `unassignedTotal`, soft `weightedEndTimeTotal`, which must stay below 10^7.
-
-**4. What states the default set or a score**, and changes with it
-
-- The catalog row in `ta_plugin_test.cpp` and in `test_constraint_info_reports_the_cpp_defaults`: the weight, and that it is on by default.
-- `test_weight_none_means_the_component_default`: its list of default weights.
-- `ta_test.cpp`: add a violating and a clean case. No case there checks `soft2` on a list that mixes customers.
-- The tables and counts in [README.md](README.md) and [python.md](python.md), the C++ comments (`domain.hpp` says what soft[2] holds) and the Python docstrings.
+- A line for the constraint in `verifyCatalog()` of `ta_plugin_test.cpp`.
+- The tables in [README.md](README.md) and [python.md](python.md), the score levels in `domain.hpp` and the Python docstrings.
 - The published results of [`benchmarks/task-assigning`](../../../benchmarks/task-assigning) and `CHANGELOG.md`. The CP-SAT model of the benchmark stays as it is, because [external-solver](https://github.com/optimaru/external-solver) is frozen. Say so in the pull request: the benchmark then compares two objectives.
 
 ## 6. Measure
@@ -304,14 +297,12 @@ There is no C++ quality bench. To compare the default before and after step 5, s
 | File | 2 | 3 | 4 | 5 |
 | --- | --- | --- | --- | --- |
 | `cpp/ta/score/constraint/<subject>_cost.hpp` | new | | the walk it joins, if any | weight |
-| `cpp/ta/constraints.hpp` | include, `emplace` | | | the weight for the full recompute |
-| `_constraints/customer_switch_cost.py`, `constraints.py` | spec; import, instance, `_DEFAULTS`, `__all__` | | | counts in the text |
-| `tests/task_assigning/cpp/ta_plugin_test.cpp` | | cases, counts | | catalog row |
-| `tests/task_assigning/test_constraint_specs.py` | | lists | | defaults |
-| `docs/use-cases/task-assigning/README.md`, `python.md` | | table row | | defaults |
 | `cpp/ta/score/constraint/common.hpp` | | | a term of `TaskChains`, if it joins | |
-| `cpp/ta/score/calculation/score_calculator.cpp` | | | | the term |
-| `tests/task_assigning/cpp/ta_test.cpp` | | | | new cases |
+| `_constraints/<subject>_cost.py` | new | | | "off" in the text |
+| `_catalog.py` | rewritten by the build | | | |
+| `tests/task_assigning/test_<subject>_cost.py` | | new | | |
+| `docs/use-cases/task-assigning/README.md`, `CHANGELOG.md` | | a row, a line | | defaults |
+| `tests/task_assigning/cpp/ta_plugin_test.cpp` | | | | a catalog line |
 | `benchmarks/task-assigning` | | | | results |
 
 Moves and the construction are a different subject: [Extending](README.md#extending) in the guide.

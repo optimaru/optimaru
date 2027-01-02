@@ -18,9 +18,9 @@
 
 namespace ta {
 
-// Bases of the six constraints. A unit is an employee, its members the task indices in the order
-// they are done. Five constraints are sums along that chain, read from the shared TaskChains.
-// unassignedTasksCost counts tasks in no unit, so it is a global.
+// Bases of the constraints. A unit is an employee, its members the task indices in the order they
+// are done. Most constraints are sums along that chain, read from the shared TaskChains. One that
+// counts tasks in no unit is a global.
 //
 // A component never reads Task::employee or Task::startTime: a cost has to depend on the members it
 // is given, so TaskChains computes the times from them. A changed list is costed again as a whole.
@@ -54,7 +54,7 @@ inline Minutes walkChain(const TaskAssigningSolution& solution, int employeeInde
     return previousEnd;
 }
 
-// Walks an employee's chain once for all five components: missing skills, end times per priority,
+// Walks an employee's chain once for all its components: missing skills, end times per priority,
 // squared last end. A move preview walks the pieces of the candidate list once per employee and
 // answers every term from that (preview_pass, preview_unit). The table of missing skills per
 // employee and task type is built once per calculator reset.

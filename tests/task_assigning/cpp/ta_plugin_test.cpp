@@ -31,49 +31,16 @@ Score scoreWith(DecomposedCalculator& calculator, TaskAssigningSolution& s) {
     return fromEngineScore(calculator.score());
 }
 
-// The default assembly equals the full recompute on random lists, some tasks in none.
-void verifyAssemblyParity() {
-    std::printf("== (a) Default assembly == full recompute ==\n");
-    TaskAssigningSolution solution = buildRandomInstance(/*taskCount*/ 30, /*employeeCount*/ 6, 7);
-
-    DecomposedCalculator calculator;
-    addDefaultConstraints(calculator);
-
-    std::mt19937_64 rng(99);
-    std::uniform_real_distribution<double> unit(0.0, 1.0);
-    const int taskCount = static_cast<int>(solution.tasks.size());
-    const int employeeCount = static_cast<int>(solution.employees.size());
-    int mismatches = 0;
-    const int rounds = 300;
-    for (int round = 0; round < rounds; ++round) {
-        for (Employee& employee : solution.employees) employee.tasks.clear();
-        for (int t = 0; t < taskCount; ++t) {
-            if (unit(rng) < 0.10) continue;  // left unassigned
-            const int list = static_cast<int>(rng() % employeeCount);
-            solution.employees[list].tasks.push_back(t);
-        }
-        const Score plugin = scoreWith(calculator, solution);
-        const Score full = ScoreCalculator::score(solution);
-        if (!(plugin == full)) {
-            if (++mismatches <= 3) {
-                std::printf("  MISMATCH @round %d: plugin=%s full=%s\n", round,
-                            plugin.str().c_str(), full.str().c_str());
-            }
-        }
-    }
-    check(mismatches == 0, std::to_string(rounds) + " random list layouts score identically");
-    std::printf("\n");
-}
-
-// Random list moves through the engine's Editor: incremental == full recompute.
+// Random list moves through the engine's Editor, with every constraint: incremental == a fresh
+// assembly.
 void verifyIncremental() {
-    std::printf("== (b) Plugin incremental == full recompute ==\n");
+    std::printf("== (a) Every constraint, incremental == a fresh assembly ==\n");
     TaskAssigningSolution solution = buildRandomInstance(/*taskCount*/ 30, /*employeeCount*/ 6, 7);
     const int taskCount = static_cast<int>(solution.tasks.size());
     const int employeeCount = static_cast<int>(solution.employees.size());
 
     DecomposedCalculator calculator;
-    addDefaultConstraints(calculator);
+    everyConstraint().into(calculator);
     optimaru::Editor<TaskAssigningSolution> editor(solution, calculator);
 
     std::mt19937_64 rng(2024);
@@ -130,21 +97,23 @@ void verifyIncremental() {
         }
 
         const optimaru::Score incremental = editor.score();
-        const optimaru::Score full = ScoreCalculator::calculateEngineScore(solution);
-        if (full.hard != incremental.hard || std::fabs(full.soft - incremental.soft) > 1e-9) {
+        DecomposedCalculator fresh;
+        everyConstraint().into(fresh);
+        fresh.rebuild(solution);
+        const optimaru::Score full = fresh.score();
+        if (!optimaru::scores_agree(incremental, full)) {
             if (++mismatches <= 3) {
-                std::printf("  MISMATCH @step %d: incremental=%s full=%s\n", step,
+                std::printf("  MISMATCH @step %d: incremental=%s fresh=%s\n", step,
                             incremental.str().c_str(), full.str().c_str());
             }
         }
     }
-    check(mismatches == 0,
-          std::to_string(steps) + " random list moves, incremental == full recompute");
+    check(mismatches == 0, std::to_string(steps) + " random list moves, incremental == fresh");
     std::printf("\n");
 }
 
 void verifyPartialAssemblies() {
-    std::printf("== (c) Single-component assemblies ==\n");
+    std::printf("== (b) Single-component assemblies ==\n");
 
     {  // requiredSkillCost alone: the employee has none of the two required
         // skills -> 2 points on the hard level.
@@ -210,7 +179,7 @@ void verifyPartialAssemblies() {
 // Weights are in units of the level: the 10^9 between a missing skill and an unassigned task is the
 // medium fold, not a part of the weight.
 void verifyOverrides() {
-    std::printf("== (d) Weight / level overrides ==\n");
+    std::printf("== (c) Weight / level overrides ==\n");
     Builder b;
     b.addEmployee({});
     const int task = b.addTask(/*baseDuration*/ 10, {"s0", "s1"});
@@ -273,7 +242,7 @@ void verifyOverrides() {
 }
 
 void verifyConstraintTotals() {
-    std::printf("== (e) constraintTotals() explains the score ==\n");
+    std::printf("== (d) constraintTotals() explains the score ==\n");
     TaskAssigningSolution solution = buildRandomInstance(/*taskCount*/ 24, /*employeeCount*/ 5, 13);
     std::mt19937_64 rng(5);
     for (int t = 0; t < static_cast<int>(solution.tasks.size()); ++t) {
@@ -307,13 +276,14 @@ void verifyConstraintTotals() {
                   std::fabs(-soft - score.soft) < 1e-3,
           "per-constraint totals (medium folded below hard) sum to the "
           "reported score");
-    check(calculator.constraint_totals().size() == 6, "one total per assembled component");
+    check(calculator.constraint_totals().size() == defaultConstraints().info().size(),
+          "one total per assembled component");
     std::printf("\n");
 }
 
 // Under ScoreChecks::Full the engine compares every incremental score with a full recompute.
 void verifyFullAssertSolve() {
-    std::printf("== (f) FULL_ASSERT plugin solve ==\n");
+    std::printf("== (e) FULL_ASSERT solve, every constraint and every move ==\n");
     TaskAssigningSolution solution = buildRandomInstance(/*taskCount*/ 20, /*employeeCount*/ 5, 11);
 
     Solver::Config config;
@@ -323,9 +293,10 @@ void verifyFullAssertSolve() {
     config.score_checks = optimaru::ScoreChecks::Full;
     config.ruin_recreate_unimproved_step_trigger = 200;
     config.ruin_recreate_polish_steps = 100;
+    turnOnEveryMove(config);
 
     DecomposedCalculator calculator;
-    addDefaultConstraints(calculator);
+    everyConstraint().into(calculator);
 
     bool corrupted = false;
     try {
@@ -337,8 +308,10 @@ void verifyFullAssertSolve() {
     }
     check(!corrupted, "FULL_ASSERT plugin solve without score corruption");
     if (!corrupted) {
-        const Score recomputed = ScoreCalculator::score(solution);
-        check(solution.score == recomputed, "plugin-reported score == the full recompute");
+        DecomposedCalculator fresh;
+        everyConstraint().into(fresh);
+        fresh.rebuild(solution);
+        check(solution.score == levelScoreOf(fresh), "the reported score == a fresh assembly's");
         check(solution.score.soft0 == 0, "every task assigned after the solve");
     }
     std::printf("\n");
@@ -353,7 +326,7 @@ Score scoreOf(ConstraintAssembly assembly, TaskAssigningSolution& s) {
 }
 
 void verifyMediumLevel() {
-    std::printf("== (g) Medium level ==\n");
+    std::printf("== (f) Medium level ==\n");
     // One employee without skills has task 0 (needs s0, 10 min x NONE 4, ends at 40, MINOR); tasks
     // 1 and 2 are unassigned.
     Builder b;
@@ -365,8 +338,7 @@ void verifyMediumLevel() {
     TaskAssigningSolution& s = b.solution;
 
     const Score full = ScoreCalculator::score(s);
-    checkScore("full recompute: 1 missing skill, 2 unassigned, 40^2, 40", full,
-               Score{-1, -2, -1600, -40});
+    checkScore("1 missing skill, 2 unassigned, 40^2, 40", full, Score{-1, -2, -1600, -40});
     {
         DecomposedCalculator calculator;
         addDefaultConstraints(calculator);
@@ -378,8 +350,7 @@ void verifyMediumLevel() {
         const auto levels = calculator.level_scores();
         check(levels.hard == -1 && levels.medium == -2.0 && levels.soft == -(1600.0 * 1e7 + 40.0),
               "levelScores() reports the three levels unfolded");
-        check(engine == toEngineScore(full),
-              "the decomposed fold == the full recompute's Score adapter");
+        check(engine == toEngineScore(full), "the fold == toEngineScore() of the four levels");
     }
     checkScore("unassignedTasksCost.hard(): 1 hard unit per task",
                scoreOf(defaultConstraints().hard("unassignedTasksCost"), s),
@@ -568,40 +539,26 @@ void verifyRawCostsByHand() {
     std::printf("\n");
 }
 
-template <typename Component>
-bool rowIs(const optimaru::ConstraintInfo& row, const char* name, optimaru::Level level,
-           double weight, bool is_global = false) {
-    return row.name == name && row.default_level == Component::kDefaultLevel &&
-           row.default_weight == Component::kDefaultWeight && row.default_level == level &&
-           row.default_weight == weight && row.level_flippable && !row.reward &&
-           row.is_global == is_global && row.default_enabled;
-}
-
 // The catalog of the default assembly holds the components' constants, and its guards on level and
 // weight hold.
 void verifyCatalog() {
     std::printf("== (i) Catalog and guards ==\n");
     using optimaru::Level;
     const auto rows = defaultConstraints().info();
-    check(rows.size() == 6 &&
-                  rowIs<RequiredSkillCost>(rows[0], "requiredSkillCost", Level::Hard, 1.0) &&
-                  rowIs<SquaredMakespanCost>(rows[1], "squaredMakespanCost", Level::Soft, 1e7) &&
-                  rowIs<CriticalPriorityTaskEndTimeCost>(rows[2], "criticalPriorityTaskEndTimeCost",
-                                                         Level::Soft, 4.0) &&
-                  rowIs<MajorPriorityTaskEndTimeCost>(rows[3], "majorPriorityTaskEndTimeCost",
-                                                      Level::Soft, 2.0) &&
-                  rowIs<MinorPriorityTaskEndTimeCost>(rows[4], "minorPriorityTaskEndTimeCost",
-                                                      Level::Soft, 1.0) &&
-                  rowIs<UnassignedTasksCost>(rows[5], "unassignedTasksCost", Level::Medium, 1.0,
-                                             /*is_global*/ true),
-          "info(): skills hard 1, makespan soft 1e7, priorities soft 4/2/1, "
-          "unassigned medium 1 (global); all flippable, no reward, enabled");
-    check(defaultConstraints().names() ==
-                  std::vector<std::string>{"requiredSkillCost", "squaredMakespanCost",
-                                           "criticalPriorityTaskEndTimeCost",
-                                           "majorPriorityTaskEndTimeCost",
-                                           "minorPriorityTaskEndTimeCost", "unassignedTasksCost"},
-          "names(): units first, the global unassignedTasksCost last");
+    const auto rowIs = [&](const char* name, Level level, double weight, bool is_global) {
+        const auto row = std::find_if(rows.begin(), rows.end(),
+                                      [&](const auto& each) { return each.name == name; });
+        check(row != rows.end() && row->default_level == level && row->default_weight == weight &&
+                      row->level_flippable && !row->reward && row->is_global == is_global &&
+                      row->default_enabled,
+              std::string("info(): ") + name);
+    };
+    rowIs("requiredSkillCost", Level::Hard, 1.0, false);
+    rowIs("squaredMakespanCost", Level::Soft, 1e7, false);
+    rowIs("criticalPriorityTaskEndTimeCost", Level::Soft, 4.0, false);
+    rowIs("majorPriorityTaskEndTimeCost", Level::Soft, 2.0, false);
+    rowIs("minorPriorityTaskEndTimeCost", Level::Soft, 1.0, false);
+    rowIs("unassignedTasksCost", Level::Medium, 1.0, true);
     check(!throwsInvalid([] { defaultConstraints().soft("requiredSkillCost"); }) &&
                   !throwsInvalid([] { defaultConstraints().hard("unassignedTasksCost"); }) &&
                   !throwsInvalid([] { defaultConstraints().soft("unassignedTasksCost"); }) &&
@@ -972,7 +929,7 @@ void verifyPreviews() {
         std::function<ConstraintAssembly()> assembly;
     };
     const std::vector<Case> cases = {
-            {"default assembly", [] { return defaultConstraints(); }},
+            {"every constraint", [] { return everyConstraint(); }},
             {"shaped and re-weighted terms",
              [] {
                  ConstraintAssembly assembly = defaultConstraints();
@@ -994,7 +951,8 @@ void verifyPreviews() {
             solution.employees[rng() % solution.employees.size()].tasks.push_back(t);
         }
         if (&c == &cases.front()) {
-            // detail::walkChain, for components of your own, gives the times of the full recompute.
+            // detail::walkChain, for components of your own, gives the times of
+            // updateShadowVariables().
             TaskAssigningSolution timed = solution;
             ScoreCalculator::updateShadowVariables(timed);
             bool same = true;
@@ -1011,7 +969,7 @@ void verifyPreviews() {
                     same = same && end == last.startTime + timed.taskDuration(last, e);
                 }
             }
-            check(same, "walkChain() times every task as the full recompute does");
+            check(same, "walkChain() times every task as updateShadowVariables() does");
         }
         DecomposedCalculator calculator;
         c.assembly().into(calculator);
@@ -1099,7 +1057,6 @@ void verifyPreviews() {
 }  // namespace
 
 int main() {
-    verifyAssemblyParity();
     verifyIncremental();
     verifyPartialAssemblies();
     verifyOverrides();
