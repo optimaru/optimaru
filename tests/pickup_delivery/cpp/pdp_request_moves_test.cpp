@@ -426,7 +426,7 @@ void testMovesKeepTheScoreExact() {
                     std::string(c.name) + (assembly == 0 ? " (default)" : " (constraint assembly)");
             check(!threw, label + ": incremental score == full recompute at every move");
             check(everyStopOnce(plan), label + ": every stop appears exactly once");
-            check(plan.score == pdp_reference::score(plan) && plan.score.feasible(),
+            check(plan.score == reference::score(plan) && plan.score.feasible(),
                   label + ": the result is feasible and scored exactly");
         }
     }
@@ -1189,7 +1189,7 @@ void testCalculateScore() {
     const Score split = calculateScore(plan);
     check(split.hard <= -1000 && !split.feasible() && plan.score == split,
           "a split group is priced and stored in plan.score (" + split.str() + ")");
-    const Score withoutGroups = pdp_reference::score(plan);
+    const Score withoutGroups = reference::score(plan);
     check(withoutGroups.hard > split.hard,
           "which a scorer without groups leaves out (" + withoutGroups.str() + ")");
 
@@ -1198,7 +1198,7 @@ void testCalculateScore() {
     free.deliveries[0].groupIndex = 0;
     config.step_limit = 1000;
     Solver(config).solve(free);
-    check(!free.hasRequestGroups() && calculateScore(free) == pdp_reference::score(free),
+    check(!free.hasRequestGroups() && calculateScore(free) == reference::score(free),
           "a plan without groups scores as the reference does");
     std::printf("\n");
 }

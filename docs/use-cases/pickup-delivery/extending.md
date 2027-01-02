@@ -303,7 +303,7 @@ private:
 
 Do this when every solve should use the constraint. Set the weight in the component: `static constexpr double kDefaultWeight = 1.0;`. What states a score at the defaults changes with it:
 
-- The checks against `pdp_reference::score` (`tests/pickup_delivery/cpp/pdp_reference.hpp`), an independent recompute of the capacities, windows, couplings, unassigned requests and driving times, if the constraint costs something on their plans. Ride time does: add its cost there.
+- The checks against `pdp::reference::score` (`tests/pickup_delivery/cpp/pdp_reference.hpp`), an independent recompute of the capacities, windows, couplings, unassigned requests and driving times, if the constraint costs something on their plans. Ride time does: add its cost there.
 - `pdp_plugin_test` also asks that its random walk reaches a cost above 0 for every constraint that is on. Ride time does. A constraint that reads a new field needs that field in `busyInstance()`.
 - Checks that expect driving to be the whole soft score, in `pdp_test`, `pdp_plugin_test` and `tests/pickup_delivery/test_solve.py`.
 - `pdp_request_moves_test`: with ride time priced, the check that the request moves reach better plans in the same number of steps does not hold on its five seeds.

@@ -75,7 +75,7 @@ void verifyAssemblyParity() {
     for (int round = 0; round < rounds; ++round) {
         randomizeRoutes(plan, rng, /*poolRate=*/0.10);
         const Score plugin = scoreWith(calculator, plan);
-        const Score expected = vrp_reference::score(plan);
+        const Score expected = reference::score(plan);
         if (!(plugin == expected) && ++mismatches <= 3) {
             std::printf("  MISMATCH @round %d: plugin=%s reference=%s\n", round,
                         plugin.str().c_str(), expected.str().c_str());
@@ -197,12 +197,53 @@ void verifyIncremental() {
     std::printf("\n");
 }
 
+void verifyDefaultWalk() {
+    std::printf("== (b2) Default assembly: incremental == the reference ==\n");
+    VehicleRoutePlan plan = buildRandomInstance(40, 5, /*seed=*/11);
+    plan.rebuildUnassignedPool();
+
+    DecomposedCalculator calculator;
+    addDefaultConstraints(calculator);
+    optimaru::Editor<VehicleRoutePlan> editor(plan, calculator);
+
+    using Descriptor = optimaru::SolutionTraits<VehicleRoutePlan>;
+    std::mt19937_64 rng(3);
+    int mismatches = 0;
+    const int steps = 1500;
+    for (int step = 0; step < steps; ++step) {
+        const int list_count = Descriptor::list_count(plan);
+        const int from = static_cast<int>(rng() % static_cast<std::uint64_t>(list_count));
+        if (Descriptor::list_size(plan, from) == 0) continue;
+        const int position = static_cast<int>(
+                rng() % static_cast<std::uint64_t>(Descriptor::list_size(plan, from)));
+        const int element = Descriptor::element_at(plan, from, position);
+        editor.remove(from, position);
+
+        const int to = static_cast<int>(rng() % static_cast<std::uint64_t>(list_count));
+        const int insert_at = static_cast<int>(
+                rng() % static_cast<std::uint64_t>(Descriptor::list_size(plan, to) + 1));
+        editor.insert(to, insert_at, element);
+
+        const Score incremental = fromEngineScore(editor.score());
+        const Score full = reference::score(plan);
+        if (!(incremental == full)) {
+            if (++mismatches <= 3) {
+                std::printf("  MISMATCH @step %d: incremental=%s reference=%s\n", step,
+                            incremental.str().c_str(), full.str().c_str());
+            }
+        }
+    }
+    check(mismatches == 0,
+          std::to_string(steps) + " random list moves, incremental == the reference");
+    std::printf("\n");
+}
+
 void verifyPartialAssemblies() {
     std::printf("== (c) Single-component assemblies ==\n");
     VehicleRoutePlan plan = buildRandomInstance(30, 4, /*seed=*/21);
     std::mt19937_64 rng(5);
     randomizeRoutes(plan, rng, /*poolRate=*/0.15);
-    const Score full = vrp_reference::score(plan);
+    const Score full = reference::score(plan);
 
     {
         DecomposedCalculator calculator;
@@ -2199,7 +2240,7 @@ void verifyVehicleDeadlineOnCorePath() {
             if (round % 10 == 0) plan.vehicles[2].visitIndices.clear();  // an idle deadline
             plan.rebuildUnassignedPool();
             const Score plugin = scoreWith(assembly, plan);
-            const Score full = vrp_reference::score(plan);
+            const Score full = reference::score(plan);
             if (!(plugin == full)) {
                 if (++mismatches <= 3) {
                     std::printf("  MISMATCH @round %d: plugin=%s full=%s\n", round,
@@ -2209,7 +2250,7 @@ void verifyVehicleDeadlineOnCorePath() {
             // The deadlines bite: the same layout without them scores higher.
             VehicleRoutePlan none = plan;
             for (Vehicle& vehicle : none.vehicles) vehicle.maxEndTime = 0;
-            bites = bites || vrp_reference::score(none).hard > full.hard;
+            bites = bites || reference::score(none).hard > full.hard;
         }
         check(mismatches == 0,
               std::string(kNames[kind]) + ": assembly == the reference on 200 layouts");
@@ -2235,7 +2276,7 @@ void verifyVehicleDeadlineOnCorePath() {
                           static_cast<int>(rng() % static_cast<std::uint64_t>(
                                                            Descriptor::list_size(plan, to) + 1)),
                           element);
-            if (!(fromEngineScore(editor.score()) == vrp_reference::score(plan))) ++walkMismatches;
+            if (!(fromEngineScore(editor.score()) == reference::score(plan))) ++walkMismatches;
         }
         check(walkMismatches == 0,
               std::string(kNames[kind]) +
@@ -2727,6 +2768,7 @@ void verifyRadiusIgnoresTheOrder() {
 int main() {
     verifyAssemblyParity();
     verifyIncremental();
+    verifyDefaultWalk();
     verifyPartialAssemblies();
     verifyOverrides();
     verifyConstraintTotals();

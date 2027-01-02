@@ -768,13 +768,13 @@ void testCalculateScore() {
     const Score split = calculateScore(plan);
     check(split.hard <= -1000 && !split.feasible() && plan.score == split,
           "a split group is priced and stored in plan.score (" + split.str() + ")");
-    const Score ungrouped = vrp_reference::score(plan);
+    const Score ungrouped = reference::score(plan);
     check(ungrouped.hard > split.hard,
           "which the reference without groups leaves out (" + ungrouped.str() + ")");
 
     VehicleRoutePlan free = buildRandomInstance(24, 3, /*seed=*/13);
     Solver(stepLimited(1000)).solve(free);
-    check(calculateScore(free) == vrp_reference::score(free),
+    check(calculateScore(free) == reference::score(free),
           "a plan without groups scores as the reference");
 
     // Refuses what solve() refuses.

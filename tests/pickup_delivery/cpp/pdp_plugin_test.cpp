@@ -65,7 +65,7 @@ void verifyAssemblyParity() {
     for (int round = 0; round < rounds; ++round) {
         randomizeRoutes(plan, rng, /*poolRate=*/0.10);
         const Score assembled = scoreWith(calculator, plan);
-        const Score full = pdp_reference::score(plan);
+        const Score full = reference::score(plan);
         if (!(assembled == full)) {
             if (++mismatches <= 3) {
                 std::printf("  MISMATCH @round %d: assembly=%s reference=%s\n", round,
@@ -182,13 +182,54 @@ void verifyIncremental() {
     std::printf("\n");
 }
 
+void verifyDefaultWalk() {
+    std::printf("== (b2) Default assembly: incremental == the reference ==\n");
+    PdpRoutePlan plan = buildRandomInstance(20, 4, /*seed=*/11);
+    plan.rebuildUnassignedPool();
+
+    DecomposedCalculator calculator;
+    addDefaultConstraints(calculator);
+    optimaru::Editor<PdpRoutePlan> editor(plan, calculator);
+
+    using Descriptor = optimaru::SolutionTraits<PdpRoutePlan>;
+    std::mt19937_64 rng(3);
+    int mismatches = 0;
+    const int steps = 1500;
+    for (int step = 0; step < steps; ++step) {
+        const int list_count = Descriptor::list_count(plan);
+        const int from = static_cast<int>(rng() % static_cast<std::uint64_t>(list_count));
+        if (Descriptor::list_size(plan, from) == 0) continue;
+        const int position = static_cast<int>(
+                rng() % static_cast<std::uint64_t>(Descriptor::list_size(plan, from)));
+        const int element = Descriptor::element_at(plan, from, position);
+        editor.remove(from, position);
+
+        const int to = static_cast<int>(rng() % static_cast<std::uint64_t>(list_count));
+        const int insert_at = static_cast<int>(
+                rng() % static_cast<std::uint64_t>(Descriptor::list_size(plan, to) + 1));
+        editor.insert(to, insert_at, element);
+
+        const Score incremental = fromEngineScore(editor.score());
+        const Score full = reference::score(plan);
+        if (!(incremental == full)) {
+            if (++mismatches <= 3) {
+                std::printf("  MISMATCH @step %d: incremental=%s reference=%s\n", step,
+                            incremental.str().c_str(), full.str().c_str());
+            }
+        }
+    }
+    check(mismatches == 0,
+          std::to_string(steps) + " random list moves, incremental == the reference");
+    std::printf("\n");
+}
+
 // Each component alone scores on its own level only.
 void verifyPartialAssemblies() {
     std::printf("== (c) Single-component assemblies ==\n");
     PdpRoutePlan plan = buildRandomInstance(16, 3, /*seed=*/21);
     std::mt19937_64 rng(5);
     randomizeRoutes(plan, rng, /*poolRate=*/0.15);
-    const Score full = pdp_reference::score(plan);
+    const Score full = reference::score(plan);
 
     {
         DecomposedCalculator calculator;
@@ -303,7 +344,7 @@ void verifyFullAssertSolve() {
     }
     check(!corrupted, "FULL_ASSERT solve without score corruption");
     if (!corrupted) {
-        check(plan.score == pdp_reference::score(plan), "the reported score == the reference");
+        check(plan.score == reference::score(plan), "the reported score == the reference");
     }
     std::printf("\n");
 }
@@ -681,7 +722,7 @@ void verifyMediumLevel() {
     PdpRoutePlan plan = buildHandInstance();
     plan.vehicles[0].nodeIndices = {0, 1};
     plan.rebuildUnassignedPool();
-    const Score full = pdp_reference::score(plan);
+    const Score full = reference::score(plan);
     check(full.hard == 0 && full.medium == -2 && full.soft == -200,
           "the hand plan drops 2 medium minutes");
 
@@ -1320,6 +1361,7 @@ void verifyRadiusIgnoresTheOrder() {
 int main() {
     verifyAssemblyParity();
     verifyIncremental();
+    verifyDefaultWalk();
     verifyPartialAssemblies();
     verifyOverrides();
     verifyConstraintTotals();

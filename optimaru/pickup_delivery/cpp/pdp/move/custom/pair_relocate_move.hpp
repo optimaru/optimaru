@@ -38,10 +38,9 @@ public:
     static constexpr bool kDefaultOn = true;
     static constexpr const char* kDescription =
             "Move a whole request: repair one whose stops are apart or in the wrong order, "
-            "unassign "
-            "one or route an unassigned one, or place one next to nearby stops. "
-            "pair_repair_probability and pair_assignment_probability are the shares of the first "
-            "two.";
+            "unassign one or route an unassigned one, or place one next to nearby stops. "
+            "pair_repair_probability and pair_assignment_probability are the shares of the "
+            "first two.";
 
     template <typename Context>
     static std::unique_ptr<PairRelocateMove> from(const Context& context) {

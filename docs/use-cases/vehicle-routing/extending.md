@@ -312,7 +312,7 @@ struct MaxStopsCost final : detail::MeasuredUnitConstraint<MaxStopsCost> {
 
 Do this when every solve should use the constraint. Set the weight in the component: `static constexpr double kDefaultWeight = 1.0;`. What states a score at the defaults changes with it:
 
-- The checks against `vrp_reference::score` (`tests/vehicle_routing/cpp/vrp_reference.hpp`), an independent recompute of the capacities, windows, end times and driving times, if the constraint costs something on their plans. Waiting does: add its cost there.
+- The checks against `vrp::reference::score` (`tests/vehicle_routing/cpp/vrp_reference.hpp`), an independent recompute of the capacities, windows, end times and driving times, if the constraint costs something on their plans. Waiting does: add its cost there.
 - `vrp_plugin_test` also asks that its random walk reaches a cost above 0 for every constraint that is on. Waiting does. A constraint that reads a new field needs that field in `busyInstance()`.
 - The usage examples of [README.md](README.md) and [python.md](python.md), which print `0hard/0medium/-38soft`. With waiting at weight 1 the README's is `-3600soft`.
 - The constraint table, the score text, the docstrings of `__init__.py`, `constraints.py` and `_core.pyi`, and `CHANGELOG.md`.

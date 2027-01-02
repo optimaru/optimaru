@@ -345,7 +345,7 @@ void testSolveIntegrity() {
     for (int count : seen) conserved = conserved && count == 1;
     check(conserved, "every stop appears exactly once (routes + pool)");
 
-    check(plan.score == pdp_reference::score(plan), "reported score matches a full recompute");
+    check(plan.score == reference::score(plan), "reported score matches a full recompute");
     check(plan.score.feasible(),
           "the solution is feasible: every pair coupled, ordered and in "
           "capacity");

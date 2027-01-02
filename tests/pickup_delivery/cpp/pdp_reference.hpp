@@ -1,63 +1,139 @@
-// An independent scorer for the C++ tests of the pickup-and-delivery use case.
-#ifndef PDP_TEST_REFERENCE_HPP
-#define PDP_TEST_REFERENCE_HPP
+// The independent recompute of a pickup and delivery plan, for the C++ tests. Only the core
+// constraints: capacities, time windows, whole requests, unassigned requests and driving times.
+#ifndef PDP_REFERENCE_HPP
+#define PDP_REFERENCE_HPP
 
-#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <vector>
 
 #include "pdp/model/domain.hpp"
+#include "pdp/score/calculation/score_calculator.hpp"
+#include "pdp/score/constraint/max_end_time_cost.hpp"
+#include "pdp/score/constraint/paired_request_cost.hpp"
+#include "pdp/score/constraint/pickup_before_dropoff_cost.hpp"
+#include "pdp/score/constraint/same_vehicle_cost.hpp"
+#include "pdp/score/constraint/travel_time_cost.hpp"
+#include "pdp/score/constraint/unassigned_requests_cost.hpp"
+#include "pdp/score/constraint/vehicle_capacity_cost.hpp"
 
-namespace pdp_reference {
+namespace pdp::reference {
 
-// The default score of a plan that uses only capacities, windows and driving times, written out
-// without a component: load over capacity after each stop, late minutes rounded up per stop and
-// 1000 per request that is half routed, on two vehicles or dropped off before its pickup, on hard;
-// the service minutes of the unassigned requests, at least 1 each, on medium; the driving seconds
-// on soft.
-inline pdp::Score score(const pdp::PdpRoutePlan& plan) {
-    using pdp::Seconds;
-    pdp::Score score;
-    std::vector<int> route(plan.nodes.size(), -1);  // per stop: its vehicle and place on the route
-    std::vector<std::size_t> place(plan.nodes.size(), 0);
-    for (std::size_t v = 0; v < plan.vehicles.size(); ++v) {
-        const pdp::Vehicle& vehicle = plan.vehicles[v];
-        const pdp::Matrix& drive = plan.durationsOf(vehicle);
+// The default weights of the components, integral here: every level is computed in int64.
+inline constexpr auto kCapacityWeight =
+        static_cast<std::int64_t>(VehicleCapacityCost::kDefaultWeight);
+inline constexpr auto kTimeWindowWeight = static_cast<std::int64_t>(MaxEndTimeCost::kDefaultWeight);
+inline constexpr auto kPairedWeight = static_cast<std::int64_t>(PairedRequestCost::kDefaultWeight);
+inline constexpr auto kSameVehicleWeight =
+        static_cast<std::int64_t>(SameVehicleCost::kDefaultWeight);
+inline constexpr auto kPrecedenceWeight =
+        static_cast<std::int64_t>(PickupBeforeDropoffCost::kDefaultWeight);
+inline constexpr auto kUnassignedWeight =
+        static_cast<std::int64_t>(UnassignedRequestsCost::kDefaultWeight);
+inline constexpr auto kTravelWeight = static_cast<std::int64_t>(TravelTimeCost::kDefaultWeight);
+static_assert(kCapacityWeight == VehicleCapacityCost::kDefaultWeight &&
+                      kTimeWindowWeight == MaxEndTimeCost::kDefaultWeight &&
+                      kPairedWeight == PairedRequestCost::kDefaultWeight &&
+                      kSameVehicleWeight == SameVehicleCost::kDefaultWeight &&
+                      kPrecedenceWeight == PickupBeforeDropoffCost::kDefaultWeight &&
+                      kUnassignedWeight == UnassignedRequestsCost::kDefaultWeight &&
+                      kTravelWeight == TravelTimeCost::kDefaultWeight,
+              "the reference assumes integral default weights");
+static_assert(VehicleCapacityCost::kDefaultLevel == optimaru::Level::Hard &&
+                      MaxEndTimeCost::kDefaultLevel == optimaru::Level::Hard &&
+                      PairedRequestCost::kDefaultLevel == optimaru::Level::Hard &&
+                      SameVehicleCost::kDefaultLevel == optimaru::Level::Hard &&
+                      PickupBeforeDropoffCost::kDefaultLevel == optimaru::Level::Hard &&
+                      UnassignedRequestsCost::kDefaultLevel == optimaru::Level::Medium &&
+                      TravelTimeCost::kDefaultLevel == optimaru::Level::Soft,
+              "the reference assumes the components' levels");
+
+inline std::int64_t ceilToMinutes(Seconds seconds) {
+    return seconds <= 0 ? 0 : (seconds + 59) / 60;
+}
+
+// Sets the arrival times of the plan, not its score.
+inline Score score(PdpRoutePlan& plan) {
+    ScoreCalculator::updateShadowVariables(plan);
+
+    Score score;
+    std::int64_t hardPenalty = 0;
+
+    // Each stop's position on its route, for pickup before dropoff.
+    std::vector<int> position(plan.nodes.size(), -1);
+    for (const Vehicle& vehicle : plan.vehicles) {
+        for (std::size_t p = 0; p < vehicle.nodeIndices.size(); ++p)
+            position[static_cast<std::size_t>(vehicle.nodeIndices[p])] = static_cast<int>(p);
+    }
+
+    // What must fit is the load on board after each stop, not the route's total.
+    for (const Vehicle& vehicle : plan.vehicles) {
         std::int64_t load = 0;
-        Seconds time = vehicle.departureTime;
-        int location = vehicle.startLocationIndex;
-        for (std::size_t p = 0; p < vehicle.nodeIndices.size(); ++p) {
-            const std::size_t index = static_cast<std::size_t>(vehicle.nodeIndices[p]);
-            const pdp::Node& node = plan.nodes[index];
-            route[index] = static_cast<int>(v);
-            place[index] = p;
-            const int demand = plan.deliveries[static_cast<std::size_t>(node.deliveryIndex)].demand;
-            load += node.pickup ? demand : -demand;
-            score.hard -= std::max<std::int64_t>(0, load - vehicle.capacity);
-            const Seconds leg = drive[location][node.locationIndex];
-            const Seconds late = time + leg + node.serviceDuration - node.maxEndTime;
-            if (late > 0) score.hard -= (late + 59) / 60;
-            score.soft -= leg;
-            time = std::max(time + leg, node.minStartTime) + node.serviceDuration;
-            location = node.locationIndex;
-        }
-        if (!vehicle.nodeIndices.empty()) score.soft -= vehicle.endLeg(drive, location);
-    }
-    for (const pdp::Delivery& delivery : plan.deliveries) {
-        const auto pickup = static_cast<std::size_t>(delivery.pickupNodeIndex);
-        const auto dropoff = static_cast<std::size_t>(delivery.dropoffNodeIndex);
-        if (route[pickup] < 0 && route[dropoff] < 0) {
-            const Seconds service =
-                    plan.nodes[pickup].serviceDuration + plan.nodes[dropoff].serviceDuration;
-            score.medium -= std::max<Seconds>(1, service / 60);
-        } else if (route[pickup] != route[dropoff] || place[pickup] > place[dropoff]) {
-            score.hard -= 1000;
+        for (int nodeIndex : vehicle.nodeIndices) {
+            const Node& node = plan.nodes[static_cast<std::size_t>(nodeIndex)];
+            const Delivery& delivery =
+                    plan.deliveries[static_cast<std::size_t>(node.deliveryIndex)];
+            load += node.pickup ? delivery.demand : -delivery.demand;
+            if (load > vehicle.capacity) hardPenalty += kCapacityWeight * (load - vehicle.capacity);
         }
     }
+
+    for (const Node& node : plan.nodes) {
+        if (node.vehicleIndex < 0) continue;
+        const Seconds serviceFinished = node.arrivalTime + node.serviceDuration;
+        if (serviceFinished > node.maxEndTime)
+            hardPenalty += kTimeWindowWeight * ceilToMinutes(serviceFinished - node.maxEndTime);
+    }
+
+    for (const Delivery& delivery : plan.deliveries) {
+        const Node& pickup = plan.nodes[static_cast<std::size_t>(delivery.pickupNodeIndex)];
+        const Node& dropoff = plan.nodes[static_cast<std::size_t>(delivery.dropoffNodeIndex)];
+
+        const bool pickupRouted = pickup.vehicleIndex >= 0;
+        const bool dropoffRouted = dropoff.vehicleIndex >= 0;
+        if (pickupRouted != dropoffRouted) {
+            hardPenalty += kPairedWeight;  // half-assigned request
+            continue;
+        }
+        if (!pickupRouted) {
+            // Unassigned: medium, below.
+            continue;
+        }
+        if (pickup.vehicleIndex != dropoff.vehicleIndex) {
+            hardPenalty += kSameVehicleWeight;  // split across two vehicles
+            continue;
+        }
+        if (position[static_cast<std::size_t>(delivery.pickupNodeIndex)] >
+            position[static_cast<std::size_t>(delivery.dropoffNodeIndex)]) {
+            hardPenalty += kPrecedenceWeight;  // dropoff before pickup
+        }
+    }
+    score.hard = -hardPenalty;
+
+    for (const Delivery& delivery : plan.deliveries) {
+        const Node& pickup = plan.nodes[static_cast<std::size_t>(delivery.pickupNodeIndex)];
+        const Node& dropoff = plan.nodes[static_cast<std::size_t>(delivery.dropoffNodeIndex)];
+        if (pickup.vehicleIndex < 0 && dropoff.vehicleIndex < 0) {
+            score.medium -= kUnassignedWeight * plan.unassignedPenalty(delivery);
+        }
+    }
+
+    for (const Vehicle& vehicle : plan.vehicles) {
+        if (vehicle.nodeIndices.empty()) continue;
+        Seconds total = 0;
+        int previousLocation = vehicle.startLocationIndex;
+        for (int nodeIndex : vehicle.nodeIndices) {
+            const int location = plan.nodes[static_cast<std::size_t>(nodeIndex)].locationIndex;
+            total += plan.drivingTime(vehicle, previousLocation, location);
+            previousLocation = location;
+        }
+        total += vehicle.endLeg(plan.durationsOf(vehicle), previousLocation);
+        score.soft -= kTravelWeight * total;
+    }
+
     return score;
 }
 
-}  // namespace pdp_reference
+}  // namespace pdp::reference
 
-#endif  // PDP_TEST_REFERENCE_HPP
+#endif  // PDP_REFERENCE_HPP

@@ -1,55 +1,107 @@
-// An independent scorer for the C++ tests of the vehicle-routing use case.
-#ifndef VRP_TEST_REFERENCE_HPP
-#define VRP_TEST_REFERENCE_HPP
+// The independent recompute of a vehicle routing plan, for the C++ tests. Only the core
+// constraints: capacities, time windows, vehicle end times, unassigned visits and driving times.
+#ifndef VRP_REFERENCE_HPP
+#define VRP_REFERENCE_HPP
 
+#include <cstddef>
 #include <cstdint>
 
 #include "vrp/model/domain.hpp"
 #include "vrp/model/schedule.hpp"
 #include "vrp/score/calculation/score_calculator.hpp"
+#include "vrp/score/constraint/max_end_time_cost.hpp"
+#include "vrp/score/constraint/travel_time_cost.hpp"
+#include "vrp/score/constraint/unassigned_visits_cost.hpp"
+#include "vrp/score/constraint/vehicle_capacity_cost.hpp"
+#include "vrp/score/constraint/vehicle_max_end_time_cost.hpp"
 
-namespace vrp_reference {
+namespace vrp::reference {
 
-// The default score of a plan that uses only capacities, windows, vehicle end times and driving
-// times, written out without a component: load over capacity, late minutes rounded up per visit and
-// seconds after Vehicle::maxEndTime on hard, the penalty minutes of the unassigned visits on
-// medium, the driving seconds on soft. Each at weight 1.
-inline vrp::Score score(vrp::VehicleRoutePlan plan) {
-    using vrp::Seconds;
-    vrp::ScoreCalculator::updateShadowVariables(plan);
-    vrp::Score score;
+// The default weights of the components, integral here: every level is computed in int64.
+inline constexpr auto kCapacityWeight =
+        static_cast<std::int64_t>(VehicleCapacityCost::kDefaultWeight);
+inline constexpr auto kTimeWindowWeight = static_cast<std::int64_t>(MaxEndTimeCost::kDefaultWeight);
+inline constexpr auto kUnassignedWeight =
+        static_cast<std::int64_t>(UnassignedVisitsCost::kDefaultWeight);
+inline constexpr auto kTravelWeight = static_cast<std::int64_t>(TravelTimeCost::kDefaultWeight);
+inline constexpr auto kVehicleEndWeight =
+        static_cast<std::int64_t>(VehicleMaxEndTimeCost::kDefaultWeight);
+static_assert(kCapacityWeight == VehicleCapacityCost::kDefaultWeight &&
+                      kTimeWindowWeight == MaxEndTimeCost::kDefaultWeight &&
+                      kUnassignedWeight == UnassignedVisitsCost::kDefaultWeight &&
+                      kTravelWeight == TravelTimeCost::kDefaultWeight &&
+                      kVehicleEndWeight == VehicleMaxEndTimeCost::kDefaultWeight,
+              "the reference assumes integral default weights");
+static_assert(VehicleCapacityCost::kDefaultLevel == optimaru::Level::Hard &&
+                      MaxEndTimeCost::kDefaultLevel == optimaru::Level::Hard &&
+                      VehicleMaxEndTimeCost::kDefaultLevel == optimaru::Level::Hard &&
+                      UnassignedVisitsCost::kDefaultLevel == optimaru::Level::Medium &&
+                      TravelTimeCost::kDefaultLevel == optimaru::Level::Soft,
+              "the reference assumes the components' levels");
+
+inline std::int64_t ceilToMinutes(Seconds seconds) {
+    return seconds <= 0 ? 0 : (seconds + 59) / 60;
+}
+
+// Sets the arrival times of the plan, not its score.
+inline Score score(VehicleRoutePlan& plan) {
+    ScoreCalculator::updateShadowVariables(plan);
+
+    Score score;
+
+    for (const Vehicle& vehicle : plan.vehicles) {
+        // int64: the demands of three visits can pass the range of an int.
+        std::int64_t totalDemand = 0;
+        for (int visitIdx : vehicle.visitIndices) {
+            totalDemand += plan.visits[visitIdx].demand;
+        }
+        if (totalDemand > vehicle.capacity) {
+            score.hard -= kCapacityWeight * (totalDemand - vehicle.capacity);
+        }
+    }
+
+    // Measured from the arrival, rounded up to whole minutes.
+    for (const Visit& visit : plan.visits) {
+        if (visit.vehicleIndex < 0) continue;  // unassigned: no arrival time
+        Seconds serviceFinished = visit.arrivalTime + visit.serviceDuration;
+        if (serviceFinished > visit.maxEndTime) {
+            score.hard -= kTimeWindowWeight * ceilToMinutes(serviceFinished - visit.maxEndTime);
+        }
+    }
+
     for (std::size_t v = 0; v < plan.vehicles.size(); ++v) {
-        const vrp::Vehicle& vehicle = plan.vehicles[v];
-        const vrp::Matrix& drive = plan.durationsOf(vehicle);
-        std::int64_t load = 0;
-        int location = vehicle.startLocationIndex;
-        for (int index : vehicle.visitIndices) {
-            const vrp::Visit& visit = plan.visits[static_cast<std::size_t>(index)];
-            load += visit.demand;
-            score.soft -= drive[location][visit.locationIndex];
-            location = visit.locationIndex;
-        }
-        if (!vehicle.visitIndices.empty()) score.soft -= vehicle.endLeg(drive, location);
-        if (load > vehicle.capacity) score.hard -= load - vehicle.capacity;
-        if (vehicle.maxEndTime > 0) {
-            const Seconds end = vrp::walkSchedule(
-                                        plan, static_cast<int>(v), vehicle.visitIndices,
-                                        [](int, Seconds) {}, [](int, Seconds, int) {})
-                                        .end;
-            if (end > vehicle.maxEndTime) score.hard -= end - vehicle.maxEndTime;
-        }
+        const Vehicle& vehicle = plan.vehicles[v];
+        if (vehicle.maxEndTime <= 0) continue;
+        const Seconds end = walkSchedule(
+                                    plan, static_cast<int>(v), vehicle.visitIndices,
+                                    [](int, Seconds) {}, [](int, Seconds, int) {})
+                                    .end;
+        if (end > vehicle.maxEndTime) score.hard -= kVehicleEndWeight * (end - vehicle.maxEndTime);
     }
-    for (const vrp::Visit& visit : plan.visits) {
+
+    for (const Visit& visit : plan.visits) {
         if (visit.vehicleIndex < 0) {
-            score.medium -= visit.unassignedPenalty();
-            continue;
+            score.medium -= kUnassignedWeight * visit.unassignedPenalty();
         }
-        const Seconds late = visit.arrivalTime + visit.serviceDuration - visit.maxEndTime;
-        if (late > 0) score.hard -= (late + 59) / 60;
     }
+
+    for (const Vehicle& vehicle : plan.vehicles) {
+        if (vehicle.visitIndices.empty()) continue;
+        const Matrix& drive = plan.durationsOf(vehicle);
+        Seconds total = 0;
+        int prevLocation = vehicle.startLocationIndex;
+        for (int visitIdx : vehicle.visitIndices) {
+            int loc = plan.visits[visitIdx].locationIndex;
+            total += drive[prevLocation][loc];
+            prevLocation = loc;
+        }
+        total += vehicle.endLeg(drive, prevLocation);
+        score.soft -= kTravelWeight * total;
+    }
+
     return score;
 }
 
-}  // namespace vrp_reference
+}  // namespace vrp::reference
 
-#endif  // VRP_TEST_REFERENCE_HPP
+#endif  // VRP_REFERENCE_HPP
