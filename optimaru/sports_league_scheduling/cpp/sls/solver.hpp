@@ -3,7 +3,9 @@
 
 #include <utility>
 
+#include "sls/catalog/moves.hpp"
 #include "sls/model/domain.hpp"
+#include "optimaru/move/custom/own_moves.hpp"
 #include "optimaru/score/calculation/decomposed_objective.hpp"
 #include "optimaru/solution/editor.hpp"
 #include "optimaru/solver_config.hpp"
@@ -11,7 +13,7 @@
 namespace sls {
 
 // Solves a league schedule with optimaru::Solver: the default constraints, a construction, change
-// and swap moves, KempeChainMove and ruin and recreate.
+// and swap moves, the moves of move/custom/ and ruin and recreate.
 class Solver {
 public:
     // Shared settings: optimaru/solver_config.hpp. history_length 0 = clamp(32 * matches, 400,
@@ -33,8 +35,9 @@ public:
         // any match is taken.
         int costliest_match_sample = 4;
 
-        // KempeChainMove (move/custom/kempe_chain.hpp).
-        bool kempe_chain_moves = true;
+        // The moves of move/custom/, each with its own switch:
+        // own_moves.on<KempeChainMove>() = false.
+        optimaru::OwnMoves<CatalogMoves> own_moves;
     };
 
     Solver() = default;
@@ -53,6 +56,14 @@ public:
 
 private:
     Config config_;
+};
+
+// What a move's `from(context)` can read (optimaru/move/custom/own_moves.hpp).
+struct MoveContext {
+    const Solver::Config& config;
+    const LeagueSchedule& schedule;  // prepared
+    // Who plays in a round: members_of(round).
+    const optimaru::DecomposedObjective<LeagueSchedule>& calculator;
 };
 
 }  // namespace sls

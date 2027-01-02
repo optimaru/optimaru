@@ -1,6 +1,7 @@
-#ifndef SLS_MOVE_CUSTOM_KEMPE_CHAIN_HPP
-#define SLS_MOVE_CUSTOM_KEMPE_CHAIN_HPP
+#ifndef SLS_MOVE_CUSTOM_KEMPE_CHAIN_MOVE_HPP
+#define SLS_MOVE_CUSTOM_KEMPE_CHAIN_MOVE_HPP
 
+#include <memory>
 #include <vector>
 
 #include "sls/model/domain.hpp"
@@ -32,8 +33,24 @@ struct SharedTeam : optimaru::KempeRelation<LeagueSchedule> {
     }
 };
 
-using KempeChainMove = optimaru::KempeChainMove<LeagueSchedule, SharedTeam>;
+class KempeChainMove final : public optimaru::KempeChainMove<LeagueSchedule, SharedTeam> {
+public:
+    static constexpr const char* kSetting = "kempe_chain";
+    static constexpr bool kDefaultOn = true;
+    static constexpr const char* kDescription =
+            "two rounds trade a ring of matches that share teams, so every team still plays once "
+            "in "
+            "both.";
+    // Against 1 for the small moves together. Tuned on the benchmark.
+    static constexpr double kWeight = 0.1;
+
+    template <typename Context>
+    static std::unique_ptr<KempeChainMove> from(const Context& context) {
+        return std::make_unique<KempeChainMove>(SharedTeam(context.calculator));
+    }
+    using optimaru::KempeChainMove<LeagueSchedule, SharedTeam>::KempeChainMove;
+};
 
 }  // namespace sls
 
-#endif  // SLS_MOVE_CUSTOM_KEMPE_CHAIN_HPP
+#endif  // SLS_MOVE_CUSTOM_KEMPE_CHAIN_MOVE_HPP

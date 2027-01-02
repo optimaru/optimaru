@@ -3,16 +3,18 @@
 Add a constraint to the league in six steps, from a change in Python to one that every solve uses by default.
 Each step is complete by itself: stop at the first one that does what you need.
 The engine's contracts are in [Extending a use case](../../extending.md);
-the model and its ten constraints are in the [guide](README.md).
+the model and its constraints are in the [guide](README.md).
 
 | Step | What you do | What it touches |
 | --- | --- | --- |
 | [1](#1-change-a-constraint-that-exists) | Reweight, drop, re-level or shape a constraint that exists | a Python call |
-| [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header, two lines of C++, one Python class |
-| [3](#3-check-it) | Prove it right | tests that work a case out by hand or list the constraints |
+| [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header, one Python class |
+| [3](#3-check-it) | Prove it right | one test file, one row in the guide |
 | [4](#4-make-it-cheaper-per-move) | Cut what it costs per move | the header |
-| [5](#5-turn-it-on-by-default) | Turn it on by default | the weight, the term in the full recompute |
+| [5](#5-turn-it-on-by-default) | Turn it on by default | the weight, the scores the tests state |
 | [6](#6-measure) | Show what it costs and what it buys | no code |
+
+You write no name into a list. The build makes the lists of constraints and moves from the files (`scripts/catalog.py`), in the order of the file names.
 
 The example is `workdayAwayTripCost`: the kilometres between the two teams' homes for every match in a round that is neither a weekend nor a holiday. It moves the long away trips to the weekends. The figures below were measured on 0.20.0.
 
@@ -20,9 +22,9 @@ The example is `workdayAwayTripCost`: the kilometres between the two teams' home
 
 - The score is kept per **unit**: one round position (its place in `rounds`) with the matches in it as its **members**. A match without a round (`-1`) is in no unit and scores nothing.
 - A move changes one or two matches, so only the rounds they leave and join are scored again.
-- Most constraints here compare matches on the same or the next round index, which no single unit owns. So three of the ten constraints keep one cost per round, and seven keep one total.
+- Most constraints here compare matches on the same or the next round index, which no single unit owns. Those are **global** and keep one total. The others keep one cost per round.
 - Every solve searches on an **assembly**: one component per constraint (`cpp/sls/score/constraint/`), kept current move by move. It is the default one, or the ones you pass as `constraints=`. The search is the same for both.
-- `ScoreCalculator` (`cpp/sls/score/calculation/score_calculator.cpp`) computes the default score from nothing. It gives `calculate_score` and the final score of a default solve. `sls_plugin_test` checks the default assembly against it.
+- The full recompute, `ScoreCalculator::score()` in `cpp/sls/score/calculation/score_calculator.cpp`, scores a finished schedule with the same components, built from nothing. It gives `calculate_score` and the final score of a default solve. The tests compare the incremental score with a fresh one.
 
 ## 1. Change a constraint that exists
 
@@ -115,15 +117,7 @@ Rules for the component:
 - `kDefaultWeight` and `kDefaultLevel` are declared here and nowhere else. The level is `Hard` or `Soft`; this use case has no medium level.
 - A hard constraint returns whole numbers: a hard contribution is rounded per round, or per total.
 
-**2. The assembly**, `cpp/sls/constraints.hpp`: include the header, name the constraint in the comment above `defaultConstraints()`, and add one line at its end:
-
-```cpp
-    assembly.emplace<WorkdayAwayTripCost>();
-```
-
-Python sees only constraints listed here. At weight 0 it changes no default score. The catalog lists the unit constraints first, so this one is the fourth name of `sl.list_constraints()`.
-
-**3. The Python spec**, `optimaru/sports_league_scheduling/_constraints/workday_away_trip_cost.py`:
+**2. The Python spec**, `optimaru/sports_league_scheduling/_constraints/workday_away_trip_cost.py`:
 
 ```python
 from ..._constraint import Constraint
@@ -147,7 +141,7 @@ class WorkdayAwayTripCost(Constraint):
     )
 ```
 
-**4. Its default instance**, in `optimaru/sports_league_scheduling/constraints.py`: the import `from ._constraints.workday_away_trip_cost import WorkdayAwayTripCost`, `workday_away_trip_cost = WorkdayAwayTripCost()` with the other instances, that instance in `_DEFAULTS` after `workday_classic_matches_cost` (the order of `list_constraints()`), and both names in `__all__`.
+The file name is the class name in snake_case, for the header too. At weight 0 the constraint changes no default score.
 
 Build and use it (`get_constraints` is from step 1):
 
@@ -155,6 +149,8 @@ Build and use it (`get_constraints` is from step 1):
 export OPTIMARU_USE_CASES=sports_league_scheduling
 uv sync                                    # rebuilds optimaru.sports_league_scheduling._core
 ```
+
+The build also rewrites `optimaru/sports_league_scheduling/_catalog.py`, which imports the class and makes its instance `workday_away_trip_cost`. Commit that file with yours.
 
 ```python
 from optimaru.sports_league_scheduling.constraints import WorkdayAwayTripCost
@@ -169,51 +165,79 @@ sl.solve(schedule, config=config, constraints=picks)
 print(sum(sl.constraint_costs(schedule, picks)["workday_away_trip_cost"]["costs"]))
 ```
 
-On the demo league this prints 127,370 km. A default solve of the same length leaves 143,522 km. Only 9 of the 32 rounds are weekends, so most trips stay on workdays whatever the weight.
+On the demo league this prints 120,588 km (0.22.0). A default solve of the same length leaves 142,471 km. Only 9 of the 32 rounds are weekends, so most trips stay on workdays whatever the weight.
 
 The constraint is already incremental: the base asks `matchCost` once for the round a match leaves and once for the round it joins.
 
 ## 3. Check it
 
-**A case worked out by hand**, in `verifyPartialAssemblies()` of `tests/sports_league_scheduling/cpp/sls_plugin_test.cpp`:
+**A test file of its own**, `tests/sports_league_scheduling/test_workday_away_trip_cost.py`: cases worked out by hand, one of them free of cost, and a solve that compares every score with a full recompute.
 
-```cpp
-    {  // workdayAwayTripCost alone: d(1,0) = 21 km on weekday round 0, nothing on weekend round 1.
-        LeagueSchedule s = makeBaseContiguous(4, 2);
-        useSyntheticDistances(s);
-        s.rounds[1].weekendOrHoliday = true;
-        addMatch(s, 0, 1, /*round*/ 0);
-        addMatch(s, 2, 3, /*round*/ 1);
-        DecomposedCalculator calculator;
-        calculator.emplace<WorkdayAwayTripCost>(1.0);
-        checkScore("workdayAwayTripCost, a trip on a weekday", scoreWith(calculator, s), 0, -21.0);
-    }
+```python
+"""workday_away_trip_cost: worked out by hand, and its incremental score against a full recompute."""
+
+import pytest
+
+import optimaru.sports_league_scheduling as sl
+from optimaru.sports_league_scheduling.constraints import WorkdayAwayTripCost, get_constraints, score
+
+
+def schedule(*rounds):
+    """Team 1 visits team 0 (21 km), team 3 visits team 2 (43 km). Round 1 is the weekend."""
+    distance = [[0 if a == b else 10 * (a + 1) + b + 1 for b in range(4)] for a in range(4)]
+    return sl.LeagueSchedule(
+        [sl.Team(str(t)) for t in range(4)],
+        [sl.Round(0), sl.Round(1, weekend_or_holiday=True), sl.Round(2)],
+        [sl.Match("a", 0, 1, round=rounds[0]), sl.Match("b", 2, 3, round=rounds[1])],
+        distance,
+    )
+
+
+@pytest.mark.parametrize(
+    ("rounds", "costs"),
+    [
+        ((0, 1), [21, 0, 0]),
+        ((2, 2), [0, 0, 21 + 43]),
+        ((1, -1), [0, 0, 0]),  # on the weekend, and without a round
+    ],
+)
+def test_the_cost_by_hand(rounds, costs):
+    assert sl.constraint_costs(schedule(*rounds))["workday_away_trip_cost"]["costs"] == costs
+
+
+def test_it_counts_once_it_has_a_weight():
+    raw = sl.constraint_costs(schedule(0, 1))
+    others = [spec for spec in get_constraints() if spec.name != "workday_away_trip_cost"]
+    assert score(raw, [*others, WorkdayAwayTripCost(weight=2)]).soft == score(raw, others).soft - 42
+
+
+def test_a_solve_keeps_the_score_right():
+    others = [spec for spec in get_constraints() if spec.name != "workday_away_trip_cost"]
+    config = sl.SolverConfig()
+    config.stop.step_limit = 5_000
+    solved = schedule(-1, -1)
+    sl.solve(solved, config=config, constraints=[*others, WorkdayAwayTripCost(weight=2)], full_assert=True)
+    # Both matches fit on the weekend.
+    assert solved.assignment() == [1, 1]
 ```
 
-Add two more in `verifyRawCostsByHand()`, one that costs and one that costs 0, read with `checkRaw()`.
-
 ```sh
+uv run pytest -q tests/sports_league_scheduling tests/test_constraints_contract.py
 cmake -B build -DOPTIMARU_USE_CASES=sports_league_scheduling && cmake --build build -j
 ctest --test-dir build --output-on-failure
 ```
 
-**The lists of constraints.** The tests list every constraint, so they fail until you add the eleventh:
+The other tests find the new constraint by themselves. `sls_plugin_test` walks at random and solves with every constraint at a weight, and compares each score, and the previewed one, with a fresh calculation.
 
-| File | What to add |
-| --- | --- |
-| `sls_plugin_test.cpp` | the two counts of 10 (`constraint_totals().size()`, and `rows.size()` in `verifyCatalog()`); the row as `rows[3]`, with the globals one down. `rowIs()` must compare `row.default_enabled` with `weight > 0.0` |
-| `tests/sports_league_scheduling/test_constraint_specs.py` | the name in `test_list_constraints_matches_the_spec_names`; the row in `CATALOG`; in `test_constraint_info_reports_the_cpp_defaults`, that this row is off by default |
-| `tests/sports_league_scheduling/test_constraints.py` | a case by hand |
-| [README.md](README.md) | the row in the constraint table, equal to `sl.constraint_info()` |
-| `_core.pyi`, `constraints.py`, `benchmarks/sports-league-scheduling/cpsat/README.md` | "the three unit constraints" |
+**The row in the guide.** Add one to the constraint table of [README.md](README.md), equal to `sl.constraint_info()`, and a line to `CHANGELOG.md`.
 
-**Incremental against full.** Solve with every score checked against a full recompute. A move that leaves the score stale raises `RuntimeError` ("Score corruption: ..."):
+**On a league of your own**, solve with every score checked the same way. A move that leaves the score stale raises `RuntimeError` ("Score corruption: ..."):
 
 ```python
 sl.solve(sl.generate_demo_data(), time_limit_seconds=1, random_seed=1, constraints=picks, full_assert=True)
 ```
 
-Give the constraint a weight here, as `picks` does. At weight 0 a stale cost scores the same and nothing fails. To keep the check, add such a pick list to `test_full_assert_solves_with_repeats_and_offsets`.
+Give the constraint a weight here, as `picks` does. At weight 0 a wrong value scores the same.
 
 ## 4. Make it cheaper per move
 
@@ -242,24 +266,12 @@ The example is the first row, and nothing is cheaper.
 
 ## 5. Turn it on by default
 
-Do this when every solve should use the constraint. `sls_plugin_test` fails from the moment the weight is not 0 until the full recompute adds the constraint too.
+Do this when every solve should use the constraint. Set the weight in the component: `static constexpr double kDefaultWeight = 1.0;`. What states a score at the defaults changes with it:
 
-**1. The weight**, in the component: `static constexpr double kDefaultWeight = 1.0;`. The full recompute reads it as `kSoftWeight<WorkdayAwayTripCost>` (`kHardWeight<>` for a hard one, both in `common.hpp`). That fails to compile if the weight is not a whole number or the level is another one.
-
-**2. The term**, in `cpp/sls/score/calculation/`. `Breakdown` in `score_calculator.hpp` gets a member named like the constraint: `std::int64_t workdayAwayTripCost = 0;`. In `score_calculator.cpp`, add `kSoftWeight<WorkdayAwayTripCost> * workdayAwayTripCost` to `Breakdown::softTotal()`, and the term to the loop over the matches in `computeBreakdown()`:
-
-```cpp
-        // workdayAwayTripCost
-        if (!schedule.rounds[match.round].weekendOrHoliday)
-            b.workdayAwayTripCost += schedule.distance(match.awayTeam, match.homeTeam);
-```
-
-**3. What states a score at the defaults**, and changes with it
-
-- `sls_test`: the hand-computed scores of the hops.
-- `sls_plugin_test`: the case that lists the default assembly by hand, and the catalog row of step 3.
-- `test_constraint_specs.py`: `CATALOG` and `test_the_hand_instance`; `test_constraints.py`: `test_hops`.
-- The table, the score formula and the "ten" in [README.md](README.md), [python.md](python.md), `constraints.py`, `__init__.py`, `_core.pyi`, `score_calculator.hpp` and `common.hpp`.
+- `sls_test.cpp`: the scores of the cases with distances, such as `startToAwayHopCost` (-21).
+- `test_constraint_specs.py`: `test_the_hand_instance`; `test_constraints.py`: `test_hops`.
+- A line for the constraint in `verifyCatalog()` of `sls_plugin_test.cpp`.
+- The table in [README.md](README.md), the score formula in `__init__.py` and the Python docstrings.
 - The published results of [`benchmarks/sports-league-scheduling`](../../../benchmarks/sports-league-scheduling) and `CHANGELOG.md`. The CP-SAT model of the benchmark stays as it is, because [external-solver](https://github.com/optimaru/external-solver) is frozen. Say so in the pull request: the benchmark then compares two objectives.
 
 ## 6. Measure
@@ -296,12 +308,12 @@ Measured on the demo league (14 teams, 32 rounds, 182 matches), 5 million steps,
 
 | Solve | Million steps per second |
 | --- | --- |
-| default, ten constraints | 3.30 |
-| default, ten constraints, `selection.costliest_match_sample = 1` | 3.54 |
-| picks, ten constraints | 3.20 |
-| picks, ten constraints and the example at weight 0 | 3.18 |
-| picks, ten constraints and the example at weight 1 | 3.04 |
-| default, eleven constraints (step 5) | 2.99 |
+| default | 3.30 |
+| default, `selection.costliest_match_sample = 1` | 3.54 |
+| picks | 3.20 |
+| picks and the example at weight 0 | 3.18 |
+| picks and the example at weight 1 | 3.04 |
+| default with the example (step 5) | 2.99 |
 
 **What it buys**: solve `sl.generate_demo_data()` at the same `time_limit_seconds` over several seeds, with and without the constraint in `constraints`, and compare the scores.
 
@@ -312,13 +324,11 @@ After step 5, `./build/sports_league_scheduling/sls_demo 10` prints every new be
 | File | 2 | 3 | 4 | 5 |
 | --- | --- | --- | --- | --- |
 | `cpp/sls/score/constraint/<subject>_cost.hpp` | new | | table, preview | weight |
-| `cpp/sls/constraints.hpp` | include, `emplace`, comment | | | comment |
-| `_constraints/workday_away_trip_cost.py`, `constraints.py` | spec (new file); import, instance, `_DEFAULTS`, `__all__` | | | counts in the text |
-| `tests/sports_league_scheduling/cpp/sls_plugin_test.cpp` | | three cases, count, catalog rows | | builder case, catalog row |
-| `tests/sports_league_scheduling/test_constraint_specs.py`, `test_constraints.py` | | list, `CATALOG`, cases with the constraint picked | | default scores |
-| `docs/use-cases/sports-league-scheduling/README.md`, `python.md`, `_core.pyi` | | table row, lists | | defaults, formula |
-| `cpp/sls/score/calculation/score_calculator.hpp`, `cpp/sls/score/calculation/score_calculator.cpp` | | | | `Breakdown` member, the term |
-| `tests/sports_league_scheduling/cpp/sls_test.cpp` | | | | expected scores |
+| `_constraints/<subject>_cost.py` | new | | | "off" in the text |
+| `_catalog.py` | rewritten by the build | | | |
+| `tests/sports_league_scheduling/test_<subject>_cost.py` | | new | | |
+| `docs/use-cases/sports-league-scheduling/README.md`, `CHANGELOG.md` | | a row, a line | | defaults |
+| `tests/sports_league_scheduling/cpp/`, `test_constraint_specs.py`, `test_constraints.py` | | | | expected scores |
 | `benchmarks/sports-league-scheduling` | | | | results |
 
 Moves and the construction are a different subject: [Extending](README.md#extending) in the guide.

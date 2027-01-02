@@ -14,10 +14,9 @@ list, only the listed constraints are scored::
     ])
 
 Every spec takes ``weight``, ``level``, ``exponent``, ``offset`` and ``clip`` (see `optimaru._constraint`);
-`sl.constraint_info()` reports the defaults. The levels are hard and soft (no medium). StartToAwayHopCost,
-AwayToEndHopCost and WorkdayClassicMatchesCost have one cost per round, the others one total. The five travel
-costs (`*_hop_cost`) are in km. With an offset, ``clip=False`` is refused on hard; on soft it also shapes the
-empty rounds.
+`sl.constraint_info()` reports the defaults. The levels are hard and soft (no medium). A constraint has one
+cost per round, or one total when it compares matches. The travel costs (`*_hop_cost`) are in km. With an
+offset, ``clip=False`` is refused on hard; on soft it also shapes the empty rounds.
 
 The same constraint may be picked several times, each with its own knobs, and the picks add up. Away-to-away
 travel at 1 per km, plus 0.01 times the square of the km beyond 1000::
