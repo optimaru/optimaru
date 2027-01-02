@@ -88,9 +88,9 @@ so the `Solver` needs a constructor from its `Config` and a `config()` that retu
 
 Exceptions:
 
-- **School timetabling** has its default set in `buildDefaultSet()` of
-  `st/canonical_constraints.hpp`, its solver in `canonical_solver.cpp`, its constraints in
-  subfolders of `st/score/constraint/`, and its plugin tests in `st_canonical_plugin_test.cpp`.
+- **School timetabling** has its default set in `st/canonical_constraints.hpp`, its
+  solver in `canonical_solver.cpp`, its constraints also in subfolders of `st/score/constraint/`, and its
+  plugin tests in `st_canonical_plugin_test.cpp`.
 - **Employee scheduling** has only `es_plugin_test.cpp`, and a second set of opt-in constraints with
   parameters, `catalogConstraints()`, built by the factory in its `bindings.cpp`.
 - **Bin packing** has its lists written by `scripts/catalog.py`: `optimaru/bin_packing/_catalog.py` for
