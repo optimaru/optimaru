@@ -70,9 +70,12 @@ def test_the_module_level_instances_are_the_defaults():
         assert instance.name in specs.__all__ and spec.__name__ in specs.__all__
 
 
-def test_every_spec_has_its_labels():
+def test_every_written_spec_has_its_labels():
+    """The build writes the other specs from their headers, in English only."""
     hangul = re.compile("[가-힣]")
     for spec in SPEC_CLASSES:
+        if "._constraints." not in spec.__module__:
+            continue
         assert spec.label_en and spec.description_en, spec
         assert hangul.search(spec.label_ko) and hangul.search(spec.description_ko), spec
         assert "0" in spec.description_en  # says what 0 means

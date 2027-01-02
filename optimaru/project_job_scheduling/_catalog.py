@@ -1,4 +1,4 @@
-"""Every constraint of `optimaru.project_job_scheduling`, one per file of `_constraints/`.
+"""Every constraint of `optimaru.project_job_scheduling`.
 
 Written by scripts/catalog.py: do not edit.
 """

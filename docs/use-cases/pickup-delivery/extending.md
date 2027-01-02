@@ -8,8 +8,8 @@ the model and its constraints are in the [guide](README.md).
 | Step | What you do | What it touches |
 | --- | --- | --- |
 | [1](#1-change-a-constraint-that-exists) | Reweight, drop, re-level or shape a constraint that exists | a Python call |
-| [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header, one Python class |
-| [3](#3-check-it) | Prove it right | one test file, one row in the guide |
+| [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header |
+| [3](#3-check-it) | Prove it right | one test file |
 | [4](#4-make-it-cheaper-per-move) | Cut what it costs per move | the header |
 | [5](#5-turn-it-on-by-default) | Turn it on by default | the weight, the scores the tests state |
 | [6](#6-measure) | Show what it costs and what it buys | no code |
@@ -89,6 +89,10 @@ namespace pdp {
 struct RideTimeCost final : detail::PerVehicleConstraint {
     static constexpr double kDefaultWeight = 0.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
+    static constexpr const char* kDescription =
+            "For every request a vehicle picks up and then drops off, the seconds from leaving "
+            "the pickup to arriving at the dropoff. One unit of cost is one second on board; 0 "
+            "means nothing is carried.";
 
     explicit RideTimeCost(double weight = kDefaultWeight)
         : PerVehicleConstraint("rideTimeCost", weight, kDefaultLevel) {}
@@ -127,29 +131,7 @@ Rules for the component:
 - A medium weight is in medium units (`unassignedRequestsCost`: 1 per minute of service left out). The domain folds medium into the engine's score itself, as `medium * 10^9 + soft` (`kMediumFold` in `domain.hpp`).
 - A hard constraint returns whole numbers: a hard contribution is rounded per vehicle. Choose its weight against `ScoreCalculator::kCouplingPenalty` (1000: the couplings, required vehicle, groups) and `ScoreCalculator::kPinnedPenalty` (10^12: pinned stops).
 
-**2. The Python spec**, `optimaru/pickup_delivery/_constraints/ride_time_cost.py`:
-
-```python
-from ..._constraint import Constraint
-
-
-class RideTimeCost(Constraint):
-    """Seconds each request spends on board, pickup to dropoff. Default: soft, weight 0 (off)."""
-
-    name = "ride_time_cost"
-    label_en = "Ride time"
-    label_ko = "탑승 시간"
-    description_en = (
-        "For every request a vehicle picks up and then drops off, the seconds from leaving the pickup to "
-        "arriving at the dropoff. One unit of cost is one second on board; 0 means nothing is carried. "
-        "Off by default (weight 0)."
-    )
-    description_ko = (
-        "한 차량이 픽업한 뒤 하차하는 요청마다 픽업 지점에서 출발해 하차 지점에 도착할 때까지 걸린 시간(초)을 "
-        "더합니다. 1초가 비용 1이며, 0이면 운송하는 요청이 없습니다. 기본 가중치가 0이라 가중치를 "
-        "지정해야 점수에 반영됩니다."
-    )
-```
+**2. Its text** is `kDescription`: what is counted, then what one unit of cost is. From the header the build writes the Python class `RideTimeCost`, its instance `ride_time_cost` and its row in the [guide](README.md). Write the class yourself only if the constraint takes parameters: [The Python spec](../../adding-a-cost.md#4-the-python-spec).
 
 The file name is the class name in snake_case, for the header too. At weight 0 the constraint changes no default score.
 
@@ -160,7 +142,7 @@ export OPTIMARU_USE_CASES=pickup_delivery
 uv sync                                    # rebuilds optimaru.pickup_delivery._core
 ```
 
-The build also rewrites `optimaru/pickup_delivery/_catalog.py`, which imports the class and makes its instance `ride_time_cost`. Commit that file with yours.
+The build also writes `optimaru/pickup_delivery/_catalog.py` and the row in the guide. You do not have to commit them.
 
 ```python
 from optimaru.pickup_delivery.constraints import RideTimeCost
@@ -235,8 +217,6 @@ ctest --test-dir build --output-on-failure     # this use case's: pdp_test, pdp_
 ```
 
 The other tests find the new constraint by themselves. `pdp_plugin_test` walks at random with every constraint at a weight, and compares each vehicle's cost with a fresh calculation and every preview with the score after the move.
-
-**The row in the guide.** Add one to the constraint table of [README.md](README.md), equal to `pdp.constraint_info()`, and a line to `CHANGELOG.md`.
 
 **On a problem of your own**, solve with every score checked the same way, and every preview against the score after the move. A difference raises `RuntimeError` ("Score corruption: ..."):
 
@@ -366,10 +346,9 @@ For a constraint that is on by default, `./build/pickup_delivery/pdp_demo 60 6 1
 | File | 2 | 3 | 4 | 5 |
 | --- | --- | --- | --- | --- |
 | `cpp/pdp/score/constraint/<subject>_cost.hpp` | new | | `on_reset`, slots | weight |
-| `_constraints/<subject>_cost.py` | new | | | the default in the text |
-| `_catalog.py` | rewritten by the build | | | |
+| `_catalog.py` | written by the build | | | |
 | `tests/pickup_delivery/test_<subject>_cost.py` | | new | | expected scores |
-| `docs/use-cases/pickup-delivery/README.md`, `CHANGELOG.md` | | a row, a line | | defaults, score text |
+| `docs/use-cases/pickup-delivery/README.md` | the row, written by the build | | | defaults, score text |
 | `tests/pickup_delivery/cpp/pdp_reference.hpp` and the other tests | | | | the cost, expected scores |
 | `benchmarks/pickup-delivery/cpsat` (the model, its tests, the lists) | | | | the same constraint, the lists |
 

@@ -8,8 +8,8 @@ the model and its constraints are in the [guide](README.md).
 | Step | What you do | What it touches |
 | --- | --- | --- |
 | [1](#1-change-a-constraint-that-exists) | Reweight, drop, re-level or shape a constraint that exists | a Python call |
-| [2](#2-a-new-constraint-from-three-functions) | Add a constraint, off by default | one header, one Python class |
-| [3](#3-check-it) | Prove it right | one test file, one row in the guide |
+| [2](#2-a-new-constraint-from-three-functions) | Add a constraint, off by default | one header |
+| [3](#3-check-it) | Prove it right | one test file |
 | [4](#4-make-it-cheaper-per-move) | Cut what it costs per move | the header |
 | [5](#5-put-it-on-the-default-path) | Turn it on by default | the weight, the scores the tests state |
 | [6](#6-measure) | Show what it costs and what it buys | no code |
@@ -87,6 +87,9 @@ namespace ks {
 struct UnusedCapacityCost final : detail::SelectionConstraint {
     static constexpr double kDefaultWeight = 0.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
+    static constexpr const char* kDescription =
+            "The knapsack capacity the selected items leave unused. One unit of cost is one unit "
+            "of weight below the capacity; 0 means the knapsack is full.";
 
     explicit UnusedCapacityCost(double weight = kDefaultWeight)
         : detail::SelectionConstraint("unusedCapacityCost", weight, kDefaultLevel) {}
@@ -131,26 +134,7 @@ Rules for the component:
 - A hard constraint returns whole numbers.
 - A reward (a quantity to maximize, such as `selectedValueCost`) returns 0 or less and sets `reward = true; level_flippable = false;` in its constructor.
 
-**2. The Python spec**, `optimaru/knapsack/_constraints/unused_capacity_cost.py`:
-
-```python
-from ..._constraint import Constraint
-
-
-class UnusedCapacityCost(Constraint):
-    """Capacity the selection leaves unused. Default: soft, weight 0 (off)."""
-
-    name = "unused_capacity_cost"
-    label_en = "Unused capacity"
-    label_ko = "남는 배낭 용량"
-    description_en = (
-        "The knapsack capacity the selected items leave unused. "
-        "One unit of cost is one unit of weight below the capacity; 0 means the knapsack is full."
-    )
-    description_ko = (
-        "선택한 물품을 담고 남은 배낭 용량입니다. 남은 용량 1단위가 비용 1이며, 0이면 배낭이 가득 찬 상태입니다."
-    )
-```
+**2. Its text** is `kDescription`: what is counted, then what one unit of cost is. From the header the build writes the Python class `UnusedCapacityCost`, its instance `unused_capacity_cost` and its row in the [guide](README.md). Write the class yourself only if the constraint takes parameters: [The Python spec](../../adding-a-cost.md#4-the-python-spec).
 
 The file name is the class name in snake_case, for the header too. At weight 0 the constraint changes no default score.
 
@@ -161,7 +145,7 @@ export OPTIMARU_USE_CASES=knapsack
 uv sync                                    # rebuilds optimaru.knapsack._core
 ```
 
-The build also rewrites `optimaru/knapsack/_catalog.py`, which imports the class and makes its instance `unused_capacity_cost`. Commit that file with yours.
+The build also writes `optimaru/knapsack/_catalog.py` and the row in the guide. You do not have to commit them.
 
 ```python
 from optimaru.knapsack.constraints import UnusedCapacityCost
@@ -223,8 +207,6 @@ ctest --test-dir build --output-on-failure        # ks_test and ks_plugin_test
 ```
 
 The other tests find the new constraint by themselves. `ks_plugin_test` walks at random with every constraint at a weight and compares each total with a fresh calculation.
-
-**The row in the guide.** Add one to the constraint table of [README.md](README.md), equal to `knapsack.constraint_info()`, and a line to `CHANGELOG.md`.
 
 A maintainer adds the constraint to the independent scorer, `tests/knapsack/reference_knapsack.py`, after your pull request.
 
@@ -320,10 +302,9 @@ Against CP-SAT, after step 5: `uv run knapsack-compare --seconds 10 --workers 8`
 | File | 2 | 3 | 4 | 5 |
 | --- | --- | --- | --- | --- |
 | `cpp/ks/score/constraint/<subject>_cost.hpp` | new | | the totals it keeps, `idle_at_weight_zero()` | weight |
-| `_constraints/<subject>_cost.py` | new | | | "off" in the text |
-| `_catalog.py` | rewritten by the build | | | |
+| `_catalog.py` | written by the build | | | |
 | `tests/knapsack/test_<subject>_cost.py` | | new | | expected scores |
-| `docs/use-cases/knapsack/README.md`, `CHANGELOG.md` | | a row, a line | | defaults |
+| `docs/use-cases/knapsack/README.md` | the row, written by the build | | | defaults |
 | the other tests in `tests/knapsack/`, the reference scorer | | | | expected scores |
 | `benchmarks/knapsack` | | | | results |
 

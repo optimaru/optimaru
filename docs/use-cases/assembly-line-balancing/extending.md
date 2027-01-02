@@ -8,8 +8,8 @@ the model and its constraints are in the [guide](README.md).
 | Step | What you do | What it touches |
 | --- | --- | --- |
 | [1](#1-change-a-constraint-that-exists) | Reweight, drop, re-level or shape a constraint that exists | a Python call |
-| [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header, one Python class |
-| [3](#3-check-it) | Prove it right | one test file, one row in the guide |
+| [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header |
+| [3](#3-check-it) | Prove it right | one test file |
 | [4](#4-make-it-cheaper-per-move) | Cut what it costs per move | nothing for the example |
 | [5](#5-put-it-on-the-default-path) | Turn it on by default | the weight, the scores the tests state |
 | [6](#6-measure) | Show what it costs and what it buys | no code |
@@ -86,6 +86,10 @@ namespace alb {
 struct LateWorkCost final : PerTaskConstraint {
     static constexpr double kDefaultWeight = 0.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
+    static constexpr const char* kDescription =
+            "For each task: its duration times the index of its station, counted from 0. 0 means "
+            "every task is on the first station; a lower value means more of the work is done "
+            "early on the line.";
 
     explicit LateWorkCost(double weight = kDefaultWeight)
         : PerTaskConstraint("lateWorkCost", weight, kDefaultLevel) {}
@@ -106,27 +110,7 @@ Rules for the component:
 - `kDefaultWeight` and `kDefaultLevel` are declared here and nowhere else. The level is `Hard` or `Soft`: this use case has no medium level.
 - A hard constraint returns whole numbers: hard contributions are rounded per station.
 
-**2. The Python spec**, `optimaru/assembly_line_balancing/_constraints/late_work_cost.py`. A test looks for the word `Default:` in the docstring:
-
-```python
-from ..._constraint import Constraint
-
-
-class LateWorkCost(Constraint):
-    """Work done late on the line: task duration * station index. Default: soft, weight 0 (off)."""
-
-    name = "late_work_cost"
-    label_en = "Late work"
-    label_ko = "뒤쪽 작업장 작업량"
-    description_en = (
-        "For each task: its duration times the index of its station, counted from 0. "
-        "0 means every task is on the first station; a lower value means more of the work is done early on the line."
-    )
-    description_ko = (
-        "작업마다 작업 시간에 배정된 작업장 번호(0부터 시작)를 곱해 더합니다. "
-        "0이면 모든 작업이 첫 작업장에 있고, 값이 작을수록 라인 앞쪽에서 처리하는 작업이 많습니다."
-    )
-```
+**2. Its text** is `kDescription`: what is counted, then what one unit of cost is. From the header the build writes the Python class `LateWorkCost`, its instance `late_work_cost` and its row in the [guide](README.md). Write the class yourself only if the constraint takes parameters: [The Python spec](../../adding-a-cost.md#4-the-python-spec).
 
 The file name is the class name in snake_case, for the header too. At weight 0 the constraint changes no default score.
 
@@ -137,7 +121,7 @@ export OPTIMARU_USE_CASES=assembly_line_balancing
 uv sync                                    # rebuilds optimaru.assembly_line_balancing._core
 ```
 
-The build also rewrites `optimaru/assembly_line_balancing/_catalog.py`, which imports the class and makes its instance `late_work_cost`. Commit that file with yours.
+The build also writes `optimaru/assembly_line_balancing/_catalog.py` and the row in the guide. You do not have to commit them.
 
 ```python
 import random
@@ -226,8 +210,6 @@ ctest --test-dir build --output-on-failure        # alb_test, alb_plugin_test, t
 ```
 
 The other tests find the new constraint by themselves. `alb_plugin_test` walks at random with every constraint at a weight and compares each total with a fresh calculation.
-
-**The row in the guide.** Add one to the constraint table of [README.md](README.md), equal to `alb.constraint_info()`, and a line to `CHANGELOG.md`.
 
 A maintainer adds the constraint to the independent scorer, `tests/assembly_line_balancing/reference_assembly_line_balancing.py`, after your pull request.
 
@@ -330,10 +312,9 @@ Both commands use the default constraints, so they measure a constraint after st
 | File | 2 | 3 | 4 | 5 |
 | --- | --- | --- | --- | --- |
 | `cpp/alb/score/constraint/<subject>_cost.hpp` | new | | | weight |
-| `_constraints/<subject>_cost.py` | new | | | "off" in the text |
-| `_catalog.py` | rewritten by the build | | | |
+| `_catalog.py` | written by the build | | | |
 | `tests/assembly_line_balancing/test_<subject>_cost.py` | | new | | expected scores |
-| `docs/use-cases/assembly-line-balancing/README.md`, `CHANGELOG.md` | | a row, a line | | defaults, score formula |
+| `docs/use-cases/assembly-line-balancing/README.md` | the row, written by the build | | | defaults, score formula |
 | the other tests in `tests/assembly_line_balancing/` | | | | expected scores, the reference |
 | `benchmarks/assembly-line-balancing` | | | | results |
 

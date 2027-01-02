@@ -8,8 +8,8 @@ the model and its constraints are in the [guide](README.md).
 | Step | What you do | What it touches |
 | --- | --- | --- |
 | [1](#1-change-a-constraint-that-exists) | Reweight, drop, re-level or shape a constraint that exists | a Python call |
-| [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header, one Python class |
-| [3](#3-check-it) | Prove it right | one test file, one row in the guide |
+| [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header |
+| [3](#3-check-it) | Prove it right | one test file |
 | [4](#4-make-it-cheaper-per-move) | Cut what it costs per move | the header |
 | [5](#5-put-it-on-the-default-path) | Turn it on by default | the weight, the scores the tests state |
 | [6](#6-measure) | Show what it costs and what it buys | no code |
@@ -93,6 +93,10 @@ namespace mc {
 struct UncutEdgesCost final : McUnitConstraint {
     static constexpr double kDefaultWeight = 0.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
+    static constexpr const char* kDescription =
+            "Per side, the number of edges between two different vertices of that side, whatever "
+            "their weight. One unit of cost is one edge left inside a side; 0 means every edge is "
+            "cut.";
 
     explicit UncutEdgesCost(double weight = kDefaultWeight)
         : McUnitConstraint("uncutEdgesCost", weight, kDefaultLevel) {}
@@ -121,29 +125,7 @@ Rules for the component:
 - A hard constraint returns whole numbers: hard contributions are rounded per side.
 - A reward, such as `cutWeightCost`, returns a raw cost of 0 or less and sets `reward = true; level_flippable = false;` in its constructor. It can never be hard.
 
-**2. The Python spec**, `optimaru/max_cut/_constraints/uncut_edges_cost.py`:
-
-```python
-from ..._constraint import Constraint
-
-
-class UncutEdgesCost(Constraint):
-    """Edges with both ends on one side, whatever their weight. Default: soft, weight 0 (off)."""
-
-    name = "uncut_edges_cost"
-    label_en = "Uncut edges"
-    label_ko = "잘리지 않은 간선"
-    description_en = (
-        "Per side, the number of edges between two different vertices of that side, whatever their weight. "
-        "One unit of cost is one edge left inside a side; 0 means every edge is cut. "
-        "Off by default (weight 0)."
-    )
-    description_ko = (
-        "양 끝 정점이 같은 쪽에 있는 간선의 수입니다. 간선의 가중치는 반영하지 않고, "
-        "정점 하나를 자신과 잇는 간선은 제외합니다. 간선 하나가 비용 1이며, 0이면 모든 간선이 잘린 상태입니다. "
-        "기본 가중치가 0이라 가중치를 지정해야 점수에 반영됩니다."
-    )
-```
+**2. Its text** is `kDescription`: what is counted, then what one unit of cost is. From the header the build writes the Python class `UncutEdgesCost`, its instance `uncut_edges_cost` and its row in the [guide](README.md). Write the class yourself only if the constraint takes parameters: [The Python spec](../../adding-a-cost.md#4-the-python-spec).
 
 The file name is the class name in snake_case, for the header too. At weight 0 the constraint changes no default score and costs a move nothing.
 
@@ -154,7 +136,7 @@ export OPTIMARU_USE_CASES=max_cut
 uv sync                                    # rebuilds optimaru.max_cut._core
 ```
 
-The build also rewrites `optimaru/max_cut/_catalog.py`, which imports the class and makes its instance `uncut_edges_cost`. Commit that file with yours.
+The build also writes `optimaru/max_cut/_catalog.py` and the row in the guide. You do not have to commit them.
 
 ```python
 from optimaru.max_cut.constraints import UncutEdgesCost
@@ -231,8 +213,6 @@ ctest --test-dir build --output-on-failure        # mc_test and mc_plugin_test
 ```
 
 The other tests find the new constraint by themselves. `mc_plugin_test` walks at random with every constraint at a weight and compares each side's cost with a fresh calculation.
-
-**The row in the guide.** Add one to the constraint table of [README.md](README.md), equal to `max_cut.constraint_info()`, and a line to `CHANGELOG.md`.
 
 A maintainer adds the constraint to the independent scorer, `tests/max_cut/reference_max_cut.py`, after your pull request.
 
@@ -345,10 +325,9 @@ Against CP-SAT: `uv run max-cut-compare --seconds 10 --workers 8` in `benchmarks
 | File | 2 | 3 | 4 | 5 |
 | --- | --- | --- | --- | --- |
 | `cpp/mc/score/constraint/<subject>_cost.hpp` | new | | `on_reset`, delta | weight |
-| `_constraints/<subject>_cost.py` | new | | | "off" in the text |
-| `_catalog.py` | rewritten by the build | | | |
+| `_catalog.py` | written by the build | | | |
 | `tests/max_cut/test_<subject>_cost.py` | | new | | expected scores |
-| `docs/use-cases/max-cut/README.md`, `CHANGELOG.md` | | a row, a line | | defaults |
+| `docs/use-cases/max-cut/README.md` | the row, written by the build | | | defaults |
 | the other tests in `tests/max_cut/`, the reference scorer | | | | expected scores, cases |
 | `benchmarks/max-cut` | | | | results |
 

@@ -1,4 +1,4 @@
-"""Every constraint of `optimaru.sports_league_scheduling`, one per file of `_constraints/`.
+"""Every constraint of `optimaru.sports_league_scheduling`.
 
 Written by scripts/catalog.py: do not edit.
 """

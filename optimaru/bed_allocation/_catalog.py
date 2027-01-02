@@ -1,4 +1,4 @@
-"""Every constraint of `optimaru.bed_allocation`, one per file of `_constraints/`.
+"""Every constraint of `optimaru.bed_allocation`.
 
 Written by scripts/catalog.py: do not edit.
 """

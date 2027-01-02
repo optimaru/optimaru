@@ -1,4 +1,4 @@
-"""Every constraint of `optimaru.facility_location`, one per file of `_constraints/`.
+"""Every constraint of `optimaru.facility_location`.
 
 Written by scripts/catalog.py: do not edit.
 """

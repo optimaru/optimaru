@@ -8,8 +8,8 @@ the model and its constraints are in the [guide](README.md).
 | Step | What you do | What it touches |
 | --- | --- | --- |
 | [1](#1-change-a-constraint-that-exists) | Reweight, drop, re-level or shape a constraint that exists | a Python call |
-| [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header, one Python class |
-| [3](#3-check-it) | Prove it right | one test file, one row in the guide |
+| [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header |
+| [3](#3-check-it) | Prove it right | one test file |
 | [4](#4-make-it-cheaper-per-move) | Cut what it costs per move | the header |
 | [5](#5-turn-it-on-by-default) | Turn it on by default | the weight, the scores the tests state |
 | [6](#6-measure) | Show what it costs and what it buys | no code |
@@ -97,6 +97,10 @@ namespace sls {
 struct WorkdayAwayTripCost final : PerMatchConstraint {
     static constexpr double kDefaultWeight = 0.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
+    static constexpr const char* kDescription =
+            "Kilometres from the away team's home to the home team's, for every match in a round "
+            "that is neither a weekend nor a holiday. One unit of cost is one kilometre; 0 means "
+            "no away team travels to a workday match.";
 
     explicit WorkdayAwayTripCost(double weight = kDefaultWeight)
         : PerMatchConstraint("workdayAwayTripCost", weight, kDefaultLevel) {}
@@ -118,29 +122,7 @@ Rules for the component:
 - `kDefaultWeight` and `kDefaultLevel` are declared here and nowhere else. The level is `Hard` or `Soft`; this use case has no medium level.
 - A hard constraint returns whole numbers: a hard contribution is rounded per round, or per total.
 
-**2. The Python spec**, `optimaru/sports_league_scheduling/_constraints/workday_away_trip_cost.py`:
-
-```python
-from ..._constraint import Constraint
-
-
-class WorkdayAwayTripCost(Constraint):
-    """Km between the two teams' homes for matches on a workday. Default: soft, weight 0 (off)."""
-
-    name = "workday_away_trip_cost"
-    label_en = "Away trip on a workday"
-    label_ko = "평일 원정 이동"
-    description_en = (
-        "Kilometres from the away team's home to the home team's, for every match in a round that is neither "
-        "a weekend nor a holiday. One unit of cost is one kilometre; 0 means no away team travels to a "
-        "workday match. Off by default (weight 0)."
-    )
-    description_ko = (
-        "평일(주말과 공휴일 제외) 라운드의 경기마다 원정 팀 연고지에서 홈 팀 연고지까지의 거리(km)를 더합니다. "
-        "1km가 비용 1이며, 0이면 평일 경기 때문에 이동하는 원정 팀이 없습니다. "
-        "기본 가중치가 0이라 가중치를 지정해야 점수에 반영됩니다."
-    )
-```
+**2. Its text** is `kDescription`: what is counted, then what one unit of cost is. From the header the build writes the Python class `WorkdayAwayTripCost`, its instance `workday_away_trip_cost` and its row in the [guide](README.md). Write the class yourself only if the constraint takes parameters: [The Python spec](../../adding-a-cost.md#4-the-python-spec).
 
 The file name is the class name in snake_case, for the header too. At weight 0 the constraint changes no default score.
 
@@ -151,7 +133,7 @@ export OPTIMARU_USE_CASES=sports_league_scheduling
 uv sync                                    # rebuilds optimaru.sports_league_scheduling._core
 ```
 
-The build also rewrites `optimaru/sports_league_scheduling/_catalog.py`, which imports the class and makes its instance `workday_away_trip_cost`. Commit that file with yours.
+The build also writes `optimaru/sports_league_scheduling/_catalog.py` and the row in the guide. You do not have to commit them.
 
 ```python
 from optimaru.sports_league_scheduling.constraints import WorkdayAwayTripCost
@@ -229,8 +211,6 @@ ctest --test-dir build --output-on-failure
 ```
 
 The other tests find the new constraint by themselves. `sls_plugin_test` walks at random and solves with every constraint at a weight, and compares each score, and the previewed one, with a fresh calculation.
-
-**The row in the guide.** Add one to the constraint table of [README.md](README.md), equal to `sl.constraint_info()`, and a line to `CHANGELOG.md`.
 
 **On a league of your own**, solve with every score checked the same way. A move that leaves the score stale raises `RuntimeError` ("Score corruption: ..."):
 
@@ -326,10 +306,9 @@ After step 5, `./build/sports_league_scheduling/sls_demo 10` prints every new be
 | File | 2 | 3 | 4 | 5 |
 | --- | --- | --- | --- | --- |
 | `cpp/sls/score/constraint/<subject>_cost.hpp` | new | | table, preview | weight |
-| `_constraints/<subject>_cost.py` | new | | | "off" in the text |
-| `_catalog.py` | rewritten by the build | | | |
+| `_catalog.py` | written by the build | | | |
 | `tests/sports_league_scheduling/test_<subject>_cost.py` | | new | | |
-| `docs/use-cases/sports-league-scheduling/README.md`, `CHANGELOG.md` | | a row, a line | | defaults |
+| `docs/use-cases/sports-league-scheduling/README.md` | the row, written by the build | | | defaults |
 | `tests/sports_league_scheduling/cpp/`, `test_constraint_specs.py`, `test_constraints.py` | | | | expected scores |
 | `tests/sports_league_scheduling/cpp/sls_reference.hpp` | | | | the same cost |
 | `benchmarks/sports-league-scheduling` | | | | results |

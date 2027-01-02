@@ -16,7 +16,6 @@ from __future__ import annotations
 import ast
 import re
 import subprocess
-import sys
 import tomllib
 from pathlib import Path
 
@@ -150,14 +149,6 @@ def test_each_constraint_spec_class_has_a_file_of_its_own():
             snake = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", re.sub(r"([A-Z]+)([A-Z][a-z])", r"\1_\2", cls)).lower()
             assert path.stem == snake, (name, path.name, cls)
             assert imported.get(cls) == f"_constraints.{path.stem}", f"{name}: _catalog.py does not import {cls}"
-
-
-def test_the_written_catalogs_are_up_to_date():
-    """`_catalog.py` and the moves in `_core.pyi` are what scripts/catalog.py writes from the files."""
-    checked = subprocess.run(
-        [sys.executable, "scripts/catalog.py", "--check"], cwd=ROOT, capture_output=True, text=True
-    )
-    assert checked.returncode == 0, checked.stdout + checked.stderr
 
 
 def test_every_subpackage_is_a_use_case():

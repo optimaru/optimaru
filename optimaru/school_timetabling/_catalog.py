@@ -1,4 +1,4 @@
-"""Every constraint of `optimaru.school_timetabling`, one per file of `_constraints/`.
+"""Every constraint of `optimaru.school_timetabling`.
 
 Written by scripts/catalog.py: do not edit.
 """
