@@ -547,7 +547,8 @@ struct InDefaults<Component, std::void_t<decltype(Component::kInDefaults)>>
 template <typename Assembly, typename Components>
 Assembly assembly_of() {
     Assembly assembly;
-    Components::for_each([&](auto tag) { assembly.template emplace<typename decltype(tag)::type>(); });
+    Components::for_each(
+            [&](auto tag) { assembly.template emplace<typename decltype(tag)::type>(); });
     return assembly;
 }
 

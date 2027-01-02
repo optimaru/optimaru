@@ -21,9 +21,10 @@ namespace optimaru {
 //   static constexpr const char* kDescription = "...";   // for the Python stub
 //
 // A move that needs more has a static `from(context)` that makes it, or returns null where it has
-// nothing to do; the others are default-constructed. The context is what the use case's solver hands
-// to add_own_moves(): its Config, or a struct that also holds the problem and what the solver built
-// for the moves. `kWeight` is the move's relative weight in the step's move table, 1 when left out.
+// nothing to do; the others are default-constructed. The context is what the use case's solver
+// hands to add_own_moves(): its Config, or a struct that also holds the problem and what the solver
+// built for the moves. `kWeight` is the move's relative weight in the step's move table, 1 when
+// left out.
 template <typename Moves>
 class OwnMoves;
 

@@ -34,9 +34,9 @@ public:
     static constexpr const char* kSetting = "core_repack";
     static constexpr bool kDefaultOn = true;
     static constexpr const char* kDescription =
-            "select anew, by dynamic programming over the weight, the best items of a window around "
-            "the break item of the value / weight order. It finds the exchanges at the capacity that "
-            "no flip or swap reaches, and looks at the capacity only.";
+            "select anew, by dynamic programming over the weight, the best items of a window "
+            "around the break item of the value / weight order. It finds the exchanges at the "
+            "capacity that no flip or swap reaches, and looks at the capacity only.";
 
     template <typename Context>
     static std::unique_ptr<CoreRepackMove> from(const Context& context) {
